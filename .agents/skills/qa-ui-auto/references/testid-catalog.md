@@ -6168,6 +6168,12 @@
 - `[data-testid="backup-previous-next"]` — interactive [optional] — F-BACKUP-1.backup-previous-next
 - `[data-testid="backup-previous-panel"]` — display [optional] — F-BACKUP-1.backup-previous-panel
 - `[data-testid="backup-previous-clear"]` — interactive [optional] — F-BACKUP-1.backup-previous-clear
+- `[data-testid="backup-journal-toggle"]` — interactive [optional] — F-BACKUP-1.backup-journal-toggle
+- `[data-testid="backup-journal-guide"]` — display [optional] — F-BACKUP-1.backup-journal-guide
+- `[data-testid="backup-journal-trust"]` — display [optional] — F-BACKUP-1.backup-journal-trust
+- `[data-testid="backup-journal-command"]` — display [optional] — F-BACKUP-1.backup-journal-command
+- `[data-testid="backup-journal-result"]` — interactive [optional] — F-BACKUP-1.backup-journal-result
+- `[data-testid="backup-journal-next"]` — display [optional] — F-BACKUP-1.backup-journal-next
 - `[data-testid="backup-parent-inspect"]` — interactive [optional] — F-BACKUP-1.backup-parent-inspect
 - `[data-testid="backup-parent-failed"]` — display [optional] — F-BACKUP-1.backup-parent-failed
 - `[data-testid="backup-parent-detail"]` — display [optional] — F-BACKUP-1.backup-parent-detail

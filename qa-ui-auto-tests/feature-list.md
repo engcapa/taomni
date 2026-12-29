@@ -13940,6 +13940,30 @@ controls:
   selector: '[data-testid="backup-previous-clear"]'
   kind: interactive
   optional: true
+- id: backup-journal-toggle
+  selector: '[data-testid="backup-journal-toggle"]'
+  kind: interactive
+  optional: true
+- id: backup-journal-guide
+  selector: '[data-testid="backup-journal-guide"]'
+  kind: display
+  optional: true
+- id: backup-journal-trust
+  selector: '[data-testid="backup-journal-trust"]'
+  kind: display
+  optional: true
+- id: backup-journal-command
+  selector: '[data-testid="backup-journal-command"]'
+  kind: display
+  optional: true
+- id: backup-journal-result
+  selector: '[data-testid="backup-journal-result"]'
+  kind: interactive
+  optional: true
+- id: backup-journal-next
+  selector: '[data-testid="backup-journal-next"]'
+  kind: display
+  optional: true
 - id: backup-parent-inspect
   selector: '[data-testid="backup-parent-inspect"]'
   kind: interactive
@@ -19749,6 +19773,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R566–R570 的 TC-AGENT-144 核对 Windows 已提交原还原日志中编号 Agent 文件的离线预览、逐项同意、占用保护与失败恢复说明。原生 NTFS、原始归属、CLI 和重启须独立验证。
 
 R561–R565 的 TC-AGENT-143 分开核对 Claude Code 原回合的漏收、写入、不确定状态与撤回提示。原进程、凭据、回显匹配、撤销和工具结果均须托管取证。
 

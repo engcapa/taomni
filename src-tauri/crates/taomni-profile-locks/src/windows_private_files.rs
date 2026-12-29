@@ -7,14 +7,14 @@
 #[path = "windows_private_sqlite.rs"]
 mod sqlite;
 pub use sqlite::{
-    LeaseBatch, LeaseReview, PreviousCopies, PreviousCopy, PrivateSqlite, PrivateSqliteDirectory,
-    PrivateWriter, RestoreParent, RestoreParents, SafetyCopyReview, StagedArchiveReview,
-    create_sqlite_directory, inspect_previous_agents, inspect_restore_parents,
-    list_previous_agents_offline, list_restore_parents_offline, remove_worker_lease_if,
-    review_next_worker_lease_batch, review_orchestration_acl, review_previous_agent_acl,
-    review_profile_acl, review_restore_parent_acl, review_safety_copy_acl,
-    review_staged_archive_acl, review_worker_lease_acl, staged_archive_needs_review,
-    write_worker_lease,
+    JournalMember, JournalReview, LeaseBatch, LeaseReview, PreviousCopies, PreviousCopy,
+    PrivateSqlite, PrivateSqliteDirectory, PrivateWriter, RestoreParent, RestoreParents,
+    SafetyCopyReview, StagedArchiveReview, create_sqlite_directory, inspect_previous_agents,
+    inspect_restore_parents, list_previous_agents_offline, list_restore_parents_offline,
+    remove_worker_lease_if, review_committed_agent_member, review_next_worker_lease_batch,
+    review_orchestration_acl, review_previous_agent_acl, review_profile_acl,
+    review_restore_parent_acl, review_safety_copy_acl, review_staged_archive_acl,
+    review_worker_lease_acl, staged_archive_needs_review, write_worker_lease,
 };
 
 use crate::windows_identity::LogonIdentity;

@@ -151,6 +151,10 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
             app_data,
             journal.entries.iter().map(|entry| entry.path.clone()),
         )?;
+        // Never rebind a blocked Windows rotation to a newer generation
+        // before independent offline verification of its original journal.
+        #[cfg(windows)]
+        agent_copies::check_committed_permissions(app_data, &journal)?;
         journal.profile_generation = Some(crate::runtime::generation::recover_restore(
             app_data,
             journal.profile_generation.as_ref(),

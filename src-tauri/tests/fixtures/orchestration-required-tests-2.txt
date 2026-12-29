@@ -1,3 +1,5 @@
+backup::restore::journal::agent_copies::tests::r566_committed_assignment_keeps_non_agent_and_absent_slots_in_the_original_order
+backup::restore::journal::agent_copies::tests::r566_committed_assignment_rejects_duplicate_alias_wrong_directory_and_incomplete_receipt
 orchestration::billing_receipts::tests::entitlement_tests::boundary_tests::scope_tests::trigger_tests::scan_tests::source_tests::window_tests::rollover_tests::project_accounts::rotations::r556_history_scope_needs_both_explicit_flags_and_accepts_no_login_or_slot
 orchestration::billing_receipts::tests::entitlement_tests::boundary_tests::scope_tests::trigger_tests::scan_tests::source_tests::window_tests::rollover_tests::project_accounts::rotations::r556_rotation_history_preserves_the_original_anchor_and_cancellation_scope
 orchestration::billing_receipts::tests::entitlement_tests::boundary_tests::scope_tests::trigger_tests::scan_tests::source_tests::window_tests::rollover_tests::project_accounts::rotations::r556_same_account_with_another_proof_cannot_share_one_signed_period

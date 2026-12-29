@@ -65,7 +65,7 @@ jobs:
           cargo test --locked -p taomni-profile-locks trusted_profile_acl_rejects_other_owners_and_each_write_like_right 2>&1 | tee ../evidence/windows-profile-acl-policy.log
           grep -F 'trusted_profile_acl_rejects_other_owners_and_each_write_like_right ... ok' ../evidence/windows-profile-acl-policy.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-profile-acl-policy.log
-          for scenario in native_private_discovery_file_protects_create_read_replace_and_remove native_discovery_rejects_broad_acl_links_and_untrusted_profile_without_touching_objects native_private_database_rejects_unsafe_files_without_changing_existing_data native_profile_privacy_migrates_read_sharing_only_after_review native_profile_root_recovery_requires_explicit_scope_and_offline_desktop native_worker_lease_rotation_checks_the_exact_object_before_retirement native_worker_lease_review_rejects_changes_and_preserves_other_worktrees native_lease_batch_preserves_unselected_slots_and_requires_fresh_review native_agent_safety_copy_pins_offline_ownership_membership_and_staged_intent native_staged_archive_refuses_unsafe_parents_and_protects_one_agent_copy native_previous_agent_pins_one_complete_read_shared_generation native_restore_parent_limits_changes_to_one_reviewed_directory; do
+          for scenario in native_private_discovery_file_protects_create_read_replace_and_remove native_discovery_rejects_broad_acl_links_and_untrusted_profile_without_touching_objects native_private_database_rejects_unsafe_files_without_changing_existing_data native_profile_privacy_migrates_read_sharing_only_after_review native_profile_root_recovery_requires_explicit_scope_and_offline_desktop native_worker_lease_rotation_checks_the_exact_object_before_retirement native_worker_lease_review_rejects_changes_and_preserves_other_worktrees native_lease_batch_preserves_unselected_slots_and_requires_fresh_review native_agent_safety_copy_pins_offline_ownership_membership_and_staged_intent native_staged_archive_refuses_unsafe_parents_and_protects_one_agent_copy native_previous_agent_pins_one_complete_read_shared_generation native_restore_parent_limits_changes_to_one_reviewed_directory native_committed_journal_permissions_pin_the_full_set_before_changing_one_file; do
             logfile="../evidence/${scenario}.log"
             cargo test --locked -p taomni-profile-locks "$scenario" -- --ignored --test-threads=1 2>&1 | tee "$logfile"
             grep -F "$scenario ... ok" "$logfile"
@@ -120,6 +120,12 @@ jobs:
           timeout 5m cargo test --locked -p taomni-cli --test windows_restore_parent -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-cli-parent.log
           grep -F 'windows_cli_checks_the_selected_restore_parent_after_interruption ... ok' ../evidence/windows-cli-parent.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-cli-parent.log
+          timeout 5m cargo test --locked -p taomni-cli --test windows_journal_member -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-cli-journal.log
+          grep -F 'windows_cli_changes_only_one_reviewed_journal_member_and_requires_fresh_sibling_consent ... ok' ../evidence/windows-cli-journal.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-cli-journal.log
+          timeout 5m cargo test --locked --lib native_agent_committed_ordinal_permissions_unblock_only_the_original_restart -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-committed-journal.log
+          grep -F 'native_agent_committed_ordinal_permissions_unblock_only_the_original_restart ... ok' ../evidence/windows-committed-journal.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-committed-journal.log
           timeout 5m cargo test --locked --lib native_previous_agent_lists_only_retired_generations_after_restart_rotation -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-previous-rotation.log
           grep -F 'native_previous_agent_lists_only_retired_generations_after_restart_rotation ... ok' ../evidence/windows-previous-rotation.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-previous-rotation.log
@@ -296,6 +302,11 @@ jobs:
           grep -F 'r546_restore_parent_never_accepts_a_path_or_an_archive_family_proof ... ok' ../evidence/cli-linux.log
           cargo test --locked -p taomni-profile-locks --lib r546_ -- --test-threads=1 2>&1 | tee ../evidence/agent-restore-parent-rules.log
           grep -F 'test result: ok. 4 passed; 0 failed; 0 ignored' ../evidence/agent-restore-parent-rules.log
+          grep -F 'r566_preview_has_no_selection_and_an_exact_member_needs_both_history_declarations ... ok' ../evidence/cli-linux.log
+          grep -F 'r566_the_member_cannot_be_a_path_range_alias_or_another_acl_scope ... ok' ../evidence/cli-linux.log
+          grep -F 'r566_approval_binds_original_profile_restore_id_ordinal_role_and_full_guard_set ... ok' ../evidence/cli-linux.log
+          cargo test --locked -p taomni-profile-locks --lib r566_ -- --test-threads=1 2>&1 | tee ../evidence/agent-committed-journal-rules.log
+          grep -F 'test result: ok. 6 passed; 0 failed; 0 ignored' ../evidence/agent-committed-journal-rules.log
           cargo test --locked -p taomni-profile-locks --lib r145_ 2>&1 | tee ../evidence/worker-batches.log
           grep -E 'test result: ok\. 3 passed; 0 failed; 0 ignored' ../evidence/worker-batches.log
           grep -F 'r145_worker_batch_has_its_own_confirmation_and_no_offset_or_root_override ... ok' ../evidence/cli-linux.log
@@ -538,7 +549,7 @@ jobs:
           cargo test --locked --lib native_agent_restore_completes_the_reviewed_tree_after_losing_only_the_intent -- --ignored --test-threads=1 2>&1 | tee ../evidence/agent-resume-restore.log
           grep -F 'native_agent_restore_completes_the_reviewed_tree_after_losing_only_the_intent ... ok' ../evidence/agent-resume-restore.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/agent-resume-restore.log
-          cargo test --locked --lib -- orchestration r291_ r306_ r391_ r396_ r491_ r516_ r546_ --test-threads=1 --show-output \
+          cargo test --locked --lib -- orchestration r291_ r306_ r391_ r396_ r491_ r516_ r546_ r566_ --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           python tests/fixtures/test_orchestration_receipts.py
           python tests/fixtures/orchestration_receipts.py ../evidence/unit-regressions.log

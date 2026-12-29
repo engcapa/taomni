@@ -1,0 +1,291 @@
+//! An active journal stays forbidden to all ordinary ACL migration modes.
+//! The separate committed-journal mode pins the original private control
+//! files and stable state lock without joining or creating a profile.
+use super::*;
+use crate::committed_journal::{CONTROL_LIMIT, STATE_LIMIT, parse};
+use std::io::{Read, Seek};
+use zeroize::Zeroizing;
+
+const PROFILE_STATE: &str = ".profile-state.json";
+const STATE_LOCK: &str = "profile-state.lock";
+const LOCKS: &str = ".profile-locks";
+const MODE: &str = ".mobile-mode.lock";
+const MIGRATION: &str = "migration";
+const TRANSACTION: &str = "mfa-transaction.json";
+
+pub(super) fn size(file: &File) -> io::Result<u64> {
+    let info = file_info(file, false)?;
+    Ok(u64::from(info.file_size_high) << 32 | u64::from(info.file_size_low))
+}
+
+fn document(file: &File, limit: usize) -> io::Result<Zeroizing<Vec<u8>>> {
+    let bytes = size(file)?;
+    if bytes == 0 || bytes > limit as u64 {
+        return Err(unsafe_object());
+    }
+    let mut raw = Zeroizing::new(Vec::with_capacity(bytes as usize));
+    let mut source = file;
+    source.rewind()?;
+    source.take(bytes + 1).read_to_end(&mut raw)?;
+    if raw.len() as u64 != bytes {
+        return Err(unsafe_object());
+    }
+    Ok(raw)
+}
+
+// Stream only names authorized by the original private controls. No
+// SQLite connection, sidecar creation or temporary payload is necessary.
+pub(super) fn verify_hash(
+    file: &File,
+    expected: &str,
+    left: &mut u64,
+    primary: bool,
+) -> io::Result<()> {
+    let bytes = size(file)?;
+    if primary && bytes == 0 {
+        return Err(unsafe_object());
+    }
+    *left = left.checked_sub(bytes).ok_or_else(unsafe_object)?;
+    let mut source = file;
+    source.rewind()?;
+    let mut hash = Sha256::new();
+    let mut buffer = Zeroizing::new(vec![0u8; 65536]);
+    let mut total = 0u64;
+    loop {
+        let n = source.read(&mut buffer)?;
+        if n == 0 {
+            break;
+        }
+        total = total
+            .checked_add(n as u64)
+            .filter(|v| *v <= bytes)
+            .ok_or_else(unsafe_object)?;
+        hash.update(&buffer[..n]);
+    }
+    if total != bytes || hex::encode(hash.finalize()) != expected {
+        return Err(unsafe_object());
+    }
+    Ok(())
+}
+
+pub(super) fn item<'a>(entries: &'a Entries, name: &str) -> io::Result<&'a File> {
+    entries
+        .get(name)
+        .and_then(Option::as_ref)
+        .map(|e| &e.file)
+        .ok_or_else(unsafe_object)
+}
+
+pub(super) fn exact(path: &Path, names: impl IntoIterator<Item = String>) -> io::Result<()> {
+    let mut allowed = names.into_iter().collect::<BTreeSet<_>>();
+    for entry in std::fs::read_dir(path)? {
+        let name = entry?
+            .file_name()
+            .into_string()
+            .map_err(|_| unsafe_object())?;
+        if !allowed.remove(&name) {
+            return Err(unsafe_object());
+        }
+    }
+    if !allowed.is_empty() {
+        return Err(unsafe_object());
+    }
+    Ok(())
+}
+
+pub(super) fn note(
+    target: &Folder,
+    owner: &Owner,
+    name: &str,
+    volume: u32,
+    out: &mut Vec<u8>,
+) -> io::Result<()> {
+    target.verify(&owner.profile.pin.dir.identity)?;
+    same_volume(target, name, volume)?;
+    append_entry(out, name, Some(&target.proof));
+    stamp(out, &target.pin.dir.handle)
+}
+
+fn records(root: &Root, files: &Entries, volume: u32, out: &mut Vec<u8>) -> io::Result<()> {
+    check_entries(root, files, Role::Private)?;
+    for (name, saved) in files {
+        append_entry(out, name, saved.as_ref().map(|e| &e.proof));
+        if let Some(entry) = saved {
+            if named(&entry.file, false, name)?.volume_serial_number != volume {
+                return Err(unsafe_object());
+            }
+            stamp(out, &entry.file)?;
+        }
+    }
+    Ok(())
+}
+
+pub(super) struct Region {
+    pub path: PathBuf,
+    pub folder: Folder,
+    pub entries: Entries,
+}
+
+impl Region {
+    pub(super) fn open(
+        path: PathBuf,
+        names: impl IntoIterator<Item = &'static str>,
+        volume: u32,
+    ) -> io::Result<Self> {
+        let folder = Folder::pin(&path, Role::Private, false)?;
+        let name = path
+            .file_name()
+            .and_then(OsStr::to_str)
+            .ok_or_else(unsafe_object)?;
+        same_volume(&folder, name, volume)?;
+        let entries = inspect(&folder.pin, Role::Private, names)?;
+        Ok(Self {
+            path,
+            folder,
+            entries,
+        })
+    }
+
+    pub(super) fn check(&self, base: &Profile, out: &mut Vec<u8>) -> io::Result<()> {
+        let name = self
+            .path
+            .file_name()
+            .and_then(OsStr::to_str)
+            .ok_or_else(unsafe_object)?;
+        note(&self.folder, &base.owner, name, base.volume, out)?;
+        records(&self.folder.pin, &self.entries, base.volume, out)
+    }
+}
+
+pub(super) struct Profile {
+    pub owner: Owner,
+    pub volume: u32,
+    path: PathBuf,
+    locks: Region,
+    migration: Option<Region>,
+    controls: Entries,
+    documents: [[u8; 32]; 3],
+}
+
+impl Profile {
+    pub(super) fn open(path: &Path) -> io::Result<(Self, Plan)> {
+        let owner = Owner::open(path)?;
+        let root = &owner.profile.pin;
+        let volume = identified(&root.dir.handle, true)?.volume_serial_number;
+        let required = [
+            PROFILE_USE,
+            MODE,
+            OPERATION,
+            PROFILE_STATE,
+            JOURNAL,
+            INTENT,
+            WRITER,
+            MEMBERS[0],
+        ];
+        let controls = inspect(
+            root,
+            Role::Private,
+            [
+                PROFILE_USE,
+                MODE,
+                OPERATION,
+                PROFILE_STATE,
+                JOURNAL,
+                INTENT,
+                "vault.db",
+            ]
+            .into_iter()
+            .chain(PROFILE_FILES)
+            .chain(SESSION)
+            .chain(NOTES)
+            .chain(["vault.db-wal", "vault.db-shm", "vault.db-journal"]),
+        )?;
+        for name in required.into_iter().chain(DESKTOP) {
+            item(&controls, name)?;
+        }
+        if size(item(&controls, MEMBERS[0])?)? == 0 {
+            return Err(unsafe_object());
+        }
+        let locks = Region::open(
+            path.join(LOCKS),
+            [STATE_LOCK, "vault-operations.lock"],
+            volume,
+        )?;
+        item(&locks.entries, STATE_LOCK)?;
+        let dir = path.join(MIGRATION);
+        let migration = present(&dir)?
+            .then(|| Region::open(dir, [TRANSACTION], volume))
+            .transpose()?;
+        if migration
+            .as_ref()
+            .is_some_and(|m| m.entries[TRANSACTION].is_some())
+        {
+            return Err(unsafe_object());
+        }
+        // Bind the exact bytes as well as the SID, logon, ownership,
+        // volume, file IDs and metadata. Reading the JSON grants no path.
+        let mut initial = Vec::new();
+        records(root, &controls, volume, &mut initial)?;
+        let state = document(item(&controls, PROFILE_STATE)?, STATE_LIMIT)?;
+        let intent = document(item(&controls, INTENT)?, CONTROL_LIMIT)?;
+        let journal = document(item(&controls, JOURNAL)?, CONTROL_LIMIT)?;
+        let plan = parse(path, &state, &intent, &journal).ok_or_else(unsafe_object)?;
+        let mut fresh = Vec::new();
+        records(root, &controls, volume, &mut fresh)?;
+        if fresh != initial {
+            return Err(unsafe_object());
+        }
+        let documents = [&state, &intent, &journal].map(|v| Sha256::digest(v.as_slice()).into());
+        let result = Self {
+            owner,
+            volume,
+            path: path.to_owned(),
+            locks,
+            migration,
+            controls,
+            documents,
+        };
+        result.check()?;
+        Ok((result, plan))
+    }
+
+    pub(super) fn check(&self) -> io::Result<Vec<u8>> {
+        self.owner.check()?;
+        let mut out = b"taomni.agent.committed-journal.v1\0".to_vec();
+        append_entry(&mut out, ".", Some(&self.owner.profile.proof));
+        stamp(&mut out, &self.owner.profile.pin.dir.handle)?;
+        out.extend_from_slice(&(self.owner.ancestors.len() as u64).to_le_bytes());
+        out.extend_from_slice(&self.owner.ancestors);
+        records(
+            &self.owner.profile.pin,
+            &self.controls,
+            self.volume,
+            &mut out,
+        )?;
+        self.locks.check(self, &mut out)?;
+        if present(&self.path.join(MIGRATION))? != self.migration.is_some() {
+            return Err(unsafe_object());
+        }
+        if let Some(folder) = &self.migration {
+            folder.check(self, &mut out)?;
+        }
+        // Bind the contents even if the old metadata survives a duplicate
+        // handle or an interrupted replacement. Reject in-place edits too.
+        for ((key, limit), digest) in [
+            (PROFILE_STATE, STATE_LIMIT),
+            (INTENT, CONTROL_LIMIT),
+            (JOURNAL, CONTROL_LIMIT),
+        ]
+        .into_iter()
+        .zip(&self.documents)
+        {
+            let raw = document(item(&self.controls, key)?, limit)?;
+            let observed: [u8; 32] = Sha256::digest(raw.as_slice()).into();
+            if &observed != digest {
+                return Err(unsafe_object());
+            }
+            out.extend_from_slice(digest);
+        }
+        Ok(out)
+    }
+}

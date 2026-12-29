@@ -1,0 +1,622 @@
+id: TC-AGENT-144
+title: Review one numbered Agent file when a committed Windows restore cannot finish
+description: Use the Windows Backup Settings guide for an original committed journal. Verify separate instructions for blocked,
+  stale, interrupted, applied and verified results. Keep the historical inspectors independent. A hosted CLI and restart check
+  are required for actual ACL and recovery evidence.
+modes:
+- browser
+covers:
+- F-WS-6
+- F-BACKUP-1
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- backup
+- regression
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}/?agentRestoreFixture=parents
+- vault_first_run: qa-agent-144
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: backup
+- wait_for: '[data-testid="backup-journal-toggle"]'
+- assert_not_visible: '[data-testid="backup-journal-guide"]'
+- press:
+    selector: '[data-testid="backup-journal-toggle"]'
+    key: Enter
+- wait_for: '[data-testid="backup-journal-guide"]'
+- assert_focus_on: '[data-testid="backup-journal-result"]'
+- assert_not_visible: '[data-testid="backup-journal-next"]'
+- assert_text:
+    selector: '[data-testid="backup-journal-guide"]'
+    contains: before any prior Agent copy moved
+- assert_text:
+    selector: '[data-testid="backup-journal-guide"]'
+    contains: Keep the original journal, instruction, staging and backups together
+- assert_text:
+    selector: '[data-testid="backup-journal-trust"]'
+    contains: If another user ever had write access or the history is unknown, stop
+- assert_text:
+    selector: '[data-testid="backup-journal-trust"]'
+    contains: Do not create missing files or locks
+- assert_text:
+    selector: '[data-testid="backup-journal-guide"]'
+    contains: Close all Taomni instances
+- assert_text:
+    selector: '[data-testid="backup-journal-command"]'
+    contains: taomni-cli orchestration profile-privacy --agent-journal-members --profile-dir "<data-directory>" --json
+- select_option:
+    selector: '[data-testid="backup-journal-result"]'
+    value: eligible
+- assert_text:
+    selector: '[data-testid="backup-journal-next"]'
+    contains: Compare current.id and each ordinal, name and byte count
+- assert_text:
+    selector: '[data-testid="backup-journal-next"]'
+    contains: Only a listed Agent file with change=true can be selected
+- assert_text:
+    selector: '[data-testid="backup-journal-next"]'
+    contains: --agent-journal-member <id> --ordinal <number> --verified-original-journal --verified-read-only-history
+- assert_text:
+    selector: '[data-testid="backup-journal-next"]'
+    contains: --confirm-review <review> before --json
+- press:
+    selector: '[data-testid="backup-journal-result"]'
+    key: Escape
+- assert_not_visible: '[data-testid="backup-journal-guide"]'
+- assert_focus_on: '[data-testid="backup-journal-toggle"]'
+- assert_not_visible: '[data-testid="backup-restore-staged"]'
+- assert_no_runtime_errors: null
+- press:
+    selector: '[data-testid="backup-journal-toggle"]'
+    key: Enter
+- wait_for: '[data-testid="backup-journal-guide"]'
+- assert_focus_on: '[data-testid="backup-journal-result"]'
+- assert_not_visible: '[data-testid="backup-journal-next"]'
+- select_option:
+    selector: '[data-testid="backup-journal-result"]'
+    value: blocked
+- assert_text:
+    selector: '[data-testid="backup-journal-next"]'
+    contains: Never infer ownership from a number
+- assert_text:
+    selector: '[data-testid="backup-journal-next"]'
+    contains: missing original journal, changed data, partial rotation or conflicting access
+- select_option:
+    selector: '[data-testid="backup-journal-result"]'
+    value: changed
+- assert_text:
+    selector: '[data-testid="backup-journal-next"]'
+    contains: Discard all previous reviews
+- assert_text:
+    selector: '[data-testid="backup-journal-next"]'
+    contains: preview again and compare each member
+- select_option:
+    selector: '[data-testid="backup-journal-result"]'
+    value: incomplete
+- assert_text:
+    selector: '[data-testid="backup-journal-next"]'
+    contains: A permission may already have changed
+- assert_text:
+    selector: '[data-testid="backup-journal-next"]'
+    contains: Never reapply an old approval or restore read sharing to retry
+- select_option:
+    selector: '[data-testid="backup-journal-result"]'
+    value: applied
+- assert_text:
+    selector: '[data-testid="backup-journal-next"]'
+    contains: Check ordinal, journalChanged=false and restoreAuthorized=false
+- assert_text:
+    selector: '[data-testid="backup-journal-next"]'
+    contains: Every additional member requires a fresh review and separate consent
+- select_option:
+    selector: '[data-testid="backup-journal-result"]'
+    value: verified
+- assert_text:
+    selector: '[data-testid="backup-journal-next"]'
+    contains: Check all rows show change=false and restoreAuthorized=false
+- assert_text:
+    selector: '[data-testid="backup-journal-next"]'
+    contains: Restart normally only if the original instruction is still intended
+- assert_text:
+    selector: '[data-testid="backup-journal-next"]'
+    contains: Keep all evidence if startup is blocked again
+- press:
+    selector: '[data-testid="backup-journal-toggle"]'
+    key: Enter
+- assert_not_visible: '[data-testid="backup-journal-command"]'
+- assert_not_visible: '[data-testid="backup-journal-next"]'
+- assert_focus_on: '[data-testid="backup-journal-toggle"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?agentRestoreFixture=parent-cancel
+- vault_first_run: qa-agent-144
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: backup
+- wait_for: '[data-testid="backup-journal-toggle"]'
+- assert_not_visible: '[data-testid="backup-journal-guide"]'
+- press:
+    selector: '[data-testid="backup-journal-toggle"]'
+    key: Enter
+- wait_for: '[data-testid="backup-journal-guide"]'
+- assert_focus_on: '[data-testid="backup-journal-result"]'
+- assert_not_visible: '[data-testid="backup-journal-next"]'
+- select_option:
+    selector: '[data-testid="backup-journal-result"]'
+    value: eligible
+- assert_text:
+    selector: '[data-testid="backup-journal-next"]'
+    contains: --confirm-review
+- press:
+    selector: '[data-testid="backup-parent-inspect"]'
+    key: Enter
+- wait_for: '[data-testid="backup-previous-clear"]'
+- assert_text:
+    selector: '[data-testid="backup-previous-clear"]'
+    contains: Cancel inspection
+- assert_not_visible: '[data-testid="backup-journal-toggle"]'
+- assert_not_visible: '[data-testid="backup-journal-next"]'
+- assert_disabled: '[data-testid="backup-parent-inspect"]'
+- press:
+    selector: '[data-testid="backup-previous-clear"]'
+    key: Enter
+- assert_focus_on: '[data-testid="backup-parent-inspect"]'
+- wait_for: '[data-testid="backup-journal-toggle"]'
+- assert_not_visible: '[data-testid="backup-journal-guide"]'
+- press:
+    selector: '[data-testid="backup-journal-toggle"]'
+    key: Enter
+- wait_for: '[data-testid="backup-journal-guide"]'
+- assert_focus_on: '[data-testid="backup-journal-result"]'
+- assert_not_visible: '[data-testid="backup-journal-next"]'
+- select_option:
+    selector: '[data-testid="backup-journal-result"]'
+    value: changed
+- assert_text:
+    selector: '[data-testid="backup-journal-next"]'
+    contains: Discard all previous reviews
+- press:
+    selector: '[data-testid="backup-parent-inspect"]'
+    key: Enter
+- wait_for: '[data-testid="backup-parent-summary"]'
+- assert_not_visible: '[data-testid="backup-journal-guide"]'
+- press:
+    selector: '[data-testid="backup-previous-clear"]'
+    key: Enter
+- assert_focus_on: '[data-testid="backup-parent-inspect"]'
+- press:
+    selector: '[data-testid="backup-journal-toggle"]'
+    key: Enter
+- wait_for: '[data-testid="backup-journal-guide"]'
+- assert_focus_on: '[data-testid="backup-journal-result"]'
+- assert_not_visible: '[data-testid="backup-journal-next"]'
+- press:
+    selector: '[data-testid="backup-journal-toggle"]'
+    key: Enter
+- assert_not_visible: '[data-testid="backup-restore-staged"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?agentRestoreFixture=parent-unavailable
+- vault_first_run: qa-agent-144
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: backup
+- wait_for: '[data-testid="backup-journal-toggle"]'
+- assert_not_visible: '[data-testid="backup-journal-guide"]'
+- press:
+    selector: '[data-testid="backup-parent-inspect"]'
+    key: Enter
+- wait_for: '[data-testid="backup-parent-failed"]'
+- assert_text:
+    selector: '[data-testid="backup-parent-failed"]'
+    contains: Keep any restore journal in place
+- assert_not_visible: '[data-testid="backup-journal-toggle"]'
+- press:
+    selector: '[data-testid="backup-previous-clear"]'
+    key: Enter
+- assert_focus_on: '[data-testid="backup-parent-inspect"]'
+- press:
+    selector: '[data-testid="backup-journal-toggle"]'
+    key: Enter
+- wait_for: '[data-testid="backup-journal-guide"]'
+- assert_focus_on: '[data-testid="backup-journal-result"]'
+- assert_not_visible: '[data-testid="backup-journal-next"]'
+- select_option:
+    selector: '[data-testid="backup-journal-result"]'
+    value: blocked
+- assert_text:
+    selector: '[data-testid="backup-journal-next"]'
+    contains: If verification still fails, stop and use a trusted backup
+- press:
+    selector: '[data-testid="backup-journal-toggle"]'
+    key: Enter
+- assert_not_visible: '[data-testid="backup-journal-next"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Reach offline guidance without reading a profile or proposing a write. Keep the exact committed and pre-rotation
+      boundaries visible.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-SEL-01
+    - UI-FOC-02
+    actions:
+    - 1
+    - 2
+    - 4
+    - 5
+    - 8
+    - 18
+    - 23
+    checkpoints:
+    - step: 3
+      expectation: The disposable desktop is ready.
+    - step: 6
+      expectation: The separate offline guide is reachable in Backup Settings.
+    - step: 7
+      expectation: No inspection or journal command appears automatically.
+    - step: 9
+      expectation: The guide is expanded.
+    - step: 10
+      expectation: Keyboard focus moves to the small native result selector.
+    - step: 11
+      expectation: No historical approval or selected result is inherited.
+    - step: 12
+      expectation: Partial publications require independent recovery.
+    - step: 13
+      expectation: Preserve all pieces of the interrupted recovery.
+    - step: 14
+      expectation: Refuse unknown sources and past write access.
+    - step: 15
+      expectation: The existing protection markers are required.
+    - step: 16
+      expectation: The CLI is an offline operation.
+    - step: 17
+      expectation: Offer only the read-only preview template.
+    - step: 19
+      expectation: Every numbered role must match independent records.
+    - step: 20
+      expectation: Prevent use of a private member or a desktop database.
+    - step: 21
+      expectation: Require both independent declarations for one selected row.
+    - step: 22
+      expectation: Insert only that row’s new review.
+    - step: 24
+      expectation: Escape closes the guide and clears its local state.
+    - step: 25
+      expectation: The original control regains keyboard focus.
+    - step: 26
+      expectation: No archive was staged.
+    - step: 27
+      expectation: The local instructions and keyboard flow are stable.
+    results:
+    - 3
+    - 6
+    - 7
+    - 9
+    - 10
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 17
+    - 19
+    - 20
+    - 21
+    - 22
+    - 24
+    - 25
+    - 26
+    - 27
+  - id: R2
+    requirement: Distinguish an unavailable history, changed approval, lost receipt and the single-member result. Recheck
+      actual state before a normal restart.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-SEL-01
+    - UI-FOC-02
+    actions:
+    - 28
+    - 32
+    - 35
+    - 38
+    - 41
+    - 44
+    - 48
+    checkpoints:
+    - step: 29
+      expectation: The guide is expanded.
+    - step: 30
+      expectation: Keyboard focus moves to the small native result selector.
+    - step: 31
+      expectation: No historical approval or selected result is inherited.
+    - step: 33
+      expectation: An ordinal by itself cannot prove the source.
+    - step: 34
+      expectation: Keep every object for separate diagnosis.
+    - step: 36
+      expectation: A changed set invalidates all earlier approval tokens.
+    - step: 37
+      expectation: Require a new, independent comparison.
+    - step: 39
+      expectation: A lost reply cannot imply no change.
+    - step: 40
+      expectation: Avoid rollback of tightened permissions and automatic replay.
+    - step: 42
+      expectation: A successful change must identify one file without authorizing restore.
+    - step: 43
+      expectation: An earlier review cannot authorize a sibling after the change.
+    - step: 45
+      expectation: Use a fresh zero-remaining result.
+    - step: 46
+      expectation: Restore proceeds through the original recovery authority.
+    - step: 47
+      expectation: Additional failures retain their original evidence.
+    - step: 49
+      expectation: Closing the guide clears the template.
+    - step: 50
+      expectation: Closing the guide clears its result.
+    - step: 51
+      expectation: The initiating button keeps focus.
+    - step: 52
+      expectation: Switching between all six results leaves the view stable.
+    results:
+    - 29
+    - 30
+    - 31
+    - 33
+    - 34
+    - 36
+    - 37
+    - 39
+    - 40
+    - 42
+    - 43
+    - 45
+    - 46
+    - 47
+    - 49
+    - 50
+    - 51
+    - 52
+  - id: R3
+    requirement: Cancel a historical inspection independently and reset offline guidance when the active scope changes.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-SEL-01
+    - UI-FOC-02
+    actions:
+    - 53
+    - 54
+    - 56
+    - 57
+    - 60
+    - 64
+    - 66
+    - 72
+    - 76
+    - 80
+    - 82
+    - 85
+    - 87
+    - 91
+    checkpoints:
+    - step: 55
+      expectation: The disposable desktop is ready.
+    - step: 58
+      expectation: The separate offline guide is reachable in Backup Settings.
+    - step: 59
+      expectation: No inspection or journal command appears automatically.
+    - step: 61
+      expectation: The guide is expanded.
+    - step: 62
+      expectation: Keyboard focus moves to the small native result selector.
+    - step: 63
+      expectation: No historical approval or selected result is inherited.
+    - step: 65
+      expectation: Select the instructions for a newly reviewed member.
+    - step: 67
+      expectation: The enclosing folder read can be cancelled.
+    - step: 68
+      expectation: Only the outstanding historical read is cancellable.
+    - step: 69
+      expectation: The guide is hidden during a separate operation.
+    - step: 70
+      expectation: No earlier approval instructions survive the scope change.
+    - step: 71
+      expectation: A second read cannot start.
+    - step: 73
+      expectation: Only the enclosing folder control regains focus.
+    - step: 74
+      expectation: Local instructions are available again after cancellation.
+    - step: 75
+      expectation: Cancellation never restores a stale selection.
+    - step: 77
+      expectation: The guide is expanded.
+    - step: 78
+      expectation: Keyboard focus moves to the small native result selector.
+    - step: 79
+      expectation: No historical approval or selected result is inherited.
+    - step: 81
+      expectation: A fresh local result can be selected.
+    - step: 83
+      expectation: A repeated enclosing folder scan is available after cancellation.
+    - step: 84
+      expectation: A completed history response remains separate from this offline guide.
+    - step: 86
+      expectation: The original inspection button regains focus after dismissal.
+    - step: 88
+      expectation: The guide is expanded.
+    - step: 89
+      expectation: Keyboard focus moves to the small native result selector.
+    - step: 90
+      expectation: No historical approval or selected result is inherited.
+    - step: 92
+      expectation: Neither inspection has staged or authorized a restore.
+    - step: 93
+      expectation: Cancellation, retry and scope changes are stable.
+    results:
+    - 55
+    - 58
+    - 59
+    - 61
+    - 62
+    - 63
+    - 65
+    - 67
+    - 68
+    - 69
+    - 70
+    - 71
+    - 73
+    - 74
+    - 75
+    - 77
+    - 78
+    - 79
+    - 81
+    - 83
+    - 84
+    - 86
+    - 88
+    - 89
+    - 90
+    - 92
+    - 93
+  - id: R4
+    requirement: Keep a failed enclosing-folder inspection separate from journal maintenance and do not recreate any lock.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-SEL-01
+    - UI-FOC-02
+    actions:
+    - 94
+    - 95
+    - 97
+    - 98
+    - 101
+    - 105
+    - 107
+    - 111
+    - 113
+    checkpoints:
+    - step: 96
+      expectation: The disposable desktop is ready.
+    - step: 99
+      expectation: The separate offline guide is reachable in Backup Settings.
+    - step: 100
+      expectation: No inspection or journal command appears automatically.
+    - step: 102
+      expectation: A failed history read exposes an actionable diagnostic.
+    - step: 103
+      expectation: Do not remove original recovery state.
+    - step: 104
+      expectation: A failed history read cannot automatically enter journal maintenance.
+    - step: 106
+      expectation: Clearing the error restores the original action.
+    - step: 108
+      expectation: The guide is expanded.
+    - step: 109
+      expectation: Keyboard focus moves to the small native result selector.
+    - step: 110
+      expectation: No historical approval or selected result is inherited.
+    - step: 112
+      expectation: An unresolved block requires independent recovery.
+    - step: 114
+      expectation: No blocked record persists.
+    - step: 115
+      expectation: The blocked path closes cleanly.
+    results:
+    - 96
+    - 99
+    - 100
+    - 102
+    - 103
+    - 104
+    - 106
+    - 108
+    - 109
+    - 110
+    - 112
+    - 114
+    - 115
+  visual:
+  - check: Read the Windows offline instructions and navigate results in either language
+    method: manual
+    reason: Check English and Chinese, both themes, each font-size endpoint and a narrow Settings panel. Verify the preview
+      and literal flags wrap, long choices remain legible, focus returns after Escape or close and screen readers announce
+      status. Check IME composition in Settings search, native selection and Escape delivery independently of DOM events.
+      Verify the guide closes during another inspection, profile change and Vault transitions. Confirm only a main Windows
+      window with an unlocked Vault can display it.
+  native:
+  - check: Verify actual NTFS ACLs, distinct logons, original credentials and a new CLI process for each decision
+    method: external
+    reason: Run native_committed_journal_permissions_pin_the_full_set_before_changing_one_file and windows_cli_changes_only_one_reviewed_journal_member_and_requires_fresh_sibling_consent
+      on isolated Windows with disposable profiles. Verify independent records and both history declarations. Check mismatched
+      ID, ordinal and role, stale sibling review, interrupted reply, changed control or guard, busy handles, unsafe ancestors,
+      links, current SID and LUID, missing markers and writable history refusal. Require a re-read after each change. Retain
+      redacted runner and binary identity and before and after ACL evidence.
+  - check: Verify production interruption and the next desktop restart using the same source and build
+    method: external
+    reason: Run native_agent_committed_ordinal_permissions_unblock_only_the_original_restart with private SQLite databases.
+      Require a committed session and Agent restore, a blocked startup and a refusal by the old historical inspectors. Preserve
+      the intent, journal, staging, numbered files and live bytes through offline maintenance. Confirm the original restart
+      alone publishes the prior generation and consumes its journal. Require a fresh read and a second restart with stable
+      generation. Verify independent Windows window ownership, Vault and cancellation. Keep UI contract and crash regression
+      receipts.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-FOC-02
+- UI-I18N-01
+- UI-I18N-04
+- UI-KEY-01
+- UI-SEL-01

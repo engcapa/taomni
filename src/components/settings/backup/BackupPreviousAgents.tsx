@@ -8,6 +8,7 @@ import { getAppPlatform, isTauriRuntime } from "../../../lib/runtime";
 import { currentWindowLabel } from "../../../lib/windowLabel";
 import { useVaultStore } from "../../../stores/vaultStore";
 import { Button } from "../../ui/Button";
+import { BackupJournalGuide } from "./BackupJournalGuide";
 import { BackupRestoreParents } from "./BackupRestoreParents";
 
 function Preview({ selected }: { selected: PreviousAgentCopy }) {
@@ -100,6 +101,7 @@ function Panel({ epoch }: { epoch: number }) {
   const [error, setError] = useState(false);
   const [report, setReport] = useState<PreviousAgentHistory | RestoreParentHistory>();
   const active = busy || !!report || error;
+  const unlocked = useVaultStore((state) => state.state === "unlocked");
 
   useLayoutEffect(() => () => {
     request.current?.abort();
@@ -166,6 +168,7 @@ function Panel({ epoch }: { epoch: number }) {
           {t("orchestration.parentInspect")}
         </Button>
       </div>
+      {!active && unlocked && <BackupJournalGuide />}
       {busy && <p role="status">{t("orchestration.previousBusy")}</p>}
       {error && parents && <p role="alert" data-testid="backup-parent-failed" className="text-ui-danger">{t("orchestration.parentFailed")}</p>}
       {error && !parents && <p role="alert" data-testid="backup-previous-failed" className="text-ui-danger">{t("orchestration.previousFailed")}</p>}

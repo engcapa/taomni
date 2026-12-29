@@ -467,3 +467,6 @@ mod previous_agent_tests;
 
 #[path = "windows_restore_parent_tests.rs"]
 mod restore_parent_tests;
+
+#[path = "windows_journal_member_tests.rs"]
+mod journal_member_tests;

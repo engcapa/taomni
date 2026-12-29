@@ -1,0 +1,78 @@
+// A committed journal can prevent the desktop from starting. Explain the
+// standalone offline path without collecting a pathname, token or receipt.
+import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useT } from "../../../lib/i18n";
+import { Button } from "../../ui/Button";
+
+export function BackupJournalGuide() {
+  const t = useT();
+  const id = useId();
+  const action = useRef<HTMLButtonElement>(null);
+  const choice = useRef<HTMLSelectElement>(null);
+  const [open, setOpen] = useState(false);
+  const [result, setResult] = useState("");
+
+  useLayoutEffect(() => {
+    if (open) choice.current?.focus();
+  }, [open]);
+
+  const close = () => {
+    setResult("");
+    setOpen(false);
+    action.current?.focus();
+  };
+
+  return (
+    <div className="space-y-2">
+      <Button ref={action} data-testid="backup-journal-toggle"
+        aria-expanded={open} aria-controls={open ? id : undefined}
+        onClick={() => open ? close() : setOpen(true)}>
+        {t(open ? "orchestration.journalClose" : "orchestration.journalGuide")}
+      </Button>
+      {open && (
+        <div id={id} className="space-y-2 break-words" data-testid="backup-journal-guide"
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing
+              || event.nativeEvent.keyCode === 229) return;
+            event.preventDefault();
+            event.stopPropagation();
+            close();
+          }}>
+          <p>{t("orchestration.journalScope")}</p>
+          <p className="text-ui-warning" data-testid="backup-journal-trust">{t("orchestration.journalTrust")}</p>
+          <p>{t("orchestration.journalPreview")}</p>
+          <code className="block select-text break-all" data-testid="backup-journal-command">
+            {'taomni-cli orchestration profile-privacy --agent-journal-members --profile-dir "<data-directory>" --json'}
+          </code>
+          <label className="block">{t("orchestration.journalLabel")}
+            <select className="taomni-input w-full" ref={choice}
+              data-testid="backup-journal-result" value={result} onChange={(event) => setResult(event.target.value)}>
+              <option value="">{t("orchestration.journalChoose")}</option>
+              <option value="eligible">{t("orchestration.journalEligible")}</option>
+              <option value="blocked">{t("orchestration.journalBlocked")}</option>
+              <option value="changed">{t("orchestration.journalChanged")}</option>
+              <option value="incomplete">{t("orchestration.journalIncomplete")}</option>
+              <option value="applied">{t("orchestration.journalApplied")}</option>
+              <option value="verified">{t("orchestration.journalVerified")}</option>
+            </select>
+          </label>
+          {result && (
+            <div className="space-y-2" role="status" data-testid="backup-journal-next">
+              {result === "eligible" && (
+                <>
+                  <p>{t("orchestration.journalCompare")}</p>
+                  <p className="select-text break-all">{t("orchestration.journalApprove")}</p>
+                </>
+              )}
+              {result === "blocked" && <p className="text-ui-warning">{t("orchestration.journalBlockedHelp")}</p>}
+              {result === "changed" && <p>{t("orchestration.journalChangedHelp")}</p>}
+              {result === "incomplete" && <p className="text-ui-warning">{t("orchestration.journalIncompleteHelp")}</p>}
+              {result === "applied" && <p>{t("orchestration.journalAppliedHelp")}</p>}
+              {result === "verified" && <p>{t("orchestration.journalVerifiedHelp")}</p>}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -5,6 +5,8 @@
 //! own lease so a core crash cannot expose a still-running writer to restore.
 //! Locks coordinate cooperating processes; they are not a filesystem sandbox.
 
+#[cfg(any(windows, test))]
+mod committed_journal;
 mod lease;
 #[cfg(any(windows, test))]
 mod lease_batches;

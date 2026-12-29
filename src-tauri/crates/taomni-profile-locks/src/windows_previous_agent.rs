@@ -10,7 +10,8 @@ use crate::restore_parent::PREVIOUS;
 #[path = "windows_restore_parent.rs"]
 mod parent;
 pub use parent::{
-    inspect_restore_parents, list_restore_parents_offline, review_restore_parent_acl,
+    inspect_restore_parents, list_restore_parents_offline, review_committed_agent_member,
+    review_restore_parent_acl,
 };
 
 // FILE_BASIC_INFO also records metadata-only changes. Returning to the

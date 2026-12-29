@@ -5,6 +5,10 @@ use std::fs;
 use std::io::Write;
 
 #[cfg(windows)]
+#[path = "journal_member_tests.rs"]
+mod journal_member;
+
+#[cfg(windows)]
 #[path = "previous_rotation_tests.rs"]
 mod previous_rotation;
 
