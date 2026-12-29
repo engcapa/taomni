@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { LocalHtmlOwner } from "../openFile/localHtmlOwner";
+import { localHtmlTransport } from "./localHtml";
 import { localHtmlMailIpc as mail } from "./localHtmlMail";
 
 const listen = vi.hoisted(() => vi.fn());
@@ -40,6 +42,33 @@ describe("Core Mail permission management", () => {
     vi.mocked(invoke).mockClear();
     await expect(mail.revoke({ lease, permission: { ...permission, revision: "" } })).rejects.toThrow();
     expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("keeps a returned attachment inert until the main recipient explicitly opens its exact version", async () => {
+    const owner = new LocalHtmlOwner(localHtmlTransport);
+    const notice = "a".repeat(32);
+    const reference = {
+      id: "report", generation: 5, path: "/mail/report.htm", name: "report.htm",
+      source: "mail-attachment", readOnlyReason: "mail-attachment",
+    } as const;
+    const active = {
+      ...reference, generation: 6, token: "returned", allowScripts: false,
+      url: "http://taomni-preview.localhost/returned/report.htm",
+    };
+    vi.mocked(invoke).mockResolvedValueOnce(lease)
+      .mockResolvedValueOnce({ documents: [reference], activeId: reference.id })
+      .mockResolvedValueOnce(active);
+    await owner.acceptReturn(notice);
+    expect(owner.getSnapshot()).toMatchObject({ activeId: reference.id, documents: [], pending: [reference] });
+    await expect(owner.reopen({ id: reference.id, generation: 4 })).rejects.toMatchObject({ code: "STALE_OWNER" });
+    expect(invoke).toHaveBeenCalledTimes(2);
+    await owner.reopen(reference);
+    expect(owner.getSnapshot()).toEqual({ activeId: reference.id, documents: [active] });
+    expect(vi.mocked(invoke).mock.calls).toEqual([
+      ["viewer_local_html", { request: { op: "attach" } }],
+      ["viewer_local_html", { request: { op: "acceptReturn", instance: "window", notice } }],
+      ["viewer_local_html", { request: { op: "reopenMail", instance: "window", id: "report", generation: 5 } }],
+    ]);
   });
 
   it("does not interpret renderer event data as a new permission", async () => {

@@ -4,7 +4,7 @@
 
 ## 权限边界
 
-签名且启用的 Mail 可以请求在**当前应用配置**中离线预览已交付的 `.html`、`.htm` 附件。Core 单独审批此操作。旧 Browser 里的身份、模块授权和浏览器偏好都不提供这项权利。切换、创建或删除浏览器身份对它没有影响。旧记录仍可在原入口查看、撤销。
+签名且启用的 Mail 可以请求在**当前应用配置**中离线预览已交付的 `.html`、`.htm` 附件。Core 单独审批此操作。旧 Browser 里的身份、模块授权和浏览器偏好都不提供这项权利。切换、创建或删除浏览器身份对它没有影响。旧记录原样保留。01G 已移除原在线身份入口，Core 设置只管理当前应用配置的授权。
 
 | 用户选择 | 生效范围 | 后续行为 |
 | --- | --- | --- |
@@ -19,16 +19,24 @@
 
 - [附件临时副本](../../src/lib/fileOpenTemp.ts)按提供方和来源键复用下载。HTML 拒绝后，最后一位未成功打开的调用方释放未被接管的副本。已由其他查看器、系统处理程序接管的文件和 SFTP 断点续传仍由原持有者清理。
 - [原生交付记录](../../src-tauri/src/viewer/temporary/mail.rs)要求专用预留、真实下载完成和同一文件身份。[签名包验证](../../src-tauri/src/plugin/frontend/mail.rs)复核模块 ID、启用状态、声明操作、实际前端文件与当前激活实例。
-- [Core 审批](../../src-tauri/src/viewer/local_html/owner/mail.rs)只接受原主窗口。普通 `grant` 不接受附件，旧 `browser_local_grant` 也拒绝该来源。渲染器不能携带批准决定、期限、文件指纹、身份或目标窗口。审批票据有效期为 120 秒，请求 ID 保留 300 秒用于拒绝重放。
+- [Core 审批](../../src-tauri/src/viewer/local_html/owner/mail.rs)只接受原主窗口。普通 `grant` 不接受附件，旧 `browser_local_grant` 已注销。渲染器不能携带批准决定、期限、文件指纹、身份或目标窗口。审批票据有效期为 120 秒，请求 ID 保留 300 秒用于拒绝重放。
 - [原生确认](../../src-tauri/src/commands/viewer_local_html/mail.rs)由主窗口拥有，第一次可选「仅本次」或「选择授权期限…」，第二次可选会话或持久。每次显示前复核请求。等待选择时不持有文件、配置、预览生命周期或插件锁。最终发布前再次检查文件、签名激活实例、授权版本和窗口。
 - [持久记录](../../src-tauri/src/viewer/local_html/owner/mail/storage.rs)使用独立的 `.mail-html-permission-v1.sealed` 和本地密钥。受保护的记录仅含格式版本、配置世代、决定版本及允许标记。检查、会话授权、临时批准均不写入此记录。文件路径、附件名、正文、账号及浏览器身份不写入。撤销持久权限会写入带新版本的拒绝记录。损坏、密钥缺失或配置锁不可用时拒绝授权。
 - [设置](../../src/components/settings/MailHtmlPermission.tsx)使用应用内危险操作确认，默认焦点为取消。核心通知只表示需要复查，[各窗口](../../src/lib/openFile/localHtmlMail.ts)从自己的原生快照确认失效项。预览仅可读取受控单文件，禁止网络及作者脚本。只读原因在本窗口按语言显示。
+
+### 附件交还与显式重开
+
+已通过审批的文档可以从主窗口移到分离窗，也可以由分离窗交还。接收方得到的是待打开的同一文档。它必须显式选择打开，Core 仅接收窗口实例、文档 ID 和当前代次。分离窗从未读过内容时也可以交还。原窗口的旧代次不能再读取，交还不会扩大原授权。
+
+早期实现只允许分离窗调用 `reopenMail`，导致主窗口已接收的卡片始终报 `mail-transfer-required`。现在命令入口和[原生文档所有者](../../src-tauri/src/viewer/local_html/owner/mail/handoff.rs)均支持登记过的两个接收方向。重开仍须满足待打开状态、只读来源、授权、文件身份和当前签名模块实例检查。锁定、撤权、模块重启、同名替换、重复打开及窗口替换都有拒绝测试。
+
+[真人确认后的回程检查](../../qa-ui-auto-tests/native/browser-v2/mail/return-attachment.md)分别覆盖未读与已读子窗。辅助程序不发起审批，不选择原生确认框。自动化 Notepad 源码分支仅证明下载、清理和权限未变化。
 
 ## 可执行验证
 
 | ID | 检查内容 | 执行范围 |
 | --- | --- | --- |
-| [TC-BV2-OFFLINE-MAIL-001](../../qa-ui-auto-tests/cases/TC-BV2-OFFLINE-MAIL-001-read-only-attachment-source.testcase.yaml) | 回环 IMAP 实际附件按 Notepad 关联打开，核对摘要、复用和最终清理。此路径不申请 HTML 预览。 | Windows Native |
+| [TC-BV2-OFFLINE-MAIL-001](../../qa-ui-auto-tests/cases/TC-BV2-OFFLINE-MAIL-001-read-only-attachment-source.testcase.yaml) | 回环 IMAP 实际附件按 Notepad 关联打开，核对摘要、复用、最终清理以及刷新后仍无预览权限或待审批操作。此路径不申请 HTML 预览。 | Windows Native |
 | [TC-BV2-OFFLINE-MAIL-002](../../qa-ui-auto-tests/cases/TC-BV2-OFFLINE-MAIL-002-profile-permission.testcase.yaml) | 空配置打开设置，按 Enter 刷新，检查焦点、禁用状态、关闭重开后无授权。 | Browser 与 Windows Native |
 | [TC-BV2-OFFLINE-MAIL-003](../../qa-ui-auto-tests/cases/TC-BV2-OFFLINE-MAIL-003-revoke-profile-sample.testcase.yaml) | 旧身份授权不能放行 Core。用只供设置页展示的独立样本检查 Esc 取消、Tab 焦点循环、显式撤销及旧记录不变。 | Browser |
 | TC-BROWSER-053、TC-BROWSER-054 | 保留原查看、撤销旧模块权限的断言。 | 前者 Browser 与 Windows Native，后者 Browser |

@@ -126,7 +126,9 @@ pub(super) fn operation(
         generation,
     } = request
     {
-        if !window::allowed(app, window, owner) || !owner.permits_detached_window(window.label()) {
+        // Return-to-main is an explicit handoff too. The common window gate
+        // authenticates the main shell or a registered detached receiver.
+        if !window::allowed(app, window, owner) {
             return Err(denied("transfer-target"));
         }
         return Ok(Reply::Reloaded(owner.reopen_mail(
