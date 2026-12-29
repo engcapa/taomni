@@ -1,3 +1,5 @@
+import type { LocalTerms } from "../../lib/orchestration/periodRollover";
+import { confirmLocal, localExample, localMode, localWindows } from "./orchestrationLocalPeriod";
 import { projectBudgetHistory } from "./orchestrationBudgetHistory";
 
 // Explicit browser-only Run Tools fixture. The normal preview denies budget
@@ -50,6 +52,8 @@ let budgets = seedBudgets();
 
 export function resetBudgetRenewalFixture() {
   scan = undefined;
+  localTerms = undefined;
+  localStale = false;
   windowScan = undefined;
   invalidWindowShown = false;
   budgets = seedBudgets(); archivedEnabled = true; legacyReviewed = false; legacyEnabled = true;
@@ -83,6 +87,7 @@ function matchSchedule(scope: unknown, value: unknown) {
 
 type Scan = {
   separateSources?: true;
+  localPeriod?: true;
   ticket: string;
   checked: number;
   turns: number;
@@ -92,6 +97,8 @@ type Scan = {
   target: Record<string, unknown>;
 };
 let scan: Scan | undefined;
+let localTerms: LocalTerms | undefined;
+let localStale = false;
 const sources = () => signedCycle() === "sources" || signedCycle() === "sources-mismatch";
 const bulk = () => sources() || signedCycle() === "bulk" || signedCycle() === "bulk-limit";
 const sampleGroup = [{ ...accounts[0], turns: 61 }, { ...accounts[1], turns: 70 }];
@@ -165,7 +172,7 @@ export function periodWindowExample(operation: Record<string, unknown>) {
     return { status: "absent", scopeKey: state.scopeKey, target: state.target,
       renewalReview: state.renewalReview, resetAtMs: expiredAt, turns: state.turns, limit: 1024 };
   }
-  const comparison = windowRows(state);
+  const comparison = localMode() ? localWindows(state) : windowRows(state);
   if (mode === "stale" && !invalidWindowShown) {
     invalidWindowShown = true;
     comparison.windows[0].differenceNano = "0";
@@ -195,7 +202,8 @@ function sourceExample(current: Scan) {
 
 export function periodExample(operation: Record<string, unknown>) {
   if (!budgetRenewalFixtureActive() || !bulk()) throw new Error();
-  if (operation.type === "begin" || (sources() && operation.type === "beginSources")) {
+  if (operation.type === "begin" || (sources() && operation.type === "beginSources")
+    || (sources() && localMode() && operation.type === "beginLocal")) {
     const key = String(operation.scopeKey);
     const current = budgets.get(key);
     const target = operation.target as Record<string, unknown>;
@@ -203,7 +211,18 @@ export function periodExample(operation: Record<string, unknown>) {
       || Object.keys(target).length !== 1 || (key === scopeKey ? target.runId !== "run-billing-1"
         : !matchSchedule(key, target.trigger))) throw new Error();
     scan = undefined;
+    localTerms = undefined;
     const header = { scopeKey: key, target, renewalReview: current.renewalReview };
+    if (operation.type === "beginLocal") {
+      const terms = operation.terms as LocalTerms;
+      if (!terms || terms.expectedResetAtMs !== expiredAt || terms.carryReview !== current.carryReview
+        || typeof terms.limitNano !== "string" || !/^[1-9]\d{0,17}$/.test(terms.limitNano)
+        || terms.resetAtMs <= Date.now() || terms.resetAtMs > Date.UTC(2099, 0, 1)) throw new Error();
+      localTerms = structuredClone(terms);
+      scan = { ...header, turns: key === scopeKey ? 3 : 133, localPeriod: true,
+        ticket: crypto.randomUUID(), checked: 0, expiresAtMs: Date.now() + 300000 };
+      return { ...scan, status: "scanning", limit: 1024 };
+    }
     if (sources()) {
       const turns = key === scopeKey ? 3 : 133;
       if (operation.type === "begin" && turns <= 128) return { ...header, turns, status: "standard", limit: 1024 };
@@ -227,6 +246,14 @@ export function periodExample(operation: Record<string, unknown>) {
     || scan.checked >= scan.turns || scan.expiresAtMs <= Date.now()) throw new Error();
   scan.checked = Math.min(scan.turns, scan.checked + 16);
   if (scan.checked < scan.turns) return { ...scan, status: "scanning", limit: 1024 };
+  if (scan.localPeriod && localTerms) {
+    const boundary = localExample(scan, localTerms);
+    if (localMode() === "stale" && !localStale) {
+      localStale = true;
+      boundary.accounts[0].reports[1].startMs++;
+    }
+    return { ...scan, status: "ready", limit: 1024, boundary };
+  }
   if (sources()) {
     if (!scan.separateSources || signedCycle() === "sources-mismatch") {
       const { scopeKey: key, target, turns, renewalReview, separateSources } = scan;
@@ -249,7 +276,7 @@ export function periodExample(operation: Record<string, unknown>) {
 }
 
 function acceptScan(scope: string, signed: Record<string, unknown>) {
-  if (!scan || scan.scopeKey !== scope || scan.checked !== scan.turns || scan.expiresAtMs <= Date.now()) return false;
+  if (!scan || scan.localPeriod || scan.scopeKey !== scope || scan.checked !== scan.turns || scan.expiresAtMs <= Date.now()) return false;
   const { ticket, turns, target } = scan;
   const source = scan.separateSources && sourceExample(scan);
   scan = undefined;
@@ -374,8 +401,19 @@ export function handleBudgetRenewalFixture(command: string, params: Record<strin
   const schedule = matchSchedule(params.scopeKey, signed?.trigger);
   const grouped = schedule ? schedule.kind === "webhook" : signedCycle() === "group";
   const large = sources() || signedCycle() === "bulk";
-  const review = scan?.separateSources ? sourceExample(scan).review : large ? bulkReview(params.scopeKey) : schedule?.review ?? (grouped ? sharedReview(params.scopeKey) : sampleReview);
-  if (signed && large) {
+  let review = scan?.separateSources ? sourceExample(scan).review : large ? bulkReview(params.scopeKey) : schedule?.review ?? (grouped ? sharedReview(params.scopeKey) : sampleReview);
+  let local;
+  if (signed && scan?.localPeriod && localTerms) {
+    const current = scan;
+    scan = undefined;
+    if (current.scopeKey !== params.scopeKey || current.renewalReview !== params.renewalReview
+      || current.checked !== current.turns || current.expiresAtMs <= Date.now()
+      || resetAtMs !== localTerms.resetAtMs || limitNano !== localTerms.limitNano
+      || !confirmLocal(current, signed, localTerms)) return rejected("orch.error.budgetClosingChanged");
+    local = localExample(current, localTerms).receipt;
+    review = local.review;
+    localTerms = undefined;
+  } else if (signed && large) {
     if (resetAtMs !== sampleEnd || !acceptScan(params.scopeKey, signed)) return rejected("orch.error.budgetClosingChanged");
   } else if (signed) {
     const match = schedule
@@ -414,5 +452,6 @@ export function handleBudgetRenewalFixture(command: string, params: Record<strin
   budgets.set(params.scopeKey, renewed);
   return { ok: true, requestId, result: {
     ...projectBudgetHistory(structuredClone(renewed)), ...(signed ? { subscriptionBoundaryReview: review } : {}),
+    ...(local ? { subscriptionRollover: local } : {}),
   } };
 }

@@ -18,6 +18,7 @@ use crate::orchestration::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use verify::{Candidate, Job, Start};
+use windows::local::{Scan, Terms};
 
 mod verify;
 pub(in crate::orchestration::billing_receipts::entitlement) mod windows;
@@ -47,6 +48,12 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         scope_key: String,
         renewal_review: String,
     },
+    BeginLocal {
+        target: Subject,
+        scope_key: String,
+        renewal_review: String,
+        terms: Terms,
+    },
     Advance {
         ticket: String,
         checked: usize,
@@ -64,8 +71,28 @@ struct Intent {
     renewal: String,
 }
 
+enum Work {
+    Standard(Box<Job>),
+    Local(Box<Scan>),
+}
+
+impl Work {
+    fn checked(&self) -> usize {
+        match self {
+            Self::Standard(job) => job.checked,
+            Self::Local(scan) => scan.checked(),
+        }
+    }
+    fn progress(&self, lease: &Lease) -> Value {
+        match self {
+            Self::Standard(job) => job.progress(lease),
+            Self::Local(scan) => scan.progress(lease),
+        }
+    }
+}
+
 enum Phase {
-    Page(Box<Job>),
+    Page(Work),
     Complete(Box<Candidate>),
 }
 
@@ -84,11 +111,11 @@ impl Manager {
         self.comparisons.revoke();
     }
 
-    fn resume(&self, ticket: &str, epoch: u64, checked: usize) -> Result<(Lease, Box<Job>)> {
+    fn resume(&self, ticket: &str, epoch: u64, checked: usize) -> Result<(Lease, Work)> {
         let (lease, Phase::Page(job)) = self.periods.take(
             ticket,
             epoch,
-            |state| matches!(state,Phase::Page(job) if job.checked==checked),
+            |state| matches!(state,Phase::Page(job) if job.checked()==checked),
         )?
         else {
             return Err(changed());
@@ -120,6 +147,10 @@ impl Manager {
             || !domain_auth::is_desktop_human(principal)
             || principal.channel != "desktop:main"
             || principal.audience != "taomni.orchestration.desktop"
+            || (request.params["subscriptionBoundary"]
+                .get("localPeriod")
+                .is_some()
+                && principal.device_id.as_deref() != Some("local-desktop"))
         {
             return None;
         }
@@ -128,6 +159,10 @@ impl Manager {
         let (lease, candidate) = self.claim(id, epoch)?;
         let checked = (|| {
             if raw != &candidate.choice
+                || candidate
+                    .local
+                    .as_ref()
+                    .is_some_and(|terms| !terms.matches(&request.params))
                 || request.params["scopeKey"] != candidate.scope.scope
                 || request.params["renewalReview"] != candidate.scope.renewal
             {
@@ -191,7 +226,7 @@ impl Approval {
         reset: i64,
         next: i64,
         now: i64,
-    ) -> Option<(String, String)> {
+    ) -> Option<(String, String, Option<Value>)> {
         let expected = &self.candidate;
         let time = s.authorization_now(now);
         if !self.lease.fresh(host.vault_epoch, time)
@@ -201,28 +236,38 @@ impl Approval {
             || expected.end != next
             || p["renewalReview"] != expected.scope.renewal
             || p["subscriptionBoundary"] != expected.choice
+            || expected.local.as_ref().is_some_and(|t| !t.matches(p))
+            || Stamp::current(s).ok()?.authorities != expected.version.authorities
         {
             return None;
         }
         Some((
             expected.choice["review"].as_str()?.into(),
             expected.audit.clone(),
+            expected
+                .local
+                .as_ref()
+                .map(|_| expected.response["boundary"]["receipt"].clone()),
         ))
     }
 }
 
 enum Step {
     Direct(Value),
-    Page(Box<Job>),
+    Page(Work),
     Ready(Box<Candidate>),
 }
 
-fn advance(owner: &OrchestrationService, lease: &Lease, mut job: Box<Job>) -> Result<Step> {
+fn advance(owner: &OrchestrationService, lease: &Lease, work: Work) -> Result<Step> {
+    let mut job = match work {
+        Work::Standard(job) => job,
+        Work::Local(scan) => return scan.advance(owner, lease),
+    };
     if !job.advance(owner, lease)? {
         return Ok(Step::Direct(job.intent.response("absent", job.total)));
     }
     if job.checked < job.total {
-        return Ok(Step::Page(job));
+        return Ok(Step::Page(Work::Standard(job)));
     }
     let proposal = job.finish(owner, lease)?.recheck(owner, lease)?;
     Ok(Step::Ready(Box::new(proposal)))
@@ -259,10 +304,29 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
                 manager.periods.begin(epoch)?
             };
             let step = Job::start(owner, &lease, intent).map(|start| match start {
-                Start::Scan(job) => Step::Page(job),
+                Start::Scan(job) => Step::Page(Work::Standard(job)),
                 Start::Immediate(value) => Step::Direct(value),
             });
             (lease, step)
+        }
+        Operation::BeginLocal {
+            target,
+            scope_key,
+            renewal_review,
+            terms,
+        } => {
+            let intent = Intent {
+                separate: false,
+                subject: target.clone(),
+                scope: scope_key.clone(),
+                renewal: renewal_review.clone(),
+            };
+            let lease = {
+                let _guard = owner.authority_guard(COMMAND, epoch)?;
+                manager.periods.begin(epoch)?
+            };
+            let start = Scan::start(owner, &lease, intent, terms.clone());
+            (lease, start)
         }
         Operation::Advance { ticket, checked } => {
             let (lease, job) = manager.resume(ticket, epoch, *checked)?;

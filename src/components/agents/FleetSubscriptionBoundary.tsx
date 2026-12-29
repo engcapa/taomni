@@ -3,12 +3,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { getLocale, useT } from "../../lib/i18n";
 import { billingCurrency, billingIdentifier } from "../../lib/orchestration/billingTerms";
 import { cancelPeriod, PERIOD_LIMIT, scanPeriod, type PeriodProgress } from "../../lib/orchestration/periodScan";
+import { matchesRollover } from "../../lib/orchestration/periodRollover";
 import { validNano } from "../../lib/orchestration/nanoUsd";
 import { fields } from "../../lib/orchestration/workerOperation";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
 import { useDeadline } from "./FleetApproval";
+import { usePeriodRollover } from "./FleetPeriodRollover";
 import { FleetPeriodWindows } from "./FleetPeriodWindows";
 import { FleetPeriodSources, sourceConsents, validSources, type SourceBoundary } from "./FleetPeriodSources";
 import type { Budget } from "./budgetPeriod";
@@ -32,7 +34,8 @@ type Boundary = SourceBoundary | ({
 } & (Source | { accounts: Member[] }));
 type Target = { scopeKey: string; renewalReview: string } & ({ runId: string } | { trigger: Trigger });
 type Result = Target & { status: "boundary" | "triggerBoundary"; boundary: Boundary | null };
-type Props = { runId: string; trigger?: Trigger; generation: string; epoch: number; budget?: Budget; onChange: () => void };
+type Props = { runId: string; trigger?: Trigger; generation: string; epoch: number; budget?: Budget;
+  limitNano: string; manualEnd: number; onChange: () => void };
 type Choice = { separate?: boolean } & ({ key: string; state: "failed" | "absent" | "cancelled" }
   | { key: string; state: "busy"; progress?: PeriodProgress }
   | { key: string; state: "paused"; progress: PeriodProgress }
@@ -121,7 +124,7 @@ async function read(generation: string, target: Target, budget: Budget, provider
   return result.boundary;
 }
 
-export function useSubscriptionBoundary({ runId, trigger, generation, epoch, budget, onChange }: Props) {
+export function useSubscriptionBoundary({ runId, trigger, generation, epoch, budget, limitNano, manualEnd, onChange }: Props) {
   const t = useT();
   const enabled = fleet((s) => s.connected && s.windowLabel === "main" && s.capabilities.includes("billing.boundary"));
   const independent = fleet((s) => s.capabilities.includes("billing.triggerBoundary"));
@@ -179,6 +182,18 @@ export function useSubscriptionBoundary({ runId, trigger, generation, epoch, bud
     if (node?.isConnected && node.ownerDocument.activeElement === node.ownerDocument.body) node.focus({ preventScroll: true });
   }, [paged, busy, expired, progress, item?.state, item?.separate, offer]);
 
+  const local = usePeriodRollover({
+    generation, epoch, budget, limitNano, resetAtMs: manualEnd, disabled: busy || selected || pending,
+    target: key && paged && scopeKey && renewalReview
+      ? { ...(direct ? { trigger: direct } : { runId }), scopeKey, renewalReview } : undefined,
+    onChange,
+    onStart: () => {
+      current.current++;
+      release();
+      setChoice(undefined);
+    },
+  });
+
   function stop() {
     current.current++;
     release();
@@ -187,7 +202,7 @@ export function useSubscriptionBoundary({ runId, trigger, generation, epoch, bud
   }
 
   async function check(resume?: PeriodProgress, separate = false) {
-    if (separate && !sourcesEnabled) return;
+    if (local.active || (separate && !sourcesEnabled)) return;
     if (!key || !budget || !provider || !scopeKey || !renewalReview || (busy && !resume)) return;
     if (resume && (expired || item?.state !== "paused" || outstanding.current !== resume.ticket)) return;
     if (!resume) release();
@@ -258,12 +273,12 @@ export function useSubscriptionBoundary({ runId, trigger, generation, epoch, bud
     {byTurn && <p data-testid="fleet-period-turns" className="text-[var(--taomni-text-muted)]">
       {t(shared ? "orchestration.periodSharedProof" : "orchestration.periodTurnProof")}
     </p>}
-    <Button ref={lookup} data-testid="fleet-period-lookup" busy={!item?.separate && busy && item?.state === "busy"} disabled={busy} onClick={() => void check()}>
+    <Button ref={lookup} data-testid="fleet-period-lookup" busy={!item?.separate && busy && item?.state === "busy"} disabled={busy || local.active} onClick={() => void check()}>
       {t("orchestration.periodLookup")}
     </Button>
     {sourcesEnabled && <div className="space-y-1">
       <p className="text-[var(--taomni-text-muted)]">{t("orchestration.periodSourcesProof")}</p>
-      <Button ref={sourceLookup} data-testid="fleet-period-source-lookup" disabled={busy}
+      <Button ref={sourceLookup} data-testid="fleet-period-source-lookup" disabled={busy || local.active}
         busy={!!item?.separate && busy && item?.state === "busy"} onClick={() => void check(undefined, true)}>
         {t("orchestration.periodSourcesLookup")}
       </Button>
@@ -339,15 +354,18 @@ export function useSubscriptionBoundary({ runId, trigger, generation, epoch, bud
         target={{ ...(direct ? { trigger: direct } : { runId }), scopeKey, renewalReview, resetAtMs: budget.resetAtMs }} />}
   </div> : null;
   return {
-    control, busy, selected, pending, expired: (selected || pending) && expired,
+    control, selected, pending, localPending: local.pending, localControl: local.control,
+    busy: busy || local.busy, expired: ((selected || pending) && expired) || local.expired,
     end: selected ? offer?.endMs : undefined,
-    submitted: () => { outstanding.current = null; },
-    decision: selected && offer && !expired ? {
+    submitted: () => { outstanding.current = null; local.submitted(); },
+    acknowledged: (receipt: Budget) => matchesRollover(receipt.subscriptionRollover, local.receipt)
+      && receipt.subscriptionBoundaryReview === (local.decision?.review ?? (selected && !expired ? offer?.review : undefined)),
+    decision: local.decision ?? (selected && offer && !expired ? {
       ...(direct ? { trigger: direct, coverage: offer.coverage } : { runId }),
       review: offer.review, confirmed: true,
       ...(progress ? { batch: { ticket: progress.ticket, turns: progress.turns } } : {}),
       ...("accounts" in offer ? { accounts: offer.accounts } : {}),
       ...("sources" in offer ? { sourceConsents: sourceConsents(offer) } : {}),
-    } : undefined,
+    } : undefined),
   };
 }

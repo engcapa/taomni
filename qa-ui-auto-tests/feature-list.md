@@ -16191,6 +16191,10 @@ controls:
 - id: fleet-automation-budget-read
   selector: '[data-testid="fleet-automation-budget-read"]'
   kind: interactive
+- id: fleet-automation-reset-date
+  selector: '[data-testid="fleet-automation-reset-date"]'
+  kind: interactive
+  optional: true
 - id: fleet-automation-limit
   selector: '[data-testid="fleet-automation-limit"]'
   kind: interactive
@@ -16481,6 +16485,45 @@ controls:
   optional: true
 - id: fleet-windows-result
   selector: '[data-testid="fleet-windows-result"]'
+  kind: display
+  optional: true
+- id: fleet-local-period-check
+  selector: '[data-testid="fleet-local-period-check"]'
+  kind: interactive
+  optional: true
+- id: fleet-local-period-dismiss
+  selector: '[data-testid="fleet-local-period-dismiss"]'
+  kind: interactive
+  optional: true
+- id: fleet-local-period-continue
+  selector: '[data-testid="fleet-local-period-continue"]'
+  kind: interactive
+  optional: true
+- id: fleet-local-period-account
+  selector: '[data-testid^="fleet-local-period-account-"]'
+  kind: interactive
+  optional: true
+  aliases:
+  - '[data-testid="fleet-local-period-account-1"]'
+  - '[data-testid="fleet-local-period-account-2"]'
+- id: fleet-local-period-carry
+  selector: '[data-testid="fleet-local-period-carry"]'
+  kind: interactive
+  optional: true
+- id: fleet-local-period-offer
+  selector: '[data-testid="fleet-local-period-offer"]'
+  kind: display
+  optional: true
+- id: fleet-local-period-stale
+  selector: '[data-testid="fleet-local-period-stale"]'
+  kind: display
+  optional: true
+- id: fleet-local-period-error
+  selector: '[data-testid="fleet-local-period-error"]'
+  kind: display
+  optional: true
+- id: fleet-local-period-progress
+  selector: '[data-testid="fleet-local-period-progress"]'
   kind: display
   optional: true
 - id: fleet-period-lookup
@@ -19070,6 +19113,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R461–R465 的 TC-AGENT-123 覆盖逐户异步账期连续性、本机手填上限和日期、逐户授权、保留冻结、重新核验、分段取消与预算真实回执约束。浏览器使用隔离样例，实际签发方、进程、授权撤销及持久化待原生取证。
 
 R456–R460 的 TC-AGENT-122 验证失败 GitHub Actions 任务日志的单次审批、区间长度、过滤结果、超额拒绝及撤回。访问和范围响应仍需获准测试仓库及原生托管证据。
 

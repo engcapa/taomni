@@ -304,6 +304,7 @@ impl OrchestrationStore {
                 "billing.triggerBoundary".into(),
                 "billing.periodScan".into(),
                 "billing.periodWindows".into(),
+                "billing.periodRollover".into(),
                 "p3.controls".into(),
                 "run.tools".into(),
                 #[cfg(unix)]

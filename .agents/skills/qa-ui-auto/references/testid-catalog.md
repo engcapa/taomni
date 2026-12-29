@@ -3893,6 +3893,7 @@
 - `[data-testid="fleet-automation-confirm-no-credential"]` — interactive — F-WS-6.fleet-automation-confirm-no-credential
 - `[data-testid="fleet-automation-budget"]` — display — F-WS-6.fleet-automation-budget
 - `[data-testid="fleet-automation-budget-read"]` — interactive — F-WS-6.fleet-automation-budget-read
+- `[data-testid="fleet-automation-reset-date"]` — interactive [optional] — F-WS-6.fleet-automation-reset-date
 - `[data-testid="fleet-automation-limit"]` — interactive — F-WS-6.fleet-automation-limit
 - `[data-testid="fleet-automation-budget-save"]` — interactive — F-WS-6.fleet-automation-budget-save
 - `[data-testid="fleet-automation-close"]` — interactive — F-WS-6.fleet-automation-close
@@ -3978,6 +3979,17 @@
 - `[data-testid="fleet-windows-absent"]` — display [optional] — F-WS-6.fleet-windows-absent
 - `[data-testid="fleet-windows-limit"]` — display [optional] — F-WS-6.fleet-windows-limit
 - `[data-testid="fleet-windows-result"]` — display [optional] — F-WS-6.fleet-windows-result
+- `[data-testid="fleet-local-period-check"]` — interactive [optional] — F-WS-6.fleet-local-period-check
+- `[data-testid="fleet-local-period-dismiss"]` — interactive [optional] — F-WS-6.fleet-local-period-dismiss
+- `[data-testid="fleet-local-period-continue"]` — interactive [optional] — F-WS-6.fleet-local-period-continue
+- `[data-testid^="fleet-local-period-account-"]` — interactive [optional] — F-WS-6.fleet-local-period-account
+  ↳ `[data-testid="fleet-local-period-account-1"]` — alias
+  ↳ `[data-testid="fleet-local-period-account-2"]` — alias
+- `[data-testid="fleet-local-period-carry"]` — interactive [optional] — F-WS-6.fleet-local-period-carry
+- `[data-testid="fleet-local-period-offer"]` — display [optional] — F-WS-6.fleet-local-period-offer
+- `[data-testid="fleet-local-period-stale"]` — display [optional] — F-WS-6.fleet-local-period-stale
+- `[data-testid="fleet-local-period-error"]` — display [optional] — F-WS-6.fleet-local-period-error
+- `[data-testid="fleet-local-period-progress"]` — display [optional] — F-WS-6.fleet-local-period-progress
 - `[data-testid="fleet-period-lookup"]` — interactive [optional] — F-WS-6.fleet-period-lookup
 - `[data-testid="fleet-period-accounts"]` — display [optional] — F-WS-6.fleet-period-accounts
 - `[data-testid="fleet-period-trigger"]` — display [optional] — F-WS-6.fleet-period-trigger

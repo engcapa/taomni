@@ -1,6 +1,8 @@
 //! Real signed inputs and the production budget status and balance commands.
 //! No network, provider process, real wallet or clock changes.
 use super::*;
+#[path = "subscription_rollover_tests.rs"]
+mod rollover_tests;
 
 fn action(operation: Value) -> Value {
     json!({"type":"periodWindows","operation":operation})

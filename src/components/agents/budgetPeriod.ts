@@ -1,3 +1,4 @@
+import type { RolloverReceipt } from "../../lib/orchestration/periodRollover";
 import { validNano } from "../../lib/orchestration/nanoUsd";
 export { validNano };
 
@@ -32,6 +33,7 @@ export type EarlierHistory = HistoryPage & HistoryRequest;
 
 export type Budget = HistoryPage & {
   subscriptionBoundaryReview?: string;
+  subscriptionRollover?: RolloverReceipt;
   scopeKey?: string;
   blockReason?: string;
   blocked?: boolean;

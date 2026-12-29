@@ -144,6 +144,10 @@ impl Schedule {
     }
 
     fn occur_as(&self, account: &str, issuer: &str) -> String {
+        self.occur_until(account, issuer, 200)
+    }
+
+    fn occur_until(&self, account: &str, issuer: &str, boundary: i64) -> String {
         let d = &self.d;
         let mut identity = d.f.identity();
         identity["issuer"] = json!(issuer);
@@ -198,6 +202,7 @@ impl Schedule {
             .unwrap();
         let mut bill = d.f.invoice(&dispatch);
         bill["identity"] = identity.clone();
+        bill["cycleEndMs"] = json!(boundary);
         bill["nativeSession"] = json!(session);
         bill["nativeTurn"] = json!(native);
         bill["receiptId"] = json!(format!("receipt-{account}"));
@@ -215,6 +220,17 @@ impl Schedule {
             .unwrap();
         if account != "verified-a" {
             for mut b in [d.previous.clone(), d.next.clone()] {
+                if b["cycleStartMs"] == 100 {
+                    b["cycleEndMs"] = json!(boundary);
+                    if boundary != 200 {
+                        b["observedAtMs"] = json!(115);
+                        b["issuedAtMs"] = json!(116);
+                        b["usedNano"] = json!("7");
+                        b["remainingNano"] = json!("93");
+                    }
+                } else {
+                    b["cycleStartMs"] = json!(boundary);
+                }
                 b["identity"] = identity.clone();
                 b["dispatchId"] = json!(dispatch);
                 b["reportId"] = json!(format!("b-{}", b["reportId"].as_str().unwrap()));

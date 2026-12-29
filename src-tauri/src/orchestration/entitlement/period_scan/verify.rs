@@ -231,6 +231,7 @@ impl Job {
         }
         Ok(Candidate {
             initial: self.initial,
+            local: None,
             version: final_stamp,
             scope: self.intent,
             choice,
@@ -259,7 +260,8 @@ fn decision(selection: &Selection, intent: &Intent, lease: &Lease, total: usize)
 // only the exact approved projection and audit, never issuer secrets.
 #[derive(Clone)]
 pub(super) struct Candidate {
-    initial: Stamp,
+    pub initial: Stamp,
+    pub local: Option<super::Terms>,
     pub version: Stamp,
     pub scope: Intent,
     pub choice: Value,
@@ -285,15 +287,19 @@ impl Candidate {
             if self.initial == self.version && self.version == version {
                 return Ok(self);
             }
-            let Start::Scan(mut job) = Job::start(owner, lease, self.scope.clone())? else {
-                return Err(changed());
-            };
-            while job.checked < job.total {
-                if !job.advance(owner, lease)? {
+            let fresh = if let Some(terms) = &self.local {
+                super::Scan::rebuild(owner, lease, self.scope.clone(), terms.clone())?
+            } else {
+                let Start::Scan(mut job) = Job::start(owner, lease, self.scope.clone())? else {
                     return Err(changed());
+                };
+                while job.checked < job.total {
+                    if !job.advance(owner, lease)? {
+                        return Err(changed());
+                    }
                 }
-            }
-            let fresh = job.finish(owner, lease)?;
+                job.finish(owner, lease)?
+            };
             if fresh.choice != self.choice
                 || fresh.response != self.response
                 || fresh.audit != self.audit

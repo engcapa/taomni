@@ -32,6 +32,7 @@ struct Decision {
 pub(in crate::orchestration) struct Accepted {
     review: String,
     audit: String,
+    local: Option<Value>,
 }
 
 pub(in crate::orchestration) fn check(
@@ -55,10 +56,14 @@ pub(in crate::orchestration) fn check(
         {
             return Err(outdated());
         }
-        let (review, audit) = sealed
+        let (review, audit, local) = sealed
             .accept(s, host, params, scope, reset, next, now)
             .ok_or_else(outdated)?;
-        return Ok(Some(Accepted { review, audit }));
+        return Ok(Some(Accepted {
+            review,
+            audit,
+            local,
+        }));
     }
     if raw.get("accounts").is_some_and(|rows| {
         rows.as_array()
@@ -111,6 +116,7 @@ pub(in crate::orchestration) fn check(
         .map_err(|_| outdated())?;
     Ok(Some(Accepted {
         review: choice.review,
+        local: None,
         audit,
     }))
 }
@@ -123,11 +129,17 @@ impl Accepted {
         now: i64,
         receipt: &mut Value,
     ) -> Result<()> {
+        let policy = if let Some(local) = &self.local {
+            receipt["subscriptionRollover"] = local.clone();
+            "billing.subscription.local-rollover.v1"
+        } else {
+            "billing.subscription.boundary.v1"
+        };
         s.conn
             .execute(
                 "INSERT INTO audit_log(operation_id,actor,policy,decision,result,created_at)
-             VALUES(?1,'desktop:main','billing.subscription.boundary.v1','confirmed',?2,?3)",
-                params![id, self.audit, now],
+             VALUES(?1,'desktop:main',?4,'confirmed',?2,?3)",
+                params![id, self.audit, now, policy],
             )
             .map_err(|_| outdated())?;
         receipt["subscriptionBoundaryReview"] = json!(self.review);

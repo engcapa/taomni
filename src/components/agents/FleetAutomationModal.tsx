@@ -38,6 +38,7 @@ function IndependentBudget({ trigger, generation }: { trigger: AutomationTrigger
   const fixed = typeof old === "number" && !expired;
   const reviewed = !!scopeKey && !!budget && completeBudgetPeriod(budget, scopeKey);
   const boundary = useSubscriptionBoundary({
+    limitNano, manualEnd: date ? Date.parse(date) : NaN,
     runId: owned ? origin : "", generation, epoch, onChange: () => setConsent(false),
     trigger: { id: trigger.id, kind: trigger.kind, projectId: trigger.projectId },
     budget: editable && reviewed && expired && !trigger.credentialRequirementPending && !trigger.credentialReviewRequired
@@ -46,7 +47,7 @@ function IndependentBudget({ trigger, generation }: { trigger: AutomationTrigger
   const resetAtMs = boundary.end ?? (date ? Date.parse(date) : NaN);
   const validDate = Number.isSafeInteger(resetAtMs) && resetAtMs > Date.now() && resetAtMs <= 8_640_000_000_000_000;
   const carry = reviewed && expired && !!budget.carryReview;
-  const canRenew = reviewed && !boundary.busy && !boundary.pending && !boundary.expired && !budget.previousPeriodUnresolved && (carry ||
+  const canRenew = reviewed && !boundary.busy && !boundary.localPending && !boundary.pending && !boundary.expired && !budget.previousPeriodUnresolved && (carry ||
     (!budget.actorRecoveryRequired && budget.reservedNano === "0" && budget.unknownNano === "0"))
     && validDate && typeof old === "number" && resetAtMs > old && !!limitNano;
   async function request<T>(command: string, params: Record<string, unknown>, apply: (value: T) => void) {
@@ -86,7 +87,7 @@ function IndependentBudget({ trigger, generation }: { trigger: AutomationTrigger
     void request<Budget>("budget.set", params, (value) => {
       if (renew) {
         if (!budget || !matchingRenewal(value, scopeKey, budget, resetAtMs, limitNano)
-          || value.subscriptionBoundaryReview !== boundary.decision?.review) {
+          || !boundary.acknowledged(value)) {
           throw new Error(t("orchestration.budgetRenewalUnconfirmed"));
         }
         setBudget(value); setDate(""); setMessage(t(carry ? "orchestration.budgetCarried" : "orchestration.budgetRenewed"));
@@ -114,7 +115,8 @@ function IndependentBudget({ trigger, generation }: { trigger: AutomationTrigger
       <label className="block">{t("orchestration.limitUsd")}<input data-testid="fleet-automation-limit" className="taomni-input w-full" inputMode="decimal" value={limit} onChange={(e) => { setLimit(e.target.value); setConsent(false); }} /></label>
       {boundary.control}
       {boundary.selected && !boundary.expired && <p>{t("orchestration.periodFixed")}</p>}
-      <label className="block">{t("orchestration.budgetPeriodEnd")}<input className="taomni-input w-full" type="datetime-local" disabled={fixed || boundary.selected || boundary.pending} value={boundary.selected || boundary.pending ? "" : date} onChange={(e) => { setDate(e.target.value); setConsent(false); }} /></label>
+      <label className="block">{t("orchestration.budgetPeriodEnd")}<input className="taomni-input w-full" type="datetime-local" data-testid="fleet-automation-reset-date" disabled={fixed || boundary.selected || boundary.pending} value={boundary.selected || boundary.pending ? "" : date} onChange={(e) => { setDate(e.target.value); setConsent(false); }} /></label>
+      {boundary.localControl}
       {fixed && <p>{t("orchestration.budgetBoundaryFixed")}</p>}
       {expired ? <>
         {carry && <p role="status">{t("orchestration.budgetCarryHint", {
@@ -122,6 +124,7 @@ function IndependentBudget({ trigger, generation }: { trigger: AutomationTrigger
         })}</p>}
         <p>{t(canRenew ? "orchestration.budgetConsentRequired"
           : boundary.busy ? "orchestration.periodChecking" : boundary.expired ? "orchestration.periodFailed"
+          : boundary.localPending ? "orchestration.localPeriodPending"
           : boundary.pending ? "orchestration.periodSourcesPending"
           : !reviewed ? "orchestration.budgetStatusRequired"
           : !carry && budget.actorRecoveryRequired ? "orchestration.budgetActorRecoveryRequired"

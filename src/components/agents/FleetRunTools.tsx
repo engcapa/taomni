@@ -91,6 +91,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   const renewalKnown = !!observedBudget && completeBudgetPeriod(observedBudget, scopeKey);
   const boundary = useSubscriptionBoundary({
     runId: run.state === "active" ? runId : "", generation, epoch, onChange: () => setRenewConfirmed(false),
+    limitNano, manualEnd: budgetReset ? Date.parse(budgetReset) : NaN,
     trigger: budgetTarget === "trigger" ? { id: trigger, kind: "cron", projectId: repoRoot } : undefined,
     budget: canEditPeriod && connected && renewalKnown && expiredBudget ? observedBudget : undefined,
   });
@@ -100,6 +101,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   const carry = renewalKnown && expiredBudget && !!observedBudget.carryReview;
   const renewalBlocked = !renewalKnown ? "orchestration.budgetStatusRequired"
     : boundary.busy ? "orchestration.periodChecking" : boundary.expired ? "orchestration.periodFailed"
+    : boundary.localPending ? "orchestration.localPeriodPending"
     : boundary.pending ? "orchestration.periodSourcesPending"
     : !carry && observedBudget.actorRecoveryRequired ? "orchestration.budgetActorRecoveryRequired"
       : !carry && (observedBudget.previousPeriodUnresolved || observedBudget.reservedNano !== "0" || observedBudget.unknownNano !== "0")
@@ -248,7 +250,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
       ...(boundary.decision ? { subscriptionBoundary: boundary.decision } : {}),
       ...(composite ? { inheritComposite: true } : {}) }, (r) => {
       if (!matchingRenewal(r, scopeKey, observedBudget, nextReset, limitNano)
-        || r.subscriptionBoundaryReview !== boundary.decision?.review) {
+        || !boundary.acknowledged(r)) {
         throw new Error("Invalid budget renewal receipt");
       }
       setBudgetSnapshot({ key: budgetKey, budget: r });
@@ -329,6 +331,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
             <input type="datetime-local" className="taomni-input w-full" data-testid="fleet-budget-reset-date"
               disabled={fixedBoundary || boundary.selected || boundary.pending} value={boundary.selected || boundary.pending ? "" : budgetReset} onChange={(e) => { setBudgetReset(e.target.value); setRenewConfirmed(false); }} />
           </label>
+          {boundary.localControl}
           {boundary.selected && !boundary.expired && <p>{t("orchestration.periodFixed")}</p>}
           {fixedBoundary && <p>{t("orchestration.budgetBoundaryFixed")}</p>}
           {!observedBudget && <p>{t("orchestration.budgetStatusRequired")}</p>}

@@ -11,6 +11,8 @@ use crate::orchestration::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+#[path = "local.rs"]
+pub(in crate::orchestration::billing_receipts::entitlement) mod local;
 #[path = "window_rows.rs"]
 mod rows;
 

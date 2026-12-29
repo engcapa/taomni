@@ -21,6 +21,8 @@ pub(super) struct Table {
     reports: BTreeSet<[u8; 32]>,
     receipts: BTreeSet<[u8; 32]>,
     provenance: Sha256,
+    earliest: Option<i64>,
+    invalid_hold: bool,
 }
 
 enum Settlement {
@@ -191,6 +193,13 @@ impl Table {
             )
             .map_err(|_| changed())?;
         let local = settled.as_deref().map(amount).transpose()?;
+        self.earliest = Some(
+            self.earliest
+                .map_or(bill.metered_at_ms, |time| time.min(bill.metered_at_ms)),
+        );
+        if matches!(state.as_str(), "reserved" | "unknown") {
+            self.invalid_hold |= local.is_some() || !amount(&held).is_ok_and(|n| n > 0);
+        }
         let outcome = match state.as_str() {
             "reserved" | "unknown" => Settlement::Held,
             "settled" if local == Some(usd) => Settlement::Exact,
@@ -236,5 +245,57 @@ impl Table {
             json!({"accounts":self.accounts.len(),"occurrences":occurrences,"windows":views}),
             hex::encode(self.provenance.finalize()),
         ))
+    }
+}
+
+// Only the explicit local rollover reads these anchors. A read-only
+// comparison continues to show discrepancies, multiple plans and late bills.
+pub(super) struct Origin {
+    pub series: String,
+    pub currency: String,
+    pub first: i64,
+    pub billed: BTreeMap<String, i64>,
+}
+
+impl Table {
+    pub(super) fn origins(
+        &self,
+        previous: Option<i64>,
+    ) -> Result<(BTreeMap<String, Origin>, usize)> {
+        if !(2..=MAX_ACCOUNTS).contains(&self.accounts.len())
+            || self.invalid_hold
+            || self
+                .earliest
+                .is_none_or(|first| previous.is_some_and(|start| first < start))
+        {
+            return Err(changed());
+        }
+        let mut groups = BTreeMap::new();
+        let mut held = 0;
+        for row in self.windows.values() {
+            let b = &row.report;
+            if row.newer != 0
+                || row.unmatched != 0
+                || row.after_reset != 0
+                || row.through_report > amount(&b.used_nano)?
+            {
+                return Err(changed());
+            }
+            let origin = groups.entry(row.account.clone()).or_insert_with(|| Origin {
+                series: b.series(),
+                currency: b.currency.clone(),
+                first: b.cycle_start_ms,
+                billed: BTreeMap::new(),
+            });
+            if origin.series != b.series()
+                || origin.currency != b.currency
+                || origin.billed.insert(b.cycle(), b.revision).is_some()
+            {
+                return Err(changed());
+            }
+            origin.first = origin.first.min(b.cycle_start_ms);
+            held += row.held;
+        }
+        Ok((groups, held))
     }
 }
