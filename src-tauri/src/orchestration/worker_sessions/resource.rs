@@ -11,6 +11,8 @@ pub(super) struct Remote {
 pub(super) enum Resource {
     #[cfg(target_os = "linux")]
     Chat(Box<chat::Input>),
+    #[cfg(target_os = "linux")]
+    Web(Box<web::Input>),
     Connection(Box<Remote>),
     Notes(Box<notes::Input>),
     #[cfg(target_os = "linux")]
@@ -41,7 +43,7 @@ impl Resource {
             Self::Notes(_) => None,
             Self::Connection(remote) => remote.trust.as_ref(),
             #[cfg(target_os = "linux")]
-            Self::Chat(_) | Self::Workspace(_) => None,
+            Self::Chat(_) | Self::Web(_) | Self::Workspace(_) => None,
         }
     }
 
@@ -69,6 +71,8 @@ impl Resource {
             #[cfg(target_os = "linux")]
             Self::Chat(input) => input.digest(),
             #[cfg(target_os = "linux")]
+            Self::Web(input) => input.digest(),
+            #[cfg(target_os = "linux")]
             Self::Workspace(input) => input.digest(),
         }
     }
@@ -79,6 +83,8 @@ impl Resource {
             Self::Connection(remote) => remote.source.target.scope(),
             #[cfg(target_os = "linux")]
             Self::Chat(_) => Scope::Chat,
+            #[cfg(target_os = "linux")]
+            Self::Web(_) => Scope::Web,
             #[cfg(target_os = "linux")]
             Self::Workspace(input) => input.recipe.scope(),
         }
@@ -98,6 +104,8 @@ impl Resource {
             (Self::Workspace(input), Projection::Language(answer)) => answer.response(input, id),
             #[cfg(target_os = "linux")]
             (Self::Chat(input), Projection::Chat(answer)) => input.response(id, answer),
+            #[cfg(target_os = "linux")]
+            (Self::Web(input), Projection::Web(snapshot)) => input.response(id, snapshot),
             (Self::Notes(input), _) => input.response(id, output),
             (Self::Connection(remote), _) => output.response(&remote.source.target, id),
             #[cfg(target_os = "linux")]
@@ -115,6 +123,8 @@ impl Resource {
             #[cfg(target_os = "linux")]
             Self::Chat(input) => input.check(),
             #[cfg(target_os = "linux")]
+            Self::Web(input) => input.check(),
+            #[cfg(target_os = "linux")]
             Self::Workspace(input) => input.check(),
         }
     }
@@ -124,6 +134,8 @@ impl Resource {
             Self::Notes(_) => Ok(()),
             #[cfg(target_os = "linux")]
             Self::Chat(_) => Ok(()),
+            #[cfg(target_os = "linux")]
+            Self::Web(input) => input.save(s, now),
             Self::Connection(remote) => {
                 remote.route.choice.save_for(s, self.scope().command(), now)
             }
@@ -159,7 +171,7 @@ impl Review {
             Resource::Notes(_) => Err(Failure::Revoked),
             Resource::Connection(remote) => Ok(remote.as_ref()),
             #[cfg(target_os = "linux")]
-            Resource::Chat(_) | Resource::Workspace(_) => Err(Failure::Revoked),
+            Resource::Chat(_) | Resource::Web(_) | Resource::Workspace(_) => Err(Failure::Revoked),
         }
     }
     #[cfg(target_os = "linux")]
@@ -183,6 +195,8 @@ impl Review {
                 action()
             }
             #[cfg(target_os = "linux")]
+            Resource::Web(input) => input.while_current(action),
+            #[cfg(target_os = "linux")]
             Resource::Workspace(input) => {
                 input.check()?;
                 action()
@@ -203,6 +217,11 @@ impl Review {
             }
             #[cfg(target_os = "linux")]
             Resource::Chat(input) => view["target"] = input.preview(),
+            #[cfg(target_os = "linux")]
+            Resource::Web(input) => {
+                view["target"] = input.preview();
+                view["route"] = json!(input.route.choice);
+            }
             #[cfg(target_os = "linux")]
             Resource::Workspace(input) => view["target"] = input.preview(),
         }

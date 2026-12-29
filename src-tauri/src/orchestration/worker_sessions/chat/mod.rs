@@ -2,21 +2,14 @@
 //! to the approved read-only worker. No chat history or network model API.
 use super::{Access, Failure, OrchestrationService, Projection, Result, Review, Scope, denied};
 use crate::orchestration::{
-    cli_install::resolve_managed_cli_binary,
     executor::EphemeralSecretFilter,
-    linux_sandbox::BWRAP,
     model_artifacts::reader::{self, Image},
-    model_gateway::fingerprint,
     search_projection::restricted,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::{
-    os::unix::fs::MetadataExt,
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 use zeroize::{Zeroize, Zeroizing};
 
@@ -28,66 +21,7 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 const OUTPUT: u32 = 128;
 const MAX_PROMPT: usize = 768;
 
-#[derive(Clone, PartialEq, Eq)]
-struct Program {
-    path: PathBuf,
-    stamp: (u64, u64, i64, i64, u64),
-}
-
-impl Program {
-    fn capture(path: &Path, system: bool) -> Result<Self> {
-        let meta = path.symlink_metadata().map_err(|_| denied())?;
-        if !path.is_absolute()
-            || path.canonicalize().map_err(|_| denied())? != path
-            || !meta.is_file()
-            || meta.mode() & 0o6022 != 0
-            || meta.mode() & 0o111 == 0
-            || meta.len() == 0
-            || meta.len() > 256 * 1024 * 1024
-            || meta.nlink() != 1
-            || (meta.uid() != 0 && (system || meta.uid() != unsafe { libc::geteuid() }))
-        {
-            return Err(denied());
-        }
-        let parent = path
-            .parent()
-            .ok_or_else(denied)?
-            .symlink_metadata()
-            .map_err(|_| denied())?;
-        if !parent.is_dir()
-            || parent.mode() & 0o022 != 0
-            || (parent.uid() != 0 && (system || parent.uid() != unsafe { libc::geteuid() }))
-        {
-            return Err(denied());
-        }
-        Ok(Self {
-            path: path.into(),
-            stamp: (
-                meta.dev(),
-                meta.ino(),
-                meta.ctime(),
-                meta.ctime_nsec(),
-                meta.len(),
-            ),
-        })
-    }
-    fn companion() -> Result<Self> {
-        #[cfg(test)]
-        if let Some(path) = tests::COMPANION.with(|p| p.borrow().clone()) {
-            return Self::capture(&path, false);
-        }
-        let exe = std::env::current_exe().map_err(|_| denied())?;
-        let cli = resolve_managed_cli_binary(&exe)?;
-        Self::capture(&cli.path, false)
-    }
-}
-
-pub(super) fn configured() -> bool {
-    cfg!(target_pointer_width = "64")
-        && Program::capture(Path::new(BWRAP), true).is_ok()
-        && Program::companion().is_ok()
-}
-
+use super::companion::{Companion, configured};
 pub(super) fn available(owner: &OrchestrationService) -> Result<Value> {
     if !configured() {
         return Err(denied());
@@ -109,10 +43,8 @@ fn public_text(value: &str, limit: usize, vault: u64) -> bool {
 }
 
 pub(super) struct Input {
-    image: Image,
-    cli: Program,
-    cli_sha: String,
-    sandbox: Program,
+    pub(super) image: Image,
+    pub(super) companion: Companion,
     prompt: Zeroizing<String>,
     vault: u64,
     binding: String,
@@ -133,23 +65,19 @@ impl Input {
             return Err(denied());
         }
         let image = Image::open(owner, model_id)?;
-        let cli = Program::companion()?;
-        let cli_sha = fingerprint(&cli.path)?;
-        let sandbox = Program::capture(Path::new(BWRAP), true)?;
+        let companion = Companion::capture()?;
         // A private random salt prevents short public questions from being
         // recovered by matching a stored operation digest against a wordlist.
         let mut hash = Sha256::new();
         hash.update(b"taomni.local-llm.review.v1\0");
         hash.update(uuid::Uuid::new_v4().as_bytes());
         hash.update(image.details().to_string());
-        hash.update(&cli_sha);
+        hash.update(&companion.cli_sha);
         hash.update(prompt.as_bytes());
         let binding = hex::encode(hash.finalize());
         Ok(Self {
             image,
-            cli,
-            cli_sha,
-            sandbox,
+            companion,
             prompt,
             vault: access.vault,
             binding,
@@ -158,19 +86,14 @@ impl Input {
     pub(super) fn preview(&self) -> Value {
         json!({"model":self.image.details(),"version":VERSION,"promptBytes":self.prompt.len(),
             "promptSha256":hex::encode(Sha256::digest(self.prompt.as_bytes())),
-            "maxTokens":OUTPUT,"action":super::CHAT,"cliSha256":self.cli_sha})
+            "maxTokens":OUTPUT,"action":super::CHAT,"cliSha256":self.companion.cli_sha})
     }
     pub(super) fn digest(&self) -> String {
         self.binding.clone()
     }
     pub(super) fn check(&self) -> Result<()> {
         self.image.check()?;
-        if Program::capture(Path::new(BWRAP), true)? != self.sandbox
-            || Program::capture(&self.cli.path, false)? != self.cli
-        {
-            return Err(denied());
-        }
-        Ok(())
+        self.companion.check()
     }
     fn request(&self, token: &str) -> Result<Zeroizing<Vec<u8>>> {
         #[derive(serde::Serialize)]

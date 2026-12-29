@@ -2,14 +2,16 @@ import type { OrchestrationSubscriptionSnapshot, OrchestrationTask } from "./ipc
 import { definition, languageActions, references, rename } from "./languageJob";
 import { build, canApproveJob, canPlanJob, jobCapabilities, test } from "./workspaceJob";
 
+export const documentOutline = "browser.snapshot";
 export const chat = "llm.chat";
 export const noteRead = "notes.read";
 export const noteSearch = "notes.search";
 export type NoteAction = typeof noteRead | typeof noteSearch;
-export const localActions = [build, test, ...languageActions, noteSearch, noteRead, chat] as const;
+export const localActions = [build, test, ...languageActions, noteSearch, noteRead, chat, documentOutline] as const;
 export type LocalAction = typeof localActions[number];
 
 export const localTitles = {
+  [documentOutline]: "orchestration.webOutline",
   [chat]: "orchestration.offlineChat",
   [definition]: "orchestration.languageDefinition",
   [references]: "orchestration.languageReferences",
@@ -20,6 +22,7 @@ export const localTitles = {
   [noteSearch]: "orchestration.notesSearch",
 } as const;
 export const localApprovals = {
+  [documentOutline]: "orchestration.webApprove",
   [chat]: "orchestration.offlineApprove",
   [definition]: "orchestration.languageApproveDefinition",
   [references]: "orchestration.languageApproveReferences",
@@ -42,13 +45,14 @@ export function localCapabilities(
   raw: string[], label: string | undefined, settings: OrchestrationSubscriptionSnapshot["settings"],
 ) {
   const list = jobCapabilities(raw.filter((item) => !isNote(item) && item !== "personal.mail"
-    && item !== chat && item !== "personal.draft" && item !== "wsl.list" && item !== "ocr.recognize"), label, settings.workspaceActions);
+    && item !== documentOutline && item !== chat && item !== "personal.draft" && item !== "wsl.list" && item !== "ocr.recognize"), label, settings.workspaceActions);
   if (label === "main" && settings.personalOcr === true) list.push("ocr.recognize");
   if (label === "main" && settings.wslInventory === true) list.push("wsl.list");
   if (label === "main" && settings.personalMail === true) {
     list.push("personal.mail");
     if (settings.personalDraft === true) list.push("personal.draft");
   }
+  if (label === "main" && settings.publicDocuments === true) list.push(documentOutline);
   if (label === "main" && settings.localChat === true) list.push(chat);
   if (label === "main" && settings.publicNotes === true) list.push(noteSearch, noteRead);
   return list;
@@ -60,13 +64,13 @@ export function canPlanNotes(agent: string, capabilities: string[], action: Note
 }
 
 export function canPlanLocal(agent: string, capabilities: string[], action: LocalAction) {
-  if (action === chat) return capabilities.includes("run.plan") && capabilities.includes(chat)
+  if (action === chat || action === documentOutline) return capabilities.includes("run.plan") && capabilities.includes(action)
     && ["Codex", "Claude Code", "ACP · Gemini", "acp-v2"].includes(agent);
   return isNote(action) ? canPlanNotes(agent, capabilities, action) : canPlanJob(agent, capabilities, action);
 }
 
 export function canApproveLocal(task: OrchestrationTask, capabilities: string[], action: LocalAction) {
-  if (action !== chat && !isNote(action)) return canApproveJob(task, capabilities, action);
+  if (action !== documentOutline && action !== chat && !isNote(action)) return canApproveJob(task, capabilities, action);
   return !task.parentTaskId && canPlanLocal(task.agentId, capabilities, action)
     && task.requestedScope?.length === 2 && task.requestedScope.includes(action)
     && task.requestedScope.includes("worktree:read");

@@ -18,6 +18,8 @@ mod access;
 mod catalog;
 #[cfg(target_os = "linux")]
 mod chat;
+#[cfg(target_os = "linux")]
+mod companion;
 mod engine;
 mod metadata;
 #[cfg(target_os = "linux")]
@@ -31,6 +33,8 @@ mod redis;
 mod resource;
 mod route;
 mod ssh;
+#[cfg(target_os = "linux")]
+mod web;
 mod worker;
 pub(in crate::orchestration) mod workspace;
 
@@ -40,7 +44,7 @@ use catalog::Source;
 use engine::{Engine, Scope};
 use metadata::{Failure, Projection};
 pub(crate) use receipt_api::{
-    Request, execute, execute_chat, execute_notes, execute_remote, execute_storage,
+    Request, execute, execute_chat, execute_notes, execute_remote, execute_storage, execute_web,
     execute_workspace,
 };
 pub(super) use receipts::recover;
@@ -48,6 +52,9 @@ use resource::Resource;
 use route::Route;
 pub(super) use worker::matches_request;
 
+pub(crate) const WEB: &str = "orchestration_browser_session";
+pub(super) const SNAPSHOT: &str = "browser.snapshot";
+pub(super) const WEB_HOST: &str = "browser:host:doc.rust-lang.org";
 pub(crate) const LOCAL_CHAT: &str = "orchestration_local_chat";
 pub(super) const CHAT: &str = "llm.chat";
 pub(crate) const NOTES: &str = "orchestration_note_session";
@@ -103,9 +110,9 @@ pub(super) fn configured(action: &str) -> bool {
     let Some(scope) = Scope::from_action(action) else {
         return false;
     };
-    if scope == Scope::Chat {
+    if matches!(scope, Scope::Chat | Scope::Web) {
         #[cfg(target_os = "linux")]
-        return chat::configured();
+        return companion::configured();
         #[cfg(not(target_os = "linux"))]
         return false;
     }
@@ -231,10 +238,10 @@ impl Manager {
         let key = &op.approval.access.dispatch;
         if active.len() >= MAX_PARALLEL
             || active.contains_key(key)
-            || (op.approval.access.scope == Scope::Chat
+            || (matches!(op.approval.access.scope, Scope::Chat | Scope::Web)
                 && active
                     .values()
-                    .any(|other| other.approval.access.scope == Scope::Chat))
+                    .any(|other| other.approval.access.scope == op.approval.access.scope))
             || (op.approval.access.scope.workspace()
                 && active
                     .values()
@@ -327,7 +334,9 @@ impl Operation {
                 {
                     return Err(denied());
                 }
-                if matches!(review.access.scope.command(),STORAGE|NOTES|LOCAL_CHAT){
+                #[cfg(target_os="linux")]
+                if let Projection::Web(snapshot)=&projection && snapshot.review!=review.token {return Err(denied());}
+                if matches!(review.access.scope.command(),STORAGE|NOTES|LOCAL_CHAT|WEB){
                     review.resource.response(&self.id,&projection)?;
                 }
                 if let Some(trust)=review.resource.trust(){

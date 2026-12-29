@@ -17831,6 +17831,70 @@ controls:
   selector: '[data-testid="fleet-chat-limit"]'
   kind: display
   optional: true
+- id: fleet-web-refresh
+  selector: '[data-testid="fleet-web-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-web-page
+  selector: '[data-testid="fleet-web-page"]'
+  kind: interactive
+  optional: true
+- id: fleet-web-review
+  selector: '[data-testid="fleet-web-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-web-consent
+  selector: '[data-testid="fleet-web-consent"]'
+  kind: interactive
+  optional: true
+- id: fleet-web-confirm
+  selector: '[data-testid="fleet-web-confirm"]'
+  kind: interactive
+  optional: true
+- id: fleet-web-discard
+  selector: '[data-testid="fleet-web-discard"]'
+  kind: interactive
+  optional: true
+- id: fleet-web-stop
+  selector: '[data-testid="fleet-web-stop"]'
+  kind: interactive
+  optional: true
+- id: fleet-web-route-app
+  selector: '[data-testid="fleet-web-route-app"]'
+  kind: interactive
+  optional: true
+- id: fleet-web-route-direct
+  selector: '[data-testid="fleet-web-route-direct"]'
+  kind: interactive
+  optional: true
+- id: fleet-web-route-manual
+  selector: '[data-testid="fleet-web-route-manual"]'
+  kind: interactive
+  optional: true
+- id: fleet-web-route-manual-url
+  selector: '[data-testid="fleet-web-route-manual-url"]'
+  kind: interactive
+  optional: true
+- id: fleet-web-panel
+  selector: '[data-testid="fleet-web-panel"]'
+  kind: display
+  optional: true
+- id: fleet-web-binding
+  selector: '[data-testid="fleet-web-binding"]'
+  kind: display
+  optional: true
+- id: fleet-web-notice
+  selector: '[data-testid="fleet-web-notice"]'
+  kind: display
+  optional: true
+- id: fleet-web-history
+  selector: '[data-testid="fleet-web-history"]'
+  kind: display
+  optional: true
+- id: fleet-web-url
+  selector: '[data-testid="fleet-web-url"]'
+  kind: display
+  optional: true
 - id: fleet-request-job
   selector: '[data-testid="fleet-request-job"]'
   kind: interactive
@@ -18695,6 +18759,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R376–R380 的 TC-AGENT-106 覆盖独立的公开网页提纲、固定章节、单次复核、代理、撤回和页面替换拒绝。托管 Linux 隔离、受控网络和真实领取另行取证。
 
 R371–R375 的 TC-AGENT-105 覆盖 Unix 独立的本地分支只读计划、主窗口单独确认、分页、撤回、替换拒绝与恢复。正式 Git 目录布局、实际授权链和原生输入仍待托管取证。
 

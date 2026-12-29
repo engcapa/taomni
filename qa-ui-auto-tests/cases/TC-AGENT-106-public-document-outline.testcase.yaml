@@ -1,0 +1,517 @@
+id: TC-AGENT-106
+title: Review a public chapter, approve an isolated outline and withdraw a pending delivery
+description: Renderer fixtures only. This case performs no live page fetch, DOM parsing or real process launch.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 160
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=public-document
+- vault_first_run: qa-agent-106
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-web-panel"]'
+    contains: empty temporary profile
+- assert_disabled: '[data-testid="fleet-web-review"]'
+- select_option:
+    selector: '[data-testid="fleet-web-page"]'
+    value: rust-slices
+- assert_text:
+    selector: '[data-testid="fleet-web-url"]'
+    contains: https://doc.rust-lang.org/book/ch04-03-slices.html
+- click: '[data-testid="fleet-web-route-direct"]'
+- press:
+    selector: '[data-testid="fleet-web-route-direct"]'
+    key: ArrowRight
+- assert_focus_on: '[data-testid="fleet-web-route-app"]'
+- press:
+    selector: '[data-testid="fleet-web-route-app"]'
+    key: ArrowRight
+- wait_for: '[data-testid="fleet-web-route-manual-url"]'
+- fill:
+    selector: '[data-testid="fleet-web-route-manual-url"]'
+    value: https://name@proxy.invalid/
+- assert_disabled: '[data-testid="fleet-web-review"]'
+- fill:
+    selector: '[data-testid="fleet-web-route-manual-url"]'
+    value: https://proxy.invalid:8443
+- click: '[data-testid="fleet-web-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-web-binding"]'
+    contains: disp-141
+- assert_text:
+    selector: '[data-testid="fleet-web-binding"]'
+    contains: 24 headings
+- assert_focus_on: '[data-testid="fleet-web-discard"]'
+- assert_disabled: '[data-testid="fleet-web-page"]'
+- assert_disabled: '[data-testid="fleet-web-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-web-binding"]'
+    contains: https://proxy.invalid:8443
+- press:
+    selector: '[data-testid="fleet-web-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-web-confirm"]'
+- press:
+    selector: '[data-testid="fleet-web-discard"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-web-notice"]'
+    contains: Review discarded
+- assert_focus_on: '[data-testid="fleet-web-page"]'
+- assert_not_visible: '[data-testid="fleet-web-confirm"]'
+- select_option:
+    selector: '[data-testid="fleet-web-page"]'
+    value: rust-slices
+- assert_text:
+    selector: '[data-testid="fleet-web-url"]'
+    contains: https://doc.rust-lang.org/book/ch04-03-slices.html
+- click: '[data-testid="fleet-web-route-app"]'
+- click: '[data-testid="fleet-web-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-web-binding"]'
+    contains: disp-141
+- assert_text:
+    selector: '[data-testid="fleet-web-binding"]'
+    contains: 24 headings
+- assert_focus_on: '[data-testid="fleet-web-discard"]'
+- assert_disabled: '[data-testid="fleet-web-page"]'
+- assert_disabled: '[data-testid="fleet-web-confirm"]'
+- click: '[data-testid="fleet-web-discard"]'
+- assert_text:
+    selector: '[data-testid="fleet-web-history"]'
+    contains: No public pages
+- select_option:
+    selector: '[data-testid="fleet-web-page"]'
+    value: rust-slices
+- assert_text:
+    selector: '[data-testid="fleet-web-url"]'
+    contains: https://doc.rust-lang.org/book/ch04-03-slices.html
+- click: '[data-testid="fleet-web-route-direct"]'
+- click: '[data-testid="fleet-web-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-web-binding"]'
+    contains: disp-141
+- assert_text:
+    selector: '[data-testid="fleet-web-binding"]'
+    contains: 24 headings
+- assert_focus_on: '[data-testid="fleet-web-discard"]'
+- assert_disabled: '[data-testid="fleet-web-page"]'
+- assert_disabled: '[data-testid="fleet-web-confirm"]'
+- click: '[data-testid="fleet-web-consent"]'
+- click: '[data-testid="fleet-web-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-web-history"]'
+    contains: Outline ready for one collection
+- assert_not_visible: '[data-testid="fleet-web-page"]'
+- assert_not_visible: '[data-testid="fleet-web-binding"]'
+- click: '[data-testid="fleet-web-refresh"]'
+- assert_enabled: '[data-testid="fleet-web-stop"]'
+- click: '[data-testid="fleet-web-stop"]'
+- assert_text:
+    selector: '[data-testid="fleet-web-history"]'
+    contains: Outline withdrawn
+- assert_disabled: '[data-testid="fleet-web-review"]'
+- select_option:
+    selector: '[data-testid="fleet-web-page"]'
+    value: rust-slices
+- assert_text:
+    selector: '[data-testid="fleet-web-url"]'
+    contains: https://doc.rust-lang.org/book/ch04-03-slices.html
+- click: '[data-testid="fleet-web-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-web-binding"]'
+    contains: disp-141
+- assert_text:
+    selector: '[data-testid="fleet-web-binding"]'
+    contains: 24 headings
+- assert_focus_on: '[data-testid="fleet-web-discard"]'
+- assert_disabled: '[data-testid="fleet-web-page"]'
+- assert_disabled: '[data-testid="fleet-web-confirm"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-web-history"]'
+    contains: No public pages
+- assert_not_visible: '[data-testid="fleet-web-binding"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: example
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Review chapters
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: edit
+- assert_disabled: '[data-testid="fleet-request-job"]'
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: read
+- select_option:
+    selector: '[data-testid="fleet-request-job"]'
+    value: browser.snapshot
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: browser.snapshot
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-job"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-job"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-approve-job"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=public-document&stalePage=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-web-panel"]'
+    contains: empty temporary profile
+- select_option:
+    selector: '[data-testid="fleet-web-page"]'
+    value: rust-slices
+- assert_text:
+    selector: '[data-testid="fleet-web-url"]'
+    contains: https://doc.rust-lang.org/book/ch04-03-slices.html
+- click: '[data-testid="fleet-web-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-web-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-web-confirm"]'
+- click: '[data-testid="fleet-web-refresh"]'
+- assert_not_visible: '[data-testid="fleet-web-notice"]'
+- assert_disabled: '[data-testid="fleet-web-review"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Review a fixed public chapter and its own route using the keyboard, then dismiss.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-FOC-02
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-CHK-04
+    - UI-INP-01
+    - UI-INP-02
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 9
+    - 11
+    - 12
+    - 14
+    - 16
+    - 18
+    - 19
+    - 26
+    - 28
+    checkpoints:
+    - step: 3
+      expectation: The dashboard is ready.
+    - step: 5
+      expectation: The selected example is available.
+    - step: 7
+      expectation: The public scope is visible.
+    - step: 8
+      expectation: The operator has not chosen a page.
+    - step: 10
+      expectation: Check the full immutable URL.
+    - step: 13
+      expectation: The Settings route is keyboard accessible.
+    - step: 15
+      expectation: The manual route has its own editor.
+    - step: 17
+      expectation: A URL containing credentials cannot reach the reviewer.
+    - step: 20
+      expectation: Check the original dispatch.
+    - step: 21
+      expectation: Display the original outline limit.
+    - step: 22
+      expectation: Default focus permits safe withdrawal.
+    - step: 23
+      expectation: No destination changes after review.
+    - step: 24
+      expectation: Consent never carries to another page.
+    - step: 25
+      expectation: The requested proxy is visible before approval.
+    - step: 27
+      expectation: Space gives explicit consent.
+    - step: 29
+      expectation: Escape dismissed the original ticket.
+    - step: 30
+      expectation: The chapter selector regains focus.
+    - step: 31
+      expectation: No submission remains open.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 10
+    - 13
+    - 15
+    - 17
+    - 20
+    - 21
+    - 22
+    - 23
+    - 24
+    - 25
+    - 27
+    - 29
+    - 30
+    - 31
+  - id: R2
+    requirement: Share an approved outline once, withdraw it and switch workers without retaining a preview.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-FOC-02
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    actions:
+    - 32
+    - 34
+    - 35
+    - 41
+    - 43
+    - 45
+    - 46
+    - 52
+    - 53
+    - 57
+    - 59
+    - 62
+    - 64
+    - 70
+    checkpoints:
+    - step: 33
+      expectation: Check the full immutable URL.
+    - step: 36
+      expectation: Check the original dispatch.
+    - step: 37
+      expectation: Display the original outline limit.
+    - step: 38
+      expectation: Default focus permits safe withdrawal.
+    - step: 39
+      expectation: No destination changes after review.
+    - step: 40
+      expectation: Consent never carries to another page.
+    - step: 42
+      expectation: No preview starts the job.
+    - step: 44
+      expectation: Check the full immutable URL.
+    - step: 47
+      expectation: Check the original dispatch.
+    - step: 48
+      expectation: Display the original outline limit.
+    - step: 49
+      expectation: Default focus permits safe withdrawal.
+    - step: 50
+      expectation: No destination changes after review.
+    - step: 51
+      expectation: Consent never carries to another page.
+    - step: 54
+      expectation: The worker can collect a simulated outline only once.
+    - step: 55
+      expectation: Prevent simultaneous requests.
+    - step: 56
+      expectation: The preview closes on acceptance.
+    - step: 58
+      expectation: The owner may withdraw before collection.
+    - step: 60
+      expectation: The ready result is no longer available.
+    - step: 61
+      expectation: No page is replayed automatically.
+    - step: 63
+      expectation: Check the full immutable URL.
+    - step: 65
+      expectation: Check the original dispatch.
+    - step: 66
+      expectation: Display the original outline limit.
+    - step: 67
+      expectation: Default focus permits safe withdrawal.
+    - step: 68
+      expectation: No destination changes after review.
+    - step: 69
+      expectation: Consent never carries to another page.
+    - step: 71
+      expectation: An unrelated worker has independent state.
+    - step: 72
+      expectation: Retire the pending decision for the old dispatch.
+    results:
+    - 33
+    - 36
+    - 37
+    - 38
+    - 39
+    - 40
+    - 42
+    - 44
+    - 47
+    - 48
+    - 49
+    - 50
+    - 51
+    - 54
+    - 55
+    - 56
+    - 58
+    - 60
+    - 61
+    - 63
+    - 65
+    - 66
+    - 67
+    - 68
+    - 69
+    - 71
+    - 72
+  - id: R3
+    requirement: Plan a read-only document worker and cancel before execution.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-FOC-02
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-INP-02
+    actions:
+    - 73
+    - 75
+    - 76
+    - 77
+    - 79
+    - 80
+    - 83
+    - 86
+    - 88
+    checkpoints:
+    - step: 74
+      expectation: A plan is a separate decision.
+    - step: 78
+      expectation: Write access excludes this grant.
+    - step: 81
+      expectation: Only the public document action is added.
+    - step: 82
+      expectation: The document worker stays read only.
+    - step: 84
+      expectation: Approval identifies the exact plan.
+    - step: 85
+      expectation: Consent is required.
+    - step: 87
+      expectation: An explicit selection allows the plan.
+    - step: 89
+      expectation: The cancelled plan cannot start an operation.
+    - step: 90
+      expectation: Task changes and cleanup complete safely.
+    results:
+    - 74
+    - 78
+    - 81
+    - 82
+    - 84
+    - 85
+    - 87
+    - 89
+    - 90
+  - id: R4
+    requirement: Reject a substituted public page and explicitly refresh.
+    ui_standard:
+    - UI-FBK-03
+    - UI-BTN-01
+    - UI-I18N-01
+    - UI-SEL-01
+    actions:
+    - 91
+    - 93
+    - 95
+    - 97
+    - 99
+    - 102
+    checkpoints:
+    - step: 92
+      expectation: The dashboard is ready.
+    - step: 94
+      expectation: The selected example is available.
+    - step: 96
+      expectation: The public scope is visible.
+    - step: 98
+      expectation: Check the full immutable URL.
+    - step: 100
+      expectation: A different URL never opens a consent panel.
+    - step: 101
+      expectation: A substituted chapter cannot be approved.
+    - step: 103
+      expectation: A new status request clears the old error.
+    - step: 104
+      expectation: The declined choice is not replayed.
+    - step: 105
+      expectation: Review failure stays local.
+    results:
+    - 92
+    - 94
+    - 96
+    - 98
+    - 100
+    - 101
+    - 103
+    - 104
+    - 105
+  visual:
+  - check: Review the page, proxy, CLI identity and consent
+    method: manual
+    reason: Verify English and Chinese, both font endpoints and themes, focus restoration, IME, keyboard, lock, long addresses
+      and the owning window.
+  native:
+  - check: Real Linux sandbox, original task and private proxy
+    method: external
+    reason: Require same-source release, staged reader, native isolation, a disposable profile and independent CLI receipts. Confirm
+      the offline HTML omits hidden data. For the separately authorized public GET inspect redirects, proxy failure without fallback,
+      no cookies or user profile, cancellation, lock, one delivery and absence from backups. Do not reuse personal providers or
+      unrelated profiles.
+ui_standard:
+- UI-A11Y-01
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-CHK-04
+- UI-FBK-03
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-KEY-01
+- UI-SEL-01

@@ -65,5 +65,5 @@ export const revokeNote = api.cancel;
 
 export function decideNote(binding: OperationBinding, offer: NoteReview, share: boolean) {
   if (!binding.dispatchId || offer.expiresAtMs <= Date.now()) throw new Error();
-  return api.decide(binding, offer.review, share, false, share);
+  return api.decide(binding, offer.review, share, false, share ? "notes" : undefined);
 }

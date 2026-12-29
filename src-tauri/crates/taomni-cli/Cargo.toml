@@ -30,3 +30,4 @@ agent-llm = ["dep:llama-cpp-2", "dep:encoding_rs"]
 [target.'cfg(target_os = "linux")'.dependencies]
 llama-cpp-2 = { version = "=0.1.156", default-features = false, optional = true }
 encoding_rs = { version = "0.8", optional = true }
+dom_query = "=0.28.0"

@@ -1,4 +1,4 @@
-import { canPlanLocal, chat, canPlanNotes, type NoteAction } from "./localPlan";
+import { canPlanLocal, chat, documentOutline, canPlanNotes, type NoteAction } from "./localPlan";
 import { canPlanJob, type WorkspaceAction } from "./workspaceJob";
 import { canPlanDatabase, objectAction, sshRevisionAction, sftpVerifyAction, databaseAction, mysqlAction, redisKeysAction, redisFlagAction } from "./databaseSession";
 import { canDelegate, validDelegateBudget, type DelegateBudget } from "./delegatePlan";
@@ -16,7 +16,7 @@ export interface RunPlan {
   ptyPeerRef?: string;
   delegateBudget?: DelegateBudget;
   allowWrite?: boolean;
-  workspaceAction?: WorkspaceAction | typeof chat;
+  workspaceAction?: WorkspaceAction | typeof chat | typeof documentOutline;
   noteAction?: NoteAction;
   remoteCheck?: "terminal.run" | "sftp.verify_file" | "storage.object_size" | "storage.verify_object" | "storage.list_prefix";
   requestPostgres?: boolean;
@@ -83,7 +83,8 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
   if (input.workspaceAction !== undefined) {
     if (!main || input.continuationOf || ptyPeerRef !== undefined || input.delegateBudget || allowWrite
       || input.requestPostgres || input.requestMysql || input.redisProjection !== undefined || requestModel
-      || optional.length || !(input.workspaceAction === chat ? canPlanLocal(leadAgent, capabilities, chat)
+      || optional.length || !(input.workspaceAction === chat || input.workspaceAction === documentOutline
+        ? canPlanLocal(leadAgent, capabilities, input.workspaceAction)
         : canPlanJob(leadAgent, capabilities, input.workspaceAction))) return null;
     return [...requested, input.workspaceAction];
   }

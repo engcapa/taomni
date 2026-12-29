@@ -48,6 +48,7 @@ pub(super) enum Scope {
     NoteRead,
     NoteSearch,
     Chat,
+    Web,
     ObjectSize,
     ObjectVerify,
     ObjectList,
@@ -69,7 +70,9 @@ impl Scope {
         self.language() || matches!(self, Self::Build | Self::Test)
     }
     pub(super) fn command(self) -> &'static str {
-        if self == Self::Chat {
+        if self == Self::Web {
+            super::WEB
+        } else if self == Self::Chat {
             super::LOCAL_CHAT
         } else if self.notes() {
             super::NOTES
@@ -89,6 +92,7 @@ impl Scope {
     pub(super) fn from_action(action: &str) -> Option<Self> {
         match action {
             super::CHAT => Some(Self::Chat),
+            super::SNAPSHOT => Some(Self::Web),
             super::NOTE_READ => Some(Self::NoteRead),
             super::NOTE_SEARCH => Some(Self::NoteSearch),
             super::workspace::BUILD => Some(Self::Build),
@@ -115,6 +119,7 @@ impl Scope {
             Self::ObjectList => super::OBJECT_LIST,
             Self::ObjectVerify => super::OBJECT_VERIFY,
             Self::Chat => super::CHAT,
+            Self::Web => super::SNAPSHOT,
             Self::NoteRead => super::NOTE_READ,
             Self::NoteSearch => super::NOTE_SEARCH,
             Self::Build => super::workspace::BUILD,
@@ -134,6 +139,7 @@ impl Scope {
     pub(super) fn destination(self) -> &'static str {
         match self {
             Self::Chat => "local:model",
+            Self::Web => "browser:sandbox",
             Self::NoteRead | Self::NoteSearch => "local:notes",
             Self::Build | Self::Test => "local:execution",
             Self::Definition | Self::References | Self::Rename => "local:language",
@@ -151,6 +157,7 @@ impl Scope {
             Self::ObjectList => "worker.session.object.list.v1",
             Self::ObjectVerify => "worker.session.object.verify.v1",
             Self::Chat => "worker.local.chat.v1",
+            Self::Web => "worker.browser.document.v1",
             Self::NoteRead => "worker.notes.read.v1",
             Self::NoteSearch => "worker.notes.search.v1",
             Self::Build => "worker.workspace.build.v1",
@@ -180,7 +187,9 @@ pub(super) async fn read(
         #[cfg(target_os = "linux")]
         Scope::Chat => super::chat::run(review, stop).await,
         #[cfg(not(target_os = "linux"))]
-        Scope::Chat => Err(Failure::Revoked),
+        Scope::Chat | Scope::Web => Err(Failure::Revoked),
+        #[cfg(target_os = "linux")]
+        Scope::Web => super::web::run(review, stop).await,
         #[cfg(target_os = "linux")]
         Scope::ObjectSize | Scope::ObjectVerify | Scope::ObjectList => {
             super::objects::read(review, stop).await

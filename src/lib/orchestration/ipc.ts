@@ -152,6 +152,7 @@ export interface OrchestrationSubscriptionSnapshot {
   questions: OrchestrationQuestion[];
   settings: {
     localChat?: boolean;
+    publicDocuments?: boolean;
     workspaceActions?: string[];
     publicNotes?: boolean;
     personalMail?: boolean;

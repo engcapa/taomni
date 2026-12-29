@@ -72,3 +72,15 @@ pub(crate) async fn orchestration_local_chat(
         .await
         .map_err(|_| "orch.error.localChatUnavailable".into())
 }
+
+#[tauri::command]
+pub(crate) async fn orchestration_browser_session(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    request: crate::orchestration::worker_sessions::Request,
+) -> Result<serde_json::Value, String> {
+    let owner = state.core.orchestration.service().clone();
+    crate::orchestration::worker_sessions::execute_web(owner, window.label(), request)
+        .await
+        .map_err(|_| "orch.error.browserSessionUnavailable".into())
+}

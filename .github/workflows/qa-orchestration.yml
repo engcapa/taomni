@@ -411,6 +411,26 @@ jobs:
             2>&1 | tee ../evidence/controlled-execution.log
           grep -F 'orchestration_native_controlled_exec_isolation_and_cancel ... ok' ../evidence/controlled-execution.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/controlled-execution.log
+      - name: Check a disposable text-browser profile with inline HTML and no network
+        working-directory: src-tauri
+        run: |
+          export TAOMNI_QA_CLI="$CARGO_TARGET_DIR/debug/taomni-cli"
+          grep -F 'r376_inert_html_outline_omits_external_content_controls_attributes_and_body_text ... ok' ../evidence/cli-linux.log
+          timeout 3m cargo test --locked --lib native_agent_public_document_reads_an_isolated_outline_without_a_network -- --ignored --test-threads=1 2>&1 | tee ../evidence/offline-document.log
+          grep -F 'native_agent_public_document_reads_an_isolated_outline_without_a_network ... ok' ../evidence/offline-document.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/offline-document.log
+      - name: Read a reviewed public documentation chapter on the authorized runner
+        if: vars.TAOMNI_QA_PUBLIC_DOCS == '1'
+        working-directory: src-tauri
+        run: |
+          export TAOMNI_QA_CLI="$CARGO_TARGET_DIR/debug/taomni-cli"
+          export TAOMNI_QA_PUBLIC_DOCS=1
+          timeout 3m cargo test --locked --lib native_agent_public_document_reaches_only_the_reviewed_edition -- --ignored --test-threads=1 2>&1 | tee ../evidence/public-document.log
+          grep -F 'native_agent_public_document_reaches_only_the_reviewed_edition ... ok' ../evidence/public-document.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/public-document.log
+      - name: Record unrun public document access
+        if: vars.TAOMNI_QA_PUBLIC_DOCS != '1'
+        run: echo 'NOT RUN. Public documentation egress was not enabled.' > evidence/public-document-unrun.txt
       - name: Verify the provisioned offline Qwen model with the bundled CLI
         if: vars.TAOMNI_QA_QWEN_MODEL != ''
         working-directory: src-tauri

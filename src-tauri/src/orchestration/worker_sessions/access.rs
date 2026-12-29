@@ -95,7 +95,11 @@ impl Access {
             params![task,dispatch,s.generation()],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?))
         ).map_err(|_|denied())?;
         let engine = Scope::from_action(&action).ok_or_else(denied)?;
-        if targets != serde_json::json!(["local:workspace", engine.destination()]).to_string() {
+        let mut destinations = vec!["local:workspace", engine.destination()];
+        if engine == Scope::Web {
+            destinations.push(super::WEB_HOST);
+        }
+        if targets != serde_json::json!(destinations).to_string() {
             return Err(denied());
         }
         let now = now_ms();
@@ -132,7 +136,7 @@ impl Access {
         {
             return Err(denied());
         }
-        for destination in [engine.destination(), "local:workspace"] {
+        for destination in destinations {
             scope.authorize(
                 engine.action(),
                 &[SensitivityLabel::Internal],

@@ -47,10 +47,11 @@ export function subscriptionFixture(
   const directory = fixture === "run-tools" && new URLSearchParams(window.location.search).get("directory") === "1";
   const recovery = fixture === "acp-recovery";
   const resident = recovery && new URLSearchParams(location.search).get("resident") === "1";
+  const document = fixture === "public-document";
   const localChat = fixture === "local-chat";
   const notes = fixture === "note-session";
   const language = fixture === "language-job";
-  const job = fixture === "workspace-job" || notes || localChat || language;
+  const job = fixture === "workspace-job" || notes || localChat || document || language;
   const mysql = fixture === "mysql-session";
   const redis = fixture === "redis-session";
   const storage = fixture === "storage-session";
@@ -129,6 +130,7 @@ export function subscriptionFixture(
       ...(job && (["T-141", "T-142"].includes(task.id) || (language && task.id === "T-143")) ? {
         state: "running" as const, uiKind: "work" as const, dispatchState: "active" as const,
         requestedScope: ["worktree:read", language ? (task.id === "T-141" ? "lsp.rename" : task.id === "T-142" ? "lsp.references" : "lsp.definition")
+          : document ? "browser.snapshot"
           : localChat ? "llm.chat"
           : notes ? (task.id === "T-141" ? "notes.search" : "notes.read")
           : task.id === "T-141" ? "workspace.build" : "workspace.test"],
@@ -182,6 +184,7 @@ export function subscriptionFixture(
       personalOcr: fixture === "personal-ocr",
       wslInventory: fixture === "wsl-list",
       ...(language ? { workspaceActions: ["lsp.definition", "lsp.references", "lsp.rename"] }
+        : document ? { publicDocuments: true }
         : localChat ? { localChat: true } : notes ? { publicNotes: true } : job ? { workspaceActions: ["workspace.build", "workspace.test"] } : {}),
       ...(databaseReview ? { objectList: storage, objectSize: storage, objectVerify: storage, sshRevision: remote, sftpVerify: remote, postgresMetadata: !redis && !remote && !storage, mysqlMetadata: mysql, redisKeys: redis, redisFlag: redis } : {}),
       ...(ptyReview ? { ptyPresets: [fixture === "pty-follow" ? multiLine : ptyPreset] } : {}),

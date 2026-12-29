@@ -688,3 +688,6 @@ async fn r190_lease_extension_does_not_extend_a_database_approval() {
 
 #[path = "chat_flows.rs"]
 mod chat_flows;
+
+#[path = "web_flows.rs"]
+mod web_flows;

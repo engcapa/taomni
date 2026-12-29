@@ -76,7 +76,7 @@ export async function reviewPrompt(binding: OperationBinding, model: ModelPin, p
 
 export function decideChat(binding: OperationBinding, offer: ChatOffer, share: boolean) {
   if (!binding.dispatchId || (share && offer.expiresAtMs <= Date.now())) throw new Error();
-  return api.decide(binding, offer.review, share, false, false, share);
+  return api.decide(binding, offer.review, share, false, share ? "chat" : undefined);
 }
 
 export const chatOpen = liveRecord;

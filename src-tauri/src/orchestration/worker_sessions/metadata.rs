@@ -20,6 +20,8 @@ impl Drop for Column {
 pub(super) enum Projection {
     #[cfg(target_os = "linux")]
     Chat(super::chat::Answer),
+    #[cfg(target_os = "linux")]
+    Web(super::web::Snapshot),
     Notes([u8; 32]),
     #[cfg(target_os = "linux")]
     Language(super::workspace::Answer),

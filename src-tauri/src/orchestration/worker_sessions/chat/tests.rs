@@ -1,11 +1,8 @@
+use super::super::companion::TEST_CLI;
 use super::*;
 use crate::orchestration::{store::snapshot, worker_sessions::Projection};
-use std::{cell::RefCell, io::Write, os::unix::fs::OpenOptionsExt};
+use std::{io::Write, os::unix::fs::OpenOptionsExt, path::PathBuf};
 use uuid::Uuid;
-
-thread_local! {
-    pub(super) static COMPANION:RefCell<Option<PathBuf>>=const{RefCell::new(None)};
-}
 
 pub(in crate::orchestration::worker_sessions) struct Pairing {
     _dir: tempfile::TempDir,
@@ -24,7 +21,7 @@ impl Pairing {
             .unwrap()
             .write_all(b"synthetic executable identity")
             .unwrap();
-        COMPANION.set(Some(path));
+        TEST_CLI.set(Some(path));
         Self { _dir: dir }
     }
     pub(in crate::orchestration::worker_sessions) fn staged() -> Self {
@@ -32,24 +29,21 @@ impl Pairing {
         let path = dir.path().canonicalize().unwrap().join("taomni-cli");
         let cli = std::env::var_os("TAOMNI_QA_CLI").expect("staged CLI required");
         std::fs::copy(cli, &path).unwrap();
-        COMPANION.set(Some(path));
+        TEST_CLI.set(Some(path));
         Self { _dir: dir }
     }
 }
 
 impl Drop for Pairing {
     fn drop(&mut self) {
-        COMPANION.set(None);
+        TEST_CLI.set(None);
     }
 }
 
 pub(in crate::orchestration::worker_sessions) fn input(owner: &OrchestrationService) -> Input {
-    let cli = Program::companion().unwrap();
     Input {
         image: reader::test_image(owner),
-        cli_sha: fingerprint(&cli.path).unwrap(),
-        cli,
-        sandbox: Program::capture(Path::new(BWRAP), true).unwrap(),
+        companion: Companion::capture().unwrap(),
         prompt: Zeroizing::new("Synthetic public question".to_owned()),
         binding: hex::encode(Sha256::digest(b"synthetic approval")),
         vault: owner.vault_epoch(),

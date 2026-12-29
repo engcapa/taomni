@@ -21,6 +21,11 @@ enum Command {
     History {},
     List {},
     #[cfg(target_os = "linux")]
+    OpenDocument {
+        page_id: String,
+        route: crate::orchestration::https_route::Choice,
+    },
+    #[cfg(target_os = "linux")]
     AskPublic {
         model_id: String,
         prompt: String,
@@ -43,6 +48,7 @@ enum Command {
         acknowledge_host_change: Option<bool>,
         acknowledge_public_notes: Option<bool>,
         acknowledge_public_chat: Option<bool>,
+        acknowledge_public_document: Option<bool>,
     },
     Cancel {
         operation_id: String,
@@ -112,6 +118,27 @@ impl Request {
             Ok(view)
         };
         let mut response = match self.command {
+            Command::History {} if endpoint == WEB => {
+                let store = owner.store_guard()?;
+                json!({"status":"history","items":receipts::web_history(&store,task)?})
+            }
+            #[cfg(target_os = "linux")]
+            Command::List {} if endpoint == WEB => {
+                if access()?.scope != Scope::Web {
+                    return Err(denied());
+                }
+                let store = owner.store_guard()?;
+                web::catalog(&store)?
+            }
+            #[cfg(target_os = "linux")]
+            Command::OpenDocument { page_id, route } => {
+                if endpoint != WEB {
+                    return Err(denied());
+                }
+                let access = access()?;
+                let input = web::Input::capture(owner, &access, &page_id, route)?;
+                approve(access, Resource::Web(Box::new(input)))?
+            }
             Command::History {} if endpoint == LOCAL_CHAT => {
                 let store = owner.store_guard()?;
                 json!({"status":"history","items":receipts::chat_history(&store,task)?})
@@ -209,11 +236,13 @@ impl Request {
                 acknowledge_host_change,
                 acknowledge_public_notes,
                 acknowledge_public_chat,
+                acknowledge_public_document,
             } => {
                 let approved = take(&review)?;
                 let needs_ack = approved.resource.trust().is_some_and(ssh::Trust::blocked);
                 if acknowledge_host_change != needs_ack.then_some(true)
                     || acknowledge_public_chat != (endpoint == LOCAL_CHAT).then_some(true)
+                    || acknowledge_public_document != (endpoint == WEB).then_some(true)
                     || acknowledge_public_notes != (endpoint == NOTES).then_some(true)
                 {
                     return Err(denied());
@@ -277,6 +306,14 @@ pub(crate) async fn execute_remote(
     request: Request,
 ) -> Result<Value> {
     execute_for(owner, window, request, REMOTE).await
+}
+
+pub(crate) async fn execute_web(
+    owner: Arc<OrchestrationService>,
+    window: &str,
+    request: Request,
+) -> Result<Value> {
+    execute_for(owner, window, request, WEB).await
 }
 
 pub(crate) async fn execute_chat(

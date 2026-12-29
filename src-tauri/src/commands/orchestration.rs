@@ -661,6 +661,7 @@ pub(super) fn handles(command: &str) -> bool {
         "orchestration_cli"
             | "orchestration_provider_accounts"
             | "orchestration_local_chat"
+            | "orchestration_browser_session"
             | "orchestration_model_artifacts"
             | "orchestration_model_review"
             | "orchestration_pty_review"
@@ -696,6 +697,7 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::commands::orchestration::orchestration_cli,
         crate::commands::orchestration::orchestration_provider_accounts,
         crate::commands::orchestration::sessions::orchestration_local_chat,
+        crate::commands::orchestration::sessions::orchestration_browser_session,
         crate::commands::orchestration::orchestration_model_artifacts,
         crate::commands::orchestration::orchestration_model_review,
         crate::commands::orchestration::orchestration_pty_review,

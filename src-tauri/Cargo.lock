@@ -11532,6 +11532,7 @@ dependencies = [
 name = "taomni-cli"
 version = "0.6.11"
 dependencies = [
+ "dom_query",
  "encoding_rs",
  "hex",
  "libc",
