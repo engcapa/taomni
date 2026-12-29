@@ -3,7 +3,6 @@ import { defaultBrowserPreferences, type BrowserPreferences } from "../../../lib
 export interface BrowserPreferencesChanged {
   search: boolean;
   network: boolean;
-  localHtml: boolean;
   /** Number of settings sections that differ from the shipped defaults. */
   sections: number;
 }
@@ -24,7 +23,7 @@ export function resetBrowserPreferences(current: BrowserPreferences): BrowserPre
   // must preserve the value Core can read until the first explicit choice.
   defaults.linkTarget = current.linkTarget;
   defaults.network.custom = resetProxy(current.network.custom, defaults.network.custom);
-  defaults.localHtml.network.custom = resetProxy(current.localHtml.network.custom, defaults.localHtml.network.custom);
+  defaults.localHtml = current.localHtml;
   return defaults;
 }
 /** Section-level "changed from default" markers (design §3.4). */
@@ -33,12 +32,8 @@ export function changedSections(preferences: BrowserPreferences): BrowserPrefere
   const search = preferences.searchTemplate !== defaults.searchTemplate;
   const network = preferences.network.mode !== defaults.network.mode
     || !sameValue(preferences.network.custom, defaults.network.custom);
-  const localHtml = preferences.localHtml.scripts !== defaults.localHtml.scripts
-    || preferences.localHtml.networkPolicy !== defaults.localHtml.networkPolicy
-    || preferences.localHtml.network.mode !== defaults.localHtml.network.mode
-    || !sameValue(preferences.localHtml.network.custom, defaults.localHtml.network.custom);
-  const sections = [search, network, localHtml].filter(Boolean).length;
-  return { search, network, localHtml, sections };
+  const sections = [search, network].filter(Boolean).length;
+  return { search, network, sections };
 }
 
 export const DEFAULT_BROWSER_PREFERENCES = defaultBrowserPreferences();

@@ -33,6 +33,14 @@ export const SETTINGS_SEARCH_ENTRIES: SettingsSearchEntry[] = [
     terms: ["file open", "files and opening", "default handler", "association", "extension", "markdown", "pasted images", "html preview", "sandbox", "word wrap", "文件打开", "文件与打开方式", "默认打开方式", "扩展名", "关联", "粘贴图片", "表格", "沙盒", "自动换行"],
   },
   {
+    id: "file-open-local-html",
+    titleKeys: ["coreDocuments.heading", "coreDocuments.scripts"],
+    terms: [
+      "local html", "html", "htm", "sandbox", "scripts", "local file", "offline document", "migration",
+      "本地 HTML", "本地文件", "脚本", "沙盒", "离线文档", "迁移",
+    ],
+  },
+  {
     id: "web-links",
     titleKeys: ["webLinks.heading", "webLinks.ask", "webLinks.system", "browserSettings.linkTargetTitle"],
     terms: [
@@ -55,6 +63,7 @@ export const SETTINGS_SEARCH_ENTRIES: SettingsSearchEntry[] = [
     titleKeys: ["settings.moduleStoreTitle", "settings.moduleStoreSubtitle"],
     terms: [
       "module", "modules", "plugin", "plugins", "module store", "marketplace", "extension",
+      "module download proxy", "模块下载代理",
       "模块", "模块商店", "插件", "扩展", "插件商店",
     ],
   },
@@ -163,7 +172,10 @@ export const SETTINGS_SEARCH_ENTRIES: SettingsSearchEntry[] = [
   {
     id: "app-proxy",
     titleKeys: ["settings.appProxyTitle"],
-    terms: ["proxy", "socks", "socks5", "http proxy", "network", "vpn", "outbound", "代理", "网络", "出站"],
+    terms: [
+      "proxy", "application proxy", "app proxy", "socks", "socks5", "http proxy", "network", "vpn", "outbound",
+      "应用代理", "全局代理", "代理", "网络", "出站",
+    ],
   },
   ...LEGACY_BROWSER_SETTINGS_ENTRIES,
   {
@@ -262,7 +274,7 @@ export const SETTINGS_GROUPS: SettingsGroupDef[] = [
   {
     id: "general",
     titleKey: "settings.groupGeneral",
-    entryIds: ["language", "app-theme", "welcome-history", "global-ui", "file-open", "web-links", "notepad", "screenshot", "module-store"],
+    entryIds: ["language", "app-theme", "welcome-history", "global-ui", "file-open", "file-open-local-html", "web-links", "notepad", "screenshot", "module-store"],
   },
   {
     id: "code",

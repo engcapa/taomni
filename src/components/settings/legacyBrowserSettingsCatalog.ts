@@ -2,7 +2,7 @@ import type { SettingsSearchEntry } from "./settingsCatalog";
 
 // Compatibility catalog while the old Browser UI remains mounted. Keep its
 // remaining search terms, IDs, and order until their owners migrate.
-// Core already owns the "web-links" entry under General.
+// Core owns web links and local HTML under General.
 export const LEGACY_BROWSER_SETTINGS_ENTRIES: SettingsSearchEntry[] = [
   {
     id: "browser-search",
@@ -30,14 +30,6 @@ export const LEGACY_BROWSER_SETTINGS_ENTRIES: SettingsSearchEntry[] = [
     ],
   },
   {id:"browser-downloads",titleKeys:["browserSettings.security.downloads"],terms:["show completed downloads","finished downloads","已完成下载","下载记录"]},
-  {
-    id: "browser-local-html",
-    titleKeys: ["browserSettings.localHtmlTitle"],
-    terms: [
-      "local html", "html", "sandbox", "scripts", "local file", "html proxy", "migration",
-      "本地 HTML", "本地文件", "沙盒", "脚本", "代理", "迁移",
-    ],
-  },
   {id:"browser-about",titleKeys:["browserSettings.security.about"],terms:["browser engine","process sandbox","tracking prevention","third-party cookies","webrtc","safe browsing","file chooser","autoplay","DNS","WebSocket","site process isolation","network coverage","跨站进程","网络覆盖","域名解析","native page controls","fullscreen","script dialogs","link destination","drag and drop","站点认证","自动播放","全屏","脚本对话框","文件选择","拖入文件","链接目标","浏览器引擎","网页沙箱","浏览保护","跟踪防护","第三方 Cookie","引擎版本"]},
 ];
 

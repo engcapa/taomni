@@ -4,7 +4,8 @@ import { FileText, RotateCcw } from "lucide-react";
 import { AppProxyPanel } from "./AppProxyPanel";
 import { MailHtmlPermission } from "./MailHtmlPermission";
 import { useLocale } from "../../lib/i18n";
-import { openSettingsSection } from "../../lib/settingsNavigation";
+import { SettingsAnchor } from "./panel/search";
+import { LocalDocumentSettings } from "./LocalDocumentSettings";
 import { isOfficeExtension } from "../../lib/openFile/handlers";
 import {
   resetFileOpenPreferences,
@@ -20,7 +21,7 @@ const GROUPS: Array<{ id: string; extensions: string[]; zh: string; en: string; 
   { id: "data", extensions: ["json", "yaml", "toml", "xml"], zh: "结构化文本", en: "Structured text", handler: "notepad" },
   { id: "delimited", extensions: ["csv", "tsv"], zh: "分隔文本", en: "Delimited text", handler: "taomni" },
   { id: "markdown", extensions: ["md", "markdown"], zh: "Markdown 编辑器（实时渲染）", en: "Markdown editor (live rendering)", handler: "taomni" },
-  { id: "html", extensions: ["html", "htm"], zh: "内置浏览器（本地文件）", en: "Built-in browser (local file)", handler: "taomni" },
+  { id: "html", extensions: ["html", "htm"], zh: "离线 HTML 文档", en: "Offline HTML document", handler: "taomni" },
   { id: "source", extensions: ["ts", "tsx", "js", "jsx", "rs", "py", "java", "go", "c", "cpp"], zh: "Code editor (Code Workspace)", en: "Code editor (Code Workspace)", handler: "workspace" },
   { id: "binary", extensions: ["pdf", "docx", "xlsx", "pptx", "mpx", "vsdx"], zh: "文档", en: "Documents", handler: "taoffice", officeEligible: true },
 ];
@@ -185,23 +186,9 @@ export function FileOpenSettings() {
         <label className="flex items-center gap-2"><input type="checkbox" data-testid="file-open-convert-tables" checked={preferences.convertTables} onChange={(event) => update({ convertTables: event.target.checked })} />{label("自动转为 Markdown 表格", "Convert to Markdown tables automatically")}</label>
       </div>
 
-      <h3 className="mb-3 mt-5 text-ui-body font-semibold">{label("本地 HTML", "Local HTML")}</h3>
-      <div className="flex flex-wrap items-center gap-3 rounded border border-[var(--taomni-divider)] bg-[var(--taomni-bg)] p-3">
-        <p className="min-w-0 flex-1 text-ui-small text-[var(--taomni-text-muted)]">
-          {label(
-            "在「设置 → 浏览器 → 本地 HTML」管理浏览器本地标签的脚本、联网与独立代理。",
-            "Manage scripts, network access and the dedicated proxy for browser local tabs in Settings → Browser → Local HTML.",
-          )}
-        </p>
-        <button
-          type="button"
-          data-testid="file-open-local-html-settings"
-          className="taomni-btn h-8 shrink-0 px-3 text-ui-small"
-          onClick={() => openSettingsSection("browser-local-html")}
-        >
-          {label("打开浏览器本地 HTML 设置", "Open browser local HTML settings")}
-        </button>
-      </div>
+      <SettingsAnchor id="file-open-local-html">
+        <LocalDocumentSettings />
+      </SettingsAnchor>
 
       <MailHtmlPermission />
 

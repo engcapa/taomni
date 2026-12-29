@@ -137,8 +137,12 @@ function observeMarker(getItem: ReadItem): LegacyEvidence<LegacyMigrationMarker>
   };
 }
 
+export function readLegacyFileOpenObject(getItem: ReadItem) {
+  return observeObject(getItem, LEGACY_FILE_OPEN_KEY, FILE_OPEN_LIMIT);
+}
+
 function observeFileOpen(getItem: ReadItem): LegacyEvidence<boolean> {
-  const observation = observeObject(getItem, LEGACY_FILE_OPEN_KEY, FILE_OPEN_LIMIT);
+  const observation = readLegacyFileOpenObject(getItem);
   if (observation.kind !== "value") return observation;
   if (!Object.hasOwn(observation.value, "htmlScripts")) return { kind: "missing" };
   const value = observation.value.htmlScripts;

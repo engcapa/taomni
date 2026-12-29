@@ -13,7 +13,7 @@ import {
 } from "../ipc/browser";
 import { cancelLocalHtmlGrant } from "../ipc/localHtml";
 import { openBrowserLocalGrant } from "./openBrowser";
-import { ensureLegacyHtmlPreferencesMigrated } from "./localHtmlPreferences";
+import { readDocumentPreference } from "../openFile/documentPolicy";
 import { documentPathKey } from "../openFile/pathIdentity";
 import { applyBrowserAction, useBrowserStore } from "../../stores/browserStore";
 
@@ -122,7 +122,7 @@ export function setLocalHtmlTabWaitMsForTests(value: number): void {
  */
 export async function openLocalHtml(request: OpenLocalHtmlRequest): Promise<LocalHtmlOpenOutcome> {
   const result = await openLocalHtmlWithProvider({
-    preparePolicy: ensureLegacyHtmlPreferencesMigrated,
+    preparePolicy: readDocumentPreference,
     nextRequestId: () => nextBrowserRequestId("open"),
     grant: browserLocalGrant,
     revoke: cancelLocalHtmlGrant,
@@ -154,7 +154,7 @@ export async function reopenLocalHtmlTab(args: {
   signal?: AbortSignal;
 }): Promise<LocalHtmlOpenOutcome> {
   const result = await reopenLocalHtmlWithProvider({
-    preparePolicy: ensureLegacyHtmlPreferencesMigrated,
+    preparePolicy: readDocumentPreference,
     nextRequestId: () => nextBrowserRequestId("reopen"),
     grant: browserLocalGrant,
     revoke: cancelLocalHtmlGrant,

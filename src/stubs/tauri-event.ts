@@ -70,7 +70,9 @@ export async function listen<T>(
   // they start listening: a detached window that has not emitted anything yet
   // would otherwise miss targeted `browser://` changes from the main window
   // (e.g. a link opened into the most recent detached group).
-  if (event.startsWith("browser://") || event === "core://web-link-policy") ensureBrowserChannel();
+  if (event.startsWith("browser://") || event === "core://web-link-policy" || event === "core://document-policy") {
+    ensureBrowserChannel();
+  }
   if (!listeners.has(event)) {
     listeners.set(event, new Set());
   }
@@ -109,7 +111,7 @@ export async function emitTo(target: string, event: string, payload?: unknown): 
     const { stubPinToolAction } = await import("./tauri-core");
     return stubPinToolAction(payload as { action: string; value?: unknown });
   }
-  if (event.startsWith("browser://") || event === "core://web-link-policy") {
+  if (event.startsWith("browser://") || event === "core://web-link-policy" || event === "core://document-policy") {
     const local = stubWindowLabel();
     if (target === "*" || target === local) deliver(event, payload, target === "*" ? "broadcast" : local);
     const channel = ensureBrowserChannel();

@@ -1,0 +1,324 @@
+id: TC-BV2-008
+title: General owns offline HTML preferences and keeps a local draft through application proxy changes
+description: >-
+  Start with a legacy ask policy and a custom proxy. Search in both languages, confirm a stored
+  script choice and reload. Use the project tree and real source editor to save a case-owned
+  test document with three loopback resources. Verify the disabled script policy, a surviving
+  link, zero received requests and explicit cancellation. Preserve the next draft through both
+  global proxy transitions and a scoped reset. The first migration and script execution gates
+  stay closed. Browser observes the renderer model. Native observes the isolated origin log.
+modes: [browser, native]
+covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1, F-Modules-1]
+fixtures: [reset_db, browser_site, file_open_files]
+tags: [p0, regression, local, settings, proxy]
+timeout_sec: 280
+ui_standard: [UI-FRM-04, UI-FRM-05, UI-CHK-03, UI-FBK-04, UI-DLG-03, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-KEY-02, UI-SRF-01, UI-TAB-03, UI-DST-02, UI-DLG-10, UI-BTN-04]
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-bv2-settings-core
+- seed_storage: {key: taomni.platformWorkspaces.v1, value: '${fixture.file_open_workspace}'}
+- seed_storage: {key: taomni.fileOpen.preferences.v1, value: '{"htmlScripts":false,"htmlNetwork":"ask","htmlProxyMode":"custom","htmlCustomProxy":{"enabled":true,"mode":"manual","kind":"http","host":"127.0.0.1","port":18080},"markdownImageDir":"qa-images"}'}
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: web links}
+- wait_for: '[data-testid="settings-group-general"][data-expanded="true"] [data-search-id="web-links"][data-search-match="true"] [data-testid="web-links-ask"]:checked:enabled'
+- fill: {selector: '[data-testid="settings-search-input"]', value: 网页链接打开方式}
+- assert_visible: '[data-search-id="web-links"][data-search-match="true"] [data-testid="web-links-target"]'
+- click: '[data-testid="web-links-system"]'
+- wait_for: '[data-testid="web-links-system"]:checked:enabled'
+- fill: {selector: '[data-testid="settings-search-input"]', value: local HTML}
+- wait_for: '[data-testid="settings-group-general"][data-expanded="true"] [data-search-id="file-open-local-html"][data-search-match="true"] [data-testid="local-document-scripts"][aria-checked="false"]'
+- assert_visible: '[data-testid="local-document-migration"][data-status="pending"][data-stored="false"][data-settings-revision="0"]'
+- assert_text: {selector: '[data-testid="local-document-offline"]', contains: 'Remote images, scripts, style sheets and network connections are blocked'}
+- assert_visible: '[data-testid="local-document-reset"]:disabled'
+- assert_not_visible: '[data-testid="local-document-modified"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: 本地 HTML}
+- assert_count: {selector: '[data-search-id="file-open-local-html"][data-search-match="true"] [data-testid="local-document-scripts"]', equal: 1}
+- assert_count: {selector: '[data-search-id="browser-local-html"],[data-testid="browser-link-target"],[data-testid="browser-local-html-network"],[data-testid="browser-local-html-proxy-mode"]', equal: 0}
+- assert_attribute: {selector: '[data-testid="file-open-image-dir"]', name: value, equals: qa-images}
+- screenshot: general-offline-html.png
+- press: {selector: '[data-testid="local-document-scripts"]', key: Space}
+- wait_for: '[data-testid="confirm-dialog"]:modal'
+- assert_labelledby_text: {selector: '[data-testid="confirm-dialog"]', equals: 'Remember a preference for document scripts?'}
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: 'remote resources remain blocked'}
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press: {selector: '[data-testid="confirm-dialog-cancel"]', key: Shift+Tab}
+- assert_focus_on: '[data-testid="confirm-dialog-confirm"]'
+- press: {selector: '[data-testid="confirm-dialog-confirm"]', key: Tab}
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press: {selector: '[data-testid="confirm-dialog-cancel"]', key: Escape}
+- assert_not_visible: '[data-testid="confirm-dialog"]'
+- assert_focus_on: '[data-testid="local-document-scripts"][aria-checked="false"]'
+- assert_visible: '[data-testid="local-document-migration"][data-stored="false"][data-settings-revision="0"]'
+- click: '[data-testid="local-document-scripts"]'
+- wait_for: '[data-testid="confirm-dialog"]:modal'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="local-document-scripts"][aria-checked="true"]:not([aria-busy="true"])'
+- assert_text: {selector: '[data-testid="local-document-modified"]', contains: '1 changed'}
+- assert_visible: '[data-testid="local-document-execution"][data-allowed="false"]'
+- assert_visible: '[data-testid="local-document-migration"][data-status="pending"][data-stored="true"][data-settings-revision="1"]'
+- reload_window: null
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: local html}
+- wait_for: '[data-testid="local-document-scripts"][aria-checked="true"]'
+- assert_visible: '[data-testid="local-document-execution"][data-allowed="false"]'
+- assert_visible: '[data-testid="web-links-system"]:checked:enabled'
+- assert_localstorage: {key: taomni.fileOpen.preferences.v1, contains: '"htmlScripts":false'}
+- assert_localstorage: {key: taomni.fileOpen.preferences.v1, contains: '"htmlNetwork":"ask"'}
+- assert_localstorage: {key: taomni.fileOpen.preferences.v1, contains: '"htmlProxyMode":"custom"'}
+- eval_readonly: {expression: 'localStorage.getItem("taomni.browser.localHtmlMigrated.v1") === null', expect_truthy: true}
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="nav-mode-workspaces"]'
+- wait_for: '[data-testid="code-workspace-tree"]'
+- click: '[data-testid="code-workspace-tree-view-selector"]'
+- click: '[data-testid="code-workspace-tree-view-project"]'
+- wait_for: '[data-testid="code-workspace-tree-file"][data-path="batch.html"]'
+- right_click: '[data-testid="code-workspace-tree-file"][data-path="batch.html"]'
+- click: '[data-testid="code-workspace-tree-open-taomni"]'
+- wait_for: '[data-testid="html-preview-surface"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- record_browser_tabs: {label: bv2-policy-before}
+- assert_browser_tabs: {label: bv2-policy-before, count: 1, active_kind: local, active_title_contains: batch.html, unique_ids: true}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/batch.html', sha256: '${fixture.file_open_batch_sha}'}
+- assert_count: {selector: '[data-testid="html-network-origin-input"],[data-testid="html-network-origin-review"],[data-testid="html-network-allow"],[data-testid="browser-workspace"]', equal: 0}
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] .cm-content'
+- fill:
+    selector: '[data-testid="html-source"] .cm-content'
+    method: paste
+    value: &page >-
+      <!doctype html><html><head><meta charset="utf-8"><title>Offline settings</title>
+      <link rel="stylesheet" href="${fixture.browser_site_origin}/bv2-policy-style">
+      <style>a{position:fixed;left:8px;top:8px;width:220px;height:36px;display:block}</style></head>
+      <body><a id="review" href="https://example.test/offline-review">Review external link</a>
+      <img alt="" src="${fixture.browser_site_origin}/bv2-policy-image">
+      <script src="${fixture.browser_site_origin}/bv2-policy-script"></script>
+      <script>document.body.replaceChildren()</script></body></html>
+- wait_for: '[data-testid="html-dirty-banner"]'
+- assert_text: {selector: '[data-testid="html-source"]', contains: document.body.replaceChildren}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/batch.html', sha256: '${fixture.file_open_batch_sha}'}
+- click: '[data-testid="html-save-refresh"]'
+- wait_for: {selector: '[data-testid="html-dirty-banner"]', state: hidden}
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/batch.html', equals: *page}
+- click: '[data-testid="html-mode-preview"]'
+- assert_attribute: {selector: '[data-testid="html-frame"]', name: sandbox, equals: allow-scripts}
+- assert_attribute: {selector: '[data-testid="html-frame"]', name: referrerpolicy, equals: no-referrer}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: Page scripts are disabled}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: Network requests blocked}
+- assert_browser_requests: {path: /bv2-policy-image, count: 0, timeout_sec: 2}
+- assert_browser_requests: {path: /bv2-policy-style, count: 0, timeout_sec: 2}
+- assert_browser_requests: {path: /bv2-policy-script, count: 0, timeout_sec: 2}
+- assert_system_open: {url: 'https://example.test/offline-review', log: '${fixture.browser_site_system_log}', count: 0, timeout_sec: 3}
+- click_in_frame: {frame: '[data-testid="html-frame"]', selector: 'a#review', point: {x: 76, y: 26}}
+- wait_for: '[data-testid="html-external-dialog"]'
+- assert_focus_on: '[data-testid="html-external-cancel"]'
+- assert_text_equals: {selector: '[data-testid="html-external-origin"]', equals: 'https://example.test'}
+- assert_text_equals: {selector: '[data-testid="html-external-url"]', equals: 'https://example.test/offline-review'}
+- press: {selector: '[data-testid="html-external-cancel"]', key: Escape}
+- assert_not_visible: '[data-testid="html-external-dialog"]'
+- wait: 1.3
+- assert_system_open: {url: 'https://example.test/offline-review', log: '${fixture.browser_site_system_log}', count: 0, timeout_sec: 3}
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] .cm-content'
+- click: '[data-testid="html-source"] .cm-content'
+- press: {selector: '[data-testid="html-source"] .cm-content', key: Control+End, macos_key: Meta+End}
+- type: '<!-- CORE_POLICY_UNSAVED -->'
+- wait_for: '[data-testid="html-dirty-banner"]'
+- assert_text: {selector: '[data-testid="html-source"]', contains: CORE_POLICY_UNSAVED}
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: proxy}
+- wait_for: '[data-search-id="module-store"][data-search-match="true"] [data-testid="module-network-mode"]:has(option[value="app"]:checked)'
+- wait_for: '[data-testid="settings-group-network"][data-expanded="true"] [data-search-id="app-proxy"][data-search-match="true"] [data-testid="app-proxy-enabled"][aria-checked="false"]'
+- assert_attribute: {selector: '[data-search-id="file-open-local-html"]', name: data-search-match, equals: 'false'}
+- fill: {selector: '[data-testid="settings-search-input"]', value: 模块下载代理}
+- assert_visible: '[data-search-id="module-store"][data-search-match="true"] [data-testid="module-network-mode"]'
+- assert_attribute: {selector: '[data-search-id="app-proxy"]', name: data-search-match, equals: 'false'}
+- fill: {selector: '[data-testid="settings-search-input"]', value: 应用代理}
+- wait_for: '[data-search-id="app-proxy"][data-search-match="true"] [data-testid="app-proxy-enabled"][aria-checked="false"]'
+- click: '[data-testid="app-proxy-enabled"]'
+- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="true"]'
+- wait_for: '[data-search-id="app-proxy"] input[aria-label="Port"]'
+- fill: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', value: '${fixture.browser_site_proxy_app_port}'}
+- press: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', key: Tab}
+- wait_for: '[data-testid="app-proxy-write-status"][data-state="saved"][data-saved-port="${fixture.browser_site_proxy_app_port}"]'
+- fill: {selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]', value: 127.0.0.1}
+- press: {selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]', key: Tab}
+- wait_for: '[data-testid="app-proxy-write-status"][data-state="saved"]'
+- assert_attribute: {selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]', name: value, equals: 127.0.0.1}
+- click: '[data-testid="side-tab-html-preview"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- record_browser_tabs: {label: bv2-policy-on}
+- assert_browser_tabs: {label: bv2-policy-on, same_ids_as: bv2-policy-before, count: 1, kinds: [local], active_kind: local, unique_ids: true}
+- assert_visible: '[data-testid="html-dirty-banner"]'
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] .cm-content'
+- assert_text: {selector: '[data-testid="html-source"]', contains: CORE_POLICY_UNSAVED}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/batch.html', equals: *page}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: Network requests blocked}
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: application proxy}
+- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="true"]'
+- assert_attribute: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', name: value, equals: '${fixture.browser_site_proxy_app_port}'}
+- click: '[data-testid="app-proxy-enabled"]'
+- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="false"]'
+- wait_for: '[data-testid="app-proxy-write-status"][data-state="saved"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: local html}
+- wait_for: '[data-testid="local-document-reset"]:enabled'
+- press: {selector: '[data-testid="local-document-reset"]', key: Enter}
+- wait_for: '[data-testid="confirm-dialog"]:modal'
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: 'only the saved script preference'}
+- assert_focus_on: '[data-testid="confirm-dialog-confirm"]'
+- press: {selector: '[data-testid="confirm-dialog-confirm"]', key: Escape}
+- assert_focus_on: '[data-testid="local-document-reset"]'
+- assert_visible: '[data-testid="local-document-scripts"][aria-checked="true"]'
+- click: '[data-testid="local-document-reset"]'
+- wait_for: '[data-testid="confirm-dialog"]:modal'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="local-document-scripts"][aria-checked="false"]:not([aria-busy="true"])'
+- assert_visible: '[data-testid="local-document-migration"][data-status="pending"][data-stored="true"][data-settings-revision="2"]'
+- assert_not_visible: '[data-testid="local-document-modified"]'
+- assert_visible: '[data-testid="local-document-reset"]:disabled'
+- assert_visible: '[data-testid="web-links-system"]:checked:enabled'
+- assert_attribute: {selector: '[data-testid="file-open-image-dir"]', name: value, equals: qa-images}
+- assert_visible: '[data-testid="app-proxy-enabled"][aria-checked="false"]'
+- assert_localstorage: {key: taomni.fileOpen.preferences.v1, contains: '"htmlProxyMode":"custom"'}
+- click: '[data-testid="side-tab-html-preview"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- record_browser_tabs: {label: bv2-policy-off}
+- assert_browser_tabs: {label: bv2-policy-off, same_ids_as: bv2-policy-before, count: 1, kinds: [local], active_kind: local, unique_ids: true}
+- assert_visible: '[data-testid="html-dirty-banner"]'
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] .cm-content'
+- assert_text: {selector: '[data-testid="html-source"]', contains: CORE_POLICY_UNSAVED}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/batch.html', equals: *page}
+- assert_browser_requests: {url_contains: /bv2-policy-, count: 0, timeout_sec: 3}
+- assert_system_open: {url: 'https://example.test/offline-review', log: '${fixture.browser_site_system_log}', count: 0, timeout_sec: 3}
+- screenshot: general-offline-draft-survives.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: GENERAL-SEARCH
+    requirement: "Both language searches resolve to General, keeping the old ask and custom proxy settings out of the new controls."
+    ui_standard: [UI-FRM-04, UI-FRM-05, UI-CHK-03, UI-FBK-04]
+    actions: [1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 20]
+    checkpoints:
+    - {step: 9, expectation: "English link search opens the Core Ask control in General."}
+    - {step: 11, expectation: "Chinese link search reaches the same link target."}
+    - {step: 13, expectation: "The ordinary link preference is saved as System."}
+    - {step: 15, expectation: "General owns the initially off script preference."}
+    - {step: 16, expectation: "A legacy writer prevents migration and no Core choice exists yet."}
+    - {step: 17, expectation: "The user sees the scope of the offline policy."}
+    - {step: 18, expectation: "A default preference cannot be reset."}
+    - {step: 19, expectation: "No modified marker is shown at defaults."}
+    - {step: 21, expectation: "The Chinese HTML search resolves to one current switch."}
+    - {step: 22, expectation: "No legacy identity control accompanies the new preference."}
+    - {step: 23, expectation: "The existing Markdown preference is visible."}
+    results: [9, 11, 13, 15, 16, 17, 18, 19, 21, 22, 23]
+  - id: REVIEW-PREFERENCE
+    requirement: "A deliberate second confirmation stores the future preference, retaining the execution block across a real reload."
+    ui_standard: [UI-CHK-03, UI-DLG-03, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-FBK-04, UI-KEY-02]
+    actions: [25, 30, 32, 34, 38, 40, 45, 46, 47]
+    checkpoints:
+    - {step: 27, expectation: "The warning identifies the stored preference."}
+    - {step: 28, expectation: "The warning explains the current execution policy."}
+    - {step: 29, expectation: "Cancel is the initial focus."}
+    - {step: 31, expectation: "Reverse Tab wraps to the last action."}
+    - {step: 33, expectation: "Forward Tab wraps to the first action."}
+    - {step: 35, expectation: "Escape closes the warning."}
+    - {step: 36, expectation: "Focus returns to the unchanged switch."}
+    - {step: 37, expectation: "Cancellation leaves the Core counter at zero."}
+    - {step: 41, expectation: "Only confirmation changes the stored choice."}
+    - {step: 42, expectation: "The scoped modified count is one."}
+    - {step: 43, expectation: "The stored choice grants no execution."}
+    - {step: 44, expectation: "The first explicit choice is stored without legacy migration."}
+    - {step: 48, expectation: "The current profile reads back the stored selection after reload."}
+    - {step: 49, expectation: "Reload keeps execution blocked."}
+    - {step: 50, expectation: "The ordinary System link preference remains separate."}
+    - {step: 51, expectation: "The historical switch is still false."}
+    - {step: 52, expectation: "The historical network policy is still ask."}
+    - {step: 53, expectation: "The historical proxy mode stays custom."}
+    - {step: 54, expectation: "The old migration marker was never manufactured."}
+    results: [27, 28, 29, 31, 33, 35, 36, 37, 41, 42, 43, 44, 48, 49, 50, 51, 52, 53, 54]
+  - id: OFFLINE-PREVIEW
+    requirement: "Saving a local test page keeps the link available, refuses the three loopback resources and requires user review even when ordinary links default to System."
+    ui_standard: [UI-SRF-01, UI-TAB-03, UI-DST-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10]
+    actions: [55, 56, 58, 59, 61, 62, 69, 71, 75, 79, 88, 93]
+    checkpoints:
+    - {step: 66, expectation: "The project entry owns exactly one local HTML document."}
+    - {step: 67, expectation: "The test starts with the original file bytes."}
+    - {step: 68, expectation: "The preview offers no network or developer origin permission."}
+    - {step: 73, expectation: "The draft contains a script that would remove the link if executed."}
+    - {step: 74, expectation: "The first draft does not change disk bytes."}
+    - {step: 78, expectation: "The real saved document contains the remote resource addresses and both scripts."}
+    - {step: 80, expectation: "The existing opaque frame retains only its trusted bootstrap permission."}
+    - {step: 81, expectation: "The preview does not send a referrer."}
+    - {step: 82, expectation: "The effective document policy remains disabled."}
+    - {step: 83, expectation: "The effective preview network policy remains blocked."}
+    - {step: 84, expectation: "No test image request reaches the observed receiver."}
+    - {step: 85, expectation: "No test style sheet request reaches the observed receiver."}
+    - {step: 86, expectation: "No author script request reaches the observed receiver."}
+    - {step: 87, expectation: "Loading the page alone produces no system handoff."}
+    - {step: 89, expectation: "The link survived rendering and requires review."}
+    - {step: 90, expectation: "The external link decision focuses Cancel."}
+    - {step: 91, expectation: "The decision displays the exact origin."}
+    - {step: 92, expectation: "The decision displays the entire frozen destination."}
+    - {step: 94, expectation: "Escape closes the link review."}
+    - {step: 96, expectation: "Cancellation leaves the system receiver empty."}
+    results: [66, 67, 68, 73, 74, 78, 80, 81, 82, 83, 84, 85, 86, 87, 89, 90, 91, 92, 94, 96]
+  - id: PROXY-DRAFT
+    requirement: "Application and module proxy searches remain distinct. Enabling and disabling the application proxy preserves the same edited document and disk bytes."
+    ui_standard: [UI-FRM-04, UI-FBK-04, UI-DST-02, UI-TAB-03]
+    actions: [97, 99, 100, 101, 104, 106, 110, 113, 115, 118, 119, 121, 122, 125, 130, 135, 136, 139]
+    checkpoints:
+    - {step: 103, expectation: "The second edit is visible and remains unsaved."}
+    - {step: 107, expectation: "English proxy search reaches the module download route."}
+    - {step: 108, expectation: "Application proxy starts disabled in Network."}
+    - {step: 109, expectation: "The Core document section is absent from proxy results."}
+    - {step: 111, expectation: "Chinese module proxy search reaches the independent module selector."}
+    - {step: 112, expectation: "The module query does not select the global owner."}
+    - {step: 114, expectation: "Chinese application proxy search locates only the intended setting."}
+    - {step: 120, expectation: "The global owner saves the controlled application proxy port."}
+    - {step: 124, expectation: "The application proxy host points to loopback."}
+    - {step: 128, expectation: "The same document remains current with the application proxy enabled."}
+    - {step: 129, expectation: "The unsaved marker survives the proxy change."}
+    - {step: 132, expectation: "The draft survives the first round trip."}
+    - {step: 133, expectation: "Proxy activation never saves an unsaved draft."}
+    - {step: 134, expectation: "The document retains the offline policy while the global proxy is on."}
+    - {step: 138, expectation: "The current application proxy port is read back."}
+    - {step: 140, expectation: "The application proxy switches off again."}
+    - {step: 141, expectation: "The backend acknowledges the global proxy edit."}
+    results: [103, 107, 108, 109, 111, 112, 114, 120, 124, 128, 129, 132, 133, 134, 138, 140, 141]
+  - id: SCOPED-RESET
+    requirement: "Cancel and confirm a local reset without changing ordinary links, application proxy, file settings, the in-memory draft or the saved source."
+    ui_standard: [UI-BTN-04, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-FRM-05, UI-CHK-03, UI-DST-02]
+    actions: [142, 144, 148, 151, 153, 162, 167]
+    checkpoints:
+    - {step: 146, expectation: "The confirmation identifies the single affected preference."}
+    - {step: 147, expectation: "The scoped reset initially focuses its primary action."}
+    - {step: 149, expectation: "Escape restores the original reset button."}
+    - {step: 150, expectation: "Cancelling the reset preserves the saved preference."}
+    - {step: 154, expectation: "The scoped reset turns the preference off."}
+    - {step: 155, expectation: "An explicit off choice supersedes earlier preferences."}
+    - {step: 156, expectation: "The Core modified count disappears."}
+    - {step: 157, expectation: "Reset is disabled at the default value."}
+    - {step: 158, expectation: "The general link preference is still System."}
+    - {step: 159, expectation: "The original Markdown directory survives the scoped reset."}
+    - {step: 160, expectation: "The application proxy remains disabled."}
+    - {step: 161, expectation: "The original rollback record still has its custom proxy mode."}
+    - {step: 165, expectation: "The same document remains active after global proxy disable and preference reset."}
+    - {step: 166, expectation: "The dirty marker remains present."}
+    - {step: 169, expectation: "The original unsaved marker survives both changes."}
+    - {step: 170, expectation: "The source on disk still contains only the explicitly saved version."}
+    - {step: 171, expectation: "Neither application proxy transition causes any test resource request."}
+    - {step: 172, expectation: "The cancelled handoff is never replayed."}
+    - {step: 174, expectation: "No runtime error occurred across either proxy transition or reset."}
+    results: [146, 147, 149, 150, 154, 155, 156, 157, 158, 159, 160, 161, 165, 166, 169, 170, 171, 172, 174]
+  native:
+  - {check: Windows Core persistence and offline preview, method: automated, reason: The packaged shell edits the local test file and queries the dedicated loopback log and isolated system receiver.}
+  - {check: Full WebView isolation and first migration, method: external, reason: These require independent retirement and isolation evidence before enabling either gate.}
+  visual:
+  - {check: Local HTML explanation and scope of reset, method: manual, reason: Review the screenshots at the supported font sizes and themes.}

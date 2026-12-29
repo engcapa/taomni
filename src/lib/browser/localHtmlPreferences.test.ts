@@ -14,7 +14,7 @@ vi.mock("../ipc/browser", async (original) => ({
 import {
   ensureLegacyHtmlPreferencesMigrated, LOCAL_HTML_MIGRATION_EVENT, LOCAL_HTML_MIGRATION_KEY,
   readLegacyHtmlMigrationNotice, readLegacyHtmlPreferences, resetLegacyHtmlMigrationForTests,
-} from "./localHtmlPreferences";
+} from "../../test/legacyHtmlPreferencesFixture";
 import { FILE_OPEN_PREFERENCES_KEY } from "../openFile/preferences";
 
 const customProxy = {

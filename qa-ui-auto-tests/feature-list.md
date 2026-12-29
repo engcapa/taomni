@@ -355,6 +355,9 @@ controls:
     kind: display
   - id: module-network-mode
     selector: '[data-testid="module-network-mode"]'
+    aliases:
+    - '[data-search-id="module-store"][data-search-match="true"] [data-testid="module-network-mode"]'
+    - '[data-search-id="module-store"][data-search-match="true"] [data-testid="module-network-mode"]:has(option[value="app"]:checked)'
     kind: interactive
   - id: module-network-custom
     selector: '[data-testid="module-network-custom"]'
@@ -17531,7 +17534,7 @@ TC-EXPLORER-015 覆盖两个本机文件名搜索入口、显式提交、目录�
 
 ## 全局文件打开 / 预览 / 编辑
 
-TC-FILE-OPEN-006 检查工作区入口去重和全局文件设置。R-MIGRATION-READBACK 同时独立检查旧脚本开关、当前普通身份配置的已读修订，以及编辑并重开后晚于原迁移的已存修订，不把迁移提示当作实际开关状态。TC-FILE-OPEN-049
+TC-FILE-OPEN-006 检查工作区入口去重和全局文件设置。R-MIGRATION-READBACK 分别核对旧脚本值、当前应用配置的独立修订和保存后重新打开的实际开关。旧写入方尚未退出时，首次迁移保持待处理，保留原始联网与代理证据。TC-FILE-OPEN-049
 检查 Mail 附件的只读副本、去重和最终关闭清理，并在完整模块回归中使用已启用的 Mail。
 TC-TAOFFICE-009 验证核心查看器打开 gzip TAR、清除筛选与恢复焦点、只读预览、原始文件摘要和解压后的实际内容。
 TC-TAOFFICE-010 验证单文件 gzip 预览、直接解压成文件，以及重复解压时保留原有内容。
@@ -21025,8 +21028,9 @@ controls:
     kind: interactive
   - id: file-open-local-html-settings
     selector: '[data-testid="file-open-local-html-settings"]'
-    kind: interactive
-    optional: true
+    kind: display
+    aliases:
+    - '[data-testid="settings-group-general"][data-expanded="true"] [data-testid="file-open-local-html-settings"]'
 -->
 
 - 文件管理器内的记事本和 Office 文档使用标签栏的分离按钮。TC-SURFACE-003 检查分离按钮与相邻按钮的尺寸、独立窗口中的菜单、焦点和编辑、连续两次并回后子窗口关闭，以及在原文件管理器内新建和打开。
@@ -22215,6 +22219,10 @@ controls:
   - id: html-network-banner
     selector: '[data-testid="html-network-banner"]'
     kind: display
+  - id: offline-document-forbidden-network-controls
+    selector: '[data-testid="html-network-origin-input"],[data-testid="html-network-origin-review"],[data-testid="html-network-allow"],[data-testid="browser-workspace"]'
+    kind: display
+    optional: true
   - id: html-save-refresh
     selector: '[data-testid="html-save-refresh"]'
     kind: interactive
@@ -22428,6 +22436,47 @@ controls:
   - id: browser-home
     selector: '[data-testid="browser-home"]'
     kind: display
+  - id: local-document-anchor
+    selector: '[data-search-id="file-open-local-html"]'
+    kind: display
+  - id: local-document-scripts
+    selector: '[data-testid="local-document-scripts"]'
+    aliases:
+    - '[data-search-id="file-open-local-html"][data-search-match="true"] [data-testid="local-document-scripts"]'
+    - '[data-testid="settings-group-general"][data-expanded="true"] [data-search-id="file-open-local-html"][data-search-match="true"] [data-testid="local-document-scripts"]'
+    - '[data-testid="settings-group-general"][data-expanded="true"] [data-search-id="file-open-local-html"][data-search-match="true"] [data-testid="local-document-scripts"][aria-checked="false"]'
+    kind: interactive
+  - id: local-document-modified
+    selector: '[data-testid="local-document-modified"]'
+    kind: display
+    optional: true
+  - id: local-document-reset
+    selector: '[data-testid="local-document-reset"]'
+    kind: interactive
+  - id: local-document-offline
+    selector: '[data-testid="local-document-offline"]'
+    kind: display
+  - id: local-document-execution
+    selector: '[data-testid="local-document-execution"]'
+    kind: display
+  - id: local-document-migration
+    selector: '[data-testid="local-document-migration"]'
+    kind: display
+  - id: local-document-error
+    selector: '[data-testid="local-document-error"]'
+    kind: display
+    optional: true
+  - id: local-document-draft
+    selector: '[data-testid="local-document-draft"]'
+    kind: display
+    optional: true
+  - id: local-document-retry
+    selector: '[data-testid="local-document-retry"]'
+    kind: interactive
+    optional: true
+  - id: local-document-status
+    selector: '[data-testid="local-document-status"]'
+    kind: display
   - id: web-links-settings
     selector: '[data-testid="web-links-settings"]'
     kind: display
@@ -22435,10 +22484,13 @@ controls:
     selector: '[data-testid="web-links-target"]'
     aliases:
     - '[data-search-id="web-links"] [data-testid="web-links-target"]'
+    - '[data-search-id="web-links"][data-search-match="true"] [data-testid="web-links-target"]'
     - '[data-testid="settings-group-general"][data-expanded="true"] [data-search-id="web-links"] [data-testid="web-links-target"]'
     kind: display
   - id: web-links-ask
     selector: '[data-testid="web-links-ask"]'
+    aliases:
+    - '[data-testid="settings-group-general"][data-expanded="true"] [data-search-id="web-links"][data-search-match="true"] [data-testid="web-links-ask"]:checked:enabled'
     kind: interactive
   - id: web-links-system
     selector: '[data-testid="web-links-system"]'
@@ -23114,12 +23166,21 @@ controls:
     selector: '[data-testid="browser-search-template-modal"]'
     kind: display
     optional: true
+  # Negative selectors. The relocated controls must have no legacy counterpart.
+  - id: retired-browser-local-html-anchor
+    selector: '[data-testid="browser-settings-panel"] [data-search-id="browser-local-html"],[data-testid="browser-copy-category"][data-category="html"]'
+    kind: display
+    optional: true
+  - id: retired-browser-document-settings
+    selector: '[data-search-id="browser-local-html"],[data-testid="browser-link-target"],[data-testid="browser-local-html-network"],[data-testid="browser-local-html-proxy-mode"]'
+    aliases:
+    - '[data-testid="browser-local-html-network"],[data-testid="browser-local-html-proxy-mode"],[data-testid="browser-local-html-scripts"]'
+    - '[data-testid="browser-local-html-network"],[data-testid="browser-local-html-proxy-mode"],[data-testid="browser-local-html-custom"],[data-testid="browser-local-proxy-modal"]'
+    kind: display
+    optional: true
+  # Frozen selectors pending the separate TC-FILE-OPEN-009/010 transition.
   - id: browser-local-html-scripts
     selector: '[data-testid="browser-local-html-scripts"]'
-    kind: interactive
-    optional: true
-  - id: browser-local-html-network
-    selector: '[data-testid="browser-local-html-network"]'
     kind: interactive
     optional: true
   - id: browser-local-html-proxy-mode
@@ -23130,27 +23191,9 @@ controls:
     selector: '[data-testid="browser-local-html-custom"]'
     kind: interactive
     optional: true
-  - id: browser-local-html-migration
-    selector: '[data-testid="browser-local-html-migration"]'
-    kind: display
-    optional: true
-  - id: browser-local-html-migration-retry
-    selector: '[data-testid="browser-local-html-migration-retry"]'
-    kind: interactive
-    optional: true
-  - id: browser-restore-session-inline
-    selector: '[data-testid="browser-restore-session-inline"]'
-    kind: interactive
-    optional: true
-  # Legacy local-HTML settings selectors still referenced by TC-FILE-OPEN-006/009
-  # until those cases are migrated to Settings -> Browser -> Local HTML.
   - id: browser-local-proxy-modal
     selector: '[data-testid="browser-local-proxy-modal"]'
     kind: display
-    optional: true
-  - id: browser-local-proxy-mode-session
-    selector: '[data-testid="browser-local-proxy-mode-session"]'
-    kind: interactive
     optional: true
   - id: browser-local-proxy-host
     selector: '[data-testid="browser-local-proxy-host"]'
@@ -23164,12 +23207,8 @@ controls:
     selector: '[data-testid="browser-local-proxy-save"]'
     kind: interactive
     optional: true
-  - id: browser-local-proxy-cancel
-    selector: '[data-testid="browser-local-proxy-cancel"]'
-    kind: interactive
-    optional: true
-  - id: browser-local-proxy-test
-    selector: '[data-testid="browser-local-proxy-test"]'
+  - id: browser-restore-session-inline
+    selector: '[data-testid="browser-restore-session-inline"]'
     kind: interactive
     optional: true
   - id: browser-close-dialog
@@ -23298,32 +23337,6 @@ controls:
     selector: '[data-testid="browser-download-cancel-stay"]'
     kind: interactive
     optional: true
-  - id: browser-local-html-migration-done
-    selector: '[data-testid="browser-local-html-migration-done"]'
-    kind: display
-  - id: browser-local-html-proxy-summary
-    selector: '[data-testid="browser-local-html-proxy-summary"]'
-    kind: display
-  - id: browser-local-html-migration-corrupt
-    selector: '[data-testid="browser-local-html-migration-corrupt"]'
-    kind: display
-    optional: true
-  - id: browser-local-html-migration-proxy-missing
-    selector: '[data-testid="browser-local-html-migration-proxy-missing"]'
-    kind: display
-    optional: true
-  - id: browser-local-html-migration-failed
-    selector: '[data-testid="browser-local-html-migration-failed"]'
-    kind: display
-    optional: true
-  - id: browser-local-html-migration-reason
-    selector: '[data-testid="browser-local-html-migration-reason"]'
-    kind: display
-    optional: true
-  - id: browser-local-html-migration-detail
-    selector: '[data-testid="browser-local-html-migration-detail"]'
-    kind: display
-    optional: true
   - id: browser-tab-menu-close
     selector: '[data-testid="browser-tab-menu-close"]'
     kind: interactive
@@ -23412,8 +23425,14 @@ controls:
     selector: '[data-testid="browser-tab-menu"]'
     kind: display
     optional: true
+  - id: browser-app-proxy-anchor
+    selector: '[data-search-id="app-proxy"]'
+    kind: display
   - id: browser-app-proxy-enable-row
     selector: '[data-testid="app-proxy-enabled"]'
+    aliases:
+    - '[data-search-id="app-proxy"][data-search-match="true"] [data-testid="app-proxy-enabled"][aria-checked="false"]'
+    - '[data-testid="settings-group-network"][data-expanded="true"] [data-search-id="app-proxy"][data-search-match="true"] [data-testid="app-proxy-enabled"][aria-checked="false"]'
     kind: interactive
   - id: app-proxy-unavailable
     selector: '[data-testid="app-proxy-unavailable"]'
@@ -23557,7 +23576,11 @@ TC-BROWSER-068 and the browser identity/destructive-review UI contracts cover th
 TC-BROWSER-067 uses the installed macOS AppKit Settings action to inspect the actual WebKit bundle/reputation boundary, independently of renderer-only choices.
 TC-BROWSER-065/066 distinguish a non-authoritative preview from a genuinely limited native Linux environment. The cancel-only oracle never switches off protection or grants consent. The same browser preview also checks that an observed host denial or missing graphical session offers neither consent nor a replay or external handoff; neither negative receipt verifies a functioning native Linux renderer.
 TC-BROWSER-064 covers rejecting an untrusted HTTPS fixture, a fresh GET retry and canceling the original-target system handoff; native and preview evidence are separate.
-TC-BROWSER-063 checks seven searchable settings groups, identity creation, scoped download display and capability refresh without equating preview with a native runtime.
+TC-BROWSER-063 checks six remaining Browser groups, one offline HTML entry under General, identity creation, scoped download display and capability refresh.
+
+TC-BV2-008 searches both languages for web links, local HTML, the application proxy and module downloads. It checks confirmation and scoped reset, saves a controlled local page, cancels an external handoff and retains a second unsaved edit across application proxy changes. Native checks the loopback server log. Browser checks the renderer model only.
+
+TC-BV2-SETTINGS-STATE-001 covers read failure, explicit retry, a competing revision, cancellation and fresh confirmation. TC-UIC-DLG-browser-local-proxy retains the original focus cycle and geometry checks on the replacement Core preference confirmation.
 
 TC-BROWSER-062 checks the original WebView2 external launch, masked target and remembered deny/revoke without opening a real application. Native platform handler registration and positive, user-approved launch still require Windows evidence.
 

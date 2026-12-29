@@ -166,6 +166,9 @@ def compare(original: dict, candidate: dict) -> dict:
     if case_id == "TC-BROWSER-009":
         from web_link_retention import compare_link_case
         return compare_link_case(original, candidate, digest, require)
+    if case_id == "TC-BROWSER-063":
+        from settings_retention import compare_settings_case
+        return compare_settings_case(original, candidate, digest, require, remap)
     for field in set(original) | set(candidate):
         if field not in {"steps", "verification", "description"}:
             require(original.get(field) == candidate.get(field), f"{case_id}: changed {field}")

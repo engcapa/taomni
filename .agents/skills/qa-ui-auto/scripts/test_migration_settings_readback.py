@@ -1,27 +1,61 @@
-"""The UI contract keeps the real controls and compares a distinct persisted migration receipt."""
+"""Separate the inactive legacy source, the stored Core choice and effective execution."""
+import hashlib
+import json
 from pathlib import Path
 import unittest
+
 import yaml
 
+
 class MigrationReadback(unittest.TestCase):
-    def test_distinct_receipts_wrap_the_original_controls_without_changing_values(self):
+    @classmethod
+    def setUpClass(cls):
         root = Path(__file__).resolve().parents[4]
-        case = yaml.safe_load(next((root / "qa-ui-auto-tests/cases").glob("TC-FILE-OPEN-006-*.yaml")).read_text())
-        steps = case["steps"]
-        r = next(x for x in case["verification"]["requirements"] if x["id"] == "R-MIGRATION-READBACK")
-        m = next(x for x in case["verification"]["requirements"] if x["id"] == "R4")
-        checks = [steps[i-1] for i in r["results"]]
+        path, = (root / "qa-ui-auto-tests/cases").glob("TC-FILE-OPEN-006-*.yaml")
+        cls.case = yaml.safe_load(path.read_text(encoding="utf8"))
+        cls.steps = cls.case["steps"]
+        cls.requirements = {r["id"]: r for r in cls.case["verification"]["requirements"]}
+
+    def checks(self, name):
+        return [self.steps[i - 1] for i in self.requirements[name]["results"]]
+
+    def test_distinct_receipts_wrap_the_actual_control_without_a_legacy_migration(self):
+        checks = self.checks("R-MIGRATION-READBACK")
         expressions = [s["eval_readonly"]["expression"] for s in checks if "eval_readonly" in s]
         self.assertEqual(len(expressions), 3)
-        self.assertIn('htmlScripts === false', expressions[0])
+        self.assertIn("htmlScripts === false", expressions[0])
         for exp in expressions[1:]:
             self.assertIn("data-settings-revision", exp)
-            self.assertIn("taomni.browser.localHtmlMigrated.v1", exp)
+            self.assertIn('localStorage.getItem("taomni.browser.localHtmlMigrated.v1") === null', exp)
             self.assertIn("Number.isSafeInteger", exp)
-        self.assertIn(" >= ", expressions[1]); self.assertIn(" > ", expressions[2])
-        self.assertEqual([v["assert_attribute"]["equals"] for v in checks if "assert_attribute" in v], ["false", "true"])
-        original = [steps[i-1]["assert_attribute"] for i in m["results"] if "assert_attribute" in steps[i-1]]
-        for field, values in [("network", ["ask", "block"]), ("proxy-mode", ["custom", "none"])]:
-            self.assertEqual([v["equals"] for v in original if v["selector"] == f'[data-testid="browser-local-html-{field}"]'][-1], values[-1])
-            self.assertIn(values[0], [v["equals"] for v in original if v["selector"] == f'[data-testid="browser-local-html-{field}"]'])
-        self.assertEqual(case["modes"], ["browser", "native"])
+        self.assertTrue(expressions[1].endswith(" === 0"))
+        self.assertTrue(expressions[2].endswith(" > 0"))
+        switches = [step["assert_attribute"] for step in checks if "assert_attribute" in step]
+        self.assertEqual(switches, [
+            {"selector": '[data-testid="local-document-scripts"]', "name": "aria-checked", "equals": value}
+            for value in ["false", "true"]
+        ])
+        self.assertIn({"assert_visible": '[data-testid="local-document-migration"][data-status="pending"][data-stored="false"]'}, checks)
+        self.assertIn({"wait_for": '[data-testid="local-document-migration"][data-status="pending"][data-stored="true"]'}, checks)
+
+    def test_preserves_original_ask_and_custom_proxy_while_execution_remains_blocked(self):
+        checks = self.checks("R4")
+        old = [s["assert_localstorage"]["contains"] for s in checks if "assert_localstorage" in s]
+        self.assertGreaterEqual(old.count('"htmlProxyMode":"custom"'), 2)
+        self.assertGreaterEqual(old.count('"htmlNetwork":"ask"'), 2)
+        self.assertIn('"host":"127.0.0.1"', old)
+        self.assertIn('"port":18080', old)
+        self.assertEqual(checks.count({"assert_visible": '[data-testid="local-document-execution"][data-allowed="false"]'}), 3)
+        self.assertIn({"assert_focus_on": '[data-testid="confirm-dialog-cancel"]'}, checks)
+        self.assertIn({"assert_focus_on": '[data-testid="local-document-scripts"][aria-checked="false"]'}, checks)
+        self.assertIn({"click": '[data-testid="confirm-dialog-confirm"]'}, self.steps)
+        self.assertEqual(self.case["modes"], ["browser", "native"])
+
+    def test_retains_unrelated_workspace_bytes_markdown_office_and_reset_steps(self):
+        # The move to Core replaced steps 39-65 and 88-97 only. Compare all
+        # other steps to the reviewed pre-transition TC-FILE-OPEN-006.
+        self.assertEqual(len(self.steps), 104)
+        retained = self.steps[:38] + self.steps[65:87] + self.steps[97:]
+        raw = json.dumps(retained, sort_keys=True, separators=(",", ":")).encode()
+        self.assertEqual(hashlib.sha256(raw).hexdigest(),
+                         "c8168ad88e715b905f2390a297abcad8417c14f273d5d4d9bb153bca0b10184d")

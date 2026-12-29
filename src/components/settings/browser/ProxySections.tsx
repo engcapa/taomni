@@ -158,7 +158,7 @@ export interface ProxyEditorModalProps {
   description: string;
   initial: AppProxyConfig;
   passwordLabel: string;
-  /** Prefix for modal/test ids, e.g. `browser-proxy` or `browser-local-proxy`. */
+  /** Prefix for the browser network editor and its test IDs. */
   testIdPrefix: string;
   saving: boolean;
   error: string | null;

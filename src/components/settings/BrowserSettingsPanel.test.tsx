@@ -9,8 +9,8 @@ import {
   type BrowserPreferencesWriteResult,
   type BrowserDataClearResult,
 } from "../../lib/ipc/browser";
-import { LOCAL_HTML_MIGRATION_EVENT, resetLegacyHtmlMigrationForTests } from "../../lib/browser/localHtmlPreferences";
 import { BrowserSettingsPanel } from "./BrowserSettingsPanel";
+import { IdentityCopyOptions, noCopy } from "../browser/BrowserIdentityCopyOptions";
 import { BrowserLeaveConfirmDialog } from "../browser/BrowserLeaveConfirmDialog";
 import { requestLeaveConfirmation, submitBrowserLeaveDecision, useBrowserLeavePromptStore } from "../../lib/browser/closePromptStore";
 import wkRouteObserver from "../../../.agents/skills/qa-ui-auto/scripts/qa_ui_auto/wk_route_observe.js?raw";
@@ -80,7 +80,6 @@ function renderPanel() {
 beforeEach(() => {
   setLocale("en");
   window.localStorage.clear();
-  resetLegacyHtmlMigrationForTests();
   browserIpc.read.mockReset();
   browserIpc.write.mockReset();
   browserIpc.dataClear.mockReset();
@@ -231,13 +230,13 @@ describe("BrowserSettingsPanel", () => {
     );
   });
 
-  it("defaults web traffic to direct and preserves both independent proxy configurations", async () => {
+  it("defaults legacy web traffic to direct and keeps the old document proxy untouched", async () => {
     await openPanel();
     const mode = screen.getByTestId("browser-proxy-mode");
     expect(mode).toHaveValue("none");
     expect(within(mode).getAllByRole("option").map((option) => option.getAttribute("value")))
       .toEqual(["none", "app", "custom"]);
-    expect(screen.getByTestId("browser-local-html-proxy-mode")).toHaveValue("app");
+    expect(screen.queryByTestId("browser-local-html-proxy-mode")).toBeNull();
     fireEvent.change(mode, { target: { value: "app" } });
     await screen.findByTestId("browser-proxy-app-hint");
     expect(browserIpc.write).toHaveBeenCalledWith(4, expect.objectContaining({
@@ -510,85 +509,71 @@ describe("BrowserSettingsPanel", () => {
     expect(screen.queryByTestId("browser-settings-changed")).toBeNull();
   });
 
-  it("saves local HTML scripts, network policy and its dedicated proxy", async () => {
-    await openPanel();
-    fireEvent.click(screen.getByTestId("browser-local-html-scripts"));
-    await waitFor(() => expect(browserIpc.write).toHaveBeenCalledWith(4, expect.objectContaining({
-      localHtml: expect.objectContaining({ scripts: false }),
-    })));
-    await waitFor(() => expect(screen.getByTestId("browser-local-html-scripts")).toHaveAttribute("aria-checked", "false"));
-
-    fireEvent.change(screen.getByTestId("browser-local-html-network"), { target: { value: "ask" } });
-    await waitFor(() => expect(browserIpc.write).toHaveBeenLastCalledWith(5, expect.objectContaining({
-      localHtml: expect.objectContaining({ networkPolicy: "ask" }),
-    })));
-
-    fireEvent.change(screen.getByTestId("browser-local-html-proxy-mode"), { target: { value: "custom" } });
-    await waitFor(() => expect(browserIpc.write).toHaveBeenLastCalledWith(6, expect.objectContaining({
-      localHtml: expect.objectContaining({ network: expect.objectContaining({ mode: "custom" }) }),
-    })));
-    fireEvent.click(await screen.findByTestId("browser-local-html-custom"));
-    const modal = await screen.findByTestId("browser-local-proxy-modal");
-    expect(within(modal).getByTestId("browser-local-proxy-mode-session")).toHaveFocus();
-    fireEvent.change(within(modal).getByPlaceholderText("Proxy host"), { target: { value: "local.proxy" } });
-    fireEvent.click(within(modal).getByTestId("browser-local-proxy-save"));
-    await waitFor(() => expect(browserIpc.write).toHaveBeenLastCalledWith(7, expect.objectContaining({
-      localHtml: expect.objectContaining({
-        network: expect.objectContaining({
-          mode: "custom",
-          custom: expect.objectContaining({ host: "local.proxy" }),
-        }),
-      }),
-    })));
-    expect(screen.getByTestId("browser-settings-modified-local-html")).toBeInTheDocument();
+  it("never offers or propagates a local document preference when copying an online identity", () => {
+    const change = vi.fn();
+    render(<IdentityCopyOptions value={{ ...noCopy, html: true }} disabled={false} onChange={change} />);
+    const options = screen.getAllByTestId("browser-copy-category");
+    expect(options.map(item => item.dataset.category)).toEqual(["search", "proxy", "bookmarks", "downloads"]);
+    expect(noCopy.html).toBe(false);
+    for (const option of options) {
+      fireEvent.click(option);
+      expect(change).toHaveBeenLastCalledWith({ ...noCopy, [option.dataset.category!]: true });
+    }
   });
 
-  it("does not show migration complete while the current switch is rendered from an older owner revision", async () => {
-    const initial = preferences({ regularOwner: "ordinary-a" });
-    const fresh = held<BrowserPreferences>();
-    browserIpc.read.mockResolvedValueOnce(initial).mockReturnValueOnce(fresh.promise);
+  it("excludes the retired local group and link choice from browser controls and change counts", async () => {
+    const legacy = defaultBrowserPreferences().localHtml;
+    legacy.scripts = false;
+    legacy.networkPolicy = "ask";
+    legacy.network.mode = "custom";
+    legacy.network.custom.host = "old-proxy.example";
+    browserIpc.read.mockResolvedValue(preferences({ localHtml: legacy, linkTarget: "system" }));
     await openPanel();
-    const next = { ...initial, revision: 5, localHtml: { ...initial.localHtml, scripts: false } };
-    const committed = { status: "migrated", reasons: [], owner: "ordinary-a", revision: 5 };
-    act(() => window.dispatchEvent(new CustomEvent(LOCAL_HTML_MIGRATION_EVENT, { detail: committed })));
-    expect(screen.queryByTestId("browser-local-html-migration-done")).not.toBeInTheDocument();
-    expect(screen.getByTestId("browser-local-html-migration")).toHaveAttribute("data-readback", "pending");
-    expect(screen.getByTestId("browser-local-html-scripts")).toHaveAttribute("aria-checked", "true");
-    act(() => window.dispatchEvent(new CustomEvent(LOCAL_HTML_MIGRATION_EVENT, { detail: { ...committed } })));
-    expect(browserIpc.read).toHaveBeenCalledTimes(2);
-    await act(async () => fresh.release(next));
-    expect(await screen.findByTestId("browser-local-html-migration-done")).toBeVisible();
-    expect(screen.getByTestId("browser-local-html-migration")).toHaveAttribute("data-readback", "current");
-    expect(screen.getByTestId("browser-local-html-scripts")).toHaveAttribute("aria-checked", "false");
+    for (const id of [
+      "browser-link-target", "browser-local-html-scripts", "browser-local-html-network",
+      "browser-local-html-custom", "browser-local-html-proxy-mode", "browser-settings-modified-local-html",
+      "browser-local-html-migration", "browser-settings-changed",
+    ]) expect(screen.queryByTestId(id)).toBeNull();
+    expect(screen.getByTestId("browser-settings-reset")).toBeDisabled();
+    expect(screen.getAllByTestId("browser-settings-category")).toHaveLength(6);
     expect(browserIpc.write).not.toHaveBeenCalled();
+    expect(appIpc.testProxyConnection).not.toHaveBeenCalled();
   });
 
-  it("keeps an old profile's migration historical on another profile even with a larger revision", async () => {
-    window.localStorage.setItem("taomni.browser.localHtmlMigrated.v1", JSON.stringify({
-      version: 1, status: "migrated", reasons: [], revision: 5, owner: "ordinary-a",
+  it("prevents stale full-row and in-place mutators from overwriting fields retired to General", async () => {
+    const first = preferences();
+    const original = structuredClone(first);
+    browserIpc.read.mockResolvedValueOnce(first);
+    const store = useBrowserPreferencesStore.getState;
+    await store().load();
+    expect(await store().save(prefs => {
+      prefs.localHtml.scripts = false;
+      prefs.linkTarget = "system";
+      return prefs;
+    })).toBe(true);
+    expect(browserIpc.write).not.toHaveBeenCalled();
+    expect(store().confirmed).toEqual(original);
+    expect(first).toEqual(original);
+  });
+
+  it("preserves the latest old fields when retrying a search edit after a same-owner conflict", async () => {
+    const initial = preferences({ regularOwner: "same" });
+    const newer = preferences({ regularOwner: "same", linkTarget: "system" }, 5);
+    newer.localHtml.scripts = false;
+    newer.localHtml.networkPolicy = "ask";
+    newer.localHtml.network.mode = "custom";
+    newer.localHtml.network.custom.host = "old-proxy.example";
+    browserIpc.read.mockResolvedValueOnce(initial).mockResolvedValueOnce(newer);
+    browserIpc.write.mockResolvedValueOnce({ accepted: false, conflict: true, revision: 5 });
+    const store = useBrowserPreferencesStore.getState;
+    await store().load();
+    const searchTemplate = "https://search.example/?q={query}";
+    expect(await store().save(() => ({ ...initial, searchTemplate }))).toBe(true);
+    expect(browserIpc.write).toHaveBeenCalledTimes(2);
+    expect(browserIpc.write).toHaveBeenLastCalledWith(5, expect.objectContaining({
+      searchTemplate, regularOwner: "same", linkTarget: "system", localHtml: newer.localHtml,
     }));
-    browserIpc.read.mockResolvedValue(preferences({ regularOwner: "ordinary-b" }, 50));
-    await openPanel();
-    expect(screen.getByTestId("browser-local-html-migration")).toHaveAttribute("data-readback", "historical");
-    expect(screen.queryByTestId("browser-local-html-migration-done")).not.toBeInTheDocument();
-    expect(browserIpc.write).not.toHaveBeenCalled();
-    expect(browserIpc.read).toHaveBeenCalledTimes(1);  // foreign receipt cannot start retries
-  });
-
-  it("offers a read-only retry after a transient readback failure and never re-runs migration", async () => {
-    const initial = preferences({ regularOwner: "ordinary-a" });
-    const next = { ...initial, revision: 6, localHtml: { ...initial.localHtml, scripts: false } };
-    window.localStorage.setItem("taomni.browser.localHtmlMigrated.v1", JSON.stringify({
-      version: 1, status: "migrated", reasons: [], revision: 5, owner: "ordinary-a",
-    }));
-    browserIpc.read.mockResolvedValueOnce(initial).mockRejectedValueOnce(new Error("read unavailable")).mockResolvedValueOnce(next);
-    await openPanel();
-    expect(screen.queryByTestId("browser-local-html-migration-done")).not.toBeInTheDocument();
-    fireEvent.click(await screen.findByRole("button", { name: "Read the latest settings" }));
-    expect(await screen.findByTestId("browser-local-html-migration-done")).toBeVisible();
-    expect(screen.getByTestId("browser-local-html-scripts")).toHaveAttribute("aria-checked", "false");
-    expect(browserIpc.read).toHaveBeenCalledTimes(3);
-    expect(browserIpc.write).not.toHaveBeenCalled();
+    expect(appIpc.testProxyConnection).not.toHaveBeenCalled();
   });
 
   it("does not reapply a conflicted preference edit to a replacement Core owner without a mounted browser", async () => {
@@ -597,7 +582,7 @@ describe("BrowserSettingsPanel", () => {
     browserIpc.write.mockResolvedValueOnce({ accepted: false, conflict: true, revision: 7 });
     const store = useBrowserPreferencesStore.getState;
     await store().load();
-    expect(await store().save(p => ({...p, linkTarget: "system"}))).toBe(false);
+    expect(await store().save(p => ({ ...p, searchTemplate: "https://new.example/?q={query}" }))).toBe(false);
     expect(browserIpc.write).toHaveBeenCalledTimes(1);
     expect(store().confirmed).toEqual(a);
   });
@@ -606,12 +591,16 @@ describe("BrowserSettingsPanel", () => {
     const initial = preferences({
       regularOwner: "original", linkTarget: "system", searchTemplate: "https://custom.example/?q={query}",
     });
+    initial.localHtml.scripts = false;
+    initial.localHtml.networkPolicy = "ask";
+    initial.localHtml.network.mode = "custom";
+    initial.localHtml.network.custom.host = "old-proxy.example";
     browserIpc.read.mockResolvedValueOnce(initial);
     const store = useBrowserPreferencesStore.getState;
     await store().load();
     expect(await store().resetDefaults()).toBe(true);
     expect(browserIpc.write).toHaveBeenCalledWith(initial.revision, expect.objectContaining({
-      regularOwner: "original", linkTarget: "system",
+      regularOwner: "original", linkTarget: "system", localHtml: initial.localHtml,
     }));
   });
 
@@ -636,32 +625,21 @@ describe("BrowserSettingsPanel", () => {
     expect(store().confirmed).toBeNull();
   });
 
-  it("shows legacy local HTML migration notices and retries a failed migration", async () => {
-    window.localStorage.setItem(FILE_OPEN_PREFERENCES_KEY, JSON.stringify({ htmlScripts: false, htmlNetwork: "ask", htmlProxyMode: "custom" }));
-    browserIpc.write.mockImplementation(async (_revision: number, next: BrowserPreferences) => accepted(next));
+  it.each(["migrated", "partial", "failed"])("treats historical %s markers as read-only", async status => {
+    const evidence = JSON.stringify({ htmlScripts: false, htmlNetwork: "ask", htmlProxyMode: "custom" });
+    const marker = JSON.stringify({ version: 1, status, reasons: [], owner: "earlier", revision: 3 });
+    localStorage.setItem(FILE_OPEN_PREFERENCES_KEY, evidence);
+    localStorage.setItem("taomni.browser.localHtmlMigrated.v1", marker);
     await openPanel();
-    await waitFor(() => expect(browserIpc.write).toHaveBeenCalled());
-    // A partial event with an incomplete proxy is surfaced with its reason.
-    act(() => {
-      window.dispatchEvent(new CustomEvent(LOCAL_HTML_MIGRATION_EVENT, {
-        detail: { status: "partial", reasons: ["proxy-incomplete"], networkBlocked: true },
-      }));
-    });
-    const notice = await screen.findByTestId("browser-local-html-migration");
-    expect(within(notice).getByTestId("browser-local-html-migration-corrupt")).toBeVisible();
-    expect(within(notice).getByTestId("browser-local-html-migration-proxy-missing")).toBeVisible();
-    expect(within(notice).getByTestId("browser-local-html-migration-reason")).toHaveTextContent("proxy-incomplete");
-
-    act(() => {
-      window.dispatchEvent(new CustomEvent(LOCAL_HTML_MIGRATION_EVENT, {
-        detail: { status: "failed", reasons: ["write-failed"], detail: "disk full" },
-      }));
-    });
-    expect(await screen.findByTestId("browser-local-html-migration-failed")).toBeVisible();
-    expect(screen.getByTestId("browser-local-html-migration-retry")).toBeVisible();
+    expect(browserIpc.read).toHaveBeenCalledOnce();
+    expect(browserIpc.write).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("browser-local-html-migration-done")).toBeNull();
+    expect(screen.queryByTestId("browser-local-html-migration-retry")).toBeNull();
+    expect(localStorage.getItem(FILE_OPEN_PREFERENCES_KEY)).toBe(evidence);
+    expect(localStorage.getItem("taomni.browser.localHtmlMigrated.v1")).toBe(marker);
   });
 
-  it("matches the UI contract focus cycle for the four settings modals", async () => {
+  it("matches the UI contract focus cycle for the three remaining browser settings modals", async () => {
     const pressTab = (shift = false) => {
       fireEvent.keyDown(document.activeElement ?? document.body, { key: "Tab", shiftKey: shift });
     };
@@ -715,18 +693,5 @@ describe("BrowserSettingsPanel", () => {
     fireEvent.keyDown(proxyFirst, { key: "Escape" });
     await waitFor(() => expect(screen.queryByTestId("browser-proxy-modal")).toBeNull());
     await waitFor(() => expect(screen.getByTestId("browser-proxy-custom")).toHaveFocus());
-
-    // Local HTML proxy: same cycle with its own prefix.
-    fireEvent.change(screen.getByTestId("browser-local-html-proxy-mode"), { target: { value: "custom" } });
-    focusAndClick(await screen.findByTestId("browser-local-html-custom"));
-    const localFirst = await screen.findByTestId("browser-local-proxy-mode-session");
-    expect(localFirst).toHaveFocus();
-    pressTab(true);
-    expect(screen.getByTestId("browser-local-proxy-save")).toHaveFocus();
-    pressTab();
-    expect(localFirst).toHaveFocus();
-    fireEvent.keyDown(localFirst, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByTestId("browser-local-proxy-modal")).toBeNull());
-    await waitFor(() => expect(screen.getByTestId("browser-local-html-custom")).toHaveFocus());
   });
 });

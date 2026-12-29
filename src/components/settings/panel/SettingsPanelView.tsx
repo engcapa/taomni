@@ -383,7 +383,7 @@ export function SettingsPanelView(inputs: SettingsPanelViewProps) {
                 </label>
               </section>
             </SettingsAnchor>
-            <SettingsAnchor id="file-open">
+            <SettingsAnchor id="file-open" childIds={["file-open-local-html"]}>
               <FileOpenSettings />
             </SettingsAnchor>
             <SettingsAnchor id="web-links">

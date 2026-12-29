@@ -8,7 +8,6 @@ import { SettingsAnchor } from "./panel/search";
 import { PopupPermissions } from "./browser/PopupPermissions";
 import { BrowserDataSection } from "./browser/BrowserDataSection";
 import { SearchEngineSection } from "./browser/LinkSearchSections";
-import { LocalHtmlSection } from "./browser/LocalHtmlSection";
 import { NetworkProxySection } from "./browser/ProxySections";
 import { changedSections } from "./browser/defaults";
 import {
@@ -19,8 +18,7 @@ import {
 /**
  * Settings → Browser (design §3.4). One self-managed panel owns the browser
  * preference service so the surrounding Settings view never grows browser
- * state: link opening, search engine, network proxy, browsing data and local
- * HTML policy, each anchored for search/deep links.
+ * state. General owns ordinary links and offline HTML settings.
  */
 export function BrowserSettingsPanel() {
   const t = useT();
@@ -45,7 +43,7 @@ export function BrowserSettingsPanel() {
     void load(true);
   }, [load, ownerVersion]);
 
-  // Another window (or the migration helper) changed browser preferences.
+  // Another window changed browser preferences.
   useEffect(() => {
     const onChanged = () => { void refresh(); };
     window.addEventListener(BROWSER_PREFERENCES_CHANGED_EVENT, onChanged);
@@ -68,7 +66,6 @@ export function BrowserSettingsPanel() {
       case "search":
       case "searchTemplate": return t("browserSettings.searchEngineSaveFailed");
       case "network": return t("browserSettings.networkSaveFailed");
-      case "localProxy": return t("browserSettings.networkSaveFailed");
       case "reset": return t("browserSettings.resetFailed");
       default: return t("browserShellSettings.saveFailed");
     }
@@ -183,19 +180,6 @@ export function BrowserSettingsPanel() {
           </SettingsAnchor>
           </SecurityGroup>
           <SettingsAnchor id="browser-downloads"><SecurityGroup id="downloads"><DownloadsSettings data={security}/></SecurityGroup></SettingsAnchor>
-          <SecurityGroup id="local"><SettingsAnchor id="browser-local-html">
-            <LocalHtmlSection
-              key={ownerVersion}
-              preferences={confirmed}
-              saving={saving}
-              save={save}
-              clearError={clearError}
-              error={errorKind === "save" ? error : null}
-              changed={changed?.localHtml ?? false}
-              onPreferencesChanged={refresh}
-            />
-          </SettingsAnchor>
-          </SecurityGroup>
           <SettingsAnchor id="browser-about"><SecurityGroup id="about"><BrowserSecurityFacts data={security}/></SecurityGroup></SettingsAnchor>
           <p className="mt-1 text-ui-caption text-[var(--taomni-text-muted)]">{t("browserSettings.migrationNote")}</p>
         </>

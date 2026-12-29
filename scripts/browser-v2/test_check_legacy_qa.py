@@ -266,6 +266,24 @@ class RetentionTests(unittest.TestCase):
             with self.subTest(kind=kind), self.assertRaisesRegex(ValueError, kind):
                 compare(old, changed)
 
+    def test_settings_only_moves_one_group_and_retains_the_identity_and_security_workflows(self):
+        old, new = self.candidate("063")
+        result = compare(old, new)
+        self.assertEqual(result["added_steps"], [5, 34, 35, 36, 37])
+        self.assertEqual([s["original"] for s in result["steps"] if s["change"] != "preserved"], [5])
+        self.assertEqual([len(r["checkpoints"]) for r in result["requirements"]], [6, 8])
+        self.assertEqual(result["requirements"][1]["additional_checkpoints"], [34, 36, 37])
+        for index in range(38):
+            invalid = deepcopy(new)
+            invalid["steps"][index] = {"wait": 0.1}
+            with self.subTest(step=index + 1), self.assertRaises(ValueError):
+                compare(old, invalid)
+        for index in (0, 1):
+            invalid = deepcopy(new)
+            invalid["verification"]["requirements"][index]["results"].pop()
+            with self.subTest(requirement=index), self.assertRaisesRegex(ValueError, "requirement"):
+                compare(old, invalid)
+
     def test_mode_fixture_and_review_loss_are_visible_even_if_step_count_is_constant(self):
         old, new = self.candidate("009")
         for field in ("modes", "fixtures", "tags", "covers", "ui_standard"):

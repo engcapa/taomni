@@ -664,24 +664,22 @@ dialogs:
       - wait_for: '[data-testid="browser-proxy-custom"]'
       - click: '[data-testid="browser-proxy-custom"]'
   - slug: browser-local-proxy
-    title: The local HTML proxy editor keeps keyboard focus and returns to its Edit button
+    title: The Core local HTML preference confirmation restores focus to its switch
     covers: [F-BROWSER-1]
     fixtures: [reset_db]
     modes: [browser]
-    native_evidence: TC-UIC-DLG-explorer-global-search opens the same shared ModalSurface in the packaged app.
+    native_evidence: TC-BV2-008 checks the local HTML confirmation and its focus return in the packaged app.
     tags: [browser, settings, local-html]
-    panel: browser-local-proxy-modal
-    heading: Local HTML proxy
-    first: browser-local-proxy-mode-session
-    last: browser-local-proxy-save
-    return_to: browser-local-html-custom
+    panel: confirm-dialog
+    heading: Remember a preference for document scripts?
+    first: confirm-dialog-cancel
+    last: confirm-dialog-confirm
+    return_to: local-document-scripts
     open:
       - open: ${cfg.app.base_url}
-      - vault_first_run: qa-browser-settings-local-proxy
+      - vault_first_run: qa-core-document-preference
       - click: '[data-testid="ribbon-settings"]'
-      - wait_for: '[data-testid="settings-group-toggle-browser"]'
-      - click: '[data-testid="settings-group-toggle-browser"]'
-      - wait_for: '[data-testid="browser-local-html-proxy-mode"]'
-      - select_option: {selector: '[data-testid="browser-local-html-proxy-mode"]', value: custom}
-      - wait_for: '[data-testid="browser-local-html-custom"]'
-      - click: '[data-testid="browser-local-html-custom"]'
+      - wait_for: '[data-testid="settings-search-input"]'
+      - fill: {selector: '[data-testid="settings-search-input"]', value: local html}
+      - wait_for: '[data-testid="local-document-scripts"][aria-checked="false"]'
+      - click: '[data-testid="local-document-scripts"]'

@@ -23,8 +23,6 @@ export type BrowserPreferencesSaveLabel =
   | "search"
   | "searchTemplate"
   | "network"
-  | "localHtml"
-  | "localProxy"
   | "reset"
   | "other";
 
@@ -95,7 +93,10 @@ async function writeWithConflictRetry(
     if (!stillOwned()) return { ok: false, cancelled: true };
     let next: BrowserPreferences;
     try {
-      next = mutate(latest);
+      // The old command still accepts a complete row. Do not let a reset,
+      // retry or stale caller write fields now owned by General.
+      const edited = mutate(structuredClone(latest));
+      next = { ...edited, localHtml: latest.localHtml, linkTarget: latest.linkTarget };
       // A full-form reset may construct brand new defaults. Never lose a
       // current read's compare-only subject when presenting that edit to Core.
       if (latest.regularOwner !== undefined) next = { ...next, regularOwner: latest.regularOwner };

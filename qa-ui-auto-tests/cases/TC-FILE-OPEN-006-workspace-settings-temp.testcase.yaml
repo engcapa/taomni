@@ -1,9 +1,9 @@
 id: TC-FILE-OPEN-006
 title: Workspace file entries dedupe and global settings persist
-description: Project-tree context menu opens a workspace viewer and the second explicit action reuses it. Global file-opening
-  Settings use actual controls and persist across reload. Legacy local HTML policy in `taomni.fileOpen.preferences.v1` is
-  migrated once into Settings -> Browser -> Local HTML; migrated values and later edits are read back after reopen while the
-  legacy key stays as rollback input and workspace viewer, Markdown proxy and File Open preferences keep working.
+description: >-
+  Reopening a project file reuses its workspace viewer. File-opening preferences persist across reload.
+  General stores an explicit script choice while the local document remains offline. The retired Browser
+  owner never rewrites the legacy input. File reset preserves the separate Core choice.
 modes:
 - browser
 - native
@@ -23,6 +23,14 @@ fixtures:
 ui_standard:
 - UI-SRF-01
 - UI-TAB-03
+- UI-CHK-03
+- UI-FRM-04
+- UI-FRM-05
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-KEY-02
+- UI-FBK-04
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
@@ -103,73 +111,36 @@ steps:
       === null && document.getElementById("html-preview-proxy-mode") === null && document.querySelector("[data-testid\u003d\"html-preview-custom-proxy-panel\"]")
       === null
     expect_truthy: true
-- click: '[data-testid="file-open-local-html-settings"]'
-- fill:
-    selector: '[data-testid="settings-search-input"]'
-    value: ''
-- wait_for: '[data-testid="browser-local-html-network"]'
-- wait_for: '[data-testid="browser-local-html-migration-done"]'
-- assert_visible: '[data-testid="browser-local-html-migration"][data-readback="current"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: local html}
+- wait_for: '[data-search-id="file-open-local-html"][data-search-match="true"] [data-testid="local-document-scripts"]'
+- assert_visible: '[data-testid="settings-group-general"][data-expanded="true"] [data-testid="file-open-local-html-settings"]'
+- assert_text: {selector: '[data-testid="local-document-offline"]', contains: 'network connections are blocked'}
+- assert_visible: '[data-testid="local-document-migration"][data-status="pending"][data-stored="false"]'
 - eval_readonly:
-    expression: Number.isSafeInteger(JSON.parse(localStorage.getItem("taomni.browser.localHtmlMigrated.v1")||"{}").revision) && Number.isSafeInteger(Number(document.querySelector("[data-settings-revision]")?.dataset.settingsRevision)) && Number(document.querySelector("[data-settings-revision]")?.dataset.settingsRevision) >= JSON.parse(localStorage.getItem("taomni.browser.localHtmlMigrated.v1")||"{}").revision
+    expression: localStorage.getItem("taomni.browser.localHtmlMigrated.v1") === null && Number.isSafeInteger(Number(document.querySelector("[data-settings-revision]")?.dataset.settingsRevision)) && Number(document.querySelector("[data-settings-revision]")?.dataset.settingsRevision) === 0
     expect_truthy: true
-- assert_attribute:
-    selector: '[data-testid="browser-local-html-migration"]'
-    name: data-status
-    equals: migrated
-- assert_visible: '[data-testid="browser-settings-panel"]'
-- assert_attribute:
-    selector: '[data-testid="browser-local-html-scripts"]'
-    name: aria-checked
-    equals: 'false'
-- assert_attribute:
-    selector: '[data-testid="browser-local-html-network"]'
-    name: value
-    equals: ask
-- assert_attribute:
-    selector: '[data-testid="browser-local-html-proxy-mode"]'
-    name: value
-    equals: custom
-- assert_visible: '[data-testid="browser-local-html-proxy-summary"]'
-- click: '[data-testid="browser-local-html-custom"]'
-- wait_for: '[data-testid="browser-local-proxy-modal"]'
-- assert_attribute:
-    selector: '[data-testid="browser-local-proxy-host"]'
-    name: value
-    equals: 127.0.0.1
-- assert_attribute:
-    selector: '[data-testid="browser-local-proxy-port"]'
-    name: value
-    equals: '18080'
-- assert_focus_on: '[data-testid="browser-local-proxy-mode-session"]'
-- press:
-    selector: '[data-testid="browser-local-proxy-mode-session"]'
-    key: Escape
-- assert_not_visible: '[data-testid="browser-local-proxy-modal"]'
-- assert_attribute:
-    selector: '[data-testid="browser-local-html-proxy-mode"]'
-    name: value
-    equals: custom
-- click: '[data-testid="browser-local-html-scripts"]'
-- wait_for: '[data-testid="browser-local-html-scripts"][aria-checked="true"]'
-- select_option:
-    selector: '[data-testid="browser-local-html-network"]'
-    value: block
+- assert_attribute: {selector: '[data-testid="local-document-migration"]', name: data-status, equals: pending}
+- assert_count: {selector: '[data-testid="browser-local-html-network"],[data-testid="browser-local-html-proxy-mode"],[data-testid="browser-local-html-scripts"]', equal: 0}
+- assert_attribute: {selector: '[data-testid="local-document-scripts"]', name: aria-checked, equals: 'false'}
+- assert_localstorage: {key: taomni.fileOpen.preferences.v1, contains: '"htmlNetwork":"ask"'}
+- assert_localstorage: {key: taomni.fileOpen.preferences.v1, contains: '"htmlProxyMode":"custom"'}
+- assert_visible: '[data-testid="local-document-execution"][data-allowed="false"]'
+- press: {selector: '[data-testid="local-document-scripts"]', key: Space}
+- wait_for: '[data-testid="confirm-dialog"]:modal'
+- assert_localstorage: {key: taomni.fileOpen.preferences.v1, contains: '"host":"127.0.0.1"'}
+- assert_localstorage: {key: taomni.fileOpen.preferences.v1, contains: '"port":18080'}
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press: {selector: '[data-testid="confirm-dialog-cancel"]', key: Escape}
+- assert_not_visible: '[data-testid="confirm-dialog"]'
+- assert_focus_on: '[data-testid="local-document-scripts"][aria-checked="false"]'
+- click: '[data-testid="local-document-scripts"]'
+- wait_for: '[data-testid="confirm-dialog"]:modal'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="local-document-scripts"][aria-checked="true"]:not([aria-busy="true"])'
+- assert_visible: '[data-testid="local-document-modified"]'
+- assert_visible: '[data-testid="local-document-execution"][data-allowed="false"]'
 - eval_readonly:
-    expression: document.getElementById("browser-local-html-network").value === "block" && !document.getElementById("browser-local-html-network").disabled
-    expect_truthy: true
-    timeout_sec: 10
-- select_option:
-    selector: '[data-testid="browser-local-html-proxy-mode"]'
-    value: none
-- eval_readonly:
-    expression: document.getElementById("browser-local-html-proxy-mode").value === "none" && !document.getElementById("browser-local-html-proxy-mode").disabled
-      && document.querySelector("[data-testid\u003d\"browser-local-html-custom\"]") === null
-    expect_truthy: true
-    timeout_sec: 10
-- eval_readonly:
-    expression: JSON.parse(localStorage.getItem("taomni.browser.localHtmlMigrated.v1")||"null").status === "migrated" && JSON.parse(localStorage.getItem("taomni.fileOpen.preferences.v1")||"{}").htmlScripts
-      === false
+    expression: localStorage.getItem("taomni.browser.localHtmlMigrated.v1") === null && JSON.parse(localStorage.getItem("taomni.fileOpen.preferences.v1")||"{}").htmlScripts === false && JSON.parse(localStorage.getItem("taomni.fileOpen.preferences.v1")||"{}").htmlNetwork === "ask"
     expect_truthy: true
 - assert_localstorage:
     key: taomni.fileOpen.preferences.v1
@@ -228,32 +199,18 @@ steps:
 - assert_localstorage:
     key: taomni.fileOpen.preferences.v1
     contains: '"htmlScripts":false'
-- click: '[data-testid="file-open-local-html-settings"]'
-- fill:
-    selector: '[data-testid="settings-search-input"]'
-    value: ''
-- wait_for: '[data-testid="browser-local-html-network"]'
-- assert_attribute:
-    selector: '[data-testid="browser-local-html-migration"]'
-    name: data-status
-    equals: migrated
-- wait_for: '[data-testid="browser-local-html-migration"][data-readback="current"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: 本地 HTML}
+- wait_for: '[data-search-id="file-open-local-html"][data-search-match="true"] [data-testid="local-document-scripts"]'
+- assert_visible: '[data-testid="settings-group-general"][data-expanded="true"] [data-testid="file-open-local-html-settings"]'
+- assert_attribute: {selector: '[data-testid="local-document-migration"]', name: data-status, equals: pending}
+- wait_for: '[data-testid="local-document-migration"][data-status="pending"][data-stored="true"]'
 - eval_readonly:
-    expression: Number.isSafeInteger(JSON.parse(localStorage.getItem("taomni.browser.localHtmlMigrated.v1")||"{}").revision) && Number.isSafeInteger(Number(document.querySelector("[data-settings-revision]")?.dataset.settingsRevision)) && Number(document.querySelector("[data-settings-revision]")?.dataset.settingsRevision) > JSON.parse(localStorage.getItem("taomni.browser.localHtmlMigrated.v1")||"{}").revision
+    expression: localStorage.getItem("taomni.browser.localHtmlMigrated.v1") === null && Number.isSafeInteger(Number(document.querySelector("[data-settings-revision]")?.dataset.settingsRevision)) && Number(document.querySelector("[data-settings-revision]")?.dataset.settingsRevision) > 0
     expect_truthy: true
-- assert_attribute:
-    selector: '[data-testid="browser-local-html-scripts"]'
-    name: aria-checked
-    equals: 'true'
-- assert_attribute:
-    selector: '[data-testid="browser-local-html-network"]'
-    name: value
-    equals: block
-- assert_attribute:
-    selector: '[data-testid="browser-local-html-proxy-mode"]'
-    name: value
-    equals: none
-- assert_not_visible: '[data-testid="browser-local-html-custom"]'
+- assert_attribute: {selector: '[data-testid="local-document-scripts"]', name: aria-checked, equals: 'true'}
+- assert_visible: '[data-testid="local-document-execution"][data-allowed="false"]'
+- assert_localstorage: {key: taomni.fileOpen.preferences.v1, contains: '"htmlNetwork":"ask"'}
+- assert_count: {selector: '[data-testid="browser-local-html-network"],[data-testid="browser-local-html-proxy-mode"],[data-testid="browser-local-html-custom"],[data-testid="browser-local-proxy-modal"]', equal: 0}
 - assert_localstorage:
     key: taomni.fileOpen.preferences.v1
     contains: '"htmlProxyMode":"custom"'
@@ -344,7 +301,7 @@ verification:
     - step: 36
       expectation: The Markdown custom proxy panel is hidden when Markdown proxy mode is none.
     - step: 37
-      expectation: FileOpenSettings still exposes the link to Browser local HTML settings.
+      expectation: Files and opening contains the inline local HTML preference.
     - step: 38
       expectation: Legacy file-open HTML network control is gone from FileOpenSettings.
     - step: 38
@@ -395,136 +352,51 @@ verification:
     - 102
     - 104
   - id: R4
-    requirement: Legacy local HTML policy is migrated once into Settings -> Browser -> Local HTML; migrated and later-saved
-      values read back after reload and the legacy key stays as rollback input without re-migrating.
-    actions:
-    - 39
-    - 40
-    - 51
-    - 56
-    - 59
-    - 61
-    - 63
-    - 67
-    - 68
-    - 88
-    - 89
+    requirement: General keeps local HTML offline while a user confirms a stored script preference. File settings reset never changes the independent Core choice or historical proxy values.
+    ui_standard: [UI-CHK-03, UI-FRM-04, UI-FRM-05, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-KEY-02]
+    actions: [39, 51, 56, 59, 61, 67, 68, 70, 82, 88]
     checkpoints:
-    - step: 41
-      expectation: Browser Local HTML controls appear after following the FileOpenSettings link.
-    - step: 42
-      expectation: The migration completion notice appears.
-    - step: 45
-      expectation: The status panel displays the committed migration; the separate version readback checks the persisted marker.
-    - step: 46
-      expectation: Browser settings render below the migration notice.
-    - step: 47
-      expectation: Legacy htmlScripts=false is migrated to scripts off.
-    - step: 48
-      expectation: Legacy htmlNetwork=ask is migrated to ask per tab.
-    - step: 49
-      expectation: Legacy htmlProxyMode=custom is migrated to custom proxy mode.
-    - step: 50
-      expectation: The migrated custom proxy is reported as configured.
-    - step: 52
-      expectation: The custom proxy editor opens from the migrated state.
-    - step: 53
-      expectation: The proxy host field holds the migrated legacy host.
-    - step: 54
-      expectation: The proxy port field holds the migrated legacy port.
-    - step: 55
-      expectation: The proxy editor focuses its first session control.
-    - step: 57
-      expectation: Escape closes the proxy editor without saving.
-    - step: 58
-      expectation: Cancelling the editor leaves the committed custom mode intact.
-    - step: 60
-      expectation: Toggling page scripts saves the new script policy and the switch reports enabled.
-    - step: 62
-      expectation: Choosing block persists the new network policy and the control reads back block.
-    - step: 64
-      expectation: Choosing none saves the no-proxy mode, hides the custom entry and reads back none.
-    - step: 65
-      expectation: The migration marker stays committed while the legacy key still holds htmlScripts=false.
-    - step: 66
-      expectation: Legacy htmlProxyMode still holds the original custom value for rollback.
-    - step: 90
-      expectation: Browser local HTML settings reopen after reload.
-    - step: 91
-      expectation: The status panel still reports the committed migration after reload.
-    - step: 94
-      expectation: Saved scripts=true is read back rather than the legacy false value.
-    - step: 95
-      expectation: Saved network policy block is read back rather than the legacy ask value.
-    - step: 96
-      expectation: Saved proxy mode none is read back rather than the legacy custom value.
-    - step: 97
-      expectation: The custom proxy entry is absent for the persisted none mode.
-    - step: 98
-      expectation: The legacy key still preserves the original htmlProxyMode=custom value.
-    results:
-    - 41
-    - 42
-    - 45
-    - 46
-    - 47
-    - 48
-    - 49
-    - 50
-    - 52
-    - 53
-    - 54
-    - 55
-    - 57
-    - 58
-    - 60
-    - 62
-    - 64
-    - 65
-    - 66
-    - 90
-    - 91
-    - 94
-    - 95
-    - 96
-    - 97
-    - 98
+    - {step: 41, expectation: General owns the inline local HTML settings.}
+    - {step: 42, expectation: The offline policy explains the network block.}
+    - {step: 45, expectation: No legacy migration is declared complete while an old writer exists.}
+    - {step: 46, expectation: None of the three obsolete identity controls is present.}
+    - {step: 47, expectation: The Core preference is initially off.}
+    - {step: 48, expectation: The original ask policy is unchanged.}
+    - {step: 49, expectation: The original custom proxy mode is unchanged.}
+    - {step: 50, expectation: Execution is disabled independently of the stored choice.}
+    - {step: 52, expectation: Space opens a modal to review the preference.}
+    - {step: 53, expectation: The previous local proxy host is unchanged.}
+    - {step: 54, expectation: The previous local proxy port is unchanged.}
+    - {step: 55, expectation: Cancel receives initial focus.}
+    - {step: 57, expectation: Escape dismisses the prompt without a write.}
+    - {step: 58, expectation: The unchanged switch regains focus.}
+    - {step: 60, expectation: A second deliberate action asks again.}
+    - {step: 62, expectation: Confirming the second request persists the choice.}
+    - {step: 63, expectation: A modified marker appears after the save.}
+    - {step: 64, expectation: The stored choice does not grant execution.}
+    - {step: 65, expectation: Old script and network evidence stay untouched without creating a migration marker.}
+    - {step: 66, expectation: The historical custom proxy mode remains intact after the save.}
+    - {step: 90, expectation: Chinese search finds the same section after reload and file settings reset.}
+    - {step: 91, expectation: The partial Core choice did not run a migration.}
+    - {step: 94, expectation: The stored user choice survives a reset of file-opening defaults.}
+    - {step: 95, expectation: The runtime still blocks scripts after reload.}
+    - {step: 96, expectation: The old network policy is preserved even after file defaults are restored.}
+    - {step: 97, expectation: Reload restores no local network or custom proxy editor.}
+    - {step: 98, expectation: The legacy key still preserves the original custom value.}
+    results: [41, 42, 45, 46, 47, 48, 49, 50, 52, 53, 54, 55, 57, 58, 60, 62, 63, 64, 65, 66, 90, 91, 94, 95, 96, 97, 98]
   - id: R-MIGRATION-READBACK
-    requirement: A commit marker never attests the active controls before their own settings revision is read. Later
-      local HTML edits survive reload without replaying the legacy input.
-    ui_standard:
-    - UI-SRF-01
-    actions:
-    - 5
-    - 39
-    - 59
-    - 61
-    - 63
-    - 67
-    - 88
+    requirement: Compare the original legacy switch and the independent Core revision. A later save persists across reload without importing the old keys or claiming the migration is complete.
+    ui_standard: [UI-SRF-01, UI-CHK-03, UI-FBK-04]
+    actions: [5, 39, 59, 61, 67, 88]
     checkpoints:
-    - step: 6
-      expectation: The distinct legacy input really disables scripts before reloading.
-    - step: 43
-      expectation: The ordinary current-owner panel attests a completed readback when the completion label appears.
-    - step: 44
-      expectation: Its displayed revision is at least the independently persisted migration revision.
-    - step: 47
-      expectation: The original actual switch is off, apart from the receipt.
-    - step: 92
-      expectation: After reload the settings still belong to the current owner.
-    - step: 93
-      expectation: The actual persisted settings revision is newer than the original migration, not simply a replay.
-    - step: 94
-      expectation: The current switch keeps the later explicit scripts choice.
-    results:
-    - 6
-    - 43
-    - 44
-    - 47
-    - 92
-    - 93
-    - 94
+    - {step: 6, expectation: The old record explicitly disables scripts before reloading.}
+    - {step: 43, expectation: The initial read reports no saved Core preference.}
+    - {step: 44, expectation: The new owner starts at revision zero with no historical marker.}
+    - {step: 47, expectation: The actual rendered switch separately displays off.}
+    - {step: 92, expectation: The current profile reports a stored Core choice after reload.}
+    - {step: 93, expectation: The new revision is positive without creating a migration marker.}
+    - {step: 94, expectation: The current switch keeps the explicit choice.}
+    results: [6, 43, 44, 47, 92, 93, 94]
   - id: R-RETAINED
     requirement: The original workspace file is active after its second explicit open; unrelated file-opening controls
       retain all of the earlier edits across the real reload.

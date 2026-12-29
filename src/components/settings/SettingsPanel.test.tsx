@@ -280,27 +280,29 @@ describe("SettingsPanel", () => {
     const proxy = container.querySelector('[data-search-id="app-proxy"]');
     const mobile = container.querySelector('[data-search-id="mobile-service"]');
     const browserNetwork = container.querySelector('[data-search-id="browser-network"]');
-    const browserLocalHtml = container.querySelector('[data-search-id="browser-local-html"]');
+    const moduleProxy = container.querySelector('[data-search-id="module-store"]');
     const acp = container.querySelector('[data-search-id="ai-acp"]');
     const language = container.querySelector('[data-search-id="language"]');
     expect(proxy).toHaveAttribute("data-search-match", "true");
     expect(mobile).toHaveAttribute("data-search-match", "true");
     expect(browserNetwork).toHaveAttribute("data-search-match", "true");
-    expect(browserLocalHtml).toHaveAttribute("data-search-match", "true");
+    expect(moduleProxy).toHaveAttribute("data-search-match", "true");
+    expect(container.querySelector('[data-search-id="browser-local-html"]')).toBeNull();
+    expect(container.querySelector('[data-search-id="file-open-local-html"]')).toHaveAttribute("data-search-match", "false");
     expect(acp).toHaveAttribute("data-search-match", "true");
     expect(language).toHaveAttribute("data-search-match", "false");
 
-    // App proxy, browser proxy mode, local HTML proxy, Mobile Web reverse-proxy domains and ACP are separate results.
+    // Module downloads, application proxy, browser proxy mode, Mobile Web reverse-proxy domains and ACP are separate results.
     expect(screen.getByTestId("settings-search-count")).toHaveTextContent("1 / 5");
-    // Matches span Network + Browser + AI groups.
-    expect(screen.getByTestId("settings-search-group-count")).toHaveTextContent("3 groups");
+    // Matches span General, Network, Browser and AI.
+    expect(screen.getByTestId("settings-search-group-count")).toHaveTextContent("4 groups");
     expect(screen.getByTestId("settings-group-network")).toHaveAttribute("data-expanded", "true");
     expect(screen.getByTestId("settings-group-browser")).toHaveAttribute("data-expanded", "true");
     expect(screen.getByTestId("settings-group-ai")).toHaveAttribute("data-expanded", "true");
     expect(screen.getByTestId("settings-group-network")).toHaveAttribute("data-group-match", "true");
     expect(screen.getByTestId("settings-group-browser")).toHaveAttribute("data-group-match", "true");
     expect(screen.getByTestId("settings-group-ai")).toHaveAttribute("data-group-match", "true");
-    expect(screen.getByTestId("settings-group-general")).toHaveAttribute("data-group-match", "false");
+    expect(screen.getByTestId("settings-group-general")).toHaveAttribute("data-group-match", "true");
 
     // Clearing the search (native type=search / Escape) drops the active state.
     await user.clear(search);
@@ -329,11 +331,11 @@ describe("SettingsPanel", () => {
 
     await user.click(screen.getByRole("button", { name: "Next match" }));
     expect(screen.getByTestId("settings-search-count")).toHaveTextContent("2 / 5");
-    expect(document.querySelector('[data-search-id="browser-network"]')).toHaveStyle({ outline: "2px solid var(--taomni-accent)" });
+    expect(document.querySelector('[data-search-id="app-proxy"]')).toHaveStyle({ outline: "2px solid var(--taomni-accent)" });
 
     await user.click(screen.getByRole("button", { name: "Next match" }));
     expect(screen.getByTestId("settings-search-count")).toHaveTextContent("3 / 5");
-    expect(document.querySelector('[data-search-id="browser-local-html"]')).toHaveStyle({ outline: "2px solid var(--taomni-accent)" });
+    expect(document.querySelector('[data-search-id="browser-network"]')).toHaveStyle({ outline: "2px solid var(--taomni-accent)" });
 
     await user.click(screen.getByRole("button", { name: "Next match" }));
     expect(screen.getByTestId("settings-search-count")).toHaveTextContent("4 / 5");
@@ -348,7 +350,7 @@ describe("SettingsPanel", () => {
     expect(document.querySelector('[data-search-id="mobile-service"]')).toHaveStyle({ outline: "2px solid var(--taomni-accent)" });
     await user.click(screen.getByRole("button", { name: "Previous match" }));
     expect(screen.getByTestId("settings-search-count")).toHaveTextContent("3 / 5");
-    expect(document.querySelector('[data-search-id="browser-local-html"]')).toHaveStyle({ outline: "2px solid var(--taomni-accent)" });
+    expect(document.querySelector('[data-search-id="browser-network"]')).toHaveStyle({ outline: "2px solid var(--taomni-accent)" });
   }, 30_000);
 
   it.each(["browser-links", "web-links"])("routes %s to the same General web link control", async (section) => {
@@ -381,16 +383,18 @@ describe("SettingsPanel", () => {
     expect(browserIpcMocks.browserPreferencesWrite).not.toHaveBeenCalled();
   });
 
-  it("deep-links to Browser → Local HTML and renders the browser settings panel", async () => {
-    openSettingsSection("browser-local-html");
+  it.each(["browser-local-html", "file-open-local-html"])("opens %s under General without reading a legacy owner", async section => {
+    openSettingsSection(section);
     const { container } = render(<SettingsPanel />);
-    await waitFor(() => {
-      expect(screen.getByTestId("settings-group-browser")).toHaveAttribute("data-expanded", "true");
-      expect(container.querySelector('[data-search-id="browser-local-html"]')).toBeTruthy();
-    });
-    await waitFor(() => expect(screen.getByTestId("browser-settings-panel")).toBeVisible());
-    expect(screen.getByTestId("browser-search-engine")).toBeInTheDocument();
-    expect(screen.getByTestId("browser-local-html-scripts")).toBeInTheDocument();
+    expect(await screen.findByTestId("file-open-local-html-settings")).toBeVisible();
+    expect(screen.getByTestId("settings-group-general")).toHaveAttribute("data-expanded", "true");
+    expect(screen.getByTestId("settings-group-browser")).toHaveAttribute("data-expanded", "false");
+    expect(container.querySelector('[data-search-id="file-open-local-html"]')).toBeVisible();
+    expect(container.querySelector('[data-search-id="browser-local-html"]')).toBeNull();
+    expect(screen.queryByTestId("browser-local-html-scripts")).toBeNull();
+    expect(screen.getByTestId("local-document-offline")).toHaveTextContent("offline document");
+    expect(browserIpcMocks.browserPreferencesRead).not.toHaveBeenCalled();
+    expect(browserIpcMocks.browserPreferencesWrite).not.toHaveBeenCalled();
   });
 
   it("highlights Codex settings from a codex search query", async () => {

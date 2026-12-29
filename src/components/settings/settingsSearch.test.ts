@@ -29,7 +29,9 @@ describe("settingsSearch groups", () => {
 
   it("keeps live legacy anchors and relocates only to active Core controls", () => {
     expect(resolveSettingsSection("browser-links")).toBe("web-links");
-    expect(resolveSettingsSection("browser-local-html")).toBe("browser-local-html");
+    expect(resolveSettingsSection("browser-local-html")).toBe("file-open-local-html");
+    expect(groupIdForEntry("file-open-local-html")).toBe("general");
+    expect(groupIdForEntry("browser-local-html")).toBeUndefined();
     expect(resolveSettingsSection("web-links")).toBe("web-links");
     expect(groupIdForEntry("web-links")).toBe("general");
     const core = new Map([["web-links", "general"], ["file-open-local-html", "general"]]);
@@ -52,19 +54,19 @@ describe("settingsSearch groups", () => {
   });
 
   it("returns ordered unique group ids for multi-group matches", () => {
-    // "proxy" finds the app proxy, both browser proxy entries, Mobile Web
-    // reverse-proxy domains and ACP proxy settings.
+    // Local HTML is offline. The module download proxy and the application
+    // proxy remain independently searchable.
     const ids = matchingIds("proxy", t);
-    expect(ids).toEqual(["app-proxy", "browser-network", "browser-local-html", "mobile-service", "ai-acp"]);
-    expect(matchingGroupIds(ids)).toEqual(["network", "browser", "ai"]);
+    expect(ids).toEqual(["module-store", "app-proxy", "browser-network", "mobile-service", "ai-acp"]);
+    expect(matchingGroupIds(ids)).toEqual(["general", "network", "browser", "ai"]);
   });
 
   it("maps every Browser settings entry into the browser group in render order", () => {
-    for (const id of ["browser-search", "browser-identities", "browser-network", "browser-data", "browser-downloads", "browser-local-html", "browser-about"]) {
+    for (const id of ["browser-search", "browser-identities", "browser-network", "browser-data", "browser-downloads", "browser-about"]) {
       expect(groupIdForEntry(id)).toBe("browser");
     }
     const group = SETTINGS_GROUPS.find((candidate) => candidate.id === "browser");
-    expect(group?.entryIds).toEqual(["browser-search", "browser-identities", "browser-network", "browser-data", "browser-downloads", "browser-local-html", "browser-about"]);
+    expect(group?.entryIds).toEqual(["browser-search", "browser-identities", "browser-network", "browser-data", "browser-downloads", "browser-about"]);
     expect(SETTINGS_GROUPS.map((candidate) => candidate.id)).toEqual([
       "general", "code", "database", "terminal", "security", "backup", "network", "browser", "ai",
     ]);
@@ -73,11 +75,21 @@ describe("settingsSearch groups", () => {
   it("finds browser entries in English and Chinese", () => {
     expect(matchingIds("web links", t)).toContain("web-links");
     expect(matchingIds("search engine", t)).toContain("browser-search");
-    expect(matchingIds("local html", t)).toEqual(["browser-local-html"]);
+    expect(matchingIds("local html", t)).toEqual(["file-open-local-html"]);
     expect(matchingIds("网页链接打开方式", t)).toEqual(["web-links"]);
     expect(matchingIds("搜索引擎", t)).toEqual(["browser-search"]);
     expect(matchingIds("浏览数据", t)).toEqual(["browser-data"]);
-    expect(matchingIds("本地 HTML", t)).toEqual(["browser-local-html"]);
+    expect(matchingIds("本地 HTML", t)).toEqual(["file-open-local-html"]);
+    for (const term of ["offline document", "scripts", "离线文档", "脚本"]) {
+      expect(matchingIds(term, t)).toContain("file-open-local-html");
+    }
+    for (const term of ["module download proxy", "模块下载代理"]) {
+      expect(matchingIds(term, t)).toEqual(["module-store"]);
+    }
+    for (const term of ["application proxy", "app proxy", "应用代理", "全局代理"]) {
+      expect(matchingIds(term, t)).toEqual(["app-proxy"]);
+    }
+    expect(matchingIds("local HTML proxy", t)).toEqual([]);
     expect(matchingIds("清空数据", t)).toEqual(["browser-data"]);
   });
 
@@ -88,7 +100,8 @@ describe("settingsSearch groups", () => {
     ["browserSettings.searchEngineTitle", "browser-search"],
     ["browserSettings.networkTitle", "browser-network"],
     ["browserSettings.dataTitle", "browser-data"],
-    ["browserSettings.localHtmlTitle", "browser-local-html"],
+    ["coreDocuments.heading", "file-open-local-html"],
+    ["coreDocuments.scripts", "file-open-local-html"],
   ] as const)("finds %s through its localized visible title in en and zh-CN", (key, entryId) => {
     for (const locale of ["en", "zh-CN"] as const) {
       setLocale(locale);

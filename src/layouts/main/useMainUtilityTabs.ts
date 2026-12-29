@@ -12,6 +12,7 @@ import { useMainWorkspaceOpening } from "./useMainWorkspaceOpening";
 import { useAppStore } from "../../stores/appStore";
 import { listen } from "@tauri-apps/api/event";
 import { openSettingsSection } from "../../lib/settingsNavigation";
+import { useDocumentPreferenceStartup } from "./useDocumentPreferenceStartup";
 
 
 export interface UseMainUtilityTabsContext {
@@ -24,6 +25,7 @@ export interface UseMainUtilityTabsContext {
 
 export function useMainUtilityTabs(context: UseMainUtilityTabsContext) {
   const { layout, workspaceOpening, connections, terminals, sessionActions } = context;
+  useDocumentPreferenceStartup();
 
   const openPlaceholderTab = useCallback((title: string, message: string) => {
     const id = "network-tools";

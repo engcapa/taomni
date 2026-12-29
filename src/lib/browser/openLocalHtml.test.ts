@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => {
     revoke: vi.fn(),
     openLocal: vi.fn(),
     applyBrowserAction: vi.fn(),
-    migrate: vi.fn(),
+    readPolicy: vi.fn(),
     state: { snapshot: { group: { tabs: [] as unknown[] } } },
   };
 });
@@ -18,7 +18,7 @@ vi.mock("../ipc/browser", async (original) => ({
   browserLocalGrant: mocks.grant,
 }));
 vi.mock("./openBrowser", () => ({ openBrowserLocalGrant: mocks.openLocal }));
-vi.mock("./localHtmlPreferences", () => ({ ensureLegacyHtmlPreferencesMigrated: mocks.migrate }));
+vi.mock("../openFile/documentPolicy", () => ({ readDocumentPreference: mocks.readPolicy }));
 vi.mock("../../stores/browserStore", () => ({
   applyBrowserAction: mocks.applyBrowserAction,
   useBrowserStore: {
@@ -46,14 +46,14 @@ beforeEach(() => {
   mocks.grant.mockResolvedValue({ grantId: "grant-1", path: "/docs/report.html", name: "report.html", source: "local", expiresAt: Date.now() + 10000 });
   mocks.openLocal.mockResolvedValue({ operationId: "op-1", disposition: "opened", tabId: "tab-1" });
   mocks.applyBrowserAction.mockResolvedValue({ accepted: true, revision: 2, result: { tabId: "tab-1" } });
-  mocks.migrate.mockResolvedValue({ status: "already", notice: { status: "migrated", reasons: [] } });
+  mocks.readPolicy.mockResolvedValue({ scripts: false, migration: "pending", authorScriptsAllowed: false });
 });
 afterEach(() => { setLocalHtmlTabWaitMsForTests(1200); });
 
 describe("openLocalHtml single entry transaction", () => {
   it.each(["open", "restore"])("waits for the script policy before %s consumes a grant", async (kind) => {
     let complete!: () => void;
-    mocks.migrate.mockReturnValueOnce(new Promise<void>((resolve) => { complete = resolve; }));
+    mocks.readPolicy.mockReturnValueOnce(new Promise<void>((resolve) => { complete = resolve; }));
     const request = { path: "/docs/report.html", source: "local" as const };
     const pending = kind === "open"
       ? openLocalHtml({ ...request, documentKey: request.path })
@@ -69,7 +69,7 @@ describe("openLocalHtml single entry transaction", () => {
   it.each(["open", "restore"])("revokes a pending %s grant immediately on abort while policy is unresolved", async (kind) => {
     const controller = new AbortController();
     let complete!: () => void;
-    mocks.migrate.mockReturnValueOnce(new Promise<void>((resolve) => { complete = resolve; }));
+    mocks.readPolicy.mockReturnValueOnce(new Promise<void>((resolve) => { complete = resolve; }));
     const request = { path: "/docs/report.html", source: "local" as const, signal: controller.signal };
     const pending = kind === "open"
       ? openLocalHtml({ ...request, documentKey: request.path })
@@ -125,7 +125,7 @@ describe("openLocalHtml single entry transaction", () => {
     });
     expect(mocks.grant).toHaveBeenCalledWith({ path: "/docs/report.html", source: "local", requestId: "req-1" });
     expect(mocks.openLocal).toHaveBeenCalledWith("grant-1", "local-html", "req-1");
-    expect(mocks.migrate).toHaveBeenCalledTimes(1);
+    expect(mocks.readPolicy).toHaveBeenCalledTimes(1);
   });
 
   it("forwards read-only temporary identity through the grant and reports a reused tab for an existing local tab", async () => {
@@ -208,8 +208,8 @@ describe("openLocalHtml single entry transaction", () => {
     expect(localHtmlErrorDetail({ code: "STALE_OWNER", retryable: true }).detail).toContain("expired");
   });
 
-  it("never lets a preference migration failure block or fail the open", async () => {
-    mocks.migrate.mockRejectedValueOnce(new Error("storage down"));
+  it("never lets a read-only preference failure block or fail the open", async () => {
+    mocks.readPolicy.mockRejectedValueOnce(new Error("storage down"));
     const outcome = await openLocalHtml({ documentKey: "/docs/report.html", path: "/docs/report.html", source: "local" });
     expect(outcome.kind).toBe("opened");
   });

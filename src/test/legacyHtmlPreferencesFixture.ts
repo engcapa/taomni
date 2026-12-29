@@ -1,5 +1,7 @@
 /**
- * One-time migration of the legacy local-HTML preferences stored in
+ * Historical V1 writer retained exclusively as regression input for the
+ * old migration tests. No application or renderer startup may invoke it.
+ * The previous release migrated local-HTML preferences stored in
  * `taomni.fileOpen.preferences.v1` into the browser preference service
  * (`browser_preferences.local_html`).
  *
@@ -21,9 +23,9 @@ import {
   type BrowserLocalHtmlPreferences,
   type BrowserNetworkPreferences,
   type BrowserPreferences,
-} from "../ipc/browser";
-import type { AppProxyConfig } from "../ipc/proxy";
-import { FILE_OPEN_PREFERENCES_KEY } from "../openFile/preferences";
+} from "../lib/ipc/browser";
+import type { AppProxyConfig } from "../lib/ipc/proxy";
+import { FILE_OPEN_PREFERENCES_KEY } from "../lib/openFile/preferences";
 
 export const LOCAL_HTML_MIGRATION_KEY = "taomni.browser.localHtmlMigrated.v1";
 export const LOCAL_HTML_MIGRATION_EVENT = "taomni:browser-local-html-migrated";
