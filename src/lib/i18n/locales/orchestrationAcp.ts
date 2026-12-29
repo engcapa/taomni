@@ -1,4 +1,7 @@
 export const acpEN = {
+  acpHistoryFirstPeer: "ACP v2 · {name} · {version}. Only the first read-only turn can reconnect once. The accepted message, final results of finished background work and every live terminal, tool call and direct child session must match. The prompt is never resent.",
+  acpHistoryResidentPeer: "ACP v2 · {name} · {version}. One reconnection per read-only dispatch, including follow-up answers. The accepted message sequence, final results of finished background work and every live terminal, tool call and direct child session must match. No prompt will be resent.",
+  acpRecoveredHistory: "Already finished at reconnection · Terminals {terminals} · Tool calls {toolCalls} · Child sessions {subagents}. Only the remaining live work can be selected for cancellation.",
   acpMacWorkspacePeer: "macOS offline ACP v2 · {name} · {version}. The signed App Sandbox helper can give this WASI program one read-only stream of approved public text. The repository stays unmounted.",
   acpMacWorkspaceHint: "Choose 2–8 public UTF-8 files from this repository, up to 16 KiB each and 32 KiB total. Review each file and exclude secrets and personal details. WASI can read the numbered text once from memory, without original names or paths. The program can keep a copy during this session and may quote it in replies. Locking the Vault requests that the session stop.",
   acpMacWorkspaceConfirm: "Allow this offline WASI program to read one in-memory copy of the selected public text for this task.",
@@ -65,6 +68,9 @@ export const acpEN = {
 };
 
 export const acpZHCN: typeof acpEN = {
+  acpHistoryFirstPeer: "ACP v2 · {name} · {version}。仅首个只读回合可重连一次。须核对已接收的消息、已结束后台工作的最终结果和仍在运行的每个终端、工具调用及直属子会话。不会重发提示词。",
+  acpHistoryResidentPeer: "ACP v2 · {name} · {version}。每次只读派发可重连一次，包括后续答复回合。须依次核对已接收的消息、已结束后台工作的最终结果和仍在运行的每个终端、工具调用及直属子会话。不会重发提示词。",
+  acpRecoveredHistory: "重连时已结束 · 终端 {terminals} · 工具调用 {toolCalls} · 子会话 {subagents}。只能重新选择仍在运行的工作申请取消。",
   acpMacWorkspacePeer: "macOS 离线 ACP v2 · {name} · {version}。已签名的 App Sandbox 辅助程序可将你批准的公开文字以只读流交给此 WASI 程序。原仓库不会被挂载。",
   acpMacWorkspaceHint: "在本仓库中选择 2 至 8 个公开 UTF-8 文件，每个最多 16 KiB，总计最多 32 KiB。请逐份复核并排除密钥及个人信息。WASI 可从内存按编号顺序读取一次文字，无法获取原文件名或路径。程序可在本次会话内保留副本，回复可能引用内容。锁定 Vault 时将请求结束会话。",
   acpMacWorkspaceConfirm: "我同意此离线 WASI 程序为本任务读取一份所选公开文字的内存副本。",

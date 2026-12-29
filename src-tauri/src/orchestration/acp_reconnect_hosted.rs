@@ -23,16 +23,28 @@ async fn until(mut check: impl FnMut() -> bool) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "Hosted Linux namespaces, actual paired CLI and two isolated pinned ACP processes"]
 async fn orchestration_native_acp_reconnects_without_repeating_the_inserted_message() {
-    cases(false).await;
+    cases(false, false).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "Hosted Linux namespaces and paired CLI, original and replacement background peers"]
 async fn orchestration_native_acp_recovers_only_live_background_entities() {
-    cases(true).await;
+    cases(true, false).await;
 }
 
-async fn cases(background: bool) {
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "Hosted isolated ACP replay with both closed and live background objects"]
+async fn orchestration_native_acp_confirms_finished_history_and_fresh_controls() {
+    cases(true, true).await;
+}
+
+async fn cases(background: bool, history: bool) {
+    assert_eq!(
+        acp_peer::Pin::configured()
+            .unwrap()
+            .background_history_resume(),
+        history
+    );
     assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
     assert_eq!(
         acp_peer::Pin::configured().unwrap().background_resume(),
@@ -100,7 +112,14 @@ async fn cases(background: bool) {
                         project_id: project.into(),
                         lead_agent: "acp-v2".into(),
                         base_ref: "main".into(),
-                        objective: if background {
+                        objective: if history {
+                            match (followup, bad_replay) {
+                                (true, true) => "RESIDENT_HISTORY_BACKGROUND_DRIFT",
+                                (true, false) => "RESIDENT_HISTORY_BACKGROUND",
+                                (false, true) => "HISTORY_BACKGROUND_DRIFT",
+                                (false, false) => "HISTORY_BACKGROUND",
+                            }
+                        } else if background {
                             match (followup, bad_replay) {
                                 (true, true) => "RESIDENT_BACKGROUND_DRIFT",
                                 (true, false) => "RESIDENT_BACKGROUND",
@@ -206,6 +225,15 @@ async fn cases(background: bool) {
         let counts = json!({"reported":true,"terminals":1,"toolCalls":1,"subagents":1,"other":0});
         if background {
             fs::write(home.join("hold-background"), "").unwrap();
+            if history {
+                let full =
+                    json!({"reported":true,"terminals":2,"toolCalls":2,"subagents":2,"other":0});
+                until(|| snapshot()["acpBackground"] == full).await;
+                assert!(snapshot()["acpRecoveredHistory"].is_null());
+                let initial = review(Value::Null).await.unwrap();
+                assert_eq!(initial["items"].as_array().unwrap().len(), 6);
+                fs::write(home.join("retire-background"), "").unwrap();
+            }
             until(|| snapshot()["acpBackground"] == counts).await;
             assert_eq!(
                 service.store_guard().unwrap().active_slot_count().unwrap(),
@@ -215,11 +243,14 @@ async fn cases(background: bool) {
         let prior = review(Value::Null).await.unwrap();
         if background {
             assert_eq!(prior["items"].as_array().unwrap().len(), 3);
+            assert_eq!(prior["items"][0]["ordinal"], if history { 4 } else { 1 });
+            assert!(snapshot()["acpRecoveredHistory"].is_null());
             assert!(!prior.to_string().contains("private-"));
         }
         fs::write(home.join("disconnect"), "").unwrap();
         until(|| home.join("reattaching").exists()).await;
         assert_eq!(snapshot()["acpRecovery"], "reconnecting");
+        assert!(snapshot()["acpRecoveredHistory"].is_null());
         assert!(review(Value::Null).await.is_err());
         assert_eq!(
             service.store_guard().unwrap().active_slot_count().unwrap(),
@@ -228,6 +259,7 @@ async fn cases(background: bool) {
         fs::write(home.join("replay"), "").unwrap();
         if bad_replay {
             until(|| snapshot()["acpRecovery"] == "unverified").await;
+            assert!(snapshot()["acpRecoveredHistory"].is_null());
             assert!(review(Value::Null).await.is_err());
         } else {
             until(|| snapshot()["acpRecovery"] == "reconnected").await;
@@ -252,6 +284,14 @@ async fn cases(background: bool) {
                 assert_eq!(snapshot()["acpBackground"], counts);
                 assert_eq!(fresh["items"].as_array().unwrap().len(), 3);
                 assert_eq!(fresh["items"][0]["kind"], "terminal");
+                assert_eq!(fresh["items"][0]["ordinal"], 1);
+                if history {
+                    assert_eq!(snapshot()["acpRecoveredHistory"], counts);
+                    let stale = json!({"review":fresh["review"],"confirmed":true,"ordinal":4});
+                    assert!(review(stale).await.is_err());
+                } else {
+                    assert!(snapshot()["acpRecoveredHistory"].is_null());
+                }
                 assert!(!fresh.to_string().contains("private-"));
                 assert_ne!(prior["review"], fresh["review"]);
                 assert_eq!(
@@ -267,6 +307,7 @@ async fn cases(background: bool) {
                 fs::write(home.join("finish-background"), "").unwrap();
                 until(|| service.store_guard().unwrap().active_slot_count().unwrap() == 0).await;
                 assert!(snapshot()["acpBackground"].is_null());
+                assert!(snapshot()["acpRecoveredHistory"].is_null());
                 assert!(review(Value::Null).await.is_err());
                 let proof = runtime.stop_and_settle(&c.dispatch_id).await.unwrap();
                 assert!(proof.confirmed_exited && proof.exit_code == Some(0));

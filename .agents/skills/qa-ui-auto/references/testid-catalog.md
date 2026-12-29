@@ -4437,6 +4437,7 @@
 - `[data-testid="fleet-acp-foreground"]` — display [optional] — F-WS-6.fleet-acp-foreground
 - `[data-testid="fleet-acp-interrupt"]` — interactive [optional] — F-WS-6.fleet-acp-interrupt
 - `[data-testid="fleet-acp-interrupt-notice"]` — display [optional] — F-WS-6.fleet-acp-interrupt-notice
+- `[data-testid="fleet-acp-background-history"]` — display [optional] — F-WS-6.fleet-acp-background-history
 - `[data-testid="fleet-acp-background-recovered"]` — display [optional] — F-WS-6.fleet-acp-background-recovered
 - `[data-testid="fleet-acp-background"]` — display [optional] — F-WS-6.fleet-acp-background
 - `[data-testid="fleet-task-stop"]` — interactive — F-WS-6.fleet-task-stop

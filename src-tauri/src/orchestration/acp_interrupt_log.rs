@@ -141,8 +141,14 @@ impl OrchestrationStore {
                 if let Some(latest) = self.latest_interrupt(id)? {
                     task["acpInterruption"] = Value::String(latest.phase.into());
                 }
-                if let Some(phase) = recovery {
+                if let Some((phase, history)) = recovery {
                     task["acpRecovery"] = Value::String(phase.into());
+                    if let Some(counts) = history
+                        && task["acpBackground"].is_object()
+                        && task["slotHeld"] == true
+                    {
+                        task["acpRecoveredHistory"] = serde_json::json!(counts);
+                    }
                 }
             }
         }

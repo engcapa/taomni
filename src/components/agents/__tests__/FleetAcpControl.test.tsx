@@ -226,3 +226,79 @@ it("ignores the old inspection response after a handover and keeps unverified co
   expect(query("background-recovered")).toBeNull();
   expect(calls()).toHaveLength(1);
 });
+
+const finished = { reported: true, terminals: 2, toolCalls: 1, subagents: 1, other: 0 };
+function mixed(history = finished) {
+  act(() => fleet.setState((s) => ({
+    acpV2Peer: { ...s.acpV2Peer!, activeResume: true as const, backgroundResume: true as const, backgroundHistoryResume: true as const,
+      peerRef: "6".repeat(64) },
+    tasks: s.tasks.map((task) => task.id === request.taskId ? {
+      ...task, acpRecovery: "reconnected" as const, acpRecoveredHistory: history,
+      acpBackground: { reported: true, terminals: 1, toolCalls: 1, subagents: 1, other: 0 },
+    } : task),
+  })));
+}
+
+function liveOnly() {
+  return { ...report(), items: [
+    { kind: "terminal", ordinal: 1, parent: 0, attempted: false },
+    { kind: "toolCall", ordinal: 2, parent: 0, attempted: false },
+    { kind: "subagent", ordinal: 3, parent: 0, attempted: false },
+  ] };
+}
+
+it("shows closed counts separately and only exposes the fresh direct controls", async () => {
+  mixed();
+  expect(control("background-history")).toHaveTextContent("Already finished at reconnection · Terminals 2");
+  expect(control("background-recovered")).toHaveTextContent("execution slot stays reserved");
+  expect(query("choice")).toBeNull();
+  invoke.mockResolvedValueOnce(liveOnly());
+  await read();
+  expect(screen.getByRole("option", { name: "Tool call #2" })).toBeEnabled();
+  expect(screen.queryByRole("option", { name: /Terminal #4/ })).toBeNull();
+  expect(control("cancel")).toBeDisabled();
+  await choose("1");
+  const prior = screen.getByTestId("confirm-dialog-confirm");
+  mixed({ ...finished, terminals: 3 });
+  expect(screen.queryByTestId("confirm-dialog-message")).toBeNull();
+  expect(query("choice")).toBeNull();
+  await act(async () => { fireEvent.click(prior); });
+  expect(calls()).toHaveLength(1);
+  act(() => setLocale("zh-CN"));
+  expect(control("background-history")).toHaveTextContent("重连时已结束 · 终端 3");
+  expect(control("background-history")).toHaveTextContent("仍在运行的工作");
+});
+
+it("rejects unknown, oversized and ambiguous history even if the live list is unchanged", () => {
+  for (const change of [
+    { terminals: 30 }, { terminals: -1 }, { terminals: 1.5 }, { other: 1 }, { reported: false },
+    { terminals: 0, toolCalls: 0, subagents: 0 }, { sessionId: "private-child" },
+  ]) {
+    mixed({ ...finished, ...change });
+    expect(query("background-history")).toBeNull();
+    expect(query("background-recovered")).toBeNull();
+    expect(query("inspect")).toBeNull();
+    expect(screen.queryByText(/private-child/)).toBeNull();
+  }
+});
+
+it("refuses a nested or wrong-sized post-reconnect inspection, then permits a clean recheck", async () => {
+  mixed();
+  const { items } = liveOnly();
+  for (const invalid of [
+    items.slice(1), [...items.slice(0, 2), { ...items[2], kind: "terminal" }],
+    [...items.slice(0, 2), { ...items[2], parent: 1 }],
+    [...items.slice(0, 2), { ...items[2], ordinal: 33 }],
+  ]) {
+    invoke.mockResolvedValueOnce({ ...liveOnly(), items: invalid });
+    await act(async () => { fireEvent.click(control("inspect")); });
+    expect(control("notice")).toBeInTheDocument();
+    expect(query("choice")).toBeNull();
+  }
+  invoke.mockResolvedValueOnce(liveOnly());
+  await read();
+  expect(control("cancel")).toBeDisabled();
+  act(() => fleet.setState({ acpV2Peer: null }));
+  expect(query("choice")).toBeNull();
+  expect(query("inspect")).toBeNull();
+});

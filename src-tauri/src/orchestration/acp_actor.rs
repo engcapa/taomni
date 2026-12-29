@@ -152,15 +152,13 @@ impl AcpActor {
             source_seq: 0,
         }));
         #[cfg(target_os = "linux")]
-        if peer_pin
-            .as_ref()
-            .is_some_and(super::acp_peer::Pin::background_resume)
-        {
-            shared
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .v2
-                .enable_background_resume();
+        if let Some(pin) = peer_pin.as_ref().filter(|pin| pin.background_resume()) {
+            let mut state = shared.lock().unwrap_or_else(|e| e.into_inner());
+            if pin.background_history_resume() {
+                state.v2.enable_background_history();
+            } else {
+                state.v2.enable_background_resume();
+            }
         }
         let stopped = Arc::new(AtomicBool::new(false));
 

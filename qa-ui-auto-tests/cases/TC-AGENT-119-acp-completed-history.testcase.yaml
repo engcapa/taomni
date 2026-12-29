@@ -1,0 +1,552 @@
+id: TC-AGENT-119
+title: Separate finished ACP history from current controls after a verified reconnection
+description: Browser projections cover the opt-in, prior completions, a fresh per-target review, cancelled confirmation and
+  unconfirmed outcome. Process replacement, identity replay, cancellation and resource retention require separate native evidence.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=acp-recovery&backgroundResume=1&backgroundHistoryResume=1&resident=1
+- vault_first_run: qa-agent-119
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-recovery"]'
+    contains: The slot and budget remain reserved
+- assert_text:
+    selector: '[data-testid="fleet-acp-recovery"]'
+    contains: Worker commands are paused
+- assert_not_visible: '[data-testid="fleet-acp-inspect"]'
+- assert_not_visible: '[data-testid="fleet-acp-interrupt"]'
+- assert_not_visible: '[data-testid="fleet-acp-background-recovered"]'
+- assert_not_visible: '[data-testid="fleet-acp-background-history"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-recovery"]'
+    contains: without resending the prompt
+- assert_text:
+    selector: '[data-testid="fleet-acp-background"]'
+    contains: Terminals 1
+- assert_text:
+    selector: '[data-testid="fleet-acp-background"]'
+    contains: Tool calls 1
+- assert_text:
+    selector: '[data-testid="fleet-acp-background"]'
+    contains: Child sessions 1
+- assert_text:
+    selector: '[data-testid="fleet-acp-background-recovered"]'
+    contains: The execution slot stays reserved
+- assert_text:
+    selector: '[data-testid="fleet-acp-background-recovered"]'
+    contains: check the cancellation options again
+- assert_not_visible: '[data-testid="fleet-acp-interrupt"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-background-history"]'
+    contains: Already finished at reconnection
+- assert_text:
+    selector: '[data-testid="fleet-acp-background-history"]'
+    contains: Terminals 2
+- assert_text:
+    selector: '[data-testid="fleet-acp-background-history"]'
+    contains: Only the remaining live work can be selected for cancellation
+- assert_not_visible: '[data-testid="fleet-acp-choice"]'
+- press:
+    selector: '[data-testid="fleet-acp-inspect"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-acp-choice"]'
+    contains: 'Terminal #1'
+- assert_text:
+    selector: '[data-testid="fleet-acp-choice"]'
+    contains: 'Tool call #2'
+- assert_text:
+    selector: '[data-testid="fleet-acp-choice"]'
+    contains: 'Child session #3'
+- assert_disabled: '[data-testid="fleet-acp-cancel"]'
+- select_option:
+    selector: '[data-testid="fleet-acp-choice"]'
+    value: '2'
+- click: '[data-testid="fleet-acp-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 'Tool call #2'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- assert_focus_on: '[data-testid="fleet-acp-cancel"]'
+- assert_not_visible: '[data-testid="fleet-acp-notice"]'
+- select_option:
+    selector: '[data-testid="fleet-acp-choice"]'
+    value: '1'
+- click: '[data-testid="fleet-acp-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 'Terminal #1'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-notice"]'
+    contains: Cancellation could not be confirmed
+- assert_not_visible: '[data-testid="fleet-acp-choice"]'
+- assert_focus_on: '[data-testid="fleet-acp-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-background-recovered"]'
+    contains: The execution slot stays reserved
+- assert_text:
+    selector: '[data-testid="fleet-acp-background-history"]'
+    contains: Terminals 2
+- click: '[data-testid="fleet-task-item-T-143"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-recovery"]'
+    contains: Could not confirm the original ACP turn
+- assert_text:
+    selector: '[data-testid="fleet-acp-recovery"]'
+    contains: The prompt was not resent
+- assert_not_visible: '[data-testid="fleet-acp-background-recovered"]'
+- assert_not_visible: '[data-testid="fleet-acp-background-history"]'
+- assert_not_visible: '[data-testid="fleet-acp-notice"]'
+- assert_not_visible: '[data-testid="fleet-acp-interrupt"]'
+- assert_not_visible: '[data-testid="fleet-acp-inspect"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-recovery"]'
+    contains: Checking the original ACP turn
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: example
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Inspect a fixture
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: acp-v2
+- assert_text:
+    selector: '[data-testid="fleet-acp-peer"]'
+    contains: review-example
+- assert_text:
+    selector: '[data-testid="fleet-acp-peer"]'
+    contains: final results of finished background work
+- assert_text:
+    selector: '[data-testid="fleet-acp-peer"]'
+    contains: One reconnection per read-only dispatch
+- assert_text:
+    selector: '[data-testid="fleet-acp-peer"]'
+    contains: including follow-up answers
+- assert_text:
+    selector: '[data-testid="fleet-acp-peer"]'
+    contains: accepted message sequence
+- assert_text:
+    selector: '[data-testid="fleet-acp-peer"]'
+    contains: every live terminal, tool call and direct child session must match
+- assert_text:
+    selector: '[data-testid="fleet-acp-peer"]'
+    contains: No prompt will be resent
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: Codex
+- assert_not_visible: '[data-testid="fleet-acp-peer"]'
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: acp-v2
+- assert_text:
+    selector: '[data-testid="fleet-acp-peer"]'
+    contains: including follow-up answers
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: read
+- assert_enabled: '[data-testid="fleet-new-run-submit"]'
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-plan-approve"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-recovery&backgroundResume=1&backgroundHistoryResume=1&resident=0
+- vault_first_run: qa-agent-119
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: example
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Inspect a fixture
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: acp-v2
+- assert_text:
+    selector: '[data-testid="fleet-acp-peer"]'
+    contains: review-example
+- assert_text:
+    selector: '[data-testid="fleet-acp-peer"]'
+    contains: final results of finished background work
+- assert_text:
+    selector: '[data-testid="fleet-acp-peer"]'
+    contains: Only the first read-only turn can reconnect once
+- assert_text:
+    selector: '[data-testid="fleet-acp-peer"]'
+    contains: The prompt is never resent
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: read
+- assert_enabled: '[data-testid="fleet-new-run-submit"]'
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-plan-approve"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Distinguish an in-progress check from verified background work that still holds the execution slot.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 13
+    checkpoints:
+    - step: 3
+      expectation: The isolated profile is ready.
+    - step: 5
+      expectation: The host recovery projection is available.
+    - step: 7
+      expectation: Keep the original hold visible during review.
+    - step: 8
+      expectation: No worker operation is allowed during replacement.
+    - step: 9
+      expectation: The prior inspection is unavailable.
+    - step: 10
+      expectation: The previous foreground cannot be interrupted.
+    - step: 11
+      expectation: No premature recovery notice.
+    - step: 12
+      expectation: No completed counts may appear while verification is in progress.
+    - step: 14
+      expectation: Recovery is separate from prompt submission.
+    - step: 15
+      expectation: Show held terminals.
+    - step: 16
+      expectation: Show held tool calls.
+    - step: 17
+      expectation: Show direct children.
+    - step: 18
+      expectation: Reconnection does not mean completion.
+    - step: 19
+      expectation: Old decisions are invalid after a replacement.
+    - step: 20
+      expectation: A held background is separate from active foreground work.
+    - step: 21
+      expectation: Separate earlier results from current work.
+    - step: 22
+      expectation: The finished terminal count differs from the live count.
+    - step: 23
+      expectation: Finished identities cannot be cancelled again.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 10
+    - 11
+    - 12
+    - 14
+    - 15
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+    - 23
+  - id: R2
+    requirement: Require a fresh inspection, close an explicit cancellation prompt with Escape and recover from an unconfirmed
+      request.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-DLG-06
+    - UI-FOC-02
+    actions:
+    - 25
+    - 30
+    - 31
+    - 34
+    - 38
+    - 39
+    - 41
+    checkpoints:
+    - step: 24
+      expectation: The old selection was cleared.
+    - step: 26
+      expectation: The current terminal has a new local ordinal.
+    - step: 27
+      expectation: The current tool is a direct live item.
+    - step: 28
+      expectation: The direct child has its own choice.
+    - step: 29
+      expectation: Inspection has not granted cancellation.
+    - step: 32
+      expectation: The prompt is bound to the newly selected target.
+    - step: 33
+      expectation: The non-destructive action has initial focus.
+    - step: 35
+      expectation: The user can leave before delivery.
+    - step: 36
+      expectation: Return focus to the original control.
+    - step: 37
+      expectation: Dismissal did not attempt delivery.
+    - step: 40
+      expectation: The previous target cannot be reused.
+    - step: 42
+      expectation: An unavailable browser transport cannot prove a cancellation.
+    - step: 43
+      expectation: A new request requires a new inspection.
+    - step: 44
+      expectation: Focus returns for a new inspection.
+    - step: 45
+      expectation: No failure releases the slot.
+    - step: 46
+      expectation: The finished count has not been changed by an unconfirmed request.
+    results:
+    - 24
+    - 26
+    - 27
+    - 28
+    - 29
+    - 32
+    - 33
+    - 35
+    - 36
+    - 37
+    - 40
+    - 42
+    - 43
+    - 44
+    - 45
+    - 46
+  - id: R3
+    requirement: Keep unresolved work separate from the verified snapshot and suppress stale commands.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    actions:
+    - 47
+    - 55
+    checkpoints:
+    - step: 48
+      expectation: A failed verification is visible.
+    - step: 49
+      expectation: No retry occurred.
+    - step: 50
+      expectation: No success notice can cross to this task.
+    - step: 51
+      expectation: The previous task cannot disclose finished counts.
+    - step: 52
+      expectation: The prior operation belongs to the other target.
+    - step: 53
+      expectation: No foreground target on failure.
+    - step: 54
+      expectation: No old selector on failure.
+    - step: 56
+      expectation: The previous selected task has its own status.
+    results:
+    - 48
+    - 49
+    - 50
+    - 51
+    - 52
+    - 53
+    - 54
+    - 56
+  - id: R4
+    requirement: Review the resident and background opt-ins together, change the peer, then cancel the plan.
+    ui_standard:
+    - UI-BTN-01
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-DLG-04
+    actions:
+    - 57
+    - 59
+    - 60
+    - 61
+    - 69
+    - 71
+    - 73
+    - 75
+    - 77
+    checkpoints:
+    - step: 58
+      expectation: A new plan is pending local review.
+    - step: 62
+      expectation: Identify the host-selected program.
+    - step: 63
+      expectation: Disclose the independent background review scope.
+    - step: 64
+      expectation: The attempt limit is explicit.
+    - step: 65
+      expectation: Resident turns are covered by this policy.
+    - step: 66
+      expectation: Accepted turns must be matched in order.
+    - step: 67
+      expectation: The policy requires exact live identities.
+    - step: 68
+      expectation: The prompt cannot be automatically resubmitted.
+    - step: 70
+      expectation: Selecting another program hides the ACP policy.
+    - step: 72
+      expectation: The reviewed scope is restored for the pinned program.
+    - step: 74
+      expectation: A read-only plan can be prepared.
+    - step: 76
+      expectation: The plan still needs an explicit decision before dispatch.
+    - step: 78
+      expectation: The cancelled plan is unavailable for approval.
+    - step: 79
+      expectation: Switching policies and cancelling the plan leaves no runtime errors.
+    results:
+    - 58
+    - 62
+    - 63
+    - 64
+    - 65
+    - 66
+    - 67
+    - 68
+    - 70
+    - 72
+    - 74
+    - 76
+    - 78
+    - 79
+  - id: R5
+    requirement: Allow a separate first-turn-only background policy with a distinct approval identity.
+    ui_standard:
+    - UI-BTN-01
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-DLG-04
+    actions:
+    - 80
+    - 81
+    - 83
+    - 85
+    - 87
+    - 88
+    - 89
+    - 94
+    - 96
+    - 98
+    checkpoints:
+    - step: 82
+      expectation: The isolated profile is ready.
+    - step: 84
+      expectation: The host recovery projection is available.
+    - step: 86
+      expectation: A new plan is pending local review.
+    - step: 90
+      expectation: Identify the host-selected program.
+    - step: 91
+      expectation: Disclose the independent background review scope.
+    - step: 92
+      expectation: The host has not granted follow-up recovery.
+    - step: 93
+      expectation: The first-turn policy also excludes resubmission.
+    - step: 95
+      expectation: A read-only plan can be prepared.
+    - step: 97
+      expectation: The plan still needs an explicit decision before dispatch.
+    - step: 99
+      expectation: The cancelled plan is unavailable for approval.
+    - step: 100
+      expectation: Switching policies and cancelling the plan leaves no runtime errors.
+    results:
+    - 82
+    - 84
+    - 86
+    - 90
+    - 91
+    - 92
+    - 93
+    - 95
+    - 97
+    - 99
+    - 100
+  visual:
+  - check: Check the active background counts and both variations of the peer policy
+    method: manual
+    reason: Verify English and Chinese, both themes, minimum and maximum font-size settings and a narrow main window. Check
+      keyboard selection, focus after plan cancellation, IME in the objective, and that a new status is announced without
+      moving focus. Review the original selection dialog during a Vault lock.
+  native:
+  - check: Run the isolated ACP foreground and background replacement contracts on Linux
+    method: external
+    reason: Use the marked QA build with disposable data and the pinned paired CLI. Exercise both first and resident turns.
+      Check that the original process tree is reclaimed first. Retain the one accepted prompt, delivered answer if applicable,
+      original slot, wake and budget evidence. Confirm that the previous review cannot cancel after replacement and that accepted
+      cancellation alone cannot release a slot. Keep all live identities identical and alter only the archived terminal exit
+      code. Verify rejection. Confirm that each prior held count is linked to this accepted turn, absent or duplicated records
+      prevent transfer, and no archived native ID can reappear after completion.
+  - check: Verify with an explicitly authorized provider supporting retained background work
+    method: external
+    reason: Collect a matching SHA and redacted traces of a genuine short disconnect, complete ordered message replay, each
+      historical exit code or signal, final tool status, root and child close reason, child replay barrier and exact child
+      message, matching live identities, renewed cancellation capabilities, target-specific cancellation, individual exits
+      and final empty state. Check concurrent stop, Vault lock and revoked authority. Ensure no new command, prompt, version
+      fallback, duplicate debit or leaked child identifier. Preserve unverified outcomes as unresolved.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-DLG-04
+- UI-DLG-06
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

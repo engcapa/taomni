@@ -6,6 +6,11 @@ use crate::orchestration::adapters::AcpActivity;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
+#[path = "acp_background_history.rs"]
+mod history;
+#[path = "acp_retained_proof.rs"]
+mod proof;
+
 type Members = BTreeMap<String, Kind>;
 const MAX_ACTIVE: usize = 32;
 const MAX_OBSERVED: usize = 256;
@@ -13,6 +18,7 @@ const MAX_OBSERVED: usize = 256;
 #[derive(Clone, PartialEq, Eq)]
 pub(in crate::orchestration::acp_actor) struct Retained {
     session: String,
+    archive: Option<history::Proof>,
     members: Members,
     messages: BTreeMap<String, [u8; 32]>,
     pub(in crate::orchestration::acp_actor) activity: AcpActivity,
@@ -21,6 +27,18 @@ pub(in crate::orchestration::acp_actor) struct Retained {
 impl Retained {
     pub(in crate::orchestration::acp_actor) fn belongs_to(&self, session: &str) -> bool {
         self.session == session
+    }
+
+    pub(in crate::orchestration::acp_actor) fn matches_turn(&self, message: &str) -> bool {
+        let mark: [u8; 32] = Sha256::digest(message.as_bytes()).into();
+        self.archive.as_ref().is_none_or(|proof| proof.turn == mark)
+    }
+
+    pub(in crate::orchestration::acp_actor) fn prior_activity(&self) -> Vec<AcpActivity> {
+        self.archive
+            .as_ref()
+            .map(|proof| proof.prior.clone())
+            .unwrap_or_default()
     }
 }
 
@@ -65,6 +83,7 @@ fn roster(root: &str, data: &Value) -> Result<Members> {
 
 struct Fact {
     kind: Kind,
+    outcome: Option<history::End>,
     active: bool,
     child_live: bool,
     ended: bool,
@@ -78,6 +97,7 @@ impl Fact {
     fn new(kind: Kind) -> Self {
         Self {
             kind,
+            outcome: None,
             active: false,
             child_live: false,
             ended: false,
@@ -142,20 +162,10 @@ impl Fact {
         match self.kind {
             Kind::Terminal => {
                 if let Some(status) = update.get("exitStatus").filter(|s| !s.is_null()) {
-                    if !attached
-                        || !self.active
-                        || !status.is_object()
-                        || !(status["exitCode"]
-                            .as_u64()
-                            .is_some_and(|v| u32::try_from(v).is_ok())
-                            && status["signal"].is_null()
-                            || status["exitCode"].is_null()
-                                && status["signal"]
-                                    .as_str()
-                                    .is_some_and(|v| identity(v).is_ok()))
-                    {
+                    if !attached || !self.active {
                         return Err(invalid());
                     }
+                    self.outcome = Some(history::End::terminal(status)?);
                     self.ended = true;
                 } else {
                     self.active = true;
@@ -166,7 +176,10 @@ impl Fact {
                     match status.as_str() {
                         Some("in_progress") => self.active = true,
                         Some("pending" | "paused") if !attached => self.active = false,
-                        Some("completed" | "failed" | "cancelled") if attached && self.active => {
+                        Some(status @ ("completed" | "failed" | "cancelled"))
+                            if attached && self.active =>
+                        {
+                            self.outcome = Some(history::End::Tool(status.into()));
                             self.ended = true
                         }
                         _ => return Err(invalid()),
@@ -185,6 +198,7 @@ impl Fact {
 
 #[derive(Default)]
 pub(super) struct Tracker {
+    archive: Option<history::Archive>,
     facts: BTreeMap<String, Fact>,
     listed: Members,
     expected: Option<Retained>,
@@ -207,6 +221,11 @@ impl Tracker {
         history: bool,
     ) -> Result<()> {
         if self.released {
+            if let Some(expected) = &self.expected
+                && let Some(proof) = &expected.archive
+            {
+                proof.refuse_reuse(&expected.members, session, update)?;
+            }
             return Ok(());
         }
         if self.rejected || self.record(root, session, update, history).is_err() {
@@ -229,6 +248,18 @@ impl Tracker {
             return Err(invalid());
         }
         let name = update["sessionUpdate"].as_str().ok_or_else(invalid)?;
+        if let Some(archive) = &mut self.archive
+            && archive.intercept(
+                self.expected.as_ref().and_then(|v| v.archive.as_ref()),
+                root,
+                session,
+                update,
+                history,
+                self.root_replayed,
+            )?
+        {
+            return Ok(());
+        }
         if session != root {
             let fact = self.facts.get_mut(session).ok_or_else(invalid)?;
             if fact.kind != Kind::Child {
@@ -265,7 +296,13 @@ impl Tracker {
                 if history || self.expected.is_some() && !fact.child_replayed {
                     return Err(invalid());
                 }
-                fact.child(update, true, self.attached)?;
+                let close = self.attached
+                    || self.expected.is_none()
+                        && self
+                            .archive
+                            .as_ref()
+                            .is_some_and(|a| a.permits_end(session, &self.listed));
+                fact.child(update, true, close)?;
             } else if matches!(
                 name,
                 "terminal_update" | "tool_call_update" | "subagent_update" | "replay_complete"
@@ -303,6 +340,12 @@ impl Tracker {
         if self.facts.len() >= MAX_OBSERVED && !self.facts.contains_key(&native) {
             return Err(invalid());
         }
+        let close = self.attached
+            || self.expected.is_none()
+                && self
+                    .archive
+                    .as_ref()
+                    .is_some_and(|a| a.permits_end(&native, &self.listed));
         let fact = self.facts.entry(native).or_insert_with(|| Fact::new(kind));
         if fact.kind != kind {
             return Err(invalid());
@@ -321,7 +364,7 @@ impl Tracker {
             }
             return Ok(());
         }
-        fact.observe(update, self.attached)
+        fact.observe(update, close)
     }
 
     fn snapshot(&mut self, root: &str, update: &Value) -> Result<()> {
@@ -350,119 +393,12 @@ impl Tracker {
                 self.released = next.is_empty();
             }
         }
-        self.listed = next;
-        Ok(())
-    }
-}
-
-impl Entities {
-    pub(in crate::orchestration::acp_actor::v2) fn enable_background(&mut self) {
-        self.tracker = Some(Tracker::default());
-    }
-
-    pub(in crate::orchestration::acp_actor::v2) fn protecting_background(&self) -> bool {
-        self.tracker.as_ref().is_some_and(Tracker::protecting)
-    }
-
-    pub(in crate::orchestration::acp_actor::v2) fn foreign_session(&mut self) -> Result<()> {
-        if let Some(trace) = self.tracker.as_mut() {
-            trace.rejected = true;
-            if trace.protecting() {
-                return Err(invalid());
-            }
-        }
-        Ok(())
-    }
-
-    pub(in crate::orchestration::acp_actor::v2) fn expect_background(
-        &mut self,
-        proof: Retained,
-    ) -> Result<()> {
-        let trace = self.tracker.as_mut().ok_or_else(invalid)?;
-        if !self.root.is_empty() || trace.expected.is_some() || trace.rejected {
-            return Err(invalid());
-        }
-        trace.expected = Some(proof);
-        Ok(())
-    }
-
-    pub(in crate::orchestration::acp_actor::v2) fn background_proof(
-        &self,
-        activity: AcpActivity,
-    ) -> Result<Retained> {
-        let trace = self.tracker.as_ref().ok_or_else(invalid)?;
-        let root = identity(&self.root)?;
-        let set = &trace.listed;
-        if trace.rejected
-            || trace.released
-            || set.is_empty()
-            || set.len() > MAX_ACTIVE
-            || self.listed != set.len()
-            || self.items.len() != set.len()
-            || self.parents.len() != activity.subagents as usize
-            || !self.lists.get(root).is_some_and(|v| v.len() == set.len())
-            || trace.facts.len() != set.len()
+        if self.expected.is_none()
+            && let Some(archive) = &mut self.archive
         {
-            return Err(invalid());
+            archive.replace(update, &self.listed, &next, &self.facts)?;
         }
-        let mut actual = AcpActivity {
-            reported: true,
-            ..Default::default()
-        };
-        let mut messages = BTreeMap::new();
-        for (native, kind) in set {
-            let key = Key {
-                owner: root.into(),
-                native: native.clone(),
-                kind: *kind,
-            };
-            let item = self.items.get(&key).ok_or_else(invalid)?;
-            let fact = trace.facts.get(native).ok_or_else(invalid)?;
-            if item.phase != Phase::Running
-                || !item.cancel
-                || item.attempted
-                || fact.kind != *kind
-                || !fact.positive(self.resume)
-                || !self.lists[root].contains(&key)
-            {
-                return Err(invalid());
-            }
-            match kind {
-                Kind::Terminal => actual.terminals += 1,
-                Kind::Tool => actual.tool_calls += 1,
-                Kind::Child => {
-                    if self.parents.get(native) != Some(&key)
-                        || !self.lists.get(native).is_some_and(Vec::is_empty)
-                        || self.resume && !self.replayed.contains(native)
-                    {
-                        return Err(invalid());
-                    }
-                    actual.subagents += 1;
-                    messages.insert(native.clone(), fact.message.ok_or_else(invalid)?);
-                }
-            }
-        }
-        if activity != actual {
-            return Err(invalid());
-        }
-        Ok(Retained {
-            session: root.into(),
-            members: set.clone(),
-            messages,
-            activity,
-        })
-    }
-
-    pub(in crate::orchestration::acp_actor::v2) fn confirm_background(
-        &mut self,
-        activity: AcpActivity,
-    ) -> Result<()> {
-        let current = self.background_proof(activity)?;
-        let trace = self.tracker.as_mut().ok_or_else(invalid)?;
-        if trace.attached || trace.expected.as_ref() != Some(&current) {
-            return Err(invalid());
-        }
-        trace.attached = true;
+        self.listed = next;
         Ok(())
     }
 }

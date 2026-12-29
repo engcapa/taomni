@@ -144,6 +144,18 @@ export function ptyFixture(args: Record<string, unknown>, generation: string) {
 
 export function acpControlFixture(args: Record<string, unknown>, generation: string) {
   const request = args.request as Record<string, unknown> | undefined;
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("fleetFixture") === "acp-recovery" && params.get("backgroundResume") === "1"
+    && params.get("backgroundHistoryResume") === "1" && request?.generation === generation
+    && request.taskId === "T-142" && request.dispatchId === "disp-142" && request.answer === undefined
+    && request.foreground === undefined) {
+    return { generation, taskId: request.taskId, dispatchId: request.dispatchId, status: "available",
+      review: crypto.randomUUID(), expiresAtMs: Date.now() + 60_000, items: [
+        { kind: "terminal", ordinal: 1, parent: 0, attempted: false },
+        { kind: "toolCall", ordinal: 2, parent: 0, attempted: false },
+        { kind: "subagent", ordinal: 3, parent: 0, attempted: false },
+      ] };
+  }
   if (new URLSearchParams(window.location.search).get("fleetFixture") === "acp-interrupt"
     && request?.generation === generation && request.foreground === true && request.answer === undefined
     && request.taskId === "T-141" && request.dispatchId === "disp-141") {

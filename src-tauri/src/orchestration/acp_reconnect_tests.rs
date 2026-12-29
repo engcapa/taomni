@@ -38,6 +38,7 @@ fn seed(s: &mut OrchestrationStore, pin: Pin, now: i64) -> Result<Binding> {
         claim,
         prompt: 3,
         waiting: None,
+        prior_activity: Vec::new(),
         session: "private-session".into(),
         pin,
     })
@@ -255,3 +256,6 @@ mod resident;
 
 #[path = "acp_background_record_tests.rs"]
 mod background;
+
+#[path = "acp_history_record_tests.rs"]
+mod history_tests;

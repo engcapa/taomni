@@ -35,6 +35,7 @@ struct Binding {
     session: String,
     pin: Pin,
     waiting: Option<AcpActivity>,
+    prior_activity: Vec<AcpActivity>,
     prompt: u64,
 }
 
@@ -113,6 +114,10 @@ impl Ticket {
             session: env.session_ref.clone(),
             pin,
             waiting: background.as_ref().map(|v| v.activity),
+            prior_activity: background
+                .as_ref()
+                .map(v2::Retained::prior_activity)
+                .unwrap_or_default(),
             prompt,
         };
         let lease = worker.lease_file.clone().ok_or_else(stale)?;

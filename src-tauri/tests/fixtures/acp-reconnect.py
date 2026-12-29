@@ -24,7 +24,35 @@ def update(kind, session="session-qa", **fields):
     })
 
 
-def running_background(resume=False, drift=False):
+def open_history(resume=False):
+    caps = dict(cancel={})
+    state = dict(state="running", background=[])
+    update("terminal_update", terminalId="private-ended-terminal", capabilities=caps)
+    update("tool_call_update", toolCallId="private-ended-tool", status="in_progress", capabilities=caps)
+    update("subagent_update", sessionId="private-ended-child", state=state, capabilities=caps)
+    if not resume:
+        update("user_message", session="private-ended-child", messageId="past-child-message")
+        update("state_update", session="private-ended-child", **state)
+
+
+def close_history(resume=False, drift=False):
+    # Keep the complete live set unchanged. One incompatible historical
+    # result must still prevent the replacement from obtaining authority.
+    update("terminal_update", terminalId="private-ended-terminal", exitStatus=dict(exitCode=0 if drift else 7))
+    update("tool_call_update", toolCallId="private-ended-tool", status="failed")
+    stopped = dict(state="idle", stopReason="end_turn", background=[])
+    if not resume:
+        update("state_update", session="private-ended-child", **stopped)
+    update("subagent_update", sessionId="private-ended-child", state=stopped)
+
+
+def verify_history_child():
+    update("user_message", session="private-ended-child", messageId="past-child-message")
+    update("replay_complete", session="private-ended-child")
+    update("state_update", session="private-ended-child", state="idle", stopReason="end_turn", background=[])
+
+
+def running_background(resume=False, drift=False, mixed=False):
     # Replaying the same number of entities under different IDs is invalid.
     item = "private-other" if drift else "private-terminal"
     child = "private-child"
@@ -38,11 +66,20 @@ def running_background(resume=False, drift=False):
     if resume:
         update("replay_complete", session=child)
     update("state_update", session=child, **state)
-    update("state_update", state="idle", stopReason="end_turn", background=[
+    active = [
         dict(type="terminal", terminalId=item),
         dict(type="tool_call", toolCallId="private-tool"),
         dict(type="subagent", sessionId=child),
-    ])
+    ]
+    if mixed and not resume:
+        update("state_update", state="idle", stopReason="end_turn", background=active + [
+            dict(type="terminal", terminalId="private-ended-terminal"),
+            dict(type="tool_call", toolCallId="private-ended-tool"),
+            dict(type="subagent", sessionId="private-ended-child"),
+        ])
+        wait_for(home / "retire-background")
+        close_history()
+    update("state_update", state="idle", stopReason="end_turn", background=active)
 
 
 def wait_for(path):
@@ -91,7 +128,11 @@ if not first.exists():
         wait_for(home / "hold-background")
         with background.open("x", encoding="utf-8") as marker:
             marker.write("drift" if "BACKGROUND_DRIFT" in json.dumps(content) else "match")
-        running_background()
+        mixed = "HISTORY_BACKGROUND" in json.dumps(content)
+        if mixed:
+            (home / "history").touch(exist_ok=False)
+            open_history()
+        running_background(mixed=mixed)
     wait_for(home / "disconnect")
     raise SystemExit(0)
 
@@ -107,12 +148,18 @@ update("user_message", messageId=identity, content=[{"type": "text", "text": "re
 if (home / "second").exists():
     # Keep the current identity correct even for a corrupt prior message.
     update("user_message", messageId="answer-qa", content=[{"type": "text", "text": "retained answer"}])
+mixed = (home / "history").exists()
+drift = background.exists() and background.read_text(encoding="utf-8") == "drift"
+if mixed:
+    open_history(resume=True)
+    close_history(resume=True, drift=drift)
 update("replay_complete")
+if mixed:
+    verify_history_child()
 if identity == "other":
     raise SystemExit(0)
 if background.exists():
-    drift = background.read_text(encoding="utf-8") == "drift"
-    running_background(resume=True, drift=drift)
+    running_background(resume=True, drift=drift and not mixed, mixed=mixed)
     send(id=resume["id"], result={})
     if drift:
         # Keep the replacement alive. A self-inflicted EOF could mask an

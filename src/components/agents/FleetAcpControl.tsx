@@ -30,16 +30,29 @@ function context(task: OrchestrationTask | undefined) {
     || !/^acp-v2(?::.+)?$/i.test(task.agentId.trim())) return null;
   return JSON.stringify([
     task.runId, task.id, task.revision, task.agentId, task.activeDispatchId, task.attemptCount, task.acpRecovery, task.acpBackground,
+    task.acpRecoveredHistory,
   ]);
+}
+
+function currentMembers(task: OrchestrationTask | undefined, view: AcpView) {
+  if (!task) return false;
+  if (task.acpRecoveredHistory === undefined) return true;
+  const live = task.acpBackground;
+  if (!live || live.other || task.acpRecovery !== "reconnected"
+    || view.items.some((item) => item.parent !== 0 || item.ordinal > 32)) return false;
+  const count = (kind: AcpItem["kind"]) => view.items.filter((item) => item.kind === kind).length;
+  return live.terminals === count("terminal") && live.toolCalls === count("toolCall") && live.subagents === count("subagent");
 }
 
 export function FleetAcpControl({ task }: { task: OrchestrationTask }) {
   const generation = useOrchestrationStore((s) => s.generation);
   const peer = useOrchestrationStore((s) => s.acpV2Peer?.peerRef);
+  const history = useOrchestrationStore((s) => s.acpV2Peer?.backgroundHistoryResume === true);
   const owner = useOrchestrationStore((s) => s.connected && s.windowLabel === "main" && s.capabilities.includes("acp.cancel"));
   const epoch = useVaultStore((s) => s.securityEpoch);
   const locked = useVaultStore((s) => s.state === "locked" || s.transitionPending || s.requiresUnlock);
   const session = context(task);
+  if (task.acpRecoveredHistory !== undefined && !history) return null;
   if (!owner || !peer || locked || !session || !generation || !task.activeDispatchId) return null;
   return <Control key={JSON.stringify([generation, session, epoch, peer])} epoch={epoch} session={session} peer={peer}
     target={{ generation, taskId: task.id, dispatchId: task.activeDispatchId }} />;
@@ -102,7 +115,8 @@ function Control({ target, epoch, session, peer }: Props) {
       const reply = await invoke(command, { request: target });
       if (!current()) return;
       const snapshot = acpView(reply, target);
-      if (snapshot) setView(snapshot);
+      const task = useOrchestrationStore.getState().tasks.find((row) => row.id === target.taskId);
+      if (snapshot && currentMembers(task, snapshot)) setView(snapshot);
       else setNotice("unavailable");
     } catch {
       if (current()) setNotice("unavailable");

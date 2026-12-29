@@ -39,3 +39,55 @@ fn r401_background_policy_requires_an_explicit_active_pin_and_a_new_plan_identit
         assert!(Pin::parse(&value.to_string()).is_err());
     }
 }
+
+#[test]
+fn r441_completed_history_is_a_new_independent_opt_in_and_never_an_offline_capability() {
+    let mut data = json!({"name":"history.qa","version":"2","workerSha256":"a".repeat(64),
+        "cliSha256":"b".repeat(64),"backgroundHistoryResume":true});
+    assert!(Pin::parse(&data.to_string()).is_err());
+    data["activeResume"] = json!(true);
+    assert!(Pin::parse(&data.to_string()).is_err());
+    data["backgroundResume"] = json!(true);
+    let history = Pin::parse(&data.to_string()).unwrap();
+    assert_eq!(
+        history.background_history_resume(),
+        cfg!(target_os = "linux")
+    );
+    assert_eq!(
+        history.preview()["backgroundHistoryResume"] == true,
+        cfg!(target_os = "linux")
+    );
+    let mut old = data.clone();
+    old.as_object_mut()
+        .unwrap()
+        .remove("backgroundHistoryResume");
+    let legacy = Pin::parse(&old.to_string()).unwrap();
+    assert_ne!(legacy.binding(), history.binding());
+    assert!(!legacy.background_history_resume());
+    assert!(legacy.preview()["backgroundHistoryResume"].is_null());
+    for wrong in [
+        json!(false),
+        Value::Null,
+        json!(1),
+        json!({}),
+        json!("true"),
+    ] {
+        data["backgroundHistoryResume"] = wrong;
+        assert!(Pin::parse(&data.to_string()).is_err());
+    }
+    data["backgroundHistoryResume"] = json!(true);
+    data["residentResume"] = json!(true);
+    assert_ne!(
+        Pin::parse(&data.to_string()).unwrap().binding(),
+        history.binding()
+    );
+    for mode in [
+        MAC_TEXT,
+        WINDOWS_TEXT,
+        "macos-wasi-workspace-v1",
+        "windows-lpac-workspace-v1",
+    ] {
+        data["isolation"] = json!(mode);
+        assert!(Pin::parse(&data.to_string()).is_err());
+    }
+}

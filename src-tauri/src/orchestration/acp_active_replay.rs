@@ -89,6 +89,16 @@ impl State {
         self.entities.enable_background();
     }
 
+    pub(in crate::orchestration::acp_actor) fn enable_background_history(&mut self) {
+        self.entities.enable_background_history();
+    }
+
+    pub(in crate::orchestration::acp_actor) fn recovered_history(
+        &self,
+    ) -> Option<crate::orchestration::adapters::AcpActivity> {
+        self.entities.archived_activity()
+    }
+
     pub(in crate::orchestration::acp_actor) fn protecting_background(&self) -> bool {
         self.entities.protecting_background()
     }
@@ -102,7 +112,11 @@ impl State {
         {
             return None;
         }
-        self.entities.background_proof(self.background.held()?).ok()
+        let message = turn.inserted.as_deref()?;
+        self.entities
+            .background_proof(self.background.held()?)
+            .ok()
+            .filter(|proof| proof.matches_turn(message))
     }
 
     pub(in crate::orchestration::acp_actor) fn retain_running(&mut self) {
@@ -234,6 +248,9 @@ impl State {
         let Replay::Waiting { message, chain, .. } = &mut self.recovery else {
             return Err(invalid());
         };
+        if !proof.matches_turn(message) {
+            return Err(invalid());
+        }
         if chain.expected.is_empty() {
             chain.expected.push(mark(message));
         }

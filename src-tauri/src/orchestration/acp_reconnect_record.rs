@@ -3,6 +3,9 @@
 use super::*;
 use rusqlite::{OptionalExtension, params};
 
+#[path = "acp_reconnect_history.rs"]
+mod history;
+
 pub(super) const PENDING: &str = "reconnecting";
 const ATTEMPT: &str = "dispatch.acp_reconnecting";
 const RESUMED: &str = "dispatch.acp_reconnected";
@@ -15,6 +18,7 @@ impl Binding {
         pending: bool,
         now: i64,
     ) -> Result<(i64, String)> {
+        self.retired()?;
         let c = &self.claim;
         let state = if pending { PENDING } else { self.live_state() };
         let row:i64=s.conn.query_row(
@@ -131,6 +135,21 @@ impl Binding {
         {
             return Err(stale());
         }
+        let prior = self.prior_sequences(s, began, seq)?;
+        if !prior.is_empty() {
+            return Ok(json!([
+                "acp.background.history.v1",
+                budget,
+                began,
+                prior,
+                self.prior_activity,
+                seq,
+                linked,
+                request,
+                progress
+            ])
+            .to_string());
+        }
         Ok(json!([
             "acp.background.v1",
             budget,
@@ -224,6 +243,8 @@ impl Binding {
 
     pub(super) fn transition(&self, s: &OrchestrationStore, pending: bool, now: i64) -> Result<()> {
         let c = &self.claim;
+        let retired = self.retired()?;
+        let evidence = if pending { Value::Null } else { json!(retired) };
         let (before, after, event) = if pending {
             (self.live_state(), PENDING, ATTEMPT)
         } else {
@@ -243,7 +264,7 @@ impl Binding {
             &c.dispatch_id,
             c.epoch,
             event,
-            &Value::Null,
+            &evidence,
             now,
         )
         .map_err(|_| stale())?;
@@ -293,9 +314,9 @@ impl OrchestrationStore {
     pub(in crate::orchestration) fn acp_recovery_status(
         &self,
         task: &str,
-    ) -> Result<Option<&'static str>> {
-        let row:Option<(String,bool)>=self.conn.query_row(
-            "SELECT e.event_type, COALESCE((d.id IS t.active_dispatch_id AND d.state='active' AND d.slot_held=1
+    ) -> Result<Option<(&'static str, Option<AcpActivity>)>> {
+        let row:Option<(String,String,bool)>=self.conn.query_row(
+            "SELECT e.event_type, e.projection_json, COALESCE((d.id IS t.active_dispatch_id AND d.state='active' AND d.slot_held=1
                 AND d.fenced_at IS NULL AND a.foreground_state=?3 AND a.liveness='live'),0)
              FROM tasks t JOIN dispatches d ON d.task_id=t.id AND d.attempt_seq=t.attempt_count
              LEFT JOIN sessions a ON a.dispatch_id=d.id AND a.context_generation=d.epoch
@@ -303,12 +324,15 @@ impl OrchestrationStore {
              JOIN events e ON e.run_id=t.run_id AND e.entity_id=d.id AND e.revision=d.epoch AND e.generation=?2
              WHERE t.id=?1 AND t.agent_id='acp-v2' AND d.agent_id=t.agent_id AND e.event_type IN (?4,?5,?6)
              ORDER BY e.seq DESC LIMIT 1",
-            params![task,self.generation(),PENDING,ATTEMPT,RESUMED,FAILED],|r|Ok((r.get(0)?,r.get(1)?))
+            params![task,self.generation(),PENDING,ATTEMPT,RESUMED,FAILED],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))
         ).optional().map_err(|_|stale())?;
-        Ok(row.map(|(event, pending)| match event.as_str() {
-            RESUMED => "reconnected",
-            ATTEMPT if pending => "reconnecting",
-            _ => "unverified",
+        Ok(row.map(|(event, raw, pending)| match event.as_str() {
+            RESUMED => match history::projection(&raw) {
+                Ok(retired) => ("reconnected", retired),
+                Err(_) => ("unverified", None),
+            },
+            ATTEMPT if pending => ("reconnecting", None),
+            _ => ("unverified", None),
         }))
     }
 }

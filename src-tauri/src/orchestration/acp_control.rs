@@ -202,7 +202,19 @@ impl Session {
             return Err(stale());
         }
         acp_peer::check_claim(store, &c.task_id, &self.agent)?;
-        Ok(hex::encode(Sha256::digest(
+        let history = if pin.background_history_resume() && !self.foreground {
+            let archived = actor
+                .shared
+                .lock()
+                .map_err(|_| stale())?
+                .v2
+                .recovered_history();
+            store.verify_background_history(c, archived)?
+        } else {
+            None
+        };
+        let mut digest = Sha256::new();
+        digest.update(
             json!([
                 "acp.control.v1",
                 owner.generation(),
@@ -221,7 +233,11 @@ impl Session {
                 hex::encode(Sha256::digest(token.as_bytes()))
             ])
             .to_string(),
-        )))
+        );
+        if let Some(seq) = history {
+            digest.update(seq.to_le_bytes());
+        }
+        Ok(hex::encode(digest.finalize()))
     }
 
     fn validate(&self, state: &SharedAcp) -> Result<()> {

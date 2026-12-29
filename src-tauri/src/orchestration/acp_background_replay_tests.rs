@@ -479,3 +479,6 @@ fn r401_background_followup_still_requires_its_complete_predecessor_chain() {
         assert_eq!(next.matches_replacement(Some(&proof)), prior == "before");
     }
 }
+
+#[path = "acp_history_replay_tests.rs"]
+mod mixed_tests;

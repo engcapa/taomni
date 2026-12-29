@@ -375,6 +375,10 @@ jobs:
             timeout 5m cargo test --locked --lib orchestration_native_acp_recovers_only_live_background_entities -- --ignored --test-threads=1 2>&1 | tee ../evidence/acp-reconnect-background.log
             grep -F 'orchestration_native_acp_recovers_only_live_background_entities ... ok' ../evidence/acp-reconnect-background.log
             grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/acp-reconnect-background.log
+            export TAOMNI_ORCH_ACP_V2_PIN="$(printf '{"name":"reconnect.qa","version":"1.0","workerSha256":"%s","cliSha256":"%s","activeResume":true,"residentResume":true,"backgroundResume":true,"backgroundHistoryResume":true}' "$peer_sha" "$cli_sha")"
+            timeout 5m cargo test --locked --lib orchestration_native_acp_confirms_finished_history_and_fresh_controls -- --ignored --test-threads=1 2>&1 | tee ../evidence/acp-reconnect-history.log
+            grep -F 'orchestration_native_acp_confirms_finished_history_and_fresh_controls ... ok' ../evidence/acp-reconnect-history.log
+            grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/acp-reconnect-history.log
           )
           timeout 5m cargo test --locked --lib orchestration_native_pty_dispatch_reads_reviews_and_exits_without_host_lease -- --ignored --test-threads=1 2>&1 | tee ../evidence/pty-session.log
           grep -F 'orchestration_native_pty_dispatch_reads_reviews_and_exits_without_host_lease ... ok' ../evidence/pty-session.log

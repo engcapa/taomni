@@ -335,3 +335,46 @@ it("requires a fresh selection when the same named program loses background reco
   expect(screen.getByTestId("fleet-acp-peer")).toHaveTextContent("configured peer changed");
   expect(requests()).toEqual([]);
 });
+
+it("requires positive active, background and completed-history consent for the new policy", () => {
+  const policy = { ...peer, backgroundHistoryResume: true };
+  expect(readAcpPeer(policy)).toBeNull();
+  expect(readAcpPeer({ ...policy, activeResume: true })).toBeNull();
+  expect(readAcpPeer({ ...policy, backgroundResume: true })).toBeNull();
+  const configured = { ...policy, activeResume: true, backgroundResume: true };
+  expect(readAcpPeer(configured)).toEqual(configured);
+  for (const backgroundHistoryResume of [false, undefined, null, "true", 1]) {
+    expect(readAcpPeer({ ...configured, backgroundHistoryResume })).toBeNull();
+  }
+  for (const isolation of ["macos-wasi-text-v1", "windows-lpac-text-v1", "macos-wasi-workspace-v1", "windows-lpac-workspace-v1"]) {
+    expect(readAcpPeer({ ...configured, isolation })).toBeNull();
+  }
+});
+
+it.each([false, true])("shows an independent completed-history policy, resident=%s", async (resident) => {
+  window.history.replaceState({}, "", "/?fleetFixture=acp-recovery&backgroundResume=1&backgroundHistoryResume=1&resident=" + Number(resident));
+  await open();
+  change("acp-v2");
+  const notice = screen.getByTestId("fleet-acp-peer");
+  expect(notice).toHaveTextContent(resident ? "including follow-up answers" : "Only the first read-only turn");
+  expect(notice).toHaveTextContent("final results of finished background work");
+  act(() => setLocale("zh-CN"));
+  expect(notice).toHaveTextContent("已结束后台工作的最终结果");
+  expect(notice).toHaveTextContent("不会重发提示词");
+  fireEvent.click(el("submit"));
+  await screen.findByTestId("fleet-plan-approve");
+  expect(requests()).toEqual([{
+    projectId: "example", objective: "Inspect a fixture", baseRef: "main", leadAgent: "acp-v2",
+    requestedScope: ["worktree:read"], acpPeerRef: (resident ? "6" : "7").repeat(64),
+  }]);
+});
+
+it("disarms plan submission when the same named host drops completed-history verification", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=acp-recovery&backgroundResume=1&backgroundHistoryResume=1");
+  await open();
+  change("acp-v2");
+  act(() => fleet.setState({ acpV2Peer: { ...peer, activeResume: true, backgroundResume: true, peerRef: "b".repeat(64) } }));
+  expect(el("submit")).toBeDisabled();
+  expect(screen.getByTestId("fleet-acp-peer")).toHaveTextContent("configured peer changed");
+  expect(requests()).toEqual([]);
+});
