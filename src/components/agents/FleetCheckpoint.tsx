@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { quotaReview, validCapture, type Checkpoint, type QuotaReview } from "../../lib/orchestration/checkpoint";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
@@ -11,12 +11,13 @@ interface Props {
   taskId: string;
   repoRoot: string;
   epoch: number;
+  busy: boolean;
   submit: <T>(command: string, params: Record<string, unknown>, format: (data: T) => string, current: () => boolean) => Promise<void>;
 }
 
 type Dismissal = { status: "dismissed"; review: string; threadId: string; turnId: string };
 
-export function FleetCheckpoint({ generation, runId, taskId, repoRoot, epoch, submit }: Props) {
+export function FleetCheckpoint({ generation, runId, taskId, repoRoot, epoch, busy, submit }: Props) {
   const t = useT();
   const [checkpoint, setCheckpoint] = useState<Checkpoint>();
   const [review, setReview] = useState<QuotaReview>();
@@ -26,6 +27,8 @@ export function FleetCheckpoint({ generation, runId, taskId, repoRoot, epoch, su
   const cancel = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const ticket = useRef(0);
+  const restoreCapture = useRef(false);
+  const focusedReview = useRef<string | null>(null);
 
   function live() {
     const vault = useVaultStore.getState();
@@ -47,9 +50,30 @@ export function FleetCheckpoint({ generation, runId, taskId, repoRoot, epoch, su
     setConfirmed(false);
   }
 
+  // The containing fieldset is disabled until the IPC request completes.
+  // Move focus only after React has committed both the controls and that state.
+  useLayoutEffect(() => {
+    if (busy) return;
+    if (review) {
+      if (focusedReview.current !== review.review) {
+        cancel.current?.focus({ preventScroll: true });
+        focusedReview.current = review.review;
+      }
+      restoreCapture.current = true;
+      return;
+    }
+    focusedReview.current = null;
+    if (restoreCapture.current) {
+      restoreCapture.current = false;
+      const button = opener.current;
+      if (button?.isConnected && button.ownerDocument.activeElement === button.ownerDocument.body) {
+        button.focus({ preventScroll: true });
+      }
+    }
+  }, [review, busy]);
+
   useEffect(() => {
     if (!review) return;
-    cancel.current?.focus({ preventScroll: true });
     const timer = setTimeout(expire, Math.max(0, review.expiresAtMs - Date.now()));
     return () => clearTimeout(timer);
   }, [review]);
@@ -85,7 +109,6 @@ export function FleetCheckpoint({ generation, runId, taskId, repoRoot, epoch, su
       return t("orchestration.skippedFiles", { count: result.skippedFiles.length })
         + (result.prunedRefs.length ? " · " + t("orchestration.checkpointRetired", { count: result.prunedRefs.length }) : "");
     }, current);
-    if (review && current() && document.activeElement === document.body) opener.current?.focus({ preventScroll: true });
   }
 
   return <div className="min-w-0 space-y-2">

@@ -108,11 +108,14 @@ it("requires personal review of every old ref, invalidates it on cancel and uses
   expect(screen.queryByTestId("fleet-restore")).toBeNull();
   fireEvent.click(id("consent"));
   expect(id("replace")).toBeEnabled();
+  id("dismiss").focus();
   fireEvent.click(id("dismiss"));
   expect(await screen.findByTestId("fleet-tools-result")).toHaveTextContent("No Git references were changed");
+  expect(screen.getByTestId("fleet-capture")).toHaveFocus();
   expect(requests("checkpoint.capture")[1]).toEqual({ ...first, quotaReview: expect.any(String), confirmed: false });
   fireEvent.click(screen.getByTestId("fleet-capture"));
   await screen.findByTestId("fleet-checkpoint-consent");
+  expect(id("dismiss")).toHaveFocus();
   expect(id("consent")).not.toBeChecked();
   expect(requests("checkpoint.capture")[2].turnId).not.toBe(first.turnId);
   act(() => setLocale("zh-CN"));

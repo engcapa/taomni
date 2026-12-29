@@ -414,7 +414,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
         </div>}
         {windowLabel === "main" && connected && !locked && <FleetCheckpoint
           key={JSON.stringify([generation, epoch, runId, repoRoot, task.id, task.revision, run.state])}
-          generation={generation} epoch={epoch} runId={runId} repoRoot={repoRoot} taskId={task.id} submit={submit} />}
+          generation={generation} epoch={epoch} runId={runId} repoRoot={repoRoot} taskId={task.id} busy={busy} submit={submit} />}
         {ready && task.requestedScope?.includes("worktree:write") && run.state === "active" && <>
           <label className="block">{t("orchestration.models")}
             <textarea className={field} data-testid="fleet-race-models" rows={3} value={models} onChange={(e) => setModels(e.target.value)} />

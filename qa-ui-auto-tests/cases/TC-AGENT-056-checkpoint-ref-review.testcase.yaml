@@ -49,8 +49,10 @@ steps:
     selector: '[data-testid="fleet-tools-result"]'
     contains: No Git references were changed
 - assert_not_visible: '[data-testid="fleet-checkpoint-quota"]'
+- assert_focus_on: '[data-testid="fleet-capture"]'
 - click: '[data-testid="fleet-capture"]'
 - wait_for: '[data-testid="fleet-checkpoint-consent"]'
+- assert_focus_on: '[data-testid="fleet-checkpoint-dismiss"]'
 - assert_disabled: '[data-testid="fleet-checkpoint-replace"]'
 - click: '[data-testid="fleet-checkpoint-consent"]'
 - click: '[data-testid="fleet-checkpoint-replace"]'
@@ -135,6 +137,8 @@ verification:
       expectation: The server acknowledged dismissal.
     - step: 23
       expectation: The old confirmation is gone.
+    - step: 24
+      expectation: Focus returns to the enabled capture button after discarding the approval.
     results:
     - 3
     - 5
@@ -151,6 +155,7 @@ verification:
     - 20
     - 22
     - 23
+    - 24
   - id: R2
     requirement: A stale reference must prevent replacement and cannot produce an apparent restore target.
     ui_standard:
@@ -160,37 +165,41 @@ verification:
     - UI-CHK-03
     - UI-PAT-06
     - UI-I18N-01
+    - UI-KEY-01
     actions:
-    - 24
-    - 27
-    - 28
-    - 33
-    checkpoints:
-    - step: 25
-      expectation: A new capture requires a new personal review.
-    - step: 26
-      expectation: A prior dismissal cannot authorize a replacement.
-    - step: 29
-      expectation: A changed target cannot be used or retried automatically.
-    - step: 30
-      expectation: An invalid receipt does not enable restore.
-    - step: 31
-      expectation: The stale candidate list is discarded.
-    - step: 32
-      expectation: Only a new inspection can proceed.
-    - step: 34
-      expectation: Run tools closed without a second mutation.
-    - step: 35
-      expectation: No runtime errors.
-    results:
     - 25
-    - 26
     - 29
     - 30
+    - 35
+    checkpoints:
+    - step: 26
+      expectation: A new capture requires a new personal review.
+    - step: 27
+      expectation: The next quota review initially focuses dismissal.
+    - step: 28
+      expectation: A prior dismissal cannot authorize a replacement.
+    - step: 31
+      expectation: A changed target cannot be used or retried automatically.
+    - step: 32
+      expectation: An invalid receipt does not enable restore.
+    - step: 33
+      expectation: The stale candidate list is discarded.
+    - step: 34
+      expectation: Only a new inspection can proceed.
+    - step: 36
+      expectation: Run tools closed without a second mutation.
+    - step: 37
+      expectation: No runtime errors.
+    results:
+    - 26
+    - 27
+    - 28
     - 31
     - 32
+    - 33
     - 34
-    - 35
+    - 36
+    - 37
   - id: R3
     requirement: Exercise restore from a sample capture receipt and require native success before displaying a worktree.
     ui_standard:
@@ -200,39 +209,39 @@ verification:
     - UI-I18N-01
     - UI-PAT-06
     actions:
-    - 36
     - 38
     - 40
-    - 41
     - 42
-    - 45
-    - 48
-    checkpoints:
-    - step: 37
-      expectation: The sample receipt fixture uses the same isolated profile.
-    - step: 39
-      expectation: The original task is present.
-    - step: 43
-      expectation: A previous sample receipt with an exact tree allows a restore attempt.
-    - step: 44
-      expectation: The full checkpoint receipt was accepted.
-    - step: 46
-      expectation: The renderer cannot create a worktree from a stale ref.
-    - step: 47
-      expectation: A failed restore never claims a new local path.
-    - step: 49
-      expectation: The checkpoint selection cannot survive closing the tools.
-    - step: 50
-      expectation: The rejected operation leaves the UI responsive.
-    results:
-    - 37
-    - 39
     - 43
     - 44
-    - 46
     - 47
-    - 49
     - 50
+    checkpoints:
+    - step: 39
+      expectation: The sample receipt fixture uses the same isolated profile.
+    - step: 41
+      expectation: The original task is present.
+    - step: 45
+      expectation: A previous sample receipt with an exact tree allows a restore attempt.
+    - step: 46
+      expectation: The full checkpoint receipt was accepted.
+    - step: 48
+      expectation: The renderer cannot create a worktree from a stale ref.
+    - step: 49
+      expectation: A failed restore never claims a new local path.
+    - step: 51
+      expectation: The checkpoint selection cannot survive closing the tools.
+    - step: 52
+      expectation: The rejected operation leaves the UI responsive.
+    results:
+    - 39
+    - 41
+    - 45
+    - 46
+    - 48
+    - 49
+    - 51
+    - 52
   visual:
   - check: Long Git object identifiers and multiple candidates
     method: manual
