@@ -59,6 +59,61 @@ class LinuxOverlapTests(unittest.TestCase):
             self.assertTrue(all(r["workers"] == 1 for r in queue))
         self.assertTrue(all(r["id"].endswith("-dual-display") for r in out["early"][8:]))
 
+    def test_browser_slots_admit_three_signed_shards_with_all_original_evidence(self):
+        plan = full_plan()
+        native = deepcopy(plan["entries"])
+        for n in range(3):
+            plan["entries"].append(dict(id=f"browser-{n}", mode="browser", platform_key="linux",
+                                        workers=2, estimated_seconds=1800))
+        original = deepcopy(plan)
+        out = lanes(plan, "linux", "run")
+        self.assertEqual(plan, original)
+        self.assertFalse(out["extra"])
+        self.assertEqual([len(out[k]) for k in ("early", "overlap", "after_browser")], [10, 7, 3])
+        expected = [{k: e[k] for k in MATRIX_FIELDS} for e in native]
+        self.assertCountEqual(out["early"] + out["overlap"] + out["after_browser"], expected)
+        self.assertTrue(all("signed-mail" in row["capabilities"] for row in out["after_browser"]))
+        for name in ("early", "overlap"):
+            self.assertTrue(all("signed-mail" not in row["capabilities"] for row in out[name][:4]))
+        self.assertTrue(all(row["id"].endswith("-dual-display") for row in out["early"][-4:]))
+        plan["entries"][-1]["platform_key"] = "macos"
+        self.assertFalse(lanes(plan, "linux", "run")["after_browser"])
+        plan["entries"][-1].update(platform_key="windows", estimated_seconds=20_000)
+        self.assertFalse(lanes(plan, "linux", "run")["after_browser"])
+
+    def test_browser_completion_only_releases_capacity_and_missing_wave_blocks_report(self):
+        root = Path(__file__).resolve().parents[4]
+        jobs = yaml.safe_load((root / ".github/workflows/qa-ui-auto-platforms.yml").read_text())["jobs"]
+        name = "execute-linux-native-after-browser"
+        job = jobs[name]
+        self.assertIn(name, jobs["summarize"]["needs"])
+        self.assertEqual(job["needs"], ["plan", "build-linux", "packages-linux-shared", "execute-browser"])
+        self.assertIn("needs.build-linux.result == 'success'", job["if"])
+        self.assertIn("!cancelled()", job["if"])
+        self.assertIn("needs.plan.outputs.linux_after_browser != ''", job["if"])
+        for key in ("execute-browser", "packages-linux-shared"):
+            self.assertNotIn(f"needs.{key}.result", job["if"])
+        self.assertEqual(jobs["plan"]["outputs"]["linux_after_browser"], "${{ steps.lanes.outputs.linux_after_browser }}")
+        self.assertEqual(job["uses"], jobs["execute-linux-native-extra"]["uses"])
+        self.assertEqual(job["with"], dict(jobs["execute-linux-native-extra"]["with"],
+                         matrix="${{ needs.plan.outputs.linux_after_browser }}", max_parallel=3))
+        row = lanes(full_plan(), "linux", "run")["early"][4]
+        execution = {"name": name + " / " + row["id"], "status": "in_progress"}
+        self.assertFalse(blocked_entries({row["id"]: row}, [execution]))
+        execution["status"] = "completed"
+        self.assertEqual(blocked_entries({row["id"]: row}, [execution]), {row["id"]})
+        for status in ("skipped", "failure", "success", None):
+            results = {"plan": {"result": "success", "outputs": {"linux_after_browser": "required"}}}
+            if status:
+                results[name] = {"result": status}
+            with self.subTest(status=status), TemporaryDirectory() as tmp, chdir(tmp), patch.dict(
+                    os.environ, QA_JOB_RESULTS=json.dumps(results), GITHUB_STEP_SUMMARY="step.md"):
+                path = Path("qa-ui-auto-report/ci-summary.json")
+                path.parent.mkdir()
+                path.write_text(json.dumps(dict(report_ok=True, passed=False, infrastructure_errors=[], failures=[])))
+                self.assertEqual(ci_job_results.main(), int(status != "success"))
+                self.assertIs(json.loads(path.read_bytes())["report_ok"], status == "success")
+
     def test_small_or_uneven_selections_keep_package_gating(self):
         for change in ("scope", "profiles", "cost", "signed"):
             plan = full_plan()

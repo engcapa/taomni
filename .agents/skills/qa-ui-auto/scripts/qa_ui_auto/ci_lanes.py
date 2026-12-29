@@ -77,24 +77,33 @@ def macos_batch(plan, key, workflow_sha):
     return result if len(result) > 1 else {}
 
 
-def linux_waves(scope, native, primary, signed):
+def linux_waves(plan, native, primary, signed):
     """Use the four slots released by frontend contracts for a second long wave.
 
     Each matrix first runs four package-independent jobs. Its remaining
     consumers still resolve their own exact packages at execution time.
     """
-    if scope != "all" or len(primary) < 8 or len(signed) != 8:
-        return primary, signed, []
+    if plan["scope"] != "all" or len(primary) < 8 or len(signed) != 8:
+        return primary, signed, [], []
     profiles = Counter(row["linux_profile"] for row in primary[:8])
     seconds = {e["id"]: e["estimated_seconds"] for e in native}
     if (len(profiles) != 4 or set(profiles.values()) != {2}
             or Counter(row["linux_profile"] for row in signed) != profiles
             or any(not row["id"].endswith("-dual-display") for row in primary[8:])
             or seconds[primary[7]["id"]] < max(3600, seconds[signed[0]["id"]])):
-        return primary, signed, []
+        return primary, signed, [], []
+    browser = [e for e in plan["entries"] if e["mode"] == "browser" and e["platform_key"] != "macos"]
+    if (len(browser) >= 3 and max(e["estimated_seconds"] / e["workers"] for e in browser)
+            < seconds[primary[7]["id"]] / 2):
+        # After the non-Mac browsers finish, at most 11 Linux native jobs
+        # leave room in the 20-job pool for four Windows and five Mac jobs.
+        # Move the three longest signed rows up. Keep all long rows first.
+        first = primary[:4] + signed[3:5] + primary[8:]
+        second = primary[4:8] + signed[5:]
+        return first, [], second, signed[:3]
     first = primary[:4] + signed[:4] + primary[8:]
     second = primary[4:8] + signed[4:]
-    return first, [], second
+    return first, [], second, []
 
 
 def lanes(plan, platform, key, pinned_mail=False):
@@ -122,7 +131,7 @@ def lanes(plan, platform, key, pinned_mail=False):
         extra = []
     queues = {}
     if platform == "linux":
-        primary, extra, queues["overlap"] = linux_waves(plan["scope"], native, primary, extra)
+        primary, extra, queues["overlap"], queues["after_browser"] = linux_waves(plan, native, primary, extra)
     return {
         **queues,
         "early": primary,

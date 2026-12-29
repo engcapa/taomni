@@ -12,6 +12,8 @@ def main():
     required = {"macos-hosts"} if os.environ.get("QA_MACOS_BATCH_REQUIRED") == "true" else set()
     if os.environ.get("QA_LINUX_OVERLAP_REQUIRED") == "true":
         required.add("execute-linux-native-overlap")
+    if outputs.get("linux_after_browser"):
+        required.add("execute-linux-native-after-browser")
     if outputs.get("macos_peer_matrix"):
         required.add("execute-macos-native-peer")
     for platform in ("linux", "windows", "macos"):

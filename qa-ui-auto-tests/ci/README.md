@@ -325,11 +325,14 @@ Other signed runs keep their separate builders and bounded admission.
 On full four-desktop Linux runs with two long unsigned shards and two
 shorter signed shards per desktop, the first matrix starts four long
 shards at build completion. A second matrix can start four more once
-the four frontend contract jobs have finished. Each matrix schedules
-its signed shards next. The small dual-display jobs follow in the first
-matrix. Each runner still executes just its own original shard and
-checks every required artifact. A frontend contract failure still fails
-the aggregate. Other layouts use the shared package gate for extra slots.
+the four frontend contract jobs have finished. When at least three non-Mac
+browser shards each have less than half the estimated wall time of the
+shortest long shard, their completion frees three slots for the longest
+signed shards after shared signing. This caps Linux native at 11 and leaves
+nine slots for Windows and macOS. The remaining signed shards and four small
+dual-display jobs follow the long shards. Each runner verifies all its inputs.
+Browser and frontend failures still reach the aggregate. Other layouts keep
+the original queues.
 
 Other workflows share the same account capacity. Scheduled runs wait up to 20
 minutes for earlier same-workflow runs before planning (fail-open).

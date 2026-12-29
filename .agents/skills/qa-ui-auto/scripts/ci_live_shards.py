@@ -140,6 +140,7 @@ def blocked_entries(entries: dict[str, dict], jobs: list[dict]) -> set[str]:
             other = {f"{group}-extra / {identifier}"}
             if entry["platform_key"] == "linux":
                 other.add(f"{group}-overlap / {identifier}")
+                other.add(f"{group}-after-browser / {identifier}")
             if entry["platform_key"] == "macos":
                 other.add(f"{group}-peer / {identifier}")
             execution.extend(job for job in jobs if job["name"] in other)

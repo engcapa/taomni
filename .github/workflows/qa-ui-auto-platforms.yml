@@ -155,7 +155,7 @@ jobs:
       macos_runner: ${{ steps.select.outputs.macos_runner }}
     steps:
       - uses: actions/checkout@v4
-        with:
+        with: &qa-source-checkout
           ref: ${{ inputs.head || github.sha }}
           persist-credentials: false
       - id: select
@@ -177,9 +177,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.head || github.sha }}
-          persist-credentials: false
+        with: *qa-source-checkout
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -241,9 +239,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.head || github.sha }}
-          persist-credentials: false
+        with: *qa-source-checkout
       - uses: ./.github/actions/qa-runtime
         with:
           mode: contracts
@@ -267,11 +263,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.head || github.sha }}
-          persist-credentials: false
+        with: *qa-source-checkout
       - uses: actions/setup-python@v5
-        with:
+        with: &qa-python-inputs
           python-version: '3.12'
           cache: pip
           cache-dependency-path: .agents/skills/qa-ui-auto/requirements-ci.txt
@@ -329,6 +323,7 @@ jobs:
       linux_early: ${{ steps.lanes.outputs.linux_early }}
       linux_extra: ${{ steps.lanes.outputs.linux_extra }}
       linux_overlap: ${{ steps.lanes.outputs.linux_overlap }}
+      linux_after_browser: ${{ steps.lanes.outputs.linux_after_browser }}
       linux_shared: ${{ steps.lanes.outputs.linux_shared }}
       linux_independent: ${{ steps.lanes.outputs.linux_independent }}
       windows_early: ${{ steps.lanes.outputs.windows_early }}
@@ -385,10 +380,7 @@ jobs:
           QA_GATE_MAX_WAIT_SECONDS: '1200'
         run: python .github/scripts/qa_capacity_gate.py
       - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: .agents/skills/qa-ui-auto/requirements-ci.txt
+        with: *qa-python-inputs
       - run: python -m pip install pyyaml==6.0.2 jsonschema==4.25.1 numpy==2.4.4 Pillow==12.1.1
       - name: Mandatory crash regression selection and result contracts
         run: python -m unittest test_crash_regressions test_ui_contract_gen test_ui_contrast
@@ -517,7 +509,7 @@ jobs:
       native_builds: ${{ needs.plan.outputs.macos_build_matrix }}
       staged_macos_host: ${{ matrix.staged }}
       native_macos_signing: ${{ matrix.apple }}
-    secrets:
+    secrets: &qa-macos-signing
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       APPLE_CERTIFICATE: ${{ matrix.apple && secrets.APPLE_CERTIFICATE || '' }}
@@ -558,12 +550,7 @@ jobs:
       matrix: ${{ fromJSON(needs.plan.outputs.macos_independent) }}
     uses: ./.github/workflows/qa-modular-packages.yml
     with: *macos-module-inputs
-    secrets:
-      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-      APPLE_CERTIFICATE: ${{ matrix.apple && secrets.APPLE_CERTIFICATE || '' }}
-      APPLE_CERTIFICATE_PASSWORD: ${{ matrix.apple && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
-      APPLE_SIGNING_IDENTITY: ${{ matrix.apple && secrets.APPLE_SIGNING_IDENTITY || '' }}
+    secrets: *qa-macos-signing
 
   taoffice-visio-browser-frontend:
     needs: plan
@@ -693,6 +680,20 @@ jobs:
     with:
       max_parallel: 4
       matrix: ${{ needs.plan.outputs.linux_extra }}
+      pinned_browser_mail: ${{ needs.plan.outputs.pinned_browser_mail == 'true' }}
+      first_release_run: ${{ inputs.first_release_run }}
+      head: ${{ needs.plan.outputs.head }}
+      artifact_key: ${{ needs.plan.outputs.artifact_key }}
+      operation: run
+      workspace_stage_trace: ${{ inputs.workspace_stage_trace || false }}
+
+  execute-linux-native-after-browser:
+    needs: [plan, build-linux, packages-linux-shared, execute-browser]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.build-linux.result == 'success' && needs.plan.outputs.linux_after_browser != '' }}
+    uses: ./.github/workflows/qa-ui-auto-entry.yml
+    with:
+      max_parallel: 3
+      matrix: ${{ needs.plan.outputs.linux_after_browser }}
       pinned_browser_mail: ${{ needs.plan.outputs.pinned_browser_mail == 'true' }}
       first_release_run: ${{ inputs.first_release_run }}
       head: ${{ needs.plan.outputs.head }}
@@ -910,7 +911,7 @@ jobs:
       checks: read
     name: qa-ui-auto-platforms-result
     if: always() && needs.plan.result != 'skipped'
-    needs: [plan, zmodem-platforms, zmodem-live, tool-contracts, sftp-contracts, selected-build-checks, frontend-contracts, packages-linux-shared, packages-windows-shared, macos-hosts, packages-macos-shared, packages-linux-independent, packages-windows-independent, packages-macos-independent, execute-linux-native-extra, execute-linux-native-overlap, execute-windows-native-extra, execute-macos-native-extra, execute-macos-native-peer, taoffice-visio-browser-frontend, taoffice-image-browser-frontend, taoffice-word-browser-frontend, taoffice-ppt-browser-frontend, taoffice-pdf-browser-frontend, taoffice-excel-browser-frontend, execute-browser, execute-macos-browser, build-linux, build-windows, build-macos, execute-linux-native, execute-windows-native, execute-macos-native, native-contracts]
+    needs: [plan, zmodem-platforms, zmodem-live, tool-contracts, sftp-contracts, selected-build-checks, frontend-contracts, packages-linux-shared, packages-windows-shared, macos-hosts, packages-macos-shared, packages-linux-independent, packages-windows-independent, packages-macos-independent, execute-linux-native-extra, execute-linux-native-overlap, execute-linux-native-after-browser, execute-windows-native-extra, execute-macos-native-extra, execute-macos-native-peer, taoffice-visio-browser-frontend, taoffice-image-browser-frontend, taoffice-word-browser-frontend, taoffice-ppt-browser-frontend, taoffice-pdf-browser-frontend, taoffice-excel-browser-frontend, execute-browser, execute-macos-browser, build-linux, build-windows, build-macos, execute-linux-native, execute-windows-native, execute-macos-native, native-contracts]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -918,10 +919,7 @@ jobs:
           ref: ${{ needs.plan.outputs.head || github.sha }}
           persist-credentials: false
       - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: .agents/skills/qa-ui-auto/requirements-ci.txt
+        with: *qa-python-inputs
       - run: python -m pip install pyyaml==6.0.2 jsonschema==4.25.1
       - uses: actions/download-artifact@v4
         if: always() && needs.zmodem-platforms.outputs.enabled == 'true'
