@@ -1,3 +1,5 @@
+import { useOrchestrationStore } from "../../stores/orchestrationStore";
+import { FleetBillingInbox } from "./FleetBillingInbox";
 import { FleetBillingBatch } from "./FleetBillingBatch";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
@@ -31,15 +33,22 @@ function expectedReceipt(input: string): Omit<Receipt, "held"> | undefined {
 
 export function FleetBillingImport({ generation }: { generation: string }) {
   const t = useT();
-  const [batch, setBatch] = useState(false);
+  const inboxEnabled = useOrchestrationStore((s) => s.capabilities.includes("billing.inbox"));
+  const [panel, setPanel] = useState<"batch" | "inbox">();
   const startBatch = useRef<HTMLButtonElement>(null);
-  const returning = useRef(false);
+  const startInbox = useRef<HTMLButtonElement>(null);
+  const returning = useRef<typeof panel>(undefined);
   useLayoutEffect(() => {
-    if (!batch && returning.current) {
-      returning.current = false;
-      startBatch.current?.focus();
+    if (panel === "inbox" && !inboxEnabled) setPanel(undefined);
+    if (!panel && returning.current) {
+      (returning.current === "inbox" ? startInbox : startBatch).current?.focus();
+      returning.current = undefined;
     }
-  }, [batch]);
+  }, [panel, inboxEnabled]);
+  function close() {
+    returning.current = panel;
+    setPanel(undefined);
+  }
   const [statement, setStatement] = useState("");
   const [state, setState] = useState<"idle" | "pending" | "failed" | "held" | "settled">("idle");
   const [breach, setBreach] = useState(false);
@@ -77,8 +86,8 @@ export function FleetBillingImport({ generation }: { generation: string }) {
       pending.current = false;
     }
   }
-  if (batch) return <FleetBillingBatch generation={generation}
-    onClose={() => { returning.current = true; setBatch(false); }} />;
+  if (panel === "batch") return <FleetBillingBatch generation={generation} onClose={close} />;
+  if (panel === "inbox" && inboxEnabled) return <FleetBillingInbox generation={generation} onClose={close} />;
   return <div className="space-y-1 text-xs">
     <div className="flex flex-wrap items-end gap-2">
       <label className="min-w-0 flex-1">{t("orchestration.billingStatement")}
@@ -102,9 +111,13 @@ export function FleetBillingImport({ generation }: { generation: string }) {
     </p>
     {breach && <p role="alert">{t("orchestration.billBreach")}</p>}
     <Button ref={startBatch} data-testid="usage-batch-open" disabled={busy || !!statement}
-      onClick={() => { setState("idle"); setBreach(false); setBatch(true); }}>
+      onClick={() => { setState("idle"); setBreach(false); setPanel("batch"); }}>
       {t("orchestration.batchOpen")}
     </Button>
+    {inboxEnabled && <Button ref={startInbox} data-testid="usage-inbox-open" disabled={busy || !!statement}
+      onClick={() => { setState("idle"); setBreach(false); setPanel("inbox"); }}>
+      {t("orchestration.inboxOpen")}
+    </Button>}
     {!!statement && <p>{t("orchestration.batchClear")}</p>}
     {!busy && <FleetBillingHistory generation={generation} />}
   </div>;

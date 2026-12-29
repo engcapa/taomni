@@ -381,7 +381,7 @@ impl OrchestrationStore {
                 "UPDATE approvals SET state='expired',version=version+1,canonical_args_json=NULL
                    WHERE consumed_at IS NULL AND state IN ('open','allowed');
                  UPDATE mobile_handovers SET state='revoked' WHERE state='pending';
-                 DELETE FROM settings WHERE key GLOB 'document.undo.v1.*';
+                 DELETE FROM settings WHERE key GLOB 'document.undo.v1.*' OR key GLOB 'billing.inbox.v1.*';
                  DELETE FROM pr_delivery WHERE phase='preview';"
             ).map_err(|e|super::scheduler::store_err("invalidate transient authorization on generation change",e))?;
             backup::suspend_automation(&self.conn)

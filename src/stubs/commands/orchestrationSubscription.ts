@@ -81,6 +81,8 @@ export function subscriptionFixture(
       ...(fixture === "account-limits" ? ["provider.accounts"] : []), ...(responsesReview ? ["model.responses"] : [])] } : {}),
     ...(fixture === "account-review" || fixture === "account-rotation" ? { windowLabel: "main", capabilities: ["provider.accounts"] } : {}),
     ...(usagePricingFixture() ? { capabilities: ["usage-ledger"] } : {}),
+    ...(usagePricingFixture() && new URLSearchParams(window.location.search).get("inbox") === "1"
+      ? { windowLabel: "main", capabilities: ["usage-ledger", "billing.inbox"] } : {}),
     ...(fixture === "subscription-balance" ? { windowLabel: "main", capabilities: ["usage-ledger", "billing.subscription"] } : {}),
     ...(budgetRenewalFixtureActive() ? { windowLabel: "main", capabilities: ["run.tools",
       ...(new URLSearchParams(window.location.search).get("signedCycle") ? ["billing.boundary"] : [])] } : {}),

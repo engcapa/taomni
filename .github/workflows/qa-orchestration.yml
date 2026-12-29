@@ -67,6 +67,9 @@ jobs:
           cargo test --locked --lib native_agent_restore_preserves_directory_acl_and_unmixed_safety_copy -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-agent-restore.log
           grep -F 'native_agent_restore_preserves_directory_acl_and_unmixed_safety_copy ... ok' ../evidence/windows-agent-restore.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-agent-restore.log
+          cargo test --locked --lib native_agent_billing_inbox_private_delivery_reopen_and_link_denial -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-billing-inbox.log
+          grep -F 'native_agent_billing_inbox_private_delivery_reopen_and_link_denial ... ok' ../evidence/windows-billing-inbox.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-billing-inbox.log
           cargo test --locked --lib native_agent_sqlite_replacement_and_reopen -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-agent-snapshot.log
           grep -F 'native_agent_sqlite_replacement_and_reopen ... ok' ../evidence/windows-agent-snapshot.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-agent-snapshot.log
@@ -131,6 +134,9 @@ jobs:
           cd src-tauri
           cargo test --locked -p taomni-agent-isolation --features mac-helper --lib r186_wasi -- --test-threads=1 2>&1 | tee ../evidence/wasi.log
           grep -E 'test result: ok\. 4 passed; 0 failed; 0 ignored' ../evidence/wasi.log
+          cargo test --locked --lib native_agent_billing_inbox_private_delivery_reopen_and_link_denial -- --ignored --test-threads=1 2>&1 | tee ../evidence/macos-billing-inbox.log
+          grep -F 'native_agent_billing_inbox_private_delivery_reopen_and_link_denial ... ok' ../evidence/macos-billing-inbox.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/macos-billing-inbox.log
           cargo test --locked --lib native_agent_sqlite_replacement_and_reopen -- --ignored --test-threads=1 2>&1 | tee ../evidence/macos-agent-snapshot.log
           grep -F 'native_agent_sqlite_replacement_and_reopen ... ok' ../evidence/macos-agent-snapshot.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/macos-agent-snapshot.log
@@ -313,12 +319,21 @@ jobs:
           grep -F 'r217_snapshot_keeps_only_a_complete_standalone_sqlite_database ... ok' ../evidence/agent-restore.log
           grep -F 'r217_staging_is_private_from_creation_and_existing_shared_folders_are_unchanged ... ok' ../evidence/agent-restore.log
           grep -F 'r217_restore_rejects_linked_inputs_and_orphaned_live_sidecars_without_touching_foreign_bytes ... ok' ../evidence/agent-restore.log
+          cargo test --locked --lib native_agent_billing_inbox_private_delivery_reopen_and_link_denial -- --ignored --test-threads=1 2>&1 | tee ../evidence/linux-billing-inbox.log
+          grep -F 'native_agent_billing_inbox_private_delivery_reopen_and_link_denial ... ok' ../evidence/linux-billing-inbox.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/linux-billing-inbox.log
           cargo test --locked --lib native_agent_sqlite_replacement_and_reopen -- --ignored --test-threads=1 2>&1 | tee ../evidence/linux-agent-snapshot.log
           grep -F 'native_agent_sqlite_replacement_and_reopen ... ok' ../evidence/linux-agent-snapshot.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/linux-agent-snapshot.log
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           grep -F 'temp_index_checkpoint_restores_managed_worktree_and_enforces_r3_03_in_place_guards ... ok' ../evidence/unit-regressions.log
+          grep -F 'r245_inbox_only_advances_an_authenticated_contiguous_page_on_confirmation ... ok' ../evidence/unit-regressions.log
+          grep -F 'r245_manifest_rejects_forged_order_identity_time_sequence_and_modified_lines ... ok' ../evidence/unit-regressions.log
+          grep -F 'r245_page_rechecks_the_file_cursor_and_budget_and_never_allows_manual_downgrade ... ok' ../evidence/unit-regressions.log
+          grep -F 'r245_revoked_authority_vault_or_writer_restart_withdraws_the_exact_page ... ok' ../evidence/unit-regressions.log
+          grep -F 'r245_private_inbox_refuses_linked_shared_incomplete_and_oversized_files ... ok' ../evidence/unit-regressions.log
+          grep -F 'r245_corrupt_checkpoint_is_not_a_fresh_feed_and_profile_backups_exclude_it ... ok' ../evidence/unit-regressions.log
           grep -F 'r240_foreground_interruption_requires_an_inserted_echoed_and_running_root_with_a_quiet_snapshot ... ok' ../evidence/unit-regressions.log
           grep -F 'r240_interrupt_consent_is_single_use_and_must_still_match_at_writer_drain ... ok' ../evidence/unit-regressions.log
           grep -F 'r240_notification_never_proves_cancellation_or_releases_an_incomplete_background ... ok' ../evidence/unit-regressions.log

@@ -1,4 +1,8 @@
 use super::*;
+
+#[cfg(unix)]
+#[path = "billing_inbox/tests.rs"]
+mod inbox_tests;
 use crate::orchestration::billing_receipts::batch::{COMMAND, Request, execute};
 
 fn service(f: &Fixture, confirmed: bool) -> (tempfile::TempDir, OrchestrationService, String) {
@@ -414,3 +418,6 @@ fn r207_corrections_across_two_dispatches_share_one_threshold_and_do_not_restore
     assert_eq!(snapshot(&current)["status"]["settledNano"], "70");
     assert_eq!(snapshot(&current)["billing_turn_statements"], 4);
 }
+
+#[path = "billing_inbox/hosted.rs"]
+mod hosted;

@@ -123,7 +123,7 @@ function validItem(item: Item, expected: Expected, usd: boolean) {
     : BigInt(prior.revision) < BigInt(item.revision);
 }
 
-export function validBillingSummary(summary: BatchSummary, input: BatchInput) {
+export function validBillingSummary(summary: BatchSummary, input: Pick<BatchInput, "expected" | "group">) {
   if (!fields(summary, 8) || !equalGroup(summary, input.group) || typeof summary.accountAlias !== "string"
     || !/^[0-9a-f]{16}$/.test(summary.accountAlias) || !Array.isArray(summary.items)
     || summary.items.length !== input.expected.length || !fields(summary.totals, 7)) return false;
@@ -158,6 +158,29 @@ function unchanged(before: BatchSummary, current: BatchSummary) {
     return a.replay === b.replay && a.held === b.held && (a.prior && b.prior ? equalAmounts(a.prior, b.prior) : a.prior === b.prior)
       && a.ceiling?.totalNanoUsd === b.ceiling?.totalNanoUsd && a.ceiling?.breached === b.ceiling?.breached;
   });
+}
+
+// File-backed imports have no raw invoice text in the renderer. Validate
+// every field before using the reviewed values as the receipt expectation.
+export function validPageSummary(summary: BatchSummary, prior?: BatchSummary) {
+  if (!fields(summary, 8) || !["claude-code", "codex"].includes(summary.provider)
+    || !billingCurrency(summary.currency) || (summary.planId !== null && !identifier(summary.planId))
+    || !Number.isSafeInteger(summary.cycleStartMs) || !Number.isSafeInteger(summary.cycleEndMs)
+    || summary.cycleStartMs < 0 || summary.cycleEndMs <= summary.cycleStartMs || summary.cycleEndMs > 8640000000000000
+    || !Array.isArray(summary.items) || !summary.items.length || summary.items.length > 16) return false;
+  const ids = new Set<string>();
+  for (const item of summary.items) {
+    if (!fields(item, 12) || !identifier(item.dispatchId) || !identifier(item.receiptId) || ids.has(item.receiptId)
+      || !validNano(item.revision) || item.revision === "0" || BigInt(item.revision) > BigInt(Number.MAX_SAFE_INTEGER)
+      || !validNano(item.totalNano) || !validNano(item.budgetNano) || !validNano(item.grossNano) || !validNano(item.discountNano)
+      || (summary.planId === null ? item.coveredNano !== null : !validNano(item.coveredNano))
+      || (summary.currency === "USD" && item.totalNano !== item.budgetNano)
+      || BigInt(item.grossNano) - BigInt(item.discountNano) - BigInt(item.coveredNano ?? "0") !== BigInt(item.totalNano)) return false;
+    ids.add(item.receiptId);
+  }
+  const expected = prior ?? summary;
+  return validBillingSummary(summary, { expected: expected.items, group: expected })
+    && (!prior || unchanged(prior, summary));
 }
 
 export async function reviewBillingBatch(input: BatchInput) {

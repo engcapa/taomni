@@ -13,6 +13,7 @@ use std::path::Path;
 
 pub(super) const MAX_ENVELOPE: usize = 16 * 1024;
 pub(super) const SUBSCRIPTION_DOMAIN: &[u8] = b"taomni.billing.subscription.v1\0";
+pub(super) const PAGE_DOMAIN: &[u8] = b"taomni.billing.page.v1\0";
 pub(super) const INVOICE_DOMAIN: &[u8] = b"taomni.billing.final.v1\0";
 pub(super) const IDENTITY_DOMAIN: &[u8] = b"taomni.billing.credential.v1\0";
 
@@ -73,6 +74,10 @@ impl Identity {
     pub(super) fn can_guarantee_charge(&self) -> Result<bool, OrchestrationError> {
         Ok(matches!(self.provider.as_str(), "claude-code" | "codex")
             && self.authority()?.can_guarantee_request_charge)
+    }
+
+    pub(super) fn trusted(&self) -> bool {
+        self.authority().is_ok()
     }
 
     fn authority(&self) -> Result<Issuer, OrchestrationError> {

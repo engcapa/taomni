@@ -14,6 +14,9 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use uuid::Uuid;
 
+#[path = "billing_inbox/mod.rs"]
+pub(crate) mod inbox;
+
 type Result<T> = std::result::Result<T, OrchestrationError>;
 pub(crate) const COMMAND: &str = "orchestration_billing_batch";
 const MAX_ROWS: usize = 16;
@@ -23,6 +26,10 @@ const REVIEW_MS: i64 = 120_000;
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) enum Request {
+    Inbox {
+        generation: String,
+        action: inbox::Action,
+    },
     Review {
         generation: String,
         statements: Vec<String>,
@@ -45,6 +52,7 @@ pub(in crate::orchestration) struct Review {
     epoch: u64,
     pub(super) issued: i64,
     fingerprint: [u8; 32],
+    inbox: bool,
 }
 
 impl Review {
@@ -128,8 +136,13 @@ struct Projection {
     fingerprint: [u8; 32],
 }
 
-fn install(store: &mut OrchestrationStore, statements: &[String], now: i64) -> Result<Projection> {
-    if !(2..=MAX_ROWS).contains(&statements.len())
+fn install(
+    store: &mut OrchestrationStore,
+    statements: &[String],
+    now: i64,
+    minimum: usize,
+) -> Result<Projection> {
+    if !(minimum..=MAX_ROWS).contains(&statements.len())
         || statements
             .iter()
             .any(|s| s.is_empty() || s.len() > trust::MAX_ENVELOPE)
@@ -219,12 +232,17 @@ fn install(store: &mut OrchestrationStore, statements: &[String], now: i64) -> R
     })
 }
 
-fn preview(store: &mut OrchestrationStore, statements: &[String], now: i64) -> Result<Projection> {
+fn preview(
+    store: &mut OrchestrationStore,
+    statements: &[String],
+    now: i64,
+    minimum: usize,
+) -> Result<Projection> {
     store
         .conn
         .execute_batch("SAVEPOINT billing_preview")
         .map_err(|_| invalid())?;
-    let result = install(store, statements, now);
+    let result = install(store, statements, now, minimum);
     store
         .conn
         .execute_batch("ROLLBACK TO billing_preview; RELEASE billing_preview")
@@ -249,23 +267,27 @@ pub(crate) fn execute(
     if window != "main" || !owner.is_primary_writer() {
         return Err(invalid());
     }
+    if let Request::Inbox { generation, action } = &request {
+        return inbox::execute(owner, epoch, generation, action);
+    }
     let result = owner.commit_admitted(COMMAND, epoch, |store| {
         let generation = match &request {
-            Request::Review {generation,..} | Request::Apply {generation,..} | Request::Dismiss {generation,..} => generation,
+            Request::Inbox {generation,..} | Request::Review {generation,..} | Request::Apply {generation,..} | Request::Dismiss {generation,..} => generation,
         };
         if generation != store.generation() {
             return Err(stale());
         }
         let now = now_ms();
         match request {
+            Request::Inbox{..}=>Err(invalid()),
             Request::Review {generation, statements} => {
                 // A second review supersedes the first, including when validation fails.
                 owner.billing_review.lock().map_err(|_|stale())?.take();
-                let projection = preview(store, &statements, now)?;
+                let projection = preview(store, &statements, now,2)?;
                 let review = Uuid::new_v4().to_string();
                 let issued = now_ms();
                 *owner.billing_review.lock().map_err(|_|stale())? = Some(Review {
-                    id:review.clone(),epoch,issued,fingerprint:projection.fingerprint,
+                    id:review.clone(),epoch,issued,fingerprint:projection.fingerprint,inbox:false,
                 });
                 Ok(json!({"status":"review","generation":generation,"review":review,
                     "expiresAtMs":issued+REVIEW_MS,"summary":projection.value}))
@@ -276,11 +298,11 @@ pub(crate) fn execute(
             }
             Request::Apply {generation,review,confirmed,statements} => {
                 let ticket = take_review(owner,&review)?;
-                if !confirmed {
+                if !confirmed || ticket.inbox {
                     return Err(stale());
                 }
                 ticket.check(epoch,now)?;
-                let projection = install(store,&statements,now)?;
+                let projection = install(store,&statements,now,2)?;
                 ticket.check(epoch,now_ms())?;
                 if ticket.fingerprint != projection.fingerprint {
                     return Err(stale());

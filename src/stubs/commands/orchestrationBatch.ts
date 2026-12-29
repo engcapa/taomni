@@ -33,13 +33,42 @@ function example(): BatchSummary {
   };
 }
 
+const advanced = new WeakSet<object>();
+type InboxAction = { type: string; sourceRef?: string; after?: string; review?: string; confirmed?: boolean };
+
+function inbox(action: InboxAction, state: object) {
+  if (new URLSearchParams(window.location.search).get("inbox") !== "1") throw new Error();
+  const account = { sourceRef: "a".repeat(64), accountAlias: "1234567890abcdef", provider: "codex" };
+  const before = { ...account, sequence: "1", headSha256: "b".repeat(64), issuedAtMs: 1710112345000 };
+  const next = { ...account, sequence: "2", headSha256: "c".repeat(64), issuedAtMs: 1710212345000 };
+  const current = advanced.has(state) ? next : before;
+  if (action.type === "sources") return { generation, status: "sources", items: [current], blocked: 0 };
+  if (action.sourceRef !== current.sourceRef || action.after !== current.headSha256) throw new Error();
+  if (action.type === "review") {
+    if (advanced.has(state)) return { generation, status: "waiting", before: current };
+    const review = "12345678-0000-4000-8000-" + String(++count).padStart(12, "0");
+    const expiresAtMs = Date.now() + 120000;
+    pending.set(state, { review, text: current.headSha256, expiresAtMs });
+    return { status: "review", generation, review, expiresAtMs, summary: example(), before, next };
+  }
+  const ticket = pending.get(state);
+  if (action.type !== "apply" || !action.confirmed || !ticket || action.review !== ticket.review
+    || ticket.expiresAtMs <= Date.now() || ticket.text !== current.headSha256) throw new Error();
+  pending.delete(state);
+  advanced.add(state);
+  const summary = example();
+  if (new URLSearchParams(window.location.search).get("changedPage")) summary.items.reverse();
+  return { status: "applied", generation, review: ticket.review, summary, before, next };
+}
+
 export function billingBatchFixture(args: Record<string, unknown>, state: { generation: string }) {
   const command = args.request as {
-    type: string; generation: string; review?: string; statements?: string[]; confirmed?: boolean;
+    type: string; generation: string; action?: InboxAction; review?: string; statements?: string[]; confirmed?: boolean;
   };
   if (!usagePricingFixture() || command.generation !== generation || state.generation !== generation) {
     throw new Error("Missing billing preview");
   }
+  if (command.type === "inbox" && command.action) return inbox(command.action, state);
   if (command.type === "review") {
     const expiresAtMs = Date.now() + 120000;
     const review = "12345678-0000-4000-8000-" + String(++count).padStart(12, "0");

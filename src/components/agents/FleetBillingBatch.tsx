@@ -13,7 +13,7 @@ type Props = { generation: string; onClose: () => void };
 type Progress = "review" | "apply" | "dismiss";
 type Notice = "batchReviewFailed" | "batchCancelled" | "batchDiscardFailed" | "batchExpired" | "batchUncertain";
 
-function BatchDetails({ summary, applied }: { summary: BatchSummary; applied: boolean }) {
+export function BatchDetails({ summary, applied }: { summary: BatchSummary; applied: boolean }) {
   const t = useT();
   const { totals, currency, items } = summary;
   const money = (value: string) => "USD " + usd(value);
