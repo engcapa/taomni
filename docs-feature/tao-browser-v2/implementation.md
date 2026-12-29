@@ -58,7 +58,7 @@
 | [00B](#task-00b) | 保留行为与旧断言台账 | 00A | V-01 | R-18 | IN_PROGRESS（`feat/browser-v2`，已核对保留版本逐步映射，最终替代与审查待 00A） |
 | [01A](#task-01a) | Core 授权、退出和锁定 | 00A | V-03 | R-01 | IN_PROGRESS（`feat/browser-v2`，用户允许独立可实施工作；前置未验收） |
 | [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | IN_PROGRESS（`feat/browser-v2`，Core 代理写事务及共享 staged Book 所有权已抽取；前置、最终授权与验收未完成） |
-| [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，恢复与文件选择、工作区、File 会话、ZIP、SFTP 双窗共享与 Mail 附件源码已实测，Explorer 已有文档与显式打开方式已接入，默认首次打开和签名 Mail 审批仍待切换） |
+| [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，恢复与文件选择、工作区、File 会话、ZIP、SFTP 双窗共享与 Mail 附件源码已实测，Explorer 已有文档与显式打开方式已接入，已集成 Mail 分配置审批，默认首次打开及签名包真实审批待验证） |
 | [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，混合恢复及已提交偏好读取已接入，首次迁移待旧写入者停写，前置未验收） |
 | [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | IN_PROGRESS（`feat/browser-v2`，书签分派、最近连接及 JSON/CSV 往返已接入；默认询问与旧在线入口切换待完成） |
 | [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | IN_PROGRESS（`feat/browser-v2`，已修正分离窗预览、键盘与字号，Settings 目录和深链已准备；最终组及强制离线待前置） |
@@ -114,7 +114,7 @@
 - **新增步骤与通过条件**　改前执行可比较路径并保存失败。Explorer 打开 HTML、源码编辑、切换文档、取消批量关闭再打开，核对内容、草稿、活动 owner 和磁盘未误写。候选沿相同夹具复测。
 - **前置准备**　70 个旧 ID 的保留/替代/专属断言索引已列出，已逐步核对当前 3,584 步与冻结 3,567 步，原 1,550 个检查点全部保留（含一项加强），见[逐步静态核对](legacy-qa-retention.md)。TC-BV2-002 已注册、Windows B 和匹配 QA Release 的 N 实测通过；待 00A 完成后正式逐步迁移审查。
 
-- **跨窗草稿与选中标签**　TC-BROWSER-004 第 90、223 步在 Windows Native 复现。组快照先于标签增量发布，移交等 Core 确认选中标签，主窗为空时的延迟回收与返回移交共用同一把锁。新增 TC-BV2-DRAFT-002，覆盖两个标签、三次分离与合回。两项 Native 连续两轮通过。另有两项编辑器粘贴间歇失败，原始记录和复验见[回执](development-checkpoints.md#cp-00b--address-drafts-and-confirmed-tab-selection-2026-12-29)。
+- **跨窗草稿与选中标签**　TC-BROWSER-004 第 90、223 步在 Windows Native 复现。组快照先于标签增量发布，移交等 Core 确认选中标签，主窗为空时的延迟回收与返回移交共用同一把锁。新增 TC-BV2-DRAFT-002，覆盖两个标签、三次分离与合回。两项 Native 连续两轮通过。另有两项编辑器粘贴间歇失败，已由 `478cdfd72` 修复并在 Windows Native 连续三轮复核，原始记录和复验见[回执](development-checkpoints.md#cp-00b--address-drafts-and-confirmed-tab-selection-2026-12-29)。
 
 ## 01 · Core 解耦和旧链退役
 
@@ -188,6 +188,8 @@
 
 - **Mail 授权决策（2026-12-29）**　用户已确认按当前应用配置由 Core 独立审批 HTML 附件只读预览，保留仅本次、当前会话、持久三种期限和撤销入口。新配置不继承旧 Browser 身份的授权。文件交付证明与审批分别核对。具体边界见[总设计 §3.2、§3.3](../tao-browser-v2-design.md)。签名模块的真实授权、预览与撤销需分别提供验收记录。
 
+- **Mail 审批实现**　Core 独立授权、原生文件交付复核、设置页撤权和错误恢复已合入。Windows 整合回归 Browser 9/9、Native 11/11 通过，覆盖空配置、旧权限隔离、浏览器样本撤权和原生只读源码。签名包实际审批与撤权仍待单独验证，见[授权说明](mail-html-permission.md)与[回执](development-checkpoints.md#cp-01c-and-cp-01d--mail-consent-and-reviewed-restore-inputs-2026-12-29)。
+
 <a id="task-01d"></a>
 ### TASK-01D　本地策略与备份兼容
 
@@ -200,6 +202,8 @@
 - **启动建表**　`be9659393` 在真实 session DB 初始化路径创建空表，不写首次迁移标记。已验证重启、热备脱敏、临时表同名和损坏表处理。仍须在旧写入者停止后接入首次迁移与实际恢复。
 
 - **混合历史档与启动偏好**　`f9d7687f3`、`df6e3eb4f` 已接入混合恢复隔离和启动时读取已提交的 Core 偏好。独占迁移入口仍等待旧写入者停写，D-09 继续禁止作者脚本。Windows 恢复桥改为只截当前 WebView 后，Browser 2/2、Native 4/4 通过，含真实恢复重启、数据筛除及原始摘要检查。详见[实现边界](core-document-policy.md)和[复验](development-checkpoints.md#cp-01d--mixed-restore-and-windows-webview-evidence-2026-12-29)。
+
+- **恢复确认绑定**　`5c4c29005` 要求确认时重新核对同名归档清单、大小和摘要。TC-BV2-006 与 TC-BV2-RESTORE-001 增加归档替换、重新检查与恢复步骤。Windows 实测中取消没有变更应用配置代次，恢复后的新代次在再次预览时保持 revision 19，四次均未导入旧 Browser 数据。
 
 <a id="task-01e"></a>
 ### TASK-01E　链接、Browser 会话与旧远控入口

@@ -801,3 +801,20 @@ TC-BV2-RESTORE-001 and TC-BROWSER-048 passed in Browser. TC-BV2-006, TC-BROWSER-
 | Native `policy-n2/run-20261229-154944-402151000` | 4 passed in 61.7 s | `5c9c7aadab439c0fdfa0d806548e448b1f02f0aa5bec13536debf504c4e03980` | `0f1da3554a22b787beac972100e9314d09df0ff062ca8af1086d2741d624de60` |
 
 Source digest `1b28fb700a69d1d44f4c5e8e71d04f4100f9fcbb9226038e9803c5f715f6a561`, runner digest `06591b0f0016ebcf47f7accf7232db568113df090a7f92f50fa12c6e0062b95a`, isolated Release digest `590332f28e8b78bb84eb5a5b32a862fa9cf3c06772bda447048d7e32e5dc8503`.
+
+## CP-01C and CP-01D · Mail consent and reviewed restore inputs (2026-12-29)
+
+Core now owns the Mail HTML choice for the active application profile. See [authority, expiration and revocation](mail-html-permission.md). `f5c7320c9`, `95f4d7b22` and `db7bea757` combine the native delivery binding, once/session/persistent scope, current activation, read-only handoff and revocation with the Settings entry and recoverable failures. The ordinary selection no longer accepts a renderer-provided file fingerprint. `5c4c29005` additionally binds the archive confirmation to the reviewed member inventory and digests. Replacing an archive with the same name must require fresh review.
+
+On the integrated source, 998 Vitest tests, TypeScript, refactor contracts and the development case contract passed. TC-BV2-OFFLINE-MAIL-001 checked the actual loopback IMAP read-only source path and cleanup. TC-BV2-OFFLINE-MAIL-002 checked the empty profile, keyboard refresh, focus and reopen. The Browser-only revocation sample in TC-BV2-OFFLINE-MAIL-003 left the old identity grant intact. The real signed Mail approval dialog and subsequent end-to-end review remain unrun.
+
+The 145-step TC-BV2-006 recorded no Browser import in any of the four database reads. Cancellation preserved the original generation. Restoring changed it once and retained the unrelated row and revision 19 through explicit preview. Its Browser companion covered the replacement warning and recovery. All 258 artifacts and the 11 native cleanups matched. Each current Windows snapshot was limited to a WebView.
+
+| Windows run | Result | Summary SHA-256 | Receipt SHA-256 |
+|---|---|---|---|
+| Browser `mail-b1/run-20261229-160715-327878200` | 9 passed in 65.0 s | `bd50cf1dc6c4bc4d5ec43e389a9afd30b4c4b1d34ccacc962ca42c351ae6329b` | `48014e8ba94913f79e2f600ea185b7344d72a9079066f924f952c84be93512fa` |
+| Native `mail-n1/run-20261229-161500-117751200` | 11 passed in 223.6 s | `3957651c4ebda8019c50b4305d6208aa7d56412e53564b70a6a03246192b8055` | `ea151102a6f6258f4ad8e70e0201b986c588fe37dd1f9ee8f028297e24270c3a` |
+
+Product source digest `cd2b88a8ab7e693140a4d4587300a4f7c9a2a0610905a7bb9d42b0f1a72a9540`, runner digest `d360de37d7b6b5c464d90b25b7aca88fd5f9682814366d953469d9f3397c4d3a`, QA Release digest `9b8874df548b5627595c35dd384114de7437621aedbf92ef9c1bf3f9304d685e`. These receipts precede the manual review mapping in `f41171df0` and the IMAP peer fix.
+
+The Native run reported three Windows peer resets while awaiting another IMAP command or DONE. Two focused tests reproduced the uncaught reset. An idle reset now ends the connection, removes the waiter and sends no successful completion. A real DONE still receives its tagged response. Interrupted message literals, timeouts and other transport errors still fail. All 52 focused script tests passed.
