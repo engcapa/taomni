@@ -4,6 +4,12 @@ use super::{OrchestrationError, Value, invalid, json};
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
+#[cfg(target_os = "linux")]
+#[path = "acp_background_retention.rs"]
+mod retention;
+#[cfg(target_os = "linux")]
+pub(in crate::orchestration::acp_actor) use retention::Retained;
+
 const LIMIT: usize = 4096;
 const LIST_LIMIT: usize = 1024;
 const VALID_MS: i64 = 60_000;
@@ -101,6 +107,8 @@ struct Review {
 
 #[derive(Default)]
 pub(super) struct Entities {
+    #[cfg(target_os = "linux")]
+    tracker: Option<retention::Tracker>,
     root: String,
     resume: bool,
     replayed: BTreeSet<String>,
@@ -168,6 +176,15 @@ impl Entities {
             return Ok(());
         }
         let name = update["sessionUpdate"].as_str().ok_or_else(invalid)?;
+        #[cfg(target_os = "linux")]
+        if let Some(tracker) = &mut self.tracker {
+            tracker.observe(
+                &self.root,
+                session,
+                update,
+                self.resume && !self.replayed.contains(session),
+            )?;
+        }
         if name == "replay_complete" {
             if self.resume && !self.replayed.insert(session.to_owned()) {
                 return Err(invalid());

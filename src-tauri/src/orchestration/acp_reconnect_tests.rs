@@ -37,6 +37,7 @@ fn seed(s: &mut OrchestrationStore, pin: Pin, now: i64) -> Result<Binding> {
     Ok(Binding {
         claim,
         prompt: 3,
+        waiting: None,
         session: "private-session".into(),
         pin,
     })
@@ -251,3 +252,6 @@ fn r259_replacement_turn_never_accepts_an_event_from_the_lost_physical_transport
 
 #[path = "acp_resident_reconnect_tests.rs"]
 mod resident;
+
+#[path = "acp_background_record_tests.rs"]
+mod background;

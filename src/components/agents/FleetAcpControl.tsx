@@ -25,9 +25,12 @@ const notices = {
 
 function context(task: OrchestrationTask | undefined) {
   if (!task?.slotHeld || task.dispatchState !== "active" || !task.activeDispatchId
+    || (task.acpRecovery !== undefined && task.acpRecovery !== "reconnected")
     || task.state !== "running" || !task.acpBackground?.reported
     || !/^acp-v2(?::.+)?$/i.test(task.agentId.trim())) return null;
-  return JSON.stringify([task.id, task.revision, task.agentId, task.activeDispatchId, task.attemptCount, task.acpBackground]);
+  return JSON.stringify([
+    task.runId, task.id, task.revision, task.agentId, task.activeDispatchId, task.attemptCount, task.acpRecovery, task.acpBackground,
+  ]);
 }
 
 export function FleetAcpControl({ task }: { task: OrchestrationTask }) {

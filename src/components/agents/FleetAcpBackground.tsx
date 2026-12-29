@@ -17,6 +17,8 @@ export function FleetAcpBackground({ task }: { task: OrchestrationTask }) {
     className="space-y-1 break-words rounded border border-[var(--taomni-card-border)] p-2 text-xs">
     <p role="status">{reported ? t("orchestration.acpBackground", { terminals, toolCalls, subagents, other })
       : t("orchestration.acpBackgroundUnknown")}</p>
+    {reported && task.acpRecovery === "reconnected"
+      && <p data-testid="fleet-acp-background-recovered" role="status">{t("orchestration.acpReconnectedBackground")}</p>}
     <p className="text-[var(--taomni-text-muted)]">{t("orchestration.acpBackgroundStop")}</p>
     {reported && <FleetAcpControl task={task} />}
   </div>;

@@ -185,3 +185,44 @@ it("uses the shared keyboard combobox for long lists and skips unavailable choic
   expect(choice).toHaveFocus();
   expect(control("cancel")).toBeEnabled();
 });
+
+function recover(acpRecovery: "reconnecting" | "reconnected" | "unverified") {
+  act(() => fleet.setState((s) => ({
+    tasks: s.tasks.map((task) => task.id === request.taskId ? { ...task, acpRecovery } : task),
+  })));
+}
+
+it("drops an old cancellation dialog even when a reconnect snapshot skips the transition and counts match", async () => {
+  await read();
+  await choose("1");
+  const prior = screen.getByTestId("confirm-dialog-confirm");
+  expect(query("background-recovered")).toBeNull();
+  recover("reconnected");
+  expect(screen.queryByTestId("confirm-dialog-message")).toBeNull();
+  expect(query("choice")).toBeNull();
+  expect(control("background-recovered")).toHaveTextContent("check the cancellation options again");
+  await act(async () => { fireEvent.click(prior); });
+  expect(calls()).toHaveLength(1);
+  await read();
+  expect(calls()).toHaveLength(2);
+  expect(control("cancel")).toBeDisabled();
+  act(() => setLocale("zh-CN"));
+  expect(control("background-recovered")).toHaveTextContent("重连后，请重新查看可取消的工作");
+});
+
+it("ignores the old inspection response after a handover and keeps unverified controls hidden", async () => {
+  let finish!: (value: unknown) => void;
+  invoke.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  fireEvent.click(control("inspect"));
+  expect(control("inspect")).toBeDisabled();
+  recover("reconnecting");
+  expect(query("inspect")).toBeNull();
+  recover("reconnected");
+  await act(async () => { finish(report()); });
+  expect(query("choice")).toBeNull();
+  expect(control("inspect")).toBeEnabled();
+  recover("unverified");
+  expect(query("inspect")).toBeNull();
+  expect(query("background-recovered")).toBeNull();
+  expect(calls()).toHaveLength(1);
+});

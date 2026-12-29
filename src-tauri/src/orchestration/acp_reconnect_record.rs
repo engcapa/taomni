@@ -16,7 +16,7 @@ impl Binding {
         now: i64,
     ) -> Result<(i64, String)> {
         let c = &self.claim;
-        let state = if pending { PENDING } else { "running" };
+        let state = if pending { PENDING } else { self.live_state() };
         let row:i64=s.conn.query_row(
             "SELECT t.revision FROM tasks t JOIN dispatches d ON d.task_id=t.id AND d.id=t.active_dispatch_id
              JOIN runs r ON r.id=t.run_id
@@ -52,7 +52,9 @@ impl Binding {
             || c.resumed != (c.epoch > 1)
             || (c.resumed && !self.pin.resident_resume())
             || !self.pin.active_resume()
-            || (!pending && !s.interrupt_permitted(&c.task_id, &c.dispatch_id, c.epoch, None)?)
+            || (!pending
+                && self.waiting.is_none()
+                && !s.interrupt_permitted(&c.task_id, &c.dispatch_id, c.epoch, None)?)
         {
             return Err(stale());
         }
@@ -61,7 +63,84 @@ impl Binding {
         } else {
             worker_authority::budget(s, &c.dispatch_id, "turn-1", now, None)?
         };
+        let evidence = match self.waiting {
+            None => evidence,
+            Some(progress) => self.background_proof(s, progress, evidence)?,
+        };
         Ok((row, evidence))
+    }
+
+    fn live_state(&self) -> &'static str {
+        if self.waiting.is_some() {
+            "waiting_background"
+        } else {
+            "running"
+        }
+    }
+
+    // The protocol actor holds native identifiers in memory only. Bind its
+    // proof to the exact latest hold event, original accepted turn and slot.
+    // A repeated count with a different event sequence is a changed receipt.
+    fn background_proof(
+        &self,
+        s: &OrchestrationStore,
+        progress: AcpActivity,
+        budget: String,
+    ) -> Result<String> {
+        let c = &self.claim;
+        if !self.pin.background_resume()
+            || !progress.reported
+            || progress.other != 0
+            || !(1..=32).contains(
+                &(u64::from(progress.terminals)
+                    + u64::from(progress.tool_calls)
+                    + u64::from(progress.subagents)),
+            )
+        {
+            return Err(stale());
+        }
+        let turn = if c.epoch == 1 {
+            "turn-1".to_owned()
+        } else {
+            format!("resume-{}", c.epoch)
+        };
+        let prompt = format!("acp-{}", self.prompt);
+        let (seq,raw,began,linked,request):(i64,String,i64,i64,i64)=s.conn.query_row(
+            "SELECT b.seq,b.projection_json,
+               (SELECT max(f.seq) FROM events f WHERE f.generation=?1 AND f.run_id=?2 AND f.entity_id=?3
+                   AND f.revision=?4 AND f.event_type='dispatch.acp_foreground'),
+               l.created_at_ms,q.created_at_ms
+             FROM events b JOIN reservation_turn_links l ON l.dispatch_id=?3 AND l.reservation_turn_id=?5
+                AND l.native_turn_id=?6
+             JOIN reservation_request_links q ON q.dispatch_id=?3 AND q.reservation_turn_id=?5
+                AND q.local_turn_id=?6 AND q.native_turn_id=?6 AND q.provider_request_id=''
+             WHERE b.generation=?1 AND b.run_id=?2 AND b.entity_id=?3 AND b.revision=?4
+                AND b.event_type='dispatch.acp_background'
+                AND NOT EXISTS(SELECT 1 FROM events x WHERE x.generation=?1 AND x.entity_id=?3
+                     AND x.event_type IN ('dispatch.acp_cancel','dispatch.acp_interrupt'))
+                AND NOT EXISTS(SELECT 1 FROM reservation_request_links x WHERE x.dispatch_id=?3 AND
+                    ((x.reservation_turn_id!=?5 AND (x.local_turn_id=?6 OR x.native_turn_id=?6)) OR
+                     (x.reservation_turn_id=?5 AND (x.local_turn_id NOT IN ('',?6) OR x.native_turn_id NOT IN ('',?6)))))
+                AND NOT EXISTS(SELECT 1 FROM resume_queue WHERE dispatch_id=?3)
+             ORDER BY b.seq DESC LIMIT 1",
+            params![s.generation(),c.run_id,c.dispatch_id,c.epoch,turn,prompt],
+            |r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?))
+        ).map_err(|_|stale())?;
+        if began >= seq
+            || serde_json::from_str::<AcpActivity>(&raw).map_err(|_| stale())? != progress
+        {
+            return Err(stale());
+        }
+        Ok(json!([
+            "acp.background.v1",
+            budget,
+            began,
+            seq,
+            linked,
+            request,
+            progress
+        ])
+        .to_string())
     }
 
     // A physical stream can serve many dispatch epochs. Only a fully
@@ -146,9 +225,9 @@ impl Binding {
     pub(super) fn transition(&self, s: &OrchestrationStore, pending: bool, now: i64) -> Result<()> {
         let c = &self.claim;
         let (before, after, event) = if pending {
-            ("running", PENDING, ATTEMPT)
+            (self.live_state(), PENDING, ATTEMPT)
         } else {
-            (PENDING, "running", RESUMED)
+            (PENDING, self.live_state(), RESUMED)
         };
         let count=s.conn.execute(
             "UPDATE sessions SET foreground_state=?1,updated_at=?2

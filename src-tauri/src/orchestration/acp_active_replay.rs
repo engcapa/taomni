@@ -1,6 +1,6 @@
 //! Reconnect only to a retained, already inserted user message. An idle
 //! snapshot is not a receipt for the ending that the old connection missed.
-use super::{Foreground, OrchestrationError, State, Turn, Value, invalid, nonempty};
+use super::{Foreground, OrchestrationError, Retained, State, Turn, Value, invalid, nonempty};
 
 use sha2::{Digest, Sha256};
 
@@ -70,7 +70,7 @@ type Result<T> = std::result::Result<T, OrchestrationError>;
 pub(super) enum Replay {
     #[default]
     Ordinary,
-    Disconnected(String),
+    Disconnected(String, Option<Retained>, std::time::Instant),
     Waiting {
         message: String,
         chain: Chain,
@@ -85,6 +85,26 @@ fn identity(raw: &str) -> bool {
 }
 
 impl State {
+    pub(in crate::orchestration::acp_actor) fn enable_background_resume(&mut self) {
+        self.entities.enable_background();
+    }
+
+    pub(in crate::orchestration::acp_actor) fn protecting_background(&self) -> bool {
+        self.entities.protecting_background()
+    }
+
+    fn retained_background(&self) -> Option<Retained> {
+        let turn = self.turn.as_ref()?;
+        if !self.reviewing()
+            || !turn.running_sent
+            || turn.interrupt.attempted()
+            || turn.ended.as_deref() != Some("end_turn")
+        {
+            return None;
+        }
+        self.entities.background_proof(self.background.held()?).ok()
+    }
+
     pub(in crate::orchestration::acp_actor) fn retain_running(&mut self) {
         if !matches!(self.recovery, Replay::Ordinary) {
             return;
@@ -94,13 +114,49 @@ impl State {
             && let Some(id) = turn.inserted.as_deref()
             && identity(id)
         {
-            self.recovery = Replay::Disconnected(id.into());
+            self.recovery = Replay::Disconnected(id.into(), None, std::time::Instant::now());
+        } else if let Some(proof) = self.retained_background()
+            && let Some(id) = self
+                .turn
+                .as_ref()
+                .and_then(|t| t.inserted.as_deref())
+                .filter(|id| identity(id))
+        {
+            self.recovery = Replay::Disconnected(id.into(), Some(proof), std::time::Instant::now());
         }
+    }
+
+    pub(in crate::orchestration::acp_actor) fn lost_at(&self) -> Option<std::time::Instant> {
+        match &self.recovery {
+            Replay::Disconnected(_, _, instant) if self.failed => Some(*instant),
+            _ => None,
+        }
+    }
+
+    pub(in crate::orchestration::acp_actor) fn lost_background(&self) -> Option<Retained> {
+        match &self.recovery {
+            Replay::Disconnected(_, Some(proof), _) if self.failed => Some(proof.clone()),
+            _ => None,
+        }
+    }
+
+    pub(in crate::orchestration::acp_actor) fn matches_replacement(
+        &self,
+        background: Option<&Retained>,
+    ) -> bool {
+        self.attached()
+            && match background {
+                None => !self.entities.protecting_background(),
+                Some(expected) => {
+                    self.entities.protecting_background()
+                        && self.retained_background().as_ref() == Some(expected)
+                }
+            }
     }
 
     pub(in crate::orchestration::acp_actor) fn lost_message(&self) -> Option<String> {
         match &self.recovery {
-            Replay::Disconnected(id) if self.failed => Some(id.clone()),
+            Replay::Disconnected(id, _, _) if self.failed => Some(id.clone()),
             _ => None,
         }
     }
@@ -130,7 +186,7 @@ impl State {
         epoch: i64,
         current: &str,
     ) -> Result<Vec<Mark>> {
-        let Replay::Disconnected(message) = &self.recovery else {
+        let Replay::Disconnected(message, _, _) = &self.recovery else {
             return Err(invalid());
         };
         let h = &self.history;
@@ -171,6 +227,19 @@ impl State {
         Ok(())
     }
 
+    pub(in crate::orchestration::acp_actor) fn expect_background(
+        &mut self,
+        proof: Retained,
+    ) -> Result<()> {
+        let Replay::Waiting { message, chain, .. } = &mut self.recovery else {
+            return Err(invalid());
+        };
+        if chain.expected.is_empty() {
+            chain.expected.push(mark(message));
+        }
+        self.entities.expect_background(proof)
+    }
+
     pub(in crate::orchestration::acp_actor) fn attached(&self) -> bool {
         matches!(self.recovery, Replay::Attached)
             && !self.failed
@@ -199,17 +268,28 @@ impl State {
         else {
             return Ok(());
         };
-        if !seen
-            || !chain.complete()
-            || !snapshot
-            || self.foreground != Foreground::Running
-            || !self.background.quiet()
-            || self.turn.is_some()
-        {
+        if !seen || !chain.complete() || !snapshot || self.turn.is_some() {
+            self.failed = true;
+            return Err(invalid());
+        }
+        let held = self.entities.protecting_background();
+        if held {
+            if self.foreground != Foreground::Idle
+                || self
+                    .background
+                    .current()
+                    .is_none_or(|a| self.entities.confirm_background(a).is_err())
+            {
+                self.failed = true;
+                return Err(invalid());
+            }
+        } else if self.foreground != Foreground::Running || !self.background.quiet() {
             self.failed = true;
             return Err(invalid());
         }
         self.turn = Some(Turn {
+            running_sent: held,
+            ended: held.then(|| "end_turn".to_string()),
             inserted: Some(message.clone()),
             observed: Some(message.clone()),
             started: true,
@@ -221,7 +301,13 @@ impl State {
 }
 
 impl Replay {
-    pub(super) fn observe(&mut self, history: bool, kind: &str, update: &Value) -> Result<()> {
+    pub(super) fn observe(
+        &mut self,
+        history: bool,
+        kind: &str,
+        update: &Value,
+        background: bool,
+    ) -> Result<()> {
         let Self::Waiting {
             message,
             seen,
@@ -249,9 +335,16 @@ impl Replay {
                 if history
                     || !*seen
                     || *snapshot
-                    || update["state"] != "running"
-                    || !update["background"].as_array().is_some_and(Vec::is_empty)
-                    || update.get("stopReason").is_some_and(|v| !v.is_null())
+                    || (background
+                        && (update["state"] != "idle"
+                            || update["stopReason"] != "end_turn"
+                            || !update["background"]
+                                .as_array()
+                                .is_some_and(|v| !v.is_empty())))
+                    || (!background
+                        && (update["state"] != "running"
+                            || !update["background"].as_array().is_some_and(Vec::is_empty)
+                            || update.get("stopReason").is_some_and(|v| !v.is_null())))
                 {
                     return Err(invalid());
                 }
@@ -266,3 +359,7 @@ impl Replay {
 #[cfg(test)]
 #[path = "acp_active_replay_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "acp_background_replay_tests.rs"]
+mod background_tests;

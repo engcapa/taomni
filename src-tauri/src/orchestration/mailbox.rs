@@ -291,7 +291,7 @@ impl OrchestrationStore {
                 "SELECT d.task_id, t.run_id, d.state, d.epoch
                  FROM dispatches d JOIN tasks t ON t.id = d.task_id WHERE d.id = ?1
                  AND NOT EXISTS(SELECT 1 FROM sessions s WHERE s.dispatch_id=d.id
-                   AND s.context_generation=d.epoch AND s.foreground_state='waiting_background')",
+                   AND s.context_generation=d.epoch AND s.foreground_state IN ('waiting_background','reconnecting'))",
                 params![dispatch_id],
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
             )

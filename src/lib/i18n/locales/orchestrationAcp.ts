@@ -1,4 +1,7 @@
 export const acpEN = {
+  acpBackgroundResumePeer: "ACP v2 · {name} · {version}. Only the first read-only turn can reconnect once. The accepted message and any active terminals, tool calls and direct child sessions must match. The prompt is never resent.",
+  acpBackgroundResidentPeer: "ACP v2 · {name} · {version}. One reconnection per read-only dispatch, including follow-up answers. The accepted message sequence and any active terminals, tool calls and direct child sessions must match. No prompt will be resent.",
+  acpReconnectedBackground: "The execution slot stays reserved until all background work ends. After reconnecting, check the cancellation options again before choosing an item.",
   acpResidentPeer: "Configured ACP v2 peer · {name} · {version}. Allow one reconnection per read-only dispatch, including follow-up answers. The full sequence of accepted messages must match. No prompt will be resent.",
   acpRecoveryPeer: "Configured ACP v2 peer · {name} · {version}. After a disconnect, a verified first turn with read-only workspace access alone can reconnect once. The prompt is never resent.",
   acpReconnecting: "Checking the original ACP turn. The slot and budget remain reserved. Worker commands are paused.",
@@ -46,6 +49,9 @@ export const acpEN = {
 };
 
 export const acpZHCN: typeof acpEN = {
+  acpBackgroundResumePeer: "ACP v2 · {name} · {version}。仅首个只读回合可重连一次。须核对已接收的消息及仍在运行的终端、工具调用和直属子会话，不重发提示词。",
+  acpBackgroundResidentPeer: "ACP v2 · {name} · {version}。每次只读派发允许重连一次，包括后续答复回合。须依次核对已接收的消息及仍在运行的终端、工具调用和直属子会话，不重发提示词。",
+  acpReconnectedBackground: "所有后台工作结束前仍保留执行槽。重连后，请重新查看可取消的工作，再选择目标。",
   acpResidentPeer: "已配置的 ACP v2 程序 · {name} · {version}。每次只读派发允许一次断线重连，包括后续答复回合。须逐条核对已接受消息的顺序，不会重发提示词。",
   acpRecoveryPeer: "已配置的 ACP v2 程序 · {name} · {version}。断线后，仅有工作树只读权限且已核实的首个回合可重连一次，不重发提示词。",
   acpReconnecting: "正在核对原 ACP 回合，继续保留执行槽和预算，执行者命令已暂停。",

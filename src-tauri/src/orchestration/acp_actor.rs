@@ -151,6 +151,17 @@ impl AcpActor {
             pending_permissions: HashMap::new(),
             source_seq: 0,
         }));
+        #[cfg(target_os = "linux")]
+        if peer_pin
+            .as_ref()
+            .is_some_and(super::acp_peer::Pin::background_resume)
+        {
+            shared
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .v2
+                .enable_background_resume();
+        }
         let stopped = Arc::new(AtomicBool::new(false));
 
         let writer_task = writer::start(stdin, writer_rx, stopped.clone());

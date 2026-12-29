@@ -1,11 +1,11 @@
-//! Reconnect the same read-only foreground turn at most once, without calling
+//! Reconnect the same read-only turn at most once, without calling
 //! session/new or session/prompt. A local process exit alone never counts
 //! as completion of a provider session.
 use super::*;
 use crate::orchestration::{
     acp_peer::Pin,
     actor_event_cursor::ActorEventCursor,
-    adapters::LivenessState,
+    adapters::{AcpActivity, LivenessState},
     billing_admission, launch_admission,
     scheduler::ClaimedDispatch,
     service::OrchestrationService,
@@ -34,6 +34,7 @@ struct Binding {
     claim: ClaimedDispatch,
     session: String,
     pin: Pin,
+    waiting: Option<AcpActivity>,
     prompt: u64,
 }
 
@@ -44,6 +45,8 @@ struct Ticket {
     reviewed: (i64, String),
     prompt: u64,
     message: String,
+    background: Option<v2::Retained>,
+    started: std::time::Instant,
     prior: Vec<[u8; 32]>,
     worktree: Option<ProvisionedWorktree>,
 }
@@ -77,7 +80,7 @@ impl Ticket {
         {
             return Err(stale());
         }
-        let (prompt, message, prior) = {
+        let (prompt, message, prior, background, started) = {
             let state = actor.shared.lock().map_err(|_| stale())?;
             let prompt = state.active_prompt.ok_or_else(stale)?;
             if state.session_id.as_ref() != Some(&env.session_ref)
@@ -90,18 +93,35 @@ impl Ticket {
             }
             let message = state.v2.lost_message().ok_or_else(stale)?;
             let prior = state.v2.prior_messages(worker.claim.epoch, &message)?;
-            (prompt, message, prior)
+            let background = state.v2.lost_background();
+            if background
+                .as_ref()
+                .is_some_and(|v| !pin.background_resume() || !v.belongs_to(&env.session_ref))
+            {
+                return Err(stale());
+            }
+            (
+                prompt,
+                message,
+                prior,
+                background,
+                state.v2.lost_at().ok_or_else(stale)?,
+            )
         };
         let bound = Binding {
             claim: worker.claim.clone(),
             session: env.session_ref.clone(),
             pin,
+            waiting: background.as_ref().map(|v| v.activity),
             prompt,
         };
         let lease = worker.lease_file.clone().ok_or_else(stale)?;
         let host = &runtime.service;
         let vault = host.capture_request_epoch(launch_admission::COMMAND)?;
         let reviewed = host.commit_admitted(launch_admission::COMMAND, vault, |s| {
+            if background.is_some() && !timely(started) {
+                return Err(stale());
+            }
             let now = verify_lease(host, s, &bound, &lease, vault)?;
             let revision = bound.revision(s, false, now)?;
             bound.transition(s, true, now)?;
@@ -114,12 +134,17 @@ impl Ticket {
             reviewed,
             prompt,
             message,
+            background,
+            started,
             prior,
             worktree: worker.worktree.clone(),
         })
     }
 
     fn check(&self, host: &OrchestrationService, store: &OrchestrationStore) -> Result<i64> {
+        if self.background.is_some() && !timely(self.started) {
+            return Err(stale());
+        }
         let now = verify_lease(host, store, &self.bound, &self.lease, self.vault)?;
         if self.bound.pin != Pin::configured()?
             || self.bound.revision(store, true, now)? != self.reviewed
@@ -193,6 +218,9 @@ impl Ticket {
                 return Err(stale());
             }
             state.v2.expect_ordered(&self.message, &self.prior)?;
+            if let Some(background) = &self.background {
+                state.v2.expect_background(background.clone())?;
+            }
             state.active_prompt = Some(self.prompt);
             // A later resident turn cannot reuse the old local prompt ID.
             peer.next_id.fetch_max(
@@ -207,7 +235,7 @@ impl Ticket {
         }),Some(Box::new(move || owner.upgrade().is_some_and(|s|expected.current(&s).is_ok())))).await?;
         peer.wait_rpc(id, reply, 15).await?;
         let state = peer.shared.lock().map_err(|_| stale())?;
-        if !state.v2.attached()
+        if !state.v2.matches_replacement(self.background.as_ref())
             || state.session_id.as_deref() != Some(&self.bound.session)
             || !state.pending_permissions.is_empty()
             || !peer.transport_live()
@@ -239,7 +267,16 @@ impl Ticket {
         let host = &runtime.service;
         host.commit_admitted(launch_admission::COMMAND, self.vault, |s| {
             let now = self.check(host, s)?;
-            if !peer.transport_live() {
+            // Observe the replacement while holding the writer, using the
+            // same writer -> actor lock order as background cancellation.
+            let state = peer.shared.lock().map_err(|_| stale())?;
+            if !peer.transport_live()
+                || !state.pending_permissions.is_empty()
+                || !state.pending_rpc.is_empty()
+                || state.session_id.as_deref() != Some(&self.bound.session)
+                || !state.v2.matches_replacement(self.background.as_ref())
+                || (self.background.is_some() && state.active_prompt != Some(self.prompt))
+            {
                 return Err(stale());
             }
             self.bound.transition(s, false, now)
@@ -262,7 +299,7 @@ impl Ticket {
             return Err(stale());
         };
         let proof = original.stop_transport().await;
-        if !proof.confirmed_exited || proof.liveness != LivenessState::ExitedReclaimed {
+        if !reclaimed(&proof) {
             return Err(stale());
         }
         let plan = self.plan(runtime, old)?;
@@ -287,6 +324,15 @@ impl Ticket {
         }
         Ok((WorkerActor::Acp(peer), rx))
     }
+}
+
+// Include the time a clean EOF spent waiting in the event queue.
+fn timely(started: std::time::Instant) -> bool {
+    started.elapsed() < Duration::from_secs(30)
+}
+
+fn reclaimed(proof: &ProcessExitProof) -> bool {
+    proof.confirmed_exited && proof.liveness == LivenessState::ExitedReclaimed
 }
 
 fn verify_lease(

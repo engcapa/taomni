@@ -45,6 +45,20 @@ pub(super) fn start(
                     if v2 && val["jsonrpc"] != "2.0" {
                         break;
                     }
+                    #[cfg(target_os = "linux")]
+                    if v2
+                        && has_id
+                        && method.is_some()
+                        && r_shared
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .v2
+                            .protecting_background()
+                    {
+                        // No permission or new client-side operation can
+                        // be introduced through a background-only recovery.
+                        break;
+                    }
                     if v2 && !has_id && method == Some("session/update") {
                         let mut st = r_shared.lock().unwrap_or_else(|e| e.into_inner());
                         let bound = st.session_id.clone();

@@ -69,6 +69,16 @@ fn snapshot(list: &Value, session: &str) -> Result<AcpActivity, OrchestrationErr
 }
 
 impl Background {
+    #[cfg(target_os = "linux")]
+    pub(super) fn current(&self) -> Option<AcpActivity> {
+        self.snapshot.filter(|a| a.reported && !self.quiet())
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn held(&self) -> Option<AcpActivity> {
+        self.current().filter(|a| self.waiting == Some(*a))
+    }
+
     pub(super) fn replace(
         &mut self,
         update: &Value,

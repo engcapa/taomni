@@ -41,7 +41,9 @@ pub(super) fn ensure_current_event(
     epoch: i64,
 ) -> Result<(), OrchestrationError> {
     let valid:bool = store.conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM dispatches WHERE id=?1 AND epoch=?2 AND state IN ('starting','active','stopping') AND fenced_at IS NULL)",
+        "SELECT EXISTS(SELECT 1 FROM dispatches WHERE id=?1 AND epoch=?2 AND state IN ('starting','active','stopping') AND fenced_at IS NULL
+           AND NOT EXISTS(SELECT 1 FROM sessions s WHERE s.dispatch_id=?1 AND s.context_generation=?2
+              AND s.provider='acp' AND s.foreground_state='reconnecting'))",
         params![dispatch,epoch], |r|r.get(0)).map_err(|e|super::scheduler::store_err("check actor event epoch",e))?;
     if !valid {
         return Err(stale_actor_event());

@@ -18067,6 +18067,10 @@ controls:
   selector: '[data-testid="fleet-acp-interrupt-notice"]'
   kind: display
   optional: true
+- id: fleet-acp-background-recovered
+  selector: '[data-testid="fleet-acp-background-recovered"]'
+  kind: display
+  optional: true
 - id: fleet-acp-background
   selector: '[data-testid="fleet-acp-background"]'
   kind: display
@@ -18799,6 +18803,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R401–R405 的 TC-AGENT-111 覆盖 ACP v2 后台重连策略、断线后保留执行槽、重查取消目标和首轮与后续回合的只读计划撤销。真实旧进程树退出、顺序重放、同计数换身份拒绝、目标取消与逐项结束仍需托管及获准真实提供商取证。
 
 R396–R400 的 TC-AGENT-110 核对上次中断的完整还原暂存、文件数和字节、原归档与再次明确同意、取消与重新打开、密码校验及文件被替换后的保护。实际文件、进程重启和权限另需托管取证。
 

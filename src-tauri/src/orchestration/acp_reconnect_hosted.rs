@@ -23,7 +23,21 @@ async fn until(mut check: impl FnMut() -> bool) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "Hosted Linux namespaces, actual paired CLI and two isolated pinned ACP processes"]
 async fn orchestration_native_acp_reconnects_without_repeating_the_inserted_message() {
+    cases(false).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "Hosted Linux namespaces and paired CLI, original and replacement background peers"]
+async fn orchestration_native_acp_recovers_only_live_background_entities() {
+    cases(true).await;
+}
+
+async fn cases(background: bool) {
     assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+    assert_eq!(
+        acp_peer::Pin::configured().unwrap().background_resume(),
+        background
+    );
     assert!(acp_peer::Pin::configured().unwrap().active_resume());
     assert!(acp_peer::Pin::configured().unwrap().resident_resume());
     for (followup, bad_replay) in [(false, false), (false, true), (true, false), (true, true)] {
@@ -86,7 +100,14 @@ async fn orchestration_native_acp_reconnects_without_repeating_the_inserted_mess
                         project_id: project.into(),
                         lead_agent: "acp-v2".into(),
                         base_ref: "main".into(),
-                        objective: if followup && bad_replay {
+                        objective: if background {
+                            match (followup, bad_replay) {
+                                (true, true) => "RESIDENT_BACKGROUND_DRIFT",
+                                (true, false) => "RESIDENT_BACKGROUND",
+                                (false, true) => "BACKGROUND_DRIFT",
+                                (false, false) => "BACKGROUND",
+                            }
+                        } else if followup && bad_replay {
                             "RESIDENT_FAIL_REPLAY"
                         } else if followup {
                             "RESIDENT_SECOND"
@@ -132,12 +153,13 @@ async fn orchestration_native_acp_reconnects_without_repeating_the_inserted_mess
                 .unwrap();
             assert!(!task.to_string().contains("message-qa"));
             assert!(!task.to_string().contains("session-qa"));
+            assert!(!task.to_string().contains("private-"));
             task.clone()
         };
         until(|| snapshot()["acpInterruption"] == "available").await;
         let review = |answer: Value| {
             execute_live(&service,&runtime,"main",serde_json::from_value(
-            json!({"generation":"g","taskId":id,"dispatchId":c.dispatch_id,"foreground":true,"answer":answer})
+            json!({"generation":"g","taskId":id,"dispatchId":c.dispatch_id,"foreground":!background,"answer":answer})
         ).unwrap())
         };
         let home = data.join("provider-homes").join(&c.dispatch_id);
@@ -181,7 +203,20 @@ async fn orchestration_native_acp_reconnects_without_repeating_the_inserted_mess
             until(|| snapshot()["acpInterruption"] == "available").await;
             assert!(home.join("second").exists());
         }
+        let counts = json!({"reported":true,"terminals":1,"toolCalls":1,"subagents":1,"other":0});
+        if background {
+            fs::write(home.join("hold-background"), "").unwrap();
+            until(|| snapshot()["acpBackground"] == counts).await;
+            assert_eq!(
+                service.store_guard().unwrap().active_slot_count().unwrap(),
+                1
+            );
+        }
         let prior = review(Value::Null).await.unwrap();
+        if background {
+            assert_eq!(prior["items"].as_array().unwrap().len(), 3);
+            assert!(!prior.to_string().contains("private-"));
+        }
         fs::write(home.join("disconnect"), "").unwrap();
         until(|| home.join("reattaching").exists()).await;
         assert_eq!(snapshot()["acpRecovery"], "reconnecting");
@@ -213,8 +248,33 @@ async fn orchestration_native_acp_reconnects_without_repeating_the_inserted_mess
             })
             .await
             .unwrap();
-            assert_eq!(review(decision(&fresh)).await.unwrap()["status"], "sent");
-            until(|| snapshot()["acpInterruption"] == "stopped").await;
+            if background {
+                assert_eq!(snapshot()["acpBackground"], counts);
+                assert_eq!(fresh["items"].as_array().unwrap().len(), 3);
+                assert_eq!(fresh["items"][0]["kind"], "terminal");
+                assert!(!fresh.to_string().contains("private-"));
+                assert_ne!(prior["review"], fresh["review"]);
+                assert_eq!(
+                    review(decision(&fresh)).await.unwrap()["status"],
+                    "accepted"
+                );
+                assert!(review(decision(&fresh)).await.is_err());
+                assert_eq!(snapshot()["acpBackground"], counts);
+                assert_eq!(
+                    service.store_guard().unwrap().active_slot_count().unwrap(),
+                    1
+                );
+                fs::write(home.join("finish-background"), "").unwrap();
+                until(|| service.store_guard().unwrap().active_slot_count().unwrap() == 0).await;
+                assert!(snapshot()["acpBackground"].is_null());
+                assert!(review(Value::Null).await.is_err());
+                let proof = runtime.stop_and_settle(&c.dispatch_id).await.unwrap();
+                assert!(proof.confirmed_exited && proof.exit_code == Some(0));
+                cancel.cancel();
+            } else {
+                assert_eq!(review(decision(&fresh)).await.unwrap()["status"], "sent");
+                until(|| snapshot()["acpInterruption"] == "stopped").await;
+            }
             assert_eq!(
                 service.store_guard().unwrap().active_slot_count().unwrap(),
                 0
@@ -237,6 +297,10 @@ async fn orchestration_native_acp_reconnects_without_repeating_the_inserted_mess
                 .unwrap()
         };
         assert_eq!(count("dispatch.resumed"), i64::from(followup));
+        if background {
+            assert_eq!(count("dispatch.acp_cancel"), if bad_replay { 0 } else { 2 });
+            assert_eq!(count("dispatch.acp_interrupt"), 0);
+        }
         if followup {
             assert_eq!(service.store_guard().unwrap().conn.query_row(
                 "SELECT count(*) FROM question_wakes WHERE dispatch_id=?1 AND wake_generation=1 AND status='delivered'",

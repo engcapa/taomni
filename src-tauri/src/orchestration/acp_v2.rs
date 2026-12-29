@@ -9,6 +9,8 @@ mod entities;
 #[cfg(target_os = "linux")]
 #[path = "acp_active_replay.rs"]
 mod recovery;
+#[cfg(target_os = "linux")]
+pub(super) use entities::Retained;
 pub(super) use entities::Selection;
 #[cfg(target_os = "linux")]
 #[path = "acp_interrupt.rs"]
@@ -227,6 +229,8 @@ impl State {
             root.or_else(|| (new_session && kind == "state_update").then_some(session))
         {
             if session != root && !self.entities.child_of(root, session) {
+                #[cfg(target_os = "linux")]
+                self.entities.foreign_session()?;
                 // A frame for a foreign session cannot claim, replace or
                 // advance the root, even before the first accepted update.
                 return Ok(());
@@ -240,7 +244,12 @@ impl State {
                 return Ok(());
             }
             #[cfg(target_os = "linux")]
-            self.recovery.observe(open.replay, kind, update)?;
+            self.recovery.observe(
+                open.replay,
+                kind,
+                update,
+                self.entities.protecting_background(),
+            )?;
             if open.replay {
                 if kind == "replay_complete" {
                     open.replay = false;

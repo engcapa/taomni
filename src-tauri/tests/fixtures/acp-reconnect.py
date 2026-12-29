@@ -17,11 +17,32 @@ def send(**frame):
     print(json.dumps(dict(jsonrpc="2.0", **frame)), flush=True)
 
 
-def update(kind, **fields):
+def update(kind, session="session-qa", **fields):
     send(method="session/update", params={
-        "sessionId": "session-qa",
+        "sessionId": session,
         "update": dict(sessionUpdate=kind, **fields),
     })
+
+
+def running_background(resume=False, drift=False):
+    # Replaying the same number of entities under different IDs is invalid.
+    item = "private-other" if drift else "private-terminal"
+    child = "private-child"
+    caps = dict(cancel={})
+    state = dict(state="running", background=[])
+    update("terminal_update", terminalId=item, capabilities=caps)
+    update("tool_call_update", toolCallId="private-tool", status="in_progress", capabilities=caps)
+    update("subagent_update", sessionId=child, state=state, capabilities=caps)
+    update("user_message", session=child, messageId="private-child-message",
+           content=[{"type": "text", "text": "child"}])
+    if resume:
+        update("replay_complete", session=child)
+    update("state_update", session=child, **state)
+    update("state_update", state="idle", stopReason="end_turn", background=[
+        dict(type="terminal", terminalId=item),
+        dict(type="tool_call", toolCallId="private-tool"),
+        dict(type="subagent", sessionId=child),
+    ])
 
 
 def wait_for(path):
@@ -41,6 +62,7 @@ assert hello["params"]["protocolVersion"] == 2
 send(id=hello["id"], result=dict(protocolVersion=2, capabilities=dict(session={}),
                                info=dict(name="reconnect.qa", version="1.0")))
 first = home / "inserted"
+background = home / "background"
 if not first.exists():
     request = receive("session/new")
     assert request["params"]["cwd"] == os.getcwd()
@@ -65,6 +87,11 @@ if not first.exists():
         update("user_message", messageId="answer-qa", content=reply)
         update("state_update", state="running", background=[])
         send(id=answer["id"], result=dict(messageId="answer-qa"))
+    if "BACKGROUND" in json.dumps(content):
+        wait_for(home / "hold-background")
+        with background.open("x", encoding="utf-8") as marker:
+            marker.write("drift" if "BACKGROUND_DRIFT" in json.dumps(content) else "match")
+        running_background()
     wait_for(home / "disconnect")
     raise SystemExit(0)
 
@@ -83,11 +110,33 @@ if (home / "second").exists():
 update("replay_complete")
 if identity == "other":
     raise SystemExit(0)
-update("state_update", state="running", background=[])
-send(id=resume["id"], result={})
-cancel = receive("session/cancel")
-assert cancel["params"] == {"sessionId": "session-qa"} and "id" not in cancel
-update("state_update", state="idle", stopReason="cancelled", background=[])
+if background.exists():
+    drift = background.read_text(encoding="utf-8") == "drift"
+    running_background(resume=True, drift=drift)
+    send(id=resume["id"], result={})
+    if drift:
+        # Keep the replacement alive. A self-inflicted EOF could mask an
+        # incorrect decision that accepted a different terminal identity.
+        line = sys.stdin.readline()
+        if line:
+            assert json.loads(line)["method"] == "session/close"
+        raise SystemExit(0)
+    cancel = receive("terminal/cancel")
+    assert cancel["params"] == {"sessionId": "session-qa", "terminalId": "private-terminal"}
+    send(id=cancel["id"], result={})
+    wait_for(home / "finish-background")
+    update("terminal_update", terminalId="private-terminal", exitStatus=dict(exitCode=0))
+    update("tool_call_update", toolCallId="private-tool", status="completed")
+    stopped = dict(state="idle", stopReason="end_turn", background=[])
+    update("state_update", session="private-child", **stopped)
+    update("subagent_update", sessionId="private-child", state=stopped)
+    update("state_update", **stopped)
+else:
+    update("state_update", state="running", background=[])
+    send(id=resume["id"], result={})
+    cancel = receive("session/cancel")
+    assert cancel["params"] == {"sessionId": "session-qa"} and "id" not in cancel
+    update("state_update", state="idle", stopReason="cancelled", background=[])
 close = receive("session/close")
 assert close["params"] == {"sessionId": "session-qa"}
 send(id=close["id"], result={})

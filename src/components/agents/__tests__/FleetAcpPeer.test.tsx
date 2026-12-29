@@ -292,3 +292,46 @@ it("keeps the resident opt-in distinct from first-turn recovery and binds the re
     requestedScope: ["worktree:read"], acpPeerRef: "e".repeat(64),
   }]);
 });
+
+it("admits only a separately pinned active ACP background policy", () => {
+  const configured = { ...peer, activeResume: true as const, backgroundResume: true as const };
+  expect(readAcpPeer(configured)).toEqual(configured);
+  expect(readAcpPeer({ ...configured, residentResume: true })).toEqual({ ...configured, residentResume: true });
+  expect(readAcpPeer({ ...peer, backgroundResume: true })).toBeNull();
+  expect(readAcpPeer({ ...peer, residentResume: true, backgroundResume: true })).toBeNull();
+  for (const isolation of ["macos-wasi-text-v1", "windows-lpac-text-v1"]) {
+    expect(readAcpPeer({ ...configured, isolation })).toBeNull();
+  }
+  for (const backgroundResume of [false, "yes", null, 1, undefined]) {
+    expect(readAcpPeer({ ...configured, backgroundResume })).toBeNull();
+  }
+  expect(readAcpPeer({ ...configured, background: [] })).toBeNull();
+});
+
+it.each([false, true])("reviews the exact opted-in background peer, resident=%s", async (resident) => {
+  window.history.replaceState({}, "", "/?fleetFixture=acp-recovery&backgroundResume=1&resident=" + Number(resident));
+  await open();
+  change("acp-v2");
+  const notice = screen.getByTestId("fleet-acp-peer");
+  expect(notice).toHaveTextContent(resident ? "including follow-up answers" : "Only the first read-only turn");
+  expect(notice).toHaveTextContent("active terminals, tool calls and direct child sessions must match");
+  act(() => setLocale("zh-CN"));
+  expect(notice).toHaveTextContent(resident ? "包括后续答复回合" : "仅首个只读回合");
+  expect(notice).toHaveTextContent("终端、工具调用和直属子会话，不重发提示词");
+  fireEvent.click(el("submit"));
+  await screen.findByTestId("fleet-plan-approve");
+  expect(requests()).toEqual([{
+    projectId: "example", objective: "Inspect a fixture", baseRef: "main", leadAgent: "acp-v2",
+    requestedScope: ["worktree:read"], acpPeerRef: (resident ? "a" : "b").repeat(64),
+  }]);
+});
+
+it("requires a fresh selection when the same named program loses background recovery", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=acp-recovery&backgroundResume=1");
+  await open();
+  change("acp-v2");
+  act(() => fleet.setState({ acpV2Peer: { ...peer, activeResume: true, peerRef: "f".repeat(64) } }));
+  expect(el("submit")).toBeDisabled();
+  expect(screen.getByTestId("fleet-acp-peer")).toHaveTextContent("configured peer changed");
+  expect(requests()).toEqual([]);
+});

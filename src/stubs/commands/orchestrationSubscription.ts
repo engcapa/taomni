@@ -46,6 +46,7 @@ export function subscriptionFixture(
   const branches = fixture === "run-tools" && ["1", "changed"].includes(new URLSearchParams(window.location.search).get("branches") ?? "");
   const directory = fixture === "run-tools" && new URLSearchParams(window.location.search).get("directory") === "1";
   const recovery = fixture === "acp-recovery";
+  const backgroundResume = recovery && new URLSearchParams(location.search).get("backgroundResume") === "1";
   const resident = recovery && new URLSearchParams(location.search).get("resident") === "1";
   const link = fixture === "public-link";
   const document = link || fixture === "public-document";
@@ -162,7 +163,9 @@ export function subscriptionFixture(
         ? { agentId: "acp-v2", state: "running" as const, uiKind: "work" as const, dispatchState: "active" as const,
           activeDispatchId: task.activeDispatchId ?? "disp-143", slotHeld: true, requestedScope: ["worktree:read"],
           acpRecovery: task.id === "T-141" ? "reconnecting" as const : task.id === "T-142" ? "reconnected" as const : "unverified" as const,
-          ...(task.id === "T-142" ? { acpInterruption: "available" as const } : {}) } : {}),
+          ...(task.id === "T-142" ? backgroundResume
+            ? { acpBackground: { reported: true, terminals: 1, toolCalls: 1, subagents: 1, other: 0 } }
+            : { acpInterruption: "available" as const } : {}) } : {}),
       ...(fixture === "acp-interrupt" && ["T-141", "T-142"].includes(task.id)
         ? { agentId: "acp-v2", state: "running" as const, uiKind: "work" as const, dispatchState: "active" as const, slotHeld: true,
             requestedScope: ["worktree:read"], acpInterruption: task.id === "T-141" ? "available" as const : "requested" as const } : {}),
@@ -196,8 +199,9 @@ export function subscriptionFixture(
         name: mac ? "wasi-example" : "offline-example", version: "1.0", peerRef: textPeer,
         isolation: mac ? "macos-wasi-text-v1" : "windows-lpac-text-v1",
       } } : {}),
-      ...(recovery ? { acpV2Peer: { name: "review-example", version: "2.1.0", peerRef: (resident ? "e" : "f").repeat(64),
-        activeResume: true, ...(resident ? { residentResume: true as const } : {}) } } : {}),
+      ...(recovery ? { acpV2Peer: { name: "review-example", version: "2.1.0", peerRef: (backgroundResume
+        ? resident ? "a" : "b" : resident ? "e" : "f").repeat(64), activeResume: true,
+        ...(resident ? { residentResume: true as const } : {}), ...(backgroundResume ? { backgroundResume: true as const } : {}) } } : {}),
       ...(fixture === "acp-peer" || fixture === "acp-background" || fixture === "acp-interrupt" ? { acpV2Peer: { name: "review-example", version: "2.1.0", peerRef: "c".repeat(64) } } : {}),
       maxConcurrentSlots: state.maxConcurrentSlots,
       activeSlots,
