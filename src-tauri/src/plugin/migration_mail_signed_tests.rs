@@ -72,6 +72,13 @@ fn signed_mail_upgrade_starts_the_installed_host_with_retained_migrated_data() {
     let custom = tempfile::tempdir().unwrap();
     let custom_root = custom.path().canonicalize().unwrap();
     legacy_profile(&profile, &custom_root);
+    Connection::open(profile.join("taomni.db"))
+        .unwrap()
+        .execute(
+            "UPDATE sessions SET options_json=?1 WHERE id='default'",
+            [json!({"mailCalDavUrl":"https://calendar.example.test/user/"}).to_string()],
+        )
+        .unwrap();
     let caches = [
         cached_mail(&profile.join("mail-cache"), "default", "old default inbox"),
         cached_mail(&custom_root, "custom", "old custom inbox"),

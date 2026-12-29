@@ -34,6 +34,8 @@ pub(super) enum Action {
     Candidates,
     #[serde(skip)]
     Message,
+    #[serde(skip)]
+    Calendar,
 }
 
 impl Action {
@@ -42,6 +44,7 @@ impl Action {
             Self::Contacts => "contacts.search",
             Self::Subjects | Self::Candidates => "mail.search",
             Self::Message => "mail.read",
+            Self::Calendar => "calendar.list",
         }
     }
     pub(super) fn methods(self) -> &'static [&'static str] {
@@ -49,6 +52,7 @@ impl Action {
             Self::Contacts => &["mail_search_contacts"],
             Self::Subjects => &["mail_list_cached_messages"],
             Self::Candidates => &["mail_list_cached_messages", "mail_list_cached_folders"],
+            Self::Calendar => &[taomni_mail_api::CALDAV_AGENDA],
             Self::Message => &[
                 "mail_list_cached_messages",
                 "mail_list_cached_folders",

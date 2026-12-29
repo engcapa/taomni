@@ -14,15 +14,34 @@ use std::{
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
+pub(super) enum Intent {
+    Search(Search),
+    Calendar(super::calendar::Window),
+}
+impl Intent {
+    pub fn action(&self) -> super::Action {
+        match self {
+            Self::Search(search) => search.action,
+            Self::Calendar(_) => super::Action::Calendar,
+        }
+    }
+}
 pub(super) struct Plan {
     pub account_ref: String,
     pub reader: Arc<Reader>,
     pub permission: Permission,
-    pub search: Search,
+    pub intent: Intent,
     pub review: String,
     pub deadline: Instant,
 }
 impl Plan {
+    pub fn search(&self) -> Result<&Search> {
+        if let Intent::Search(search) = &self.intent {
+            Ok(search)
+        } else {
+            Err(denied())
+        }
+    }
     pub fn check_time(&self) -> Result<()> {
         if self.deadline <= Instant::now() || self.permission.grant.expires_at_ms <= now_ms() {
             return Err(denied());

@@ -24,6 +24,36 @@ pub(crate) fn seed_cached_message(db: &rusqlite::Connection) {
     };
     upsert_folder(db, &folder).unwrap();
     upsert_message(db, &parsed).unwrap();
+    seed_agenda(db);
+}
+
+pub(crate) fn seed_agenda(db: &rusqlite::Connection) {
+    use taomni_mail_storage::agenda::{AgendaAction, AgendaState, EventDelta, MailAgendaEvent};
+    let now = now_ms() / 1000;
+    AgendaAction::Commit {
+        state: AgendaState {
+            base_url: Some("https://calendar.example.test/user/".into()),
+            collection_url: Some("https://calendar.example.test/user/calendar/".into()),
+            last_sync: Some(now - 1),
+            last_error: None,
+        },
+        events: Some(EventDelta {
+            replace_all: true,
+            resources: vec![(
+                "test.ics".into(),
+                vec![MailAgendaEvent {
+                    uid: "disposable-agenda-item".into(),
+                    summary: "Sample event".into(),
+                    location: Some("private room".into()),
+                    start: Some(now + 5400),
+                    end: Some(now + 9000),
+                    ..Default::default()
+                }],
+            )],
+        }),
+    }
+    .execute(db, "default")
+    .unwrap();
 }
 
 pub(crate) fn exercise(registry: Arc<PluginRegistry>, _profile: &Path) {
@@ -162,4 +192,24 @@ async fn owner_lookup(registry: Arc<PluginRegistry>, profile: &Path) {
     assert_eq!(body["text"].as_str().unwrap().trim(), "Local specimen only");
     assert!(body.get("html").is_none());
     assert!(call(read()).await.is_err());
+    let accounts = call(Command::Accounts {}).await.unwrap();
+    assert_eq!(accounts["accounts"][0]["calendar"], true);
+    let preview = call(Command::ReviewAgenda {
+        account_ref: accounts["accounts"][0]["accountRef"]
+            .as_str()
+            .unwrap()
+            .to_owned(),
+        days: 1,
+    })
+    .await
+    .unwrap();
+    assert_eq!(preview["action"], "calendar.list");
+    let run = || Command::Run {
+        review: preview["review"].as_str().unwrap().to_owned(),
+        confirmed: true,
+    };
+    let page = call(run()).await.unwrap();
+    assert_eq!(page["page"]["items"][0]["title"], "Sample event");
+    assert!(!page.to_string().contains("private room"));
+    assert!(call(run()).await.is_err());
 }

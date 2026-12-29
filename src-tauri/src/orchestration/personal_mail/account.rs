@@ -67,6 +67,7 @@ pub(super) struct Account {
     pub key: String,
     pub id: Zeroizing<String>,
     pub name: Zeroizing<String>,
+    pub calendar: bool,
 }
 
 impl Catalog {
@@ -98,11 +99,21 @@ impl Catalog {
             .find(|a| a.key == key)
             .ok_or_else(denied)
     }
+    pub(super) fn calendar_base(&self, account: &Account) -> Result<Zeroizing<String>> {
+        if !account.calendar {
+            return Err(denied());
+        }
+        self.verify()?;
+        self.revision.read(|db|db.query_row(
+            "SELECT json_extract(options_json,'$.mailCalDavUrl') FROM sessions WHERE id=?1 AND session_type='Mail'",
+            [account.id.as_str()],|r|r.get::<_,String>(0)).map(Zeroizing::new).map_err(|_|"missing".into())
+        ).map_err(|_|denied())
+    }
     pub(super) fn view(&self) -> Value {
         Value::Array(
             self.accounts
                 .iter()
-                .map(|a| json!({"accountRef":a.key,"name":a.name.as_str()}))
+                .map(|a| json!({"accountRef":a.key,"name":a.name.as_str(),"calendar":a.calendar}))
                 .collect(),
         )
     }
@@ -113,7 +124,13 @@ fn eligible(db: &rusqlite::Connection, epoch: u64) -> Result<Vec<Account>> {
     // keys, ambiguous aliases and malformed settings rather than choosing a
     // mailbox the person cannot distinguish in the confirmation.
     let mut stmt=db.prepare(
-        "SELECT id,name FROM sessions WHERE session_type='Mail'
+        "SELECT id,name,
+            CASE WHEN json_type(options_json,'$.mailCalDavUrl')='text'
+              AND length(json_extract(options_json,'$.mailCalDavUrl')) BETWEEN 9 AND 2048
+              AND json_extract(options_json,'$.mailCalDavUrl') LIKE 'https://%'
+              AND (SELECT count(*) FROM json_each(options_json) WHERE key='mailCalDavUrl')=1
+            THEN 1 ELSE 0 END
+          FROM sessions WHERE session_type='Mail'
           AND CASE WHEN length(CAST(options_json AS BLOB))<=262144 AND json_valid(options_json)
                THEN json_type(options_json)='object'
                 AND NOT EXISTS (SELECT 1 FROM json_each(options_json)
@@ -154,6 +171,7 @@ fn eligible(db: &rusqlite::Connection, epoch: u64) -> Result<Vec<Account>> {
             key: Uuid::new_v4().to_string(),
             id: Zeroizing::new(id),
             name: Zeroizing::new(name),
+            calendar: row.get(2).map_err(|_| denied())?,
         });
     }
     Ok(accounts)

@@ -9,8 +9,9 @@ export interface MailBinding {
 export interface LocalAccount {
   accountRef: string;
   name: string;
+  calendar: boolean;
 }
-interface AccountList {
+export interface AccountList {
   context: string;
   accounts: LocalAccount[];
   version: string;
@@ -53,13 +54,14 @@ export interface MailResults {
 export type MailCommand =
   | { type: "accounts" | "clear" | "check" }
   | ({ type: "review" } & LocalLookup)
+  | { type: "reviewAgenda"; accountRef: string; days: number }
   | { type: "read"; sourceReview: string; messageRef: string; confirmed: true }
   | { type: "run"; review: string; confirmed: true };
 
 const issue = () => new Error("orch.error.personalMailUnavailable");
-const localVersion = "0.1.61";
+export const localVersion = "0.1.61";
 const encoder = new TextEncoder();
-function line(value: unknown, bytes: number): value is string {
+export function safePersonalLine(value: unknown, bytes: number): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= bytes
     && value.trim() === value && encoder.encode(value).length <= bytes
     && !/[\p{Cc}\p{Cs}<>\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/u.test(value)
@@ -69,29 +71,29 @@ function line(value: unknown, bytes: number): value is string {
 
 export function validLookup({ accountRef, action, query, folder, prepareBody }: LocalLookup) {
   if (typeof prepareBody !== "boolean" || (prepareBody && action !== "mail.search")) return false;
-  if (!uuid(accountRef) || !line(query, 256) || Array.from(query).length < 2
+  if (!uuid(accountRef) || !safePersonalLine(query, 256) || Array.from(query).length < 2
     || Array.from(query).length > 64 || /[%_*?\\]/.test(query)) return false;
   if (action === "contacts.search") return folder === null;
-  return action === "mail.search" && line(folder, 128) && !/[*%\\]/.test(folder)
+  return action === "mail.search" && safePersonalLine(folder, 128) && !/[*%\\]/.test(folder)
     && folder.split("/").every((s) => s !== "" && s !== "." && s !== "..");
 }
 
-async function send<T extends { context: string }>(binding: MailBinding, command: MailCommand, count: number) {
+export async function sendPersonal<T extends { context: string }>(binding: MailBinding, command: MailCommand, count: number) {
   if (!binding.generation || !uuid(binding.context)) throw issue();
   const reply = await invoke<T>("orchestration_personal_mail", { request: { ...binding, command } });
   if (!fields(reply, count) || binding.context !== reply.context) throw issue();
   return reply;
 }
 
-function live(value: number, duration: number) {
+export function personalDeadline(value: number, duration: number) {
   return time(value) && value > Date.now() && value <= Date.now() + duration;
 }
 
 export async function localAccounts(binding: MailBinding) {
-  const reply = await send<AccountList>(binding, { type: "accounts" }, 4);
-  if (!live(reply.expiresAtMs, 180000) || reply.version !== localVersion
+  const reply = await sendPersonal<AccountList>(binding, { type: "accounts" }, 4);
+  if (!personalDeadline(reply.expiresAtMs, 180000) || reply.version !== localVersion
     || !Array.isArray(reply.accounts) || reply.accounts.length > 64
-    || reply.accounts.some((a) => !fields(a, 2) || !uuid(a.accountRef) || !line(a.name, 192))
+    || reply.accounts.some((a) => !fields(a, 3) || typeof a.calendar !== "boolean" || !uuid(a.accountRef) || !safePersonalLine(a.name, 192))
     || new Set(reply.accounts.map((a) => a.accountRef)).size !== reply.accounts.length
     || new Set(reply.accounts.map((a) => a.name.toLowerCase())).size !== reply.accounts.length) throw issue();
   return reply;
@@ -99,11 +101,11 @@ export async function localAccounts(binding: MailBinding) {
 
 export async function reviewLocal(binding: MailBinding, accounts: AccountList, lookup: LocalLookup) {
   const selected = accounts.accounts.find((a) => a.accountRef === lookup.accountRef);
-  if (!selected || accounts.context !== binding.context || !live(accounts.expiresAtMs, 180000)
+  if (!selected || accounts.context !== binding.context || !personalDeadline(accounts.expiresAtMs, 180000)
     || !validLookup(lookup)) throw issue();
-  const reply = await send<MailReview>(binding, { type: "review", ...lookup }, 10);
+  const reply = await sendPersonal<MailReview>(binding, { type: "review", ...lookup }, 10);
   if (!uuid(reply.review) || reply.name !== selected.name || reply.accountRef !== selected.accountRef
-    || !live(reply.expiresAtMs, 60000) || reply.expiresAtMs > accounts.expiresAtMs
+    || !personalDeadline(reply.expiresAtMs, 60000) || reply.expiresAtMs > accounts.expiresAtMs
     || reply.version !== accounts.version || reply.version !== localVersion || reply.action !== lookup.action
     || reply.prepareBody !== lookup.prepareBody || reply.query !== lookup.query || reply.folder !== lookup.folder) throw issue();
   return reply;
@@ -112,14 +114,14 @@ export async function reviewLocal(binding: MailBinding, accounts: AccountList, l
 export function matchesResults(reply: MailResults, plan: MailReview) {
   const contacts = plan.action === "contacts.search";
   if (!fields(reply, 5) || !uuid(plan.review) || reply.context !== plan.context || reply.review !== plan.review
-    || reply.action !== plan.action || reply.expiresAtMs !== plan.expiresAtMs || !live(reply.expiresAtMs, 60000)
+    || reply.action !== plan.action || reply.expiresAtMs !== plan.expiresAtMs || !personalDeadline(reply.expiresAtMs, 60000)
     || !fields(reply.page, 2) || typeof reply.page.limited !== "boolean" || !Array.isArray(reply.page.items)
     || reply.page.items.length > (contacts ? 8 : 32)) return false;
   const needle = plan.query.toLowerCase();
   const seen = new Set<string>();
   for (const row of reply.page.items) {
     if (!contacts) {
-      if (!(fields(row, 1) || fields(row, 2)) || !("subject" in row) || !line(row.subject, 512)
+      if (!(fields(row, 1) || fields(row, 2)) || !("subject" in row) || !safePersonalLine(row.subject, 512)
         || !row.subject.toLowerCase().includes(needle)) return false;
       if ("messageRef" in row) {
         if (!plan.prepareBody || !uuid(row.messageRef) || typeof row.messageRef !== "string" || seen.has(row.messageRef)
@@ -129,9 +131,9 @@ export function matchesResults(reply: MailResults, plan: MailReview) {
       } else if (!fields(row, 1)) return false;
       continue;
     }
-    if (!fields(row, 2) || !("email" in row) || !line(row.email, 254)
+    if (!fields(row, 2) || !("email" in row) || !safePersonalLine(row.email, 254)
       || !/^[a-z0-9_.+-]{1,64}@[a-z0-9.-]+\.[a-z0-9-]+$/i.test(row.email)
-      || (row.name !== null && !line(row.name, 192))) return false;
+      || (row.name !== null && !safePersonalLine(row.name, 192))) return false;
     const email = row.email.toLowerCase();
     if (seen.has(email) || !(email.includes(needle) || row.name?.toLowerCase().includes(needle))) return false;
     seen.add(email);
@@ -140,20 +142,20 @@ export function matchesResults(reply: MailResults, plan: MailReview) {
 }
 
 export async function runLocal(binding: MailBinding, plan: MailReview) {
-  if (binding.context !== plan.context || !uuid(plan.review) || !live(plan.expiresAtMs, 60000)
+  if (binding.context !== plan.context || !uuid(plan.review) || !personalDeadline(plan.expiresAtMs, 60000)
     || !validLookup(plan) || plan.version !== localVersion) throw issue();
-  const reply = await send<MailResults>(binding, { type: "run", review: plan.review, confirmed: true }, 5);
+  const reply = await sendPersonal<MailResults>(binding, { type: "run", review: plan.review, confirmed: true }, 5);
   if (!matchesResults(reply, plan)) throw issue();
   return reply;
 }
 
 export async function checkPersonal(binding: MailBinding) {
-  const reply = await send<{ context: string; current: true }>(binding, { type: "check" }, 2);
+  const reply = await sendPersonal<{ context: string; current: true }>(binding, { type: "check" }, 2);
   if (reply.current !== true) throw issue();
 }
 
 export async function clearPersonal(binding: MailBinding) {
-  const reply = await send<{ context: string; cleared: true }>(binding, { type: "clear" }, 2);
+  const reply = await sendPersonal<{ context: string; cleared: true }>(binding, { type: "clear" }, 2);
   if (reply.cleared !== true) throw issue();
 }
 
@@ -185,10 +187,10 @@ export async function readLocalMessage(binding: MailBinding, review: MailReview,
     || !validLookup(review) || !matchesResults(results, review) || review.version !== localVersion) throw issue();
   const message = availableMessages(results).find((row) => row.messageRef === messageRef);
   if (!message) throw issue();
-  const body = await send<LocalBody>(binding, {
+  const body = await sendPersonal<LocalBody>(binding, {
     type: "read", sourceReview: review.review, messageRef, confirmed: true,
   }, 6);
   if (body.sourceReview !== review.review || body.messageRef !== messageRef || body.subject !== message.subject
-    || !safeBody(body.text) || body.expiresAtMs !== results.expiresAtMs || !live(body.expiresAtMs, 60000)) throw issue();
+    || !safeBody(body.text) || body.expiresAtMs !== results.expiresAtMs || !personalDeadline(body.expiresAtMs, 60000)) throw issue();
   return body;
 }

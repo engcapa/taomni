@@ -124,8 +124,14 @@ impl Protected<'_, '_> {
         stamp(self.account, folder, self.rpc(Read::Folders)?)
     }
     pub(super) fn search(&self) -> Result<(Value, Option<Arc<Choices>>)> {
-        let search = &self.plan.search;
         let epoch = self.access.session.epoch;
+        if let super::Intent::Calendar(range) = &self.plan.intent {
+            let account = self.catalog.get(&self.plan.account_ref)?;
+            let base = self.catalog.calendar_base(account)?;
+            let page = range.execute(&base, epoch, |request| self.rpc(Read::Agenda(request)))?;
+            return Ok((page, None));
+        }
+        let search = self.plan.search()?;
         if search.action != Action::Candidates {
             let page = search.project(self.account, self.rpc(search.read())?, epoch)?;
             return Ok((page, None));
@@ -149,11 +155,11 @@ impl Protected<'_, '_> {
     }
     fn fetch(&self, stamp: [u8; 32], message: &Message) -> Result<Zeroizing<String>> {
         if self.permission.action != Action::Message
-            || self.plan.search.action != Action::Candidates
+            || self.plan.search()?.action != Action::Candidates
         {
             return Err(denied());
         }
-        let folder = self.plan.search.folder().ok_or_else(denied)?;
+        let folder = self.plan.search()?.folder().ok_or_else(denied)?;
         let check = || {
             if self.folder_stamp(folder)? != stamp {
                 return Err(denied());
@@ -161,9 +167,11 @@ impl Protected<'_, '_> {
             let headers = self.rpc(Read::Subjects(folder))?;
             // Exact account, folder, descending order, no duplicate UID or
             // hidden sentinel row can become authorized between actions.
-            self.plan
-                .search
-                .project(self.account, headers.clone(), self.access.session.epoch)?;
+            self.plan.search()?.project(
+                self.account,
+                headers.clone(),
+                self.access.session.epoch,
+            )?;
             message.current(headers)?;
             if self.folder_stamp(folder)? != stamp {
                 return Err(denied());

@@ -145,7 +145,10 @@ fn r280_account_selection_drops_private_options_and_rejects_aba_or_duplicate_nam
     let catalog = Catalog::open(&root, 1).unwrap();
     let view = catalog.view();
     let key = view[0]["accountRef"].as_str().unwrap();
-    assert_eq!(view, json!([{"name":"Work","accountRef":key}]));
+    assert_eq!(
+        view,
+        json!([{"name":"Work","accountRef":key,"calendar":false}])
+    );
     assert!(catalog.get("acct-1").is_err());
     assert_eq!(catalog.get(key).unwrap().id.as_str(), "acct-1");
     assert!(Catalog::open(&root, 1).unwrap().get(key).is_err());
@@ -350,5 +353,35 @@ async fn r280_deny_replicas_wrong_window_generation_and_locked_vault_before_acco
     assert_eq!(
         execute(owner, "main", request("g")).await.unwrap_err().code,
         ErrorCode::VaultLocked
+    );
+}
+
+#[test]
+fn r291_calendar_selects_only_the_distinct_configured_session_and_omits_route_details() {
+    let (_temp, root, db) = profile();
+    let set = |options: &str| {
+        db.execute(
+            "UPDATE sessions SET options_json=?1 WHERE id='acct-1'",
+            [options],
+        )
+        .unwrap()
+    };
+    set(r#"{"mailCalDavUrl":"https://calendar.example.test/"}"#);
+    let catalog = Catalog::open(&root, 1).unwrap();
+    let view = catalog.view();
+    assert_eq!(view[0]["calendar"], true);
+    assert!(!view.to_string().contains("example.test"));
+    let selected = catalog
+        .get(view[0]["accountRef"].as_str().unwrap())
+        .unwrap();
+    assert_eq!(
+        catalog.calendar_base(selected).unwrap().as_str(),
+        "https://calendar.example.test/"
+    );
+    set(r#"{"mailCalDavUrl":"https://first/","mailCalDavUrl":"https://second/"}"#);
+    assert!(catalog.calendar_base(selected).is_err());
+    assert_eq!(
+        Catalog::open(&root, 1).unwrap().view()[0]["calendar"],
+        false
     );
 }

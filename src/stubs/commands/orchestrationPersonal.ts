@@ -1,3 +1,4 @@
+import type { AgendaDays, AgendaReview } from "../../lib/orchestration/personalAgenda";
 import type { MailBinding, MailCommand, MailReview } from "../../lib/orchestration/personalMail";
 
 interface Fixture {
@@ -5,6 +6,7 @@ interface Fixture {
   accountRef: string;
   expiresAtMs: number;
   review?: MailReview;
+  agenda?: AgendaReview;
   spent?: boolean;
   selected?: string;
 }
@@ -27,11 +29,29 @@ export function personalFixture(args: Record<string, unknown>, owner: { generati
     const accountRef = crypto.randomUUID();
     const expiresAtMs = Date.now() + 180000;
     sessions.set(owner, { context, accountRef, expiresAtMs });
-    return { context, version, accounts: [{ name, accountRef }], expiresAtMs };
+    return { context, version, accounts: [{ name, accountRef, calendar: true }], expiresAtMs };
   }
   if (!current || context !== current.context || current.expiresAtMs <= Date.now()) throw new Error("Expired");
   if (command.type === "check") return { context, current: true };
-  if (command.type === "review" && !current.review && command.accountRef === current.accountRef) {
+  if (command.type === "reviewAgenda" && !current.review && !current.agenda && command.accountRef === current.accountRef) {
+    if (![1, 3, 7].includes(command.days)) throw new Error("Unavailable");
+    const fromMs = Math.floor(Date.now() / 1000) * 1000;
+    current.expiresAtMs = Math.min(current.expiresAtMs, Date.now() + 60000);
+    current.agenda = { context, review: crypto.randomUUID(), name, version, action: "calendar.list",
+      accountRef: command.accountRef, expiresAtMs: current.expiresAtMs, range: {
+        days: command.days as AgendaDays, fromMs, untilMs: fromMs + command.days * 86400000,
+      } };
+    return current.agenda;
+  }
+  if (command.type === "run" && current.agenda && !current.spent && command.confirmed && command.review === current.agenda.review) {
+    current.spent = true;
+    const { range, action, review, expiresAtMs } = current.agenda;
+    return { context, action, review, expiresAtMs, page: {
+      range, limited: true, lastSyncMs: range.fromMs - 1800000,
+      items: [{ title: "Sample event", startMs: range.fromMs + 3600000 }],
+    } };
+  }
+  if (command.type === "review" && !current.agenda && !current.review && command.accountRef === current.accountRef) {
     const { accountRef, action, query, folder, prepareBody } = command;
     if (folder && folder !== "INBOX") throw new Error("Unavailable");
     current.expiresAtMs = Math.min(current.expiresAtMs, Date.now() + 60000);

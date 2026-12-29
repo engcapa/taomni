@@ -1,0 +1,276 @@
+id: TC-AGENT-089
+title: Review upcoming calendar events in an already owned Mail cache
+description: Synthetic account, event title and sync time. Browser coverage excludes actual Mailbox ownership, IPC, signed host
+  and network isolation.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 140
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=personal-mail
+- vault_first_run: qa-agent-089
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-personal-open"]'
+- click: '[data-testid="fleet-personal-open"]'
+- wait_for: '[data-testid="fleet-personal-account"]'
+- select_option:
+    selector: '[data-testid="fleet-personal-account"]'
+    label: Local sample
+- select_option:
+    selector: '[data-testid="fleet-personal-action"]'
+    value: calendar.list
+- wait_for: '[data-testid="fleet-personal-range"]'
+- assert_not_visible: '[data-testid="fleet-personal-query"]'
+- assert_not_visible: '[data-testid="fleet-personal-prepare"]'
+- select_option:
+    selector: '[data-testid="fleet-personal-range"]'
+    value: '3'
+- assert_enabled: '[data-testid="fleet-personal-confirm"]'
+- click: '[data-testid="fleet-personal-confirm"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Local sample
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Next 72 hours
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: CalDAV cache
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: No sync or invitation
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-personal-notice"]'
+    contains: cancelled
+- assert_not_visible: '[data-testid="fleet-personal-agenda"]'
+- assert_focus_on: '[data-testid="fleet-personal-again"]'
+- click: '[data-testid="fleet-personal-again"]'
+- wait_for: '[data-testid="fleet-personal-account"]'
+- select_option:
+    selector: '[data-testid="fleet-personal-account"]'
+    label: Local sample
+- select_option:
+    selector: '[data-testid="fleet-personal-action"]'
+    value: calendar.list
+- wait_for: '[data-testid="fleet-personal-range"]'
+- assert_not_visible: '[data-testid="fleet-personal-query"]'
+- assert_not_visible: '[data-testid="fleet-personal-prepare"]'
+- select_option:
+    selector: '[data-testid="fleet-personal-range"]'
+    value: '7'
+- assert_enabled: '[data-testid="fleet-personal-confirm"]'
+- click: '[data-testid="fleet-personal-confirm"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Local sample
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Next 168 hours
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: CalDAV cache
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: No sync or invitation
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-personal-agenda"]'
+    contains: Calendar last synced
+- assert_text:
+    selector: '[data-testid="fleet-personal-agenda"]'
+    contains: Sample event
+- assert_text:
+    selector: '[data-testid="fleet-personal-agenda"]'
+    contains: omitted
+- assert_not_visible: '[data-testid="fleet-personal-message"]'
+- assert_not_visible: '[data-testid="fleet-personal-range"]'
+- assert_focus_on: '[data-testid="fleet-personal-again"]'
+- click: '[data-testid="fleet-personal-close"]'
+- assert_not_visible: '[data-testid="fleet-personal-agenda"]'
+- assert_focus_on: '[data-testid="fleet-personal-open"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Review the selected account and calendar cache window, then cancel before reading.
+    ui_standard:
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-SEL-01
+    - UI-KEY-01
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-I18N-01
+    - UI-I18N-03
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 8
+    - 9
+    - 13
+    - 15
+    - 21
+    checkpoints:
+    - step: 3
+      expectation: The unlocked workspace has loaded.
+    - step: 5
+      expectation: The main window offers a private lookup.
+    - step: 7
+      expectation: The current profile can select a personal account.
+    - step: 10
+      expectation: This saved account has a calendar.
+    - step: 11
+      expectation: The calendar has no mailbox filter.
+    - step: 12
+      expectation: There is no permission to open messages.
+    - step: 14
+      expectation: A bounded window can be reviewed.
+    - step: 16
+      expectation: The original account label is shown.
+    - step: 17
+      expectation: A precise horizon is required.
+    - step: 18
+      expectation: The person understands this is a local read.
+    - step: 19
+      expectation: No network changes are approved.
+    - step: 20
+      expectation: Cancel is the safe initial decision.
+    - step: 22
+      expectation: A declined review is retired.
+    - step: 23
+      expectation: No calendar was disclosed.
+    - step: 24
+      expectation: The next lookup starts from an empty selection.
+    results:
+    - 3
+    - 5
+    - 7
+    - 10
+    - 11
+    - 12
+    - 14
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+    - 22
+    - 23
+    - 24
+  - id: R2
+    requirement: Confirm the new horizon, inspect cached details and clear them on close.
+    ui_standard:
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-SEL-01
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-FND-07
+    - UI-I18N-01
+    - UI-I18N-03
+    actions:
+    - 25
+    - 27
+    - 28
+    - 32
+    - 34
+    - 40
+    - 47
+    checkpoints:
+    - step: 26
+      expectation: The current profile can select a personal account.
+    - step: 29
+      expectation: This saved account has a calendar.
+    - step: 30
+      expectation: The calendar has no mailbox filter.
+    - step: 31
+      expectation: There is no permission to open messages.
+    - step: 33
+      expectation: A bounded window can be reviewed.
+    - step: 35
+      expectation: The original account label is shown.
+    - step: 36
+      expectation: A precise horizon is required.
+    - step: 37
+      expectation: The person understands this is a local read.
+    - step: 38
+      expectation: No network changes are approved.
+    - step: 39
+      expectation: Cancel is the safe initial decision.
+    - step: 41
+      expectation: The current sync time is visible.
+    - step: 42
+      expectation: A synthetic event title appears with a timestamp.
+    - step: 43
+      expectation: The UI indicates a partial projection.
+    - step: 44
+      expectation: The result offers no mail action.
+    - step: 45
+      expectation: A consumed range cannot be resubmitted.
+    - step: 46
+      expectation: Another result needs a new selection.
+    - step: 48
+      expectation: Closing clears event titles.
+    - step: 49
+      expectation: Focus returns to the personal trigger.
+    - step: 50
+      expectation: No errors from dismissal or late responses.
+    results:
+    - 26
+    - 29
+    - 30
+    - 31
+    - 33
+    - 35
+    - 36
+    - 37
+    - 38
+    - 39
+    - 41
+    - 42
+    - 43
+    - 44
+    - 45
+    - 46
+    - 48
+    - 49
+    - 50
+  visual:
+  - check: Date window, zone and language
+    method: manual
+    reason: Compare start and end times across DST in English and Chinese, both themes and font endpoints, keyboard navigation
+      and focus restoration. Check accessibility of a long event title and status.
+  native:
+  - check: Calendar cache ownership, cancellation and sync consistency
+    method: external
+    reason: Use the signed Mail upgrade gate and a disposable profile. Require no imports, sync, invites or external calls. Verify
+      stale sync state, changed collection, revoked account, host restart, corrupted frames, Vault lock and profile switch block
+      release. Verify packaged IPC and cancellation on each target separately.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-04
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FND-07
+- UI-I18N-01
+- UI-I18N-03
+- UI-KEY-01
+- UI-SEL-01

@@ -13,7 +13,7 @@ use projection::{Action, Search};
 use serde::Deserialize;
 use serde_json::{Value, json};
 pub(crate) use session::Manager;
-use session::{Phase, Plan, Session};
+use session::{Intent, Phase, Plan, Session};
 use std::{
     sync::Arc,
     time::{Duration, Instant},
@@ -23,6 +23,7 @@ use uuid::Uuid;
 
 mod account;
 mod authority;
+mod calendar;
 #[cfg(test)]
 pub(crate) mod hosted;
 mod message;
@@ -64,6 +65,10 @@ pub(crate) struct Request {
 )]
 enum Command {
     Accounts {},
+    ReviewAgenda {
+        account_ref: String,
+        days: u8,
+    },
     Review {
         account_ref: String,
         action: Action,
@@ -184,7 +189,11 @@ impl<'a> Access<'a> {
             }
             search.action = Action::Candidates;
         }
-        let action = search.action;
+        self.review_intent(account_ref, Intent::Search(search))
+    }
+    fn review_intent(&self, account_ref: String, intent: Intent) -> Result<Value> {
+        let epoch = self.session.epoch;
+        let action = intent.action();
         let catalog = self.session.access(|phase| {
             let Phase::Accounts(catalog) = phase else {
                 return Err(denied());
@@ -195,21 +204,32 @@ impl<'a> Access<'a> {
         })?;
         catalog.verify()?;
         let account = catalog.get(&account_ref)?;
+        if matches!(intent, Intent::Calendar(_)) && !account.calendar {
+            return Err(denied());
+        }
         let record = authority::installed(&self.registry, action)?;
         let reader = Arc::new(Reader::bind(&self.registry, &record).map_err(|_| unavailable())?);
         let expires = (now_ms() + 60_000).min(self.session.expires_at);
         let permission = Permission::new(action, epoch, expires);
         permission.authorize(&*self.owner.store_guard()?, epoch, now_ms())?;
         let review = Uuid::new_v4().to_string();
-        let value = json!({
-            "review":review,"action":action.name(),"query":search.query.as_str(),"folder":search.folder(),
-            "prepareBody":prepare_body, "accountRef":account_ref,"name":account.name.as_str(),"version":record.manifest.version,"expiresAtMs":expires
+        let mut value = json!({
+            "review":review,"action":action.name(),"accountRef":account_ref,
+            "name":account.name.as_str(),"version":record.manifest.version,"expiresAtMs":expires
         });
+        match &intent {
+            Intent::Search(search) => {
+                value["query"] = json!(search.query.as_str());
+                value["folder"] = json!(search.folder());
+                value["prepareBody"] = json!(search.action == Action::Candidates);
+            }
+            Intent::Calendar(range) => value["range"] = range.view(),
+        }
         let plan = Arc::new(Plan {
             account_ref,
             reader: reader.clone(),
             permission,
-            search,
+            intent,
             review,
             deadline: Instant::now() + Duration::from_secs(60),
         });
@@ -226,7 +246,7 @@ impl<'a> Access<'a> {
         let admitted = self.protect(&catalog, &plan, &plan.permission)?;
         let (page, choices) = admitted.search()?;
         admitted.authorized()?;
-        let value = json!({"review":review,"action":plan.search.action.name(),"page":page,
+        let value = json!({"review":review,"action":plan.intent.action().name(),"page":page,
             "expiresAtMs":plan.permission.grant.expires_at_ms});
         self.release(&catalog, Some(&plan.reader), |phase| {
             plan.check_time()?;
@@ -265,6 +285,10 @@ fn apply(
     let access = Access::open(owner, session)?;
     let mut value = match command {
         Command::Accounts {} => access.accounts(),
+        Command::ReviewAgenda { account_ref, days } => access.review_intent(
+            account_ref,
+            Intent::Calendar(calendar::Window::new(days, now_ms())?),
+        ),
         Command::Review {
             account_ref,
             action,
@@ -337,7 +361,10 @@ pub(crate) async fn execute(
     } else {
         owner.personal_mail.get(&context, epoch)?
     };
-    let reviewing = matches!(command, Command::Review { .. });
+    let reviewing = matches!(
+        command,
+        Command::Review { .. } | Command::ReviewAgenda { .. }
+    );
     let host = owner.clone();
     let current = session.clone();
     let result = tokio::task::spawn_blocking(move || apply(&host, &current, command))

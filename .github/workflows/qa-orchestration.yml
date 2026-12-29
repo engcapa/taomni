@@ -344,9 +344,17 @@ jobs:
           cargo test --locked --lib native_agent_sqlite_replacement_and_reopen -- --ignored --test-threads=1 2>&1 | tee ../evidence/linux-agent-snapshot.log
           grep -F 'native_agent_sqlite_replacement_and_reopen ... ok' ../evidence/linux-agent-snapshot.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/linux-agent-snapshot.log
-          cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
+          cargo test --locked --lib -- orchestration r291_ --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           grep -F 'temp_index_checkpoint_restores_managed_worktree_and_enforces_r3_03_in_place_guards ... ok' ../evidence/unit-regressions.log
+          grep -F 'r291_calendar_selects_only_the_distinct_configured_session_and_omits_route_details ... ok' ../evidence/unit-regressions.log
+          grep -F 'r291_agenda_requires_fixed_days_the_same_cache_and_recent_sync ... ok' ../evidence/unit-regressions.log
+          grep -F 'r291_agenda_filters_to_the_original_interval_and_drops_private_metadata ... ok' ../evidence/unit-regressions.log
+          grep -F 'r291_agenda_rejects_reordered_duplicate_and_overflowing_responses ... ok' ../evidence/unit-regressions.log
+          grep -F 'r291_calendar_is_read_only_and_not_discoverable_through_the_lookup_command ... ok' ../evidence/unit-regressions.log
+          grep -F 'r291_calendar_projects_a_real_in_memory_mail_cache_without_creating_ownership ... ok' ../evidence/unit-regressions.log
+          grep -F 'r291_cached_agenda_never_supplies_an_import_or_writing_command ... ok' ../evidence/unit-regressions.log
+          grep -F 'r291_calendar_stream_rejects_oversized_and_invalid_local_frames ... ok' ../evidence/unit-regressions.log
           grep -F 'r286_body_choice_is_separate_from_plain_search_and_bound_to_the_exact_header ... ok' ../evidence/unit-regressions.log
           grep -F 'r286_duplicate_missing_or_unsafe_headers_never_offer_a_message ... ok' ../evidence/unit-regressions.log
           grep -F 'r286_uid_validity_and_the_selected_folder_are_rechecked ... ok' ../evidence/unit-regressions.log

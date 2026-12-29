@@ -4,6 +4,7 @@ import { AppDialogProvider } from "../../../lib/appDialogs";
 import { getLocale, setLocale } from "../../../lib/i18n";
 import { signalPluginRegistryChanged } from "../../../lib/pluginRegistryEvents";
 import { localCapabilities } from "../../../lib/orchestration/localPlan";
+import { matchesAgenda, reviewAgenda, runAgenda, type AgendaPage, type AgendaReview } from "../../../lib/orchestration/personalAgenda";
 import {
   localAccounts, matchesResults, readLocalMessage, reviewLocal, runLocal, validLookup,
   type MailCommand, type MailReview, type MailResults,
@@ -177,7 +178,7 @@ it("rejects extra transport fields, unapproved accounts, operation mismatches an
   const review: MailReview = { ...lookup, context: binding.context, expiresAtMs, version: "0.1.61", name: "A", review: crypto.randomUUID() };
   const result: MailResults = { context: binding.context, action: lookup.action, expiresAtMs, review: review.review,
     page: { items: [{ subject: "RIVER" }], limited: false } };
-  const list = { context: binding.context, expiresAtMs, version: review.version, accounts: [{ accountRef, name: "A" }] };
+  const list = { context: binding.context, expiresAtMs, version: review.version, accounts: [{ accountRef, name: "A", calendar: true }] };
   invoke.mockResolvedValueOnce({ ...list, hostPath: "private" });
   await expect(localAccounts(binding)).rejects.toThrow();
   invoke.mockResolvedValueOnce({ ...review, folder: "Sent" });
@@ -305,4 +306,84 @@ it("rejects body offers unless explicitly requested and drops forged, expanded o
     invoke.mockResolvedValueOnce({ ...body, ...patch });
     await expect(readLocalMessage(binding, review, results, choice.messageRef)).rejects.toThrow();
   }
+});
+
+it("confirms only an explicit agenda horizon and separates its results from local mail", async () => {
+  await open();
+  change("query", "River");
+  click("prepare");
+  change("action", "calendar.list");
+  for (const key of ["folder", "prepare", "query"]) expect(screen.queryByTestId("fleet-personal-" + key)).toBeNull();
+  expect(id("range")).toHaveValue("1");
+  change("range", "3");
+  click("confirm");
+  const dialog = await screen.findByTestId("confirm-dialog-message");
+  expect(dialog).toHaveTextContent("Next 72 hours");
+  expect(dialog).toHaveTextContent("CalDAV cache");
+  expect(dialog).not.toHaveTextContent("River");
+  expect(dialog).not.toHaveTextContent("INBOX");
+  expect(screen.getByTestId("confirm-dialog-cancel")).toHaveFocus();
+  expect(calls()[1]).toEqual({ type: "reviewAgenda", accountRef: expect.any(String), days: 3 });
+  fireEvent.click(screen.getByTestId("confirm-dialog-cancel"));
+  expect(await screen.findByTestId("fleet-personal-notice")).toHaveTextContent("cancelled");
+  expect(actions()).not.toContain("run");
+  click("again");
+  await choose();
+  expect(id("action")).toHaveValue("mail.search");
+  change("action", "calendar.list");
+  expect(id("range")).toHaveValue("1");
+  change("range", "7");
+  click("confirm");
+  expect(await screen.findByTestId("confirm-dialog-message")).toHaveTextContent("Next 168 hours");
+  await confirm();
+  const agenda = await screen.findByTestId("fleet-personal-agenda");
+  expect(agenda).toHaveTextContent("Calendar last synced");
+  expect(agenda).toHaveTextContent("Sample event");
+  expect(agenda.querySelectorAll("time")).toHaveLength(1);
+  expect(agenda).toHaveTextContent("omitted");
+  expect(id("again")).toHaveFocus();
+  expect(screen.queryByTestId("fleet-personal-results")).toBeNull();
+  expect(JSON.stringify(fleet.getState())).not.toContain("Sample event");
+  act(() => vault.setState({ transitionPending: true }));
+  expect(screen.queryByTestId("fleet-personal-agenda")).toBeNull();
+  expect(actions().at(-1)).toBe("clear");
+});
+
+it("hides agenda access without a configured account and rejects calendar privilege injection", async () => {
+  invoke.mockImplementation(async (name, args) => {
+    const reply = await invokeOrchestration(name, args);
+    if (name === endpoint && args.request.command.type === "accounts") {
+      const list = reply as { accounts: { calendar: boolean }[] };
+      list.accounts[0].calendar = false;
+    }
+    return reply;
+  });
+  await open();
+  expect(screen.queryByRole("option", { name: "Upcoming calendar events" })).toBeNull();
+  const binding = { generation: "g", context: crypto.randomUUID() };
+  const account = { accountRef: crypto.randomUUID(), name: "Work", calendar: false };
+  const accounts = { accounts: [account], context: binding.context, version: "0.1.61", expiresAtMs: Date.now() + 60000 };
+  await expect(reviewAgenda(binding, accounts, account.accountRef, 3)).rejects.toThrow();
+  expect(actions()).toEqual(["accounts"]);
+});
+
+it("rejects shifted windows, out-of-order events, extra details, stale sync state and wrong actions", async () => {
+  const fromMs = Math.floor(Date.now() / 1000) * 1000;
+  const range = { days: 1 as const, fromMs, untilMs: fromMs + 86400000 };
+  const event = { title: "Start", startMs: fromMs + 1000 };
+  const page: AgendaPage = { range, lastSyncMs: fromMs - 10000, limited: false, items: [event] };
+  expect(matchesAgenda(page, range)).toBe(true);
+  for (const patch of [
+    { range: { ...range, fromMs: fromMs - 1 } }, { range: { ...range, untilMs: range.untilMs + 1000 } },
+    { lastSyncMs: fromMs + 10000 }, { lastSyncMs: fromMs - 61 * 86400000 }, { items: Array(33).fill(event) },
+    { items: [{ ...event, location: "private" }] }, { items: [{ ...event, startMs: range.untilMs }] },
+    { items: [event, { ...event, startMs: fromMs }] }, { items: [{ ...event, title: "token=invalid" }] },
+    { items: [{ ...event, title: "bad\u200btext" }] },
+  ]) expect(matchesAgenda({ ...page, ...patch }, range)).toBe(false);
+  const plan: AgendaReview = {
+    context: crypto.randomUUID(), accountRef: crypto.randomUUID(), name: "Work", range,
+    action: "calendar.list", version: "0.1.61", review: crypto.randomUUID(), expiresAtMs: fromMs + 30000,
+  };
+  invoke.mockResolvedValueOnce({ context: plan.context, review: plan.review, expiresAtMs: plan.expiresAtMs, page, action: "mail.search" });
+  await expect(runAgenda({ generation: "g", context: plan.context }, plan)).rejects.toThrow();
 });
