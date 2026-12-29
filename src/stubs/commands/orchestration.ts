@@ -249,6 +249,10 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
     }
 
     if (command === "task.create") {
+      if ((params.spec as { delegateUnder?: unknown } | undefined)?.delegateUnder !== undefined) {
+        // There is no current root grant or child lease in the browser.
+        return { ok: false, requestId, error: { code: "PREVIEW_STALE", messageKey: "orch.error.delegatePlanChanged" } } as T;
+      }
       const taskId = `T-${1 + Math.max(140, ...state.tasks.map((task) => Number(task.id.slice(2))))}`;
       const deps = Array.isArray(params.dependsOn) ? params.dependsOn : [];
       const task: OrchestrationTask = {

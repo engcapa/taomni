@@ -31,6 +31,7 @@ import { useOrchestrationStore, type DiffAnnotation } from "../../stores/orchest
 import { SectionTabs, sectionTab } from "../ui/SectionTabs";
 import { FleetAcpResident } from "./FleetAcpResident";
 import { FleetAcpInterrupt, FleetAcpRecovery } from "./FleetAcpInterrupt";
+import { FleetSubCoordinator } from "./FleetSubCoordinator";
 import { FleetAcpOutput } from "./FleetAcpOutput";
 import { FleetAcpBackground } from "./FleetAcpBackground";
 import { useVaultStore } from "../../stores/vaultStore";
@@ -336,6 +337,8 @@ export function FleetTaskDetail({
         task.requestedScope?.includes("document.edit") &&
         <FleetDocumentHistory generation={generation} taskId={task.id} />}
 
+      {connected && !readOnly && !locked && label === "main" && run?.state === "active" && task.subCoordinator &&
+        <FleetSubCoordinator task={task} generation={generation} epoch={epoch} />}
       {connected && !readOnly && !locked && label === "main" && run?.state === "active" && task.acpOutputPeerRef &&
         <FleetAcpOutput task={task} generation={generation} epoch={epoch} />}
       {ptyPlan && ptyPreset && !readOnly && !task.planOnly && task.activeDispatchId &&

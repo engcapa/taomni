@@ -269,6 +269,10 @@ impl OrchestrationStore {
                 "orch.error.invalidDependency",
             ));
         }
+        if params.spec.get("subCoordinator").is_some() || params.spec.get("delegateUnder").is_some()
+        {
+            return Err(super::delegate_plan::subplan::denied());
+        }
         match principal.role {
             PrincipalRole::Human => {
                 let role = if params.parent_task_id.is_none()
@@ -278,7 +282,10 @@ impl OrchestrationStore {
                 } else {
                     "worker"
                 };
-                if params.parent_task_id.is_some() {
+                if let Some(parent) = params.parent_task_id.as_deref() {
+                    if super::delegate_plan::subplan::nested(self, parent)? {
+                        return Err(super::delegate_plan::subplan::denied());
+                    }
                     self.create_delegated_task(params, None, now)
                 } else {
                     self.create_task_with_role(params, role, now)
@@ -321,6 +328,7 @@ impl OrchestrationStore {
                 for dep in &params.depends_on {
                     super::authority::verify_actor_controls_task(self, principal, dep)?;
                 }
+                super::delegate_plan::subplan::leaf(self, principal, &caller, params, now)?;
                 let grant_id = super::authority::delegation_grant(
                     self,
                     &caller,
@@ -394,6 +402,17 @@ impl OrchestrationStore {
             })
             .map_err(|e| store_err("finish delegated task", e))?;
         result
+    }
+
+    pub(super) fn create_subcoordinator(
+        &mut self,
+        principal: &super::contract::AuthenticatedPrincipal,
+        params: &CreateTaskParams,
+        now: i64,
+    ) -> Result<(String, String, u64), OrchestrationError> {
+        super::delegate_plan::subplan::create(self, principal, params, now, |s, p, grant| {
+            s.create_delegated_task(p, Some(grant), now)
+        })
     }
 
     pub fn create_task(

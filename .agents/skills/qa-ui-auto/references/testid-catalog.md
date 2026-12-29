@@ -4429,6 +4429,17 @@
 - `[data-testid="fleet-acp-workspace-confirm"]` — interactive [optional] — F-WS-6.fleet-acp-workspace-confirm
 - `[data-testid="fleet-acp-file-confirm"]` — interactive [optional] — F-WS-6.fleet-acp-file-confirm
 - `[data-testid="fleet-output"]` — display [optional] — F-WS-6.fleet-output
+- `[data-testid="fleet-sub"]` — display [optional] — F-WS-6.fleet-sub
+- `[data-testid="fleet-sub-source"]` — display [optional] — F-WS-6.fleet-sub-source
+- `[data-testid="fleet-sub-scope"]` — display [optional] — F-WS-6.fleet-sub-scope
+- `[data-testid="fleet-sub-budget"]` — display [optional] — F-WS-6.fleet-sub-budget
+- `[data-testid="fleet-sub-title"]` — interactive [optional] — F-WS-6.fleet-sub-title
+- `[data-testid="fleet-sub-agree"]` — interactive [optional] — F-WS-6.fleet-sub-agree
+- `[data-testid="fleet-sub-review"]` — interactive [optional] — F-WS-6.fleet-sub-review
+- `[data-testid="fleet-sub-clear"]` — interactive [optional] — F-WS-6.fleet-sub-clear
+- `[data-testid="fleet-sub-invalid"]` — display [optional] — F-WS-6.fleet-sub-invalid
+- `[data-testid="fleet-sub-status"]` — display [optional] — F-WS-6.fleet-sub-status
+- `[data-testid="fleet-sub-reload"]` — interactive [optional] — F-WS-6.fleet-sub-reload
 - `[data-testid="fleet-output-read"]` — interactive [optional] — F-WS-6.fleet-output-read
 - `[data-testid="fleet-output-text"]` — display [optional] — F-WS-6.fleet-output-text
 - `[data-testid="fleet-output-accept"]` — interactive [optional] — F-WS-6.fleet-output-accept

@@ -1,4 +1,5 @@
 import { devProfilesEN, devProfilesZHCN } from "./orchestrationDevProfiles";
+import { subCoordinatorEN, subCoordinatorZHCN } from "./orchestrationSubCoordinator";
 import { acpOutputEN, acpOutputZHCN } from "./orchestrationAcpOutput";
 import { geminiEN, geminiZHCN } from "./orchestrationGemini";
 import { webEN, webZHCN } from "./orchestrationDocument";
@@ -32,6 +33,7 @@ import { ptyEN, ptyZHCN } from "./orchestrationPty";
 export const automationEN = {
   ...limitEN,
   ...devProfilesEN,
+  ...subCoordinatorEN,
   ...acpOutputEN,
   ...geminiEN,
   ...calendarEN,
@@ -300,6 +302,7 @@ export const automationEN = {
 export const automationZHCN = {
   ...limitZHCN,
   ...devProfilesZHCN,
+  ...subCoordinatorZHCN,
   ...acpOutputZHCN,
   ...geminiZHCN,
   ...calendarZHCN,

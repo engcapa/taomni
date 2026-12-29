@@ -1,0 +1,105 @@
+//! Paired CLI acceptance only in a disposable hosted Linux job.
+use super::*;
+use crate::orchestration::{listener::Listener, supervisor_lease::PublishedLease};
+use std::{
+    io::{BufRead, BufReader, Write},
+    process::{Command, Stdio},
+};
+
+#[test]
+#[ignore = "requires the paired Linux CLI, real UDS and isolated desktop profile"]
+fn orchestration_native_subcoordinator_gets_one_readonly_leaf_and_loses_access_with_its_parent() {
+    let f = setup("Codex", "640");
+    let listener = Listener::start(&f.owner).unwrap();
+    let branch = f.accept();
+    let child = claim(&f.owner);
+    assert_eq!(child.task_id, branch);
+    let (regular, token) = f.tokens(&child);
+    let pair =
+        PublishedLease::publish_pair(f.dir.path(), &child.dispatch_id, &regular, Some(&token))
+            .unwrap();
+    let mut cli = Command::new(std::env::var_os("TAOMNI_QA_CLI").expect("paired CLI"))
+        .env_clear()
+        .env("TAOMNI_RUN_ID", &child.run_id)
+        .env("TAOMNI_TASK_ID", &child.task_id)
+        .env("TAOMNI_DISPATCH_ID", &child.dispatch_id)
+        .env("TAOMNI_AGENT_ID", "Codex")
+        .env("TAOMNI_PROFILE_DIR", f.dir.path())
+        .env("TAOMNI_LEASE_FILE", pair.with_extension("delegate.lease"))
+        .args(["orchestration", "delegate-mcp"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = cli.stdin.take().unwrap();
+    let mut output = BufReader::new(cli.stdout.take().unwrap());
+    {
+        let mut rpc = |frame: Value| {
+            writeln!(input, "{frame}").unwrap();
+            input.flush().unwrap();
+            if frame.get("id").is_none() {
+                return Value::Null;
+            }
+            let mut line = String::new();
+            output.read_line(&mut line).unwrap();
+            assert!(
+                !line.contains(&token) && !line.contains(&regular) && !line.contains("leaseToken")
+            );
+            let reply: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(reply["id"], frame["id"]);
+            reply
+        };
+        assert_eq!(
+            rpc(json!({"jsonrpc":"2.0","method":"initialize","id":1,
+            "params":{"protocolVersion":"2025-06-18"}}))["result"]["protocolVersion"],
+            "2025-06-18"
+        );
+        rpc(json!({"jsonrpc":"2.0","method":"notifications/initialized"}));
+        let list = rpc(json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}));
+        let tools = list["result"]["tools"].as_array().unwrap();
+        assert_eq!(tools.len(), 1);
+        assert_eq!(tools[0]["name"], "delegate_task");
+        let request = |id: u64, key: &str| {
+            json!({
+            "jsonrpc":"2.0","id":id,"method":"tools/call","params":{"name":"delegate_task",
+              "arguments":{"idempotencyKey":key,"title":"Compare public labels"}}})
+        };
+        let first = rpc(request(3, "child"))["result"].clone();
+        assert_eq!(first["isError"], false);
+        assert_eq!(rpc(request(4, "child"))["result"], first);
+        assert_eq!(rpc(request(5, "second"))["result"]["isError"], true);
+        assert_eq!(f.count(), 3);
+        assert_eq!(f.reserve(), "240");
+        let report: Value =
+            serde_json::from_str(first["content"][0]["text"].as_str().unwrap()).unwrap();
+        let leaf = report["taskId"].as_str().unwrap();
+        assert!(
+            call(
+                &f.owner,
+                "main",
+                "worker.stop",
+                json!({"taskId":f.root.task_id})
+            )
+            .ok
+        );
+        assert_eq!(rpc(request(6, "child"))["result"]["isError"], true);
+        let state: String = f
+            .owner
+            .store_guard()
+            .unwrap()
+            .conn
+            .query_row(
+                "SELECT state FROM tasks WHERE id=?1 AND role='worker' AND parent_task_id=?2
+                AND depth=2 AND requested_scope_json='[\"worktree:read\"]'",
+                params![leaf, branch],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(state, "cancelled");
+    }
+    drop(input);
+    let status = cli.wait_with_output().unwrap();
+    assert!(status.status.success() && status.stderr.is_empty());
+    listener.stop();
+}

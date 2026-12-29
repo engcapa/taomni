@@ -340,7 +340,11 @@ pub(super) fn dispatch_command(
                 ));
             }
             let p: CreateTaskParams = parse_params(&req.params)?;
-            let (task_id, state, seq) = store.create_task_for_principal(principal, &p, now)?;
+            let (task_id, state, seq) = if p.spec.get("delegateUnder").is_some() {
+                store.create_subcoordinator(principal, &p, now)?
+            } else {
+                store.create_task_for_principal(principal, &p, now)?
+            };
             let res = json!({ "taskId": task_id, "state": state });
             (seq, res, Some("claim_or_observe"), task_id)
         }

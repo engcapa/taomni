@@ -18400,6 +18400,50 @@ controls:
   selector: '[data-testid="fleet-output"]'
   kind: display
   optional: true
+- id: fleet-sub
+  selector: '[data-testid="fleet-sub"]'
+  kind: display
+  optional: true
+- id: fleet-sub-source
+  selector: '[data-testid="fleet-sub-source"]'
+  kind: display
+  optional: true
+- id: fleet-sub-scope
+  selector: '[data-testid="fleet-sub-scope"]'
+  kind: display
+  optional: true
+- id: fleet-sub-budget
+  selector: '[data-testid="fleet-sub-budget"]'
+  kind: display
+  optional: true
+- id: fleet-sub-title
+  selector: '[data-testid="fleet-sub-title"]'
+  kind: interactive
+  optional: true
+- id: fleet-sub-agree
+  selector: '[data-testid="fleet-sub-agree"]'
+  kind: interactive
+  optional: true
+- id: fleet-sub-review
+  selector: '[data-testid="fleet-sub-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-sub-clear
+  selector: '[data-testid="fleet-sub-clear"]'
+  kind: interactive
+  optional: true
+- id: fleet-sub-invalid
+  selector: '[data-testid="fleet-sub-invalid"]'
+  kind: display
+  optional: true
+- id: fleet-sub-status
+  selector: '[data-testid="fleet-sub-status"]'
+  kind: display
+  optional: true
+- id: fleet-sub-reload
+  selector: '[data-testid="fleet-sub-reload"]'
+  kind: interactive
+  optional: true
 - id: fleet-output-read
   selector: '[data-testid="fleet-output-read"]'
   kind: interactive
@@ -20452,6 +20496,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R636–R640 的 TC-AGENT-158 核对主窗口指定下级协调员的原始任务、只读限制、预算、目标变更、个人确认、取消及拒绝。Linux 原生配套 CLI、槽位、两级授权、撤销和唯一子任务另需托管证据。
 
 R631–R635 的 TC-AGENT-157 逐户复核无共同有效时段的签名报告，要求单一精确预算与运行逐笔出资一致。明确选择、复验两账簿后重新审批单户，原运行限额及冻结继续生效。实际签发方、登录、原生窗口和派发拒绝另需托管证据。
 

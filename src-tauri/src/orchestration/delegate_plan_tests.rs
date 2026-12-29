@@ -186,5 +186,8 @@ fn r127_changed_run_policy_invalidates_review_but_never_prevents_cancellation() 
     );
 }
 
+#[path = "delegate_subplan_tests.rs"]
+mod subplan_tests;
+
 #[path = "delegate_status_tests.rs"]
 mod status;

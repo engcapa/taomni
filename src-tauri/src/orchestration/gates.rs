@@ -371,6 +371,8 @@ impl OrchestrationStore {
                 "delegate.plan".into(),
                 #[cfg(target_os = "linux")]
                 "delegate.status".into(),
+                #[cfg(target_os = "linux")]
+                "delegate.subCoordinator".into(),
             ]
             .into_iter()
             .chain(

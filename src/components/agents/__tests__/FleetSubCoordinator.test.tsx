@@ -1,0 +1,183 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { AppDialogProvider } from "../../../lib/appDialogs";
+import { getLocale, setLocale } from "../../../lib/i18n";
+import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
+import { useVaultStore as vault } from "../../../stores/vaultStore";
+import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
+import { AgentsPlatformView } from "../AgentsPlatformView";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+const url = window.location.href;
+const locale = getLocale();
+const title = "Check public README headings";
+const prefix = "fleet-sub-";
+const field = (suffix: string) => screen.getByTestId(prefix + suffix);
+const click = (suffix: string) => fireEvent.click(field(suffix));
+const input = (value: string) => fireEvent.change(field("title"), { target: { value } });
+const missing = (suffix: string) => expect(screen.queryByTestId(prefix + suffix)).toBeNull();
+const writes = () => invoke.mock.calls.filter(([command, args]) =>
+  command === "orchestration_request" && args.request.command === "task.create");
+const acceptance = () => screen.getByTestId("confirm-dialog-confirm");
+const receipt = (requestId: string) => ({
+  ok: true, requestId, seq: "10", result: { state: "ready", taskId: "task-" + "e".repeat(32) }, next: "claim_or_observe",
+});
+
+beforeEach(() => {
+  setLocale("en");
+  fleet.setState(fleet.getInitialState(), true);
+  window.history.replaceState({}, "", "/?fleetFixture=sub-coordinator");
+  resetOrchestrationStub();
+  invoke.mockReset().mockImplementation(invokeOrchestration);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vault.setState(vault.getInitialState(), true);
+  setLocale(locale);
+  window.history.replaceState({}, "", url);
+});
+
+async function open() {
+  render(<AppDialogProvider><AgentsPlatformView /></AppDialogProvider>);
+  fireEvent.click(await screen.findByTestId("fleet-task-item-T-141"));
+  await screen.findByTestId(prefix + "title");
+  expect(writes()).toHaveLength(0);
+}
+
+async function decide() {
+  await open();
+  input(title);
+  click("agree");
+  field("review").focus();
+  click("review");
+  await screen.findByTestId("confirm-dialog-confirm");
+  expect(screen.getByTestId("confirm-dialog-message")).toHaveTextContent(title);
+}
+
+it("discloses each hold and the exact task, invalidates an edited goal and clears local consent", async () => {
+  await open();
+  expect(field("source")).toHaveTextContent("Codex · Parent task T-141");
+  expect(field("budget")).toHaveTextContent("Run limit USD 0.5 · Committed USD 0.125");
+  expect(field("scope")).toHaveTextContent("one read-only task");
+  expect(field("agree")).toBeDisabled();
+  input("token=not_for_display");
+  expect(field("invalid")).toHaveTextContent("512 UTF-8 bytes");
+  expect(field("review")).toBeDisabled();
+  input(title);
+  click("agree");
+  expect(field("review")).toBeEnabled();
+  input(title + " again");
+  expect(field("agree")).not.toBeChecked();
+  expect(field("review")).toBeDisabled();
+  click("agree");
+  act(() => setLocale("zh-CN"));
+  expect(field("scope")).toHaveTextContent("不能写入文件");
+  expect(field("review")).toHaveTextContent("复核分配");
+  click("clear");
+  expect(field("title")).toHaveValue("");
+  expect(field("title")).toHaveFocus();
+  expect(field("agree")).not.toBeChecked();
+  expect(writes()).toHaveLength(0);
+});
+
+it("restores focus after cancellation, then submits only the displayed root offer once and treats a stale reply as refused", async () => {
+  await decide();
+  await act(async () => { fireEvent.click(screen.getByTestId("confirm-dialog-cancel")); });
+  await waitFor(() => expect(field("review")).toHaveFocus());
+  expect(writes()).toHaveLength(0);
+  click("review");
+  await screen.findByTestId("confirm-dialog-confirm");
+  const view = fleet.getState().tasks.find((task) => task.id === "T-141")!.subCoordinator;
+  await act(async () => { fireEvent.click(acceptance()); });
+  expect(await screen.findByTestId(prefix + "status")).toHaveTextContent("refused");
+  expect(writes()).toHaveLength(1);
+  expect(writes()[0][1].request.params).toEqual({
+    runId: "run-billing-1", parentTaskId: "T-141", agentId: "Codex", title,
+    requestedScope: ["worktree:read", "delegate.task"],
+    spec: { delegateUnder: { review: view, confirmed: true, oneReadOnlyChild: true } },
+  });
+  missing("review");
+  missing("title");
+  expect(field("reload")).toBeEnabled();
+  await act(async () => { click("reload"); });
+  expect(writes()).toHaveLength(1);
+  expect(field("agree")).not.toBeChecked();
+});
+
+it("refreshes only after an exact creation receipt and ignores a second click", async () => {
+  await decide();
+  const refresh = vi.spyOn(fleet.getState(), "refresh").mockResolvedValue();
+  invoke.mockImplementationOnce(async (_, { request }) => receipt(request.requestId));
+  const button = acceptance();
+  await act(async () => { fireEvent.click(button); fireEvent.click(button); });
+  expect(field("status")).toHaveTextContent("queued");
+  expect(writes()).toHaveLength(1);
+  expect(refresh).toHaveBeenCalledOnce();
+  missing("review");
+});
+
+it.each(["vault", "generation", "role", "owner", "scope", "limit", "freeze", "attempt", "dispatch", "root"])(
+  "withdraws an open review after a change to %s", async (change) => {
+    await decide();
+    const old = acceptance();
+    await act(async () => {
+      const s = fleet.getState();
+      if (change === "vault") vault.setState({ state: "locked", securityEpoch: vault.getState().securityEpoch + 1 });
+      else if (change === "generation") fleet.setState({ generation: "different" });
+      else if (change === "role") fleet.setState({ capabilities: ["delegate.plan", "run.plan"] });
+      else if (change === "owner") fleet.setState({ windowLabel: "detached" });
+      else if (change === "freeze") fleet.setState({ runs: s.runs.map((r) => ({ ...r, state: "frozen" })) });
+      else if (change === "root") fleet.setState({ selectedTaskId: "T-142" });
+      else fleet.setState({ tasks: s.tasks.map((t) => t.id !== "T-141" ? t
+        : change === "limit" ? { ...t, subCoordinator: { ...t.subCoordinator!, limitNano: "375000000" } }
+          : change === "scope" ? { ...t, requestedScope: ["worktree:read", "delegate.task"] }
+            : change === "attempt" ? { ...t, attemptCount: 2 } : { ...t, activeDispatchId: "other" }) });
+    });
+    expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
+    fireEvent.click(old);
+    expect(writes()).toHaveLength(0);
+    expect(screen.queryByDisplayValue(title)).toBeNull();
+    if (screen.queryByTestId(prefix + "title")) expect(field("review")).toBeDisabled();
+  });
+
+it("clears a draft and withdraws the review when the window is hidden", async () => {
+  await decide();
+  vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+  expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
+  expect(field("title")).toHaveValue("");
+  expect(field("agree")).not.toBeChecked();
+  expect(writes()).toHaveLength(0);
+});
+
+it("does not send at the deadline, even when the dialog is still present", async () => {
+  await decide();
+  const expires = fleet.getState().tasks.find((t) => t.id === "T-141")!.subCoordinator!.expiresAtMs;
+  vi.spyOn(Date, "now").mockReturnValue(expires);
+  await act(async () => { fireEvent.click(acceptance()); });
+  expect(writes()).toHaveLength(0);
+});
+
+it.each(["timeout", "wrong owner", "IPC"])("keeps a %s response uncertain without resubmitting or reopening the editor", async (kind) => {
+  await decide();
+  vi.useFakeTimers();
+  let resolve!: (arg: unknown) => void;
+  invoke.mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+  await act(async () => { fireEvent.click(acceptance()); });
+  expect(field("status")).toHaveTextContent("Checking");
+  missing("review");
+  missing("reload");
+  const request = writes()[0][1].request;
+  if (kind === "timeout") await act(async () => { await vi.advanceTimersByTimeAsync(15_001); });
+  await act(async () => { resolve(kind === "IPC" ? { ok: false, requestId: request.requestId, error: { code: "IPC" } }
+    : receipt(kind === "timeout" ? request.requestId : "another")); });
+  expect(field("status")).toHaveTextContent("unknown");
+  expect(field("reload")).toBeEnabled();
+  expect(writes()).toHaveLength(1);
+  missing("review");
+});

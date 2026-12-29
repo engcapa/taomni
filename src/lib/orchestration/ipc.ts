@@ -54,6 +54,7 @@ export interface OrchestrationTask {
     | "cancelled";
   activeDispatchId?: string | null;
   delegatePlan?: import("./delegatePlan").DelegatePlan;
+  subCoordinator?: import("./subCoordinator").SubCoordinator;
   acpTextPeerRef?: string | null;
   acpOutputPeerRef?: string;
   ptyInterruptedExit?: import("./ptyInterruptedExit").PtyInterruptedExit;

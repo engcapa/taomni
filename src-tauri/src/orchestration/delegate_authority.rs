@@ -123,13 +123,17 @@ pub(super) fn validate(
     let (agent,scope):(String,String)=store.conn.query_row(
         "SELECT t.agent_id,t.requested_scope_json FROM tasks t JOIN dispatches d ON t.active_dispatch_id=d.id
          WHERE t.id=?1 AND d.id=?2 AND d.agent_id=t.agent_id AND d.slot_held=1 AND t.role='coordinator'
-           AND t.state='running' AND t.parent_task_id IS NULL",
+           AND t.state='running' AND (t.parent_task_id IS NULL OR
+              (t.depth=1 AND json_extract(t.spec_json,'$.subCoordinator')=1))",
         rusqlite::params![caller.task_id,caller.dispatch_id],|row|Ok((row.get(0)?,row.get(1)?))
     ).map_err(|_|denied())?;
     if !enabled(true, &caller.task_role, &agent, &scope) {
         return Err(denied());
     }
     super::acp_peer::check_claim(store, &caller.task_id, &agent)?;
+    if super::delegate_plan::subplan::nested(store, &caller.task_id)? {
+        super::delegate_plan::subplan::verify(store, &caller.task_id, now)?;
+    }
     let reporting = request.params["action"] == super::delegate_plan::STATUS;
     let status = serde_json::from_str::<Vec<String>>(&scope)
         .is_ok_and(|v| super::delegate_plan::status_scope(&v));

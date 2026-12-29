@@ -1,0 +1,368 @@
+//! Only a personal main-window decision may assign a subordinate coordinator.
+//! Its dedicated pair can create one ordinary, same-adapter read-only child.
+//! The original root grant, budget and desktop approval remain authoritative.
+use super::{AUDIENCE, Result, amount, check_status, review, status_scope};
+use crate::orchestration::{
+    acp_peer,
+    authority::{self, BoundCaller},
+    contract::{
+        AuthenticatedPrincipal, CreateTaskParams, ErrorCode, OrchestrationError, PrincipalRole,
+    },
+    executor::EphemeralSecretFilter,
+    grant_lineage,
+    search_projection::restricted,
+    store::OrchestrationStore,
+};
+use rusqlite::params;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+
+const SCOPE: [&str; 2] = ["worktree:read", "delegate.task"];
+const POLICY: &str = "delegate.subCoordinator.v1";
+
+pub(in crate::orchestration) fn denied() -> OrchestrationError {
+    OrchestrationError::new(
+        ErrorCode::ScopeDenied,
+        false,
+        "orch.error.delegatePlanChanged",
+    )
+}
+
+fn digest(data: Value) -> String {
+    hex::encode(Sha256::digest(data.to_string()))
+}
+
+fn key(root: &str) -> String {
+    format!("delegate.plan.v1.branch.{root}")
+}
+
+pub(in crate::orchestration) fn nested(s: &OrchestrationStore, id: &str) -> Result<bool> {
+    s.conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM tasks WHERE id=?1 AND (
+            (parent_task_id IS NOT NULL AND role='coordinator') OR json_type(spec_json,'$.subCoordinator') IS NOT NULL))",[id],|r|r.get(0)
+    ).map_err(|_|denied())
+}
+
+struct Root {
+    run: String,
+    agent: String,
+    dispatch: String,
+    grant: String,
+    lineage: String,
+    decision: String,
+    view: Value,
+}
+
+fn available(s: &OrchestrationStore, parent: &str, now: i64) -> Result<Root> {
+    if !cfg!(target_os = "linux") {
+        return Err(denied());
+    }
+    check_status(s, parent)?;
+    let original = review(s, parent, false)?;
+    let (run,agent,dispatch,revision,expires,scope):(String,String,String,String,i64,String)=s.conn.query_row(
+        "SELECT r.id,t.agent_id,d.id,CAST(t.revision AS TEXT),g.expires_at,t.requested_scope_json
+           FROM tasks t JOIN runs r ON r.id=t.run_id
+           JOIN dispatches d ON d.id=t.active_dispatch_id AND d.task_id=t.id
+           JOIN grants g ON g.id=d.grant_set_id AND g.dispatch_id=d.id
+          WHERE t.id=?1 AND r.coordinator_principal='desktop-human' AND r.state='active'
+            AND t.depth=0 AND t.parent_task_id IS NULL AND t.role='coordinator' AND t.state='running'
+            AND d.agent_id=t.agent_id AND d.environment_id='local' AND d.slot_held=1 AND d.state='active'
+            AND d.submission='accepted' AND d.epoch=1 AND d.attempt_seq=1 AND d.fenced_at IS NULL
+            AND g.parent_grant_id IS NULL AND g.revoked_at IS NULL AND g.expires_at>?2
+            AND NOT EXISTS (SELECT 1 FROM tasks x WHERE x.parent_task_id=t.id)
+            AND NOT EXISTS (SELECT 1 FROM settings WHERE key=?3)
+            AND NOT EXISTS (SELECT 1 FROM approvals a WHERE a.dispatch_id=d.id AND a.state='open')
+            AND NOT EXISTS (SELECT 1 FROM questions q WHERE q.dispatch_id=d.id AND q.status='open')
+            AND NOT EXISTS (SELECT 1 FROM sessions a WHERE a.dispatch_id=d.id
+                 AND (a.context_generation<>d.epoch OR a.liveness<>'live' OR a.foreground_state<>'running'))
+            AND EXISTS (SELECT 1 FROM budget_reservations b WHERE b.scope_key='run:'||r.id
+                 AND b.dispatch_id=d.id AND turn_id='turn-1' AND state='reserved' AND reserved_nano=?4)",
+        params![parent,now,key(parent),original.budget.turn_nano],
+        |r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?))
+    ).map_err(|_|denied())?;
+    if !status_scope(&serde_json::from_str::<Vec<String>>(&scope).map_err(|_| denied())?) {
+        return Err(denied());
+    }
+    acp_peer::check_claim(s, parent, &agent)?;
+    let caller = BoundCaller {
+        task_id: parent.into(),
+        task_role: "coordinator".into(),
+        run_id: run.clone(),
+        dispatch_id: dispatch.clone(),
+    };
+    let grant = authority::delegation_grant(s, &caller, &SCOPE.map(str::to_owned), now)?;
+    let lineage = grant_lineage::dispatch_binding(s, &run, &dispatch, now)?;
+    let policy = s.query_budget_status(&format!("run:{run}"))?;
+    let limit = amount(&original.budget.limit_nano)?;
+    let turn = amount(&original.budget.turn_nano)?;
+    let committed = amount(&policy.total_committed_nano)?;
+    if policy.unknown_nano != "0"
+        || policy.blocked
+        || committed < turn
+        || committed + 2 * turn > limit
+    {
+        return Err(denied());
+    }
+    let signature = digest(json!([
+        POLICY,
+        s.generation(),
+        parent,
+        run,
+        dispatch,
+        revision,
+        agent,
+        original.digest,
+        grant,
+        lineage,
+        policy.total_committed_nano,
+        expires
+    ]));
+    let view = json!({
+        "review":signature,"parentTaskId":parent,"dispatchId":dispatch,"revision":revision,
+        "agentId":agent,"runId":run,"expiresAtMs":expires,"turnNano":original.budget.turn_nano,
+        "limitNano":original.budget.limit_nano,"committedNano":policy.total_committed_nano
+    });
+    Ok(Root {
+        run,
+        agent,
+        dispatch,
+        grant,
+        lineage,
+        decision: original.digest,
+        view,
+    })
+}
+
+pub(super) fn preview(s: &OrchestrationStore, parent: &str, now: i64) -> Result<Value> {
+    Ok(available(s, parent, now)?.view)
+}
+
+fn valid_title(title: &str) -> bool {
+    !title.is_empty()
+        && title.trim() == title
+        && title.len() <= 512
+        && !title.chars().any(|c| {
+            c.is_control()
+                || matches!(c,'\u{061c}'|'\u{200b}'..='\u{200f}'|'\u{2060}'..='\u{206f}'|'\u{feff}')
+        })
+        && !restricted(title, &EphemeralSecretFilter::new(0, vec![]))
+        && !title.contains("AIza")
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct Record {
+    parent: String,
+    dispatch: String,
+    grant: String,
+    lineage: String,
+    root_review: String,
+    child: String,
+    specification: String,
+    approval: String,
+    at: i64,
+}
+
+impl Record {
+    fn audit(&self, generation: &str) -> String {
+        json!({"binding":digest(json!([generation,POLICY,self])),"depth":1,"children":1})
+            .to_string()
+    }
+
+    fn operation(&self) -> String {
+        format!("{POLICY}.{}", self.parent)
+    }
+}
+
+type Created = (String, String, u64);
+
+pub(in crate::orchestration) fn create(
+    s: &mut OrchestrationStore,
+    principal: &AuthenticatedPrincipal,
+    p: &CreateTaskParams,
+    now: i64,
+    insert: impl FnOnce(&mut OrchestrationStore, &CreateTaskParams, &str) -> Result<Created>,
+) -> Result<Created> {
+    if s.conn.is_autocommit()
+        || principal.role != PrincipalRole::Human
+        || principal.subject != "desktop-human"
+        || principal.channel != "desktop:main"
+        || principal.audience != "taomni.orchestration.desktop"
+        || principal.device_id.as_deref() != Some("local-desktop")
+        || principal.run_id.is_some()
+        || principal.dispatch_id.is_some()
+        || principal.epoch.is_some()
+        || !p.depends_on.is_empty()
+        || p.branch.is_some()
+        || p.requested_scope != SCOPE
+        || !valid_title(&p.title)
+    {
+        return Err(denied());
+    }
+    let parent = p.parent_task_id.as_deref().ok_or_else(denied)?;
+    let root = available(s, parent, now)?;
+    let approved =
+        json!({"delegateUnder":{"review":root.view,"confirmed":true,"oneReadOnlyChild":true}});
+    if root.run != p.run_id || root.agent != p.agent_id || p.spec != approved {
+        return Err(denied());
+    }
+    let mut child = p.clone();
+    child.spec = json!({"objective":p.title,"strictBudget":true});
+    if root.agent == "acp-v2" {
+        child.spec["acpPeerRef"] = json!(acp_peer::Pin::configured()?.binding());
+    }
+    // Use the same inheritance, delegation ceiling and initial reserve as
+    // ordinary tasks. Only the human can assign the narrower coordinator
+    // role, after reservation and inside this same write transaction.
+    let created = insert(s, &child, &root.grant)?;
+    if created.1!="ready" || s.conn.execute(
+        "UPDATE tasks SET role='coordinator',spec_json=json_set(spec_json,'$.role','coordinator','$.subCoordinator',1)
+          WHERE id=?1 AND parent_task_id=?2 AND depth=1 AND role='worker' AND active_dispatch_id IS NULL
+            AND EXISTS(SELECT 1 FROM budget_reservations b WHERE b.dispatch_id=?1 AND b.turn_id='delegate-init'
+               AND b.state='reserved' AND b.scope_key='run:'||?3 AND b.reserved_nano=?4)",
+        params![created.0,parent,root.run,root.view["turnNano"].as_str().ok_or_else(denied)?]
+    ).map_err(|_|denied())?!=1 {return Err(denied());}
+    let record = Record {
+        parent: parent.into(),
+        dispatch: root.dispatch,
+        grant: root.grant,
+        lineage: root.lineage,
+        root_review: root.decision,
+        child: created.0.clone(),
+        at: now,
+        approval: digest(approved),
+        specification: specification(s, &created.0, parent)?,
+    };
+    s.conn
+        .execute(
+            "INSERT INTO settings(key,value_json,updated_at) VALUES(?1,?2,?3)",
+            params![key(parent), json!(record).to_string(), now],
+        )
+        .map_err(|_| denied())?;
+    s.conn
+        .execute(
+            "INSERT INTO audit_log(operation_id,actor,policy,decision,result,created_at)
+         VALUES(?1,'desktop:main',?2,'approved',?3,?4)",
+            params![
+                record.operation(),
+                POLICY,
+                record.audit(s.generation()),
+                now
+            ],
+        )
+        .map_err(|_| denied())?;
+    verify(s, &created.0, now)?;
+    Ok(created)
+}
+
+fn specification(s: &OrchestrationStore, task: &str, parent: &str) -> Result<String> {
+    let raw:String=s.conn.query_row(
+        "SELECT json_array(c.id,c.run_id,c.title,c.agent_id,c.branch,c.requested_scope_json,
+                   c.spec_json,c.created_at,c.role,c.depth,p.id,dt.grant_id)
+         FROM tasks c JOIN tasks p ON p.id=c.parent_task_id AND p.run_id=c.run_id
+         JOIN delegated_tasks dt ON dt.task_id=c.id
+         WHERE c.id=?1 AND p.id=?2 AND c.role='coordinator' AND c.depth=1 AND p.depth=0
+            AND c.agent_id=p.agent_id AND json_extract(c.spec_json,'$.objective')=c.title
+            AND json_extract(c.spec_json,'$.role')='coordinator' AND json_extract(c.spec_json,'$.subCoordinator')=1
+            AND c.requested_scope_json='[\"worktree:read\",\"delegate.task\"]'
+            AND NOT EXISTS (SELECT 1 FROM task_deps WHERE task_id=c.id)",
+        params![task,parent],|r|r.get(0)
+    ).map_err(|_|denied())?;
+    Ok(digest(json!([s.generation(), raw])))
+}
+
+pub(in crate::orchestration) fn verify(s: &OrchestrationStore, task: &str, now: i64) -> Result<()> {
+    if !cfg!(target_os = "linux") {
+        return Err(denied());
+    }
+    let (raw,run,parent,agent):(String,String,String,String)=s.conn.query_row(
+        "SELECT a.value_json,c.run_id,c.parent_task_id,c.agent_id FROM tasks c
+         JOIN settings a ON a.key='delegate.plan.v1.branch.'||c.parent_task_id
+         JOIN delegated_tasks dt ON dt.task_id=c.id
+         JOIN dispatches d ON d.task_id=c.parent_task_id AND d.id=json_extract(a.value_json,'$.dispatch')
+         JOIN grants g ON g.id=d.grant_set_id AND g.dispatch_id=d.id AND g.id=dt.grant_id AND g.run_id=c.run_id
+         WHERE c.id=?1 AND d.epoch=1 AND d.attempt_seq=1 AND d.agent_id=c.agent_id AND d.environment_id='local'
+           AND d.submission='accepted' AND g.parent_grant_id IS NULL AND json_extract(a.value_json,'$.grant')=g.id
+           AND a.updated_at=json_extract(a.value_json,'$.at') AND a.updated_at=c.created_at
+           AND NOT EXISTS(SELECT 1 FROM dispatches x WHERE x.task_id=c.id AND (x.attempt_seq<>1 OR x.environment_id<>'local'))",
+        [task],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))
+    ).map_err(|_|denied())?;
+    let record: Record = serde_json::from_str(&raw).map_err(|_| denied())?;
+    check_status(s, &parent)?;
+    if record.child != task
+        || record.parent != parent
+        || record.at > now
+        || record.at <= 0
+        || record.root_review != review(s, &parent, false)?.digest
+        || record.specification != specification(s, task, &parent)?
+        || record.lineage != grant_lineage::dispatch_binding(s, &run, &record.dispatch, now)?
+        || json!(record).to_string() != raw
+    {
+        return Err(denied());
+    }
+    let audit: bool = s
+        .conn
+        .query_row(
+            "SELECT COUNT(*)=1 AND SUM(CASE WHEN actor='desktop:main' AND policy=?2
+           AND decision='approved' AND result=?3 AND created_at=?4 THEN 1 ELSE 0 END)=1
+           FROM audit_log WHERE operation_id=?1",
+            params![
+                record.operation(),
+                POLICY,
+                record.audit(s.generation()),
+                record.at
+            ],
+            |r| r.get(0),
+        )
+        .map_err(|_| denied())?;
+    if !audit {
+        return Err(denied());
+    }
+    acp_peer::check_claim(s, &parent, &agent)?;
+    acp_peer::check_claim(s, task, &agent)
+}
+
+pub(in crate::orchestration) fn leaf(
+    s: &OrchestrationStore,
+    actor: &AuthenticatedPrincipal,
+    caller: &BoundCaller,
+    p: &CreateTaskParams,
+    now: i64,
+) -> Result<()> {
+    if !nested(s, &caller.task_id)? {
+        return Ok(());
+    }
+    verify(s, &caller.task_id, now)?;
+    if actor.audience != AUDIENCE
+        || actor.channel != "local-ipc"
+        || actor.subject != format!("coordinator:{}", caller.task_id)
+        || p.parent_task_id.as_deref() != Some(caller.task_id.as_str())
+        || !p.depends_on.is_empty()
+        || p.branch.is_some()
+        || p.requested_scope != ["worktree:read"]
+        || !valid_title(&p.title)
+    {
+        return Err(denied());
+    }
+    let mut expected = json!({"objective":p.title,"strictBudget":true});
+    if p.agent_id == "acp-v2" {
+        expected["acpPeerRef"] = json!(acp_peer::Pin::configured()?.binding());
+    }
+    if p.spec != expected {
+        return Err(denied());
+    }
+    let available:bool=s.conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM tasks t JOIN dispatches d ON d.id=t.active_dispatch_id AND d.task_id=t.id
+            JOIN delegated_tasks dt ON dt.task_id=t.id JOIN grants g ON g.id=d.grant_set_id AND g.dispatch_id=d.id
+            WHERE t.id=?1 AND t.run_id=?2 AND d.id=?3 AND t.agent_id=?4 AND d.agent_id=t.agent_id AND d.state='active'
+            AND d.submission='accepted' AND d.slot_held=1 AND d.attempt_seq=1 AND d.epoch=1
+            AND g.parent_grant_id=dt.grant_id AND g.run_id=t.run_id
+            AND NOT EXISTS (SELECT 1 FROM tasks c WHERE c.parent_task_id=t.id))",
+        params![caller.task_id,caller.run_id,caller.dispatch_id,p.agent_id],|r|r.get(0)
+    ).map_err(|_|denied())?;
+    if !available {
+        return Err(denied());
+    }
+    Ok(())
+}

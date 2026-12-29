@@ -129,6 +129,8 @@ export function subscriptionFixture(
     ...(fixture === "dev-profiles" ? { windowLabel: "main", capabilities: ["session.devBrowser"] } : {}),
     ...(fixture === "note-owner" ? { windowLabel: "main", capabilities: ["notes.ownerWrite"] } : {}),
     ...(fixture === "usage-import" ? { windowLabel: "main", capabilities: ["usage.import.progress", "usage.import.source", "usage-ledger"] } : {}),
+    ...(fixture === "sub-coordinator" ? { windowLabel: "main",
+      capabilities: ["delegate.plan", "delegate.status", "delegate.subCoordinator", "run.plan"] } : {}),
     ...(fixture === "delegate-plan" ? { windowLabel: "main", capabilities: ["delegate.plan", "delegate.status", "run.plan", "run.tools", "model.review"] } : {}),
     ...(textOnly && new URLSearchParams(window.location.search).get("document") === "1"
       ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "acp.document", ...(workspace ? ["acp.workspaceSnapshot"] : [])] } : {}),
@@ -207,6 +209,13 @@ export function subscriptionFixture(
       ...(output && task.id === "T-141" ? {
         agentId: "acp-v2", requestedScope: ["worktree:read"], acpOutputPeerRef: textPeer,
         planOnly: false, revision: "4", dispatchState: "active" as const, slotHeld: false,
+      } : {}),
+      ...(fixture === "sub-coordinator" && task.id === "T-141" ? {
+        agentId: "Codex", planOnly: false, dispatchState: "active" as const, attemptCount: 1,
+        requestedScope: ["worktree:read", "delegate.task", "delegate.status"],
+        subCoordinator: { review: "d".repeat(64), parentTaskId: task.id, dispatchId: task.activeDispatchId!,
+          revision: task.revision, runId: task.runId, agentId: "Codex", turnNano: "125000000",
+          committedNano: "125000000", limitNano: "500000000", expiresAtMs: Date.now() + 600_000 },
       } : {}),
       ...(approvalDelivery && ["T-141", "T-142", "T-143"].includes(task.id) ? {
         agentId: claudeResident ? "Claude Code" : codexResident ? "Codex" : "ACP · Gemini", state: "running" as const, uiKind: "work" as const,

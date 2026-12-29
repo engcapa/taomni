@@ -11,6 +11,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+#[path = "delegate_subplan.rs"]
+pub(super) mod subplan;
+
 type Result<T> = std::result::Result<T, OrchestrationError>;
 pub(super) const SCOPE: &str = "delegate.task";
 pub(super) const STATUS: &str = "delegate.status";
@@ -213,6 +216,18 @@ pub(super) fn project(s: &OrchestrationStore, tasks: &mut Value) {
         return;
     };
     for task in rows {
+        if cfg!(target_os = "linux")
+            && task["state"] == "running"
+            && task["dispatchState"] == "active"
+            && task["slotHeld"] == true
+            && task["requestedScope"]
+                .as_array()
+                .is_some_and(|v| v.iter().any(|s| s == STATUS))
+            && let Some(id) = task["id"].as_str()
+            && let Ok(view) = subplan::preview(s, id, super::store::now_ms())
+        {
+            task["subCoordinator"] = view;
+        }
         if task["planOnly"] == true
             && task["requestedScope"]
                 .as_array()
@@ -277,6 +292,8 @@ pub(super) fn restricted(s: &OrchestrationStore, task: &str) -> Result<bool> {
     s.conn
         .query_row(
             "SELECT json_type(spec_json,'$.delegateBudget') IS NOT NULL
+            OR (role='coordinator' AND parent_task_id IS NOT NULL)
+            OR json_type(spec_json,'$.subCoordinator') IS NOT NULL
             OR (json_type(spec_json,'$.approvedAtMs') IS NOT NULL AND
               EXISTS(SELECT 1 FROM json_each(requested_scope_json) WHERE value IN ('delegate.task','delegate.status')))
          FROM tasks WHERE id=?1",
@@ -292,6 +309,9 @@ pub(super) fn check(s: &OrchestrationStore, task: &str, managed: bool) -> Result
     }
     if !managed {
         return Err(stale());
+    }
+    if subplan::nested(s, task)? {
+        return subplan::verify(s, task, super::store::now_ms());
     }
     let current = review(s, task, false)?;
     let ok:bool=s.conn.query_row(
