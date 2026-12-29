@@ -48,6 +48,7 @@ pub(super) struct Admission {
     pub generation: String,
     pub module_id: Option<String>,
     pub activation: Option<Arc<dyn Send + Sync>>,
+    pub tab: Option<Arc<super::detached::LinkTab>>,
 }
 
 impl Admission {
@@ -55,6 +56,11 @@ impl Admission {
         self.label == current.label
             && self.generation == current.generation
             && self.module_id == current.module_id
+            && match (&self.tab, &current.tab) {
+                (None, None) => true,
+                (Some(first), Some(second)) => Arc::ptr_eq(first, second),
+                _ => false,
+            }
             && match (&self.activation, &current.activation) {
                 (None, None) => self.module_id.is_none(),
                 (Some(first), Some(second)) => {
@@ -114,23 +120,31 @@ impl tauri::Resource for Ledger {}
 pub(super) struct WindowLease {
     id: ResourceId,
     pub ledger: Arc<Ledger>,
+    pub tab: Option<Arc<super::detached::LinkTab>>,
 }
 
 impl WindowLease {
     pub fn acquire(table: &mut ResourceTable) -> Self {
+        let tab = super::detached::binding(table);
         for (id, _) in table.names() {
             if let Ok(ledger) = table.get::<Ledger>(id) {
-                return Self { id, ledger };
+                return Self { id, ledger, tab };
             }
         }
         let ledger = Arc::new(Ledger::default());
         Self {
             id: table.add_arc(ledger.clone()),
             ledger,
+            tab,
         }
     }
 
     pub fn live(&self, table: &ResourceTable) -> bool {
+        match (&self.tab, super::detached::binding(table)) {
+            (Some(previous), Some(current)) if Arc::ptr_eq(previous, &current) => {}
+            (None, None) => {}
+            _ => return false,
+        }
         table
             .get::<Ledger>(self.id)
             .is_ok_and(|entry| Arc::ptr_eq(&self.ledger, &entry))

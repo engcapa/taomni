@@ -718,6 +718,8 @@ controls:
     kind: interactive
   - id: hello-plugin-values
     selector: '[data-testid="hello-plugin-values"]'
+    aliases:
+    - '[data-testid="plugin-detached-window"] [data-testid="plugin-tab-panel"][data-plugin-slug="hello-plugin"][data-plugin-kind="hello-plugin"] [data-testid="hello-plugin-values"]'
     kind: display
   - id: hello-plugin-empty
     selector: '[data-testid="hello-plugin-empty"]'

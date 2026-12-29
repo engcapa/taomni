@@ -4,6 +4,7 @@ import type { DetachedKind } from "./detachedSession";
 export interface OpenDetachedWindowOptions {
   kind: DetachedKind;
   sessionId: string;
+  linkTab?: { slug: string; kind: string };
   title?: string;
   x?: number;
   y?: number;
@@ -22,6 +23,7 @@ export async function openDetachedWindow(
   return invoke("open_detached_window", {
     kind: opts.kind,
     sessionId: opts.sessionId,
+    ...(opts.linkTab ? { linkTab: { slug: opts.linkTab.slug, kind: opts.linkTab.kind } } : {}),
     title: opts.title,
     x: opts.x,
     y: opts.y,

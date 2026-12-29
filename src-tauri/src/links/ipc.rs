@@ -73,7 +73,7 @@ fn shell_route(label: &str, url: &url::Url) -> bool {
     label == format!("{kind}-{suffix}")
 }
 
-fn permitted(label: &str, source: &str, module_id: Option<&str>) -> bool {
+fn permitted(label: &str, source: &str, module_id: Option<&str>, registered: Option<&str>) -> bool {
     if let Some(module_id) = module_id {
         let Some(slug) = module_id.strip_prefix("taomni-plugin-") else {
             return false;
@@ -83,10 +83,11 @@ fn permitted(label: &str, source: &str, module_id: Option<&str>) -> bool {
             && slug
                 .bytes()
                 .all(|c| c == b'-' || c.is_ascii_lowercase() || c.is_ascii_digit())
-            && (label == "main" || label == format!("plugin-{slug}"))
+            && (label == "main" && registered.is_none()
+                || label.starts_with("plugin-plugin-") && registered == Some(slug))
             && (source == "signed-module" || slug == "mail" && source == "mail");
     }
-    if matches!(source, "mail" | "signed-module") {
+    if registered.is_some() || matches!(source, "mail" | "signed-module") {
         return false;
     }
     match label {
@@ -138,19 +139,29 @@ fn live(
 
 fn admission(
     state: &AppState,
+    lease: &WindowLease,
     label: &str,
     epoch: u64,
     source: &str,
     module_id: Option<String>,
 ) -> Result<Admission, &'static str> {
-    if !permitted(label, source, module_id.as_deref()) {
+    let tab = lease.tab.as_deref();
+    if !permitted(
+        label,
+        source,
+        module_id.as_deref(),
+        tab.map(|tab| tab.slug.as_str()),
+    ) {
         return Err(DENIED);
     }
     let activation = module_id
         .as_deref()
         .map(|id| {
             let slug = id.strip_prefix("taomni-plugin-").ok_or(DENIED)?;
-            state.plugins.link_activation(slug).map_err(|_| DENIED)
+            state
+                .plugins
+                .link_activation(slug, tab.map(|tab| tab.kind.as_str()))
+                .map_err(|_| DENIED)
         })
         .transpose()?;
     Ok(Admission {
@@ -158,6 +169,7 @@ fn admission(
         generation: format!("{}:{epoch}", state.core._profile.generation.as_str()),
         module_id,
         activation,
+        tab: lease.tab.clone(),
     })
 }
 
@@ -207,7 +219,7 @@ fn request(
             module_id,
             target,
         } => {
-            let caller = admission(state, label, epoch, &source, module_id)?;
+            let caller = admission(state, &lease, label, epoch, &source, module_id)?;
             let choice = (target == Target::Default).then(|| effective(state));
             let proposal = Proposal {
                 href,
@@ -233,6 +245,7 @@ fn request(
                 let choice = ticket.preference.as_ref().map(|_| effective(state));
                 let caller = admission(
                     state,
+                    &lease,
                     label,
                     epoch,
                     &ticket.source,

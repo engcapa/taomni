@@ -80,8 +80,10 @@ fn resolved_title(kind: &str, session_id: &str, title: Option<String>) -> String
 #[tauri::command]
 pub async fn open_detached_window(
     app_handle: AppHandle,
+    sender: WebviewWindow,
     kind: String,
     session_id: String,
+    link_tab: Option<crate::links::detached::LinkTab>,
     title: Option<String>,
     x: Option<f64>,
     y: Option<f64>,
@@ -89,8 +91,14 @@ pub async fn open_detached_window(
     height: Option<f64>,
 ) -> Result<(), String> {
     validate_kind(&kind)?;
+    if let Some(tab) = &link_tab {
+        tab.check_opener(&app_handle, &sender, &kind, &session_id)?;
+    }
     let label = label_for(&kind, &session_id);
     if let Some(existing) = app_handle.get_webview_window(&label) {
+        if let Some(tab) = &link_tab {
+            tab.check_existing(&existing)?;
+        }
         if kind == "notes" {
             let _ = existing.set_always_on_top(true);
             let _ = existing.set_background_color(Some(Color(0, 0, 0, 0)));
@@ -173,6 +181,9 @@ pub async fn open_detached_window(
     let window = builder
         .build()
         .map_err(|e| format!("failed to open detached window: {}", e))?;
+    if let Some(tab) = link_tab {
+        window.resources_table().add(tab);
+    }
     crate::webview_recovery::install(&window);
     // Drop this window's approval/terminal routing as soon as it is destroyed,
     // so a later event broadcasts instead of being delivered into the void.

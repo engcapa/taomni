@@ -6,6 +6,7 @@ fn caller() -> Admission {
         generation: "profile:3".into(),
         module_id: None,
         activation: None,
+        tab: None,
     }
 }
 
@@ -108,6 +109,28 @@ fn only_the_exact_current_actor_preference_generation_and_expiry_can_authorize()
         Err(STALE)
     );
     assert!(book.take(&offer.token, now).is_err());
+}
+
+#[test]
+fn an_identical_replacement_tab_cannot_complete_an_earlier_request() {
+    let tab = || {
+        Arc::new(super::super::detached::LinkTab {
+            slug: "hello-plugin".into(),
+            kind: "hello-plugin".into(),
+        })
+    };
+    let proof: Arc<dyn Send + Sync> = Arc::new(5);
+    let make = |owner| Admission {
+        module_id: Some("taomni-plugin-hello-plugin".into()),
+        activation: Some(proof.clone()),
+        tab: owner,
+        ..caller()
+    };
+    let first = tab();
+    let original = make(Some(first.clone()));
+    assert!(original.matches(&make(Some(first))));
+    assert!(!original.matches(&make(Some(tab()))));
+    assert!(!original.matches(&make(None)));
 }
 
 #[test]

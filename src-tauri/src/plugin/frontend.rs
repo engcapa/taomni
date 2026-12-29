@@ -51,7 +51,11 @@ impl PluginRegistry {
     /// Same-realm renderers use the verified active package. Hold a reference
     /// to this activation so a disable/re-enable at the same version cannot
     /// take over a link that was awaiting a user decision.
-    pub(crate) fn link_activation(&self, slug: &str) -> Result<Arc<dyn Send + Sync>, PluginError> {
+    pub(crate) fn link_activation(
+        &self,
+        slug: &str,
+        kind: Option<&str>,
+    ) -> Result<Arc<dyn Send + Sync>, PluginError> {
         let _lifecycle = self
             .lifecycle
             .lock()
@@ -61,6 +65,7 @@ impl PluginRegistry {
             || record.manifest.entry.frontend.is_none()
             || record.manifest.slug != slug
             || record.manifest.id != format!("taomni-plugin-{slug}")
+            || kind.is_some_and(|kind| !record.manifest.tabs.iter().any(|tab| tab.kind == kind))
         {
             return Err(PluginError::Disabled(slug.to_owned()));
         }
@@ -175,28 +180,47 @@ mod tests {
     use std::time::Duration;
 
     #[test]
+    fn only_the_enabled_signed_tab_declaration_can_activate_a_detached_link() {
+        let profile = tempfile::tempdir().unwrap();
+        let registry = PluginRegistry::new(profile.path());
+        let manifest: ModuleManifest =
+            serde_json::from_str(include_str!("../../plugins/hello-plugin/module.json")).unwrap();
+        let slug = manifest.slug.as_str();
+        let kind = Some("hello-plugin");
+        registry
+            .install_verified(&verified_package(&manifest))
+            .unwrap();
+        registry.set_enabled(slug, true).unwrap();
+        assert!(registry.link_activation(slug, kind).is_ok());
+        assert!(registry.link_activation(slug, Some("mail")).is_err());
+        assert!(registry.link_activation("mail", kind).is_err());
+        registry.set_enabled(slug, false).unwrap();
+        assert!(registry.link_activation(slug, kind).is_err());
+    }
+
+    #[test]
     fn a_new_signed_activation_cannot_finish_a_previous_link_at_the_same_version() {
         let profile = tempfile::tempdir().unwrap();
         let registry = PluginRegistry::new(profile.path());
         let manifest: ModuleManifest =
             serde_json::from_str(include_str!("../../plugins/taoffice-word/module.json")).unwrap();
         let slug = manifest.slug.as_str();
-        assert!(registry.link_activation(slug).is_err());
+        assert!(registry.link_activation(slug, None).is_err());
         registry
             .install_verified(&verified_package(&manifest))
             .unwrap();
         registry.set_enabled(slug, true).unwrap();
-        let first = registry.link_activation(slug).unwrap();
+        let first = registry.link_activation(slug, None).unwrap();
         assert!(Arc::ptr_eq(
             &first,
-            &registry.link_activation(slug).unwrap()
+            &registry.link_activation(slug, None).unwrap()
         ));
         registry.set_enabled(slug, false).unwrap();
-        assert!(registry.link_activation(slug).is_err());
+        assert!(registry.link_activation(slug, None).is_err());
         registry.set_enabled(slug, true).unwrap();
         assert!(!Arc::ptr_eq(
             &first,
-            &registry.link_activation(slug).unwrap()
+            &registry.link_activation(slug, None).unwrap()
         ));
     }
 

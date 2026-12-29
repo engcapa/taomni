@@ -21,23 +21,49 @@ fn shell_routes_are_exact_and_preview_documents_have_no_module_or_settings_autho
             allowed
         );
     }
-    assert!(permitted("terminal-one", "terminal", None));
-    assert!(permitted("notes-one", "notepad", None));
-    assert!(permitted("html-preview-abc", "browser-local", None));
-    assert!(!permitted("html-preview-abc", "terminal", None));
-    assert!(!permitted("plugin-mail", "mail", None));
-    assert!(!permitted("main", "signed-module", None));
+    assert!(permitted("terminal-one", "terminal", None, None));
+    assert!(permitted("notes-one", "notepad", None, None));
+    assert!(permitted("html-preview-abc", "browser-local", None, None));
+    assert!(!permitted("html-preview-abc", "terminal", None, None));
+    assert!(!permitted("plugin-mail", "mail", None, None));
+    assert!(!permitted("main", "signed-module", None, None));
 }
 
 #[test]
 fn a_module_source_cannot_claim_another_plugin_or_detached_owner() {
     let mail = Some("taomni-plugin-mail");
-    assert!(permitted("main", "mail", mail));
-    assert!(permitted("plugin-mail", "mail", mail));
+    assert!(permitted("main", "mail", mail, None));
+    assert!(!permitted("plugin-mail", "mail", mail, None));
+    let hello = Some("taomni-plugin-hello-plugin");
+    assert!(permitted(
+        "plugin-plugin-abc",
+        "signed-module",
+        hello,
+        Some("hello-plugin")
+    ));
+    assert!(!permitted(
+        "plugin-plugin-abc",
+        "signed-module",
+        hello,
+        Some("other")
+    ));
+    assert!(!permitted(
+        "plugin-plugin-abc",
+        "signed-module",
+        hello,
+        None
+    ));
+    assert!(!permitted(
+        "plugin-plugin-abc",
+        "terminal",
+        None,
+        Some("hello-plugin")
+    ));
     assert!(permitted(
         "main",
         "signed-module",
-        Some("taomni-plugin-taoffice-word")
+        Some("taomni-plugin-taoffice-word"),
+        None
     ));
     for (label, source, module_id) in [
         ("plugin-other", "mail", mail),
@@ -47,7 +73,7 @@ fn a_module_source_cannot_claim_another_plugin_or_detached_owner() {
         ("main", "signed-module", Some("taomni-plugin-../other")),
         ("main", "terminal", mail),
     ] {
-        assert!(!permitted(label, source, module_id));
+        assert!(!permitted(label, source, module_id, None));
     }
 }
 
