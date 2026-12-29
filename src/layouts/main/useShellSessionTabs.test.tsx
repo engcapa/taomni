@@ -1,9 +1,10 @@
 import { renderHook, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openWebLink, type OpenWebLinkResult } from "../../lib/browser/openWebLink";
 import { t } from "../../lib/i18n";
 import type { SessionConfig } from "../../lib/ipc";
 import { useShellSessionTabs } from "./useShellSessionTabs";
+import { useSessionStore } from "../../stores/sessionStore";
 
 vi.mock("../../lib/browser/openWebLink", () => ({ openWebLink: vi.fn() }));
 
@@ -24,7 +25,11 @@ function setup() {
 }
 
 describe("saved Browser session handoff", () => {
-  beforeEach(() => { vi.mocked(openWebLink).mockReset(); });
+  beforeEach(() => {
+    vi.mocked(openWebLink).mockReset();
+    useSessionStore.setState({ sessions: [bookmark] });
+  });
+  afterEach(() => { useSessionStore.setState({ sessions: [] }); });
 
   it("waits for dispatch and records only the original bookmark", async () => {
     let confirm!: (result: OpenWebLinkResult) => void;
@@ -33,13 +38,53 @@ describe("saved Browser session handoff", () => {
     const current = { ...bookmark };
     open(current);
     expect(openWebLink).toHaveBeenCalledWith({
-      href: "https://docs.example.test:8443", source: "legacy-browser-session",
+      href: "https://docs.example.test:8443", source: "legacy-browser-session", isValid: expect.any(Function),
     });
     expect(markConnected).not.toHaveBeenCalled();
     current.id = "replacement";
     confirm(success);
     await waitFor(() => expect(markConnected).toHaveBeenCalledWith("original"));
     expect(markConnected).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["cancel", "manage", "copy"] as const)("keeps recents unchanged on %s", async (handled) => {
+    vi.mocked(openWebLink).mockResolvedValue({ ok: true, handled, requestId: "decision" });
+    const { open, markConnected, setStatusMessage } = setup();
+    open(bookmark);
+    await Promise.resolve();
+    expect(openWebLink).toHaveBeenCalledTimes(1);
+    expect(markConnected).not.toHaveBeenCalled();
+    expect(setStatusMessage).not.toHaveBeenCalled();
+  });
+
+  it.each([[], [{ ...bookmark, host: "new.test" }], [{ ...bookmark, created_at: 99 }]].map(sessions => ({ sessions })))(
+    "invalidates edits, replacements and removals during review ($sessions)", async ({ sessions }) => {
+      let finish!: (value: OpenWebLinkResult) => void;
+      vi.mocked(openWebLink).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+      const { open, markConnected } = setup();
+      open(bookmark);
+      const [request] = vi.mocked(openWebLink).mock.calls[0];
+      expect(request.isValid?.()).toBe(true);
+      useSessionStore.setState({ sessions });
+      expect(request.isValid?.()).toBe(false);
+      finish(success);
+      await Promise.resolve();
+      expect(markConnected).not.toHaveBeenCalled();
+      open(bookmark);
+      expect(openWebLink).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("requires an explicit Quick Connect entry point for transient sessions", async () => {
+    vi.mocked(openWebLink).mockResolvedValueOnce(success);
+    const { open, markConnected } = setup();
+    const quick = { ...bookmark, id: "quick-browser-123" };
+    open(quick);
+    expect(openWebLink).not.toHaveBeenCalled();
+    open(quick, true);
+    await Promise.resolve();
+    expect(openWebLink).toHaveBeenCalledTimes(1);
+    expect(markConnected).not.toHaveBeenCalled();
   });
 
   it.each(["source-changed", "invalid-url", "system-failed"] as const)(
@@ -70,8 +115,10 @@ describe("saved Browser session handoff", () => {
     vi.mocked(openWebLink).mockResolvedValue(success);
     const { open, markConnected } = setup();
     const href = "HTTP://docs.example.test:9090/a?x=123#title";
-    open({ ...bookmark, host: " " + href + " " });
-    expect(openWebLink).toHaveBeenCalledWith({ href, source: "legacy-browser-session" });
+    const full = { ...bookmark, host: " " + href + " " };
+    useSessionStore.setState({ sessions: [full] });
+    open(full);
+    expect(openWebLink).toHaveBeenCalledWith({ href, source: "legacy-browser-session", isValid: expect.any(Function) });
     await waitFor(() => expect(markConnected).toHaveBeenCalledWith(bookmark.id));
   });
 

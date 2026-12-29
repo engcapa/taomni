@@ -28,9 +28,10 @@ describe("settingsSearch groups", () => {
   });
 
   it("keeps live legacy anchors and relocates only to active Core controls", () => {
-    expect(resolveSettingsSection("browser-links")).toBe("browser-links");
+    expect(resolveSettingsSection("browser-links")).toBe("web-links");
     expect(resolveSettingsSection("browser-local-html")).toBe("browser-local-html");
-    expect(resolveSettingsSection("web-links")).toBeUndefined();
+    expect(resolveSettingsSection("web-links")).toBe("web-links");
+    expect(groupIdForEntry("web-links")).toBe("general");
     const core = new Map([["web-links", "general"], ["file-open-local-html", "general"]]);
     expect(resolveSettingsAnchor(core, "browser-links")).toBe("web-links");
     expect(resolveSettingsAnchor(core, "browser-local-html")).toBe("file-open-local-html");
@@ -59,21 +60,21 @@ describe("settingsSearch groups", () => {
   });
 
   it("maps every Browser settings entry into the browser group in render order", () => {
-    for (const id of ["browser-links", "browser-search", "browser-identities", "browser-network", "browser-data", "browser-downloads", "browser-local-html", "browser-about"]) {
+    for (const id of ["browser-search", "browser-identities", "browser-network", "browser-data", "browser-downloads", "browser-local-html", "browser-about"]) {
       expect(groupIdForEntry(id)).toBe("browser");
     }
     const group = SETTINGS_GROUPS.find((candidate) => candidate.id === "browser");
-    expect(group?.entryIds).toEqual(["browser-links", "browser-search", "browser-identities", "browser-network", "browser-data", "browser-downloads", "browser-local-html", "browser-about"]);
+    expect(group?.entryIds).toEqual(["browser-search", "browser-identities", "browser-network", "browser-data", "browser-downloads", "browser-local-html", "browser-about"]);
     expect(SETTINGS_GROUPS.map((candidate) => candidate.id)).toEqual([
       "general", "code", "database", "terminal", "security", "backup", "network", "browser", "ai",
     ]);
   });
 
   it("finds browser entries in English and Chinese", () => {
-    expect(matchingIds("web links", t)).toContain("browser-links");
+    expect(matchingIds("web links", t)).toContain("web-links");
     expect(matchingIds("search engine", t)).toContain("browser-search");
     expect(matchingIds("local html", t)).toEqual(["browser-local-html"]);
-    expect(matchingIds("网页链接打开方式", t)).toEqual(["browser-links"]);
+    expect(matchingIds("网页链接打开方式", t)).toEqual(["web-links"]);
     expect(matchingIds("搜索引擎", t)).toEqual(["browser-search"]);
     expect(matchingIds("浏览数据", t)).toEqual(["browser-data"]);
     expect(matchingIds("本地 HTML", t)).toEqual(["browser-local-html"]);
@@ -81,7 +82,9 @@ describe("settingsSearch groups", () => {
   });
 
   it.each([
-    ["browserSettings.linkTargetTitle", "browser-links"],
+    ["browserSettings.linkTargetTitle", "web-links"],
+    ["webLinks.heading", "web-links"],
+    ["webLinks.ask", "web-links"],
     ["browserSettings.searchEngineTitle", "browser-search"],
     ["browserSettings.networkTitle", "browser-network"],
     ["browserSettings.dataTitle", "browser-data"],

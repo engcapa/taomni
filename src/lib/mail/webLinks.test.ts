@@ -143,7 +143,7 @@ describe("mail web link host implementation", () => {
   });
 
   it("exposes the current default target and availability to the host boundary", () => {
-    expect(getMailWebLinkDefaultTargetViaHost()).toBe("internal");
+    expect(getMailWebLinkDefaultTargetViaHost()).toBe("ask");
     expect(isMailWebLinkHostAvailableViaHost()).toBe(true);
   });
 });

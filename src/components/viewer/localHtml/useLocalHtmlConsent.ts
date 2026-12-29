@@ -13,6 +13,7 @@ export interface LocalHtmlLinkProvider {
     source: "browser-local";
     target: Target;
     requestId: string;
+    isValid?: () => boolean;
   }): Promise<{ ok: true } | { ok: false; error: string; retryable: boolean }>;
 }
 
@@ -98,6 +99,7 @@ export function useLocalHtmlConsent(
     try {
       const result = await provider.openWebLink({
         href: attempt.href, source: "browser-local", target, requestId: attempt.requestId,
+        isValid: () => pending.current === attempt && !document.hidden,
       });
       if (pending.current !== attempt) return;
       if (result.ok) close();

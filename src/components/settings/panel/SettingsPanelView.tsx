@@ -24,6 +24,7 @@ import { CodeViewAppearanceSettings } from "../CodeViewAppearanceSettings";
 import { CodexCodePanel } from "../CodexCodePanel";
 import { EditorAiLanguagePanel } from "../EditorAiLanguagePanel";
 import { FileOpenSettings } from "../FileOpenSettings";
+import { WebLinkSettings } from "../WebLinkSettings";
 import { NotepadSettingsPanel } from "../NotepadSettingsPanel";
 import { MobileServiceSettings } from "../MobileServiceSettings";
 import { ModuleStorePanel, type ModuleStoreCatalogEntry, type ModuleStorePanelProps } from "../ModuleStorePanel";
@@ -384,6 +385,9 @@ export function SettingsPanelView(inputs: SettingsPanelViewProps) {
             </SettingsAnchor>
             <SettingsAnchor id="file-open">
               <FileOpenSettings />
+            </SettingsAnchor>
+            <SettingsAnchor id="web-links">
+              <WebLinkSettings />
             </SettingsAnchor>
             <SettingsAnchor id="notepad">
               <NotepadSettingsPanel />

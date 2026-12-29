@@ -6,6 +6,7 @@ import { DEFAULT_TERMINAL_PROFILE } from "../../../lib/terminalProfile";
 import { useAppStore } from "../../../stores/appStore";
 import { useSessionStore } from "../../../stores/sessionStore";
 import { MainLayout } from "../../MainLayout";
+import { AppDialogProvider } from "../../../lib/appDialogs";
 import { controlBarMock, makeSessionWithProfile, sidebarMock, terminalLifecycle } from "./harness";
 
 export function registerMainLayoutLifecycle3Cases() {
@@ -411,7 +412,7 @@ export function registerMainLayoutLifecycle3Cases() {
       sort_order: 0,
     };
     vi.mocked(listSessions).mockResolvedValue([browserSession]);
-    render(<MainLayout />);
+    render(<AppDialogProvider><MainLayout /></AppDialogProvider>);
     await waitFor(() => expect(useSessionStore.getState().sessions).toContainEqual(browserSession));
     expect(markSessionConnected).not.toHaveBeenCalled();
 
@@ -420,13 +421,20 @@ export function registerMainLayoutLifecycle3Cases() {
     });
 
     await waitFor(() => {
-      expect(tauriInvoke).toHaveBeenCalledWith("browser_request_open", {
+      expect(tauriInvoke).toHaveBeenCalledWith("core_web_link", {
         request: expect.objectContaining({
-          source: "legacy-browser-session",
-          resource: { kind: "web", url: "https://docs.example.test:8443/" },
+          op: "prepare", source: "legacy-browser-session", target: "default",
+          href: "https://docs.example.test:8443/",
         }),
       });
     });
+    expect(await screen.findByTestId("web-link-dialog-url")).toHaveTextContent("https://docs.example.test:8443/");
+    expect(markSessionConnected).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("web-link-dialog-confirm"));
+    await waitFor(() => expect(tauriInvoke).toHaveBeenCalledWith("core_web_link", {
+      request: { op: "decide", token: "a".repeat(32), action: "system" },
+    }));
+    expect(tauriInvoke).not.toHaveBeenCalledWith("browser_request_open", expect.anything());
     expect(tauriInvoke).not.toHaveBeenCalledWith("open_external_url", expect.anything());
     await waitFor(() => expect(markSessionConnected).toHaveBeenCalledWith("browser-1"));
     expect(markSessionConnected).toHaveBeenCalledTimes(1);

@@ -79,10 +79,15 @@ vi.mock("@tauri-apps/api/window", () => ({
 
 vi.mock("@tauri-apps/api/core", () => ({
   convertFileSrc: (path: string) => path,
-  invoke: vi.fn(async (command: string) => {
+  invoke: vi.fn(async (command: string, args?: { request?: { op: string; href?: string } }) => {
     if (command === "plugin_list") return [];
-    if (command === "browser_link_target_read") return { linkTarget: "internal", revision: 1 };
-    if (command === "browser_request_open") return { operationId: "test-browser-open", disposition: "opened" };
+    if (command === "core_web_link") {
+      if (args?.request?.op === "read") return { target: "ask", warning: false, revision: "choice:1" };
+      if (args?.request?.op === "prepare") {
+        return { href: args.request.href, target: "ask", token: "a".repeat(32), warning: false };
+      }
+      if (args?.request?.op === "decide") return { main: true };
+    }
     return undefined;
   }),
 }));

@@ -7,17 +7,18 @@ description: >-
   explicit confirmation while preserving the local owner and original bytes.
   Refresh the preview, inspect the fresh destination, and cancel with Escape.
   The receiver count must stay at two and the same local owner must remain.
-  Choose the system default, create a Browser bookmark, then exercise double-click
-  and Quick Connect with distinct destinations. Saving alone must never dispatch.
+  Check the General web link default, save a Browser bookmark, cancel one double-click
+  and explicitly approve another. Switch to the system preference for later opens
+  and Quick Connect. Saving alone must never dispatch.
   From global search open the same saved bookmark as a workspace pane. Only
   pressing its explicit open button may issue a new system handoff.
   Browser uses the renderer model; Native uses the isolated system-open receiver.
-  This is not the final Core-only default-ask migration or an OS browser launch.
+  This case does not start an external browser or certify the future module handoff.
 modes: [browser, native]
 covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1, F6.2, F6.3, F-WS-6, F-WS-5]
 fixtures: [reset_db, browser_site, file_open_files]
 tags: [p0, local, links, regression]
-ui_standard: [UI-DLG-04, UI-DLG-10]
+ui_standard: [UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FRM-04, UI-FRM-05]
 timeout_sec: 180
 steps:
 - open: ${cfg.app.base_url}
@@ -90,11 +91,11 @@ steps:
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/browser-link.html', sha256: '${fixture.file_open_browser_link_sha}'}
 - assert_no_runtime_errors: null
 - click: '[data-testid="ribbon-settings"]'
-- wait_for: '[data-testid="settings-group-toggle-browser"]'
-- click: '[data-testid="settings-group-toggle-browser"]'
-- wait_for: '[data-testid="browser-link-target"]'
-- click: '[data-testid="browser-link-default-system"]'
-- wait_for: '[data-testid="browser-link-default-system"][aria-checked="true"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: web links}
+- wait_for: '[data-search-id="web-links"] [data-testid="web-links-target"]'
+- assert_visible: '[data-testid="web-links-ask"]:checked:enabled'
+- assert_not_visible: '[data-testid="web-links-modified"]'
 - click: '[data-testid="side-tab-sessions"]'
 - click: '[data-testid="session-new"]'
 - wait_for: '[data-testid="session-editor"]'
@@ -105,12 +106,36 @@ steps:
 - click: '[data-testid="session-save"]'
 - wait_for: '[data-testid="session-tree-item"][data-session-name="BV2 saved document"]'
 - assert_system_open: {url: 'https://example.test/saved-document', log: '${fixture.browser_site_system_log}', count: 0, timeout_sec: 3}
-- dblclick: '[data-testid="session-tree-item"][data-session-name="BV2 saved document"]'
-- assert_system_open: {url: 'https://example.test/saved-document', log: '${fixture.browser_site_system_log}', count: 1, timeout_sec: 5}
-- assert_not_visible: '[data-testid="browser-workspace"]'
 - click: '[data-testid="app-main-menu"]'
 - hover: '[data-testid="context-menu-item-view"]'
 - click: '[data-testid="context-menu-item-toggle-quick-connect"]'
+- wait_for: '[data-testid="quick-connect"]'
+- assert_count: {selector: '[data-testid="qc-recent"]', equal: 0}
+- dblclick: '[data-testid="session-tree-item"][data-session-name="BV2 saved document"]'
+- wait_for: '[data-testid="web-link-dialog"]'
+- assert_focus_on: '[data-testid="web-link-dialog-cancel"]'
+- assert_text_equals: {selector: '[data-testid="web-link-dialog-url"]', equals: 'https://example.test/saved-document'}
+- press: {selector: '[data-testid="web-link-dialog-cancel"]', key: Escape}
+- assert_not_visible: '[data-testid="web-link-dialog"]'
+- assert_system_open: {url: 'https://example.test/saved-document', log: '${fixture.browser_site_system_log}', count: 0, timeout_sec: 3}
+- assert_count: {selector: '[data-testid="qc-recent"]', equal: 0}
+- dblclick: '[data-testid="session-tree-item"][data-session-name="BV2 saved document"]'
+- wait_for: '[data-testid="web-link-dialog"]'
+- assert_text_equals: {selector: '[data-testid="web-link-dialog-url"]', equals: 'https://example.test/saved-document'}
+- click: '[data-testid="web-link-dialog-confirm"]'
+- assert_not_visible: '[data-testid="web-link-dialog"]'
+- assert_system_open: {url: 'https://example.test/saved-document', log: '${fixture.browser_site_system_log}', count: 1, timeout_sec: 5}
+- assert_not_visible: '[data-testid="browser-workspace"]'
+- assert_count: {selector: '[data-testid="qc-recent"]', equal: 1}
+- assert_text_equals: {selector: '[data-testid="qc-recent"]', equals: 'BV2 saved document'}
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: web links}
+- wait_for: '[data-search-id="web-links"] [data-testid="web-links-target"]'
+- click: '[data-testid="web-links-system"]'
+- wait_for: '[data-testid="web-links-system"]:checked:enabled'
+- assert_visible: '[data-testid="web-links-modified"]'
+- click: '[data-testid="side-tab-sessions"]'
 - wait_for: '[data-testid="quick-connect"]'
 - fill: {selector: '[data-testid="qc-input"]', value: 'https://example.test/quick-document'}
 - press: {selector: '[data-testid="qc-input"]', key: Enter}
@@ -200,53 +225,74 @@ verification:
     - {step: 68, expectation: 'The file digest remains unchanged after refresh and cancellation.'}
     - {step: 69, expectation: 'The refresh and cancellation produced no renderer errors.'}
     results: [56, 59, 60, 63, 65, 67, 68, 69]
-  - id: LINK-SAVED-SESSION
-    requirement: Saving a Browser bookmark only records it. Double-click and Quick Connect each use the committed system target once.
-    actions: [70, 72, 74, 76, 77, 79, 80, 81, 82, 83, 86, 89, 90, 91, 93, 94]
+  - id: LINK-BOOKMARK-ASK
+    requirement: Default ask keeps the saved URL frozen. Escape leaves the system receiver and recent entries empty. A second deliberate choice adds one handoff and one recent.
+    ui_standard: [UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-FRM-04, UI-FRM-05]
+    actions: [70, 72, 83, 86, 87, 88, 91, 95, 99, 102]
     checkpoints:
-    - {step: 75, expectation: 'The system link preference is selected.'}
+    - {step: 74, expectation: 'The General web link preference defaults to ask.'}
+    - {step: 75, expectation: 'The default shows no modified marker.'}
+    - {step: 90, expectation: 'Saving alone creates no recent entry.'}
+    - {step: 93, expectation: 'Cancel receives initial focus.'}
+    - {step: 94, expectation: 'The first decision shows the exact saved URL.'}
+    - {step: 96, expectation: 'Escape dismisses the decision.'}
+    - {step: 97, expectation: 'The cancelled decision added no handoff.'}
+    - {step: 98, expectation: 'Cancelling did not add a recent entry.'}
+    - {step: 101, expectation: 'An explicit retry shows the original saved URL.'}
+    - {step: 103, expectation: 'Explicit confirmation dismisses the prompt.'}
+    - {step: 104, expectation: 'The first confirmed open reaches the receiver exactly once.'}
+    - {step: 106, expectation: 'Only the confirmed session is recent.'}
+    - {step: 107, expectation: 'The receipt belongs to the saved bookmark.'}
+    results: [74, 75, 90, 93, 94, 96, 97, 98, 101, 103, 104, 106, 107]
+  - id: LINK-SAVED-SESSION
+    ui_standard: [UI-FRM-04, UI-FRM-05]
+    requirement: Saving only records the bookmark. A confirmed double-click and a subsequent Quick Connect each dispatch once.
+    actions: [76, 77, 79, 80, 81, 82, 83, 99, 102, 108, 110, 112, 115, 117, 118]
+    checkpoints:
+    - {step: 113, expectation: 'The system link preference is selected.'}
+    - {step: 114, expectation: 'The modified indicator is visible after saving.'}
     - {step: 84, expectation: 'The saved bookmark is present in the Sessions tree.'}
     - {step: 85, expectation: 'Saving a session does not dispatch its URL.'}
-    - {step: 87, expectation: 'Double-click dispatches the exact saved destination once.'}
-    - {step: 88, expectation: 'The internal browser is not focused.'}
-    - {step: 95, expectation: 'Quick Connect dispatches the second destination once.'}
-    - {step: 97, expectation: 'The transient destination has no duplicate dispatch.'}
-    - {step: 98, expectation: 'The saved destination has no duplicate dispatch.'}
-    - {step: 99, expectation: 'The earlier local preview handoffs are not replayed.'}
-    - {step: 100, expectation: 'The session pane remains in the foreground.'}
-    - {step: 101, expectation: 'The bookmark name is unchanged.'}
-    - {step: 102, expectation: 'No session dispatch runtime errors occurred.'}
-    results: [75, 84, 85, 87, 88, 95, 97, 98, 99, 100, 101, 102]
+    - {step: 104, expectation: 'Double-click dispatches the exact saved destination once.'}
+    - {step: 105, expectation: 'The internal browser is not focused.'}
+    - {step: 119, expectation: 'Quick Connect dispatches the second destination once.'}
+    - {step: 121, expectation: 'The transient destination has no duplicate dispatch.'}
+    - {step: 122, expectation: 'The saved destination has no duplicate dispatch.'}
+    - {step: 123, expectation: 'The earlier local preview handoffs are not replayed.'}
+    - {step: 124, expectation: 'The session pane remains in the foreground.'}
+    - {step: 125, expectation: 'The bookmark name is unchanged.'}
+    - {step: 126, expectation: 'No session dispatch runtime errors occurred.'}
+    results: [113, 114, 84, 85, 104, 105, 119, 121, 122, 123, 124, 125, 126]
   - id: LINK-RECENT
     requirement: Only a saved bookmark appears in recents. Explicitly opening it again sends the original URL once.
-    actions: [86, 94, 105]
+    actions: [99, 118, 129]
     checkpoints:
-    - {step: 103, expectation: 'Exactly one recent session is visible after both handoffs.'}
-    - {step: 104, expectation: 'The saved bookmark is the recent entry.'}
-    - {step: 106, expectation: 'The recent entry adds one request for the original bookmark URL.'}
-    - {step: 108, expectation: 'The second saved handoff is not replayed.'}
-    - {step: 109, expectation: 'The transient Quick Connect destination is not reopened.'}
-    - {step: 110, expectation: 'The same session occupies one recent entry.'}
-    - {step: 111, expectation: 'Opening from recents raises no runtime errors.'}
-    results: [103, 104, 106, 108, 109, 110, 111]
+    - {step: 127, expectation: 'Exactly one recent session is visible after both handoffs.'}
+    - {step: 128, expectation: 'The saved bookmark is the recent entry.'}
+    - {step: 130, expectation: 'The recent entry adds one request for the original bookmark URL.'}
+    - {step: 132, expectation: 'The second saved handoff is not replayed.'}
+    - {step: 133, expectation: 'The transient Quick Connect destination is not reopened.'}
+    - {step: 134, expectation: 'The same session occupies one recent entry.'}
+    - {step: 135, expectation: 'Opening from recents raises no runtime errors.'}
+    results: [127, 128, 130, 132, 133, 134, 135]
   - id: LINK-WORKSPACE
     requirement: Global search opens the matching workspace pane without dispatch. Its explicit action opens the saved URL once.
     ui_standard: [UI-DLG-04]
-    actions: [112, 115, 117, 121]
+    actions: [136, 139, 141, 145]
     checkpoints:
-    - {step: 113, expectation: 'The global search modal is in the foreground.'}
-    - {step: 114, expectation: 'The search field has keyboard focus.'}
-    - {step: 116, expectation: 'One saved session matches the query.'}
-    - {step: 118, expectation: 'Enter closes search after selecting the bookmark.'}
-    - {step: 119, expectation: 'The workspace contains an explicit open button.'}
-    - {step: 120, expectation: 'Mounting the pane added no system handoff.'}
-    - {step: 122, expectation: 'Enter on the button dispatches the saved URL a third time.'}
-    - {step: 124, expectation: 'The workspace action was not repeated.'}
-    - {step: 125, expectation: 'The transient URL was not substituted.'}
-    - {step: 126, expectation: 'The workspace bookmark pane remains available.'}
-    - {step: 127, expectation: 'The internal browser did not take focus.'}
-    - {step: 128, expectation: 'No errors occurred during command or workspace routing.'}
-    results: [113, 114, 116, 118, 119, 120, 122, 124, 125, 126, 127, 128]
+    - {step: 137, expectation: 'The global search modal is in the foreground.'}
+    - {step: 138, expectation: 'The search field has keyboard focus.'}
+    - {step: 140, expectation: 'One saved session matches the query.'}
+    - {step: 142, expectation: 'Enter closes search after selecting the bookmark.'}
+    - {step: 143, expectation: 'The workspace contains an explicit open button.'}
+    - {step: 144, expectation: 'Mounting the pane added no system handoff.'}
+    - {step: 146, expectation: 'Enter on the button dispatches the saved URL a third time.'}
+    - {step: 148, expectation: 'The workspace action was not repeated.'}
+    - {step: 149, expectation: 'The transient URL was not substituted.'}
+    - {step: 150, expectation: 'The workspace bookmark pane remains available.'}
+    - {step: 151, expectation: 'The internal browser did not take focus.'}
+    - {step: 152, expectation: 'No errors occurred during command or workspace routing.'}
+    results: [137, 138, 140, 142, 143, 144, 146, 148, 149, 150, 151, 152]
   native:
   - {check: Native explicit system dispatch receiver, method: automated, reason: The native isolated receiver records the real dispatch without launching an outside browser.}
   - {check: System browser launch and Core-only default policy, method: external, reason: Require independent evidence after gated migration.}

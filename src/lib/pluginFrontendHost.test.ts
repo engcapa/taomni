@@ -3,12 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { deferred } from "./tests/pluginFrontendHarness";
 import { createPluginFrontendApi, installPluginFrontendHost } from "./pluginFrontendHost";
 
-const mocks = vi.hoisted(() => ({ invoke: vi.fn(), cancel: vi.fn().mockResolvedValue(true) }));
+const mocks = vi.hoisted(() => ({ invoke: vi.fn(), cancel: vi.fn().mockResolvedValue(true), open: vi.fn() }));
+vi.mock("./browser/openWebLink", () => ({ openWebLink: mocks.open }));
 vi.mock(import("./ipc/plugin"), async (original) => ({
   ...await original(), invokePlugin: mocks.invoke, cancelPluginRequest: mocks.cancel,
 }));
 
-beforeEach(() => { mocks.invoke.mockReset(); mocks.cancel.mockClear(); });
+beforeEach(() => { mocks.invoke.mockReset(); mocks.cancel.mockClear(); mocks.open.mockReset(); });
 
 describe("shared module host and activation-scoped requests", () => {
   it("publishes the renderer's existing React instance and freezes the SDK", () => {
@@ -21,6 +22,39 @@ describe("shared module host and activation-scoped requests", () => {
     expect(installPluginFrontendHost()).toBe(host);
     expect(Object.isFrozen(host)).toBe(true);
     expect(Object.getOwnPropertyDescriptor(globalThis, "__taomniHost")?.writable).toBe(false);
+  });
+
+  it("pins ordinary web links to the signed provider and cancels an unmounted caller", async () => {
+    const pending = deferred<unknown>();
+    mocks.open.mockReturnValueOnce(pending.promise);
+    const api = createPluginFrontendApi("hello-plugin", () => true);
+    const result = api.openBrowserLink!("https://example.test/a");
+    await vi.waitFor(() => expect(mocks.open).toHaveBeenCalledTimes(1));
+    const [request] = mocks.open.mock.calls[0];
+    expect(request).toEqual({
+      href: "https://example.test/a", moduleId: "taomni-plugin-hello-plugin",
+      source: "signed-module", signal: expect.any(AbortSignal), isValid: expect.any(Function),
+    });
+    expect(request.isValid()).toBe(true);
+    api.dispose();
+    expect(request.signal.aborted).toBe(true);
+    expect(request.isValid()).toBe(false);
+    pending.resolve({ ok: true, handled: "cancel" });
+    await expect(result).rejects.toMatchObject({ name: "AbortError" });
+    await expect(api.openBrowserLink!("https://example.test/b")).rejects.toMatchObject({ name: "AbortError" });
+    expect(mocks.open).toHaveBeenCalledTimes(1);
+    expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+
+  it("rejects a stale owner and surfaces only the bounded link status on failure", async () => {
+    let current = true;
+    const api = createPluginFrontendApi("hello-plugin", () => current);
+    mocks.open.mockResolvedValueOnce({ ok: false, code: "system-failed", error: "https://private.example/" });
+    await expect(api.openBrowserLink!("https://example.test/a")).rejects.toThrow(/^system-failed$/);
+    current = false;
+    await expect(api.openBrowserLink!("https://example.test/b")).rejects.toMatchObject({ name: "AbortError" });
+    expect(mocks.open).toHaveBeenCalledTimes(1);
+    api.dispose();
   });
 
   it("binds requests to the selected owner and rejects a result from a revoked activation", async () => {

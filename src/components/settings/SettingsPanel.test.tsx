@@ -349,6 +349,17 @@ describe("SettingsPanel", () => {
     expect(document.querySelector('[data-search-id="browser-local-html"]')).toHaveStyle({ outline: "2px solid var(--taomni-accent)" });
   }, 30_000);
 
+  it.each(["browser-links", "web-links"])("routes %s to the same General web link control", async (section) => {
+    openSettingsSection(section);
+    const { container } = render(<SettingsPanel />);
+    expect(await screen.findByTestId("web-links-settings")).toBeVisible();
+    expect(screen.getByTestId("settings-group-general")).toHaveAttribute("data-expanded", "true");
+    expect(container.querySelector('[data-search-id="web-links"]')).toBeTruthy();
+    expect(container.querySelector('[data-search-id="browser-links"]')).toBeNull();
+    expect(screen.queryByTestId("browser-link-target")).toBeNull();
+    expect(browserIpcMocks.browserPreferencesWrite).not.toHaveBeenCalled();
+  });
+
   it("deep-links to Browser → Local HTML and renders the browser settings panel", async () => {
     openSettingsSection("browser-local-html");
     const { container } = render(<SettingsPanel />);
@@ -357,7 +368,7 @@ describe("SettingsPanel", () => {
       expect(container.querySelector('[data-search-id="browser-local-html"]')).toBeTruthy();
     });
     await waitFor(() => expect(screen.getByTestId("browser-settings-panel")).toBeVisible());
-    expect(screen.getByTestId("browser-link-target")).toBeInTheDocument();
+    expect(screen.getByTestId("browser-search-engine")).toBeInTheDocument();
     expect(screen.getByTestId("browser-local-html-scripts")).toBeInTheDocument();
   });
 

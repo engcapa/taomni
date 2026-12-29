@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -17,6 +18,8 @@ import {
   type ConfirmDialogOptions,
   type TextInputDialogOptions,
 } from "../components/sidebar/ConfirmDialog";
+import { WebLinkDialog, type WebLinkDialogOptions } from "../components/WebLinkDialog";
+import type { LinkAction } from "./webLinks/client";
 
 export type AppConfirmDialogOptions = ConfirmDialogOptions;
 export type AppPromptDialogOptions = TextInputDialogOptions;
@@ -33,6 +36,7 @@ export interface AppAlertDialogOptions {
 type DialogValue = boolean | string | ChoiceDialogValue | undefined;
 
 type PendingAppDialog =
+  | ({ id: number; kind: "web-link"; resolve: (value: DialogValue) => void } & WebLinkDialogOptions)
   | ({ id: number; kind: "confirm"; resolve: (value: DialogValue) => void } & AppConfirmDialogOptions)
   | ({ id: number; kind: "prompt"; resolve: (value: DialogValue) => void } & AppPromptDialogOptions)
   | ({ id: number; kind: "choice"; resolve: (value: DialogValue) => void } & AppChoiceDialogOptions)
@@ -85,6 +89,12 @@ export function choiceAppDialog(options: AppChoiceDialogOptions): Promise<Choice
   return enqueueDialog<ChoiceDialogValue>({ kind: "choice", ...options });
 }
 
+/** A link gesture cannot be transferred to a future replacement shell. */
+export function webLinkAppDialog(options: WebLinkDialogOptions): Promise<LinkAction> {
+  if (!appDialogHost || options.signal.aborted) return Promise.resolve("cancel");
+  return enqueueDialog<LinkAction>({ kind: "web-link", ...options });
+}
+
 export async function alertAppDialog(options: AppAlertDialogOptions): Promise<void> {
   await enqueueDialog<undefined>({ kind: "alert", ...options });
 }
@@ -133,10 +143,39 @@ export function useAppDialogs(): AppDialogsApi {
 
 export function AppDialogProvider({ children }: { children: ReactNode }) {
   const [queue, setQueue] = useState<PendingAppDialog[]>([]);
+  const linkRequests = useRef(new Map<number, { release: () => void; cancel: () => void }>());
+
+  const resolveDialog = useCallback((dialog: PendingAppDialog, value: DialogValue) => {
+    if (dialog.kind === "web-link") {
+      const pending = linkRequests.current.get(dialog.id);
+      if (!pending) return;
+      pending.release();
+    }
+    dialog.resolve(value);
+    setQueue((current) => current.filter((entry) => entry.id !== dialog.id));
+  }, []);
 
   const enqueue = useCallback((request: PendingAppDialog) => {
+    if (request.kind === "web-link") {
+      // Queue time is part of the lifetime. A blocked or closed owner must
+      // never leave a decision waiting for an unrelated modal to dismiss.
+      const remaining = request.expires - Date.now();
+      if (request.signal.aborted || remaining <= 0) {
+        request.resolve("cancel");
+        return;
+      }
+      const abort = () => resolveDialog(request, "cancel");
+      const timer = window.setTimeout(abort, remaining);
+      const release = () => {
+        window.clearTimeout(timer);
+        request.signal.removeEventListener("abort", abort);
+        linkRequests.current.delete(request.id);
+      };
+      request.signal.addEventListener("abort", abort, { once: true });
+      linkRequests.current.set(request.id, { release, cancel: () => request.resolve("cancel") });
+    }
     setQueue((current) => current.concat(request));
-  }, []);
+  }, [resolveDialog]);
 
   useEffect(() => {
     appDialogHost = enqueue;
@@ -145,16 +184,15 @@ export function AppDialogProvider({ children }: { children: ReactNode }) {
       setQueue((current) => current.concat(queued));
     }
     return () => {
+      for (const pending of linkRequests.current.values()) {
+        pending.release();
+        pending.cancel();
+      }
       if (appDialogHost === enqueue) {
         appDialogHost = null;
       }
     };
   }, [enqueue]);
-
-  const resolveDialog = useCallback((dialog: PendingAppDialog, value: DialogValue) => {
-    dialog.resolve(value);
-    setQueue((current) => current.filter((entry) => entry.id !== dialog.id));
-  }, []);
 
   const api = useMemo<AppDialogsApi>(
     () => ({
@@ -166,11 +204,23 @@ export function AppDialogProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const active = queue[0] ?? null;
+  const active = queue.find(entry => entry.kind !== "web-link" || entry.origin === document);
+  const detached = new Map<Document, Extract<PendingAppDialog, { kind: "web-link" }>>();
+  for (const entry of queue) {
+    if (entry.kind === "web-link" && entry.origin !== document && !detached.has(entry.origin)) {
+      detached.set(entry.origin, entry);
+    }
+  }
 
   return (
     <AppDialogsContext.Provider value={api}>
       {children}
+      {Array.from(detached.values(), entry => (
+        <WebLinkDialog key={entry.id} {...entry} resolve={decision => resolveDialog(entry, decision)} />
+      ))}
+      {active?.kind === "web-link" && (
+        <WebLinkDialog key={active.id} {...active} resolve={decision => resolveDialog(active, decision)} />
+      )}
       {active?.kind === "confirm" && (
         <ConfirmDialog
           key={active.id}

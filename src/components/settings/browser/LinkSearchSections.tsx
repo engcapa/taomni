@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Globe2, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { Modal } from "../../ui/Modal";
 import { useT } from "../../../lib/i18n";
 import { confirmAppDialog } from "../../../lib/appDialogs";
@@ -11,7 +11,7 @@ import {
   validateSearchTemplate,
   type SearchEngineId,
 } from "../../../lib/browser/url";
-import type { BrowserLinkTarget, BrowserPreferences } from "../../../lib/ipc/browser";
+import type { BrowserPreferences } from "../../../lib/ipc/browser";
 import type { BrowserPreferencesSaveLabel } from "./browserPreferencesStore";
 import { BrowserSettingsSection } from "./BrowserSettingsSection";
 
@@ -32,71 +32,6 @@ const ENGINE_OPTIONS: { id: SearchEngineId; labelKey: string; template?: string 
   { id: "duckduckgo", labelKey: "browserSettings.searchEngineDuckDuckGo", template: DUCKDUCKGO_SEARCH_TEMPLATE },
   { id: "custom", labelKey: "browserSettings.searchEngineCustom" },
 ];
-
-/** Web link opening target: built-in browser (default) or system browser. */
-export function LinkTargetSection({ preferences, saving, save, changed }: SectionCommonProps & { changed: boolean }) {
-  const t = useT();
-  const value = preferences.linkTarget;
-  const choose = (target: BrowserLinkTarget) => {
-    if (saving || target === value) return;
-    void save((current) => ({ ...current, linkTarget: target }), { label: "linkTarget" });
-  };
-  const options: { target: BrowserLinkTarget; label: string; hint: string; testId: string }[] = [
-    {
-      target: "internal",
-      label: t("browserSettings.linkTargetInternal"),
-      hint: t("browserSettings.linkInternalHint"),
-      testId: "browser-link-default-internal",
-    },
-    {
-      target: "system",
-      label: t("browserSettings.linkTargetSystem"),
-      hint: t("browserSettings.linkSystemHint"),
-      testId: "browser-link-default-system",
-    },
-  ];
-  return (
-    <BrowserSettingsSection
-      id="links"
-      title={t("browserSettings.linkTargetTitle")}
-      description={t("browserSettings.linkTargetHint")}
-      icon={<Globe2 className="h-4 w-4" />}
-      changed={changed}
-    >
-      <div
-        role="radiogroup"
-        aria-label={t("browserSettings.linkTargetTitle")}
-        data-testid="browser-link-target"
-        className="grid gap-2 sm:grid-cols-2"
-      >
-        {options.map((option) => {
-          const selected = value === option.target;
-          return (
-            <button
-              key={option.target}
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              data-testid={option.testId}
-              disabled={saving}
-              className={`rounded border p-2 text-left focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--taomni-accent)] disabled:opacity-60 ${
-                selected
-                  ? "border-[var(--taomni-accent)] bg-[var(--taomni-selected)]"
-                  : "border-[var(--taomni-divider)] bg-[var(--taomni-bg)] hover:bg-[var(--taomni-hover)]"
-              }`}
-              onClick={() => choose(option.target)}
-            >
-              <span className={`block text-ui-body font-semibold ${selected ? "text-[var(--taomni-accent)]" : ""}`}>
-                {option.label}
-              </span>
-              <span className="mt-0.5 block text-ui-small text-[var(--taomni-text-muted)]">{option.hint}</span>
-            </button>
-          );
-        })}
-      </div>
-    </BrowserSettingsSection>
-  );
-}
 
 /** Search engine presets with a separate validated editor for custom templates. */
 export function SearchEngineSection({ preferences, saving, save, clearError, error, changed }: SectionCommonProps & { changed: boolean }) {

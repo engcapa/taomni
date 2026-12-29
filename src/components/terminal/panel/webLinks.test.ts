@@ -13,11 +13,19 @@ const mocks = vi.hoisted(() => ({
   browserRequestOpen: vi.fn(),
   browserLinkTargetRead: vi.fn(),
   openExternalUrl: vi.fn(),
+  prepare: vi.fn(),
+  decide: vi.fn(),
   handler: null as null | ((event: MouseEvent, uri: string) => void),
   options: null as null | { hover?: (event: MouseEvent, text: string) => void; leave?: (event: MouseEvent, text: string) => void },
   disposed: false,
 }));
 
+vi.mock("../../../lib/webLinks/client", () => ({
+  prepareWebLink: mocks.prepare,
+  decideWebLink: mocks.decide,
+  readWebLinkPreference: vi.fn(async () => ({ target: "ask", revision: "choice:1", warning: false })),
+  listenWebLinkPreference: vi.fn(async () => () => {}),
+}));
 vi.mock("../../../lib/ipc/browser", async (original) => ({
   ...await original<typeof import("../../../lib/ipc/browser")>(),
   browserRequestOpen: mocks.browserRequestOpen,
@@ -57,6 +65,8 @@ beforeEach(() => {
   mocks.handler = null;
   mocks.options = null;
   mocks.disposed = false;
+  mocks.prepare.mockImplementation(async (request) => ({ ...request, warning: false, token: "terminal" }));
+  mocks.decide.mockResolvedValue({ main: true });
   mocks.openWebLink.mockResolvedValue({ ok: true, target: "internal", requestId: "test" });
   mocks.browserLinkTargetRead.mockResolvedValue({ linkTarget: "internal", revision: 1 });
   mocks.browserRequestOpen.mockResolvedValue({ operationId: "op", disposition: "focused" });
@@ -118,7 +128,7 @@ describe("terminal web link activation and menu", () => {
     registration.dispose();
   });
 
-  it("builds default-marked menu rows for the frozen selection or hovered link", async () => {
+  it("keeps ask unmarked and sends only the frozen selection or hovered link", async () => {
     const term = fakeTerminal();
     const report = vi.fn();
     const translate = (key: string) => `tr:${key}`;
@@ -132,10 +142,15 @@ describe("terminal web link activation and menu", () => {
     ]));
     const internal = items.find((item) => item.testId === "context-menu-item-web-open-internal")!;
     const system = items.find((item) => item.testId === "context-menu-item-web-open-system")!;
-    expect(internal.detail).toBe("tr:links.default");
-    expect(internal.checked).toBe(true);
+    expect(internal.detail).toBeUndefined();
+    expect(internal.checked).toBe(false);
+    expect(system.checked).toBe(false);
     system.onClick?.();
-    await vi.waitFor(() => expect(mocks.openExternalUrl).toHaveBeenCalledWith("https://example.test/hovered"));
+    await vi.waitFor(() => expect(mocks.decide).toHaveBeenCalledWith("terminal", "system"));
+    expect(mocks.prepare).toHaveBeenCalledWith(expect.objectContaining({
+      href: "https://example.test/hovered", target: "system", source: "terminal",
+    }));
+    expect(mocks.openExternalUrl).not.toHaveBeenCalled();
     expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
     registration.dispose();
   });

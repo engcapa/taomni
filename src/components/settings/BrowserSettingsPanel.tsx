@@ -7,7 +7,7 @@ import { BROWSER_PREFERENCES_CHANGED_EVENT } from "../../lib/settingsNavigation"
 import { SettingsAnchor } from "./panel/search";
 import { PopupPermissions } from "./browser/PopupPermissions";
 import { BrowserDataSection } from "./browser/BrowserDataSection";
-import { LinkTargetSection, SearchEngineSection } from "./browser/LinkSearchSections";
+import { SearchEngineSection } from "./browser/LinkSearchSections";
 import { LocalHtmlSection } from "./browser/LocalHtmlSection";
 import { NetworkProxySection } from "./browser/ProxySections";
 import { changedSections } from "./browser/defaults";
@@ -65,7 +65,6 @@ export function BrowserSettingsPanel() {
   const errorHeading = (() => {
     if (errorKind === "load") return t("browserSettings.loadFailed");
     switch (lastFailed?.label as BrowserPreferencesSaveLabel | undefined) {
-      case "linkTarget": return t("browserSettings.linkTargetSaveFailed");
       case "search":
       case "searchTemplate": return t("browserSettings.searchEngineSaveFailed");
       case "network": return t("browserSettings.networkSaveFailed");
@@ -155,16 +154,6 @@ export function BrowserSettingsPanel() {
       {confirmed && (
         <>
           <SecurityGroup id="general">
-          <SettingsAnchor id="browser-links">
-            <LinkTargetSection
-              preferences={confirmed}
-              saving={saving}
-              save={save}
-              clearError={clearError}
-              error={error}
-              changed={changed?.links ?? false}
-            />
-          </SettingsAnchor>
           <SettingsAnchor id="browser-search">
             <SearchEngineSection
               preferences={confirmed}

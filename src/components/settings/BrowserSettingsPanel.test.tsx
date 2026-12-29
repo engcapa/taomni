@@ -102,7 +102,7 @@ afterEach(cleanup);
 
 async function openPanel() {
   renderPanel();
-  await waitFor(() => expect(screen.getByTestId("browser-link-target")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByTestId("browser-search-engine")).toBeInTheDocument());
 }
 
 describe("BrowserSettingsPanel", () => {
@@ -253,50 +253,47 @@ describe("BrowserSettingsPanel", () => {
     expect(screen.getByTestId("browser-settings-error")).toHaveTextContent("preferences unavailable");
     browserIpc.read.mockResolvedValueOnce(preferences());
     fireEvent.click(screen.getByTestId("browser-settings-retry"));
-    await waitFor(() => expect(screen.getByTestId("browser-link-target")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId("browser-search-engine")).toBeInTheDocument());
   });
 
-  it("saves the link target immediately and marks the changed section", async () => {
+  it("leaves web links out of the legacy panel and changed count", async () => {
+    browserIpc.read.mockResolvedValueOnce(preferences({ linkTarget: "system" }));
     await openPanel();
-    expect(screen.getByTestId("browser-link-default-internal")).toHaveAttribute("aria-checked", "true");
-    fireEvent.click(screen.getByTestId("browser-link-default-system"));
-    await waitFor(() => expect(browserIpc.write).toHaveBeenCalledTimes(1));
-    expect(browserIpc.write).toHaveBeenCalledWith(4, expect.objectContaining({ linkTarget: "system", revision: 4 }));
-    await waitFor(() => expect(screen.getByTestId("browser-link-default-system")).toHaveAttribute("aria-checked", "true"));
+    expect(screen.queryByTestId("browser-link-target")).toBeNull();
+    expect(screen.queryByTestId("web-links-target")).toBeNull();
+    expect(screen.queryByTestId("browser-settings-changed")).toBeNull();
+    expect(screen.getByTestId("browser-settings-reset")).toBeDisabled();
+    expect(browserIpc.write).not.toHaveBeenCalled();
+  });
+
+  it("keeps the confirmed search engine on write failure and retries without changing links", async () => {
+    await openPanel();
+    browserIpc.write.mockRejectedValueOnce(new Error("storage denied"));
+    fireEvent.change(screen.getByTestId("browser-search-engine"), { target: { value: "google" } });
+    expect(await screen.findByTestId("browser-settings-error")).toHaveTextContent("storage denied");
+    expect(screen.getByTestId("browser-search-engine")).toHaveValue("bing");
+    expect(screen.queryByTestId("browser-settings-changed")).toBeNull();
+    fireEvent.click(screen.getByTestId("browser-settings-retry"));
+    await waitFor(() => expect(browserIpc.write).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByTestId("browser-search-engine")).toHaveValue("google"));
+    expect(screen.queryByTestId("browser-settings-error")).toBeNull();
     expect(screen.getByTestId("browser-settings-changed")).toHaveTextContent("1 changed");
-    expect(screen.getByTestId("browser-settings-modified-links")).toBeInTheDocument();
     expect(screen.getByTestId("browser-settings-status")).toHaveTextContent("Saved");
   });
 
-  it("keeps the confirmed value on write failure, shows an error and retries the same edit", async () => {
+  it("re-reads a revision conflict and re-applies only the legacy search edit once", async () => {
     await openPanel();
-    browserIpc.write.mockRejectedValueOnce(new Error("storage denied"));
-    fireEvent.click(screen.getByTestId("browser-link-default-system"));
-    await waitFor(() => expect(screen.getByTestId("browser-settings-error")).toBeInTheDocument());
-    expect(screen.getByTestId("browser-settings-error")).toHaveTextContent("Could not save the link opening preference");
-    expect(screen.getByTestId("browser-settings-error")).toHaveTextContent("storage denied");
-    // The UI never pretends the write succeeded.
-    expect(screen.getByTestId("browser-link-default-internal")).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByTestId("browser-link-default-system")).toHaveAttribute("aria-checked", "false");
-    expect(screen.queryByTestId("browser-settings-changed")).toBeNull();
-
-    fireEvent.click(screen.getByTestId("browser-settings-retry"));
-    await waitFor(() => expect(browserIpc.write).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(screen.getByTestId("browser-link-default-system")).toHaveAttribute("aria-checked", "true"));
-    expect(screen.queryByTestId("browser-settings-error")).toBeNull();
-  });
-
-  it("re-reads on a revision conflict and re-applies the edit once", async () => {
-    await openPanel();
-    const fresh = preferences({ linkTarget: "internal" }, 7);
+    const fresh = preferences({ linkTarget: "system" }, 7);
     browserIpc.write
       .mockResolvedValueOnce({ accepted: false, conflict: true, revision: 7 })
       .mockImplementationOnce(async (_revision, next) => accepted(next, 8));
     browserIpc.read.mockResolvedValueOnce(fresh);
-    fireEvent.click(screen.getByTestId("browser-link-default-system"));
-    await waitFor(() => expect(screen.getByTestId("browser-link-default-system")).toHaveAttribute("aria-checked", "true"));
+    fireEvent.change(screen.getByTestId("browser-search-engine"), { target: { value: "google" } });
+    await waitFor(() => expect(screen.getByTestId("browser-search-engine")).toHaveValue("google"));
     expect(browserIpc.read).toHaveBeenCalledTimes(2);
-    expect(browserIpc.write).toHaveBeenNthCalledWith(2, 7, expect.objectContaining({ linkTarget: "system" }));
+    expect(browserIpc.write).toHaveBeenNthCalledWith(2, 7, expect.objectContaining({
+      linkTarget: "system", searchTemplate: expect.stringContaining("google"),
+    }));
   });
 
   it("validates a custom search template in its own modal and keeps unsaved edits protected", async () => {
@@ -494,20 +491,20 @@ describe("BrowserSettingsPanel", () => {
   it("restores defaults after confirmation and keeps values when the reset write fails", async () => {
     browserIpc.read.mockResolvedValue(preferences({ linkTarget: "system", searchTemplate: "https://custom.example/?q={query}" }, 5));
     await openPanel();
-    expect(screen.getByTestId("browser-settings-changed")).toHaveTextContent("2 changed");
+    expect(screen.getByTestId("browser-settings-changed")).toHaveTextContent("1 changed");
     browserIpc.write.mockRejectedValueOnce(new Error("disk full"));
     fireEvent.click(screen.getByTestId("browser-settings-reset"));
     const failedDialog = await screen.findByTestId("confirm-dialog");
     fireEvent.click(within(failedDialog).getByTestId("confirm-dialog-confirm"));
     await waitFor(() => expect(screen.getByTestId("browser-settings-error")).toHaveTextContent("Could not reset browser settings"));
-    expect(screen.getByTestId("browser-link-default-system")).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByTestId("browser-search-engine")).toHaveValue("custom");
 
     fireEvent.click(screen.getByTestId("browser-settings-reset"));
     const retryDialog = await screen.findByTestId("confirm-dialog");
     fireEvent.click(within(retryDialog).getByTestId("confirm-dialog-confirm"));
-    await waitFor(() => expect(screen.getByTestId("browser-link-default-internal")).toHaveAttribute("aria-checked", "true"));
+    await waitFor(() => expect(screen.getByTestId("browser-search-engine")).toHaveValue("bing"));
     expect(browserIpc.write).toHaveBeenLastCalledWith(5, expect.objectContaining({
-      linkTarget: "internal",
+      linkTarget: "system",
       searchTemplate: "https://www.bing.com/search?q={query}",
     }));
     expect(screen.queryByTestId("browser-settings-changed")).toBeNull();
@@ -606,13 +603,15 @@ describe("BrowserSettingsPanel", () => {
   });
 
   it("keeps the observed regular owner on a reset that builds a completely new set of defaults", async () => {
-    const initial = preferences({ regularOwner: "original", linkTarget: "system" });
+    const initial = preferences({
+      regularOwner: "original", linkTarget: "system", searchTemplate: "https://custom.example/?q={query}",
+    });
     browserIpc.read.mockResolvedValueOnce(initial);
     const store = useBrowserPreferencesStore.getState;
     await store().load();
     expect(await store().resetDefaults()).toBe(true);
     expect(browserIpc.write).toHaveBeenCalledWith(initial.revision, expect.objectContaining({
-      regularOwner: "original", linkTarget: "internal",
+      regularOwner: "original", linkTarget: "system",
     }));
   });
 

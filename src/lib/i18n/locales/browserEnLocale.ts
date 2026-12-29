@@ -635,7 +635,7 @@ export const browserEn = {
     localHtmlMigrationFailed: "Previously saved local HTML options could not be migrated. Defaults are shown; your old settings are kept.",
     resetDefaults: "Reset browser settings to defaults",
     resetConfirmTitle: "Reset browser settings?",
-    resetConfirmBody: "Link opening, search engine, browser proxy and local HTML settings return to their defaults. Bookmarks, history and site data are kept.",
+    resetConfirmBody: "The search engine, browser proxy and local HTML settings return to their defaults. Web links, bookmarks, history and site data are kept.",
     resetConfirm: "Reset to defaults",
     resetDone: "Browser settings reset to defaults.",
     resetFailed: "Could not reset browser settings. The previous values are kept.",

@@ -159,6 +159,9 @@ def compare(original: dict, candidate: dict) -> dict:
     case_id = original["id"]
     if case_id == "TC-BROWSER-033":
         return compare_retired_browser(original, candidate)
+    if case_id == "TC-BROWSER-009":
+        from web_link_retention import compare_link_case
+        return compare_link_case(original, candidate, digest, require)
     for field in set(original) | set(candidate):
         if field not in {"steps", "verification", "description"}:
             require(original.get(field) == candidate.get(field), f"{case_id}: changed {field}")
@@ -245,6 +248,7 @@ def audit(full: bool = False) -> dict:
         "strengthened_steps": sum(step["change"] == "strengthened" for c in mappings for step in c["steps"]),
         "retired_and_replaced_steps": sum(step["change"] == "retired-and-replaced"
                                           for c in mappings for step in c["steps"]),
+        "migrated_steps": sum(step["change"] == "migrated" for c in mappings for step in c["steps"]),
     }
     if full:
         report["mappings"] = mappings

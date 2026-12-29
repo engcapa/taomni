@@ -1,3 +1,4 @@
+import type { LinkProposal, WebLinkPreference } from "../webLinks/client";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t } from "../i18n";
@@ -25,6 +26,8 @@ const mocks = vi.hoisted(() => ({
   openExternalUrl: vi.fn(),
   applyBrowserOpenDisposition: vi.fn(),
   clipboardWriteText: vi.fn(),
+  read: vi.fn(), listen: vi.fn(), prepare: vi.fn(), decide: vi.fn(),
+  dialog: vi.fn(), openSettings: vi.fn(), receiver: vi.fn(),
 }));
 
 vi.mock("../ipc/browser", async (importOriginal) => {
@@ -39,8 +42,20 @@ vi.mock("../ipc/browser", async (importOriginal) => {
 vi.mock("../sftp", () => ({ openExternalUrl: mocks.openExternalUrl }));
 vi.mock("./openBrowser", () => ({ applyBrowserOpenDisposition: mocks.applyBrowserOpenDisposition }));
 
-const OPEN_RESULT = { operationId: "op-1", disposition: "opened" as const };
-let preferenceListeners: Array<(event: { revision: number }) => void> = [];
+vi.mock("../webLinks/client", () => ({
+  readWebLinkPreference: mocks.read,
+  prepareWebLink: mocks.prepare,
+  decideWebLink: mocks.decide,
+  listenWebLinkPreference: mocks.listen,
+}));
+vi.mock("../appDialogs", () => ({ webLinkAppDialog: mocks.dialog }));
+vi.mock("../settingsNavigation", () => ({ openSettingsSection: mocks.openSettings }));
+
+const OPEN_RESULT = { main: true };
+const request = { href: "https://example.test/a", source: "markdown", requestId: "gesture" };
+let preferenceListeners = new Set<() => void>();
+let preference: WebLinkPreference;
+const tickets = new Map<string, string>();
 
 function setClipboard(value: unknown): void {
   Object.defineProperty(navigator, "clipboard", { value, configurable: true });
@@ -48,22 +63,38 @@ function setClipboard(value: unknown): void {
 
 beforeEach(() => {
   resetWebLinkState();
-  preferenceListeners = [];
-  vi.clearAllMocks();
-  mocks.browserLinkTargetRead.mockResolvedValue({ linkTarget: "internal", revision: 1 });
-  mocks.browserRequestOpen.mockResolvedValue(OPEN_RESULT);
-  mocks.openExternalUrl.mockResolvedValue(undefined);
-  mocks.listenBrowserPreferences.mockImplementation(async (handler: (event: { revision: number }) => void) => {
-    preferenceListeners.push(handler);
-    return () => {
-      preferenceListeners = preferenceListeners.filter((entry) => entry !== handler);
-    };
+  preferenceListeners = new Set();
+  tickets.clear();
+  vi.resetAllMocks();
+  preference = { target: "ask", revision: "choice:1", warning: false };
+  mocks.read.mockImplementation(async () => preference);
+  mocks.listen.mockImplementation(async (handler: () => void) => {
+    preferenceListeners.add(handler);
+    return () => preferenceListeners.delete(handler);
   });
+  mocks.prepare.mockImplementation(async ({ href, target }: LinkProposal) => {
+    const token = crypto.randomUUID();
+    tickets.set(token, href);
+    return { token, href, target: target === "default" ? preference.target : target,
+      warning: target === "default" && preference.warning };
+  });
+  mocks.decide.mockImplementation(async (token: string, action: string) => {
+    const href = tickets.get(token);
+    if (!href) throw new Error("LINK_STALE");
+    tickets.delete(token);
+    if (action === "system") mocks.receiver(href);
+    return OPEN_RESULT;
+  });
+  mocks.dialog.mockResolvedValue("system");
   mocks.clipboardWriteText.mockResolvedValue(undefined);
   setClipboard({ writeText: mocks.clipboardWriteText });
 });
 
 afterEach(() => {
+  expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
+  expect(mocks.browserLinkTargetRead).not.toHaveBeenCalled();
+  expect(mocks.applyBrowserOpenDisposition).not.toHaveBeenCalled();
+  expect(mocks.openExternalUrl).not.toHaveBeenCalled();
   cleanup();
   resetWebLinkState();
   vi.useRealTimers();
@@ -78,11 +109,12 @@ describe("openWebLink input validation", () => {
   ])("accepts complete absolute HTTP(S) link %s", async (href) => {
     const result = await openWebLink({ href, source: "markdown" });
     expect(result.ok).toBe(true);
-    if (result.ok) expect(result.target).toBe("internal");
-    expect(mocks.browserRequestOpen).toHaveBeenCalledTimes(1);
-    expect(mocks.browserRequestOpen.mock.calls[0]![0]).toMatchObject({
+    if (result.ok) expect(result.target).toBe("system");
+    expect(mocks.receiver).toHaveBeenCalledWith(href.trim());
+    expect(mocks.prepare).toHaveBeenCalledTimes(1);
+    expect(mocks.prepare.mock.calls[0]![0]).toMatchObject({
       source: "markdown",
-      resource: { kind: "web", url: href.trim() },
+      href: href.trim(), target: "default",
     });
   });
 
@@ -112,7 +144,7 @@ describe("openWebLink input validation", () => {
     expect(result.retryable).toBe(false);
     expect(result.error).toBe(t("links.invalidUrl"));
     if (href) expect(result.error).not.toContain(href);
-    expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
+    expect(mocks.prepare).not.toHaveBeenCalled();
     expect(mocks.openExternalUrl).not.toHaveBeenCalled();
   });
 
@@ -124,7 +156,7 @@ describe("openWebLink input validation", () => {
       expect(invalid.error).not.toContain("top-secret-42");
       expect(invalid.error).not.toContain("example.test");
     }
-    mocks.openExternalUrl.mockRejectedValueOnce(new Error(`failed to launch ${href}`));
+    mocks.decide.mockRejectedValueOnce(new Error("LINK_SYSTEM_FAILED"));
     const system = await openWebLink({ href, source: "settings", target: "system" });
     expect(system.ok).toBe(false);
     if (!system.ok) {
@@ -149,154 +181,128 @@ describe("openWebLink input validation", () => {
 
 describe("openWebLink target resolution", () => {
   it("does not dispatch an earlier preference after a newer preference event", async () => {
-    let finish!: (value: { linkTarget: string; revision: number }) => void;
-    mocks.browserLinkTargetRead.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
-    const pending = openWebLink({ href: "https://example.test/old", source: "workspace" });
-    await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
-    mocks.browserLinkTargetRead.mockResolvedValue({ linkTarget: "internal", revision: 8 });
-    window.dispatchEvent(new CustomEvent(BROWSER_PREFERENCES_DOM_EVENT));
-    await waitFor(() => expect(getCachedLinkTarget()).toBe("internal"));
-    finish({ linkTarget: "system", revision: 7 });
+    let finish!: () => void;
+    mocks.prepare.mockImplementationOnce(() => new Promise((resolve) => {
+      finish = () => {
+        tickets.set("old", request.href);
+        resolve({ href: request.href, token: "old", target: "system", warning: false });
+      };
+    }));
+    const pending = openWebLink(request);
+    await vi.waitFor(() => expect(preferenceListeners.size).toBe(1));
+    preferenceListeners.forEach((fn) => fn());
+    finish();
     expect(await pending).toMatchObject({ ok: false, code: "source-changed" });
-    expect(getCachedLinkTarget()).toBe("internal");
-    expect(mocks.openExternalUrl).not.toHaveBeenCalled();
-    expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
-    expect(await openWebLink({ href: "https://example.test/old", source: "workspace" }))
-      .toMatchObject({ ok: true, target: "internal" });
+    expect(mocks.decide).toHaveBeenCalledWith("old", "cancel");
+    expect(mocks.receiver).not.toHaveBeenCalled();
+    expect(getCachedLinkTarget()).toBe("ask");
   });
 
   it("discards an unresolved preference on reset and releases the prior listener", async () => {
-    let finish!: (value: { linkTarget: string; revision: number }) => void;
-    mocks.browserLinkTargetRead.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
-    const pending = openWebLink({ href: "https://example.test/previous", source: "workspace" });
-    await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
-    await Promise.resolve();
+    let finish!: (value: WebLinkPreference) => void;
+    mocks.read.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const pending = refreshDefaultLinkTarget();
+    await vi.waitFor(() => expect(preferenceListeners.size).toBe(1));
     resetWebLinkState();
-    finish({ linkTarget: "system", revision: 1 });
-    expect(await pending).toMatchObject({ ok: false, code: "source-changed" });
-    expect(preferenceListeners).toHaveLength(0);
+    finish({ target: "system", revision: "choice:0", warning: false });
+    expect(await pending).toMatchObject({ target: "ask", confirmed: false });
     expect(getCachedLinkTarget()).toBeNull();
-    expect(mocks.openExternalUrl).not.toHaveBeenCalled();
-    expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
+    expect(preferenceListeners.size).toBe(0);
   });
 
-  it("reads the committed preference and routes the default to the built-in browser", async () => {
-    mocks.browserLinkTargetRead.mockResolvedValue({ linkTarget: "internal", revision: 3 });
-    const result = await openWebLink({ href: "https://example.test/a", source: "workspace", requestId: "g-1" });
-    expect(result).toMatchObject({ ok: true, target: "internal", requestId: "g-1" });
-    expect(mocks.browserLinkTargetRead).toHaveBeenCalledTimes(1);
-    expect(mocks.openExternalUrl).not.toHaveBeenCalled();
-    expect(mocks.browserRequestOpen).toHaveBeenCalledWith({
-      requestId: "g-1",
-      source: "workspace",
-      resource: { kind: "web", url: "https://example.test/a" },
-    });
-    expect(mocks.applyBrowserOpenDisposition).toHaveBeenCalledWith(OPEN_RESULT);
+  it("asks before the first dispatch and consumes exactly the frozen URL", async () => {
+    expect(getDefaultLinkTarget()).toBe("ask");
+    expect(await openWebLink(request)).toMatchObject({ ok: true, target: "system" });
+    expect(mocks.prepare).toHaveBeenCalledWith(expect.objectContaining({ ...request, target: "default" }));
+    expect(mocks.dialog).toHaveBeenCalledWith(expect.objectContaining({
+      href: request.href, pluginUnavailable: false, warning: false, origin: document,
+    }));
+    expect(mocks.decide).toHaveBeenCalledTimes(1);
+    expect(mocks.receiver).toHaveBeenCalledWith(request.href);
+    expect(getCachedLinkTarget()).toBe("ask");
   });
 
-  it("follows a system preference and applies disposition only for internal opens", async () => {
-    mocks.browserLinkTargetRead.mockResolvedValue({ linkTarget: "system", revision: 4 });
-    const result = await openWebLink({ href: "https://example.test/a", source: "workspace" });
-    expect(result).toMatchObject({ ok: true, target: "system" });
-    expect(mocks.openExternalUrl).toHaveBeenCalledWith("https://example.test/a");
-    expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
-    expect(mocks.applyBrowserOpenDisposition).not.toHaveBeenCalled();
+  it("follows a confirmed system preference without an extra prompt", async () => {
+    preference.target = "system";
+    expect(await openWebLink(request)).toMatchObject({ ok: true, target: "system" });
+    expect(mocks.dialog).not.toHaveBeenCalled();
+    expect(mocks.receiver).toHaveBeenCalledTimes(1);
+    expect(getCachedLinkTarget()).toBe("system");
   });
 
-  it("lets an explicit one-time override win without rewriting the preference", async () => {
-    mocks.browserLinkTargetRead.mockResolvedValue({ linkTarget: "internal", revision: 5 });
-    const system = await openWebLink({ href: "https://example.test/a", source: "markdown", target: "system" });
-    expect(system).toMatchObject({ ok: true, target: "system" });
-    expect(mocks.openExternalUrl).toHaveBeenCalledTimes(1);
-    expect(mocks.browserLinkTargetRead).not.toHaveBeenCalled();
-
-    mocks.openExternalUrl.mockClear();
-    const internal = await openWebLink({ href: "https://example.test/a", source: "markdown", target: "internal" });
-    expect(internal).toMatchObject({ ok: true, target: "internal" });
-    expect(mocks.browserRequestOpen).toHaveBeenCalledTimes(1);
-    expect(mocks.openExternalUrl).not.toHaveBeenCalled();
-  });
-
-  it("treats explicit \"default\" like an omitted target", async () => {
-    mocks.browserLinkTargetRead.mockResolvedValue({ linkTarget: "system", revision: 6 });
-    const result = await openWebLink({ href: "https://example.test/a", source: "settings", target: "default" });
-    expect(result).toMatchObject({ ok: true, target: "system" });
-    expect(mocks.openExternalUrl).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps the last confirmed value and refreshes it on browser://preferences events", async () => {
-    mocks.browserLinkTargetRead.mockResolvedValueOnce({ linkTarget: "internal", revision: 1 });
-    expect(await getDefaultLinkTarget()).toBe("internal");
+  it.each(["internal", "plugin"] as const)("interprets %s as a single unavailable plugin override", async (target) => {
+    preference.target = "system";
     await refreshDefaultLinkTarget();
-    expect(getCachedLinkTarget()).toBe("internal");
-    expect(getDefaultLinkTarget()).toBe("internal");
-
-    // A preference event refreshes the cache; the next open uses the new value.
-    mocks.browserLinkTargetRead.mockResolvedValue({ linkTarget: "system", revision: 2 });
-    await act(async () => {
-      preferenceListeners.forEach((listener) => listener({ revision: 2 }));
-      await Promise.resolve();
-    });
-    await waitFor(() => expect(getCachedLinkTarget()).toBe("system"));
-    mocks.browserRequestOpen.mockClear();
-    const result = await openWebLink({ href: "https://example.test/a", source: "terminal" });
-    expect(result).toMatchObject({ ok: true, target: "system" });
-    expect(mocks.openExternalUrl).toHaveBeenCalledTimes(1);
-    expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
-
-    // The main window forwards browser preferences as a DOM event as well.
-    mocks.browserLinkTargetRead.mockResolvedValue({ linkTarget: "internal", revision: 3 });
-    await act(async () => {
-      window.dispatchEvent(new CustomEvent(BROWSER_PREFERENCES_DOM_EVENT, { detail: { revision: 3 } }));
-      await Promise.resolve();
-    });
-    await waitFor(() => expect(getCachedLinkTarget()).toBe("internal"));
+    mocks.dialog.mockResolvedValueOnce("cancel");
+    expect(await openWebLink({ ...request, target })).toMatchObject({ ok: true, handled: "cancel" });
+    expect(mocks.prepare).toHaveBeenCalledWith(expect.objectContaining({ target: "plugin" }));
+    expect(mocks.dialog).toHaveBeenCalledWith(expect.objectContaining({ pluginUnavailable: true }));
+    expect(mocks.receiver).not.toHaveBeenCalled();
+    expect(getDefaultLinkTarget()).toBe("system");
+    expect(await openWebLink(request)).toMatchObject({ ok: true, target: "system" });
+    expect(mocks.dialog).toHaveBeenCalledTimes(1);
   });
 
-  it("fails in place when the preference cannot be read and nothing was confirmed yet", async () => {
-    mocks.browserLinkTargetRead.mockRejectedValue(new Error("preference read failed for https://example.test/?secret=1"));
-    const result = await openWebLink({ href: "https://example.test/a", source: "workspace" });
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.code).toBe("preferences-failed");
-    expect(result.retryable).toBe(true);
-    expect(result.error).toBe(t("links.preferencesFailed"));
-    expect(result.error).not.toContain("secret");
-    expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
-    expect(mocks.openExternalUrl).not.toHaveBeenCalled();
-
-    // Explicit retry re-reads the preference and succeeds once it recovers.
-    mocks.browserLinkTargetRead.mockResolvedValue({ linkTarget: "internal", revision: 1 });
-    const retried = await openWebLink({ href: "https://example.test/a", source: "workspace" });
-    expect(retried).toMatchObject({ ok: true, target: "internal" });
+  it("treats explicit default like an omitted target", async () => {
+    expect(await openWebLink({ ...request, target: "default" })).toMatchObject({ ok: true, target: "system" });
+    expect(mocks.dialog).toHaveBeenCalledTimes(1);
+    expect(await openWebLink(request)).toMatchObject({ deduplicated: true });
+    expect(mocks.receiver).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the last confirmed value when a later preference read fails", async () => {
-    mocks.browserLinkTargetRead.mockResolvedValueOnce({ linkTarget: "system", revision: 1 });
+  it("refreshes the confirmed value on both Core and forwarded legacy events", async () => {
+    expect(await refreshDefaultLinkTarget()).toMatchObject({ target: "ask", confirmed: true });
+    preference.target = "system";
+    await act(async () => preferenceListeners.forEach((fn) => fn()));
+    expect(getDefaultLinkTarget()).toBe("system");
+    preference.target = "plugin";
+    await act(async () => { window.dispatchEvent(new Event(BROWSER_PREFERENCES_DOM_EVENT)); });
+    expect(getDefaultLinkTarget()).toBe("plugin");
+    expect(mocks.read).toHaveBeenCalledTimes(3);
+    expect(mocks.listen).toHaveBeenCalledTimes(1);
+    expect(mocks.prepare).not.toHaveBeenCalled();
+  });
+
+  it("asks on an unreadable preference and never dispatches a stale system target", async () => {
+    preference.target = "system";
     await refreshDefaultLinkTarget();
-    mocks.browserLinkTargetRead.mockRejectedValue(new Error("temporary failure"));
-    const state = await refreshDefaultLinkTarget();
-    expect(state).toMatchObject({ target: "system", confirmed: false, stale: true });
-    const result = await openWebLink({ href: "https://example.test/a", source: "workspace" });
-    expect(result).toMatchObject({ ok: true, target: "system" });
-    expect(mocks.openExternalUrl).toHaveBeenCalledTimes(1);
-    expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
+    mocks.read.mockRejectedValueOnce(new Error("storage unavailable"));
+    expect(await refreshDefaultLinkTarget()).toMatchObject({
+      target: "ask", confirmed: false, stale: false, retryable: true, error: t("webLinks.warning"),
+    });
+    expect(getCachedLinkTarget()).toBeNull();
+    expect(getDefaultLinkTarget()).toBe("ask");
+    preference = { target: "ask", warning: true, revision: "unavailable" };
+    mocks.dialog.mockResolvedValueOnce("cancel");
+    expect(await openWebLink(request)).toMatchObject({ handled: "cancel" });
+    expect(mocks.dialog).toHaveBeenCalledWith(expect.objectContaining({ warning: true }));
+    expect(mocks.receiver).not.toHaveBeenCalled();
+  });
+
+  it("shows the unavailable plugin without silently changing the saved preference", async () => {
+    preference.target = "plugin";
+    mocks.dialog.mockResolvedValueOnce("manage");
+    expect(await openWebLink(request)).toMatchObject({ ok: true, handled: "manage" });
+    expect(mocks.dialog).toHaveBeenCalledWith(expect.objectContaining({ pluginUnavailable: true }));
+    expect(mocks.openSettings).toHaveBeenCalledWith("module-store");
+    expect(getCachedLinkTarget()).toBe("plugin");
+    expect(mocks.receiver).not.toHaveBeenCalled();
   });
 
   it("dispatches one system open for an external authorization flow without an internal page", async () => {
-    mocks.browserLinkTargetRead.mockResolvedValue({ linkTarget: "system", revision: 7 });
+    preference.target = "system";
     const url = "https://accounts.example.test/oauth/authorize?client_id=qa&state=xyz";
     const result = await openWebLink({ href: url, source: "settings", requestId: "auth-gesture" });
     expect(result).toMatchObject({ ok: true, target: "system", requestId: "auth-gesture" });
-    expect(mocks.openExternalUrl).toHaveBeenCalledTimes(1);
-    expect(mocks.openExternalUrl).toHaveBeenCalledWith(url);
+    expect(mocks.receiver).toHaveBeenCalledTimes(1);
+    expect(mocks.receiver).toHaveBeenCalledWith(url);
     expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
     expect(mocks.applyBrowserOpenDisposition).not.toHaveBeenCalled();
 
     // The same gesture cannot launch the external flow twice.
     const duplicate = await openWebLink({ href: url, source: "settings", requestId: "auth-gesture" });
     expect(duplicate).toMatchObject({ ok: true, target: "system", deduplicated: true });
-    expect(mocks.openExternalUrl).toHaveBeenCalledTimes(1);
+    expect(mocks.receiver).toHaveBeenCalledTimes(1);
     expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
   });
 
@@ -321,69 +327,63 @@ describe("openWebLink target resolution", () => {
       }
     }
     expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
-    expect(mocks.openExternalUrl).not.toHaveBeenCalled();
+    expect(mocks.receiver).not.toHaveBeenCalled();
     expect(mocks.applyBrowserOpenDisposition).not.toHaveBeenCalled();
   });
 });
 
 describe("openWebLink failure isolation and retry", () => {
-  it("never calls the system path when the internal open fails and stays retryable", async () => {
-    mocks.browserRequestOpen.mockRejectedValueOnce({ code: "TIMEOUT", retryable: true });
-    const failed = await openWebLink({ href: "https://example.test/a", source: "markdown", requestId: "g-fail" });
-    expect(failed.ok).toBe(false);
-    if (failed.ok) return;
-    expect(failed.code).toBe("internal-failed");
-    expect(failed.target).toBe("internal");
-    expect(failed.retryable).toBe(true);
-    expect(failed.reason).toBe("TIMEOUT");
-    expect(failed.error).toBe(t("links.internalFailed"));
-    expect(mocks.openExternalUrl).not.toHaveBeenCalled();
-    expect(mocks.applyBrowserOpenDisposition).not.toHaveBeenCalled();
-
-    // Explicit retry with the same requestId is allowed after a failure.
-    const retried = await openWebLink({ href: "https://example.test/a", source: "markdown", requestId: "g-fail" });
-    expect(retried).toMatchObject({ ok: true, target: "internal" });
-    expect(mocks.browserRequestOpen).toHaveBeenCalledTimes(2);
-    expect(mocks.openExternalUrl).not.toHaveBeenCalled();
+  it("fails in place when Core cannot prepare a request and permits explicit retry", async () => {
+    mocks.prepare.mockRejectedValueOnce(new Error("storage error"));
+    expect(await openWebLink(request)).toMatchObject({ ok: false, code: "preferences-failed", retryable: true });
+    expect(mocks.dialog).not.toHaveBeenCalled();
+    expect(mocks.receiver).not.toHaveBeenCalled();
+    expect(await openWebLink(request)).toMatchObject({ ok: true, target: "system" });
+    expect(mocks.receiver).toHaveBeenCalledTimes(1);
   });
 
-  it("redacts URLs and parameters from internal failure diagnostics", async () => {
-    mocks.browserRequestOpen.mockRejectedValueOnce(
-      new Error("timeout opening https://example.test/private?token=top-secret-42"),
-    );
-    const failed = await openWebLink({ href: "https://example.test/a", source: "workspace" });
-    expect(failed.ok).toBe(false);
-    if (failed.ok) return;
-    expect(failed.error).toBe(t("links.internalFailed"));
-    expect(failed.error).not.toContain("top-secret-42");
-    expect(failed.reason ?? "").not.toContain("top-secret-42");
-    expect(failed.reason ?? "").not.toContain("example.test");
-    expect(failed.reason).toContain("[url]");
+  it("redacts URLs and parameters from failed decision diagnostics", async () => {
+    mocks.decide.mockRejectedValueOnce(new Error("https://example.test/private?secret=42"));
+    const failed = await openWebLink(request);
+    expect(failed).toMatchObject({ ok: false, retryable: true });
+    expect(JSON.stringify(failed)).not.toMatch(/example\.test|secret|private/);
+    expect(mocks.receiver).not.toHaveBeenCalled();
   });
 
-  it("never calls the built-in path when the system open fails", async () => {
-    mocks.browserLinkTargetRead.mockResolvedValue({ linkTarget: "system", revision: 1 });
-    mocks.openExternalUrl.mockRejectedValueOnce(new Error("xdg-open exited 1"));
-    const failed = await openWebLink({ href: "https://example.test/a", source: "settings" });
-    expect(failed.ok).toBe(false);
-    if (failed.ok) return;
-    expect(failed.code).toBe("system-failed");
-    expect(failed.target).toBe("system");
-    expect(failed.retryable).toBe(true);
-    expect(failed.error).toBe(t("links.systemFailed"));
-    expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
-
-    const retried = await openWebLink({ href: "https://example.test/a", source: "settings" });
-    expect(retried).toMatchObject({ ok: true, target: "system" });
-    expect(mocks.openExternalUrl).toHaveBeenCalledTimes(2);
-    expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
+  it("never falls back after a system failure and retries under the original gesture", async () => {
+    mocks.decide.mockRejectedValueOnce(new Error("LINK_SYSTEM_FAILED"));
+    expect(await openWebLink(request)).toMatchObject({
+      ok: false, code: "system-failed", target: "system", retryable: true,
+      error: t("links.systemFailed"), reason: "system-open-failed",
+    });
+    expect(mocks.decide).toHaveBeenCalledTimes(1);
+    expect(mocks.receiver).not.toHaveBeenCalled();
+    expect(await openWebLink(request)).toMatchObject({ ok: true, target: "system" });
+    expect(mocks.receiver).toHaveBeenCalledTimes(1);
   });
 
-  it("does not apply the main-window disposition when the internal result is focused", async () => {
-    mocks.browserRequestOpen.mockResolvedValue({ operationId: "op-2", disposition: "focused" });
-    const result = await openWebLink({ href: "https://example.test/a", source: "markdown" });
-    expect(result).toMatchObject({ ok: true, target: "internal" });
-    expect(mocks.applyBrowserOpenDisposition).toHaveBeenCalledWith({ operationId: "op-2", disposition: "focused" });
+  it("rejects a stale native decision without any fallback or retry", async () => {
+    mocks.decide.mockRejectedValueOnce("LINK_STALE");
+    expect(await openWebLink(request)).toMatchObject({ ok: false, code: "source-changed", retryable: false });
+    expect(mocks.receiver).not.toHaveBeenCalled();
+    expect(mocks.prepare).toHaveBeenCalledTimes(1);
+  });
+
+  it("allows immediate retry after cancellation without considering it a completed handoff", async () => {
+    mocks.dialog.mockResolvedValueOnce("cancel");
+    expect(await openWebLink(request)).toMatchObject({ handled: "cancel" });
+    expect(mocks.receiver).not.toHaveBeenCalled();
+    expect(await openWebLink(request)).toMatchObject({ ok: true, target: "system" });
+    expect(mocks.dialog).toHaveBeenCalledTimes(2);
+    expect(mocks.receiver).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not act on a source invalidated while the user was deciding", async () => {
+    let valid = true;
+    mocks.dialog.mockImplementationOnce(async () => { valid = false; return "system"; });
+    expect(await openWebLink({ ...request, isValid: () => valid })).toMatchObject({ code: "source-changed" });
+    expect(mocks.decide).toHaveBeenCalledWith(expect.any(String), "cancel");
+    expect(mocks.receiver).not.toHaveBeenCalled();
   });
 });
 
@@ -399,19 +399,19 @@ describe("openWebLink gesture deduplication", () => {
       requestId: "same-gesture", moduleId: "taomni-plugin-mail",
     };
     const first = await openWebLink(request);
-    expect(first).toMatchObject({ ok: true, result: OPEN_RESULT });
+    expect(first).toMatchObject({ ok: true, target: "system" });
     const collision = await openWebLink({ ...request, ...change });
     expect(collision).toMatchObject({ ok: false, code: "source-changed", retryable: false });
     expect(JSON.stringify(collision)).not.toContain("hidden");
     expect(collision).not.toHaveProperty("result");
-    expect(mocks.browserRequestOpen).toHaveBeenCalledTimes(1);
+    expect(mocks.decide).toHaveBeenCalledTimes(1);
     expect(mocks.openExternalUrl).not.toHaveBeenCalled();
     expect(await openWebLink(request)).toMatchObject({ ok: true, deduplicated: true });
   });
 
   it("does not share an in-flight receipt across modules with colliding gesture IDs", async () => {
     let finish!: (value: typeof OPEN_RESULT) => void;
-    mocks.browserRequestOpen.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    mocks.decide.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
     const request = { href: "https://example.test/report", source: "signed-module",
       target: "internal" as const, requestId: "overlap", moduleId: "taomni-plugin-mail" };
     const first = openWebLink(request);
@@ -420,30 +420,30 @@ describe("openWebLink gesture deduplication", () => {
     finish(OPEN_RESULT);
     expect(await first).toMatchObject({ ok: true });
     expect(await second).toMatchObject({ ok: false, code: "source-changed" });
-    expect(mocks.browserRequestOpen).toHaveBeenCalledTimes(1);
+    expect(mocks.decide).toHaveBeenCalledTimes(1);
   });
 
   it("shares one in-flight dispatch for concurrent calls with the same requestId", async () => {
     let resolveOpen!: (value: typeof OPEN_RESULT) => void;
-    mocks.browserRequestOpen.mockImplementationOnce(() => new Promise((resolve) => { resolveOpen = resolve; }));
+    mocks.decide.mockImplementationOnce(() => new Promise((resolve) => { resolveOpen = resolve; }));
     const first = openWebLink({ href: "https://example.test/a", source: "markdown", requestId: "gesture-1" });
     const second = openWebLink({ href: "https://example.test/a", source: "markdown", requestId: "gesture-1" });
     await vi.waitFor(() => expect(resolveOpen).toBeTypeOf("function"));
     resolveOpen(OPEN_RESULT);
     const [a, b] = await Promise.all([first, second]);
-    expect(a).toMatchObject({ ok: true, target: "internal" });
-    expect(b).toMatchObject({ ok: true, target: "internal", deduplicated: true });
-    expect(mocks.browserRequestOpen).toHaveBeenCalledTimes(1);
+    expect(a).toMatchObject({ ok: true, target: "system" });
+    expect(b).toMatchObject({ ok: true, target: "system", deduplicated: true });
+    expect(mocks.decide).toHaveBeenCalledTimes(1);
   });
 
   it("suppresses a repeated gesture after success but allows a new gesture id", async () => {
     await openWebLink({ href: "https://example.test/a", source: "terminal", requestId: "gesture-2" });
     const duplicate = await openWebLink({ href: "https://example.test/a", source: "terminal", requestId: "gesture-2" });
-    expect(duplicate).toMatchObject({ ok: true, target: "internal", deduplicated: true });
-    expect(mocks.browserRequestOpen).toHaveBeenCalledTimes(1);
+    expect(duplicate).toMatchObject({ ok: true, target: "system", deduplicated: true });
+    expect(mocks.decide).toHaveBeenCalledTimes(1);
 
     await openWebLink({ href: "https://example.test/a", source: "terminal", requestId: "gesture-3" });
-    expect(mocks.browserRequestOpen).toHaveBeenCalledTimes(2);
+    expect(mocks.decide).toHaveBeenCalledTimes(2);
   });
 
   it("dedupes source+href within 300ms without requestId and allows other sources or later clicks", async () => {
@@ -451,15 +451,15 @@ describe("openWebLink gesture deduplication", () => {
     await openWebLink({ href: "https://example.test/a", source: "markdown" });
     const sameGesture = await openWebLink({ href: "https://example.test/a", source: "markdown" });
     expect(sameGesture).toMatchObject({ ok: true, deduplicated: true });
-    expect(mocks.browserRequestOpen).toHaveBeenCalledTimes(1);
+    expect(mocks.decide).toHaveBeenCalledTimes(1);
 
     // A consecutive open of the same link from another source is a distinct gesture.
     await openWebLink({ href: "https://example.test/a", source: "settings" });
-    expect(mocks.browserRequestOpen).toHaveBeenCalledTimes(2);
+    expect(mocks.decide).toHaveBeenCalledTimes(2);
 
     await vi.advanceTimersByTimeAsync(301);
     await openWebLink({ href: "https://example.test/a", source: "markdown" });
-    expect(mocks.browserRequestOpen).toHaveBeenCalledTimes(3);
+    expect(mocks.decide).toHaveBeenCalledTimes(3);
   });
 });
 
@@ -468,7 +468,7 @@ describe("buildWebLinkMenuItems", () => {
   const baseArgs = {
     href: "https://example.test/menu?secret=1",
     source: "markdown" as const,
-    defaultTarget: "internal" as const,
+    defaultTarget: "plugin" as const,
     translate,
   };
 
@@ -476,10 +476,10 @@ describe("buildWebLinkMenuItems", () => {
     const internalDefault = buildWebLinkMenuItems(baseArgs);
     const internal = internalDefault.find((item) => item.testId === WEB_LINK_MENU_TEST_IDS.openInternal)!;
     const system = internalDefault.find((item) => item.testId === WEB_LINK_MENU_TEST_IDS.openSystem)!;
-    expect(internal.label).toBe("tr:links.openInternal");
+    expect(internal.label).toBe("tr:webLinks.pluginMenu");
     expect(internal.detail).toBe("tr:links.default");
     expect(internal.checked).toBe(true);
-    expect(internal.title).toBe("tr:links.defaultInternal");
+    expect(internal.title).toBe("tr:webLinks.unavailable");
     expect(system.detail).toBeUndefined();
     expect(system.checked).toBe(false);
     expect(internalDefault.some((item) => item.testId === WEB_LINK_MENU_TEST_IDS.copyLink)).toBe(true);
@@ -499,8 +499,8 @@ describe("buildWebLinkMenuItems", () => {
     const internal = items.find((item) => item.testId === WEB_LINK_MENU_TEST_IDS.openInternal)!;
     internal.onClick?.();
     internal.onClick?.();
-    await waitFor(() => expect(mocks.browserRequestOpen).toHaveBeenCalledTimes(1));
-    expect(mocks.browserRequestOpen.mock.calls[0]![0].requestId).toBe("menu-gesture");
+    await waitFor(() => expect(mocks.receiver).toHaveBeenCalledTimes(1));
+    expect(mocks.prepare.mock.calls[0]![0].requestId).toBe("menu-gesture");
     expect(onOpen).toHaveBeenCalledTimes(1);
     expect(onError).not.toHaveBeenCalled();
   });
@@ -510,40 +510,32 @@ describe("buildWebLinkMenuItems", () => {
     const items = buildWebLinkMenuItems({ ...baseArgs, requestId: "system-gesture", onOpen });
     const system = items.find((item) => item.testId === WEB_LINK_MENU_TEST_IDS.openSystem)!;
     system.onClick?.();
-    await waitFor(() => expect(mocks.openExternalUrl).toHaveBeenCalledWith("https://example.test/menu?secret=1"));
-    expect(mocks.browserLinkTargetRead).not.toHaveBeenCalled();
+    await waitFor(() => expect(mocks.receiver).toHaveBeenCalledWith("https://example.test/menu?secret=1"));
+    expect(mocks.read).not.toHaveBeenCalled();
     expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ ok: true, target: "system" }));
   });
 
-  it("one-shot internal override opens only the built-in browser once and keeps the system default", async () => {
-    mocks.browserLinkTargetRead.mockResolvedValue({ linkTarget: "system", revision: 11 });
+  it("one-shot plugin review leaves the system default intact after a cancellation", async () => {
+    preference.target = "system";
+    await refreshDefaultLinkTarget();
+    mocks.dialog.mockResolvedValueOnce("cancel");
     const onOpen = vi.fn();
     const items = buildWebLinkMenuItems({
-      ...baseArgs,
-      href: "https://example.test/override",
-      defaultTarget: "system",
-      requestId: "override-gesture",
-      onOpen,
+      ...baseArgs, href: request.href, defaultTarget: "system", requestId: "override-gesture", onOpen,
     });
-    const internal = items.find((item) => item.testId === WEB_LINK_MENU_TEST_IDS.openInternal)!;
-    internal.onClick?.();
-    await waitFor(() => expect(mocks.browserRequestOpen).toHaveBeenCalledTimes(1));
-    expect(mocks.browserRequestOpen.mock.calls[0]![0]).toMatchObject({
-      requestId: "override-gesture",
-      resource: { kind: "web", url: "https://example.test/override" },
-    });
-    expect(mocks.openExternalUrl).not.toHaveBeenCalled();
-    expect(mocks.applyBrowserOpenDisposition).toHaveBeenCalledTimes(1);
-    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ ok: true, target: "internal" }));
-
-    // The one-time override did not rewrite the default: a later plain open
-    // still follows the committed system preference.
-    const next = await openWebLink({ href: "https://example.test/override", source: "markdown" });
-    expect(next).toMatchObject({ ok: true, target: "system" });
-    expect(mocks.openExternalUrl).toHaveBeenCalledTimes(1);
-    expect(mocks.browserRequestOpen).toHaveBeenCalledTimes(1);
-    expect(mocks.applyBrowserOpenDisposition).toHaveBeenCalledTimes(1);
+    items.find((item) => item.testId === WEB_LINK_MENU_TEST_IDS.openInternal)!.onClick?.();
+    await waitFor(() => expect(mocks.decide).toHaveBeenCalledWith(expect.any(String), "cancel"));
+    expect(mocks.prepare).toHaveBeenCalledWith(expect.objectContaining({
+      requestId: "override-gesture", href: request.href, target: "plugin",
+    }));
+    expect(mocks.dialog).toHaveBeenCalledWith(expect.objectContaining({ pluginUnavailable: true }));
+    expect(mocks.receiver).not.toHaveBeenCalled();
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(getCachedLinkTarget()).toBe("system");
+    expect(await openWebLink(request)).toMatchObject({ ok: true, target: "system" });
+    expect(mocks.receiver).toHaveBeenCalledTimes(1);
+    expect(mocks.dialog).toHaveBeenCalledTimes(1);
   });
 
   it("closes without opening or substituting a selection when the source is no longer valid", async () => {
@@ -553,7 +545,7 @@ describe("buildWebLinkMenuItems", () => {
     internal.onClick?.();
     await Promise.resolve();
     expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
-    expect(mocks.openExternalUrl).not.toHaveBeenCalled();
+    expect(mocks.receiver).not.toHaveBeenCalled();
     expect(onError).toHaveBeenCalledWith(expect.objectContaining({ code: "source-changed", retryable: false }));
   });
 
@@ -598,10 +590,10 @@ describe("buildWebLinkMenuItems", () => {
     fireEvent.contextMenu(screen.getByRole("link", { name: "open" }));
     const internal = await screen.findByTestId(WEB_LINK_MENU_TEST_IDS.openInternal);
     const system = screen.getByTestId(WEB_LINK_MENU_TEST_IDS.openSystem);
-    expect(internal).toHaveAttribute("aria-checked", "true");
+    expect(internal).toHaveAttribute("aria-checked", "false");
     expect(system).toHaveAttribute("aria-checked", "false");
     fireEvent.click(system);
-    await waitFor(() => expect(mocks.openExternalUrl).toHaveBeenCalledWith("https://example.test/menu"));
+    await waitFor(() => expect(mocks.receiver).toHaveBeenCalledWith("https://example.test/menu"));
     expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
   });
 });
@@ -611,27 +603,29 @@ describe("Mail host routing", () => {
     const { openMailWebLinkViaHost } = await import("../mail/webLinks");
     const href = "https://example.test/mail";
     await openWebLink({ href, source: "mail" });
-    expect(mocks.browserRequestOpen).toHaveBeenCalledWith(expect.objectContaining({ source: "mail" }));
+    expect(mocks.prepare).toHaveBeenCalledWith(expect.objectContaining({ source: "mail", moduleId: undefined }));
     const result = await openMailWebLinkViaHost(href, "mail");
-    expect(result).toEqual({ ok: true, target: "internal" });
-    expect(mocks.browserRequestOpen).toHaveBeenLastCalledWith(
-      expect.objectContaining({ resource: { kind: "web", url: href } }),
-      { moduleId: "taomni-plugin-mail" },
-    );
+    expect(result).toEqual({ ok: true, target: "system" });
+    expect(mocks.prepare).toHaveBeenLastCalledWith(expect.objectContaining({
+      href, moduleId: "taomni-plugin-mail", source: "mail",
+    }));
     await openMailWebLinkViaHost(href, "mail");
-    expect(mocks.browserRequestOpen).toHaveBeenCalledTimes(2);
+    expect(mocks.prepare).toHaveBeenCalledTimes(2);
+    expect(mocks.receiver).toHaveBeenCalledTimes(2);
   });
 
-  it("pins the Mail registration across source labels and respects a system override", async () => {
+  it("pins the Mail registration across renderer labels and respects a system override", async () => {
     const { openMailWebLinkViaHost } = await import("../mail/webLinks");
     const href = "https://example.test/reader";
+    mocks.dialog.mockResolvedValueOnce("cancel");
     await openMailWebLinkViaHost(href, "reader", "internal", "mail-gesture");
-    expect(mocks.browserRequestOpen).toHaveBeenCalledWith(
-      expect.objectContaining({ source: "reader", requestId: "mail-gesture" }),
-      { moduleId: "taomni-plugin-mail" },
-    );
+    expect(mocks.prepare).toHaveBeenCalledWith(expect.objectContaining({
+      source: "mail", requestId: "mail-gesture", moduleId: "taomni-plugin-mail", target: "plugin",
+    }));
+    expect(mocks.receiver).not.toHaveBeenCalled();
     await openMailWebLinkViaHost(href, "reader", "system", "external-gesture");
-    expect(mocks.browserRequestOpen).toHaveBeenCalledTimes(1);
-    expect(mocks.openExternalUrl).toHaveBeenCalledWith(href);
+    expect(mocks.prepare).toHaveBeenCalledTimes(2);
+    expect(mocks.receiver).toHaveBeenCalledWith(href);
+    expect(mocks.dialog).toHaveBeenCalledTimes(1);
   });
 });

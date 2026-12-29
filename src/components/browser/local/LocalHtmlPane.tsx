@@ -17,7 +17,11 @@ import { LocalHtmlNeedsOpen } from "./LocalHtmlNeedsOpen";
 import { LocalNetworkAccess } from "./LocalNetworkAccess";
 import { LocalProjectAccess } from "./LocalProjectAccess";
 
-const linkProvider = { openWebLink, getDefaultLinkTarget, allowInternal: true };
+const linkProvider = {
+  openWebLink,
+  getDefaultLinkTarget: (): "internal" | "system" => getDefaultLinkTarget() === "system" ? "system" : "internal",
+  allowInternal: true,
+};
 
 export interface LocalHtmlPaneProps {
   tab: BrowserTab;

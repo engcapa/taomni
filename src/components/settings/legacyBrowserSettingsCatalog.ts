@@ -1,17 +1,9 @@
 import type { SettingsSearchEntry } from "./settingsCatalog";
 
 // Compatibility catalog while the old Browser UI remains mounted. Keep its
-// search terms, IDs, and order identical until the independent Core controls
-// actually take ownership of links and local HTML.
+// remaining search terms, IDs, and order until their owners migrate.
+// Core already owns the "web-links" entry under General.
 export const LEGACY_BROWSER_SETTINGS_ENTRIES: SettingsSearchEntry[] = [
-  {
-    id: "browser-links",
-    titleKeys: ["browserSettings.linkTargetTitle"],
-    terms: [
-      "browser", "web links", "link target", "link opening", "default browser", "system browser", "built-in browser",
-      "网站链接", "网页链接打开方式", "链接", "默认浏览器", "系统浏览器", "内置浏览器",
-    ],
-  },
   {
     id: "browser-search",
     titleKeys: ["browserSettings.searchEngineTitle"],

@@ -1,5 +1,6 @@
 import { gitWorktrees } from "./locales/gitWorktrees";
 import { documentPolicyMessages } from "./locales/documentPolicy";
+import { webLinkMessages } from "./locales/webLinks";
 import { useCallback, useSyncExternalStore } from "react";
 import { en } from "./locales/en";
 import { zhCN } from "./locales/zh-CN";
@@ -25,13 +26,14 @@ export const LOCALES: LocaleDescriptor[] = [
 export type TranslationDict = typeof en & {
   worktrees: typeof gitWorktrees.en;
   coreDocuments: typeof documentPolicyMessages.en;
+  webLinks: typeof webLinkMessages.en;
 };
 
 const LOCALE_STORAGE_KEY = "taomni.locale.v1";
 const FALLBACK_LOCALE: LocaleCode = "en";
 const dictionaries: Record<LocaleCode, TranslationDict> = {
-  "en": { ...en, worktrees: gitWorktrees.en, coreDocuments: documentPolicyMessages.en },
-  "zh-CN": { ...zhCN, worktrees: gitWorktrees.zhCN, coreDocuments: documentPolicyMessages.zhCN } as TranslationDict,
+  "en": { ...en, worktrees: gitWorktrees.en, coreDocuments: documentPolicyMessages.en, webLinks: webLinkMessages.en },
+  "zh-CN": { ...zhCN, worktrees: gitWorktrees.zhCN, coreDocuments: documentPolicyMessages.zhCN, webLinks: webLinkMessages.zhCN } as TranslationDict,
 };
 
 const listeners = new Set<() => void>();

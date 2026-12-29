@@ -10,6 +10,8 @@ import { useMainSessionActions } from "./useMainSessionActions";
 import { useMainTerminalIntegration } from "./useMainTerminalIntegration";
 import { useMainWorkspaceOpening } from "./useMainWorkspaceOpening";
 import { useAppStore } from "../../stores/appStore";
+import { listen } from "@tauri-apps/api/event";
+import { openSettingsSection } from "../../lib/settingsNavigation";
 
 
 export interface UseMainUtilityTabsContext {
@@ -60,7 +62,15 @@ export function useMainUtilityTabs(context: UseMainUtilityTabsContext) {
       openSettingsTab();
     };
     window.addEventListener("taomni:open-settings-section", onOpenSettingsSection);
-    return () => window.removeEventListener("taomni:open-settings-section", onOpenSettingsSection);
+    let live = true;
+    const subscription = listen("core://web-link-modules", () => {
+      if (live) openSettingsSection("module-store");
+    }).catch(() => undefined);
+    return () => {
+      live = false;
+      window.removeEventListener("taomni:open-settings-section", onOpenSettingsSection);
+      void subscription.then(stop => stop?.()).catch(() => undefined);
+    };
   }, [openSettingsTab]);
   useControlTools({
     tabsRef: layout.tabsRef,

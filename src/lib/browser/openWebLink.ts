@@ -1,24 +1,7 @@
-/**
- * Unified dispatch for ordinary HTTP(S) web links (design §3.4, contract §6,
- * verification V-09).
- *
- * Callers only describe the frozen link and its source. This module:
- * - validates the complete absolute HTTP(S) URL (never turns text into a
- *   search, never opens file paths, mailto, anchors or app routes);
- * - resolves the default opening target from the committed browser preference
- *   (only `link_target`, cached and refreshed by `browser://preferences`);
- * - routes `internal` to `browser_request_open` and `system` to the existing
- *   `open_external_url` boundary, applying a one-time override when asked;
- * - keeps failures in place with a localised reason and explicit retry, never
- *   silently switching to the other outlet;
- * - suppresses duplicate dispatch from one gesture via `requestId` (or a short
- *   source+href window when the caller has no gesture id);
- * - builds the shared "open internal / open system / copy link" context-menu
- *   items and a small React hook that renders them through `ContextMenu`.
- *
- * Error text never includes URL parameters. `reason` is a redacted diagnostic
- * code/message safe for support output; callers may display the host name from
- * `webLinkHostLabel()` as safe context.
+/** Core-owned ordinary HTTP(S) link dispatch. The historical import path
+ * stays stable for existing callers. The browser engine is never invoked.
+ * Default requests are prepared and consumed by the same native WebView.
+ * Context menus freeze their URL and retain the original source guard.
  */
 import { useCallback, useRef } from "react";
 import { useContextMenu, type MenuItem } from "../../components/ContextMenu";
@@ -27,20 +10,15 @@ import { writeText } from "../clipboard";
 import { LinkGestures } from "../webLinks/gestures";
 export { LINK_DEDUPE_WINDOW_MS, REQUEST_DEDUPE_WINDOW_MS } from "../webLinks/gestures";
 import { t as translate, type TranslateFn } from "../i18n";
-import {
-  browserLinkTargetRead,
-  browserRequestOpen,
-  listenBrowserPreferences,
-  nextBrowserRequestId,
-  type BrowserLinkTarget,
-  type BrowserOpenResult,
-} from "../ipc/browser";
-import { openExternalUrl } from "../sftp";
-import { applyBrowserOpenDisposition } from "./openBrowser";
+import { webLinkAppDialog } from "../appDialogs";
+import { openSettingsSection } from "../settingsNavigation";
+import { captureLinkWindow } from "../webLinks/window";
+import { decideWebLink, listenWebLinkPreference, prepareWebLink, readWebLinkPreference, type LinkPreference } from "../webLinks/client";
+import type { BrowserOpenResult } from "../ipc/browser";
 import { displayHost, validateWebUrl, type AddressErrorReason } from "./url";
 
-export type WebLinkTarget = "default" | "internal" | "system";
-export type ResolvedWebLinkTarget = "internal" | "system";
+export type WebLinkTarget = "default" | "internal" | "plugin" | "system";
+export type ResolvedWebLinkTarget = LinkPreference | "internal";
 export type WebLinkSource =
   | "workspace"
   | "markdown"
@@ -73,6 +51,9 @@ export interface OpenWebLinkRequest {
   target?: WebLinkTarget;
   /** Gesture id shared by click/keyboard/menu handlers for duplicate suppression. */
   requestId?: string;
+  /** Rechecked after every asynchronous decision. */
+  isValid?: () => boolean;
+  signal?: AbortSignal;
 }
 
 export interface OpenWebLinkSuccess {
@@ -97,7 +78,18 @@ export interface OpenWebLinkFailure {
   deduplicated?: boolean;
 }
 
-export type OpenWebLinkResult = OpenWebLinkSuccess | OpenWebLinkFailure;
+/** An explicit cancellation, clipboard copy or module-store visit is not
+ * a successful handoff and must never make a bookmark recent. */
+export interface OpenWebLinkHandled {
+  ok: true;
+  handled: "copy" | "manage" | "cancel";
+  requestId: string;
+  deduplicated?: boolean;
+  result?: never;
+  target?: never;
+}
+
+export type OpenWebLinkResult = OpenWebLinkSuccess | OpenWebLinkFailure | OpenWebLinkHandled;
 
 export interface CopyWebLinkSuccess {
   ok: true;
@@ -114,8 +106,8 @@ export interface CopyWebLinkFailure {
 export type CopyWebLinkResult = CopyWebLinkSuccess | CopyWebLinkFailure;
 
 export interface LinkTargetState {
-  /** Last confirmed preference, or the documented `internal` default. */
-  target: BrowserLinkTarget;
+  /** Last confirmed preference, or ask if the read failed. */
+  target: LinkPreference;
   /** False when the read failed and `target` is a cached/default value. */
   confirmed: boolean;
   /** True when `target` is the last confirmed value kept after a failed read. */
@@ -142,9 +134,13 @@ export type WebLinkValidation = ValidatedWebLink | InvalidWebLink;
 const MAX_REASON_LENGTH = 240;
 const URL_IN_TEXT = /\b(?:https?|ftp|file|mailto|javascript|data|blob|tauri|taomni-[a-z-]+):[^\s"'<>]+/gi;
 
+function nextRequestId(): string {
+  return `web-link-${crypto.randomUUID()}`;
+}
+
 export const BROWSER_PREFERENCES_DOM_EVENT = "taomni:browser-preferences";
 
-let cachedLinkTarget: BrowserLinkTarget | null = null;
+let cachedLinkTarget: LinkPreference | null = null;
 let refreshInFlight: Promise<LinkTargetState> | null = null;
 let preferenceListenerInstalled = false;
 let preferenceGeneration = 0;
@@ -203,26 +199,16 @@ function validateWebURLLike(raw: string): string | null {
 
 // ── Default link target (cached, refreshed by preference events) ─────────────
 
-function applyLinkTarget(value: unknown): BrowserLinkTarget | null {
-  return value === "internal" || value === "system" ? value : null;
-}
-
 async function readLinkTargetState(epoch: number): Promise<LinkTargetState> {
   try {
-    const response = await browserLinkTargetRead();
-    const target = applyLinkTarget(response?.linkTarget);
-    if (epoch !== targetEpoch || !target) throw new Error("invalid or superseded link target response");
-    cachedLinkTarget = target;
-    return { target, confirmed: true, stale: false };
-  } catch (error) {
-    const fallback = cachedLinkTarget;
-    return {
-      target: fallback ?? "internal",
-      confirmed: false,
-      stale: fallback !== null,
-      error: tr("links.preferencesFailed"),
-      retryable: true,
-    };
+    const response = await readWebLinkPreference();
+    if (epoch !== targetEpoch) throw new Error("LINK_STALE");
+    cachedLinkTarget = response.target;
+    return { target: response.target, confirmed: !response.warning, stale: false,
+      ...(response.warning ? { error: tr("webLinks.warning") } : {}) };
+  } catch {
+    if (epoch === targetEpoch) cachedLinkTarget = null;
+    return { target: "ask", confirmed: false, stale: false, error: tr("webLinks.warning"), retryable: true };
   }
 }
 
@@ -231,6 +217,9 @@ function refreshLinkTargetCache(): void {
   // cache, clear a newer promise, or dispatch to the previous destination.
   targetEpoch += 1;
   refreshInFlight = null;
+  for (const [controller, followsPreference] of inFlight) {
+    if (followsPreference) controller.abort();
+  }
   void readCurrentTarget();
 }
 
@@ -247,7 +236,7 @@ function readCurrentTarget(): Promise<LinkTargetState> {
 function ensurePreferenceSubscription(): void {
   if (typeof window === "undefined") return;
   const generation = preferenceGeneration;
-  // The main window listens to the Tauri event directly; shells that forward it
+  // The main window listens to the Core event. Legacy shells that forward it
   // as a window event (detached browser window / preview) are covered too.
   if (!preferenceDomListener) {
     preferenceDomListener = () => {
@@ -258,7 +247,7 @@ function ensurePreferenceSubscription(): void {
   if (preferenceListenerInstalled) return;
   preferenceListenerInstalled = true;
   try {
-    const pending: Promise<() => void> = listenBrowserPreferences(() => {
+    const pending: Promise<() => void> = listenWebLinkPreference(() => {
       if (generation === preferenceGeneration) void refreshLinkTargetCache();
     });
     void pending
@@ -295,13 +284,13 @@ function attachDomPreferenceListener(): void {
 }
 
 /** Last confirmed preference target when known; `null` before the first read. */
-export function getCachedLinkTarget(): BrowserLinkTarget | null {
+export function getCachedLinkTarget(): LinkPreference | null {
   return cachedLinkTarget;
 }
 
-/** Sync default for menus/labels: cached value or the documented `internal` default. */
-export function getDefaultLinkTarget(): BrowserLinkTarget {
-  return cachedLinkTarget ?? "internal";
+/** Sync default for menus/labels: cached value or the safe ask default. */
+export function getDefaultLinkTarget(): LinkPreference {
+  return cachedLinkTarget ?? "ask";
 }
 
 /** Start a background read once so menus can mark the current default accurately. */
@@ -311,9 +300,7 @@ export function primeWebLinkTarget(): void {
 }
 
 /**
- * Read the committed opening preference. Never rejects: a failed read keeps the
- * last confirmed value (`stale: true`) and otherwise reports the documented
- * default with `confirmed: false`, so callers can retry without guessing.
+ * Read the committed opening preference. Failed reads always require a decision.
  */
 export function refreshDefaultLinkTarget(): Promise<LinkTargetState> {
   ensurePreferenceSubscription();
@@ -325,7 +312,8 @@ export async function resolveWebLinkTarget(target?: WebLinkTarget): Promise<{
   target: ResolvedWebLinkTarget;
   state?: LinkTargetState;
 }> {
-  if (target === "internal" || target === "system") return { target };
+  if (target === "internal" || target === "plugin") return { target: "plugin" };
+  if (target === "system") return { target };
   const state = await refreshDefaultLinkTarget();
   return { target: state.target, state };
 }
@@ -343,6 +331,8 @@ export function resetWebLinkState(): void {
   preferenceDomListener = null;
   cachedLinkTarget = null;
   refreshInFlight = null;
+  for (const operation of inFlight.keys()) operation.abort();
+  inFlight.clear();
   gestures.clear();
 }
 
@@ -354,88 +344,73 @@ function changedIntent(requestId: string): OpenWebLinkFailure {
 }
 
 type DispatchArgs = OpenWebLinkRequest & { requestId: string };
+const inFlight = new Map<AbortController, boolean>();
 
-async function dispatchInternal(args: DispatchArgs): Promise<OpenWebLinkResult> {
-  try {
-    const request = {
-      requestId: args.requestId,
-      source: args.source,
-      resource: { kind: "web" as const, url: args.href },
-    };
-    const result = args.moduleId
-      ? await browserRequestOpen(request, { moduleId: args.moduleId })
-      : await browserRequestOpen(request);
-    applyBrowserOpenDisposition(result);
-    return { ok: true, target: "internal", result, requestId: args.requestId };
-  } catch (error) {
-    const browserError = readBrowserError(error);
-    return {
-      ok: false,
-      error: tr("links.internalFailed"),
-      code: "internal-failed",
-      retryable: browserError.retryable,
-      target: "internal",
-      requestId: args.requestId,
-      reason: browserError.reason,
-    };
-  }
-}
-
-async function dispatchSystem(args: DispatchArgs): Promise<OpenWebLinkResult> {
-  try {
-    await openExternalUrl(args.href);
-    return { ok: true, target: "system", requestId: args.requestId };
-  } catch (error) {
-    return {
-      ok: false,
-      error: tr("links.systemFailed"),
-      code: "system-failed",
-      retryable: true,
-      target: "system",
-      requestId: args.requestId,
-      reason: redactWebLinkReason(error) || "system-open-failed",
-    };
-  }
-}
-
-function readBrowserError(error: unknown): { retryable: boolean; reason: string } {
-  if (error && typeof error === "object" && "code" in error && "retryable" in error) {
-    const candidate = error as { code?: unknown; retryable?: unknown; detailId?: unknown };
-    if (typeof candidate.code === "string") {
-      return {
-        retryable: typeof candidate.retryable === "boolean" ? candidate.retryable : true,
-        reason: typeof candidate.detailId === "string" && candidate.detailId && !/[:/]/.test(candidate.detailId)
-          ? `${candidate.code}:${candidate.detailId}`
-          : candidate.code,
-      };
-    }
-  }
-  return { retryable: true, reason: redactWebLinkReason(error) || "internal-open-failed" };
+function ended(requestId: string, handled: "cancel" | "copy" | "manage"): OpenWebLinkHandled {
+  return { ok: true, handled, requestId };
 }
 
 async function executeOpen(args: DispatchArgs): Promise<OpenWebLinkResult> {
-  let target: ResolvedWebLinkTarget;
-  if (args.target === "internal" || args.target === "system") {
-    target = args.target;
-  } else {
-    const epoch = targetEpoch;
-    const state = await refreshDefaultLinkTarget();
-    if (epoch !== targetEpoch) return changedIntent(args.requestId);
-    if (!state.confirmed && !state.stale) {
-      // No confirmed preference and no cached value: fail in place rather than
-      // silently choosing a different outlet than the user committed.
-      return {
-        ok: false,
-        error: state.error ?? tr("links.preferencesFailed"),
-        code: "preferences-failed",
-        retryable: state.retryable ?? true,
-        requestId: args.requestId,
-        reason: "preferences-unavailable",
-      };
+  const target = args.target === "internal" || args.target === "plugin" ? "plugin"
+    : args.target === "system" ? "system" : "default";
+  const epoch = targetEpoch;
+  const owner = captureLinkWindow();
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  const valid = () => !args.signal?.aborted && !controller.signal.aborted && owner.current() && args.isValid?.() !== false &&
+    (target !== "default" || epoch === targetEpoch);
+  const expires = Date.now() + 115_000;
+  let token: string | undefined;
+  inFlight.set(controller, target === "default");
+  args.signal?.addEventListener("abort", abort, { once: true });
+  owner.lifetime?.addEventListener("abort", abort, { once: true });
+  owner.document.defaultView?.addEventListener("pagehide", abort, { once: true });
+  try {
+    if (!valid()) return changedIntent(args.requestId);
+    if (target === "default") ensurePreferenceSubscription();
+    const offer = await prepareWebLink({
+      href: args.href, source: args.source, requestId: args.requestId, target, moduleId: args.moduleId,
+    });
+    token = offer.token;
+    if (!valid()) return changedIntent(args.requestId);
+    if (target === "default") cachedLinkTarget = offer.target;
+    const action = offer.target === "system" && !offer.warning ? "system" : await webLinkAppDialog({
+      href: offer.href, origin: owner.document, pluginUnavailable: offer.target === "plugin",
+      warning: offer.warning, signal: controller.signal, expires,
+    });
+    if (action === "cancel") return ended(args.requestId, "cancel");
+    if (!valid() || Date.now() >= expires) return changedIntent(args.requestId);
+    const issued = token;
+    token = undefined;
+    const receipt = await decideWebLink(issued, action);
+    if (action === "system") return { ok: true, target: "system", requestId: args.requestId };
+    if (!valid()) return changedIntent(args.requestId);
+    if (action === "manage") {
+      if (receipt.main) openSettingsSection("module-store");
+      return ended(args.requestId, "manage");
     }
-    target = state.target;
+    const copied = await copyWebLink(offer.href);
+    if (!copied.ok) return { ...copied, requestId: args.requestId };
+    if (valid()) useAppStore.getState().setStatusMessage(tr("links.copied"));
+    return ended(args.requestId, "copy");
+  } catch (error) {
+    const code = error instanceof Error ? error.message : String(error);
+    if (code === "LINK_STALE" || code === "LINK_DENIED") return changedIntent(args.requestId);
+    const failedSystem = code === "LINK_SYSTEM_FAILED";
+    return {
+      ok: false, code: failedSystem ? "system-failed" : "preferences-failed",
+      error: tr(failedSystem ? "links.systemFailed" : "webLinks.failed"),
+      retryable: true, requestId: args.requestId,
+      ...(failedSystem ? { target: "system" as const } : {}),
+      reason: failedSystem ? "system-open-failed" : "link-service-unavailable",
+    };
+  } finally {
+    inFlight.delete(controller);
+    args.signal?.removeEventListener("abort", abort);
+    owner.lifetime?.removeEventListener("abort", abort);
+    owner.document.defaultView?.removeEventListener("pagehide", abort);
+    if (token) await decideWebLink(token, "cancel").catch(() => undefined);
   }
-  return target === "internal" ? dispatchInternal(args) : dispatchSystem(args);
 }
 
 /**
@@ -458,9 +433,12 @@ export async function openWebLink(request: OpenWebLinkRequest): Promise<OpenWebL
     };
   }
   const suppliedId = typeof request.requestId === "string" ? request.requestId.trim() : "";
-  const requestId = suppliedId || nextBrowserRequestId("web-link");
+  const requestId = suppliedId || nextRequestId();
   const source = typeof request.source === "string" && request.source ? request.source : "workspace";
-  const args = { href: validated.href, source, target: request.target, requestId, moduleId: request.moduleId };
+  const args = {
+    href: validated.href, source, target: request.target, requestId,
+    moduleId: request.moduleId, isValid: request.isValid, signal: request.signal,
+  };
   return gestures.run(
     args, suppliedId, () => executeOpen(args), () => changedIntent(requestId),
     (error) => ({
@@ -506,7 +484,7 @@ export async function copyWebLink(href: string): Promise<CopyWebLinkResult> {
 export interface BuildWebLinkMenuItemsArgs {
   href: string;
   source: WebLinkSource;
-  defaultTarget: BrowserLinkTarget;
+  defaultTarget: ResolvedWebLinkTarget;
   /** Frozen gesture id shared by every item (defaults to a fresh id). */
   requestId?: string;
   /** Optional extra check performed when an item is activated. */
@@ -542,7 +520,7 @@ function sourceChangedFailure(
 
 /**
  * Build the shared link menu rows for the existing `ContextMenu`:
- * "Open in built-in browser" (marked default when applicable), "Open in system
+ * "Browser module options", "Open in system
  * browser", "Copy link", then any caller-owned `extraItems`.
  *
  * The href, source, target and gesture id are frozen when the menu opens. Each
@@ -555,40 +533,41 @@ export function buildWebLinkMenuItems(args: BuildWebLinkMenuItemsArgs): MenuItem
   const translateFn = args.translate;
   const requestId = typeof args.requestId === "string" && args.requestId.trim()
     ? args.requestId.trim()
-    : nextBrowserRequestId("web-link");
+    : nextRequestId();
   const sourceValid = () => (args.isValid ? args.isValid() : true);
 
-  const dispatch = (target: ResolvedWebLinkTarget) => {
+  const dispatch = (target: "internal" | "system") => {
     if (!sourceValid()) {
       args.onError?.(sourceChangedFailure(target, requestId, translateFn));
       return;
     }
-    void openWebLink({ href: args.href, source: args.source, target, requestId }).then((result) => {
-      if (result.deduplicated) return;
+    void openWebLink({ href: args.href, source: args.source, target, requestId, isValid: args.isValid }).then((result) => {
+      if (result.deduplicated || "handled" in result) return;
       if (result.ok) args.onOpen?.(result);
       else args.onError?.(result);
     });
   };
 
-  const internalDefault = args.defaultTarget === "internal";
+  const internalDefault = args.defaultTarget === "plugin";
+  const systemDefault = args.defaultTarget === "system";
   const items: MenuItem[] = [
     {
-      label: tr("links.openInternal", translateFn),
+      label: tr("webLinks.pluginMenu", translateFn),
       testId: WEB_LINK_MENU_TEST_IDS.openInternal,
       role: "menuitemradio",
       checked: internalDefault,
       detail: internalDefault ? tr("links.default", translateFn) : undefined,
-      title: internalDefault ? tr("links.defaultInternal", translateFn) : undefined,
+      title: tr("webLinks.unavailable", translateFn),
       onClick: () => dispatch("internal"),
     },
     {
       label: tr("links.openSystem", translateFn),
       testId: WEB_LINK_MENU_TEST_IDS.openSystem,
       role: "menuitemradio",
-      checked: !internalDefault,
-      detail: !internalDefault ? tr("links.default", translateFn) : undefined,
+      checked: systemDefault,
+      detail: systemDefault ? tr("links.default", translateFn) : undefined,
       // External opens use the system browser's own network and sign-in state.
-      title: internalDefault
+      title: !systemDefault
         ? tr("links.systemNetworkHint", translateFn)
         : `${tr("links.defaultSystem", translateFn)} — ${tr("links.systemNetworkHint", translateFn)}`,
       onClick: () => dispatch("system"),
@@ -666,7 +645,7 @@ export function webLinkMenuPointForAnchor(anchor: Element): { x: number; y: numb
 export interface WebLinkMenuArgs {
   href: string;
   source: WebLinkSource;
-  defaultTarget?: BrowserLinkTarget;
+  defaultTarget?: ResolvedWebLinkTarget;
   requestId?: string;
   isValid?: () => boolean;
   extraItems?: MenuItem[];
@@ -736,6 +715,6 @@ export function useWebLinkMenu(options: WebLinkMenuOptions = {}) {
 }
 
 // Installed at load (no backend call): a settings preference broadcast updates
-// the target cache before the next menu opens. Tauri's `browser://preferences`
+// the target cache before the next menu opens. Tauri's `core://web-link-policy`
 // listener is attached lazily by the first read/menu open.
 attachDomPreferenceListener();

@@ -436,9 +436,29 @@
 - `[data-testid="browser-history-row"]` — display — F-BROWSER-1.browser-history-row
 - `[data-testid="browser-history-search"]` — interactive — F-BROWSER-1.browser-history-search
 - `[data-testid="browser-home"]` — display — F-BROWSER-1.browser-home
-- `[data-testid="browser-link-default-internal"]` — display — F-BROWSER-1.browser-link-default-internal
-- `[data-testid="browser-link-default-system"]` — interactive — F-BROWSER-1.browser-link-default-system
-- `[data-testid="browser-link-target"]` — display — F-BROWSER-1.browser-link-target
+- `[data-testid="web-links-settings"]` — display — F-BROWSER-1.web-links-settings
+- `[data-testid="web-links-target"]` — display — F-BROWSER-1.web-links-target
+  ↳ `[data-search-id="web-links"] [data-testid="web-links-target"]` — alias
+  ↳ `[data-testid="settings-group-general"][data-expanded="true"] [data-search-id="web-links"] [data-testid="web-links-target"]` — alias
+- `[data-testid="web-links-ask"]` — interactive — F-BROWSER-1.web-links-ask
+- `[data-testid="web-links-system"]` — interactive — F-BROWSER-1.web-links-system
+- `[data-testid="web-links-plugin"]` — display [optional] — F-BROWSER-1.web-links-plugin
+- `[data-testid="web-links-reset"]` — interactive — F-BROWSER-1.web-links-reset
+- `[data-testid="web-links-modified"]` — display [optional] — F-BROWSER-1.web-links-modified
+- `[data-testid="web-links-status"]` — display — F-BROWSER-1.web-links-status
+- `[data-testid="web-links-error"]` — display [optional] — F-BROWSER-1.web-links-error
+- `[data-testid="web-links-draft"]` — display [optional] — F-BROWSER-1.web-links-draft
+- `[data-testid="web-links-warning"]` — display [optional] — F-BROWSER-1.web-links-warning
+- `[data-testid="web-links-retry"]` — interactive [optional] — F-BROWSER-1.web-links-retry
+- `[data-testid="web-links-unavailable"]` — display [optional] — F-BROWSER-1.web-links-unavailable
+- `[data-testid="web-links-manage"]` — interactive [optional] — F-BROWSER-1.web-links-manage
+- `[data-testid="web-link-dialog"]` — display [optional] — F-BROWSER-1.web-link-dialog
+- `[data-testid="web-link-dialog-url"]` — display [optional] — F-BROWSER-1.web-link-dialog-url
+- `[data-testid="web-link-dialog-cancel"]` — interactive [optional] — F-BROWSER-1.web-link-dialog-cancel
+- `[data-testid="web-link-dialog-copy"]` — interactive [optional] — F-BROWSER-1.web-link-dialog-copy
+- `[data-testid="web-link-dialog-confirm"]` — interactive [optional] — F-BROWSER-1.web-link-dialog-confirm
+- `[data-testid="web-link-dialog-unavailable"]` — display [optional] — F-BROWSER-1.web-link-dialog-unavailable
+- `[data-testid="web-link-dialog-manage"]` — interactive [optional] — F-BROWSER-1.web-link-dialog-manage
 - `[data-testid="browser-menu-bookmarks"]` — interactive — F-BROWSER-1.browser-menu-bookmarks
 - `[data-testid="browser-menu-history"]` — interactive — F-BROWSER-1.browser-menu-history
 - `[data-testid="browser-menu-reopen"]` — interactive — F-BROWSER-1.browser-menu-reopen
@@ -466,7 +486,6 @@
   ↳ `[data-testid="browser-more-menu"] [data-testid="browser-restore-session"]` — alias
 - `[data-testid="browser-retry"]` — interactive — F-BROWSER-1.browser-retry
 - `[data-testid="browser-retry-blocked"]` — display [optional] — F-BROWSER-1.browser-retry-blocked
-- `[data-testid="browser-settings-modified-links"]` — display — F-BROWSER-1.browser-settings-modified-links
 - `[data-testid="browser-site-data-clear"]` — display — F-BROWSER-1.browser-site-data-clear
 - `[data-testid="browser-site-unknown"]` — interactive [optional] — F-BROWSER-1.browser-site-unknown
 - `[data-testid="browser-site-link-popup"]` — interactive [optional] — F-BROWSER-1.browser-site-link-popup
@@ -4435,6 +4454,7 @@
 - `[data-testid="welcome-open-lanchat"]` — display — F-Modules-1.removed-lanchat-welcome-entry
 - `[data-testid="tao-home-lan-chat"]` — display — F-Modules-1.removed-lanchat-home-card
 - `[data-testid="module-store-panel"]` — display — F-Modules-1.module-store-panel
+  ↳ `[data-search-id="module-store"] [data-testid="module-store-panel"]` — alias
 - `[data-testid="status-sockscap-recovery"]` — interactive [optional] — F-Modules-1.status-sockscap-recovery
 - `[data-testid="module-sockscap-recovery"]` — display [optional] — F-Modules-1.module-sockscap-recovery
 - `[data-testid="module-sockscap-recover"]` — interactive [optional] — F-Modules-1.module-sockscap-recover

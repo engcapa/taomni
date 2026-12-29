@@ -10,6 +10,18 @@ afterEach(() => {
 });
 
 describe("mail reader link menu rows", () => {
+  it.each(["ask", "plugin"])("shows module options without claiming a built-in browser for %s", (target) => {
+    installHost({
+      openMailWebLink: vi.fn(),
+      getMailWebLinkDefaultTarget: () => target,
+      isMailWebLinkHostAvailable: () => true,
+    });
+    const rows = buildMailWebLinkMenuRows({ href: "https://example.test/a", open: vi.fn(), copy: vi.fn() });
+    expect(rows[0]).toMatchObject({ label: "Browser module options…", checked: target === "plugin" });
+    expect(rows[1]).toMatchObject({ label: "Open in system browser", checked: false });
+    expect(rows[2].label).toBe("Copy link");
+  });
+
   it("offers default-marked one-time internal/system choices plus copy when the host supports the boundary", () => {
     installHost({
       openMailWebLink: vi.fn(),

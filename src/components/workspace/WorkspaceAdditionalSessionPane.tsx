@@ -45,6 +45,7 @@ export function WorkspaceAdditionalSessionPane({ session, tab, visible, password
         <button type="button" data-testid="workspace-open-browser" className="taomni-btn" onClick={() => {
           void openBrowserBookmark(session, {
             source: "workspace",
+            lookup: id => useSessionStore.getState().sessions.find(item => item.id === id && item.session_type === "Browser"),
             openWebLink,
             setStatusMessage: useAppStore.getState().setStatusMessage,
             markConnected: useSessionStore.getState().markConnected,

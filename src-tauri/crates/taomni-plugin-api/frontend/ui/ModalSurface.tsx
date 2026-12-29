@@ -8,7 +8,7 @@ interface ModalSurfaceProps extends Omit<ComponentProps<"dialog">, "onCancel" | 
 }
 
 const focusable = 'button:enabled, input:enabled:not([type="hidden"]), textarea:enabled, select:enabled, a[href], [tabindex="0"]';
-const openModalStack: HTMLDialogElement[] = [];
+const openModalStacks = new WeakMap<Document, HTMLDialogElement[]>();
 
 function isTabNavigation(event: KeyboardEvent): boolean {
   // WebKitGTK can leave the logical key unidentified for Shift+Tab.
@@ -23,7 +23,7 @@ function wrapModalTab(
   const controls = Array.from(panel.querySelectorAll<HTMLElement>(`:is(${focusable})`))
     .filter((control) => control.tabIndex >= 0 && !control.closest("[hidden], [inert]") && control.checkVisibility?.() !== false);
   const edge = event.shiftKey ? controls[0] : controls.at(-1);
-  if (edge && document.activeElement === edge) {
+  if (edge && panel.ownerDocument.activeElement === edge) {
     event.preventDefault();
     (event.shiftKey ? controls.at(-1) : controls[0])?.focus();
   }
@@ -56,6 +56,9 @@ export function ModalSurface({
 
   useLayoutEffect(() => {
     const panel = ref.current!;
+    const document = panel.ownerDocument;
+    const openModalStack = openModalStacks.get(document) ?? [];
+    openModalStacks.set(document, openModalStack);
     const browserOpener = document.activeElement;
     const opener = returnFocus ?? browserOpener;
     openModalStack.push(panel);
@@ -63,21 +66,21 @@ export function ModalSurface({
     else panel.setAttribute("open", "");
     const first = panel.querySelector<HTMLElement>(initialFocus);
     first?.focus();
-    if (first instanceof HTMLInputElement) first.select();
+    if (first?.tagName === "INPUT") (first as HTMLInputElement).select();
     return () => {
       const stackIndex = openModalStack.lastIndexOf(panel);
       if (stackIndex !== -1) openModalStack.splice(stackIndex, 1);
       const ownedBeforeClose = document.activeElement === document.body || panel.contains(document.activeElement);
       if (panel.open && typeof panel.close === "function") panel.close();
       const restore = (allowBrowserOpener: boolean) => {
-        if (!(opener instanceof HTMLElement) || !opener.isConnected) return;
+        if (!opener?.isConnected || opener.ownerDocument !== document || !("focus" in opener)) return;
         const active = document.activeElement;
         if (
           active === document.body ||
           panel.contains(active) ||
           (allowBrowserOpener && returnFocus != null && active === browserOpener)
         ) {
-          opener.focus({ preventScroll: true });
+          (opener as HTMLElement).focus({ preventScroll: true });
         }
       };
       restore(ownedBeforeClose);
@@ -88,11 +91,14 @@ export function ModalSurface({
   }, [initialFocus, returnFocus]);
 
   useEffect(() => {
+    const document = ref.current!.ownerDocument;
+    const hostWindow = document.defaultView;
+    if (!hostWindow) return;
     const handleWindowKeyDown = (event: KeyboardEvent) => {
       const panel = ref.current;
       if (!panel || event.defaultPrevented) return;
       if (event.isComposing || event.keyCode === 229) return;
-      if (openModalStack.at(-1) !== panel) return;
+      if (openModalStacks.get(document)?.at(-1) !== panel) return;
       if (isTabNavigation(event)) {
         if (panel.contains(document.activeElement)) wrapModalTab(panel, event);
         return;
@@ -102,7 +108,7 @@ export function ModalSurface({
         document.querySelectorAll('[data-taomni-context-menu], [role="menu"], [role="listbox"]'),
       ).some((node) => {
         if (node === panel || node.contains(panel)) return false;
-        if (node instanceof HTMLElement && (node.hidden || node.closest("[hidden]") || node.style.display === "none")) return false;
+        if (node instanceof hostWindow.HTMLElement && (node.hidden || node.closest("[hidden]") || node.style.display === "none")) return false;
         if (node.getAttribute("role") !== "listbox") return true;
         // A visible listbox can be part of a form. Its expanded trigger identifies a popup.
         return Boolean(node.id && document.querySelector(
@@ -119,8 +125,8 @@ export function ModalSurface({
       event.stopPropagation();
       onCancelRef.current();
     };
-    window.addEventListener("keydown", handleWindowKeyDown, false);
-    return () => window.removeEventListener("keydown", handleWindowKeyDown, false);
+    hostWindow.addEventListener("keydown", handleWindowKeyDown, false);
+    return () => hostWindow.removeEventListener("keydown", handleWindowKeyDown, false);
   }, []);
 
   return <dialog {...props} ref={ref} role={role} aria-modal="true"

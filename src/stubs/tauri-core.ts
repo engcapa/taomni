@@ -31,6 +31,7 @@ import { invokeNotes } from "./commands/notes";
 import { invokeScreenshot } from "./commands/screenshot";
 import { invokePlugin } from "./commands/plugin";
 import { backupRestoreStub } from "./backupRestoreStub";
+import { webLinkStub } from "./webLinkStub";
 
 const stubCommandRegistry = new CommandRegistry();
 
@@ -75,6 +76,7 @@ const NOTEPAD_VIEWER_COMMANDS = new Set([
 ]);
 
 export async function invoke<T>(cmd: string, args?: any, options?: InvokeOptions): Promise<T> {
+  if (cmd === "core_web_link") return webLinkStub(args?.request) as T;
   if(cmd==="get_app_proxy_config"||cmd==="save_app_proxy_config"||cmd.startsWith("proxy_editor_"))return globalProxyPreview(cmd,args??{}) as T;
   if (cmd === "viewer_local_html_cancel_grant") cancelOfflineGrant(String(args?.grantId ?? ""));
   if (cmd.startsWith("browser_") || cmd === "open_external_url" || cmd === "viewer_local_html_cancel_grant") return await invokeBrowser<T>(cmd, (args ?? {}) as Record<string, unknown>);

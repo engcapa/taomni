@@ -149,6 +149,31 @@ class RetentionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "cleanup"):
             compare(old, new)
 
+    def test_web_links_preserve_every_frozen_step_and_checkpoint_mapping(self):
+        old, new = self.candidate("009")
+        report = compare(old, new)
+        self.assertEqual(len(report["steps"]), 145)
+        self.assertEqual(len(report["added_steps"]), 81)
+        self.assertEqual([len(r["checkpoints"]) for r in report["requirements"]], [6, 7, 12, 34])
+        self.assertEqual(sum(len(r["additional_checkpoints"]) for r in report["requirements"]), 43)
+        self.assertEqual([i["original"] for i in report["steps"] if i["change"] == "migrated"],
+                         [18, *range(24, 32), 123, 125, 126, 127, 132, 136, 137, 138, 141])
+        self.assertEqual(sorted(report["added_steps"] + [i["current"] for i in report["steps"]]),
+                         list(range(1, 227)))
+
+    def test_web_link_replacement_and_inserted_checks_remain_individually_enforced(self):
+        old, new = self.candidate("009")
+        for step in (14, 16, 36, 45, 69, 126, 138, 165, 174, 178, 185, 191, 210, 216, 223, 226):
+            changed = deepcopy(new)
+            changed["steps"][step - 1] = {"wait": 0.1}
+            with self.subTest(step=step), self.assertRaisesRegex(ValueError, "step"):
+                compare(old, changed)
+        for kind in ("native", "visual"):
+            changed = deepcopy(new)
+            changed["verification"][kind][0]["check"] = "always true"
+            with self.subTest(kind=kind), self.assertRaisesRegex(ValueError, kind):
+                compare(old, changed)
+
     def test_mode_fixture_and_review_loss_are_visible_even_if_step_count_is_constant(self):
         old, new = self.candidate("009")
         for field in ("modes", "fixtures", "tags", "covers", "ui_standard"):

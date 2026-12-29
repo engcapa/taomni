@@ -19,7 +19,6 @@ import {
 import { requestLeaveConfirmation } from "../../../lib/browser/closeCoordinator";
 
 export type BrowserPreferencesSaveLabel =
-  | "linkTarget"
   | "search"
   | "searchTemplate"
   | "network"

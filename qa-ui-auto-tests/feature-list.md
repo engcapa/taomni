@@ -435,6 +435,8 @@ controls:
     kind: display
   - id: module-store-panel
     selector: '[data-testid="module-store-panel"]'
+    aliases:
+    - '[data-search-id="module-store"] [data-testid="module-store-panel"]'
     kind: display
   - id: status-sockscap-recovery
     selector: '[data-testid="status-sockscap-recovery"]'
@@ -22408,15 +22410,87 @@ controls:
   - id: browser-home
     selector: '[data-testid="browser-home"]'
     kind: display
-  - id: browser-link-default-internal
-    selector: '[data-testid="browser-link-default-internal"]'
+  - id: web-links-settings
+    selector: '[data-testid="web-links-settings"]'
     kind: display
-  - id: browser-link-default-system
-    selector: '[data-testid="browser-link-default-system"]'
+  - id: web-links-target
+    selector: '[data-testid="web-links-target"]'
+    aliases:
+    - '[data-search-id="web-links"] [data-testid="web-links-target"]'
+    - '[data-testid="settings-group-general"][data-expanded="true"] [data-search-id="web-links"] [data-testid="web-links-target"]'
+    kind: display
+  - id: web-links-ask
+    selector: '[data-testid="web-links-ask"]'
     kind: interactive
-  - id: browser-link-target
-    selector: '[data-testid="browser-link-target"]'
+  - id: web-links-system
+    selector: '[data-testid="web-links-system"]'
+    kind: interactive
+  - id: web-links-plugin
+    selector: '[data-testid="web-links-plugin"]'
     kind: display
+    optional: true
+  - id: web-links-reset
+    selector: '[data-testid="web-links-reset"]'
+    kind: interactive
+  - id: web-links-modified
+    selector: '[data-testid="web-links-modified"]'
+    kind: display
+    optional: true
+  - id: web-links-status
+    selector: '[data-testid="web-links-status"]'
+    kind: display
+  - id: web-links-error
+    selector: '[data-testid="web-links-error"]'
+    kind: display
+    optional: true
+  - id: web-links-draft
+    selector: '[data-testid="web-links-draft"]'
+    kind: display
+    optional: true
+  - id: web-links-warning
+    selector: '[data-testid="web-links-warning"]'
+    kind: display
+    optional: true
+  - id: web-links-retry
+    selector: '[data-testid="web-links-retry"]'
+    kind: interactive
+    optional: true
+  - id: web-links-unavailable
+    selector: '[data-testid="web-links-unavailable"]'
+    kind: display
+    optional: true
+  - id: web-links-manage
+    selector: '[data-testid="web-links-manage"]'
+    kind: interactive
+    optional: true
+  - id: web-link-dialog
+    selector: '[data-testid="web-link-dialog"]'
+    kind: display
+    optional: true
+  - id: web-link-dialog-url
+    selector: '[data-testid="web-link-dialog-url"]'
+    kind: display
+    optional: true
+  - id: web-link-dialog-cancel
+    selector: '[data-testid="web-link-dialog-cancel"]'
+    kind: interactive
+    optional: true
+  - id: web-link-dialog-copy
+    selector: '[data-testid="web-link-dialog-copy"]'
+    kind: interactive
+    optional: true
+  - id: web-link-dialog-confirm
+    selector: '[data-testid="web-link-dialog-confirm"]'
+    kind: interactive
+    optional: true
+  - id: web-link-dialog-unavailable
+    selector: '[data-testid="web-link-dialog-unavailable"]'
+    kind: display
+    optional: true
+  - id: web-link-dialog-manage
+    selector: '[data-testid="web-link-dialog-manage"]'
+    kind: interactive
+    optional: true
   - id: browser-menu-bookmarks
     selector: '[data-testid="browser-menu-bookmarks"]'
     kind: interactive
@@ -22498,9 +22572,6 @@ controls:
     selector: '[data-testid="browser-retry-blocked"]'
     kind: display
     optional: true
-  - id: browser-settings-modified-links
-    selector: '[data-testid="browser-settings-modified-links"]'
-    kind: display
   - id: browser-site-data-clear
     selector: '[data-testid="browser-site-data-clear"]'
     kind: display
@@ -23455,7 +23526,11 @@ TC-BV2-OFFLINE-001 restores a local report in the independent offline viewer, ed
 
 TC-BV2-TRANSFER-001 opens the same workspace report from main after detaching it, checks the unchanged child tab IDs, painted CSS, PNG and SVG, zero requests beyond a loopback control, sandbox, toolbar layout and arrow-key device and split selection, requires the original recipient WebView to disappear after a single close request and verifies no duplicate before a new main open.
 
-TC-BV2-007 (Browser V2 explicit local link handoff) opens a fixture HTML from the project tree, verifies the displayed external URL and origin, cancels with zero dispatch, and explicitly confirms the displayed system destination twice. Each confirmation adds exactly one recorded handoff. A refresh followed by Escape at the new confirmation leaves the receiver count at two, the original local owner active and the file digest unchanged. Saving a Browser session produces no handoff. Double-click and Quick Connect each dispatch their own URL once through the system preference. Only the saved bookmark appears in recents. Clicking it adds exactly one more saved URL handoff. Global search mounts the workspace pane without a handoff. Enter on its explicit open button sends the saved URL once. The isolated native receiver verifies dispatch. OS browser launch and final Core-only policy require separate evidence. TC-BROWSER-049 also verifies the rejected password produces no restore transaction, the original archive digest is unchanged, and the actual relaunch restores the bookmark and removes transaction markers.
+TC-BV2-007 opens fixture HTML from a project tree, verifies the exact external origin and URL, cancels with zero dispatch, and explicitly confirms the displayed system destination twice. Refresh and Escape retain the local owner, file digest and two recorded handoffs. Saving a Browser session and cancelling its first open leave both dispatch and recents empty. A confirmed retry adds one handoff and one recent. Switching to System applies to Quick Connect, the recent bookmark and the explicit workspace button. Passive search and workspace mounting do not open links. TC-BV2-SESSION-001 reopens the full imported JSON and CSV destinations through the same Core preference.
+
+TC-BV2-LINK-001 checks General web links in English and Chinese search, keyboard controls, persisted selection, scoped reset, focus return and cancellation. TC-BV2-LINK-STATE-001 covers conservative legacy reads, read errors, explicit retry and unavailable saved module choices in the renderer model. TC-BV2-LINK-MAIL-001 verifies the matching signed Mail reader, module review, cancellation, explicit approval and one recorded URL. TC-BROWSER-012 retains the passive reading check.
+
+TC-BROWSER-009 checks first-use Ask, one-time decisions, Shift+F10, single system dispatch, controlled detached and reattached online IDs, one Page B request and the independent offline document. Its explicit address-bar setup preserves online lifecycle evidence. A real signed Browser module still needs separate 04D handoff validation. TC-BROWSER-049 also verifies the rejected password produces no restore transaction, the original archive digest is unchanged, and the actual relaunch restores the bookmark and removes transaction markers.
 
 TC-BROWSER-068 and the browser identity/destructive-review UI contracts cover the responsive avatar, full accessible name, directional selection, modal layers and focus return.
 TC-BROWSER-067 uses the installed macOS AppKit Settings action to inspect the actual WebKit bundle/reputation boundary, independently of renderer-only choices.

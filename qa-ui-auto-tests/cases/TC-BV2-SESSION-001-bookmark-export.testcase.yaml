@@ -11,6 +11,7 @@ modes: [browser]
 covers: [F6.6, F-BROWSER-1]
 fixtures: [reset_db, browser_site]
 tags: [p1, session, export, links]
+ui_standard: [UI-FRM-04, UI-FRM-05]
 timeout_sec: 150
 steps:
 - open: ${cfg.app.base_url}
@@ -63,11 +64,11 @@ steps:
 - assert_not_visible: '[data-testid="browser-workspace"]'
 - assert_no_runtime_errors: null
 - click: '[data-testid="ribbon-settings"]'
-- wait_for: '[data-testid="settings-group-toggle-browser"]'
-- click: '[data-testid="settings-group-toggle-browser"]'
-- wait_for: '[data-testid="browser-link-target"]'
-- click: '[data-testid="browser-link-default-system"]'
-- wait_for: '[data-testid="browser-link-default-system"][aria-checked="true"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: web links}
+- wait_for: '[data-search-id="web-links"] [data-testid="web-links-target"]'
+- click: '[data-testid="web-links-system"]'
+- wait_for: '[data-testid="web-links-system"]:checked:enabled'
 - click: '[data-testid="side-tab-sessions"]'
 - dblclick: '[data-testid="session-tree-item"][data-session-name="BV2 portable bookmark (2)"]'
 - assert_system_open: {url: *destination, log: '${fixture.browser_site_system_log}', count: 1, timeout_sec: 5}
@@ -110,6 +111,7 @@ verification:
     - {step: 43, expectation: 'The import flow produced no runtime errors.'}
     results: [25, 27, 32, 37, 39, 40, 41, 42, 43]
   - id: BOOKMARK-REOPEN
+    ui_standard: [UI-FRM-04, UI-FRM-05]
     requirement: Each imported bookmark explicitly opens its entire original destination exactly once.
     actions: [44, 46, 48, 50, 51, 55]
     checkpoints:

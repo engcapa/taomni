@@ -636,7 +636,7 @@ export const browserZhCN: BrowserLocaleShape = {
     localHtmlMigrationFailed: "此前保存的本地 HTML 选项迁移失败，当前显示默认值，旧设置仍保留。",
     resetDefaults: "将浏览器设置恢复默认",
     resetConfirmTitle: "重置浏览器设置？",
-    resetConfirmBody: "链接打开方式、搜索引擎、浏览器代理和本地 HTML 设置将恢复默认；收藏、历史和网站数据会保留。",
+    resetConfirmBody: "搜索引擎、浏览器代理和本地 HTML 设置将恢复默认。网页链接偏好、收藏、历史和网站数据会保留。",
     resetConfirm: "恢复默认",
     resetDone: "已恢复默认浏览器设置。",
     resetFailed: "重置浏览器设置失败，仍保留上次值。",

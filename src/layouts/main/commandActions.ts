@@ -24,7 +24,7 @@ import { COMMAND_TERMINAL_SESSION_TYPES } from "./sessionPolicy";
 
 export interface HandleQuickConnectContext {
   openLocalTab: (title?: string, sessionId?: string, terminalProfile?: TerminalProfile, localShell?: LocalShellSelection, initialCwd?: string, chatTabId?: string) => Promise<LocalLaunchOutcome>;
-  openBrowserSession: (session: SessionConfig) => void;
+  openBrowserSession: (session: SessionConfig, transient?: boolean) => void;
   openMailTab: (session: SessionConfig, password?: string, smtpPassword?: string) => void;
   openCommandTerminalTab: (session: SessionConfig) => void;
   openVncTab: (session: SessionConfig, password?: string) => void;
@@ -46,7 +46,7 @@ export function createHandleQuickConnect(controllerContext: HandleQuickConnectCo
       if (session.session_type === "LocalShell") {
         controllerContext.openLocalTab(session.name);
       } else if (session.session_type === "Browser") {
-        controllerContext.openBrowserSession(session);
+        controllerContext.openBrowserSession(session, parsed.transient);
       } else if (session.session_type === "Mail") {
         controllerContext.openMailTab(session, parsed.authData ?? undefined);
       } else if (COMMAND_TERMINAL_SESSION_TYPES.has(session.session_type)) {

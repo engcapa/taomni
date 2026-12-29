@@ -6,6 +6,7 @@ import { type SessionConfig } from "../../lib/ipc";
 import { getSessionTerminalProfile, loadTerminalDefaultProfile } from "../../lib/terminalProfile";
 import { t as tr } from "../../lib/i18n";
 import { openBrowserBookmark } from "../../lib/webLinks/savedSession";
+import { useSessionStore } from "../../stores/sessionStore";
 import { commandTerminalFromSession } from "./sessionPolicy";
 
 
@@ -18,9 +19,10 @@ export interface UseShellSessionTabsContext {
 export function useShellSessionTabs(context: UseShellSessionTabsContext) {
   const { setStatusMessage, markConnected, addTab } = context;
 
-  const openBrowserSession = useCallback((session: SessionConfig) => {
+  const openBrowserSession = useCallback((session: SessionConfig, transient = false) => {
     void openBrowserBookmark(session, {
-      source: "legacy-browser-session", openWebLink, setStatusMessage, markConnected,
+      source: "legacy-browser-session", openWebLink, setStatusMessage, markConnected, transient,
+      lookup: id => useSessionStore.getState().sessions.find(item => item.id === id && item.session_type === "Browser"),
     });
   }, [markConnected, setStatusMessage]);
 

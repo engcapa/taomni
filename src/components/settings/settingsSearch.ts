@@ -33,6 +33,14 @@ export const SETTINGS_SEARCH_ENTRIES: SettingsSearchEntry[] = [
     terms: ["file open", "files and opening", "default handler", "association", "extension", "markdown", "pasted images", "html preview", "sandbox", "word wrap", "文件打开", "文件与打开方式", "默认打开方式", "扩展名", "关联", "粘贴图片", "表格", "沙盒", "自动换行"],
   },
   {
+    id: "web-links",
+    titleKeys: ["webLinks.heading", "webLinks.ask", "webLinks.system", "browserSettings.linkTargetTitle"],
+    terms: [
+      "browser", "web links", "link target", "link opening", "default browser", "system browser", "built-in browser",
+      "网站链接", "网页链接打开方式", "链接", "默认浏览器", "系统浏览器", "内置浏览器", "打开前询问",
+    ],
+  },
+  {
     id: "notepad",
     titleKeys: ["notepad.settings.title"],
     terms: ["notepad", "editor", "backup", "session", "encoding", "eol", "line numbers", "ruler", "change history", "记事本", "文本编辑器", "备份", "会话", "编码", "换行符", "行号", "标尺", "变更历史"],
@@ -254,7 +262,7 @@ export const SETTINGS_GROUPS: SettingsGroupDef[] = [
   {
     id: "general",
     titleKey: "settings.groupGeneral",
-    entryIds: ["language", "app-theme", "welcome-history", "global-ui", "file-open", "notepad", "screenshot", "module-store"],
+    entryIds: ["language", "app-theme", "welcome-history", "global-ui", "file-open", "web-links", "notepad", "screenshot", "module-store"],
   },
   {
     id: "code",

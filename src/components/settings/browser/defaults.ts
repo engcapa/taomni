@@ -1,7 +1,6 @@
 import { defaultBrowserPreferences, type BrowserPreferences } from "../../../lib/ipc/browser";
 
 export interface BrowserPreferencesChanged {
-  links: boolean;
   search: boolean;
   network: boolean;
   localHtml: boolean;
@@ -18,13 +17,19 @@ function resetProxy(current:Proxy,defaults:Proxy):Proxy{
  if(!current.editId)throw new Error("proxy-editor-owner");
  return {...current,...defaults,usernameChange:"",passwordChange:"",sessionChange:"",hasUsername:false,hasPassword:false,hasSession:false};
 }
-export function resetBrowserPreferences(p:BrowserPreferences):BrowserPreferences{
- const d=defaultBrowserPreferences();d.revision=p.revision;d.network.custom=resetProxy(p.network.custom,d.network.custom);d.localHtml.network.custom=resetProxy(p.localHtml.network.custom,d.localHtml.network.custom);return d;
+export function resetBrowserPreferences(current: BrowserPreferences): BrowserPreferences {
+  const defaults = defaultBrowserPreferences();
+  defaults.revision = current.revision;
+  // The obsolete field is still part of this whole-row legacy write. Reset
+  // must preserve the value Core can read until the first explicit choice.
+  defaults.linkTarget = current.linkTarget;
+  defaults.network.custom = resetProxy(current.network.custom, defaults.network.custom);
+  defaults.localHtml.network.custom = resetProxy(current.localHtml.network.custom, defaults.localHtml.network.custom);
+  return defaults;
 }
 /** Section-level "changed from default" markers (design §3.4). */
 export function changedSections(preferences: BrowserPreferences): BrowserPreferencesChanged {
   const defaults = defaultBrowserPreferences();
-  const links = preferences.linkTarget !== defaults.linkTarget;
   const search = preferences.searchTemplate !== defaults.searchTemplate;
   const network = preferences.network.mode !== defaults.network.mode
     || !sameValue(preferences.network.custom, defaults.network.custom);
@@ -32,8 +37,8 @@ export function changedSections(preferences: BrowserPreferences): BrowserPrefere
     || preferences.localHtml.networkPolicy !== defaults.localHtml.networkPolicy
     || preferences.localHtml.network.mode !== defaults.localHtml.network.mode
     || !sameValue(preferences.localHtml.network.custom, defaults.localHtml.network.custom);
-  const sections = [links, search, network, localHtml].filter(Boolean).length;
-  return { links, search, network, localHtml, sections };
+  const sections = [search, network, localHtml].filter(Boolean).length;
+  return { search, network, localHtml, sections };
 }
 
 export const DEFAULT_BROWSER_PREFERENCES = defaultBrowserPreferences();

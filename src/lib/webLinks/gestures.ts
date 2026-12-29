@@ -17,7 +17,7 @@ interface Entry<T> {
   timer?: ReturnType<typeof setTimeout>;
 }
 
-export class LinkGestures<T extends { ok: boolean; deduplicated?: boolean }> {
+export class LinkGestures<T extends { ok: boolean; deduplicated?: boolean; handled?: string }> {
   private readonly entries = new Map<string, Entry<T>>();
 
   clear(): void {
@@ -62,12 +62,12 @@ export class LinkGestures<T extends { ok: boolean; deduplicated?: boolean }> {
     }
     finish(result);
     if (this.entries.get(key) !== entry) return result;
-    if (result.ok) {
+    if (result.ok && result.handled !== "cancel") {
       entry.timer = setTimeout(() => {
         if (this.entries.get(key) === entry) this.entries.delete(key);
       }, suppliedId ? REQUEST_DEDUPE_WINDOW_MS : LINK_DEDUPE_WINDOW_MS);
     } else {
-      // An explicit retry may immediately reuse a failed request ID.
+      // An explicit retry may immediately reuse a failed or cancelled ID.
       this.entries.delete(key);
     }
     return result;
