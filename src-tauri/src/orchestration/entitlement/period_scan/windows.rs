@@ -2,7 +2,9 @@
 //! windows. This path has no date proposal, approval state or budget writer.
 use super::{
     COMMAND, Intent, Lease, MAX, OrchestrationService, OrchestrationStore, PAGE, Result, Stamp,
-    Subject, changed, fingerprint, invalid, scope_evidence::Accumulator, verify::count,
+    Subject, changed, fingerprint, invalid,
+    scope_evidence::{Accumulator, account_projects::Ledger},
+    verify::count,
 };
 use crate::orchestration::{
     billing_receipts::entitlement::{Balance, ledger},
@@ -74,7 +76,7 @@ impl Job {
             let Subject::Run { run_id } = &intent.subject else {
                 return Err(invalid());
             };
-            Accumulator::for_account_runs(&s, run_id)?
+            Accumulator::for_account_runs(&s, run_id, intent.projects())?
         } else {
             Accumulator::start(&s, context.target, &intent.scope)?
         };
@@ -202,7 +204,9 @@ impl Job {
         };
         let mut view = self.response("compared", Some(lease));
         let (turns, occurrences, runs) = self.origin.window_proof()?;
-        if runs.is_some() != self.intent.shared() {
+        if runs.is_some() != self.intent.shared()
+            || runs.as_ref().and_then(Ledger::login).is_some() != self.intent.projects()
+        {
             return Err(changed());
         }
         let (comparison, reports) = self.table.finish(self.total, occurrences)?;
@@ -213,12 +217,7 @@ impl Job {
             intent: self.intent,
             view,
             proof: if let Some(values) = &runs {
-                fingerprint(&json!([
-                    "taomni.account-run-windows.v1",
-                    turns,
-                    reports,
-                    values
-                ]))
+                values.proof(&turns, &reports)
             } else {
                 fingerprint(&json!(["taomni.period-windows.v1", turns, reports]))
             },
@@ -233,7 +232,7 @@ struct Verified {
     intent: Intent,
     view: Value,
     proof: [u8; 32],
-    runs: Option<Vec<Value>>,
+    runs: Option<Ledger>,
 }
 
 impl Verified {

@@ -12,8 +12,12 @@ use rusqlite::OptionalExtension;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
+#[path = "account_projects.rs"]
+pub(super) mod account_projects;
 #[path = "account_runs.rs"]
-pub(super) mod account_runs;
+mod account_runs;
+#[path = "scope_turns.rs"]
+mod scope_turns;
 
 pub(super) const MAX_TURNS: usize = 128;
 
@@ -113,61 +117,6 @@ pub(super) struct Turn {
     schedule: Option<String>,
 }
 
-fn turns(
-    s: &OrchestrationStore,
-    scope: &str,
-    reset: i64,
-    origin: &Origin,
-    after: Option<&(String, String)>,
-    limit: usize,
-) -> Result<Vec<Turn>> {
-    let mut statement=s.conn.prepare(
-        "SELECT r.dispatch_id,r.turn_id,d.agent_id,x.id,b.trigger_id,p.envelope,p.revision,p.received_at_ms,
-          CASE WHEN b.trigger_id IS NOT NULL THEN json_array(b.scope_key,b.estimated_nano,b.turn_mode,a.id,a.kind,
-             a.owner,a.project_id,a.timezone,a.schedule,a.config_json,a.enabled,a.updated_at_ms) END
-         FROM budget_reservations r
-         LEFT JOIN dispatches d ON d.id=r.dispatch_id AND d.environment_id='local'
-         LEFT JOIN tasks t ON t.id=d.task_id AND d.agent_id=t.agent_id
-         LEFT JOIN runs x ON x.id=t.run_id AND x.coordinator_principal='desktop-human' AND x.project_id=?3 AND x.lead_agent=?4
-         LEFT JOIN automation_run_budgets b ON b.run_id=x.id AND b.scope_key=r.scope_key
-         LEFT JOIN automation_triggers a ON a.id=b.trigger_id
-         LEFT JOIN billing_turn_statements p ON p.dispatch_id=r.dispatch_id AND p.reservation_turn_id=r.turn_id
-           AND p.revision=(SELECT max(q.revision) FROM billing_turn_statements q
-            WHERE q.dispatch_id=r.dispatch_id AND q.reservation_turn_id=r.turn_id)
-         WHERE r.scope_key=?1 AND r.reset_at_ms=?2 AND r.dispatch_id!='__policy__'
-           AND (?6 IS NULL OR (r.dispatch_id,r.turn_id)>(?6,?7))
-         ORDER BY r.dispatch_id,r.turn_id LIMIT ?5"
-    ).map_err(|_|invalid())?;
-    statement
-        .query_map(
-            params![
-                scope,
-                reset,
-                origin.project,
-                origin.lead,
-                limit as i64,
-                after.map(|v| v.0.as_str()),
-                after.map(|v| v.1.as_str())
-            ],
-            |r| {
-                Ok(Turn {
-                    dispatch: r.get(0)?,
-                    turn: r.get(1)?,
-                    agent: r.get(2)?,
-                    run: r.get(3)?,
-                    trigger: r.get(4)?,
-                    envelope: r.get(5)?,
-                    revision: r.get(6)?,
-                    received: r.get(7)?,
-                    schedule: r.get(8)?,
-                })
-            },
-        )
-        .map_err(|_| invalid())?
-        .collect::<rusqlite::Result<Vec<_>>>()
-        .map_err(|_| invalid())
-}
-
 impl Origin {
     fn matches(
         &self,
@@ -220,7 +169,7 @@ pub(super) struct Accumulator {
     origin: Origin,
     run: Option<String>,
     registration: Option<Registration>,
-    roster: Option<account_runs::Roster>,
+    roster: Option<account_projects::Book>,
     accounts: BTreeMap<String, Account>,
     digest: Sha256,
     position: Option<(String, String)>,
@@ -256,10 +205,24 @@ impl Accumulator {
         })
     }
 
-    pub(super) fn for_account_runs(s: &OrchestrationStore, anchor: &str) -> Result<Self> {
+    pub(super) fn for_account_runs(
+        s: &OrchestrationStore,
+        anchor: &str,
+        projects: bool,
+    ) -> Result<Self> {
         let mut source = Self::start(s, Target::Run(anchor), &format!("run:{anchor}"))?;
-        source.roster = Some(account_runs::Roster::new(anchor));
-        source.digest.update(b"taomni.subscription.account-runs.v1");
+        source.roster = Some(account_projects::Book::new(
+            anchor,
+            s.generation(),
+            projects,
+        ));
+        if projects {
+            source
+                .digest
+                .update(b"taomni.subscription.account-projects.v1");
+        } else {
+            source.digest.update(b"taomni.subscription.account-runs.v1");
+        }
         Ok(source)
     }
 
@@ -270,7 +233,17 @@ impl Accumulator {
         reset: i64,
         limit: usize,
     ) -> Result<Vec<Turn>> {
-        turns(s, scope, reset, &self.origin, self.position.as_ref(), limit)
+        scope_turns::turns(
+            s,
+            scope,
+            reset,
+            &self.origin,
+            self.position.as_ref(),
+            limit,
+            self.roster
+                .as_ref()
+                .is_some_and(account_projects::Book::across_projects),
+        )
     }
 
     // Every comparison uses the full independent-source ownership check,
@@ -289,12 +262,12 @@ impl Accumulator {
 
     pub(super) fn window_proof(
         self,
-    ) -> Result<(String, Option<usize>, Option<Vec<serde_json::Value>>)> {
+    ) -> Result<(String, Option<usize>, Option<account_projects::Ledger>)> {
         Ok((
             hex::encode(self.digest.finalize()),
             self.registration.map(|r| r.count()),
             self.roster
-                .map(account_runs::Roster::complete)
+                .map(account_projects::Book::complete)
                 .transpose()?,
         ))
     }
@@ -354,7 +327,9 @@ impl Accumulator {
             // A different Run must be reviewed under its own exact target.
             let actual = turn.run.as_deref().ok_or_else(invalid)?;
             if let Some(roster) = &mut self.roster {
-                roster.record(s, actual, bill)?;
+                if let Some(ownership) = roster.record(s, actual, bill)? {
+                    digest.update(ownership);
+                }
             } else if self.run.as_deref() != Some(actual) {
                 return Ok(None);
             }

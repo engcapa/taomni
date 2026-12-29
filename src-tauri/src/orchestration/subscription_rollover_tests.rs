@@ -315,3 +315,6 @@ mod shared_account;
 
 #[path = "subscription_rollover_lifecycle_tests.rs"]
 mod lifecycle;
+
+#[path = "subscription_project_tests.rs"]
+mod project_accounts;

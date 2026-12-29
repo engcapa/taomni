@@ -33,6 +33,9 @@ impl Intent {
     pub fn response(&self, status: &str, total: usize) -> Value {
         let mut view = json!({"status":status,"scopeKey":self.scope,"renewalReview":self.renewal,
             "target":self.subject,"turns":total,"limit":MAX});
+        if self.projects() {
+            view["allProjects"] = json!(true);
+        }
         if self.shared() {
             view["allRuns"] = json!(true);
         }

@@ -49,6 +49,13 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         scope_key: String,
         renewal_review: String,
     },
+    BeginAccountProjects {
+        target: Subject,
+        scope_key: String,
+        renewal_review: String,
+        terms: Terms,
+        all_projects: bool,
+    },
     BeginAccountRuns {
         target: Subject,
         scope_key: String,
@@ -81,6 +88,7 @@ enum AccountMode {
     Unbound,
     SingleRun,
     AllRuns,
+    AllProjects,
 }
 
 #[derive(Clone)]
@@ -144,10 +152,18 @@ impl Manager {
         Ok((lease, job))
     }
 
-    fn claim(&self, ticket: &str, epoch: u64) -> Option<(Lease, Box<Candidate>)> {
+    fn claim(
+        &self,
+        ticket: &str,
+        epoch: u64,
+        project_owner: bool,
+    ) -> Option<(Lease, Box<Candidate>)> {
         let (lease, Phase::Complete(proposal)) = self
             .periods
-            .take(ticket, epoch, |state| matches!(state, Phase::Complete(_)))
+            .take(ticket, epoch, |state| {
+                matches!(state, Phase::Complete(candidate)
+                if !candidate.scope.projects() || project_owner)
+            })
             .ok()?
         else {
             return None;
@@ -177,7 +193,15 @@ impl Manager {
         }
         let raw = request.params.get("subscriptionBoundary")?;
         let id = raw.get("batch")?.get("ticket")?.as_str()?;
-        let (lease, candidate) = self.claim(id, epoch)?;
+        // Cross-project history and its ticket belong to the local main
+        // desktop owner. Never consume a ticket under a narrower principal.
+        let project_owner = principal.subject == "desktop-human"
+            && principal.device_id.as_deref() == Some("local-desktop")
+            && principal.run_id.is_none()
+            && principal.epoch.is_none()
+            && owner.is_primary_writer()
+            && !owner.is_vault_locked();
+        let (lease, candidate) = self.claim(id, epoch, project_owner)?;
         let checked = (|| {
             if !candidate.scope.inherited(&request.params)
                 || raw != &candidate.choice
@@ -333,7 +357,14 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
             });
             (lease, step)
         }
-        Operation::BeginAccountRuns {
+        Operation::BeginAccountProjects {
+            target,
+            scope_key,
+            renewal_review,
+            terms,
+            all_projects: true,
+        }
+        | Operation::BeginAccountRuns {
             target,
             scope_key,
             renewal_review,
@@ -355,6 +386,7 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
                 account_mode: match operation {
                     Operation::BeginAccount { .. } => AccountMode::SingleRun,
                     Operation::BeginAccountRuns { .. } => AccountMode::AllRuns,
+                    Operation::BeginAccountProjects { .. } => AccountMode::AllProjects,
                     _ => AccountMode::Unbound,
                 },
                 separate: false,
@@ -372,6 +404,10 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
             let start = Scan::start(owner, &lease, intent, terms.clone());
             (lease, start)
         }
+        Operation::BeginAccountProjects {
+            all_projects: false,
+            ..
+        } => return Err(invalid()),
         Operation::Advance { ticket, checked } => {
             let (lease, job) = manager.resume(ticket, epoch, *checked)?;
             let next = advance(owner, &lease, job);

@@ -92,6 +92,7 @@ type Scan = {
   localPeriod?: true;
   accountScope?: true;
   allRuns?: true;
+  allProjects?: true;
   ticket: string;
   checked: number;
   turns: number;
@@ -206,7 +207,10 @@ function sourceExample(current: Scan) {
 
 export function periodExample(operation: Record<string, unknown>) {
   if (!budgetRenewalFixtureActive() || !bulk()) throw new Error();
-  const shared = !!accountPeriod()?.startsWith("runs") && operation.type === "beginAccountRuns";
+  const multiple = !!accountPeriod()?.startsWith("runs-projects");
+  const projects = multiple && operation.type === "beginAccountProjects" && operation.allProjects === true;
+  if (!projects && "allProjects" in operation) throw new Error();
+  const shared = projects || (!!accountPeriod()?.startsWith("runs") && operation.type === "beginAccountRuns");
   const account = shared || (!!accountPeriod() && operation.type === "beginAccount");
   if (account || operation.type === "begin" || (sources() && operation.type === "beginSources")
     || (sources() && localMode() && operation.type === "beginLocal")) {
@@ -226,8 +230,9 @@ export function periodExample(operation: Record<string, unknown>) {
         || typeof terms.limitNano !== "string" || !/^[1-9]\d{0,17}$/.test(terms.limitNano)
         || terms.resetAtMs <= Date.now() || terms.resetAtMs > Date.UTC(2099, 0, 1)) throw new Error();
       localTerms = structuredClone(terms);
-      const count = accountPeriod() === "bulk" || accountPeriod() === "runs-bulk" ? 130 : shared || terms.carryReview ? 3 : 1;
+      const count = accountPeriod()?.endsWith("bulk") ? 130 : shared || terms.carryReview ? 3 : 1;
       scan = { ...header, ...(account ? { accountScope: true as const } : {}), ...(shared ? { allRuns: true as const } : {}),
+        ...(projects ? { allProjects: true as const } : {}),
         turns: account ? count : key === scopeKey ? 3 : 133, localPeriod: true,
         ticket: crypto.randomUUID(), checked: 0, expiresAtMs: Date.now() + 300000 };
       return { ...scan, status: "scanning", limit: 1024 };
@@ -256,6 +261,12 @@ export function periodExample(operation: Record<string, unknown>) {
   scan.checked = Math.min(scan.turns, scan.checked + 16);
   if (scan.checked < scan.turns) return { ...scan, status: "scanning", limit: 1024 };
   if (scan.localPeriod && localTerms) {
+    if (multiple && scan.allRuns && !scan.allProjects) {
+      const { scopeKey, target, renewalReview, turns } = scan;
+      scan = undefined;
+      return { scopeKey, target, renewalReview, turns, localPeriod: true, allRuns: true,
+        accountScope: true, status: "absent", limit: 1024 };
+    }
     const boundary = localExample(scan, localTerms);
     if (localMode() === "stale" && !localStale) {
       localStale = true;

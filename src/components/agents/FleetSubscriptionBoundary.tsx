@@ -360,7 +360,7 @@ export function useSubscriptionBoundary({ runId, trigger, generation, epoch, bud
     busy: busy || local.busy, expired: ((selected || pending) && expired) || local.expired,
     end: selected ? offer?.endMs : undefined,
     submitted: () => { outstanding.current = null; local.submitted(); },
-    acknowledged: (receipt: Budget) => matchesRollover(receipt.subscriptionRollover, local.receipt)
+    acknowledged: (receipt: Budget) => local.receiptAllowed() && matchesRollover(receipt.subscriptionRollover, local.receipt)
       && receipt.subscriptionBoundaryReview === (local.decision?.review ?? (selected && !expired ? offer?.review : undefined)),
     decision: local.decision ?? (selected && offer && !expired ? {
       ...(direct ? { trigger: direct, coverage: offer.coverage } : { runId }),

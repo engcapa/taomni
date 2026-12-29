@@ -1,4 +1,13 @@
 export const subscriptionEN = {
+  accountRunsNarrowCheck: "Review this project and lead",
+  accountProjectsCheck: "Review all projects and leads",
+  accountProjectsHint: "If this account funded another project or lead, you can check all contributing runs separately. Only charges under the same original login and issuer are eligible. Project paths stay private.",
+  accountProjectsSeparate: "Check the project references and lead for every run. These are the original charges on one account. The USD limit remains shared. No credit moves between projects.",
+  accountProjectsCount: "Contributing projects · {count}",
+  accountProjectTerms: "Confirm project {project} · runs {runs} · turns {turns} · net {net} · credit {covered}",
+  accountProjectsConsent: "I checked all contributing projects and their leads for this shared budget. Each run still requires separate approval.",
+  accountProjectLead: "Project {project} · lead {lead}",
+  accountProjectsError: "Could not verify this project history. Check the original owner, login, lead and signed charges. If all runs have one project and lead, use the single-project review.",
   accountRunsCheck: "Review every contributing run",
   accountRunsHint: "This local {provider} budget covers all matching runs. Check 2 to 16 runs from the same project and lead, including {run}. Enter the next USD limit and local end date.",
   accountRunsSeparate: "Review the original charges for each run below. The provider’s periods and your other budget limits stay unchanged.",
@@ -164,6 +173,15 @@ export const subscriptionEN = {
 };
 
 export const subscriptionZHCN: typeof subscriptionEN = {
+  accountRunsNarrowCheck: "仅核对本项目与主控",
+  accountProjectsCheck: "核对所有项目与主控",
+  accountProjectsHint: "如该账号还为其他项目或主控付费，可另行核对所有出资运行。只核验同一签发方、同一原始登录下的费用。项目路径不显示。",
+  accountProjectsSeparate: "请逐一核对项目标识和每次运行的主控。费用均来自同一个账号，美元限额仍由各运行共享。项目间不划转抵扣额。",
+  accountProjectsCount: "使用此预算的项目 · {count}",
+  accountProjectTerms: "确认项目 {project} · {runs} 次运行 · {turns} 个回合 · 净额 {net} · 抵扣 {covered}",
+  accountProjectsConsent: "我已核对这份共享预算涉及的所有项目和主控。每次运行还需单独确认。",
+  accountProjectLead: "项目 {project} · 主控 {lead}",
+  accountProjectsError: "本次项目历史核验未通过。请检查原所有者、登录、主控和签名费用。如所有运行均在同一项目且主控相同，请使用单项目核对。",
   accountRunsCheck: "逐项复核使用该预算的运行",
   accountRunsHint: "这份 {provider} 本机预算适用于所有符合条件的运行。请输入下一期美元限额和本机截止时间，复核包括 {run} 在内的 2 至 16 个同项目、同主控 Agent 的运行。",
   accountRunsSeparate: "请分别核对下方各次运行的原始费用。提供商账期及其他预算限额保持不变。",

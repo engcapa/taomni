@@ -144,6 +144,8 @@ export function subscriptionFixture(
           ...(new URLSearchParams(window.location.search).get("periodWindows") ? ["billing.periodWindows"] : []),
           ...(new URLSearchParams(window.location.search).get("localPeriod") ? ["billing.periodRollover"] : []),
           ...(new URLSearchParams(window.location.search).get("accountPeriod")?.startsWith("runs") ? ["billing.accountRunsRollover"] : []),
+          ...(new URLSearchParams(window.location.search).get("accountPeriod")?.startsWith("runs-projects")
+            ? ["billing.accountProjectsRollover"] : []),
           ...(new URLSearchParams(window.location.search).get("accountPeriod") ? ["billing.accountRollover"] : [])] : []),
       ...(new URLSearchParams(window.location.search).get("signedCycle") === "trigger" ? ["billing.sharedBoundary", "billing.triggerBoundary"] : [])] } : {}),
     generation: state.generation,

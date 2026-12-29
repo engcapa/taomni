@@ -119,6 +119,7 @@ impl Reports {
         terms: &Terms,
         alias: &str,
         mut origin: Origin,
+        login: Option<&str>,
     ) -> Result<()> {
         let now = now_ms();
         let refs = {
@@ -143,7 +144,25 @@ impl Reports {
             let report = {
                 let s = owner.store_guard()?;
                 lease.check(owner)?;
-                issued.check(&s)?
+                let report = issued.check(&s)?;
+                if let Some(expected) = login {
+                    let balance = &report.balance;
+                    if crate::orchestration::billing_admission::proof_key(&balance.identity)?
+                        != expected
+                    {
+                        return Err(changed());
+                    }
+                    let pin = crate::orchestration::billing_identity::reservation_witness(
+                        &s,
+                        &balance.dispatch_id,
+                        &balance.identity,
+                        balance.issued_at_ms,
+                        expected,
+                    )?
+                    .ok_or_else(changed)?;
+                    self.signatures.update(fingerprint(&pin));
+                }
+                report
             };
             let b = report.balance;
             if b.series() != origin.series
@@ -294,8 +313,9 @@ impl Scan {
         let reset = self.job.reset;
         let verified = self.job.finish(owner, lease)?;
         let mut reports = Reports::default();
+        let login = verified.runs.as_ref().and_then(|r| r.login());
         for (alias, origin) in origins {
-            reports.verify(owner, lease, &self.terms, &alias, origin)?;
+            reports.verify(owner, lease, &self.terms, &alias, origin, login)?;
         }
         if !account_mode && !reports.asynchronous {
             return Err(changed());
@@ -316,7 +336,9 @@ impl Scan {
         lease.attach(&mut response, turns);
         let comparison = &verified.view["comparison"];
         let review = hex::encode(fingerprint(&json!([
-            if intent.shared() {
+            if intent.projects() {
+                "taomni.subscription.account-projects.v1"
+            } else if intent.shared() {
                 "taomni.subscription.account-runs.v1"
             } else if account_mode {
                 "taomni.subscription.account-period.v1"
@@ -370,24 +392,14 @@ impl Scan {
             choice["accountScope"] = json!(true);
             receipt["accountScope"] = json!(true);
         }
-        let mut runs = verified.runs;
-        let run_reviews = runs.as_mut().map(|rows| {
-            super::super::scope_evidence::account_runs::bind(
-                rows,
-                &review,
-                &mut choice,
-                &mut receipt,
-            )
-        });
         response["boundary"] = json!({"review":review,"terms":self.terms,"comparison":comparison,
             "accounts":reports.accounts,"receipt":receipt});
         let mut audit = json!({"scopeSha256":hex::encode(Sha256::digest(intent.scope.as_bytes())),
             "fromMs":reset,"receipt":receipt,"accountReviews":reviews,
             "occurrences":comparison["occurrences"],"renewalReview":intent.renewal,
             "carryReview":self.terms.carry_review});
-        if let (Some(rows), Some(reviews)) = (runs, run_reviews) {
-            response["boundary"]["runs"] = json!(rows);
-            audit["runReviews"] = json!(reviews);
+        if let Some(ledger) = verified.runs {
+            ledger.bind(&review, &mut choice, &mut response, &mut audit);
         }
         Ok(Candidate {
             initial: verified.initial,

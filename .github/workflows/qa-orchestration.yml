@@ -484,6 +484,9 @@ jobs:
           cargo test --locked --lib native_agent_billing_inbox_private_delivery_reopen_and_link_denial -- --ignored --test-threads=1 2>&1 | tee ../evidence/linux-billing-inbox.log
           grep -F 'native_agent_billing_inbox_private_delivery_reopen_and_link_denial ... ok' ../evidence/linux-billing-inbox.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/linux-billing-inbox.log
+          timeout 5m cargo test --locked --lib native_agent_project_budget_reopens_its_signed_history_without_reusing_a_ticket -- --ignored --test-threads=1 2>&1 | tee ../evidence/linux-account-projects.log
+          grep -F 'native_agent_project_budget_reopens_its_signed_history_without_reusing_a_ticket ... ok' ../evidence/linux-account-projects.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/linux-account-projects.log
           export TAOMNI_QA_CLI="$CARGO_TARGET_DIR/debug/taomni-cli"
           python -c 'import hashlib,os; print(hashlib.sha256(open(os.environ["TAOMNI_QA_CLI"], "rb").read()).hexdigest())' > ../evidence/linux-delivery-cli.sha256
           cargo test --locked --lib native_agent_signed_delivery_cli_rejects_replay_and_confirms_only_in_the_main_window -- --ignored --test-threads=1 2>&1 | tee ../evidence/linux-issuer-delivery.log

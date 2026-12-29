@@ -134,7 +134,10 @@ impl Accepted {
     ) -> Result<()> {
         let policy = if let Some(local) = &self.local {
             receipt["subscriptionRollover"] = local.clone();
-            if local["accountScope"] == true && local["runs"].is_u64() {
+            if local["accountScope"] == true && local["runs"].is_u64() && local["projects"].is_u64()
+            {
+                "billing.subscription.account-projects.v1"
+            } else if local["accountScope"] == true && local["runs"].is_u64() {
                 "billing.subscription.account-runs.v1"
             } else if local["accountScope"] == true {
                 "billing.subscription.account-rollover.v1"

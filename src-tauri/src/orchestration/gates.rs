@@ -312,6 +312,7 @@ impl OrchestrationStore {
                 "billing.periodRollover".into(),
                 "billing.accountRollover".into(),
                 "billing.accountRunsRollover".into(),
+                "billing.accountProjectsRollover".into(),
                 "p3.controls".into(),
                 "run.tools".into(),
                 #[cfg(unix)]

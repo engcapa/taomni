@@ -106,6 +106,11 @@ impl OrchestrationStore {
                 store.conn.execute(
                     "CREATE INDEX IF NOT EXISTS worktree_observation_receipt ON audit_log(operation_id)", []
                 ).map_err(|e|super::scheduler::store_err("index checkout observation receipts",e))?;
+                store.conn.execute(
+                    "CREATE INDEX IF NOT EXISTS project_billing_origin
+                     ON events(entity_id,generation,seq)
+                     WHERE event_type IN ('run.created','task.created','task.ready','dispatch.claimed')", []
+                ).map_err(|e|super::scheduler::store_err("index original billing assignments",e))?;
                 // R4-02: Scrub any historical leaked MCP secret receipts & revoke exposed grants.
                 store.scrub_sensitive_receipts_and_revoke_leaked_grants(now)?;
                 // R4-02 / AC-17: Bind external MCP grants and active runtime authorizations to

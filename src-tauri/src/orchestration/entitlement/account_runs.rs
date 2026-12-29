@@ -40,9 +40,6 @@ impl Roster {
         run: &str,
         bill: &Statement,
     ) -> Result<()> {
-        if !token(run) || (self.rows.len() >= MAX_RUNS && !self.rows.contains_key(run)) {
-            return Err(changed());
-        }
         let state:String=s.conn.query_row(
             "SELECT r.state FROM runs r
              JOIN runs a ON a.id=?2 AND a.project_id=r.project_id AND a.lead_agent=r.lead_agent
@@ -57,6 +54,15 @@ impl Roster {
                       OR json_type(root.spec_json,'$.triggerId') IS NOT NULL))",
             params![run,self.anchor,bill.dispatch_id],|r|r.get(0)
         ).map_err(|_|changed())?;
+        self.add(run, bill, state)
+    }
+
+    // Only the caller that validated the original owner and dispatch
+    // may add its charge. Both scopes use the same exact amount limits.
+    pub(super) fn add(&mut self, run: &str, bill: &Statement, state: String) -> Result<()> {
+        if !token(run) || (self.rows.len() >= MAX_RUNS && !self.rows.contains_key(run)) {
+            return Err(changed());
+        }
         let row = self.rows.entry(run.to_owned()).or_insert_with(|| Row {
             state: state.clone(),
             turns: 0,

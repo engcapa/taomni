@@ -16543,6 +16543,86 @@ controls:
   selector: '[data-testid="fleet-windows-result"]'
   kind: display
   optional: true
+- id: fleet-account-projects-scope
+  selector: '[data-testid="fleet-account-projects-scope"]'
+  kind: display
+  optional: true
+- id: fleet-project-period-check
+  selector: '[data-testid="fleet-project-period-check"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-projects
+  selector: '[data-testid="fleet-account-projects"]'
+  kind: display
+  optional: true
+- id: fleet-account-projects-consent
+  selector: '[data-testid="fleet-account-projects-consent"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-project-1
+  selector: '[data-testid="fleet-account-project-1"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-project-2
+  selector: '[data-testid="fleet-account-project-2"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-project-3
+  selector: '[data-testid="fleet-account-project-3"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-project-4
+  selector: '[data-testid="fleet-account-project-4"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-project-5
+  selector: '[data-testid="fleet-account-project-5"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-project-6
+  selector: '[data-testid="fleet-account-project-6"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-project-7
+  selector: '[data-testid="fleet-account-project-7"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-project-8
+  selector: '[data-testid="fleet-account-project-8"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-project-9
+  selector: '[data-testid="fleet-account-project-9"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-project-10
+  selector: '[data-testid="fleet-account-project-10"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-project-11
+  selector: '[data-testid="fleet-account-project-11"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-project-12
+  selector: '[data-testid="fleet-account-project-12"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-project-13
+  selector: '[data-testid="fleet-account-project-13"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-project-14
+  selector: '[data-testid="fleet-account-project-14"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-project-15
+  selector: '[data-testid="fleet-account-project-15"]'
+  kind: interactive
+  optional: true
+- id: fleet-account-project-16
+  selector: '[data-testid="fleet-account-project-16"]'
+  kind: interactive
+  optional: true
 - id: fleet-account-runs-scope
   selector: '[data-testid="fleet-account-runs-scope"]'
   kind: display
@@ -19497,6 +19577,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R536–R540 的 TC-AGENT-138 覆盖同一完整登录及精确复合账号策略下跨项目、跨主控历史运行的单独核对，逐项目、逐运行、在途保全与最终确认。实际签发方、原生私有文件、Vault、登录、进程和结算需独立托管证据。
 
 R531–R535 的 TC-AGENT-137 覆盖普通签发方、签发方主动领号、领号后撤销、本人确认、原始页摘要及回执核对。原生三端 CLI、独立密钥、原登录与真实受权通道另验。
 

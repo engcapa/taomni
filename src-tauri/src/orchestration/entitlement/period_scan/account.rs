@@ -29,7 +29,10 @@ impl Intent {
         self.account_mode != AccountMode::Unbound
     }
     pub(super) fn shared(&self) -> bool {
-        self.account_mode == AccountMode::AllRuns
+        self.account_mode == AccountMode::AllRuns || self.projects()
+    }
+    pub(super) fn projects(&self) -> bool {
+        self.account_mode == AccountMode::AllProjects
     }
 
     pub(super) fn account_policy(&self) -> Result<(&str, &str, i64)> {
@@ -59,6 +62,15 @@ impl Intent {
             self.account_policy().is_ok()
                 && params["inheritComposite"] == true
                 && params["subscriptionBoundary"]["accountScope"] == true
+                && (if self.projects() {
+                    params["subscriptionBoundary"]["allProjects"] == true
+                        && params["subscriptionBoundary"]["projectConsents"].is_array()
+                } else {
+                    params["subscriptionBoundary"].get("allProjects").is_none()
+                        && params["subscriptionBoundary"]
+                            .get("projectConsents")
+                            .is_none()
+                })
                 && (if self.shared() {
                     params["subscriptionBoundary"]["allRuns"] == true
                 } else {
