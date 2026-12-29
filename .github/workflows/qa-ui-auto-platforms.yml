@@ -282,7 +282,7 @@ jobs:
         run: python -m unittest test_language_startup_observer test_sdk_startup_probe test_workspace_slow_sdk test_sdk_editor_input test_sdk_action_trace test_file_open_probe test_workspace_stage_trace test_project_tree_reveal test_browser_tracing test_workspace_tab_reveal test_native_contenteditable test_native_paced_input test_rdp_deferred_clipboard
       - name: Signed input, duration and build cache contracts
         if: ${{ !cancelled() && steps.tool-deps.outcome == 'success' }}
-        run: python -m unittest test_qa_wait_artifact test_ci_live_monitor test_ci_collect_archives test_ci_lanes test_ci_linux_overlap test_ci_macos_packages test_ci_macos_browser test_ci_macos_peer test_macos_serial_host test_native_wayland_button test_refresh_qa_durations test_ci_vendor_cache test_native_build_check test_frontend_cache
+        run: python -m unittest test_qa_wait_artifact test_ci_live_monitor test_ci_collect_archives test_ci_lanes test_ci_linux_overlap test_ci_macos_packages test_macos_serial_host test_native_wayland_button test_refresh_qa_durations test_ci_vendor_cache test_native_build_check test_frontend_cache
       - name: Linux package setup contracts
         if: ${{ !cancelled() && steps.tool-deps.outcome == 'success' }}
         run: python -m unittest test_ci_linux_setup test_ci_setup_protoc test_ci_cargo_artifact
@@ -309,6 +309,14 @@ jobs:
       - name: Wayland automation contracts
         if: ${{ !cancelled() && steps.tool-deps.outcome == 'success' }}
         run: python -m unittest test_wayland_tools test_multi_display test_ci_wayland_startup test_ci_wayland_capture test_screenshot_flash_sampler
+      - uses: actions/checkout@v4
+        if: ${{ !cancelled() && (inputs.head || github.sha) != github.workflow_sha }}
+        with: &qa-workflow-source
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Verify the workflow revision's macOS allocation contracts
+        if: ${{ !cancelled() && steps.tool-deps.outcome == 'success' }}
+        run: python -m unittest test_ci_macos_peer test_ci_macos_browser
 
   plan:
     runs-on: ubuntu-24.04
@@ -367,17 +375,11 @@ jobs:
           ref: ${{ inputs.head || github.sha }}
           fetch-depth: ${{ inputs.scope == 'impacted' && 0 || 1 }}
           persist-credentials: false
-      # Scheduled runs share the account's Free-plan concurrency (20 jobs, 5
-      # macOS) with other QA runs. Wait for earlier same-workflow runs so the
-      # slow native tail does not compete for macOS slots; fail open on timeout.
+      # Scheduled runs wait for earlier jobs sharing the account's runner pool.
       - name: Wait for earlier QA platform runs
         if: github.event_name == 'schedule'
         env:
           GH_TOKEN: ${{ github.token }}
-          GITHUB_TOKEN: ${{ github.token }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          GITHUB_RUN_ID: ${{ github.run_id }}
-          QA_GATE_WORKFLOW: qa-ui-auto-platforms.yml
           QA_GATE_MAX_WAIT_SECONDS: '1200'
         run: python .github/scripts/qa_capacity_gate.py
       - uses: actions/setup-python@v5
@@ -913,9 +915,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.plan.outputs.head || github.sha }}
-          persist-credentials: false
+        with: *qa-workflow-source
       - uses: actions/setup-python@v5
         with: *qa-python-inputs
       - run: python -m pip install pyyaml==6.0.2 jsonschema==4.25.1

@@ -198,6 +198,32 @@ class MacOSPeerTests(unittest.TestCase):
                 if status != "success":
                     self.assertEqual(summary["infrastructure_errors"][0]["entry"], name)
 
+    def test_cross_revision_tooling_uses_workflow_code_without_changing_the_build_recipe(self):
+        workflow = ROOT / ".github/workflows"
+        jobs = yaml.safe_load((workflow / "qa-ui-auto-platforms.yml").read_text())["jobs"]
+        contracts = jobs["tool-contracts"]["steps"]
+        self.assertEqual(contracts[0]["with"]["ref"], "${{ inputs.head || github.sha }}")
+        last = next(s for s in contracts if "test_ci_macos_peer" in s.get("run", ""))
+        self.assertIn("test_ci_macos_browser", last["run"])
+        pin = contracts[contracts.index(last) - 1]
+        self.assertEqual(pin["uses"], "actions/checkout@v4")
+        self.assertIn("!= github.workflow_sha", pin["if"])
+        self.assertEqual(pin["with"], {"ref": "${{ github.workflow_sha }}", "persist-credentials": False})
+        self.assertEqual(jobs["summarize"]["steps"][0]["with"], pin["with"])
+        steps = yaml.safe_load((workflow / "qa-ui-auto-entry.yml").read_text())["jobs"]["entry"]["steps"]
+        restore = next(s for s in steps if s.get("name") == "Restore entry tooling on older checkouts")
+        reuse = next(s for s in steps if s.get("id") == "reusable-key")
+        self.assertLess(steps.index(restore), steps.index(reuse))
+        self.assertIn("env.QA_DO_BUILD == 'true'", restore["if"])
+        self.assertNotIn("runner.os", restore["if"])
+        self.assertEqual(restore["with"]["ref"], "${{ github.workflow_sha }}")
+        self.assertFalse(restore["with"]["persist-credentials"])
+        self.assertIn(".agents/skills/qa-ui-auto/scripts/qa_ui_auto", restore["with"]["sparse-checkout"])
+        self.assertIn("inputs.head != github.workflow_sha", reuse["run"])
+        self.assertIn(restore["with"]["path"] + "/", reuse["run"])
+        self.assertIn("ci_runtime_key.py", reuse["run"])
+        self.assertNotIn("PYTHONPATH", reuse["env"])
+
     def test_released_linux_slot_does_not_gate_success_and_consumer_still_validates_download(self):
         def jobs(name):
             return yaml.safe_load((ROOT / ".github/workflows" / name).read_text())["jobs"]

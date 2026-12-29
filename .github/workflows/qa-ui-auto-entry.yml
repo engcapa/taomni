@@ -79,7 +79,7 @@ jobs:
             if ($p) { Add-MpPreference -ExclusionPath $p -ErrorAction SilentlyContinue }
           }
       - uses: ./.github/actions/qa-download-artifact
-        with:
+        with: &qa-entry-selection
           name: qa-selection-${{ inputs.artifact_key }}
           path: qa-ui-auto-report
       - name: Verify the exact serial macOS producer and shard
@@ -113,6 +113,17 @@ jobs:
           echo 'CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1' >> "$GITHUB_ENV"
           echo 'CARGO_PROFILE_RELEASE_OPT_LEVEL=s' >> "$GITHUB_ENV"
           echo 'CARGO_PROFILE_RELEASE_STRIP=symbols' >> "$GITHUB_ENV"
+      - name: Restore entry tooling on older checkouts
+        if: inputs.head != github.workflow_sha && (matrix.mode == 'browser' || env.QA_DO_BUILD == 'true')
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+          path: qa-entry-tooling
+          sparse-checkout: |
+            .github/actions/qa-runtime-guards
+            .github/actions/qa-browser-previews
+            .agents/skills/qa-ui-auto/scripts/qa_ui_auto
       - name: Native QA reusable runtime key
         id: reusable-key
         if: matrix.mode == 'native' && env.QA_DO_BUILD == 'true'
@@ -122,7 +133,7 @@ jobs:
           QA_RUNNER: ${{ matrix.runner }}
           QA_PROFILE: ${{ matrix.profile }}
           QA_BUILD_CAPABILITIES: ${{ toJSON(matrix.build_capabilities || matrix.capabilities) }}
-        run: python -m qa_ui_auto.ci_runtime_key
+        run: python "${{ inputs.head != github.workflow_sha && 'qa-entry-tooling/' || '' }}.agents/skills/qa-ui-auto/scripts/qa_ui_auto/ci_runtime_key.py"
       - name: Find a retained runtime on the dispatch branch
         id: branch-runtime
         if: env.QA_DO_BUILD == 'true' && env.QA_BRANCH_ARTIFACTS == 'true'
@@ -633,16 +644,6 @@ jobs:
             --selection qa-ui-auto-report/selection.json --build "$QA_BUILD_ID" \
             --archive qa-build-output/runtime.tar.gz \
             --reusable-archive qa-build-output/reusable-runtime/reusable.tar.gz 2>&1 | tee qa-build-output/build.log
-      - name: Restore entry tooling on older checkouts
-        if: inputs.head != github.workflow_sha && (matrix.mode == 'browser' || (env.QA_DO_BUILD == 'true' && runner.os != 'Linux'))
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.workflow_sha }}
-          persist-credentials: false
-          path: qa-entry-tooling
-          sparse-checkout: |
-            .github/actions/qa-runtime-guards
-            .github/actions/qa-browser-previews
       - name: Use the workflow's entry actions for the selected candidate
         if: inputs.head != github.workflow_sha && (matrix.mode == 'browser' || (env.QA_DO_BUILD == 'true' && runner.os != 'Linux'))
         run: |
@@ -836,9 +837,7 @@ jobs:
       - name: Restore the original serial macOS selection
         if: inputs.inline_macos_build
         uses: ./.github/actions/qa-download-artifact
-        with:
-          name: qa-selection-${{ inputs.artifact_key }}
-          path: qa-ui-auto-report
+        with: *qa-entry-selection
       - name: Prepare selected services in the clean serial macOS consumer
         if: inputs.inline_macos_build
         env:
