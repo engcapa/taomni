@@ -44,7 +44,14 @@ impl Retained {
         self.tree.as_ref().map(|proof| proof.summary)
     }
 
+    pub(in crate::orchestration::acp_actor) fn tree_history_enabled(&self) -> bool {
+        self.tree.as_ref().is_some_and(|tree| tree.mixed)
+    }
+
     pub(in crate::orchestration::acp_actor) fn prior_activity(&self) -> Vec<AcpActivity> {
+        if let Some(tree) = &self.tree {
+            return tree.prior();
+        }
         self.archive
             .as_ref()
             .map(|proof| proof.prior.clone())

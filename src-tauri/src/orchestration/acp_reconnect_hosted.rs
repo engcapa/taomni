@@ -44,17 +44,31 @@ async fn orchestration_native_acp_validates_deep_background_owners_and_child_bar
     cases(Scenario::Tree).await;
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "Hosted Linux namespaces and a separately authorized tree with prior verified exits"]
+async fn orchestration_native_acp_replays_closed_descendants_before_resuming_live_controls() {
+    cases(Scenario::TreeHistory).await;
+}
+
 #[derive(Clone, Copy)]
 enum Scenario {
     Foreground,
     Direct,
     History,
     Tree,
+    TreeHistory,
 }
 
 async fn cases(mode: Scenario) {
     let background = !matches!(mode, Scenario::Foreground);
-    let tree = matches!(mode, Scenario::Tree);
+    let tree = matches!(mode, Scenario::Tree | Scenario::TreeHistory);
+    let archive = matches!(mode, Scenario::TreeHistory);
+    assert_eq!(
+        acp_peer::Pin::configured()
+            .unwrap()
+            .background_tree_history_resume(),
+        archive
+    );
     let history = matches!(mode, Scenario::History);
     assert_eq!(
         acp_peer::Pin::configured()
@@ -135,7 +149,14 @@ async fn cases(mode: Scenario) {
                         project_id: project.into(),
                         lead_agent: "acp-v2".into(),
                         base_ref: "main".into(),
-                        objective: if tree {
+                        objective: if archive {
+                            match (followup, bad_replay) {
+                                (true, true) => "RESIDENT_ARCHIVED_TREE_BACKGROUND_DRIFT",
+                                (true, false) => "RESIDENT_ARCHIVED_TREE_BACKGROUND",
+                                (false, true) => "ARCHIVED_TREE_BACKGROUND_DRIFT",
+                                (false, false) => "ARCHIVED_TREE_BACKGROUND",
+                            }
+                        } else if tree {
                             match (followup, bad_replay) {
                                 (true, true) => "RESIDENT_TREE_BACKGROUND_DRIFT",
                                 (true, false) => "RESIDENT_TREE_BACKGROUND",
@@ -255,6 +276,15 @@ async fn cases(mode: Scenario) {
         let counts = json!({"reported":true,"terminals":1,"toolCalls":1,"subagents":1,"other":0});
         if background {
             fs::write(home.join("hold-background"), "").unwrap();
+            if archive {
+                let full =
+                    json!({"reported":true,"terminals":2,"toolCalls":1,"subagents":1,"other":0});
+                until(|| snapshot()["acpBackground"] == full).await;
+                let initial = review(Value::Null).await.unwrap();
+                assert_eq!(initial["items"].as_array().unwrap().len(), 10);
+                assert!(initial["tree"].is_null());
+                fs::write(home.join("retire-background"), "").unwrap();
+            }
             if history {
                 let full =
                     json!({"reported":true,"terminals":2,"toolCalls":2,"subagents":2,"other":0});
@@ -278,7 +308,16 @@ async fn cases(mode: Scenario) {
             );
             assert!(prior["tree"].is_null());
             assert!(snapshot()["acpRecoveredTree"].is_null());
-            assert_eq!(prior["items"][0]["ordinal"], if history { 4 } else { 1 });
+            assert_eq!(
+                prior["items"][0]["ordinal"],
+                if archive {
+                    2
+                } else if history {
+                    4
+                } else {
+                    1
+                }
+            );
             assert!(snapshot()["acpRecoveredHistory"].is_null());
             assert!(!prior.to_string().contains("private-"));
         }
@@ -324,6 +363,15 @@ async fn cases(mode: Scenario) {
                 );
                 if tree {
                     let summary = snapshot()["acpRecoveredTree"].clone();
+                    if archive {
+                        let closed = json!({"originalLevels":3,
+                            "total":{"reported":true,"terminals":2,"toolCalls":1,"subagents":1,"other":0},
+                            "root":{"reported":true,"terminals":1,"toolCalls":0,"subagents":0,"other":0}});
+                        assert_eq!(summary["closed"], closed);
+                        assert_eq!(fresh["tree"]["closed"], closed);
+                        assert_eq!(summary["version"], 2);
+                        assert_eq!(fresh["tree"]["version"], 2);
+                    }
                     assert_eq!(summary["levels"], 2);
                     assert_eq!(summary["root"], counts);
                     assert_eq!(

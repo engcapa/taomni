@@ -19,11 +19,14 @@ pub(super) fn projection(raw: &str) -> Result<Option<AcpActivity>> {
 }
 
 impl Binding {
-    pub(super) fn retired(&self) -> Result<Option<AcpActivity>> {
+    pub(in super::super) fn retired(&self) -> Result<Option<AcpActivity>> {
         let Some(first) = self.prior_activity.first() else {
             return Ok(None);
         };
-        if !self.pin.background_history_resume() || self.prior_activity.len() > 31 {
+        if !(self.pin.background_history_resume()
+            || self.pin.background_tree_history_resume() && self.closed_tree.is_some())
+            || self.prior_activity.len() > 31
+        {
             return Err(stale());
         }
         let live = self.waiting.as_ref().ok_or_else(stale)?;
@@ -58,7 +61,7 @@ impl Binding {
         began: i64,
         latest: i64,
     ) -> Result<Vec<i64>> {
-        if self.retired()?.is_none() {
+        if self.retired()?.is_none() && self.closed_tree.is_none() {
             return Ok(Vec::new());
         }
         let c = &self.claim;
@@ -110,6 +113,9 @@ impl OrchestrationStore {
         claim: &ClaimedDispatch,
         expected: Option<AcpActivity>,
     ) -> Result<Option<i64>> {
+        if self.acp_recovered_tree(&claim.task_id)?.is_some() {
+            return Err(stale());
+        }
         let Some(counts) = expected else {
             return match self.acp_recovery_status(&claim.task_id)? {
                 None | Some(("reconnected", None)) => Ok(None),

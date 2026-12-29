@@ -89,6 +89,10 @@ impl State {
         self.entities.enable_background();
     }
 
+    pub(in crate::orchestration::acp_actor) fn enable_background_tree_history(&mut self) {
+        self.entities.enable_background_tree_history();
+    }
+
     pub(in crate::orchestration::acp_actor) fn enable_background_tree(&mut self) {
         self.entities.enable_background_tree();
     }

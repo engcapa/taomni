@@ -4470,6 +4470,8 @@
 - `[data-testid="fleet-acp-interrupt"]` — interactive [optional] — F-WS-6.fleet-acp-interrupt
 - `[data-testid="fleet-acp-interrupt-notice"]` — display [optional] — F-WS-6.fleet-acp-interrupt-notice
 - `[data-testid="fleet-acp-background-history"]` — display [optional] — F-WS-6.fleet-acp-background-history
+- `[data-testid="fleet-acp-tree-history"]` — display [optional] — F-WS-6.fleet-acp-tree-history
+- `[data-testid="fleet-acp-tree-excluded"]` — display [optional] — F-WS-6.fleet-acp-tree-excluded
 - `[data-testid="fleet-acp-background-tree"]` — display [optional] — F-WS-6.fleet-acp-background-tree
 - `[data-testid="fleet-acp-tree-review"]` — display [optional] — F-WS-6.fleet-acp-tree-review
 - `[data-testid="fleet-acp-background-recovered"]` — display [optional] — F-WS-6.fleet-acp-background-recovered

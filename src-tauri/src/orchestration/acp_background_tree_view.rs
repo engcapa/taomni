@@ -16,6 +16,7 @@ struct View {
     summary: AcpTreeSummary,
     messages: BTreeMap<String, Mark>,
     rows: BTreeMap<usize, Value>,
+    closed: Option<Closed>,
 }
 
 impl Tree {
@@ -24,11 +25,21 @@ impl Tree {
         let mut messages = BTreeMap::new();
         let mut rows = BTreeMap::new();
         let mut seen = BTreeSet::new();
+        let closed = self.archive(source)?;
+        let historical = if source
+            .tracker
+            .as_ref()
+            .is_some_and(|t| t.expected.is_some())
+        {
+            closed.as_ref().map_or(0, |v| v.ended.len())
+        } else {
+            0
+        };
         if self.turn.is_none()
             || self.root_members.is_empty()
             || self.links.len() > MAX_ACTIVE
             || self.links.len() != self.nodes.len()
-            || self.links.len() != source.items.len()
+            || self.links.len() != source.items.len() + historical
             || source.parents.len()
                 != self
                     .links
@@ -108,10 +119,18 @@ impl Tree {
                 }
             }
         }
+        if let Some(record) = &closed {
+            let counts = self.validate_archive(source, record, &mut messages)?;
+            if initial {
+                summary.version = 2;
+                summary.closed = Some(counts);
+            }
+        }
         if !summary.valid()
             || source.listed != seen.len()
             || self.links.iter().any(|(id, key)| {
                 !seen.contains(id)
+                    && closed.as_ref().is_none_or(|a| !a.ended.contains_key(id))
                     && (initial
                         || !self
                             .nodes
@@ -125,6 +144,7 @@ impl Tree {
             summary,
             messages,
             rows,
+            closed,
         })
     }
 
@@ -144,6 +164,8 @@ impl Tree {
             messages: snapshot.messages,
             tree: Some(Shape {
                 turn: self.turn.ok_or_else(invalid)?,
+                mixed: self.mixed,
+                closed: snapshot.closed,
                 links: self.links.clone(),
                 summary: snapshot.summary,
             }),
@@ -194,8 +216,10 @@ impl Entities {
         {
             return Err(invalid());
         }
-        Ok(Some(
-            json!({"version":1,"nodes":view.rows.into_values().collect::<Vec<_>>()}),
-        ))
+        let mut reply = json!({"version":expected.summary.version,"nodes":view.rows.into_values().collect::<Vec<_>>()});
+        if let Some(closed) = expected.summary.closed {
+            reply["closed"] = json!(closed);
+        }
+        Ok(Some(reply))
     }
 }

@@ -399,3 +399,73 @@ it("refuses a stale flat review or a leaf assigned to a terminal, then accepts a
   expect(control("tree-review")).toHaveTextContent("Current session hierarchy");
   expect(control("cancel")).toBeDisabled();
 });
+
+const finishedTree = {
+  originalLevels: 3, root: { ...rootCounts, subagents: 0, toolCalls: 0 },
+  total: { ...rootCounts, terminals: 2 },
+};
+function archiveTask(authorized = true, closed = finishedTree) {
+  act(() => fleet.setState((s) => ({
+    acpV2Peer: { name: "tree", version: "1", peerRef: "cd".repeat(32), activeResume: true as const,
+      backgroundResume: true as const, backgroundTreeResume: true as const,
+      ...(authorized ? { backgroundTreeHistoryResume: true as const } : {}) },
+    tasks: s.tasks.map((task) => task.id === request.taskId ? {
+      ...task, acpRecovery: "reconnected" as const, acpBackground: rootCounts,
+      acpRecoveredTree: { version: 2 as const, levels: 2, root: rootCounts, total: treeCounts, closed },
+    } : task),
+  })));
+}
+
+function archiveReview() {
+  const live = treeReview();
+  return { ...live, tree: { ...live.tree, version: 2, closed: finishedTree } };
+}
+
+it("separates prior descendant outcomes and binds a new decision to one surviving owner path", async () => {
+  archiveTask();
+  expect(control("tree-history")).toHaveTextContent("Terminals 2 · Tool calls 1 · Child sessions 1");
+  expect(control("tree-history")).toHaveTextContent("Direct items 1");
+  expect(control("background-tree")).toHaveTextContent("6 items · 2 child levels");
+  expect(query("background-history")).toBeNull();
+  invoke.mockResolvedValueOnce(archiveReview());
+  await read();
+  expect(control("tree-excluded")).toHaveTextContent("4 completed items are excluded");
+  expect(control("tree-review")).toHaveTextContent("Current session hierarchy · 6 items");
+  expect(control("choice").querySelectorAll("option")).toHaveLength(6);
+  expect(screen.queryByRole("option", { name: /Terminal #7/ })).toBeNull();
+  expect(await choose("6")).toHaveTextContent("Child session #3 → Child session #4 → Tool call #6");
+  invoke.mockResolvedValueOnce(receipt(6, "toolCall", "accepted"));
+  await submit();
+  expect(calls().at(-1)?.[1]).toEqual({ request: { ...request, answer: { review: report().review, ordinal: 6, confirmed: true } } });
+  expect(control("notice")).toHaveTextContent("may still be running");
+  expect(query("tree-excluded")).toBeNull();
+  expect(control("tree-history")).toBeVisible();
+});
+
+it("refuses a legacy review or another archive and clears the modal when authorization changes", async () => {
+  archiveTask(false);
+  expect(query("inspect")).toBeNull();
+  archiveTask();
+  for (const bad of [treeReview(), { ...archiveReview(), tree: { ...archiveReview().tree,
+    closed: { ...finishedTree, originalLevels: 2 } } }]) {
+    invoke.mockResolvedValueOnce(bad);
+    await act(async () => { fireEvent.click(control("inspect")); });
+    expect(control("notice")).toHaveTextContent("could not be verified");
+    expect(query("choice")).toBeNull();
+  }
+  invoke.mockResolvedValueOnce(archiveReview());
+  await read();
+  act(() => setLocale("zh-CN"));
+  expect(control("tree-excluded")).toHaveTextContent("已排除 4 项已结束工作");
+  await choose("5");
+  const stale = screen.getByTestId("confirm-dialog-confirm");
+  archiveTask(false);
+  expect(query("inspect")).toBeNull();
+  expect(query("tree-review")).toBeNull();
+  expect(screen.queryByTestId("confirm-dialog-message")).toBeNull();
+  await act(async () => { fireEvent.click(stale); });
+  expect(calls()).toHaveLength(3);
+  archiveTask(true, { ...finishedTree, originalLevels: 4 });
+  expect(query("inspect")).toBeNull();
+  expect(query("tree-history")).toBeNull();
+});

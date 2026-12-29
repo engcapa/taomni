@@ -18,7 +18,7 @@ impl Binding {
         pending: bool,
         now: i64,
     ) -> Result<(i64, String)> {
-        self.retired()?;
+        self.check_archive()?;
         let c = &self.claim;
         let state = if pending { PENDING } else { self.live_state() };
         let row:i64=s.conn.query_row(
@@ -78,7 +78,11 @@ impl Binding {
                 &c.dispatch_id,
                 now,
             )?;
-            json!(["acp.tree.v1", evidence, grant]).to_string()
+            if let Some(summary) = self.closed_tree {
+                json!(["acp.tree-history.v2", evidence, grant, summary]).to_string()
+            } else {
+                json!(["acp.tree.v1", evidence, grant]).to_string()
+            }
         } else {
             evidence
         };
@@ -254,8 +258,8 @@ impl Binding {
 
     pub(super) fn transition(&self, s: &OrchestrationStore, pending: bool, now: i64) -> Result<()> {
         let c = &self.claim;
-        let retired = self.retired()?;
-        let evidence = if pending { Value::Null } else { json!(retired) };
+        let evidence = self.check_archive()?;
+        let evidence = if pending { Value::Null } else { evidence };
         let (before, after, event) = if pending {
             (self.live_state(), PENDING, ATTEMPT)
         } else {
@@ -340,6 +344,7 @@ impl OrchestrationStore {
         Ok(row.map(|(event, raw, pending)| match event.as_str() {
             RESUMED => match history::projection(&raw) {
                 Ok(retired) => ("reconnected", retired),
+                Err(_) if self.confirmed_mixed_tree(task, &raw) => ("reconnected", None),
                 Err(_) => ("unverified", None),
             },
             ATTEMPT if pending => ("reconnecting", None),

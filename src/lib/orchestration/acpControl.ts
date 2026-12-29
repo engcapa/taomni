@@ -28,8 +28,15 @@ export interface AcpCounts {
   other: number;
 }
 
+export interface AcpTreeArchive {
+  originalLevels: number;
+  root: AcpCounts;
+  total: AcpCounts;
+}
+
 export interface AcpTreeSummary {
-  version: 1;
+  version: 1 | 2;
+  closed?: AcpTreeArchive;
   levels: number;
   root: AcpCounts;
   total: AcpCounts;
@@ -40,7 +47,8 @@ export interface AcpTreeNode extends Omit<AcpItem, "attempted"> {
 }
 
 export interface AcpTreeView {
-  version: 1;
+  version: 1 | 2;
+  closed?: AcpTreeArchive;
   nodes: AcpTreeNode[];
 }
 
@@ -56,21 +64,41 @@ export function treeSize(counts: AcpCounts) {
   return counts.terminals + counts.toolCalls + counts.subagents;
 }
 
-function validCounts(raw: AcpCounts) {
-  return !!raw && Object.keys(raw).length === 5 && raw.reported === true && raw.other === 0
+function validCounts(raw: AcpCounts, empty = false) {
+  return !!raw && Object.keys(raw).length === 5 && raw.other === 0
     && categories.every((key) => Number.isSafeInteger(raw[key]) && raw[key] >= 0 && raw[key] <= 32)
-    && treeSize(raw) >= 1 && treeSize(raw) <= 32;
+    && treeSize(raw) >= (empty ? 0 : 1) && treeSize(raw) <= 32 && raw.reported === (treeSize(raw) > 0);
 }
 
-export function validTreeSummary(summary: AcpTreeSummary, live: AcpCounts) {
-  if (!summary || summary.version !== 1 || Object.keys(summary).length !== 4) return false;
-  const { levels, root, total } = summary;
-  return validCounts(live) && validCounts(root) && validCounts(total)
-    && categories.every((k) => live[k] <= root[k] && root[k] <= total[k])
+function topology(root: AcpCounts, total: AcpCounts, levels: number) {
+  return validCounts(root) && validCounts(total) && categories.every((k) => root[k] <= total[k])
     && Number.isSafeInteger(levels) && levels >= 0 && levels <= 4 && levels <= total.subagents
     && (root.subagents === 0 ? levels === 0 && treeSize(root) === treeSize(total)
       : levels >= 1 && (total.subagents === root.subagents) === (levels === 1)
         && total.subagents - root.subagents + 1 >= levels);
+}
+
+function exactArchive(value: AcpTreeArchive | undefined, expected: AcpTreeArchive) {
+  return !!value && Object.keys(value).length === 3 && value.originalLevels === expected.originalLevels
+    && validCounts(value.root, true) && validCounts(value.total)
+    && categories.every((k) => value.root[k] === expected.root[k] && value.total[k] === expected.total[k]);
+}
+
+function combine(a: AcpCounts, b: AcpCounts): AcpCounts {
+  return { reported: true, other: 0, terminals: a.terminals + b.terminals,
+    toolCalls: a.toolCalls + b.toolCalls, subagents: a.subagents + b.subagents };
+}
+
+export function validTreeSummary(summary: AcpTreeSummary, live: AcpCounts) {
+  if (!summary || !validCounts(live)) return false;
+  const { levels, root, total, closed } = summary;
+  if (!topology(root, total, levels) || !categories.every((k) => live[k] <= root[k])) return false;
+  if (summary.version === 1) return Object.keys(summary).length === 4 && !("closed" in summary);
+  return summary.version === 2 && Object.keys(summary).length === 5 && levels > 0
+    && !!closed && Object.keys(closed).length === 3 && validCounts(closed.root, true) && validCounts(closed.total)
+    && categories.every((k) => closed.root[k] <= closed.total[k]) && closed.originalLevels >= levels
+    && closed.originalLevels - levels <= closed.total.subagents
+    && topology(combine(root, closed.root), combine(total, closed.total), closed.originalLevels);
 }
 
 /** Local ordinals only. A non-actionable parent stays in the path. */
@@ -89,9 +117,11 @@ export function treePath(tree: AcpTreeView, id: number): AcpTreeNode[] {
 
 function verifyTree(view: AcpView, scope: TreeScope) {
   const tree = view.tree;
-  if (!tree || Object.keys(tree).length !== 2 || tree.version !== 1
-    || !Array.isArray(tree.nodes) || !validTreeSummary(scope.summary, scope.live)
-    || tree.nodes.length < 1 || tree.nodes.length > treeSize(scope.summary.total)) return false;
+  if (!tree || !validTreeSummary(scope.summary, scope.live) || tree.version !== scope.summary.version
+    || !Array.isArray(tree.nodes) || tree.nodes.length < 1 || tree.nodes.length > treeSize(scope.summary.total)) return false;
+  const closed = scope.summary.closed;
+  if (closed ? Object.keys(tree).length !== 3 || !exactArchive(tree.closed, closed)
+    : Object.keys(tree).length !== 2 || "closed" in tree) return false;
   let prior = 0;
   const root = { terminals: 0, toolCalls: 0, subagents: 0 };
   const all = { ...root };
@@ -101,6 +131,8 @@ function verifyTree(view: AcpView, scope: TreeScope) {
       || !["terminal", "toolCall", "subagent"].includes(row.kind)
       || !["ready", "requested", "unavailable", "waiting"].includes(row.mode)
       || (row.parent !== 0 && (!ordinal(row.parent) || row.parent > 32 || row.parent === row.ordinal))) return false;
+    // Archived identities never receive ordinals in a replacement.
+    if (closed && row.ordinal > treeSize(scope.summary.total)) return false;
     prior = row.ordinal;
     all[countKey[row.kind]]++;
     if (!row.parent) root[countKey[row.kind]]++;

@@ -7,6 +7,13 @@ impl Entities {
         self.tracker = Some(Tracker::default());
     }
 
+    pub(in crate::orchestration::acp_actor::v2) fn enable_background_tree_history(&mut self) {
+        self.tracker = Some(Tracker {
+            tree: Some(tree::Tree::with_history()),
+            ..Default::default()
+        });
+    }
+
     pub(in crate::orchestration::acp_actor::v2) fn enable_background_tree(&mut self) {
         self.tracker = Some(Tracker {
             tree: Some(tree::Tree::default()),
@@ -68,6 +75,10 @@ impl Entities {
             || trace.rejected
             || proof.archive.is_some() && trace.archive.is_none()
             || trace.tree.is_some() != proof.tree.is_some()
+            || trace
+                .tree
+                .as_ref()
+                .is_some_and(|tree| tree.with_closed() != proof.tree_history_enabled())
         {
             return Err(invalid());
         }

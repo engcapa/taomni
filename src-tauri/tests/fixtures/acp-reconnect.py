@@ -97,9 +97,49 @@ def tree_root():
     update("subagent_update", sessionId=PARENT, capabilities=CANCEL, state=dict(state="running", background=ANCESTRY))
 
 
-def tree_branch():
+OLD_ROOT = "private-closed-direct"
+OLD_CHILD = "private-closed-descendant"
+OLD_TERM = "private-closed-leaf"
+OLD_TOOL = "private-closed-call"
+OLD_LIST = [dict(type="terminal", terminalId=OLD_TERM)]
+BEFORE = INNER + [dict(type="subagent", sessionId=OLD_CHILD), dict(type="tool_call", toolCallId=OLD_TOOL)]
+EMPTY = dict(state="idle", stopReason="end_turn", background=[])
+
+
+def tree_branch(complete=False):
     update("subagent_update", session=PARENT, sessionId=NESTED, capabilities=CANCEL,
-           state=dict(state="running", background=INNER))
+           state=dict(state="running", background=BEFORE if complete else INNER))
+
+
+def older_child(resume=False, drift=False):
+    update("user_message", session=OLD_CHILD, messageId="private-original-child")
+    update("terminal_update", session=OLD_CHILD, terminalId=OLD_TERM, capabilities=CANCEL)
+    if resume:
+        # Only the original outcome in the deepest completed branch changes.
+        update("terminal_update", session=OLD_CHILD, terminalId=OLD_TERM,
+               exitStatus=dict(exitCode=8 if drift else 7))
+        update("replay_complete", session=OLD_CHILD)
+        update("state_update", session=OLD_CHILD, **EMPTY)
+    else:
+        update("state_update", session=OLD_CHILD, state="running", background=OLD_LIST)
+
+
+def older_items(resume=False):
+    update("tool_call_update", session=NESTED, toolCallId=OLD_TOOL, status="in_progress", capabilities=CANCEL)
+    update("subagent_update", session=NESTED, sessionId=OLD_CHILD,
+           state=dict(state="running", background=OLD_LIST), capabilities=CANCEL)
+    if resume:
+        close_items(resume=True)
+    else:
+        older_child()
+
+
+def close_items(resume=False):
+    update("tool_call_update", session=NESTED, toolCallId=OLD_TOOL, status="completed")
+    if not resume:
+        update("terminal_update", session=OLD_CHILD, terminalId=OLD_TERM, exitStatus=dict(exitCode=7))
+        update("state_update", session=OLD_CHILD, **EMPTY)
+    update("subagent_update", session=NESTED, sessionId=OLD_CHILD, state=EMPTY)
 
 
 def tree_leaves(drift=False):
@@ -109,25 +149,41 @@ def tree_leaves(drift=False):
     update("tool_call_update", session=NESTED, toolCallId=DEEP_TOOL, status="in_progress", capabilities=CANCEL)
 
 
-def tree_live(resume=False, drift=False):
+def tree_live(resume=False, drift=False, archived=False):
+    if archived and not resume:
+        update("terminal_update", terminalId=OLD_ROOT, capabilities=CANCEL)
     tree_root()
     update("user_message", session=PARENT, messageId="parent-turn")
     if resume:
-        tree_branch()
+        tree_branch(complete=archived)
         update("replay_complete", session=PARENT)
-    tree_branch()
+    tree_branch(complete=archived and not resume)
     update("state_update", session=PARENT, state="running", background=ANCESTRY)
     update("user_message", session=NESTED, messageId="deep-turn")
     if resume:
         tree_leaves()
+        if archived:
+            older_items(resume=True)
         update("replay_complete", session=NESTED)
-    tree_leaves(drift=drift)
-    update("state_update", session=NESTED, state="running", background=INNER)
-    update("state_update", state="idle", stopReason="end_turn", background=[
+    tree_leaves(drift=drift and not archived)
+    active = [
         dict(type="terminal", terminalId="private-terminal"),
         dict(type="tool_call", toolCallId="private-tool"),
         dict(type="subagent", sessionId=PARENT),
-    ])
+    ]
+    if archived and not resume:
+        older_items()
+        update("state_update", session=NESTED, state="running", background=BEFORE)
+        update("state_update", state="idle", stopReason="end_turn",
+               background=active + [dict(type="terminal", terminalId=OLD_ROOT)])
+        wait_for(home / "retire-background")
+        close_items()
+        tree_branch()
+        update("terminal_update", terminalId=OLD_ROOT, exitStatus=dict(exitCode=0))
+    update("state_update", session=NESTED, state="running", background=INNER)
+    if archived and resume:
+        older_child(resume=True, drift=drift)
+    update("state_update", state="idle", stopReason="end_turn", background=active)
 
 
 def tree_idle(background):
@@ -188,7 +244,10 @@ if not first.exists():
             open_history()
         if "TREE_BACKGROUND" in json.dumps(content):
             (home / "tree").touch(exist_ok=False)
-            tree_live()
+            archived = "ARCHIVED_TREE_BACKGROUND" in json.dumps(content)
+            if archived:
+                (home / "archived").touch(exist_ok=False)
+            tree_live(archived=archived)
         else:
             running_background(mixed=mixed)
     wait_for(home / "disconnect")
@@ -208,11 +267,15 @@ if (home / "second").exists():
     update("user_message", messageId="answer-qa", content=[{"type": "text", "text": "retained answer"}])
 mixed = (home / "history").exists()
 tree = (home / "tree").exists()
+archived = (home / "archived").exists()
 drift = background.exists() and background.read_text(encoding="utf-8") == "drift"
 if mixed:
     open_history(resume=True)
     close_history(resume=True, drift=drift)
 if tree:
+    if archived:
+        update("terminal_update", terminalId=OLD_ROOT, capabilities=CANCEL)
+        update("terminal_update", terminalId=OLD_ROOT, exitStatus=dict(exitCode=0))
     tree_root()
 update("replay_complete")
 if mixed:
@@ -221,7 +284,7 @@ if identity == "other":
     raise SystemExit(0)
 if background.exists():
     if tree:
-        tree_live(resume=True, drift=drift)
+        tree_live(resume=True, drift=drift, archived=archived)
     else:
         running_background(resume=True, drift=drift and not mixed, mixed=mixed)
     send(id=resume["id"], result={})

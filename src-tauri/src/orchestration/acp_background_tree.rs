@@ -6,12 +6,19 @@ use crate::orchestration::acp_activity::AcpTreeSummary;
 type Mark = [u8; 32];
 const MAX_LEVELS: usize = 4;
 
+#[path = "acp_tree_archive.rs"]
+mod archive;
+#[path = "acp_tree_stream.rs"]
+mod stream;
 #[path = "acp_background_tree_view.rs"]
 mod view;
+use archive::Closed;
 
 #[derive(Clone, PartialEq, Eq)]
 pub(super) struct Shape {
     pub(super) turn: Mark,
+    pub(super) mixed: bool,
+    closed: Option<Closed>,
     links: BTreeMap<String, Key>,
     pub(super) summary: AcpTreeSummary,
 }
@@ -38,7 +45,22 @@ impl Shape {
         Ok(())
     }
 
+    pub(super) fn prior(&self) -> Vec<AcpActivity> {
+        self.closed
+            .as_ref()
+            .map(|v| v.prior.clone())
+            .unwrap_or_default()
+    }
+
     fn list(&self, owner: &str) -> Members {
+        let mut live = self.all(owner);
+        if let Some(closed) = &self.closed {
+            live.retain(|id, _| !closed.ended.contains_key(id));
+        }
+        live
+    }
+
+    fn all(&self, owner: &str) -> Members {
         self.links
             .iter()
             .filter(|(_, key)| key.owner == owner)
@@ -88,6 +110,7 @@ impl Report {
 #[derive(Default)]
 struct Node {
     historical: bool,
+    outcome: Option<history::End>,
     live: bool,
     ended: bool,
     message: Option<Mark>,
@@ -126,7 +149,7 @@ impl Node {
                     {
                         return Err(invalid());
                     }
-                    history::End::terminal(status)?;
+                    self.outcome = Some(history::End::terminal(status)?);
                     self.ended = true;
                 } else {
                     self.live = true;
@@ -134,7 +157,8 @@ impl Node {
             }
             Kind::Tool if update.get("exitStatus").is_none() => match update["status"].as_str() {
                 Some("in_progress") => self.live = true,
-                Some("completed" | "failed" | "cancelled") if self.live && attached => {
+                Some(status @ ("completed" | "failed" | "cancelled")) if self.live && attached => {
+                    self.outcome = Some(history::End::Tool(status.into()));
                     self.ended = true
                 }
                 None if self.live && update.get("status").is_none() => {}
@@ -148,6 +172,10 @@ impl Node {
 
 #[derive(Default)]
 pub(super) struct Tree {
+    mixed: bool,
+    sealed: bool,
+    root_idle: bool,
+    prior: Vec<AcpActivity>,
     turn: Option<Mark>,
     root_barrier: bool,
     root_members: Members,
@@ -168,6 +196,16 @@ impl Context<'_> {
 }
 
 impl Tree {
+    pub(super) fn with_history() -> Self {
+        Self {
+            mixed: true,
+            ..Self::default()
+        }
+    }
+    pub(super) fn with_closed(&self) -> bool {
+        self.mixed
+    }
+
     fn depth<'a>(&'a self, root: &str, mut owner: &'a str) -> Result<usize> {
         let mut levels = 0;
         while owner != root {
@@ -197,6 +235,7 @@ impl Tree {
         };
         if id == ctx.root
             || id == owner
+            || self.sealed && !self.links.contains_key(id)
             || self.depth(ctx.root, owner)? + usize::from(kind == Kind::Child) > MAX_LEVELS
             || self.links.get(id).is_some_and(|prior| prior != &link)
             || ctx
@@ -217,7 +256,7 @@ impl Tree {
         prior: &Members,
         next: &Members,
     ) -> Result<()> {
-        if ctx.attached {
+        if ctx.attached || self.sealed {
             if next.iter().any(|(id, kind)| prior.get(id) != Some(kind))
                 || prior.iter().any(|(id, kind)| {
                     !next.contains_key(id) && !self.nodes.get(id).is_some_and(|n| n.finished(*kind))
@@ -247,7 +286,7 @@ impl Tree {
         let node = self.nodes.get(session).ok_or_else(invalid)?;
         if node.finished(Kind::Child)
             || direct && node.message.is_none()
-            || next.stopped.is_some() && !ctx.attached
+            || next.stopped.is_some() && !ctx.attached && !self.sealed
         {
             return Err(invalid());
         }
@@ -261,7 +300,14 @@ impl Tree {
                 return Err(invalid());
             }
         }
-        if ctx.attached && prior.is_none() {
+        if self.sealed
+            && prior
+                .as_ref()
+                .is_some_and(|report| report.stopped.is_some() && report.members.is_empty())
+        {
+            return Err(invalid());
+        }
+        if (ctx.attached || self.sealed) && prior.is_none() {
             return Err(invalid());
         }
         let prior = prior
@@ -287,6 +333,13 @@ impl Tree {
             {
                 return Err(invalid());
             }
+        } else if self.sealed {
+            if raw["state"] != "idle"
+                || !raw["stopReason"].is_null() && raw["stopReason"] != "end_turn"
+                || next.is_empty()
+            {
+                return Err(invalid());
+            }
         } else if !matches!(raw["state"].as_str(), Some("running" | "idle"))
             || raw["state"] == "idle" && !next.is_empty() && raw["stopReason"] != "end_turn"
         {
@@ -294,179 +347,15 @@ impl Tree {
         }
         let prior = self.root_members.clone();
         self.validate_list(ctx, ctx.root, &prior, &next)?;
+        if self.sealed && next != prior {
+            if self.prior.len() >= MAX_ACTIVE - 1 {
+                return Err(invalid());
+            }
+            self.prior.push(archive::activity(&prior));
+        }
+        self.root_idle =
+            raw["state"] == "idle" && raw["stopReason"] == "end_turn" && !next.is_empty();
         self.root_members = next;
         Ok(ctx.attached && self.root_members.is_empty())
-    }
-
-    fn message(
-        &mut self,
-        ctx: &Context<'_>,
-        session: &str,
-        update: &Value,
-        history: bool,
-    ) -> Result<()> {
-        if ctx.original.is_some() && !history {
-            return Err(invalid());
-        }
-        let raw = super::super::id(&update["messageId"])?;
-        let mark: Mark = Sha256::digest(raw.as_bytes()).into();
-        let chunk = update["sessionUpdate"] == "user_message_chunk";
-        if session == ctx.root {
-            if self.turn.is_some_and(|previous| {
-                previous != mark && !self.nodes.is_empty() || previous == mark && !chunk
-            }) {
-                return Err(invalid());
-            }
-            self.turn = Some(mark);
-        } else {
-            identity(raw)?;
-            let node = self.nodes.get_mut(session).ok_or_else(invalid)?;
-            if node.boundary
-                || node.direct.is_some()
-                || node
-                    .message
-                    .is_some_and(|previous| previous != mark || !chunk)
-                || ctx
-                    .original
-                    .is_some_and(|r| r.messages.get(session) != Some(&mark))
-            {
-                return Err(invalid());
-            }
-            node.message = Some(mark);
-        }
-        Ok(())
-    }
-
-    pub(super) fn record(
-        &mut self,
-        root: &str,
-        session: &str,
-        update: &Value,
-        history: bool,
-        original: Option<&Retained>,
-        attached: bool,
-    ) -> Result<bool> {
-        let ctx = Context {
-            root,
-            original,
-            attached,
-        };
-        let name = update["sessionUpdate"].as_str().ok_or_else(invalid)?;
-        if session != root {
-            let link = self.links.get(session).ok_or_else(invalid)?;
-            if link.kind != Kind::Child
-                || !self.nodes.contains_key(session)
-                || original.is_some() && !self.ready(root, &link.owner)
-            {
-                return Err(invalid());
-            }
-        }
-        match name {
-            "user_message" | "user_message_chunk" => {
-                self.message(&ctx, session, update, history)?;
-                return Ok(false);
-            }
-            "replay_complete" => {
-                if !history || original.is_none() || self.ready(root, session) {
-                    return Err(invalid());
-                }
-                let shape = ctx.shape().ok_or_else(invalid)?;
-                if shape
-                    .list(session)
-                    .keys()
-                    .any(|id| !self.nodes.get(id).is_some_and(|n| n.historical))
-                {
-                    return Err(invalid());
-                }
-                if session == root {
-                    if self.turn != ctx.shape().map(|proof| proof.turn) {
-                        return Err(invalid());
-                    }
-                    self.root_barrier = true;
-                } else {
-                    let node = self.nodes.get_mut(session).ok_or_else(invalid)?;
-                    if node.message.is_none() {
-                        return Err(invalid());
-                    }
-                    node.boundary = true;
-                }
-                return Ok(false);
-            }
-            "state_update" => {
-                if history || original.is_some() && !self.ready(root, session) {
-                    return Err(invalid());
-                }
-                if session == root {
-                    return self.root_state(&ctx, update);
-                }
-                self.child_state(&ctx, session, update, true)?;
-                return Ok(false);
-            }
-            _ => {}
-        }
-        let kind = match name {
-            "terminal_update" => Kind::Terminal,
-            "tool_call_update" => Kind::Tool,
-            "subagent_update" => Kind::Child,
-            _ => return Ok(false),
-        };
-        // A historical identity must be announced on its own owner's
-        // stream, after that owner's original user message and before that
-        // owner's barrier. Capabilities and phase must then arrive live.
-        if session == root && self.turn.is_none()
-            || session != root && !self.nodes.get(session).is_some_and(|n| n.message.is_some())
-            || history && session == root && self.turn != ctx.shape().map(|v| v.turn)
-            || kind != Kind::Tool && update.get("status").is_some()
-            || kind != Kind::Child && update.get("state").is_some()
-            || kind != Kind::Terminal && update.get("exitStatus").is_some()
-        {
-            return Err(invalid());
-        }
-        let id = key(root, kind, update)?;
-        self.register(&ctx, session, kind, &id)?;
-        let node = self.nodes.entry(id.clone()).or_default();
-        if history {
-            if original.is_none()
-                || !update["exitStatus"].is_null()
-                || matches!(
-                    update["status"].as_str(),
-                    Some("completed" | "cancelled" | "failed")
-                )
-                || update["state"]["state"] == "idle"
-            {
-                return Err(invalid());
-            }
-            if let Some(state) = update.get("state") {
-                let report = Report::read(root, state)?;
-                let expected = ctx.shape().ok_or_else(invalid)?.list(&id);
-                if report.stopped.is_some()
-                    || report
-                        .members
-                        .iter()
-                        .any(|(id, kind)| expected.get(id) != Some(kind))
-                {
-                    return Err(invalid());
-                }
-            }
-            node.historical = true;
-            return Ok(false);
-        }
-        if original.is_some() && !node.historical {
-            return Err(invalid());
-        }
-        if kind == Kind::Child {
-            if update.get("status").is_some()
-                || update.get("exitStatus").is_some()
-                || node.finished(kind)
-            {
-                return Err(invalid());
-            }
-            if let Some(report) = update.get("state") {
-                self.child_state(&ctx, &id, report, false)?;
-            }
-        } else {
-            node.leaf(kind, update, attached)?;
-        }
-        Ok(false)
     }
 }

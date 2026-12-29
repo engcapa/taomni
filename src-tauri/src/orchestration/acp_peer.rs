@@ -36,6 +36,12 @@ pub(super) struct Pin {
         deserialize_with = "background_opt_in"
     )]
     background_tree_resume: Option<bool>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "background_opt_in"
+    )]
+    background_tree_history_resume: Option<bool>,
 }
 
 // Absent preserves the old binding. An explicit null must not be
@@ -137,6 +143,10 @@ impl Pin {
             && self.background_history_resume.is_none()
     }
 
+    pub(super) fn background_tree_history_resume(&self) -> bool {
+        self.background_tree_resume() && self.background_tree_history_resume == Some(true)
+    }
+
     pub(super) fn text_only(&self) -> bool {
         self.mac_text()
             || self.isolation.as_deref() == Some(WINDOWS_TEXT)
@@ -166,6 +176,9 @@ impl Pin {
             result["activeResume"] = serde_json::json!(true);
             if self.background_resume() {
                 result["backgroundResume"] = serde_json::json!(true);
+            }
+            if self.background_tree_history_resume() {
+                result["backgroundTreeHistoryResume"] = serde_json::json!(true);
             }
             if self.background_tree_resume() {
                 result["backgroundTreeResume"] = serde_json::json!(true);
@@ -275,6 +288,9 @@ impl Pin {
                 && (value.background_tree_resume != Some(true)
                     || value.background_resume != Some(true)
                     || value.background_history_resume.is_some())
+            || value.background_tree_history_resume.is_some()
+                && (value.background_tree_history_resume != Some(true)
+                    || value.background_tree_resume != Some(true))
             || value.worker_sha256.bytes().all(|b| b == b'0')
             || value.cli_sha256.bytes().all(|b| b == b'0')
         {

@@ -425,3 +425,45 @@ it("cannot reuse a tree approval for the same named peer with different recovery
   expect(screen.getByTestId("fleet-acp-peer")).toHaveTextContent("configured peer changed");
   expect(requests()).toEqual([]);
 });
+
+it("requires separate mixed-tree consent and keeps the two older recovery modes distinct", () => {
+  const base = { ...peer, activeResume: true, backgroundResume: true, backgroundTreeHistoryResume: true };
+  expect(readAcpPeer(base)).toBeNull();
+  const combined = { ...base, backgroundTreeResume: true };
+  expect(readAcpPeer(combined)).toEqual(combined);
+  expect(readAcpPeer({ ...combined, backgroundHistoryResume: true })).toBeNull();
+  expect(readAcpPeer({ ...combined, isolation: "macos-wasi-workspace-v1" })).toBeNull();
+  for (const backgroundTreeHistoryResume of [false, null, undefined, "true", 1]) {
+    expect(readAcpPeer({ ...combined, backgroundTreeHistoryResume })).toBeNull();
+  }
+});
+
+it.each([false, true])("binds the authorized history policy to the original plan, resident=%s", async (resident) => {
+  window.history.replaceState({}, "", "/?fleetFixture=acp-recovery&backgroundResume=1&backgroundTreeResume=1"
+    + "&backgroundTreeHistoryResume=1&resident=" + Number(resident));
+  await open();
+  change("acp-v2");
+  const notice = screen.getByTestId("fleet-acp-peer");
+  expect(notice).toHaveTextContent(resident ? "including follow-up answers" : "Only the first read-only turn");
+  expect(notice).toHaveTextContent("completed outcomes and live controls for every owner");
+  act(() => setLocale("zh-CN"));
+  expect(notice).toHaveTextContent("已结束工作的最终结果与当前控制权限");
+  fireEvent.click(el("submit"));
+  await screen.findByTestId("fleet-plan-approve");
+  expect(requests()).toEqual([{
+    projectId: "example", objective: "Inspect a fixture", baseRef: "main", leadAgent: "acp-v2",
+    requestedScope: ["worktree:read"], acpPeerRef: (resident ? "ab" : "cd").repeat(32),
+  }]);
+});
+
+it("withdraws planning if the same peer now permits only a fully live hierarchy", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=acp-recovery&backgroundResume=1&backgroundTreeResume=1&backgroundTreeHistoryResume=1");
+  await open();
+  change("acp-v2");
+  act(() => fleet.setState({ acpV2Peer: {
+    ...peer, activeResume: true, backgroundResume: true, backgroundTreeResume: true, peerRef: "5".repeat(64),
+  } }));
+  expect(el("submit")).toBeDisabled();
+  expect(screen.getByTestId("fleet-acp-peer")).toHaveTextContent("configured peer changed");
+  expect(requests()).toEqual([]);
+});

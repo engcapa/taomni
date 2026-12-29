@@ -1,4 +1,8 @@
 export const acpEN = {
+  acpTreeHistoryFirst: "ACP v2 · {name} · {version}. Only the first read-only turn can reconnect once. Verify the accepted message, completed outcomes and live controls for every owner across up to four child levels. The prompt is never resent.",
+  acpTreeHistoryResident: "ACP v2 · {name} · {version}. One reconnection per read-only dispatch, including follow-up answers. Verify the original messages, completed outcomes and live controls for every owner across up to four child levels. No prompt will be resent.",
+  acpTreeFinished: "Finished before reconnection · Terminals {terminals} · Tool calls {tools} · Child sessions {children}. Direct items {direct} · Original child levels {levels}.",
+  acpTreeExcluded: "{count} completed items are excluded. Only current work with fresh permission can be selected.",
   acpTreeFirstPeer: "ACP v2 · {name} · {version}. Only the first read-only turn can reconnect once. Verify the accepted message and every owner, active terminal, tool call and child session across up to four child levels. The prompt is never resent.",
   acpTreeResidentPeer: "ACP v2 · {name} · {version}. One reconnection per read-only dispatch, including follow-up answers. Verify the accepted message sequence and every owner, active terminal, tool call and child session across up to four child levels. No prompt will be resent.",
   acpReconnectedTree: "Verified at reconnection · {count} items · {levels} child levels. The main counts show direct work. Inspect the current hierarchy before choosing a cancellation target.",
@@ -77,6 +81,10 @@ export const acpEN = {
 };
 
 export const acpZHCN: typeof acpEN = {
+  acpTreeHistoryFirst: "ACP v2 · {name} · {version}。仅首个只读回合可重连一次。须核对原消息、各层所属会话、已结束工作的最终结果与当前控制权限，最多四层子会话。不会重发提示词。",
+  acpTreeHistoryResident: "ACP v2 · {name} · {version}。每次只读派发可重连一次，包括后续答复回合。须核对原消息序列、各层所属会话、已结束工作的最终结果与当前控制权限，最多四层子会话。不会重发提示词。",
+  acpTreeFinished: "重连前已结束 · 终端 {terminals} · 工具调用 {tools} · 子会话 {children}。其中直属工作 {direct} 项，原有 {levels} 层子会话。",
+  acpTreeExcluded: "已排除 {count} 项已结束工作。仅可选择当前仍在运行且重新获准的目标。",
   acpTreeFirstPeer: "ACP v2 · {name} · {version}。仅首个只读回合可重连一次。须核对已接收的消息、各层所属会话和所有活动终端、工具调用及子会话，最多四层子会话。不会重发提示词。",
   acpTreeResidentPeer: "ACP v2 · {name} · {version}。每次只读派发可重连一次，包括后续答复回合。须依次核对已接收的消息、各层所属会话和所有活动终端、工具调用及子会话，最多四层子会话。不会重发提示词。",
   acpReconnectedTree: "重连时已核对 {count} 项工作，包含 {levels} 层子会话。上方计数仅含直属工作。请先查看当前层级，再选择要申请取消的目标。",

@@ -32,6 +32,12 @@ export function FleetAcpBackground({ task }: { task: OrchestrationTask }) {
     {verifiedTree && tree && <p data-testid="fleet-acp-background-tree" role="status">
       {t("orchestration.acpReconnectedTree", { count: treeSize(tree.total), levels: tree.levels })}
     </p>}
+    {verifiedTree && tree?.closed && <p data-testid="fleet-acp-tree-history" role="status">
+      {t("orchestration.acpTreeFinished", {
+        levels: tree.closed.originalLevels, direct: treeSize(tree.closed.root),
+        terminals: tree.closed.total.terminals, tools: tree.closed.total.toolCalls, children: tree.closed.total.subagents,
+      })}
+    </p>}
     {valid && verified && history && <p data-testid="fleet-acp-background-history" role="status">
       {t("orchestration.acpRecoveredHistory", { terminals: history.terminals, toolCalls: history.toolCalls, subagents: history.subagents })}
     </p>}

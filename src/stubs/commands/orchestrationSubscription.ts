@@ -51,6 +51,7 @@ export function subscriptionFixture(
   const backgroundResume = recovery && new URLSearchParams(location.search).get("backgroundResume") === "1";
   const mixed = backgroundResume && new URLSearchParams(location.search).get("backgroundHistoryResume") === "1";
   const tree = backgroundResume && !mixed && new URLSearchParams(location.search).get("backgroundTreeResume") === "1";
+  const treeHistory = tree && new URLSearchParams(location.search).get("backgroundTreeHistoryResume") === "1";
   const resident = recovery && new URLSearchParams(location.search).get("resident") === "1";
   const link = fixture === "public-link";
   const document = link || fixture === "public-document";
@@ -181,7 +182,12 @@ export function subscriptionFixture(
           ...(task.id === "T-142" ? backgroundResume
             ? { acpBackground: { reported: true, terminals: 1, toolCalls: 1, subagents: 1, other: 0 },
               ...(tree ? { acpRecoveredTree: {
-                version: 1 as const, levels: 2, root: { reported: true, terminals: 1, toolCalls: 1, subagents: 1, other: 0 },
+                version: treeHistory ? 2 as const : 1 as const, levels: 2,
+                ...(treeHistory ? { closed: {
+                  originalLevels: 3, root: { reported: true, terminals: 1, toolCalls: 0, subagents: 0, other: 0 },
+                  total: { reported: true, terminals: 2, toolCalls: 1, subagents: 1, other: 0 },
+                } } : {}),
+                root: { reported: true, terminals: 1, toolCalls: 1, subagents: 1, other: 0 },
                 total: { reported: true, terminals: 2, toolCalls: 2, subagents: 2, other: 0 },
               } } : {}),
               ...(mixed ? { acpRecoveredHistory: { reported: true, terminals: 2, toolCalls: 1, subagents: 1, other: 0 } } : {}) }
@@ -221,10 +227,12 @@ export function subscriptionFixture(
         isolation: workspace ? (mac ? "macos-wasi-workspace-v1" : "windows-lpac-workspace-v1")
           : mac ? "macos-wasi-text-v1" : "windows-lpac-text-v1",
       } } : {}),
-      ...(recovery ? { acpV2Peer: { name: "review-example", version: "2.1.0", peerRef: (tree
+      ...(recovery ? { acpV2Peer: { name: "review-example", version: "2.1.0", peerRef: treeHistory
+        ? (resident ? "ab" : "cd").repeat(32) : (tree
         ? (resident ? "4" : "5") : mixed ? (resident ? "6" : "7") : backgroundResume
         ? resident ? "a" : "b" : resident ? "e" : "f").repeat(64), activeResume: true,
         ...(tree ? { backgroundTreeResume: true as const } : {}),
+        ...(treeHistory ? { backgroundTreeHistoryResume: true as const } : {}),
         ...(mixed ? { backgroundHistoryResume: true as const } : {}),
         ...(resident ? { residentResume: true as const } : {}), ...(backgroundResume ? { backgroundResume: true as const } : {}) } } : {}),
       ...(fixture === "acp-peer" || fixture === "acp-background" || fixture === "acp-interrupt" ? { acpV2Peer: { name: "review-example", version: "2.1.0", peerRef: "c".repeat(64) } } : {}),

@@ -339,3 +339,6 @@ fn r451_descendant_or_ancestor_capability_changes_invalidate_review_and_queued_c
 
 #[path = "acp_tree_rejection_tests.rs"]
 mod rejection;
+
+#[path = "acp_tree_archive_tests.rs"]
+mod mixed_history;

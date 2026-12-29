@@ -154,7 +154,9 @@ impl AcpActor {
         #[cfg(target_os = "linux")]
         if let Some(pin) = peer_pin.as_ref().filter(|pin| pin.background_resume()) {
             let mut state = shared.lock().unwrap_or_else(|e| e.into_inner());
-            if pin.background_tree_resume() {
+            if pin.background_tree_history_resume() {
+                state.v2.enable_background_tree_history();
+            } else if pin.background_tree_resume() {
                 state.v2.enable_background_tree();
             } else if pin.background_history_resume() {
                 state.v2.enable_background_history();

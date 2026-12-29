@@ -38,6 +38,7 @@ struct Binding {
     pin: Pin,
     waiting: Option<AcpActivity>,
     prior_activity: Vec<AcpActivity>,
+    closed_tree: Option<crate::orchestration::acp_activity::AcpTreeSummary>,
     prompt: u64,
 }
 
@@ -101,6 +102,7 @@ impl Ticket {
                 !pin.background_resume()
                     || !v.belongs_to(&env.session_ref)
                     || pin.background_tree_resume() != v.tree_summary().is_some()
+                    || pin.background_tree_history_resume() != v.tree_history_enabled()
             }) {
                 return Err(stale());
             }
@@ -117,6 +119,10 @@ impl Ticket {
             session: env.session_ref.clone(),
             pin,
             waiting: background.as_ref().map(|v| v.activity),
+            closed_tree: background
+                .as_ref()
+                .and_then(v2::Retained::tree_summary)
+                .filter(|tree| tree.closed.is_some()),
             prior_activity: background
                 .as_ref()
                 .map(v2::Retained::prior_activity)

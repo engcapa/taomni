@@ -18381,6 +18381,14 @@ controls:
   selector: '[data-testid="fleet-acp-background-history"]'
   kind: display
   optional: true
+- id: fleet-acp-tree-history
+  selector: '[data-testid="fleet-acp-tree-history"]'
+  kind: display
+  optional: true
+- id: fleet-acp-tree-excluded
+  selector: '[data-testid="fleet-acp-tree-excluded"]'
+  kind: display
+  optional: true
 - id: fleet-acp-background-tree
   selector: '[data-testid="fleet-acp-background-tree"]'
   kind: display
@@ -19125,6 +19133,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R471–R475 的 TC-AGENT-125 覆盖独立授权的多级混合历史、结束项及原层数与当前控制分列、旧决定清除、实时候选终态计数错配拒绝和未确认结果。真实进程回收、逐层终态与屏障、原生权限、正确所属会话取消及最终资源回收需托管和获准真实来源取证。
 
 R466–R470 的 TC-AGENT-124 将 PostgreSQL 指定普通索引和列元数据的计划、目标核对及取消分开。完整键列、授权、取消、重连与交付需要托管的独立 TLS 会话和配对 CLI 取证。
 

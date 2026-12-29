@@ -14,6 +14,7 @@ fn profile() -> AcpTreeSummary {
         levels: 2,
         root: counts(1),
         total: counts(2),
+        closed: None,
     }
 }
 
@@ -296,3 +297,6 @@ async fn r451_tree_recovery_rejects_a_revoked_original_lease_or_changed_vault_ep
         assert!(verify().is_err());
     }
 }
+
+#[path = "acp_tree_archive_record_tests.rs"]
+mod mixed;

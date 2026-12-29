@@ -39,6 +39,7 @@ fn seed(s: &mut OrchestrationStore, pin: Pin, now: i64) -> Result<Binding> {
         prompt: 3,
         waiting: None,
         prior_activity: Vec::new(),
+        closed_tree: None,
         session: "private-session".into(),
         pin,
     })

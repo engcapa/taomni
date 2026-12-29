@@ -177,6 +177,8 @@ impl Entities {
         }
         let name = update["sessionUpdate"].as_str().ok_or_else(invalid)?;
         #[cfg(target_os = "linux")]
+        self.seal_before_completion(session, update);
+        #[cfg(target_os = "linux")]
         if let Some(tracker) = &mut self.tracker {
             tracker.observe(
                 &self.root,

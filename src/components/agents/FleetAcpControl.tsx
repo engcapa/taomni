@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useT } from "../../lib/i18n";
 import {
-  acpReceipt, acpView, treePath, type AcpItem, type AcpTarget, type AcpView,
+  acpReceipt, acpView, treePath, treeSize, type AcpItem, type AcpTarget, type AcpView,
 } from "../../lib/orchestration/acpControl";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
@@ -56,6 +56,7 @@ export function FleetAcpControl({ task }: { task: OrchestrationTask }) {
   const generation = useOrchestrationStore((s) => s.generation);
   const peer = useOrchestrationStore((s) => s.acpV2Peer?.peerRef);
   const tree = useOrchestrationStore((s) => s.acpV2Peer?.backgroundTreeResume === true);
+  const mixed = useOrchestrationStore((s) => s.acpV2Peer?.backgroundTreeHistoryResume === true);
   const history = useOrchestrationStore((s) => s.acpV2Peer?.backgroundHistoryResume === true);
   const owner = useOrchestrationStore((s) => s.connected && s.windowLabel === "main" && s.capabilities.includes("acp.cancel"));
   const epoch = useVaultStore((s) => s.securityEpoch);
@@ -63,6 +64,7 @@ export function FleetAcpControl({ task }: { task: OrchestrationTask }) {
   const session = context(task);
   if (task.acpRecoveredHistory !== undefined && !history) return null;
   if (task.acpRecoveredTree !== undefined && !tree) return null;
+  if (task.acpRecoveredTree?.version === 2 && !mixed) return null;
   if (!owner || !peer || locked || !session || !generation || !task.activeDispatchId) return null;
   return <Control key={JSON.stringify([generation, session, epoch, peer])} epoch={epoch} session={session} peer={peer}
     target={{ generation, taskId: task.id, dispatchId: task.activeDispatchId }} />;
@@ -101,10 +103,13 @@ function Control({ target, epoch, session, peer }: Props) {
   function current() {
     const state = useOrchestrationStore.getState();
     const vault = useVaultStore.getState();
+    const task = state.tasks.find((row) => row.id === target.taskId);
+    if (task?.acpRecoveredTree?.version === 2 && (!state.acpV2Peer?.backgroundTreeHistoryResume
+      || !state.acpV2Peer.backgroundTreeResume || state.acpV2Peer.backgroundHistoryResume)) return false;
     return active.current && vault.state !== "locked" && !vault.transitionPending && !vault.requiresUnlock
       && vault.securityEpoch === epoch && state.generation === target.generation && state.connected
       && state.windowLabel === "main" && state.capabilities.includes("acp.cancel") && state.acpV2Peer?.peerRef === peer
-      && context(state.tasks.find((row) => row.id === target.taskId)) === session;
+      && context(task) === session;
   }
   function hierarchy(ordinal: number) {
     const path = view?.tree ? treePath(view.tree, ordinal) : [];
@@ -189,6 +194,9 @@ function Control({ target, epoch, session, peer }: Props) {
     {expired && <p role="alert">{t("orchestration.acpExpired")}</p>}
     {view?.tree && !expired && <section className="space-y-1" data-testid="fleet-acp-tree-review">
       <p role="status">{t("orchestration.acpTreeReview", { count: view.tree.nodes.length })}</p>
+      {view.tree.closed && <p data-testid="fleet-acp-tree-excluded" className="text-[var(--taomni-text-muted)]">
+        {t("orchestration.acpTreeExcluded", { count: treeSize(view.tree.closed.total) })}
+      </p>}
       <ul className="max-h-48 space-y-1 overflow-auto break-words" tabIndex={0}
         aria-label={t("orchestration.acpTreeList")}>
         {view.tree.nodes.map((row) => <li key={row.ordinal}>

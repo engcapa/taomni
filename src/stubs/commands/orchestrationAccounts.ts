@@ -149,6 +149,7 @@ export function acpControlFixture(args: Record<string, unknown>, generation: str
     && params.get("backgroundTreeResume") === "1" && params.get("backgroundHistoryResume") !== "1"
     && request?.generation === generation && request.taskId === "T-142" && request.dispatchId === "disp-142"
     && request.answer === undefined && request.foreground === undefined) {
+    const treeHistory = params.get("backgroundTreeHistoryResume") === "1";
     const nodes = [
       { ordinal: 1, kind: "terminal", parent: 0, mode: "ready" },
       { ordinal: 2, kind: "toolCall", parent: 0, mode: "ready" },
@@ -158,7 +159,12 @@ export function acpControlFixture(args: Record<string, unknown>, generation: str
       { ordinal: 6, kind: "toolCall", parent: 4, mode: "ready" },
     ];
     return { generation, taskId: request.taskId, dispatchId: request.dispatchId, status: "available",
-      review: crypto.randomUUID(), expiresAtMs: Date.now() + 60_000, tree: { version: 1, nodes },
+      review: crypto.randomUUID(), expiresAtMs: Date.now() + 60_000, tree: treeHistory ? {
+        version: 2, nodes, closed: {
+          originalLevels: 3, root: { reported: true, terminals: 1, toolCalls: 0, subagents: 0, other: 0 },
+          total: { reported: true, terminals: params.get("badArchive") === "1" ? 1 : 2, toolCalls: 1, subagents: 1, other: 0 },
+        },
+      } : { version: 1, nodes },
       items: nodes.filter((row) => row.mode === "ready").map(({ ordinal, kind, parent }) =>
         ({ ordinal, kind, parent, attempted: false })) };
   }
