@@ -977,17 +977,8 @@ class NativeSession(WebDriverTransport):
         return str(self.request("GET", self.element_path(element, "/text")) or "")
 
     def screenshot(self, target: Path) -> str:
-        if self.transport == "Taomni QA WebView bridge":
-            from native_qa_bridge import capture_desktop
-            return capture_desktop(target, platform.system())
-        data = self.request("GET", self.endpoint("/screenshot"))
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(base64.b64decode(str(data)))
-        target.with_suffix(target.suffix + ".metadata.json").write_text(
-            json.dumps({"capture_kind": "webview", "platform": platform.system(),
-                        "actor": "WKWebView.takeSnapshot" if platform.system() == "Darwin" else "WebDriver",
-                        "screen_recording_required": False}), encoding="utf-8")
-        return str(target)
+        from native_qa_bridge import capture_snapshot
+        return capture_snapshot(self, target, platform.system())
 
     def execute(self, script: str) -> Any:
         return self.request(

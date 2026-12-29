@@ -59,7 +59,7 @@
 | [01A](#task-01a) | Core 授权、退出和锁定 | 00A | V-03 | R-01 | IN_PROGRESS（`feat/browser-v2`，用户允许独立可实施工作；前置未验收） |
 | [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | IN_PROGRESS（`feat/browser-v2`，Core 代理写事务及共享 staged Book 所有权已抽取；前置、最终授权与验收未完成） |
 | [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，恢复与文件选择、工作区、File 会话、ZIP、SFTP 双窗共享与 Mail 附件源码已实测，Explorer 已有文档与显式打开方式已接入，默认首次打开和签名 Mail 审批仍待切换） |
-| [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，独立策略行、普通身份目录窄解析、旧档兼容原语；生产迁移尚未接入、前置未验收） |
+| [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，混合恢复及已提交偏好读取已接入，首次迁移待旧写入者停写，前置未验收） |
 | [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | IN_PROGRESS（`feat/browser-v2`，书签分派、最近连接及 JSON/CSV 往返已接入；默认询问与旧在线入口切换待完成） |
 | [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | IN_PROGRESS（`feat/browser-v2`，已修正分离窗预览、键盘与字号，Settings 目录和深链已准备；最终组及强制离线待前置） |
 | [01G](#task-01g) | 删除在线运行链并验证 Core-only | 01A～01F、01H | V-00、V-01、V-02、V-03、V-13 | R-01、R-04 | PLANNED |
@@ -198,6 +198,8 @@
 - **checkpoint（独立准备）**　Core `viewer/local_html_policy.rs` 实现窄只读旧行、冲突/损坏拒绝、默认保守值、事务化首次初始化与 revision CAS；并新增纯内存普通身份目录窄解析：仅列明 Active/Disabled 身份，默认 owner、重复/大小写别名、损坏/不可读证据保守拒绝；前端 `openFile/legacyDocumentEvidence.ts` 新增严格只读旧 marker 与 htmlScripts 标量证据，区分缺失/损坏/不可读、重复字段和已提交 owner/revision，已提交 marker 不再读取旧键，不传代理或凭据；26 项相关前端单测、tsc 与 refactor 门禁通过。其后在 `67bba4e53` 补齐普通身份目录和设置库的只读采集，使用固定根与内存 SQLite，复核文件身份、哈希、缺失及 sidecar，超限或不稳定时不提交，10 个新增回归及相关 Rust 共 143 项通过。未接入生产启动与恢复，仍需等待独立 owner；`backup/legacy_browser.rs` 接管旧快照脱敏、归档类型校验与 history 加密条件，保留现有实际 restore hook。TC-BROWSER-049 扩充拒绝/恢复 marker、原档 digest 与 bookmark 断言且 Windows 匹配 QA Release N 实测通过；TC-BROWSER-048、TC-BACKUP-COMPAT-001 与 TC-FILE-OPEN-009 实测通过；新的 TC-BV2-006 必须等待真实 Core-only 迁移。IN_PROGRESS，非 DONE。
 
 - **启动建表**　`be9659393` 在真实 session DB 初始化路径创建空表，不写首次迁移标记。已验证重启、热备脱敏、临时表同名和损坏表处理。仍须在旧写入者停止后接入首次迁移与实际恢复。
+
+- **混合历史档与启动偏好**　`f9d7687f3`、`df6e3eb4f` 已接入混合恢复隔离和启动时读取已提交的 Core 偏好。独占迁移入口仍等待旧写入者停写，D-09 继续禁止作者脚本。Windows 恢复桥改为只截当前 WebView 后，Browser 2/2、Native 4/4 通过，含真实恢复重启、数据筛除及原始摘要检查。详见[实现边界](core-document-policy.md)和[复验](development-checkpoints.md#cp-01d--mixed-restore-and-windows-webview-evidence-2026-12-29)。
 
 <a id="task-01e"></a>
 ### TASK-01E　链接、Browser 会话与旧远控入口

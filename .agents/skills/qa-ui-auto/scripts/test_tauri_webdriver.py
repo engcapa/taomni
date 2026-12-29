@@ -1326,13 +1326,13 @@ class MacosDebuggerProcessTest(TestCase):
     def test_debugger_cleanup_reaps_only_owned_descendants_before_the_debugger(self):
         with TemporaryDirectory() as root, patch("tauri_webdriver.platform.system", return_value="Darwin"), \
                 patch("tauri_webdriver.subprocess.check_output", return_value="4321 1\n5000 4321\n5001 5000\n6000 1\n6001 6000\n"), \
-                patch("tauri_webdriver.os.kill") as kill:
+                patch("signal.SIGKILL", 9, create=True), patch("tauri_webdriver.os.kill") as kill:
             driver = TauriDriverProcess({"app": {"macos_lldb": True}}, Path(root))
             process = Mock(pid=4321)
             process.poll.return_value = None
             driver.proc = process
             driver.stop()
-            self.assertEqual([call.args[0] for call in kill.call_args_list], [5001, 5000])
+            self.assertEqual([call.args for call in kill.call_args_list], [(5001, 9), (5000, 9)])
             process.terminate.assert_called_once_with()
             process.wait.assert_called_once_with(timeout=5)
             self.assertIsNone(driver.proc)

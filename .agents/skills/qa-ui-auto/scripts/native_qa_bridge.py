@@ -54,7 +54,39 @@ def listener_pid(port):
     return pids.pop()
 
 
+def capture_snapshot(session, target, system):
+    import base64
+    from io import BytesIO
+
+    bridge = session.transport == "Taomni QA WebView bridge"
+    if bridge and system == "Linux":
+        return capture_desktop(target, system)
+    encoded = session.request("GET", session.endpoint("/screenshot"))
+    actor = "WKWebView.takeSnapshot" if system == "Darwin" else "WebDriver"
+    if bridge and system == "Windows":
+        from PIL import Image
+        actor = "WebView2.CapturePreview"
+        try:
+            data = base64.b64decode(str(encoded), validate=True)
+            with Image.open(BytesIO(data), formats=["PNG"]) as frame:
+                frame.load()
+                if frame.width < 1 or frame.height < 1:
+                    raise ValueError("empty WebView2 snapshot")
+        except (OSError, ValueError, Image.DecompressionBombError) as exc:
+            raise WebDriverError("Invalid WebView2 PNG snapshot") from exc
+    else:
+        data = base64.b64decode(str(encoded))
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(data)
+    target.with_suffix(target.suffix + ".metadata.json").write_text(
+        json.dumps({"capture_kind": "webview", "platform": system, "actor": actor,
+                    "screen_recording_required": False}), encoding="utf-8")
+    return str(target)
+
+
 def capture_desktop(target, system):
+    if system != "Linux":
+        raise WebDriverError("Desktop capture is unavailable for this QA WebView bridge")
     from PIL import ImageGrab
 
     target.parent.mkdir(parents=True, exist_ok=True)

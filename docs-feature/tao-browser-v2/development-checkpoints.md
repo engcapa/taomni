@@ -784,3 +784,20 @@ The new negative tests first failed against the old helper. All 44 focused Pytho
 | Native `webfocus-n1/run-20261229-151550-044433800` | 2 passed in 76.6 s | `4a2eb668b3c9c108b1dad2abf25a42ac093c0a2b84879dcf4ccf17ca0d8fb4c1` | `c123dc005cc7479f71d062b5d9583a1f8fa84ce96b2973765a4f4c4c2d0224b7` |
 | Native `webfocus-n2/run-20261229-151732-595970600` | 2 passed in 76.5 s | `8fb3019dcbf0804c37c9540ac0bb3f09007a6ce24da2486e3e6dcedcb6bf1a9e` | `022cd757b142b52d98d6d442d0fb1da05406ac29fda14d41d99ec20a641c0440` |
 | Native `webfocus-n3/run-20261229-151950-819947100` | 2 passed in 77.4 s | `0f35e5d2d17d81b567cb00433f7eacfb0e3e15151cb19fd24c98f30ff230814d` | `9ff7660bdedcec155b43a43c6bb12a75be1785fda037026f52b70a15419b1f55` |
+
+## CP-01D · Mixed restore and Windows WebView evidence (2026-12-29)
+
+`f9d7687f3` and `df6e3eb4f` retain full mixed-archive review, reject plaintext history and a damaged member, verify the original bytes and restore the unrelated files without publishing the legacy Browser segment. On restart the offline owner binds to the committed Core policy revision. Author scripts stay disabled even when an older preference was enabled. The verified case uses real archives, Vault, a safety copy, the restart journal and independent session database observations. See [policy and compatibility limits](core-document-policy.md). This round predates the separate archive-replacement confirmation tests.
+
+The first comparison in `policy-b1` and `policy-n1` passed the functional assertions. The restart bridge had taken whole-desktop screenshots. Three images were excluded and removed from this run because their scope was incorrect. Only hashes and the reason for exclusion remain in the local exclusion record. Do not treat those reports as complete visual evidence.
+
+The Windows QA bridge now uses WebView2 CapturePreview on the current QA session window, including after restart. The native callback holds a bounded memory stream, returns a PNG and does not request screen-capture privilege. The runner decodes the PNG before recording it, rejects missing or malformed frames, and never falls back to desktop pixels on Windows. The normal WebDriver capture path is unchanged. The original helper failed all three focused regression scenarios. The related Windows unit run also exposed a missing SIGKILL constant in a mocked debugger test, reproduced on `df6e3eb4f`. The mock now verifies the expected signal as well as the two child PIDs. The suite passed 146 tests with eight platform-specific skips. All 41 selected Rust tests and refactor contracts passed.
+
+TC-BV2-RESTORE-001 and TC-BROWSER-048 passed in Browser. TC-BV2-006, TC-BROWSER-048, TC-BROWSER-049 and TC-BACKUP-COMPAT-001 passed in Native. The three new snapshots show the mixed restore warning, the reopened offline report with scripts disabled and the standalone portable bookmark. All 58 artifacts, case digests and native session cleanups were verified.
+
+| Windows run | Result | Summary SHA-256 | Receipt SHA-256 |
+|---|---|---|---|
+| Browser `policy-b2/run-20261229-154739-882648400` | 2 passed in 13.3 s | `1b736c5ee830747b32a4e9fb4d4d2415f35cbbd2dbb04e76294fdc64ee37c91b` | `3920413c6a47a6486c3b043ef6c0a29d8b3bb5ad2185417b6d60afaf0b14bd8f` |
+| Native `policy-n2/run-20261229-154944-402151000` | 4 passed in 61.7 s | `5c9c7aadab439c0fdfa0d806548e448b1f02f0aa5bec13536debf504c4e03980` | `0f1da3554a22b787beac972100e9314d09df0ff062ca8af1086d2741d624de60` |
+
+Source digest `1b28fb700a69d1d44f4c5e8e71d04f4100f9fcbb9226038e9803c5f715f6a561`, runner digest `06591b0f0016ebcf47f7accf7232db568113df090a7f92f50fa12c6e0062b95a`, isolated Release digest `590332f28e8b78bb84eb5a5b32a862fa9cf3c06772bda447048d7e32e5dc8503`.
