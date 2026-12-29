@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { billingCurrency, billingIdentifier } from "./billingTerms";
 import { validNano } from "./nanoUsd";
+import { checkedProgress, PERIOD_LIMIT, type PeriodProgress } from "./periodScan";
 import { fields, uuid } from "./workerOperation";
 
 export type Balance = {
@@ -106,10 +107,10 @@ function same(a: Balance, b: Balance) {
   return valid(a) && valid(b) && (Object.keys(a) as (keyof Balance)[]).every((key) => a[key] === b[key]);
 }
 
-function local(entry: Balance, detail: Detail) {
+function local(entry: Balance, detail: Detail, limit = 256) {
   if (detail?.status === "tooMany" || detail?.status === "unverified") return fields(detail, 1);
   return detail?.status === "verified" && fields(detail, 6) && validNano(detail.coveredNano)
-    && count(detail.turns, 256) && count(detail.newer, detail.turns) && count(detail.held, detail.turns)
+    && count(detail.turns, limit) && count(detail.newer, detail.turns) && count(detail.held, detail.turns)
     && (detail.turns > 0 || detail.coveredNano === "0")
     && detail.aboveReported === (BigInt(detail.coveredNano) > BigInt(entry.usedNano));
 }
@@ -249,4 +250,39 @@ export async function applyReport(generation: string, source: ReportSource, tick
   if (!fields(result, 5) || result.status !== "applied" || result.review !== ticket.review
     || !matchingSource(result.source, source) || !same(result.recorded, ticket.summary.balance)) throw new Error();
   return matchedSummary(result.summary, ticket.summary);
+}
+
+type ComparisonReply = PeriodProgress & {
+  status: string; cycleRef: string; revision: string; limit: number; balance: Balance; detail: Detail;
+};
+type ComparisonStep = { status: "limit"; turns: number }
+  | { status: "scanning"; progress: PeriodProgress }
+  | { status: "compared"; detail: Extract<Detail, { status: "verified" }> };
+
+export async function comparisonStep(generation: string, balance: Balance, prior?: PeriodProgress): Promise<ComparisonStep> {
+  if (!valid(balance)) throw new Error();
+  const result = await request<ComparisonReply>(generation, { type: "comparisonScan", operation: prior
+    ? { type: "advance", checked: prior.checked, ticket: prior.ticket }
+    : { type: "begin", cycleRef: balance.cycleRef, revision: balance.revision } });
+  if (!result || result.cycleRef !== balance.cycleRef || result.revision !== balance.revision
+    || result.limit !== PERIOD_LIMIT || !Number.isSafeInteger(result.turns)) throw new Error();
+  if (result.status === "limit" && !prior && fields(result, 5) && result.turns > PERIOD_LIMIT) {
+    return { status: "limit", turns: result.turns };
+  }
+  const progress = checkedProgress(result, prior);
+  if (result.status === "scanning" && fields(result, 8) && progress.checked < progress.turns) {
+    return { status: "scanning", progress };
+  }
+  if (result.status !== "compared" || !fields(result, 10) || progress.checked !== progress.turns
+    || !same(result.balance, balance) || !local(balance, result.detail, PERIOD_LIMIT)
+    || result.detail.status !== "verified" || result.detail.turns !== progress.turns) throw new Error();
+  return { status: "compared", detail: result.detail };
+}
+
+export async function cancelComparison(generation: string, ticket: string) {
+  if (!uuid(ticket)) throw new Error();
+  const result = await request<{ status: string; ticket: string }>(generation, {
+    type: "comparisonScan", operation: { type: "cancel", ticket },
+  });
+  if (!fields(result, 2) || result.status !== "cancelled" || result.ticket !== ticket) throw new Error();
 }

@@ -4356,6 +4356,12 @@
 - `[data-testid="usage-balance-history"]` — display [optional] — F-WS-6.usage-balance-history
 - `[data-testid="usage-balance-period"]` — interactive [optional] — F-WS-6.usage-balance-period
 - `[data-testid="usage-balance-compare"]` — interactive [optional] — F-WS-6.usage-balance-compare
+- `[data-testid="usage-comparison-continue"]` — interactive [optional] — F-WS-6.usage-comparison-continue
+- `[data-testid="usage-comparison-error"]` — display [optional] — F-WS-6.usage-comparison-error
+- `[data-testid="usage-comparison-limit"]` — display [optional] — F-WS-6.usage-comparison-limit
+- `[data-testid="usage-comparison-progress"]` — display [optional] — F-WS-6.usage-comparison-progress
+- `[data-testid="usage-comparison-stop"]` — interactive [optional] — F-WS-6.usage-comparison-stop
+- `[data-testid="usage-comparison-stopped"]` — display [optional] — F-WS-6.usage-comparison-stopped
 - `[data-testid="usage-balance-comparison"]` — display [optional] — F-WS-6.usage-balance-comparison
 - `[data-testid="usage-balance-input"]` — interactive [optional] — F-WS-6.usage-balance-input
 - `[data-testid="usage-balance-review"]` — interactive [optional] — F-WS-6.usage-balance-review

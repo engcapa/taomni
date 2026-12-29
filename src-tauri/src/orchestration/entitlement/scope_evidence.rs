@@ -1,6 +1,7 @@
 //! A Run or its own cron budget has no permanent account selector. Discover
 //! the closing period only from authenticated invoices for every reserved
 //! turn. Never infer an account from a task label or a new login.
+use super::super::accepted_charge;
 use super::trigger_evidence::Registration;
 use super::{Balance, OrchestrationStore, Result, Target, invalid, pair, params};
 use crate::orchestration::{
@@ -187,31 +188,6 @@ impl Origin {
             }
         }
     }
-}
-
-// A valid envelope alone does not establish that this is the one
-// accepted charge for this provider receipt and native turn. The writer
-// binds both unique keys on import even if the exit is still unknown.
-fn accepted_charge(s: &OrchestrationStore, bill: &Statement, amount: u128) -> Result<bool> {
-    s.conn
-        .query_row(
-            "SELECT EXISTS(SELECT 1 FROM fenced_turn_final_costs
-          WHERE dispatch_id=?1 AND reservation_turn_id=?2 AND provider_instance=?3
-            AND native_session_ref=?4 AND native_turn_id=?5 AND receipt_id=?6
-            AND revision=?7 AND amount_nano=?8)",
-            params![
-                bill.dispatch_id,
-                bill.reservation_turn_id,
-                bill.identity.provider,
-                bill.native_session,
-                bill.native_turn,
-                bill.receipt_id,
-                bill.revision,
-                amount.to_string()
-            ],
-            |row| row.get(0),
-        )
-        .map_err(|_| invalid())
 }
 
 impl Turn {

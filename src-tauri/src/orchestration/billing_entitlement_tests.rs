@@ -417,3 +417,6 @@ mod boundary_tests;
 
 #[path = "subscription_inbox_tests.rs"]
 mod inbox_tests;
+
+#[path = "subscription_comparison_tests.rs"]
+mod comparison_tests;

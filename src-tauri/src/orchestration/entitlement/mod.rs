@@ -2,11 +2,13 @@
 //! It cannot price a request, release a reservation, or authorize a new one.
 pub(in crate::orchestration) mod boundary;
 mod comparison;
+mod comparison_scan;
 mod inbox;
 mod ledger;
+mod scan;
 
 use super::{
-    amount, authenticate, currency, invalid, token,
+    Statement, amount, authenticate, currency, invalid, token,
     trust::{self, Identity, Signed},
 };
 use crate::orchestration::{
@@ -55,6 +57,31 @@ impl Signed for Balance {
 
 fn fingerprint(value: &Value) -> [u8; 32] {
     Sha256::digest(value.to_string().as_bytes()).into()
+}
+
+// A valid envelope alone does not establish that this is the one
+// accepted charge for this provider receipt and native turn. The writer
+// binds both unique keys on import even if the exit is still unknown.
+fn accepted_charge(s: &OrchestrationStore, bill: &Statement, amount: u128) -> Result<bool> {
+    s.conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM fenced_turn_final_costs
+          WHERE dispatch_id=?1 AND reservation_turn_id=?2 AND provider_instance=?3
+            AND native_session_ref=?4 AND native_turn_id=?5 AND receipt_id=?6
+            AND revision=?7 AND amount_nano=?8)",
+            params![
+                bill.dispatch_id,
+                bill.reservation_turn_id,
+                bill.identity.provider,
+                bill.native_session,
+                bill.native_turn,
+                bill.receipt_id,
+                bill.revision,
+                amount.to_string()
+            ],
+            |row| row.get(0),
+        )
+        .map_err(|_| invalid())
 }
 
 fn changed() -> OrchestrationError {
@@ -142,6 +169,9 @@ pub(crate) struct Request {
     deny_unknown_fields
 )]
 enum Action {
+    ComparisonScan {
+        operation: comparison_scan::Operation,
+    },
     PeriodScan {
         operation: boundary::period_scan::Operation,
     },
@@ -232,6 +262,10 @@ pub(crate) fn execute(
         return Err(invalid());
     }
     let generation = request.generation;
+    if let Action::ComparisonScan { operation } = &request.action {
+        let result = comparison_scan::execute(owner, epoch, operation)?;
+        return Ok(json!({"generation":generation,"result":result}));
+    }
     if let Action::PeriodScan { operation } = &request.action {
         let result = boundary::period_scan::execute(owner, epoch, operation)?;
         return Ok(json!({"generation":generation,"result":result}));
@@ -244,7 +278,7 @@ pub(crate) fn execute(
         if generation!=s.generation() {return Err(changed());}
         let now=now_ms();
         match request.action {
-            Action::Inbox{..}|Action::PeriodScan{..}=>Err(invalid()),
+            Action::Inbox{..}|Action::PeriodScan{..}|Action::ComparisonScan{..}=>Err(invalid()),
             Action::History{cursor}=>ledger::history(s,cursor),
             Action::Boundary{run_id,scope_key,renewal_review,include_accounts} =>
                 boundary::offer(s,owner,epoch,now,boundary::Target::Run(&run_id),&scope_key,&renewal_review,include_accounts),

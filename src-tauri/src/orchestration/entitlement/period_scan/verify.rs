@@ -2,35 +2,12 @@
 //! guard or Vault admission guard spans invoice signature verification.
 use super::{
     Context, Coverage, Intent, Lease, MAX, OrchestrationService, OrchestrationStore, PAGE, Result,
-    Selection, Subject, Target, changed, fingerprint, invalid,
+    Selection, Stamp, Subject, Target, changed, fingerprint, invalid,
     scope_evidence::{Accumulator, MAX_TURNS},
 };
-use crate::orchestration::{billing_identity, store::now_ms};
+use crate::orchestration::store::now_ms;
 use rusqlite::params;
 use serde_json::{Value, json};
-
-// These counters allow a fast path for an unchanged database. A difference
-// triggers a fresh scoped replay outside the writer, never a blind refusal.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) struct Stamp {
-    local: u64,
-    external: i64,
-    authorities: [u8; 32],
-}
-
-impl Stamp {
-    pub fn current(s: &OrchestrationStore) -> Result<Self> {
-        let external = s
-            .conn
-            .query_row("PRAGMA data_version", [], |r| r.get(0))
-            .map_err(|_| invalid())?;
-        Ok(Self {
-            local: s.conn.total_changes(),
-            external,
-            authorities: billing_identity::authority_version(),
-        })
-    }
-}
 
 impl Intent {
     fn context<'a>(&'a self, owner: &'a OrchestrationService, lease: &Lease) -> Context<'a> {

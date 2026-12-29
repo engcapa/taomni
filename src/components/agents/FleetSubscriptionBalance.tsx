@@ -7,6 +7,7 @@ import {
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
+import { useSubscriptionComparison } from "./FleetSubscriptionComparison";
 import { FleetSubscriptionInbox } from "./FleetSubscriptionInbox";
 import { usd } from "./budgetPeriod";
 
@@ -33,9 +34,11 @@ function Amounts({ value }: { value: Balance }) {
 
 function Comparison({ entry, detail }: { entry: Balance; detail: Detail }) {
   const t = useT();
+  const extended = fleet((s) => s.capabilities.includes("billing.comparisonScan"));
   return <div role="status" className="space-y-1 break-words tabular-nums" data-testid="usage-balance-comparison">
     {detail.status !== "verified" ? t(detail.status === "tooMany"
-      ? "orchestration.balanceTooMany" : "orchestration.balanceMissing") : <>
+      ? extended ? "orchestration.comparisonDeferred" : "orchestration.balanceTooMany"
+      : "orchestration.balanceMissing") : <>
       <p>{detail.turns === 0 ? t("orchestration.balanceNoBills") : t("orchestration.balanceLocal", {
         count: detail.turns, amount: money(entry, detail.coveredNano), held: detail.held, newer: detail.newer,
       })}</p>
@@ -83,6 +86,9 @@ export function FleetSubscriptionBalance({ generation, epoch }: { generation: st
   const hint = useId();
   const input = useMemo(() => parseSubscription(generation, raw), [generation, raw]);
   const entry = page?.items[selected];
+  const scan = useSubscriptionComparison(generation, epoch, open && !inbox && !busy ? entry : undefined);
+  const comparison = scan.enabled ? scan.detail : detail;
+  useLayoutEffect(() => { setDetail(undefined); }, [scan.enabled]);
   const invalid = !!raw && !input;
 
   function live() {
@@ -237,9 +243,12 @@ export function FleetSubscriptionBalance({ generation, epoch }: { generation: st
               </select>
             </label>
             <Amounts value={entry} />
-            <Button data-testid="usage-balance-compare" busy={busy === "compare"} disabled={!!busy}
-              onClick={() => void run("compare")}>{t("orchestration.balanceCompare")}</Button>
-            {detail && <Comparison entry={entry} detail={detail} />}
+            <Button ref={scan.start} data-testid="usage-balance-compare" busy={busy === "compare" || scan.busy}
+              disabled={!!busy || scan.active} onClick={() => scan.enabled ? void scan.compare() : void run("compare")}>
+              {t("orchestration.balanceCompare")}
+            </Button>
+            {scan.controls}
+            {comparison && <Comparison entry={entry} detail={comparison} />}
           </>}
         </div>}
         {saved && <SummaryView value={saved} />}

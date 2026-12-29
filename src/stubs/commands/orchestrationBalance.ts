@@ -70,6 +70,53 @@ function previous(n: number): Balance {
   };
 }
 
+type Comparison = {
+  cycleRef: string; revision: string; limit: number; turns: number; checked: number; ticket: string; expiresAtMs: number;
+};
+
+const comparisons = new WeakMap<object, Comparison>();
+const changedOnce = new WeakSet<object>();
+
+function comparisonFixture(state: object, current: Balance, operation: Record<string, unknown>) {
+  const fixture = new URLSearchParams(window.location.search).get("reportCompare");
+  if (fixture !== "bulk" && fixture !== "limit") throw new Error();
+  let scan = comparisons.get(state);
+  const rows = [current, ...Array.from({ length: 11 }, (_, i) => previous(i + 1))];
+  if (operation.type === "begin") {
+    comparisons.delete(state);
+    const report = rows.find((row) => row.cycleRef === operation.cycleRef && row.revision === operation.revision);
+    if (!report) throw new Error();
+    const target = { cycleRef: report.cycleRef, revision: report.revision, limit: 1024 };
+    if (report === current && fixture === "limit") return { ...target, status: "limit", turns: 1025 };
+    scan = { ...target, turns: report === current ? 257 : 0, checked: 0,
+      ticket: crypto.randomUUID(), expiresAtMs: Date.now() + 300000 };
+    comparisons.set(state, scan);
+  } else {
+    if (!scan || operation.ticket !== scan.ticket) throw new Error();
+    if (operation.type === "cancel") {
+      comparisons.delete(state);
+      return { status: "cancelled", ticket: scan.ticket };
+    }
+    if (operation.type !== "advance" || operation.checked !== scan.checked || scan.expiresAtMs <= Date.now()) throw new Error();
+    if (scan.checked === 16 && !changedOnce.has(state)
+      && new URLSearchParams(window.location.search).get("comparisonChanged") === "1") {
+      changedOnce.add(state);
+      comparisons.delete(state);
+      throw new Error("Comparison changed");
+    }
+    scan.checked = Math.min(scan.turns, scan.checked + 16);
+  }
+  if (scan.checked < scan.turns) return { ...scan, status: "scanning" };
+  comparisons.delete(state);
+  const { cycleRef, revision } = scan;
+  const report = rows.find((row) => row.cycleRef === cycleRef && row.revision === revision);
+  if (!report) throw new Error();
+  return { ...scan, status: "compared", balance: structuredClone(report), detail: {
+    status: "verified", turns: scan.turns, held: scan.turns ? 13 : 0, newer: scan.turns ? 5 : 0,
+    coveredNano: scan.turns ? "2570000000" : "0", aboveReported: scan.turns > 0,
+  } };
+}
+
 export function balanceFixture(args: Record<string, unknown>, state: { generation: string }) {
   const { generation, action } = args.request as { generation: string; action: Record<string, unknown> };
   if (action.type === "periodScan" && generation === state.generation) {
@@ -81,6 +128,7 @@ export function balanceFixture(args: Record<string, unknown>, state: { generatio
   const delivered = new URLSearchParams(window.location.search).get("reportInbox") === "1";
   const current = delivered ? recorded.get(state) ?? priorReport : saved.has(state) ? updated : initial;
   const respond = (result: object) => ({ generation, result });
+  if (action.type === "comparisonScan") return respond(comparisonFixture(state, current, action.operation as Record<string, unknown>));
   if (action.type === "inbox") return respond(reportFixture(action.operation as Record<string, unknown>, state));
   if (action.type === "history") {
     if (action.cursor) return respond({ status: "history", items: [previous(11)], unverified: 0, cursor: null });

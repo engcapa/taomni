@@ -1,0 +1,421 @@
+id: TC-AGENT-099
+title: Compare every matching invoice without changing the signed balance or exposing a partial sum
+description: A renderer fixture covers 257 matches, cancellation, a changed ledger, successful reread and an over-limit report.
+  Separate native evidence is required for real invoices and concurrency.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=subscription-balance&reportCompare=bulk&comparisonChanged=1
+- vault_first_run: qa-agent-099
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- click: '[data-testid="fleet-tab-usage"]'
+- wait_for: '[data-testid="fleet-usage-view"]'
+- click: '[data-testid="usage-balance-open"]'
+- assert_text:
+    selector: '[data-testid="usage-balance-history"]'
+    contains: Remaining at that time EUR 8
+- click: '[data-testid="usage-balance-compare"]'
+- assert_text:
+    selector: '[data-testid="usage-comparison-progress"]'
+    contains: Checked 0 of 257 matching invoices
+- assert_attribute:
+    selector: '[data-testid="usage-comparison-progress"]'
+    name: role
+    equals: progressbar
+- assert_attribute:
+    selector: '[data-testid="usage-comparison-progress"]'
+    name: aria-valuemin
+    equals: '0'
+- assert_attribute:
+    selector: '[data-testid="usage-comparison-progress"]'
+    name: aria-valuemax
+    equals: '257'
+- assert_attribute:
+    selector: '[data-testid="usage-comparison-progress"]'
+    name: aria-valuenow
+    equals: '0'
+- assert_disabled: '[data-testid="usage-balance-compare"]'
+- assert_not_visible: '[data-testid="usage-balance-comparison"]'
+- press:
+    selector: '[data-testid="usage-comparison-stop"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="usage-comparison-stopped"]'
+    contains: Comparison stopped
+- assert_not_visible: '[data-testid="usage-comparison-progress"]'
+- assert_text:
+    selector: '[data-testid="usage-balance-history"]'
+    contains: Remaining at that time EUR 8
+- click: '[data-testid="usage-balance-compare"]'
+- assert_text:
+    selector: '[data-testid="usage-comparison-progress"]'
+    contains: Checked 0 of 257 matching invoices
+- click: '[data-testid="usage-comparison-continue"]'
+- assert_text:
+    selector: '[data-testid="usage-comparison-error"]'
+    contains: Refresh balances
+- assert_not_visible: '[data-testid="usage-balance-comparison"]'
+- assert_text:
+    selector: '[data-testid="usage-balance-history"]'
+    contains: Remaining at that time EUR 8
+- click: '[data-testid="usage-balance-refresh"]'
+- wait_for: '[data-testid="usage-balance-history"]'
+- assert_not_visible: '[data-testid="usage-comparison-error"]'
+- click: '[data-testid="usage-balance-compare"]'
+- wait_for: '[data-testid="usage-comparison-continue"]'
+- press:
+    selector: '[data-testid="usage-comparison-continue"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="usage-balance-comparison"]'
+    contains: 257 turns · EUR 2.57
+- assert_text:
+    selector: '[data-testid="usage-balance-comparison"]'
+    contains: still on hold · 13
+- assert_text:
+    selector: '[data-testid="usage-balance-comparison"]'
+    contains: report time · 5
+- assert_text:
+    selector: '[data-testid="usage-balance-comparison"]'
+    contains: exceeds
+- assert_text:
+    selector: '[data-testid="usage-balance-history"]'
+    contains: Remaining at that time EUR 8
+- assert_not_visible: '[data-testid="usage-comparison-progress"]'
+- assert_enabled: '[data-testid="usage-balance-compare"]'
+- select_option:
+    selector: '[data-testid="usage-balance-period"]'
+    value: '1'
+- assert_not_visible: '[data-testid="usage-balance-comparison"]'
+- click: '[data-testid="usage-balance-compare"]'
+- assert_text:
+    selector: '[data-testid="usage-balance-comparison"]'
+    contains: No matching local invoices
+- select_option:
+    selector: '[data-testid="usage-balance-period"]'
+    value: '0'
+- assert_not_visible: '[data-testid="usage-balance-comparison"]'
+- click: '[data-testid="usage-balance-compare"]'
+- wait_for: '[data-testid="usage-comparison-stop"]'
+- click: '[data-testid="usage-comparison-stop"]'
+- assert_text:
+    selector: '[data-testid="usage-comparison-stopped"]'
+    contains: No partial coverage is shown
+- click: '[data-testid="usage-balance-open"]'
+- assert_not_visible: '[data-testid="usage-balance-history"]'
+- assert_focus_on: '[data-testid="usage-balance-open"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=subscription-balance&reportCompare=limit
+- vault_first_run: qa-agent-099
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- click: '[data-testid="fleet-tab-usage"]'
+- wait_for: '[data-testid="fleet-usage-view"]'
+- click: '[data-testid="usage-balance-open"]'
+- assert_text:
+    selector: '[data-testid="usage-balance-history"]'
+    contains: Remaining at that time EUR 8
+- click: '[data-testid="usage-balance-compare"]'
+- assert_text:
+    selector: '[data-testid="usage-comparison-limit"]'
+    contains: 1,025 invoices
+- assert_text:
+    selector: '[data-testid="usage-comparison-limit"]'
+    contains: The limit is 1,024
+- assert_not_visible: '[data-testid="usage-comparison-continue"]'
+- assert_not_visible: '[data-testid="usage-balance-comparison"]'
+- select_option:
+    selector: '[data-testid="usage-balance-period"]'
+    value: '1'
+- assert_not_visible: '[data-testid="usage-comparison-limit"]'
+- click: '[data-testid="usage-balance-compare"]'
+- assert_text:
+    selector: '[data-testid="usage-balance-comparison"]'
+    contains: No matching local invoices
+- click: '[data-testid="usage-balance-open"]'
+- assert_focus_on: '[data-testid="usage-balance-open"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Review the number of matching invoices and cancel the pending comparison before publishing a subtotal.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 8
+    - 10
+    - 18
+    checkpoints:
+    - step: 3
+      expectation: The isolated browser profile is ready.
+    - step: 5
+      expectation: The Agent workspace is available.
+    - step: 7
+      expectation: The usage view opens in the active window.
+    - step: 9
+      expectation: Read the signed remaining credit independently of local invoices.
+    - step: 11
+      expectation: The original 256-invoice threshold can be exceeded explicitly.
+    - step: 12
+      expectation: The pending comparison exposes progress semantics.
+    - step: 13
+      expectation: A fresh review always starts at the beginning.
+    - step: 14
+      expectation: The exact candidate count is available to assistive technology.
+    - step: 15
+      expectation: No invoice is claimed to have been checked before verification.
+    - step: 16
+      expectation: The same task cannot be started twice.
+    - step: 17
+      expectation: No subtotal is published before the final page.
+    - step: 19
+      expectation: Escape dismisses the pending comparison.
+    - step: 20
+      expectation: Progress disappears after cancellation.
+    - step: 21
+      expectation: Cancellation leaves the signed credit intact.
+    results:
+    - 3
+    - 5
+    - 7
+    - 9
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 17
+    - 19
+    - 20
+    - 21
+  - id: R2
+    requirement: Reject a changed ledger during the second page and recover by reading and checking the complete period again.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    actions:
+    - 22
+    - 24
+    - 28
+    - 31
+    - 33
+    checkpoints:
+    - step: 23
+      expectation: A cancelled cursor cannot be resumed.
+    - step: 25
+      expectation: The changed source requires a fresh comparison.
+    - step: 26
+      expectation: No partial sum from the first page remains.
+    - step: 27
+      expectation: A stale invoice comparison cannot replace signed amounts.
+    - step: 29
+      expectation: The latest recorded balances have been loaded again.
+    - step: 30
+      expectation: Refreshing removes the stale result.
+    - step: 32
+      expectation: A new review is available.
+    - step: 34
+      expectation: The completed comparison includes all seventeen invoice pages.
+    - step: 35
+      expectation: Keep held turns distinct from verified coverage.
+    - step: 36
+      expectation: Invoices issued after the signed observation remain visible.
+    - step: 37
+      expectation: Call attention to coverage above reported usage.
+    - step: 38
+      expectation: The signed remaining balance is never debited twice.
+    - step: 39
+      expectation: The completed comparison retires its cursor.
+    - step: 40
+      expectation: The owner may request a new comparison.
+    results:
+    - 23
+    - 25
+    - 26
+    - 27
+    - 29
+    - 30
+    - 32
+    - 34
+    - 35
+    - 36
+    - 37
+    - 38
+    - 39
+    - 40
+  - id: R3
+    requirement: Select a different cycle and make sure empty coverage and cancellation never inherit the last comparison.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    actions:
+    - 41
+    - 43
+    - 45
+    - 47
+    - 49
+    - 51
+    checkpoints:
+    - step: 42
+      expectation: The previous cycle projection is cleared immediately.
+    - step: 44
+      expectation: An empty cycle keeps the absence of evidence explicit.
+    - step: 46
+      expectation: The empty result cannot transfer back to the previous cycle.
+    - step: 48
+      expectation: A pending comparison can be stopped.
+    - step: 50
+      expectation: Cancellation through the button clears the pending work.
+    - step: 52
+      expectation: Close the comparison without modifying a budget.
+    - step: 53
+      expectation: Focus returns to the balance opener.
+    - step: 54
+      expectation: Switching cycles, cancelling and retrying caused no runtime error.
+    results:
+    - 42
+    - 44
+    - 46
+    - 48
+    - 50
+    - 52
+    - 53
+    - 54
+  - id: R4
+    requirement: Show the exact oversize refusal and return to another available cycle without presenting a truncated comparison.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    actions:
+    - 55
+    - 56
+    - 58
+    - 60
+    - 62
+    - 64
+    - 69
+    - 71
+    - 73
+    checkpoints:
+    - step: 57
+      expectation: The isolated browser profile is ready.
+    - step: 59
+      expectation: The Agent workspace is available.
+    - step: 61
+      expectation: The usage view opens in the active window.
+    - step: 63
+      expectation: Read the signed remaining credit independently of local invoices.
+    - step: 65
+      expectation: The refusal reports the actual count.
+    - step: 66
+      expectation: The upper bound is explicit.
+    - step: 67
+      expectation: The application never offers to compare a subset.
+    - step: 68
+      expectation: No partial coverage is shown.
+    - step: 70
+      expectation: A different cycle does not inherit the old refusal.
+    - step: 72
+      expectation: The next valid cycle remains usable.
+    - step: 74
+      expectation: The user can return to the original action.
+    - step: 75
+      expectation: The oversize refusal leaves the usage panel operational.
+    results:
+    - 57
+    - 59
+    - 61
+    - 63
+    - 65
+    - 66
+    - 67
+    - 68
+    - 70
+    - 72
+    - 74
+    - 75
+  visual:
+  - check: Inspect the source, signed balance, comparison progress and full-period result
+    method: manual
+    reason: Check English and Simplified Chinese, narrow and wide panels, both themes and the font-size endpoints. Confirm
+      that signed remaining credit, invoice coverage and held or newer counts are distinguishable. Verify visible focus and
+      readable errors.
+  native:
+  - check: Compare signed reports with actual native invoices and preserve the ledger
+    method: external
+    reason: Use a matching primary writer with authorized accounts, credential proofs, sessions, final receipts and distinct
+      original-currency subscriptions. Collect evidence for 0, 256, 257, 1024 and 1025 matching turns. Include a corrected
+      revision and unknown exits. Verify exact base-unit math, counts, signed remaining credit, absence of partial totals
+      and unchanged budgets. Confirm a report can be recorded before separate comparison.
+  - check: Exercise cancellation and concurrent authority changes
+    method: external
+    reason: Change a held charge, remove one accepted final receipt, correct an invoice at equal cost, replace the selected
+      report, revoke a key and lock the Vault between pages. Verify that a fresh, independent comparison can succeed after
+      recovery. Measure writer responsiveness, Vault lock latency and peak memory. A concurrent period renewal review must
+      remain separate.
+  - check: Verify assistive technology and native keyboard handling
+    method: external
+    reason: On macOS, Windows and Linux use physical keyboard input for Escape, Space and Tab with IME and menu accelerators
+      active. Verify progress range announcements, focus return and no duplicate command.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-I18N-01
+- UI-I18N-04
+- UI-KEY-01
+- UI-SEL-01

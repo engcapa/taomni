@@ -17912,6 +17912,30 @@ controls:
   selector: '[data-testid="usage-balance-compare"]'
   kind: interactive
   optional: true
+- id: usage-comparison-continue
+  selector: '[data-testid="usage-comparison-continue"]'
+  kind: interactive
+  optional: true
+- id: usage-comparison-error
+  selector: '[data-testid="usage-comparison-error"]'
+  kind: display
+  optional: true
+- id: usage-comparison-limit
+  selector: '[data-testid="usage-comparison-limit"]'
+  kind: display
+  optional: true
+- id: usage-comparison-progress
+  selector: '[data-testid="usage-comparison-progress"]'
+  kind: display
+  optional: true
+- id: usage-comparison-stop
+  selector: '[data-testid="usage-comparison-stop"]'
+  kind: interactive
+  optional: true
+- id: usage-comparison-stopped
+  selector: '[data-testid="usage-comparison-stopped"]'
+  kind: display
+  optional: true
 - id: usage-balance-comparison
   selector: '[data-testid="usage-balance-comparison"]'
   kind: display
@@ -18384,6 +18408,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R341–R345 的 TC-AGENT-099 核对 257 笔原币抵扣、主动停止、账单变化恢复及超限处理。受信报告、实际签名账单、撤销与迟到结算需托管取证。
 
 R336–R340 的 TC-AGENT-098 核对单张导入、未确认回执原文保留、未知币种整页拒绝和刷新恢复。真实签发、原请求关联与结算仍需托管证据。
 

@@ -36,6 +36,16 @@ export async function cancelPeriod(generation: string, ticket: string) {
   if (!fields(result, 2) || result.status !== "cancelled" || result.ticket !== ticket) throw new Error();
 }
 
+export function checkedProgress(value: PeriodProgress, previous?: PeriodProgress) {
+  const { ticket, turns, checked, expiresAtMs } = value;
+  const now = Date.now();
+  if (!Number.isSafeInteger(turns) || turns < 0 || turns > PERIOD_LIMIT || !uuid(ticket)
+    || !Number.isSafeInteger(expiresAtMs) || expiresAtMs <= now || expiresAtMs > now + 300000
+    || (previous && (previous.ticket !== ticket || previous.expiresAtMs !== expiresAtMs || previous.turns !== turns))
+    || checked !== (previous ? Math.min(turns, previous.checked + PAGE) : 0)) throw new Error();
+  return { ticket, turns, checked, expiresAtMs };
+}
+
 // Each step must belong to the same profile, exact funding target and
 // closing ledger. Progress receipts never carry dates or signed projections.
 export async function scanPeriod<T>(generation: string, selected: Request, previous?: PeriodProgress): Promise<Result<T>> {
@@ -47,19 +57,15 @@ export async function scanPeriod<T>(generation: string, selected: Request, previ
   if (!result || result.scopeKey !== scopeKey || result.renewalReview !== renewalReview || !same(result.target, selected)
     || result.limit !== PERIOD_LIMIT || !Number.isSafeInteger(result.turns) || result.turns < 0
     || (previous && previous.turns !== result.turns)) throw new Error();
-  const { status, turns, checked, ticket, expiresAtMs } = result;
+  const { status, turns, checked } = result;
   if (fields(result, 6)) {
     if (!previous && status === "standard" && turns <= 128) return { status, turns };
     if (!previous && status === "limit" && turns > PERIOD_LIMIT) return { status, turns };
     if (previous && status === "absent") return { status, turns };
     throw new Error();
   }
-  const now = Date.now();
-  if (turns <= 128 || turns > PERIOD_LIMIT || !uuid(ticket)
-    || !Number.isSafeInteger(expiresAtMs) || expiresAtMs <= now || expiresAtMs > now + 300000
-    || (previous && (previous.ticket !== ticket || previous.expiresAtMs !== expiresAtMs))
-    || checked !== (previous ? Math.min(turns, previous.checked + PAGE) : 0)) throw new Error();
-  const progress = { ticket, turns, checked, expiresAtMs };
+  if (turns <= 128) throw new Error();
+  const progress = checkedProgress(result, previous);
   if (status === "scanning" && checked < turns && fields(result, 9)) return { status, progress };
   if (status === "ready" && checked === turns && fields(result, 10) && result.boundary) {
     return { status, progress, boundary: result.boundary };

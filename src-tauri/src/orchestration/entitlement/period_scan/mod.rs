@@ -1,5 +1,9 @@
 //! Large closing periods. The client receives counts until the entire
 //! budget is attributed. The service owns one revocable, short-lived job.
+use super::super::{
+    comparison_scan,
+    scan::{Lease, MAX, PAGE, Queue, Stamp},
+};
 use super::{
     Context, Coverage, OrchestrationService, OrchestrationStore, Result, Selection, Target,
     Trigger, changed, fingerprint, invalid, scope_evidence,
@@ -13,15 +17,9 @@ use crate::orchestration::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::sync::Mutex;
-use std::time::Instant;
-use verify::{Candidate, Job, Stamp, Start};
+use verify::{Candidate, Job, Start};
 
 mod verify;
-
-const MAX: usize = 1024;
-const PAGE: usize = 16;
-const TTL_MS: i64 = 300_000;
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(untagged, rename_all_fields = "camelCase", deny_unknown_fields)]
@@ -59,127 +57,45 @@ struct Intent {
     renewal: String,
 }
 
-#[derive(Clone)]
-struct Lease {
-    id: String,
-    epoch: u64,
-    issued: i64,
-    since: Instant,
-}
-
-impl Lease {
-    fn fresh(&self, epoch: u64, now: i64) -> bool {
-        epoch == self.epoch
-            && (self.issued..self.issued + TTL_MS).contains(&now)
-            && self.since.elapsed().as_millis() < TTL_MS as u128
-    }
-
-    fn check(&self, owner: &OrchestrationService) -> Result<()> {
-        if !self.fresh(self.epoch, now_ms()) || !owner.period_scans.current(&self.id, self.epoch) {
-            return Err(changed());
-        }
-        let _access = owner.authority_guard(COMMAND, self.epoch)?;
-        Ok(())
-    }
-
-    fn attach(&self, view: &mut Value, checked: usize) {
-        view["ticket"] = json!(self.id);
-        view["checked"] = json!(checked);
-        view["expiresAtMs"] = json!(self.issued + TTL_MS);
-    }
-}
-
 enum Phase {
-    Working,
     Page(Box<Job>),
     Complete(Box<Candidate>),
 }
 
-struct Slot {
-    lease: Lease,
-    phase: Phase,
-}
-
 #[derive(Default)]
-pub(in crate::orchestration) struct Manager(Mutex<Option<Slot>>);
+pub(in crate::orchestration) struct Manager {
+    periods: Queue<Phase>,
+    pub(in crate::orchestration::billing_receipts::entitlement) comparisons:
+        Queue<Box<comparison_scan::Job>>,
+}
 
 impl Manager {
     pub(in crate::orchestration) fn revoke(&self) {
-        if let Ok(mut slot) = self.0.lock() {
-            slot.take();
-        }
-    }
-
-    fn current(&self, id: &str, epoch: u64) -> bool {
-        self.0.lock().is_ok_and(|slot| {
-            slot.as_ref()
-                .is_some_and(|active| active.lease.id == id && active.lease.epoch == epoch)
-        })
-    }
-
-    fn remove(&self, id: &str, epoch: u64) -> bool {
-        self.0.lock().is_ok_and(|mut slot| {
-            if slot
-                .as_ref()
-                .is_some_and(|v| v.lease.id == id && v.lease.epoch == epoch)
-            {
-                slot.take();
-                true
-            } else {
-                false
-            }
-        })
-    }
-
-    fn replace(&self, lease: &Lease, phase: Phase) -> Result<()> {
-        let mut slot = self.0.lock().map_err(|_| changed())?;
-        let active = slot
-            .as_mut()
-            .filter(|v| v.lease.id == lease.id && matches!(v.phase, Phase::Working))
-            .ok_or_else(changed)?;
-        active.phase = phase;
-        Ok(())
-    }
-
-    fn begin(&self, epoch: u64) -> Result<Lease> {
-        let lease = Lease {
-            id: uuid::Uuid::new_v4().to_string(),
-            epoch,
-            issued: now_ms(),
-            since: Instant::now(),
-        };
-        *self.0.lock().map_err(|_| changed())? = Some(Slot {
-            lease: lease.clone(),
-            phase: Phase::Working,
-        });
-        Ok(lease)
+        self.periods.revoke();
+        self.comparisons.revoke();
     }
 
     fn resume(&self, ticket: &str, epoch: u64, checked: usize) -> Result<(Lease, Box<Job>)> {
-        let mut slot = self.0.lock().map_err(|_| changed())?;
-        let active = slot
-            .as_mut()
-            .filter(|v| {
-                v.lease.id == ticket
-                    && v.lease.epoch == epoch
-                    && matches!(&v.phase,Phase::Page(job) if job.checked==checked)
-            })
-            .ok_or_else(changed)?;
-        let Phase::Page(job) = std::mem::replace(&mut active.phase, Phase::Working) else {
+        let (lease, Phase::Page(job)) = self.periods.take(
+            ticket,
+            epoch,
+            |state| matches!(state,Phase::Page(job) if job.checked==checked),
+        )?
+        else {
             return Err(changed());
         };
-        Ok((active.lease.clone(), job))
+        Ok((lease, job))
     }
 
     fn claim(&self, ticket: &str, epoch: u64) -> Option<(Lease, Box<Candidate>)> {
-        let mut slot = self.0.lock().ok()?;
-        let active = slot.as_mut().filter(|v| {
-            v.lease.id == ticket && v.lease.epoch == epoch && matches!(v.phase, Phase::Complete(_))
-        })?;
-        let Phase::Complete(proposal) = std::mem::replace(&mut active.phase, Phase::Working) else {
+        let (lease, Phase::Complete(proposal)) = self
+            .periods
+            .take(ticket, epoch, |state| matches!(state, Phase::Complete(_)))
+            .ok()?
+        else {
             return None;
         };
-        Some((active.lease.clone(), proposal))
+        Some((lease, proposal))
     }
 
     // Runs before the main writer transaction. No other command, window or
@@ -212,7 +128,7 @@ impl Manager {
             Some(Prepared { lease, candidate })
         })();
         if checked.is_none() {
-            self.remove(id, epoch);
+            self.periods.remove(id, epoch);
         }
         checked
     }
@@ -238,7 +154,10 @@ impl Prepared {
         owner: &OrchestrationService,
         s: &OrchestrationStore,
     ) -> Option<Approval> {
-        if !owner.period_scans.remove(&self.lease.id, self.lease.epoch)
+        if !owner
+            .period_scans
+            .periods
+            .remove(&self.lease.id, self.lease.epoch)
             || !self.lease.fresh(self.lease.epoch, now_ms())
             || s.conn.is_autocommit()
             || s.generation() != owner.generation()
@@ -322,7 +241,7 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
             };
             let lease = {
                 let _access = owner.authority_guard(COMMAND, epoch)?;
-                manager.begin(epoch)?
+                manager.periods.begin(epoch)?
             };
             let step = Job::start(owner, &lease, intent).map(|start| match start {
                 Start::Scan(job) => Step::Page(job),
@@ -337,7 +256,7 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
         }
         Operation::Cancel { ticket } => {
             let _guard = owner.authority_guard(COMMAND, epoch)?;
-            if !manager.remove(ticket, epoch) {
+            if !manager.periods.remove(ticket, epoch) {
                 return Err(changed());
             }
             return Ok(json!({"status":"cancelled","ticket":ticket}));
@@ -354,14 +273,14 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
         let _guard = owner.authority_guard(COMMAND, epoch)?;
         match next {
             Step::Direct(view) => {
-                if !manager.remove(&lease.id, epoch) {
+                if !manager.periods.remove(&lease.id, epoch) {
                     return Err(changed());
                 }
                 Ok(view)
             }
             Step::Page(job) => {
                 let view = job.progress(&lease);
-                manager.replace(&lease, Phase::Page(job))?;
+                manager.periods.publish(&lease, Phase::Page(job))?;
                 Ok(view)
             }
             Step::Ready(proposal) => {
@@ -370,13 +289,13 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
                     return Err(changed());
                 }
                 let view = proposal.response.clone();
-                manager.replace(&lease, Phase::Complete(proposal))?;
+                manager.periods.publish(&lease, Phase::Complete(proposal))?;
                 Ok(view)
             }
         }
     })();
     if result.is_err() {
-        manager.remove(&lease.id, epoch);
+        manager.periods.remove(&lease.id, epoch);
     }
     result
 }
