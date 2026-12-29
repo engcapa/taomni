@@ -16,11 +16,15 @@ use tokio_util::sync::CancellationToken;
 
 const CONTACTS: &str = "mail_search_contacts";
 const MESSAGES: &str = "mail_list_cached_messages";
+const FOLDERS: &str = "mail_list_cached_folders";
+const BODY: &str = "mail_get_cached_body";
 const MAX_WAIT: Duration = Duration::from_secs(12);
 
 pub(crate) enum Read<'a> {
     Contacts(&'a str),
     Subjects(&'a str),
+    Folders,
+    Body { folder: &'a str, uid: u32 },
 }
 
 impl Read<'_> {
@@ -28,11 +32,15 @@ impl Read<'_> {
         match self {
             Self::Contacts(_) => CONTACTS,
             Self::Subjects(_) => MESSAGES,
+            Self::Folders => FOLDERS,
+            Self::Body { .. } => BODY,
         }
     }
     fn params(&self, account: &str) -> Value {
         match self {
             Self::Contacts(query) => json!({"accountId":account,"query":query,"limit":9}),
+            Self::Folders => json!({"accountId":account}),
+            Self::Body { folder, uid } => json!({"accountId":account,"folder":folder,"uid":uid}),
             Self::Subjects(folder) => {
                 json!({"accountId":account,"folder":folder,"limit":33,"offset":0})
             }
@@ -115,6 +123,7 @@ impl Reader {
         account: &str,
         read: Read<'_>,
         permit: &CoreOperationPermit,
+        until: Instant,
         request_id: &str,
         stop: &CancellationToken,
         authorized: impl Fn() -> bool,
@@ -122,7 +131,7 @@ impl Reader {
         if permit.kind() != taomni_plugin_services::OperationKind::ReadData {
             return Err(unavailable());
         }
-        let deadline = Instant::now() + MAX_WAIT;
+        let deadline = until.min(Instant::now() + MAX_WAIT);
         let run = |method: &'static str, payload: Value| {
             self.invoke(
                 registry,
@@ -203,7 +212,7 @@ pub(crate) fn supports(manifest: &ModuleManifest) -> bool {
         && manifest.permissions.len() == 1
         && manifest.permissions.contains("fs.dataDir")
         && manifest.vault_fixed_keys.is_empty()
-        && [IMAP_MAILBOX_OWNER, CONTACTS, MESSAGES]
+        && [IMAP_MAILBOX_OWNER, CONTACTS, MESSAGES, FOLDERS, BODY]
             .into_iter()
             .all(|name| manifest.commands.contains(name))
 }

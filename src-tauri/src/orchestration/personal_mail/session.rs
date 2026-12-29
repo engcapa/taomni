@@ -37,7 +37,11 @@ pub(super) enum Phase {
     Reviewing,
     Review(Arc<Catalog>, Arc<Plan>),
     Running,
-    Shown(Arc<Catalog>, Arc<Reader>),
+    Shown(
+        Arc<Catalog>,
+        Arc<Reader>,
+        Option<Arc<super::message::Choices>>,
+    ),
 }
 
 pub(super) struct Session {

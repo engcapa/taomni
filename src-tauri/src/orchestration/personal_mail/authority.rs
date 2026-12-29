@@ -1,4 +1,4 @@
-//! This local, human-only command map authorizes exactly two read RPCs.
+//! Local human-only command mapping for a specific Mail operation.
 //! It neither relaxes the shared mail.search network floor nor creates
 //! any dispatch, worktree, delegation or export capability.
 use super::{COMMAND, Result, denied, projection::Action, unavailable};
@@ -23,7 +23,7 @@ pub(super) fn validate(record: &PluginRecord, action: Action) -> Result<()> {
     }
     let mut map = CorePluginCommandRegistry::default();
     let permissions = ["fs.dataDir".into()].into_iter().collect();
-    for method in [IMAP_MAILBOX_OWNER, action.method()] {
+    for method in std::iter::once(IMAP_MAILBOX_OWNER).chain(action.methods().iter().copied()) {
         map.register(PluginCommandMapping {
             plugin_slug: SLUG.into(),
             min_plugin_version: "0.1.61".into(),

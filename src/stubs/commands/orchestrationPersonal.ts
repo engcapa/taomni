@@ -6,6 +6,7 @@ interface Fixture {
   expiresAtMs: number;
   review?: MailReview;
   spent?: boolean;
+  selected?: string;
 }
 
 const sessions = new WeakMap<object, Fixture>();
@@ -31,10 +32,10 @@ export function personalFixture(args: Record<string, unknown>, owner: { generati
   if (!current || context !== current.context || current.expiresAtMs <= Date.now()) throw new Error("Expired");
   if (command.type === "check") return { context, current: true };
   if (command.type === "review" && !current.review && command.accountRef === current.accountRef) {
-    const { accountRef, action, query, folder } = command;
+    const { accountRef, action, query, folder, prepareBody } = command;
     if (folder && folder !== "INBOX") throw new Error("Unavailable");
     current.expiresAtMs = Math.min(current.expiresAtMs, Date.now() + 60000);
-    current.review = { context, review: crypto.randomUUID(), version, name, accountRef, action, query, folder,
+    current.review = { context, review: crypto.randomUUID(), version, name, accountRef, action, query, folder, prepareBody,
       expiresAtMs: current.expiresAtMs };
     return current.review;
   }
@@ -45,7 +46,18 @@ export function personalFixture(args: Record<string, unknown>, owner: { generati
       ? { name: "River Sample", email: "river@example.org" }
       : { subject: "River research notes" };
     const items = Object.values(sample).some((s) => s?.toLowerCase().includes(query.toLowerCase())) ? [sample] : [];
+    if (current.review.prepareBody && items.length && action === "mail.search") {
+      current.selected = crypto.randomUUID();
+      Object.assign(items[0], { messageRef: current.selected });
+    }
     return { context, action, review, page: { items, limited: action === "mail.search" }, expiresAtMs };
+  }
+  if (command.type === "read" && current.review?.prepareBody && current.spent && command.confirmed
+    && command.sourceReview === current.review.review && command.messageRef === current.selected && current.selected) {
+    const messageRef = current.selected;
+    current.selected = undefined;
+    return { context, sourceReview: command.sourceReview, messageRef, expiresAtMs: current.expiresAtMs,
+      subject: "River research notes", text: "The team will meet at the river station." };
   }
   throw new Error("Unavailable");
 }

@@ -25,6 +25,7 @@ mod account;
 mod authority;
 #[cfg(test)]
 pub(crate) mod hosted;
+mod message;
 mod projection;
 mod session;
 #[cfg(test)]
@@ -68,6 +69,13 @@ enum Command {
         action: Action,
         query: String,
         folder: Option<String>,
+        #[serde(default)]
+        prepare_body: bool,
+    },
+    Read {
+        source_review: String,
+        message_ref: String,
+        confirmed: bool,
     },
     Run {
         review: String,
@@ -82,6 +90,7 @@ struct Access<'a> {
     session: &'a Session,
     registry: Arc<PluginRegistry>,
     permit: CoreOperationPermit,
+    until: Instant,
 }
 
 impl<'a> Access<'a> {
@@ -96,6 +105,7 @@ impl<'a> Access<'a> {
         {
             return Err(denied());
         }
+        let until = Instant::now() + Duration::from_secs(12);
         let permit = registry
             .admit_core_operation(
                 OperationKind::ReadData,
@@ -107,6 +117,7 @@ impl<'a> Access<'a> {
             session,
             registry,
             permit,
+            until,
         };
         access.current()?;
         Ok(access)
@@ -163,9 +174,17 @@ impl<'a> Access<'a> {
         action: Action,
         query: String,
         folder: Option<String>,
+        prepare_body: bool,
     ) -> Result<Value> {
         let epoch = self.session.epoch;
-        let search = Search::new(action, query, folder, epoch)?;
+        let mut search = Search::new(action, query, folder, epoch)?;
+        if prepare_body {
+            if action != Action::Subjects {
+                return Err(denied());
+            }
+            search.action = Action::Candidates;
+        }
+        let action = search.action;
         let catalog = self.session.access(|phase| {
             let Phase::Accounts(catalog) = phase else {
                 return Err(denied());
@@ -184,7 +203,7 @@ impl<'a> Access<'a> {
         let review = Uuid::new_v4().to_string();
         let value = json!({
             "review":review,"action":action.name(),"query":search.query.as_str(),"folder":search.folder(),
-            "accountRef":account_ref,"name":account.name.as_str(),"version":record.manifest.version,"expiresAtMs":expires
+            "prepareBody":prepare_body, "accountRef":account_ref,"name":account.name.as_str(),"version":record.manifest.version,"expiresAtMs":expires
         });
         let plan = Arc::new(Plan {
             account_ref,
@@ -204,32 +223,9 @@ impl<'a> Access<'a> {
     }
     fn run(&self, review: String, confirmed: bool) -> Result<Value> {
         let (catalog, plan) = self.session.consume(&review, confirmed)?;
-        let epoch = self.session.epoch;
-        let account = catalog.get(&plan.account_ref)?;
-        let authorized = || {
-            self.current()?;
-            plan.check_time()?;
-            catalog.verify()?;
-            authority::installed(&self.registry, plan.search.action)?;
-            plan.permission
-                .authorize(&*self.owner.try_store_guard()?, epoch, now_ms())
-        };
-        authorized()?;
-        plan.permission.audit(self.owner, epoch)?;
-        let response = plan
-            .reader
-            .query(
-                &self.registry,
-                &account.id,
-                plan.search.read(),
-                &self.permit,
-                &self.session.request_id,
-                &self.session.stop,
-                || authorized().is_ok(),
-            )
-            .map_err(|_| unavailable())?;
-        let page = plan.search.project(&account.id, response, epoch)?;
-        authorized()?;
+        let admitted = self.protect(&catalog, &plan, &plan.permission)?;
+        let (page, choices) = admitted.search()?;
+        admitted.authorized()?;
         let value = json!({"review":review,"action":plan.search.action.name(),"page":page,
             "expiresAtMs":plan.permission.grant.expires_at_ms});
         self.release(&catalog, Some(&plan.reader), |phase| {
@@ -237,7 +233,7 @@ impl<'a> Access<'a> {
             if !matches!(phase, Phase::Running) {
                 return Err(denied());
             }
-            *phase = Phase::Shown(catalog.clone(), plan.reader.clone());
+            *phase = Phase::Shown(catalog.clone(), plan.reader.clone(), choices);
             Ok(value)
         })
     }
@@ -248,7 +244,7 @@ impl<'a> Access<'a> {
                 plan.check_time()?;
                 Ok((catalog.clone(), Some(plan.reader.clone())))
             }
-            Phase::Shown(catalog, reader) => Ok((catalog.clone(), Some(reader.clone()))),
+            Phase::Shown(catalog, reader, _) => Ok((catalog.clone(), Some(reader.clone()))),
             _ => Err(denied()),
         })?;
         authority::installed(&self.registry, Action::Contacts)?;
@@ -274,7 +270,13 @@ fn apply(
             action,
             query,
             folder,
-        } => access.review(account_ref, action, query, folder),
+            prepare_body,
+        } => access.review(account_ref, action, query, folder, prepare_body),
+        Command::Read {
+            source_review,
+            message_ref,
+            confirmed,
+        } => access.open_message(source_review, message_ref, confirmed),
         Command::Run { review, confirmed } => access.run(review, confirmed),
         Command::Check {} => access.check(),
         Command::Clear {} => Err(denied()),

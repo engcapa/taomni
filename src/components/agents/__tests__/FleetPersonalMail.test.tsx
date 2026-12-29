@@ -5,7 +5,7 @@ import { getLocale, setLocale } from "../../../lib/i18n";
 import { signalPluginRegistryChanged } from "../../../lib/pluginRegistryEvents";
 import { localCapabilities } from "../../../lib/orchestration/localPlan";
 import {
-  localAccounts, matchesResults, reviewLocal, runLocal, validLookup,
+  localAccounts, matchesResults, readLocalMessage, reviewLocal, runLocal, validLookup,
   type MailCommand, type MailReview, type MailResults,
 } from "../../../lib/orchestration/personalMail";
 import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
@@ -173,7 +173,7 @@ it("rejects extra transport fields, unapproved accounts, operation mismatches an
   const binding = { context: crypto.randomUUID(), generation: "g" };
   const accountRef = crypto.randomUUID();
   const expiresAtMs = Date.now() + 59000;
-  const lookup = { accountRef, query: "River", folder: "INBOX", action: "mail.search" } as const;
+  const lookup = { accountRef, query: "River", folder: "INBOX", prepareBody: false, action: "mail.search" } as const;
   const review: MailReview = { ...lookup, context: binding.context, expiresAtMs, version: "0.1.61", name: "A", review: crypto.randomUUID() };
   const result: MailResults = { context: binding.context, action: lookup.action, expiresAtMs, review: review.review,
     page: { items: [{ subject: "RIVER" }], limited: false } };
@@ -214,4 +214,95 @@ it("does not accept a raw capability on replicas and shows a translated recovera
   expect(id("query")).toHaveValue("");
   expect(id("folder")).toHaveValue("INBOX");
   expect(actions().filter((x) => x === "run")).toHaveLength(0);
+});
+
+async function offerMessage() {
+  await open();
+  expect(id("prepare")).not.toBeChecked();
+  change("query", "River");
+  click("prepare");
+  expect(id("prepare")).toBeChecked();
+  click("confirm");
+  expect(await screen.findByTestId("confirm-dialog-message")).toHaveTextContent("separate confirmation");
+  await confirm();
+  const selector = await screen.findByTestId("fleet-personal-message") as HTMLSelectElement;
+  expect(selector).toHaveFocus();
+  expect(id("read")).toBeDisabled();
+  expect(screen.queryByTestId("fleet-personal-body")).toBeNull();
+  expect(selector.options[1].text).toBe("River research notes");
+  change("message", selector.options[1].value);
+  expect(id("read")).toBeEnabled();
+  click("read");
+  const message = await screen.findByTestId("confirm-dialog-message");
+  for (const term of ["Local sample", "INBOX", "River research notes", "16 KiB", "0.1.61"]) {
+    expect(message).toHaveTextContent(term);
+  }
+  expect(screen.getByTestId("confirm-dialog-cancel")).toHaveFocus();
+  expect(actions()).toEqual(["accounts", "review", "run"]);
+  return selector.options[1].value;
+}
+
+it("requires a second decision for one cached message and clears the text on close", async () => {
+  const messageRef = await offerMessage();
+  await confirm();
+  const body = await screen.findByTestId("fleet-personal-body");
+  expect(body).toHaveTextContent("The team will meet at the river station.");
+  expect(body.querySelector("a,img,iframe,object,script")).toBeNull();
+  expect(id("again")).toHaveFocus();
+  expect(screen.queryByTestId("fleet-personal-message")).toBeNull();
+  expect(calls()[3]).toEqual({ type: "read", sourceReview: expect.any(String), confirmed: true, messageRef });
+  expect(JSON.stringify(fleet.getState())).not.toContain("river station");
+  click("close");
+  expect(screen.queryByText(/river station/)).toBeNull();
+  expect(actions().at(-1)).toBe("clear");
+});
+
+it("does not read bodies for cancelled or revoked confirmation and resets eligibility on folder changes", async () => {
+  await offerMessage();
+  fireEvent.click(screen.getByTestId("confirm-dialog-cancel"));
+  expect(await screen.findByTestId("fleet-personal-notice")).toHaveTextContent("Message access cancelled");
+  expect(actions()).not.toContain("read");
+  click("again");
+  await choose();
+  expect(id("prepare")).not.toBeChecked();
+  click("prepare");
+  change("folder", "Sent");
+  expect(id("prepare")).not.toBeChecked();
+  change("action", "contacts.search");
+  expect(screen.queryByTestId("fleet-personal-prepare")).toBeNull();
+  change("action", "mail.search");
+  expect(id("prepare")).not.toBeChecked();
+  click("prepare");
+  change("query", "River");
+  click("confirm");
+  await confirm();
+  const next = await screen.findByTestId("fleet-personal-message") as HTMLSelectElement;
+  change("message", next.options[1].value);
+  click("read");
+  await screen.findByTestId("confirm-dialog-message");
+  act(() => vault.setState({ state: "locked", securityEpoch: 5 }));
+  await waitFor(() => expect(screen.queryByTestId("confirm-dialog-message")).toBeNull());
+  expect(screen.queryByTestId("fleet-personal-results")).toBeNull();
+  expect(actions()).not.toContain("read");
+});
+
+it("rejects body offers unless explicitly requested and drops forged, expanded or unsafe body receipts", async () => {
+  const binding = { context: crypto.randomUUID(), generation: "g" };
+  const review: MailReview = { accountRef: crypto.randomUUID(), query: "River", folder: "INBOX", prepareBody: true,
+    action: "mail.search", review: crypto.randomUUID(), version: "0.1.61", name: "Local", context: binding.context,
+    expiresAtMs: Date.now() + 59000 };
+  const choice = { subject: "The river", messageRef: crypto.randomUUID() };
+  const results: MailResults = { review: review.review, action: review.action, expiresAtMs: review.expiresAtMs,
+    context: binding.context, page: { items: [choice], limited: false } };
+  expect(matchesResults(results, { ...review, prepareBody: false })).toBe(false);
+  expect(matchesResults({ ...results, page: { items: [choice, { subject: choice.subject }], limited: true } }, review)).toBe(false);
+  await expect(readLocalMessage(binding, review, results, "not-selected")).rejects.toThrow();
+  expect(actions()).toEqual([]);
+  const body = { ...choice, context: binding.context, sourceReview: review.review, expiresAtMs: review.expiresAtMs, text: "Ok" };
+  for (const patch of [{ messageRef: crypto.randomUUID() }, { sourceReview: "other" }, { subject: "Other" }, { text: "a".repeat(16385) },
+    { text: "文".repeat(5462) }, { text: "<img>" }, { text: "password=wrong" }, { text: "a\u202eb" },
+    { text: "https://example.test" }, { html: "private" }, { attachments: [] }]) {
+    invoke.mockResolvedValueOnce({ ...body, ...patch });
+    await expect(readLocalMessage(binding, review, results, choice.messageRef)).rejects.toThrow();
+  }
 });

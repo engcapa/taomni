@@ -3,6 +3,29 @@
 use super::*;
 use std::path::Path;
 
+pub(crate) fn seed_cached_message(db: &rusqlite::Connection) {
+    use taomni_mail_storage::cache::{upsert_folder, upsert_message};
+    let raw=b"Subject: River inquiry\r\nMessage-ID: <local-inquiry@example.org>\r\nContent-Type: text/plain\r\n\r\nLocal specimen only\r\n";
+    let parsed = taomni_mail_storage::parse_body_message(
+        "default",
+        "INBOX",
+        8,
+        Some(raw.len() as u32),
+        raw,
+        raw.len(),
+    );
+    let folder = taomni_mail_api::message::MailFolder {
+        account_id: "default".into(),
+        name: "INBOX".into(),
+        display_name: "INBOX".into(),
+        uid_validity: Some(17),
+        updated_at: 10,
+        ..Default::default()
+    };
+    upsert_folder(db, &folder).unwrap();
+    upsert_message(db, &parsed).unwrap();
+}
+
 pub(crate) fn exercise(registry: Arc<PluginRegistry>, _profile: &Path) {
     let installed = authority::installed(&registry, Action::Contacts).unwrap();
     let reader = Reader::bind(&registry, &installed).unwrap();
@@ -21,6 +44,7 @@ pub(crate) fn exercise(registry: Arc<PluginRegistry>, _profile: &Path) {
                 account,
                 search.read(),
                 &permit,
+                Instant::now() + Duration::from_secs(12),
                 &Uuid::new_v4().to_string(),
                 &stop,
                 || true,
@@ -92,6 +116,7 @@ async fn owner_lookup(registry: Arc<PluginRegistry>, profile: &Path) {
         action: Action::Subjects,
         query: "legacy".into(),
         folder: Some("INBOX".into()),
+        prepare_body: false,
     })
     .await
     .unwrap();
@@ -102,4 +127,39 @@ async fn owner_lookup(registry: Arc<PluginRegistry>, profile: &Path) {
     let result = call(request()).await.unwrap();
     assert_eq!(result["page"]["items"], json!([{"subject":"legacy"}]));
     assert!(call(request()).await.is_err());
+    let accounts = call(Command::Accounts {}).await.unwrap();
+    let review = call(Command::Review {
+        account_ref: accounts["accounts"][0]["accountRef"]
+            .as_str()
+            .unwrap()
+            .to_owned(),
+        action: Action::Subjects,
+        query: "River".into(),
+        folder: Some("INBOX".into()),
+        prepare_body: true,
+    })
+    .await
+    .unwrap();
+    assert_eq!(review["prepareBody"], true);
+    let source = review["review"].as_str().unwrap().to_owned();
+    let page = call(Command::Run {
+        review: source.clone(),
+        confirmed: true,
+    })
+    .await
+    .unwrap();
+    assert!(!page.to_string().contains("Local specimen"));
+    let message_ref = page["page"]["items"][0]["messageRef"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let read = || Command::Read {
+        source_review: source.clone(),
+        message_ref: message_ref.clone(),
+        confirmed: true,
+    };
+    let body = call(read()).await.unwrap();
+    assert_eq!(body["text"].as_str().unwrap().trim(), "Local specimen only");
+    assert!(body.get("html").is_none());
+    assert!(call(read()).await.is_err());
 }

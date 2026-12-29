@@ -1,0 +1,392 @@
+id: TC-AGENT-088
+title: Require a separate decision for one cached local message
+description: Synthetic browser-only message flow. A hosted signed Mail migration test separately exercises the local cache.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=personal-mail
+- vault_first_run: qa-agent-088
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-personal-open"]'
+- click: '[data-testid="fleet-personal-open"]'
+- wait_for: '[data-testid="fleet-personal-account"]'
+- select_option:
+    selector: '[data-testid="fleet-personal-account"]'
+    label: Local sample
+- fill:
+    selector: '[data-testid="fleet-personal-query"]'
+    value: River
+- assert_enabled: '[data-testid="fleet-personal-prepare"]'
+- click: '[data-testid="fleet-personal-confirm"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '32'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-personal-results"]'
+    contains: River research notes
+- assert_not_visible: '[data-testid="fleet-personal-message"]'
+- assert_not_visible: '[data-testid="fleet-personal-body"]'
+- click: '[data-testid="fleet-personal-again"]'
+- wait_for: '[data-testid="fleet-personal-account"]'
+- select_option:
+    selector: '[data-testid="fleet-personal-account"]'
+    label: Local sample
+- fill:
+    selector: '[data-testid="fleet-personal-query"]'
+    value: River
+- click: '[data-testid="fleet-personal-prepare"]'
+- click: '[data-testid="fleet-personal-confirm"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Check local folder metadata
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: separate confirmation
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-personal-results"]'
+    contains: River research notes
+- wait_for: '[data-testid="fleet-personal-message"]'
+- assert_focus_on: '[data-testid="fleet-personal-message"]'
+- assert_disabled: '[data-testid="fleet-personal-read"]'
+- assert_not_visible: '[data-testid="fleet-personal-body"]'
+- select_option:
+    selector: '[data-testid="fleet-personal-message"]'
+    label: River research notes
+- assert_enabled: '[data-testid="fleet-personal-read"]'
+- click: '[data-testid="fleet-personal-read"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: INBOX
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Local sample
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: River research notes
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 16 KiB
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-personal-notice"]'
+    contains: Message access cancelled
+- assert_not_visible: '[data-testid="fleet-personal-message"]'
+- assert_not_visible: '[data-testid="fleet-personal-body"]'
+- assert_focus_on: '[data-testid="fleet-personal-again"]'
+- click: '[data-testid="fleet-personal-again"]'
+- wait_for: '[data-testid="fleet-personal-account"]'
+- select_option:
+    selector: '[data-testid="fleet-personal-account"]'
+    label: Local sample
+- fill:
+    selector: '[data-testid="fleet-personal-query"]'
+    value: River
+- click: '[data-testid="fleet-personal-prepare"]'
+- click: '[data-testid="fleet-personal-confirm"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Check local folder metadata
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: separate confirmation
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-personal-results"]'
+    contains: River research notes
+- wait_for: '[data-testid="fleet-personal-message"]'
+- assert_focus_on: '[data-testid="fleet-personal-message"]'
+- assert_disabled: '[data-testid="fleet-personal-read"]'
+- assert_not_visible: '[data-testid="fleet-personal-body"]'
+- select_option:
+    selector: '[data-testid="fleet-personal-message"]'
+    label: River research notes
+- assert_enabled: '[data-testid="fleet-personal-read"]'
+- click: '[data-testid="fleet-personal-read"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: INBOX
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Local sample
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: River research notes
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 16 KiB
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-personal-body"]'
+    contains: River research notes
+- assert_text:
+    selector: '[data-testid="fleet-personal-body"]'
+    contains: meet at the river station
+- assert_not_visible: '[data-testid="fleet-personal-read"]'
+- assert_not_visible: '[data-testid="fleet-personal-message"]'
+- assert_focus_on: '[data-testid="fleet-personal-again"]'
+- click: '[data-testid="fleet-personal-close"]'
+- assert_not_visible: '[data-testid="fleet-personal-body"]'
+- assert_focus_on: '[data-testid="fleet-personal-open"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Search titles without opting in to a body selection.
+    ui_standard:
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-BTN-01
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-06
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 8
+    - 9
+    - 11
+    - 13
+    checkpoints:
+    - step: 3
+      expectation: The unlocked main desktop is ready.
+    - step: 5
+      expectation: Search is separate from any worker task.
+    - step: 7
+      expectation: A fresh alias is required.
+    - step: 10
+      expectation: The person may opt in to a separate message choice.
+    - step: 12
+      expectation: The default lookup is limited to recent subjects.
+    - step: 14
+      expectation: The default lookup returns a subject.
+    - step: 15
+      expectation: There is no implicit message selection.
+    - step: 16
+      expectation: No body is part of a subject search.
+    results:
+    - 3
+    - 5
+    - 7
+    - 10
+    - 12
+    - 14
+    - 15
+    - 16
+  - id: R2
+    requirement: Review the exact local message and decline before requesting text.
+    ui_standard:
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    actions:
+    - 17
+    - 19
+    - 20
+    - 21
+    - 22
+    - 25
+    - 31
+    - 33
+    - 39
+    checkpoints:
+    - step: 18
+      expectation: A fresh alias is required.
+    - step: 23
+      expectation: The person can review the expanded metadata scope.
+    - step: 24
+      expectation: This approval does not include the body.
+    - step: 26
+      expectation: The initial result shows the subject.
+    - step: 27
+      expectation: Only an eligible subject can be selected.
+    - step: 28
+      expectation: The first required selection takes focus.
+    - step: 29
+      expectation: No body is preselected.
+    - step: 30
+      expectation: No body is loaded by the search.
+    - step: 32
+      expectation: The selected subject can be reviewed.
+    - step: 34
+      expectation: The original folder is shown.
+    - step: 35
+      expectation: The original alias is shown.
+    - step: 36
+      expectation: Show the selected subject.
+    - step: 37
+      expectation: The limit and plain-text scope are explicit.
+    - step: 38
+      expectation: Default focus permits refusal.
+    - step: 40
+      expectation: Refusal withdraws the page.
+    - step: 41
+      expectation: All message choices were discarded.
+    - step: 42
+      expectation: Refusal displays no text.
+    - step: 43
+      expectation: Focus returns to a fresh lookup.
+    results:
+    - 18
+    - 23
+    - 24
+    - 26
+    - 27
+    - 28
+    - 29
+    - 30
+    - 32
+    - 34
+    - 35
+    - 36
+    - 37
+    - 38
+    - 40
+    - 41
+    - 42
+    - 43
+  - id: R3
+    requirement: Approve one bounded local text projection and close its temporary view.
+    ui_standard:
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-FND-07
+    - UI-I18N-01
+    actions:
+    - 44
+    - 46
+    - 47
+    - 48
+    - 49
+    - 52
+    - 58
+    - 60
+    - 66
+    - 72
+    checkpoints:
+    - step: 45
+      expectation: A fresh alias is required.
+    - step: 50
+      expectation: The person can review the expanded metadata scope.
+    - step: 51
+      expectation: This approval does not include the body.
+    - step: 53
+      expectation: The initial result shows the subject.
+    - step: 54
+      expectation: Only an eligible subject can be selected.
+    - step: 55
+      expectation: The first required selection takes focus.
+    - step: 56
+      expectation: No body is preselected.
+    - step: 57
+      expectation: No body is loaded by the search.
+    - step: 59
+      expectation: The selected subject can be reviewed.
+    - step: 61
+      expectation: The original folder is shown.
+    - step: 62
+      expectation: The original alias is shown.
+    - step: 63
+      expectation: Show the selected subject.
+    - step: 64
+      expectation: The limit and plain-text scope are explicit.
+    - step: 65
+      expectation: Default focus permits refusal.
+    - step: 67
+      expectation: The approved subject accompanies the text.
+    - step: 68
+      expectation: The text belongs to this synthetic message.
+    - step: 69
+      expectation: A second body cannot reuse the selection.
+    - step: 70
+      expectation: The other choices are gone.
+    - step: 71
+      expectation: Another message requires a new search.
+    - step: 73
+      expectation: No message text remains visible.
+    - step: 74
+      expectation: Focus returns to the original trigger.
+    - step: 75
+      expectation: No runtime or dismissal errors.
+    results:
+    - 45
+    - 50
+    - 51
+    - 53
+    - 54
+    - 55
+    - 56
+    - 57
+    - 59
+    - 61
+    - 62
+    - 63
+    - 64
+    - 65
+    - 67
+    - 68
+    - 69
+    - 70
+    - 71
+    - 73
+    - 74
+    - 75
+  visual:
+  - check: Confirmation readability, IME and focus
+    method: manual
+    reason: Check both locales and themes at minimum and maximum font sizes, long unbroken text, duplicate subjects, more than
+      12 options, keyboard selection and cancellation, and Vault lock while deciding.
+  native:
+  - check: Read only after consent and compare IMAP identity again before release
+    method: external
+    reason: Use the hosted signed Mail gate and disposable cache. Verify the initial search never reads a body, a changed UIDVALIDITY,
+      Message-ID or header prevents publication, cancel and lock suppress results, and no attachment, link, sync or read receipt
+      is opened. Verify expiry and replay through the packaged IPC separately.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FND-07
+- UI-I18N-01
+- UI-INP-01
+- UI-KEY-01
+- UI-SEL-01

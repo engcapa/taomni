@@ -78,6 +78,7 @@ fn signed_mail_upgrade_starts_the_installed_host_with_retained_migrated_data() {
     ];
     let raw = b"Subject: Migrated archive\r\n\r\nOriginal from default storage\r\n";
     let db = Connection::open(&caches[0]).unwrap();
+    crate::orchestration::personal_mail::hosted::seed_cached_message(&db);
     let saved = storage::store(&db, "default", "INBOX", 9, 1, raw.as_slice()).unwrap();
     let object = storage::account_root(&db, "default")
         .unwrap()

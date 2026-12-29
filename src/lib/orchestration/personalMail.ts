@@ -21,6 +21,7 @@ export interface LocalLookup {
   accountRef: string;
   query: string;
   folder: string | null;
+  prepareBody: boolean;
 }
 export interface MailReview extends LocalLookup {
   context: string;
@@ -36,6 +37,7 @@ interface LocalContact {
 }
 interface Subject {
   subject: string;
+  messageRef?: string;
 }
 export interface MailResults {
   context: string;
@@ -51,6 +53,7 @@ export interface MailResults {
 export type MailCommand =
   | { type: "accounts" | "clear" | "check" }
   | ({ type: "review" } & LocalLookup)
+  | { type: "read"; sourceReview: string; messageRef: string; confirmed: true }
   | { type: "run"; review: string; confirmed: true };
 
 const issue = () => new Error("orch.error.personalMailUnavailable");
@@ -64,7 +67,8 @@ function line(value: unknown, bytes: number): value is string {
     && !/\b(?:password|secret|token|api[_-]?key|authorization|cookie)\s*[:=]\s*\S/i.test(value);
 }
 
-export function validLookup({ accountRef, action, query, folder }: LocalLookup) {
+export function validLookup({ accountRef, action, query, folder, prepareBody }: LocalLookup) {
+  if (typeof prepareBody !== "boolean" || (prepareBody && action !== "mail.search")) return false;
   if (!uuid(accountRef) || !line(query, 256) || Array.from(query).length < 2
     || Array.from(query).length > 64 || /[%_*?\\]/.test(query)) return false;
   if (action === "contacts.search") return folder === null;
@@ -97,11 +101,11 @@ export async function reviewLocal(binding: MailBinding, accounts: AccountList, l
   const selected = accounts.accounts.find((a) => a.accountRef === lookup.accountRef);
   if (!selected || accounts.context !== binding.context || !live(accounts.expiresAtMs, 180000)
     || !validLookup(lookup)) throw issue();
-  const reply = await send<MailReview>(binding, { type: "review", ...lookup }, 9);
+  const reply = await send<MailReview>(binding, { type: "review", ...lookup }, 10);
   if (!uuid(reply.review) || reply.name !== selected.name || reply.accountRef !== selected.accountRef
     || !live(reply.expiresAtMs, 60000) || reply.expiresAtMs > accounts.expiresAtMs
     || reply.version !== accounts.version || reply.version !== localVersion || reply.action !== lookup.action
-    || reply.query !== lookup.query || reply.folder !== lookup.folder) throw issue();
+    || reply.prepareBody !== lookup.prepareBody || reply.query !== lookup.query || reply.folder !== lookup.folder) throw issue();
   return reply;
 }
 
@@ -115,8 +119,14 @@ export function matchesResults(reply: MailResults, plan: MailReview) {
   const seen = new Set<string>();
   for (const row of reply.page.items) {
     if (!contacts) {
-      if (!fields(row, 1) || !("subject" in row) || !line(row.subject, 512)
+      if (!(fields(row, 1) || fields(row, 2)) || !("subject" in row) || !line(row.subject, 512)
         || !row.subject.toLowerCase().includes(needle)) return false;
+      if ("messageRef" in row) {
+        if (!plan.prepareBody || !uuid(row.messageRef) || typeof row.messageRef !== "string" || seen.has(row.messageRef)
+          || reply.page.items.filter((other) => !!other && typeof other === "object"
+            && "subject" in other && other.subject === row.subject).length !== 1) return false;
+        seen.add(row.messageRef);
+      } else if (!fields(row, 1)) return false;
       continue;
     }
     if (!fields(row, 2) || !("email" in row) || !line(row.email, 254)
@@ -145,4 +155,40 @@ export async function checkPersonal(binding: MailBinding) {
 export async function clearPersonal(binding: MailBinding) {
   const reply = await send<{ context: string; cleared: true }>(binding, { type: "clear" }, 2);
   if (reply.cleared !== true) throw issue();
+}
+
+export interface MessageChoice {
+  messageRef: string;
+  subject: string;
+}
+export interface LocalBody extends MessageChoice {
+  context: string;
+  sourceReview: string;
+  text: string;
+  expiresAtMs: number;
+}
+
+export function availableMessages(results: MailResults) {
+  return results.page.items.filter((row): row is MessageChoice =>
+    "subject" in row && "messageRef" in row && uuid(row.messageRef));
+}
+
+function safeBody(text: string) {
+  return typeof text === "string" && text.trim().length > 0 && text.length <= 16384
+    && encoder.encode(text).length <= 16384 && !text.includes("://")
+    && !/[\p{Cc}\p{Cs}<>\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/u.test(text.replace(/[\n\r\t]/g, ""))
+    && !/\b(?:password|secret|token|api[_-]?key|authorization|cookie)\s*[:=]\s*\S/i.test(text);
+}
+
+export async function readLocalMessage(binding: MailBinding, review: MailReview, results: MailResults, messageRef: string) {
+  if (binding.context !== review.context || review.action !== "mail.search" || !review.prepareBody
+    || !validLookup(review) || !matchesResults(results, review) || review.version !== localVersion) throw issue();
+  const message = availableMessages(results).find((row) => row.messageRef === messageRef);
+  if (!message) throw issue();
+  const body = await send<LocalBody>(binding, {
+    type: "read", sourceReview: review.review, messageRef, confirmed: true,
+  }, 6);
+  if (body.sourceReview !== review.review || body.messageRef !== messageRef || body.subject !== message.subject
+    || !safeBody(body.text) || body.expiresAtMs !== results.expiresAtMs || !live(body.expiresAtMs, 60000)) throw issue();
+  return body;
 }

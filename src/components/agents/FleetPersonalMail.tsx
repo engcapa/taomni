@@ -6,8 +6,8 @@ import { useT } from "../../lib/i18n";
 import { PLUGIN_REGISTRY_CHANGED, subscribePluginRegistryChanges } from "../../lib/pluginRegistryEvents";
 import { isTauriRuntime } from "../../lib/runtime";
 import {
-  checkPersonal, clearPersonal, localAccounts, reviewLocal, runLocal, validLookup,
-  type LocalAccount, type MailAction, type MailBinding, type MailResults,
+  checkPersonal, clearPersonal, localAccounts, readLocalMessage, reviewLocal, runLocal, validLookup,
+  type LocalAccount, type LocalBody, type MailAction, type MailBinding, type MailResults, type MailReview, type MessageChoice,
 } from "../../lib/orchestration/personalMail";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
@@ -15,6 +15,7 @@ import { ThemedSelect } from "../ThemedSelect";
 import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
 import { Modal } from "../ui/Modal";
+import { FleetPersonalMessage } from "./FleetPersonalMessage";
 
 interface Selection extends MailBinding {
   epoch: number;
@@ -131,8 +132,8 @@ function Results({ result }: { result: MailResults }) {
   </div>;
 }
 
-type Notice = "personalEmpty" | "personalDismissed" | "personalExpired" | "personalFailed";
-type Working = "personalLoading" | "personalReviewing" | "personalRunning";
+type Notice = "personalBodyCancelled" | "personalBodyFailed" | "personalEmpty" | "personalDismissed" | "personalExpired" | "personalFailed";
+type Working = "personalBodyLoading" | "personalLoading" | "personalReviewing" | "personalRunning";
 
 function Lookup({ target, again, close, opener }: {
   target: Selection;
@@ -149,6 +150,10 @@ function Lookup({ target, again, close, opener }: {
   const [folder, setFolder] = useState("INBOX");
   const [notice, setNotice] = useState<Notice>();
   const [working, setWorking] = useState<Working | undefined>("personalLoading");
+  const [prepareBody, setPrepareBody] = useState(false);
+  const [offered, setOffered] = useState<MailReview>();
+  const [body, setBody] = useState<LocalBody>();
+  const checking = useRef<Promise<void> | undefined>(undefined);
   const [results, setResults] = useState<MailResults>();
   const active = useRef(false);
   const busy = useRef(false);
@@ -157,7 +162,7 @@ function Lookup({ target, again, close, opener }: {
   const form = useRef<HTMLDivElement>(null);
   const retry = useRef<HTMLButtonElement>(null);
   const current = () => active.current && live(target);
-  const lookup = { accountRef, action, query, folder: action === "mail.search" ? folder : null };
+  const lookup = { accountRef, action, query, prepareBody, folder: action === "mail.search" ? folder : null };
   const valid = validLookup(lookup);
   const ready = !!accounts && !notice && !results;
 
@@ -172,6 +177,8 @@ function Lookup({ target, again, close, opener }: {
     if (!current()) return;
     release();
     setResults(undefined);
+    setOffered(undefined);
+    setBody(undefined);
     setAccounts(undefined);
     setAccountRef("");
     setQuery("");
@@ -206,21 +213,55 @@ function Lookup({ target, again, close, opener }: {
   }, [binding, target]);
 
   useLayoutEffect(() => {
-    if (notice || results) retry.current?.focus();
+    const select = form.current?.querySelector<HTMLElement>('[data-testid="fleet-personal-message"]');
+    if (select) select.focus();
+    else if (notice || results || body) retry.current?.focus();
     else if (ready) form.current?.querySelector<HTMLElement>('[data-testid="fleet-personal-account"]')?.focus();
-  }, [notice, results, ready]);
+  }, [notice, results, ready, body]);
 
   useEffect(() => {
-    if (!results) return;
-    let pending = false;
+    if (!results && !body) return;
     const handle = window.setInterval(() => {
-      if (!pending && current()) {
-        pending = true;
-        void checkPersonal(binding).catch(() => end("personalFailed")).finally(() => { pending = false; });
+      if (!checking.current && !busy.current && current()) {
+        checking.current = checkPersonal(binding).catch(() => end("personalFailed"))
+          .finally(() => { checking.current = undefined; });
       }
     }, 2000);
     return () => window.clearInterval(handle);
-  }, [results, binding]);
+  }, [results, body, binding]);
+
+  async function decideMessage(message: MessageChoice) {
+    if (!results || !offered?.folder || busy.current || !current()) return;
+    busy.current = true;
+    setWorking("personalBodyLoading");
+    try {
+      // A pending freshness check must finish before consuming this page.
+      await checking.current;
+      if (!current()) return;
+      const controller = new AbortController();
+      decision.current = controller;
+      const answer = await confirmAppDialog({
+        title: t("orchestration.personalBodyTitle"), danger: true, confirmLabel: t("orchestration.personalBodyConfirm"),
+        signal: controller.signal,
+        message: t("orchestration.personalBodyQuestion", {
+          name: offered.name, folder: offered.folder, version: offered.version, subject: message.subject,
+        }),
+      });
+      decision.current = undefined;
+      if (!current() || controller.signal.aborted) return;
+      if (!answer) return end("personalBodyCancelled");
+      if (Date.now() >= offered.expiresAtMs) return end("personalExpired");
+      const content = await readLocalMessage(binding, offered, results, message.messageRef);
+      if (!current()) return;
+      setOffered(undefined);
+      setResults(undefined);
+      setBody(content);
+      busy.current = false;
+      setWorking(undefined);
+    } catch {
+      end("personalBodyFailed");
+    }
+  }
 
   async function review() {
     if (!valid || !accounts || busy.current || !current()) return;
@@ -239,7 +280,8 @@ function Lookup({ target, again, close, opener }: {
         signal: controller.signal,
         message: t("orchestration.personalConfirmMessage", {
           name: plan.name, version: plan.version, query: plan.query, scope,
-          limit: t(plan.folder === null ? "orchestration.personalContactHint" : "orchestration.personalFolderHint"),
+          limit: t(plan.folder === null ? "orchestration.personalContactHint" : "orchestration.personalFolderHint")
+            + (plan.prepareBody ? "\n" + t("orchestration.personalMetadata") : ""),
         }),
       });
       decision.current = undefined;
@@ -249,6 +291,8 @@ function Lookup({ target, again, close, opener }: {
       setWorking("personalRunning");
       const output = await runLocal(binding, plan);
       if (!current()) return;
+      if (plan.prepareBody) setOffered(plan);
+      busy.current = false;
       setResults(output);
       setAccounts(undefined);
       setAccountRef("");
@@ -278,7 +322,7 @@ function Lookup({ target, again, close, opener }: {
       <Button data-testid="fleet-personal-close" onClick={close}>{t("orchestration.personalClose")}</Button>
       {ready && <Button data-testid="fleet-personal-confirm" variant="primary" disabled={!valid || !!working}
         onClick={() => void review()}>{t("orchestration.personalReview")}</Button>}
-      {(notice || results) && <Button data-testid="fleet-personal-again" ref={retry} variant="primary"
+      {(notice || results || body) && <Button disabled={!!working} data-testid="fleet-personal-again" ref={retry} variant="primary"
         onClick={again}>{t("orchestration.personalAgain")}</Button>}
     </>}>
     <div ref={form} className="space-y-3 break-words text-xs text-[var(--taomni-text)]">
@@ -286,17 +330,17 @@ function Lookup({ target, again, close, opener }: {
       {ready && <>
         <p className="text-[var(--taomni-text-muted)]">{t("orchestration.personalEligible")}</p>
         <Accounts accounts={accounts.accounts} value={accountRef} disabled={!!working}
-          choose={(value) => { setAccountRef(value); setQuery(""); setFolder("INBOX"); }} />
+          choose={(value) => { setAccountRef(value); setPrepareBody(false); setQuery(""); setFolder("INBOX"); }} />
         <label className="block">{t("orchestration.personalAction")}
           <select className="taomni-input w-full" data-testid="fleet-personal-action" value={action} disabled={!!working}
-            onChange={(e) => { setAction(e.target.value === "mail.search" ? "mail.search" : "contacts.search"); setQuery(""); setFolder("INBOX"); }}>
+            onChange={(e) => { setAction(e.target.value === "mail.search" ? "mail.search" : "contacts.search"); setPrepareBody(false); setQuery(""); setFolder("INBOX"); }}>
             <option value="mail.search">{t("orchestration.personalSubjects")}</option>
             <option value="contacts.search">{t("orchestration.personalContacts")}</option>
           </select>
         </label>
         {action === "mail.search" && <label className="block">{t("orchestration.personalFolder")}
           <input className="taomni-input w-full" data-testid="fleet-personal-folder" value={folder} disabled={!!working}
-            autoComplete="off" spellCheck={false} onKeyDown={keyDown} onChange={(e) => setFolder(e.target.value)} />
+            autoComplete="off" spellCheck={false} onKeyDown={keyDown} onChange={(e) => { setPrepareBody(false); setFolder(e.target.value); }} />
         </label>}
         <p>{t(action === "mail.search" ? "orchestration.personalFolderHint" : "orchestration.personalContactHint")}</p>
         <label className="block">{t("orchestration.personalQuery")}
@@ -304,12 +348,25 @@ function Lookup({ target, again, close, opener }: {
             autoComplete="off" spellCheck={false} disabled={!!working} onKeyDown={keyDown} onChange={(e) => setQuery(e.target.value)} />
         </label>
         <p className="text-[var(--taomni-text-muted)]">{t("orchestration.personalQueryHint")}</p>
+        {action === "mail.search" && <label className="flex min-h-6 items-start gap-2">
+          <input className="taomni-checkbox" type="checkbox" data-testid="fleet-personal-prepare"
+            checked={prepareBody} disabled={!!working} onChange={(e) => setPrepareBody(e.target.checked)} />
+          {t("orchestration.personalPrepare")}
+        </label>}
+        {prepareBody && <p>{t("orchestration.personalMetadata")}</p>}
       </>}
       {working && <p role="status">{t(`orchestration.${working}`)}</p>}
       {notice && <p role="status" className="select-text" data-testid="fleet-personal-notice">
         {t(`orchestration.${notice}`)}
       </p>}
       {results && <Results result={results} />}
+      {results && offered && <FleetPersonalMessage results={results} disabled={!!working}
+        decide={(message) => void decideMessage(message)} />}
+      {body && <section className="space-y-2 select-text" data-testid="fleet-personal-body" aria-live="polite">
+        <p className="break-all font-medium"><bdi>{body.subject}</bdi></p>
+        <div className="whitespace-pre-wrap break-words" dir="auto">{body.text}</div>
+        <p className="text-[var(--taomni-text-muted)]">{t("orchestration.personalTemporary")}</p>
+      </section>}
     </div>
   </Modal>;
 }

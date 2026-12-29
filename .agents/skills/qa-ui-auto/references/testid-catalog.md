@@ -4169,6 +4169,10 @@
 - `[data-testid="fleet-personal-query"]` — interactive [optional] — F-WS-6.fleet-personal-query
 - `[data-testid="fleet-personal-confirm"]` — interactive [optional] — F-WS-6.fleet-personal-confirm
 - `[data-testid="fleet-personal-notice"]` — display [optional] — F-WS-6.fleet-personal-notice
+- `[data-testid="fleet-personal-prepare"]` — interactive [optional] — F-WS-6.fleet-personal-prepare
+- `[data-testid="fleet-personal-message"]` — interactive [optional] — F-WS-6.fleet-personal-message
+- `[data-testid="fleet-personal-read"]` — interactive [optional] — F-WS-6.fleet-personal-read
+- `[data-testid="fleet-personal-body"]` — display [optional] — F-WS-6.fleet-personal-body
 - `[data-testid="fleet-personal-results"]` — display [optional] — F-WS-6.fleet-personal-results
 - `[data-testid="fleet-personal-again"]` — interactive [optional] — F-WS-6.fleet-personal-again
 - `[data-testid="fleet-personal-close"]` — interactive [optional] — F-WS-6.fleet-personal-close

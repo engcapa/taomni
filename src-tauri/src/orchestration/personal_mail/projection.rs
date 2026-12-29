@@ -30,19 +30,30 @@ pub(super) enum Action {
     Contacts,
     #[serde(rename = "mail.search")]
     Subjects,
+    #[serde(skip)]
+    Candidates,
+    #[serde(skip)]
+    Message,
 }
 
 impl Action {
     pub(super) fn name(self) -> &'static str {
         match self {
             Self::Contacts => "contacts.search",
-            Self::Subjects => "mail.search",
+            Self::Subjects | Self::Candidates => "mail.search",
+            Self::Message => "mail.read",
         }
     }
-    pub(super) fn method(self) -> &'static str {
+    pub(super) fn methods(self) -> &'static [&'static str] {
         match self {
-            Self::Contacts => "mail_search_contacts",
-            Self::Subjects => "mail_list_cached_messages",
+            Self::Contacts => &["mail_search_contacts"],
+            Self::Subjects => &["mail_list_cached_messages"],
+            Self::Candidates => &["mail_list_cached_messages", "mail_list_cached_folders"],
+            Self::Message => &[
+                "mail_list_cached_messages",
+                "mail_list_cached_folders",
+                "mail_get_cached_body",
+            ],
         }
     }
 }
