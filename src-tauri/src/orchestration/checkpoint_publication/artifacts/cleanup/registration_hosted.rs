@@ -11,6 +11,16 @@ use crate::orchestration::{
 #[test]
 #[ignore = "Requires a disposable local Git checkout on the hosted Linux runner"]
 fn orchestration_native_registration_preserves_only_the_missing_original_checkout_path() {
+    interrupted(false);
+}
+
+#[test]
+#[ignore = "Requires the existing hosted Linux checkout fixture and a disposable private profile"]
+fn orchestration_native_unregistered_preserves_only_the_original_reviewed_files() {
+    interrupted(true);
+}
+
+fn interrupted(move_registration: bool) {
     assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
     let tmp = tempfile::tempdir().unwrap();
     let base = tmp.path().canonicalize().unwrap();
@@ -168,6 +178,67 @@ fn orchestration_native_registration_preserves_only_the_missing_original_checkou
     };
     let select = || json!({"type":"inspect","worktreeId":wt.worktree_id});
     let accept = |step: &str, source: &Value| json!({"type":step,"confirmed":true,"review":source["review"],"worktreeId":wt.worktree_id});
+    if move_registration {
+        // The shared hosted setup has completed. The inspection and both
+        // decisions below run solely through production read-only APIs.
+        let request = |owner: &OrchestrationService, scope: &str, op: Value| {
+            crate::orchestration::artifact_retirement::execute(
+                owner,
+                &AuthenticatedPrincipal::desktop_human("main", now_ms()),
+                owner.vault_epoch(),
+                json!({"generation":"g","runId":claim.run_id,
+                    "command":{"type":"cleanup","operation":{"type":scope,"action":op}}}),
+            )
+        };
+        let inspect =
+            |owner: &OrchestrationService| request(owner, "unregistered", select()).unwrap();
+        assert_eq!(inspect(&svc)["reason"], "noBaseline");
+        let stage = request(&svc, "retained", select()).unwrap();
+        let files = request(&svc, "retained", accept("compare", &stage)).unwrap();
+        let kept = request(&svc, "retained", accept("keep", &files)).unwrap();
+        assert_eq!(kept["status"], "kept");
+        let moved = base.join("retired-metadata");
+        let entry = lock.parent().unwrap();
+        let pointer = fs::read(wt.worktree_path.join(".git")).unwrap();
+        fs::rename(entry, &moved).unwrap();
+        let compare = |owner: &OrchestrationService| {
+            let view = inspect(owner);
+            assert_eq!(view["status"], "unregisteredInspection", "{view}");
+            assert_eq!(view["lockedAtBaseline"], true);
+            assert_eq!(view["currentLockKnown"], false);
+            assert_eq!(view["retainedAtMs"], kept["recordedAtMs"]);
+            assert!(view.get("checkout").is_none());
+            request(owner, "unregistered", accept("verify", &view)).unwrap()
+        };
+        let interrupted = compare(&svc);
+        assert_eq!(interrupted["status"], "unregisteredReady");
+        drop(svc);
+        let owner = OrchestrationService::open_persistent(&profile, "g").unwrap();
+        assert!(request(&owner, "unregistered", accept("record", &interrupted)).is_err());
+        let fresh = compare(&owner);
+        let done = request(&owner, "unregistered", accept("record", &fresh)).unwrap();
+        assert_eq!(done["status"], "unregisteredRecorded");
+        assert_eq!(done["cleanupPending"], true);
+        assert_eq!(done["quarantined"], true);
+        assert_eq!(done["filesChanged"], false);
+        assert!(request(&owner, "unregistered", accept("record", &fresh)).is_err());
+        drop(owner);
+        let owner = OrchestrationService::open_persistent(&profile, "g").unwrap();
+        let again = compare(&owner);
+        assert_eq!(again["status"], "unregisteredSame");
+        assert_eq!(again["previousAtMs"], done["recordedAtMs"]);
+        assert!(again["review"].is_null());
+        assert!(!entry.exists());
+        assert_eq!(fs::read(wt.worktree_path.join(".git")).unwrap(), pointer);
+        assert_eq!(
+            fs::read(wt.worktree_path.join("guide.txt")).unwrap(),
+            b"original"
+        );
+        assert_eq!(fs::read(moved.join("locked")).unwrap(), before);
+        assert_eq!(ledger(&owner), initial);
+        assert_eq!(call(&owner, select()).unwrap()["reason"], "otherReceipt");
+        return;
+    }
     assert_eq!(call(&svc, select()).unwrap()["reason"], "partial");
     let offline = base.join("offline");
     fs::rename(&wt.worktree_path, &offline).unwrap();

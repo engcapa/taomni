@@ -15,14 +15,14 @@ export interface CheckoutReviewProps extends ArchiveTarget {
 }
 
 interface Actions<I, M, R, P> {
-  capability: "worktree.retained" | "worktree.registration";
+  capability: "worktree.retained" | "worktree.registration" | "worktree.unregistered";
   inspect: (target: ArchiveTarget, choice: Checkout) => Promise<I | P>;
   compare: (target: ArchiveTarget, view: I) => Promise<M | P>;
   keep: (target: ArchiveTarget, view: I, proof: M) => Promise<R | P>;
   dismiss: (target: ArchiveTarget, review: string) => Promise<void>;
 }
 
-// The two owner reviews use one exclusive backend approval slot. Keep
+// The owner reviews use one exclusive backend approval slot. Keep
 // their distinct capabilities and typed IPC validators outside this hook.
 export function useCheckoutReview<
   I extends { review: string; worktreeId: string; expiresAtMs: number },
@@ -56,6 +56,7 @@ export function useCheckoutReview<
     return request === version.current && state.connected && !state.loading && state.windowLabel === "main"
       && state.subscriptionId === subscription && state.generation === target.generation
       && state.capabilities.includes("worktree.recovery") && state.capabilities.includes(api.capability)
+      && (api.capability !== "worktree.unregistered" || state.capabilities.includes("worktree.retained"))
       && state.runs.some((r) => r.id === target.runId && r.state === "archived")
       && !auth.transitionPending && !auth.requiresUnlock && auth.state === "unlocked" && auth.securityEpoch === epoch;
   }

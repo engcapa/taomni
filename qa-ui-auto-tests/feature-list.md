@@ -17891,6 +17891,70 @@ controls:
   selector: '[data-testid="fleet-cli-note"]'
   kind: display
   optional: true
+- id: fleet-unregistered-open
+  selector: '[data-testid="fleet-unregistered-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-unregistered-error
+  selector: '[data-testid="fleet-unregistered-error"]'
+  kind: display
+  optional: true
+- id: fleet-unregistered-receipt
+  selector: '[data-testid="fleet-unregistered-receipt"]'
+  kind: display
+  optional: true
+- id: fleet-unregistered-modal
+  selector: '[data-testid="fleet-unregistered-modal"]'
+  kind: display
+  optional: true
+- id: fleet-unregistered-cancel
+  selector: '[data-testid="fleet-unregistered-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-unregistered-back
+  selector: '[data-testid="fleet-unregistered-back"]'
+  kind: interactive
+  optional: true
+- id: fleet-unregistered-record
+  selector: '[data-testid="fleet-unregistered-record"]'
+  kind: interactive
+  optional: true
+- id: fleet-unregistered-verify
+  selector: '[data-testid="fleet-unregistered-verify"]'
+  kind: interactive
+  optional: true
+- id: fleet-unregistered-next
+  selector: '[data-testid="fleet-unregistered-next"]'
+  kind: interactive
+  optional: true
+- id: fleet-unregistered-inspect
+  selector: '[data-testid="fleet-unregistered-inspect"]'
+  kind: interactive
+  optional: true
+- id: fleet-unregistered-choice
+  selector: '[data-testid="fleet-unregistered-choice"]'
+  kind: interactive
+  optional: true
+- id: fleet-unregistered-block
+  selector: '[data-testid="fleet-unregistered-block"]'
+  kind: display
+  optional: true
+- id: fleet-unregistered-evidence
+  selector: '[data-testid="fleet-unregistered-evidence"]'
+  kind: display
+  optional: true
+- id: fleet-unregistered-outcome
+  selector: '[data-testid="fleet-unregistered-outcome"]'
+  kind: display
+  optional: true
+- id: fleet-unregistered-expired
+  selector: '[data-testid="fleet-unregistered-expired"]'
+  kind: display
+  optional: true
+- id: fleet-unregistered-confirm
+  selector: '[data-testid="fleet-unregistered-confirm"]'
+  kind: interactive
+  optional: true
 - id: fleet-registration-open
   selector: '[data-testid="fleet-registration-open"]'
   kind: interactive
@@ -18013,6 +18077,10 @@ controls:
   optional: true
 - id: fleet-retained-expired
   selector: '[data-testid="fleet-retained-expired"]'
+  kind: display
+  optional: true
+- id: fleet-retained-link-evidence
+  selector: '[data-testid="fleet-retained-link-evidence"]'
   kind: display
   optional: true
 - id: fleet-retained-confirm
@@ -20109,6 +20177,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R606–R610 的 TC-AGENT-152 覆盖归档本人以原留存凭据核对登记缺失但原件仍在的工作树，逐项同意本机比对和保全，拒绝文件变化、别名和冲突，始终保持隔离。Git、Vault、实际记录、卷和原生窗口另取托管证据。
 
 R601–R605 的 TC-AGENT-151 复核配套 CLI 的 Gemini API 账户、单次只读请求与本人限时回答。浏览器只演练计划、展示和不确定回执。签名、进程、凭据、网络、限流和账单另行取证。
 

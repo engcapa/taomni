@@ -1,6 +1,7 @@
 //! Keep a single local observation and its audit entry together. Neither
 //! record claims the checkout was removed or changes quarantine.
 use super::*;
+use crate::orchestration::git_branch_read::retained::Linked;
 
 const PREFIX: &str = "artifact.retire.v1.retained.";
 const POLICY: &str = "worktree.retained.v1";
@@ -12,9 +13,23 @@ pub(super) struct Saved {
     review: String,
     pub time: i64,
     metadata: String,
-    files: usize,
-    bytes: u64,
+    pub(super) files: usize,
+    pub(super) bytes: u64,
     pub(super) locked: bool,
+    // Older records keep their original serialized shape and audit digest.
+    // They cannot prove the old management parent or the pointer identity.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub(super) linked: Option<Linked>,
+}
+
+fn present<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<Linked>, D::Error> {
+    Linked::deserialize(d).map(Some)
 }
 
 impl Saved {
@@ -27,6 +42,14 @@ impl Saved {
 
     pub(super) fn matches(&self, sample: &Sample) -> bool {
         self.files == sample.files && self.bytes == sample.bytes && self.metadata == sample.metadata
+    }
+
+    pub(super) fn exact(&self, s: &OrchestrationStore, id: &str) -> Result<bool> {
+        s.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM settings WHERE key=?1 AND value_json=?2 AND updated_at=?3)",
+            params![format!("{PREFIX}{id}"),json!(self).to_string(),self.time],
+            |r|r.get(0),
+        ).map_err(|_|changed())
     }
 
     fn audit(&self, item: &Item) -> Result<String> {
@@ -104,6 +127,7 @@ pub(super) fn keep(
         files: sample.files,
         bytes: sample.bytes,
         locked: probe.locked,
+        linked: Some(probe.linked.clone()),
     };
     let inserted=s.conn.execute(
         "INSERT INTO settings(key,value_json,updated_at) VALUES(?1,?2,?3) ON CONFLICT(key) DO NOTHING",
@@ -125,4 +149,26 @@ pub(super) fn keep(
         .filter(|current| current == &record)
         .ok_or_else(changed)?;
     Ok(stored.receipt(item))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn r606_legacy_retention_keeps_its_original_audit_shape_and_gains_no_inferred_link() {
+        let raw = r#"{"stamp":"a","review":"b","time":42,"metadata":"c","files":2,"bytes":20,"locked":false}"#;
+        let original: Saved = serde_json::from_str(raw).unwrap();
+        assert!(original.linked.is_none());
+        assert_eq!(serde_json::to_string(&original).unwrap(), raw);
+        for injected in [
+            Value::Null,
+            json!({}),
+            json!({"directory":"1:2","checkout":"digest","extra":true}),
+        ] {
+            let mut current = json!(original);
+            current["linked"] = injected;
+            assert!(serde_json::from_value::<Saved>(current).is_err());
+        }
+    }
 }

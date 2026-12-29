@@ -26,9 +26,16 @@ impl Sample {
     // No payload reads at publication. A moved file, same-length edit,
     // recreated directory or relinked path must invalidate the decision.
     pub fn recheck(&self, probe: &Probe) -> Result<()> {
+        self.stable(&probe.checkout, &mut || true)
+    }
+
+    pub(super) fn stable(&self, checkout: &File, check: &mut impl FnMut() -> bool) -> Result<()> {
         for (relative, (folder, prior)) in &self.entries {
-            let handle = open_path(&probe.checkout, Path::new(relative), *folder)
-                .map_err(|_| Issue::Identity)?;
+            if !check() {
+                return Err(Issue::Interrupted);
+            }
+            let handle =
+                open_path(checkout, Path::new(relative), *folder).map_err(|_| Issue::Identity)?;
             if stamp(&handle, *folder)? != *prior {
                 return Err(Issue::Identity);
             }
@@ -39,36 +46,44 @@ impl Sample {
 
 impl Probe {
     pub fn sample(&self, head: &str, check: &mut impl FnMut() -> bool) -> Result<Sample> {
-        let mut state = Walker::default();
-        state.visit(&self.checkout, "", 0, check)?;
-        // Match the original worktree fingerprint only in its clean-status
-        // form. Never invoke Git status or an index/filter while inspecting
-        // a quarantined tree. A mismatch is inconclusive, not permission.
-        let mut digest = Sha256::new();
-        digest.update(head.as_bytes());
-        digest.update(b"\0\0");
-        for (path, content) in &state.files {
-            digest.update(path.as_bytes());
-            digest.update(b":");
-            let length = state.entries.get(path).ok_or(Issue::Identity)?.1.2;
-            digest.update(length.to_le_bytes());
-            digest.update(b":");
-            digest.update(content.as_bytes());
-            digest.update(b"\n");
-        }
-        let sample = Sample {
-            files: state.files.len(),
-            bytes: state.total,
-            content: hex::encode(digest.finalize()),
-            metadata: hash(&state.entries)?,
-            entries: state.entries,
-        };
-        if !check() {
-            return Err(Issue::Interrupted);
-        }
-        sample.recheck(self)?;
-        Ok(sample)
+        sample(&self.checkout, head, check)
     }
+}
+
+pub(super) fn sample(
+    checkout: &File,
+    head: &str,
+    check: &mut impl FnMut() -> bool,
+) -> Result<Sample> {
+    let mut state = Walker::default();
+    state.visit(checkout, "", 0, check)?;
+    // Match the original worktree fingerprint only in its clean-status
+    // form. Never invoke Git status or an index/filter while inspecting
+    // a quarantined tree. A mismatch is inconclusive, not permission.
+    let mut digest = Sha256::new();
+    digest.update(head.as_bytes());
+    digest.update(b"\0\0");
+    for (path, content) in &state.files {
+        digest.update(path.as_bytes());
+        digest.update(b":");
+        let length = state.entries.get(path).ok_or(Issue::Identity)?.1.2;
+        digest.update(length.to_le_bytes());
+        digest.update(b":");
+        digest.update(content.as_bytes());
+        digest.update(b"\n");
+    }
+    let sample = Sample {
+        files: state.files.len(),
+        bytes: state.total,
+        content: hex::encode(digest.finalize()),
+        metadata: hash(&state.entries)?,
+        entries: state.entries,
+    };
+    if !check() {
+        return Err(Issue::Interrupted);
+    }
+    sample.stable(checkout, check)?;
+    Ok(sample)
 }
 
 impl Walker {

@@ -39,7 +39,7 @@ function date(ms: number) {
   return new Date(ms).toLocaleString(getLocale());
 }
 
-export function FleetRetainedCheckout(props: CheckoutReviewProps) {
+export function FleetRetainedCheckout({ recordLinks, ...props }: CheckoutReviewProps & { recordLinks?: boolean }) {
   const t = useT();
   const { target, disabled, page, selected, busy, notice, inspection, measured, protection, accepted, opener, cancel,
     expired, choice, prompt, confirming, act, choose, setAccepted } =
@@ -115,6 +115,7 @@ export function FleetRetainedCheckout(props: CheckoutReviewProps) {
             <p>{t(resultKeys[measured.status])}</p>
           </div> : <p>{t("orchestration.retainedReadScope")}</p>}
           {expired && <p role="alert" data-testid="fleet-retained-expired">{t("orchestration.recoveryExpired")}</p>}
+          {confirming && recordLinks && <p data-testid="fleet-retained-link-evidence">{t("orchestration.unregisteredBaseline")}</p>}
           {prompt && <label key={confirming ? "keep" : "read"} className="flex items-start gap-2">
             <input type="checkbox" className="taomni-checkbox" data-testid="fleet-retained-confirm"
               disabled={expired || !!busy} checked={accepted && !expired} onChange={(e) => setAccepted(e.target.checked)} />

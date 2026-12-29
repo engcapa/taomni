@@ -9,7 +9,9 @@ use std::{io, os::unix::fs::MetadataExt};
 
 #[path = "git_registration.rs"]
 mod registration;
-pub(in crate::orchestration) use registration::{Registration, Witness};
+pub(in crate::orchestration) use registration::{
+    Available, Compared, Linked, Registration, Witness,
+};
 
 #[path = "git_retained_files.rs"]
 mod files;
@@ -54,6 +56,7 @@ pub(in crate::orchestration) struct Probe {
     worktrees: File,
     pub stamp: String,
     pub locked: bool,
+    pub linked: Linked,
 }
 
 fn hash(input: &impl Serialize) -> Result<String> {
@@ -258,7 +261,9 @@ impl Anchor<'_> {
             self.head,
             self.branch,
         ))?;
+        let linked = Linked::capture(&worktrees, &tree, a)?;
         Ok(Probe {
+            linked,
             checkout: tree,
             common,
             worktrees,

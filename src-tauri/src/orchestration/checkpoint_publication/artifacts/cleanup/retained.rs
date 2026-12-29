@@ -39,6 +39,8 @@ pub(in crate::orchestration) enum Action {
 
 struct Candidate {
     item: Item,
+    generation: String,
+    run: String,
     fingerprint: String,
     prior: Option<record::Saved>,
 }
@@ -116,6 +118,8 @@ impl Candidate {
         let prior = record::load(s, &item, now)?;
         Ok(Self {
             item,
+            generation: s.generation().to_owned(),
+            run: run.to_owned(),
             fingerprint: raw.fingerprint,
             prior,
         })

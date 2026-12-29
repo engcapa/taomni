@@ -10,25 +10,10 @@ mod tests;
 
 const TICKET: &str = "artifact.retire.v1.reconcile";
 const OBSERVED: &str = "artifact.retire.v1.observed.";
-const REGISTRATION: &str = "artifact.retire.v1.registration.";
-const REGISTRATION_POLICY: &str = "worktree.registration.v1";
-
-fn registration_id(s: &OrchestrationStore, id: &str) -> Result<String> {
-    digest(&(REGISTRATION_POLICY, s.generation(), id))
-}
-
-// Either half of a damaged local observation still blocks the earlier
-// action paths. Only the registration inspector can verify both halves.
-fn registered(s: &OrchestrationStore, id: &str) -> Result<bool> {
-    s.conn
-        .query_row(
-            "SELECT EXISTS(SELECT 1 FROM settings WHERE key=?1)
-              OR EXISTS(SELECT 1 FROM audit_log WHERE operation_id=?2)",
-            params![format!("{REGISTRATION}{id}"), registration_id(s, id)?],
-            |r| r.get(0),
-        )
-        .map_err(|_| changed())
-}
+mod observation;
+#[cfg(unix)]
+use observation::Side;
+use observation::registered;
 
 #[derive(Deserialize)]
 #[serde(
@@ -40,6 +25,10 @@ fn registered(s: &OrchestrationStore, id: &str) -> Result<bool> {
 pub(in crate::orchestration) enum Operation {
     #[cfg(unix)]
     Registration {
+        action: retained::registration::Action,
+    },
+    #[cfg(unix)]
+    Unregistered {
         action: retained::registration::Action,
     },
     #[cfg(unix)]
@@ -438,7 +427,13 @@ fn apply(
 pub(super) fn execute(context: &Context<'_>, op: Operation) -> Result<Value> {
     match op {
         #[cfg(unix)]
-        Operation::Registration { action } => retained::registration::execute(context, action),
+        Operation::Registration { action } => {
+            retained::registration::execute(context, action, Side::Registration)
+        }
+        #[cfg(unix)]
+        Operation::Unregistered { action } => {
+            retained::registration::execute(context, action, Side::Unregistered)
+        }
         #[cfg(unix)]
         Operation::Retained { action } => retained::execute(context, action),
         Operation::List { after } => {

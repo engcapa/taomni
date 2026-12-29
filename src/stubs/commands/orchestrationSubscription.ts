@@ -115,7 +115,8 @@ export function subscriptionFixture(
       ? { windowLabel: "main", capabilities: ["artifact.retirement",
         ...(new URLSearchParams(location.search).get("cleanup") === "1" ? ["worktree.recovery",
           ...(new URLSearchParams(location.search).get("retained") === "1" ? ["worktree.retained"] : []),
-          ...(new URLSearchParams(location.search).get("registration") === "1" ? ["worktree.registration"] : [])] : [])] } : {}),
+          ...(new URLSearchParams(location.search).get("registration") === "1" ? ["worktree.registration"] : []),
+          ...(new URLSearchParams(location.search).get("unregistered") === "1" ? ["worktree.unregistered"] : [])] : [])] } : {}),
     ...(fixture === "archived-run" && new URLSearchParams(window.location.search).get("undoCopies") === "1"
       ? { windowLabel: "main", capabilities: ["document.expiry"] } : {}),
     ...(fixture === "usage-calendar" ? { windowLabel: "main", capabilities: ["usage-ledger", "usage.calendar",

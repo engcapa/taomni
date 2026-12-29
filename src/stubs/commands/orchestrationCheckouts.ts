@@ -5,29 +5,32 @@ import type { Operation } from "../../lib/orchestration/worktreeRecovery";
 
 // Browser preview data only. No filesystem, real Git or native evidence.
 type Command = Operation | { type: "retained"; action: RetainedAction }
-  | { type: "registration"; action: RegistrationAction };
-type Ticket = { generation: string; review: string; worktreeId: string; expiresAtMs: number;
+  | { type: "registration"; action: RegistrationAction }
+  | { type: "unregistered"; action: RegistrationAction };
+type Ticket = { unregistered: boolean; generation: string; review: string; worktreeId: string; expiresAtMs: number;
   purpose: "cleanup" | "compare" | "keep" | "verify" | "record" };
 
 let bound: Ticket | undefined;
+const preserved = new Map<string, number>();
 let observed: { generation: string; recordedAtMs: number } | undefined;
 let saved: { worktreeId: string; generation: string; recordedAtMs: number } | undefined;
 
 export function resetCheckoutFixture() {
   bound = undefined;
   saved = undefined;
+  preserved.clear();
   observed = undefined;
 }
 
-function issue(generation: string, worktreeId: string, purpose: Ticket["purpose"], expiresAtMs = Date.now() + 60000) {
+function issue(generation: string, worktreeId: string, purpose: Ticket["purpose"], expiresAtMs = Date.now() + 60000, unregistered = false) {
   const review = crypto.randomUUID();
-  bound = { generation, worktreeId, purpose, expiresAtMs, review };
+  bound = { unregistered, generation, worktreeId, purpose, expiresAtMs, review };
   return { review, expiresAtMs };
 }
 
-function claim(generation: string, review: string, kind: "cleanup" | "retained" | "registration") {
+function claim(generation: string, review: string, kind: "cleanup" | "retained" | "registration" | "unregistered") {
   const ticket = bound;
-  const scope = ticket?.purpose === "cleanup" ? "cleanup"
+  const scope = ticket?.unregistered ? "unregistered" : ticket?.purpose === "cleanup" ? "cleanup"
     : ticket?.purpose === "verify" || ticket?.purpose === "record" ? "registration" : "retained";
   if (!ticket || ticket.review !== review || ticket.generation !== generation || scope !== kind) {
     throw new Error();
@@ -54,6 +57,7 @@ function retainedFixture(target: ArchiveTarget, action: RetainedAction) {
     if (worktreeId === "wt-d-01") return reject("notQuarantined");
     if (worktreeId === "wt-d-03") return reject("noOrigin");
     if (worktreeId === "wt-d-02" || worktreeId === "wt-d-04") return reject("otherReceipt");
+    if (preserved.has(generation + "/" + worktreeId)) return reject("otherReceipt");
     if (new URLSearchParams(location.search).get("registration") === "1") {
       if (worktreeId === "wt-d-09" || worktreeId === "wt-d-11"
         || (worktreeId === "wt-d-08" && observed?.generation === generation)) return reject("otherReceipt");
@@ -101,6 +105,7 @@ function registrationFixture(target: ArchiveTarget, action: RegistrationAction) 
     if (worktreeId === "wt-d-01") return reject("notQuarantined");
     if (worktreeId === "wt-d-03") return reject("noOrigin");
     if (worktreeId === "wt-d-02" || worktreeId === "wt-d-04") return reject("otherReceipt");
+    if (preserved.has(generation + "/" + worktreeId)) return reject("otherReceipt");
     if (worktreeId === "wt-d-11") return reject("missing");
     if (!["wt-d-08", "wt-d-09", "wt-d-10"].includes(worktreeId)) return reject("partial");
     return { ...evidence, taskId, dispatchId, status: "registrationInspection", previousAtMs,
@@ -126,6 +131,50 @@ function registrationFixture(target: ArchiveTarget, action: RegistrationAction) 
     cleanupPending: true, filesChanged: false, recordedAtMs };
 }
 
+function unregisteredFixture(target: ArchiveTarget, action: RegistrationAction) {
+  const { generation } = target;
+  if (action.type === "dismiss") {
+    claim(generation, action.review, "unregistered");
+    return { ...target, status: "dismissed", review: action.review };
+  }
+  const { worktreeId } = action;
+  const key = generation + "/" + worktreeId;
+  const dispatchId = worktreeId.slice(3);
+  const taskId = "T-" + (140 + Number(worktreeId.slice(-2)));
+  const previousAtMs = worktreeId === "wt-d-13" || worktreeId === "wt-d-17"
+    ? 1700000010000 : preserved.get(key) ?? null;
+  const reject = (reason: string) => ({ ...target, status: "protected", worktreeId, reason, previousAtMs });
+  const evidence = { ...target, worktreeId, quarantined: true, currentLockKnown: false, lockedAtBaseline: worktreeId !== "wt-d-16",
+    directoryPresent: worktreeId !== "wt-d-16", retainedAtMs: 1700000006000, files: 2, bytes: 1536 };
+  if (action.type === "inspect") {
+    bound = undefined;
+    if (worktreeId === "wt-d-03") return reject("noOrigin");
+    if (worktreeId === "wt-d-17") return reject("identity");
+    if (worktreeId === "wt-d-05" && saved?.generation === generation) return reject("partial");
+    if (worktreeId === "wt-d-08" && observed?.generation === generation) return reject("otherReceipt");
+    if (!/^wt-d-1[2-6]$/.test(worktreeId)) return reject("noBaseline");
+    return { ...evidence, taskId, dispatchId, status: "unregisteredInspection", previousAtMs, startedAtMs: 1700000000000,
+      ...issue(generation, worktreeId, "verify", Date.now() + 60000, true), limitEntries: 128, limitBytes: 16777216 };
+  }
+  const ticket = claim(generation, action.review, "unregistered");
+  if (!action.confirmed || ticket.worktreeId !== worktreeId || action.type !== ticket.purpose
+    || ticket.expiresAtMs <= Date.now()) throw new Error();
+  const proof = { ...evidence, filesChanged: false, checkoutPresent: true, adminMissingHere: true };
+  if (action.type === "verify") {
+    if (worktreeId === "wt-d-14") return reject("filesChanged");
+    if (worktreeId === "wt-d-15") return reject("conflict");
+    const status = previousAtMs === null ? "unregisteredReady"
+      : worktreeId === "wt-d-13" ? "unregisteredChanged" : "unregisteredSame";
+    const review = previousAtMs === null ? issue(generation, worktreeId, "record", ticket.expiresAtMs, true).review : null;
+    return { ...proof, inspection: action.review, status, previousAtMs, review, expiresAtMs: ticket.expiresAtMs };
+  }
+  if (!["wt-d-12", "wt-d-16"].includes(worktreeId) || previousAtMs !== null) throw new Error();
+  const recordedAtMs = Date.now();
+  preserved.set(key, recordedAtMs);
+  return { ...proof, taskId, dispatchId, status: "unregisteredRecorded", review: action.review,
+    cleanupPending: true, recordedAtMs };
+}
+
 export function checkoutFixture(request: ArchiveTarget & { command: { operation: Command } }, generation: string) {
   if (request.generation !== generation || request.runId !== "run-billing-1"
     || new URLSearchParams(location.search).get("cleanup") !== "1") throw new Error();
@@ -133,6 +182,11 @@ export function checkoutFixture(request: ArchiveTarget & { command: { operation:
   const operation = request.command.operation;
   const retained = new URLSearchParams(location.search).get("retained") === "1";
   const registration = new URLSearchParams(location.search).get("registration") === "1";
+  const unregistered = retained && new URLSearchParams(location.search).get("unregistered") === "1";
+  if (operation.type === "unregistered") {
+    if (!unregistered) throw new Error();
+    return unregisteredFixture(target, operation.action);
+  }
   if (operation.type === "registration") {
     if (!registration) throw new Error();
     return registrationFixture(target, operation.action);
@@ -144,14 +198,14 @@ export function checkoutFixture(request: ArchiveTarget & { command: { operation:
   const row = (i: number) => ({
     worktreeId: "wt-d-" + String(i).padStart(2, "0"), taskId: "T-" + (140 + i),
     quarantined: i === 2 || ((retained || registration) && i >= 3),
-    state: i === 3 || (retained && saved?.generation === generation && i === 5)
+    state: i === 3 || (unregistered && i >= 12) || (retained && saved?.generation === generation && i === 5)
       || (registration && (i === 8 || i === 9 || i === 11))
       ? "protected" : i === 4 ? "observed" : "check",
   });
   if (operation.type === "list") {
     if (operation.after !== null && operation.after !== row(10).worktreeId) throw new Error();
     return { ...target, status: "list", archivedAtMs: 1700000005000, more: !operation.after,
-      items: operation.after ? [row(11)] : Array.from({ length: 10 }, (_, i) => row(i + 1)) };
+      items: operation.after ? Array.from({ length: unregistered ? 8 : 1 }, (_, i) => row(i + 11)) : Array.from({ length: 10 }, (_, i) => row(i + 1)) };
   }
   if (operation.type === "dismiss") {
     claim(generation, operation.review, "cleanup");

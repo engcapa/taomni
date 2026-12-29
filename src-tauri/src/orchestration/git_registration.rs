@@ -7,6 +7,9 @@ use std::collections::BTreeMap;
 
 #[path = "git_registration_refs.rs"]
 mod heads;
+#[path = "git_registration_presence.rs"]
+mod presence;
+pub(in crate::orchestration) use presence::{Available, Compared, Linked};
 
 const LIMIT: usize = 512;
 
@@ -143,6 +146,22 @@ fn branch_path(common: &File, branch: &str, dev: u64) -> Result<(Option<File>, S
 }
 
 impl Anchor<'_> {
+    fn local_tip(&self, common: &File, branch_dir: Option<&File>) -> Result<()> {
+        let packed = registration_packed(common, self.branch).map_err(|_| Issue::Linkage)?;
+        if packed.as_ref().is_some_and(|value| value != self.head) {
+            return Err(Issue::Identity);
+        }
+        let leaf = self.branch.rsplit('/').next().ok_or(Issue::Unsupported)?;
+        let loose = match branch_dir {
+            Some(folder) if regular(folder, leaf)?.is_some() => Some(link(folder, leaf)?.0),
+            _ => None,
+        };
+        if loose.or(packed).as_deref() != Some(self.head) {
+            return Err(Issue::Identity);
+        }
+        Ok(())
+    }
+
     fn registration_shape(&self) -> Result<Registration> {
         absolute(self.repo)?;
         absolute(self.checkout)?;
@@ -242,19 +261,7 @@ impl Anchor<'_> {
         {
             return Err(Issue::Linkage);
         }
-        let packed =
-            registration_packed(&evidence.common, self.branch).map_err(|_| Issue::Linkage)?;
-        if packed.as_ref().is_some_and(|value| value != self.head) {
-            return Err(Issue::Identity);
-        }
-        let leaf = self.branch.rsplit('/').next().ok_or(Issue::Unsupported)?;
-        let loose = match &evidence.branch_dir {
-            Some(folder) if regular(folder, leaf)?.is_some() => Some(link(folder, leaf)?.0),
-            _ => None,
-        };
-        if loose.or(packed).as_deref() != Some(self.head) {
-            return Err(Issue::Identity);
-        }
+        self.local_tip(&evidence.common, evidence.branch_dir.as_ref())?;
         evidence.current(self)?;
         Ok(evidence)
     }
@@ -300,96 +307,135 @@ impl Registration {
     pub fn verify(&self, anchor: &Anchor<'_>, check: &mut impl FnMut() -> bool) -> Result<Witness> {
         self.current(anchor)?;
         self.parent_entries(check)?;
-        let target = absolute(anchor.checkout)?.to_lowercase() + "/.git";
-        let dev = stamp(&self.common, true)?.0;
-        let mut found = false;
-        let mut peers = BTreeMap::new();
-        let mut reverse = BTreeMap::new();
-        let mut heads = BTreeMap::new();
-        heads::aliases(&self.common, anchor.branch, check)?;
-        heads::inspect(
-            &mut heads,
+        let witness = Witness::capture(
+            anchor,
             &self.common,
-            dev,
-            &link(&self.common, "HEAD")?.0,
-            anchor.branch,
+            Some(&self.dirs),
+            &self.stamp,
+            true,
+            check,
         )?;
-        for raw in Dir::read_from(&self.dirs).map_err(|_| Issue::Linkage)? {
-            let item = raw.map_err(|_| Issue::Linkage)?;
-            let name = item.file_name();
-            if matches!(name.to_bytes(), b"." | b"..") {
-                continue;
-            }
-            if !check() {
-                return Err(Issue::Interrupted);
-            }
-            if peers.len() + usize::from(found) >= LIMIT {
-                return Err(Issue::Limit);
-            }
-            let name = name.to_str().map_err(|_| Issue::Unsupported)?;
-            if !component(name) {
-                return Err(Issue::Unsupported);
-            }
-            let dir = subdir(&self.dirs, name)?.ok_or(Issue::Identity)?;
-            let before = same_device(&dir, dev)?;
-            if item.ino() != before.1 {
-                return Err(Issue::Identity);
-            }
-            if name == anchor.admin {
-                if found || object(&dir)? != anchor.admin_id {
-                    return Err(Issue::Identity);
-                }
-                found = true;
-                continue;
-            }
-            if name.eq_ignore_ascii_case(anchor.admin) {
-                return Err(Issue::Conflict);
-            }
-            let prior = admin(&dir, dev)?;
-            let path = link(&dir, "gitdir")?.0;
-            if link(&dir, "commondir")?.0 != "../.." || !path.ends_with("/.git") {
-                return Err(Issue::Linkage);
-            }
-            heads::inspect(
-                &mut heads,
-                &self.common,
-                dev,
-                &link(&dir, "HEAD")?.0,
-                anchor.branch,
-            )?;
-            let folded = absolute(Path::new(&path))?.to_lowercase();
-            if folded == target || reverse.insert(folded, ()).is_some() {
-                return Err(Issue::Conflict);
-            }
-            if admin(&dir, dev)? != prior || peers.insert(name.to_owned(), prior).is_some() {
-                return Err(Issue::Identity);
-            }
-        }
-        if !check() {
-            return Err(Issue::Interrupted);
-        }
-        if !found {
-            return Err(Issue::Identity);
-        }
-        let witness = Witness {
-            stamp: hash(&("taomni.registration.peers.v1", &self.stamp, &peers, &heads))?,
-            heads,
-            peers,
-        };
         witness.recheck(anchor, self)?;
         Ok(witness)
     }
 }
 
 impl Witness {
+    fn capture(
+        anchor: &Anchor<'_>,
+        common: &File,
+        locations: Option<&File>,
+        proof: &str,
+        registered: bool,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<Self> {
+        let target = absolute(anchor.checkout)?.to_lowercase() + "/.git";
+        let dev = stamp(common, true)?.0;
+        let mut found = false;
+        let mut peers = BTreeMap::new();
+        let mut reverse = BTreeMap::new();
+        let mut heads = BTreeMap::new();
+        heads::aliases(common, anchor.branch, check)?;
+        heads::inspect(
+            &mut heads,
+            common,
+            dev,
+            &link(common, "HEAD")?.0,
+            anchor.branch,
+        )?;
+        if let Some(dirs) = locations {
+            for raw in Dir::read_from(dirs).map_err(|_| Issue::Linkage)? {
+                let item = raw.map_err(|_| Issue::Linkage)?;
+                let name = item.file_name();
+                if matches!(name.to_bytes(), b"." | b"..") {
+                    continue;
+                }
+                if !check() {
+                    return Err(Issue::Interrupted);
+                }
+                if peers.len() + usize::from(found) >= LIMIT {
+                    return Err(Issue::Limit);
+                }
+                let name = name.to_str().map_err(|_| Issue::Unsupported)?;
+                if !component(name) {
+                    return Err(Issue::Unsupported);
+                }
+                let dir = subdir(dirs, name)?.ok_or(Issue::Identity)?;
+                let before = same_device(&dir, dev)?;
+                if item.ino() != before.1 {
+                    return Err(Issue::Identity);
+                }
+                if !registered
+                    && (name.eq_ignore_ascii_case(anchor.admin) || object(&dir)? == anchor.admin_id)
+                {
+                    return Err(Issue::Conflict);
+                }
+                if name == anchor.admin {
+                    if found || object(&dir)? != anchor.admin_id {
+                        return Err(Issue::Identity);
+                    }
+                    found = true;
+                    continue;
+                }
+                if name.eq_ignore_ascii_case(anchor.admin) {
+                    return Err(Issue::Conflict);
+                }
+                let prior = admin(&dir, dev)?;
+                let path = link(&dir, "gitdir")?.0;
+                if link(&dir, "commondir")?.0 != "../.." || !path.ends_with("/.git") {
+                    return Err(Issue::Linkage);
+                }
+                heads::inspect(
+                    &mut heads,
+                    common,
+                    dev,
+                    &link(&dir, "HEAD")?.0,
+                    anchor.branch,
+                )?;
+                let folded = absolute(Path::new(&path))?.to_lowercase();
+                if folded == target || reverse.insert(folded, ()).is_some() {
+                    return Err(Issue::Conflict);
+                }
+                if admin(&dir, dev)? != prior || peers.insert(name.to_owned(), prior).is_some() {
+                    return Err(Issue::Identity);
+                }
+            }
+        }
+        if !check() {
+            return Err(Issue::Interrupted);
+        }
+        if registered != found {
+            return Err(Issue::Identity);
+        }
+        let witness = Witness {
+            stamp: hash(&("taomni.registration.peers.v1", proof, &peers, &heads))?,
+            heads,
+            peers,
+        };
+        Ok(witness)
+    }
+
     // Metadata only at publication. A peer HEAD can change in place
     // without changing the timestamp of its containing directory.
     pub fn recheck(&self, anchor: &Anchor<'_>, source: &Registration) -> Result<()> {
         source.current(anchor)?;
-        let dev = stamp(&source.common, true)?.0;
+        self.stable(
+            &source.common,
+            Some(&source.dirs),
+            std::time::Instant::now(),
+        )?;
+        source.current(anchor)
+    }
+
+    fn stable(
+        &self,
+        common: &File,
+        locations: Option<&File>,
+        started: std::time::Instant,
+    ) -> Result<()> {
+        let dev = stamp(common, true)?.0;
         // Bound repeated metadata walks in the last writer transaction as
         // well as the preflight. No progress is committed on interruption.
-        let started = std::time::Instant::now();
         let budget = || {
             if started.elapsed() >= std::time::Duration::from_secs(2) {
                 Err(Issue::Limit)
@@ -399,18 +445,17 @@ impl Witness {
         };
         for (name, prior) in &self.peers {
             budget()?;
-            let dir = subdir(&source.dirs, name)?.ok_or(Issue::Identity)?;
+            let dir = subdir(locations.ok_or(Issue::Identity)?, name)?.ok_or(Issue::Identity)?;
             if admin(&dir, dev)? != *prior {
                 return Err(Issue::Identity);
             }
         }
         for (branch, prior) in &self.heads {
             budget()?;
-            if branch_path(&source.common, branch, dev)?.1 != *prior {
+            if branch_path(common, branch, dev)?.1 != *prior {
                 return Err(Issue::Identity);
             }
         }
-        budget()?;
-        source.current(anchor)
+        budget()
     }
 }

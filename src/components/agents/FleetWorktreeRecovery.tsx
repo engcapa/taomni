@@ -8,6 +8,7 @@ import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore"
 import { useVaultStore as vault } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
+import { FleetUnregistered } from "./FleetUnregistered";
 import { FleetRegistration } from "./FleetRegistration";
 import { FleetRetainedCheckout } from "./FleetRetainedCheckout";
 import { useDeadline } from "./FleetApproval";
@@ -21,7 +22,9 @@ export function FleetWorktreeRecovery({ epoch, ...target }: ArchiveTarget & { ep
   // snapshot offer a new inspection while its ownership is being replaced.
   const subscription = fleet((s) => !s.loading && s.capabilities.includes("worktree.retained") && s.subscriptionId);
   const registration = fleet((s) => !s.loading && s.capabilities.includes("worktree.registration") && s.subscriptionId);
-  const [reviewing, setReviewing] = useState<"retained" | "registration">();
+  const unregistered = fleet((s) => !s.loading && s.capabilities.includes("worktree.unregistered")
+    && s.capabilities.includes("worktree.retained") && s.subscriptionId);
+  const [reviewing, setReviewing] = useState<"retained" | "registration" | "unregistered">();
   const other = useRef<symbol | undefined>(undefined);
   const [page, setPage] = useState<Inventory>();
   const [selected, setSelected] = useState("");
@@ -40,7 +43,7 @@ export function FleetWorktreeRecovery({ epoch, ...target }: ArchiveTarget & { ep
   const choice = page?.items.find((item) => item.worktreeId === selected);
   const date = (ms: number) => new Date(ms).toLocaleString(getLocale());
 
-  // All three entry points share one approval slot. Claim the slot before
+  // All owner reviews share one approval slot. Claim the slot before
   // awaiting the inventory, including for two clicks in the same frame.
   function begin(kind: NonNullable<typeof reviewing>) {
     if (other.current || pending.current || page || !current()) return;
@@ -137,9 +140,14 @@ export function FleetWorktreeRecovery({ epoch, ...target }: ArchiveTarget & { ep
     <Button data-testid="fleet-checkout-open" ref={opener} busy={busy === "open"} disabled={!!busy || !!page || !!reviewing}
       onClick={() => void act("open")}>{t("orchestration.recoveryOpen")}</Button>
     {subscription && <FleetRetainedCheckout key={"retained-" + subscription} {...target} epoch={epoch}
-      begin={() => begin("retained")} subscription={subscription} disabled={!!busy || !!page || reviewing === "registration"} />}
+      recordLinks={!!unregistered} begin={() => begin("retained")} subscription={subscription}
+      disabled={!!busy || !!page || (!!reviewing && reviewing !== "retained")} />}
     {registration && <FleetRegistration key={"registration-" + registration} {...target} epoch={epoch}
-      begin={() => begin("registration")} subscription={registration} disabled={!!busy || !!page || reviewing === "retained"} />}
+      begin={() => begin("registration")} subscription={registration}
+      disabled={!!busy || !!page || (!!reviewing && reviewing !== "registration")} />}
+    {unregistered && <FleetUnregistered key={"unregistered-" + unregistered} {...target} epoch={epoch}
+      begin={() => begin("unregistered")} subscription={unregistered}
+      disabled={!!busy || !!page || (!!reviewing && reviewing !== "unregistered")} />}
     {notice && <p role={notice === "recoveryChanged" || notice === "recoveryUncertain" ? "alert" : "status"}
       data-testid="fleet-checkout-notice">{t(`orchestration.${notice}`)}</p>}
     {page && <Modal testId="fleet-checkout-modal" title={t("orchestration.recoveryTitle")}
