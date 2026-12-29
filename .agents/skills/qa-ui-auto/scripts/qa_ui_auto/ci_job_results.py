@@ -10,6 +10,16 @@ def main():
     jobs = {name: job["result"] for name, job in needs.items()}
     outputs = needs.get("plan", {}).get("outputs") or {}
     required = {"macos-hosts"} if os.environ.get("QA_MACOS_BATCH_REQUIRED") == "true" else set()
+    selection = Path("qa-ui-auto-report/selection.json")
+    scope = json.loads(selection.read_bytes()).get("scope") if selection.is_file() else None
+    if outputs.get("has_contracts") == "true":
+        required.add("native-contracts")
+    if scope in {"all", "smoke", "impacted"}:
+        required.update({"tool-contracts", "frontend-contracts"})
+    if scope == "all" and os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
+        required.add("sftp-contracts")
+    if scope == "selected" and outputs.get("has_native") == "true":
+        required.add("selected-build-checks")
     if os.environ.get("QA_LINUX_OVERLAP_REQUIRED") == "true":
         required.add("execute-linux-native-overlap")
     if outputs.get("linux_after_browser"):

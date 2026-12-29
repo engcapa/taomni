@@ -930,7 +930,7 @@ jobs:
           QA_HEAD: ${{ needs.plan.outputs.head }}
         run: python .agents/skills/qa-ui-auto/scripts/ci_collect.py --github qa-ui-auto-report
       - name: Verify results
-        if: needs.plan.result == 'success'
+        if: always() && needs.plan.result == 'success' && hashFiles('qa-ui-auto-report/selection.json') != ''
         run: python -m qa_ui_auto.ci report --selection qa-ui-auto-report/selection.json --reports qa-ui-auto-report
       - name: Verify ZMODEM selection and live receipts
         if: always()
