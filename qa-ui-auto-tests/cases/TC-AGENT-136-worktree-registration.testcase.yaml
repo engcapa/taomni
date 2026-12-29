@@ -1,0 +1,698 @@
+id: TC-AGENT-136
+title: Preserve a missing original checkout name while its Git registration remains
+description: Browser fixture for a separate archived owner review, limited absence, two decisions and readback. Actual Git,
+  Vault, private profile and OS identity checks require independent hosted evidence.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&retained=1&registration=1
+- vault_first_run: qa-agent-136
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- assert_enabled: '[data-testid="fleet-checkout-open"]'
+- assert_enabled: '[data-testid="fleet-retained-open"]'
+- assert_enabled: '[data-testid="fleet-registration-open"]'
+- click: '[data-testid="fleet-registration-open"]'
+- wait_for: '[data-testid="fleet-registration-modal"]'
+- assert_focus_on: '[data-testid="fleet-registration-cancel"]'
+- assert_disabled: '[data-testid="fleet-registration-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-registration-modal"]'
+    contains: cannot remove files
+- select_option:
+    selector: '[data-testid="fleet-registration-choice"]'
+    value: wt-d-03
+- click: '[data-testid="fleet-registration-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-registration-block"]'
+    contains: missing or unreadable
+- assert_not_visible: '[data-testid="fleet-registration-evidence"]'
+- assert_not_visible: '[data-testid="fleet-registration-verify"]'
+- select_option:
+    selector: '[data-testid="fleet-registration-choice"]'
+    value: wt-d-02
+- click: '[data-testid="fleet-registration-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-registration-block"]'
+    contains: Review checkout cleanup
+- assert_not_visible: '[data-testid="fleet-registration-evidence"]'
+- assert_not_visible: '[data-testid="fleet-registration-verify"]'
+- select_option:
+    selector: '[data-testid="fleet-registration-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-registration-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-registration-block"]'
+    contains: original checkout is present
+- assert_not_visible: '[data-testid="fleet-registration-evidence"]'
+- assert_not_visible: '[data-testid="fleet-registration-verify"]'
+- click: '[data-testid="fleet-registration-next"]'
+- assert_not_visible: '[data-testid="fleet-registration-block"]'
+- assert_not_visible: '[data-testid="fleet-registration-next"]'
+- select_option:
+    selector: '[data-testid="fleet-registration-choice"]'
+    value: wt-d-11
+- click: '[data-testid="fleet-registration-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-registration-block"]'
+    contains: registration is also missing
+- assert_text:
+    selector: '[data-testid="fleet-registration-block"]'
+    contains: current validity is unknown
+- assert_not_visible: '[data-testid="fleet-registration-record"]'
+- press:
+    selector: '[data-testid="fleet-registration-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-registration-modal"]'
+- assert_focus_on: '[data-testid="fleet-registration-open"]'
+- click: '[data-testid="fleet-registration-open"]'
+- wait_for: '[data-testid="fleet-registration-modal"]'
+- assert_focus_on: '[data-testid="fleet-registration-cancel"]'
+- assert_disabled: '[data-testid="fleet-registration-inspect"]'
+- select_option:
+    selector: '[data-testid="fleet-registration-choice"]'
+    value: wt-d-08
+- click: '[data-testid="fleet-registration-inspect"]'
+- assert_focus_on: '[data-testid="fleet-registration-cancel"]'
+- assert_disabled: '[data-testid="fleet-registration-verify"]'
+- assert_not_visible: '[data-testid="fleet-registration-record"]'
+- assert_text:
+    selector: '[data-testid="fleet-registration-evidence"]'
+    contains: /disposable/trees/run-billing-1/d-08
+- assert_text:
+    selector: '[data-testid="fleet-registration-evidence"]'
+    contains: taomni/attempt/d-08
+- assert_text:
+    selector: '[data-testid="fleet-registration-evidence"]'
+    contains: cccccccccccccccccccccccccccccccccccccccc
+- assert_text:
+    selector: '[data-testid="fleet-registration-evidence"]'
+    contains: File baseline saved
+- assert_text:
+    selector: '[data-testid="fleet-registration-evidence"]'
+    contains: Git has a worktree lock
+- assert_text:
+    selector: '[data-testid="fleet-registration-modal"]'
+    contains: 512 entries
+- assert_text:
+    selector: '[data-testid="fleet-registration-modal"]'
+    contains: No checkout files are read
+- press:
+    selector: '[data-testid="fleet-registration-confirm"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-registration-verify"]'
+- click: '[data-testid="fleet-registration-verify"]'
+- assert_focus_on: '[data-testid="fleet-registration-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-registration-outcome"]'
+    contains: name is missing in the original parent folder
+- assert_text:
+    selector: '[data-testid="fleet-registration-outcome"]'
+    contains: files may still exist elsewhere
+- assert_text:
+    selector: '[data-testid="fleet-registration-outcome"]'
+    contains: No competing entry
+- assert_disabled: '[data-testid="fleet-registration-record"]'
+- press:
+    selector: '[data-testid="fleet-registration-confirm"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-registration-record"]'
+- click: '[data-testid="fleet-registration-back"]'
+- assert_not_visible: '[data-testid="fleet-registration-evidence"]'
+- assert_not_visible: '[data-testid="fleet-registration-receipt"]'
+- click: '[data-testid="fleet-registration-cancel"]'
+- assert_focus_on: '[data-testid="fleet-registration-open"]'
+- click: '[data-testid="fleet-registration-open"]'
+- wait_for: '[data-testid="fleet-registration-modal"]'
+- assert_focus_on: '[data-testid="fleet-registration-cancel"]'
+- assert_disabled: '[data-testid="fleet-registration-inspect"]'
+- select_option:
+    selector: '[data-testid="fleet-registration-choice"]'
+    value: wt-d-10
+- click: '[data-testid="fleet-registration-inspect"]'
+- assert_focus_on: '[data-testid="fleet-registration-cancel"]'
+- assert_disabled: '[data-testid="fleet-registration-verify"]'
+- assert_not_visible: '[data-testid="fleet-registration-record"]'
+- press:
+    selector: '[data-testid="fleet-registration-confirm"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-registration-verify"]'
+- click: '[data-testid="fleet-registration-verify"]'
+- assert_focus_on: '[data-testid="fleet-registration-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-registration-block"]'
+    contains: path or branch is already claimed
+- assert_not_visible: '[data-testid="fleet-registration-outcome"]'
+- assert_not_visible: '[data-testid="fleet-registration-record"]'
+- select_option:
+    selector: '[data-testid="fleet-registration-choice"]'
+    value: wt-d-09
+- click: '[data-testid="fleet-registration-inspect"]'
+- assert_focus_on: '[data-testid="fleet-registration-cancel"]'
+- assert_disabled: '[data-testid="fleet-registration-verify"]'
+- assert_not_visible: '[data-testid="fleet-registration-record"]'
+- assert_text:
+    selector: '[data-testid="fleet-registration-evidence"]'
+    contains: No Git worktree lock
+- assert_text:
+    selector: '[data-testid="fleet-registration-evidence"]'
+    contains: Observation recorded
+- press:
+    selector: '[data-testid="fleet-registration-confirm"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-registration-verify"]'
+- click: '[data-testid="fleet-registration-verify"]'
+- assert_focus_on: '[data-testid="fleet-registration-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-registration-outcome"]'
+    contains: metadata differs
+- assert_text:
+    selector: '[data-testid="fleet-registration-outcome"]'
+    contains: saved record is unchanged
+- assert_not_visible: '[data-testid="fleet-registration-confirm"]'
+- assert_not_visible: '[data-testid="fleet-registration-record"]'
+- click: '[data-testid="fleet-registration-back"]'
+- assert_not_visible: '[data-testid="fleet-registration-outcome"]'
+- select_option:
+    selector: '[data-testid="fleet-registration-choice"]'
+    value: wt-d-08
+- click: '[data-testid="fleet-registration-inspect"]'
+- assert_focus_on: '[data-testid="fleet-registration-cancel"]'
+- assert_disabled: '[data-testid="fleet-registration-verify"]'
+- assert_not_visible: '[data-testid="fleet-registration-record"]'
+- assert_text:
+    selector: '[data-testid="fleet-registration-evidence"]'
+    contains: No successful removal
+- press:
+    selector: '[data-testid="fleet-registration-confirm"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-registration-verify"]'
+- click: '[data-testid="fleet-registration-verify"]'
+- assert_focus_on: '[data-testid="fleet-registration-cancel"]'
+- assert_disabled: '[data-testid="fleet-registration-record"]'
+- click: '[data-testid="fleet-registration-confirm"]'
+- press:
+    selector: '[data-testid="fleet-registration-record"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-registration-receipt"]'
+    contains: T-148 · wt-d-08
+- assert_text:
+    selector: '[data-testid="fleet-registration-receipt"]'
+    contains: Cleanup stays pending and quarantine remains
+- assert_not_visible: '[data-testid="fleet-registration-modal"]'
+- assert_focus_on: '[data-testid="fleet-registration-open"]'
+- assert_enabled: '[data-testid="fleet-retained-open"]'
+- click: '[data-testid="fleet-registration-open"]'
+- wait_for: '[data-testid="fleet-registration-modal"]'
+- assert_focus_on: '[data-testid="fleet-registration-cancel"]'
+- assert_disabled: '[data-testid="fleet-registration-inspect"]'
+- select_option:
+    selector: '[data-testid="fleet-registration-choice"]'
+    value: wt-d-08
+- click: '[data-testid="fleet-registration-inspect"]'
+- assert_focus_on: '[data-testid="fleet-registration-cancel"]'
+- assert_disabled: '[data-testid="fleet-registration-verify"]'
+- assert_not_visible: '[data-testid="fleet-registration-record"]'
+- assert_text:
+    selector: '[data-testid="fleet-registration-evidence"]'
+    contains: Observation recorded
+- press:
+    selector: '[data-testid="fleet-registration-confirm"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-registration-verify"]'
+- click: '[data-testid="fleet-registration-verify"]'
+- assert_focus_on: '[data-testid="fleet-registration-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-registration-outcome"]'
+    contains: saved observation still matches
+- assert_not_visible: '[data-testid="fleet-registration-record"]'
+- assert_not_visible: '[data-testid="fleet-registration-confirm"]'
+- press:
+    selector: '[data-testid="fleet-registration-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-registration-open"]'
+- assert_not_visible: '[data-testid="fleet-registration-error"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Open the independent review, retain older actions and distinguish unknown or missing evidence.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 10
+    - 15
+    - 16
+    - 20
+    - 21
+    - 25
+    - 26
+    - 30
+    - 33
+    - 34
+    - 38
+    checkpoints:
+    - step: 3
+      expectation: Start in an isolated profile.
+    - step: 5
+      expectation: Open the original archived task.
+    - step: 7
+      expectation: The earlier removal receipt review remains available.
+    - step: 8
+      expectation: Retained-file comparison remains independently available.
+    - step: 9
+      expectation: The new registration capability is available.
+    - step: 11
+      expectation: Open a fresh inventory for this archived run.
+    - step: 12
+      expectation: Focus starts on the safe action.
+    - step: 13
+      expectation: No checkout is selected by default.
+    - step: 14
+      expectation: The review cannot delete files or release locks.
+    - step: 17
+      expectation: A legacy checkout needs the original local record.
+    - step: 18
+      expectation: No private path is displayed on a protected entry.
+    - step: 19
+      expectation: No metadata approval is offered on insufficient evidence.
+    - step: 22
+      expectation: An earlier successful receipt uses the original workflow.
+    - step: 23
+      expectation: No private path is displayed on a protected entry.
+    - step: 24
+      expectation: No metadata approval is offered on insufficient evidence.
+    - step: 27
+      expectation: A retained checkout does not justify a missing-path record.
+    - step: 28
+      expectation: No private path is displayed on a protected entry.
+    - step: 29
+      expectation: No metadata approval is offered on insufficient evidence.
+    - step: 31
+      expectation: Clear the previous reason when paging.
+    - step: 32
+      expectation: This is the final page.
+    - step: 35
+      expectation: This entry no longer has a registration to verify.
+    - step: 36
+      expectation: The previous observation remains available with a warning.
+    - step: 37
+      expectation: Do not create a new observation from absent metadata.
+    - step: 39
+      expectation: Escape closes the review.
+    - step: 40
+      expectation: Return to the original opener.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 11
+    - 12
+    - 13
+    - 14
+    - 17
+    - 18
+    - 19
+    - 22
+    - 23
+    - 24
+    - 27
+    - 28
+    - 29
+    - 31
+    - 32
+    - 35
+    - 36
+    - 37
+    - 39
+    - 40
+  - id: R2
+    requirement: Verify the exact checkout and registration, then withdraw the independent second approval.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-CHK-01
+    - UI-CHK-03
+    actions:
+    - 41
+    - 45
+    - 46
+    - 57
+    - 59
+    - 65
+    - 67
+    - 70
+    checkpoints:
+    - step: 42
+      expectation: Open a fresh inventory for this archived run.
+    - step: 43
+      expectation: Focus starts on the safe action.
+    - step: 44
+      expectation: No checkout is selected by default.
+    - step: 47
+      expectation: Return focus to the safe action after inspection.
+    - step: 48
+      expectation: A separate metadata decision is required.
+    - step: 49
+      expectation: No observation is ready to save.
+    - step: 50
+      expectation: Bind the exact original path.
+    - step: 51
+      expectation: Show the original branch.
+    - step: 52
+      expectation: Show the full original commit.
+    - step: 53
+      expectation: Keep any existing file baseline separate.
+    - step: 54
+      expectation: Preserve the Git lock.
+    - step: 55
+      expectation: Bound the metadata check.
+    - step: 56
+      expectation: No checkout content is read by this action.
+    - step: 58
+      expectation: Consent to verification never authorizes saving a record.
+    - step: 60
+      expectation: Focus returns to the safe action.
+    - step: 61
+      expectation: Limit the observation to the original path.
+    - step: 62
+      expectation: Do not infer deletion elsewhere.
+    - step: 63
+      expectation: Distinguish a complete check from a blocked one.
+    - step: 64
+      expectation: The first consent cannot authorize saving.
+    - step: 66
+      expectation: The owner can give separate permission to save one observation.
+    - step: 68
+      expectation: Discard the decision and clear the original path.
+    - step: 69
+      expectation: Returning to the list saved no record.
+    - step: 71
+      expectation: Return to the original main window control.
+    results:
+    - 42
+    - 43
+    - 44
+    - 47
+    - 48
+    - 49
+    - 50
+    - 51
+    - 52
+    - 53
+    - 54
+    - 55
+    - 56
+    - 58
+    - 60
+    - 61
+    - 62
+    - 63
+    - 64
+    - 66
+    - 68
+    - 69
+    - 71
+  - id: R3
+    requirement: Preserve ambiguous registrations and prevent substitution for an existing record.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-CHK-01
+    - UI-CHK-03
+    actions:
+    - 72
+    - 76
+    - 77
+    - 81
+    - 83
+    - 88
+    - 89
+    - 95
+    - 97
+    - 103
+    checkpoints:
+    - step: 73
+      expectation: Open a fresh inventory for this archived run.
+    - step: 74
+      expectation: Focus starts on the safe action.
+    - step: 75
+      expectation: No checkout is selected by default.
+    - step: 78
+      expectation: Return focus to the safe action after inspection.
+    - step: 79
+      expectation: A separate metadata decision is required.
+    - step: 80
+      expectation: No observation is ready to save.
+    - step: 82
+      expectation: Consent to verification never authorizes saving a record.
+    - step: 84
+      expectation: Focus returns to the safe action.
+    - step: 85
+      expectation: An ambiguous name is protected.
+    - step: 86
+      expectation: A conflicted scan publishes no result.
+    - step: 87
+      expectation: Do not allow a write on competing evidence.
+    - step: 90
+      expectation: Return focus to the safe action after inspection.
+    - step: 91
+      expectation: A separate metadata decision is required.
+    - step: 92
+      expectation: No observation is ready to save.
+    - step: 93
+      expectation: Show the separately checked Git lock state.
+    - step: 94
+      expectation: The earlier observation is still present.
+    - step: 96
+      expectation: Consent to verification never authorizes saving a record.
+    - step: 98
+      expectation: Focus returns to the safe action.
+    - step: 99
+      expectation: Changed evidence must remain a comparison.
+    - step: 100
+      expectation: An older observation cannot be replaced.
+    - step: 101
+      expectation: No further confirmation is possible.
+    - step: 102
+      expectation: A difference cannot establish a new record.
+    - step: 104
+      expectation: A new selection begins without old evidence.
+    results:
+    - 73
+    - 74
+    - 75
+    - 78
+    - 79
+    - 80
+    - 82
+    - 84
+    - 85
+    - 86
+    - 87
+    - 90
+    - 91
+    - 92
+    - 93
+    - 94
+    - 96
+    - 98
+    - 99
+    - 100
+    - 101
+    - 102
+    - 104
+  - id: R4
+    requirement: Save one scoped observation and verify the original registration again.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-CHK-01
+    - UI-CHK-03
+    actions:
+    - 105
+    - 106
+    - 111
+    - 113
+    - 116
+    - 117
+    - 123
+    - 127
+    - 128
+    - 133
+    - 135
+    - 140
+    checkpoints:
+    - step: 107
+      expectation: Return focus to the safe action after inspection.
+    - step: 108
+      expectation: A separate metadata decision is required.
+    - step: 109
+      expectation: No observation is ready to save.
+    - step: 110
+      expectation: The earlier cancellation saved nothing.
+    - step: 112
+      expectation: Consent to verification never authorizes saving a record.
+    - step: 114
+      expectation: Focus returns to the safe action.
+    - step: 115
+      expectation: A fresh confirmation belongs to this result only.
+    - step: 118
+      expectation: The receipt belongs to the reviewed checkout.
+    - step: 119
+      expectation: No cleanup is closed or quarantine released.
+    - step: 120
+      expectation: The successful action hides the original paths.
+    - step: 121
+      expectation: Return focus to the original main window control.
+    - step: 122
+      expectation: Release exclusive control of the other owner workflow.
+    - step: 124
+      expectation: Open a fresh inventory for this archived run.
+    - step: 125
+      expectation: Focus starts on the safe action.
+    - step: 126
+      expectation: No checkout is selected by default.
+    - step: 129
+      expectation: Return focus to the safe action after inspection.
+    - step: 130
+      expectation: A separate metadata decision is required.
+    - step: 131
+      expectation: No observation is ready to save.
+    - step: 132
+      expectation: The next inspection reads the saved observation.
+    - step: 134
+      expectation: Consent to verification never authorizes saving a record.
+    - step: 136
+      expectation: Focus returns to the safe action.
+    - step: 137
+      expectation: Repeat the actual comparison with the saved result.
+    - step: 138
+      expectation: A repeat inspection cannot overwrite the first record.
+    - step: 139
+      expectation: No previous permission remains active.
+    - step: 141
+      expectation: The owner can review another item.
+    - step: 142
+      expectation: No stale error remains after successful review.
+    - step: 143
+      expectation: No renderer crashes during cancellation, ambiguity, comparison or repeat review.
+    results:
+    - 107
+    - 108
+    - 109
+    - 110
+    - 112
+    - 114
+    - 115
+    - 118
+    - 119
+    - 120
+    - 121
+    - 122
+    - 124
+    - 125
+    - 126
+    - 129
+    - 130
+    - 131
+    - 132
+    - 134
+    - 136
+    - 137
+    - 138
+    - 139
+    - 141
+    - 142
+    - 143
+  visual:
+  - check: Check both approvals and compare the saved observation in the original main window
+    method: manual
+    reason: Verify English and Chinese, both themes, minimum and maximum font-size settings and a narrow window. Check the
+      selectable, direction-isolated paths and complete branch, unclipped footer, keyboard and IME, expiry, Escape and focus
+      return. On macOS verify AppKit and keyboard delivery separately from the WebView.
+  native:
+  - check: Run the disposable Linux Git registration test on matching source
+    method: external
+    reason: Use orchestration_native_registration_preserves_only_the_missing_original_checkout_path to exercise the scheduler,
+      provisioned checkout, failed real Git removal, preserved lock and branch, relocation outside the original parent, cancellation,
+      restart before and after confirmation, authoritative readback, preserved copies and original name returning. Retain
+      the SHA, runner, profile, build and isolated test result. The supplied worker exit still needs real process evidence.
+  - check: Verify actual process, filesystem and main-window authority on Linux and macOS
+    method: external
+    reason: Use isolated QA builds and disposable repositories. Verify actual worker reclamation, private original profile
+      and Vault, exact repository and volume, no mount or link substitution, no competing branch or use of the same path,
+      no checkout payload access, and no Git child during review. Check the actual IPC from the main owner and reject a detached
+      window. Interrupt a review, revoke authority, relock the Vault, inject incomplete audit evidence and check an independently
+      restored profile. Verify no automatic cleanup, unlocking, overwrite, adoption or assignment of a new owner and no paths,
+      peers or lock reason in the observation. Verify Windows and an older renderer do not gain this entry.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-KEY-01
+- UI-SEL-01

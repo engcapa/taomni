@@ -232,6 +232,7 @@ pub(crate) fn execute(
         &req.command,
         Action::Cleanup {
             operation: cleanup::Operation::Retained { .. }
+                | cleanup::Operation::Registration { .. }
         }
     ) && (actor.device_id.as_deref() != Some("local-desktop")
         || actor.run_id.is_some()

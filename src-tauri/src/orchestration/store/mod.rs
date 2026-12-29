@@ -103,6 +103,9 @@ impl OrchestrationStore {
                     "CREATE INDEX IF NOT EXISTS dispatch_resident_decision
                      ON events(entity_id,generation,run_id,seq) WHERE event_type='approval.decided'", []
                 ).map_err(|e|super::scheduler::store_err("index resident ACP decisions",e))?;
+                store.conn.execute(
+                    "CREATE INDEX IF NOT EXISTS worktree_observation_receipt ON audit_log(operation_id)", []
+                ).map_err(|e|super::scheduler::store_err("index checkout observation receipts",e))?;
                 // R4-02: Scrub any historical leaked MCP secret receipts & revoke exposed grants.
                 store.scrub_sensitive_receipts_and_revoke_leaked_grants(now)?;
                 // R4-02 / AC-17: Bind external MCP grants and active runtime authorizations to

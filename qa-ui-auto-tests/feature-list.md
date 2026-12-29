@@ -17487,6 +17487,70 @@ controls:
   selector: '[data-testid="fleet-cli-note"]'
   kind: display
   optional: true
+- id: fleet-registration-open
+  selector: '[data-testid="fleet-registration-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-registration-error
+  selector: '[data-testid="fleet-registration-error"]'
+  kind: display
+  optional: true
+- id: fleet-registration-receipt
+  selector: '[data-testid="fleet-registration-receipt"]'
+  kind: display
+  optional: true
+- id: fleet-registration-modal
+  selector: '[data-testid="fleet-registration-modal"]'
+  kind: display
+  optional: true
+- id: fleet-registration-cancel
+  selector: '[data-testid="fleet-registration-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-registration-back
+  selector: '[data-testid="fleet-registration-back"]'
+  kind: interactive
+  optional: true
+- id: fleet-registration-record
+  selector: '[data-testid="fleet-registration-record"]'
+  kind: interactive
+  optional: true
+- id: fleet-registration-verify
+  selector: '[data-testid="fleet-registration-verify"]'
+  kind: interactive
+  optional: true
+- id: fleet-registration-next
+  selector: '[data-testid="fleet-registration-next"]'
+  kind: interactive
+  optional: true
+- id: fleet-registration-inspect
+  selector: '[data-testid="fleet-registration-inspect"]'
+  kind: interactive
+  optional: true
+- id: fleet-registration-choice
+  selector: '[data-testid="fleet-registration-choice"]'
+  kind: interactive
+  optional: true
+- id: fleet-registration-block
+  selector: '[data-testid="fleet-registration-block"]'
+  kind: display
+  optional: true
+- id: fleet-registration-evidence
+  selector: '[data-testid="fleet-registration-evidence"]'
+  kind: display
+  optional: true
+- id: fleet-registration-outcome
+  selector: '[data-testid="fleet-registration-outcome"]'
+  kind: display
+  optional: true
+- id: fleet-registration-expired
+  selector: '[data-testid="fleet-registration-expired"]'
+  kind: display
+  optional: true
+- id: fleet-registration-confirm
+  selector: '[data-testid="fleet-registration-confirm"]'
+  kind: interactive
+  optional: true
 - id: fleet-retained-open
   selector: '[data-testid="fleet-retained-open"]'
   kind: interactive
@@ -19421,6 +19485,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R526–R530 的 TC-AGENT-136 覆盖归档任务中仅剩 Git 登记的工作树、受限缺失、分步许可、保全撤回、冲突及再次比对。Git、Vault、存储卷、进程退出、权限和备份还原需另取托管证据。
 
 R521–R525 的 TC-AGENT-135 逐项核对限时单页接收、本人复核、撤销、正常入账与回执不确定时的进度重读。浏览器仅提供签发方到达示例。真实签发、私有传输、跨进程、系统身份及账本另验。
 

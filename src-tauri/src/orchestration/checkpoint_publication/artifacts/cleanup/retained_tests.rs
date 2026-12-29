@@ -350,6 +350,8 @@ fn r481_missing_or_damaged_pair_never_restores_authority_to_overwrite_the_measur
 mod hosted;
 #[path = "retained_identity_tests.rs"]
 mod identity_checks;
+#[path = "registration_tests.rs"]
+mod registration_tests;
 
 #[test]
 fn r481_backups_strip_the_source_review_and_measurement_but_leave_the_original_intent_detached() {

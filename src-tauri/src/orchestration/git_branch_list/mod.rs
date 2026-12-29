@@ -15,6 +15,7 @@ use sha2::{Digest, Sha256};
 use std::time::{Duration, Instant};
 
 mod refs;
+pub(super) use refs::registration_packed;
 pub(in crate::orchestration) const ACTION: &str = "git.list_branches";
 const PAGE: usize = 16;
 type Result<T> = std::result::Result<T, OrchestrationError>;

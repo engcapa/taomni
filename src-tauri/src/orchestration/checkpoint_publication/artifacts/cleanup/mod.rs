@@ -10,6 +10,25 @@ mod tests;
 
 const TICKET: &str = "artifact.retire.v1.reconcile";
 const OBSERVED: &str = "artifact.retire.v1.observed.";
+const REGISTRATION: &str = "artifact.retire.v1.registration.";
+const REGISTRATION_POLICY: &str = "worktree.registration.v1";
+
+fn registration_id(s: &OrchestrationStore, id: &str) -> Result<String> {
+    digest(&(REGISTRATION_POLICY, s.generation(), id))
+}
+
+// Either half of a damaged local observation still blocks the earlier
+// action paths. Only the registration inspector can verify both halves.
+fn registered(s: &OrchestrationStore, id: &str) -> Result<bool> {
+    s.conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM settings WHERE key=?1)
+              OR EXISTS(SELECT 1 FROM audit_log WHERE operation_id=?2)",
+            params![format!("{REGISTRATION}{id}"), registration_id(s, id)?],
+            |r| r.get(0),
+        )
+        .map_err(|_| changed())
+}
 
 #[derive(Deserialize)]
 #[serde(
@@ -19,6 +38,10 @@ const OBSERVED: &str = "artifact.retire.v1.observed.";
     rename_all_fields = "camelCase"
 )]
 pub(in crate::orchestration) enum Operation {
+    #[cfg(unix)]
+    Registration {
+        action: retained::registration::Action,
+    },
     #[cfg(unix)]
     Retained {
         action: retained::Action,
@@ -140,11 +163,21 @@ fn list(s: &OrchestrationStore, run: &str, after: Option<&str>, now: i64) -> Res
         .map_err(|_| changed())?;
     let more = items.len() > LIMIT;
     items.truncate(LIMIT);
+    for item in &mut items {
+        if item["state"] == "check"
+            && registered(s, item["worktreeId"].as_str().ok_or_else(changed)?)?
+        {
+            item["state"] = json!("protected");
+        }
+    }
     Ok(json!({"status":"list","archivedAtMs":archived,"items":items,"more":more}))
 }
 
 impl Item {
     fn load(s: &OrchestrationStore, run: &str, id: &str, now: i64) -> Result<Self> {
+        if registered(s, id)? {
+            return Err(changed());
+        }
         Self::bound(s, run, id, now, false)
     }
     fn bound(
@@ -243,6 +276,9 @@ impl Item {
             "decision":self.decision()})
     }
     fn commit(&self, s: &OrchestrationStore, review: &str, now: i64) -> Result<Value> {
+        if registered(s, &self.key)? {
+            return Err(changed());
+        }
         let decision = self.decision();
         let status = match decision {
             Choice::RecordAbsence => {
@@ -401,6 +437,8 @@ fn apply(
 
 pub(super) fn execute(context: &Context<'_>, op: Operation) -> Result<Value> {
     match op {
+        #[cfg(unix)]
+        Operation::Registration { action } => retained::registration::execute(context, action),
         #[cfg(unix)]
         Operation::Retained { action } => retained::execute(context, action),
         Operation::List { after } => {

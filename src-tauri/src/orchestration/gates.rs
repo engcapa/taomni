@@ -326,6 +326,8 @@ impl OrchestrationStore {
                 "worktree.recovery".into(),
                 #[cfg(unix)]
                 "worktree.retained".into(),
+                #[cfg(unix)]
+                "worktree.registration".into(),
                 "model.artifacts".into(),
                 #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]
                 "acp.document".into(),

@@ -7,6 +7,10 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{io, os::unix::fs::MetadataExt};
 
+#[path = "git_registration.rs"]
+mod registration;
+pub(in crate::orchestration) use registration::{Registration, Witness};
+
 #[path = "git_retained_files.rs"]
 mod files;
 pub(in crate::orchestration) use files::{MAX_BYTES, MAX_ENTRIES, Sample};

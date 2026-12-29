@@ -264,6 +264,36 @@ impl Tree {
     }
 }
 
+// The archived-registration inspector gets a single named value. Reuse
+// the bounded packed parser without granting a repository-wide listing.
+pub(in crate::orchestration::git_branch_read) fn registration_packed(
+    common: &File,
+    name: &str,
+) -> Result<Option<String>> {
+    let mut tree = Tree {
+        dev: identity(common).map_err(|_| changed())?.0,
+        visits: 0,
+        digest: Sha256::new(),
+        deadline: Instant::now() + std::time::Duration::from_secs(2),
+    };
+    let mut packed = tree.packed(common)?;
+    let target = name.to_ascii_lowercase();
+    for entry in packed.keys() {
+        let key = entry.to_ascii_lowercase();
+        if (key == target && entry != name)
+            || key
+                .strip_prefix(target.as_str())
+                .is_some_and(|s| s.starts_with('/'))
+            || target
+                .strip_prefix(key.as_str())
+                .is_some_and(|s| s.starts_with('/'))
+        {
+            return Err(changed());
+        }
+    }
+    Ok(packed.remove(name))
+}
+
 pub(super) fn repository(path: &Path, commit: &str) -> Result<(File, String)> {
     if !oid(commit) {
         return Err(changed());

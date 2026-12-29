@@ -8,6 +8,7 @@ import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore"
 import { useVaultStore as vault } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
+import { FleetRegistration } from "./FleetRegistration";
 import { FleetRetainedCheckout } from "./FleetRetainedCheckout";
 import { useDeadline } from "./FleetApproval";
 
@@ -19,6 +20,9 @@ export function FleetWorktreeRecovery({ epoch, ...target }: ArchiveTarget & { ep
   // Unlock refreshes the private subscription. Do not let the previous
   // snapshot offer a new inspection while its ownership is being replaced.
   const subscription = fleet((s) => !s.loading && s.capabilities.includes("worktree.retained") && s.subscriptionId);
+  const registration = fleet((s) => !s.loading && s.capabilities.includes("worktree.registration") && s.subscriptionId);
+  const [reviewing, setReviewing] = useState<"retained" | "registration">();
+  const other = useRef<symbol | undefined>(undefined);
   const [page, setPage] = useState<Inventory>();
   const [selected, setSelected] = useState("");
   const [busy, setBusy] = useState<Step>();
@@ -35,6 +39,20 @@ export function FleetWorktreeRecovery({ epoch, ...target }: ArchiveTarget & { ep
   const expired = useDeadline(review?.expiresAtMs);
   const choice = page?.items.find((item) => item.worktreeId === selected);
   const date = (ms: number) => new Date(ms).toLocaleString(getLocale());
+
+  // All three entry points share one approval slot. Claim the slot before
+  // awaiting the inventory, including for two clicks in the same frame.
+  function begin(kind: NonNullable<typeof reviewing>) {
+    if (other.current || pending.current || page || !current()) return;
+    const id = Symbol();
+    other.current = id;
+    setReviewing(kind);
+    return () => {
+      if (other.current !== id) return;
+      other.current = undefined;
+      setReviewing(undefined);
+    };
+  }
 
   function current() {
     const state = fleet.getState();
@@ -76,7 +94,7 @@ export function FleetWorktreeRecovery({ epoch, ...target }: ArchiveTarget & { ep
   }
 
   async function act(step: Step) {
-    if (!current() || pending.current) return;
+    if (!current() || pending.current || other.current) return;
     if (step === "apply" && (!review || !checked || expired || review.worktreeId !== selected)) return;
     setBusy(step);
     pending.current = step;
@@ -116,10 +134,12 @@ export function FleetWorktreeRecovery({ epoch, ...target }: ArchiveTarget & { ep
   }
 
   return <>
-    <Button data-testid="fleet-checkout-open" ref={opener} busy={busy === "open"} disabled={!!busy || !!page}
+    <Button data-testid="fleet-checkout-open" ref={opener} busy={busy === "open"} disabled={!!busy || !!page || !!reviewing}
       onClick={() => void act("open")}>{t("orchestration.recoveryOpen")}</Button>
-    {subscription && <FleetRetainedCheckout key={subscription} {...target} epoch={epoch}
-      subscription={subscription} disabled={!!busy || !!page} />}
+    {subscription && <FleetRetainedCheckout key={"retained-" + subscription} {...target} epoch={epoch}
+      begin={() => begin("retained")} subscription={subscription} disabled={!!busy || !!page || reviewing === "registration"} />}
+    {registration && <FleetRegistration key={"registration-" + registration} {...target} epoch={epoch}
+      begin={() => begin("registration")} subscription={registration} disabled={!!busy || !!page || reviewing === "retained"} />}
     {notice && <p role={notice === "recoveryChanged" || notice === "recoveryUncertain" ? "alert" : "status"}
       data-testid="fleet-checkout-notice">{t(`orchestration.${notice}`)}</p>}
     {page && <Modal testId="fleet-checkout-modal" title={t("orchestration.recoveryTitle")}

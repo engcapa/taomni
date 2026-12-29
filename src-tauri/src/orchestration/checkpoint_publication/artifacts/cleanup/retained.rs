@@ -8,6 +8,8 @@ use std::time::Instant;
 
 #[path = "retained_record.rs"]
 mod record;
+#[path = "registration.rs"]
+pub(super) mod registration;
 
 #[derive(Deserialize)]
 #[serde(
@@ -90,6 +92,12 @@ fn obstruction(s: &OrchestrationStore, run: &str, id: &str) -> Result<Option<&'s
 
 impl Candidate {
     fn load(s: &OrchestrationStore, run: &str, key: &str, now: i64) -> Result<Self> {
+        if registered(s, key)? {
+            return Err(changed());
+        }
+        Self::source(s, run, key, now)
+    }
+    fn source(s: &OrchestrationStore, run: &str, key: &str, now: i64) -> Result<Self> {
         if obstruction(s, run, key)?.is_some() {
             return Err(changed());
         }
@@ -254,6 +262,12 @@ fn inspect(ctx: &Context<'_>, key: &str) -> Result<Value> {
         if let Some(reason) = obstruction(s, ctx.run, key)? {
             clear(s)?;
             return Ok(Err(protected(key, reason)));
+        }
+        // Do not reveal a later observation before proving the selected
+        // checkout belongs to this very archived run.
+        if registered(s, key)? {
+            clear(s)?;
+            return Ok(Err(protected(key, "otherReceipt")));
         }
         match Candidate::load(s, ctx.run, key, claim.start) {
             Ok(candidate) => Ok(Ok(candidate)),
