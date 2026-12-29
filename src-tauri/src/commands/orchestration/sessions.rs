@@ -109,14 +109,40 @@ pub(crate) async fn orchestration_local_chat(
         .map_err(|_| "orch.error.localChatUnavailable".into())
 }
 
+// Saving a loopback shortcut never opens a page. A Worker session and
+// the personal saved-profile capability have disjoint, closed requests.
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+pub(crate) enum BrowserEndpoint {
+    #[cfg(unix)]
+    Profile(crate::orchestration::worker_sessions::dev_profiles::Request),
+    Worker(crate::orchestration::worker_sessions::Request),
+}
+
 #[tauri::command]
 pub(crate) async fn orchestration_browser_session(
     window: WebviewWindow,
     state: State<'_, AppState>,
-    request: crate::orchestration::worker_sessions::Request,
+    request: BrowserEndpoint,
 ) -> Result<serde_json::Value, String> {
+    use crate::orchestration::worker_sessions as sessions;
     let owner = state.core.orchestration.service().clone();
-    crate::orchestration::worker_sessions::execute_web(owner, window.label(), request)
-        .await
-        .map_err(|_| "orch.error.browserSessionUnavailable".into())
+    match request {
+        BrowserEndpoint::Worker(request) => sessions::execute_web(owner, window.label(), request)
+            .await
+            .map_err(|_| "orch.error.browserSessionUnavailable".into()),
+        #[cfg(unix)]
+        BrowserEndpoint::Profile(request) => {
+            let error = || "orch.error.browserSessionUnavailable".to_owned();
+            let epoch =
+                sessions::dev_profiles::capture(&owner, window.label()).map_err(|_| error())?;
+            let core = state.core.clone();
+            tokio::task::spawn_blocking(move || {
+                let main = core.db.try_lock().map_err(|_| error())?;
+                request.apply(&owner, epoch, &main).map_err(|_| error())
+            })
+            .await
+            .map_err(|_| error())?
+        }
+    }
 }

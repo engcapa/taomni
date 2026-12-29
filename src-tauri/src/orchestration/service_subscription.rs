@@ -2,18 +2,14 @@
 use super::*;
 use crate::orchestration::{local_ocr, personal_mail, wsl_inventory};
 
-#[cfg(target_os = "linux")]
-fn notes_subscription_lost() -> OrchestrationError {
-    OrchestrationError::new(
-        ErrorCode::ScopeDenied,
-        false,
-        "orch.error.noteSessionUnavailable",
-    )
+#[cfg(unix)]
+fn owner_subscription_lost() -> OrchestrationError {
+    OrchestrationError::new(ErrorCode::ScopeDenied, false, "orch.error.scopeDenied")
 }
 
 impl OrchestrationService {
-    #[cfg(target_os = "linux")]
-    pub(in crate::orchestration) fn with_main_notes_subscription<T>(
+    #[cfg(unix)]
+    pub(in crate::orchestration) fn with_owner_subscription<T>(
         &self,
         id: &str,
         action: impl FnOnce() -> Result<T, OrchestrationError>,
@@ -21,11 +17,11 @@ impl OrchestrationService {
         let subscriptions = self
             .subscriptions
             .lock()
-            .map_err(|_| notes_subscription_lost())?;
+            .map_err(|_| owner_subscription_lost())?;
         if !subscriptions.get(id).is_some_and(|s| {
             s.subscription_id == id && s.window_label == "main" && s.generation == self.generation
         }) {
-            return Err(notes_subscription_lost());
+            return Err(owner_subscription_lost());
         }
         action()
     }
@@ -78,9 +74,11 @@ impl OrchestrationService {
             &label,
             !self.read_only && !self.is_vault_locked(),
         )?;
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         if label == "main" && self.is_primary_writer() && !self.read_only && !self.is_vault_locked()
         {
+            snapshot.capabilities.push("session.devBrowser".into());
+            #[cfg(target_os = "linux")]
             snapshot.capabilities.push("notes.ownerWrite".into());
         }
         snapshot.settings["personalMail"] = json!(personal_mail && !self.is_vault_locked());

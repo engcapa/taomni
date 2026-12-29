@@ -2,7 +2,8 @@
 //! until the owner decides. The editor handle must still address this file.
 use super::*;
 use crate::notes::db;
-use rusqlite::{OpenFlags, config::DbConfig, ffi, limits::Limit};
+use crate::orchestration::worker_sessions::owner_db::at_original_path;
+use rusqlite::{OpenFlags, config::DbConfig, limits::Limit};
 use std::{os::unix::fs::MetadataExt, path::Path};
 
 pub(super) struct Database {
@@ -28,29 +29,6 @@ fn profile_scope(profile: &source::Profile, generation: &str) -> Result<String> 
         identity(dir)?,
         identity(&profile.path)?,
     ))
-}
-
-fn at_original_path(conn: &Connection, path: &Path) -> Result<()> {
-    if conn.path().map(Path::new) != Some(path) {
-        return Err(denied());
-    }
-    let mut moved: std::ffi::c_int = -1;
-    // SAFETY: conn stays live, exclusively borrowed by this command's owner.
-    // SQLite's Linux VFS writes a single int and retains neither pointer.
-    // Do not open and close an extra raw descriptor for this check, which
-    // could disturb POSIX locks held by a different SQLite connection.
-    let rc = unsafe {
-        ffi::sqlite3_file_control(
-            conn.handle(),
-            c"main".as_ptr(),
-            ffi::SQLITE_FCNTL_HAS_MOVED,
-            (&mut moved as *mut std::ffi::c_int).cast(),
-        )
-    };
-    if rc != ffi::SQLITE_OK || moved != 0 {
-        return Err(denied());
-    }
-    Ok(())
 }
 
 fn version(conn: &Connection) -> Result<i64> {

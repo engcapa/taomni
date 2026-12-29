@@ -144,13 +144,12 @@ impl Context<'_> {
             return Err(denied());
         }
         self.owner
-            .with_main_notes_subscription(self.subscription, || Ok(()))
+            .with_owner_subscription(self.subscription, || Ok(()))
     }
 
     fn publish<T>(&self, f: impl FnOnce() -> Result<T>) -> Result<T> {
         let _gate = self.owner.authority_guard(COMMAND, self.epoch)?;
-        self.owner
-            .with_main_notes_subscription(self.subscription, f)
+        self.owner.with_owner_subscription(self.subscription, f)
     }
 
     fn review(&self, db: Database, intent: Intent, text: Option<Text>) -> Result<Value> {

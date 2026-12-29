@@ -20,6 +20,8 @@ mod catalog;
 mod chat;
 #[cfg(target_os = "linux")]
 mod companion;
+#[cfg(unix)]
+pub(crate) mod dev_profiles;
 mod engine;
 mod hbase;
 mod indexes;
@@ -27,6 +29,8 @@ mod metadata;
 #[cfg(target_os = "linux")]
 mod mysql;
 mod notes;
+#[cfg(unix)]
+mod owner_db;
 #[cfg(target_os = "linux")]
 pub(crate) use notes::write as note_owner;
 mod objects;
@@ -158,6 +162,8 @@ fn unavailable() -> OrchestrationError {
 pub(super) struct Manager {
     #[cfg(target_os = "linux")]
     note_owner: note_owner::Slot,
+    #[cfg(unix)]
+    dev_profiles: dev_profiles::Slot,
     reviews: Mutex<HashMap<String, Arc<Review>>>,
     active: Mutex<HashMap<String, Arc<Operation>>>,
     #[cfg(all(test, target_os = "linux"))]
@@ -200,6 +206,8 @@ impl Manager {
     pub(super) fn revoke(&self) {
         #[cfg(target_os = "linux")]
         self.note_owner.clear();
+        #[cfg(unix)]
+        self.dev_profiles.clear();
         if let Ok(mut reviews) = self.reviews.lock() {
             reviews.clear();
         }

@@ -1,7 +1,7 @@
 use super::models::{AuthMethod, SessionConfig, SessionGroup, SessionType};
 use rusqlite::{Connection, Result as SqlResult, params};
 
-pub fn init_db(conn: &Connection) -> SqlResult<()> {
+pub(crate) fn init_session_tables(conn: &Connection) -> SqlResult<()> {
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS sessions (
             id TEXT PRIMARY KEY,
@@ -69,8 +69,11 @@ pub fn init_db(conn: &Connection) -> SqlResult<()> {
         );
 
         CREATE INDEX IF NOT EXISTS idx_sql_bookmarks_engine ON sql_bookmarks(engine);",
-    )?;
+    )
+}
 
+pub fn init_db(conn: &Connection) -> SqlResult<()> {
+    init_session_tables(conn)?;
     // Chat tables (v2.4).
     crate::chat::store::init_chat_tables(conn)?;
     crate::database::history::init_history_tables(conn)?;

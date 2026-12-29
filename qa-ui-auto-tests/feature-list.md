@@ -18677,6 +18677,90 @@ controls:
   selector: '[data-testid="fleet-draft-result"]'
   kind: display
   optional: true
+- id: fleet-dev-open
+  selector: '[data-testid="fleet-dev-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-dev-modal
+  selector: '[data-testid="fleet-dev-modal"]'
+  kind: display
+  optional: true
+- id: fleet-dev-scope
+  selector: '[data-testid="fleet-dev-scope"]'
+  kind: display
+  optional: true
+- id: fleet-dev-name
+  selector: '[data-testid="fleet-dev-name"]'
+  kind: interactive
+  optional: true
+- id: fleet-dev-port
+  selector: '[data-testid="fleet-dev-port"]'
+  kind: interactive
+  optional: true
+- id: fleet-dev-history
+  selector: '[data-testid="fleet-dev-history"]'
+  kind: interactive
+  optional: true
+- id: fleet-dev-choice
+  selector: '[data-testid="fleet-dev-choice"]'
+  kind: interactive
+  optional: true
+- id: fleet-dev-get
+  selector: '[data-testid="fleet-dev-get"]'
+  kind: interactive
+  optional: true
+- id: fleet-dev-next
+  selector: '[data-testid="fleet-dev-next"]'
+  kind: interactive
+  optional: true
+- id: fleet-dev-original
+  selector: '[data-testid="fleet-dev-original"]'
+  kind: display
+  optional: true
+- id: fleet-dev-review
+  selector: '[data-testid="fleet-dev-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-dev-preview
+  selector: '[data-testid="fleet-dev-preview"]'
+  kind: display
+  optional: true
+- id: fleet-dev-error
+  selector: '[data-testid="fleet-dev-error"]'
+  kind: display
+  optional: true
+- id: fleet-dev-consent
+  selector: '[data-testid="fleet-dev-consent"]'
+  kind: interactive
+  optional: true
+- id: fleet-dev-save
+  selector: '[data-testid="fleet-dev-save"]'
+  kind: interactive
+  optional: true
+- id: fleet-dev-back
+  selector: '[data-testid="fleet-dev-back"]'
+  kind: interactive
+  optional: true
+- id: fleet-dev-close
+  selector: '[data-testid="fleet-dev-close"]'
+  kind: interactive
+  optional: true
+- id: fleet-dev-new
+  selector: '[data-testid="fleet-dev-new"]'
+  kind: interactive
+  optional: true
+- id: fleet-dev-empty
+  selector: '[data-testid="fleet-dev-empty"]'
+  kind: display
+  optional: true
+- id: fleet-dev-uncertain
+  selector: '[data-testid="fleet-dev-uncertain"]'
+  kind: display
+  optional: true
+- id: fleet-dev-receipt
+  selector: '[data-testid="fleet-dev-receipt"]'
+  kind: display
+  optional: true
 - id: fleet-note-owner-open
   selector: '[data-testid="fleet-note-owner-open"]'
   kind: interactive
@@ -20285,6 +20369,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R621–R625 的 TC-AGENT-155 核对本机开发浏览器会话的新建和复制、原配置、分页、输入和取消。浏览器夹具不确认真实保存。独立会话库、重启、撤权及无网络效果另取证。
 
 R616–R620 的 TC-AGENT-154 在本人主窗口分开核对及新建公开本机笔记，按原版本复核并归档撤销，从 Notes Workspace 再核实结果。浏览器夹具不代表真实 SQLite、权限、Vault、并发窗口和恢复证据。
 
