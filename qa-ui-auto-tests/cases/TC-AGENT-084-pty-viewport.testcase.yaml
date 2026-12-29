@@ -1,0 +1,224 @@
+id: TC-AGENT-084
+title: Review a running PTY screen separately from overwritten output
+description: Renderer fixtures provide snapshots only. A real terminal and real input remain isolated native checks.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 120
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=pty-follow&viewport=1
+- vault_first_run: qa-agent-084
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-pty-read"]'
+- assert_not_visible: '[data-testid="fleet-pty-screen"]'
+- click: '[data-testid="fleet-pty-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-pty-position"]'
+    contains: Alternate screen snapshot
+- assert_text:
+    selector: '[data-testid="fleet-pty-position"]'
+    contains: Cursor at row 4, column 2
+- assert_text:
+    selector: '[data-testid="fleet-pty-screen"]'
+    contains: Ready for the next message
+- assert_not_visible: '[data-testid="fleet-pty-tail"]'
+- assert_text:
+    selector: '[data-testid="fleet-pty-count"]'
+    contains: 1 of 3 lines written
+- click: '[data-testid="fleet-pty-history"]'
+- assert_text:
+    selector: '[data-testid="fleet-pty-tail"]'
+    contains: First answer ready for review
+- assert_not_visible: '[data-testid="fleet-pty-screen"]'
+- assert_not_visible: '[data-testid="fleet-pty-follow"]'
+- assert_text:
+    selector: '[data-testid="fleet-pty-history"]'
+    contains: Return to the snapshot
+- click: '[data-testid="fleet-pty-history"]'
+- assert_enabled: '[data-testid="fleet-pty-follow"]'
+- fill:
+    selector: '[data-testid="fleet-pty-follow"]'
+    value: Explain this public sample
+- click: '[data-testid="fleet-pty-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-pty-prompt"]'
+    contains: Explain this public sample
+- assert_text:
+    selector: '[data-testid="fleet-pty-screen"]'
+    contains: Ready for the next message
+- click: '[data-testid="fleet-pty-history"]'
+- assert_not_visible: '[data-testid="fleet-pty-send"]'
+- click: '[data-testid="fleet-pty-history"]'
+- click: '[data-testid="fleet-pty-send"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Explain this public sample
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-pty-send"]'
+- click: '[data-testid="fleet-task-item-T-145"]'
+- assert_not_visible: '[data-testid="fleet-pty-screen"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-pty-read"]'
+- assert_not_visible: '[data-testid="fleet-pty-send"]'
+- click: '[data-testid="fleet-pty-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-pty-screen"]'
+    contains: Public result
+- assert_disabled: '[data-testid="fleet-pty-preview"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Inspect an alternate buffer and its read-only tail. Hide all decisions in the tail.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-INP-01
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 9
+    - 15
+    - 20
+    checkpoints:
+    - step: 3
+      expectation: The main window is ready.
+    - step: 5
+      expectation: The active reviewed terminal is available.
+    - step: 7
+      expectation: The owner can inspect the current dispatch.
+    - step: 8
+      expectation: The panel opens without reading the process.
+    - step: 10
+      expectation: This is the active buffer at the time of review.
+    - step: 11
+      expectation: Use one-based terminal coordinates.
+    - step: 12
+      expectation: Expose the current prompt in plain text.
+    - step: 13
+      expectation: The overwritten output is outside the screen.
+    - step: 14
+      expectation: Opening the view does not send a message.
+    - step: 16
+      expectation: The older text remains a separate log.
+    - step: 17
+      expectation: The history does not impersonate the current prompt.
+    - step: 18
+      expectation: The log cannot accept input.
+    - step: 19
+      expectation: The user can return to the original review.
+    - step: 21
+      expectation: The owner can now prepare one public line.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 10
+    - 11
+    - 12
+    - 13
+    - 14
+    - 16
+    - 17
+    - 18
+    - 19
+    - 21
+  - id: R2
+    requirement: Bind a line to its reviewed screen, cancel, then return to the running task without replaying the decision.
+    ui_standard:
+    - UI-INP-02
+    - UI-INP-06
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-KEY-01
+    - UI-I18N-01
+    actions:
+    - 22
+    - 23
+    - 26
+    - 28
+    - 29
+    - 32
+    - 34
+    - 36
+    - 39
+    checkpoints:
+    - step: 24
+      expectation: Review exactly one line before submitting.
+    - step: 25
+      expectation: Keep the reviewed screen alongside the proposed line.
+    - step: 27
+      expectation: Even a previously reviewed line cannot be sent from the history.
+    - step: 30
+      expectation: Bind the confirmation to the specific line.
+    - step: 31
+      expectation: Safe cancellation starts focused.
+    - step: 33
+      expectation: The original action regains focus.
+    - step: 35
+      expectation: Do not keep the old dispatch visible.
+    - step: 37
+      expectation: A new read is required.
+    - step: 38
+      expectation: Reopening cannot restore consent.
+    - step: 40
+      expectation: The user can read a new snapshot without repeating any input.
+    - step: 41
+      expectation: The old draft is gone.
+    - step: 42
+      expectation: No runtime errors on cancellation and reopening.
+    results:
+    - 24
+    - 25
+    - 27
+    - 30
+    - 31
+    - 33
+    - 35
+    - 37
+    - 38
+    - 40
+    - 41
+    - 42
+  visual:
+  - check: Scrollable terminal snapshots in both languages
+    method: manual
+    reason: Verify tabs, IME, Escape, focus return, keyboard scrolling, whitespace, wide glyphs and long lines at both font and
+      theme endpoints. Confirm that reviewing output never captures terminal Control chords or forwards OS input.
+  native:
+  - check: Disposable PTY, current buffer, expiry and revocation
+    method: external
+    reason: Use a matching Linux CLI, disposable devpts process and approved worker. Check primary and alternate rows, cursor visibility,
+      overwritten output, OSC quarantine, one-use review on reopen, late output rejection, lock, per-line reservations, verified
+      process exit and explicit report. Repeat with each independently approved provider version before claiming compatibility.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-04
+- UI-DLG-04
+- UI-DLG-06
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-KEY-01

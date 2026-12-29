@@ -1,7 +1,7 @@
-//! A bounded plain-text tail, never an ANSI emulator or a command parser.
+//! Keep the chronological tail while projecting a filtered terminal view.
 //! Split UTF-8 sequences and split control strings survive read boundaries.
 //! Only completed OSC counts are displayed. Their payloads are discarded.
-use super::{Result, denied};
+use super::{Result, denied, viewport};
 use zeroize::Zeroizing;
 
 const TAIL: usize = 16 * 1024;
@@ -13,6 +13,7 @@ enum Control {
     Plain,
     Escape,
     Csi,
+    SkipCsi,
     String {
         osc: bool,
         escape: bool,
@@ -23,6 +24,8 @@ enum Control {
 pub(super) struct Screen {
     control: Control,
     carry: Vec<u8>,
+    csi: Zeroizing<String>,
+    pub(super) display: viewport::Display,
     tail: Zeroizing<String>,
     pub bytes: u64,
     rendered: usize,
@@ -36,6 +39,7 @@ pub(super) struct Screen {
 pub(super) struct Anchor {
     at: usize,
     echo: [u8; 32],
+    lines: Vec<[u8; 32]>,
 }
 
 impl Screen {
@@ -43,12 +47,27 @@ impl Screen {
         use sha2::{Digest, Sha256};
         Anchor {
             at: self.rendered,
+            lines: self.display.lines(),
             echo: Sha256::digest(prompt.as_bytes()).into(),
         }
     }
 
     pub(super) fn changed_since(&self, anchor: &Anchor) -> bool {
         use sha2::{Digest, Sha256};
+        let mut prior = anchor.lines.clone();
+        let appeared = self.display.lines().into_iter().any(|line| {
+            if line == anchor.echo {
+                return false;
+            }
+            if let Some(index) = prior.iter().position(|item| *item == line) {
+                prior.swap_remove(index);
+                return false;
+            }
+            true
+        });
+        if !appeared {
+            return false;
+        }
         let changed = self.rendered.saturating_sub(anchor.at);
         let from = self.tail.len().saturating_sub(changed);
         self.tail.get(from..).is_some_and(|text| {
@@ -67,6 +86,8 @@ impl Screen {
         use zeroize::Zeroize;
         self.tail.zeroize();
         self.carry.zeroize();
+        self.csi.zeroize();
+        self.display = viewport::Display::default();
         self.blocked = true;
     }
 
@@ -75,9 +96,13 @@ impl Screen {
             && self.carry.is_empty()
             && matches!(self.control, Control::Plain)
             && !self.tail.trim().is_empty()
+            && !self.display.blank()
     }
 
     pub(super) fn push(&mut self, bytes: &[u8]) -> Result<()> {
+        if self.blocked {
+            return Err(denied());
+        }
         self.bytes = self
             .bytes
             .checked_add(bytes.len() as u64)
@@ -86,6 +111,7 @@ impl Screen {
             self.clear();
             return Err(denied());
         }
+        let mut visible = Zeroizing::new(String::new());
         let before = self.tail.len();
         let mut data = Zeroizing::new(std::mem::take(&mut self.carry));
         data.extend_from_slice(bytes);
@@ -93,14 +119,17 @@ impl Screen {
         while !rest.is_empty() {
             match std::str::from_utf8(rest) {
                 Ok(text) => {
-                    self.append(text);
+                    self.append(text, &mut visible);
                     break;
                 }
                 Err(bad) => {
                     let (valid, invalid) = rest.split_at(bad.valid_up_to());
-                    self.append(std::str::from_utf8(valid).map_err(|_| denied())?);
+                    self.append(
+                        std::str::from_utf8(valid).map_err(|_| denied())?,
+                        &mut visible,
+                    );
                     if let Some(len) = bad.error_len() {
-                        self.append("\u{fffd}");
+                        self.append("\u{fffd}", &mut visible);
                         rest = &invalid[len..];
                     } else {
                         self.carry.extend_from_slice(invalid);
@@ -109,7 +138,7 @@ impl Screen {
                 }
             }
         }
-        if super::super::pty_catalog::sensitive(&self.tail) {
+        if viewport::restricted(&self.tail) || !self.display.update(&visible) {
             self.clear();
             return Err(denied());
         }
@@ -122,7 +151,7 @@ impl Screen {
         Ok(())
     }
 
-    fn append(&mut self, text: &str) {
+    fn append(&mut self, text: &str, visible: &mut String) {
         use Control::*;
         for ch in text.chars() {
             self.control = match self.control {
@@ -137,18 +166,18 @@ impl Screen {
                         osc: false,
                         escape: false,
                     },
-                    '\r' => Plain,
-                    '\n' | '\t' => {
-                        self.tail.push(ch);
+                    '\r' | '\x08' => {
+                        visible.push(ch);
                         Plain
                     }
-                    c if c.is_control()
-                        || matches!(c,'\u{2028}'..='\u{202e}'|'\u{2066}'..='\u{2069}'|'\u{200b}'..='\u{200f}'|'\u{feff}') =>
+                    c if (c.is_control() && !matches!(c, '\n' | '\t'))
+                        || matches!(c,'\u{2028}'..='\u{202e}'|'\u{061c}'|'\u{2060}'..='\u{206f}'|'\u{200b}'..='\u{200f}'|'\u{feff}') =>
                     {
                         Plain
                     }
                     _ => {
                         self.tail.push(ch);
+                        visible.push(ch);
                         Plain
                     }
                 },
@@ -162,13 +191,37 @@ impl Screen {
                         osc: false,
                         escape: false,
                     },
+                    '7' | '8' | 'M' | 'c' => {
+                        visible.extend(['\x1b', ch]);
+                        Plain
+                    }
+                    'D' | 'E' => {
+                        if ch == 'E' {
+                            visible.push('\r');
+                        }
+                        visible.push('\n');
+                        Plain
+                    }
                     '\x1b' | ' '..='/' => Escape,
                     _ => Plain,
                 },
-                Csi => match ch {
-                    '@'..='~' => Plain,
-                    '\x1b' => Escape,
-                    _ => Csi,
+                Csi | SkipCsi => match ch {
+                    '@'..='~' => {
+                        if matches!(self.control, Csi) {
+                            viewport::instruction(&self.csi, ch, visible);
+                        }
+                        self.csi.clear();
+                        Plain
+                    }
+                    '\x1b' => {
+                        self.csi.clear();
+                        Escape
+                    }
+                    '0'..='9' | ';' | '?' if matches!(self.control, Csi) && self.csi.len() < 64 => {
+                        self.csi.push(ch);
+                        Csi
+                    }
+                    _ => SkipCsi,
                 },
                 String { osc, escape } => {
                     if ch == '\u{9c}' || (osc && ch == '\x07') || (escape && ch == '\\') {

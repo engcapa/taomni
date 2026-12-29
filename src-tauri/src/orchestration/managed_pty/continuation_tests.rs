@@ -309,3 +309,45 @@ fn r170_each_authorized_line_has_a_distinct_intent_and_all_eight_count_against_t
     assert!(f.propose(&view, NOTE).is_err());
     assert_eq!(f.memory.writes.lock().unwrap().len(), 8);
 }
+
+#[test]
+fn r264_reopening_a_live_dispatch_rotates_review_and_preserves_only_its_current_screen() {
+    let f = Fixture::with_config(false, multiple(2), Some(20));
+    assert_eq!(pty_catalog::projection()[0]["viewport"], true);
+    let first = f.inspect();
+    assert_eq!(first["viewport"]["rows"][0], "ready");
+    f.more("\r\x1b[K");
+    let erased = f.inspect();
+    assert_eq!(erased["text"], "ready");
+    assert_eq!(erased["viewport"]["rows"][0], "");
+    assert_eq!(erased["canSend"], false);
+    assert!(f.call("main", decide(&first, "send")).is_err());
+    f.more("\x1b[?1049h\x1b[2;1Howner");
+    let alternate = f.inspect();
+    let reopened = f.inspect();
+    assert_eq!(reopened["viewport"], alternate["viewport"]);
+    assert_eq!(reopened["viewport"]["rows"][1], "owner");
+    assert_eq!(reopened["viewport"]["alternate"], true);
+    assert_ne!(reopened["review"], alternate["review"]);
+    assert!(f.call("main", decide(&alternate, "send")).is_err());
+    assert!(f.memory.writes.lock().unwrap().is_empty());
+    f.call("main", decide(&reopened, "send")).unwrap();
+    f.more("\x1b[2;1Howner\x1b[?25l");
+    assert_eq!(f.inspect()["canPropose"], false);
+    f.more("\x1b[2J\x1b[H");
+    assert_eq!(f.inspect()["canPropose"], false);
+    f.more("\x1b[1;1Hnext?");
+    let later = f.inspect();
+    assert_eq!(later["canPropose"], true);
+    let preview = f.propose(&later, NOTE).unwrap();
+    assert_eq!(preview["viewport"], later["viewport"]);
+    f.more("\x1b[?25h");
+    assert!(f.call("main", decide(&preview, "send")).is_err());
+    assert_eq!(f.reserved(), "10");
+    let panel = f.session.panel.lock().unwrap();
+    assert!(!panel.screen.display.blank());
+    drop(panel);
+    f.owner.on_vault_locked(now_ms()).unwrap();
+    assert!(f.session.panel.lock().unwrap().screen.display.blank());
+    assert_eq!(f.memory.writes.lock().unwrap().len(), 1);
+}

@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useT } from "../../lib/i18n";
 import {
@@ -24,13 +24,16 @@ const labels = {
   exited: "orchestration.ptyExit",
   invalid: "orchestration.ptyUnavailable",
   reportAccepted: "orchestration.ptyReported",
+  expired: "orchestration.ptyExpired",
 } as const;
 
 export function FleetPtyReview(target: PtyTarget) {
   const epoch = useVaultStore((s) => s.securityEpoch);
   const locked = useVaultStore((s) => s.state === "locked" || s.transitionPending || s.requiresUnlock);
   const enabled = useOrchestrationStore((s) => s.connected && s.windowLabel === "main"
-    && s.generation === target.generation && s.ptyPresets.some((p) => p.peerRef === target.preset.peerRef));
+    && s.generation === target.generation && s.selectedTaskId === target.taskId && s.page === "feed"
+    && s.ptyPresets.some((p) => p.id === target.preset.id && p.peerRef === target.preset.peerRef
+      && p.viewport === target.preset.viewport && p.maxInputs === target.preset.maxInputs));
   if (!enabled || locked) return null;
   return <Review key={JSON.stringify([target, epoch])} {...target} epoch={epoch} />;
 }
@@ -38,6 +41,7 @@ export function FleetPtyReview(target: PtyTarget) {
 function Review({ epoch, ...target }: PtyTarget & { epoch: number }) {
   const t = useT();
   const [busy, setBusy] = useState(false);
+  const [history, setHistory] = useState(false);
   const [frame, setFrame] = useState<PtyFrame>();
   const [status, setStatus] = useState<keyof typeof labels>();
   const active = useRef(false);
@@ -53,12 +57,14 @@ function Review({ epoch, ...target }: PtyTarget & { epoch: number }) {
     const vault = useVaultStore.getState();
     return active.current && !vault.transitionPending && !vault.requiresUnlock && vault.state !== "locked"
       && vault.securityEpoch === epoch && s.windowLabel === "main" && s.connected && s.generation === generation
-      && s.ptyPresets.some((p) => p.peerRef === preset.peerRef && p.id === preset.id)
+      && s.selectedTaskId === taskId && s.page === "feed"
+      && s.ptyPresets.some((p) => p.peerRef === preset.peerRef && p.id === preset.id
+        && p.viewport === preset.viewport && p.maxInputs === preset.maxInputs && p.version === preset.version)
       && s.tasks.some((row) => row.id === taskId && row.activeDispatchId === dispatchId && row.slotHeld
         && row.agentId === "pty:" + preset.id && row.dispatchState === "active" && row.state === "running"
         && row.requestedScope?.includes("pty.review"));
   };
-  useEffect(() => {
+  useLayoutEffect(() => {
     active.current = true;
     return () => {
       active.current = false;
@@ -66,13 +72,19 @@ function Review({ epoch, ...target }: PtyTarget & { epoch: number }) {
     };
   }, []);
   useEffect(() => {
-    if (expired) dialog.current?.abort();
+    if (expired) {
+      dialog.current?.abort();
+      setHistory(false);
+      setFrame(undefined);
+      setStatus("expired");
+    }
     if (!busy && (status || expired) && document.activeElement === document.body) {
       reading.current?.focus({ preventScroll: true });
     }
   }, [status, expired, busy]);
 
   function clear() {
+    setHistory(false);
     setStatus(undefined);
     setFrame(undefined);
   }
@@ -80,7 +92,7 @@ function Review({ epoch, ...target }: PtyTarget & { epoch: number }) {
   async function inspect(prompt?: string) {
     if (!current() || pending.current) return;
     const proposal = prompt !== undefined && frame ? { previous: frame, prompt } : undefined;
-    if (prompt !== undefined && (!proposal || !proposal.previous.canPropose || expired || !validPrompt(prompt))) return;
+    if (prompt !== undefined && (history || !proposal || !proposal.previous.canPropose || expired || !validPrompt(prompt))) return;
     pending.current = true;
     setBusy(true);
     clear();
@@ -105,7 +117,7 @@ function Review({ epoch, ...target }: PtyTarget & { epoch: number }) {
   }
 
   async function decide(action: PtyAction) {
-    if (pending.current || !frame || !current() || expired) return;
+    if (pending.current || history || !frame || !current() || expired) return;
     if (action === "send" ? !frame.canSend : frame.status !== "exited" || (action === "accept" && !frame.canAccept)) return;
     pending.current = true;
     try {
@@ -121,7 +133,7 @@ function Review({ epoch, ...target }: PtyTarget & { epoch: number }) {
           name: preset.name, version: preset.version, task: taskId, prompt: frame.prompt ?? "",
         }) : t("orchestration.ptyConfirmResult", { name: preset.name, task: taskId, code: frame.exitCode ?? "", result: title }),
       });
-      if (!confirmed || !current()) return;
+      if (!confirmed || controller.signal.aborted || !current()) return;
       if (Date.now() >= frame.expiresAtMs) { clear(); setStatus("invalid"); return; }
       setBusy(true);
       clear();
@@ -149,35 +161,74 @@ function Review({ epoch, ...target }: PtyTarget & { epoch: number }) {
     <Button ref={reading} busy={busy} data-testid="fleet-pty-read" onClick={() => void inspect()}>
       {t("orchestration.ptyRead")}
     </Button>
-    {status && <p role={status === "invalid" || status === "unknown" ? "alert" : "status"}
+    {status && <p role={status === "invalid" || status === "unknown" || status === "expired" ? "alert" : "status"}
       data-testid="fleet-pty-status">{t(labels[status], { code: frame?.exitCode ?? "" })}</p>}
-    {expired && <p role="alert">{t("orchestration.ptyExpired")}</p>}
     {frame && !expired && <>
       <p data-testid="fleet-pty-size">{t("orchestration.ptyStats", { bytes: frame.bytes, hints: frame.hints })}
-        {frame.truncated && " · " + t("orchestration.ptyTruncated")}</p>
-      <pre tabIndex={0} dir="ltr" data-testid="fleet-pty-tail" aria-label={t("orchestration.ptyOutput")}
-        className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded bg-[var(--taomni-bg)] p-2 font-mono">
-        {frame.text || t("orchestration.ptyEmpty")}
-      </pre>
+        {frame.truncated && (history || !frame.viewport) && " · " + t("orchestration.ptyTruncated")}</p>
+      <Output frame={frame} history={history} toggle={() => {
+        if (!pending.current) setHistory((show) => !show);
+      }} />
       {frame.maxInputs > 1 && <p data-testid="fleet-pty-count">{t("orchestration.ptyCount", {
         count: frame.writtenCount, max: frame.maxInputs,
       })} · {funding(frame)}</p>}
-      {frame.canPropose && <FollowUp key={frame.review} onReview={(line) => void inspect(line)} />}
-      {frame.canSend && <>
-        <p>{t("orchestration.ptyCheck")}</p>
-        <pre data-testid="fleet-pty-prompt" className="whitespace-pre-wrap break-all font-mono">{frame.prompt}</pre>
-        <Button data-testid="fleet-pty-send" variant="danger" onClick={() => void decide("send")}>
-          {t(titles.send)}
-        </Button>
-      </>}
-      {frame.status === "exited" && <div className="flex flex-wrap gap-2">
-        <Button data-testid="fleet-pty-fail" onClick={() => void decide("fail")}>{t(titles.fail)}</Button>
-        <Button data-testid="fleet-pty-accept" disabled={!frame.canAccept} onClick={() => void decide("accept")}>
-          {t(titles.accept)}
-        </Button>
-      </div>}
+      <div hidden={history} className={history ? "hidden" : "space-y-2"}>
+        {frame.canPropose && <FollowUp key={frame.review} onReview={(line) => void inspect(line)} />}
+        {frame.canSend && <>
+          <p>{t("orchestration.ptyCheck")}</p>
+          <pre data-testid="fleet-pty-prompt" className="whitespace-pre-wrap break-all font-mono">{frame.prompt}</pre>
+          <Button data-testid="fleet-pty-send" variant="danger" onClick={() => void decide("send")}>
+            {t(titles.send)}
+          </Button>
+        </>}
+        {frame.status === "exited" && <div className="flex flex-wrap gap-2">
+          <Button data-testid="fleet-pty-fail" onClick={() => void decide("fail")}>{t(titles.fail)}</Button>
+          <Button data-testid="fleet-pty-accept" disabled={!frame.canAccept} onClick={() => void decide("accept")}>
+            {t(titles.accept)}
+          </Button>
+        </div>}
+      </div>
     </>}
   </fieldset>;
+}
+
+function Output({ frame, history, toggle }: { frame: PtyFrame; history: boolean; toggle: () => void }) {
+  const t = useT();
+  const id = useId();
+  const grid = frame.viewport;
+  const ref = useRef<HTMLPreElement>(null);
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    if (!grid || history) {
+      node.scrollTop = node.scrollHeight;
+    } else {
+      const anchor = grid.cursorVisible ? grid.cursorRow - 1 : grid.rows.findIndex((row) => row.trim());
+      node.scrollTop = Math.max(0, anchor * node.scrollHeight / grid.rows.length - node.clientHeight / 2);
+    }
+  }, [grid, history, frame.review]);
+  return <>
+    {grid && <Button data-testid="fleet-pty-history" aria-controls={id} onClick={toggle}>
+      {t(history ? "orchestration.ptyScreen" : "orchestration.ptyHistory")}
+    </Button>}
+    <div id={id} className="min-w-0 space-y-1">
+      {history && <p>{t("orchestration.ptyOld")}</p>}
+      {grid && !history ? <>
+        <p data-testid="fleet-pty-position">
+          {t(grid.alternate ? "orchestration.ptyAlternate" : "orchestration.ptyPrimary")} · {grid.cursorVisible
+            ? t("orchestration.ptyCursor", { row: grid.cursorRow, column: grid.cursorColumn })
+            : t("orchestration.ptyHidden")}
+        </p>
+        <pre ref={ref} tabIndex={0} dir="ltr" data-testid="fleet-pty-screen" aria-label={t("orchestration.ptyOutput")}
+          className="max-h-64 overflow-auto whitespace-pre rounded bg-[var(--taomni-bg)] p-2 font-mono">
+          {grid.rows.some((line) => line.trim()) ? grid.rows.join("\n") : t("orchestration.ptyEmpty")}
+        </pre>
+      </> : <pre ref={ref} tabIndex={0} dir="ltr" data-testid="fleet-pty-tail" aria-label={t("orchestration.ptyOutput")}
+        className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded bg-[var(--taomni-bg)] p-2 font-mono">
+        {frame.text || t("orchestration.ptyEmpty")}
+      </pre>}
+    </div>
+  </>;
 }
 
 function FollowUp({ onReview }: { onReview: (line: string) => void }) {

@@ -338,6 +338,10 @@ jobs:
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           grep -F 'temp_index_checkpoint_restores_managed_worktree_and_enforces_r3_03_in_place_guards ... ok' ../evidence/unit-regressions.log
+          grep -F 'r264_cursor_redraw_alternate_buffer_and_quarantined_strings_survive_every_split ... ok' ../evidence/unit-regressions.log
+          grep -F 'r264_view_and_tail_have_separate_bounds_and_do_not_share_omitted_control_payloads ... ok' ../evidence/unit-regressions.log
+          grep -F 'r264_control_edits_cannot_assemble_protected_text_in_the_reviewed_view ... ok' ../evidence/unit-regressions.log
+          grep -F 'r264_reopening_a_live_dispatch_rotates_review_and_preserves_only_its_current_screen ... ok' ../evidence/unit-regressions.log
           grep -F 'r259_replay_binds_one_retained_message_and_only_the_new_live_end_can_finish_it ... ok' ../evidence/unit-regressions.log
           grep -F 'r259_replay_rejects_foreign_newer_missing_or_unconfirmed_messages_and_ambiguous_state ... ok' ../evidence/unit-regressions.log
           grep -F 'r259_only_an_inserted_echoed_running_root_without_interrupt_can_transfer_once ... ok' ../evidence/unit-regressions.log

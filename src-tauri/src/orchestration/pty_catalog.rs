@@ -161,7 +161,7 @@ pub(super) fn projection() -> Vec<Value> {
         .filter_map(|item| {
             let name = catalog.iter().find(|v| v.id == item.id)?.name;
             let mut entry =
-                json!({"id":item.id,"name":name,"version":item.version,"peerRef":item.binding()});
+                json!({"id":item.id,"name":name,"version":item.version,"peerRef":item.binding(),"viewport":true});
             if item.max_inputs() > 1 {
                 entry["maxInputs"] = json!(item.max_inputs());
             }

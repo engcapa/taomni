@@ -1,4 +1,4 @@
-import { ptyMultiple, ptyPreset } from "./orchestrationAccounts";
+import { ptyMultiple, ptyPreset, ptyViewportFixture } from "./orchestrationAccounts";
 import type {
   OrchestrationApproval,
   OrchestrationQuestion,
@@ -30,6 +30,7 @@ export function subscriptionFixture(
   const textOnly = fixture === "acp-text" || mac;
   const textPeer = (mac ? "e" : "d").repeat(64);
   const ptyReview = fixture === "pty-review" || fixture === "pty-follow";
+  const multiLine = fixture === "pty-follow" && ptyViewportFixture() ? { ...ptyMultiple, viewport: true as const } : ptyMultiple;
   const recovery = fixture === "acp-recovery";
   const notes = fixture === "note-session";
   const job = fixture === "workspace-job" || notes;
@@ -145,7 +146,7 @@ export function subscriptionFixture(
     settings: {
       ...(notes ? { publicNotes: true } : job ? { workspaceActions: ["workspace.build", "workspace.test"] } : {}),
       ...(databaseReview ? { objectList: storage, objectSize: storage, objectVerify: storage, sshRevision: remote, sftpVerify: remote, postgresMetadata: !redis && !remote && !storage, mysqlMetadata: mysql, redisKeys: redis, redisFlag: redis } : {}),
-      ...(ptyReview ? { ptyPresets: [fixture === "pty-follow" ? ptyMultiple : ptyPreset] } : {}),
+      ...(ptyReview ? { ptyPresets: [fixture === "pty-follow" ? multiLine : ptyPreset] } : {}),
       ...(textOnly ? { acpV2Peer: {
         name: mac ? "wasi-example" : "offline-example", version: "1.0", peerRef: textPeer,
         isolation: mac ? "macos-wasi-text-v1" : "windows-lpac-text-v1",

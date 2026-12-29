@@ -68,7 +68,7 @@ impl Panel {
 
     fn signature(&self, session: &Session, access: &Access, ticket: &Ticket) -> String {
         let payload = json!([
-            "taomni.pty.review.v2",
+            "taomni.pty.review.v3",
             ticket.nonce,
             ticket.prompt.as_ref().map(|p| p.as_str()),
             ticket.can_propose,
@@ -86,6 +86,7 @@ impl Panel {
             access.prompt,
             self.screen.bytes,
             self.screen.text(),
+            self.screen.display.snapshot(),
             self.screen.hints,
             self.status(),
             self.delivery == Delivery::Written,
@@ -145,6 +146,7 @@ impl Panel {
         ticket.review = self.signature(session, access, &ticket);
         let view = json!({
             "status":self.status(),"review":ticket.review,"expiresAtMs":expires,"text":self.screen.text(),
+            "viewport":self.screen.display.snapshot(),
             "bytes":self.screen.bytes,"hints":self.screen.hints,"truncated":self.screen.truncated,
             "canPropose":ticket.can_propose,"writtenCount":self.confirmed.len(),
             "canSend":ticket.prompt.is_some(),"prompt":ticket.prompt.as_ref().map(|p|p.as_str()),

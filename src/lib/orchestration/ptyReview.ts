@@ -4,10 +4,11 @@ export interface PtyPreset {
   version: string;
   peerRef: string;
   maxInputs?: number;
+  viewport?: true;
 }
 
 const digest = (s: unknown): s is string => typeof s === "string" && /^[a-f0-9]{64}$/.test(s);
-const safe = (v: string) => !/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/.test(v);
+const safe = (v: string) => !/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/.test(v);
 const secret = /-----begin |sk-ant-|sk-proj-|ghp_|github_pat_|xoxb-|bearer |lease-|password=|api_key=/i;
 const size = (v: string) => new TextEncoder().encode(v).length;
 
@@ -20,7 +21,8 @@ export function readPtyPresets(rows: unknown): PtyPreset[] {
   if (!Array.isArray(rows) || rows.length > 37) return [];
   const seen = new Set<string>();
   for (const row of rows) {
-    if (!row || Object.keys(row).length !== (row.maxInputs === undefined ? 4 : 5)
+    if (!row || Object.keys(row).length !== 4 + Number(row.maxInputs !== undefined) + Number(row.viewport !== undefined)
+      || (row.viewport !== undefined && row.viewport !== true)
       || (row.maxInputs !== undefined && (!Number.isInteger(row.maxInputs) || row.maxInputs < 2 || row.maxInputs > 8))
       || !digest(row.peerRef) || seen.has(row.id)
       || typeof row.id !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(row.id)
@@ -45,7 +47,17 @@ interface Base {
   maxInputs: number;
 }
 
+export interface PtyViewport {
+  rows: string[];
+  columns: 120;
+  cursorRow: number;
+  cursorColumn: number;
+  cursorVisible: boolean;
+  alternate: boolean;
+}
+
 export interface PtyFrame extends Base {
+  viewport?: PtyViewport;
   status: "waiting" | "sending" | "written" | "exited" | "unknown";
   expiresAtMs: number;
   text: string;
@@ -82,16 +94,43 @@ interface Proposal {
   prompt: string;
 }
 
+function validViewport(view: PtyFrame, preset: PtyPreset) {
+  const grid = view.viewport;
+  if (!preset.viewport) return grid === undefined;
+  if (!grid || Object.keys(grid).length !== 6 || !Array.isArray(grid.rows)
+    || grid.rows.length !== 32 || grid.columns !== 120
+    || !Number.isInteger(grid.cursorRow) || grid.cursorRow < 1 || grid.cursorRow > 32
+    || !Number.isInteger(grid.cursorColumn) || grid.cursorColumn < 1 || grid.cursorColumn > grid.columns
+    || typeof grid.cursorVisible !== "boolean" || typeof grid.alternate !== "boolean") return false;
+  let total = 0;
+  let visible = false;
+  for (const row of grid.rows) {
+    if (typeof row !== "string" || row.length > 3072 || !safe(row) || /[\t\n]/.test(row)
+      || /[\ud800-\udfff]/u.test(row) || secret.test(row) || /[\x20-\x7e]{121}/.test(row)) return false;
+    const bytes = size(row);
+    if (bytes > 3072 || (total += bytes) > 32768) return false;
+    if (row.trim()) visible = true;
+  }
+  return visible || (!view.canSend && !view.canPropose);
+}
+
+function sameViewport(a?: PtyViewport, b?: PtyViewport) {
+  return a && b ? a.alternate === b.alternate && a.cursorVisible === b.cursorVisible
+    && a.cursorRow === b.cursorRow && a.cursorColumn === b.cursorColumn && a.columns === b.columns
+    && a.rows.length === b.rows.length && a.rows.every((line, i) => line === b.rows[i]) : a === b;
+}
+
 function samePreview(view: PtyFrame, { previous, prompt }: Proposal) {
   return previous.canPropose && view.canSend && view.status === "written"
     && view.prompt === prompt && previous.review !== view.review
     && view.writtenCount === previous.writtenCount && view.turnNano === previous.turnNano
     && view.bytes === previous.bytes && view.hints === previous.hints
-    && view.truncated === previous.truncated && view.text === previous.text;
+    && view.truncated === previous.truncated && view.text === previous.text
+    && sameViewport(view.viewport, previous.viewport);
 }
 
 export function validFrame(view: PtyFrame, target: PtyTarget, proposal?: Proposal): boolean {
-  if (!sameTarget(view, target) || !Number.isSafeInteger(view.expiresAtMs)
+  if (!sameTarget(view, target) || !validViewport(view, target.preset) || !Number.isSafeInteger(view.expiresAtMs)
     || view.expiresAtMs < 0 || view.expiresAtMs > 8_640_000_000_000_000
     || !Number.isInteger(view.writtenCount) || view.writtenCount < 0 || view.writtenCount > view.maxInputs
     || (view.turnNano !== null && (typeof view.turnNano !== "string" || !/^[1-9][0-9]{0,37}$/.test(view.turnNano)))

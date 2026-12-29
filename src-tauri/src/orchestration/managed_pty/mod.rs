@@ -31,6 +31,7 @@ mod screen;
 mod terminal;
 #[cfg(test)]
 mod tests;
+mod viewport;
 pub(crate) use review::{Request, execute};
 pub(crate) const COMMAND: &str = "orchestration_pty_review";
 type Result<T> = std::result::Result<T, OrchestrationError>;

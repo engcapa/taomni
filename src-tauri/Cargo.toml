@@ -495,6 +495,8 @@ core-foundation = "0.10.1"
 tempfile = "3"
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# Headless PTY display. No callbacks, host integration or terminal scrollback.
+vt100 = { version = "=0.18.1", default-features = false }
 # HTTP/1 over provider UDS and one-shot TLS storage connections. No host TCP listener.
 hyper = { version = "1", features = ["http1", "server", "client"] }
 hyper-util = { version = "0.1", features = ["tokio"] }

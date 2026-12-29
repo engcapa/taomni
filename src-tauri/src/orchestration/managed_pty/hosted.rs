@@ -20,12 +20,14 @@ except OSError as e:
     import errno
     assert e.errno==errno.EROFS
 sys.stdout.buffer.write(b"\x1b]133;D;0\x07\x1b]52;ignored\x1b\\")
+sys.stdout.write("loading\r\x1b[K\x1b[?1049h\x1b[2;4H\x1b[?25l")
 print("ready-for-owner", flush=True)
 line=sys.stdin.readline()
 assert line=="Explain the public example\n"
 print("reviewed-input-received", flush=True)
 second=sys.stdin.readline()
 assert second=="Summarize the example again\n"
+sys.stdout.write("\x1b[?1049l\x1b[?25h")
 print("follow-up-received",flush=True)
 "#;
 
@@ -85,6 +87,14 @@ fn orchestration_native_pty_dispatch_reads_reviews_and_exits_without_host_lease(
         let view=read("ready").await;
         assert_eq!(view["status"],"waiting");
         assert_eq!(view["hints"],2);
+        assert_eq!(view["viewport"]["alternate"],true);
+        assert_eq!(view["viewport"]["cursorVisible"],false);
+        assert_eq!(view["viewport"]["rows"][1],"   ready-for-owner");
+        assert!(!view["viewport"].to_string().contains("loading"));
+        let refreshed=call(Value::Null).unwrap();
+        assert_eq!(refreshed["viewport"],view["viewport"]);
+        assert!(call(decide(&view,"send")).is_err());
+        let view=refreshed;
         assert!(!view.to_string().contains("ignored"));
         let answer=decide(&view,"send");
         assert_eq!(call(answer.clone()).unwrap()["status"],"written");
@@ -105,6 +115,10 @@ fn orchestration_native_pty_dispatch_reads_reviews_and_exits_without_host_lease(
         assert_eq!(done["writtenCount"],2);
         assert!(done["text"].as_str().unwrap().contains("follow-up-received"));
         assert_eq!(done["exitCode"],0);
+        assert_eq!(done["viewport"]["alternate"],false);
+        assert_eq!(done["viewport"]["cursorVisible"],true);
+        assert!(done["viewport"].to_string().contains("follow-up-received"));
+        assert!(!done["viewport"].to_string().contains("ready-for-owner"));
         assert!(done["text"].as_str().unwrap().contains("reviewed-input-received"));
         assert!(!root.join("write-me").exists());
         assert_eq!(call(decide(&done,"accept")).unwrap()["status"],"reportAccepted");

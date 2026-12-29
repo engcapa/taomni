@@ -44,8 +44,8 @@ pub(super) fn pair() -> Result<(File, File)> {
         .open(std::ffi::OsStr::from_bytes(path.to_bytes()))
         .map_err(|_| denied())?;
     let size = libc::winsize {
-        ws_row: 32,
-        ws_col: 120,
+        ws_row: super::viewport::ROWS,
+        ws_col: super::viewport::COLUMNS,
         ws_xpixel: 0,
         ws_ypixel: 0,
     };

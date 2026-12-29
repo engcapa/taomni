@@ -17088,6 +17088,18 @@ controls:
   selector: '[data-testid="fleet-pty-read"]'
   kind: interactive
   optional: true
+- id: fleet-pty-history
+  selector: '[data-testid="fleet-pty-history"]'
+  kind: interactive
+  optional: true
+- id: fleet-pty-screen
+  selector: '[data-testid="fleet-pty-screen"]'
+  kind: display
+  optional: true
+- id: fleet-pty-position
+  selector: '[data-testid="fleet-pty-position"]'
+  kind: display
+  optional: true
 - id: fleet-pty-tail
   selector: '[data-testid="fleet-pty-tail"]'
   kind: display
@@ -18068,6 +18080,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R264–R268 的 TC-AGENT-084 区分运行中终端主屏或备用屏快照与覆盖前的输出，检查撤回、切换任务和重新查看。真实 PTY 及 37 个程序版本需分别取证。
 
 R259–R263 的 TC-AGENT-083 区分核对中、已重连和无法核实，检查重连选项与只读计划。真实进程、CLI 及原签名提供商仍需分别取证。
 

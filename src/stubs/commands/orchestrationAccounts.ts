@@ -91,6 +91,14 @@ export const ptyPreset = { id: "aider", name: "Aider", version: "1.0-demo", peer
 
 export const ptyMultiple = { ...ptyPreset, peerRef: "d".repeat(64), maxInputs: 3 };
 
+export function ptyViewportFixture() {
+  if (new URLSearchParams(window.location.search).get("viewport") !== "1") return undefined;
+  const rows = Array<string>(32).fill("");
+  rows[0] = "Public result";
+  rows[2] = "   Ready for the next message";
+  return { rows, columns: 120 as const, cursorRow: 4, cursorColumn: 2, cursorVisible: true, alternate: true };
+}
+
 export function ptyFixture(args: Record<string, unknown>, generation: string) {
   const request = args.request as Record<string, unknown> | undefined;
   const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
@@ -104,7 +112,7 @@ export function ptyFixture(args: Record<string, unknown>, generation: string) {
       status: "written", review: (proposal ? "e" : "c").repeat(64), text: "First answer ready for review",
       expiresAtMs: Date.now() + 60000, bytes: 345, hints: 3, truncated: false, written: true, writtenCount: 1,
       canPropose: !proposal, canSend: !!proposal, prompt: proposal?.prompt ?? null, exitCode: null,
-      canAccept: false, turnNano: "250000",
+      canAccept: false, turnNano: "250000", viewport: ptyViewportFixture(),
     };
   }
   const written = request?.taskId === "T-143" && request.dispatchId === "disp-143";
