@@ -735,8 +735,13 @@ Read the run's **qa-ui-auto-platforms-result** summary and download
 `qa-summary-<invocation UUID>` and `qa-<platform>-<mode>-<invocation UUID>` artifacts.
 The UUID keeps multiple reusable calls within one caller isolated. The plan
 summary lists exact selected IDs, reasons and changed paths before execution. `selection.json` binds the selected commit, source,
-runner and case hashes. Raw runner summaries and receipts are not rewritten.
-The Actions execution status and the strict product test result are separate:
+runner and case hashes. The collector verifies the original ZIP digest and
+checks that every file listed in the runner receipt exists with the recorded
+size. The aggregate checks the runner label, architecture, workers, build
+profile and binary identity against the selection. It compares the runner
+exit code with the receipt and the completed supervisor record. A process
+interruption after writing a summary still fails the workflow. Original
+summaries and receipts remain unchanged.
 
 - `ci-summary.json.report_ok` must be `true` for the workflow to succeed. The
   planned shards must complete with valid evidence; missing results or receipts,

@@ -2,9 +2,7 @@
 from __future__ import annotations
 
 import argparse
-from collections import Counter
 import datetime as dt
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -14,6 +12,7 @@ import tempfile
 
 import yaml
 
+from .ci_report import aggregate, selection_digest
 from .feature_catalog import load_features
 from .linux_profiles import DEFAULT_LINUX_PROFILE, LINUX_PROFILES, profile_support
 from . import ci_retry_pairs, module_profile
@@ -48,10 +47,6 @@ def commit(ref: str) -> str:
 def write_json(path: Path, value: object) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-
-
-def selection_digest(manifest: dict) -> str:
-    return hashlib.sha256(json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 def diff_paths(base: str, head: str) -> tuple[str, list[str]]:
@@ -582,123 +577,6 @@ def github_output(name: str, value: str) -> None:
     if path := os.environ.get("GITHUB_OUTPUT"):
         with open(path, "a", encoding="utf-8") as stream:
             stream.write(f"{name}={value}\n")
-
-
-def aggregate(manifest: dict, root: Path) -> dict:
-    from .runner_receipt import verify_runner_receipt
-    from .ci_sharding import validate_partition
-    if "groups" in manifest:
-        validate_partition(manifest["groups"], manifest["entries"])
-    entries, failures = [], []
-    build_hashes = {}
-    for entry in manifest["entries"]:
-        entry_root = root / entry["id"]
-        group_id = entry.get("group_id", entry["id"])
-        seen, totals = set(), Counter()
-        errors = []
-        summaries = sorted(entry_root.rglob("run-*/summary.json"))
-        for path in summaries:
-            try:
-                summary = json.loads(path.read_text(encoding="utf-8"))
-                receipt = json.loads(path.with_name("runner_receipt.json").read_text(encoding="utf-8"))
-                if not verify_runner_receipt(receipt).get("valid"):
-                    raise ValueError("invalid runner receipt")
-                digest = "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
-                if not any(a.get("path") == "summary.json" and a.get("sha256") == digest for a in receipt["artifacts"]):
-                    raise ValueError("receipt does not bind summary")
-                if receipt.get("purpose") != entry["mode"] + "-runner":
-                    raise ValueError("receipt mode differs")
-                if receipt.get("exitCode") != summary["exit_code"]:
-                    raise ValueError("receipt exit code differs")
-                if (summary.get("dry_run") is not False or not summary.get("identity_stable")
-                        or summary.get("identity") != manifest["identity"]):
-                    raise ValueError("stale, unstable or dry-run evidence")
-                if summary["mode"] != entry["mode"] or summary["platform"] not in {entry["platform"], "Darwin" if entry["platform"] == "macOS" else entry["platform"]}:
-                    raise ValueError("wrong platform/mode")
-                if entry["mode"] == "native":
-                    identity = summary.get("native_identity", {})
-                    build = json.loads((entry_root / "build-identity.json").read_text(encoding="utf-8"))
-                    if (identity.get("identifier") != "com.taomni.app.qa"
-                            or identity.get("binary_sha256") != build.get("binary_sha256")
-                            or identity.get("source_sha256") != manifest["identity"]["source_sha256"]):
-                        raise ValueError("native binary identity differs from build/source")
-                    if build_id := entry.get("build_id"):
-                        digest = identity["binary_sha256"]
-                        if build_hashes.setdefault(build_id, digest) != digest:
-                            raise ValueError("shards used different binaries for the same build")
-                    if entry.get("desktop"):
-                        desktop = summary.get("desktop_identity", {})
-                        if desktop.get("ready") is not True or any(
-                                desktop.get(key) != value for key, value in entry["desktop"].items()):
-                            raise ValueError("native desktop profile/session differs from selection")
-                ids = [c["id"] for c in summary["cases"]]
-                counts = Counter(c["status"] for c in summary["cases"])
-                expected_totals = {"total": len(ids), **{k: counts[k] for k in ("passed", "failed", "skipped")}}
-                if summary.get("totals") != expected_totals or set(counts) - {"passed", "failed", "skipped"}:
-                    raise ValueError("summary totals/statuses disagree with case results")
-                if len(ids) != len(set(ids)):
-                    raise ValueError("duplicate case IDs inside summary")
-                if seen.intersection(ids) or set(ids) != set(summary["selection"]["selected"]):
-                    raise ValueError("duplicate/mismatched case results")
-                if not set(ids).issubset(entry["selected_ids"]):
-                    raise ValueError("unplanned case results")
-                for case in summary["cases"]:
-                    cid = case["id"]
-                    if case.get("case_sha256") != entry["case_digests"][cid]:
-                        raise ValueError(f"case identity mismatch: {cid}")
-                    if manifest.get("module_profile"):
-                        module_profile.verify_receipt(manifest["module_profile"], entry["mode"], case.get("module_profile"))
-                    totals[case["status"]] += 1
-                    if case["status"] != "passed":
-                        message = (case.get("failure") or {}).get("message") or case.get("fixtures_skipped") or case["status"]
-                        failures.append({"entry": entry["id"], "group_id": group_id, "case": cid, "message": message[:2500]})
-                seen.update(ids)
-            except (KeyError, ValueError, OSError) as exc:
-                errors.append(f"{path.relative_to(root)}: {exc}")
-        if seen != set(entry["selected_ids"]):
-            errors.append(f"missing results: {sorted(set(entry['selected_ids'])-seen)}")
-        outcome = entry_root / "ci-outcome.json"
-        try:
-            actual = json.loads(outcome.read_text(encoding="utf-8"))
-            if actual.get("head") != manifest["head"] or actual.get("entry") != entry["id"]:
-                errors.append("execution head/entry differs")
-            if (actual.get("selection_sha256") != selection_digest(manifest)
-                    or actual.get("run_id") != manifest.get("run_id")
-                    or actual.get("attempt") != manifest.get("attempt")):
-                errors.append("execution selection/run identity differs")
-            if actual.get("exit_code") != 0:
-                errors.append(actual.get("error", "execution failed"))
-        except (OSError, ValueError):
-            errors.append("missing execution outcome (build/setup/cancellation)")
-        failures.extend({"entry": entry["id"], "group_id": group_id, "case": "infrastructure", "message": e[:2500]} for e in errors)
-        entries.append({"id": entry["id"], "group_id": group_id, "selected": len(entry["selected_ids"]),
-                        "linux_profile": entry.get("linux_profile", ""), "desktop": entry.get("desktop", {}),
-                        "counts": dict(totals), "errors": errors})
-    groups = {}
-    for entry in entries:
-        group = groups.setdefault(entry["group_id"], {"id": entry["group_id"], "selected": 0,
-                                  "counts": Counter(), "errors": [], "shards": []})
-        group["selected"] += entry["selected"]
-        group["counts"].update(entry["counts"])
-        group["errors"].extend(entry["errors"])
-        group["shards"].append(entry["id"])
-    infrastructure_errors = [
-        {"entry": entry["id"], "message": error}
-        for entry in entries
-        for error in entry["errors"]
-    ]
-    return {"head": manifest["head"], "run_id": manifest.get("run_id"), "attempt": manifest.get("attempt"),
-            "entries": entries, "groups": list(groups.values()), "build_hashes": build_hashes, "failures": failures,
-            **({"paired_selection": manifest["paired_selection"]} if "paired_selection" in manifest else {}),
-            "gaps": manifest["gaps"], "nightly": manifest.get("nightly"),
-            "not_applicable": manifest.get("not_applicable", []),
-            "unreviewed": manifest["unreviewed"],
-            # `passed` remains a strict all-cases signal for consumers that
-            # need it. `report_ok` is the workflow gate: case failures are
-            # report content, while missing/invalid execution evidence is not.
-            "passed": not failures,
-            "report_ok": not infrastructure_errors,
-            "infrastructure_errors": infrastructure_errors}
 
 
 def main(argv=None):

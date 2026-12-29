@@ -27,6 +27,30 @@ def restore(source, target):
         raise SystemExit('Selection artifact missing: planning failed; no execution claimed')
 
 
+def check_attachments(archive: zipfile.ZipFile, target: Path) -> None:
+    """Check the signed inventory against the verified ZIP without unpacking user data."""
+    members = {member.filename: member for member in archive.infolist()}
+    if len(members) != len(archive.infolist()):
+        raise ValueError("duplicate attachment in the original archive")
+    for receipt in target.glob("run-*/runner_receipt.json"):
+        inventory = json.loads(receipt.read_bytes())["artifacts"]
+        seen = set()
+        for binding in inventory:
+            # Runner-owned Windows paths use backslashes. The ZIP uses slashes.
+            path = binding["path"]
+            if not isinstance(path, str):
+                raise ValueError("invalid receipt path")
+            name = f"{receipt.parent.name}/{path}"
+            if name not in members:
+                name = name.replace("\\", "/")
+            item = members.get(name)
+            if (name in seen or not item or item.is_dir() or type(binding["bytes"]) is not int
+                    or binding["bytes"] != item.file_size
+                    or not re.fullmatch(r"sha256:[0-9a-f]{64}", binding["sha256"])):
+                raise ValueError("incomplete receipt attachment")
+            seen.add(name)
+
+
 def extract(path, digest, target, kind):
     """Verify the full ZIP before selecting the unmodified aggregate inputs."""
     with path.open("rb") as stream:
@@ -52,6 +76,16 @@ def extract(path, digest, target, kind):
             output.parent.mkdir(parents=True, exist_ok=True)
             with archive.open(member) as src, output.open("xb") as dst:
                 shutil.copyfileobj(src, dst)
+        if kind == "entry":
+            try:
+                check_attachments(archive, target)
+            except (ValueError, KeyError, TypeError) as exc:
+                # Let the aggregate retain every available case result and
+                # report this infrastructure error alongside missing shards.
+                (target / "archive-error.txt").write_text(
+                    f"Incomplete or invalid receipt attachments in the original ZIP ({type(exc).__name__})\n",
+                    encoding="utf-8",
+                )
 
 
 def download(client, artifact, target, kind):

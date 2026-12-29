@@ -50,6 +50,12 @@ def use_arm64_peer(entries, seconds):
             and any(e["platform_key"] == "linux" and e["mode"] == "native" for e in entries))
 
 
+def execution_workers(entry):
+    """Keep shared fixture users serial in both the supervisor and verifier."""
+    serial = set(entry["capabilities"]) & (SHARED | {"ssh_features", "clickhouse"})
+    return 1 if serial else entry.get("workers", 2)
+
+
 def components(ids, dependencies):
     parent = {cid: cid for cid in ids}
 
