@@ -1,0 +1,429 @@
+id: TC-AGENT-087
+title: Review local Mail subjects and contacts outside worker sessions
+description: Browser fixtures show only invented aliases, addresses and subjects. Signed module and Vault evidence must come from
+  hosted checks.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=personal-mail
+- vault_first_run: qa-agent-087
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-personal-open"]'
+- click: '[data-testid="fleet-personal-open"]'
+- wait_for: '[data-testid="fleet-personal-modal"]'
+- assert_text:
+    selector: '[data-testid="fleet-personal-scope"]'
+    contains: No agent
+- wait_for: '[data-testid="fleet-personal-account"]'
+- assert_focus_on: '[data-testid="fleet-personal-account"]'
+- select_option:
+    selector: '[data-testid="fleet-personal-account"]'
+    label: Local sample
+- fill:
+    selector: '[data-testid="fleet-personal-query"]'
+    value: R
+- assert_disabled: '[data-testid="fleet-personal-confirm"]'
+- fill:
+    selector: '[data-testid="fleet-personal-folder"]'
+    value: ../INBOX
+- fill:
+    selector: '[data-testid="fleet-personal-query"]'
+    value: River
+- assert_disabled: '[data-testid="fleet-personal-confirm"]'
+- fill:
+    selector: '[data-testid="fleet-personal-folder"]'
+    value: INBOX
+- assert_enabled: '[data-testid="fleet-personal-confirm"]'
+- press:
+    selector: '[data-testid="fleet-personal-query"]'
+    key: Escape
+- assert_disabled: '[data-testid="fleet-personal-confirm"]'
+- fill:
+    selector: '[data-testid="fleet-personal-query"]'
+    value: River
+- press:
+    selector: '[data-testid="fleet-personal-query"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Local sample
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 0.1.61
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: River
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: INBOX
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '32'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-personal-notice"]'
+    contains: Search cancelled
+- assert_not_visible: '[data-testid="fleet-personal-results"]'
+- assert_focus_on: '[data-testid="fleet-personal-again"]'
+- click: '[data-testid="fleet-personal-again"]'
+- wait_for: '[data-testid="fleet-personal-account"]'
+- assert_focus_on: '[data-testid="fleet-personal-account"]'
+- select_option:
+    selector: '[data-testid="fleet-personal-account"]'
+    label: Local sample
+- fill:
+    selector: '[data-testid="fleet-personal-folder"]'
+    value: Missing
+- fill:
+    selector: '[data-testid="fleet-personal-query"]'
+    value: River
+- click: '[data-testid="fleet-personal-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-personal-notice"]'
+    contains: Could not verify
+- assert_not_visible: '[data-testid="fleet-personal-results"]'
+- click: '[data-testid="fleet-personal-again"]'
+- wait_for: '[data-testid="fleet-personal-account"]'
+- assert_focus_on: '[data-testid="fleet-personal-account"]'
+- select_option:
+    selector: '[data-testid="fleet-personal-account"]'
+    label: Local sample
+- assert_disabled: '[data-testid="fleet-personal-confirm"]'
+- fill:
+    selector: '[data-testid="fleet-personal-query"]'
+    value: River
+- click: '[data-testid="fleet-personal-confirm"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Local sample
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 0.1.61
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: River
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-personal-results"]'
+    contains: River research notes
+- assert_text:
+    selector: '[data-testid="fleet-personal-results"]'
+    contains: outside the search limit
+- assert_not_visible: '[data-testid="fleet-personal-query"]'
+- assert_focus_on: '[data-testid="fleet-personal-again"]'
+- click: '[data-testid="fleet-personal-again"]'
+- wait_for: '[data-testid="fleet-personal-account"]'
+- assert_focus_on: '[data-testid="fleet-personal-account"]'
+- select_option:
+    selector: '[data-testid="fleet-personal-account"]'
+    label: Local sample
+- fill:
+    selector: '[data-testid="fleet-personal-query"]'
+    value: River
+- select_option:
+    selector: '[data-testid="fleet-personal-action"]'
+    value: contacts.search
+- assert_disabled: '[data-testid="fleet-personal-confirm"]'
+- assert_not_visible: '[data-testid="fleet-personal-folder"]'
+- fill:
+    selector: '[data-testid="fleet-personal-query"]'
+    value: River
+- click: '[data-testid="fleet-personal-confirm"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Local sample
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 0.1.61
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: River
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 8 matching names
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-personal-results"]'
+    contains: river@example.org
+- assert_text:
+    selector: '[data-testid="fleet-personal-results"]'
+    contains: River Sample
+- click: '[data-testid="fleet-personal-close"]'
+- assert_not_visible: '[data-testid="fleet-personal-modal"]'
+- assert_not_visible: '[data-testid="fleet-personal-results"]'
+- assert_focus_on: '[data-testid="fleet-personal-open"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Review an isolated local subject search with keyboard input and dismiss it before reading.
+    ui_standard:
+    - UI-ICO-05
+    - UI-DLG-01
+    - UI-DLG-04
+    - UI-DLG-05
+    - UI-DLG-06
+    - UI-KEY-01
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-03
+    - UI-INP-06
+    - UI-INP-07
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 11
+    - 12
+    - 14
+    - 15
+    - 17
+    - 19
+    - 21
+    - 22
+    - 29
+    checkpoints:
+    - step: 3
+      expectation: The unlocked main desktop is ready.
+    - step: 5
+      expectation: The main window advertises the separate personal lookup.
+    - step: 7
+      expectation: The lookup opens in the current window.
+    - step: 8
+      expectation: The scope is local and excludes workers and models.
+    - step: 9
+      expectation: The list of local aliases is available.
+    - step: 10
+      expectation: Focus moves to the first required control.
+    - step: 13
+      expectation: A single letter is insufficient.
+    - step: 16
+      expectation: Navigation segments are rejected.
+    - step: 18
+      expectation: A literal folder and search are reviewable.
+    - step: 20
+      expectation: Escape cleared the search without closing the dialog.
+    - step: 23
+      expectation: The selected account is visible.
+    - step: 24
+      expectation: The reviewed host version is visible.
+    - step: 25
+      expectation: The exact literal is visible.
+    - step: 26
+      expectation: Initial focus allows refusal.
+    - step: 27
+      expectation: One folder and no other folder is authorized.
+    - step: 28
+      expectation: The bounded subject search is explained.
+    - step: 30
+      expectation: Declining removes the selection.
+    - step: 31
+      expectation: The cancelled search displayed nothing.
+    - step: 32
+      expectation: The person can restart from a clean selection.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 10
+    - 13
+    - 16
+    - 18
+    - 20
+    - 23
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 30
+    - 31
+    - 32
+  - id: R2
+    requirement: Recover from an unavailable folder and approve a one-time local subject lookup.
+    ui_standard:
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-SEL-01
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-INP-01
+    - UI-FND-07
+    - UI-I18N-01
+    actions:
+    - 33
+    - 36
+    - 37
+    - 38
+    - 39
+    - 42
+    - 45
+    - 47
+    - 48
+    - 53
+    checkpoints:
+    - step: 34
+      expectation: The list of local aliases is available.
+    - step: 35
+      expectation: Focus moves to the first required control.
+    - step: 40
+      expectation: A failed review permits recovery without showing the host response.
+    - step: 41
+      expectation: A failed lookup cannot leave results.
+    - step: 43
+      expectation: The list of local aliases is available.
+    - step: 44
+      expectation: Focus moves to the first required control.
+    - step: 46
+      expectation: A fresh selection cannot reuse the previous term.
+    - step: 49
+      expectation: The selected account is visible.
+    - step: 50
+      expectation: The reviewed host version is visible.
+    - step: 51
+      expectation: The exact literal is visible.
+    - step: 52
+      expectation: Initial focus allows refusal.
+    - step: 54
+      expectation: Only the matching subject is shown.
+    - step: 55
+      expectation: The page does not imply a full mailbox search.
+    - step: 56
+      expectation: The approved form has been consumed.
+    - step: 57
+      expectation: The button for the next lookup has focus.
+    results:
+    - 34
+    - 35
+    - 40
+    - 41
+    - 43
+    - 44
+    - 46
+    - 49
+    - 50
+    - 51
+    - 52
+    - 54
+    - 55
+    - 56
+    - 57
+  - id: R3
+    requirement: Switch scopes, approve contacts separately and return focus to the original launcher.
+    ui_standard:
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-SEL-01
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-INP-01
+    - UI-KEY-01
+    - UI-I18N-01
+    actions:
+    - 58
+    - 61
+    - 62
+    - 63
+    - 66
+    - 67
+    - 73
+    - 76
+    checkpoints:
+    - step: 59
+      expectation: The list of local aliases is available.
+    - step: 60
+      expectation: Focus moves to the first required control.
+    - step: 64
+      expectation: Changing the action discards the prior search term.
+    - step: 65
+      expectation: A contact lookup is independent of folders.
+    - step: 68
+      expectation: The selected account is visible.
+    - step: 69
+      expectation: The reviewed host version is visible.
+    - step: 70
+      expectation: The exact literal is visible.
+    - step: 71
+      expectation: Initial focus allows refusal.
+    - step: 72
+      expectation: This confirmation bounds access to names and addresses.
+    - step: 74
+      expectation: The contact address is visible.
+    - step: 75
+      expectation: The display name accompanies its address.
+    - step: 77
+      expectation: Closing clears the private surface.
+    - step: 78
+      expectation: No contacts remain visible.
+    - step: 79
+      expectation: Focus returns to the main-window trigger.
+    - step: 80
+      expectation: No unhandled dismissal or rendering errors.
+    results:
+    - 59
+    - 60
+    - 64
+    - 65
+    - 68
+    - 69
+    - 70
+    - 71
+    - 72
+    - 74
+    - 75
+    - 77
+    - 78
+    - 79
+    - 80
+  visual:
+  - check: Local-only review, language, layout and input
+    method: manual
+    reason: Check English and Chinese, long aliases, both themes and font endpoints, selection with more than 12 options, IME composition,
+      VoiceOver and focus return. Verify the window owning the nested confirmation.
+  native:
+  - check: Signed retained Mail host and personal lookup
+    method: external
+    reason: Run the signed Mail upgrade test on disposable mailboxes. Verify the scoped owner check and query, stale host and cancellation
+      denial, raw-field omission and no network actions. Independently check the packaged main-window IPC, locked Vault, profile
+      switch, module disable, account ABA, receipt replay and empty contact results on each supported OS.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-04
+- UI-DLG-01
+- UI-DLG-04
+- UI-DLG-05
+- UI-DLG-06
+- UI-DLG-07
+- UI-FND-07
+- UI-I18N-01
+- UI-ICO-05
+- UI-INP-01
+- UI-INP-02
+- UI-INP-03
+- UI-INP-06
+- UI-INP-07
+- UI-KEY-01
+- UI-SEL-01

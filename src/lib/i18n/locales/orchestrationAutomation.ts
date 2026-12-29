@@ -1,3 +1,4 @@
+import { personalEN, personalZHCN } from "./orchestrationPersonal";
 import { subscriptionEN, subscriptionZHCN } from "./orchestrationSubscription";
 import { costsEN, costsZHCN } from "./orchestrationCosts";
 import { billingBatchEN, billingBatchZHCN } from "./orchestrationBillingBatch";
@@ -36,6 +37,7 @@ export const automationEN = {
   ...artifactEN,
   ...ptyEN,
   ...directoryEN,
+  ...personalEN,
   macHelperComplete: "macOS helper checks passed",
   macHelperIncomplete: "macOS helper checks incomplete",
   macHelperProcess: "Signed App Sandbox helper and process group",
@@ -286,6 +288,7 @@ export const automationZHCN = {
   ...artifactZHCN,
   ...ptyZHCN,
   ...directoryZHCN,
+  ...personalZHCN,
   macHelperComplete: "macOS 辅助程序检查通过",
   macHelperIncomplete: "macOS 辅助程序检查未完成",
   macHelperProcess: "签名辅助程序的 App Sandbox 权限与进程组",

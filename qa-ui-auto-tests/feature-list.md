@@ -17140,6 +17140,54 @@ controls:
   selector: '[data-testid="fleet-pty-position"]'
   kind: display
   optional: true
+- id: fleet-personal-open
+  selector: '[data-testid="fleet-personal-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-personal-modal
+  selector: '[data-testid="fleet-personal-modal"]'
+  kind: display
+  optional: true
+- id: fleet-personal-scope
+  selector: '[data-testid="fleet-personal-scope"]'
+  kind: display
+  optional: true
+- id: fleet-personal-account
+  selector: '[data-testid="fleet-personal-account"]'
+  kind: interactive
+  optional: true
+- id: fleet-personal-action
+  selector: '[data-testid="fleet-personal-action"]'
+  kind: interactive
+  optional: true
+- id: fleet-personal-folder
+  selector: '[data-testid="fleet-personal-folder"]'
+  kind: interactive
+  optional: true
+- id: fleet-personal-query
+  selector: '[data-testid="fleet-personal-query"]'
+  kind: interactive
+  optional: true
+- id: fleet-personal-confirm
+  selector: '[data-testid="fleet-personal-confirm"]'
+  kind: interactive
+  optional: true
+- id: fleet-personal-notice
+  selector: '[data-testid="fleet-personal-notice"]'
+  kind: display
+  optional: true
+- id: fleet-personal-results
+  selector: '[data-testid="fleet-personal-results"]'
+  kind: display
+  optional: true
+- id: fleet-personal-again
+  selector: '[data-testid="fleet-personal-again"]'
+  kind: interactive
+  optional: true
+- id: fleet-personal-close
+  selector: '[data-testid="fleet-personal-close"]'
+  kind: interactive
+  optional: true
 - id: fleet-pty-tail
   selector: '[data-testid="fleet-pty-tail"]'
   kind: display
@@ -18140,6 +18188,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R280–R285 的 TC-AGENT-087 覆盖主窗口本地邮件标题、联系人、独立授权与清除。签名 Mail 宿主、账户身份、Vault 撤权和真实主窗口 IPC 分别取证。
 
 R274–R279 的 TC-AGENT-086 覆盖 C++ 单文件定义、引用和重命名预览，检查位置、候选名称和取消。实际语言服务器、隔离、退出与配对 CLI 需托管原生证据。
 

@@ -8,6 +8,8 @@ use std::{
 use taomni_plugin_api::{ErrorCode, RequestId};
 use taomni_plugin_services::{OperationKind, OperationPermit};
 
+pub(crate) mod agent_mail;
+
 #[derive(Debug)]
 pub(super) struct PendingRequest {
     cancelled: bool,

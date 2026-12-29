@@ -123,6 +123,7 @@ mod p3_ssh_exec_store;
 pub mod p3_ssh_transport;
 #[cfg(test)]
 mod p3_tests;
+pub(crate) mod personal_mail;
 mod plan_continuation;
 mod plans;
 pub mod plugin_bridge;

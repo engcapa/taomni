@@ -153,6 +153,7 @@ export interface OrchestrationSubscriptionSnapshot {
   settings: {
     workspaceActions?: string[];
     publicNotes?: boolean;
+    personalMail?: boolean;
     sshRevision?: boolean;
     objectList?: boolean;
     objectSize?: boolean;

@@ -214,7 +214,14 @@ fn signed_mail_upgrade_starts_the_installed_host_with_retained_migrated_data() {
             .unwrap(),
         caches[1]
     );
-    state.registry.shutdown().unwrap();
+    state.initialize();
+    let registry = std::sync::Arc::new(state.registry);
+    crate::orchestration::personal_mail::hosted::exercise(registry.clone(), &profile);
+    registry.shutdown().unwrap();
+    let state = VaultHarness {
+        registry: std::sync::Arc::into_inner(registry).unwrap(),
+        ..state
+    };
     let root = close_profile(state);
 
     let retry = run_maintenance(root.path());

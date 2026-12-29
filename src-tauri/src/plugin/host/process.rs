@@ -233,6 +233,15 @@ impl HostProcess {
         self.supervisor.state()
     }
 
+    pub(in crate::plugin) fn running_instance(
+        &self,
+    ) -> Option<&taomni_plugin_api::services::HostInstanceId> {
+        if self.state() != HostState::Running || self.transport.is_none() {
+            return None;
+        }
+        self.instance.as_ref()
+    }
+
     pub fn cancellation_handle(&self) -> HostCancellation {
         self.cancellation.clone()
     }
@@ -252,15 +261,25 @@ impl HostProcess {
         method: &str,
         params: Option<Value>,
     ) -> Result<Value, HostProcessError> {
+        self.invoke_identified_until(id, method, params, None)
+    }
+
+    pub(in crate::plugin) fn invoke_identified_until(
+        &mut self,
+        id: RequestId,
+        method: &str,
+        params: Option<Value>,
+        deadline: Option<Instant>,
+    ) -> Result<Value, HostProcessError> {
         if self.request_id_mode == RequestIdMode::MonotonicV1 {
             let _caller = RequestGuard::new(self.cancellation.clone(), id.clone());
             let wire_id = self.next_request_id()?;
             if !self.cancellation.link(&id, &wire_id) {
                 return Err(HostProcessError::UnexpectedResponse);
             }
-            self.invoke_until(wire_id, method, params, None)
+            self.invoke_until(wire_id, method, params, deadline)
         } else {
-            self.invoke_until(id, method, params, None)
+            self.invoke_until(id, method, params, deadline)
         }
     }
 

@@ -5,6 +5,7 @@
 //! deserialized into `AppState`.
 
 mod dispatch;
+pub(crate) use dispatch::agent_mail;
 pub mod download;
 mod frontend;
 pub mod host;

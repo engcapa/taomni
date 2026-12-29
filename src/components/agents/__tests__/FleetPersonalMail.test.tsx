@@ -1,0 +1,217 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { AppDialogProvider } from "../../../lib/appDialogs";
+import { getLocale, setLocale } from "../../../lib/i18n";
+import { signalPluginRegistryChanged } from "../../../lib/pluginRegistryEvents";
+import { localCapabilities } from "../../../lib/orchestration/localPlan";
+import {
+  localAccounts, matchesResults, reviewLocal, runLocal, validLookup,
+  type MailCommand, type MailReview, type MailResults,
+} from "../../../lib/orchestration/personalMail";
+import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
+import { useVaultStore as vault } from "../../../stores/vaultStore";
+import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
+import { AgentsPlatformView } from "../AgentsPlatformView";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+const endpoint = "orchestration_personal_mail";
+const url = window.location.href;
+const locale = getLocale();
+const id = (name: string) => screen.getByTestId("fleet-personal-" + name);
+const click = (name: string) => fireEvent.click(id(name));
+const change = (name: string, value: string) => fireEvent.change(id(name), { target: { value } });
+const calls = (): MailCommand[] => invoke.mock.calls.filter(([name]) => name === endpoint).map(([, args]) => args.request.command);
+const actions = () => calls().map((call) => call.type);
+const confirm = async () => fireEvent.click(await screen.findByTestId("confirm-dialog-confirm"));
+
+beforeEach(() => {
+  window.history.replaceState({}, "", "/?fleetFixture=personal-mail");
+  setLocale("en");
+  fleet.setState(fleet.getInitialState(), true);
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
+  resetOrchestrationStub();
+  invoke.mockReset().mockImplementation(invokeOrchestration);
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  setLocale(locale);
+  window.history.replaceState({}, "", url);
+  vault.setState(vault.getInitialState(), true);
+});
+
+async function choose() {
+  const selection = await screen.findByTestId("fleet-personal-account") as HTMLSelectElement;
+  expect(selection).toHaveFocus();
+  expect(selection.options[1].text).toBe("Local sample");
+  change("account", selection.options[1].value);
+}
+async function open() {
+  render(<AppDialogProvider><AgentsPlatformView /></AppDialogProvider>);
+  const opener = await screen.findByTestId("fleet-personal-open");
+  expect(actions()).toEqual([]);
+  opener.focus();
+  click("open");
+  await choose();
+}
+
+it("scopes keyboard submission to the chosen folder, cancels safely and clears search text before closing", async () => {
+  await open();
+  change("query", "River");
+  expect(id("confirm")).toBeEnabled();
+  fireEvent.keyDown(id("query"), { key: "Enter", isComposing: true });
+  fireEvent.keyDown(id("query"), { key: "Enter", keyCode: 229 });
+  fireEvent.keyDown(id("query"), { key: "Escape", isComposing: true });
+  expect(id("query")).toHaveValue("River");
+  expect(actions()).toEqual(["accounts"]);
+  fireEvent.keyDown(id("query"), { key: "Escape" });
+  expect(id("query")).toHaveValue("");
+  expect(id("confirm")).toBeDisabled();
+  change("folder", "../INBOX");
+  change("query", "River");
+  expect(id("confirm")).toBeDisabled();
+  change("folder", "INBOX");
+  fireEvent.keyDown(id("folder"), { key: "Enter" });
+  const dialog = await screen.findByTestId("confirm-dialog-message");
+  for (const term of ["River", "INBOX", "Local sample", "0.1.61", "32"]) expect(dialog).toHaveTextContent(term);
+  expect(screen.getByTestId("confirm-dialog-cancel")).toHaveFocus();
+  fireEvent.click(screen.getByTestId("confirm-dialog-cancel"));
+  expect(await screen.findByTestId("fleet-personal-notice")).toHaveTextContent("cancelled");
+  expect(actions()).toEqual(["accounts", "review", "clear"]);
+  expect(id("again")).toHaveFocus();
+  click("close");
+  await waitFor(() => expect(id("open")).toHaveFocus());
+});
+
+it("keeps subjects and contacts separate and never stores search text or results in shared state", async () => {
+  await open();
+  change("query", "River");
+  click("confirm");
+  await confirm();
+  expect(await screen.findByTestId("fleet-personal-results")).toHaveTextContent("River research notes");
+  expect(id("results")).toHaveTextContent("omitted");
+  expect(id("results")).not.toHaveTextContent("@example.org");
+  expect(calls()[2]).toEqual({ type: "run", review: expect.any(String), confirmed: true });
+  click("again");
+  await choose();
+  change("query", "previous");
+  change("action", "contacts.search");
+  expect(id("query")).toHaveValue("");
+  expect(screen.queryByTestId("fleet-personal-folder")).toBeNull();
+  change("query", "river");
+  click("confirm");
+  expect(await screen.findByTestId("confirm-dialog-message")).toHaveTextContent("8 matching names");
+  expect(screen.getByTestId("confirm-dialog-message")).not.toHaveTextContent("INBOX");
+  await confirm();
+  expect(await screen.findByTestId("fleet-personal-results")).toHaveTextContent("river@example.org");
+  expect(JSON.stringify(fleet.getState())).not.toContain("river@example.org");
+  expect(actions()).toEqual(["accounts", "review", "run", "clear", "accounts", "review", "run"]);
+  act(() => vault.setState({ transitionPending: true }));
+  expect(screen.queryByTestId("fleet-personal-open")).toBeNull();
+  expect(screen.queryByText("river@example.org")).toBeNull();
+  expect(actions().at(-1)).toBe("clear");
+  act(() => vault.setState({ transitionPending: false, securityEpoch: 2 }));
+  expect(id("open")).toBeEnabled();
+  expect(screen.queryByTestId("fleet-personal-modal")).toBeNull();
+});
+
+it("withdraws a pending personal confirmation on authority loss and ignores late results from the old window", async () => {
+  await open();
+  change("query", "River");
+  click("confirm");
+  await screen.findByTestId("confirm-dialog-message");
+  act(() => fleet.setState({ generation: "new" }));
+  await waitFor(() => expect(screen.queryByTestId("confirm-dialog-message")).toBeNull());
+  expect(actions()).toEqual(["accounts", "review", "clear"]);
+  expect(screen.queryByTestId("fleet-personal-modal")).toBeNull();
+});
+
+it("revokes a confirmation on registry invalidation and requires fresh enabled-module evidence to return", async () => {
+  await open();
+  change("query", "River");
+  click("confirm");
+  await screen.findByTestId("confirm-dialog-message");
+  act(() => signalPluginRegistryChanged("other"));
+  expect(screen.getByTestId("confirm-dialog-message")).toBeInTheDocument();
+  window.history.replaceState({}, "", "/?fleetFixture=run-tools");
+  act(() => signalPluginRegistryChanged("mail"));
+  await waitFor(() => expect(screen.queryByTestId("confirm-dialog-message")).toBeNull());
+  await waitFor(() => expect(fleet.getState().loading).toBe(false));
+  expect(screen.queryByTestId("fleet-personal-open")).toBeNull();
+  expect(actions()).toEqual(["accounts", "review", "clear"]);
+  window.history.replaceState({}, "", "/?fleetFixture=personal-mail");
+  act(() => signalPluginRegistryChanged());
+  expect(await screen.findByTestId("fleet-personal-open")).toBeEnabled();
+  expect(screen.queryByTestId("fleet-personal-modal")).toBeNull();
+});
+
+it("cancels a pending RPC on close and ignores its late completion after reopening", async () => {
+  let resolve: () => void = () => {};
+  const pending = new Promise<void>((finish) => { resolve = finish; });
+  invoke.mockImplementation(async (name, args) => {
+    const reply = await invokeOrchestration(name, args);
+    if (name === endpoint && args.request.command.type === "run") await pending;
+    return reply;
+  });
+  await open();
+  change("query", "River");
+  click("confirm");
+  await confirm();
+  await waitFor(() => expect(actions().at(-1)).toBe("run"));
+  click("close");
+  expect(actions().at(-1)).toBe("clear");
+  click("open");
+  await choose();
+  await act(async () => resolve());
+  expect(id("query")).toHaveValue("");
+  expect(screen.queryByTestId("fleet-personal-results")).toBeNull();
+});
+
+it("rejects extra transport fields, unapproved accounts, operation mismatches and injected or expired hits", async () => {
+  const binding = { context: crypto.randomUUID(), generation: "g" };
+  const accountRef = crypto.randomUUID();
+  const expiresAtMs = Date.now() + 59000;
+  const lookup = { accountRef, query: "River", folder: "INBOX", action: "mail.search" } as const;
+  const review: MailReview = { ...lookup, context: binding.context, expiresAtMs, version: "0.1.61", name: "A", review: crypto.randomUUID() };
+  const result: MailResults = { context: binding.context, action: lookup.action, expiresAtMs, review: review.review,
+    page: { items: [{ subject: "RIVER" }], limited: false } };
+  const list = { context: binding.context, expiresAtMs, version: review.version, accounts: [{ accountRef, name: "A" }] };
+  invoke.mockResolvedValueOnce({ ...list, hostPath: "private" });
+  await expect(localAccounts(binding)).rejects.toThrow();
+  invoke.mockResolvedValueOnce({ ...review, folder: "Sent" });
+  await expect(reviewLocal(binding, list, lookup)).rejects.toThrow();
+  invoke.mockResolvedValueOnce({ ...result, review: crypto.randomUUID() });
+  await expect(runLocal(binding, review)).rejects.toThrow();
+  expect(matchesResults(result, review)).toBe(true);
+  for (const items of [[{ subject: "River", body: "private" }], [{ subject: "unrelated" }],
+    [{ subject: "River\u202e" }], [{ subject: "River token=abcd" }], Array(33).fill({ subject: "River" })]) {
+    expect(matchesResults({ ...result, page: { items, limited: true } }, review)).toBe(false);
+  }
+  const past = Date.now() - 1;
+  expect(matchesResults({ ...result, expiresAtMs: past }, { ...review, expiresAtMs: past })).toBe(false);
+  for (const query of ["%", " *", "_abc", "a", "token=abc", "https://x", "a\nb", "a".repeat(65)]) {
+    expect(validLookup({ ...lookup, query })).toBe(false);
+  }
+  expect(validLookup({ ...lookup, action: "contacts.search" })).toBe(false);
+  expect(validLookup({ ...lookup, query: "周报" })).toBe(true);
+});
+
+it("does not accept a raw capability on replicas and shows a translated recoverable error without backend details", async () => {
+  const settings = { maxConcurrentSlots: 3, activeSlots: 1, personalMail: true };
+  expect(localCapabilities(["personal.mail"], "other", settings)).not.toContain("personal.mail");
+  expect(localCapabilities(["personal.mail"], "main", { ...settings, personalMail: false })).not.toContain("personal.mail");
+  setLocale("zh-CN");
+  await open();
+  change("folder", "other");
+  change("query", "周报");
+  click("confirm");
+  expect(await screen.findByTestId("fleet-personal-notice")).toHaveTextContent("无法核实");
+  expect(id("notice")).not.toHaveTextContent("Unavailable");
+  click("again");
+  await choose();
+  expect(id("query")).toHaveValue("");
+  expect(id("folder")).toHaveValue("INBOX");
+  expect(actions().filter((x) => x === "run")).toHaveLength(0);
+});

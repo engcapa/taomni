@@ -39,6 +39,7 @@ pub struct OrchestrationService {
     pub(super) sqlite_object_read: Mutex<()>,
     pub(super) acp_documents: Arc<super::acp_document::Reviews>,
     pub(super) cost_reports: super::cost_report::Reports,
+    pub(super) personal_mail: super::personal_mail::Manager,
     pub(super) subscription_review: Mutex<Option<super::billing_receipts::entitlement::Ticket>>,
     pub(super) billing_review: Mutex<Option<super::billing_receipts::batch::Review>>,
     pub(crate) live_reads: Option<super::live_reads::LiveReads>,
@@ -92,6 +93,7 @@ impl OrchestrationService {
             billing_review: Mutex::default(),
             acp_documents: Default::default(),
             cost_reports: Default::default(),
+            personal_mail: Default::default(),
             leases: Default::default(),
             store: Mutex::new(store),
             scan_jobs: Default::default(),
@@ -142,6 +144,7 @@ impl OrchestrationService {
             billing_review: Mutex::default(),
             acp_documents: Default::default(),
             cost_reports: Default::default(),
+            personal_mail: Default::default(),
             leases: Default::default(),
             store: Mutex::new(store),
             scan_jobs: Default::default(),
@@ -189,6 +192,7 @@ impl OrchestrationService {
             billing_review: Mutex::default(),
             acp_documents: Default::default(),
             cost_reports: Default::default(),
+            personal_mail: Default::default(),
             leases: Default::default(),
             store: Mutex::new(store),
             scan_jobs: Default::default(),
@@ -346,6 +350,9 @@ impl OrchestrationService {
         plugin_slug: &str,
         now: i64,
     ) -> Result<super::plugin_bridge::PluginLifecycleDrainReport, OrchestrationError> {
+        if plugin_slug == taomni_mail_api::SLUG {
+            self.personal_mail.revoke();
+        }
         // Never hold the registry lock while acquiring the orchestration
         // writer; dispatch authorization takes these in the opposite order.
         self.plugin_registry
@@ -400,6 +407,7 @@ impl OrchestrationService {
         self.worker_sessions.revoke();
         self.acp_documents.revoke();
         self.cost_reports.revoke();
+        self.personal_mail.revoke();
         if let Ok(mut review) = self.subscription_review.lock() {
             *review = None;
         }
@@ -538,6 +546,7 @@ impl OrchestrationService {
         self.worker_sessions.revoke();
         self.acp_documents.revoke();
         self.cost_reports.revoke();
+        self.personal_mail.revoke();
         if let Ok(mut review) = self.subscription_review.lock() {
             *review = None;
         }
@@ -611,6 +620,9 @@ impl OrchestrationService {
                 issue.unwrap_or("orch.error.runtimeUnavailable"),
             ));
         }
+        // Read installed metadata before the writer. Never start a host
+        // merely to decide whether to offer the personal lookup.
+        let personal_mail = label == "main" && super::personal_mail::advertised(self);
         let sub_id = format!("sub-{}", Uuid::new_v4().simple());
         let store = self.store_guard().map_err(|err| {
             if let Some(key) = startup_guidance(&err.message_key, cfg!(windows)) {
@@ -627,11 +639,12 @@ impl OrchestrationService {
                 err
             }
         })?;
-        let snapshot = store.build_snapshot_for_window(
+        let mut snapshot = store.build_snapshot_for_window(
             sub_id.clone(),
             &label,
             !self.read_only && !self.is_vault_locked(),
         )?;
+        snapshot.settings["personalMail"] = json!(personal_mail && !self.is_vault_locked());
         if let Ok(mut subs) = self.subscriptions.lock() {
             subs.insert(
                 sub_id.clone(),

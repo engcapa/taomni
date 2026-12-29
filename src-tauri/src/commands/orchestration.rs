@@ -630,6 +630,18 @@ pub(crate) async fn orchestration_history_search(
 }
 
 #[tauri::command]
+pub(crate) async fn orchestration_personal_mail(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    request: crate::orchestration::personal_mail::Request,
+) -> Result<serde_json::Value, String> {
+    let owner = state.core.orchestration.service().clone();
+    crate::orchestration::personal_mail::execute(owner, window.label(), request)
+        .await
+        .map_err(|_| "orch.error.personalMailUnavailable".into())
+}
+
+#[tauri::command]
 pub(crate) async fn orchestration_storage_session(
     window: WebviewWindow,
     state: State<'_, AppState>,
@@ -689,6 +701,7 @@ pub(super) fn handles(command: &str) -> bool {
             | "orchestration_remote_session"
             | "orchestration_storage_session"
             | "orchestration_history_search"
+            | "orchestration_personal_mail"
             | "orchestration_note_session"
             | "orchestration_workspace_job"
             | "orchestration_document_history"
@@ -720,6 +733,7 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::commands::orchestration::orchestration_remote_session,
         crate::commands::orchestration::orchestration_storage_session,
         crate::commands::orchestration::orchestration_history_search,
+        crate::commands::orchestration::orchestration_personal_mail,
         crate::commands::orchestration::orchestration_note_session,
         crate::commands::orchestration::orchestration_workspace_job,
         crate::commands::orchestration::orchestration_document_history,

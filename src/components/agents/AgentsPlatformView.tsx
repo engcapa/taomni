@@ -1,5 +1,6 @@
 import { FleetStartupIssue } from "./FleetStartupIssue";
 import { FleetAutomationModal } from "./FleetAutomationModal";
+import { FleetPersonalMail } from "./FleetPersonalMail";
 import { FleetTransfers } from "./FleetTransfers";
 import { useEffect, useState } from "react";
 import { Bot, Coins, ListChecks, Plus, Radio, RefreshCw, Settings } from "lucide-react";
@@ -162,7 +163,7 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
           </SectionTabs>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <span
             data-testid="fleet-runtime-health"
             className="inline-flex items-center gap-1.5 rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-bg)] px-2.5 py-1 text-xs"
@@ -194,6 +195,7 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
 
           {store.windowLabel === "main" && <Button data-testid="fleet-automation-open" disabled={!store.connected} onClick={() => setAutomationOpen(true)}>{t("orchestration.automationTitle")}</Button>}
 
+          <FleetPersonalMail />
           <IconButton
             label={t("orchestration.refresh")}
             data-testid="fleet-refresh-btn"

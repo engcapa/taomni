@@ -347,6 +347,15 @@ jobs:
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           grep -F 'temp_index_checkpoint_restores_managed_worktree_and_enforces_r3_03_in_place_guards ... ok' ../evidence/unit-regressions.log
+          grep -F 'r280_plugin_reader_requires_the_live_local_mail_contract_and_enabled_state ... ok' ../evidence/unit-regressions.log
+          grep -F 'r280_local_grant_denies_egress_mixing_epoch_expiry_and_durable_query_text ... ok' ../evidence/unit-regressions.log
+          grep -F 'r280_account_selection_drops_private_options_and_rejects_aba_or_duplicate_names ... ok' ../evidence/unit-regressions.log
+          grep -F 'r280_selection_rechecks_database_and_sidecar_ownership_at_publication ... ok' ../evidence/unit-regressions.log
+          grep -F 'r280_request_rejects_hidden_methods_destinations_and_cross_operation_inputs ... ok' ../evidence/unit-regressions.log
+          grep -F 'r280_contact_results_are_literal_bounded_deduplicated_and_personal_only ... ok' ../evidence/unit-regressions.log
+          grep -F 'r280_subjects_require_exact_account_folder_order_and_never_return_unreviewed_headers ... ok' ../evidence/unit-regressions.log
+          grep -F 'r280_selection_replacement_cancellation_and_mail_lifecycle_are_scoped ... ok' ../evidence/unit-regressions.log
+          grep -F 'r280_deny_replicas_wrong_window_generation_and_locked_vault_before_account_selection ... ok' ../evidence/unit-regressions.log
           grep -F 'r274_language_scope_cannot_be_inferred_from_a_build_or_missing_program ... ok' ../evidence/unit-regressions.log
           grep -F 'r274_lsp_query_pins_standalone_ascii_tokens_at_utf16_boundaries ... ok' ../evidence/unit-regressions.log
           grep -F 'r274_lsp_locations_are_exact_local_bounded_and_canonical ... ok' ../evidence/unit-regressions.log
