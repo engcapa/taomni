@@ -255,6 +255,8 @@
 
 - **安装文件权限对照**　[六组无网络试验](cef-windows-observations.md#windows-installation-capability-comparison-2026-12-29)均符合预期。只给单个包授权时低完整性读执行检查失败。换用 Chromium 的安装文件 capability 后，低完整性检查和带该能力的 LPAC 加载均通过，缺能力的 LPAC 仍被拒绝。原八组及 92 项 Windows 单测通过。共享 capability 会扩大可读公开代码的主体范围，实包应用需另行决策。未改签名启动条件，未解除 02B 或 G-CEF-01。
 
+- **安装文件权限实包复验**　`0c4e1c249` 在本次单独授权的一份副本上完成[签名实测](cef-windows-observations.md#signed-installation-copy-on-windows-2026-12-29)。GPU 和存储服务启动线程读执行通过，短暂观测中未再出现 `0xC0000135`。三个网络服务均为预期 SID、LPAC、低完整性且具备安装权限，但其中两个以 `0x80000003` 退出。未核准 utility 导致测试页前安全停止。进程、容器、证书和安装目录全部恢复，99 项 Windows 单测通过。仍须定位网络服务异常并核实全部启动角色，02B 未通过。
+
 <a id="task-02c"></a>
 ### TASK-02C　画面呈现与真实输入
 

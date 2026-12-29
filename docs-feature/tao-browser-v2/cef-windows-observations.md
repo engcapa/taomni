@@ -208,6 +208,25 @@ The supervisor pins the names of all 237 public files, verifies the signed tree 
 
 The signed QA build `candidate-e6411cc1d96e4352` has build receipt SHA-256 `8896c5021509dffb82cf0a5635874116bf1494762dc8a77496d63a943304de3e`. The 39 build source digests, complete public inventory, eight pinned QA signatures and Microsoft image were checked. The profile CTest, 99 Windows Python tests, both signature refusal controls and the repeated six- and eight-row independent loader checks passed. An actual signed run is still required.
 
+### Signed installation copy on Windows (2026-12-29)
+
+The operator separately confirmed the two Windows prompts for the eight images of candidate `e6411cc1d96e4352` and certificate SHA-256 `9CF7008C068BCAEA57896E9F64EB113449B59264335D386491D559D692646E79`. Only the current user's Root store was used. The runner at `0c4e1c249` installed and reopened the 196,031,208-byte QA archive `8fcdd0e763094f3c99e93551bb6a2033063181b26b771ad2a8e61d7a52663daf`. The single `install-window` observation was made under `candidate-e6411cc1d96e4352/run-f3886ed4c002b826`.
+
+All 237 file checks passed. Both control readers and the sampled GPU, storage and additional utility startup threads could read and execute the directory and all four checked images. The two renderer observations did not capture a thread token. No observed child exited with `0xC0000135` before the stop. The signed run changed both build and access inputs and had a limited observation interval. It cannot establish that all loader failures are resolved.
+
+The three observed NetworkService PIDs all had the expected package SID, LPAC, integrity RID 4096, network sandbox and effective installation capability. Two returned `0x80000003` and the CEF log records two network service restarts. The third was still present at teardown. A separate short-lived PID returned zero before classification. The client reported `launch other-utility` at 413.11 ms. Its observed utility service name was outside the diagnostic list. The supervisor rejected it and never reached the blank page, heartbeat or fixture command. The live failure census lost a process during enumeration. **02B failed.** Neither a Chromium fault location nor a stable role inventory is established.
+
+The Job went from seven members to zero. The disposable AppContainer was removed, both registration observations matched, and the original set of 76 user roots was restored with digest `D570A0C05C97EFC0A47FD60EF932FF97A114CFC259941651716B480D082788B2`. No QA leaf remained in Root, My or TrustedPublisher for the current user or local machine. Windows rejected the original leaf again. The isolated Core installer and uninstaller each passed their exact fixture. The temporary directory was gone and all 33 runner file digests matched. The single-copy permission and trust approval have been consumed.
+
+| Local artifact | SHA-256 |
+|---|---|
+| `run.json` | `3f103cd490fe79c5806ddaa07f018f9c4008500bc1d0b3f61b8545e5bbc6d100` |
+| `package.json` | `304eb2deae5a16fa302a73be1da504a5e10af38ded88dcdd8fa948ead432d350` |
+| `00-install-window/engine.json` | `129fc0e2d3e54b203f83e4db0c596a1e7572963bf7f91c45c93b3d2ca5d88e81` |
+| `00-install-window/cef.log` | `515f2026eb7dd05d379563b40b1c28ae7d24748c64c2ac02a977e8cf9df7ba38` |
+| Both AppContainer observations | `9252f8e473fbb93b7c51364315aa6be0c2475d27daf08f9e133b5fa1e5bf03b0` |
+| `_local/bv2-9cf7-install-window.log` | `cec412838f125fb89f6b3093be3310b4027501b3eff10a809f0ff53a8c8f2774` |
+
 ## Repeating the control safely
 
 Run the Python 3.11+ tests from the repository root with the QA environment, Pillow with Win32 window capture, psutil and cryptography available. The Windows runner requires x64 MSVC, an offline Cargo cache and PowerShell 7.4+. Use the [offline build and installation procedure](cef-supply-chain-preflight.md) to obtain a new isolated QA build and independently retained receipt digest. Keep the QA certificate, temporary profiles, binaries and runtime observations outside version control.
