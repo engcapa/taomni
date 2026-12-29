@@ -105,9 +105,13 @@ pub(crate) fn before_replace(path: &Path) -> std::result::Result<LocalDecisions,
     if !present {
         return Ok(LocalDecisions::default());
     }
+    let pin = crate::orchestration::store::snapshot::Pinned::existing(path)?;
     let conn =
         Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|_| FAILURE)?;
-    read(&conn)
+    let decisions = read(&conn)?;
+    conn.close().map_err(|_| FAILURE)?;
+    pin.verify()?;
+    Ok(decisions)
 }
 
 impl LocalDecisions {
@@ -177,6 +181,7 @@ impl LocalDecisions {
 
     /// Runs inside the existing file rollback journal, before it can commit.
     pub(crate) fn after_replace(&self, path: &Path) -> std::result::Result<(), String> {
+        let pin = crate::orchestration::store::snapshot::Pinned::existing(path)?;
         let mut conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)
             .map_err(|_| FAILURE)?;
         schema::verify_read_only_schema(&conn)?;
@@ -191,8 +196,9 @@ impl LocalDecisions {
         }
         let tx = conn.transaction().map_err(|_| FAILURE)?;
         self.replay(&tx, now_ms()).map_err(|_| FAILURE)?;
+        pin.verify()?;
         tx.commit().map_err(|_| FAILURE)?;
         conn.close().map_err(|_| FAILURE)?;
-        Ok(())
+        pin.verify()
     }
 }

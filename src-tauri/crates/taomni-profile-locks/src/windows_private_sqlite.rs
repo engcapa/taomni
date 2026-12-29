@@ -147,6 +147,26 @@ impl Root {
     }
 }
 
+/// Pin the whole directory chain while a restore transaction replaces the
+/// primary file. A PrivateSqlite guard would block that very replacement.
+/// Inspect each current name with the same policy as the ordinary writer.
+pub struct PrivateSqliteDirectory(Root);
+
+impl PrivateSqliteDirectory {
+    pub fn open(path: &Path) -> io::Result<Self> {
+        Root::open(path, true).map(Self)
+    }
+
+    pub fn verify(&self) -> io::Result<()> {
+        self.0.verify()
+    }
+
+    pub fn member_exists(&self, name: &str) -> io::Result<bool> {
+        self.verify()?;
+        self.0.existing(name, false).map(|entry| entry.is_some())
+    }
+}
+
 pub struct PrivateWriter {
     file: File,
     name: String,

@@ -9,7 +9,14 @@ pub struct ProfileRoot(PathBuf);
 
 impl ProfileRoot {
     pub fn prepare(path: impl AsRef<Path>) -> Result<Self, LeaseError> {
-        fs::create_dir_all(path.as_ref())?;
+        let mut builder = fs::DirBuilder::new();
+        builder.recursive(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+        }
+        builder.create(path.as_ref())?;
         let root = fs::canonicalize(path)?;
         if !root.is_dir() {
             return Err(LeaseError::UnsafeLockPath);

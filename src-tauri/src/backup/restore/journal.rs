@@ -1,7 +1,13 @@
 //! Restart-time atomic file application and compatible rollback journal.
+mod agent_copies;
+#[cfg(test)]
+mod agent_tests;
+
 use super::super::{manifest::file_sha256, plugins};
+use super::agent;
 use super::paths::{destination, no_symlink_ancestors};
 use super::{PENDING_RESTORE_DIR, RESTORE_INTENT_FILE, RestoreIntent};
+use crate::orchestration::store::snapshot::{Directory, MEMBERS};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -17,6 +23,8 @@ struct RollbackEntry {
 }
 #[derive(Serialize, Deserialize)]
 struct RestoreJournal {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    agent_copies: Option<agent_copies::Rotation>,
     entries: Vec<RollbackEntry>,
     committed: bool,
     #[serde(default)]
@@ -35,12 +43,40 @@ fn replace_file(src: &Path, dst: &Path) -> Result<(), String> {
     tmp.persist(dst).map_err(|e| e.error.to_string())?;
     Ok(())
 }
+fn recovery_root(app_data: &Path, journal: &RestoreJournal) -> Result<Option<Directory>, String> {
+    let members: Vec<_> = journal
+        .entries
+        .iter()
+        .filter(|entry| agent::member(app_data, &entry.path))
+        .collect();
+    if members.is_empty() {
+        return Ok(None);
+    }
+    no_symlink_ancestors(app_data)?;
+    let guard = Directory::open(app_data)?;
+    // Mid-restore, even the primary may be between names. Never silently
+    // combine sidecars absent from a legacy journal with a new database.
+    guard.family(journal.committed)?;
+    for name in MEMBERS {
+        let path = app_data.join(name);
+        let mut rows = members.iter().filter(|entry| entry.path == path);
+        if rows.next().is_none() && guard.member(&path)? || rows.next().is_some() {
+            return Err("Incomplete Agent restore journal. Recovery files retained.".into());
+        }
+    }
+    Ok(Some(guard))
+}
+
 fn rollback(app_data: &Path, journal: &RestoreJournal) -> Result<(), String> {
+    let agent_root = recovery_root(app_data, journal)?;
     // Recovery must not destroy the last readable new file before discovering
     // a missing/damaged safety copy. Old journals have no digest; still verify
     // their saved files can be opened before making any recovery changes.
     for entry in journal.entries.iter().filter(|entry| entry.existed) {
         no_symlink_ancestors(&entry.saved)?;
+        if agent::member(app_data, &entry.path) {
+            agent::verify_saved(&entry.saved)?;
+        }
         let saved =
             crate::plugin::data_contract::open_regular(&entry.saved).map_err(|e| e.to_string())?;
         drop(saved);
@@ -60,10 +96,23 @@ fn rollback(app_data: &Path, journal: &RestoreJournal) -> Result<(), String> {
     plugins::restore::prune_empty_data(app_data, &journal.plugin_owners)?;
     for entry in &journal.entries {
         if entry.existed {
-            replace_file(&entry.saved, &entry.path)?;
+            if agent::member(app_data, &entry.path) {
+                agent::publish(
+                    &entry.saved,
+                    &entry.path,
+                    entry.saved_sha256.as_deref(),
+                    None,
+                    false,
+                )?;
+            } else {
+                replace_file(&entry.saved, &entry.path)?;
+            }
         } else if entry.path.exists() {
             std::fs::remove_file(&entry.path).map_err(|e| e.to_string())?;
         }
+    }
+    if let Some(root) = agent_root {
+        root.family(true)?;
     }
     Ok(())
 }
@@ -96,6 +145,7 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
         let mut journal: RestoreJournal =
             serde_json::from_slice(&std::fs::read(&journal_path).map_err(|e| e.to_string())?)
                 .map_err(|_| "Invalid restore journal")?;
+        let _agent_root = recovery_root(app_data, &journal)?;
         let _plugin_leases = plugins::restore::owner_leases(app_data, &journal.plugin_owners)?;
         let _mail_locks = lock_mail_restore(
             app_data,
@@ -108,6 +158,8 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
         super::super::control::write_json(&journal_path, &journal)?;
         if !journal.committed {
             rollback(app_data, &journal)?;
+        } else {
+            agent_copies::finish(app_data, &journal)?;
         }
         if intent_path.exists() {
             std::fs::remove_file(&intent_path).map_err(|e| e.to_string())?;
@@ -129,6 +181,14 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
     if intent.manifest.app_name != "Taomni" {
         return Err("Unsupported restore intent".into());
     }
+    let agent_root = if agent::included(&intent.manifest) {
+        no_symlink_ancestors(app_data)?;
+        let root = Directory::open(app_data)?;
+        root.family(true)?;
+        Some(root)
+    } else {
+        None
+    };
     let rdp_pins = super::rdp_pins::stage(app_data, &pending, &intent.manifest)?;
     let has_rdp_projection = rdp_pins.is_some();
     let (_plugin_leases, old_plugin_files) =
@@ -147,8 +207,22 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
     let safety = app_data
         .join("backups")
         .join(format!("restore-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&safety).map_err(|e| e.to_string())?;
+    let legacy = app_data.join("backups/pre_restore_safety_copy");
+    let agent_directories = if agent_root.is_some() {
+        let parent = app_data.join("backups");
+        let parent_pin = agent::private_child(&parent)?;
+        let rolling = agent::private_child(&legacy)?;
+        rolling.family(true)?;
+        Some((Directory::create(&safety)?, rolling, parent_pin))
+    } else {
+        super::super::policy::create_local_directory(&safety, true).map_err(|e| e.to_string())?;
+        None
+    };
     let mut journal = RestoreJournal {
+        agent_copies: agent_directories
+            .as_ref()
+            .map(|(_, rolling, _)| agent_copies::Rotation::capture(&safety, &legacy, rolling))
+            .transpose()?,
         entries: vec![],
         committed: false,
         plugin_owners: plugins::restore::restore_owners(app_data, &intent.manifest)?,
@@ -166,6 +240,9 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
         let dst = destination(app_data, &intent.manifest, &entry.path)?;
         no_symlink_ancestors(&src)?;
         no_symlink_ancestors(&dst)?;
+        let _agent_pin = (entry.path == agent::ARCHIVE)
+            .then(|| agent::inspect_archive_file(&src))
+            .transpose()?;
         if file_sha256(&src).map_err(|e| e.to_string())? != entry.sha256
             || std::fs::metadata(&src).map_err(|e| e.to_string())?.len() != entry.size_bytes
         {
@@ -224,6 +301,16 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
             }
             Err(error) => return Err(error.to_string()),
         };
+        if existed && agent::member(app_data, &path) {
+            let digest = agent::publish(&path, &saved, None, None, false)?;
+            journal.entries.push(RollbackEntry {
+                path,
+                saved,
+                existed,
+                saved_sha256: Some(digest),
+            });
+            continue;
+        }
         if existed {
             std::fs::copy(&path, &saved)
                 .map_err(|e| format!("Cannot save restore rollback copy: {e}"))?;
@@ -253,7 +340,11 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
         }
         plugins::restore::prune_empty_data(app_data, &journal.plugin_owners)?;
         for (src, dst, sqlite) in &mappings {
-            replace_file(src, dst)?;
+            if dst == &orchestration {
+                agent::apply(src, dst, &intent.manifest)?;
+            } else {
+                replace_file(src, dst)?;
+            }
             if dst.parent() == Some(app_data.join("mail-cache").as_path())
                 && dst.extension().is_some_and(|ext| ext == "db")
             {
@@ -279,6 +370,13 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
         }
         if let Some(local) = &deletions {
             local.after_replace(&orchestration)?;
+            if !agent_root
+                .as_ref()
+                .ok_or("Missing Agent profile guard")?
+                .family(true)?
+            {
+                return Err("The Agent database is missing after replacement".into());
+            }
         }
         if mappings
             .iter()
@@ -299,13 +397,15 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
     }
     journal.committed = true;
     super::super::control::write_json(&journal_path, &journal)?;
+    agent_copies::finish(app_data, &journal)?;
     // Retain the historical safety-copy location for existing users and tooling.
-    let legacy = app_data.join("backups/pre_restore_safety_copy");
-    std::fs::create_dir_all(&legacy).map_err(|e| e.to_string())?;
+    super::super::policy::create_local_directory(&legacy, true).map_err(|e| e.to_string())?;
     for entry in &journal.entries {
         if entry.existed && entry.path.parent() == Some(app_data) {
             if let Some(name) = entry.path.file_name() {
-                std::fs::copy(&entry.saved, legacy.join(name)).map_err(|e| e.to_string())?;
+                if !agent::member(app_data, &entry.path) {
+                    std::fs::copy(&entry.saved, legacy.join(name)).map_err(|e| e.to_string())?;
+                }
             }
         }
     }

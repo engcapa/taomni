@@ -210,7 +210,7 @@ fn create_backup_locked(
 
     let temp_staging_dir =
         app_data.join(format!(".backup_staging_{}", uuid::Uuid::new_v4().simple()));
-    std::fs::create_dir_all(&temp_staging_dir)
+    super::policy::create_local_directory(&temp_staging_dir, false)
         .map_err(|e| format!("create staging directory: {e}"))?;
 
     // Clean up temporary directory on return

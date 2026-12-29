@@ -5,6 +5,7 @@ pub mod legacy_import;
 #[cfg(test)]
 mod restore_tests;
 pub mod schema;
+pub(crate) mod snapshot;
 mod upgrade;
 
 use rusqlite::{Connection, OptionalExtension, params};

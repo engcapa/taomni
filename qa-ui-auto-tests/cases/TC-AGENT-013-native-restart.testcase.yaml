@@ -229,6 +229,15 @@ verification:
   - check: CLI receipt-only retry after settlement
     method: external
     reason: On the matching Linux UDS and Windows pipe fixtures check the original private proof, changed arguments, instance change, expired receipt, Vault lock and exactly one execution. Verify absent or revoked leases cannot execute and receipt projection omits the original body.
+  - check: Private Agent staging, rollback preflight and safety copy rotation
+    method: external
+    reason: >-
+      Require native_agent_sqlite_replacement_and_reopen on disposable Windows, Linux and macOS profiles.
+      Attempt restoration with an undeclared journal, verify the original file and generation remain unchanged, then restore
+      the standalone snapshot and recheck both generations. On Windows require native_agent_restore_preserves_directory_acl_and_unmixed_safety_copy
+      with protected directory handles, refusal of a pinned or linked database and owner-only access after replacement.
+      Interrupt the compatibility copy after each move and publication. Keep the retired database and its own WAL together,
+      reject altered inputs, retain the journal after failure and verify a second recovery is idempotent.
   - check: Restoring an old snapshot respects later local deletion decisions
     method: external
     reason: Exercise the native restore journal and rollback on a disposable profile. Match local decisions to archived rows, preserve modified and unread entries, reject imported decisions and verify repeat restore. Check the original backup remains unchanged.

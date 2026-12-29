@@ -96,6 +96,22 @@ fn is_writable_dir(dir: &Path) -> bool {
     }
 }
 
+/// Constrain new staging and default folders without touching existing
+/// permissions or directories explicitly selected by the user.
+pub(super) fn create_local_directory(
+    path: &std::path::Path,
+    recursive: bool,
+) -> std::io::Result<()> {
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(recursive);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.create(path)
+}
+
 /// Resolve the effective backup directory based on the user policy.
 ///
 /// Priority:
@@ -120,7 +136,7 @@ pub fn resolve_backup_dir(app: &AppHandle, policy: &BackupPolicy) -> PathBuf {
     }
 
     let def = default_backup_dir(app);
-    let _ = std::fs::create_dir_all(&def);
+    let _ = create_local_directory(&def, true);
     def
 }
 

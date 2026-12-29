@@ -1,4 +1,5 @@
 //! Restore staging; verification, paths and restart transaction have separate owners.
+mod agent;
 mod archive;
 mod journal;
 mod paths;
@@ -61,23 +62,36 @@ pub fn stage_restore_to_dir(
     if app_data.join(RESTORE_INTENT_FILE).exists() || app_data.join(JOURNAL_FILE).exists() {
         return Err("A restore is already staged; restart before preparing another restore".into());
     }
-    std::fs::create_dir_all(app_data).map_err(|e| e.to_string())?;
-    let temp = tempfile::Builder::new()
-        .prefix(".restore-verify-")
-        .tempdir_in(app_data)
-        .map_err(|e| e.to_string())?;
+    if agent::included(&manifest) {
+        agent::prepare_profile(app_data)?;
+    } else {
+        std::fs::create_dir_all(app_data).map_err(|e| e.to_string())?;
+    }
+    let temp = crate::orchestration::store::snapshot::temporary(app_data, ".restore-verify-")?;
+    let agent_stage = agent::prepare_staging(app_data, temp.path(), &manifest)?;
     for entry in &manifest.files {
         let output = temp.path().join(&entry.path);
         std::fs::create_dir_all(output.parent().unwrap()).map_err(|e| e.to_string())?;
-        let mut out = File::create(&output).map_err(|e| e.to_string())?;
+        let mut out = if entry.path == agent::ARCHIVE {
+            agent_stage
+                .as_ref()
+                .ok_or("Missing private agent staging directory")?
+                .create_file(&output)?
+        } else {
+            File::create(&output).map_err(|e| e.to_string())?
+        };
         std::io::copy(
             &mut archive.by_name(&entry.path).map_err(|e| e.to_string())?,
             &mut out,
         )
         .map_err(|e| e.to_string())?;
         out.sync_all().map_err(|e| e.to_string())?;
+        drop(out);
+        let agent_pin = (entry.path == agent::ARCHIVE)
+            .then(|| agent::inspect_archive_file(&output))
+            .transpose()?;
         if super::plugins::contracts::is_sqlite(&plugin_entries, &entry.path)
-            || entry.path == "databases/orchestration.db"
+            || entry.path == agent::ARCHIVE
         {
             let db = rusqlite::Connection::open_with_flags(
                 &output,
@@ -90,11 +104,14 @@ pub fn stage_restore_to_dir(
             if check != "ok" {
                 return Err(format!("SQLite backup check failed: {check}"));
             }
-            if entry.path == "databases/orchestration.db" {
+            if let Some(pin) = agent_pin {
                 crate::orchestration::store::schema::verify_read_only_schema(&db)?;
+                db.close().map_err(|(_, e)| e.to_string())?;
+                pin.verify()?;
             }
         }
     }
+    drop(agent_stage);
     let temp_path = temp.keep();
     let pending = app_data.join(PENDING_RESTORE_DIR);
     if pending.exists() {

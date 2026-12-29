@@ -107,6 +107,10 @@ verification:
     reason: Inspect both themes, wrapping, and read-only action state.
   native:
   - check: Generation-changing restore and actual runtime authorization
-    method: not-applicable
-    reason: Renderer-only fixture; SQLite writer and backup freeze are checked by store regressions and hosted platform restore still requires matching receipts.
+    method: external
+    reason: >-
+      This renderer fixture cannot prove the restart or ACL boundary. Match TC-AGENT-013 and the hosted
+      native_agent_sqlite_replacement_and_reopen fixture. After a successful restore, confirm that snapshots with old generations
+      are frozen and that neither a failed publication nor a second startup restores live work or grants.
+      Check the new database, protected prior family and retained local deletion decisions independently.
 ui_standard: [UI-BTN-01, UI-BTN-04, UI-DLG-04, UI-INP-01, UI-SEL-01, UI-PAT-06]

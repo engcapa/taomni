@@ -37,11 +37,14 @@ impl OrchestrationStore {
             Err(e) => return Err(format!("inspect backup destination: {e}")),
             Ok(_) => return Err("backup destination already exists".into()),
         }
-        let stage = tempfile::Builder::new()
-            .prefix(".orchestration-backup-")
-            .tempdir_in(&parent)
-            .map_err(|e| format!("create backup staging directory: {e}"))?;
-        let staged = stage.path().join("snapshot.db");
+        let stage = super::snapshot::temporary(&parent, ".orchestration-backup-")?;
+        let folder = stage.path().join("agent");
+        let private = super::snapshot::Directory::create(&folder)?;
+        let staged = folder.join("snapshot.db");
+        drop(private.create_file(&staged)?);
+        let pinned = super::snapshot::Pinned::existing(&staged)?;
+        #[cfg(windows)]
+        self.verify_database().map_err(|e| e.message_key)?;
         let mut target =
             Connection::open(&staged).map_err(|e| format!("open staged backup: {e}"))?;
         let committed;
@@ -62,16 +65,14 @@ impl OrchestrationStore {
             &committed
         };
         copy_snapshot(source, &mut target)?;
+        #[cfg(windows)]
+        self.verify_database().map_err(|e| e.message_key)?;
+        pinned.verify()?;
         scrub_snapshot(&mut target, now_ms())?;
         target
             .close()
             .map_err(|(_, e)| format!("close verified backup: {e}"))?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&staged, fs::Permissions::from_mode(0o600))
-                .map_err(|e| format!("protect backup: {e}"))?;
-        }
+        pinned.verify()?;
         fs::OpenOptions::new()
             .read(true)
             .write(true)
@@ -93,6 +94,9 @@ impl OrchestrationStore {
             hash.update(&buf[..n]);
         }
         drop(f);
+        private.verify()?;
+        pinned.verify()?;
+        drop(pinned);
         let digest = hex::encode(hash.finalize());
         crate::filebrowser::local_ops::rename_no_replace(&staged, &destination)
             .map_err(|e| format!("publish verified backup: {e}"))?;
