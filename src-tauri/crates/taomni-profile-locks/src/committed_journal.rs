@@ -280,6 +280,11 @@ pub(crate) fn parse(profile: &Path, state: &[u8], intent: &[u8], journal: &[u8])
     })
 }
 
+#[path = "rotation_progress.rs"]
+mod progress;
+#[cfg(windows)]
+pub use progress::RotationProgress;
+
 #[cfg(test)]
 #[path = "committed_journal_tests.rs"]
 mod tests;

@@ -3,6 +3,7 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../../lib/i18n";
 import { Button } from "../../ui/Button";
+import { BackupRotationGuide } from "./BackupRotationGuide";
 
 export function BackupJournalGuide() {
   const t = useT();
@@ -10,6 +11,7 @@ export function BackupJournalGuide() {
   const action = useRef<HTMLButtonElement>(null);
   const choice = useRef<HTMLSelectElement>(null);
   const [open, setOpen] = useState(false);
+  const [partial, setPartial] = useState(false);
   const [result, setResult] = useState("");
 
   useLayoutEffect(() => {
@@ -19,6 +21,7 @@ export function BackupJournalGuide() {
   const close = () => {
     setResult("");
     setOpen(false);
+    setPartial(false);
     action.current?.focus();
   };
 
@@ -38,38 +41,52 @@ export function BackupJournalGuide() {
             event.stopPropagation();
             close();
           }}>
-          <p>{t("orchestration.journalScope")}</p>
-          <p className="text-ui-warning" data-testid="backup-journal-trust">{t("orchestration.journalTrust")}</p>
-          <p>{t("orchestration.journalPreview")}</p>
-          <code className="block select-text break-all" data-testid="backup-journal-command">
-            {'taomni-cli orchestration profile-privacy --agent-journal-members --profile-dir "<data-directory>" --json'}
-          </code>
-          <label className="block">{t("orchestration.journalLabel")}
-            <select className="taomni-input w-full" ref={choice}
-              data-testid="backup-journal-result" value={result} onChange={(event) => setResult(event.target.value)}>
-              <option value="">{t("orchestration.journalChoose")}</option>
-              <option value="eligible">{t("orchestration.journalEligible")}</option>
-              <option value="blocked">{t("orchestration.journalBlocked")}</option>
-              <option value="changed">{t("orchestration.journalChanged")}</option>
-              <option value="incomplete">{t("orchestration.journalIncomplete")}</option>
-              <option value="applied">{t("orchestration.journalApplied")}</option>
-              <option value="verified">{t("orchestration.journalVerified")}</option>
+          <label className="block">{t("orchestration.rotationStage")}
+            <select className="taomni-input w-full" data-testid="backup-journal-phase"
+              value={partial ? "partial" : "before"} onChange={(event) => {
+                setResult("");
+                setPartial(event.target.value === "partial");
+              }}>
+              <option value="before">{t("orchestration.rotationBefore")}</option>
+              <option value="partial">{t("orchestration.rotationPartial")}</option>
             </select>
           </label>
-          {result && (
-            <div className="space-y-2" role="status" data-testid="backup-journal-next">
-              {result === "eligible" && (
-                <>
-                  <p>{t("orchestration.journalCompare")}</p>
-                  <p className="select-text break-all">{t("orchestration.journalApprove")}</p>
-                </>
+          <p>{t(partial ? "orchestration.rotationScope" : "orchestration.journalScope")}</p>
+          <p className="text-ui-warning" data-testid="backup-journal-trust">{t("orchestration.journalTrust")}</p>
+          <p>{t("orchestration.journalPreview")}</p>
+          {partial ? <BackupRotationGuide /> : (
+            <>
+              <code className="block select-text break-all" data-testid="backup-journal-command">
+                {'taomni-cli orchestration profile-privacy --agent-journal-members --profile-dir "<data-directory>" --json'}
+              </code>
+              <label className="block">{t("orchestration.journalLabel")}
+                <select className="taomni-input w-full" ref={choice}
+                  data-testid="backup-journal-result" value={result} onChange={(event) => setResult(event.target.value)}>
+                  <option value="">{t("orchestration.journalChoose")}</option>
+                  <option value="eligible">{t("orchestration.journalEligible")}</option>
+                  <option value="blocked">{t("orchestration.journalBlocked")}</option>
+                  <option value="changed">{t("orchestration.journalChanged")}</option>
+                  <option value="incomplete">{t("orchestration.journalIncomplete")}</option>
+                  <option value="applied">{t("orchestration.journalApplied")}</option>
+                  <option value="verified">{t("orchestration.journalVerified")}</option>
+                </select>
+              </label>
+              {result && (
+                <div className="space-y-2" role="status" data-testid="backup-journal-next">
+                  {result === "eligible" && (
+                    <>
+                      <p>{t("orchestration.journalCompare")}</p>
+                      <p className="select-text break-all">{t("orchestration.journalApprove")}</p>
+                    </>
+                  )}
+                  {result === "blocked" && <p className="text-ui-warning">{t("orchestration.journalBlockedHelp")}</p>}
+                  {result === "changed" && <p>{t("orchestration.journalChangedHelp")}</p>}
+                  {result === "incomplete" && <p className="text-ui-warning">{t("orchestration.journalIncompleteHelp")}</p>}
+                  {result === "applied" && <p>{t("orchestration.journalAppliedHelp")}</p>}
+                  {result === "verified" && <p>{t("orchestration.journalVerifiedHelp")}</p>}
+                </div>
               )}
-              {result === "blocked" && <p className="text-ui-warning">{t("orchestration.journalBlockedHelp")}</p>}
-              {result === "changed" && <p>{t("orchestration.journalChangedHelp")}</p>}
-              {result === "incomplete" && <p className="text-ui-warning">{t("orchestration.journalIncompleteHelp")}</p>}
-              {result === "applied" && <p>{t("orchestration.journalAppliedHelp")}</p>}
-              {result === "verified" && <p>{t("orchestration.journalVerifiedHelp")}</p>}
-            </div>
+            </>
           )}
         </div>
       )}

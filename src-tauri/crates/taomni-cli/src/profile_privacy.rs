@@ -9,6 +9,8 @@ mod journal_member;
 mod previous;
 #[path = "profile_restore_parent.rs"]
 mod restore_parent;
+#[path = "profile_rotating_member.rs"]
+mod rotating_member;
 #[path = "profile_staging.rs"]
 mod staging;
 
@@ -39,6 +41,14 @@ fn failure(code: &str, status: u8) -> ExitCode {
 }
 
 pub(super) fn run(args: &[String]) -> ExitCode {
+    if args.first().is_some_and(|v| {
+        matches!(
+            v.as_str(),
+            "--agent-rotating-members" | "--agent-rotating-member"
+        )
+    }) {
+        return rotating_member::run(args);
+    }
     if args.first().is_some_and(|v| {
         matches!(
             v.as_str(),

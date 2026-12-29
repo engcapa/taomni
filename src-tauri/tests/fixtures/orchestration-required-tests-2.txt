@@ -2,6 +2,7 @@ backup::plugins::contracts::calendar_tests::r576_device_calendar_stays_out_of_li
 backup::plugins::contracts::calendar_tests::r576_older_restores_cannot_inject_local_calendar_or_its_sidecars
 backup::restore::journal::agent_copies::tests::r566_committed_assignment_keeps_non_agent_and_absent_slots_in_the_original_order
 backup::restore::journal::agent_copies::tests::r566_committed_assignment_rejects_duplicate_alias_wrong_directory_and_incomplete_receipt
+backup::restore::journal::agent_copies::tests::r596_production_order_moves_the_old_primary_first_and_publishes_the_new_primary_last
 orchestration::billing_receipts::entitlement::boundary::period_scan::rotation::shared_cycles::tests::r586_duplicate_versions_missing_generation_and_arithmetic_overflow_fail_closed
 orchestration::billing_receipts::entitlement::boundary::period_scan::rotation::shared_cycles::tests::r586_empty_bridge_requires_zero_use_and_never_creates_a_rotation_or_carries_credit
 orchestration::billing_receipts::entitlement::boundary::period_scan::rotation::shared_cycles::tests::r586_equal_last_balance_cannot_hide_a_missing_version_other_dispatch_or_late_correction

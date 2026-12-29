@@ -84,11 +84,24 @@ fn assignment<'a>(
     Ok(entry)
 }
 
+// Keep the producer's move order separate from lexical rollback numbers.
+// Recovering or diagnosing a partial set must resolve every role first.
+fn ordered<'a>(
+    root: &Path,
+    safety: &Path,
+    entries: &'a [RollbackEntry],
+) -> Result<[&'a RollbackEntry; 4]> {
+    let [primary, wal, shm, journal] = MEMBERS.map(|name| assignment(root, safety, entries, name));
+    Ok([primary?, wal?, shm?, journal?])
+}
+
 #[cfg(windows)]
 const BLOCKED: &str = concat!(
     "Cannot verify a numbered Agent recovery file. Keep the original journal, intent, backups and staging. ",
     "Close all Taomni instances. To check for eligible read sharing offline, run ",
     "taomni-cli orchestration profile-privacy --agent-journal-members --profile-dir \"<absolute-path>\" --json. ",
+    "If the original rotation already moved or published a file, use --agent-rotating-members ",
+    "for the separate progress preview. ",
     "Never approve unknown or writable history."
 );
 
@@ -103,8 +116,7 @@ pub(super) fn check_committed_permissions(root: &Path, journal: &RestoreJournal)
     let safety = plan.safety(root)?;
     let _parent = Directory::open(safety.parent().ok_or(ERROR)?)?;
     let saved = Directory::open(&safety)?;
-    for name in MEMBERS {
-        let entry = assignment(root, &safety, &journal.entries, name)?;
+    for entry in ordered(root, &safety, &journal.entries)? {
         match saved.member(&entry.saved) {
             Ok(found) if found == entry.existed => {}
             Err(_) if entry.existed => return Err(BLOCKED.into()),
@@ -123,11 +135,12 @@ fn saved_member(folder: &Directory, entry: &RollbackEntry) -> Result<Option<Stri
     result
 }
 
-// The hosted restart test stops exactly between committing the original
-// journal and touching any member. No hook is present in shipping builds.
+// The hosted restart tests stop before the first move or immediately
+// after a verified rename. No hook is present in shipping builds.
 #[cfg(all(windows, test))]
 std::thread_local! {
     pub(super) static INTERRUPT_ONCE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub(super) static INTERRUPT_AFTER_MOVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 pub(super) fn finish(root: &Path, journal: &RestoreJournal) -> Result<()> {
@@ -147,12 +160,13 @@ pub(super) fn finish(root: &Path, journal: &RestoreJournal) -> Result<()> {
     let legacy = root.join("backups/pre_restore_safety_copy");
     no_symlink_ancestors(&legacy)?;
     let rolling = Directory::open(&legacy)?;
+    let assignments = ordered(root, &safety, &journal.entries)?;
     let archive = safety.join("previous-agent");
     let previous = agent::private_child(&archive)?;
     let mut changes = Vec::new();
     // Verify the complete prior and new sets before moving the primary.
-    for (n, name) in MEMBERS.iter().enumerate() {
-        let entry = assignment(root, &safety, &journal.entries, name)?;
+    for (n, entry) in assignments.into_iter().enumerate() {
+        let name = MEMBERS[n];
         if saved_member(&saved, entry)? != entry.saved_sha256 {
             return Err(ERROR.into());
         }
@@ -179,6 +193,10 @@ pub(super) fn finish(root: &Path, journal: &RestoreJournal) -> Result<()> {
             }
             crate::filebrowser::local_ops::rename_no_replace(src, dst).map_err(|_| ERROR)?;
             if digest(&previous, dst)? != *expected {
+                return Err(ERROR.into());
+            }
+            #[cfg(all(windows, test))]
+            if INTERRUPT_AFTER_MOVE.with(|stop| stop.replace(false)) {
                 return Err(ERROR.into());
             }
         }
@@ -214,6 +232,51 @@ mod tests {
             existed: exists,
             saved_sha256: exists.then(|| "0".repeat(64)),
         }
+    }
+
+    #[test]
+    fn r596_production_order_moves_the_old_primary_first_and_publishes_the_new_primary_last() {
+        let root = Path::new("owner");
+        let saved = Path::new("copy");
+        assert_eq!(
+            MEMBERS,
+            [
+                "orchestration.db",
+                "orchestration.db-wal",
+                "orchestration.db-shm",
+                "orchestration.db-journal"
+            ]
+        );
+        let mut records = vec![
+            row("notes.db", 0, true),
+            row("notes.db-journal", 1, false),
+            row("notes.db-shm", 2, false),
+            row("notes.db-wal", 3, false),
+            row(MEMBERS[0], 4, true),
+            row(MEMBERS[3], 5, true),
+            row(MEMBERS[2], 6, false),
+            row(MEMBERS[1], 7, true),
+        ];
+        let roles = ordered(root, saved, &records).unwrap();
+        assert_eq!(
+            roles.map(|r| r.saved.clone()),
+            [4, 7, 6, 5].map(|n| saved.join(n.to_string()))
+        );
+        let publish = roles
+            .into_iter()
+            .rev()
+            .filter(|v| v.existed)
+            .map(|v| v.path.clone())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            publish,
+            [MEMBERS[3], MEMBERS[1], MEMBERS[0]].map(|name| root.join(name))
+        );
+        records[6].saved = saved.join("06");
+        assert!(
+            ordered(root, saved, &records).is_err(),
+            "an absent companion still owns its slot"
+        );
     }
 
     #[test]

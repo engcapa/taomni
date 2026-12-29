@@ -2,7 +2,9 @@
 //! rotation. Never restore, publish, move, clean up or repair the journal.
 //! An ordinary previous-copy or restore-parent review cannot enter here.
 use super::*;
-use crate::committed_journal::{JournalMember, JournalReview, LIMIT, NOTES, Plan, SESSION};
+use crate::committed_journal::{
+    JournalMember, JournalReview, LIMIT, NOTES, Plan, RotationProgress, SESSION,
+};
 use sha2::{Digest, Sha256};
 
 #[path = "windows_journal_guards.rs"]
@@ -47,11 +49,12 @@ struct Journal {
     rolling: Region,
     saved: Region,
     previous: Option<Region>,
+    progress: Option<RotationProgress>,
     entries: BTreeMap<u32, Entry>,
 }
 
 impl Journal {
-    fn open(path: &Path) -> io::Result<Self> {
+    fn open(path: &Path, partial: bool) -> io::Result<Self> {
         let (base, plan) = PinnedProfile::open(path)?;
         let volume = base.volume;
         let staged = Region::open(path.join(STAGED), [], volume)?;
@@ -77,8 +80,24 @@ impl Journal {
         // the private committed journal and complete inputs authorize it.
         let folder = saved.path.join(PREVIOUS);
         let previous = present(&folder)?
-            .then(|| Region::open(folder, [], volume))
+            .then(|| {
+                let names = MEMBERS.into_iter().filter(|_| partial);
+                Region::open(folder, names, volume)
+            })
             .transpose()?;
+        let progress = if partial {
+            // Only the original writer's strict two-phase prefix can
+            // explain this exact pair of private directory inventories.
+            let archive = previous.as_ref().ok_or_else(unsafe_object)?;
+            let moved = MEMBERS.map(|name| archive.entries[name].is_some());
+            let visible = MEMBERS.map(|name| rolling.entries[name].is_some());
+            Some(
+                plan.partial_rotation(moved, visible)
+                    .ok_or_else(unsafe_object)?,
+            )
+        } else {
+            None
+        };
         let mut entries = BTreeMap::new();
         for (&ordinal, record) in &plan.numbered {
             let entry = numbered(
@@ -99,6 +118,7 @@ impl Journal {
             rolling,
             saved,
             previous,
+            progress,
             entries,
         })
     }
@@ -112,13 +132,18 @@ impl Journal {
             }
             verify_hash(file, expected, &mut left, true)?;
         }
-        // No prior member may have moved yet. An incomplete publication
-        // needs independent recovery and cannot reuse this permission.
-        for (index, name) in MEMBERS.into_iter().enumerate() {
-            match (&self.plan.previous[index], &self.rolling.entries[name]) {
-                (None, None) => {}
-                (Some(sha), Some(entry)) => verify_hash(&entry.file, sha, &mut left, index == 0)?,
-                _ => return Err(unsafe_object()),
+        if let Some(progress) = &self.progress {
+            self.verify_progress(progress, &mut left)?;
+        } else {
+            // The pre-rotation scope never accepts a partial publication.
+            for (index, name) in MEMBERS.into_iter().enumerate() {
+                match (&self.plan.previous[index], &self.rolling.entries[name]) {
+                    (None, None) => {}
+                    (Some(sha), Some(entry)) => {
+                        verify_hash(&entry.file, sha, &mut left, index == 0)?
+                    }
+                    _ => return Err(unsafe_object()),
+                }
             }
         }
         for family in [SESSION, NOTES] {
@@ -138,6 +163,32 @@ impl Journal {
                 &mut left,
                 record.name.ends_with(".db"),
             )?;
+        }
+        Ok(())
+    }
+
+    fn verify_progress(&self, progress: &RotationProgress, left: &mut u64) -> io::Result<()> {
+        let archive = self.previous.as_ref().ok_or_else(unsafe_object)?;
+        for (index, name) in MEMBERS.into_iter().enumerate() {
+            if let Some(expected) = &self.plan.previous[index] {
+                let family = if progress.moved.contains(&name) {
+                    archive
+                } else {
+                    &self.rolling
+                };
+                verify_hash(item(&family.entries, name)?, expected, left, index == 0)?;
+            }
+            // Published files are distinct private copies. Pin and verify
+            // both the copied bytes and the original ordinal independently.
+            if progress.published.contains(&name) {
+                let expected = self.plan.published_digest(name).ok_or_else(unsafe_object)?;
+                verify_hash(
+                    item(&self.rolling.entries, name)?,
+                    expected,
+                    left,
+                    index == 0,
+                )?;
+            }
         }
         Ok(())
     }
@@ -174,7 +225,12 @@ impl Journal {
         )?;
         if let Some(dir) = &self.previous {
             dir.check(base, &mut out)?;
-            exact(&dir.path, [])?;
+            if let Some(progress) = &self.progress {
+                progress.bind(&mut out);
+                exact(&dir.path, progress.moved.iter().map(|v| (*v).to_owned()))?;
+            } else {
+                exact(&dir.path, [])?;
+            }
         }
         exact(
             &self.saved.path,
@@ -228,6 +284,17 @@ impl Journal {
             });
         }
         Ok(result)
+    }
+
+    fn inspected(path: &Path, partial: bool) -> io::Result<(Self, Vec<u8>, JournalReview)> {
+        let journal = Self::open(path, partial)?;
+        let proof = journal.snapshot(None)?;
+        journal.verify_bytes()?;
+        let review = journal.review()?;
+        if journal.snapshot(None)? != proof {
+            return Err(unsafe_object());
+        }
+        Ok((journal, proof, review))
     }
 
     fn protect(
@@ -291,13 +358,7 @@ pub fn review_committed_agent_member(
     if selected.is_some_and(|(id, n)| !valid_id(id) || n >= 12) {
         return Err(unsafe_object());
     }
-    let journal = Journal::open(path)?;
-    let proof = journal.snapshot(None)?;
-    journal.verify_bytes()?;
-    let review = journal.review()?;
-    if journal.snapshot(None)? != proof {
-        return Err(unsafe_object());
-    }
+    let (journal, proof, review) = Journal::inspected(path, false)?;
     if !confirm(&review, &proof) {
         return Ok(None);
     }
@@ -305,4 +366,31 @@ pub fn review_committed_agent_member(
         return Ok(None);
     };
     journal.protect(&target, review, &proof).map(Some)
+}
+
+/// A separate consent for an interrupted rotation. No caller can select
+/// a rolling or retired file. The immutable plan and both directory states
+/// are included in the evidence before and after the one DACL change.
+pub fn review_rotating_agent_member(
+    path: &Path,
+    selected: Option<(&str, u32, usize)>,
+    confirm: impl FnOnce(&JournalReview, &RotationProgress, &[u8]) -> bool,
+) -> io::Result<Option<(JournalReview, RotationProgress)>> {
+    if selected.is_some_and(|(id, n, steps)| !valid_id(id) || n >= 12 || !(1..8).contains(&steps)) {
+        return Err(unsafe_object());
+    }
+    let (journal, proof, review) = Journal::inspected(path, true)?;
+    let progress = journal.progress.clone().ok_or_else(unsafe_object)?;
+    if !confirm(&review, &progress, &proof) {
+        return Ok(None);
+    }
+    let Some(target) = selected
+        .filter(|(_, _, steps)| *steps == progress.completed_steps())
+        .and_then(|(id, n, _)| review.find(id, n))
+        .cloned()
+    else {
+        return Ok(None);
+    };
+    let current = journal.protect(&target, review, &proof)?;
+    Ok(Some((current, progress)))
 }

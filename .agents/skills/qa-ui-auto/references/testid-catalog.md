@@ -6239,6 +6239,13 @@
 - `[data-testid="backup-previous-next"]` — interactive [optional] — F-BACKUP-1.backup-previous-next
 - `[data-testid="backup-previous-panel"]` — display [optional] — F-BACKUP-1.backup-previous-panel
 - `[data-testid="backup-previous-clear"]` — interactive [optional] — F-BACKUP-1.backup-previous-clear
+- `[data-testid="backup-journal-phase"]` — interactive [optional] — F-BACKUP-1.backup-journal-phase
+- `[data-testid="backup-rotation-guide"]` — display [optional] — F-BACKUP-1.backup-rotation-guide
+- `[data-testid="backup-rotation-command"]` — display [optional] — F-BACKUP-1.backup-rotation-command
+- `[data-testid="backup-rotation-result"]` — interactive [optional] — F-BACKUP-1.backup-rotation-result
+- `[data-testid="backup-rotation-total"]` — interactive [optional] — F-BACKUP-1.backup-rotation-total
+- `[data-testid="backup-rotation-done"]` — interactive [optional] — F-BACKUP-1.backup-rotation-done
+- `[data-testid="backup-rotation-next"]` — display [optional] — F-BACKUP-1.backup-rotation-next
 - `[data-testid="backup-journal-toggle"]` — interactive [optional] — F-BACKUP-1.backup-journal-toggle
 - `[data-testid="backup-journal-guide"]` — display [optional] — F-BACKUP-1.backup-journal-guide
 - `[data-testid="backup-journal-trust"]` — display [optional] — F-BACKUP-1.backup-journal-trust

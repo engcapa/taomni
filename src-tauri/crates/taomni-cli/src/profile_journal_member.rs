@@ -50,7 +50,7 @@ fn option(args: &[String]) -> Option<Action<'_>> {
 }
 
 #[cfg(any(windows, test))]
-fn digest(profile: &str, id: &str, ordinal: u32, name: &str, proof: &[u8]) -> String {
+pub(super) fn digest(profile: &str, id: &str, ordinal: u32, name: &str, proof: &[u8]) -> String {
     use sha2::{Digest, Sha256};
     let mut h = Sha256::new();
     h.update(b"taomni.profile-privacy.committed-member.v1\0");
@@ -73,6 +73,38 @@ pub(super) fn run(args: &[String]) -> ExitCode {
 }
 
 #[cfg(windows)]
+pub(super) fn summary(
+    plan: &taomni_profile_locks::windows_private_files::JournalReview,
+    token: impl Fn(u32, &str) -> Option<String>,
+) -> serde_json::Value {
+    use serde_json::json;
+    let members = plan
+        .members
+        .iter()
+        .map(|m| {
+            let review = if m.change {
+                token(m.ordinal, m.name)
+            } else {
+                None
+            };
+            json!({
+                "ordinal": m.ordinal,
+                "name": m.name,
+                "bytes": m.bytes.to_string(),
+                "change": m.change,
+                "review": review
+            })
+        })
+        .collect::<Vec<_>>();
+    json!({
+        "id": plan.id,
+        "members": members,
+        "guardedFiles": plan.guarded_files,
+        "remainingChanges": plan.remaining()
+    })
+}
+
+#[cfg(windows)]
 mod windows {
     use super::{Action, ExitCode, digest, failure};
     use crate::emit_json_and_exit;
@@ -83,27 +115,8 @@ mod windows {
     };
 
     fn view(plan: &JournalReview, profile: &str, proof: Option<&[u8]>) -> Value {
-        let members = plan
-            .members
-            .iter()
-            .map(|m| {
-                let review = proof
-                    .filter(|_| m.change)
-                    .map(|raw| digest(profile, &plan.id, m.ordinal, m.name, raw));
-                json!({
-                    "ordinal": m.ordinal,
-                    "name": m.name,
-                    "bytes": m.bytes.to_string(),
-                    "change": m.change,
-                    "review": review
-                })
-            })
-            .collect::<Vec<_>>();
-        json!({
-            "id": plan.id,
-            "members": members,
-            "guardedFiles": plan.guarded_files,
-            "remainingChanges": plan.remaining()
+        super::summary(plan, |ordinal, name| {
+            proof.map(|raw| digest(profile, &plan.id, ordinal, name, raw))
         })
     }
 

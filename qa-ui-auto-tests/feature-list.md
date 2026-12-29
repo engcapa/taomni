@@ -13940,6 +13940,34 @@ controls:
   selector: '[data-testid="backup-previous-clear"]'
   kind: interactive
   optional: true
+- id: backup-journal-phase
+  selector: '[data-testid="backup-journal-phase"]'
+  kind: interactive
+  optional: true
+- id: backup-rotation-guide
+  selector: '[data-testid="backup-rotation-guide"]'
+  kind: display
+  optional: true
+- id: backup-rotation-command
+  selector: '[data-testid="backup-rotation-command"]'
+  kind: display
+  optional: true
+- id: backup-rotation-result
+  selector: '[data-testid="backup-rotation-result"]'
+  kind: interactive
+  optional: true
+- id: backup-rotation-total
+  selector: '[data-testid="backup-rotation-total"]'
+  kind: interactive
+  optional: true
+- id: backup-rotation-done
+  selector: '[data-testid="backup-rotation-done"]'
+  kind: interactive
+  optional: true
+- id: backup-rotation-next
+  selector: '[data-testid="backup-rotation-next"]'
+  kind: display
+  optional: true
 - id: backup-journal-toggle
   selector: '[data-testid="backup-journal-toggle"]'
   kind: interactive
@@ -20057,6 +20085,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R596–R600 的 TC-AGENT-150 独立核对 Windows 已提交还原中断时两组副本的准确动作顺序、进度和编号成员，保留原审批边界、未决结果与重启证据。真实 NTFS、账户、CLI 和重启须另行托管验证。
 
 R591–R595 的 TC-AGENT-149 复核受管对象的字段名、类型、摘要和一次领取授权。独立签名请求、Vault、代理、重锁、取消与拒绝须分别在对应服务和桌面取证。
 

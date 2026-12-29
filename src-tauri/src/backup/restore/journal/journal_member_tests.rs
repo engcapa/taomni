@@ -11,7 +11,7 @@ use taomni_profile_locks::{
     LegacyDesktopLease, ProfileRestoreLease, ProfileRoot,
     windows_private_files::{
         inspect_restore_parents, review_committed_agent_member, review_restore_parent_acl,
-        write_private_atomic,
+        review_rotating_agent_member, write_private_atomic,
     },
 };
 
@@ -36,11 +36,19 @@ fn share(path: &Path) {
 #[ignore = "Hosted Windows NTFS with a committed restore, real SQLite and a repeated desktop restart"]
 fn native_agent_committed_ordinal_permissions_unblock_only_the_original_restart() {
     assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
-    run(true);
-    run(false);
+    run(true, false);
+    run(false, false);
 }
 
-fn run(mismatched_generation: bool) {
+#[test]
+#[ignore = "Hosted Windows NTFS stops after an actual private rename and resumes ONLY via normal startup"]
+fn native_agent_partial_rotation_preserves_the_original_generation_and_resumes_once_after_review() {
+    assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+    run(true, true);
+    run(false, true);
+}
+
+fn run(mismatched_generation: bool, partial: bool) {
     let (temp, profile) = root();
     let owner = ProfileRoot::prepare(&profile).unwrap();
     let mode = LegacyDesktopLease::try_acquire(&owner).unwrap();
@@ -84,9 +92,24 @@ fn run(mismatched_generation: bool) {
         &archive,
     )
     .unwrap();
+    let prior = partial.then(|| {
+        let backups = profile.join("backups");
+        let _parent = agent::private_child(&backups).unwrap();
+        let safety = backups.join("pre_restore_safety_copy");
+        let _folder = agent::private_child(&safety).unwrap();
+        let mut old = OrchestrationStore::open_in_memory("earlier").unwrap();
+        old.save_max_concurrent_slots(2).unwrap();
+        let first = safety.join(DATABASE);
+        old.backup_to_path(&first).unwrap();
+        file_sha256(&first).unwrap()
+    });
     stage_restore_to_dir(&profile, &archive, None).unwrap();
 
-    agent_copies::INTERRUPT_ONCE.with(|stop| stop.set(true));
+    if partial {
+        agent_copies::INTERRUPT_AFTER_MOVE.with(|stop| stop.set(true));
+    } else {
+        agent_copies::INTERRUPT_ONCE.with(|stop| stop.set(true));
+    }
     assert!(apply_pending_restore(&profile).is_err());
     let next = generation::current(&profile).unwrap();
     assert_ne!(epoch, next);
@@ -125,11 +148,18 @@ fn run(mismatched_generation: bool) {
     let error = ProfileLease::prepare(&profile, || {}).err().unwrap();
     assert!(error.contains("--agent-journal-members"));
     assert!(!error.contains(id));
-    assert!(!dir.join("previous-agent").exists());
+    let retired = dir.join("previous-agent").join(DATABASE);
+    if let Some(digest) = &prior {
+        assert!(error.contains("--agent-rotating-members"));
+        assert_eq!(file_sha256(&retired).unwrap(), *digest);
+    } else {
+        assert!(!dir.join("previous-agent").exists());
+    }
     assert_eq!(fs::read(&control).unwrap(), saved_control);
     assert_eq!(generation::current(&profile).unwrap(), expected_epoch);
     assert!(!rolling.exists());
     assert!(review_committed_agent_member(&profile, None, |_, _| panic!("active")).is_err());
+    assert!(review_rotating_agent_member(&profile, None, |_, _, _| panic!("active")).is_err());
     drop(mode);
     assert!(inspect_restore_parents(&profile, || true).is_err());
     assert!(review_restore_parent_acl(&profile, id, true, |_, _, _| panic!("journal")).is_err());
@@ -137,6 +167,10 @@ fn run(mismatched_generation: bool) {
     if mismatched_generation {
         assert!(
             review_committed_agent_member(&profile, None, |_, _| panic!("changed generation"))
+                .is_err()
+        );
+        assert!(
+            review_rotating_agent_member(&profile, None, |_, _, _| panic!("changed generation"))
                 .is_err()
         );
         assert_eq!(fs::read(&control).unwrap(), saved_control);
@@ -157,31 +191,74 @@ fn run(mismatched_generation: bool) {
         .map(|file| file_sha256(file).unwrap())
     };
     let original = snapshot();
-    let mut ticket = Vec::new();
-    assert!(
-        review_committed_agent_member(&profile, None, |view, proof| {
-            assert_eq!(view.id, id);
-            assert_eq!(view.remaining(), 1);
-            assert_eq!(view.members[0].name, DATABASE);
-            assert!(view.members[0].change);
-            assert_eq!(view.guarded_files, 1);
-            ticket = proof.to_vec();
-            false
-        })
-        .unwrap()
-        .is_none()
-    );
-    let fresh = review_committed_agent_member(&profile, Some((id, 0)), |_, proof| proof == ticket)
-        .unwrap()
-        .unwrap();
-    assert_eq!(fresh.remaining(), 0);
-    assert_eq!(snapshot(), original);
-    assert!(!rolling.exists());
-    assert!(
-        review_committed_agent_member(&profile, Some((id, 0)), |_, _| true)
+    if let Some(digest) = &prior {
+        assert!(
+            review_committed_agent_member(&profile, None, |_, _| panic!("wrong scope")).is_err()
+        );
+        let mut evidence = Vec::new();
+        assert!(
+            review_rotating_agent_member(&profile, None, |view, progress, proof| {
+                assert_eq!(view.id, id);
+                assert_eq!(view.guarded_files, 1);
+                assert_eq!(view.remaining(), 1);
+                assert_eq!(view.members[0].ordinal, 0);
+                assert_eq!(progress.completed_steps(), 1);
+                assert_eq!(progress.moved, [DATABASE]);
+                assert!(progress.remaining_old.is_empty());
+                assert!(progress.published.is_empty());
+                assert_eq!(progress.pending_publish.last().copied(), Some(DATABASE));
+                evidence = proof.to_vec();
+                false
+            })
             .unwrap()
             .is_none()
-    );
+        );
+        let chosen = Some((id, 0, 1));
+        let (review, position) =
+            review_rotating_agent_member(&profile, chosen, |_, _, proof| proof == evidence)
+                .unwrap()
+                .unwrap();
+        assert_eq!(review.remaining(), 0);
+        assert_eq!(position.completed_steps(), 1);
+        assert!(
+            review_rotating_agent_member(&profile, chosen, |_, _, _| true)
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(snapshot(), original);
+        assert_eq!(file_sha256(&retired).unwrap(), *digest);
+        assert!(!rolling.exists());
+    } else {
+        assert!(
+            review_rotating_agent_member(&profile, None, |_, _, _| panic!("no movement")).is_err()
+        );
+        let mut ticket = Vec::new();
+        assert!(
+            review_committed_agent_member(&profile, None, |view, proof| {
+                assert_eq!(view.id, id);
+                assert_eq!(view.remaining(), 1);
+                assert_eq!(view.members[0].name, DATABASE);
+                assert!(view.members[0].change);
+                assert_eq!(view.guarded_files, 1);
+                ticket = proof.to_vec();
+                false
+            })
+            .unwrap()
+            .is_none()
+        );
+        let fresh =
+            review_committed_agent_member(&profile, Some((id, 0)), |_, proof| proof == ticket)
+                .unwrap()
+                .unwrap();
+        assert_eq!(fresh.remaining(), 0);
+        assert_eq!(snapshot(), original);
+        assert!(!rolling.exists());
+        assert!(
+            review_committed_agent_member(&profile, Some((id, 0)), |_, _| true)
+                .unwrap()
+                .is_none()
+        );
+    }
     let _mode = LegacyDesktopLease::try_acquire(&owner).unwrap();
     let restarted = ProfileLease::prepare(&profile, || {}).unwrap();
     drop(restarted);
@@ -205,7 +282,17 @@ fn run(mismatched_generation: bool) {
             .max_concurrent_slots(),
         7
     );
+    if let Some(digest) = &prior {
+        assert_eq!(file_sha256(&retired).unwrap(), *digest);
+        assert_eq!(
+            OrchestrationStore::open_read_only(&retired, "retired")
+                .unwrap()
+                .max_concurrent_slots(),
+            2
+        );
+    }
     drop(second);
     drop(_mode);
+    assert!(review_rotating_agent_member(&profile, None, |_, _, _| panic!("no journal")).is_err());
     assert!(review_committed_agent_member(&profile, None, |_, _| panic!("no journal")).is_err());
 }
