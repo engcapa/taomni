@@ -187,7 +187,7 @@ class ScopeTests(Scratch):
         case = load_case(CASE)
         self.assertEqual(case.id, fixture.CASE)
         self.assertEqual(case.modes, ["browser", "native"])
-        self.assertEqual(case.native_platforms, ["Windows"])
+        self.assertEqual(case.native_platforms, ["Windows", "Linux"])
         self.assertEqual(tuple(case.fixtures), fixture.FIXTURES)
         verbs = {"prepare_browser_core_route", "assert_browser_core_only"}
         for name in verbs:
@@ -423,6 +423,8 @@ for (const mode of ["browser", "native"]) {
 
     def test_native_observation_is_bound_to_one_candidate_and_uses_a_fixed_read_only_registry_query(self):
         self.scope.mode = "native"
+        self.scope.system = "Windows"
+        self.scope.origin = fixture.ORIGINS["Windows"]
         self.scope.binary = self.binary
         self.scope.binary_digest = self.identity["binary_sha256"]
         self.owner.cfg["app"]["mode"] = "native"

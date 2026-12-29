@@ -26,7 +26,7 @@ RESOURCE_ROOTS = frozenset((
 # CEF archive payload names from scripts/browser-v2/verify_cef_windows.py.
 # These also overlap Chromium, so a hit is a reason to inspect the packaging.
 RUNTIME_FILES = IMAGE_NAMES | {
-    "libcef.lib", "v8_context_snapshot.bin", "icudtl.dat", "resources.pak",
+    "libcef.so", "chrome-sandbox", "chrome_sandbox", "libcef.lib", "v8_context_snapshot.bin", "icudtl.dat", "resources.pak",
     "chrome_100_percent.pak", "chrome_200_percent.pak", "devtools_resources.pak",
 }
 
@@ -135,8 +135,12 @@ def inspect_windows_package(binary: Path, names: tuple[str, ...]) -> dict:
     """Inspect the verified candidate only. Never traverse build caches or a user directory."""
     if binary.name.casefold() != "taomni.exe" or binary.resolve() != binary or not binary.is_file():
         raise StepError("Expected the unredirected Windows QA binary")
+    return _inspect_image_and_resources(binary, names, b"MZ")
+
+
+def _inspect_image_and_resources(binary: Path, names: tuple[str, ...], header: bytes) -> dict:
     with binary.open("rb") as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as image:
-        if image[:2] != b"MZ" or not any(image.find(name.encode("ascii")) >= 0 for name in LIVE):
+        if image[:len(header)] != header or not any(image.find(name.encode("ascii")) >= 0 for name in LIVE):
             raise StepError("The QA image lacks recognizable current Core commands")
         retired = tuple(name.encode("ascii") for name in names)
         width = max(map(len, retired))

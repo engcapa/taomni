@@ -1,6 +1,6 @@
 # Browser V2 实施计划与 qa-ui-auto 任务卡
 
-[回到设计](../tao-browser-v2-design.md) · [Settings v1](settings-v1.drawio.png) · [开发 checkpoint 与验证记录](development-checkpoints.md) · [48 个旧 IPC 与兼容入口](legacy-compatibility-inventory.md) · [70 个旧用例的迁移台账](legacy-qa-retention.md)
+[回到设计](../tao-browser-v2-design.md) · [Settings v1](settings-v1.drawio.png) · [开发 checkpoint 与验证记录](development-checkpoints.md) · [Linux 本地记录](linux-core-checkpoints.md) · [48 个旧 IPC 与兼容入口](legacy-compatibility-inventory.md) · [70 个旧用例的迁移台账](legacy-qa-retention.md)
 
 **按任务看板的实际状态与 checkpoint 推进；未验收项仍是 UNRUN。** 这是产品开发和验证的交接清单。按依赖而非数字顺序执行。数字前两位对应父任务与 AC，V 编号限于 Browser V2。`R-xx` 是[附录 A](#risk-register) 的风险编号，只有实际验收才能关闭。
 
@@ -62,7 +62,7 @@
 | [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，旧写入者已停用。Windows 两版真实升级、一次性提交、热备过滤、独立校验和混合恢复通过，完整验收待完成） |
 | [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | IN_PROGRESS（`feat/browser-v2`，书签分派、最近连接及 JSON/CSV 往返已接入，移动端和 IM 旧入口已关闭，默认询问、系统目标与书签入口已接入，签名模块交付和最终 Core-only 待验证） |
 | [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | IN_PROGRESS（`feat/browser-v2`，本地 HTML 与网页链接设置已迁至常规，离线设置及分离窗实测通过，009、010 文件边界及旧在线设置退役后本地复验通过，完整验收待完成） |
-| [01G](#task-01g) | 删除在线运行链并验证 Core-only | 01A～01F、01H | V-00、V-01、V-02、V-03、V-13 | R-01、R-04 | IN_PROGRESS（`feat/browser-v2`，旧在线链已摘除。Windows 已验证旧档 UI、跨版本升级、离线整组移交与链接。相邻回归和完整验收仍在进行） |
+| [01G](#task-01g) | 删除在线运行链并验证 Core-only | 01A～01F、01H | V-00、V-01、V-02、V-03、V-13 | R-01、R-04 | IN_PROGRESS（`feat/browser-v2`，旧在线链已摘除。Windows 已验证旧档 UI、跨版本升级、离线整组移交与链接。已补 Linux Core-only 原生观测与发行说明草稿，跨平台及托管待验收） |
 | [01H](#task-01h) | 抽取出口转发适配库 | 00A | V-03、V-09 | R-08 | IN_REVIEW（`feat/browser-v2`，Windows 实测通过；前置及托管未验收） |
 | [02A](#task-02a) | 原型供应链和签名包 | 00A | V-04 | R-05 | IN_PROGRESS（`feat/browser-v2`，用户明确要求同步推进 Windows CEF 隔离原型，00A 前置及正式签名未验收） |
 | [02B](#task-02b) | 控制端、主循环与沙箱对照 | 02A | V-04 | R-06 | IN_PROGRESS（`feat/browser-v2`，Windows 隔离包已实装，profile 已修正，网络服务回落被拒绝，[G-CEF-01](g-cef-01-review.md) 尚未通过） |
@@ -254,7 +254,8 @@
 - **摘除前对照**　旧 surface 参考提交 `3d6208c85cf4781691e1a6bfe91e0bfe86982262` 的 `src/layouts/main/BrowserSurfaceSlot.tsx` 与 `src-tauri/src/browser/layout_delivery.rs` 对应 Git 对象分别为 `28de8614b900dfdcb7e138f616dbab25579c99c4` 和 `d271663f9ba663f28e1050c3d7b489b55cc781af`，与设计起点一致。旧设置和 Core 相邻操作的 [Windows 对照](windows-core-checkpoints.md#2026-12-29--01g-final-online-reference) 经 Browser 5/5、Native 4/4 核对。此阶段按 D-01、DEC-11 在集成分支准备整体验证，不向用户投放中间态。需要另行核验 48 个基线 IPC、过渡时新增命令、存量配置及真实旧版本升级。
 - **Core-only 首轮整合**　原生运行时、设置、菜单、分离窗路由、预览替身和旧代理复核已同步移除。保留 Core 文档退出、锁定、应用代理、文件视图及三个共享网络库。新建数据库不写旧表。TC-BV2-009 在两种模式的开始和结束都实际核对 50 个旧命令被拒绝，测试目录未自动创建模块。匹配的 Windows QA Release、运行控制端和产品源码合并去重后，Browser 27 项、Native 27 项复验通过，见[失败、修复和证据范围](windows-core-checkpoints.md#2026-12-29--01g-core-only-integration-and-real-windows)。工作区、终端、SFTP、截图、模块、旧档升级和托管验收仍须分别回填。
 - **01G 相邻工作流**　TC-BROWSER-008 已迁入应用代理配置和保存回执对照。TC-BV2-OFFLINE-CLOSE-001 和 RETURN-001 分别验证三文档批量关闭、分离窗归还与逐份重开。两个用例保留 002、004、011、017 的本地编辑器所有权和文件断言，在线混合路径仍需签名插件。
-- **合回条件**　本卡通过后 Phase 0 才算完整。合回 `main` 前按 DEC-14 取得用户确认，并准备设计 §3.0 要求的发行说明。
+- **Linux 复核**　TC-BV2-009 保留原全部断言，补 Linux 独立 QA 版的 ELF 依赖、资源、实时映射、WebKitGTK 子进程和 XDG 保留数据核查。见[本地结果和缺口](linux-core-checkpoints.md)。
+- **合回条件**　本卡通过后 Phase 0 才算完整。已按设计 §3.0 准备[中英文发行说明草稿](core-removal-notes.md)，合回 `main` 前按 DEC-14 取得用户确认。
 
 <a id="task-01h"></a>
 ### TASK-01H　抽取出口转发适配库

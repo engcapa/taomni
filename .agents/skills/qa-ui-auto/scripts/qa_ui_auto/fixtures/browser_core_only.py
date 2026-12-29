@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 from native_build import QA_APP_ID, ROOT, verify_identity
 
 from ..browser_core_contract import inspect_registration, inspect_windows_package, retired_commands
+from ..browser_core_linux import inspect_linux_package
 from ..provenance import source_identity
 from ..steps import StepError
 from .backup_policy import isolated_data_root
@@ -22,6 +23,7 @@ FIXTURES = ("reset_db", "browser_core_only", "browser_site")
 FLOW = ("startup", "hash", "after-hash", "query", "after-query", "clean", "after-clean", "finished")
 RETAINED = b"QA-only detached window history marker. No site credentials.\n"
 MARKER = "qa-bv2-009-retained.txt"
+ORIGINS = {"Windows": "http://tauri.localhost", "Linux": "tauri://localhost"}
 
 
 @dataclass
@@ -35,6 +37,7 @@ class Scope:
     current: int = 0
     application: tuple | None = None
     initial_uri: str | None = None
+    system: str | None = None
 
 
 def case_directory(owner) -> Path:
@@ -80,25 +83,30 @@ def retained_marker(owner, *, create=False) -> str:
 
 
 def candidate(owner, scope: Scope) -> dict:
-    if platform.system() != "Windows":
-        raise StepError("Native Core retirement needs the Windows application owner check")
+    system = platform.system()
+    if system not in ORIGINS or scope.origin != ORIGINS[system]:
+        raise StepError("Missing platform-specific Core application owner check")
+    linux = system == "Linux"
     receipt = json.loads((scope.directory.parent / "native-isolation.json").read_text(encoding="utf-8"))
     binary = Path(receipt.get("binary", ""))
     if (receipt.get("identifier") != QA_APP_ID or not binary.is_absolute()
-            or binary.resolve() != binary or binary.name.casefold() != "taomni.exe"):
-        raise StepError("Expected the isolated Windows Taomni QA application")
+            or binary.resolve() != binary
+            or (binary.name != "taomni" if linux else binary.name.casefold() != "taomni.exe")):
+        raise StepError("Expected the isolated Taomni QA application")
     record = verify_identity(binary)
     if (not re.fullmatch("[0-9a-f]{64}", str(receipt.get("binary_sha256")))
             or any(record.get(k) != receipt.get(k) for k in ("binary_sha256", "source_sha256", "profile"))
-            or record.get("platform") != "Windows" or record.get("profile") not in ("release", "debug")
+            or record.get("platform") != system or record.get("profile") not in ("release", "debug")
             or record.get("source_sha256") != source_identity(ROOT)):
         raise StepError("The native isolation, current source and binary identities must agree")
+    inspect = inspect_linux_package if linux else inspect_windows_package
     scope.binary = binary
     scope.binary_digest = record["binary_sha256"]
+    scope.system = system
     return {
         "profile": record["profile"], "binarySha256": scope.binary_digest,
         "sourceSha256": record["source_sha256"],
-        "application": QA_APP_ID, "package": inspect_windows_package(binary, scope.names),
+        "application": QA_APP_ID, "package": inspect(binary, scope.names),
         "retainedSha256": retained_marker(owner, create=True),
     }
 
@@ -110,7 +118,8 @@ def setup(owner):
         raise StepError("Core retirement requires one fresh QA scope")
     names = retired_commands(ROOT)
     registration = inspect_registration(ROOT, names)
-    origin = preview_origin(owner.cfg["app"]["base_url"]) if mode == "browser" else "http://tauri.localhost"
+    origin = (preview_origin(owner.cfg["app"]["base_url"]) if mode == "browser"
+              else ORIGINS.get(platform.system(), ""))
     scope = Scope(mode, directory, names, origin)
     evidence = {"case": CASE, "mode": mode, "registration": registration}
     if mode == "native":

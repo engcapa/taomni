@@ -5,11 +5,11 @@ description: >-
   on an isolated Core shell. The inert history entry models the old in-memory
   activeSideTab. Reload the actual detached hash and query formats, then return
   to a clean address. Exercise Tools, the saved website editor, cancellation,
-  and missing-module management. Browser checks the preview dispatcher. Windows
+  and missing-module management. Browser checks the preview dispatcher. Windows and Linux
   Native additionally checks the current QA binary, resource locations, process
   tree, window list and a retained, synthetic private file.
 modes: [browser, native]
-native_platforms: [Windows]
+native_platforms: [Windows, Linux]
 covers: [F-BROWSER-1, F-WS-1, F1.2, F1.4, F6.2, F6.3, F-Modules-1]
 fixtures: [reset_db, browser_core_only, browser_site]
 tags: [p0, regression, lifecycle, settings, links, modules, core-only]
@@ -183,7 +183,7 @@ verification:
     - {step: 85, expectation: 'The final main window reports no runtime failure.'}
     results: [73, 74, 76, 77, 80, 82, 83, 84, 85]
   native:
-  - {check: Windows owned Core application and command removal, method: automated, reason: Bind the source and executable to the isolated QA identity. Verify the application process and windows on each phase and check both dispatchers in their respective modes.}
+  - {check: Windows and Linux owned Core application and command removal, method: automated, reason: Bind the source and executable to the isolated QA identity. Verify the application process and windows on each phase and check both dispatchers in their respective modes.}
   - {check: Installation contents and transient processes, method: external, reason: Candidate resources and point-in-time observations cannot certify a packaged installer or every short-lived process.}
   - {check: Historical upgrade, method: external, reason: TC-BV2-UPGRADE-001 and TC-BV2-UPGRADE-002 separately compare files written by actual old QA releases. The history marker models transient layout state only.}
   visual:

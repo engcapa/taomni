@@ -1,4 +1,4 @@
-"""Fixed Browser and Windows QA observations for the Core-only cutover."""
+"""Fixed Browser and native QA observations for the Core-only cutover."""
 from __future__ import annotations
 
 import json
@@ -6,9 +6,10 @@ import os
 from pathlib import Path
 
 from .browser_core_contract import inspect_windows_package
+from .browser_core_linux import inspect_linux_package, observe_linux_core
 from .browser_core_windows import observe_core
 from .browser_upgrade_observation import candidate_windows
-from .fixtures.browser_core_only import Scope, require_scope, retained_marker
+from .fixtures.browser_core_only import ORIGINS, Scope, require_scope, retained_marker
 from .module_signed_observation import invoke
 from .steps import StepError
 
@@ -172,11 +173,15 @@ def _native(ctx, owner, scope: Scope, phase: str) -> dict:
     if (Path(ctx.session.application).resolve() != scope.binary or not scope.binary_digest
             or Path(os.environ.get("TAOMNI_QA_SYSTEM_URL_LOG", "")) != log
             or not log.is_file() or log.resolve() != log or log.stat().st_size != 0):
-        raise StepError("Unexpected Windows binary or external handoff")
+        raise StepError("Unexpected native binary or external handoff")
+    if scope.system not in ORIGINS or ORIGINS[scope.system] != scope.origin:
+        raise StepError("Missing platform-specific Core application owner check")
+    linux = scope.system == "Linux"
+    census = observe_linux_core if linux else observe_core
     evidence = {
         "retainedSha256": retained_marker(owner),
         "windows": candidate_windows(ctx.session),
-        "core": observe_core(ctx.session, scope.binary_digest),
+        "core": census(ctx.session, scope.binary_digest),
     }
     core = evidence["core"]
     application = (core["pid"], core["created"], core["binarySha256"])
@@ -190,7 +195,8 @@ def _native(ctx, owner, scope: Scope, phase: str) -> dict:
             raise StepError("Expected no installed or unverified Browser module")
         evidence["moduleAbsent"] = True
     if phase == "finished":
-        evidence["package"] = inspect_windows_package(scope.binary, scope.names)
+        inspect = inspect_linux_package if linux else inspect_windows_package
+        evidence["package"] = inspect(scope.binary, scope.names)
     return evidence
 
 

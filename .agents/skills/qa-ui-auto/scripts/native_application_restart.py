@@ -101,6 +101,9 @@ def bind_application_restarter(driver, session) -> None:
         # Resolve the current session's driver chain again after a restart.
         # No process ID or executable is accepted from a testcase.
         session.capture_windows_owner = lambda: capture_windows_shutdown(driver, session.application.resolve())
+    elif platform.system() == "Linux":
+        # Re-evaluate after every session restart. The caller never supplies a PID.
+        session.capture_linux_owner = lambda: linux_storage_processes(driver, session.application)
     from native_restore_relaunch import confirm_restore_relaunch
     from native_mfa_upgrade_relaunch import confirm_mfa_upgrade_relaunch
     session.restore_relauncher = partial(confirm_restore_relaunch, driver, session)
