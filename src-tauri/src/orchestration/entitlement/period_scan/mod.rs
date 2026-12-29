@@ -41,6 +41,11 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         scope_key: String,
         renewal_review: String,
     },
+    BeginSources {
+        target: Subject,
+        scope_key: String,
+        renewal_review: String,
+    },
     Advance {
         ticket: String,
         checked: usize,
@@ -52,6 +57,7 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
 
 #[derive(Clone)]
 struct Intent {
+    separate: bool,
     subject: Subject,
     scope: String,
     renewal: String,
@@ -233,8 +239,14 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
             target,
             scope_key,
             renewal_review,
+        }
+        | Operation::BeginSources {
+            target,
+            scope_key,
+            renewal_review,
         } => {
             let intent = Intent {
+                separate: matches!(operation, Operation::BeginSources { .. }),
                 subject: target.clone(),
                 scope: scope_key.clone(),
                 renewal: renewal_review.clone(),

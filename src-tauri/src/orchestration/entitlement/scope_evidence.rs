@@ -3,7 +3,7 @@
 //! turn. Never infer an account from a task label or a new login.
 use super::super::accepted_charge;
 use super::trigger_evidence::Registration;
-use super::{Balance, OrchestrationStore, Result, Target, invalid, pair, params};
+use super::{Balance, OrchestrationStore, Result, Target, invalid, pair, params, source_boundary};
 use crate::orchestration::{
     billing_identity::authenticate, billing_receipts::Statement,
     supervisor_actors::resolve_provider_model,
@@ -37,10 +37,13 @@ impl Account {
                 .is_some_and(|v| v.plan_id == previous.plan_id)
     }
 
-    fn aligned(&self, prior: &Account) -> bool {
+    fn same_source(&self, prior: &Account) -> bool {
         self.previous.identity.issuer == prior.previous.identity.issuer
             && self.previous.identity.provider == prior.previous.identity.provider
-            && self.previous.cycle_start_ms == prior.previous.cycle_start_ms
+    }
+
+    fn aligned(&self, prior: &Account) -> bool {
+        self.previous.cycle_start_ms == prior.previous.cycle_start_ms
             && self.previous.cycle_end_ms == prior.previous.cycle_end_ms
             && self.current.cycle_start_ms == prior.current.cycle_start_ms
             && self.current.cycle_end_ms == prior.current.cycle_end_ms
@@ -201,6 +204,13 @@ impl Turn {
 
 // Accumulate account totals and authenticated fingerprints. Only the last
 // key, at most eight pairs and the occurrence proof set survive a page.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Grouping {
+    Single,
+    Shared,
+    Separate,
+}
+
 pub(super) struct Accumulator {
     origin: Origin,
     run: Option<String>,
@@ -255,7 +265,7 @@ impl Accumulator {
         scope: &str,
         reset: i64,
         now: i64,
-        include_accounts: bool,
+        grouping: Grouping,
         turn: Turn,
         bill: Statement,
     ) -> Result<bool> {
@@ -281,8 +291,13 @@ impl Accumulator {
             || bill.cycle_end_ms != reset
             || !resolve_provider_model(agent, None)
                 .is_ok_and(|m| m.provider_instance == bill.identity.provider)
-            || !resolve_provider_model(&origin.lead, None)
-                .is_ok_and(|m| m.provider_instance == bill.identity.provider)
+            || !resolve_provider_model(&origin.lead, None).is_ok_and(|m| {
+                if grouping == Grouping::Separate {
+                    matches!(m.provider_instance, "codex" | "claude-code")
+                } else {
+                    m.provider_instance == bill.identity.provider
+                }
+            })
         {
             return Ok(false);
         }
@@ -297,10 +312,23 @@ impl Accumulator {
                 return Ok(false);
             };
             digest.update(proof.as_bytes());
+        } else if grouping == Grouping::Separate {
+            // Run sponsorship alone is not the identity of an occurrence.
+            // A different Run must be reviewed under its own exact target.
+            let actual = turn.run.as_deref().ok_or_else(invalid)?;
+            if self.run.as_deref() != Some(actual) {
+                return Ok(false);
+            }
+            let Some(proof) = source_boundary::run_proof(s, actual, &bill)? else {
+                return Ok(false);
+            };
+            digest.update(proof);
         }
         let alias = bill.identity.account_alias(s.generation());
         if !accounts.contains_key(&alias) {
-            if accounts.len() >= MAX_ACCOUNTS || (!include_accounts && !accounts.is_empty()) {
+            if accounts.len() >= MAX_ACCOUNTS
+                || (grouping == Grouping::Single && !accounts.is_empty())
+            {
                 return Ok(false);
             }
             let Some((previous, current)) = pair(
@@ -318,11 +346,10 @@ impl Accumulator {
                 current,
                 turns: 0,
             };
-            if accounts
-                .values()
-                .next()
-                .is_some_and(|base| !incoming.aligned(base))
-            {
+            if accounts.values().next().is_some_and(|base| {
+                !incoming.aligned(base)
+                    || (grouping != Grouping::Separate && !incoming.same_source(base))
+            }) {
                 return Ok(false);
             }
             accounts.insert(alias.clone(), incoming);
@@ -347,28 +374,32 @@ impl Accumulator {
         Ok(true)
     }
 
-    pub(super) fn finish(self) -> Result<Option<Evidence>> {
+    pub(super) fn eligible(&self, separate: bool) -> bool {
+        let Some(first) = self.accounts.values().next() else {
+            return false;
+        };
+        let mixed = self.accounts.values().any(|a| !a.same_source(first));
+        if separate != mixed {
+            return false;
+        }
+        let mut reports = BTreeSet::new();
+        self.accounts.len() == 1
+            || self.accounts.values().all(|account| {
+                reports.insert(&account.previous.report_id)
+                    && reports.insert(&account.current.report_id)
+            })
+    }
+
+    pub(super) fn finish(self, separate: bool) -> Result<Option<Evidence>> {
+        if !self.eligible(separate) {
+            return Ok(None);
+        }
         let Self {
             accounts,
             digest,
             registration,
             ..
         } = self;
-        if accounts.is_empty() {
-            return Ok(None);
-        }
-        if accounts.len() > 1 {
-            // Within one issuer, duplicate report IDs would make the sources
-            // indistinguishable even when their displayed dates coincide.
-            let mut reports = BTreeSet::new();
-            for account in accounts.values() {
-                if !reports.insert(&account.previous.report_id)
-                    || !reports.insert(&account.current.report_id)
-                {
-                    return Ok(None);
-                }
-            }
-        }
         Ok(Some(Evidence {
             accounts: accounts.into_values().collect(),
             digest: hex::encode(digest.finalize()),
@@ -386,6 +417,11 @@ pub(super) fn signed(
     include_accounts: bool,
 ) -> Result<Option<Evidence>> {
     let mut accumulator = Accumulator::start(s, target, scope)?;
+    let grouping = if include_accounts {
+        Grouping::Shared
+    } else {
+        Grouping::Single
+    };
     let rows = accumulator.page(s, scope, reset, MAX_TURNS + 1)?;
     if rows.is_empty() || rows.len() > MAX_TURNS {
         return Ok(None);
@@ -395,9 +431,9 @@ pub(super) fn signed(
             return Ok(None);
         }
         let verified = turn.verify()?;
-        if !accumulator.add(s, scope, reset, now, include_accounts, turn, verified)? {
+        if !accumulator.add(s, scope, reset, now, grouping, turn, verified)? {
             return Ok(None);
         }
     }
-    accumulator.finish()
+    accumulator.finish(false)
 }

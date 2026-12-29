@@ -1,14 +1,19 @@
 use super::*;
 
-struct Another {
-    bill: Value,
-    prior: Value,
-    next: Value,
+pub(super) struct Another {
+    pub(super) bill: Value,
+    pub(super) prior: Value,
+    pub(super) next: Value,
 }
 
 impl Another {
     fn new(d: &Data, account: &str, issuer: &str) -> Self {
+        Self::for_provider(d, account, issuer, "claude-code")
+    }
+
+    pub(super) fn for_provider(d: &Data, account: &str, issuer: &str, provider: &str) -> Self {
         let mut identity = d.f.identity();
+        identity["provider"] = json!(provider);
         identity["issuer"] = json!(issuer);
         identity["account"] = json!(account);
         identity["instance"] = json!(format!("instance-{account}"));
@@ -50,13 +55,17 @@ impl Another {
                 } else {
                     d.run.clone()
                 };
-                let spec =
-                    json!({"estimatedTurnNano":"20","turnMode":"strict","accountScope":account});
+                let (agent, mode) = if provider == "codex" {
+                    ("Codex", "reserve")
+                } else {
+                    ("Claude Code", "strict")
+                };
+                let spec = json!({"estimatedTurnNano":"20","turnMode":mode,"accountScope":account});
                 s.create_task(
                     &CreateTaskParams {
                         run_id: run,
                         title: "next account".into(),
-                        agent_id: "Claude Code".into(),
+                        agent_id: agent.into(),
                         parent_task_id: None,
                         depends_on: vec![],
                         spec,
@@ -69,13 +78,13 @@ impl Another {
                 let id = claim.dispatch_id;
                 s.mark_dispatch_active(&id, 104)?;
                 let binding: Identity = serde_json::from_value(identity.clone()).unwrap();
-                s.bind_billing_identity(&id, "claude-code", &session, Some(&binding), 104)?;
+                s.bind_billing_identity(&id, provider, &session, Some(&binding), 104)?;
                 s.conn
                     .execute(
                         "INSERT INTO sessions(id,dispatch_id,provider,version,profile_ref,
                            native_session_ref,workspace_identity,updated_at)
-                         VALUES('sess-'||?1,?1,'claude-code','fixture',?2,?3,'worktree',104)",
-                        params![id, account, session],
+                         VALUES('sess-'||?1,?1,?4,'fixture',?2,?3,'worktree',104)",
+                        params![id, account, session, provider],
                     )
                     .unwrap();
                 s.record_reservation_request_link(
@@ -112,7 +121,7 @@ impl Another {
         }
     }
 
-    fn settle(&self, d: &Data) -> Result<(), OrchestrationError> {
+    pub(super) fn settle(&self, d: &Data) -> Result<(), OrchestrationError> {
         d.owner.store_guard()?.import_statement(
             &AuthenticatedPrincipal::desktop_human("main", 110),
             &json!({"statement":d.f.sign(trust::INVOICE_DOMAIN,&self.bill)}),
@@ -122,7 +131,7 @@ impl Another {
         Ok(())
     }
 
-    fn pair(&self, d: &Data) {
+    pub(super) fn pair(&self, d: &Data) {
         d.install(&self.prior);
         d.install(&self.next);
     }
@@ -135,7 +144,7 @@ impl Another {
     }
 }
 
-fn lookup(d: &Data) -> Result<Value, OrchestrationError> {
+pub(super) fn lookup(d: &Data) -> Result<Value, OrchestrationError> {
     let before = d
         .send("main", "budget.status", json!({"scopeKey":d.scope}))
         .result

@@ -97,6 +97,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   const carry = renewalKnown && expiredBudget && !!observedBudget.carryReview;
   const renewalBlocked = !renewalKnown ? "orchestration.budgetStatusRequired"
     : boundary.busy ? "orchestration.periodChecking" : boundary.expired ? "orchestration.periodFailed"
+    : boundary.pending ? "orchestration.periodSourcesPending"
     : !carry && observedBudget.actorRecoveryRequired ? "orchestration.budgetActorRecoveryRequired"
       : !carry && (observedBudget.previousPeriodUnresolved || observedBudget.reservedNano !== "0" || observedBudget.unknownNano !== "0")
       ? "orchestration.budgetPreviousPeriodUnresolved"
@@ -323,7 +324,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
           {boundary.control}
           <label className="block">{t("orchestration.budgetPeriodEnd")}
             <input type="datetime-local" className="taomni-input w-full" data-testid="fleet-budget-reset-date"
-              disabled={fixedBoundary || boundary.selected} value={boundary.selected ? "" : budgetReset} onChange={(e) => { setBudgetReset(e.target.value); setRenewConfirmed(false); }} />
+              disabled={fixedBoundary || boundary.selected || boundary.pending} value={boundary.selected || boundary.pending ? "" : budgetReset} onChange={(e) => { setBudgetReset(e.target.value); setRenewConfirmed(false); }} />
           </label>
           {boundary.selected && !boundary.expired && <p>{t("orchestration.periodFixed")}</p>}
           {fixedBoundary && <p>{t("orchestration.budgetBoundaryFixed")}</p>}

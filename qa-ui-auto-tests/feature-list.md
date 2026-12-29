@@ -16427,6 +16427,29 @@ controls:
   selector: '[data-testid="fleet-period-stopped"]'
   kind: display
   optional: true
+- id: fleet-period-source-lookup
+  selector: '[data-testid="fleet-period-source-lookup"]'
+  kind: interactive
+  optional: true
+- id: fleet-period-sources
+  selector: '[data-testid="fleet-period-sources"]'
+  kind: display
+  optional: true
+- id: fleet-period-source-row
+  selector: '[data-testid^="fleet-period-source-row-"]'
+  kind: interactive
+  optional: true
+  aliases:
+  - '[data-testid="fleet-period-source-row-1"]'
+  - '[data-testid="fleet-period-source-row-2"]'
+- id: fleet-period-source-count
+  selector: '[data-testid="fleet-period-source-count"]'
+  kind: display
+  optional: true
+- id: fleet-period-source-dismiss
+  selector: '[data-testid="fleet-period-source-dismiss"]'
+  kind: interactive
+  optional: true
 - id: fleet-period-offer
   selector: '[data-testid="fleet-period-offer"]'
   kind: display
@@ -18460,6 +18483,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R351–R355 的 TC-AGENT-101 覆盖独立跨来源日期核对、逐户同意与撤回、原币展示、同源旧入口拒绝混用、分段触发器核验和不一致时的手动回退。正式签名、逐笔凭证、Vault 撤销和持久化仍待托管取证。
 
 R346–R350 的 TC-AGENT-100 核对本人归档清理清单、隔离保留、撤回、登记缺失及补记正向回执。托管 Git 用例另验 SQL 失败重开、替换保护与其他离线工作树。
 

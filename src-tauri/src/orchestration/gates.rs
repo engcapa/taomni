@@ -299,6 +299,7 @@ impl OrchestrationStore {
                 "billing.inbox".into(),
                 "billing.boundary".into(),
                 "billing.turnBoundary".into(),
+                "billing.sourceBoundary".into(),
                 "billing.sharedBoundary".into(),
                 "billing.triggerBoundary".into(),
                 "billing.periodScan".into(),

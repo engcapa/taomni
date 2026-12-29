@@ -1,9 +1,10 @@
 //! Keyset pages read only from the existing primary connection. No database
 //! guard or Vault admission guard spans invoice signature verification.
+use super::super::source_boundary;
 use super::{
     Context, Coverage, Intent, Lease, MAX, OrchestrationService, OrchestrationStore, PAGE, Result,
     Selection, Stamp, Subject, Target, changed, fingerprint, invalid,
-    scope_evidence::{Accumulator, MAX_TURNS},
+    scope_evidence::{Accumulator, Grouping, MAX_TURNS},
 };
 use crate::orchestration::store::now_ms;
 use rusqlite::params;
@@ -26,8 +27,12 @@ impl Intent {
     }
 
     pub fn response(&self, status: &str, total: usize) -> Value {
-        json!({"status":status,"scopeKey":self.scope,"renewalReview":self.renewal,
-            "target":self.subject,"turns":total,"limit":MAX})
+        let mut view = json!({"status":status,"scopeKey":self.scope,"renewalReview":self.renewal,
+            "target":self.subject,"turns":total,"limit":MAX});
+        if self.separate {
+            view["separateSources"] = json!(true);
+        }
+        view
     }
 }
 
@@ -75,13 +80,14 @@ impl Job {
         }
         let accumulator = Accumulator::start(&s, context.target, &intent.scope)?;
         let total = count(&s, &intent.scope, reset)?;
-        if total <= MAX_TURNS || total > MAX {
-            let state = if total <= MAX_TURNS {
-                "standard"
-            } else {
-                "limit"
-            };
-            return Ok(Start::Immediate(intent.response(state, total)));
+        if total > MAX {
+            return Ok(Start::Immediate(intent.response("limit", total)));
+        }
+        if intent.separate && total < 2 {
+            return Ok(Start::Immediate(intent.response("absent", total)));
+        }
+        if !intent.separate && total <= MAX_TURNS {
+            return Ok(Start::Immediate(intent.response("standard", total)));
         }
         Ok(Start::Scan(Box::new(Self {
             initial,
@@ -137,7 +143,11 @@ impl Job {
                 &self.intent.scope,
                 self.reset,
                 now_ms(),
-                true,
+                if self.intent.separate {
+                    Grouping::Separate
+                } else {
+                    Grouping::Shared
+                },
                 row,
                 bill,
             )? {
@@ -145,7 +155,7 @@ impl Job {
             }
             self.checked += 1;
         }
-        Ok(true)
+        Ok(self.checked < self.total || self.accumulator.eligible(self.intent.separate))
     }
 
     pub fn finish(self, owner: &OrchestrationService, lease: &Lease) -> Result<Candidate> {
@@ -163,7 +173,10 @@ impl Job {
         {
             return Err(changed());
         }
-        let evidence = self.accumulator.finish()?.ok_or_else(changed)?;
+        let evidence = self
+            .accumulator
+            .finish(self.intent.separate)?
+            .ok_or_else(changed)?;
         let coverage = evidence.occurrences.map(|occurrences| Coverage {
             occurrences,
             turns: self.total,
@@ -182,7 +195,11 @@ impl Job {
             return Err(changed());
         }
         selection.digest = hex::encode(fingerprint(&json!([
-            "taomni.subscription.large-period.v1",
+            if self.intent.separate {
+                "taomni.subscription.independent-sources.v1"
+            } else {
+                "taomni.subscription.large-period.v1"
+            },
             selection.digest,
             lease.id,
             self.total,
@@ -195,12 +212,19 @@ impl Job {
         drop(s);
         let mut response = self.intent.response("ready", self.total);
         lease.attach(&mut response, self.total);
-        response["boundary"] = selection.view()?;
-        let choice = decision(&selection, &self.intent, lease, self.total);
+        let mut choice = decision(&selection, &self.intent, lease, self.total);
         let mut audit: Value =
             serde_json::from_str(&selection.audit(&self.intent.scope, reset, end)?)
                 .map_err(|_| changed())?;
         audit["verifiedTurns"] = json!(self.total);
+        if self.intent.separate {
+            source_boundary::project(&selection, &mut response, &mut choice, &mut audit)?;
+        } else {
+            response["boundary"] = selection.view()?;
+            if let Some(members) = selection.members() {
+                choice["accounts"] = json!(members);
+            }
+        }
         Ok(Candidate {
             initial: self.initial,
             version: final_stamp,
@@ -223,9 +247,6 @@ fn decision(selection: &Selection, intent: &Intent, lease: &Lease, total: usize)
             choice["trigger"] = json!(trigger);
             choice["coverage"] = json!(selection.coverage);
         }
-    }
-    if let Some(members) = selection.members() {
-        choice["accounts"] = json!(members);
     }
     choice
 }

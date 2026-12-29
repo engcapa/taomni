@@ -346,3 +346,6 @@ fn r331_write_between_preflight_and_atomic_admission_cannot_reuse_verified_dates
     assert!(!d.send("main", "budget.set", p).ok);
     d.original();
 }
+
+#[path = "subscription_source_tests.rs"]
+mod source_tests;

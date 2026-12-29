@@ -264,7 +264,11 @@ impl Registration {
 // Historical verification must use the reservation's exact signed identity.
 // An unpinned template still needs a dispatch pin and its persisted witness.
 // Reading the active login here would assign past work to the wrong account.
-fn login_evidence(s: &OrchestrationStore, bill: &Statement, key: &str) -> Result<Option<Value>> {
+pub(super) fn login_evidence(
+    s: &OrchestrationStore,
+    bill: &Statement,
+    key: &str,
+) -> Result<Option<Value>> {
     let encoded = serde_json::to_string(&bill.identity).map_err(|_| invalid())?;
     let pins:Option<(i64,i64,i64,i64)>=s.conn.query_row(
         "SELECT COUNT(*),MIN(epoch),MAX(epoch),MIN(verified_at_ms)

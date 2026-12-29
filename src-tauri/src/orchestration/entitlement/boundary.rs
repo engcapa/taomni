@@ -12,6 +12,8 @@ pub(in crate::orchestration) mod period_scan;
 #[path = "scope_evidence.rs"]
 mod scope_evidence;
 use scope_evidence::Account;
+#[path = "source_boundary.rs"]
+mod source_boundary;
 #[path = "trigger_evidence.rs"]
 mod trigger_evidence;
 pub(super) use trigger_evidence::Trigger;

@@ -3968,6 +3968,13 @@
 - `[data-testid="fleet-period-progress"]` — display [optional] — F-WS-6.fleet-period-progress
 - `[data-testid="fleet-period-stop"]` — interactive [optional] — F-WS-6.fleet-period-stop
 - `[data-testid="fleet-period-stopped"]` — display [optional] — F-WS-6.fleet-period-stopped
+- `[data-testid="fleet-period-source-lookup"]` — interactive [optional] — F-WS-6.fleet-period-source-lookup
+- `[data-testid="fleet-period-sources"]` — display [optional] — F-WS-6.fleet-period-sources
+- `[data-testid^="fleet-period-source-row-"]` — interactive [optional] — F-WS-6.fleet-period-source-row
+  ↳ `[data-testid="fleet-period-source-row-1"]` — alias
+  ↳ `[data-testid="fleet-period-source-row-2"]` — alias
+- `[data-testid="fleet-period-source-count"]` — display [optional] — F-WS-6.fleet-period-source-count
+- `[data-testid="fleet-period-source-dismiss"]` — interactive [optional] — F-WS-6.fleet-period-source-dismiss
 - `[data-testid="fleet-period-offer"]` — display [optional] — F-WS-6.fleet-period-offer
 - `[data-testid="fleet-period-none"]` — display [optional] — F-WS-6.fleet-period-none
 - `[data-testid="fleet-period-error"]` — display [optional] — F-WS-6.fleet-period-error

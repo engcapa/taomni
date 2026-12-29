@@ -80,6 +80,7 @@ function matchSchedule(scope: unknown, value: unknown) {
 }
 
 type Scan = {
+  separateSources?: true;
   ticket: string;
   checked: number;
   turns: number;
@@ -89,13 +90,34 @@ type Scan = {
   target: Record<string, unknown>;
 };
 let scan: Scan | undefined;
-const bulk = () => signedCycle() === "bulk" || signedCycle() === "bulk-limit";
+const sources = () => signedCycle() === "sources" || signedCycle() === "sources-mismatch";
+const bulk = () => sources() || signedCycle() === "bulk" || signedCycle() === "bulk-limit";
 const sampleGroup = [{ ...accounts[0], turns: 61 }, { ...accounts[1], turns: 70 }];
 const bulkReview = (scope: string) => (scope === scopeKey ? "7" : "8").repeat(64);
 
+function sourceExample(current: Scan) {
+  const direct = current.scopeKey === scopeKey;
+  const dates = { previousStartMs: Date.UTC(2019, 0, 1), startMs: expiredAt, endMs: sampleEnd };
+  const key = current.ticket.replaceAll("-", "");
+  return {
+    ...dates, review: key.repeat(2),
+    ...(!direct ? { coverage: { occurrences: 21, turns: current.turns } } : {}),
+    sources: [
+      { ...accounts[0], ...dates, provider: "claude-code", issuerAlias: "a".repeat(16),
+        reported: { previousObservedAtMs: expiredAt - 60000, observedAtMs: expiredAt + 120000,
+          previousRemainingNano: "100000000", remainingNano: "2300000000" },
+        turns: direct ? 1 : 61, review: key + "1".repeat(32) },
+      { ...accounts[1], ...dates, provider: direct ? "codex" : "claude-code", issuerAlias: "b".repeat(16),
+        reported: { previousObservedAtMs: expiredAt - 30000, observedAtMs: expiredAt + 240000,
+          previousRemainingNano: "500000001", remainingNano: "1900000000" },
+        turns: direct ? 2 : 72, review: key + "2".repeat(32) },
+    ],
+  };
+}
+
 export function periodExample(operation: Record<string, unknown>) {
   if (!budgetRenewalFixtureActive() || !bulk()) throw new Error();
-  if (operation.type === "begin") {
+  if (operation.type === "begin" || (sources() && operation.type === "beginSources")) {
     const key = String(operation.scopeKey);
     const current = budgets.get(key);
     const target = operation.target as Record<string, unknown>;
@@ -104,6 +126,13 @@ export function periodExample(operation: Record<string, unknown>) {
         : !matchSchedule(key, target.trigger))) throw new Error();
     scan = undefined;
     const header = { scopeKey: key, target, renewalReview: current.renewalReview };
+    if (sources()) {
+      const turns = key === scopeKey ? 3 : 133;
+      if (operation.type === "begin" && turns <= 128) return { ...header, turns, status: "standard", limit: 1024 };
+      scan = { ...header, turns, ticket: crypto.randomUUID(), checked: 0, expiresAtMs: Date.now() + 300000,
+        ...(operation.type === "beginSources" ? { separateSources: true as const } : {}) };
+      return { ...scan, status: "scanning", limit: 1024 };
+    }
     if (signedCycle() === "bulk-limit") {
       return key === scopeKey ? { ...header, status: "limit", turns: 1025, limit: 1024 }
         : { ...header, status: "standard", turns: 2, limit: 1024 };
@@ -120,6 +149,15 @@ export function periodExample(operation: Record<string, unknown>) {
     || scan.checked >= scan.turns || scan.expiresAtMs <= Date.now()) throw new Error();
   scan.checked = Math.min(scan.turns, scan.checked + 16);
   if (scan.checked < scan.turns) return { ...scan, status: "scanning", limit: 1024 };
+  if (sources()) {
+    if (!scan.separateSources || signedCycle() === "sources-mismatch") {
+      const { scopeKey: key, target, turns, renewalReview, separateSources } = scan;
+      scan = undefined;
+      return { scopeKey: key, target, turns, renewalReview, status: "absent", limit: 1024,
+        ...(separateSources ? { separateSources } : {}) };
+    }
+    return { ...scan, status: "ready", limit: 1024, boundary: sourceExample(scan) };
+  }
   const source = scan.scopeKey === scopeKey ? { accounts: structuredClone(sampleGroup) } : {
     accountAlias: "1234567890abcdef", planId: "example-plan", previousRevision: "2", revision: "1",
     coverage: { occurrences: 21, turns: scan.turns },
@@ -135,10 +173,18 @@ export function periodExample(operation: Record<string, unknown>) {
 function acceptScan(scope: string, signed: Record<string, unknown>) {
   if (!scan || scan.scopeKey !== scope || scan.checked !== scan.turns || scan.expiresAtMs <= Date.now()) return false;
   const { ticket, turns, target } = scan;
+  const source = scan.separateSources && sourceExample(scan);
   scan = undefined;
   const batch = signed.batch as Record<string, unknown> | undefined;
   if (!batch || Object.keys(batch).length !== 2 || batch.ticket !== ticket || batch.turns !== turns
-    || signed.review !== bulkReview(scope) || signed.confirmed !== true) return false;
+    || signed.review !== (source ? source.review : bulkReview(scope)) || signed.confirmed !== true) return false;
+  if (source) {
+    const expected = source.sources.map(({ reported: _displayOnly, ...row }) => ({ ...row, confirmed: true }));
+    if (JSON.stringify(signed.sourceConsents) !== JSON.stringify(expected)) return false;
+    return scope === scopeKey ? Object.keys(signed).length === 5 && signed.runId === target.runId
+      : Object.keys(signed).length === 6 && JSON.stringify(signed.trigger) === JSON.stringify(target.trigger)
+        && JSON.stringify(signed.coverage) === JSON.stringify(source.coverage);
+  }
   return scope === scopeKey ? Object.keys(signed).length === 5 && signed.runId === target.runId
     && JSON.stringify(signed.accounts) === JSON.stringify(sampleGroup)
     : Object.keys(signed).length === 5 && JSON.stringify(signed.trigger) === JSON.stringify(target.trigger)
@@ -154,7 +200,7 @@ function triggerCycle(action: Record<string, unknown>) {
     : { accountAlias: "1234567890abcdef", planId: "example-plan", previousRevision: "2", revision: "1" };
   return {
     status: "triggerBoundary", trigger: action.trigger, scopeKey: action.scopeKey, renewalReview: action.renewalReview,
-    boundary: ("accounts" in source && action.includeAccounts !== true) ? null : {
+    boundary: sources() || ("accounts" in source && action.includeAccounts !== true) ? null : {
       ...source, provider: "codex", previousStartMs: Date.UTC(2019, 0, 1), startMs: expiredAt, endMs: sampleEnd,
       coverage: { ...record.coverage }, review: record.review,
     },
@@ -167,7 +213,7 @@ function cycleFor(action: Record<string, unknown>) {
     if (action.includeAccounts !== true || (action.scopeKey !== scopeKey && action.scopeKey !== triggerScopeKey)) return null;
     return { ...dates, accounts: structuredClone(accounts), review: sharedReview(action.scopeKey) };
   }
-  return signedCycle() === "absent" ? null : {
+  return sources() || signedCycle() === "absent" ? null : {
     ...dates, accountAlias: "1234567890abcdef", planId: "example-plan",
     previousRevision: "2", revision: "1", review: sampleReview,
   };
@@ -189,7 +235,7 @@ export function handleAutomationFixture(command: string, params: Record<string, 
   if (!budgetRenewalFixtureActive()) return undefined;
   if (command === "trigger.list") return { ok: true, requestId, result: { triggers: [
     { id: "cron-run-billing-1", kind: "cron", projectId: "billing-api", timezone: "UTC", schedule: "0 9 * * *", objective: "Current recurring work", enabled: true, budgetScopeKey: triggerScopeKey, blockedReason: null, credentialRequirementPending: false, credentialReviewRequired: false },
-    ...(signedCycle() === "trigger" ? schedules.slice(1).map(({ id, kind, projectId }) => ({
+    ...(sources() || signedCycle() === "trigger" ? schedules.slice(1).map(({ id, kind, projectId }) => ({
       id, kind, projectId, timezone: "UTC", schedule: kind === "cron" ? "0 9 * * *" : "webhook",
       objective: kind === "cron" ? "Archived origin with invoices" : "Inbound release check",
       enabled: kind === "cron", budgetScopeKey: "trigger:" + id, blockedReason: null, credentialRequirementPending: false,
@@ -249,8 +295,8 @@ export function handleBudgetRenewalFixture(command: string, params: Record<strin
   const signed = params.subscriptionBoundary as Record<string, unknown> | undefined;
   const schedule = matchSchedule(params.scopeKey, signed?.trigger);
   const grouped = schedule ? schedule.kind === "webhook" : signedCycle() === "group";
-  const large = signedCycle() === "bulk";
-  const review = large ? bulkReview(params.scopeKey) : schedule?.review ?? (grouped ? sharedReview(params.scopeKey) : sampleReview);
+  const large = sources() || signedCycle() === "bulk";
+  const review = scan?.separateSources ? sourceExample(scan).review : large ? bulkReview(params.scopeKey) : schedule?.review ?? (grouped ? sharedReview(params.scopeKey) : sampleReview);
   if (signed && large) {
     if (resetAtMs !== sampleEnd || !acceptScan(params.scopeKey, signed)) return rejected("orch.error.budgetClosingChanged");
   } else if (signed) {

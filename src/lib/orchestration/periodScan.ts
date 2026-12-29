@@ -9,6 +9,7 @@ type Result<T> = { status: "standard" | "absent" | "limit"; turns: number }
   | { status: "scanning"; progress: PeriodProgress }
   | { status: "ready"; progress: PeriodProgress; boundary: T };
 type Reply<T> = PeriodProgress & {
+  separateSources?: true;
   status: string; scopeKey: string; renewalReview: string; target: Target; limit: number; boundary: T;
 };
 
@@ -48,26 +49,28 @@ export function checkedProgress(value: PeriodProgress, previous?: PeriodProgress
 
 // Each step must belong to the same profile, exact funding target and
 // closing ledger. Progress receipts never carry dates or signed projections.
-export async function scanPeriod<T>(generation: string, selected: Request, previous?: PeriodProgress): Promise<Result<T>> {
+export async function scanPeriod<T>(generation: string, selected: Request, previous?: PeriodProgress, separate = false): Promise<Result<T>> {
   const { scopeKey, renewalReview } = selected;
   const target = "runId" in selected ? { runId: selected.runId } : { trigger: selected.trigger };
   const result = await request<Reply<T>>(generation, previous
     ? { type: "advance", ticket: previous.ticket, checked: previous.checked }
-    : { type: "begin", target, scopeKey, renewalReview });
+    : { type: separate ? "beginSources" : "begin", target, scopeKey, renewalReview });
   if (!result || result.scopeKey !== scopeKey || result.renewalReview !== renewalReview || !same(result.target, selected)
+    || (separate ? result.separateSources !== true : "separateSources" in result)
     || result.limit !== PERIOD_LIMIT || !Number.isSafeInteger(result.turns) || result.turns < 0
     || (previous && previous.turns !== result.turns)) throw new Error();
   const { status, turns, checked } = result;
-  if (fields(result, 6)) {
-    if (!previous && status === "standard" && turns <= 128) return { status, turns };
+  const extra = Number(separate);
+  if (fields(result, 6 + extra)) {
+    if (!separate && !previous && status === "standard" && turns <= 128) return { status, turns };
     if (!previous && status === "limit" && turns > PERIOD_LIMIT) return { status, turns };
-    if (previous && status === "absent") return { status, turns };
+    if ((previous || (separate && turns < 2)) && status === "absent") return { status, turns };
     throw new Error();
   }
-  if (turns <= 128) throw new Error();
+  if (turns < (separate ? 2 : 129)) throw new Error();
   const progress = checkedProgress(result, previous);
-  if (status === "scanning" && checked < turns && fields(result, 9)) return { status, progress };
-  if (status === "ready" && checked === turns && fields(result, 10) && result.boundary) {
+  if (status === "scanning" && checked < turns && fields(result, 9 + extra)) return { status, progress };
+  if (status === "ready" && checked === turns && fields(result, 10 + extra) && result.boundary) {
     return { status, progress, boundary: result.boundary };
   }
   throw new Error();

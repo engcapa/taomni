@@ -1,4 +1,14 @@
 export const subscriptionEN = {
+  periodSourcesProof: "If providers or issuers differ, check each account separately. The previous and current UTC dates must match. Balances and currencies stay separate.",
+  periodSourcesLookup: "Check dates across providers or issuers",
+  periodSourcesAbsent: "No common dates could be verified across separate sources. Check the original login records and both signed reports for each account. For one source, use the regular check.",
+  periodSourcesPrompt: "Approve dates for each account. The USD limit and pending charges still require a separate decision.",
+  periodSourcesIdentity: "{provider} · Issuer {issuer} · Account {account}",
+  periodSourcesReported: "Signed balances · {previous} at {before} · {current} at {at}",
+  periodSourcesDates: "I accept the previous cycle from {previous} to {from} and the current cycle from {from} to {until}.",
+  periodSourcesCount: "Dates approved for {checked} of {total} accounts",
+  periodSourcesPending: "Approve every account or return to manual entry.",
+  periodSourcesDismiss: "Discard these dates and enter a date manually",
   periodTurnProof: "Use the closing period only if every turn has a verified invoice for the same account, plan and cycle. The next budget stays independent of the subscription.",
   periodSharedProof: "Check that every turn has a verified invoice. Accounts must have the same provider, issuer and cycle dates. Each account keeps its own balance.",
   periodSharedAbsent: "No common dates found. Check the two signed reports for each account or enter a date manually. This check supports up to 8 accounts and 128 turns.",
@@ -81,6 +91,16 @@ export const subscriptionEN = {
 };
 
 export const subscriptionZHCN: typeof subscriptionEN = {
+  periodSourcesProof: "提供商或签发方不同时，可逐户核对。上期和本期的 UTC 起止时间必须全部一致。各户余额独立，币种不合并。",
+  periodSourcesLookup: "跨提供商或签发方核对日期",
+  periodSourcesAbsent: "未能核实不同来源的共同账期。请检查每户的原始登录记录和两份签名报告。若属同一来源，请使用常规核对。",
+  periodSourcesPrompt: "请逐户确认日期。美元限额和在途费用仍须单独确认。",
+  periodSourcesIdentity: "{provider} · 签发方 {issuer} · 账户 {account}",
+  periodSourcesReported: "签名余额 · {before} 时为 {previous} · {at} 时为 {current}",
+  periodSourcesDates: "我同意上期从 {previous} 至 {from}，本期从 {from} 至 {until}。",
+  periodSourcesCount: "已有 {checked} / {total} 个账户确认日期",
+  periodSourcesPending: "请确认每个账户，或返回手动输入。",
+  periodSourcesDismiss: "放弃这些日期并改为手动输入",
   periodTurnProof: "只有本期每个回合的已核验账单都属于同一账户、套餐和账期时，才采用签名日期。下一期预算仍单独设置。",
   periodSharedProof: "每个回合都须有已核验账单。各账户的提供商、签发方和账期起止时间须一致。账户余额各自独立。",
   periodSharedAbsent: "未找到共同账期。请检查每个账户的两份连续签名报告，或手动输入日期。一次最多核对 8 个账户、128 个回合。",

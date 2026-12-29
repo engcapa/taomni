@@ -46,7 +46,7 @@ function IndependentBudget({ trigger, generation }: { trigger: AutomationTrigger
   const resetAtMs = boundary.end ?? (date ? Date.parse(date) : NaN);
   const validDate = Number.isSafeInteger(resetAtMs) && resetAtMs > Date.now() && resetAtMs <= 8_640_000_000_000_000;
   const carry = reviewed && expired && !!budget.carryReview;
-  const canRenew = reviewed && !boundary.busy && !boundary.expired && !budget.previousPeriodUnresolved && (carry ||
+  const canRenew = reviewed && !boundary.busy && !boundary.pending && !boundary.expired && !budget.previousPeriodUnresolved && (carry ||
     (!budget.actorRecoveryRequired && budget.reservedNano === "0" && budget.unknownNano === "0"))
     && validDate && typeof old === "number" && resetAtMs > old && !!limitNano;
   async function request<T>(command: string, params: Record<string, unknown>, apply: (value: T) => void) {
@@ -114,7 +114,7 @@ function IndependentBudget({ trigger, generation }: { trigger: AutomationTrigger
       <label className="block">{t("orchestration.limitUsd")}<input data-testid="fleet-automation-limit" className="taomni-input w-full" inputMode="decimal" value={limit} onChange={(e) => { setLimit(e.target.value); setConsent(false); }} /></label>
       {boundary.control}
       {boundary.selected && !boundary.expired && <p>{t("orchestration.periodFixed")}</p>}
-      <label className="block">{t("orchestration.budgetPeriodEnd")}<input className="taomni-input w-full" type="datetime-local" disabled={fixed || boundary.selected} value={boundary.selected ? "" : date} onChange={(e) => { setDate(e.target.value); setConsent(false); }} /></label>
+      <label className="block">{t("orchestration.budgetPeriodEnd")}<input className="taomni-input w-full" type="datetime-local" disabled={fixed || boundary.selected || boundary.pending} value={boundary.selected || boundary.pending ? "" : date} onChange={(e) => { setDate(e.target.value); setConsent(false); }} /></label>
       {fixed && <p>{t("orchestration.budgetBoundaryFixed")}</p>}
       {expired ? <>
         {carry && <p role="status">{t("orchestration.budgetCarryHint", {
@@ -122,6 +122,7 @@ function IndependentBudget({ trigger, generation }: { trigger: AutomationTrigger
         })}</p>}
         <p>{t(canRenew ? "orchestration.budgetConsentRequired"
           : boundary.busy ? "orchestration.periodChecking" : boundary.expired ? "orchestration.periodFailed"
+          : boundary.pending ? "orchestration.periodSourcesPending"
           : !reviewed ? "orchestration.budgetStatusRequired"
           : !carry && budget.actorRecoveryRequired ? "orchestration.budgetActorRecoveryRequired"
           : !carry && (budget.previousPeriodUnresolved || budget.unknownNano !== "0" || budget.reservedNano !== "0")

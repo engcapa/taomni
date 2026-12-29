@@ -140,8 +140,13 @@ impl Schedule {
     }
 
     fn occur(&self, account: &str) -> String {
+        self.occur_as(account, "test")
+    }
+
+    fn occur_as(&self, account: &str, issuer: &str) -> String {
         let d = &self.d;
         let mut identity = d.f.identity();
+        identity["issuer"] = json!(issuer);
         if account != "verified-a" {
             identity["account"] = json!(account);
             identity["instance"] = json!("second");
