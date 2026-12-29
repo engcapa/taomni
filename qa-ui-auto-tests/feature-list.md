@@ -23363,6 +23363,8 @@ TC-BV2-OFFLINE-LOCK-001 and TC-BV2-OFFLINE-LOCK-002 lock the Vault while a repor
 
 TC-BV2-OFFLINE-RESTART-001 exercises full Windows shutdown after an explicit discard in main and in the detached report owner. It requires an unchanged recovery entry at the final application prompt, normal application and WebView2 exits, a clean reopen and the original source digest.
 
+TC-BV2-OFFLINE-SFTP-001 opens a loopback SFTP report from the real attached file browser. Compare the Notepad and offline viewer paths, transfer the preview to a native child, and verify both close orders. Each source and preview pair must share one download until the final close. Require matching bytes and an empty temporary directory after cleanup.
+
 TC-BV2-OFFLINE-TEMP-001 opens a ZIP member from Explorer in the offline HTML owner. Check the read-only editor, disabled save and Code actions, refresh, switching to the archive and back, two distinct temporary copies and absence of each file after its final close. Preserve the original ZIP digest and exclude the copy from recents, drafts and recovery.
 
 TC-BV2-OFFLINE-TEMP-002 moves a read-only ZIP member to a native child, compares both windows' observed paths and source hashes, and requires cleanup after closing both a rendered and an unopened reference. A Vault lock retires a third copy while its pending child remains covered. The archive stays unchanged and no temporary path may be recovered.

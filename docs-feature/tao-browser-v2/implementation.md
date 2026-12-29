@@ -58,7 +58,7 @@
 | [00B](#task-00b) | 保留行为与旧断言台账 | 00A | V-01 | R-18 | IN_PROGRESS（`feat/browser-v2`，已核对保留版本逐步映射，最终替代与审查待 00A） |
 | [01A](#task-01a) | Core 授权、退出和锁定 | 00A | V-03 | R-01 | IN_PROGRESS（`feat/browser-v2`，用户允许独立可实施工作；前置未验收） |
 | [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | IN_PROGRESS（`feat/browser-v2`，Core 代理写事务及共享 staged Book 所有权已抽取；前置、最终授权与验收未完成） |
-| [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，独立恢复与选文件、工作区、File 会话、跨窗和压缩包只读预览已有实测，Explorer 常规打开和签名 Mail 审批仍待切换） |
+| [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，恢复与文件选择、工作区、File 会话、ZIP 和 SFTP 双窗共享已实测，Explorer 常规打开和签名 Mail 审批仍待切换） |
 | [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，独立策略行、普通身份目录窄解析、旧档兼容原语；生产迁移尚未接入、前置未验收） |
 | [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | IN_PROGRESS（`feat/browser-v2`，书签分派、最近连接及 JSON/CSV 往返已接入；默认询问与旧在线入口切换待完成） |
 | [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | IN_PROGRESS（`feat/browser-v2`，已修正分离窗预览、键盘与字号，Settings 目录和深链已准备；最终组及强制离线待前置） |
@@ -175,6 +175,8 @@
 - **文件会话与恢复页**　`42793aa5c` 接入 File 会话、最近文件、终端链接、Markdown 导出和普通全局打开。`aa7cabd64` 整合同分支的恢复首页、显式文件选择、菜单缩放和中英文资源。选择与恢复互相取消过期请求，保留原工作面及草稿。TC-BV2-OFFLINE-FILE-001 在 Windows Browser 和 Native 各通过一次，TC-BV2-OFFLINE-PICK-001 在 Browser 通过。系统另存为用例 TC-FILE-OPEN-023 已更新但未执行。详见[合并和验证记录](development-checkpoints.md#cp-01c--file-sessions-and-the-integrated-recovery-picker-2026-12-29)。
 
 - **跨窗临时文件清理**　Core 在临时 HTML 正式打开后按文档 ID 持有注册，子窗销毁、锁定和关闭均可回收。普通源码查看器另持窗口资源，移交后原窗只释放内存文本。TC-BV2-OFFLINE-TEMP-002 扩展到待打开子窗锁定，Windows Browser 14/14、Native 18/18 通过，见[记录](development-checkpoints.md#cp-01c--native-lifetime-of-read-only-html-copies-2026-12-29)。SFTP 实际下载和两种共享关闭顺序继续单独核验。
+
+- **真实 SFTP 传输**　TC-BV2-OFFLINE-SFTP-001 在 Windows 隔离 QA 版从本机回环 SFTP 下载只读 HTML。切换文件关联后，记事本和离线预览复用同一路径。两种跨窗关闭顺序均已验证，最后一窗关闭时临时目录移除。Windows Browser 相邻回归 6/6、Native 10/10 通过，见[记录](development-checkpoints.md#cp-01c--sftp-source-and-detached-preview-sharing-2026-12-29)。独立 POSIX shell 路径和签名 Mail 审批仍需另验。
 
 <a id="task-01d"></a>
 ### TASK-01D　本地策略与备份兼容

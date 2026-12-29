@@ -6,6 +6,7 @@ Fixtures are referenced from a testcase's `fixtures: [...]` list. Builtin set:
 * ssh_required    - probe the configured ssh.host:port over TCP; skip case otherwise
 * ssh_posix_required - explicitly configured POSIX SSH endpoint, without Win32 fallback
 * sftp_required   - probe the configured sftp.host:port over TCP; skip case otherwise
+* isolated_html_sftp - native loopback endpoint for a single in-memory report
 * vnc_required    - reset the scriptable VNC fixture and expose a per-case event
                     log and command file as ${fixture.vnc_events} / ${fixture.vnc_control}
 * ard_required    - macOS Screen Sharing with ARD login: ${fixture.ard_host} /
@@ -148,6 +149,16 @@ class Fixture:
     teardown: Callable[..., None] | None = None
 
 
+def _setup_html_sftp(ctx):
+    from .isolated_html_sftp import setup
+    setup(ctx)
+
+
+def _teardown_html_sftp(ctx):
+    from .isolated_html_sftp import teardown
+    teardown(ctx)
+
+
 REGISTRY: dict[str, Fixture] = {
     "module_preview": Fixture("module_preview", module_preview.setup),
     "module_vnc_preview": Fixture("module_vnc_preview", module_preview.setup_vnc),
@@ -244,6 +255,7 @@ REGISTRY: dict[str, Fixture] = {
     "html_system_handoff": Fixture("html_system_handoff", html_system_handoff.setup, html_system_handoff.teardown),
     "explorer_open_files": Fixture("explorer_open_files", explorer_files.setup_open_files, explorer_files.teardown),
     "file_open_files": Fixture("file_open_files", file_open_files.setup, file_open_files.teardown),
+    "isolated_html_sftp": Fixture("isolated_html_sftp", _setup_html_sftp, _teardown_html_sftp),
     "file_open_mail": Fixture("file_open_mail", file_open_files.setup_mail, mail_server.teardown),
     "markdown_native": Fixture("markdown_native", markdown_native.setup, markdown_native.teardown),
     "file_open_entries": Fixture("file_open_entries", file_open_entries.setup, file_open_entries.teardown),

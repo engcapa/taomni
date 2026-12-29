@@ -1,0 +1,250 @@
+id: TC-BV2-OFFLINE-SFTP-001
+title: Two native viewers share one read-only SFTP report until the final close in either order
+description: >-
+  TASK-01C. Open one file from a real loopback SFTP subsystem with the
+  Notepad and HTML associations. Move the preview to a child and close the
+  source first. Reopen from the server and reverse the order. Compare the
+  server's complete reads, observed paths, local digests and final deletion.
+  The fixture provides a fixed terminal banner and no operating system shell.
+modes: [native]
+native_platforms: [Windows]
+covers: [F-FILEOPEN-1, F-BROWSER-1, F7.2, F7.3, F1.2, F1.3, F1.9, F2.2, F3.1]
+fixtures: [reset_db, file_open_files, isolated_html_sftp]
+tags: [p0, regression, local, native, sftp, temporary-file, lifecycle, window]
+ui_standard: [UI-WIN-02, UI-SRF-01, UI-TAB-03, UI-DST-02, UI-BTN-09, UI-TAB-05]
+timeout_sec: 360
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: bv2-isolated-sftp
+- seed_storage: {key: taomni.quickConnectVisible, value: 'true'}
+- reload_window: null
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: files and opening}
+- wait_for: '[data-testid="file-open-association-html"]'
+- select_option: {selector: '[data-testid="file-open-association-html"]', value: notepad}
+- assert_attribute: {selector: '[data-testid="file-open-association-html"]', name: value, equals: 'notepad'}
+- click: '[data-testid="tab-item"][data-tab-type="settings"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="settings-panel"]', state: hidden}
+- fill: {selector: '[data-testid="qc-input"]', value: '${fixture.html_sftp_url}'}
+- click: '[data-testid="qc-submit"]'
+- wait_for: '[data-testid="auth-prompt"]'
+- fill: {selector: '[data-testid="auth-password"]', value: '${fixture.html_sftp_password}'}
+- click: '[data-testid="auth-submit"]'
+- wait_for: {selector: '[data-testid="terminal-pane"][data-terminal-active="true"][data-terminal-ready="true"]', timeout_sec: 45}
+- assert_text: {selector: '[data-testid="terminal-pane"][data-terminal-active="true"]', contains: Local read-only SFTP fixture}
+- click: '[data-testid="titlebar-actions-more"]'
+- click: '[data-testid="attached-sftp-toggle"]'
+- wait_for: '[data-testid="sftp-browser"]'
+- click: '[data-testid="sftp-transfer-queue-close"]'
+- wait_for: '[data-testid="sftp-remote-list"] tr[title="/reports/offline-review.htm"]'
+- dblclick: '[data-testid="sftp-remote-list"] tr[title="/reports/offline-review.htm"]'
+- wait_for: '[data-testid="document-workspace"][data-workspace="notepad"] [data-testid="file-viewer"][data-active="true"][data-readonly="true"]'
+- assert_visible: '[data-testid="file-viewer"][data-active="true"][data-readonly="true"] [data-testid="viewer-readonly"]'
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"][data-readonly="true"] [data-testid="viewer-editor"]', contains: Read-only SFTP report}
+- assert_disabled: '[data-testid="file-viewer"][data-active="true"][data-readonly="true"] [data-testid="viewer-save"]'
+- assert_file_open_bytes: {selector: '[data-testid="file-viewer"][data-active="true"][data-readonly="true"]', remember: editor, sha256: '${fixture.html_sftp_sha}'}
+- assert_html_sftp_reads: 1
+- screenshot: sftp-read-only-source.png
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: files and opening}
+- wait_for: '[data-testid="file-open-association-html"]'
+- select_option: {selector: '[data-testid="file-open-association-html"]', value: taomni}
+- assert_attribute: {selector: '[data-testid="file-open-association-html"]', name: value, equals: 'taomni'}
+- click: '[data-testid="tab-item"][data-tab-type="settings"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="settings-panel"]', state: hidden}
+- wait_for: '[data-testid="sftp-remote-list"] tr[title="/reports/offline-review.htm"]'
+- dblclick: '[data-testid="sftp-remote-list"] tr[title="/reports/offline-review.htm"]'
+- wait_for: '[data-testid="html-preview"][data-local-source="remote-temp"][data-loaded="true"]'
+- assert_attribute: {selector: '[data-testid="side-tab-html-preview"]', name: aria-pressed, equals: 'true'}
+- assert_count: {selector: '[data-testid="browser-surface-slot"], [data-testid="browser-tab"]', equal: 0}
+- assert_text: {selector: '[data-testid="html-readonly-reason"]', contains: Remote file}
+- assert_file_open_bytes: {selector: '[data-testid="html-preview"][data-local-source="remote-temp"]', remember: first, same_path_as: editor, sha256: '${fixture.html_sftp_sha}'}
+- record_browser_tabs: {label: first}
+- assert_browser_tabs: {count: 1, active_kind: local, active_title_contains: offline-review.htm, unique_ids: true, surface_detached: false}
+- assert_html_sftp_reads: 1
+- click: '[data-testid="html-detach-group"]'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 60}
+- wait_for: '[data-testid="html-needs-open"]'
+- assert_browser_tabs: {count: 1, same_ids_as: first, same_active_as: first, phases: [pending], surface_detached: true}
+- assert_count: {selector: '[data-testid="html-source"], [data-testid="html-frame"]', equal: 0}
+- switch_window: {selector: '[data-testid="sidebar-rail"]', timeout_sec: 30}
+- click: '[data-testid="side-tab-notepad"]'
+- wait_for: '[data-testid="file-viewer"][data-active="true"][data-readonly="true"]'
+- assert_file_open_bytes: {selector: '[data-testid="file-viewer"][data-active="true"][data-readonly="true"]', same_path_as: editor, sha256: '${fixture.html_sftp_sha}'}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-readonly="true"]', state: detached}
+- assert_file_open_bytes: {remember: editor, sha256: '${fixture.html_sftp_sha}'}
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 30}
+- click: '[data-testid="html-needs-open-open"]'
+- wait_for: '[data-testid="html-preview"][data-local-source="remote-temp"][data-loaded="true"]'
+- assert_browser_tabs: {same_ids_as: first, same_active_as: first, phases: [ready], surface_detached: true}
+- assert_attribute: {selector: '[data-testid="html-frame"]', name: sandbox, equals: allow-scripts}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: Page scripts are disabled}
+- assert_file_open_bytes: {selector: '[data-testid="html-preview"][data-local-source="remote-temp"]', same_path_as: first, sha256: '${fixture.html_sftp_sha}'}
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] .cm-content'
+- assert_text: {selector: '[data-testid="html-source"]', contains: 'Shared source, original bytes'}
+- assert_attribute: {selector: '[data-testid="html-source"] .cm-content', name: contenteditable, equals: 'false'}
+- assert_disabled: '[data-testid="html-save-refresh"]'
+- click: '[data-testid="html-refresh"]'
+- wait_for: '[data-testid="html-preview"][data-local-source="remote-temp"][data-loaded="true"]'
+- assert_html_sftp_reads: 1
+- assert_no_runtime_errors: null
+- screenshot: sftp-detached-report.png
+- switch_window: {selector: '[data-testid="sidebar-rail"]', close_with: '[data-testid="window-close"]', timeout_sec: 30}
+- assert_file_open_bytes: {remember: editor, absent: true}
+- assert_html_sftp_reads: 1
+- click: '[data-testid="side-tab-sessions"]'
+- wait_for: '[data-testid="sftp-remote-list"] tr[title="/reports/offline-review.htm"]'
+- dblclick: '[data-testid="sftp-remote-list"] tr[title="/reports/offline-review.htm"]'
+- wait_for: '[data-testid="html-preview"][data-local-source="remote-temp"][data-loaded="true"]'
+- assert_attribute: {selector: '[data-testid="side-tab-html-preview"]', name: aria-pressed, equals: 'true'}
+- assert_count: {selector: '[data-testid="browser-surface-slot"], [data-testid="browser-tab"]', equal: 0}
+- assert_text: {selector: '[data-testid="html-readonly-reason"]', contains: Remote file}
+- assert_file_open_bytes: {selector: '[data-testid="html-preview"][data-local-source="remote-temp"]', remember: second, sha256: '${fixture.html_sftp_sha}'}
+- record_browser_tabs: {label: second}
+- assert_browser_tabs: {count: 1, active_kind: local, active_title_contains: offline-review.htm, unique_ids: true, surface_detached: false}
+- assert_html_sftp_reads: 2
+- assert_file_open_bytes: {remember: editor, absent: true}
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: files and opening}
+- wait_for: '[data-testid="file-open-association-html"]'
+- select_option: {selector: '[data-testid="file-open-association-html"]', value: notepad}
+- assert_attribute: {selector: '[data-testid="file-open-association-html"]', name: value, equals: 'notepad'}
+- click: '[data-testid="tab-item"][data-tab-type="settings"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="settings-panel"]', state: hidden}
+- wait_for: '[data-testid="sftp-remote-list"] tr[title="/reports/offline-review.htm"]'
+- dblclick: '[data-testid="sftp-remote-list"] tr[title="/reports/offline-review.htm"]'
+- wait_for: '[data-testid="document-workspace"][data-workspace="notepad"] [data-testid="file-viewer"][data-active="true"][data-readonly="true"]'
+- assert_visible: '[data-testid="file-viewer"][data-active="true"][data-readonly="true"] [data-testid="viewer-readonly"]'
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"][data-readonly="true"] [data-testid="viewer-editor"]', contains: Read-only SFTP report}
+- assert_disabled: '[data-testid="file-viewer"][data-active="true"][data-readonly="true"] [data-testid="viewer-save"]'
+- assert_file_open_bytes: {selector: '[data-testid="file-viewer"][data-active="true"][data-readonly="true"]', remember: other, same_path_as: second, sha256: '${fixture.html_sftp_sha}'}
+- assert_html_sftp_reads: 2
+- click: '[data-testid="side-tab-html-preview"]'
+- wait_for: '[data-testid="html-preview"][data-local-source="remote-temp"][data-loaded="true"]'
+- assert_browser_tabs: {same_ids_as: second, same_active_as: second}
+- click: '[data-testid="html-detach-group"]'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 60}
+- wait_for: '[data-testid="html-needs-open"]'
+- assert_browser_tabs: {count: 1, same_ids_as: second, same_active_as: second, phases: [pending], surface_detached: true}
+- assert_count: {selector: '[data-testid="html-source"], [data-testid="html-frame"]', equal: 0}
+- click: '[data-testid="html-needs-open-open"]'
+- wait_for: '[data-testid="html-preview"][data-local-source="remote-temp"][data-loaded="true"]'
+- assert_browser_tabs: {same_ids_as: second, same_active_as: second, phases: [ready], surface_detached: true}
+- assert_attribute: {selector: '[data-testid="html-frame"]', name: sandbox, equals: allow-scripts}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: Page scripts are disabled}
+- assert_file_open_bytes: {selector: '[data-testid="html-preview"][data-local-source="remote-temp"]', same_path_as: second, sha256: '${fixture.html_sftp_sha}'}
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] .cm-content'
+- assert_text: {selector: '[data-testid="html-source"]', contains: 'Shared source, original bytes'}
+- assert_attribute: {selector: '[data-testid="html-source"] .cm-content', name: contenteditable, equals: 'false'}
+- assert_disabled: '[data-testid="html-save-refresh"]'
+- click: '[data-testid="html-refresh"]'
+- wait_for: '[data-testid="html-preview"][data-local-source="remote-temp"][data-loaded="true"]'
+- assert_html_sftp_reads: 2
+- assert_no_runtime_errors: null
+- switch_window: {selector: '[data-testid="sidebar-rail"]', close_with: '[data-testid="window-close"]', timeout_sec: 30}
+- click: '[data-testid="side-tab-notepad"]'
+- wait_for: '[data-testid="file-viewer"][data-active="true"][data-readonly="true"]'
+- assert_text: {selector: '[data-testid="file-viewer"][data-active="true"][data-readonly="true"] [data-testid="viewer-editor"]', contains: Read-only SFTP report}
+- assert_file_open_bytes: {selector: '[data-testid="file-viewer"][data-active="true"][data-readonly="true"]', same_path_as: other, sha256: '${fixture.html_sftp_sha}'}
+- click: '[data-testid="explorer-workspace-tab"][data-tab-type="file-viewer"][data-active="true"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="file-viewer"][data-readonly="true"]', state: detached}
+- assert_file_open_bytes: {remember: second, absent: true}
+- assert_html_sftp_reads: 2
+- assert_count: {selector: '[data-testid="side-tab-html-preview"], [data-testid="html-document-tab"], [data-testid="html-pending-card"]', equal: 0}
+- eval_readonly: {expression: '!(localStorage.getItem("taomni.notepad.recentFiles.v1") || "").includes("offline-review.htm") && !(localStorage.getItem("taomni.browser.localHtmlPending.v1") || "").includes("offline-review.htm") && !(localStorage.getItem("taomni.viewer.drafts.v1") || "").includes("offline-review.htm")', expect_truthy: true}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-02-SFTP
+    requirement: The attached SFTP file list downloads the controlled report once. A different explicit association reuses the same copy.
+    ui_standard: [UI-WIN-02, UI-SRF-01, UI-TAB-03, UI-DST-02, UI-BTN-09]
+    actions: [1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 15, 17, 18, 21, 22, 24, 26, 34, 35, 37, 39, 41, 44]
+    checkpoints:
+    - {step: 11, expectation: 'The notepad association is selected for HTML and HTM.'}
+    - {step: 20, expectation: 'The connected terminal shows the local endpoint banner.'}
+    - {step: 28, expectation: 'The ordinary editor reports a read-only source.'}
+    - {step: 29, expectation: 'The source contains the remote report.'}
+    - {step: 30, expectation: 'The source cannot overwrite the remote copy.'}
+    - {step: 31, expectation: 'The local Notepad path contains the complete downloaded bytes.'}
+    - {step: 32, expectation: 'The endpoint recorded exactly 1 complete file reads.'}
+    - {step: 40, expectation: 'The taomni association is selected for HTML and HTM.'}
+    - {step: 46, expectation: 'Explicit preview enters the separate offline surface.'}
+    - {step: 47, expectation: 'No Browser tab participates in the open.'}
+    - {step: 48, expectation: 'The remote origin explains why this is read-only.'}
+    - {step: 49, expectation: 'The observed preview is the requested SFTP copy at the original path.'}
+    - {step: 51, expectation: 'There is one report in the main document strip.'}
+    - {step: 52, expectation: 'The endpoint has exactly 1 complete opens after the preview.'}
+    results: [11, 20, 28, 29, 30, 31, 32, 40, 46, 47, 48, 49, 51, 52]
+  - id: V-02-SOURCE-FIRST
+    requirement: Closing the ordinary source leaves the pending child able to reopen and refresh the same file. The last window removes it.
+    ui_standard: [UI-WIN-02, UI-TAB-05, UI-DST-02, UI-BTN-09]
+    actions: [53, 54, 58, 59, 62, 65, 66, 72, 77, 82]
+    checkpoints:
+    - {step: 56, expectation: 'The child owns the original document as a pending reference.'}
+    - {step: 57, expectation: 'No automatic access occurs during transfer.'}
+    - {step: 61, expectation: 'Notepad still displays the original path after the move.'}
+    - {step: 64, expectation: 'The pending child keeps the file after Notepad closes.'}
+    - {step: 68, expectation: 'The same document becomes ready only after explicit reopen.'}
+    - {step: 69, expectation: 'The remote copy is isolated from the shell.'}
+    - {step: 70, expectation: 'The report has no author script permission.'}
+    - {step: 71, expectation: 'The native child uses the original copy.'}
+    - {step: 74, expectation: 'The child receives the source bytes intact.'}
+    - {step: 75, expectation: 'The detached editor is read-only.'}
+    - {step: 76, expectation: 'The child cannot write the copy.'}
+    - {step: 79, expectation: 'Reload used local bytes with no new SFTP download.'}
+    - {step: 80, expectation: 'The child completed the handoff and refresh without errors.'}
+    - {step: 83, expectation: 'Closing the last child removed the first path.'}
+    - {step: 84, expectation: 'The first lifecycle required one complete download.'}
+    results: [56, 57, 61, 64, 68, 69, 70, 71, 74, 75, 76, 79, 80, 83, 84]
+  - id: V-02-PREVIEW-FIRST
+    requirement: A fresh copy survives closing its child before Notepad. The last editor releases it without persisting a temporary reference.
+    ui_standard: [UI-WIN-02, UI-SRF-01, UI-TAB-03, UI-TAB-05, UI-DST-02]
+    actions: [85, 87, 97, 98, 100, 102, 104, 107, 114, 117, 118, 122, 128, 133, 137, 138, 142]
+    checkpoints:
+    - {step: 89, expectation: 'Explicit preview enters the separate offline surface.'}
+    - {step: 90, expectation: 'No Browser tab participates in the open.'}
+    - {step: 91, expectation: 'The remote origin explains why this is read-only.'}
+    - {step: 92, expectation: 'The observed preview is the requested SFTP copy.'}
+    - {step: 94, expectation: 'There is one report in the main document strip.'}
+    - {step: 95, expectation: 'The endpoint has exactly 2 complete opens after the preview.'}
+    - {step: 96, expectation: 'Reopening the report does not reuse the earlier deleted path.'}
+    - {step: 103, expectation: 'The notepad association is selected for HTML and HTM.'}
+    - {step: 109, expectation: 'The ordinary editor reports a read-only source.'}
+    - {step: 110, expectation: 'The source contains the remote report.'}
+    - {step: 111, expectation: 'The source cannot overwrite the remote copy.'}
+    - {step: 112, expectation: 'The local Notepad path contains the complete downloaded bytes at the original path.'}
+    - {step: 113, expectation: 'The endpoint recorded exactly 2 complete file reads.'}
+    - {step: 116, expectation: 'Switching away did not recreate the second document.'}
+    - {step: 120, expectation: 'The child owns the original document as a pending reference.'}
+    - {step: 121, expectation: 'No automatic access occurs during transfer.'}
+    - {step: 124, expectation: 'The same document becomes ready only after explicit reopen.'}
+    - {step: 125, expectation: 'The remote copy is isolated from the shell.'}
+    - {step: 126, expectation: 'The report has no author script permission.'}
+    - {step: 127, expectation: 'The native child uses the original copy.'}
+    - {step: 130, expectation: 'The child receives the source bytes intact.'}
+    - {step: 131, expectation: 'The detached editor is read-only.'}
+    - {step: 132, expectation: 'The child cannot write the copy.'}
+    - {step: 135, expectation: 'Reload used local bytes with no new SFTP download.'}
+    - {step: 136, expectation: 'The child completed the handoff and refresh without errors.'}
+    - {step: 140, expectation: 'The original source remains readable after its preview closes.'}
+    - {step: 141, expectation: 'The surviving source retains its own exact file and bytes.'}
+    - {step: 144, expectation: 'The second file is gone after the last editor closes.'}
+    - {step: 145, expectation: 'The two complete lifecycles issued two file opens in total.'}
+    - {step: 146, expectation: 'Neither copy returned to the rail.'}
+    - {step: 147, expectation: 'The temporary report was excluded from recents, drafts and recovery.'}
+    - {step: 148, expectation: 'The main session remains free of runtime errors.'}
+    results: [89, 90, 91, 92, 94, 95, 96, 103, 109, 110, 111, 112, 113, 116, 120, 121, 124, 125, 126, 127, 130, 131, 132, 135, 136, 140, 141, 144, 145, 146, 147, 148]
+  native:
+  - {check: SFTP transfers and registered copies, method: automated, reason: Compare completed server reads with both real Windows editors and the independently observed files.}
+  visual:
+  - {check: Two read-only surfaces, method: manual, reason: Inspect the Notepad warning and detached preview source and controls.}

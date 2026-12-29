@@ -107,6 +107,11 @@ def register(register_verb: RegisterVerb, verbs: dict[str, NativeVerb]) -> None:
     from .restore_relaunch import run_mfa as native_confirm_mfa_upgrade_relaunch
     register_verb("native_confirm_restore_relaunch")(native_confirm_restore_relaunch)
     register_verb("native_confirm_mfa_upgrade_relaunch")(native_confirm_mfa_upgrade_relaunch)
+    @register_verb("assert_html_sftp_reads")
+    def assert_html_sftp_reads(ctx, count):
+        from .fixtures.isolated_html_sftp import assert_reads
+        return assert_reads(ctx, count)
+
     from .html_asset_observation import observe as observe_local_html
     register_verb("assert_html_local_assets")(lambda ctx, args: observe_local_html(ctx, args, "native"))
     from .local_grant_observation import native as assert_cancelled_local_grant

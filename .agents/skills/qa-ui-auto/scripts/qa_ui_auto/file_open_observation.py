@@ -77,7 +77,9 @@ def run(ctx: Any, args: Any, *, mode: str) -> str:
     archive_copy = (ctx.case_dir.name in {"TC-BV2-OFFLINE-TEMP-001", "TC-BV2-OFFLINE-TEMP-002"}
                     and args.get("selector") == '[data-testid="html-preview"][data-local-source="remote-temp"]')
     if args.get("selector"):
-        attribute = "data-local-path" if archive_copy else "data-path"
+        sftp_preview = (mode == "native" and ctx.case_dir.name == "TC-BV2-OFFLINE-SFTP-001"
+                        and args["selector"] == '[data-testid="html-preview"][data-local-source="remote-temp"]')
+        attribute = "data-local-path" if archive_copy or sftp_preview else "data-path"
         read_paths = f"els => els.map(el => el.getAttribute('{attribute}'))"
         script = "return (" + read_paths + ")(Array.from(document.querySelectorAll(" + json.dumps(args["selector"]) + ")));"
         paths = ctx.session.execute(script) if mode == "native" else ctx.page.locator(args["selector"]).evaluate_all(read_paths)
@@ -99,6 +101,12 @@ def run(ctx: Any, args: Any, *, mode: str) -> str:
         is_owned_temp = target.parent.name.startswith("taomni-viewer-") and target.is_relative_to(Path(tempfile.gettempdir()).resolve())
         if archive_copy and (not is_owned_temp or target.name != "static.htm"):
             raise StepError("assert_file_open_bytes: expected the observed HTML archive copy")
+        sftp_report = ctx.case_dir.name == "TC-BV2-OFFLINE-SFTP-001"
+        if sftp_report:
+            if not is_owned_temp or target.name != "offline-review.htm":
+                raise StepError("assert_file_open_bytes: expected the controlled SFTP report")
+            if observed_temp and {item.name for item in target.parent.iterdir()} != {target.name}:
+                raise StepError("assert_file_open_bytes: unexpected SFTP siblings")
         retained = path in ctx._file_open_paths.values()
         if not target.is_relative_to(fixture_root) and not (is_owned_temp and (observed_temp or retained)):
             raise StepError("assert_file_open_bytes: path outside fixture or observed controlled temp")
@@ -109,6 +117,8 @@ def run(ctx: Any, args: Any, *, mode: str) -> str:
                 data = target.read_bytes()
                 return {"exists": True, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
             except FileNotFoundError:
+                if sftp_report:
+                    return {"exists": False, "directoryExists": target.parent.exists()}
                 return {"exists": False}
     else:
         if archive_copy and not re.fullmatch(r"/preview/\.viewer-temp/[a-f0-9-]{36}/static\.htm", path):
@@ -147,7 +157,10 @@ def run(ctx: Any, args: Any, *, mode: str) -> str:
             exists = value["exists"]
             digest = value["sha256"] if exists else hashlib.sha256(b"").hexdigest()
             matched = not exists if args.get("absent") else exists and digest == expected_digest
+            if value.get("directoryExists"):
+                matched = False
             record["samples"].append({"exists": exists, "size": value.get("size", 0), "sha256": digest,
+                                      **({"directoryExists": value["directoryExists"]} if "directoryExists" in value else {}),
                                       "elapsedMs": (time.monotonic() - started) * 1000})
             if matched:
                 if args.get("remember"):

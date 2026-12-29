@@ -162,6 +162,7 @@
           "explorer_files",
           "explorer_open_files",
           "file_open_files",
+          "isolated_html_sftp",
           "html_system_handoff",
           "markdown_quality",
           "markdown_drawio",
@@ -3460,6 +3461,10 @@
             }
           },
           "description": "Hosted Linux native only: owned noexec bind fault on one verified installed hello version, fixed real IPC rejection/recovery, unchanged code/data and native writer lease. No YAML paths, commands or registry mutations. Fault cleanup restores the original mount."
+        },
+        "assert_html_sftp_reads": {
+          "type": "integer",
+          "enum": [1, 2]
         },
         "assert_html_local_assets": {
           "enum": ["open", "return", "workspace", "before-save", "after-save", "detached"],
