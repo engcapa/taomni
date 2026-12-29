@@ -1,5 +1,5 @@
-//! Only the core reads the discovery file and token. No directory
-//! descriptor or host socket is passed through to the WASI guest.
+//! Bounded private reads shared by lease renewal and the macOS helper
+//! binding. No directory descriptor or socket is passed to the guest.
 use crate::orchestration::provider_private::{private_directory, private_file};
 use std::{
     fs::OpenOptions,
@@ -7,7 +7,7 @@ use std::{
     os::unix::fs::{MetadataExt, OpenOptionsExt},
     path::Path,
 };
-pub(super) fn read_private(path: &Path, max: usize) -> io::Result<Vec<u8>> {
+pub(in crate::orchestration) fn read_private(path: &Path, max: usize) -> io::Result<Vec<u8>> {
     let reject = || io::Error::from(io::ErrorKind::PermissionDenied);
     let folder = path.parent().ok_or_else(reject)?;
     if path.extension().is_some_and(|ext| ext == "lease") {

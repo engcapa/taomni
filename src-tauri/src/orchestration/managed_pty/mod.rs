@@ -238,6 +238,19 @@ impl Actor {
         ))
     }
 
+    pub(super) fn transport_live(&self) -> bool {
+        !self.session.retiring.load(Ordering::Acquire)
+            && !self.session.stop.is_cancelled()
+            && self
+                .process
+                .try_lock()
+                .is_ok_and(|mut p| p.try_wait().is_ok_and(|s| s.is_none()))
+    }
+
+    pub(super) fn authority_live(&self) -> bool {
+        self.session.watch().is_ok()
+    }
+
     pub(super) fn subscribe(&self) -> Receiver {
         self.events.subscribe()
     }

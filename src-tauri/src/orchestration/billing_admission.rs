@@ -30,6 +30,7 @@ impl BudgetTurn<'_> {
     }
 }
 
+#[derive(Clone)]
 pub(super) struct Pin {
     dispatch: String,
     identity: Identity,
@@ -51,6 +52,14 @@ pub(super) struct Login {
 tokio::task_local! {
     static MANAGED_CLAIM: RefCell<Option<Pin>>;
     static EXPECTED: Option<Pin>;
+}
+
+pub(super) fn renewal_pin() -> Result<Option<Pin>> {
+    EXPECTED.try_with(Clone::clone).map_err(|_| invalid())
+}
+
+pub(super) fn with_renewal_pin<T>(pin: Option<Pin>, check: impl FnOnce() -> T) -> T {
+    EXPECTED.sync_scope(pin, check)
 }
 
 pub(super) fn claim(

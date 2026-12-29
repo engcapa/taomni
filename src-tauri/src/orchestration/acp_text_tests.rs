@@ -376,7 +376,7 @@ fn r186_wasi_text_is_bound_to_a_distinct_program_and_local_transport() {
 #[test]
 fn r186_wasi_rechecks_the_exact_lease_file_prior_to_release() {
     use crate::orchestration::{
-        acp_actor::text_unix::read_private,
+        lease_renewal::source::read_private,
         provider_private::{ensure_private_directory, write_private_file},
     };
     let f = Fixture::mode("macos-wasi-text-v1");

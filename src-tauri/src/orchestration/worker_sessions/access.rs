@@ -189,7 +189,14 @@ impl Access {
         s: &OrchestrationStore,
     ) -> Result<()> {
         let current = Self::load(owner, s, &self.task, &self.dispatch, self.vault)?;
-        if *self != current {
+        self.verify_current(current)
+    }
+
+    pub(super) fn verify_current(&self, mut current: Self) -> Result<()> {
+        // A renewal for the very same process may keep this request alive,
+        // but never beyond the approval's original authorization window.
+        current.deadline = current.deadline.min(self.deadline);
+        if now_ms() >= self.deadline || *self != current {
             return Err(denied());
         }
         Ok(())

@@ -85,6 +85,16 @@ impl Transport {
 }
 
 impl Process {
+    pub(super) fn running(&mut self) -> bool {
+        match self {
+            Self::Standard(child) => child.try_wait().is_ok_and(|s| s.is_none()),
+            #[cfg(windows)]
+            Self::Text(child) => child.session.running(),
+            #[cfg(target_os = "macos")]
+            Self::Text(child) => child.session.try_wait().is_ok_and(|s| s.is_none()),
+        }
+    }
+
     pub(super) async fn stop(&mut self) -> ProcessExitProof {
         match self {
             Self::Standard(child) => child.stop().await,

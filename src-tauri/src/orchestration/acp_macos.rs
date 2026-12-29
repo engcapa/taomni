@@ -2,10 +2,11 @@
 //! App Sandbox helper. It grants a fresh WASI instance just its stdio.
 use super::{AcpLaunchPlan, OrchestrationError, Pin, Process, Transport};
 use crate::orchestration::{
-    acp_actor::{AcpActor, text_binding::Binding, text_unix::read_private},
+    acp_actor::{AcpActor, text_binding::Binding},
     actor_process::ActorProcess,
     cli_install::resolve_managed_cli_binary,
     launch_admission,
+    lease_renewal::source::read_private,
     provider_guard::PreparedCommand,
     provider_private::unavailable,
     scheduler::ClaimedDispatch,

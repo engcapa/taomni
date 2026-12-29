@@ -11,7 +11,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 
-fn invoke_cli(
+pub(super) fn invoke_cli(
     cli: &std::ffi::OsStr,
     profile: Option<&Path>,
     args: &[&str],

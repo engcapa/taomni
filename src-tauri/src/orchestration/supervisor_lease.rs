@@ -17,10 +17,17 @@ const MAX_BYTES: usize = 128;
 
 #[derive(Clone)]
 pub(super) struct PublishedLease {
+    pub(super) owner: Option<super::lease_renewal::Owner>,
     path: PathBuf,
     digest: [u8; 32],
     #[cfg(target_os = "linux")]
     delegate_digest: Option<[u8; 32]>,
+}
+
+pub(super) struct Original {
+    _lock: std::sync::MutexGuard<'static, ()>,
+    pub cli: [u8; 32],
+    pub delegate: Option<[u8; 32]>,
 }
 
 impl Deref for PublishedLease {
@@ -85,10 +92,54 @@ impl PublishedLease {
             None
         };
         Ok(Self {
+            owner: None,
             path,
             digest,
             #[cfg(target_os = "linux")]
             delegate_digest,
+        })
+    }
+
+    pub(super) fn original(&self, dispatch: &str) -> Result<Original, OrchestrationError> {
+        let lock = LEASE_WRITER.lock().map_err(|_| unavailable())?;
+        let folder = self.path.parent().ok_or_else(unavailable)?;
+        let parent = folder.parent().ok_or_else(unavailable)?;
+        if !valid_dispatch_id(dispatch)
+            || folder.file_name() != Some(dispatch.as_ref())
+            || parent.file_name() != Some(".leases".as_ref())
+            || self.path != folder.join(format!("{dispatch}.lease"))
+        {
+            return Err(unavailable());
+        }
+        let checked = |path: &Path, expected: [u8; 32]| {
+            #[cfg(unix)]
+            use super::lease_renewal::source::read_private;
+            #[cfg(windows)]
+            use taomni_profile_locks::windows_private_files::read_private;
+            let raw = Zeroizing::new(read_private(path, MAX_BYTES).map_err(|_| unavailable())?);
+            if <[u8; 32]>::from(Sha256::digest(&*raw)) != expected {
+                return Err(unavailable());
+            }
+            Ok(())
+        };
+        checked(&self.path, self.digest)?;
+        #[cfg(target_os = "linux")]
+        let delegate = self.delegate_digest;
+        #[cfg(not(target_os = "linux"))]
+        let delegate: Option<[u8; 32]> = None;
+        let path = self.path.with_extension("delegate.lease");
+        if let Some(digest) = delegate {
+            checked(&path, digest)?;
+        } else if !path
+            .symlink_metadata()
+            .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+        {
+            return Err(unavailable());
+        }
+        Ok(Original {
+            _lock: lock,
+            cli: self.digest,
+            delegate,
         })
     }
 

@@ -85,6 +85,7 @@ pub mod handoff_rt;
 mod host_probe;
 pub mod ipc;
 mod launch_admission;
+mod lease_renewal;
 #[cfg(target_os = "linux")]
 mod linux_sandbox;
 #[cfg(unix)]

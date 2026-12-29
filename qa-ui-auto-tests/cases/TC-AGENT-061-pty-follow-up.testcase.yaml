@@ -270,6 +270,9 @@ verification:
     reason: Check both locales, both themes, font endpoints, keyboard focus, IME, selection, multiline paste rejection and long
       output.
   native:
+  - check: A long running terminal retains only its initial authority
+    method: external
+    reason: Hold a disposable terminal open beyond the initial CLI lease. Verify a fresh screen and a fresh decision are still required. Rotate the pinned program or lock the Vault before the next renewal. Verify no further write, observe the process-tree exit report and check outstanding reservations.
   - check: Isolated Linux terminal with separate second review
     method: external
     reason: Require the paired CLI and a signed host setup with disposable data. Check the first line, echo-only refusal, new text,

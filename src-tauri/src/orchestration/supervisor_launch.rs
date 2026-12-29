@@ -209,22 +209,21 @@ impl OrchestrationSupervisor {
                 return Err(err);
             }
         };
-        let lease_file = match super::launch_admission::issue(|| {
-            super::delegate_authority::publish(self, &lease, &agent_id, &scope_raw)
-        }) {
-            Ok(f) => f,
-            Err(err) => {
-                self.service.leases.revoke_for_dispatch_epoch(
-                    &claim.dispatch_id,
-                    &claim.run_id,
-                    claim.epoch as u64,
-                );
-                self.finalize_wake_delivery(&wake_ids, "delivery_unknown");
-                self.fence_failed_resume(&claim, retired_proof.as_ref())
-                    .await?;
-                return Err(err);
-            }
-        };
+        let lease_file =
+            match super::lease_renewal::publish(self, &claim, &lease, &agent_id, &scope_raw) {
+                Ok(f) => f,
+                Err(err) => {
+                    self.service.leases.revoke_for_dispatch_epoch(
+                        &claim.dispatch_id,
+                        &claim.run_id,
+                        claim.epoch as u64,
+                    );
+                    self.finalize_wake_delivery(&wake_ids, "delivery_unknown");
+                    self.fence_failed_resume(&claim, retired_proof.as_ref())
+                        .await?;
+                    return Err(err);
+                }
+            };
 
         // Path A: Resident actor still alive -> subscribe BEFORE follow-up so fast turn events
         // (`PromptAccepted`, `UsageObserved`, `ForegroundEnded`) are NEVER missed, then confirm `delivered`!
@@ -668,16 +667,15 @@ impl OrchestrationSupervisor {
                 return Err(err);
             }
         };
-        let lease_file = match super::launch_admission::issue(|| {
-            super::delegate_authority::publish(self, &lease, &agent_id, &scope_raw)
-        }) {
-            Ok(f) => f,
-            Err(err) => {
-                self.cleanup_failed_start(&claim, None, provisioned.as_ref(), None, &err)
-                    .await;
-                return Err(err);
-            }
-        };
+        let lease_file =
+            match super::lease_renewal::publish(self, &claim, &lease, &agent_id, &scope_raw) {
+                Ok(f) => f,
+                Err(err) => {
+                    self.cleanup_failed_start(&claim, None, provisioned.as_ref(), None, &err)
+                        .await;
+                    return Err(err);
+                }
+            };
         let mut extra_env =
             build_worker_env(&self.service, &self.config, &claim, &agent_id, &lease_file);
         if self.managed {

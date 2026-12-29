@@ -90,18 +90,56 @@ impl OrchestrationSupervisor {
         {
             return Err(missing());
         }
-        let resolved = resolve_provider_model(&context.agent, context.model.as_deref())?;
-        if resolved.adapter != worker.actor.adapter() {
+        self.verify_provider(
+            &worker.actor,
+            worker.worktree.as_ref(),
+            worker.lease_file.as_deref().ok_or_else(missing)?,
+            claim,
+            context,
+            rotation,
+        )
+    }
+
+    pub(in crate::orchestration) fn check_renewal_context(
+        &self,
+        actor: &WorkerActor,
+        worktree: Option<&crate::orchestration::worktree_mgr::ProvisionedWorktree>,
+        lease_file: &Path,
+        claim: &ClaimedDispatch,
+        agent: &str,
+    ) -> Result<(), OrchestrationError> {
+        let ctx = self.live_resident_context(claim)?;
+        if agent != ctx.agent {
             return Err(missing());
         }
-        if let super::super::supervisor_actors::WorkerActor::Acp(actor) = &worker.actor {
+        #[cfg(target_os = "linux")]
+        if let WorkerActor::Pty(pty) = actor {
+            return pty.authority_live().then_some(()).ok_or_else(missing);
+        }
+        self.verify_provider(actor, worktree, lease_file, claim, &ctx, None)
+    }
+
+    fn verify_provider(
+        &self,
+        actor: &WorkerActor,
+        worktree: Option<&crate::orchestration::worktree_mgr::ProvisionedWorktree>,
+        lease_file: &Path,
+        claim: &ClaimedDispatch,
+        context: &LiveContext,
+        rotation: Option<(&Path, &str)>,
+    ) -> Result<(), OrchestrationError> {
+        let resolved = resolve_provider_model(&context.agent, context.model.as_deref())?;
+        if resolved.adapter != actor.adapter() {
+            return Err(missing());
+        }
+        if let super::super::supervisor_actors::WorkerActor::Acp(actor) = actor {
             if resolved.adapter == super::super::supervisor_actors::ResolvedAdapter::AcpV2
                 && actor.peer_pin.as_ref() != Some(&super::super::acp_peer::Pin::configured()?)
             {
                 return Err(missing());
             }
         }
-        let cwd = match (&worker.worktree, &context.worktree) {
+        let cwd = match (worktree, &context.worktree) {
             (Some(wt), Some((id, path, false)))
                 if &wt.worktree_id == id && &wt.worktree_path == path =>
             {
@@ -114,7 +152,6 @@ impl OrchestrationSupervisor {
                 .join(&claim.dispatch_id),
             _ => return Err(missing()),
         };
-        let lease_file = worker.lease_file.as_deref().ok_or_else(missing)?;
         let rotated_token = if let Some((path, token)) = rotation {
             if path != lease_file {
                 return Err(missing());
@@ -170,7 +207,7 @@ impl OrchestrationSupervisor {
         )?;
         #[cfg(any(windows, target_os = "macos"))]
         if resolved.adapter == super::super::supervisor_actors::ResolvedAdapter::AcpV2 {
-            let super::super::supervisor_actors::WorkerActor::Acp(actor) = &worker.actor else {
+            let super::super::supervisor_actors::WorkerActor::Acp(actor) = actor else {
                 return Err(missing());
             };
             if !context.read_only
@@ -535,6 +572,11 @@ for raw in sys.stdin:
             .unwrap()
             .unwrap();
         let dispatch = claimed.dispatch_id.clone();
+        let sup = Arc::new(sup);
+        super::super::super::lease_renewal::hosted::verify_managed_renewal(
+            &sup, &dispatch, &profile,
+        )
+        .await;
         let home = profile.join("provider-homes").join(&dispatch);
         let marker = home.join(".claude/projects/turns.txt");
 

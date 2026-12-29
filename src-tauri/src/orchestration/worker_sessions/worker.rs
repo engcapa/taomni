@@ -67,7 +67,8 @@ impl OrchestrationService {
                 }
                 return Err(denied());
             };
-            if access != op.approval.access || (!list && op_id != op.id) {
+            op.approval.access.verify_current(access)?;
+            if !list && op_id != op.id {
                 return Err(denied());
             }
             op

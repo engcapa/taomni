@@ -287,6 +287,14 @@ jobs:
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           grep -F 'temp_index_checkpoint_restores_managed_worktree_and_enforces_r3_03_in_place_guards ... ok' ../evidence/unit-regressions.log
+          grep -F 'r190_extends_only_the_same_live_worker_within_the_last_minute ... ok' ../evidence/unit-regressions.log
+          grep -F 'r190_grant_caps_every_extension_and_expired_attempts_cannot_revive ... ok' ../evidence/unit-regressions.log
+          grep -F 'r190_cli_and_delegate_renew_together_or_neither ... ok' ../evidence/unit-regressions.log
+          grep -F 'r190_commit_or_ownership_loss_never_publishes_a_lease ... ok' ../evidence/unit-regressions.log
+          grep -F 'r190_rechecks_grant_scope_issuance_and_vault ... ok' ../evidence/unit-regressions.log
+          grep -F 'r190_changed_files_fence_only_the_current_attempt_and_revoke_its_cli ... ok' ../evidence/unit-regressions.log
+          grep -F 'r190_idle_and_replaced_owners_are_left_untouched ... ok' ../evidence/unit-regressions.log
+          grep -F 'r190_lease_extension_does_not_extend_a_database_approval ... ok' ../evidence/unit-regressions.log
           grep -F 'r186_wasi_text_is_bound_to_a_distinct_program_and_local_transport ... ok' ../evidence/unit-regressions.log
           grep -F 'r186_wasi_rechecks_the_exact_lease_file_prior_to_release ... ok' ../evidence/unit-regressions.log
           grep -F 'r182_text_mode_is_explicit_bound_to_the_pair_and_cannot_enable_any_tool ... ok' ../evidence/unit-regressions.log

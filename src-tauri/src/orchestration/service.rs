@@ -648,6 +648,17 @@ impl OrchestrationService {
         &self,
         write: impl FnOnce(&mut OrchestrationStore) -> Result<T, OrchestrationError>,
     ) -> Result<T, OrchestrationError> {
+        self.commit_then(write, Ok)
+    }
+
+    /// Publish a staged in-memory change only after the durable transaction,
+    /// before a competing writer can change the authority it depended on.
+    /// Errors from publish cannot roll back SQL. It must not reenter the store.
+    pub(super) fn commit_then<T, U>(
+        &self,
+        write: impl FnOnce(&mut OrchestrationStore) -> Result<T, OrchestrationError>,
+        publish: impl FnOnce(T) -> Result<U, OrchestrationError>,
+    ) -> Result<U, OrchestrationError> {
         let mut store = self.store_guard()?;
         let (value, events) = store.atomic(|store| {
             let before = store
@@ -660,7 +671,7 @@ impl OrchestrationService {
         for event in events {
             let _ = self.events_tx.send(event);
         }
-        Ok(value)
+        publish(value)
     }
 
     pub fn with_store<F, R>(&self, f: F) -> Result<R, String>

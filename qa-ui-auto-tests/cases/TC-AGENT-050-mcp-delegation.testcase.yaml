@@ -219,6 +219,9 @@ verification:
     reason: Check keyboard, IME, labels, both locales, themes and font endpoints. With more than twelve agents check the shared
       combobox and its keyboard focus.
   native:
+  - check: Coordinator renewal keeps both audiences separate
+    method: external
+    reason: Use one active coordinator beyond the first TTL. Verify CLI and stdio delegation still work for their original audiences and both refuse cross-use. Change the companion file or lock the Vault before renewal. Neither credential may be extended and the replacement file must survive cleanup.
   - check: Dedicated delegation credentials and per-provider protocol configuration
     method: external
     reason: Use a paired CLI, private temporary profile and approved Linux agents. Validate two separate credentials, generic CLI

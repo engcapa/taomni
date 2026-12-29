@@ -613,3 +613,45 @@ async fn r139_only_terminal_failures_can_carry_a_fixed_reason_and_recovery_prese
 
 #[path = "ssh_flows.rs"]
 mod ssh_flows;
+
+#[tokio::test]
+async fn r190_lease_extension_does_not_extend_a_database_approval() {
+    let f = Fixture::new();
+    let operation = f.operation();
+    use crate::orchestration::ipc::{DEFAULT_LEASE_TTL_MS, renewal::Issuance};
+    use sha2::{Digest, Sha256};
+    let lease = &f.lease;
+    let now = lease.expires_at_ms - 60_000;
+    let issuance = Issuance {
+        subject: &lease.principal,
+        role: lease.role,
+        run: lease.run_id.as_deref().unwrap(),
+        dispatch: f.dispatch(),
+        epoch: lease.epoch,
+        generation: f.owner.generation(),
+        instance: f.owner.instance_id(),
+        cli: Sha256::digest(format!("{}\n", lease.token).as_bytes()).into(),
+        delegate: None,
+        expires: lease.expires_at_ms,
+    };
+    let updated = now + DEFAULT_LEASE_TTL_MS;
+    let extension = f
+        .owner
+        .leases
+        .prepare_extension(&issuance, now, updated)
+        .unwrap();
+    assert_eq!(extension.publish(now).unwrap(), updated);
+    assert_eq!(operation.approval.access.deadline, lease.expires_at_ms);
+    let listed = f.invoke(json!({"action":"session.list"})).result.unwrap();
+    assert_eq!(listed["items"][0]["operationId"], operation.id);
+    assert!(listed["items"][0]["expiresAtMs"].as_i64().unwrap() <= lease.expires_at_ms);
+    operation.publish(projection()).unwrap();
+    let read = json!({"action":ACTION,"operationId":operation.id});
+    assert!(f.invoke(read.clone()).ok);
+    assert!(!f.invoke(read).ok);
+    let mut original = operation.approval.access.clone();
+    let store = f.owner.store_guard().unwrap();
+    original.verify(&f.owner, &store).unwrap();
+    original.deadline = now_ms();
+    assert!(original.verify(&f.owner, &store).is_err());
+}

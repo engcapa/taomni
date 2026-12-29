@@ -127,12 +127,17 @@ async fn run_supervisor_loop(
     cancel: CancellationToken,
 ) {
     let mut events_rx = service.event_receiver();
+    let lease_monitor = tokio::spawn(supervisor.clone().monitor_leases(cancel.child_token()));
     let mut sweep = tokio::time::interval(Duration::from_millis(80));
     sweep.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut pump_handles: Vec<tokio::task::JoinHandle<()>> = Vec::new();
     let mut should_claim = true;
 
     while !stop.load(Ordering::Acquire) && !service.is_frozen() {
+        if supervisor.managed && lease_monitor.is_finished() {
+            service.shutdown();
+            break;
+        }
         pump_handles.retain(|h| !h.is_finished());
         drain_stopping_workers(&service, &supervisor).await;
         if service.is_frozen() {
@@ -196,6 +201,9 @@ async fn run_supervisor_loop(
 
     // R3-07: Cancel all worker pumps first, stop all actors & process trees, then join pumps with bounded timeout!
     cancel.cancel();
+    if lease_monitor.await.is_err() {
+        service.shutdown();
+    }
     supervisor.shutdown_all().await;
     for handle in pump_handles {
         if tokio::time::timeout(Duration::from_millis(500), handle)

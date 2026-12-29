@@ -25,9 +25,6 @@ mod text_binding;
 #[cfg(all(any(windows, target_os = "macos"), test))]
 #[path = "acp_text_hosted.rs"]
 mod text_hosted;
-#[cfg(any(target_os = "macos", all(test, unix)))]
-#[path = "acp_text_unix.rs"]
-mod text_unix;
 use super::adapters::{
     AcpNegotiatedCapabilities, AcpProtocolVersion, AdapterEvent, AdapterEventEnvelope,
     ResumeOutcome, negotiate_acp_capabilities,
@@ -96,6 +93,21 @@ pub struct AcpActor {
 }
 
 impl AcpActor {
+    pub(super) fn transport_live(&self) -> bool {
+        if self.stopped.load(Ordering::Acquire) {
+            return false;
+        }
+        for task in [&self.reader_task, &self.writer_task] {
+            let Ok(guard) = task.try_lock() else {
+                return false;
+            };
+            if guard.as_ref().is_none_or(|t| t.is_finished()) {
+                return false;
+            }
+        }
+        self.child.try_lock().is_ok_and(|mut proc| proc.running())
+    }
+
     pub async fn spawn(plan: AcpLaunchPlan) -> Result<Self, OrchestrationError> {
         let peer_pin = if plan.requested_version == AcpProtocolVersion::V2
             && plan

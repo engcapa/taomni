@@ -12,6 +12,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
+#[path = "lease_renewal/registry.rs"]
+pub(super) mod renewal;
+
 pub const DEFAULT_LEASE_TTL_MS: i64 = 5 * 60 * 1000;
 pub const MAX_IPC_FRAME_BYTES: usize = 1024 * 1024;
 
@@ -96,7 +99,9 @@ impl ProxyLeaseRegistry {
             dispatch_id,
             epoch,
             audience: audience.into(),
-            expires_at_ms: now + DEFAULT_LEASE_TTL_MS,
+            expires_at_ms: now
+                .checked_add(DEFAULT_LEASE_TTL_MS)
+                .ok_or_else(super::provider_private::unavailable)?,
             revoked: false,
         };
         self.leases

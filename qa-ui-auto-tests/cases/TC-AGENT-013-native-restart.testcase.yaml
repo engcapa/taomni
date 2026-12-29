@@ -205,6 +205,9 @@ verification:
     method: manual
     reason: Review the retained screenshot in the selected window and theme.
   native:
+  - check: Live managed worker renewal with the paired CLI
+    method: external
+    reason: Require managed_resident_seed_rotation_fences_before_third_prompt on a disposable Linux profile. Use the matching CLI over the private socket before and after the full five-minute TTL. Check the same active process, unchanged lease bytes, one authorization event and no secrets in results. Verify idle wake rotates the epoch and a changed login fences the old provider before any further prompt. Separately check expiry, revocation during renewal and supervisor shutdown on each supported platform.
   - check: Opt-in desktop directory protection
     method: external
     reason: Require native_profile_root_recovery_requires_explicit_scope_and_offline_desktop. Reject the old file-only command on a read-shared directory. Hold notes.db open and require denial. Preview --include-profile-root twice with a changed marker and reject the stale confirmation. Verify other databases are untouched and a new WAL inherits private access.

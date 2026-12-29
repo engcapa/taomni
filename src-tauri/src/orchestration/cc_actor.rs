@@ -85,6 +85,23 @@ pub struct CcActor {
 }
 
 impl CcActor {
+    pub(super) fn transport_live(&self) -> bool {
+        if self.stopped.load(Ordering::Acquire) {
+            return false;
+        }
+        for task in [&self.reader_task, &self.writer_task] {
+            let Ok(guard) = task.try_lock() else {
+                return false;
+            };
+            if guard.as_ref().is_none_or(|t| t.is_finished()) {
+                return false;
+            }
+        }
+        self.child
+            .try_lock()
+            .is_ok_and(|mut proc| proc.try_wait().is_ok_and(|s| s.is_none()))
+    }
+
     pub async fn spawn(plan: CcLaunchPlan) -> Result<Self, OrchestrationError> {
         let args = plan.build_args();
         let mut cmd = prepare_windowless_command(

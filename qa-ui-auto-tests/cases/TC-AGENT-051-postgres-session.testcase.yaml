@@ -326,6 +326,9 @@ verification:
     reason: Check keyboard, IME, focus return, both locales, themes and font endpoints. Repeat with 12 or more targets and a 128-column
       review.
   native:
+  - check: A worker renewal cannot prolong a personal decision
+    method: external
+    reason: Review the disposable read near the first CLI expiry. A successful renewal must leave the previous approval deadline intact. Wait past that deadline and confirm release fails, with no data in history. Repeat after a new review while still authorized.
   - check: Private PostgreSQL role, read-only connection, cancellation and lease
     method: external
     reason: Use disposable TLS PostgreSQL, an isolated Linux QA profile, and the matching CLI on the same source. Verify role/ACL,
