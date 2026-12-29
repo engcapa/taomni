@@ -123,6 +123,21 @@ describe("standalone HTML document tabs", () => {
     expect(onEmpty).not.toHaveBeenCalled();
   });
 
+  it("routes the main menu close to the current document once and ignores it in a child", async () => {
+    const main = await setup(["a", "b"]);
+    fireEvent.click(tabs()[1]);
+    act(() => { htmlPreviewCommands()!.close(); });
+    await waitFor(() => expect(tabs()).toHaveLength(1));
+    expect(main.close).toHaveBeenCalledExactlyOnceWith(expect.anything(), file("b"));
+    expect(active()).toHaveTextContent("a.html");
+    main.view.unmount();
+    const child = await setup(["c"], true);
+    expect(htmlPreviewCommands()).toBeUndefined();
+    act(() => { htmlPreviewCommands()?.close(); });
+    expect(child.close).not.toHaveBeenCalled();
+    expect(active()).toHaveTextContent("c.html");
+  });
+
   it("provides a keyboard menu, returns focus and acts on the original inactive row", async () => {
     const { closeMany } = await setup(["a", "b", "c"]);
     active().focus();

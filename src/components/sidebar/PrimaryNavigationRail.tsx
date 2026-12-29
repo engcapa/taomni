@@ -94,7 +94,7 @@ export function PrimaryNavigationRail({
     { mode: "workspaces", testId: "nav-mode-workspaces", label: t("platform.workspaces"), icon: <Boxes /> },
     { mode: "sessions", testId: "side-tab-sessions", label: t("sidebar.sideTabSessions"), icon: <PanelsTopLeft /> },
     { mode: "browser", testId: "side-tab-browser", label: t("sidebar.sideTabBrowser"), icon: <AppWindow /> },
-    ...(hasHtmlDocuments || hasHtmlReferences ? [{
+    ...(hasHtmlDocuments || hasHtmlReferences || activeSideTab === "html-preview" ? [{
       mode: "html-preview" as const, testId: "side-tab-html-preview", label: t("html.workspaceTitle"), icon: <FileCode2 />,
     }] : []),
     { mode: "explorer", testId: "side-tab-explorer", label: t("menu.fileExplorer"), icon: <FolderOpen /> },

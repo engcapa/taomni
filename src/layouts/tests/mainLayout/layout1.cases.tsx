@@ -85,6 +85,32 @@ export function registerMainLayoutLayout1Cases() {
       expect(useAppStore.getState().sidebarCollapsed).toBe(false);
     });
 
+    it("keeps local HTML recovery independent of the online group and the background session", async () => {
+      localStorage.setItem("taomni.browser.localHtmlPending.v1", JSON.stringify([{
+        docKey: "/docs/sample.html", path: "/docs/sample.html", origin: "viewer-tabs", source: "local", addedAt: 1,
+      }]));
+      useAppStore.setState({
+        activeTabId: "ssh-tab", sidebarCollapsed: false,
+        sidebarCollapsedByGroup: { "code-workspace": true, terminal: false, other: false },
+      });
+      render(<MainLayout />);
+      expect(useAppStore.getState().sidebarCollapsed).toBe(false);
+      act(() => useAppStore.getState().setActiveSideTab("html-preview"));
+      expect(await screen.findByTestId("html-pending-card")).toHaveTextContent("/docs/sample.html");
+      expect(screen.getByTestId("html-preview-home")).toBeVisible();
+      expect(screen.queryByTestId("html-frame")).toBeNull();
+      expect(screen.queryByTestId("browser-workspace")).toBeNull();
+      expect(screen.queryByTestId("browser-surface-slot")).toBeNull();
+      expect(screen.queryByTestId("main-sidebar-resize-handle")).toBeNull();
+      expect(screen.getByTestId("global-session-surface")).toHaveStyle({ display: "none" });
+      fireEvent.click(screen.getByTestId("mock-sidebar-toggle"));
+      expect(useAppStore.getState()).toMatchObject({ activeTabId: "ssh-tab", sidebarCollapsed: true });
+      act(() => useAppStore.getState().setActiveSideTab("sessions"));
+      expect(screen.queryByTestId("html-preview-home")).toBeNull();
+      expect(useAppStore.getState()).toMatchObject({ activeTabId: "ssh-tab", sidebarCollapsed: false });
+      expect(useAppStore.getState().tabs.map(tab => tab.id)).toEqual(["welcome", "ssh-tab"]);
+    });
+
     it("enters Browser as a rail-only surface, mounts the lazy workspace with the tab host and restores Sessions", async () => {
       useAppStore.setState({
         activeTabId: "ssh-tab",

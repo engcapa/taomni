@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "../../../lib/i18n";
+import { zoomFromMenu } from "../../../lib/pageZoom";
 import { resetLocalHtmlTabUiState } from "../../../lib/openFile/localHtmlTransferState";
 import { LocalHtmlDocument } from "./LocalHtmlDocument";
 
@@ -53,6 +54,30 @@ afterEach(() => {
 });
 
 describe("Core HTML document without a browser tab", () => {
+  it("registers one foreground zoom target and retires it during transfer and on unmount", () => {
+    const props = properties();
+    const view = render(<LocalHtmlDocument {...props} />);
+    const panel = screen.getByTestId("html-preview");
+    vi.spyOn(panel, "getClientRects").mockReturnValue([new DOMRect(0, 0, 640, 480)] as unknown as DOMRectList);
+    const zoom = screen.getByTestId("html-zoom");
+    expect(zoom).toHaveValue("100");
+    act(() => { expect(zoomFromMenu("in")).toBe(true); });
+    expect(zoom).toHaveValue("110");
+    fireEvent.keyDown(panel, { ctrlKey: true, key: "=", isComposing: true });
+    expect(zoom).toHaveValue("110");
+    fireEvent.keyDown(panel, { ctrlKey: true, key: "-" });
+    expect(zoom).toHaveValue("100");
+    view.rerender(<LocalHtmlDocument {...props} transferLocked />);
+    expect(zoomFromMenu("in")).toBe(false);
+    view.rerender(<LocalHtmlDocument {...props} />);
+    act(() => { expect(zoomFromMenu("out")).toBe(true); });
+    expect(zoom).toHaveValue("90");
+    act(() => { expect(zoomFromMenu("reset")).toBe(true); });
+    expect(zoom).toHaveValue("100");
+    view.unmount();
+    expect(zoomFromMenu("in")).toBe(false);
+  });
+
   it("exposes no network, directory or internal-browser authority", async () => {
     const props = properties();
     render(<LocalHtmlDocument {...props} />);

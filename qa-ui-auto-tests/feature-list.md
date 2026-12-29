@@ -17586,6 +17586,12 @@ status: implemented
 area: files/viewer
 components: [ViewerShell, LiveWindow, GitSidebar, NotepadEditor, ImageViewer, MarkdownEditor, MarkdownImport, FileOpenSettings]
 files:
+  - src/lib/i18n/locales/localHtml.ts
+  - src/components/viewer/localHtml/**
+  - src/lib/ipc/localHtml*.ts
+  - src-tauri/src/commands/viewer_local_html.rs
+  - src-tauri/src/commands/viewer_local_html/**
+  - src-tauri/src/viewer/local_html/**
   - src/components/viewer/ModuleDocumentPane.tsx
   - src/components/viewer/DelimitedDocumentPane.tsx
   - src-tauri/src/viewer/tiff_preview.rs
@@ -17700,6 +17706,12 @@ controls:
     kind: display
   - id: html-recovery-toggle
     selector: '[data-testid="html-recovery-toggle"]'
+    kind: interactive
+  - id: html-preview-home
+    selector: '[data-testid="html-preview-home"]'
+    kind: display
+  - id: html-open-file
+    selector: '[data-testid="html-open-file"]'
     kind: interactive
   - id: live-window
     selector: '[data-testid="live-window"]'
@@ -23349,6 +23361,8 @@ TC-BV2-OFFLINE-RESTART-001 exercises full Windows shutdown after an explicit dis
 TC-BV2-OFFLINE-TEMP-001 opens a ZIP member from Explorer in the offline HTML owner. Check the read-only editor, disabled save and Code actions, refresh, switching to the archive and back, two distinct temporary copies and absence of each file after its final close. Preserve the original ZIP digest and exclude the copy from recents, drafts and recovery.
 
 TC-BV2-OFFLINE-FILE-001 saves a local File session without opening it, then checks that an explicit open, project tree selection and reactivation share a single offline report, one recent file and the original dirty source. Closing discards the approved draft without changing the saved session or source bytes.
+
+TC-BV2-OFFLINE-PICK-001 (Browser) and TC-BV2-OFFLINE-PICK-002 (Native) check cancellation, a rejected text file and an explicit HTML selection on the recovery home. A keyboard close must leave the unrelated recovery reference intact. Both file digests must remain unchanged.
 
 TC-BV2-OFFLINE-NAV-001 checks the temporary `side-tab-html-preview` entry and the separate `html-preview-surface`. Recovery requires an explicit open. Switching to the online group preserves the draft. The main Close Active Tab command must target the foreground report, preserve it on Escape and return to the original browser tab after discard.
 

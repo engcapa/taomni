@@ -2037,6 +2037,8 @@
 - `[data-testid="html-preview-surface"]` — display — F-FILEOPEN-1.html-preview-surface
 - `[data-testid="html-document-strip-host"]` — display — F-FILEOPEN-1.html-document-strip-host
 - `[data-testid="html-recovery-toggle"]` — interactive — F-FILEOPEN-1.html-recovery-toggle
+- `[data-testid="html-preview-home"]` — display — F-FILEOPEN-1.html-preview-home
+- `[data-testid="html-open-file"]` — interactive — F-FILEOPEN-1.html-open-file
 - `[data-testid="live-window"]` — display — F-FILEOPEN-1.live-window
 - `[data-testid="git-sidebar"]` — display — F-FILEOPEN-1.git-sidebar
   ↳ `[data-testid="terminal"] [data-testid="git-sidebar"]` — alias

@@ -22,9 +22,9 @@ function usePendingLocalHtml(): PendingLocalHtmlRef[] {
  * local references. Each card grants and opens only when the user clicks it;
  * no script, request or grant happens on mount.
  */
-export function LocalHtmlPendingPanel({ onOpened, signal, expanded = true }: {
+export function LocalHtmlPendingPanel({ onOpened, beginSelection, expanded = true }: {
   onOpened?: (tabId: string) => void;
-  signal?: AbortSignal;
+  beginSelection?: () => AbortSignal;
   expanded?: boolean;
 } = {}) {
   const t = useT();
@@ -34,7 +34,9 @@ export function LocalHtmlPendingPanel({ onOpened, signal, expanded = true }: {
   const opening = useRef(false);
 
   const open = useCallback(async (ref: PendingLocalHtmlRef, relocate = false) => {
-    if (opening.current || signal?.aborted) return;
+    if (opening.current) return;
+    const signal = beginSelection?.();
+    if (signal?.aborted) return;
     opening.current = true;
     setBusy({ key: ref.docKey, relocate });
     setErrors((current) => { const next = { ...current }; delete next[ref.docKey]; return next; });
@@ -70,7 +72,7 @@ export function LocalHtmlPendingPanel({ onOpened, signal, expanded = true }: {
       opening.current = false;
       setBusy(null);
     }
-  }, [onOpened, signal, t]);
+  }, [onOpened, beginSelection, t]);
 
   // Collapsing the list hides every path and keeps the one in-flight
   // selection. A quick reopen must not start a second picker or grant.

@@ -47,7 +47,7 @@ describe("LocalHtmlPendingPanel", () => {
     const controller = new AbortController();
     let finish!: (path: string) => void;
     mocks.selectFilePath.mockReturnValueOnce(new Promise<string>(resolve => { finish = resolve; }));
-    render(<LocalHtmlPendingPanel signal={controller.signal} />);
+    render(<LocalHtmlPendingPanel beginSelection={() => controller.signal} />);
     fireEvent.click(screen.getByTestId("html-pending-relocate"));
     expect(screen.getByTestId("html-pending-relocate")).toHaveAttribute("aria-busy", "true");
     expect(screen.getByTestId("html-pending-open")).toBeDisabled();
