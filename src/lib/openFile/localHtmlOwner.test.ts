@@ -34,6 +34,7 @@ function setup() {
     receiveDetach: vi.fn<LocalHtmlTransport["receiveDetach"]>(),
     returnToMain: vi.fn<LocalHtmlTransport["returnToMain"]>().mockResolvedValue(undefined),
     acceptReturn: vi.fn<LocalHtmlTransport["acceptReturn"]>(),
+    declineReturn: vi.fn<LocalHtmlTransport["declineReturn"]>().mockResolvedValue(undefined),
     pending: vi.fn<LocalHtmlTransport["pending"]>().mockResolvedValue([]),
     reopen: vi.fn<LocalHtmlTransport["reopen"]>(),
     snapshot: vi.fn<LocalHtmlTransport["snapshot"]>().mockResolvedValue([]),
@@ -442,6 +443,24 @@ describe("Core offline preview window handoff", () => {
     expect(service.getSnapshot()).toEqual({ documents: [], activeId: null });
     expect(transport.close).not.toHaveBeenCalled();
     expect(transport.reopen).not.toHaveBeenCalled();
+  });
+
+  it("declines only the addressed return when main becomes busy during attach", async () => {
+    const { service, transport, notify } = setup();
+    const attached = deferred<typeof lease>();
+    transport.attach.mockReturnValueOnce(attached.promise);
+    const prior = service.getSnapshot();
+    let ready = true;
+    const notice = "e".repeat(32);
+    const received = service.acceptReturn(notice, () => ready);
+    await vi.waitFor(() => expect(transport.attach).toHaveBeenCalledOnce());
+    ready = false;
+    attached.resolve(lease);
+    await expect(received).resolves.toEqual([]);
+    expect(transport.declineReturn).toHaveBeenCalledExactlyOnceWith(lease, notice);
+    expect(transport.acceptReturn).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
+    expect(service.getSnapshot()).toBe(prior);
   });
 
   it("appends returned references to main without disturbing live files or trusting event contents", async () => {

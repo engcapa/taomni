@@ -116,6 +116,10 @@ enum Request {
         instance: String,
         notice: String,
     },
+    DeclineReturn {
+        instance: String,
+        notice: String,
+    },
     Pending {
         instance: String,
     },
@@ -231,7 +235,8 @@ fn operation(owner: &Owner, label: &str, request: Request) -> Result<Reply, Fail
         Request::Detach { .. }
         | Request::ReceiveDetach { .. }
         | Request::ReturnToMain { .. }
-        | Request::AcceptReturn { .. } => {
+        | Request::AcceptReturn { .. }
+        | Request::DeclineReturn { .. } => {
             return Err(denied("native-transfer-required"));
         }
         Request::Pending { instance } => Reply::Pending(owner.pending(&lease(instance))?),
@@ -440,6 +445,10 @@ async fn viewer_local_html(
             active_id,
         )
         .await?;
+        return Ok(Reply::Closed);
+    }
+    if let Request::DeclineReturn { instance, notice } = request {
+        owner.decline_return(&Lease { label, instance }, &notice)?;
         return Ok(Reply::Closed);
     }
     if let Request::AcceptReturn { instance, notice } = request {

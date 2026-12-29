@@ -67,6 +67,7 @@ export interface LocalHtmlTransport {
   receiveDetach(lease: LocalHtmlLease): Promise<LocalHtmlGroup>;
   returnToMain(lease: LocalHtmlLease, documents: readonly LocalHtmlVersion[], activeId: string): Promise<void>;
   acceptReturn(lease: LocalHtmlLease, notice: string): Promise<LocalHtmlGroup>;
+  declineReturn(lease: LocalHtmlLease, notice: string): Promise<void>;
   pending(lease: LocalHtmlLease): Promise<LocalHtmlReference[]>;
   reopen(lease: LocalHtmlLease, version: LocalHtmlVersion & { source?: LocalHtmlOpenSource }, requestId: string): Promise<LocalHtmlPreview>;
   snapshot(lease: LocalHtmlLease): Promise<LocalHtmlPreview[]>;
@@ -114,6 +115,8 @@ export const localHtmlTransport: LocalHtmlTransport = {
     invoke("viewer_local_html", { request: {
       op: "returnToMain", instance, activeId, documents: documents.map(({ id, generation }) => ({ id, generation })),
     } }),
+  declineReturn: ({ instance }, notice) =>
+    invoke("viewer_local_html", { request: { op: "declineReturn", instance, notice } }),
   acceptReturn: ({ instance }, notice) =>
     invoke("viewer_local_html", { request: { op: "acceptReturn", instance, notice } }),
   pending: ({ instance }) => invoke("viewer_local_html", { request: { op: "pending", instance } }),

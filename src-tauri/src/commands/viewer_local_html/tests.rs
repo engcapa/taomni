@@ -59,6 +59,8 @@ fn protocol_rejects_extra_authority_and_omitted_instance_or_generation() {
         json!({"op":"returnToMain","instance":"x","documents":[],"activeId":"a","target":"preferred"}),
         json!({"op":"returnToMain","instance":"x","documents":[{"id":"a","generation":1,"url":"extra"}],"activeId":"a"}),
         json!({"op":"returnToMain","documents":[],"activeId":"a"}),
+        json!({"op":"declineReturn","instance":"x"}),
+        json!({"op":"declineReturn","instance":"x","notice":"n","target":"main"}),
         json!({"op":"acceptReturn","instance":"x"}),
         json!({"op":"acceptReturn","instance":"x","notice":"n","activeId":"a"}),
         json!({"op":"detach","instance":"x","documents":[{"id":"a","generation":1,"url":"extra"}],"activeId":"a"}),

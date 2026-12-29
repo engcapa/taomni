@@ -23548,7 +23548,7 @@ TC-BV2-OFFLINE-SFTP-001 opens a loopback SFTP report from the real attached file
 
 TC-BV2-OFFLINE-TEMP-001 opens a ZIP member from Explorer in the offline HTML owner. Check the read-only editor, disabled save and Code actions, refresh, switching to the archive and back, two distinct temporary copies and absence of each file after its final close. Preserve the original ZIP digest and exclude the copy from recents, drafts and recovery.
 
-TC-BV2-OFFLINE-TEMP-002 moves a read-only ZIP member to a native child, compares both windows' observed paths and source hashes, and requires cleanup after closing both a rendered and an unopened reference. A Vault lock retires a third copy while its pending child remains covered. The archive stays unchanged and no temporary path may be recovered.
+TC-BV2-OFFLINE-TEMP-002 moves a read-only ZIP member to a native child, compares both windows' observed paths and source hashes, and requires cleanup after closing both a rendered and an unopened reference. A third copy returns to main pending, is explicitly reopened with the same file and read-only status, and disappears at final close. A Vault lock retires a fourth copy while its pending child remains covered. The archive stays unchanged and no temporary path may be recovered.
 
 TC-BV2-OFFLINE-EXPLORER-001 moves two explicit Explorer HTML selections to one detached offline window. From main, use double-click, the command bar and the preview pane to select each original document. Verify the pending and ready states, the original child draft after switching back, cancelled and confirmed closing and both file digests.
 

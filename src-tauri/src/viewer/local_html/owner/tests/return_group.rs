@@ -96,6 +96,46 @@ async fn returning_both_live_and_pending_documents_rotates_all_handles_without_l
 }
 
 #[tokio::test]
+async fn declining_a_return_wakes_only_its_sender_and_keeps_its_active_file() {
+    let f = Fixture::new();
+    let a = f.open();
+    let (child, moved) = detach(&f, &[&a]).await;
+    let file = f
+        .owner
+        .reopen_pending(&child, &pending(&moved.documents[0]), "child")
+        .unwrap();
+    let reserve = || {
+        f.owner
+            .prepare_return(&child, &f.main, vec![version(&file)], a.id.clone())
+            .unwrap()
+    };
+    let first = reserve();
+    let old = first.notice.clone();
+    let mut expired = f.main.clone();
+    expired.instance.push('x');
+    assert!(f.owner.decline_return(&child, &old).is_err());
+    assert!(f.owner.decline_return(&expired, &old).is_err());
+    assert!(f.owner.decline_return(&f.main, "other").is_err());
+    f.owner.decline_return(&f.main, &old).unwrap();
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_secs(1), first.wait())
+            .await
+            .expect("decline must wake the sender immediately")
+            .is_err()
+    );
+    assert!(f.owner.pending(&f.main).unwrap().is_empty());
+    assert_eq!(f.fetch(&file.url, &child).await.0, StatusCode::OK);
+    let retry = reserve();
+    assert!(f.owner.decline_return(&f.main, &old).is_err());
+    assert!(f.owner.accept_return(&f.main, &old).is_err());
+    let group = f.owner.accept_return(&f.main, &retry.notice).unwrap();
+    retry.wait().await.unwrap();
+    assert_eq!(group.active_id, a.id);
+    assert_eq!(f.owner.pending(&f.main).unwrap(), group.documents);
+    assert!(f.owner.snapshot(&child).unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn partial_or_changed_returns_cannot_replace_a_main_document_or_drop_a_child_reference() {
     let f = Fixture::new();
     let a = f.open();

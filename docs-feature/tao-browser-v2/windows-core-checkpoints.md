@@ -71,3 +71,24 @@ Final integrated Explorer and return run inputs
 - Isolated `com.taomni.app.qa` Release SHA-256 `b17be7fad2cc33831d02511271e188bfea154e1e1eca252208217b343b36a38c`
 
 The integrated checks passed 233 Rust tests, 1,012 Vitest tests, 20 observer tests, 16 static retention tests, TypeScript, refactor gates and the catalog audit. Only the affected Rust files were clean under rustfmt. The full vendor formatting baseline still differs. The last two rows predate the explicit busy-window refusal and the extended archive round trip. They do not cover the new 009/010 file-open cases, a current signed Mail module, real system picker dialogs or live CEF.
+
+## 2026-12-29 · 01C and 01F offline returns and General preferences
+
+This selection includes the integrated General preference UI from `d1cbe0ac5` and a recipient-side busy check. The listener ignores duplicate notices, stale generations, a locked profile and events after disposal. An active save review can decline the exact reservation. The sender is notified immediately and retains its document without waiting for expiry. An unrelated or superseded request cannot release a later hold. Moving to another side tab before receipt prevents the asynchronous response taking over.
+
+TC-BV2-OFFLINE-TEMP-002 now has 166 steps. The extra 54 steps follow one live read-only ZIP member from main to a child and back. Each change of owner first presents a pending reference. An explicit reopen restores split mode and the original source bytes. The child closes while the file remains registered, then the last close in main removes it. The original active close, unopened close and lock scenarios remain.
+
+TC-BV2-008 exercises the profile choice, General search in two languages, confirmed preference change, effective script refusal, local source draft and proxy transitions. The isolated renderer covers a competing write and a failed read with recovery in TC-BV2-SETTINGS-STATE-001. TC-BROWSER-063 verifies the settings move. TC-FILE-OPEN-006 and the generated preference dialog check cover the former proxy entry. A stored script preference cannot enable execution. This selection predates the additional platform gesture and dirty-close assertions.
+
+| Windows run | Result | Summary SHA-256 | Receipt SHA-256 |
+|---|---|---|---|
+| Browser `pref-b1/run-20261229-185701-818035400` | 17 passed in 218.9 s | `6e4001e52bb6ebc98319d0d2c13e6c89dec7522e5799e4d9ae5a29195c649671` | `b12aeccba8e91b631dadd124acee1783cc60dcdd887afe3b413f5fc663164cf1` |
+| Native `pref-n1/run-20261229-190509-750516600` | 20 passed in 743.5 s | `dee701b40d0fc7df48e0fc2a78aeca0145cb82f63277cd393db0c50d8a6c5e16` | `958c2059233565ee62677925605458de66f48eabe21f9317f1ac24247379ba1b` |
+
+All 153 Browser and 10,664 Native artifacts matched length and SHA-256. The plans, case hashes, runner identities and successful cleanup of all 20 serial native sessions were checked. Integrated focused checks passed 197 Rust and 486 Vitest tests, TypeScript, catalog audit, changed-file rustfmt and refactor gates. The broader Vitest run separately exposed callers still asserting the old Browser dispatch contract. Those need their own retest.
+
+- Source SHA-256 `5a1c508308f6b6f4407b69ba7862dd4505186be6b7eff2374ace9f824103f3f1`
+- Runner SHA-256 `04b9862bb683dbc84949a53a05f8bae7f5446b18efaa98d126b271382a81d99e`
+- Isolated `com.taomni.app.qa` Release SHA-256 `496350b08b4f7329b30148d4a13c992372fabb71ab658e6733cf253dcc5479a0`
+
+No system file chooser, trusted CEF run or production installation was requested. The old online runtime still participates in shutdown. Final Core-only migration and real signed-module receipts remain open.

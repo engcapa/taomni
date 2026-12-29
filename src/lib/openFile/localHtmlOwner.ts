@@ -313,13 +313,19 @@ export class LocalHtmlOwner {
 
   /** A native notice conveys no document authority. A successful claim
    * appends only pending references, retaining the main window's editors. */
-  acceptReturn(notice: string): Promise<readonly LocalHtmlReference[]> {
+  acceptReturn(notice: string, ready: () => boolean = () => true): Promise<readonly LocalHtmlReference[]> {
     return this.serialize(async epoch => {
       this.assertCurrent(epoch);
       if (!/^[a-f0-9]{32}$/.test(notice)) stale("transfer-notice");
       const lease = await this.attach(epoch);
       this.assertCurrent(epoch);
       if (lease.label !== "main") stale("transfer-target");
+      // Another queued operation or the native attach may have opened a
+      // review. Decline before committing any change of ownership.
+      if (!ready()) {
+        await this.transport.declineReturn(lease, notice);
+        return [];
+      }
       const group = await this.transport.acceptReturn(lease, notice);
       this.assertCurrent(epoch);
       const pending = [...(this.state.pending ?? []), ...group.documents];

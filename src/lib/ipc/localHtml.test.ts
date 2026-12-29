@@ -31,10 +31,12 @@ describe("offline preview IPC", () => {
     const doc = { id: "first", generation: 7, path: "private", url: "private", token: "private" };
     await transport.returnToMain(child, [doc], doc.id);
     await transport.acceptReturn({ label: "main", instance: "inside" }, "notice");
+    await transport.declineReturn({ label: "main", instance: "inside" }, "next");
     expect(vi.mocked(invoke).mock.calls).toEqual([
       ["viewer_local_html", { request: { op: "returnToMain", instance: "outside",
         activeId: "first", documents: [{ id: "first", generation: 7 }] } }],
       ["viewer_local_html", { request: { op: "acceptReturn", instance: "inside", notice: "notice" } }],
+      ["viewer_local_html", { request: { op: "declineReturn", instance: "inside", notice: "next" } }],
     ]);
     vi.mocked(invoke).mockClear();
   });

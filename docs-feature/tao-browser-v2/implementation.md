@@ -61,7 +61,7 @@
 | [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，恢复与文件选择、工作区、File 会话、ZIP、SFTP 双窗共享与 Mail 附件源码已实测，Explorer 首次打开、分离窗交还与 Mail 分配置审批已接入，签名包真实审批及最终 Core-only 待验证） |
 | [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，混合恢复及已提交偏好读取已接入，首次迁移待旧写入者停写，前置未验收） |
 | [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | IN_PROGRESS（`feat/browser-v2`，书签分派、最近连接及 JSON/CSV 往返已接入，移动端和 IM 旧入口已关闭，默认询问、系统目标与书签入口已接入，签名模块交付和最终 Core-only 待验证） |
-| [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | IN_PROGRESS（`feat/browser-v2`，已修正分离窗预览、键盘与字号，Settings 目录和深链已准备；最终组及强制离线待前置） |
+| [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | IN_PROGRESS（`feat/browser-v2`，本地 HTML 与网页链接设置已迁至常规，离线设置及分离窗实测通过，旧在线组退役与文件边界复验待完成） |
 | [01G](#task-01g) | 删除在线运行链并验证 Core-only | 01A～01F、01H | V-00、V-01、V-02、V-03、V-13 | R-01、R-04 | PLANNED |
 | [01H](#task-01h) | 抽取出口转发适配库 | 00A | V-03、V-09 | R-08 | IN_REVIEW（`feat/browser-v2`，Windows 实测通过；前置及托管未验收） |
 | [02A](#task-02a) | 原型供应链和签名包 | 00A | V-04 | R-05 | IN_PROGRESS（`feat/browser-v2`，用户明确要求同步推进 Windows CEF 隔离原型，00A 前置及正式签名未验收） |
@@ -233,6 +233,8 @@
 - **checkpoint（独立准备）**　Settings catalog 校验唯一组与条目归属、旧 Browser 目录单独装配与旧锚点解析；未来 `web-links`/`file-open-local-html` 仅在有效目录中存在时解析，现有用户可见页面、旧组和顺序保持不变。46 项 settings/navigation 单测通过，最终原型 UI、真实迁移和联网策略移除仍待前置；TC-BV2-008 不提前伪造验收。IN_PROGRESS，非 DONE。
 
 - **分离窗与字号**　`f1ed86106` 修复分离窗未载入 viewer 样式的问题，设备和模式支持分组键盘操作，并适配应用字号。TC-BV2-005 共 126 步、TC-BV2-TRANSFER-001 共 68 步。该版本实际 Windows Browser 18/18、Native 5/5 回执核对通过，包含 10px 浅色、18px 深色和分离窗截图。旧联网入口仍在，尚无 OS 输入法及最终 Settings 验收，见[本地记录](development-checkpoints.md#cp-01c--01f--detached-control-layout-and-application-typography-2026-12-28)。
+
+- **应用配置偏好与分离窗交还**　`d1cbe0ac5` 接入常规搜索、当前配置专属选择、作用域重置和旧深链。本地 HTML 的逐页联网、独立代理和身份复制入口已移除。允许记住偏好不改变实际禁用脚本的策略。主窗在保存确认期间可立即拒绝精确的交还申请，避免丢失草稿。TC-BV2-OFFLINE-TEMP-002 扩至 166 步，覆盖交还后的同路径重开与最后释放。Windows Browser 17/17、Native 20/20 通过，见[验证记录](windows-core-checkpoints.md)。首次迁移继续等待旧写入者退出。
 
 <a id="task-01g"></a>
 ### TASK-01G　删除在线运行链并验证 Core-only

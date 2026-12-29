@@ -187,6 +187,23 @@ impl Owner {
         self.receive_group(to, Some(notice))
     }
 
+    /// The exact recipient may decline while a dirty-document decision is
+    /// open. Dropping the sender wakes the child without touching its files.
+    pub(crate) fn decline_return(&self, to: &Lease, notice: &str) -> Result<()> {
+        let mut state = self.lifecycle();
+        state.verify_instance(to)?;
+        let plans = &mut state.transfers.0;
+        if to.label != "main"
+            || !plans
+                .get(&to.label)
+                .is_some_and(|plan| plan.recipient.as_ref() == Some(to) && plan.notice == notice)
+        {
+            return Err(stale("transfer-unknown"));
+        }
+        plans.remove(&to.label);
+        Ok(())
+    }
+
     /// Validate the entire set before retiring a single bearer. The lifecycle
     /// lock keeps both leases and every version stable through publication.
     fn receive_group(&self, to: &Lease, notice: Option<&str>) -> Result<DetachedGroup> {
