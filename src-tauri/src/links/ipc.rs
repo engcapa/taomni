@@ -49,6 +49,13 @@ fn json_reply(value: impl Serialize) -> Result<Value, &'static str> {
 /// Only the application's own route for this exact label may make a request.
 /// A detached window URL is the same one used by windowing::label_for.
 fn shell_route(label: &str, url: &url::Url) -> bool {
+    // On Linux the first WebKitGTK navigation can serialize the custom
+    // scheme root with no trailing slash. Match the entire URL so this
+    // cannot admit a detached route, user info, port, query or fragment.
+    #[cfg(target_os = "linux")]
+    if url.as_str() == "tauri://localhost" {
+        return label == "main";
+    }
     if !matches!(url.path(), "/" | "/index.html") || url.query().is_some() {
         return false;
     }

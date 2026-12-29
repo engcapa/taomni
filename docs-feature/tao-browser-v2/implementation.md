@@ -62,7 +62,7 @@
 | [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，旧写入者已停用。Windows 两版真实升级、一次性提交、热备过滤、独立校验和混合恢复通过，完整验收待完成） |
 | [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | IN_PROGRESS（`feat/browser-v2`，书签分派、最近连接及 JSON/CSV 往返已接入，移动端和 IM 旧入口已关闭，默认询问、系统目标、书签与终端菜单已接入，签名模块交付和最终 Core-only 待验证） |
 | [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | IN_PROGRESS（`feat/browser-v2`，本地 HTML 与网页链接设置已迁至常规，离线设置及分离窗实测通过，009、010 文件边界及旧在线设置退役后本地复验通过，完整验收待完成） |
-| [01G](#task-01g) | 删除在线运行链并验证 Core-only | 01A～01F、01H | V-00、V-01、V-02、V-03、V-13 | R-01、R-04 | IN_PROGRESS（`feat/browser-v2`，旧在线链已摘除。Windows 已验证旧档 UI、跨版本升级、离线整组移交与链接。Linux 26 条 Core 适用 V2 Browser 用例已取得本地通过回执，Native 已扩展，跨平台及托管待验收） |
+| [01G](#task-01g) | 删除在线运行链并验证 Core-only | 01A～01F、01H | V-00、V-01、V-02、V-03、V-13 | R-01、R-04 | IN_PROGRESS（`feat/browser-v2`，旧在线链已摘除。Windows 已验证旧档 UI、跨版本升级、离线整组移交与链接。Linux 26 条 Core 适用 V2 Browser 用例本地通过，退役用例 Native 在三种显示环境通过。新构建、跨平台及托管待验收） |
 | [01H](#task-01h) | 抽取出口转发适配库 | 00A | V-03、V-09 | R-08 | IN_REVIEW（`feat/browser-v2`，Windows 实测通过；前置及托管未验收） |
 | [02A](#task-02a) | 原型供应链和签名包 | 00A | V-04 | R-05 | IN_PROGRESS（`feat/browser-v2`，Windows 隔离原型已实装，Linux 两次构建一致，临时卷写满与中断、QA 签名包安装、回退及卸载保留通过，00A 前置及正式签名未验收） |
 | [02B](#task-02b) | 控制端、主循环与沙箱对照 | 02A | V-04 | R-06 | IN_PROGRESS（`feat/browser-v2`，Windows 隔离包已实装，profile 已修正，网络服务回落被拒绝。Linux 两入口到达空白事件，角色及窗口不足，均未放行夹具，[G-CEF-01](g-cef-01-review.md) 尚未通过） |
@@ -245,6 +245,8 @@
 
 - **终端链接**　[终端快照的链接目标和归属](linux-core-checkpoints.md#linux-terminal-destination)修正旧内置浏览器提示，给原终端的菜单、点击和异步结果绑定同一生命周期。增加 TC-BV2-LINK-TERMINAL-001，检查键盘和鼠标入口、取消时零次交付与显式系统目标的一次交付。更改后真实 PTY 结果另记。
 
+- **Linux 主窗根地址**　[实测与修复](linux-core-checkpoints.md#linux-link-root)发现 Linux 首次进入网页链接设置失败，预览确认后也未能交付。补齐无尾斜杠的精确打包主窗地址，保留活动窗口、来源、租约、Vault、文档与目标检查。TC-BV2-LINK-001 在首次读取和两次重载均拒绝把回退值记为成功。新构建待复验。
+
 <a id="task-01f"></a>
 ### TASK-01F　重整 Core Settings 与预览 UI
 
@@ -274,6 +276,8 @@
 - **合回条件**　本卡通过后 Phase 0 才算完整。已按设计 §3.0 准备[中英文发行说明草稿](core-removal-notes.md)，合回 `main` 前按 DEC-14 取得用户确认。
 
 - **Linux 显示通路**　[三种 WebKitGTK 客户端对照](linux-core-checkpoints.md#linux-separate-display)均验证实际连接与离线画面。仅作 Native 运行条件记录，Tauri QA Release 与 CEF 分别验收。
+
+- **Linux QA Release**　[三种显示环境](linux-core-checkpoints.md#linux-native-baseline)均在无已装插件的同一 Core 二进制执行 TC-BV2-009，通过旧命令、导航、安装目录和进程检查。独立于 CEF 候选，未覆盖真实 GPU 及托管环境。
 
 <a id="task-01h"></a>
 ### TASK-01H　抽取出口转发适配库

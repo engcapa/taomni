@@ -1,5 +1,47 @@
 use super::*;
 
+#[cfg(target_os = "linux")]
+#[test]
+fn bare_webkit_root_is_only_the_packaged_main_shell() {
+    let root = url::Url::parse("tauri://localhost").unwrap();
+    assert_eq!(root.path(), "");
+    assert!(crate::windowing::origin::application_origin_allowed(
+        &root, None
+    ));
+    assert!(shell_route("main", &root));
+    for label in [
+        "Main",
+        "terminal-one",
+        "plugin-mail",
+        "html-preview-abc",
+        "",
+    ] {
+        assert!(!shell_route(label, &root), "{label}");
+    }
+    for address in [
+        "tauri://localhost?",
+        "tauri://localhost?file=1",
+        "tauri://localhost#",
+        "tauri://localhost#terminal=one",
+        "tauri://localhost#html-preview=abc",
+        "tauri://user@localhost",
+        "tauri://localhost:1980",
+        "tauri://localhost.invalid",
+        "tauri://127.0.0.1",
+        "other://localhost",
+        "tauri://localhost/other.html",
+        "tauri://localhost/index.html?file=1",
+    ] {
+        let url = url::Url::parse(address).unwrap();
+        assert!(!shell_route("main", &url), "{address}");
+        assert!(!shell_route("terminal-one", &url), "{address}");
+        assert!(!shell_route("html-preview-abc", &url), "{address}");
+    }
+    for address in ["tauri://localhost/", "tauri://localhost/index.html"] {
+        assert!(shell_route("main", &url::Url::parse(address).unwrap()));
+    }
+}
+
 #[test]
 fn shell_routes_are_exact_and_preview_documents_have_no_module_or_settings_authority() {
     let root = "http://tauri.localhost/index.html";
