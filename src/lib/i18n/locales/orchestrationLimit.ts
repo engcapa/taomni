@@ -1,4 +1,11 @@
 export const limitEN = {
+  gatewayNote: "These counts come from completed gateway responses. Local logs may cover the same requests. Counts do not change budget holds or signed charges.",
+  gatewayCoverage: "Responses reporting token usage · {measured} of {requests} recorded",
+  gatewayMissing: "Some usage is missing. Totals are unavailable for this turn.",
+  gatewayTotal: "Input tokens · {input} · Output tokens · {output}",
+  gatewayRead: "Input includes {count} tokens read from cache.",
+  gatewayWrite: "Input includes {count} tokens written to cache.",
+  gatewayReasoning: "Output includes {count} reasoning tokens.",
   streamReview: "The worker can see provisional text as it arrives. A partial response cannot confirm completion.",
   streamProgress: "{bytes} response bytes checked. Waiting for verified completion.",
   streamStale: "The stream status could not be verified. Refresh the request before relying on its result.",
@@ -23,6 +30,13 @@ export const limitEN = {
 };
 
 export const limitZHCN: typeof limitEN = {
+  gatewayNote: "以下用量来自网关收到的完整响应。本机日志可能包含同一请求，请勿重复相加。查看用量不改变预算冻结或签名账单金额。",
+  gatewayCoverage: "已记录 {requests} 次响应，其中 {measured} 次报告了词元用量",
+  gatewayMissing: "部分响应用量缺失，无法显示本回合合计。",
+  gatewayTotal: "输入词元 · {input} · 输出词元 · {output}",
+  gatewayRead: "输入含缓存读取 {count} 个词元。",
+  gatewayWrite: "输入含缓存写入 {count} 个词元。",
+  gatewayReasoning: "输出含推理词元 {count} 个。",
   streamReview: "工作进程可以逐段查看暂定文本。收到部分内容不能确认请求已完成。",
   streamProgress: "已核验 {bytes} 字节响应，正在等待完整终态。",
   streamStale: "无法核验当前流式响应状态。请刷新请求后再核对结果。",

@@ -41,7 +41,9 @@ async fn read(
             .map_err(|_| denied())?;
         }
     }
-    let bytes = decoder.finish()?;
+    let (bytes, usage) = decoder.finish_with_usage()?;
+    let mut receipt = receipt;
+    receipt.attach(usage)?;
     tx.send(Batch {
         bytes: bytes.into(),
         terminal: Some(receipt),

@@ -17,6 +17,22 @@ const statusKeys = {
   released: "orchestration.evidenceReleased",
 } as const;
 
+function GatewayCounts({ usage }: { usage: NonNullable<AccountTurn["gatewayUsage"]> }) {
+  const t = useT();
+  const { requests, measured, inputTokens, outputTokens, cacheRead, cacheWrite, reasoning } = usage;
+  return <div className="space-y-1 border-l-2 border-[var(--taomni-card-border)] pl-2">
+    <p>{t("orchestration.gatewayCoverage", { measured, requests })}</p>
+    {inputTokens === null || outputTokens === null
+      ? <p className="text-[var(--taomni-warning-text)]">{t("orchestration.gatewayMissing")}</p>
+      : <>
+        <p>{t("orchestration.gatewayTotal", { input: inputTokens, output: outputTokens })}</p>
+        {cacheRead !== null && <p>{t("orchestration.gatewayRead", { count: cacheRead })}</p>}
+        {cacheWrite !== null && <p>{t("orchestration.gatewayWrite", { count: cacheWrite })}</p>}
+        {reasoning !== null && <p>{t("orchestration.gatewayReasoning", { count: reasoning })}</p>}
+      </>}
+  </div>;
+}
+
 function Row({ turn }: { turn: AccountTurn }) {
   const t = useT();
   const bill = turn.invoice;
@@ -32,6 +48,7 @@ function Row({ turn }: { turn: AccountTurn }) {
     {turn.settledNano !== null && <p>{t("orchestration.evidenceDebit", { amount: decimal(turn.settledNano) })}</p>}
     <p>{turn.bound ? turn.records ? t("orchestration.evidenceMetered", { count: turn.records })
       : t("orchestration.evidenceUnmetered") : t("orchestration.evidenceUnbound")}</p>
+    {turn.gatewayUsage && <GatewayCounts usage={turn.gatewayUsage} />}
     {turn.unassignedOnDispatch && <p className="text-[var(--taomni-warning-text)]">{t("orchestration.evidenceUnassigned")}</p>}
     <p>{bill ? t("orchestration.evidenceBill", {
       version: bill.revision, at: new Date(bill.meteredAtMs).toISOString(),
@@ -118,6 +135,8 @@ export function FleetAccountEvidence({ catalog, current, candidate }: Props) {
       <p role="status" data-testid="fleet-login-evidence-count">{page.total ? t("orchestration.evidenceRange", {
         from: page.offset + 1, to: page.offset + page.items.length, total: page.total,
       }) : t("orchestration.evidenceNone")}</p>
+      {page.items.some((row) => row.gatewayUsage) && <p data-testid="fleet-login-meter-note"
+        className="text-[var(--taomni-text-muted)]">{t("orchestration.gatewayNote")}</p>}
       {page.total > 0 && <ol className="space-y-2" data-testid="fleet-login-evidence-list" start={page.offset + 1}>
         {page.items.map((row) => <Row key={row.turnRef} turn={row} />)}
       </ol>}

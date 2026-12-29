@@ -12,7 +12,18 @@ type Invoice = {
   budgetNano: string;
 };
 
+type GatewayUsage = {
+  requests: number;
+  measured: number;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  cacheRead: number | null;
+  cacheWrite: number | null;
+  reasoning: number | null;
+};
+
 export type AccountTurn = {
+  gatewayUsage?: GatewayUsage;
   turnRef: string;
   credentialGeneration: string;
   instanceAlias: string;
@@ -54,8 +65,24 @@ function charge(bill: Invoice, row: AccountTurn) {
     && (row.status !== "settled" || bill.budgetNano === row.settledNano);
 }
 
-function validTurn(row: AccountTurn, target: Identity) {
-  if (!fields(row, 13) || !digest(row.turnRef) || !sequence(row.credentialGeneration)
+function validUsage(value: GatewayUsage, provider: Provider) {
+  if (!fields(value, 7) || !count(value.requests) || value.requests < 1 || value.requests > 16
+    || !count(value.measured) || value.measured > value.requests) return false;
+  const { requests, measured, inputTokens: input, outputTokens: output, cacheRead, cacheWrite, reasoning } = value;
+  if (measured !== requests) return [input, output, cacheRead, cacheWrite, reasoning].every((n) => n === null);
+  const within = (n: number | null, max: number): n is number =>
+    typeof n === "number" && Number.isSafeInteger(n) && n >= 0 && n <= max;
+  if (!within(input, requests * 0xffff_ffff) || !within(output, requests * 65536)
+    || (cacheRead !== null && !within(cacheRead, input))) return false;
+  if (provider === "claude-code") {
+    return reasoning === null && (cacheWrite === null || within(cacheWrite, input - (cacheRead ?? 0)));
+  }
+  return provider === "codex" && cacheWrite === null && (reasoning === null || within(reasoning, output));
+}
+
+function validTurn(row: AccountTurn, target: Identity, provider: Provider) {
+  if (!fields(row, row?.gatewayUsage === undefined ? 13 : 14)
+    || (row.gatewayUsage !== undefined && !validUsage(row.gatewayUsage, provider)) || !digest(row.turnRef) || !sequence(row.credentialGeneration)
     || typeof row.instanceAlias !== "string" || !/^[a-f0-9]{16}$/.test(row.instanceAlias)
     || row.sameCredential !== (row.instanceAlias === target.instanceAlias && row.credentialGeneration === target.credentialGeneration)
     || typeof row.bound !== "boolean" || typeof row.unassignedOnDispatch !== "boolean"
@@ -77,7 +104,7 @@ function validPage(page: AccountPage, catalog: Catalog, target: Identity, previo
     || !Array.isArray(page.items) || page.items.length !== Math.min(size, page.total - page.offset)) return false;
   const known = new Set(previous?.items.map((row) => row.turnRef));
   for (const item of page.items) {
-    if (!validTurn(item, target) || known.has(item.turnRef)) return false;
+    if (!validTurn(item, target, catalog.provider) || known.has(item.turnRef)) return false;
     known.add(item.turnRef);
   }
   if (page.offset + page.items.length === page.total) return page.next === null;

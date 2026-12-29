@@ -250,6 +250,7 @@ async fn forward(registration: Registration, permit: Arc<Permit>) -> Result<Resp
         &permit.key,
     )?;
     current(challenge, Some(&permit))?;
+    receipt.attach(super::measurement::Reading::single(&body)?)?;
     receipt.finalize("confirmed")?;
     current(challenge, Some(&permit))?;
     Ok(output(Body::from(checked), mime))
@@ -272,6 +273,7 @@ pub(super) fn verify_response(bytes: &[u8], stream: bool, model: &str, secret: &
         super::streamed::verify(bytes, model, secret, false)?;
     } else {
         super::streamed::Messages::from_request("{}")?.single(bytes, model, secret)?;
+        super::measurement::Reading::single(bytes)?;
     }
     Ok(())
 }

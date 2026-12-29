@@ -33,7 +33,7 @@ fn project_responses(body: &Value, path: &str) -> Result<contract::Projection> {
         body.to_string().as_bytes(),
     )
 }
-fn projected() -> contract::Projection {
+pub(super) fn projected() -> contract::Projection {
     project_responses(&packet(), "/v1/responses").unwrap()
 }
 
@@ -116,7 +116,7 @@ fn r110_rejects_history_references_hosted_tools_alternate_models_and_destination
     }
 }
 
-fn events() -> Vec<Value> {
+pub(super) fn events() -> Vec<Value> {
     let first = json!({"object":"response","status":"in_progress","id":"resp_A","model":GPT,"output":[],"store":false,"tools":[]});
     let mut last = first.clone();
     last["status"] = json!("completed");

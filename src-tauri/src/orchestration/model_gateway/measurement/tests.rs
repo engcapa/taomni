@@ -1,0 +1,120 @@
+use super::*;
+
+fn claude() -> Capture {
+    let mut c = Capture::default();
+    c.observe("message_start",r#"{"type":"message_start","message":{"id":"m1","usage":{"input_tokens":25,"cache_creation_input_tokens":10,"cache_read_input_tokens":45,"output_tokens":1}}}"#).unwrap();
+    c
+}
+
+fn delta(c: &mut Capture, change: Value) -> Result<()> {
+    c.observe(
+        "message_delta",
+        &json!({"type":"message_delta","usage":change}).to_string(),
+    )
+}
+
+#[test]
+fn r406_messages_read_and_write_are_input_and_stream_counts_are_cumulative() {
+    let mut c = claude();
+    delta(&mut c, json!({"output_tokens":13})).unwrap();
+    delta(&mut c, json!({"output_tokens":15})).unwrap();
+    let result = c.finish().unwrap();
+    assert_eq!(
+        result.counts,
+        Some(Counts {
+            input: 80,
+            output: 15,
+            cache_read: Some(45),
+            cache_write: Some(10),
+            reasoning: None
+        })
+    );
+    let raw=br#"{"id":"m1","usage":{"input_tokens":25,"output_tokens":15,"cache_creation_input_tokens":10,"cache_read_input_tokens":45}}"#;
+    let single = Reading::single(raw).unwrap();
+    assert_eq!(single.response, result.response);
+    assert_eq!(single.counts, result.counts);
+    assert_ne!(result.response, response("codex", "m1").unwrap());
+}
+
+#[test]
+fn r406_missing_final_usage_never_promotes_an_initial_or_zero_sample() {
+    assert_eq!(claude().finish().unwrap().counts, None);
+    assert_eq!(Reading::single(br#"{"id":"msg"}"#).unwrap().counts, None);
+    let v = Reading::single(br#"{"id":"x","usage":{"input_tokens":0,"output_tokens":0}}"#).unwrap();
+    assert_eq!(v.counts, Some(Counts::default()));
+    assert!(Reading::single(br#"{"id":"x","usage":{"input_tokens":7}}"#).is_err());
+    assert!(Capture::default().finish().is_err());
+}
+
+#[test]
+fn r406_rejects_counter_rollback_overflow_malformed_and_duplicate_input_fields() {
+    for change in [
+        json!({"output_tokens":0}),
+        json!({"input_tokens":23}),
+        json!({"cache_read_input_tokens":20}),
+        json!({"cache_creation_input_tokens":9}),
+        json!({"output_tokens":-1}),
+        json!({"input_tokens":"3"}),
+        json!({"output_tokens":0.5}),
+        json!({"output_tokens":4294967296u64}),
+        json!({"output_tokens_details":{"reasoning_tokens":4}}),
+    ] {
+        assert!(delta(&mut claude(), change).is_err());
+    }
+    for bad in [
+        r#"{"id":"x","usage":{"input_tokens":4294967295,"output_tokens":15,"cache_read_input_tokens":1}}"#,
+        r#"{"id":"x","usage":{"input_tokens":2,"output_tokens":15,"output_tokens":1}}"#,
+        r#"{"id":"x","usage":null,"usage":{"input_tokens":2,"output_tokens":15}}"#,
+        r#"{"id":"x","id":"y"}"#,
+        r#"{"id":"\n"}"#,
+    ] {
+        assert!(Reading::single(bad.as_bytes()).is_err());
+    }
+    assert!(
+        claude()
+            .observe(
+                "message_delta",
+                r#"{"type":"message_delta","usage":{"output_tokens":1,"output_tokens":10}}"#
+            )
+            .is_err()
+    );
+}
+
+fn codex(usage: Value) -> Result<Reading> {
+    let mut c = Capture::default();
+    c.observe(
+        "response.completed",
+        &json!({"type":"response.completed","response":{"id":"resp_1","usage":usage}}).to_string(),
+    )?;
+    c.finish()
+}
+
+#[test]
+fn r406_responses_only_count_cache_and_reasoning_inside_their_original_totals() {
+    let report = json!({"input_tokens":75,"output_tokens":1186,"total_tokens":1261,
+         "input_tokens_details":{"cached_tokens":34},"output_tokens_details":{"reasoning_tokens":1024}});
+    assert_eq!(
+        codex(report.clone()).unwrap().counts,
+        Some(Counts {
+            input: 75,
+            output: 1186,
+            cache_read: Some(34),
+            cache_write: None,
+            reasoning: Some(1024)
+        })
+    );
+    assert_eq!(codex(Value::Null).unwrap().counts, None);
+    for (field, bad) in [
+        ("total_tokens", json!(2319)),
+        ("input_tokens_details", json!({"cached_tokens":76})),
+        ("output_tokens_details", json!({"reasoning_tokens":1187})),
+        ("input_tokens", json!(-1)),
+        ("cache_creation_input_tokens", json!(0)),
+        ("output_tokens", json!(1.1)),
+        ("total_tokens", Value::Null),
+    ] {
+        let mut sample = report.clone();
+        sample[field] = bad;
+        assert!(codex(sample).is_err(), "{field}");
+    }
+}

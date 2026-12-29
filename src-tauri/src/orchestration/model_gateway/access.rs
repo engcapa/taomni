@@ -193,6 +193,7 @@ pub(super) struct Receipt {
     owner: Arc<OrchestrationService>,
     id: String,
     done: bool,
+    binding: super::measurement::Binding,
     limits: super::limits::Scope,
 }
 
@@ -200,6 +201,7 @@ impl Receipt {
     pub(super) fn issue(challenge: &Challenge, permit: &Permit) -> Result<Self> {
         let state = &challenge.state;
         let access = &challenge.access;
+        let binding = super::measurement::Binding::new(challenge)?;
         let id = challenge.operation.as_str();
         let digest = challenge.review.as_str();
         let owner = state.owner()?;
@@ -248,8 +250,13 @@ impl Receipt {
             owner,
             id: id.into(),
             done: false,
+            binding,
             limits: access.limits.clone(),
         })
+    }
+
+    pub(super) fn attach(&mut self, reading: super::measurement::Reading) -> Result<()> {
+        self.binding.accept(reading)
     }
 
     pub(super) fn finalize(&mut self, status: &str) -> Result<()> {
@@ -277,6 +284,11 @@ impl Receipt {
                 params![status,now,self.id],
             ).map_err(|e|store_err("reconcile model delivery",e))?;
             if changed!=1{return Err(denied());}
+            // Publish usage and successful delivery together. A duplicate
+            // provider response cannot be attached to a new effect.
+            if status == "confirmed" {
+                self.binding.record(store,&self.id)?;
+            }
             store.conn.execute("UPDATE audit_log SET result=?1 WHERE operation_id=?2",params![status,self.id])
                 .map_err(|e|store_err("record model audit result",e))?;
             store.append_event(None,&self.id,1,"model.receipt",&json!({"operationId":self.id,"status":status}),now)

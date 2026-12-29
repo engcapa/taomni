@@ -1,3 +1,5 @@
+mod model_usage;
+
 use rusqlite::{Connection, OptionalExtension, params};
 
 pub(super) fn migrate_v8(conn: &Connection) -> Result<(), String> {
@@ -695,6 +697,9 @@ pub(super) fn migrate_recent(conn: &Connection, version: i32) -> Result<(), Stri
     }
     if version < 30 {
         crate::orchestration::worker_sessions::workspace::migrate(conn)?;
+    }
+    if version < 31 {
+        model_usage::migrate(conn)?;
     }
     Ok(())
 }

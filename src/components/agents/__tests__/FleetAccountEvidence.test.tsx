@@ -218,3 +218,87 @@ it("preserves the original settings surface if the capability is absent", async 
   expect(absent("evidence")).toBeNull();
   expect(queries()).toHaveLength(1);
 });
+
+it("R406 separates the verified Claude counters, missing measurements and original signed charge", async () => {
+  await open("account-limits", "1&responseUsage=1");
+  click("evidence-active");
+  expect(await ready("meter-note")).toHaveTextContent("Local logs may cover the same requests");
+  const [first, legacy, partial] = item("evidence-list").children;
+  expect(first).toHaveTextContent("2 of 2 recorded");
+  expect(first).toHaveTextContent("Input tokens · 83 · Output tokens · 11");
+  expect(first).toHaveTextContent("60 tokens read from cache");
+  expect(first).toHaveTextContent("12 tokens written to cache");
+  expect(first).not.toHaveTextContent("reasoning tokens");
+  expect(first).toHaveTextContent("Signed settlement USD 0.125");
+  expect(first).toHaveTextContent("Largest hold on one budget");
+  expect(legacy).not.toHaveTextContent("reporting token usage");
+  expect(partial).toHaveTextContent("2 of 3 recorded");
+  expect(partial).toHaveTextContent("Totals are unavailable");
+  expect(partial).not.toHaveTextContent("Input tokens");
+  act(() => setLocale("zh-CN"));
+  expect(first).toHaveTextContent("输入含缓存读取 60 个词元");
+  expect(item("meter-note")).toHaveTextContent("请勿重复相加");
+  click("evidence-next");
+  await ready("evidence-list");
+  expect(absent("meter-note")).toBeNull();
+  expect(item("evidence-list")).not.toHaveTextContent("缓存读取");
+});
+
+it("R406 rebinds the provider, separates reasoning from output and clears counters on Vault lock", async () => {
+  await open("account-limits", "1&responseUsage=1");
+  click("evidence-active");
+  await ready("meter-note");
+  fireEvent.change(item("provider"), { target: { value: "codex" } });
+  expect(absent("meter-note")).toBeNull();
+  click("read");
+  await ready("evidence-active");
+  click("evidence-active");
+  expect(await ready("evidence-list")).toHaveTextContent("Output includes 4 reasoning tokens");
+  expect(item("evidence-list")).toHaveTextContent("Input tokens · 83 · Output tokens · 11");
+  expect(item("evidence-list")).not.toHaveTextContent("written to cache");
+  act(() => vault.setState({ state: "locked", securityEpoch: 15 }));
+  expect(absent("meter-note")).toBeNull();
+  expect(absent("evidence-list")).toBeNull();
+  expect(queries().every((req) => !req.activate && !req.rotate && !req.recheck)).toBe(true);
+});
+
+it("R406 rejects out-of-range, mixed-provider and partial counts before showing any row", async () => {
+  await open("account-limits", "1&responseUsage=1");
+  for (const patch of [
+    { requests: 17 }, { measured: 1 }, { measured: 3 }, { inputTokens: "10" }, { inputTokens: 71 },
+    { cacheRead: 84 }, { cacheWrite: 24 }, { reasoning: 1 }, { outputTokens: 2 * 65536 + 1 },
+    { outputTokens: -1 }, { cacheWrite: 1.5 }, { rawId: "hidden" }, { inputTokens: null },
+  ]) {
+    invoke.mockImplementationOnce(async (cmd, args) => {
+      const page = await invokeOrchestration<AccountPage>(cmd, args);
+      Object.assign(page.items[0].gatewayUsage!, patch);
+      return page;
+    });
+    click("evidence-active");
+    await ready("evidence-error");
+    expect(absent("meter-note")).toBeNull();
+    expect(absent("evidence-list")).toBeNull();
+  }
+  click("evidence-active");
+  expect(await ready("meter-note")).toBeVisible();
+});
+
+it("R406 cannot substitute cache writes or more reasoning than output in a Responses report", async () => {
+  await open("account-limits", "1&responseUsage=1");
+  fireEvent.change(item("provider"), { target: { value: "codex" } });
+  click("read");
+  await ready("evidence-active");
+  for (const patch of [{ cacheWrite: 0 }, { reasoning: 12 }, { reasoning: -1 }]) {
+    invoke.mockImplementationOnce(async (cmd, args) => {
+      const page = await invokeOrchestration<AccountPage>(cmd, args);
+      Object.assign(page.items[0].gatewayUsage!, patch);
+      return page;
+    });
+    click("evidence-active");
+    await ready("evidence-error");
+    expect(absent("meter-note")).toBeNull();
+    expect(absent("evidence-list")).toBeNull();
+  }
+  click("evidence-active");
+  expect(await ready("meter-note")).toBeVisible();
+});

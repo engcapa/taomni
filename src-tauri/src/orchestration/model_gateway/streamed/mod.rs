@@ -19,6 +19,7 @@ enum Protocol {
 
 struct Decoder {
     protocol: Protocol,
+    measurement: super::measurement::Capture,
     line: Vec<u8>,
     name: Option<String>,
     data: Option<String>,
@@ -50,6 +51,7 @@ impl Decoder {
         };
         Ok(Self {
             protocol,
+            measurement: super::measurement::Capture::default(),
             line: vec![],
             name: None,
             data: None,
@@ -111,6 +113,7 @@ impl Decoder {
             Protocol::Messages(state) => state.check(&kind, &value, model, secret)?,
             Protocol::Responses(state) => state.check(&kind, &value, model, secret)?,
         };
+        self.measurement.observe(&kind, &data)?;
         self.buffered |= buffer;
         if kind == "message_start" {
             // A start cannot carry a final reason, even from a legacy peer.
@@ -173,7 +176,12 @@ impl Decoder {
         Ok(ready)
     }
 
+    #[cfg(test)]
     fn finish(self) -> Result<Vec<u8>> {
+        self.finish_with_usage().map(|(data, _)| data)
+    }
+
+    fn finish_with_usage(self) -> Result<(Vec<u8>, super::measurement::Reading)> {
         let done = match self.protocol {
             Protocol::Messages(m) => m.complete(),
             Protocol::Responses(r) => r.complete(),
@@ -186,7 +194,7 @@ impl Decoder {
         {
             return Err(denied());
         }
-        Ok(self.pending)
+        Ok((self.pending, self.measurement.finish()?))
     }
 }
 

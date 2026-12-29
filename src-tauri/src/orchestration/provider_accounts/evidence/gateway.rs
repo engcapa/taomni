@@ -1,0 +1,101 @@
+//! Projection for the original, already verified account turn. It is a
+//! separate source of evidence, never added to scanned usage or debits.
+use super::{Identity, Key, OrchestrationStore, Result, Value, invalid, json, params};
+
+fn epoch(turn: &str) -> Option<i64> {
+    if turn == "turn-1" {
+        return Some(1);
+    }
+    let raw = turn.strip_prefix("resume-")?;
+    let value = raw.parse::<i64>().ok()?;
+    (value > 1 && raw == value.to_string()).then_some(value)
+}
+
+#[derive(Default)]
+struct Total {
+    tokens: u64,
+    provided: u32,
+}
+impl Total {
+    fn add(&mut self, value: Option<u32>) {
+        if let Some(value) = value {
+            self.tokens += u64::from(value);
+            self.provided += 1;
+        }
+    }
+    fn complete(&self, requests: u32) -> Option<u64> {
+        (self.provided == requests).then_some(self.tokens)
+    }
+}
+
+pub(super) fn read(
+    s: &OrchestrationStore,
+    key: &Key,
+    identity: &Identity,
+) -> Result<Option<Value>> {
+    let Some(epoch) = epoch(&key.turn) else {
+        return Ok(None);
+    };
+    let encoded = serde_json::to_string(identity).map_err(|_| invalid())?;
+    let mut stmt=s.conn.prepare(
+        "SELECT m.input_tokens,m.output_tokens,m.cache_read,m.cache_write,m.reasoning,
+           COALESCE(m.profile_generation=?3 AND m.provider=?4 AND p.profile_generation=?3 AND p.identity_json=?5
+               AND e.state='confirmed' AND e.kind='model.request' AND e.dispatch_id=m.dispatch_id
+               AND d.task_id=e.task_id AND d.environment_id='local' AND p.verified_at_ms BETWEEN 0 AND e.created_at
+               AND length(m.response_ref)=64 AND m.response_ref NOT GLOB '*[^0-9a-f]*',0)
+         FROM model_response_usage m LEFT JOIN effects e ON e.operation_id=m.operation_id
+         LEFT JOIN dispatch_billing_pins p ON p.dispatch_id=m.dispatch_id AND p.epoch=m.epoch
+         LEFT JOIN dispatches d ON d.id=m.dispatch_id
+         WHERE m.dispatch_id=?1 AND m.epoch=?2 ORDER BY m.seq LIMIT 17"
+    ).map_err(|_|invalid())?;
+    let mut results = stmt
+        .query(params![
+            key.dispatch,
+            epoch,
+            s.generation(),
+            identity.provider,
+            encoded
+        ])
+        .map_err(|_| invalid())?;
+    let mut input = Total::default();
+    let mut output = Total::default();
+    let mut cache_read = Total::default();
+    let mut cache_write = Total::default();
+    let mut reasoning = Total::default();
+    let mut requests = 0;
+    while let Some(row) = results.next().map_err(|_| invalid())? {
+        if requests >= 16 || !row.get::<_, bool>(5).map_err(|_| invalid())? {
+            return Err(invalid());
+        }
+        requests += 1;
+        let field = |n: usize| row.get::<_, Option<u32>>(n).map_err(|_| invalid());
+        let (i, o, read, write, reason) = (field(0)?, field(1)?, field(2)?, field(3)?, field(4)?);
+        if i.is_some() != o.is_some()
+            || i.is_none() && (read.is_some() || write.is_some() || reason.is_some())
+            || u64::from(read.unwrap_or_default()) + u64::from(write.unwrap_or_default())
+                > u64::from(i.unwrap_or_default())
+            || o.is_some_and(|v| v > 65536)
+            || reason > o
+            || (identity.provider != "codex" && reason.is_some())
+            || (identity.provider != "claude-code" && write.is_some())
+        {
+            return Err(invalid());
+        }
+        input.add(i);
+        output.add(o);
+        cache_read.add(read);
+        cache_write.add(write);
+        reasoning.add(reason);
+    }
+    if requests == 0 {
+        return Ok(None);
+    }
+    // Omitted category counts are unknown. Showing a partial sum would
+    // silently turn missing evidence into a zero-valued response.
+    Ok(Some(json!({
+        "requests":requests,"measured":input.provided,
+        "inputTokens":input.complete(requests),"outputTokens":output.complete(requests),
+        "cacheRead":cache_read.complete(requests),"cacheWrite":cache_write.complete(requests),
+        "reasoning":reasoning.complete(requests),
+    })))
+}

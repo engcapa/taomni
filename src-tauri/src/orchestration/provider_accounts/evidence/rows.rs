@@ -223,7 +223,7 @@ pub(super) fn project(
         key.turn
     ]));
     let status = position.status();
-    Ok(json!({
+    let mut item = json!({
         "turnRef":turn, "credentialGeneration":identity.generation.to_string(),
         "instanceAlias":&alias[..16], "sameCredential":&identity==selected, "bound":bound,
         "records":records, "unassignedOnDispatch":unassigned,
@@ -231,5 +231,9 @@ pub(super) fn project(
         "maxHoldNano":position.max_hold.map(|n|n.to_string()),
         "settledNano":position.settled.filter(|_|status=="settled").map(|n|n.to_string()),
         "invoice":charge
-    }))
+    });
+    if let Some(usage) = super::gateway::read(s, key, &identity)? {
+        item["gatewayUsage"] = usage;
+    }
+    Ok(item)
 }

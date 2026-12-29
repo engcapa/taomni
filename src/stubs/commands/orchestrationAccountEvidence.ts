@@ -40,10 +40,22 @@ export function accountEvidenceFixture(request: Record<string, unknown>, sample:
   const offset = evidence.cursor?.offset ?? 0;
   if (evidence.cursor !== null && (mode === "stale" || !total || offset !== 8
     || evidence.cursor?.checkpoint !== checkpoint)) throw new Error();
+  const items = Array.from({ length: Math.min(8, total - offset) }, (_, i) => row(selected, offset + i + 1));
+  const usage = query.get("responseUsage");
+  if (!offset && items.length === 8 && (usage === "1" || usage === "invalid")) {
+    const claude = request.provider === "claude-code";
+    items[0].gatewayUsage = {
+      requests: 2, measured: 2, inputTokens: 83, outputTokens: 11, cacheRead: usage === "invalid" ? 84 : 60,
+      cacheWrite: claude ? 12 : null, reasoning: claude ? null : 4,
+    };
+    items[2].gatewayUsage = {
+      requests: 3, measured: 2, inputTokens: null, outputTokens: null, cacheRead: null, cacheWrite: null, reasoning: null,
+    };
+  }
   return {
     generation: sample.generation, provider: request.provider as Provider, slotRef: selected.slotRef,
     review: sample.review, accountAlias: selected.accountAlias, total, offset,
-    items: Array.from({ length: Math.min(8, total - offset) }, (_, i) => row(selected, offset + i + 1)),
+    items,
     next: offset || !total ? null : { offset: 8, checkpoint },
   };
 }
