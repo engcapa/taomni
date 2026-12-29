@@ -1,5 +1,6 @@
 //! Short-lived, main-window-only observations of the existing PR watch.
-//! No comment body, reviewer, URL, log line or credential is retained.
+//! Automatic observations retain no comment text. Only the separate
+//! manual feedback review can disclose an eligible private excerpt.
 use super::{Failure, Watch};
 use crate::orchestration::{
     admission,
@@ -16,6 +17,8 @@ use std::{
     sync::Mutex,
 };
 
+mod feedback;
+pub(super) use feedback::Feedback;
 pub(super) mod manual;
 mod summary;
 pub(super) use summary::{Pages, Summary};

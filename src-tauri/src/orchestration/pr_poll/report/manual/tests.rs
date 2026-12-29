@@ -31,7 +31,7 @@ fn plan(f: &Fixture) -> (Target, String, Arc<Route>) {
         .owner
         .pr_reports
         .1
-        .review(&f.owner, t.clone(), f.owner.vault_epoch(), &public())
+        .review(false, &f.owner, t.clone(), f.owner.vault_epoch(), &public())
         .unwrap();
     assert_eq!(r["status"], "review");
     assert_eq!(r["target"], json!(t));
@@ -49,6 +49,7 @@ fn start<'a>(f: &'a Fixture, t: &Target, ticket: &str, route: &Route) -> Active<
         .pr_reports
         .1
         .begin(
+            false,
             &f.owner,
             t,
             f.owner.vault_epoch(),
@@ -254,7 +255,16 @@ fn r436_review_binds_exact_target_head_route_revision_and_single_use_ticket() {
     let epoch = f.owner.vault_epoch();
     let begin = |target: &Target, ticket: &str, head: &str| {
         engine
-            .begin(&f.owner, target, epoch, ticket, head, &route, &public())
+            .begin(
+                false,
+                &f.owner,
+                target,
+                epoch,
+                ticket,
+                head,
+                &route,
+                &public(),
+            )
             .is_ok()
     };
     assert!(!begin(&t, &first, &f.watch.head));
@@ -265,7 +275,7 @@ fn r436_review_binds_exact_target_head_route_revision_and_single_use_ticket() {
     assert!(!begin(&t, &second, &f.watch.head));
     assert!(
         engine
-            .review(&f.owner, t.clone(), epoch, &public())
+            .review(false, &f.owner, t.clone(), epoch, &public())
             .is_err()
     );
     drop(work);
@@ -380,7 +390,7 @@ fn r436_rate_limits_cover_the_identity_and_new_watches_without_weakening_longer_
         f.owner
             .pr_reports
             .1
-            .review(&f.owner, t, f.owner.vault_epoch(), &public())
+            .review(false, &f.owner, t, f.owner.vault_epoch(), &public())
             .is_err()
     );
     let s = f.owner.store_guard().unwrap();
@@ -418,6 +428,7 @@ fn r436_malformed_backoff_expired_reviews_and_unusable_routes_are_never_direct_f
             .pr_reports
             .1
             .begin(
+                false,
                 &f.owner,
                 &t,
                 f.owner.vault_epoch(),
@@ -446,7 +457,7 @@ fn r436_malformed_backoff_expired_reviews_and_unusable_routes_are_never_direct_f
         f.owner
             .pr_reports
             .1
-            .review(&f.owner, t, f.owner.vault_epoch(), &public())
+            .review(false, &f.owner, t, f.owner.vault_epoch(), &public())
             .is_err()
     );
 }
@@ -460,7 +471,9 @@ fn r436_credentials_are_bound_privately_and_changed_evidence_invalidates_before_
     let a = Credential::test_sample("vault:watch-a", "fixture-value").unwrap();
     let b = Credential::test_sample("vault:watch-b", "fixture-value").unwrap();
     let c = Credential::test_sample("vault:watch-a", "changed").unwrap();
-    let review = engine.review(&f.owner, t.clone(), epoch, &a).unwrap();
+    let review = engine
+        .review(false, &f.owner, t.clone(), epoch, &a)
+        .unwrap();
     assert_eq!(review["authenticated"], true);
     assert!(!review.to_string().contains("fixture-value"));
     assert!(!review.to_string().contains("vault:"));
@@ -469,6 +482,7 @@ fn r436_credentials_are_bound_privately_and_changed_evidence_invalidates_before_
         assert!(
             engine
                 .begin(
+                    false,
                     &f.owner,
                     &t,
                     epoch,
@@ -641,6 +655,38 @@ async fn orchestration_native_manual_pr_refresh_reads_once_and_cancels_without_a
     assert_eq!(hits.load(Ordering::SeqCst), 3);
     assert_eq!(durable(&f), before);
     assert_eq!(f.read()["report"]["totals"]["passed"], 1);
+    slow.store(false, Ordering::SeqCst);
+    let id = feedback_tests::approve(&f);
+    let engine = &f.owner.pr_reports.1;
+    let route = Arc::new(Choice::Direct.resolve(&f.owner).unwrap());
+    let mut fresh = engine
+        .begin(
+            true,
+            &f.owner,
+            &t,
+            f.owner.vault_epoch(),
+            &id,
+            &f.watch.head,
+            &route,
+            &public(),
+        )
+        .unwrap();
+    let report = fresh
+        .read(&f.owner, route, public(), Some((&client, &base)))
+        .await
+        .unwrap();
+    assert!(!report.to_string().contains("not projected"));
+    assert_eq!(hits.load(Ordering::SeqCst), 5);
+    for kind in [feedback::Kind::Reviews, feedback::Kind::Discussion] {
+        let response = engine
+            .details(&f.owner, &t, f.owner.vault_epoch(), &id, kind, 0, &public())
+            .unwrap();
+        assert_eq!(response["feedback"]["rows"][0]["text"], "not projected");
+    }
+    assert_eq!(hits.load(Ordering::SeqCst), 5);
+    assert_eq!(durable(&f), before);
     server.abort();
     let _ = server.await;
 }
+
+mod feedback_tests;

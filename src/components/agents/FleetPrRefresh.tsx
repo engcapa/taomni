@@ -7,6 +7,7 @@ import { refreshFailure, refreshPr, reviewPr, stopPr, type PrReview } from "../.
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { AcpProxyFields } from "../settings/AcpProxyFields";
 import { Button } from "../ui/Button";
+import { FleetPrFeedback } from "./FleetPrFeedback";
 import { FleetPrPage } from "./FleetPrPage";
 
 interface Props {
@@ -20,6 +21,7 @@ type Stage = "idle" | "reviewing" | "review" | "confirming" | "fetching" | "page
 
 export function FleetPrRefresh({ target, enabled, live, onActive }: Props) {
   const t = useT();
+  const canReadFeedback = useOrchestrationStore((s) => s.capabilities.includes("pr.feedback"));
   const invalidId = useId();
   const [route, setRoute] = useState<ModelRoute>({ mode: "settings" });
   const [review, setReview] = useState<PrReview>();
@@ -94,22 +96,22 @@ export function FleetPrRefresh({ target, enabled, live, onActive }: Props) {
       try {
         await stopPr(item);
       } catch {
-        if (current(n)) reset("checksRemoteStopUnknown");
+        if (current(n)) reset(reason === "checksRemoteStopped" ? "checksRemoteStopUnknown" : reason);
         return;
       }
     }
     if (current(n)) reset(reason);
   }
 
-  async function prepare() {
-    if (!enabled || pending.current || active || !current(serial.current)) return;
+  async function prepare(feedback = false) {
+    if (!enabled || pending.current || active || !current(serial.current) || (feedback && !canReadFeedback)) return;
     const n = ++serial.current;
     pending.current = true;
     onActive(true);
     setStage("reviewing");
     setMessage("");
     try {
-      const result = await reviewPr(target);
+      const result = await reviewPr(target, feedback);
       if (!current(n)) {
         void stopPr(result).catch(() => undefined);
         return;
@@ -141,7 +143,8 @@ export function FleetPrRefresh({ target, enabled, live, onActive }: Props) {
           : t(route.mode === "settings" ? "orchestration.usageProxySettings" : "orchestration.usageProxyDirect");
         const confirmed = await confirmAppDialog({
           title: t("orchestration.checksRemoteRead"),
-          message: t("orchestration.checksRemoteConsent", {
+          message: (item.status === "reviewFeedback" ? t("orchestration.feedbackConsent") + "\n" : "")
+            + t("orchestration.checksRemoteConsent", {
             repo: target.repoId, number: target.prNumber, head: item.head, via,
             auth: t(item.authenticated ? "orchestration.checksRemoteAuth" : "orchestration.checksRemotePublic"),
           }),
@@ -180,11 +183,20 @@ export function FleetPrRefresh({ target, enabled, live, onActive }: Props) {
     <p>{t("orchestration.checksRemoteHelp")}</p>
     {!active && <Button ref={opening} disabled={!enabled} data-testid="fleet-pr-manual-review"
       onClick={() => void prepare()}>{t("orchestration.checksRemoteReview")}</Button>}
+    {!active && canReadFeedback && <div className="space-y-1">
+      <p>{t("orchestration.feedbackHelp")}</p>
+      <Button disabled={!enabled} data-testid="fleet-pr-feedback-review" onClick={() => void prepare(true)}>
+        {t("orchestration.feedbackReview")}
+      </Button>
+    </div>}
     {message && <p role={message === "checksRemoteStopped" ? "status" : "alert"} data-testid="fleet-pr-manual-notice">
       {t("orchestration." + message)}
     </p>}
     {review && <div data-testid="fleet-pr-manual-target" className="space-y-2">
       <p className="break-all">{target.repoId} · #{target.prNumber} · {review.head}</p>
+      {review.status === "reviewFeedback" && <p data-testid="fleet-pr-feedback-consent">
+        {t("orchestration.feedbackConsent")}
+      </p>}
       <p>{t(review.authenticated ? "orchestration.checksRemoteAuth" : "orchestration.checksRemotePublic")}</p>
       <p>{t("orchestration.checksRemoteExpiry", { time: new Date(review.expiresAtMs).toLocaleTimeString(getLocale()) })}</p>
       <fieldset disabled={stage !== "review"} className="space-y-1" onKeyDown={(event) => {
@@ -218,6 +230,10 @@ export function FleetPrRefresh({ target, enabled, live, onActive }: Props) {
         {t(stage === "fetching" ? "orchestration.checksRemoteFetching" : "orchestration.checksRemoteChecking")}
       </p>}
     {page && <FleetPrPage manual page={page} nextButton={next} onNext={() => void fetchPage(page)} />}
+    {canReadFeedback && page && ticket.current?.status === "reviewFeedback" && <FleetPrFeedback
+      view={ticket.current} page={page} current={() => current(serial.current)
+        && useOrchestrationStore.getState().capabilities.includes("pr.feedback")}
+      onInvalid={() => { void withdraw("checksRemoteInvalid"); }} />}
     {active && <Button ref={close} busy={stage === "stopping"} disabled={stage === "confirming"}
       data-testid="fleet-pr-manual-stop" onClick={() => void withdraw()}>
       {t(stage === "page" ? "orchestration.checksClear" : "orchestration.checksRemoteStop")}

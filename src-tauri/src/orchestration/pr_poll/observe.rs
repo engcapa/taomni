@@ -101,7 +101,7 @@ impl Api<'_> {
         states.sort();
         let hash = hex::encode(Sha256::digest(states.join("\n").as_bytes()));
         let snapshot = if report::oid(head) {
-            Some(report::Summary::project(
+            let mut summary = report::Summary::project(
                 head,
                 hash.clone(),
                 &runs,
@@ -109,7 +109,13 @@ impl Api<'_> {
                 issue.len(),
                 inline.len(),
                 self.token,
-            )?)
+            )?;
+            if self.feedback {
+                summary.feedback = Some(report::Feedback::capture(
+                    head, self.token, &reviews, &issue, &inline,
+                )?);
+            }
+            Some(summary)
         } else {
             None
         };

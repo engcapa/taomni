@@ -348,6 +348,7 @@ impl OrchestrationStore {
                         "usage.dispatchAttribution".to_owned(),
                         "pr.checks".to_owned(),
                         "pr.refresh".to_owned(),
+                        "pr.feedback".to_owned(),
                     ]
                 })
                 .into_iter()

@@ -55,6 +55,7 @@ function current(target: PrTarget, epoch: number, revision: string) {
 export function FleetPrChecks({ epoch, revision, number, readButton, ...scope }: Props) {
   const t = useT();
   const canRefresh = useOrchestrationStore((s) => s.capabilities.includes("pr.refresh"));
+  const feedback = useOrchestrationStore((s) => s.capabilities.includes("pr.feedback"));
   const [manual, setManual] = useState(false);
   const target: PrTarget = { ...scope, prNumber: Number(number) };
   const [value, setValue] = useState<Result>();
@@ -66,7 +67,7 @@ export function FleetPrChecks({ epoch, revision, number, readButton, ...scope }:
   const page = value && "page" in value ? value.page : undefined;
   const report = page?.report;
   const allowed = validPr(scope.repoId, number);
-  useLayoutEffect(() => { if (!canRefresh) setManual(false); }, [canRefresh]);
+  useLayoutEffect(() => { setManual(false); }, [canRefresh, feedback]);
 
   useLayoutEffect(() => () => { ++serial.current; }, []);
   useLayoutEffect(() => {
@@ -131,7 +132,7 @@ export function FleetPrChecks({ epoch, revision, number, readButton, ...scope }:
       {t(value.failure === "expired" ? "orchestration.checksExpired" : "orchestration.checksUnavailable")}
     </p>}
     {page && <FleetPrPage page={page} nextButton={nextButton} onNext={() => void read(page)} />}
-    {canRefresh && <FleetPrRefresh target={target} enabled={allowed && !busy} live={() => current(target, epoch, revision)}
+    {canRefresh && <FleetPrRefresh key={String(feedback)} target={target} enabled={allowed && !busy} live={() => current(target, epoch, revision)}
       onActive={(active) => {
         if (active) setValue(undefined);
         setManual(active);

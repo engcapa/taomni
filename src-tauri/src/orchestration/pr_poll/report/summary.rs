@@ -30,6 +30,7 @@ pub(in crate::orchestration::pr_poll) struct Check {
 }
 
 pub(in crate::orchestration::pr_poll) struct Summary {
+    pub(in crate::orchestration::pr_poll) feedback: Option<super::Feedback>,
     pub(super) hash: String,
     pub(super) totals: Totals,
     pub(super) reviews: Reviews,
@@ -134,6 +135,7 @@ impl Summary {
             return Err(Failure::Read);
         }
         let mut result = Self {
+            feedback: None,
             hash,
             excluded: 0,
             totals: Totals::default(),

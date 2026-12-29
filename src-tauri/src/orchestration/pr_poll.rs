@@ -98,6 +98,7 @@ fn advance_comments(rows: Vec<Value>, old: &mut u64) -> Result<usize, Failure> {
 }
 
 struct Api<'a> {
+    feedback: bool,
     client: &'a Client,
     base: &'a str,
     token: Option<&'a str>,
@@ -217,6 +218,7 @@ pub async fn poll_github_pr_snapshot(
     bearer_token: Option<&str>,
 ) -> PrPollSnapshot {
     let api = Api {
+        feedback: false,
         client,
         base: api_base.trim_end_matches('/'),
         token: bearer_token,
@@ -360,6 +362,7 @@ pub(super) async fn sweep(
             None
         };
         let api = Api {
+            feedback: false,
             client: http,
             base: override_base.unwrap_or(API),
             token: token.as_ref().map(|t| t.as_str()),

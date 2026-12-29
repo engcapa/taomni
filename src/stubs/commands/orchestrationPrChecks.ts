@@ -35,6 +35,7 @@ export function prChecksFixture(params: Record<string, unknown>, requestId: stri
 }
 
 interface RefreshState {
+  feedback: boolean;
   id: string;
   number: number;
   at: number;
@@ -56,19 +57,44 @@ export function refreshFixture(params: Record<string, unknown>, requestId: strin
     || Object.keys(params).length !== 3 || Object.keys(target).length !== 5) return invalid();
   const n = target.prNumber;
   const head = "a".repeat(40);
-  if (op.type === "review" && Object.keys(op).length === 1) {
+  const withFeedback = op.type === "reviewFeedback" && query.get("feedback") === "1";
+  if ((op.type === "review" || withFeedback) && Object.keys(op).length === 1) {
     if (n === 20) return error("orch.error.prRateLimited");
-    session = { id: crypto.randomUUID(), number: n, expires: Date.now() + 60_000, at: 0 };
-    return reply({ status: "review", ticket: session.id, head, target, route: saved, authenticated: false, expiresAtMs: session.expires });
+    session = { feedback: withFeedback, id: crypto.randomUUID(), number: n, expires: Date.now() + 60_000, at: 0 };
+    return reply({ status: op.type, ticket: session.id, head, target, route: saved, authenticated: false, expiresAtMs: session.expires });
   }
   if (!session || session.number !== n || op.ticket !== session.id) return invalid();
+  if (op.type === "feedback") {
+    if (!session.feedback || !session.at || query.get("feedback") !== "1" || Object.keys(op).length !== 4
+      || (op.offset !== 0 && op.offset !== 8)) return invalid();
+    const base = { review: null, atMs: session.at - 60_000, visibility: "shown", relation: "current" };
+    const prior = { ...base, relation: "previous", text: null, visibility: "unrelated" };
+    const options = op.category === "reviews" ? [
+      { ...base, id: "202", review: "commented", text: "Please check the retry limit." },
+      { ...prior, id: "201", review: "approved" },
+    ] : op.category === "inline" ? [
+      { ...base, id: "202", text: "Keep the return value." },
+      { ...base, id: "200", text: null, visibility: "withheld" },
+    ] : op.category === "discussion" ? Array.from({ length: 9 }, (_, i) => ({
+      ...base, id: String(210 - i), relation: "discussion", text: "Discussion note " + (i + 1),
+    })) : [];
+    if (!options.length || op.offset >= options.length) return invalid();
+    const rows = options.slice(op.offset, op.offset + 8);
+    return reply({ status: "feedback", target, ticket: session.id, head: n === 23 && op.offset > 0 ? "b".repeat(40) : head,
+      observedAtMs: session.at, expiresAtMs: session.at + 30_000, feedback: {
+        category: op.category, offset: op.offset, rows, total: options.length,
+        next: op.offset + rows.length < options.length ? op.offset + rows.length : null,
+      },
+    });
+  }
   if (op.type === "stop") {
     session = undefined;
     return reply({ status: "stopped", ticket: op.ticket, target });
   }
   if (op.type === "fetch") {
     if (session.at || session.expires <= Date.now() || !op.route || op.confirmed !== true || op.head !== head
-      || Object.keys(op).length !== 5) return invalid();
+      || session.feedback !== (op.feedback === true)
+      || Object.keys(op).length !== (session.feedback ? 6 : 5)) return invalid();
     saved = op.route as Record<string, unknown>;
     session.at = Date.now() - 100;
     if (n === 21) return error("orch.error.prHeadChanged");
@@ -87,7 +113,7 @@ export function refreshFixture(params: Record<string, unknown>, requestId: strin
       checks: last ? checks.slice(16) : checks.slice(0, 16), excluded: 0,
       totals: { passed: 16, attention: 0, pending: 1, other: 0 },
       reviews: { approved: 0, changesRequested: 0, commented: 1, dismissed: 0, other: 0, previous: 1, unlinked: 0 },
-      issueComments: 3, inlineComments: 0,
+      issueComments: session.feedback ? 9 : 3, inlineComments: session.feedback ? 2 : 0,
     },
   } });
 }

@@ -4042,6 +4042,15 @@
 - `[data-testid="fleet-pr-read"]` — interactive [optional] — F-WS-6.fleet-pr-read
 - `[data-testid="fleet-pr-next"]` — interactive [optional] — F-WS-6.fleet-pr-next
 - `[data-testid="fleet-pr-clear"]` — interactive [optional] — F-WS-6.fleet-pr-clear
+- `[data-testid="fleet-pr-feedback-review"]` — interactive [optional] — F-WS-6.fleet-pr-feedback-review
+- `[data-testid="fleet-pr-reviews-open"]` — interactive [optional] — F-WS-6.fleet-pr-reviews-open
+- `[data-testid="fleet-pr-discussion-open"]` — interactive [optional] — F-WS-6.fleet-pr-discussion-open
+- `[data-testid="fleet-pr-inline-open"]` — interactive [optional] — F-WS-6.fleet-pr-inline-open
+- `[data-testid="fleet-pr-feedback-next"]` — interactive [optional] — F-WS-6.fleet-pr-feedback-next
+- `[data-testid="fleet-pr-feedback"]` — display [optional] — F-WS-6.fleet-pr-feedback
+- `[data-testid="fleet-pr-feedback-consent"]` — display [optional] — F-WS-6.fleet-pr-feedback-consent
+- `[data-testid="fleet-pr-feedback-range"]` — display [optional] — F-WS-6.fleet-pr-feedback-range
+- `[data-testid="fleet-pr-feedback-list"]` — display [optional] — F-WS-6.fleet-pr-feedback-list
 - `[data-testid="fleet-pr-manual-review"]` — interactive [optional] — F-WS-6.fleet-pr-manual-review
 - `[data-testid="fleet-pr-manual-fetch"]` — interactive [optional] — F-WS-6.fleet-pr-manual-fetch
 - `[data-testid="fleet-pr-manual-stop"]` — interactive [optional] — F-WS-6.fleet-pr-manual-stop

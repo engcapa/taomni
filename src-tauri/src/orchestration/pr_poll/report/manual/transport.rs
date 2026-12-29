@@ -60,6 +60,7 @@ impl Active<'_> {
             (client, base)
         };
         let api = Api {
+            feedback: self.binding.feedback,
             client,
             base,
             token: credential.token.as_ref().map(|v| v.as_str()),
@@ -151,7 +152,8 @@ impl Active<'_> {
             return Err(moved());
         }
         let summary = baseline.snapshot.ok_or_else(unavailable)?;
-        if baseline.checks.as_ref() != Some(&summary.hash)
+        if proof.feedback != summary.feedback.is_some()
+            || baseline.checks.as_ref() != Some(&summary.hash)
             || sample.check_event_head_oid != sample.head_oid
         {
             return Err(unavailable());

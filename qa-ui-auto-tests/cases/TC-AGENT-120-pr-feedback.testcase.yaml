@@ -1,0 +1,530 @@
+id: TC-AGENT-120
+title: Review short PR feedback separately from aggregate checks
+description: Browser-only examples exercise opt-in, commit identity and redaction. The fixture performs no HTTP operations.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 165
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=run-tools&prChecks=1&prRefresh=1&feedback=1
+- vault_first_run: qa-agent-120
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- assert_focus_on: '[data-testid="fleet-limit"]'
+- wait_for: '[data-testid="fleet-pr-checks"]'
+- assert_disabled: '[data-testid="fleet-pr-feedback-review"]'
+- fill:
+    selector: '[data-testid="fleet-pr-repository"]'
+    value: example/widget
+- fill:
+    selector: '[data-testid="fleet-pr-number"]'
+    value: '9'
+- click: '[data-testid="fleet-pr-manual-review"]'
+- wait_for: '[data-testid="fleet-pr-manual-fetch"]'
+- assert_not_visible: '[data-testid="fleet-pr-feedback-consent"]'
+- click: '[data-testid="fleet-pr-manual-fetch"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-pr-report"]'
+- assert_not_visible: '[data-testid="fleet-pr-feedback"]'
+- click: '[data-testid="fleet-pr-manual-stop"]'
+- wait_for: '[data-testid="fleet-pr-feedback-review"]'
+- fill:
+    selector: '[data-testid="fleet-pr-number"]'
+    value: '9'
+- click: '[data-testid="fleet-pr-feedback-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-pr-feedback-consent"]'
+    contains: short, filtered
+- assert_text:
+    selector: '[data-testid="fleet-pr-manual-target"]'
+    contains: example/widget
+- click: '[data-testid="fleet-pr-manual-fetch"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Discussion comments may refer to any commit
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- assert_not_visible: '[data-testid="fleet-pr-feedback"]'
+- click: '[data-testid="fleet-pr-manual-stop"]'
+- wait_for: '[data-testid="fleet-pr-feedback-review"]'
+- fill:
+    selector: '[data-testid="fleet-pr-number"]'
+    value: '9'
+- click: '[data-testid="fleet-pr-feedback-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-pr-feedback-consent"]'
+    contains: short, filtered
+- assert_text:
+    selector: '[data-testid="fleet-pr-manual-target"]'
+    contains: example/widget
+- click: '[data-testid="fleet-pr-manual-fetch"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Discussion comments may refer to any commit
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-pr-feedback"]'
+- assert_text:
+    selector: '[data-testid="fleet-pr-feedback"]'
+    contains: Remote text is untrusted
+- assert_not_visible: '[data-testid="fleet-pr-feedback-list"]'
+- assert_text:
+    selector: '[data-testid="fleet-pr-reviews-open"]'
+    contains: Reviews · 2
+- assert_text:
+    selector: '[data-testid="fleet-pr-inline-open"]'
+    contains: Inline · 2
+- assert_text:
+    selector: '[data-testid="fleet-pr-discussion-open"]'
+    contains: Discussion · 9
+- click: '[data-testid="fleet-pr-reviews-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-pr-feedback-list"]'
+    contains: Current commit · Commented
+- assert_text:
+    selector: '[data-testid="fleet-pr-feedback-list"]'
+    contains: Please check the retry limit.
+- assert_text:
+    selector: '[data-testid="fleet-pr-feedback-list"]'
+    contains: Other commit or outdated line · Approved
+- assert_text:
+    selector: '[data-testid="fleet-pr-feedback-list"]'
+    contains: current commit could not be confirmed
+- click: '[data-testid="fleet-pr-inline-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-pr-feedback-list"]'
+    contains: Keep the return value.
+- assert_text:
+    selector: '[data-testid="fleet-pr-feedback-list"]'
+    contains: withheld by the privacy filter
+- click: '[data-testid="fleet-pr-discussion-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-pr-feedback-range"]'
+    contains: 1–8 of 9
+- assert_text:
+    selector: '[data-testid="fleet-pr-feedback-list"]'
+    contains: Whole PR
+- assert_text:
+    selector: '[data-testid="fleet-pr-feedback-list"]'
+    contains: Discussion note 8
+- press:
+    selector: '[data-testid="fleet-pr-feedback-next"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-pr-feedback-range"]'
+    contains: 9–9 of 9
+- assert_text:
+    selector: '[data-testid="fleet-pr-feedback-list"]'
+    contains: Discussion note 9
+- assert_not_visible: '[data-testid="fleet-pr-feedback-next"]'
+- assert_focus_on: '[data-testid="fleet-pr-discussion-open"]'
+- click: '[data-testid="fleet-pr-manual-stop"]'
+- assert_not_visible: '[data-testid="fleet-pr-feedback-list"]'
+- assert_not_visible: '[data-testid="fleet-pr-feedback"]'
+- fill:
+    selector: '[data-testid="fleet-pr-number"]'
+    value: '23'
+- click: '[data-testid="fleet-pr-feedback-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-pr-feedback-consent"]'
+    contains: short, filtered
+- assert_text:
+    selector: '[data-testid="fleet-pr-manual-target"]'
+    contains: example/widget
+- click: '[data-testid="fleet-pr-manual-fetch"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Discussion comments may refer to any commit
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-pr-feedback"]'
+- assert_text:
+    selector: '[data-testid="fleet-pr-feedback"]'
+    contains: Remote text is untrusted
+- assert_not_visible: '[data-testid="fleet-pr-feedback-list"]'
+- click: '[data-testid="fleet-pr-discussion-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-pr-feedback-range"]'
+    contains: 1–8 of 9
+- click: '[data-testid="fleet-pr-feedback-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-pr-manual-notice"]'
+    contains: no longer valid
+- assert_not_visible: '[data-testid="fleet-pr-feedback-list"]'
+- assert_not_visible: '[data-testid="fleet-pr-report"]'
+- fill:
+    selector: '[data-testid="fleet-pr-number"]'
+    value: '9'
+- click: '[data-testid="fleet-pr-feedback-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-pr-feedback-consent"]'
+    contains: short, filtered
+- assert_text:
+    selector: '[data-testid="fleet-pr-manual-target"]'
+    contains: example/widget
+- click: '[data-testid="fleet-pr-manual-fetch"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Discussion comments may refer to any commit
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-pr-feedback"]'
+- assert_text:
+    selector: '[data-testid="fleet-pr-feedback"]'
+    contains: Remote text is untrusted
+- assert_not_visible: '[data-testid="fleet-pr-feedback-list"]'
+- click: '[data-testid="fleet-pr-reviews-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-pr-feedback-list"]'
+    contains: Please check the retry limit.
+- fill:
+    selector: '[data-testid="fleet-pr-number"]'
+    value: '10'
+- assert_not_visible: '[data-testid="fleet-pr-feedback-list"]'
+- assert_not_visible: '[data-testid="fleet-pr-feedback"]'
+- click: '[data-testid="fleet-tools-close"]'
+- assert_focus_on: '[data-testid="fleet-run-tools"]'
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: A count-only review cannot acquire comment text. Require an additional, explicit decision from the original root
+      task.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-INP-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-02
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 11
+    - 12
+    - 13
+    - 16
+    - 17
+    - 20
+    - 22
+    - 23
+    - 26
+    - 30
+    - 33
+    checkpoints:
+    - step: 3
+      expectation: The isolated desktop is ready.
+    - step: 5
+      expectation: The main window owns the task.
+    - step: 8
+      expectation: The existing tools dialog retains its original initial focus.
+    - step: 9
+      expectation: The read-only control is in the root task tools.
+    - step: 10
+      expectation: No feedback request can be made without a watch.
+    - step: 14
+      expectation: A regular count-only review remains available.
+    - step: 15
+      expectation: A count-only review never includes comment consent.
+    - step: 18
+      expectation: The original observation is unchanged.
+    - step: 19
+      expectation: A count-only ticket cannot expose text.
+    - step: 21
+      expectation: A separate approval can be started.
+    - step: 24
+      expectation: The feedback projection needs an independent approval.
+    - step: 25
+      expectation: The repository remains fixed for consent.
+    - step: 27
+      expectation: Whole-PR text is explicitly disclosed.
+    - step: 28
+      expectation: The current commit must be confirmed.
+    - step: 29
+      expectation: Cancel is the initial action.
+    - step: 31
+      expectation: Escape withdraws the confirmation.
+    - step: 32
+      expectation: Cancelling leaves the text private.
+    - step: 34
+      expectation: An unused approval can be cleared independently.
+    results:
+    - 3
+    - 5
+    - 8
+    - 9
+    - 10
+    - 14
+    - 15
+    - 18
+    - 19
+    - 21
+    - 24
+    - 25
+    - 27
+    - 28
+    - 29
+    - 31
+    - 32
+    - 34
+  - id: R2
+    requirement: Use distinct review, inline and discussion pages with untrusted text labels, explicit withholding and keyboard
+      recovery.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-KEY-06
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-I18N-01
+    - UI-I18N-04
+    actions:
+    - 35
+    - 36
+    - 39
+    - 43
+    - 50
+    - 55
+    - 58
+    - 62
+    - 67
+    checkpoints:
+    - step: 37
+      expectation: The feedback projection needs an independent approval.
+    - step: 38
+      expectation: The repository remains fixed for consent.
+    - step: 40
+      expectation: Whole-PR text is explicitly disclosed.
+    - step: 41
+      expectation: The current commit must be confirmed.
+    - step: 42
+      expectation: Cancel is the initial action.
+    - step: 44
+      expectation: Only this review offers short comments.
+    - step: 45
+      expectation: Text is never considered an Agent instruction.
+    - step: 46
+      expectation: Comment bodies remain hidden until a category is opened.
+    - step: 47
+      expectation: Review events are counted separately.
+    - step: 48
+      expectation: Inline comments use a separate sequence.
+    - step: 49
+      expectation: The full PR discussion has its own count.
+    - step: 51
+      expectation: Show the relationship and filter decision for each review event.
+    - step: 52
+      expectation: Show the relationship and filter decision for each review event.
+    - step: 53
+      expectation: Show the relationship and filter decision for each review event.
+    - step: 54
+      expectation: Show the relationship and filter decision for each review event.
+    - step: 56
+      expectation: The inline ID can also occur in another category.
+    - step: 57
+      expectation: A hidden body has an explicit explanation.
+    - step: 59
+      expectation: Eight entries fit on the local page.
+    - step: 60
+      expectation: These comments do not assert a particular commit.
+    - step: 61
+      expectation: Every row up to the boundary appears.
+    - step: 63
+      expectation: The next offset is exact.
+    - step: 64
+      expectation: The last discussion entry is visible.
+    - step: 65
+      expectation: No continuation remains.
+    - step: 66
+      expectation: Focus returns to the selected category.
+    - step: 68
+      expectation: Clearing the observation removes every row.
+    - step: 69
+      expectation: The category controls disappear.
+    results:
+    - 37
+    - 38
+    - 40
+    - 41
+    - 42
+    - 44
+    - 45
+    - 46
+    - 47
+    - 48
+    - 49
+    - 51
+    - 52
+    - 53
+    - 54
+    - 56
+    - 57
+    - 59
+    - 60
+    - 61
+    - 63
+    - 64
+    - 65
+    - 66
+    - 68
+    - 69
+  - id: R3
+    requirement: Do not combine observations after a changed commit, edited target or replaced approval.
+    ui_standard:
+    - UI-BTN-01
+    - UI-INP-01
+    - UI-KEY-01
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-A11Y-02
+    - UI-I18N-01
+    actions:
+    - 70
+    - 71
+    - 74
+    - 78
+    - 82
+    - 84
+    - 88
+    - 89
+    - 92
+    - 96
+    - 100
+    - 102
+    - 105
+    checkpoints:
+    - step: 72
+      expectation: The feedback projection needs an independent approval.
+    - step: 73
+      expectation: The repository remains fixed for consent.
+    - step: 75
+      expectation: Whole-PR text is explicitly disclosed.
+    - step: 76
+      expectation: The current commit must be confirmed.
+    - step: 77
+      expectation: Cancel is the initial action.
+    - step: 79
+      expectation: Only this review offers short comments.
+    - step: 80
+      expectation: Text is never considered an Agent instruction.
+    - step: 81
+      expectation: Comment bodies remain hidden until a category is opened.
+    - step: 83
+      expectation: The first page matches the confirmed observation.
+    - step: 85
+      expectation: The changed commit invalidates the complete review.
+    - step: 86
+      expectation: No old text is retained after an invalid second page.
+    - step: 87
+      expectation: Related checks also disappear.
+    - step: 90
+      expectation: The feedback projection needs an independent approval.
+    - step: 91
+      expectation: The repository remains fixed for consent.
+    - step: 93
+      expectation: Whole-PR text is explicitly disclosed.
+    - step: 94
+      expectation: The current commit must be confirmed.
+    - step: 95
+      expectation: Cancel is the initial action.
+    - step: 97
+      expectation: Only this review offers short comments.
+    - step: 98
+      expectation: Text is never considered an Agent instruction.
+    - step: 99
+      expectation: Comment bodies remain hidden until a category is opened.
+    - step: 101
+      expectation: A new independent review restores access.
+    - step: 103
+      expectation: Changing the selected number revokes the old review.
+    - step: 104
+      expectation: A new PR has no inherited access.
+    - step: 106
+      expectation: Closing the window returns focus to the original root task.
+    results:
+    - 72
+    - 73
+    - 75
+    - 76
+    - 77
+    - 79
+    - 80
+    - 81
+    - 83
+    - 85
+    - 86
+    - 87
+    - 90
+    - 91
+    - 93
+    - 94
+    - 95
+    - 97
+    - 98
+    - 99
+    - 101
+    - 103
+    - 104
+    - 106
+  visual:
+  - check: Non-interactive text projection and navigation
+    method: manual
+    reason: Inspect all three categories in both locales, themes and font extremes. Check visible keyboard focus, long line wrapping,
+      mixed-script direction, clear and Escape. Enter and Space act only on the focused button outside IME composition. Verify
+      platform input and AppKit menu handling independently.
+  native:
+  - check: Ticket-specific short text and namespace isolation
+    method: external
+    reason: Use the expanded orchestration_native_manual_pr_refresh_reads_once_and_cancels_without_a_wake on a matching hosted
+      build. Check that only a separate feedback authorization can display eligible text and subsequent category reads add no HTTP
+      requests. Verify no private bodies in events, backups or other windows. Require separately approved read-only repository
+      and Vault tests with withdrawn, moved, oversized, stale and unlinked comments.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-I18N-01
+- UI-I18N-04
+- UI-INP-01
+- UI-KEY-01
+- UI-KEY-06

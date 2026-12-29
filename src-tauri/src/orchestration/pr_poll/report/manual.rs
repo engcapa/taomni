@@ -12,6 +12,7 @@ use std::{
 };
 use tokio::sync::oneshot;
 
+mod details;
 mod policy;
 mod transport;
 use policy::Credential;
@@ -71,10 +72,18 @@ struct Request {
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 enum Operation {
     Review {},
+    ReviewFeedback {},
+    Feedback {
+        ticket: String,
+        category: feedback::Kind,
+        offset: usize,
+    },
     Fetch {
         ticket: String,
         head: String,
         confirmed: bool,
+        #[serde(default)]
+        feedback: bool,
         #[serde(deserialize_with = "exact_route")]
         route: Choice,
     },
@@ -101,6 +110,7 @@ fn exact_route<'de, D: serde::Deserializer<'de>>(
 
 #[derive(Clone)]
 struct Binding {
+    feedback: bool,
     target: Target,
     epoch: u64,
     link: Link,
@@ -180,6 +190,7 @@ impl Engine {
 
     fn review(
         &self,
+        feedback: bool,
         owner: &OrchestrationService,
         target: Target,
         epoch: u64,
@@ -201,10 +212,12 @@ impl Engine {
             return Err(busy());
         }
         let ticket = uuid::Uuid::new_v4().to_string();
-        let result = json!({"status":"review","ticket":ticket,"target":target,"head":link.head,"route":saved,
+        let status = if feedback { "reviewFeedback" } else { "review" };
+        let result = json!({"status":status,"ticket":ticket,"target":target,"head":link.head,"route":saved,
             "authenticated":credential.proof.is_some(),"expiresAtMs":now+REVIEW_MS});
         *state = Some(Session {
             binding: Binding {
+                feedback,
                 target,
                 epoch,
                 link,
@@ -221,6 +234,7 @@ impl Engine {
 
     fn begin(
         &self,
+        feedback: bool,
         owner: &OrchestrationService,
         target: &Target,
         epoch: u64,
@@ -236,6 +250,7 @@ impl Engine {
         let proof = &session.binding;
         let now = now_ms();
         if !matches!(session.stage, Stage::Review)
+            || feedback != proof.feedback
             || !proof.matches(target, epoch, ticket)
             || proof.link.head != head
             || now >= proof.at + REVIEW_MS
@@ -381,8 +396,24 @@ impl OrchestrationService {
         let engine = &self.pr_reports.1;
         let result = match operation {
             Operation::Review {} => {
-                engine.review(self, target, epoch, &Credential::resolve(self)?)?
+                engine.review(false, self, target, epoch, &Credential::resolve(self)?)?
             }
+            Operation::ReviewFeedback {} => {
+                engine.review(true, self, target, epoch, &Credential::resolve(self)?)?
+            }
+            Operation::Feedback {
+                ticket,
+                category,
+                offset,
+            } => engine.details(
+                self,
+                &target,
+                epoch,
+                &ticket,
+                category,
+                offset,
+                &Credential::resolve(self)?,
+            )?,
             Operation::Stop { ticket } => engine.stop(self, &target, &ticket, epoch)?,
             Operation::Next { ticket, offset } => engine.next(
                 self,
@@ -396,6 +427,7 @@ impl OrchestrationService {
                 head,
                 confirmed,
                 route,
+                feedback,
             } => {
                 if !confirmed {
                     return Err(stale());
@@ -406,9 +438,19 @@ impl OrchestrationService {
                     .await
                     .map_err(|_| stale())??;
                 let credential = Credential::resolve(self)?;
-                let mut work =
-                    engine.begin(self, &target, epoch, &ticket, &head, &access, &credential)?;
-                work.read(self, Arc::new(access), credential, None).await?
+                let mut work = engine.begin(
+                    feedback,
+                    self,
+                    &target,
+                    epoch,
+                    &ticket,
+                    &head,
+                    &access,
+                    &credential,
+                )?;
+                let response = work.read(self, Arc::new(access), credential, None).await?;
+                engine.expire(Arc::downgrade(self), ticket);
+                response
             }
         };
         let store = self.store_guard()?;

@@ -1,10 +1,11 @@
 import { orchestrationRequest } from "./ipc";
 import { type ModelRoute, validModelRoute } from "./modelReview";
 import { parsePrChecks, type PrPage, type PrTarget, validPr } from "./prChecks";
+import { parseFeedback, type FeedbackEnvelope, type FeedbackKind, type FeedbackPage } from "./prFeedback";
 import { fields, time, uuid } from "./workerOperation";
 
 export interface PrReview {
-  status: "review";
+  status: "review" | "reviewFeedback";
   ticket: string;
   target: PrTarget;
   head: string;
@@ -13,11 +14,12 @@ export interface PrReview {
   expiresAtMs: number;
 }
 
-type Operation = { type: "review" } | { type: "stop"; ticket: string }
-  | { type: "fetch"; ticket: string; head: string; confirmed: true; route: ModelRoute }
+type Operation = { type: "review" | "reviewFeedback" } | { type: "stop"; ticket: string }
+  | { type: "fetch"; ticket: string; head: string; confirmed: true; route: ModelRoute; feedback?: true }
+  | { type: "feedback"; ticket: string; category: FeedbackKind; offset: number }
   | { type: "next"; ticket: string; offset: number };
 
-type Result = PrReview | { status: "stopped"; ticket: string; target: PrTarget } | { status: "manual"; page: PrPage };
+type Result = PrReview | FeedbackEnvelope | { status: "stopped"; ticket: string; target: PrTarget } | { status: "manual"; page: PrPage };
 
 const failures = new Map([
   ["orch.error.prReadBusy", "checksRemoteBusy"],
@@ -59,10 +61,11 @@ async function request(target: PrTarget, operation: Operation) {
   return { ...reply, result: reply.result };
 }
 
-export async function reviewPr(target: PrTarget) {
-  const { result } = await request(target, { type: "review" });
+export async function reviewPr(target: PrTarget, feedback = false): Promise<PrReview> {
+  const type = feedback ? "reviewFeedback" : "review";
+  const { result } = await request(target, { type });
   const now = Date.now();
-  if (result.status !== "review" || !fields(result, 7) || !matches(result.target, target)
+  if (result.status !== type || !fields(result, 7) || !matches(result.target, target)
     || !uuid(result.ticket) || typeof result.head !== "string" || !/^[0-9a-f]{40}$/.test(result.head)
     || !routeValid(result.route) || typeof result.authenticated !== "boolean"
     || !time(result.expiresAtMs) || result.expiresAtMs <= now || result.expiresAtMs > now + 60_000) throw new Error();
@@ -82,8 +85,18 @@ export async function refreshPr(view: PrReview, route: ModelRoute, prior?: PrPag
       || !prior.report.next || prior.report.expiresAtMs <= Date.now()))) throw new Error();
   const reply = await request(target, prior?.report?.next
     ? { type: "next", ticket, offset: prior.report.next }
-    : { type: "fetch", ticket, head, confirmed: true, route });
+    : { type: "fetch", ticket, head, confirmed: true, route, ...(view.status === "reviewFeedback" && { feedback: true as const }) });
   const body = reply.result;
   if (!fields(body, 2) || body.status !== "manual") throw new Error();
   return parsePrChecks({ ...reply, result: body.page }, reply.requestId, target, prior, Date.now(), view);
+}
+
+export async function readFeedback(view: PrReview, page: PrPage, category: FeedbackKind, prior?: FeedbackPage) {
+  const report = page.report;
+  if (!report || view.status !== "reviewFeedback" || view.ticket !== report.ticket || view.head !== page.head
+    || !matches(view.target, page) || report.expiresAtMs <= Date.now()
+    || (prior && (prior.ticket !== view.ticket || prior.category !== category || !prior.next))) throw new Error();
+  const { result } = await request(view.target, { type: "feedback", category, ticket: view.ticket, offset: prior?.next ?? 0 });
+  if (result.status !== "feedback") throw new Error();
+  return parseFeedback(result, page, category, prior);
 }

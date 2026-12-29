@@ -16730,6 +16730,42 @@ controls:
   selector: '[data-testid="fleet-pr-clear"]'
   kind: interactive
   optional: true
+- id: fleet-pr-feedback-review
+  selector: '[data-testid="fleet-pr-feedback-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-pr-reviews-open
+  selector: '[data-testid="fleet-pr-reviews-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-pr-discussion-open
+  selector: '[data-testid="fleet-pr-discussion-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-pr-inline-open
+  selector: '[data-testid="fleet-pr-inline-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-pr-feedback-next
+  selector: '[data-testid="fleet-pr-feedback-next"]'
+  kind: interactive
+  optional: true
+- id: fleet-pr-feedback
+  selector: '[data-testid="fleet-pr-feedback"]'
+  kind: display
+  optional: true
+- id: fleet-pr-feedback-consent
+  selector: '[data-testid="fleet-pr-feedback-consent"]'
+  kind: display
+  optional: true
+- id: fleet-pr-feedback-range
+  selector: '[data-testid="fleet-pr-feedback-range"]'
+  kind: display
+  optional: true
+- id: fleet-pr-feedback-list
+  selector: '[data-testid="fleet-pr-feedback-list"]'
+  kind: display
+  optional: true
 - id: fleet-pr-manual-review
   selector: '[data-testid="fleet-pr-manual-review"]'
   kind: interactive
@@ -18994,6 +19030,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R446–R450 的 TC-AGENT-120 核对 PR 反馈的独立授权、短文本过滤、三类分页、变更和撤回。真实凭据、原生主窗口、GitHub 及大规模分页另验。
 
 R441–R445 的 TC-AGENT-119 覆盖 ACP v2 混合后台重连的独立授权、已结束数与活动数分列、重新选择取消目标、Esc 撤回及未确认结果。托管与获准真实程序仍须证明旧进程退出、完整历史终态、逐项身份和新取消权。
 
