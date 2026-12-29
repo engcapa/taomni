@@ -57,7 +57,7 @@
 | [00A](#task-00a) | 入口、数据与兼容基线 | — | V-00 | R-01、R-02 | BLOCKED（已核对八版签名目录，Windows 同名残留、v0.6.13 与改造前普通/临时身份升级已验证，缺最终 Core-only 及托管证据） |
 | [00B](#task-00b) | 保留行为与旧断言台账 | 00A | V-01 | R-18 | IN_PROGRESS（`feat/browser-v2`，已核对保留版本逐步映射，最终替代与审查待 00A） |
 | [01A](#task-01a) | Core 授权、退出和锁定 | 00A | V-03 | R-01 | IN_PROGRESS（`feat/browser-v2`，用户允许独立可实施工作；前置未验收） |
-| [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | IN_PROGRESS（`feat/browser-v2`，Core 代理写事务及共享 staged Book 所有权已抽取；前置、最终授权与验收未完成） |
+| [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | IN_PROGRESS（`feat/browser-v2`，Core 已独立授权全局代理编辑，保留旧页面复核，Windows 首轮集成通过，前置及 Core-only 验收未完成） |
 | [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，恢复与文件选择、工作区、File 会话、ZIP、SFTP 双窗共享与 Mail 附件源码已实测，Explorer 已有文档与显式打开方式已接入，已集成 Mail 分配置审批，默认首次打开及签名包真实审批待验证） |
 | [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，混合恢复及已提交偏好读取已接入，首次迁移待旧写入者停写，前置未验收） |
 | [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | IN_PROGRESS（`feat/browser-v2`，书签分派、最近连接及 JSON/CSV 往返已接入，移动端和 IM 旧入口已关闭，默认询问与其余入口待完成） |
@@ -145,6 +145,8 @@
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-019、TC-MODULES-019、TC-FILE-OPEN-038、TC-VOICE-003。拟补 `TC-BV2-004`（B+N，`TC-BV2-004-app-proxy-owner.testcase.yaml`）。
 - **新增步骤与通过条件**　无插件新装全局开关关闭。设应用代理并重启，保留配置；模拟写失败、过期草稿、Vault 锁定，旧值未变。验证 Markdown、模块下载及语音各自模式，浏览器未被启动。旧浏览器仍在且有跟随应用代理的页面时，改代理仍出现复核（TC-BROWSER-046 保持通过）。
 - **checkpoint**　前端应用代理页移除对 Browser Store 与预检命令的直接引用，集中到 `appProxyLegacyBridge.ts`，复核及失效原语抽到 `appProxyChange.ts`。原生新增 Core 原子配置更换及凭据回滚事务，保留旧运行时约束和可移除的 `legacy_application.rs`。TC-BV2-004 已注册，实际 Windows B 五项全通过，Rust 18 项、前端 41 项及后续 36 项通过；首次 B 新用例发现并修复预览重载丢配置的问题。后续将 staged opaque edit ID 的 Book 所有权迁入 Core 并由旧代理 editor 借用，随 profile/window/identity/Vault 生命周期清除；最终独立授权仍待验证；实际 Windows Native 004/046、Markdown 038、模块 019 已通过（046 缩短隔离路径后复测），语音设置已有 B 实测；其余 Core-only 及原生语音验证待补；见 [checkpoint](development-checkpoints.md)，非 DONE。
+
+- **应用代理独立授权**　`cf0d15bff` 将应用代理编辑绑定到主窗口和配置代次，清除窗口、Vault 锁定或退出时的旧草稿，并保留所有活动身份的离开复核。`46853daed` 拒绝无法读取的配置或凭据，防止使用无代理或匿名连接继续。`6a8ba45b0` 同步接入 01E 的链接偏好存储。合并后的 Rust 79 项、Windows Browser 6/6、Native 8/8 通过，包括 006、020、046 及 Markdown 038，见[集成回执](windows-core-checkpoints.md)。最终页面解耦、原生语音及 Core-only 验收仍待继续。
 
 <a id="task-01c"></a>
 ### TASK-01C　独立本地预览与授权

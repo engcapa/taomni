@@ -26,3 +26,20 @@ All four selections matched their Windows plans, case digests and runner identit
 - Product source SHA-256 `1f76e6397626e57fa014a43801fcd7eb8ca01f27ed4b7f58ac5a364d06b3788d`
 - Runner SHA-256 `b71abea7705d71477322fdf33cf015e56c5f4b5bbfdcbccf22a4f40e54eb1680`
 - Isolated `com.taomni.app.qa` Release SHA-256 `b06a12ebd221e11497dd8626f9e784f8e8f42bbff346dcb46d5af1f6de237fc2`
+
+## 2026-12-29 · 01B application proxy and link storage integration
+
+`cf0d15bff` binds application proxy edits to the main window and application profile. The remaining Browser adapter checks active consumers, including background identities. `46853daed` rejects unavailable settings or credentials across Core consumers. `6a8ba45b0` adds link preference storage. The storage checkpoint does not establish the new link UI or final profile migration.
+
+79 Rust tests passed on the combined source. The real TC-BROWSER-006 exercised independent default, custom and direct paths, stopping old traffic and rejecting a failed proxy without a direct retry. TC-BROWSER-020 retained a direct browser after restart. TC-BROWSER-046 included a detached background view in a cancelled global review. TC-BV2-002/003 kept the original local draft and file across proxy changes and cancelled exit. These two runs preceded the switch of ordinary Explorer opens to Core.
+
+TC-BV2-004 and TC-MODULES-019 covered application and module settings. TC-FILE-OPEN-038 checked the native Markdown image path. TC-VOICE-003 ran only in Browser. There is no native voice download claim. All eight Native sessions reported successful cleanup. Both plans, all case digests and 159 artifacts matched.
+
+| Windows run | Result | Summary SHA-256 | Receipt SHA-256 |
+|---|---|---|---|
+| Browser `pro-b1/run-20261229-165658-608776500` | 6 passed in 44.7 s | `88a666b95b5fdb5b396ab4343af50cc05e0bd3b4ee01ea90a229aaaaf2706d28` | `ccefea7f29660031e5e1b883e30bfdfb17ba19ca3c5176609e42c476c7e2c8eb` |
+| Native `pro-n1/run-20261229-170447-159595000` | 8 passed in 261.0 s | `27767b87f74b3c4d19a454c54eb8cca221fdefb37f29a0feaa5633ac3f1961a2` | `8e5c488616d4d6f41c31c97c4cb82a9b7f7c5d351392df94e542b696886bdecd` |
+
+- Product source SHA-256 `01b82f112b06bda3db5a659ef655fcfeaf3d2539ff3119eecf7a7c618e69d64f`
+- Runner SHA-256 `b71abea7705d71477322fdf33cf015e56c5f4b5bbfdcbccf22a4f40e54eb1680`
+- Isolated `com.taomni.app.qa` Release SHA-256 `10609c0a38e98001a44214c50a976c015921402c891555c98eaf53c95650d62b`
