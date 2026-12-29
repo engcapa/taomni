@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getLocale, useT } from "../../lib/i18n";
 import { billingCurrency, billingIdentifier } from "../../lib/orchestration/billingTerms";
 import { cancelPeriod, PERIOD_LIMIT, scanPeriod, type PeriodProgress } from "../../lib/orchestration/periodScan";
-import { matchesRollover } from "../../lib/orchestration/periodRollover";
+import { accountProvider, matchesRollover } from "../../lib/orchestration/periodRollover";
 import { validNano } from "../../lib/orchestration/nanoUsd";
 import { fields } from "../../lib/orchestration/workerOperation";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
@@ -148,6 +148,8 @@ export function useSubscriptionBoundary({ runId, trigger, generation, epoch, bud
   const shared = byTurn && groups;
   const paged = scans && shared && (!!direct || scopeKey === "run:" + runId);
   const sourcesEnabled = separateCapability && paged;
+  const accountScope = !direct && !!scopeKey && !!budget?.resetAtMs
+    && !!accountProvider(scopeKey, runId, budget.resetAtMs);
   const provider = byTurn ? "invoices" : scope && (scope[3] === runId || scope[3] === "*") ? scope[2] : undefined;
   const key = enabled && generation && scopeKey && renewalReview && provider
     ? JSON.stringify([generation, epoch, runId, scopeKey, renewalReview, budget?.resetAtMs, shared, direct, paged, sourcesEnabled]) : "";
@@ -184,7 +186,7 @@ export function useSubscriptionBoundary({ runId, trigger, generation, epoch, bud
 
   const local = usePeriodRollover({
     generation, epoch, budget, limitNano, resetAtMs: manualEnd, disabled: busy || selected || pending,
-    target: key && paged && scopeKey && renewalReview
+    target: key && (paged || accountScope) && scopeKey && renewalReview
       ? { ...(direct ? { trigger: direct } : { runId }), scopeKey, renewalReview } : undefined,
     onChange,
     onStart: () => {

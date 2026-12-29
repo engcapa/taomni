@@ -7,6 +7,10 @@ mod group_tests;
 mod trigger_tests;
 
 fn direct(trigger: bool, settle: bool) -> (Data, String) {
+    funded(trigger, settle, None)
+}
+
+fn funded(trigger: bool, settle: bool, composite: Option<&str>) -> (Data, String) {
     let f = Fixture::new();
     let folder = tempfile::tempdir().unwrap();
     let profile = folder.path().canonicalize().unwrap().join("profile");
@@ -32,7 +36,10 @@ fn direct(trigger: bool, settle: bool) -> (Data, String) {
                 automation_budget::record_binding(s,actual,&schedule,&cfg).unwrap();
             }else{
                 run=actual.into();
-                scope=format!("run:{run}");
+                scope=match composite{
+                    Some(name)=>build_budget_scope_key(name,"claude-code","local",actual,Some(200)),
+                    None=>format!("run:{run}"),
+                };
             }
             s.set_budget_policy(&scope,100,Some(200),101).unwrap();
         });

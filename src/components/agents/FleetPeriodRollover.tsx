@@ -2,7 +2,7 @@ import { useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } fro
 import { getLocale, useT } from "../../lib/i18n";
 import { cancelPeriod, PERIOD_LIMIT, type PeriodProgress, type PeriodRequest } from "../../lib/orchestration/periodScan";
 import {
-  inspectRollover, localDecision, validLocalTerms, type LocalOffer, type LocalTerms,
+  accountProvider, inspectRollover, localDecision, validLocalTerms, type LocalOffer, type LocalTerms,
 } from "../../lib/orchestration/periodRollover";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
@@ -28,9 +28,10 @@ type Props = {
   onChange: () => void;
 };
 
-function enabled(owner: ReturnType<typeof fleet.getState>, generation: string, trigger: boolean) {
+function enabled(owner: ReturnType<typeof fleet.getState>, generation: string, trigger: boolean, account: boolean) {
   return owner.connected && owner.windowLabel === "main" && owner.generation === generation
     && (!trigger || owner.capabilities.includes("billing.triggerBoundary"))
+    && (!account || owner.capabilities.includes("billing.accountRollover"))
     && ["billing.boundary", "billing.sharedBoundary", "billing.turnBoundary", "billing.periodScan", "billing.periodRollover"]
       .every((name) => owner.capabilities.includes(name));
 }
@@ -61,7 +62,8 @@ function LocalReview({ state, target, first, onChange }: {
       </p>}
       <p>{t("orchestration.batchExpires", { time: utc(Math.min(terms.resetAtMs, progress.expiresAtMs)) })}</p>
     </div>
-    <p className="text-[var(--taomni-text-muted)]">{t("orchestration.localPeriodSeparate")}</p>
+    <p className="text-[var(--taomni-text-muted)]">{t(receipt.accountScope
+      ? "orchestration.accountPeriodSeparate" : "orchestration.localPeriodSeparate")}</p>
     {offer.accounts.map((account, index) => {
       const money = (value: string) => account.currency + " " + usd(value);
       const history = comparison.windows.filter((row) => row.accountAlias === account.accountAlias);
@@ -110,7 +112,10 @@ export function usePeriodRollover({
 }: Props) {
   const t = useT();
   const trigger = !!target && "trigger" in target;
-  const main = fleet((s) => enabled(s, generation, trigger));
+  const provider = target && "runId" in target && budget?.resetAtMs
+    ? accountProvider(target.scopeKey, target.runId, budget.resetAtMs) : undefined;
+  const main = fleet((s) => enabled(s, generation, trigger, !!provider));
+  const checkLabel = t(provider ? "orchestration.accountPeriodCheck" : "orchestration.localPeriodCheck");
   const unlocked = vault((s) => s.securityEpoch === epoch && !s.requiresUnlock && !s.transitionPending && s.state !== "locked");
   const permitted = main && unlocked && !!target && !!budget && !budget.previousPeriodUnresolved
     && (!!budget.carryReview || (!budget.actorRecoveryRequired && budget.reservedNano === "0" && budget.unknownNano === "0"));
@@ -184,7 +189,7 @@ export function usePeriodRollover({
     const live = () => {
       const secure = vault.getState();
       return key === sequence.current && secure.securityEpoch === epoch && !secure.requiresUnlock
-        && !secure.transitionPending && secure.state !== "locked" && enabled(fleet.getState(), generation, trigger);
+        && !secure.transitionPending && secure.state !== "locked" && enabled(fleet.getState(), generation, trigger, !!provider);
     };
     if (!live()) return;
     loading.current = true;
@@ -234,11 +239,14 @@ export function usePeriodRollover({
     event.stopPropagation();
     dismiss();
   }}>
-    <p className="text-[var(--taomni-text-muted)]">{t("orchestration.localPeriodHint")}</p>
+    {provider && "runId" in target
+      ? <p className="text-[var(--taomni-text-muted)]" data-testid="fleet-account-period-scope">
+        {t("orchestration.accountPeriodHint", { provider, run: target.runId })}</p>
+      : <p className="text-[var(--taomni-text-muted)]">{t("orchestration.localPeriodHint")}</p>}
     <div className="flex flex-wrap gap-2">
       <Button data-testid="fleet-local-period-check" ref={read} disabled={disabled || busy || !validLocalTerms(terms)}
         busy={busy && state?.phase === "checking"} onClick={() => void check()}>
-        {t("orchestration.localPeriodCheck")}
+        {checkLabel}
       </Button>
       {active && <Button data-testid="fleet-local-period-dismiss" ref={cancel} onClick={dismiss}>
         {t(busy ? "orchestration.periodScanStop" : "orchestration.localPeriodDismiss")}
@@ -248,12 +256,12 @@ export function usePeriodRollover({
       </Button>}
     </div>
     {busy && progress && <p role="progressbar" aria-live="polite" data-testid="fleet-local-period-progress"
-      aria-label={t("orchestration.localPeriodCheck")} aria-valuenow={progress.checked} aria-valuemin={0} aria-valuemax={progress.turns}>
+      aria-label={checkLabel} aria-valuenow={progress.checked} aria-valuemin={0} aria-valuemax={progress.turns}>
       {t("orchestration.periodScanProgress", { checked: progress.checked.toLocaleString(getLocale()),
         turns: progress.turns.toLocaleString(getLocale()), limit: PERIOD_LIMIT.toLocaleString(getLocale()) })}
     </p>}
     {(expired || state?.phase === "failed" || state?.phase === "absent") && <p role="alert" data-testid="fleet-local-period-error">
-      {t("orchestration.localPeriodError")}
+      {t(provider ? "orchestration.accountPeriodError" : "orchestration.localPeriodError")}
     </p>}
     {state?.phase === "limit" && <p role="alert">{t("orchestration.windowsLimit", { turns: state.turns, limit: PERIOD_LIMIT })}</p>}
     {state?.phase === "stale" && <p role="status" data-testid="fleet-local-period-stale">{t("orchestration.localPeriodChanged")}</p>}

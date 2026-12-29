@@ -6,6 +6,8 @@ import { projectBudgetHistory } from "./orchestrationBudgetHistory";
 // commands; this in-memory path cannot debit, dispatch or contact a provider.
 const scopeKey = "run:run-billing-1";
 const compositeKey = "acct:demo|src:codex|env:local|run:*|reset:1546300800000";
+const accountKey = compositeKey.replace("run:*", "run:run-billing-1");
+const accountPeriod = () => new URLSearchParams(window.location.search).get("accountPeriod");
 const expiredAt = Date.UTC(2020, 0, 1);
 
 const triggerScopeKey = "trigger:cron-run-billing-1";
@@ -21,7 +23,7 @@ function seedBudget(target = scopeKey) {
     && new URLSearchParams(window.location.search).get("pendingTurns") === "1";
   return {
     scopeKey: target,
-    renewalReview: (target === scopeKey ? "1" : target === compositeKey ? "2" : target === triggerScopeKey ? "3"
+    renewalReview: (target === scopeKey ? "1" : target === compositeKey ? "2" : target === accountKey ? "9" : target === triggerScopeKey ? "3"
       : target === retiredScope ? "7" : target === webhookScope ? "8" : "4").repeat(64),
     resetAtMs: expiredAt,
     limitNano: "2000000000",
@@ -45,7 +47,7 @@ function seedBudget(target = scopeKey) {
 
 function seedBudgets() {
   return new Map([[scopeKey, seedBudget()], [compositeKey, seedBudget(compositeKey)], [triggerScopeKey, seedBudget(triggerScopeKey)],
-    [retiredScope, seedBudget(retiredScope)], [webhookScope, seedBudget(webhookScope)],
+    [accountKey, seedBudget(accountKey)], [retiredScope, seedBudget(retiredScope)], [webhookScope, seedBudget(webhookScope)],
     [archivedScopeKey, { ...seedBudget(archivedScopeKey), resetAtMs: Date.UTC(2099, 0, 1), blocked: false, blockReason: undefined }]]);
 }
 let budgets = seedBudgets();
@@ -88,6 +90,7 @@ function matchSchedule(scope: unknown, value: unknown) {
 type Scan = {
   separateSources?: true;
   localPeriod?: true;
+  accountScope?: true;
   ticket: string;
   checked: number;
   turns: number;
@@ -202,24 +205,28 @@ function sourceExample(current: Scan) {
 
 export function periodExample(operation: Record<string, unknown>) {
   if (!budgetRenewalFixtureActive() || !bulk()) throw new Error();
-  if (operation.type === "begin" || (sources() && operation.type === "beginSources")
+  const account = !!accountPeriod() && operation.type === "beginAccount";
+  if (account || operation.type === "begin" || (sources() && operation.type === "beginSources")
     || (sources() && localMode() && operation.type === "beginLocal")) {
     const key = String(operation.scopeKey);
     const current = budgets.get(key);
     const target = operation.target as Record<string, unknown>;
     if (!current || current.resetAtMs !== expiredAt || operation.renewalReview !== current.renewalReview
-      || Object.keys(target).length !== 1 || (key === scopeKey ? target.runId !== "run-billing-1"
+      || account !== (key === accountKey)
+      || Object.keys(target).length !== 1 || (account || key === scopeKey ? target.runId !== "run-billing-1"
         : !matchSchedule(key, target.trigger))) throw new Error();
     scan = undefined;
     localTerms = undefined;
     const header = { scopeKey: key, target, renewalReview: current.renewalReview };
-    if (operation.type === "beginLocal") {
+    if (account || operation.type === "beginLocal") {
       const terms = operation.terms as LocalTerms;
       if (!terms || terms.expectedResetAtMs !== expiredAt || terms.carryReview !== current.carryReview
         || typeof terms.limitNano !== "string" || !/^[1-9]\d{0,17}$/.test(terms.limitNano)
         || terms.resetAtMs <= Date.now() || terms.resetAtMs > Date.UTC(2099, 0, 1)) throw new Error();
       localTerms = structuredClone(terms);
-      scan = { ...header, turns: key === scopeKey ? 3 : 133, localPeriod: true,
+      const count = accountPeriod() === "bulk" ? 130 : terms.carryReview ? 3 : 1;
+      scan = { ...header, ...(account ? { accountScope: true as const } : {}),
+        turns: account ? count : key === scopeKey ? 3 : 133, localPeriod: true,
         ticket: crypto.randomUUID(), checked: 0, expiresAtMs: Date.now() + 300000 };
       return { ...scan, status: "scanning", limit: 1024 };
     }
@@ -327,6 +334,7 @@ function cycleFor(action: Record<string, unknown>) {
 export function cycleExample(action: Record<string, unknown>) {
   if (action.type === "triggerBoundary") return triggerCycle(action);
   const index = action.scopeKey === scopeKey ? "1" : action.scopeKey === compositeKey ? "2"
+    : accountPeriod() && action.scopeKey === accountKey ? "9"
     : action.scopeKey === triggerScopeKey ? "3" : undefined;
   if (!budgetRenewalFixtureActive() || !signedCycle() || action.runId !== "run-billing-1" || !index
     || action.renewalReview !== index.repeat(64)) throw new Error();
@@ -368,9 +376,11 @@ export function handleBudgetRenewalFixture(command: string, params: Record<strin
   const rejected = (messageKey: string) => ({ ok: false, requestId,
     error: { code: "INVALID_INPUT", retryable: false, messageKey } });
   if (command === "budget.status" && params.compositeForRun === "run-billing-1") {
-    return { ok: true, requestId, result: { runId: params.compositeForRun, scopes: [compositeKey], more: false } };
+    const scopes = accountPeriod() ? [compositeKey, accountKey] : [compositeKey];
+    return { ok: true, requestId, result: { runId: params.compositeForRun, scopes, more: false } };
   }
   if (typeof params.scopeKey !== "string") return rejected("orch.error.previewOnly");
+  if (params.scopeKey === accountKey && !accountPeriod()) return rejected("orch.error.previewOnly");
   const budget = budgets.get(params.scopeKey);
   if (!budget) return rejected("orch.error.previewOnly");
   if (command === "budget.status") {
@@ -393,7 +403,7 @@ export function handleBudgetRenewalFixture(command: string, params: Record<strin
     budgets.set(archivedScopeKey, { ...budget, limitNano });
     return { ok: true, requestId, result: { scopeKey: archivedScopeKey, limitNano } };
   }
-  const composite = params.scopeKey === compositeKey;
+  const composite = params.scopeKey === compositeKey || params.scopeKey === accountKey;
   if (params.renewalReview !== budget.renewalReview) return rejected("orch.error.budgetClosingChanged");
   const carry = !!budget.carryReview;
   if (params.carryReview !== budget.carryReview) return rejected("orch.error.budgetClosingChanged");

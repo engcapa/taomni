@@ -70,7 +70,9 @@ fn origin(s: &OrchestrationStore, run: &str, scope: &str) -> Result<Origin> {
     let (lead,project):(String,String)=s.conn.query_row(
         "SELECT lead_agent,project_id FROM runs WHERE id=?1 AND state='active' AND coordinator_principal='desktop-human'",
         [run],|r|Ok((r.get(0)?,r.get(1)?))).map_err(|_|invalid())?;
-    if scope == format!("run:{run}") {
+    // A one-run composite policy has its own scope and its own turn
+    // reservations. Never borrow the parallel run budget's usage rows.
+    if scope == format!("run:{run}") || super::period_scan::account::selection(scope, run).is_ok() {
         return Ok(Origin {
             lead,
             project,

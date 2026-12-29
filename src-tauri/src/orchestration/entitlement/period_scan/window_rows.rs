@@ -261,8 +261,14 @@ impl Table {
     pub(super) fn origins(
         &self,
         previous: Option<i64>,
+        account_mode: bool,
     ) -> Result<(BTreeMap<String, Origin>, usize)> {
-        if !(2..=MAX_ACCOUNTS).contains(&self.accounts.len())
+        let expected = if account_mode {
+            1..=1
+        } else {
+            2..=MAX_ACCOUNTS
+        };
+        if !expected.contains(&self.accounts.len())
             || self.invalid_hold
             || self
                 .earliest

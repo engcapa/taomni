@@ -1,0 +1,54 @@
+//! An explicitly bound account budget can span more than one issuer
+//! period. Only a single run may authorize renewal of its own selector.
+use super::{Intent, Result, Subject, invalid};
+use crate::orchestration::{billing_receipts::Statement, budget_store::build_budget_scope_key};
+use serde_json::Value;
+
+pub(in super::super) fn selection<'a>(
+    scope: &'a str,
+    run: &str,
+) -> Result<(&'a str, &'a str, i64)> {
+    // The older two-report approval can address a wildcard run. A paged
+    // account review cannot establish consent for other runs or sources.
+    let (name, provider) = super::super::account(scope, run)?;
+    let original = scope
+        .rsplit_once("|reset:")
+        .and_then(|(_, n)| n.parse::<i64>().ok())
+        .filter(|n| *n > 0)
+        .ok_or_else(invalid)?;
+    if scope != build_budget_scope_key(name, provider, "local", run, Some(original)) {
+        return Err(invalid());
+    }
+    Ok((name, provider, original))
+}
+
+impl Intent {
+    pub(super) fn account_policy(&self) -> Result<(&str, &str, i64)> {
+        let Subject::Run { run_id } = &self.subject else {
+            return Err(invalid());
+        };
+        if self.separate || !self.account_mode {
+            return Err(invalid());
+        }
+        selection(&self.scope, run_id)
+    }
+
+    pub(super) fn covers(&self, bill: &Statement) -> Result<bool> {
+        if !self.account_mode {
+            return Ok(true);
+        }
+        let (account, provider, _) = self.account_policy()?;
+        Ok(bill.identity.account == account && bill.identity.provider == provider)
+    }
+
+    pub(super) fn inherited(&self, params: &Value) -> bool {
+        if self.account_mode {
+            self.account_policy().is_ok()
+                && params["inheritComposite"] == true
+                && params["subscriptionBoundary"]["accountScope"] == true
+        } else {
+            params.get("inheritComposite").is_none()
+                && params["subscriptionBoundary"].get("accountScope").is_none()
+        }
+    }
+}

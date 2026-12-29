@@ -51,7 +51,8 @@ pub(super) struct Job {
 
 impl Job {
     fn start(owner: &OrchestrationService, lease: &Lease, intent: Intent) -> Result<Self> {
-        if let Subject::Run { run_id } = &intent.subject
+        if !intent.account_mode
+            && let Subject::Run { run_id } = &intent.subject
             && intent.scope != format!("run:{run_id}")
         {
             return Err(invalid());
@@ -61,7 +62,12 @@ impl Job {
         let initial = Stamp::current(&s)?;
         let context = intent.context(owner, lease);
         let (reset, selected) = context.resolve(&s)?;
-        if selected.is_some() || intent.separate {
+        if intent.account_mode {
+            let (name, provider, original) = intent.account_policy()?;
+            if selected != Some((name, provider)) || original > reset {
+                return Err(invalid());
+            }
+        } else if selected.is_some() || intent.separate {
             return Err(invalid());
         }
         let origin = Accumulator::start(&s, context.target, &intent.scope)?;
@@ -124,7 +130,7 @@ impl Job {
                 return Ok(false);
             }
             let bill = row.verify()?;
-            if bill.subscription.is_none() {
+            if bill.subscription.is_none() || !self.intent.covers(&bill)? {
                 return Ok(false);
             }
             let cycle = Balance::statement_cycle(&bill)?;
@@ -261,6 +267,7 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
                 queue.begin(epoch)?
             };
             let input = Intent {
+                account_mode: false,
                 subject: target.clone(),
                 scope: scope_key.clone(),
                 renewal: renewal_review.clone(),

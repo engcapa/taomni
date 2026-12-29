@@ -52,7 +52,10 @@ pub(in crate::orchestration) fn check(
         if host.vault_locked
             || host.data_dir.is_none()
             || s.conn.is_autocommit()
-            || params.get("inheritComposite").is_some()
+            || (scope.starts_with("acct:")
+                && (params["inheritComposite"] != true || raw["accountScope"] != true))
+            || (!scope.starts_with("acct:")
+                && (params.get("inheritComposite").is_some() || raw.get("accountScope").is_some()))
         {
             return Err(outdated());
         }
@@ -131,7 +134,11 @@ impl Accepted {
     ) -> Result<()> {
         let policy = if let Some(local) = &self.local {
             receipt["subscriptionRollover"] = local.clone();
-            "billing.subscription.local-rollover.v1"
+            if local["accountScope"] == true {
+                "billing.subscription.account-rollover.v1"
+            } else {
+                "billing.subscription.local-rollover.v1"
+            }
         } else {
             "billing.subscription.boundary.v1"
         };

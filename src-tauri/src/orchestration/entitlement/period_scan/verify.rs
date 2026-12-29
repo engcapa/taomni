@@ -25,7 +25,7 @@ impl Intent {
                 Subject::Run { run_id } => Target::Run(run_id),
                 Subject::Trigger { trigger } => Target::Trigger(trigger),
             },
-            include_accounts: true,
+            include_accounts: !self.account_mode,
             now: now_ms(),
         }
     }
@@ -33,6 +33,9 @@ impl Intent {
     pub fn response(&self, status: &str, total: usize) -> Value {
         let mut view = json!({"status":status,"scopeKey":self.scope,"renewalReview":self.renewal,
             "target":self.subject,"turns":total,"limit":MAX});
+        if self.account_mode {
+            view["accountScope"] = json!(true);
+        }
         if self.separate {
             view["separateSources"] = json!(true);
         }

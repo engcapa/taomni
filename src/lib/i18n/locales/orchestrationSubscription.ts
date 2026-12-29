@@ -1,4 +1,8 @@
 export const subscriptionEN = {
+  accountPeriodCheck: "Review this account and its billed turns",
+  accountPeriodHint: "Only the selected {provider} account and run {run} are covered. Enter a local USD limit and end date to verify all turns and up to 32 consecutive signed reports.",
+  accountPeriodSeparate: "Each charge must belong to the original login and this run. Only the selected budget renews. Provider dates, other budgets and credits stay unchanged.",
+  accountPeriodError: "Could not verify this account. Check the funding scope, original login records, signed periods and local end date, then refresh the budget.",
   localPeriodCheck: "Review accounts with different billing dates",
   localPeriodHint: "For different billing dates, enter the local budget limit and end date first. The date must fit within every current signed period. Up to eight accounts and 32 reports can be checked.",
   localPeriodTerms: "Local budget from {from} until {until} · USD {limit}",
@@ -151,6 +155,10 @@ export const subscriptionEN = {
 };
 
 export const subscriptionZHCN: typeof subscriptionEN = {
+  accountPeriodCheck: "复核该账户及已计费回合",
+  accountPeriodHint: "仅核对选定的 {provider} 账户与运行 {run}。填写本机美元限额和截止时间后，核实每个回合及最多 32 份连续签名报告。",
+  accountPeriodSeparate: "每笔费用都需属于原登录与这次运行。仅续办选定的预算。提供商日期、其他预算及订阅抵扣保持不变。",
+  accountPeriodError: "无法核实该账户。请检查预算范围、原登录记录、签名账期和本机截止时间，再刷新预算。",
   localPeriodCheck: "复核账期不同的账户",
   localPeriodHint: "若各户账期不同，请先填写本机预算限额和截止时间。截止时间须在每个账户当前签名账期内。一次可核对最多 8 个账户、32 份报告。",
   localPeriodTerms: "本机预算从 {from} 到 {until} · 限额 USD {limit}",

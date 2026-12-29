@@ -20,6 +20,7 @@ use serde_json::{Value, json};
 use verify::{Candidate, Job, Start};
 use windows::local::{Scan, Terms};
 
+pub(super) mod account;
 mod verify;
 pub(in crate::orchestration::billing_receipts::entitlement) mod windows;
 
@@ -48,6 +49,12 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         scope_key: String,
         renewal_review: String,
     },
+    BeginAccount {
+        target: Subject,
+        scope_key: String,
+        renewal_review: String,
+        terms: Terms,
+    },
     BeginLocal {
         target: Subject,
         scope_key: String,
@@ -65,6 +72,7 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
 
 #[derive(Clone)]
 struct Intent {
+    account_mode: bool,
     separate: bool,
     subject: Subject,
     scope: String,
@@ -158,7 +166,8 @@ impl Manager {
         let id = raw.get("batch")?.get("ticket")?.as_str()?;
         let (lease, candidate) = self.claim(id, epoch)?;
         let checked = (|| {
-            if raw != &candidate.choice
+            if !candidate.scope.inherited(&request.params)
+                || raw != &candidate.choice
                 || candidate
                     .local
                     .as_ref()
@@ -232,6 +241,7 @@ impl Approval {
         if !self.lease.fresh(host.vault_epoch, time)
             || next <= time
             || scope != expected.scope.scope
+            || !expected.scope.inherited(p)
             || expected.reset != reset
             || expected.end != next
             || p["renewalReview"] != expected.scope.renewal
@@ -294,6 +304,7 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
             renewal_review,
         } => {
             let intent = Intent {
+                account_mode: false,
                 separate: matches!(operation, Operation::BeginSources { .. }),
                 subject: target.clone(),
                 scope: scope_key.clone(),
@@ -309,18 +320,28 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
             });
             (lease, step)
         }
-        Operation::BeginLocal {
+        Operation::BeginAccount {
+            target,
+            scope_key,
+            renewal_review,
+            terms,
+        }
+        | Operation::BeginLocal {
             target,
             scope_key,
             renewal_review,
             terms,
         } => {
             let intent = Intent {
+                account_mode: matches!(operation, Operation::BeginAccount { .. }),
                 separate: false,
                 subject: target.clone(),
                 scope: scope_key.clone(),
                 renewal: renewal_review.clone(),
             };
+            if intent.account_mode {
+                intent.account_policy()?;
+            }
             let lease = {
                 let _guard = owner.authority_guard(COMMAND, epoch)?;
                 manager.periods.begin(epoch)?

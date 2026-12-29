@@ -3979,6 +3979,7 @@
 - `[data-testid="fleet-windows-absent"]` — display [optional] — F-WS-6.fleet-windows-absent
 - `[data-testid="fleet-windows-limit"]` — display [optional] — F-WS-6.fleet-windows-limit
 - `[data-testid="fleet-windows-result"]` — display [optional] — F-WS-6.fleet-windows-result
+- `[data-testid="fleet-account-period-scope"]` — display [optional] — F-WS-6.fleet-account-period-scope
 - `[data-testid="fleet-local-period-check"]` — interactive [optional] — F-WS-6.fleet-local-period-check
 - `[data-testid="fleet-local-period-dismiss"]` — interactive [optional] — F-WS-6.fleet-local-period-dismiss
 - `[data-testid="fleet-local-period-continue"]` — interactive [optional] — F-WS-6.fleet-local-period-continue

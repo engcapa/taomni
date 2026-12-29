@@ -137,7 +137,8 @@ export function subscriptionFixture(
       ...(["sources", "sources-mismatch"].includes(new URLSearchParams(window.location.search).get("signedCycle") ?? "")
         ? ["billing.sharedBoundary", "billing.triggerBoundary", "billing.periodScan", "billing.sourceBoundary",
           ...(new URLSearchParams(window.location.search).get("periodWindows") ? ["billing.periodWindows"] : []),
-          ...(new URLSearchParams(window.location.search).get("localPeriod") ? ["billing.periodRollover"] : [])] : []),
+          ...(new URLSearchParams(window.location.search).get("localPeriod") ? ["billing.periodRollover"] : []),
+          ...(new URLSearchParams(window.location.search).get("accountPeriod") ? ["billing.accountRollover"] : [])] : []),
       ...(new URLSearchParams(window.location.search).get("signedCycle") === "trigger" ? ["billing.sharedBoundary", "billing.triggerBoundary"] : [])] } : {}),
     generation: state.generation,
     watermarkSeq: String(state.seq),

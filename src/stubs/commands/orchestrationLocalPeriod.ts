@@ -1,7 +1,7 @@
 import type { LocalOffer, LocalTerms } from "../../lib/orchestration/periodRollover";
 import type { BillingWindow, WindowComparison } from "../../lib/orchestration/periodWindows";
 
-type Scan = { turns: number; ticket: string; scopeKey: string; target: Record<string, unknown> };
+type Scan = { accountScope?: true; turns: number; ticket: string; scopeKey: string; target: Record<string, unknown> };
 
 export const localMode = () => new URLSearchParams(window.location.search).get("localPeriod");
 
@@ -28,6 +28,9 @@ export function localWindows(scan: Scan): WindowComparison {
     throughReportNano: "500000001", usedNano: "500000001", remainingNano: "500000000", grantedNano: "1000000001",
     comparison: "equal", differenceNano: "0",
   };
+  if (scan.accountScope) {
+    return { accounts: 1, occurrences: null, windows: [{ ...second, turns: scan.turns }] };
+  }
   return { accounts: 2, occurrences: trigger ? 21 : null, windows: [before, second] };
 }
 
@@ -48,7 +51,8 @@ export function localExample(scan: Scan, terms: LocalTerms): LocalOffer {
       ],
     };
   });
-  const receipt = { review, turns: scan.turns, accounts: 2, reports: 4, held: terms.carryReview ? 2 : 0,
+  const receipt = { ...(scan.accountScope ? { accountScope: true as const } : {}),
+    review, turns: scan.turns, accounts: accounts.length, reports: accounts.length * 2, held: terms.carryReview ? 2 : 0,
     resetAtMs: terms.resetAtMs, limitNano: terms.limitNano };
   return { review, terms: { ...terms }, comparison, accounts, receipt };
 }
@@ -58,6 +62,7 @@ export function confirmLocal(scan: Scan, signed: Record<string, unknown>, terms:
   const target = scan.target;
   const expected = {
     ...target, ...(target.trigger ? { coverage: { occurrences: comparison.occurrences, turns: scan.turns } } : {}),
+    ...(scan.accountScope ? { accountScope: true } : {}),
     review, confirmed: true, batch: { ticket: scan.ticket, turns: scan.turns }, localPeriod: terms,
     accountConsents: accounts.map(({ accountAlias, review: digest }) => ({ accountAlias, review: digest, confirmed: true })),
     ...(terms.carryReview ? { carryConfirmed: true } : {}),

@@ -20,6 +20,7 @@ export type LocalAccount = Pick<BillingWindow, "provider" | "issuerAlias" | "acc
 };
 
 export type RolloverReceipt = {
+  accountScope?: true;
   review: string;
   turns: number;
   accounts: number;
@@ -38,6 +39,7 @@ export type LocalOffer = {
 };
 
 type Reply = PeriodProgress & {
+  accountScope?: true;
   status: string; scopeKey: string; renewalReview: string; limit: number;
   localPeriod: true; target: Parameters<typeof samePeriodTarget>[0]; boundary: LocalOffer;
 };
@@ -48,6 +50,14 @@ type Outcome = { status: "absent" | "limit"; turns: number }
 
 const digest = (value: unknown) => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
 const date = (n: number) => Number.isSafeInteger(n) && n >= 0 && n <= 8.64e15;
+
+// A principal, provider, local environment and exact run must all be
+// present before offering a review of this specific composite policy.
+export function accountProvider(scope: string, runId: string, reset: number): BillingWindow["provider"] | undefined {
+  const match = /^acct:[a-zA-Z0-9._:-]{1,128}\|src:(claude-code|codex)\|env:local\|run:([a-zA-Z0-9._:-]{1,128})\|reset:([1-9]\d{0,15})$/.exec(scope);
+  if (!match || match[2] !== runId || !date(reset) || Number(match[3]) > reset) return undefined;
+  return match[1] === "codex" ? "codex" : "claude-code";
+}
 
 export function validLocalTerms(terms: LocalTerms) {
   return fields(terms, terms?.carryReview ? 4 : 3) && date(terms.expectedResetAtMs)
@@ -68,20 +78,25 @@ function validReport(report: Report, previousEnd: number) {
 
 export function matchesRollover(actual?: RolloverReceipt, expected?: RolloverReceipt) {
   if (!expected) return actual === undefined;
-  return !!actual && fields(actual, 7) && actual.review === expected.review
+  const bound = expected.accountScope === true;
+  return !!actual && fields(actual, bound ? 8 : 7)
+    && (bound ? actual.accountScope === true : !("accountScope" in actual))
+    && actual.review === expected.review
     && actual.reports === expected.reports && actual.turns === expected.turns && actual.accounts === expected.accounts
     && actual.held === expected.held && actual.resetAtMs === expected.resetAtMs && actual.limitNano === expected.limitNano;
 }
 
 // Every billed window must match one exact report in a single uninterrupted
 // account series. Unused periods can bridge it to the signed current window.
-export function validLocalOffer(offer: LocalOffer, terms: LocalTerms, turns: number, trigger: boolean) {
+export function validLocalOffer(offer: LocalOffer, terms: LocalTerms, turns: number, trigger: boolean,
+  provider?: BillingWindow["provider"]) {
   if (!fields(offer, 5) || !digest(offer.review) || !validLocalTerms(terms) || !validLocalTerms(offer.terms)
     || offer.terms.expectedResetAtMs !== terms.expectedResetAtMs || offer.terms.limitNano !== terms.limitNano
     || offer.terms.resetAtMs !== terms.resetAtMs || offer.terms.carryReview !== terms.carryReview
     || !validWindowComparison(offer.comparison, terms.expectedResetAtMs, turns, trigger)
     || !Array.isArray(offer.accounts) || offer.accounts.length !== offer.comparison.accounts
-    || offer.accounts.length < 2) return false;
+    || (provider ? trigger || offer.accounts.length !== 1 || offer.accounts[0]?.provider !== provider
+      : offer.accounts.length < 2)) return false;
   const reviews = new Set([offer.review]);
   const reports: Report[] = [];
   let different = false;
@@ -114,7 +129,8 @@ export function validLocalOffer(offer: LocalOffer, terms: LocalTerms, turns: num
       held += row.held;
     }
   }
-  return different && (held > 0) === !!terms.carryReview && matchesRollover(offer.receipt, {
+  return (!!provider || different) && (held > 0) === !!terms.carryReview && matchesRollover(offer.receipt, {
+    ...(provider ? { accountScope: true as const } : {}),
     review: offer.review, accounts: offer.accounts.length, turns, reports: reports.length,
     held, resetAtMs: terms.resetAtMs, limitNano: terms.limitNano,
   });
@@ -124,9 +140,13 @@ export async function inspectRollover(generation: string, target: PeriodRequest,
   previous?: PeriodProgress): Promise<Outcome> {
   if (!validLocalTerms(terms)) throw new Error();
   const { scopeKey, renewalReview } = target;
+  const provider = "runId" in target ? accountProvider(scopeKey, target.runId, terms.expectedResetAtMs) : undefined;
+  if (scopeKey.startsWith("acct:") && !provider) throw new Error();
+  const extra = Number(!!provider);
+  const minimum = provider ? 1 : 2;
   const operation = previous
     ? { type: "advance", ticket: previous.ticket, checked: previous.checked }
-    : { type: "beginLocal", target: "runId" in target ? { runId: target.runId } : { trigger: target.trigger },
+    : { type: provider ? "beginAccount" : "beginLocal", target: "runId" in target ? { runId: target.runId } : { trigger: target.trigger },
       scopeKey, renewalReview, terms };
   const raw = await invoke<{ generation: string; result: Reply }>("orchestration_subscription_balance", {
     request: { generation, action: { type: "periodScan", operation } },
@@ -135,29 +155,34 @@ export async function inspectRollover(generation: string, target: PeriodRequest,
   const view = raw.result;
   const { status, turns } = view;
   if (view.localPeriod !== true || view.scopeKey !== scopeKey || view.renewalReview !== renewalReview
+    || (provider ? view.accountScope !== true : "accountScope" in view)
     || !samePeriodTarget(view.target, target) || view.limit !== PERIOD_LIMIT
     || !Number.isSafeInteger(turns) || turns < 0 || (previous && previous.turns !== turns)) throw new Error();
-  if (fields(view, 7)) {
+  if (fields(view, 7 + extra)) {
     if (!previous && status === "limit" && turns > PERIOD_LIMIT) return { status, turns };
-    if (status === "absent" && (previous || turns < 2)) return { status, turns };
+    if (status === "absent" && (previous || turns < minimum)) return { status, turns };
     throw new Error();
   }
   const progress = checkedProgress(view, previous);
-  if (turns < 2) throw new Error();
-  if (status === "scanning" && fields(view, 10) && progress.checked < turns) return { status, progress };
-  if (status !== "ready" || !previous || progress.checked !== turns || !fields(view, 11)
-    || !validLocalOffer(view.boundary, terms, turns, "trigger" in target)) throw new Error();
+  if (turns < minimum) throw new Error();
+  if (status === "scanning" && fields(view, 10 + extra) && progress.checked < turns) return { status, progress };
+  if (status !== "ready" || !previous || progress.checked !== turns || !fields(view, 11 + extra)
+    || !validLocalOffer(view.boundary, terms, turns, "trigger" in target, provider)) throw new Error();
   return { status, progress, offer: view.boundary };
 }
 
 export function localDecision(offer: LocalOffer, target: PeriodRequest, progress: PeriodProgress,
   approved: string[], carry: boolean) {
-  if (carry !== !!offer.terms.carryReview || approved.length !== offer.accounts.length
+  const provider = "runId" in target ? accountProvider(target.scopeKey, target.runId, offer.terms.expectedResetAtMs) : undefined;
+  if ((target.scopeKey.startsWith("acct:") && !provider)
+    || !validLocalOffer(offer, offer.terms, progress.turns, "trigger" in target, provider)
+    || carry !== !!offer.terms.carryReview || approved.length !== offer.accounts.length
     || progress.expiresAtMs <= Date.now() || progress.checked !== progress.turns
     || !offer.accounts.every((account) => approved.includes(account.review))) return undefined;
   return {
     ...("runId" in target ? { runId: target.runId } : { trigger: target.trigger,
       coverage: { occurrences: offer.comparison.occurrences, turns: progress.turns } }),
+    ...(provider ? { accountScope: true as const } : {}),
     review: offer.review, confirmed: true,
     batch: { ticket: progress.ticket, turns: progress.turns },
     localPeriod: offer.terms,

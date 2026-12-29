@@ -211,7 +211,8 @@ impl Scan {
             terms.validate(&s, &job.intent.scope, job.reset)?;
         }
         let scan = Box::new(Self { job, terms });
-        if !(2..=MAX).contains(&scan.job.total) {
+        let minimum = if scan.job.intent.account_mode { 1 } else { 2 };
+        if !(minimum..=MAX).contains(&scan.job.total) {
             return Ok(Step::Direct(scan.response(if scan.job.total > MAX {
                 "limit"
             } else {
@@ -280,7 +281,8 @@ impl Scan {
                 .last()
                 .copied()
         };
-        let (origins, held) = self.job.table.origins(previous)?;
+        let account_mode = self.job.intent.account_mode;
+        let (origins, held) = self.job.table.origins(previous, account_mode)?;
         if (held > 0) != self.terms.carry_review.is_some() {
             return Err(changed());
         }
@@ -291,7 +293,7 @@ impl Scan {
         for (alias, origin) in origins {
             reports.verify(owner, lease, &self.terms, &alias, origin)?;
         }
-        if !reports.asynchronous {
+        if !account_mode && !reports.asynchronous {
             return Err(changed());
         }
         let intent = verified.intent;
@@ -310,7 +312,11 @@ impl Scan {
         lease.attach(&mut response, turns);
         let comparison = &verified.view["comparison"];
         let review = hex::encode(fingerprint(&json!([
-            "taomni.subscription.local-period.v1",
+            if account_mode {
+                "taomni.subscription.account-period.v1"
+            } else {
+                "taomni.subscription.local-period.v1"
+            },
             owner.instance_id(),
             owner.generation(),
             lease.epoch,
@@ -351,9 +357,13 @@ impl Scan {
                 choice["coverage"] = json!({"occurrences":comparison["occurrences"],"turns":turns});
             }
         }
-        let receipt = json!({"review":review,"turns":turns,"accounts":consents.len(),
+        let mut receipt = json!({"review":review,"turns":turns,"accounts":consents.len(),
             "reports":reports.ids.len(),"held":held,"resetAtMs":self.terms.reset_at_ms,
             "limitNano":self.terms.limit_nano});
+        if account_mode {
+            choice["accountScope"] = json!(true);
+            receipt["accountScope"] = json!(true);
+        }
         response["boundary"] = json!({"review":review,"terms":self.terms,"comparison":comparison,
             "accounts":reports.accounts,"receipt":receipt});
         let audit = json!({"scopeSha256":hex::encode(Sha256::digest(intent.scope.as_bytes())),
