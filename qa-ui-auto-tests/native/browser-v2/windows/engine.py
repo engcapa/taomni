@@ -17,10 +17,12 @@ import psutil
 from candidate import CLIENT, EXE, HOST, VERSION, require
 from job_timeline import JobTimeline, SERVICE, error_kind, open_member, reviewed_switches
 from topology import Topology, host_receipt
-from probe_modes import MODES
+from probe_modes import INSTALL_WINDOW, MODES
+from installation_copy import authorize_installation_copy, check_permissions, public_files
+from loader_install import observes_install_permission
 from network_profile import network_profile
 from runtime_tree import check_tree, inventory, verify_for_launch
-from network_sandbox import authorize_runtime, observed_access, profile_observation, seed_profile
+from network_sandbox import authorize_runtime, network_sid, observed_access, profile_observation, seed_profile
 from sandbox_access import token_evidence
 from win_process import Job, LocalPipe, api, checked, close
 
@@ -30,8 +32,10 @@ visible = api(user, "IsWindowVisible", w.BOOL, w.HWND)
 dpi = api(user, "GetDpiForWindow", w.UINT, w.HWND)
 top_level = api(user, "GetAncestor", w.HWND, w.HWND, w.UINT)
 BOOTSTRAP = "bootstrap " + VERSION + " 289b33a8be8a12a3"
-LAUNCHES = frozenset("launch " + role for role in
-                     ("renderer", "gpu", "storage", "network", "unverified-network", "other"))
+UNKNOWN_LAUNCHES = {"launch other"} | {"launch other-" + role for role in (
+    "audio", "proxy", "decoder", "video", "tracing", "device", "utility", "unknown")}
+LAUNCHES = UNKNOWN_LAUNCHES | {"launch " + role for role in
+                              ("renderer", "gpu", "storage", "network", "unverified-network")}
 
 
 def private_environment(cwd: Path, nonce: str) -> dict:
@@ -80,6 +84,8 @@ def observe_members(job: Job, runtime: Path, browser_pid: int | None = None) -> 
         handle = open_member(job, pid)
         try:
             token = token_evidence(handle)
+            if classification.get("service") == SERVICE and token.get("appContainer"):
+                token["installCapability"] = observes_install_permission(handle)
         finally:
             close(handle)
         item = {"pid": pid, **classification, "parentPid": parent, "privateSettingsCleared": True, **token,
@@ -172,7 +178,7 @@ def check_history(record: dict, live: list[dict] | None = None) -> None:
     trace = record.get("jobTimeline", {})
     require(not trace.get("readerError") and not trace.get("truncated") and not trace.get("unmatchedExits"),
             "incomplete Job observation")
-    require(not any(event["event"] in {"launch unverified-network", "launch other"}
+    require(not any(event["event"] in UNKNOWN_LAUNCHES | {"launch unverified-network"}
                     for event in record["events"]), "unverified service launch in Job history")
     # The Job observer can be updating its entries on a second thread.
     # Evaluate a snapshot and fail closed on missing or incomplete samples.
@@ -209,6 +215,9 @@ def check_history(record: dict, live: list[dict] | None = None) -> None:
                         and item.get("lpac") is True and "lpacProbeError" not in item
                         and 0 <= item["integrityRid"] <= 4096,
                         "unverified network service in Job history")
+                if record.get("mode") == INSTALL_WINDOW:
+                    require(item.get("installCapability") is True and "installCapabilityError" not in item,
+                            "missing installation capability in Job history")
             else:
                 require(item.get("service") == "storage.mojom.StorageService"
                         and item.get("sandbox") == "service", "unreviewed utility in Job history")
@@ -217,6 +226,8 @@ def check_history(record: dict, live: list[dict] | None = None) -> None:
     live_pids = {item.get("pid") for item in live}
     require(len(live_pids) == len(live), "duplicate live member in Job census")
     for item in live:
+        if record.get("mode") == INSTALL_WINDOW and item.get("service") == SERVICE:
+            require(item.get("installCapability") is True, "missing live installation capability")
         observed = by_pid.get(item.get("pid"))
         require(observed is not None and "exitCode" not in observed and "exitNotice" not in observed
                 and all(observed.get(key) == item.get(key) for key in ("role", "service", "sandbox")),
@@ -283,7 +294,7 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
                 require(len(seen) == int(topology.hosted) and line == BOOTSTRAP, "wrong or repeated bootstrap")
             elif line in LAUNCHES:
                 require(BOOTSTRAP in seen, "launch before bootstrap")
-                require(line != "launch other", "unreviewed child process")
+                require(line not in UNKNOWN_LAUNCHES, "unreviewed child process")
             elif line == "profile-ready":
                 require(BOOTSTRAP in seen and line not in seen and not hwnd, "unexpected CEF profile")
             elif line == "heartbeat":
@@ -378,7 +389,12 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
 def run_engine(package, runtime: Path, output: Path, mode: str) -> None:
     require(mode in MODES, "unsupported engine mode")
     output.mkdir()
-    expected_sid = authorize_runtime(runtime)
+    install = mode == INSTALL_WINDOW
+    if install:
+        permissions = authorize_installation_copy(package, runtime)
+        expected_sid = network_sid(runtime / EXE)
+    else:
+        expected_sid = authorize_runtime(runtime)
     verify_for_launch(package, runtime)
     cwd = package.directory.parents[3] / ("run-" + secrets.token_hex(8))
     cwd.mkdir()
@@ -386,11 +402,14 @@ def run_engine(package, runtime: Path, output: Path, mode: str) -> None:
     record = {"mode": mode, "expectedNetworkSid": expected_sid, "archiveSha256": package.digest,
               "events": [], "passed": False}
     try:
-        record["networkCodeAccess"] = observed_access(runtime, expected_sid)
-        require(all(all(item.values()) for item in record["networkCodeAccess"].values()),
-                "missing inherited RX on network service files")
+        if install:
+            record["installationAccess"] = permissions
+        else:
+            record["networkCodeAccess"] = observed_access(runtime, expected_sid)
+            require(all(all(item.values()) for item in record["networkCodeAccess"].values()),
+                    "missing inherited RX on network service files")
         with LocalPipe() as pipe, Job() as job, network_profile(
-                runtime, record, precreate=mode == "registered-deny"):
+                runtime, record, precreate=install or mode == "registered-deny"):
             try:
                 environment = private_environment(cwd, pipe.nonce)
                 started = time.monotonic()
@@ -421,6 +440,8 @@ def run_engine(package, runtime: Path, output: Path, mode: str) -> None:
         require(profile["defaultCreated"] and not profile["stateBesideExecutable"],
                 "CEF did not use its independent profile")
         check_tree(runtime, inventory(package))
+        if install:
+            check_permissions(runtime, public_files(package), applied=True)
         record["codeIntact"] = True
         record["passed"] = True
     except Exception as error:

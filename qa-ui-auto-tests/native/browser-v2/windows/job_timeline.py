@@ -15,6 +15,7 @@ import time
 
 import psutil
 
+from probe_modes import INSTALL_WINDOW
 from candidate import EXE, HOST, require
 from sandbox_access import code_access, token_evidence
 from startup_access import sample_thread
@@ -128,6 +129,7 @@ class JobTimeline:
                  *, control_image: str | None = None):
         require(control_image in {None, "taomni_loader_control.exe"}, "unexpected control image")
         self.control_image = control_image
+        self.observe_install = bool(control_image) or record.get("mode") == INSTALL_WINDOW
         self.network_sid = record.get("expectedNetworkSid")
         self.job, self.runtime, self.started = job, runtime, started
         self.pending = {}
@@ -215,7 +217,7 @@ class JobTimeline:
             except (OSError, ValueError, psutil.Error) as error:
                 observation = {"state": "unavailable", "error": error_kind(error)}
             item["startupThread"] = {**observation, "ms": self.ms()}
-            if self.control_image and item.get("expectedContainer") is True:
+            if self.observe_install and item.get("expectedContainer") is True:
                 from loader_install import observes_install_permission
                 try:
                     item["installCapability"] = observes_install_permission(handle)

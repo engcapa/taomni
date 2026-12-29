@@ -13,13 +13,15 @@ import secrets
 import subprocess
 
 from candidate import ROOT, WORK, file_digest, require
-from probe_modes import MODES
+from probe_modes import INSTALL_WINDOW, MODES
 from package_qa import Package, guarded_cleanup, installed, verify_active
 from runtime_tree import materialize, verify_for_launch
 
 
 @contextmanager
 def platform_trust(package: Package, runtimes: list[Path], record: dict):
+    compare_install = record.get("modes") == [INSTALL_WINDOW]
+    require(not compare_install or len(runtimes) == 1, "expected a single installation copy")
     pin = package.proof["signing"]["certificateSha256"]
     record["platform"] = {"certificateSha256": pin, "initial": "untrusted",
                           "trusted": False, "restored": False}
@@ -35,8 +37,9 @@ def platform_trust(package: Package, runtimes: list[Path], record: dict):
         observation["restored"] = True
 
     with guarded_cleanup("test and platform restoration failed", restore):
-        print("CHECK-TRUST", pin, flush=True)
-        require(input() == "READY " + pin, "missing authorization for this exact QA leaf")
+        print("CHECK-INSTALL-TRUST" if compare_install else "CHECK-TRUST", pin, flush=True)
+        prefix = "READY-INSTALL " if compare_install else "READY "
+        require(input() == prefix + pin, "missing authorization for this exact QA leaf and scope")
         for runtime in runtimes:
             verify_for_launch(package, runtime)
         observation["trusted"] = True
@@ -46,6 +49,8 @@ def platform_trust(package: Package, runtimes: list[Path], record: dict):
 def run(source: Path, expected: str, modes: list[str]) -> Path:
     require(source.parent == WORK and source.name.startswith("candidate-"), "unexpected QA source")
     require(0 < len(modes) <= 10 and set(modes) <= set(MODES), "invalid modes")
+    require(INSTALL_WINDOW not in modes or modes == [INSTALL_WINDOW],
+            "the installation comparison requires a single installation copy")
     require("registered-deny" not in modes or modes == ["registered-deny"],
             "the pre-registered control requires a separate deny-only run")
     output = source / ("run-" + secrets.token_hex(8))

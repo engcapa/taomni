@@ -72,7 +72,7 @@ class SupervisorTests(unittest.TestCase):
         pipe = MagicMock()
         self.pipe = pipe
         pipe.receive.side_effect = events
-        receipts = {"events": [], "expectedNetworkSid": "network-sid", "pid": job.pid}
+        receipts = {"events": [], "expectedNetworkSid": "network-sid", "pid": job.pid, "mode": mode}
         receipts["jobTimeline"] = history if history is not None else {"processes": self.observed}
         with patch("engine.window_receipt", return_value={}), \
                 patch("engine.loaded_libraries", return_value=[]), \
@@ -108,6 +108,28 @@ class SupervisorTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "network service"):
             self.drive([blank, ["heartbeat"], ready], [None] * 3, observations=[self.observed, self.observed, self.observed[:-1]])
         self.assertEqual(self.pipe.command.mock_calls, [call(b"H"), call(b"F")])
+
+    def test_installation_copy_requires_live_and_historical_install_access(self):
+        blank = [BOOTSTRAP, "profile-ready", "window 1", "blank"]
+        authorized = [*self.observed[:-1], {**self.observed[-1], "installCapability": True}]
+        with self.assertRaisesRegex(ValueError, "installation capability"):
+            self.drive([blank], [None], "install-window", [authorized])
+        self.pipe.command.assert_not_called()
+        self.observed[-1]["installCapability"] = True
+        missing = [*self.observed[:-1], {**self.observed[-1], "installCapability": False}]
+        with self.assertRaisesRegex(ValueError, "installation capability"):
+            self.drive([blank, ["heartbeat"]], [None] * 2, "install-window", [authorized, missing])
+        self.assertEqual(self.pipe.command.mock_calls, [call(b"H")])
+        _, receipt = self.drive([blank, ["heartbeat"], ["loaded", "script-ready"], ["closed"], ["shutdown"]],
+                                [None, None, None, 0], "install-window")
+        self.assertEqual(self.pipe.command.mock_calls, [call(b"H"), call(b"F"), call(b"Q")])
+        self.assertEqual(receipt["events"][-1]["event"], "normal-exit")
+
+    def test_additional_utility_diagnostics_do_not_authorize_the_launch(self):
+        for label in ("audio", "proxy", "decoder", "video", "tracing", "device", "utility", "unknown"):
+            with self.assertRaisesRegex(ValueError, "unreviewed child"):
+                self.drive([[BOOTSTRAP, "launch other-" + label]], [None], "install-window")
+            self.pipe.command.assert_not_called()
 
     def test_prepared_profile_is_a_deny_only_control_with_no_early_release(self):
         blank = [BOOTSTRAP, "profile-ready", "window 1", "blank"]

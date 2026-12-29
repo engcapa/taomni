@@ -1,4 +1,4 @@
-"""Compare code access using inert loader fixtures, never a CEF installation.
+"""Measure installation file access. ACL writes here are limited to inert controls.
 
 The launcher's own identification token and a low-integrity duplicate read
 the actual descriptors. Neither is assigned to any process or thread.
@@ -43,12 +43,12 @@ def integrity_sid(query: HANDLE) -> str:
     return display_sid(PTR.from_buffer(buf).value)
 
 
-def compare_readers(runtime: Path) -> dict:
+def compare_readers(runtime: Path, *, control: bool = True) -> dict:
     validate_runtime(runtime)
     process = get_current()
     with identification(process) as normal:
         require(integrity_sid(normal) == "S-1-16-8192", "expected an ordinary medium-integrity user")
-        regular = check_code_descriptors(normal, runtime, True)
+        regular = check_code_descriptors(normal, runtime, control)
     source, low, sid = HANDLE(), HANDLE(), PTR()
     try:
         checked(get_token(process, 0x0A, c.byref(source)))  # QUERY | DUPLICATE
@@ -59,7 +59,7 @@ def compare_readers(runtime: Path) -> dict:
         checked(set_token(low, INTEGRITY_CLASS, c.byref(label), c.sizeof(label) + 12))
         require(integrity_sid(low) == LOW_SID and integrity_sid(source) == "S-1-16-8192",
                 "integrity control failed")
-        return {"normal": regular, "low": check_code_descriptors(low, runtime, True)}
+        return {"normal": regular, "low": check_code_descriptors(low, runtime, control)}
     finally:
         if sid.value:
             local_free(sid)

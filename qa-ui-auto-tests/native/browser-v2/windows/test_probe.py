@@ -31,6 +31,26 @@ class ExternalTrustTests(unittest.TestCase):
                     run(WORK / "candidate-test", "unused", modes)
             install.assert_not_called()
 
+    def test_installation_comparison_is_one_copy_and_needs_a_distinct_operator_receipt(self):
+        with patch("probe.installed") as install:
+            for modes in (["install-window", "window"], ["install-window"] * 2):
+                with self.assertRaisesRegex(ValueError, "single installation"):
+                    run(WORK / "candidate-test", "unused", modes)
+            install.assert_not_called()
+        self.receipt["modes"] = ["install-window"]
+        for signal, allowed in [(self.ready, False), ("READY-INSTALL " + self.pin, True)]:
+            with patch("builtins.input", side_effect=[signal, self.restored]), \
+                    patch("probe.verify_for_launch") as live, patch("probe.verify_active"):
+                if allowed:
+                    with platform_trust(self.payload, [Path("a")], self.receipt):
+                        live.assert_called_once()
+                else:
+                    with self.assertRaisesRegex(ValueError, "authorization"):
+                        with platform_trust(self.payload, [Path("a")], self.receipt):
+                            self.fail("unexpected launch")
+                    live.assert_not_called()
+                self.assertTrue(self.receipt["platform"]["restored"])
+
     def test_signals_do_not_replace_platform_checks(self):
         with patch("builtins.input", side_effect=[self.ready, self.restored]), \
                 patch("probe.verify_for_launch") as live, patch("probe.verify_active") as restored:

@@ -200,6 +200,14 @@ The six comparisons and the original eight controls all passed. All 14 Jobs drai
 
 The named capability is shared across eligible processes. Using it on a real candidate would allow additional same-user holders of that capability to read and execute public runtime files. The inert experiment changes neither the signed launcher's ACL selection nor the data, profile, cache or installed version permissions. A signed comparison needs a separate scope decision. The previous signing leaf expired at 05:15:33 on 29 December in Shanghai. Any new leaf requires independent approval and manual trust confirmation.
 
+### Single installation copy (2026-12-29)
+
+The operator approved read and execute permission for lpacChromeInstallFiles on the public files of one temporary QA copy. The new `install-window` mode runs alone. Its separate external trust acknowledgement is `READY-INSTALL <pin>`, after `CHECK-INSTALL-TRUST <pin>`. The operator must separately approve the exact public certificate. The standard trust signal, mixing modes and launching a second copy do not qualify.
+
+The supervisor pins the names of all 237 public files, verifies the signed tree and Windows trust before changing its ACL and rechecks the inherited masks on every file. The temporary tree contains the public code, CEF resources and license notices. Mutable state stays in the sibling disposable profile. NetworkService must have the expected package SID, LPAC, low integrity and the actual installation capability in the Job history and the three live samples. The heartbeat and blank-page checks still precede any load command. Diagnostic service names from a fixed list identify additional refused process types. Every unreviewed role stops the run.
+
+The signed QA build `candidate-e6411cc1d96e4352` has build receipt SHA-256 `8896c5021509dffb82cf0a5635874116bf1494762dc8a77496d63a943304de3e`. The 39 build source digests, complete public inventory, eight pinned QA signatures and Microsoft image were checked. The profile CTest, 99 Windows Python tests, both signature refusal controls and the repeated six- and eight-row independent loader checks passed. An actual signed run is still required.
+
 ## Repeating the control safely
 
 Run the Python 3.11+ tests from the repository root with the QA environment, Pillow with Win32 window capture, psutil and cryptography available. The Windows runner requires x64 MSVC, an offline Cargo cache and PowerShell 7.4+. Use the [offline build and installation procedure](cef-supply-chain-preflight.md) to obtain a new isolated QA build and independently retained receipt digest. Keep the QA certificate, temporary profiles, binaries and runtime observations outside version control.
