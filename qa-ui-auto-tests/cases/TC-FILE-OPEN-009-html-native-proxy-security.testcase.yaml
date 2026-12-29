@@ -6,7 +6,9 @@ description: >-
   harness passes a control through the loopback origin and each proxy. Each phase then allows
   no further request. Check the former app, custom, direct, invalid and slow cases, a real out-
   of-root style through a directory link, three visible resource samples, unchanged input
-  bytes, back and forward and a fresh reopen. No network review dialog or permission is used.
+  bytes, back and forward and a fresh reopen. Check the loaded route, owner, pixels and
+  request ledger before reading navigation controls after each asynchronous frame change.
+  No network review dialog or permission is used.
 modes:
 - native
 covers:
@@ -59,19 +61,19 @@ steps:
 - assert_html_network: {state: offline-default}
 - eval_readonly: {expression: '!document.querySelector(".html-console-lines").textContent.includes("HTML_QA")', expect_truthy: true}
 - html_preview_click: {target: next}
+- assert_html_network: {state: offline-next}
 - assert_enabled: '[data-testid="html-back"]'
 - eval_readonly: {expression: 'document.querySelector(".html-address input").readOnly && document.querySelector(".html-address input").value.endsWith("/next.html")', expect_truthy: true}
-- assert_html_network: {state: offline-next}
 - assert_browser_tabs: {count: 1, kinds: [local], phases: [ready], same_ids_as: original, same_active_as: original}
 - click: '[data-testid="html-back"]'
+- assert_html_network: {state: offline-back}
 - assert_enabled: '[data-testid="html-forward"]'
 - eval_readonly: {expression: 'document.querySelector(".html-address input").readOnly && document.querySelector(".html-address input").value.endsWith("/default.html")', expect_truthy: true}
-- assert_html_network: {state: offline-back}
 - assert_browser_tabs: {count: 1, kinds: [local], phases: [ready], same_ids_as: original, same_active_as: original}
 - click: '[data-testid="html-forward"]'
+- assert_html_network: {state: offline-forward}
 - assert_enabled: '[data-testid="html-back"]'
 - eval_readonly: {expression: 'document.querySelector(".html-address input").readOnly && document.querySelector(".html-address input").value.endsWith("/next.html")', expect_truthy: true}
-- assert_html_network: {state: offline-forward}
 - assert_browser_tabs: {count: 1, kinds: [local], phases: [ready], same_ids_as: original, same_active_as: original}
 - click: '[data-testid="html-document-tab"][data-active="true"] [data-testid="html-document-close"]'
 - wait_for: '[data-testid="side-tab-explorer"][aria-pressed="true"]'
@@ -213,17 +215,17 @@ verification:
     ui_standard: [UI-FRM-07, UI-TAB-03]
     actions: [25, 30, 35, 40]
     checkpoints:
-    - {step: 26, expectation: 'The back action is available after navigating to next.html.'}
-    - {step: 27, expectation: 'The read-only location follows next.html.'}
-    - {step: 28, expectation: 'The expected next.html content renders in the original generation. The five control requests are still the only listener traffic.'}
+    - {step: 26, expectation: 'The expected next.html content renders in the original generation. The five control requests are still the only listener traffic.'}
+    - {step: 27, expectation: 'The back action is available after navigating to next.html.'}
+    - {step: 28, expectation: 'The read-only location follows next.html.'}
     - {step: 29, expectation: 'Local navigation keeps one offline document with the exact original ID.'}
-    - {step: 31, expectation: 'The forward action is available after navigating to default.html.'}
-    - {step: 32, expectation: 'The read-only location follows default.html.'}
-    - {step: 33, expectation: 'The expected default.html content renders in the original generation. The five control requests are still the only listener traffic.'}
+    - {step: 31, expectation: 'The expected default.html content renders in the original generation. The five control requests are still the only listener traffic.'}
+    - {step: 32, expectation: 'The forward action is available after navigating to default.html.'}
+    - {step: 33, expectation: 'The read-only location follows default.html.'}
     - {step: 34, expectation: 'Local navigation keeps one offline document with the exact original ID.'}
-    - {step: 36, expectation: 'The back action is available after navigating to next.html.'}
-    - {step: 37, expectation: 'The read-only location follows next.html.'}
-    - {step: 38, expectation: 'The expected next.html content renders in the original generation. The five control requests are still the only listener traffic.'}
+    - {step: 36, expectation: 'The expected next.html content renders in the original generation. The five control requests are still the only listener traffic.'}
+    - {step: 37, expectation: 'The back action is available after navigating to next.html.'}
+    - {step: 38, expectation: 'The read-only location follows next.html.'}
     - {step: 39, expectation: 'Local navigation keeps one offline document with the exact original ID.'}
     - {step: 42, expectation: 'Final close returns to Explorer without a document, frame, web tab or unused rail entry.'}
     results: [26, 27, 28, 29, 31, 32, 33, 34, 36, 37, 38, 39, 42]

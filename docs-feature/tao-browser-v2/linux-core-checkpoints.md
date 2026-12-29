@@ -243,3 +243,15 @@ TC-BV2-OFFLINE-PASTE-001 第 12 步在普通文本对照上拒绝派发。Xfwm4 
 - 移除诊断代码后运行器为 `841b26bf5c48`。Xfwm4 的 `linux-x11-paste-1/run-20261229-210654-416398264` 2/2 通过，44 份产物。应用代理 TC-BV2-004 和粘贴分别为 94.5 s、48.7 s。Openbox 3.6.1 的 `linux-openbox-paste-1/run-20261229-211003-857782050` 1/1 通过，33 份产物，55.0 s。两种窗口管理器各记录两次 `X11 OS Ctrl+V`，四次均为 `syntheticClipboardEvent=false`。耗时只记录测试执行时间。
 - 整合前端 `linux-integrated-b1/run-20261229-203959-129136263`，产品摘要 `b5d8ff441653`、运行器 `f44adadf4ca7`，8/8 Browser 通过，78 份产物。覆盖 TC-BV2-002、003、004、007、008、009、LINK-001、WORKSPACE-001。累计到 `3329e15df` 的开发合同、目录审计和 Linux Release 计划通过，选出 11 条 Browser、22 条 Native，缺口和未审查项均为 0。
 - 此处的 Mail 用例不替代独立签名包。使用早期产品的桌面记录不能签收后续 Core 修复。Linux 本地运行不计托管验收。
+
+<a id="linux-offline-history"></a>
+## 00B、01B、01C、01E · Linux 离线历史与相邻回归
+
+以下为 Xfwm4、隔离 Secret Service 和 WebKitGTK 上的本地 QA Release。改链接路由前的二进制来自 `00b8d606d`，产品摘要 `47e463c2e749`、运行器 `841b26bf5c48`。分别核对报告、用例、执行回执和产物摘要。数字依次为通过、失败、跳过。
+
+- `linux-x11-adj-1/run-20261229-212223-595390551`，4 / 0 / 0，130 份产物。TC-EXPLORER-013、TC-FILE-OPEN-005、006、049 通过，覆盖资源管理器、本地资源重开、文件去重及只读附件清理。
+- `linux-x11-adj-2/run-20261229-213005-248416895`，3 / 2 / 0，206 份产物。TC-BROWSER-070、071 和 TC-FILE-OPEN-010 通过。TC-BROWSER-008 取消分支通过，确认后第 73 步对话框仍显示链接已失效，需用含 `6bdd5f7b1` 的程序复测。
+- TC-FILE-OPEN-009 在第 26 步读取后退按钮时失败。实际指针命中了隔离框架，失败快照中框架已指向 next.html。按钮在框架加载期间禁用。现在每次导航都先用已有观测器等到目标页加载稳定，核对同一文档代次、五条网络对照、零新增请求、CSS 与 PNG 像素及越界拒绝，再读按钮和只读地址。原 155 步逐项比对，仅三段内部顺序改变。没有放宽断言、超时或网络边界。关联观测器 28 项单测与单例 dry-run 通过。
+- `linux-x11-adj-3/run-20261229-213543-041852279`，4 / 1 / 0，79 份产物。TC-FILE-OPEN-023 与 038 在专用 X11 桌面通过真实保存对话框，核对导出文件、离线打开、Markdown 图片代理和内嵌内容。TC-UIC-041-core-proxy-editing、TC-WS-002 通过。TC-UIC-DLG-core-quick-link 第 8 步未出现审批，快照同样显示链接已失效，一并留给新构建。
+- `python scripts/browser-v2/check_legacy_qa.py --full` 通过。旧索引 70 个 ID 的映射仍完整，当前 154 项需求、3,851 步、1,724 个检查点。
+- `linux-x11-adj-4/run-20261229-214027-688497599`，2 / 1 / 0，81 份产物。TC-FILE-OPEN-009 用时 182.7 秒，全部 155 步通过，覆盖 next、back、forward、custom、none、invalid、越界引用、慢请求和重开。TC-MODULES-019 通过。TC-MODULES-006 第 9 步首次空表单提交超时，不能据此断定签名验证结果。独立重跑 `linux-x11-modules-2/run-20261229-214635-797144435`，0 / 1 / 0，16 份产物，第 12 步用尽 60 秒。保留两次超时，安排低负载复核。

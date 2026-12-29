@@ -214,6 +214,8 @@
 
 - **Linux 桌面复核**　[离线入口与 X11 键盘归属](linux-core-checkpoints.md#linux-offline-x11)涵盖 Mail、SFTP、临时副本、跨窗、锁定和物理粘贴。Xfwm4 若未提供堆叠属性，只接受已在前台且可再次核对的原进程。Openbox 保留堆叠顺序与键盘焦点校验。用例继续检查实际保存前后的字节，签名 Mail 和最终构建待复核。
 
+- **Linux 离线历史**　[相邻用例和失败保留](linux-core-checkpoints.md#linux-offline-history)记录旧网络配置、导出及导航。TC-FILE-OPEN-009 在相同加载与网络检查完成后读取按钮，保留 155 步和帧归属，Linux X11 Native 全部通过。外链确认仍需复测新程序。
+
 <a id="task-01d"></a>
 ### TASK-01D　本地策略与备份兼容
 

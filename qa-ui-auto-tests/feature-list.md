@@ -21056,7 +21056,7 @@ TC-FILE-OPEN-001..006 是可执行行为用例并纳入 crash-regression；当�
 | AC-15 | TC-FILE-OPEN-007 native | 真实保存/目录选择器；独立读取 HTML 图片内嵌、PNG、DOCX ZIP/XML/media、MD 图片夹；取消/图片缺失失败保持源 hash | 最终 PDF/物理打印输出未验证，仅页面设置取消 |
 | AC-18 | TC-FILE-OPEN-008 browser/native | AI persisted transcript 的真实文件芯片、Git 右键预览、终端 SSH 路径 modifier-click 拒绝、SFTP 下载只读内容与清理 | 浏览器 Git/VFS 与 native Git/磁盘分别解释；不宣称现场 AI 生成 |
 | AC-19 | TC-FILE-OPEN-008 browser/native | 实际 POSIX SSH/SFTP payload → 受控只读 temp，原生读回及关闭删除 | 大传输暂停/取消/重启续传独立场景待补；本地终端正向打开单列 |
-| AC-16/17/20 | TC-FILE-OPEN-009 native | 真实回环站点与应用、自定义代理先完成 5 个对照请求。打开目录后任何监听器新增事件均失败。核对本地前进、后退、旧代理值、无效端口、真实目录链接边界、CSS 与 PNG 像素、慢请求未启动和重新打开 | DEC-04 已移除本地联网与开发来源审批。在线路由与中止传输另由插件验证 |
+| AC-16/17/20 | TC-FILE-OPEN-009 native | 真实回环站点与应用、自定义代理先完成 5 个对照请求。打开目录后任何监听器新增事件均失败。每次导航先核对目标页已加载、归属不变及资源像素，再核对前进、后退、地址只读、旧代理值、无效端口、真实目录链接边界、CSS 与 PNG 像素、慢请求未启动和重新打开 | DEC-04 已移除本地联网与开发来源审批。在线路由与中止传输另由插件验证 |
 | AC-16/17/22 | TC-FILE-OPEN-010 browser/native | 真实 iframe 点击。两处作者按钮无作用，父窗口显示真实锚点完整地址，取消或 Escape 不分派，保留原文与活动 ID。常规设置切换已保存偏好后重新核对离线策略 | Browser 复核 VFS 与界面。Native 复核磁盘、WebView 像素、系统接收器和被动 IPC 记录。TC-MODULES-052 补测仅主动进入模块商店时才触发该面板的首次目录刷新 |
 
 | AC-18 | TC-FILE-OPEN-011 native | 本地真实 PTY 输出路径 → Ctrl/Cmd+点击 → 正确文本/只一标签/磁盘不变；手动切回终端超过 3 秒仍保持选中，重复打开去重，关闭查看器后 shell 独立锚定输出仍工作 | 不以 browser stub 或 handler 调用代替；hosted执行待证据 |
