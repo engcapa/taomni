@@ -176,3 +176,11 @@ bash "$tools/linux-display/run.sh" wayland
 - 依赖锁定的 `tauri-plugin-updater 2.11.0` 中，Windows 安装器路径可在启动安装后直接退出进程。单独保护重启命令不能覆盖该路径。Core 现在由平台决定 `installOnExit`，直接下载及安装能力限于 Linux 和 macOS 主窗。Windows 走主窗校验、上游原签名校验、同 WebView 的不透明资源及文档批准。拒绝时不启动安装器，不向前端传递安装器字节、下载 URL 或认证错误详情。
 - 新的 `updater_download_for_exit`、`updater_install_on_exit` 登记在命令合同中。下载完成后复核主窗与原始资源对象，过期时丢弃。安装进入同一文档冻结和捕获清理流程，取消时按下载或已安装阶段恢复界面状态。原 TC-BV2-OFFLINE-RESTART-001 在两窗再尝试未分配的下载句柄，主窗应拒绝资源，分离窗应先拒绝调用者。
 - Linux 隔离工作树 `linux-ux-red.log` 记录新增检查的失败和一次原有取消用例超时。隔离 CPU 后 `linux-ux-green.log` 61/61，Node 退役合同 6/6，Python 步骤测试 7/7，YAML 干跑与 `pnpm build` 通过。没有跨平台执行，没有真实安装或升级授权，仍须在 Windows 核验安装前取消、资源过期、捕获清理失败、签名与单次退出。
+
+<a id="linux-workspace-usage"></a>
+## 00B · 工作区中的 HTML 源码与全文标记
+
+- 使用同样的 CPU 亲和性和用例，分别在改造前 `36fd55db9` 和 `83adb1898` 的 Linux Browser 重跑 TC-WS-070。两端冷开 HTML 通过，前者第 19 步短文件出现 236.2 ms 帧，后者第 17 步 704 行报告出现 275.7 ms 帧。原始记录保存在 `linux-ws-bench-before1/run-20261229-181752-785777640`、`linux-ws-bench-after1/run-20261229-181814-897716919`。本机不能稳定满足原帧预算，不排除其它耗时来源。
+- CPU profile 显示无语言服务器时，`fallbackWordHighlights` 对每个匹配的首尾都重新切分从开头到该位置的全部文本。改为按源顺序前移行首偏移，保留 Unicode 边界、UTF-16 位置和全部匹配。对照 5,200 组位置与输入结果相同，两版各 19/19 Vitest。704 行样本的七次单函数 CPU 中位数 52.995 → 1.303 ms，按换行切分的次数 1,409 → 1，累计输入 33,210,496 → 47,168 个代码单元。详见 `_local/linux-ws-words-{pre,next}.log` 与 `_local/linux-perf-compare.log`。
+- 新增 TC-BV2-WORKSPACE-001，显式关联文本和 HTML 到工作区，检查首尾与全部 704 项标记、切到 HTML 源码无旧标记、返回文本完整恢复，且无多余 SDK 探测、预览或在线页面。Linux Browser 1/1，`linux-usage-b1/run-20261229-182554-054051488`，源码摘要前缀 `24dd3b12e41a`，运行器 `70585d89d2a5`，9 项产物复核，三张截图可区分两份源文件及返回后的标记（UI-SRF-01、UI-TAB-01）。Browser 有两条 `git_probe_path` 桩警告。生产构建通过。
+- 另跑原 TC-WS-070，修后第 17 步仍有 279.9 ms 的帧，出现在延迟的标记计算前。单函数改善不能归功于冷开时间，新用例不能替代原帧断言。保留失败、原阈值和独立 Native / 托管要求。
