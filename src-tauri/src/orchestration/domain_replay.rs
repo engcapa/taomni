@@ -25,6 +25,24 @@ pub(super) fn current_binding(
     host: &DispatchHostContext,
     now: i64,
 ) -> Result<String, OrchestrationError> {
+    binding_at(
+        store,
+        principal,
+        req,
+        host.vault_epoch,
+        host.vault_locked,
+        now,
+    )
+}
+
+pub(super) fn binding_at(
+    store: &OrchestrationStore,
+    principal: &AuthenticatedPrincipal,
+    req: &OrchestrationRequest,
+    vault_epoch: u64,
+    vault_locked: bool,
+    now: i64,
+) -> Result<String, OrchestrationError> {
     let action = req_str(&req.params, "action")?;
     super::domain_p2::check_hard_forbidden_action(&action, &req.params)?;
     let root = req
@@ -38,8 +56,8 @@ pub(super) fn current_binding(
         principal,
         &action,
         root,
-        host.vault_epoch,
-        host.vault_locked,
+        vault_epoch,
+        vault_locked,
         now,
     )?;
     if !grant.actions.contains(&action) {
@@ -166,6 +184,18 @@ pub(super) fn verify_live_release(
             vault_epoch,
             super::store::now_ms(),
         )?;
+        return verify_epoch();
+    }
+    if req.params["action"] == super::delegate_plan::STATUS {
+        let store = service.store_guard()?;
+        let now = super::store::now_ms();
+        if service.is_vault_locked()
+            || service.vault_epoch() != vault_epoch
+            || super::delegate_authority::status::read(&store, principal, req, vault_epoch, now)?
+                != *result
+        {
+            return Err(unauthorized());
+        }
         return verify_epoch();
     }
     let docx = req.params["action"] == super::docx_read::ACTION;

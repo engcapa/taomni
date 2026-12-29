@@ -358,6 +358,8 @@ impl OrchestrationStore {
                 "acp.interrupt".into(),
                 #[cfg(target_os = "linux")]
                 "delegate.plan".into(),
+                #[cfg(target_os = "linux")]
+                "delegate.status".into(),
             ]
             .into_iter()
             .chain(

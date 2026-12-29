@@ -10,6 +10,8 @@ use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+#[path = "delegate_progress.rs"]
+mod progress;
 const AUDIENCE: &str = "taomni.orchestration.delegate.v1";
 const LIMIT: u64 = 16 * 1024;
 const MAX_REQUESTS: usize = 4096;
@@ -122,6 +124,15 @@ impl Client {
 
     fn delegate(&self, args: Arguments) -> Option<String> {
         let (request_id, params) = self.bound.request(args);
+        let result = self.query(request_id, params)?;
+        result
+            .get("taskId")?
+            .as_str()
+            .filter(|s| identifier(s))
+            .map(String::from)
+    }
+
+    fn query(&self, request_id: String, params: Value) -> Option<Value> {
         let current = find_discovery(None).ok()?;
         if current.endpoint != self.discovery.endpoint
             || current.instance_id != self.discovery.instance_id
@@ -145,11 +156,7 @@ impl Client {
         if response["ok"] != true || response["requestId"] != request_id {
             return None;
         }
-        response
-            .pointer("/result/taskId")?
-            .as_str()
-            .filter(|s| identifier(s))
-            .map(String::from)
+        response.get("result").cloned()
     }
 }
 
@@ -203,11 +210,22 @@ fn failure(id: &Value, code: i32) -> Value {
     json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":message}})
 }
 
+#[cfg(test)]
 fn serve(
+    reader: impl BufRead,
+    writer: impl Write,
+    delegate: impl FnMut(Arguments) -> Option<String>,
+) -> io::Result<()> {
+    serve_with_status(reader, writer, delegate, None)
+}
+
+fn serve_with_status(
     mut reader: impl BufRead,
     mut writer: impl Write,
     mut delegate: impl FnMut(Arguments) -> Option<String>,
+    mut status: Option<&mut progress::Read<'_>>,
 ) -> io::Result<()> {
+    let mut structured = false;
     let mut phase = Phase::New;
     let mut seen = HashSet::new();
     for _ in 0..MAX_REQUESTS {
@@ -255,13 +273,21 @@ fn serve(
                         "initialize" if matches!(phase,Phase::New)=>{
                             let version=params["protocolVersion"].as_str().unwrap_or_default();
                             if !VERSIONS.contains(&version) {Err(-32602)}else{
+                                structured=matches!(version,"2025-11-25"|"2025-06-18");
                                 phase=Phase::Negotiated;
                                 Ok(json!({"protocolVersion":version,"capabilities":{"tools":{}},
                                     "serverInfo":{"name":"taomni-delegate","version":env!("CARGO_PKG_VERSION")}}))
                             }
                         }
                         _ if !matches!(phase,Phase::Ready)=>Err(-32600),
-                        "tools/list"=>Ok(json!({"tools":[tool()]})),
+                        "tools/list"=>{
+                            let mut tools=vec![tool()];
+                            if status.is_some(){tools.push(progress::tool(structured));}
+                            Ok(json!({"tools":tools}))
+                        },
+                        "tools/call" if params["name"]=="delegate_status"=>{
+                            progress::call(params,structured,status.as_deref_mut())
+                        },
                         "tools/call"=>arguments(params).ok_or(-32602).map(|args|{
                             let (error,text)=match delegate(args){
                                 Some(task)=>(false,json!({"taskId":task}).to_string()),
@@ -288,9 +314,19 @@ pub(super) fn run() -> ExitCode {
     let Some(client) = Client::connect() else {
         return ExitCode::from(3);
     };
-    match serve(io::stdin().lock(), io::stdout().lock(), |args| {
-        client.delegate(args)
-    }) {
+    let mut read = |args| progress::query(&client, args);
+    let callback: Option<&mut progress::Read<'_>> = match std::env::var_os("TAOMNI_DELEGATE_STATUS")
+    {
+        None => None,
+        Some(flag) if flag == "1" => Some(&mut read),
+        _ => return ExitCode::from(3),
+    };
+    match serve_with_status(
+        io::stdin().lock(),
+        io::stdout().lock(),
+        |args| client.delegate(args),
+        callback,
+    ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(_) => ExitCode::from(5),
     }

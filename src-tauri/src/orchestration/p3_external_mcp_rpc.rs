@@ -138,6 +138,8 @@ fn is_forbidden_internal_tool(tool: &str) -> bool {
             | "gate.resolve"
             | "approval.decide"
             | "approval.transfer"
+            | "delegate_status"
+            | "delegate.status"
             | "delegate_task"
             | "delegate.task"
             | "plugin.invoke"

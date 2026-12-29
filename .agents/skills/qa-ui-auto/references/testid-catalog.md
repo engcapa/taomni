@@ -4582,6 +4582,9 @@
 - `[data-testid="fleet-request-postgres"]` — interactive [optional] — F-WS-6.fleet-request-postgres
 - `[data-testid="fleet-approve-postgres-indexes"]` — interactive [optional] — F-WS-6.fleet-approve-postgres-indexes
 - `[data-testid="fleet-approve-postgres"]` — interactive [optional] — F-WS-6.fleet-approve-postgres
+- `[data-testid="fleet-request-child-status"]` — interactive [optional] — F-WS-6.fleet-request-child-status
+- `[data-testid="fleet-approve-child-status"]` — interactive [optional] — F-WS-6.fleet-approve-child-status
+- `[data-testid="fleet-child-status-summary"]` — display [optional] — F-WS-6.fleet-child-status-summary
 - `[data-testid="fleet-request-delegate"]` — interactive [optional] — F-WS-6.fleet-request-delegate
 - `[data-testid="fleet-delegate-limit"]` — interactive [optional] — F-WS-6.fleet-delegate-limit
 - `[data-testid="fleet-delegate-turn"]` — interactive [optional] — F-WS-6.fleet-delegate-turn

@@ -179,3 +179,116 @@ it("keeps the preset selector keyboard-accessible when many agents are configure
   expect(screen.queryByTestId("fleet-request-delegate")).toBeNull();
   expect(control("plan-scope")).toHaveTextContent("pty.review");
 });
+
+async function statusPlan() {
+  change("new-run-agent", "Codex");
+  fireEvent.click(control("request-delegate"));
+  expect(control("request-child-status")).not.toBeChecked();
+  fireEvent.click(control("request-child-status"));
+  expect(control("plan-scope")).toHaveTextContent("delegate.status");
+  change("delegate-limit", "2.5");
+  change("delegate-turn", "1.25");
+  fireEvent.click(control("new-run-submit"));
+  await screen.findByTestId("fleet-approve-child-status");
+}
+
+it("requires a separately approved status read for only the original direct child", async () => {
+  await statusPlan();
+  const requestedScope = ["worktree:read", "delegate.task", "delegate.status"];
+  expect(calls("run.plan")[0][1].request.params).toMatchObject({
+    requestedScope, delegateBudget: { ...delegateBudget, childStatus: true },
+  });
+  const primary = control("approve-delegate");
+  const child = control("approve-child-status");
+  const approve = control("plan-approve");
+  expect(child).toBeDisabled();
+  fireEvent.click(primary);
+  expect(child).toBeEnabled();
+  expect(approve).toBeDisabled();
+  expect(control("child-status-summary")).toHaveTextContent("only the child tasks it created in this dispatch");
+  fireEvent.click(child);
+  expect(approve).toBeEnabled();
+  fireEvent.click(primary);
+  expect(child).not.toBeChecked();
+  expect(approve).toBeDisabled();
+  fireEvent.click(primary);
+  fireEvent.click(child);
+  await act(async () => { fireEvent.click(approve); });
+  expect(calls("run.approve")).toHaveLength(1);
+  expect(calls("run.approve")[0][1].request.params).toMatchObject({
+    approvedScope: requestedScope, delegateReview: "d".repeat(64),
+  });
+  expect(control("error-banner")).toHaveTextContent("plan or its budget changed");
+  expect(child).not.toBeChecked();
+  expect(approve).toBeDisabled();
+  act(() => setLocale("zh-CN"));
+  expect(control("child-status-summary")).toHaveTextContent("本次派发中自己直接创建的子任务");
+  await act(async () => { fireEvent.click(control("reconnect")); });
+  expect(control("approve-child-status")).not.toBeChecked();
+  expect(control("approve-delegate")).not.toBeChecked();
+  expect(control("plan-cancel")).toBeEnabled();
+});
+
+it("discards both status approvals on scope, owner, Vault, budget and capability changes", async () => {
+  await statusPlan();
+  const { tasks, capabilities } = fleet.getState();
+  const old = tasks.find((t) => t.delegatePlan)!;
+  const prepare = () => {
+    fireEvent.click(control("approve-delegate"));
+    fireEvent.click(control("approve-child-status"));
+    expect(control("plan-approve")).toBeEnabled();
+  };
+  for (const change of [
+    { tasks: tasks.map((t) => t !== old ? t : { ...t, requestedScope: ["worktree:read", "delegate.task"] }) },
+    { windowLabel: "detached" }, { capabilities: capabilities.filter((c) => c !== "delegate.status") },
+    { tasks: tasks.map((t) => t !== old ? t : { ...t, delegatePlan: { ...t.delegatePlan!, budget: delegateBudget } }) },
+  ]) {
+    prepare();
+    act(() => fleet.setState(change));
+    expect(control("plan-approve")).toBeDisabled();
+    expect(screen.queryByTestId("fleet-approve-child-status")).toBeNull();
+    act(() => fleet.setState({ tasks, capabilities, windowLabel: "main" }));
+    expect(control("approve-delegate")).not.toBeChecked();
+    expect(control("approve-child-status")).not.toBeChecked();
+  }
+  prepare();
+  act(() => vault.setState({ transitionPending: true }));
+  expect(control("plan-approve")).toBeDisabled();
+  expect(await fleet.getState().approvePlan(old.runId, "approve", "repo", "main", old.requestedScope, old.delegatePlan!.review)).toBe(false);
+  act(() => vault.setState({ transitionPending: false, securityEpoch: 12 }));
+  expect(control("approve-delegate")).not.toBeChecked();
+  expect(control("approve-child-status")).not.toBeChecked();
+  expect(calls("run.approve")).toHaveLength(0);
+});
+
+it("does not silently add or drop status access in a direct store request", async () => {
+  for (const childStatus of [false, null, "true", 1, undefined]) {
+    expect(validDelegateBudget({ ...delegateBudget, childStatus })).toBe(false);
+  }
+  expect(validDelegateBudget({ ...delegateBudget, childStatus: true })).toBe(true);
+  await statusPlan();
+  const state = fleet.getState();
+  const task = state.tasks.find((t) => t.delegatePlan)!;
+  for (const scope of [
+    [], ["worktree:read"], ["worktree:read", "delegate.task"], ["worktree:read", "delegate.status"],
+    ["worktree:read", "delegate.task", "delegate.task"], [...task.requestedScope!, "worktree:write"],
+  ]) {
+    expect(await state.approvePlan(task.runId, "approve", "repo", "main", scope, task.delegatePlan!.review)).toBe(false);
+  }
+  expect(await state.approvePlan(task.runId, "approve", "other", "main", task.requestedScope, task.delegatePlan!.review)).toBe(false);
+  expect(calls("run.approve")).toHaveLength(0);
+});
+
+it("keeps legacy provider capability and the default creation grant independent", async () => {
+  const capabilities = fleet.getState().capabilities.filter((c) => c !== "delegate.status");
+  act(() => fleet.setState({ capabilities }));
+  const input = { delegateBudget: { ...delegateBudget, childStatus: true as const },
+    leadAgent: "Codex", projectId: "repo", objective: "inspect", baseRef: "main" };
+  expect(await fleet.getState().createRunWithTasks(input)).toBe(false);
+  expect(calls("run.plan")).toHaveLength(0);
+  await plan();
+  expect(screen.queryByTestId("fleet-approve-child-status")).toBeNull();
+  fireEvent.click(control("approve-delegate"));
+  expect(control("plan-approve")).toBeEnabled();
+  expect(calls("run.plan")[0][1].request.params.requestedScope).toEqual(["worktree:read", "delegate.task"]);
+});

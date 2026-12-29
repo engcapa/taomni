@@ -13,6 +13,14 @@ use sha2::{Digest, Sha256};
 
 type Result<T> = std::result::Result<T, OrchestrationError>;
 pub(super) const SCOPE: &str = "delegate.task";
+pub(super) const STATUS: &str = "delegate.status";
+
+pub(super) fn status_scope(scope: &[String]) -> bool {
+    scope.len() == 3
+        && [SCOPE, STATUS, "worktree:read"]
+            .iter()
+            .all(|key| scope.iter().any(|s| s == key))
+}
 
 fn stale() -> OrchestrationError {
     OrchestrationError::new(
@@ -23,16 +31,21 @@ fn stale() -> OrchestrationError {
 }
 
 pub(super) fn selected(agent: &str, optional: &[String]) -> Result<bool> {
-    if !optional.iter().any(|s| s == SCOPE) {
+    if !optional.iter().any(|s| s == SCOPE || s == STATUS) {
         return Ok(false);
     }
-    if !cfg!(target_os = "linux") || optional != [SCOPE] || !supports_agent(agent) {
+    let selected =
+        optional == [SCOPE] || optional == [SCOPE, STATUS] || optional == [STATUS, SCOPE];
+    if !cfg!(target_os = "linux") || !selected || !supports_agent(agent) {
         return Err(stale());
     }
     Ok(true)
 }
 
-fn exact(scope: &[String]) -> bool {
+fn exact(scope: &[String], status: bool) -> bool {
+    if status {
+        return status_scope(scope);
+    }
     scope.len() == 2
         && scope.iter().any(|s| s == "worktree:read")
         && scope.iter().any(|s| s == SCOPE)
@@ -50,10 +63,16 @@ fn amount(raw: &str) -> Result<u128> {
 pub(super) struct Budget {
     limit_nano: String,
     turn_nano: String,
+    // Omission must preserve the approved v1 digest of existing plans.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    child_status: bool,
 }
 
 impl Budget {
     fn validated(raw: Value) -> Result<Self> {
+        if raw.get("childStatus").is_some_and(|value| value != true) {
+            return Err(stale());
+        }
         let b: Self = serde_json::from_value(raw).map_err(|_| stale())?;
         if amount(&b.limit_nano)? < 2 * amount(&b.turn_nano)? {
             return Err(stale());
@@ -69,7 +88,9 @@ impl Budget {
         let data = raw.as_object_mut().ok_or_else(stale)?;
         let budget = data.remove("delegateBudget");
         let scope = data.get("requestedScope").and_then(Value::as_array);
-        if !scope.is_some_and(|list| list.iter().any(|s| s == SCOPE)) && budget.is_none() {
+        if !scope.is_some_and(|list| list.iter().any(|s| s == SCOPE || s == STATUS))
+            && budget.is_none()
+        {
             return Ok(None);
         }
         if !cfg!(target_os = "linux")
@@ -82,15 +103,19 @@ impl Budget {
                 .and_then(Value::as_str)
                 .is_some_and(supports_agent)
             || (data.get("leadAgent") == Some(&json!("acp-v2")) && !data.contains_key("acpPeerRef"))
-            || !scope.is_some_and(|list| {
-                list.len() == 2
-                    && list.iter().any(|s| s == "worktree:read")
-                    && list.iter().any(|s| s == SCOPE)
-            })
         {
             return Err(stale());
         }
-        Self::validated(budget.ok_or_else(stale)?).map(Some)
+        let budget = Self::validated(budget.ok_or_else(stale)?)?;
+        let requested = scope
+            .ok_or_else(stale)?
+            .iter()
+            .map(|s| s.as_str().map(str::to_owned).ok_or_else(stale))
+            .collect::<Result<Vec<_>>>()?;
+        if !exact(&requested, budget.child_status) {
+            return Err(stale());
+        }
+        Ok(Some(budget))
     }
 
     pub(super) fn stage(
@@ -144,7 +169,7 @@ fn review(s: &OrchestrationStore, task: &str, planned: bool) -> Result<Review> {
     let scope: Vec<String> = serde_json::from_str(&scope).map_err(|_| stale())?;
     let budget = Budget::validated(spec["delegateBudget"].clone())?;
     let policy = s.query_budget_status(&format!("run:{run}"))?;
-    if !exact(&scope)
+    if !exact(&scope, budget.child_status)
         || !supports_agent(&agent)
         || spec["role"] != "coordinator"
         || spec["phase"] != "analyze"
@@ -211,11 +236,11 @@ pub(super) fn approve(
     let pending:Option<String>=s.conn.query_row(
         "SELECT id FROM tasks WHERE run_id=?1 AND json_extract(spec_json,'$.planOnly')=1
           AND (json_type(spec_json,'$.delegateBudget') IS NOT NULL OR
-            EXISTS(SELECT 1 FROM json_each(requested_scope_json) WHERE value='delegate.task')) LIMIT 1",
+            EXISTS(SELECT 1 FROM json_each(requested_scope_json) WHERE value IN ('delegate.task','delegate.status'))) LIMIT 1",
         [run],|r|r.get(0)
     ).optional().map_err(|_|stale())?;
     let Some(task) = pending else {
-        if receipt.is_some() || scope.is_some_and(|v| v.iter().any(|s| s == SCOPE)) {
+        if receipt.is_some() || scope.is_some_and(|v| v.iter().any(|s| s == SCOPE || s == STATUS)) {
             return Err(stale());
         }
         return Ok(());
@@ -224,12 +249,13 @@ pub(super) fn approve(
         || principal.channel != "desktop:main"
         || principal.audience != "taomni.orchestration.desktop"
         || !super::domain_auth::is_desktop_human(principal)
-        || !scope.is_some_and(exact)
     {
         return Err(stale());
     }
     let preview = review(s, &task, true)?;
-    if receipt.and_then(Value::as_str) != Some(preview.digest.as_str()) {
+    if !scope.is_some_and(|scope| exact(scope, preview.budget.child_status))
+        || receipt.and_then(Value::as_str) != Some(preview.digest.as_str())
+    {
         return Err(stale());
     }
     let changed = s
@@ -252,7 +278,7 @@ pub(super) fn restricted(s: &OrchestrationStore, task: &str) -> Result<bool> {
         .query_row(
             "SELECT json_type(spec_json,'$.delegateBudget') IS NOT NULL
             OR (json_type(spec_json,'$.approvedAtMs') IS NOT NULL AND
-              EXISTS(SELECT 1 FROM json_each(requested_scope_json) WHERE value='delegate.task'))
+              EXISTS(SELECT 1 FROM json_each(requested_scope_json) WHERE value IN ('delegate.task','delegate.status')))
          FROM tasks WHERE id=?1",
             [task],
             |r| r.get(0),
@@ -276,6 +302,14 @@ pub(super) fn check(s: &OrchestrationStore, task: &str, managed: bool) -> Result
         return Err(stale());
     }
     Ok(())
+}
+
+pub(super) fn check_status(store: &OrchestrationStore, task: &str) -> Result<()> {
+    let current = review(store, task, false)?;
+    if !current.budget.child_status || !restricted(store, task)? {
+        return Err(stale());
+    }
+    check(store, task, true)
 }
 
 pub(super) fn authorize_coordinator(

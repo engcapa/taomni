@@ -1,0 +1,341 @@
+id: TC-AGENT-147
+title: Review read access to one coordinator's direct child tasks
+description: A main-window owner must opt in when planning and again when reviewing an internal MCP status read. A stale plan rejects
+  the decision. The browser fixture cannot authorize a real delegation.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 120
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=delegate-plan
+- vault_first_run: qa-agent-147
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: repo
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Check the read-only fixture
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: read
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: Codex
+- assert_not_visible: '[data-testid="fleet-request-child-status"]'
+- click: '[data-testid="fleet-request-delegate"]'
+- wait_for: '[data-testid="fleet-request-child-status"]:not(:checked)'
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: delegate.task
+- press:
+    selector: '[data-testid="fleet-request-child-status"]'
+    key: Space
+- wait_for: '[data-testid="fleet-request-child-status"]:checked'
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: delegate.status
+- assert_disabled: '[data-testid="fleet-new-run-submit"]'
+- click: '[data-testid="fleet-request-delegate"]'
+- assert_not_visible: '[data-testid="fleet-request-child-status"]'
+- click: '[data-testid="fleet-request-delegate"]'
+- wait_for: '[data-testid="fleet-request-child-status"]:not(:checked)'
+- click: '[data-testid="fleet-request-child-status"]'
+- fill:
+    selector: '[data-testid="fleet-delegate-limit"]'
+    value: '2.5'
+- fill:
+    selector: '[data-testid="fleet-delegate-turn"]'
+    value: '1.25'
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: delegate.status
+- assert_enabled: '[data-testid="fleet-new-run-submit"]'
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-child-status"]'
+- assert_text:
+    selector: '[data-testid="fleet-delegate-summary"]'
+    contains: Run budget USD 2.5, reserve USD 1.25 per turn
+- assert_text:
+    selector: '[data-testid="fleet-child-status-summary"]'
+    contains: only the child tasks it created in this dispatch
+- assert_text:
+    selector: '[data-testid="fleet-child-status-summary"]'
+    contains: using each original creation key
+- assert_disabled: '[data-testid="fleet-approve-child-status"]'
+- wait_for: '[data-testid="fleet-approve-child-status"]:not(:checked)'
+- click: '[data-testid="fleet-approve-delegate"]'
+- assert_enabled: '[data-testid="fleet-approve-child-status"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- press:
+    selector: '[data-testid="fleet-approve-child-status"]'
+    key: Space
+- wait_for: '[data-testid="fleet-approve-child-status"]:checked'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-delegate"]'
+- wait_for: '[data-testid="fleet-approve-child-status"]:not(:checked)'
+- assert_disabled: '[data-testid="fleet-approve-child-status"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-delegate"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-child-status"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-approve"]'
+- assert_text:
+    selector: '[data-testid="fleet-error-banner"]'
+    contains: plan or its budget changed
+- wait_for: '[data-testid="fleet-approve-child-status"]:not(:checked)'
+- assert_disabled: '[data-testid="fleet-approve-delegate"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- assert_enabled: '[data-testid="fleet-plan-cancel"]'
+- click: '[data-testid="fleet-reconnect"]'
+- assert_enabled: '[data-testid="fleet-approve-delegate"]'
+- wait_for: '[data-testid="fleet-approve-delegate"]:not(:checked)'
+- wait_for: '[data-testid="fleet-approve-child-status"]:not(:checked)'
+- assert_disabled: '[data-testid="fleet-approve-child-status"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-approve-child-status"]'
+- assert_not_visible: '[data-testid="fleet-approve-delegate"]'
+- assert_not_visible: '[data-testid="fleet-error-banner"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: The optional status tool starts off. Requesting it affects the funding review and stays separate from child creation.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-INP-01
+    - UI-SEL-01
+    - UI-BTN-04
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 8
+    - 9
+    - 10
+    - 11
+    - 13
+    - 16
+    - 20
+    - 22
+    - 24
+    - 25
+    - 26
+    - 29
+    checkpoints:
+    - step: 3
+      expectation: The test profile is ready.
+    - step: 5
+      expectation: The active main window has a snapshot.
+    - step: 7
+      expectation: The new plan belongs to this window.
+    - step: 12
+      expectation: A normal worker has no child status permission.
+    - step: 14
+      expectation: Creating children does not request status access.
+    - step: 15
+      expectation: The draft displays creation separately.
+    - step: 17
+      expectation: A keyboard opt-in is visible.
+    - step: 18
+      expectation: The status read has its own scope.
+    - step: 19
+      expectation: No plan can be submitted before funding.
+    - step: 21
+      expectation: Removing child creation removes status access too.
+    - step: 23
+      expectation: Selecting the coordinator again does not restore status access.
+    - step: 27
+      expectation: The status request and funding belong to the same draft.
+    - step: 28
+      expectation: The budget covers one coordinator and one child.
+    - step: 30
+      expectation: The review has a separate status choice.
+    results:
+    - 3
+    - 5
+    - 7
+    - 12
+    - 14
+    - 15
+    - 17
+    - 18
+    - 19
+    - 21
+    - 23
+    - 27
+    - 28
+    - 30
+  - id: R2
+    requirement: Both review decisions are necessary. Withdrawing the first clears the second before approval.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-BTN-04
+    actions:
+    - 36
+    - 39
+    - 42
+    - 46
+    - 48
+    checkpoints:
+    - step: 31
+      expectation: Review displays exact dollar limits.
+    - step: 32
+      expectation: Only direct children of this dispatch are in scope.
+    - step: 33
+      expectation: The original key is required.
+    - step: 34
+      expectation: The new permission is unavailable before creation is approved.
+    - step: 35
+      expectation: The submitted request is not personal consent.
+    - step: 37
+      expectation: The status choice is now available.
+    - step: 38
+      expectation: Creation consent alone cannot approve this plan.
+    - step: 40
+      expectation: Keyboard approval of status is distinct.
+    - step: 41
+      expectation: The two acknowledgements allow submission.
+    - step: 43
+      expectation: Withdrawing creation clears the status decision.
+    - step: 44
+      expectation: The second decision cannot outlive the first.
+    - step: 45
+      expectation: There is no valid approval.
+    - step: 47
+      expectation: Creation must again be followed by a new status decision.
+    - step: 49
+      expectation: Both decisions apply to the same plan.
+    results:
+    - 31
+    - 32
+    - 33
+    - 34
+    - 35
+    - 37
+    - 38
+    - 40
+    - 41
+    - 43
+    - 44
+    - 45
+    - 47
+    - 49
+  - id: R3
+    requirement: A stale response and reconnect both discard approval. Cancellation does not create another task.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-BTN-04
+    actions:
+    - 50
+    - 56
+    - 62
+    checkpoints:
+    - step: 51
+      expectation: The stale decision is rejected visibly.
+    - step: 52
+      expectation: A stale receipt cannot preserve status consent.
+    - step: 53
+      expectation: The expired review must be refreshed.
+    - step: 54
+      expectation: A stale request cannot be repeated.
+    - step: 55
+      expectation: The owner may still cancel.
+    - step: 57
+      expectation: The current draft is available after reconnect.
+    - step: 58
+      expectation: Reconnecting does not consent to child creation.
+    - step: 59
+      expectation: Reconnecting does not consent to status.
+    - step: 60
+      expectation: The original approval order still applies.
+    - step: 61
+      expectation: The full review is required again.
+    - step: 63
+      expectation: The previous status choice is no longer present.
+    - step: 64
+      expectation: The coordinator plan was cancelled.
+    - step: 65
+      expectation: The previous rejection no longer belongs to a pending draft.
+    - step: 66
+      expectation: No renderer error during review, rejection and cancellation.
+    results:
+    - 51
+    - 52
+    - 53
+    - 54
+    - 55
+    - 57
+    - 58
+    - 59
+    - 60
+    - 61
+    - 63
+    - 64
+    - 65
+    - 66
+  visual:
+  - check: Review coordinator funding and both permission checkboxes in English and Chinese
+    method: manual
+    reason: At both font endpoints and in each theme, check label wrapping, individual keyboard toggles, focus after cancellation,
+      disabled and stale controls and no duplicate action after IME composition. Test lock, window change and native menu keys
+      on supported desktops.
+  native:
+  - check: Run orchestration_native_delegate_status_rechecks_the_child_key_and_original_pair with the matching CLI
+    method: external
+    reason: On the same Linux source, require real stdio initialization, one child, one reservation, distinct RPC reads with the
+      original creation key, rejection of a changed key, a duplicate RPC, credential replacement and cancellation. Record the original
+      two-field funding and status-disabled case separately.
+  - check: Record a full coordinator turn with each approved client and its intended grant
+    method: external
+    reason: Use a disposable profile. Verify listing, text and structured replies, waiting, cancellation and unknown settlement.
+      Check no title, text, failure, lease, login or artifact is returned. Repeat after authority, Vault and credential changes
+      and attempt reads from other audiences. A local protocol fixture cannot verify an installed client.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-I18N-01
+- UI-INP-01
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

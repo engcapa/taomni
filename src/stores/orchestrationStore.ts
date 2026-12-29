@@ -12,7 +12,7 @@ import { usageImportActions, type UsageImportActions } from "./usageImportAction
 import { create } from "zustand";
 import { canApproveLocal, localAction, localCapabilities } from "../lib/orchestration/localPlan";
 import { databaseCapabilities, databaseTask, selectedDatabase } from "../lib/orchestration/databaseSession";
-import { canDelegate, delegateReceipt, delegationReview, invalidDelegateReview } from "../lib/orchestration/delegatePlan";
+import { canDelegate, delegateReceipt, delegateScope, delegationReview, invalidDelegateReview } from "../lib/orchestration/delegatePlan";
 import { planScope, type RunPlan } from "../lib/orchestration/runPlan";
 import { readPtyPresets, type PtyPreset } from "../lib/orchestration/ptyReview";
 import { readAcpPeer, textApproval, workspacePeer, type AcpPeer } from "../lib/orchestration/acpPeer";
@@ -297,6 +297,10 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
       || !get().runs.some((r) => r.id === continuationOf.runId && r.createdAtMs === continuationOf.createdAtMs && r.state === "frozen"))) return false;
     const requestedScope = planScope(input, get());
     if (!requestedScope) return false;
+    if (input.delegateBudget) {
+      const vault = useVaultStore.getState();
+      if (vault.state === "locked" || vault.requiresUnlock || vault.transitionPending) return false;
+    }
     const runResp = await orchestrationRequest<{ runId: string; taskId?: string; continuedFrom?: string }>(atomic ? "run.plan" : "run.create", {
       ...(atomic ? { requestedScope } : {}),
       ...(acpPeerRef ? { acpPeerRef } : {}),
@@ -424,12 +428,18 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
         || selectedDatabase(planned[0].requestedScope) !== database
         || approvedScope?.length !== 2 || !approvedScope.includes("worktree:read")) return false;
     }
-    if (decision === "approve" && (delegateReview || approvedScope?.includes("delegate.task"))) {
-      const tasks = state.tasks.filter((task) => task.runId === runId && task.planOnly);
+    const delegates = (v: string) => v === "delegate.task" || v === "delegate.status";
+    if (decision === "approve" && (delegateReview || approvedScope?.some(delegates)
+      || planned.some((task) => task.requestedScope?.some(delegates)))) {
+      const plan = delegationReview(planned[0]);
+      const vault = useVaultStore.getState();
+      const run = state.runs.find((item) => item.id === runId);
       if (state.windowLabel !== "main" || invalidDelegateReview(state.error) || state.loading
-        || tasks.length !== 1 || !canDelegate(tasks[0].agentId, state.capabilities)
-        || !delegateReview || delegationReview(tasks[0])?.review !== delegateReview
-        || approvedScope?.length !== 2 || !approvedScope.includes("worktree:read") || !approvedScope.includes("delegate.task")) return false;
+        || vault.state === "locked" || vault.requiresUnlock || vault.transitionPending
+        || !run || run.state !== "active" || run.projectId !== expectedProjectId || run.baseRef !== expectedBaseRef
+        || planned.length !== 1 || !canDelegate(planned[0].agentId, state.capabilities)
+        || !delegateReview || !plan || plan.review !== delegateReview || !delegateScope(approvedScope, plan.budget)
+        || (plan.budget.childStatus && !state.capabilities.includes("delegate.status"))) return false;
       params.delegateReview = delegateReview;
     }
     if (approvedScope) params.approvedScope = approvedScope;

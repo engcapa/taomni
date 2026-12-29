@@ -185,3 +185,6 @@ fn r127_changed_run_policy_invalidates_review_but_never_prevents_cancellation() 
         "cancelled"
     );
 }
+
+#[path = "delegate_status_tests.rs"]
+mod status;

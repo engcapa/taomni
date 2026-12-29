@@ -44,7 +44,11 @@ impl OrchestrationService {
         request_epoch: u64,
     ) -> OrchestrationResponse {
         if principal.audience == orch::delegate_authority::AUDIENCE
-            && (request.command != "domain.execute" || request.params["action"] != "delegate.task")
+            && (request.command != "domain.execute"
+                || !matches!(
+                    request.params["action"].as_str(),
+                    Some("delegate.task" | "delegate.status")
+                ))
         {
             return OrchestrationResponse::failure(
                 request.request_id,

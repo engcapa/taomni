@@ -336,6 +336,10 @@ jobs:
           grep -F 'r66_receipt_only_frame_never_replays_arguments_or_lease ... ok' ../evidence/cli-linux.log
           grep -F 'r66_malformed_retry_cannot_generate_a_new_request ... ok' ../evidence/cli-linux.log
           grep -F 'r125_delegate_client_never_falls_back_to_the_general_cli_file ... ok' ../evidence/cli-linux.log
+          grep -F 'r581_status_requires_explicit_negotiation_and_never_replays_a_duplicate_rpc ... ok' ../evidence/cli-linux.log
+          grep -F 'r581_lookups_bind_the_exact_creation_key_and_use_distinct_fresh_read_ids ... ok' ../evidence/cli-linux.log
+          grep -F 'r581_unknown_status_targets_and_authority_parameters_are_rejected_before_core ... ok' ../evidence/cli-linux.log
+          grep -F 'r581_only_fixed_owned_outcomes_can_cross_the_mcp_boundary ... ok' ../evidence/cli-linux.log
           grep -F 'r59_stdio_binds_parent_and_only_initialized_unique_calls_reach_core ... ok' ../evidence/cli-linux.log
           grep -F 'r141_workspace_cli_cannot_launch_code_or_replace_a_build_with_a_test_report ... ok' ../evidence/cli-linux.log
           grep -F 'r416_projects_cannot_choose_a_file_or_return_program_output_via_a_worker ... ok' ../evidence/cli-linux.log
@@ -455,6 +459,9 @@ jobs:
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/redis-session.log
           timeout 10m cargo test --locked --lib orchestration_native_delegate_stdio_rotation_replay_and_cancel -- --ignored --test-threads=1 2>&1 | tee ../evidence/delegate-stdio.log
           grep -F 'orchestration_native_delegate_stdio_rotation_replay_and_cancel ... ok' ../evidence/delegate-stdio.log
+          timeout 10m cargo test --locked --lib orchestration_native_delegate_status_rechecks_the_child_key_and_original_pair -- --ignored --test-threads=1 2>&1 | tee ../evidence/delegate-status.log
+          grep -F 'orchestration_native_delegate_status_rechecks_the_child_key_and_original_pair ... ok' ../evidence/delegate-status.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/delegate-status.log
           timeout 5m cargo test --locked --lib orchestration_native_reviewed_model_denial -- --ignored --test-threads=1 2>&1 | tee ../evidence/model-denial.log
           grep -F 'orchestration_native_reviewed_model_denial ... ok' ../evidence/model-denial.log
           timeout 5m cargo test --locked --lib orchestration_native_reviewed_responses_denial -- --ignored --test-threads=1 2>&1 | tee ../evidence/responses-denial.log

@@ -626,6 +626,9 @@ pub(super) fn execute_p2_domain_command(
                 host.vault_locked,
             )
         }
+        super::delegate_plan::STATUS => {
+            super::delegate_authority::status::read(store, principal, req, host.vault_epoch, now)
+        }
         "delegate.task" => {
             authorize_domain_action(
                 store,

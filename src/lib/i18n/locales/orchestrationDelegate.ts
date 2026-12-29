@@ -1,4 +1,6 @@
 export const delegateEN = {
+  delegateStatusRequest: "Let this coordinator check the status and outcome of its own direct children. Task text and tool output stay private.",
+  delegateStatusConfirm: "Allow {agent} to check only the child tasks it created in this dispatch, using each original creation key.",
   delegateRequest: "Let this agent coordinate read-only child tasks",
   delegateLimit: "Run budget (USD)",
   delegateTurn: "Reserve per turn (USD)",
@@ -11,6 +13,8 @@ export const delegateEN = {
 };
 
 export const delegateZHCN: typeof delegateEN = {
+  delegateStatusRequest: "允许协调者查询自己直接创建的子任务状态和结果类别。不会返回任务正文或工具输出。",
+  delegateStatusConfirm: "允许 {agent} 使用每次创建时的原始标识，仅查询本次派发中自己直接创建的子任务。",
   delegateRequest: "允许此 Agent 协调只读子任务",
   delegateLimit: "运行预算（美元）",
   delegateTurn: "每回合预留（美元）",

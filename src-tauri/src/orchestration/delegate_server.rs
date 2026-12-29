@@ -5,6 +5,7 @@ use std::path::Path;
 
 pub(super) struct Server {
     command: String,
+    status: bool,
     env: Vec<(String, String)>,
 }
 
@@ -59,7 +60,13 @@ impl Server {
             "TAOMNI_LEASE_FILE".into(),
             lease.with_extension("delegate.lease").to_str()?.to_owned(),
         ));
+        let status = serde_json::from_str::<Vec<String>>(scope)
+            .is_ok_and(|v| super::delegate_plan::status_scope(&v));
+        if status {
+            vars.push(("TAOMNI_DELEGATE_STATUS".into(), "1".into()));
+        }
         Some(Self {
+            status,
             command: command.into(),
             env: vars,
         })
@@ -74,9 +81,14 @@ impl Server {
 
     pub(super) fn codex_config(&self) -> Value {
         let env: std::collections::BTreeMap<_, _> = self.env.iter().cloned().collect();
+        let tools = if self.status {
+            json!(["delegate_task", "delegate_status"])
+        } else {
+            json!(["delegate_task"])
+        };
         json!({"mcp_servers":{"taomni":{
             "command":self.command, "args":["orchestration","delegate-mcp"],
-            "env":env, "required":true,"enabled_tools":["delegate_task"],
+            "env":env, "required":true,"enabled_tools":tools,
         }}})
     }
 

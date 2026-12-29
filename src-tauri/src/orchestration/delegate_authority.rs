@@ -11,6 +11,9 @@ use super::{
 };
 use serde_json::{Value, json};
 
+#[path = "delegate_status.rs"]
+pub(super) mod status;
+
 pub(super) const AUDIENCE: &str = "taomni.orchestration.delegate.v1";
 type Result<T> = std::result::Result<T, OrchestrationError>;
 
@@ -32,6 +35,9 @@ pub(super) fn enabled(managed: bool, role: &str, agent: &str, scope: &str) -> bo
         && role == "coordinator"
         && supports_agent(agent)
         && serde_json::from_str::<Vec<String>>(scope).is_ok_and(|actions| {
+            if actions.iter().any(|a| a == super::delegate_plan::STATUS) {
+                return super::delegate_plan::status_scope(&actions);
+            }
             ["worktree:read", "delegate.task"]
                 .iter()
                 .all(|action| actions.iter().any(|s| s == action))
@@ -124,21 +130,40 @@ pub(super) fn validate(
         return Err(denied());
     }
     super::acp_peer::check_claim(store, &caller.task_id, &agent)?;
+    let reporting = request.params["action"] == super::delegate_plan::STATUS;
+    let status = serde_json::from_str::<Vec<String>>(&scope)
+        .is_ok_and(|v| super::delegate_plan::status_scope(&v));
+    if status {
+        super::delegate_plan::check_status(store, &caller.task_id)?;
+    }
+    if reporting {
+        if !status {
+            return Err(denied());
+        }
+        return status::shape(request, &caller);
+    }
     let title = request.params["title"]
         .as_str()
         .filter(|s| {
             !s.trim().is_empty() && s.chars().count() <= 512 && !s.chars().any(char::is_control)
         })
         .ok_or_else(denied)?;
-    let expected = json!({
-        "action":"delegate.task","runId":caller.run_id,"parentTaskId":caller.task_id,
-        "agentId":agent,"title":title,"requestedScope":["worktree:read"],
-        "spec":{"objective":title},"strictBudget":true
-    });
+    if status && title.trim() != title {
+        return Err(denied());
+    }
+    let expected = creation(&caller, &agent, title);
     if request.params != expected {
         return Err(denied());
     }
     Ok(())
+}
+
+fn creation(caller: &super::authority::BoundCaller, agent: &str, title: &str) -> Value {
+    json!({
+        "action":"delegate.task","runId":caller.run_id,"parentTaskId":caller.task_id,
+        "agentId":agent,"title":title,"requestedScope":["worktree:read"],
+        "spec":{"objective":title},"strictBudget":true
+    })
 }
 
 pub(super) fn bind_peer(

@@ -532,7 +532,42 @@ pub fn handle_ipc_envelope(
     } else {
         None
     };
+    let status = delegate
+        && req.command == "domain.execute"
+        && req.params["action"] == super::delegate_plan::STATUS;
     let response = service.execute_at_epoch(&principal, req, Ok(None), captured_epoch);
+    // A successful read may have waited on the writer. Check the original
+    // lease again before the private result leaves this transport.
+    if status && response.ok {
+        let still_authorized = leases
+            .verify(
+                token,
+                service.generation(),
+                service.instance_id(),
+                super::delegate_authority::AUDIENCE,
+                principal.epoch,
+                now_ms(),
+            )
+            .is_ok_and(|live| {
+                live.subject == principal.subject
+                    && live.dispatch_id == principal.dispatch_id
+                    && live.run_id == principal.run_id
+                    && live.epoch == principal.epoch
+                    && live.role == principal.role
+            });
+        if !still_authorized || service.is_vault_locked() || service.vault_epoch() != captured_epoch
+        {
+            return OrchestrationResponse::failure(
+                req_id,
+                OrchestrationError::new(
+                    ErrorCode::ScopeDenied,
+                    false,
+                    "orch.error.delegateTaskRoleDenied",
+                ),
+                None,
+            );
+        }
+    }
     if let Some(digest) = registration {
         leases.receipts.complete(&digest, &response);
     }

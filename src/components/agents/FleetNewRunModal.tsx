@@ -371,6 +371,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
               {database && " · " + dbDraft?.action}
               {selectedModel && " · model.request"}
               {delegation.selected && " · delegate.task"}
+              {delegation.childStatus && " · delegate.status"}
               {terminal && " · pty.review"}
               {canRequestRedis && redis && " · redis.info_readonly"}
               {canRequestRedis && sqlite && " · db.describe_table"}

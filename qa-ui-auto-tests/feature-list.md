@@ -18965,6 +18965,18 @@ controls:
   selector: '[data-testid="fleet-approve-postgres"]'
   kind: interactive
   optional: true
+- id: fleet-request-child-status
+  selector: '[data-testid="fleet-request-child-status"]'
+  kind: interactive
+  optional: true
+- id: fleet-approve-child-status
+  selector: '[data-testid="fleet-approve-child-status"]'
+  kind: interactive
+  optional: true
+- id: fleet-child-status-summary
+  selector: '[data-testid="fleet-child-status-summary"]'
+  kind: display
+  optional: true
 - id: fleet-request-delegate
   selector: '[data-testid="fleet-request-delegate"]'
   kind: interactive
@@ -19889,6 +19901,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R581–R585 的 TC-AGENT-147 核对内部 MCP 协调者对子任务状态的单独申请、本人复核、撤回与过期取消。真实 stdio、原派发、配对凭据及各程序行为均须另取托管证据。
 
 R576–R580 的 TC-AGENT-146 覆盖本机日历的独立本人创建、固定时区、分页检索、危险确认、删除和未决核对。签名 Mail、真实 SQLite、Vault、备份排除与无外发须另取同源证据。
 

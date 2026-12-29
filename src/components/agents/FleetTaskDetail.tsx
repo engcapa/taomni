@@ -479,6 +479,7 @@ export function FleetTaskDetail({
                   if (job && jobPlan && jobTarget === jobPlan) scope.push(job);
                   if (database && dbPlan && dbTarget === dbPlan) scope.push(database);
                   if (delegation.review) scope.push("delegate.task");
+                  if (delegation.childStatus) scope.push("delegate.status");
                   if (ptyPlan && ptyTarget === ptyPlan) scope.push("pty.review");
                   if (modelPlan && modelTarget === modelPlan) scope.push("model.request");
                   if (fileStatPlan && fileStatTarget === fileStatPlan) scope.push("fs.stat");

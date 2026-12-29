@@ -107,7 +107,8 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
   if (input.delegateBudget !== undefined) {
     if (!main || input.continuationOf || ptyPeerRef !== undefined || allowWrite || requestModel || optional.length
       || !canDelegate(leadAgent, capabilities) || !validDelegateBudget(input.delegateBudget)) return null;
-    return [...requested, "delegate.task"];
+    if (input.delegateBudget.childStatus && !capabilities.includes("delegate.status")) return null;
+    return [...requested, "delegate.task", ...(input.delegateBudget.childStatus ? ["delegate.status"] : [])];
   }
   if (leadAgent.trim().toLowerCase().startsWith("pty:") || ptyPeerRef !== undefined) {
     if (!main || allowWrite || requestModel || optional.length || input.continuationOf

@@ -389,7 +389,7 @@ pub(super) fn mint_dispatch_grant(
                   AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value IN ('workspace.build','workspace.test','workspace.build_project','workspace.test_project'))
                   AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='worktree:read')
                   THEN '["local:workspace","local:execution"]'
-                WHEN EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='pty.review')
+                WHEN EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value IN ('pty.review','delegate.status'))
                   THEN '["local:workspace"]'
                 ELSE '["local","local:workspace","local:desktop","ssh:fixed-session"]' END),
               COALESCE(g.epoch,1),NULL,MIN(?4,COALESCE(g.expires_at,?4)),?5

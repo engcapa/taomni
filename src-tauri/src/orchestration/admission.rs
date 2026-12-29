@@ -45,6 +45,12 @@ pub(crate) fn authorize(
     let denied =
         || OrchestrationError::new(ErrorCode::Unauthorized, false, "orch.error.roleDenied");
     let cmd = req.command.as_str();
+    if cmd == "domain.execute"
+        && req.params["action"] == super::delegate_plan::STATUS
+        && actor.audience != super::delegate_authority::AUDIENCE
+    {
+        return Err(denied());
+    }
     if actor.audience == super::delegate_authority::AUDIENCE {
         super::delegate_authority::validate(store, actor, req, super::store::now_ms())?;
     }
