@@ -1,0 +1,255 @@
+id: TC-AGENT-068
+title: Review a private S3 object size with no redirect or broader scope
+description: Renderer-only review and rejection fixture. Real TLS reads, cancellation and account authorization require external
+  hosted evidence.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 120
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=storage-session
+- vault_first_run: qa-agent-068
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-session"]'
+    contains: Storage object size
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: service denied this read
+- assert_enabled: '[data-testid="fleet-db-list"]'
+- click: '[data-testid="fleet-db-list"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+- assert_text:
+    selector: '[data-testid="fleet-db-selection"]'
+    contains: reports.s3.us-east-1.amazonaws.com:443
+- assert_text:
+    selector: '[data-testid="fleet-db-selection"]'
+    contains: reports/approved/Q1.json
+- assert_text:
+    selector: '[data-testid="fleet-storage-object"]'
+    contains: reports/approved/
+- assert_text:
+    selector: '[data-testid="fleet-storage-object"]'
+    contains: Size only
+- assert_text:
+    selector: '[data-testid="fleet-db-selection"]'
+    contains: '123456789012'
+- click: '[data-testid="fleet-db-route-direct"]'
+- click: '[data-testid="fleet-db-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: only the byte count
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '123456789012'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-db-notice"]'
+    contains: No connection was opened
+- click: '[data-testid="fleet-db-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: reports/approved/Q1.json
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-notice"]'
+    contains: Could not verify
+- assert_not_visible: '[data-testid="fleet-db-selection"]'
+- click: '[data-testid="fleet-db-refresh"]'
+- assert_enabled: '[data-testid="fleet-db-list"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: sample
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Review one approved object
+- click: '[data-testid="fleet-request-object-size"]'
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: storage.object_size
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- assert_disabled: '[data-testid="fleet-request-object-verify"]'
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-object-size"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-object-size"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-approve-object-size"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Review a preconfigured storage object with the exact origin, prefix, action and network route. Cancel before connecting.
+    ui_standard:
+    - UI-SEL-01
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-DLG-06
+    - UI-KEY-01
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 10
+    - 11
+    - 17
+    - 18
+    - 22
+    checkpoints:
+    - step: 3
+      expectation: The desktop is ready.
+    - step: 5
+      expectation: Select a disposable task.
+    - step: 7
+      expectation: The selected operation belongs to the main window.
+    - step: 8
+      expectation: A failed or unresolved request never exposes a result.
+    - step: 9
+      expectation: Target selection begins after observing initial history.
+    - step: 12
+      expectation: Show the exact service origin.
+    - step: 13
+      expectation: The exact object key is visible before approval.
+    - step: 14
+      expectation: Confirm the authorized prefix separately.
+    - step: 15
+      expectation: The two types of projection remain distinct.
+    - step: 16
+      expectation: Review the expected bucket owner or SHA-256 in full.
+    - step: 19
+      expectation: Only a single approved scalar may leave Core.
+    - step: 20
+      expectation: Check the exact authority and target in the personal decision.
+    - step: 21
+      expectation: Focus the safer action before deciding.
+    - step: 23
+      expectation: Cancellation discards the current review without network access.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 19
+    - 20
+    - 21
+    - 23
+  - id: R2
+    requirement: Surface missing native evidence, clear the prior selection and recover with a fresh review.
+    ui_standard:
+    - UI-DLG-06
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-I18N-01
+    actions:
+    - 24
+    - 26
+    - 29
+    checkpoints:
+    - step: 25
+      expectation: Review again before sharing.
+    - step: 27
+      expectation: The browser cannot supply a valid native receipt.
+    - step: 28
+      expectation: A failed operation clears its old target.
+    - step: 30
+      expectation: Retry must start with a new target review.
+    results:
+    - 25
+    - 27
+    - 28
+    - 30
+  - id: R3
+    requirement: Request exactly one approved worker operation and return to a safe state after cancelling the plan.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-INP-01
+    - UI-I18N-01
+    actions:
+    - 31
+    - 33
+    - 34
+    - 35
+    - 39
+    - 42
+    - 44
+    checkpoints:
+    - step: 32
+      expectation: Open the independent worker plan.
+    - step: 36
+      expectation: The plan is restricted to this action.
+    - step: 37
+      expectation: The checkout remains read-only.
+    - step: 38
+      expectation: The plan cannot include a second storage action.
+    - step: 40
+      expectation: The plan requests its own action.
+    - step: 41
+      expectation: No approval is inherited.
+    - step: 43
+      expectation: A new personal grant is available.
+    - step: 45
+      expectation: Cancelling the plan retires the decision.
+    - step: 46
+      expectation: The session view and plan remain safe after cancellation.
+    results:
+    - 32
+    - 36
+    - 37
+    - 38
+    - 40
+    - 41
+    - 43
+    - 45
+    - 46
+  visual:
+  - check: Storage location and authority
+    method: manual
+    reason: Check long identifiers, the full object key and prefix, readable digests, both languages, both themes, font endpoints,
+      keyboard, focus return, IME and Vault transition.
+  native:
+  - check: Independent storage read with a restricted role
+    method: external
+    reason: Use the MinIO loopback fixture and separately verify the approved cloud provider with an isolated read-only account.
+      Check host, bucket, prefix, key, ACL and expected owner or block blob type, Settings and separate manual route, direct mode,
+      cancellation and no fallback. Require exact bytes or an independently verified comparison. Never retain a signed URL, key
+      material, bearer or raw object in any receipt. Confirm one retrieval, stale Vault denial and no retries after restart.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-06
+- UI-I18N-01
+- UI-INP-01
+- UI-KEY-01
+- UI-SEL-01

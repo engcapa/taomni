@@ -115,6 +115,7 @@ fn key(endpoint: &str) -> Result<&'static str> {
     match endpoint {
         super::COMMAND => Ok("worker.session.route.v1"),
         super::REMOTE => Ok("worker.ssh.route.v1"),
+        super::STORAGE => Ok("worker.storage.route.v1"),
         _ => Err(unavailable()),
     }
 }

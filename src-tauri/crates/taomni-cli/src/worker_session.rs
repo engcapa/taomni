@@ -3,6 +3,8 @@
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+const OBJECT_SIZE: &str = "storage.object_size";
+const OBJECT_VERIFY: &str = "storage.verify_object";
 const REVISION: &str = "terminal.run";
 const VERIFY: &str = "sftp.verify_file";
 const KEYS: &str = "redis.list_keys";
@@ -60,6 +62,8 @@ pub(super) fn parse(
         ("build-result", Some(id)) => json!({"action":BUILD,"operationId":id}),
         ("test-result", Some(id)) => json!({"action":TEST,"operationId":id}),
         ("ssh-revision", Some(id)) => json!({"action":REVISION,"operationId":id}),
+        ("object-size", Some(id)) => json!({"action":OBJECT_SIZE,"operationId":id}),
+        ("object-verify", Some(id)) => json!({"action":OBJECT_VERIFY,"operationId":id}),
         ("sftp-verify", Some(id)) => json!({"action":VERIFY,"operationId":id}),
         ("redis-list-keys", Some(id)) => json!({"action":KEYS,"operationId":id}),
         ("redis-flag", Some(id)) => json!({"action":FLAG,"operationId":id}),
@@ -84,6 +88,8 @@ pub(super) fn expected(params: &Value) -> Option<Value> {
                 | TEST
                 | REVISION
                 | VERIFY
+                | OBJECT_SIZE
+                | OBJECT_VERIFY
         )
     )
     .then(|| params.clone())
@@ -109,7 +115,18 @@ fn status(item: &Value) -> bool {
         && item["operationId"].as_str().is_some_and(operation)
         && matches!(
             item["action"].as_str(),
-            Some(DESCRIBE | MYSQL | KEYS | FLAG | BUILD | TEST | REVISION | VERIFY)
+            Some(
+                DESCRIBE
+                    | MYSQL
+                    | KEYS
+                    | FLAG
+                    | BUILD
+                    | TEST
+                    | REVISION
+                    | VERIFY
+                    | OBJECT_SIZE
+                    | OBJECT_VERIFY
+            )
         )
         && matches!(item["state"].as_str(), Some("reading" | "ready"))
         && item["expiresAtMs"]
@@ -136,7 +153,16 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
                     .is_some_and(|v| v.len() <= 1 && v.iter().all(status))
         }
         Some("session.get") => status(body) && expected["operationId"] == body["operationId"],
-        Some(REVISION | VERIFY) => {
+        Some(OBJECT_SIZE) => {
+            size(body, 3)
+                && body["action"] == OBJECT_SIZE
+                && body["operationId"] == expected["operationId"]
+                && body["operationId"].as_str().is_some_and(operation)
+                && body["bytes"]
+                    .as_u64()
+                    .is_some_and(|v| v <= 5 * 1024 * 1024 * 1024 * 1024u64)
+        }
+        Some(REVISION | VERIFY | OBJECT_VERIFY) => {
             let exec = expected["action"] == REVISION;
             size(body, if exec { 4 } else { 3 })
                 && body["action"] == expected["action"]
@@ -230,6 +256,8 @@ mod tests {
             ("session-get", "session.get"),
             ("ssh-revision", REVISION),
             ("sftp-verify", VERIFY),
+            ("object-size", OBJECT_SIZE),
+            ("object-verify", OBJECT_VERIFY),
             ("postgres-describe", DESCRIBE),
             ("mysql-describe", MYSQL),
             ("redis-flag", FLAG),
@@ -261,6 +289,50 @@ mod tests {
             "session-list --lease-stdin --operation-id id",
         ] {
             assert!(command(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn r198_object_commands_accept_only_an_approved_receipt_and_exact_projection() {
+        for (name, action) in [
+            ("object-size", OBJECT_SIZE),
+            ("object-verify", OBJECT_VERIFY),
+        ] {
+            let args = format!("{name} --operation-id {ID} --lease-stdin --json");
+            let params = command(&args).unwrap().1;
+            assert_eq!(expected(&params), Some(params.clone()));
+            for flag in [
+                "--bucket pub",
+                "--key name",
+                "--endpoint https://localhost",
+                "--profile default",
+                "--sha256 00",
+                "--url value",
+                "--secret token",
+            ] {
+                assert!(command(&format!("{args} {flag}")).is_err());
+            }
+            let mut result = json!({"action":action,"operationId":ID});
+            if action == OBJECT_SIZE {
+                result["bytes"] = json!(0);
+            } else {
+                result["matches"] = json!(false);
+            }
+            let good = json!({"ok":true,"requestId":"req","seq":"4","result":result});
+            assert!(valid(&params, &good, "req"));
+            for (key, value) in [
+                ("url", json!("https://localhost")),
+                ("matches", json!("yes")),
+                ("bytes", json!(9_000_000_000_000u64)),
+                ("bytes", json!(-1)),
+                ("operationId", json!("other")),
+                ("action", json!(VERIFY)),
+                ("key", json!("obj")),
+            ] {
+                let mut bad = good.clone();
+                bad["result"][key] = value;
+                assert!(!valid(&params, &bad, "req"));
+            }
         }
     }
 

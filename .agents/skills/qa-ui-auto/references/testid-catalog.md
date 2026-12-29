@@ -4133,6 +4133,11 @@
 - `[data-testid="fleet-remote-pin"]` — display [optional] — F-WS-6.fleet-remote-pin
 - `[data-testid="fleet-request-sftp-verify"]` — interactive [optional] — F-WS-6.fleet-request-sftp-verify
 - `[data-testid="fleet-approve-sftp-verify"]` — interactive [optional] — F-WS-6.fleet-approve-sftp-verify
+- `[data-testid="fleet-request-object-size"]` — interactive [optional] — F-WS-6.fleet-request-object-size
+- `[data-testid="fleet-approve-object-size"]` — interactive [optional] — F-WS-6.fleet-approve-object-size
+- `[data-testid="fleet-storage-object"]` — display [optional] — F-WS-6.fleet-storage-object
+- `[data-testid="fleet-request-object-verify"]` — interactive [optional] — F-WS-6.fleet-request-object-verify
+- `[data-testid="fleet-approve-object-verify"]` — interactive [optional] — F-WS-6.fleet-approve-object-verify
 - `[data-testid="fleet-db-session"]` — display [optional] — F-WS-6.fleet-db-session
 - `[data-testid="fleet-db-refresh"]` — interactive [optional] — F-WS-6.fleet-db-refresh
 - `[data-testid="fleet-db-cancel"]` — interactive [optional] — F-WS-6.fleet-db-cancel

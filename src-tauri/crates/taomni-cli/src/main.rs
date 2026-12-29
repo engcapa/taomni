@@ -39,6 +39,8 @@ Commands:
 - `taomni-cli orchestration redis-list-keys --operation-id <uuid> --lease-stdin --json` returns the existing keys from a reviewed list of up to 16 keys once. It never scans the database.
 - `taomni-cli orchestration redis-flag --operation-id <uuid> --lease-stdin --json` returns one reviewed Redis flag as a boolean. The desktop selects the exact key. No arbitrary values or commands are supported.
 - `taomni-cli orchestration ssh-revision --operation-id <uuid> --lease-stdin --json` consumes the approved remote Git revision comparison and verified exit code once.
+- `taomni-cli orchestration object-size --operation-id <uuid> --lease-stdin --json` consumes an approved object length in bytes once.
+- `taomni-cli orchestration object-verify --operation-id <uuid> --lease-stdin --json` consumes an approved length and digest comparison once. No object data or URL is returned.
 - `taomni-cli orchestration sftp-verify --operation-id <uuid> --lease-stdin --json` consumes the approved size and digest comparison once. Only the match flag is returned.
 - `taomni-cli orchestration mysql-describe --operation-id <uuid> --lease-stdin --json` consumes the approved MySQL column metadata once. Use only the action shown by session-list.
 - `taomni-cli orchestration postgres-describe --operation-id <uuid> --lease-stdin --json` consumes approved column metadata once. A retry returns only a receipt. Do not include database credentials, connection options, or SQL.
@@ -293,8 +295,8 @@ fn parse_subcommand(
             ))
         }
         "session-list" | "session-get" | "postgres-describe" | "mysql-describe"
-        | "ssh-revision" | "sftp-verify" | "redis-list-keys" | "redis-flag" | "build-result"
-        | "test-result" => worker_session::parse(subcmd, args),
+        | "ssh-revision" | "sftp-verify" | "object-size" | "object-verify" | "redis-list-keys"
+        | "redis-flag" | "build-result" | "test-result" => worker_session::parse(subcmd, args),
         "sqlite-describe" => {
             let db_path = flag_value(args, "--db-path")
                 .filter(|value| !value.is_empty() && value.len() <= 512)

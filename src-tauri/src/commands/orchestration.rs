@@ -550,6 +550,18 @@ pub(crate) async fn orchestration_database_session(
 }
 
 #[tauri::command]
+pub(crate) async fn orchestration_storage_session(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    request: crate::orchestration::worker_sessions::Request,
+) -> Result<serde_json::Value, String> {
+    let owner = state.core.orchestration.service().clone();
+    crate::orchestration::worker_sessions::execute_storage(owner, window.label(), request)
+        .await
+        .map_err(|_| "orch.error.sessionReadUnavailable".into())
+}
+
+#[tauri::command]
 pub(crate) async fn orchestration_remote_session(
     window: WebviewWindow,
     state: State<'_, AppState>,
@@ -583,6 +595,7 @@ pub(super) fn handles(command: &str) -> bool {
             | "orchestration_acp_background"
             | "orchestration_database_session"
             | "orchestration_remote_session"
+            | "orchestration_storage_session"
             | "orchestration_workspace_job"
             | "orchestration_document_history"
             | "orchestration_document_recover"
@@ -607,6 +620,7 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::commands::orchestration::orchestration_acp_background,
         crate::commands::orchestration::orchestration_database_session,
         crate::commands::orchestration::orchestration_remote_session,
+        crate::commands::orchestration::orchestration_storage_session,
         crate::commands::orchestration::orchestration_workspace_job,
         crate::commands::orchestration::orchestration_document_history,
         crate::commands::orchestration::orchestration_document_recover,

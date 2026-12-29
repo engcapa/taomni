@@ -495,8 +495,8 @@ core-foundation = "0.10.1"
 tempfile = "3"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-# HTTP/1 over a private per-worker Unix socket. No host TCP listener.
-hyper = { version = "1", features = ["http1", "server"] }
+# HTTP/1 over provider UDS and one-shot TLS storage connections. No host TCP listener.
+hyper = { version = "1", features = ["http1", "server", "client"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 # Wake the rootless ptrace supervisor directly from SIGCHLD so traced TUI
 # processes are resumed without a latency-inducing polling interval.

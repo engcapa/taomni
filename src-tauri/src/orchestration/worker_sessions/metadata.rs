@@ -27,6 +27,8 @@ pub(super) enum Projection {
     Flag(bool),
     RevisionMatch(bool),
     FileMatch(bool),
+    ObjectSize(u64),
+    ObjectMatch(bool),
 }
 impl Projection {
     pub(super) fn response(&self, t: &Target, id: &str) -> super::Result<Value> {
@@ -52,6 +54,12 @@ impl Projection {
             }
             (Self::RevisionMatch(same), Scope::SshRevision) => {
                 Ok(json!({"operationId":id,"action":action,"matches":same,"exitCode":0}))
+            }
+            (Self::ObjectSize(bytes), Scope::ObjectSize) if *bytes <= super::objects::MAX_SIZE => {
+                Ok(json!({"operationId":id,"action":action,"bytes":bytes}))
+            }
+            (Self::ObjectMatch(same), Scope::ObjectVerify) => {
+                Ok(json!({"operationId":id,"action":action,"matches":same}))
             }
             (Self::FileMatch(same), Scope::SftpVerify) => {
                 Ok(json!({"operationId":id,"action":action,"matches":same}))

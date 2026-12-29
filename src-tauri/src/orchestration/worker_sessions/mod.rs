@@ -20,6 +20,7 @@ mod engine;
 mod metadata;
 #[cfg(target_os = "linux")]
 mod mysql;
+mod objects;
 mod postgres;
 mod receipt_api;
 mod receipts;
@@ -35,12 +36,17 @@ pub(super) use access::remember;
 use catalog::Source;
 use engine::{Engine, Scope};
 use metadata::{Failure, Projection};
-pub(crate) use receipt_api::{Request, execute, execute_remote, execute_workspace};
+pub(crate) use receipt_api::{
+    Request, execute, execute_remote, execute_storage, execute_workspace,
+};
 pub(super) use receipts::recover;
 use resource::Resource;
 use route::Route;
 pub(super) use worker::matches_request;
 
+pub(crate) const STORAGE: &str = "orchestration_storage_session";
+pub(super) const OBJECT_SIZE: &str = "storage.object_size";
+pub(super) const OBJECT_VERIFY: &str = "storage.verify_object";
 pub(crate) const REMOTE: &str = "orchestration_remote_session";
 pub(super) const REVISION: &str = "terminal.run";
 pub(super) const SFTP_VERIFY: &str = "sftp.verify_file";
@@ -285,6 +291,9 @@ impl Operation {
                 let mut data = self.data.lock().map_err(|_| denied())?;
                 if data.is_some() || self.stop.is_cancelled() {
                     return Err(denied());
+                }
+                if review.access.scope.command()==STORAGE{
+                    review.resource.response(&self.id,&projection)?;
                 }
                 if let Some(trust)=review.resource.trust(){
                     // Verify the exact projection before clearing any prior identity hold.

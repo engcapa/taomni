@@ -95,3 +95,31 @@ export function remoteFixture(args: Record<string, unknown>, generation: string)
   if (command.type === "dismiss" && command.review === review) return { ...binding, status: "dismissed", review };
   throw new Error("A real SSH session is required");
 }
+
+export function storageFixture(args: Record<string, unknown>, generation: string) {
+  const request = args.request as { taskId: string; dispatchId: string; generation: string;
+    command: { type: string; review?: string; route?: unknown; targetRef?: string } };
+  const { taskId, dispatchId, command } = request;
+  const verify = taskId === "T-142" && dispatchId === "disp-142";
+  if (new URLSearchParams(window.location.search).get("fleetFixture") !== "storage-session"
+    || (!verify && (taskId !== "T-141" || dispatchId !== "disp-141")) || generation !== request.generation) throw new Error();
+  const object = { bucket: "reports", prefix: "approved/", key: "approved/Q1.json" };
+  const target = verify
+    ? { id: "release", engine: "azure", environment: "development", host: "quarter.blob.core.windows.net", port: 443,
+      targetRef: "d".repeat(64), object: { ...object, provider: "azure", verify: { bytes: 125, sha256: "f".repeat(64) } } }
+    : { id: "financials", engine: "s3", environment: "test", host: "reports.s3.us-east-1.amazonaws.com", port: 443,
+      targetRef: "c".repeat(64), object: { ...object, provider: "aws", expectedOwner: "123456789012", region: "us-east-1" } };
+  const binding = { generation, taskId, dispatchId };
+  const review = "ab77d7a4-3bde-4a96-877f-24daee60eaef";
+  const time = Date.now() - 300000;
+  if (command.type === "history") return { ...binding, status: "history", items: [{
+    operationId: "6dd5bf76-33be-4dab-ba4a-718b80214367", dispatchId, state: verify ? "unconfirmed" : "permissions",
+    startedAtMs: time, updatedAtMs: time + 4000, expiresAtMs: time + 90000,
+  }] };
+  if (command.type === "list") return { ...binding, status: "catalog", targets: [target], route: { mode: "settings" } };
+  if (command.type === "review" && command.targetRef === target.targetRef) return {
+    ...binding, status: "review", target, review, route: command.route, expiresAtMs: Date.now() + 60000,
+  };
+  if (command.type === "dismiss" && command.review === review) return { ...binding, status: "dismissed", review };
+  throw new Error("A real storage session is required");
+}

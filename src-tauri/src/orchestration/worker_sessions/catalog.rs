@@ -30,6 +30,8 @@ pub(super) struct Target {
     pub redis: Option<RedisPin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ssh: Option<super::ssh::Pin>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub object: Option<super::objects::Pin>,
     pub environment: String,
     classification: String,
     pub host: String,
@@ -173,13 +175,30 @@ impl Target {
             Engine::Redis => Scope::RedisFlag,
             Engine::Ssh => Scope::SshRevision,
             Engine::Sftp => Scope::SftpVerify,
+            Engine::S3 | Engine::Azure => self
+                .object
+                .as_ref()
+                .map(super::objects::Pin::scope)
+                .unwrap_or(Scope::ObjectSize),
         }
     }
     fn valid(&self) -> bool {
-        if self.engine.remote() != self.ssh.is_some() {
+        if self.engine.remote() != self.ssh.is_some()
+            || self.engine.storage() != self.object.is_some()
+        {
             return false;
         }
         let qualified = match self.engine {
+            Engine::S3 | Engine::Azure => {
+                self.mysql.is_none()
+                    && self.redis.is_none()
+                    && self.server_major == 0
+                    && self.database.is_empty()
+                    && self.schema.is_empty()
+                    && self.table.is_empty()
+                    && self.columns.is_empty()
+                    && self.object.as_ref().is_some_and(|pin| pin.valid(self))
+            }
             Engine::Ssh | Engine::Sftp => {
                 self.mysql.is_none()
                     && self.redis.is_none()
@@ -226,10 +245,11 @@ impl Target {
             && host(&self.host)
             && self.port > 0
             && identifier(&self.id)
-            && identifier(&self.principal)
+            && (self.engine.storage() || identifier(&self.principal))
             && !self.principal.starts_with("pg_")
             && self.principal != "postgres"
             && (self.engine.remote()
+                || self.engine.storage()
                 || self.engine == Engine::Redis
                 || (self.redis.is_none()
                     && [&self.database, &self.schema, &self.table]
@@ -248,7 +268,8 @@ impl Target {
                 match self.engine {
                     Engine::Postgresql => "worker.session.pg.v1",
                     Engine::Mysql => "worker.session.mysql.v1",
-                    Engine::Redis | Engine::Ssh | Engine::Sftp => self.scope().policy(),
+                    Engine::Redis | Engine::Ssh | Engine::Sftp | Engine::S3 | Engine::Azure =>
+                        self.scope().policy(),
                 },
                 self
             ])
@@ -257,6 +278,9 @@ impl Target {
     }
 
     pub(super) fn preview(&self) -> Value {
+        if let Some(pin) = &self.object {
+            return pin.preview(self);
+        }
         if let Some(pin) = &self.ssh {
             return json!({"id":self.id,"targetRef":self.digest(),"engine":self.engine,"environment":self.environment,
                 "host":self.host,"port":self.port,"principal":self.principal,"ssh":pin});
@@ -280,6 +304,9 @@ impl Target {
     }
 
     fn session(&self, db: &rusqlite::Connection) -> std::result::Result<(), String> {
+        if let Some(pin) = &self.object {
+            return pin.session(db, self, &self.session_id, &self.reference());
+        }
         // Do not inherit default auth methods on unknown or invalid entries.
         let raw: String = db
             .query_row(
@@ -361,6 +388,7 @@ pub(super) fn parse(raw: &str) -> Result<Vec<Target>> {
         let origin = (
             target.engine,
             &target.mysql,
+            target.object.as_ref().map(super::objects::Pin::origin),
             target
                 .ssh
                 .as_ref()
@@ -393,6 +421,7 @@ pub(super) fn for_endpoint(endpoint: &str) -> Result<Vec<Target>> {
     let rows = match endpoint {
         super::COMMAND => configured()?,
         super::REMOTE => super::ssh::configured()?,
+        super::STORAGE => super::objects::configured()?,
         _ => return Err(denied()),
     };
     if !rows.iter().all(|t| t.scope().command() == endpoint) {
@@ -478,10 +507,11 @@ impl Source {
         let value = vault
             .resolve_for_kind(
                 &self.target.reference(),
-                if self.target.engine.remote() {
-                    "ssh-password"
-                } else {
-                    "db-password"
+                match self.target.engine {
+                    Engine::Ssh | Engine::Sftp => "ssh-password",
+                    Engine::S3 => "s3-secret-key",
+                    Engine::Azure => "azure-bearer",
+                    _ => "db-password",
                 },
             )
             .map_err(|_| denied())?

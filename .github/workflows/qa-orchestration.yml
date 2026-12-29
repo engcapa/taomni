@@ -206,6 +206,7 @@ jobs:
           grep -F 'r141_workspace_cli_cannot_launch_code_or_replace_a_build_with_a_test_report ... ok' ../evidence/cli-linux.log
           grep -F 'r136_redis_cli_never_accepts_a_key_selector_or_arbitrary_result ... ok' ../evidence/cli-linux.log
           grep -F 'r133_mysql_cli_binds_the_protocol_before_displaying_results ... ok' ../evidence/cli-linux.log
+          grep -F 'r198_object_commands_accept_only_an_approved_receipt_and_exact_projection ... ok' ../evidence/cli-linux.log
           grep -F 'r178_remote_session_cli_cannot_set_a_host_path_or_command_and_rejects_foreign_receipts ... ok' ../evidence/cli-linux.log
           grep -F 'r130_cli_refuses_substitution_or_extra_fields_on_private_receipts ... ok' ../evidence/cli-linux.log
           timeout 5m cargo test --locked --lib orchestration_native_archived_artifact_retirement_recovers_after_sql_failure -- --ignored --test-threads=1 2>&1 | tee ../evidence/artifact-retirement.log
@@ -229,6 +230,12 @@ jobs:
           timeout 5m cargo test --locked --lib orchestration_native_workspace_single_file_isolation_and_exit -- --ignored --test-threads=1 2>&1 | tee ../evidence/workspace-single.log
           grep -F 'orchestration_native_workspace_single_file_isolation_and_exit ... ok' ../evidence/workspace-single.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/workspace-single.log
+          python tests/fixtures/storage-session.py 2>&1 | tee ../evidence/storage-session.log
+          test "$(grep -Fc 'orchestration_native_storage_object_size_verification_and_denial ... ok' ../evidence/storage-session.log)" -eq 5
+          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/storage-session.log)" -eq 5
+          for outcome in size match mismatch forbidden cancel; do
+            grep -F "Verified restricted storage $outcome" ../evidence/storage-session.log
+          done
           python tests/fixtures/ssh-session.py 2>&1 | tee ../evidence/ssh-session.log
           test "$(grep -Fc 'orchestration_native_independent_ssh_revision_and_sftp_file ... ok' ../evidence/ssh-session.log)" -eq 7
           test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/ssh-session.log)" -eq 7
@@ -287,6 +294,11 @@ jobs:
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           grep -F 'temp_index_checkpoint_restores_managed_worktree_and_enforces_r3_03_in_place_guards ... ok' ../evidence/unit-regressions.log
+          grep -F 'r198_object_catalog_confines_one_prefix_and_a_single_authentication_origin ... ok' ../evidence/unit-regressions.log
+          grep -F 'r198_request_matches_the_saved_origin_method_key_and_credential_type ... ok' ../evidence/unit-regressions.log
+          grep -F 'r198_projection_requires_a_complete_single_identity_body_or_an_exact_head ... ok' ../evidence/unit-regressions.log
+          grep -F 'r198_exact_object_ticket_cannot_be_used_for_a_second_operation_or_another_scope ... ok' ../evidence/unit-regressions.log
+          grep -F 'r198_storage_does_not_fall_back_to_another_secret_profile_or_route ... ok' ../evidence/unit-regressions.log
           grep -F 'r194_signed_subscription_changes_remain_separate_across_three_budget_closes ... ok' ../evidence/unit-regressions.log
           grep -F 'r194_exact_earlier_pages_reconcile_late_deltas_beyond_the_last_twenty_closes ... ok' ../evidence/unit-regressions.log
           grep -F 'r194_history_cursor_cannot_mix_authorities_scopes_or_offsetting_revisions ... ok' ../evidence/unit-regressions.log

@@ -105,6 +105,10 @@ impl Request {
                 let store = owner.store_guard()?;
                 json!({"status":"history","items":receipts::jobs(&store,task)?})
             }
+            Command::History {} if endpoint == STORAGE => {
+                let store = owner.store_guard()?;
+                json!({"status":"history","items":receipts::storage_history(&store,task)?})
+            }
             Command::History {} if endpoint == REMOTE => {
                 let store = owner.store_guard()?;
                 json!({"status":"history","items":receipts::remote_history(&store,task)?})
@@ -128,7 +132,7 @@ impl Request {
                 json!({"status":"catalog","targets":entries,"route":route::Choice::saved_for(&store,endpoint)?})
             }
             Command::Review { target_ref, route } => {
-                if !matches!(endpoint, COMMAND | REMOTE) {
+                if !matches!(endpoint, COMMAND | REMOTE | STORAGE) {
                     return Err(denied());
                 }
                 let access = access()?;
@@ -207,6 +211,14 @@ pub(crate) async fn execute(
     request: Request,
 ) -> Result<Value> {
     execute_for(owner, window, request, COMMAND).await
+}
+
+pub(crate) async fn execute_storage(
+    owner: Arc<OrchestrationService>,
+    window: &str,
+    request: Request,
+) -> Result<Value> {
+    execute_for(owner, window, request, STORAGE).await
 }
 
 pub(crate) async fn execute_remote(

@@ -19,6 +19,8 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                     | REDIS_GET
                     | REVISION
                     | SFTP_VERIFY
+                    | OBJECT_SIZE
+                    | OBJECT_VERIFY
                     | workspace::BUILD
                     | workspace::TEST
             )

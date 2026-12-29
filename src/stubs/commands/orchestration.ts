@@ -15,7 +15,7 @@ import { checkpointFixture } from "./orchestrationCheckpoint";
 import { artifactFixture } from "./orchestrationArtifacts";
 import { undoExpiryFixture } from "./orchestrationExpiry";
 import { workspaceJobFixture } from "./orchestrationWorkspaceJob";
-import { databaseFixture, remoteFixture } from "./orchestrationDatabase";
+import { databaseFixture, remoteFixture, storageFixture } from "./orchestrationDatabase";
 import { acpFixture, accountFixture, isolationFixture, streamFixture, ptyFixture } from "./orchestrationAccounts";
 import { subscriptionFixture } from "./orchestrationSubscription";
 import { cliFixture, localReceiptFixture, resetCliFixture } from "./orchestrationCli";
@@ -237,6 +237,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
   if (cmd === "orchestration_artifact_retirement") return artifactFixture(args, state.generation) as T;
   if (cmd === "orchestration_document_expiry") return undoExpiryFixture(args, state.generation, state) as T;
   if (cmd === "orchestration_workspace_job") return workspaceJobFixture(args, state.generation, state) as T;
+  if (cmd === "orchestration_storage_session") return storageFixture(args, state.generation) as T;
   if (cmd === "orchestration_remote_session") return remoteFixture(args, state.generation) as T;
   if (cmd === "orchestration_database_session") return databaseFixture(args, state.generation, state) as T;
   if (cmd === "orchestration_pty_review") return ptyFixture(args, state.generation) as T;

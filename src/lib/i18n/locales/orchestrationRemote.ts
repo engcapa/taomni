@@ -1,4 +1,7 @@
+import { objectsEN, objectsZHCN } from "./orchestrationObjects";
+
 export const remoteEN = {
+  ...objectsEN,
   sshRevisionPlan: "Compare the Git revision of an SSH project",
   sftpVerifyPlan: "Check one SFTP file against its expected size and digest",
   sshRevisionApprove: "Allow a fixed Git HEAD check on one SSH project. I will verify the host key and expected revision before connecting.",
@@ -28,6 +31,7 @@ export const remoteEN = {
 };
 
 export const remoteZHCN: typeof remoteEN = {
+  ...objectsZHCN,
   sshRevisionPlan: "比对 SSH 项目的 Git 版本",
   sftpVerifyPlan: "核对一个 SFTP 文件的大小和摘要",
   sshRevisionApprove: "允许在一个 SSH 项目上执行固定的 Git HEAD 检查。我会在连接前核对主机指纹和预期版本。",

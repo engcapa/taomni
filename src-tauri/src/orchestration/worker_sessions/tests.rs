@@ -46,6 +46,7 @@ impl Drop for Fixture {
     fn drop(&mut self) {
         catalog::CATALOG.set(None);
         ssh::CATALOG.set(None);
+        objects::CATALOG.set(None);
     }
 }
 
@@ -63,10 +64,11 @@ impl Fixture {
         vault
             .put_fixed(
                 CREDENTIAL,
-                if source.engine.remote() {
-                    "ssh-password"
-                } else {
-                    "db-password"
+                match source.engine {
+                    Engine::Ssh | Engine::Sftp => "ssh-password",
+                    Engine::S3 => "s3-secret-key",
+                    Engine::Azure => "azure-bearer",
+                    _ => "db-password",
                 },
                 "session",
                 password,
@@ -80,6 +82,14 @@ impl Fixture {
             params![SESSION,target["host"].as_str(),target["port"].as_i64(),target["principal"].as_str(),
                 json!({"dbSsl":true,"dbDatabase":source.database,"dbRedisIndex":"0","passwordRef":format!("vault:{CREDENTIAL}"),
                     "networkSettings":{"proxyKind":"none","localForwards":[],"jumpSessionId":""}}).to_string(),source.engine.session_type()]).unwrap();
+        if source.engine.storage() {
+            let options = object_flows::options(&target);
+            db.execute(
+                "UPDATE sessions SET options_json=?1,host='',port=0,username=NULL WHERE id=?2",
+                params![options.to_string(), SESSION],
+            )
+            .unwrap();
+        }
         let mut service = OrchestrationService::open_persistent(temp.path(), "g").unwrap();
         service.live_reads = Some(LiveReads {
             db: Weak::new(),
@@ -610,6 +620,12 @@ async fn r139_only_terminal_failures_can_carry_a_fixed_reason_and_recovery_prese
     redacted(&history);
     assert_eq!(history.as_array().unwrap().len(), 3);
 }
+
+#[path = "object_flows.rs"]
+mod object_flows;
+
+#[path = "object_hosted.rs"]
+mod object_hosted;
 
 #[path = "ssh_flows.rs"]
 mod ssh_flows;

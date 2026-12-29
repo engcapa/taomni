@@ -1,7 +1,7 @@
 import { peerDescription, textApproval } from "../../lib/orchestration/acpPeer";
 import { build, canApproveJob, jobAction } from "../../lib/orchestration/workspaceJob";
 import { FleetWorkspaceJob } from "./FleetWorkspaceJob";
-import { databaseTask, databaseOptions, selectedDatabase, remoteAction } from "../../lib/orchestration/databaseSession";
+import { databaseTask, databaseOptions, selectedDatabase, objectAction, remoteAction } from "../../lib/orchestration/databaseSession";
 import { FleetDatabaseSession } from "./FleetDatabaseSession";
 import { useDelegateReview } from "./FleetDelegatePlan";
 import { canReviewModel } from "../../lib/orchestration/modelReview";
@@ -400,7 +400,7 @@ export function FleetTaskDetail({
               checked={dbTarget === dbPlan} disabled={Boolean(busyAction)}
               onChange={(event) => setDbTarget(event.target.checked ? dbPlan : null)} />
             {t(databaseOptions[database].approve)}
-          </label> : <p role="alert">{t(remoteAction(database) ? "orchestration.remoteSessionChanged" : "orchestration.dbChanged")}</p>)}
+          </label> : <p role="alert">{t(remoteAction(database) || objectAction(database) ? "orchestration.remoteSessionChanged" : "orchestration.dbChanged")}</p>)}
           {delegation.control}
           {textPeer !== undefined && <p data-testid="fleet-acp-text-approval" className="break-words"
             role={textPending ? "alert" : "status"}>

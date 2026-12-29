@@ -17032,6 +17032,26 @@ controls:
   selector: '[data-testid="fleet-approve-sftp-verify"]'
   kind: interactive
   optional: true
+- id: fleet-request-object-size
+  selector: '[data-testid="fleet-request-object-size"]'
+  kind: interactive
+  optional: true
+- id: fleet-approve-object-size
+  selector: '[data-testid="fleet-approve-object-size"]'
+  kind: interactive
+  optional: true
+- id: fleet-storage-object
+  selector: '[data-testid="fleet-storage-object"]'
+  kind: display
+  optional: true
+- id: fleet-request-object-verify
+  selector: '[data-testid="fleet-request-object-verify"]'
+  kind: interactive
+  optional: true
+- id: fleet-approve-object-verify
+  selector: '[data-testid="fleet-approve-object-verify"]'
+  kind: interactive
+  optional: true
 - id: fleet-db-session
   selector: '[data-testid="fleet-db-session"]'
   kind: display
@@ -17622,6 +17642,10 @@ R78 由 `TC-AGENT-005` R3 核对同一派发的多张审批单、边界按钮和
 R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013` 要求完整目录、旧确认、分批保护和实际 CLI 的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R198–R201 由 `TC-AGENT-069` 核对Azure Blob 的指定大小、摘要、本人授权与失败恢复。真实 TLS、内容和取消另验。
+
+R198–R201 由 `TC-AGENT-068` 核对S3 单对象大小、预期桶所有者、前缀和撤销。实际服务授权及路由另取原生证据。
 
 R194–R197 `TC-AGENT-067` 在运行工具中逐页核对旧账、分别检查追加与下调、翻页取消同意和续订回执。自动化、旧库迁移和真实签名修订需独立原生核验。
 

@@ -321,6 +321,10 @@ impl OrchestrationStore {
                 "workspaceActions":if allow_main_private && window_label=="main" && !self.conn.is_readonly("main").unwrap_or(true) {
                     super::worker_sessions::workspace_actions()
                 }else{Vec::new()},
+                "objectSize":allow_main_private && window_label=="main"
+                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::OBJECT_SIZE),
+                "objectVerify":allow_main_private && window_label=="main"
+                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::OBJECT_VERIFY),
                 "sshRevision":allow_main_private && window_label=="main"
                     && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::REVISION),
                 "sftpVerify":allow_main_private && window_label=="main"
