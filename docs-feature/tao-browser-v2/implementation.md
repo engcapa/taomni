@@ -65,7 +65,7 @@
 | [01G](#task-01g) | 删除在线运行链并验证 Core-only | 01A～01F、01H | V-00、V-01、V-02、V-03、V-13 | R-01、R-04 | IN_PROGRESS（`feat/browser-v2`，旧在线链已摘除。Windows 已验证旧档 UI、跨版本升级、离线整组移交与链接。Linux 26 条 Core 适用 V2 Browser 用例本地通过，退役用例 Native 在三种显示环境通过。新构建、跨平台及托管待验收） |
 | [01H](#task-01h) | 抽取出口转发适配库 | 00A | V-03、V-09 | R-08 | IN_REVIEW（`feat/browser-v2`，Windows 实测通过；前置及托管未验收） |
 | [02A](#task-02a) | 原型供应链和签名包 | 00A | V-04 | R-05 | IN_PROGRESS（`feat/browser-v2`，Windows 隔离原型已实装，Linux 两次构建一致，临时卷写满与中断、QA 签名包安装、回退及卸载保留通过，00A 前置及正式签名未验收） |
-| [02B](#task-02b) | 控制端、主循环与沙箱对照 | 02A | V-04 | R-06 | IN_PROGRESS（`feat/browser-v2`，Windows 隔离包已实装，profile 已修正，网络服务回落被拒绝。Linux 两入口与三种显示通路均未放行夹具，18 项监督对照通过，网络、GPU、zygote 与 Wayland 关闭仍缺证据，[G-CEF-01](g-cef-01-review.md) 尚未通过） |
+| [02B](#task-02b) | 控制端、主循环与沙箱对照 | 02A | V-04 | R-06 | IN_PROGRESS（`feat/browser-v2`，Windows 隔离包已实装，profile 已修正，网络服务回落被拒绝。Linux 两种配置的两入口与三种显示通路均未放行夹具，监督对照均通过。网络服务新增过滤，命名空间、GPU、zygote、未知角色与 Wayland 关闭仍缺证据，[G-CEF-01](g-cef-01-review.md) 尚未通过） |
 | [02C](#task-02c) | 画面呈现与真实输入 | 02B | V-04 | R-07 | PLANNED |
 | [02D](#task-02d) | 隔离、路由与存储验证 | 02B、01H | V-04 | R-08、R-12 | PLANNED |
 | [02E](#task-02e) | G-CEF-01 比较与选型 | 02C、02D | V-04 | R-07、R-09 | PLANNED |
@@ -358,6 +358,8 @@
 - **Linux 观测器复核**　[三种显示路径与退出矩阵](cef-linux-observations.md#linux-control-matrix)区分进程标题和 argv，核对额外显示服务归属。两入口合计 18 项中断和正常退出对照。可按独立摘要离线复核完整回执。56 项单测与显示环境自检通过，不追认旧记录，真实 CEF 复跑另计。
 
 - **Linux QA 签名矩阵**　[按 188 个输入和 33 份文件独立复核](cef-linux-observations.md#linux-matrix-default)。两入口在 X11 与 XWayland 均有归属相符的空白窗口，Wayland 无独立画面且关闭缺回执。18 项监督实测通过，网络服务实际为 none，GPU 和 zygote 同样不满足条件。六组均拒绝夹具，02B 仍未通过。
+
+- **Linux 网络策略对照**　[固定版 CEF 请求网络沙箱、调用过滤和文件允许列表](cef-linux-observations.md#linux-network-request)。18 次网络采样全部从 none 变为 network，过滤器由 1 增至 2，但 PID、用户和网络命名空间均未分离。GPU、zygote、未分类子进程及 Wayland 关闭问题仍在。191 个输入、33 个文件已复核，签名包生命周期与 18 项监督通过，六组均未放行，02B 仍未通过。
 
 <a id="task-02c"></a>
 ### TASK-02C　画面呈现与真实输入

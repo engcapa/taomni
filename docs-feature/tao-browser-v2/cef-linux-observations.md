@@ -192,3 +192,34 @@ Control time includes startup, verification and the shutdown attempt. It cannot 
 Each run sampled three times. All 18 network service observations showed policy `none`, no new PID, user or network namespace relative to the launcher, and no additional seccomp filter. The same namespace and filter deficits occurred in all 18 GPU samples. A Chromium zygote with the unsafe `--no-zygote-sandbox` option was observed. The QA launcher did not request it. The other zygote rows had separate namespaces but no extra filter. All 54 renderer and 18 storage rows had separate namespaces and one more filter. This is sampled evidence only. Unknown startup roles and the early exit on the Wayland host remain in the receipts.
 
 Ten host and eight direct supervision scenarios passed. These include loss during authenticated startup, loss after the blank event, startup and heartbeat stalls, and two ordinary closes per topology. The observed startup expiries were 25,028.26 and 25,026.36 ms. Heartbeat expiries were 3,003.35 and 3,004.38 ms. The limits remain 25 s and 3 s. Each case kept its unrelated process alive and left no residue. No case sent a fixture. These controls cover the isolated supervisor and executable. A production Core process, embedded surface and release signing still require their own evidence.
+
+<a id="linux-network-request"></a>
+## Linux network service policy request · 2026-12-29
+
+The [vendor-default comparison](#linux-matrix-default) observed the network service with sandbox type `none`. In the [pinned Chromium source](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/sandbox/policy/features.cc#17), Linux leaves `NetworkServiceSandbox` off by default. The syscall filter and file allowlist depend on that policy. [Service selection](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/chrome/browser/net/system_network_context_manager.cc#273) also checks launch failures and Kerberos settings.
+
+The browser's CEF callback requests all three protections before initialization, preserves unrelated features and rejects conflicts, ambiguous trials, duplicate requests and in-process networking. It also requests no first-run tasks, background networking or component updates. CEF supplies its own subprocess arguments. The observer independently rejects an explicit override even if another sample later reports a network sandbox. No service name, parameter, inherited filter or outer namespace alone establishes protection. The controller still requires the complete role history and all three snapshots before it may release the fixed fixture.
+
+| Input or check | Local x86-64 evidence |
+| --- | --- |
+| Two clean offline builds | 234 files, 1,607,030,961 bytes, identical inventory `1fa0ef1076cb5d7ee7215e6f26e48209e24d7eea0bbb65cce4adb66e4e581438` |
+| Changed runtime file | Only `taomni_cef_qa`, SHA-256 `54cac10c8434c6dedcd141796b752925025d52a7d40399c7ecba6dc507b69f64` |
+| Base and update ZIPs | 1,607,115,757 bytes each, SHA-256 `2a65ac94528a7c451a6adaf69e81aacc33541ebb88e5618f2ab784e786ec9eed` and `992f22890a6f22cfe64a581557272ac003c47edbb0d0fb4ccf49fffc3e5bb21e` |
+| CycloneDX and notices | 267 components, 6 dependency records, 488 entries, 480 titles. SHA-256 `eedc149c07b531b8133d13bf3feb891c5c22ad8bcc7494cba3868f5ba0730686` and `a57be5161130a45df003c30a9a963330a84fc1c09ff71a9069b3ac318525fee9` |
+
+The first build stopped because the isolated development shell mapped the system library owners to an untrusted UID. Both repeats used the host's actual library ownership and the unchanged ownership check. Local `unittest` discovery passed 79/79 twice, including the C++ policy tests. The detached QA envelopes, archive hashes and inventories were checked again before discarding the temporary signing inputs. The QA signer cannot authorize a distribution.
+
+**BLOCKED after the change.** Each network service row now reports `network` and two filters, compared with one inherited filter. All 18 still share the launcher's PID, user and network namespaces. In each sample a second, unclassified process shares those namespaces and has two filters. No historical row was reclassified from a parent, a title or a filter count. All 18 GPU rows share those namespaces with no additional filter. The 18 unsandboxed zygote rows and 36 other zygote rows retain the deficits in the default comparison. The 54 renderer and 18 storage observations show separate namespaces and an extra filter. Three renderer rows additionally signalled a potential protected-feature override. The observer retains the refusal without copying command lines or values to reports.
+
+| Linux path | Control ms | Heartbeats | Blank pixels | Fixture | Exit |
+| --- | ---: | ---: | --- | --- | ---: |
+| X11 host | 4300.58 | 3 | verified | withheld | 0 |
+| X11 direct | 4283.39 | 3 | verified | withheld | 0 |
+| XWayland host | 4148.55 | 3 | verified | withheld | 0 |
+| XWayland direct | 4782.87 | 3 | verified | withheld | 0 |
+| Wayland host | 13636.32 | 3 | unverified | withheld | 120 |
+| Wayland direct | 12461.78 | 3 | unverified | withheld | 119 |
+
+Both Wayland runs ended with `bad-packet` following `close-sent`. All six left no owned process after cleanup. Control duration includes shutdown and cannot serve as a performance baseline. The next isolated control will use CEF Views for the native Wayland top-level window.
+
+The independent [v2 replay](#linux-control-matrix) checked 191 inputs and 33 files for `cef-lifecycle4/receipt.json`, SHA-256 `364596610ce0d0b87d816d7d4990e944f22615047597479ef4518e015293f105`. The Rust installer is identical to the default comparison. The empty-profile install, 11 materialization refusals, signed update, three rejected rollbacks, verified rollback, removal and retention passed. Ten host and eight direct supervision controls passed. The startup and heartbeat expiries were 25,024.41 / 3,001.93 ms for the host and 25,022.06 / 3,001.27 ms for direct. The probe exited 1 at the X11 admission check after cleanup. Neither topology is approved.

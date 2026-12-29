@@ -1,5 +1,6 @@
 // Standalone C control only. The parent never supplies a URL, frame or script.
 #include "channel.h"
+#include "network_policy.h"
 
 #include "include/capi/cef_app_capi.h"
 #include "include/capi/cef_browser_capi.h"
@@ -37,6 +38,7 @@ static_assert(std::string_view(CEF_COMMIT_HASH) == kCommit);
 static_assert(std::string_view(CEF_SANDBOX_COMPAT_HASH).empty());
 
 struct State {
+  bool policyRequested = false;
   bool blank = false;
   bool released = false;
   bool script = false;
@@ -89,6 +91,66 @@ bool consume(cef_string_userfree_t value, std::string_view ascii) {
 
 void assign(cef_string_t* target, std::string_view value) {
   qa::check(cef_string_utf8_to_utf16(value.data(), value.size(), target));
+}
+
+// The pinned Linux Chromium build leaves NetworkServiceSandbox off by
+// default. Request the service policy and both restrictions before startup.
+// This callback runs in the browser only. No sub-process arguments are edited.
+std::string feature_list(cef_command_line_t* args, const char* name) {
+  cef_string_t key{};
+  assign(&key, name);
+  const bool present = args->has_switch(args, &key);
+  auto value = present ? args->get_switch_value(args, &key) : nullptr;
+  cef_string_clear(&key);
+  if (!present) return {};
+  // Reject an ambiguous list, including a lossy conversion of any trial.
+  qa::check(value && value->str && value->length && value->length <= 32768);
+  std::string result;
+  for (size_t i = 0; i < value->length; ++i) {
+    qa::check(value->str[i] < 128);
+    result.push_back(static_cast<char>(value->str[i]));
+  }
+  cef_string_userfree_free(value);
+  return result;
+}
+
+void request_network_sandbox(cef_command_line_t* args) {
+  qa::check(args && args->is_valid(args) && !args->is_read_only(args));
+  auto disabled = feature_list(args, "disable-features");
+  auto features = qa::network_features(feature_list(args, "enable-features"), disabled);
+  qa::check(features.has_value());
+  cef_string_t key{}, value{};
+  assign(&key, "enable-features");
+  assign(&value, *features);
+  args->append_switch_with_value(args, &key, &value);
+  cef_string_clear(&value);
+  cef_string_clear(&key);
+  for (auto flag : {"disable-background-networking", "disable-component-update", "no-first-run"}) {
+    assign(&key, flag);
+    args->append_switch(args, &key);
+    qa::check(args->has_switch(args, &key));
+    cef_string_clear(&key);
+  }
+  qa::check(feature_list(args, "enable-features") == *features &&
+            feature_list(args, "disable-features") == disabled);
+}
+
+cef_app_t* browser_policy() {
+  auto* app = &((new Handler<cef_app_t>)->api);
+  app->on_before_command_line_processing = [](cef_app_t*, const cef_string_t* kind,
+                                               cef_command_line_t* args) {
+    try {
+      qa::check(!state.policyRequested && (!kind || !kind->length));
+      request_network_sandbox(args);
+      drop(args);
+      state.policyRequested = true;
+    } catch (...) {
+      // No exception crosses CEF's C callback. Nothing can be released.
+      std::fputs("CEF QA network policy refused\n", stderr);
+      _exit(119);
+    }
+  };
+  return app;
 }
 
 cef_client_t* create_client() {
@@ -159,13 +221,13 @@ bool initialize(const cef_main_args_t& args) {
   assign(&settings.resources_dir_path, kResources);
   assign(&settings.locales_dir_path, "/opt/taomni-cef-qa/locales");
   assign(&settings.log_file, "/run/taomni-cef-qa/cef.log");
-  bool result = cef_initialize(&args, &settings, nullptr, nullptr);
+  bool result = cef_initialize(&args, &settings, browser_policy(), nullptr);
   for (auto* field : {&settings.root_cache_path, &settings.cache_path,
                       &settings.resources_dir_path, &settings.locales_dir_path,
                       &settings.log_file}) {
     cef_string_clear(field);
   }
-  return result;
+  return result && state.policyRequested;
 }
 
 cef_browser_t* create_blank() {

@@ -76,6 +76,19 @@ def classify(argv: list[str], executable: str) -> tuple[str, str]:
 MAX_COMMAND_BYTES = 128 * 1024
 
 
+def unsafe_switches(argv: list[str]) -> list[str]:
+    # Never retain values, study parameters or command lines in a receipt.
+    names = {prefix for arg in argv for prefix in UNSAFE if arg.startswith(prefix)}
+    protected = ("NetworkServiceSandbox", "NetworkServiceSyscallFilter", "NetworkServiceFileAllowlist")
+    for arg in argv:
+        key, _, value = arg.partition("=")
+        if key == "--disable-features" and (not value or any(name in value for name in protected)):
+            names.add(key)
+        if key == "--enable-features" and (not value or "NetworkServiceInProcess" in value):
+            names.add(key)
+    return sorted(names)
+
+
 def describe_arguments(raw: bytes, executable: str | None = None) -> dict:
     """Recognize only controlled program names and option labels.
 
@@ -95,7 +108,7 @@ def describe_arguments(raw: bytes, executable: str | None = None) -> dict:
         argv = fields
         require(all(" " not in field for field in fields), "ambiguous-cmdline")
     require(0 < len(argv) <= 1024, "argument-count")
-    option_names = sorted({prefix for arg in argv for prefix in UNSAFE if arg.startswith(prefix)})
+    option_names = unsafe_switches(argv)
     program = argv[0]
     role, service = classify(argv[1:], program)
     if executable is not None and executable != program:
