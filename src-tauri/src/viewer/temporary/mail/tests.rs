@@ -142,31 +142,41 @@ fn delivery_alone_does_not_authorize_a_core_preview() {
     let registry = Arc::new(Registry::default());
     let owner = Owner::new(&registry, "profile");
     let main = owner.attach("main").unwrap();
-    let request = |source, expected_file| Selection {
+    let request = |source| Selection {
         path: name,
         request_id: "new",
         read_only_reason: Some("attachment"),
         source,
-        expected_file,
     };
     assert!(
         owner
-            .grant(&main, request(LocalSource::RemoteTemp, None))
+            .grant(&main, request(LocalSource::RemoteTemp))
             .is_err()
     );
     assert!(
         owner
-            .grant(&main, request(LocalSource::MailAttachment, None))
+            .grant(&main, request(LocalSource::MailAttachment))
             .is_err()
     );
-    assert!(
-        owner
-            .grant(
-                &main,
-                request(LocalSource::MailAttachment, Some("unreviewed"))
-            )
-            .is_err()
-    );
+    // The caller cannot present a fingerprint to the ordinary grant path.
+    // Even a matching one in renderer-controlled metadata conveys no authority.
+    let real = validate_entry(name, LocalSource::MailAttachment)
+        .unwrap()
+        .module_fingerprint();
+    for supplied in ["unreviewed", real.as_str()] {
+        assert!(
+            owner
+                .grant(
+                    &main,
+                    Selection {
+                        request_id: supplied,
+                        read_only_reason: Some(supplied),
+                        ..request(LocalSource::MailAttachment)
+                    }
+                )
+                .is_err()
+        );
+    }
     assert!(owner.snapshot(&main).unwrap().is_empty());
     release_temp(name).unwrap();
 }

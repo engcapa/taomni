@@ -28,15 +28,23 @@ impl Owner {
         lease: &Lease,
         selection: Selection<'_>,
     ) -> Result<LocalGrantSummary> {
+        self.authorize_selection(lease, selection, None)
+    }
+
+    pub(super) fn authorize_selection(
+        &self,
+        lease: &Lease,
+        selection: Selection<'_>,
+        approved: Option<super::mail::ApprovedFile<'_>>,
+    ) -> Result<LocalGrantSummary> {
         self.lifecycle().verify(lease)?;
         let Selection {
             path,
             source,
             read_only_reason,
             request_id,
-            expected_file,
         } = selection;
-        if source == LocalSource::MailAttachment && expected_file.is_none() {
+        if (source == LocalSource::MailAttachment) != approved.is_some() {
             return Err(policy("attachment-handoff-only"));
         }
         if request_id.is_empty()
@@ -54,7 +62,7 @@ impl Owner {
                 owner_window: &lease.label,
                 profile_generation: &self.generation,
                 request_id: Some(request_id),
-                expected_file,
+                expected_file: approved.map(|file| file.fingerprint()),
             },
             Duration::from_millis(GRANT_TTL_MS),
         )?;
@@ -112,6 +120,7 @@ impl Owner {
         intent: OpenIntent,
     ) -> Result<Opened> {
         let record = &grant.0.record;
+        let source = record.source;
         // Acquire before taking lifecycle or profile locks. An abandoned
         // selection leaves its original registration with the creator.
         let retained = if record.source.is_temp() {
@@ -145,7 +154,8 @@ impl Owner {
                 // was starting. Only a newly validated selection by that
                 // receiver may bind the same reference to the new disk bytes.
                 let id = &existing.document_id;
-                let doc = Arc::new(profile.open_document(id, grant, None, state.scripts)?);
+                let doc =
+                    Arc::new(profile.open_document(id, grant, None, state.scripts_for(source))?);
                 profile.grants.revoke_document(doc.source, &doc.entry_path);
                 state.activations.forget_document(id);
                 profile.install(id, doc.clone());
@@ -183,7 +193,7 @@ impl Owner {
             return Err(too_large("too-many-previews"));
         }
         let id = new_token();
-        let doc = Arc::new(profile.open_document(&id, grant, None, state.scripts)?);
+        let doc = Arc::new(profile.open_document(&id, grant, None, state.scripts_for(source))?);
         profile.install(&id, doc.clone());
         if let Some(mut copy) = retained {
             copy.adopt();

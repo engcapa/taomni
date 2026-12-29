@@ -10,24 +10,24 @@
 
 use super::model::BrowserError;
 use super::paths;
+use crate::runtime::local_key;
 use crate::runtime::paths::ProfilePaths;
 use crate::vault::crypto::{aead_decrypt_with_context, aead_encrypt_with_context};
 use base64::{Engine, engine::general_purpose::STANDARD};
-use std::fs::OpenOptions;
-use std::io::{Read, Write};
-use std::path::Path;
 
 const KEY_LEN: usize = 32;
 const NONCE_LEN: usize = 12;
 const TEXT_PREFIX: &str = "v1:";
-const KEY_FILE_MAX: u64 = 64;
 
 fn key_unavailable() -> BrowserError {
     BrowserError::storage("key-unavailable")
 }
 
-fn key_permissions() -> BrowserError {
-    BrowserError::storage("key-permissions")
+fn key_error(error: local_key::KeyError) -> BrowserError {
+    match error {
+        local_key::KeyError::Unavailable => key_unavailable(),
+        local_key::KeyError::Permissions => BrowserError::storage("key-permissions"),
+    }
 }
 
 fn decrypt_failed() -> BrowserError {
@@ -37,11 +37,7 @@ fn decrypt_failed() -> BrowserError {
 /// Load the profile's local key, creating it atomically on first use.
 pub fn load_or_create_key(paths: &ProfilePaths) -> Result<[u8; KEY_LEN], BrowserError> {
     paths::ensure_private_dir(paths, None)?;
-    let path = paths::key_path(paths);
-    match read_key(&path)? {
-        Some(key) => Ok(key),
-        None => create_key(&path),
-    }
+    local_key::load_or_create(&paths::key_path(paths)).map_err(key_error)
 }
 
 /// Read the existing key without creating one. Missing or invalid keys yield
@@ -50,85 +46,7 @@ pub fn read_existing_key(paths: &ProfilePaths) -> Result<Option<[u8; KEY_LEN]>, 
     if !paths::ensure_beneath(&paths.data, &paths::private_dir(paths), false)? {
         return Ok(None);
     }
-    read_key(&paths::key_path(paths))
-}
-
-fn read_key(path: &Path) -> Result<Option<[u8; KEY_LEN]>, BrowserError> {
-    match std::fs::symlink_metadata(path) {
-        Ok(metadata) => {
-            if crate::plugin::data_contract::is_link(&metadata) || !metadata.is_file() {
-                return Err(key_unavailable());
-            }
-            if metadata.len() > KEY_FILE_MAX {
-                return Err(key_unavailable());
-            }
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(_) => return Err(key_unavailable()),
-    }
-    let mut file =
-        crate::plugin::data_contract::open_regular(path).map_err(|_| key_unavailable())?;
-    let metadata = file.metadata().map_err(|_| key_unavailable())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        if metadata.mode() & 0o077 != 0 {
-            return Err(key_permissions());
-        }
-    }
-    #[cfg(not(unix))]
-    let _ = &metadata;
-    let mut bytes = Vec::new();
-    let mut limited = (&mut file).take(KEY_FILE_MAX + 1);
-    limited
-        .read_to_end(&mut bytes)
-        .map_err(|_| key_unavailable())?;
-    if bytes.len() != KEY_LEN {
-        return Err(key_unavailable());
-    }
-    let mut key = [0u8; KEY_LEN];
-    key.copy_from_slice(&bytes);
-    Ok(Some(key))
-}
-
-fn create_key(path: &Path) -> Result<[u8; KEY_LEN], BrowserError> {
-    let mut key = [0u8; KEY_LEN];
-    rand::fill(&mut key);
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        options.custom_flags(0x0020_0000); // FILE_FLAG_OPEN_REPARSE_POINT
-    }
-    match options.open(path) {
-        Ok(mut file) => {
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
-            }
-            let written = file
-                .write_all(&key)
-                .and_then(|()| file.sync_all())
-                .map_err(|_| key_unavailable());
-            if written.is_err() {
-                let _ = std::fs::remove_file(path);
-                return Err(key_unavailable());
-            }
-            Ok(key)
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => match read_key(path)? {
-            Some(existing) => Ok(existing),
-            None => Err(key_unavailable()),
-        },
-        Err(_) => Err(key_unavailable()),
-    }
+    local_key::read(&paths::key_path(paths)).map_err(key_error)
 }
 
 fn seal_with_key(

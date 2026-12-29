@@ -92,6 +92,9 @@ fn construct(
                 &paths.data,
             ))
             .with_module_cleanup(core.document_edits.clone())
+            .with_module_cleanup(crate::viewer::local_html::owner::mail::MailCleanup::new(
+                &core.local_html,
+            ))
             .with_module_cleanup(crate::mail::archive::ModuleCleanup::new(
                 &legacy.mail.mail_archive,
             )),

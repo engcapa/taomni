@@ -46,7 +46,6 @@ impl Fixture {
             source: LocalSource::Workspace,
             read_only_reason: None,
             request_id: "request",
-            expected_file: None,
         }
     }
 

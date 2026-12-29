@@ -120,7 +120,6 @@ async fn production_dispatch_keeps_offline_resources_and_denials_out_of_the_lega
                 source: LocalSource::Local,
                 read_only_reason: None,
                 request_id: "dispatch",
-                expected_file: None,
             },
         )
         .unwrap();

@@ -105,6 +105,7 @@ impl Owner {
     pub(crate) fn suspend_for_vault(&self) -> Vec<String> {
         let mut state = self.lifecycle();
         state.locked = true;
+        state.mail.interrupt();
         state.exit = None;
         state.transfers = Default::default();
         state.activations = Default::default();

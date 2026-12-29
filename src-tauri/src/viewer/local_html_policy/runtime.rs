@@ -110,7 +110,6 @@ mod tests {
                     source: LocalSource::Local,
                     read_only_reason: None,
                     request_id: "first",
-                    expected_file: None,
                 },
             )
             .unwrap();

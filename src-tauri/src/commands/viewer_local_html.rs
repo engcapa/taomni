@@ -238,7 +238,6 @@ fn operation(owner: &Owner, label: &str, request: Request) -> Result<Reply, Fail
                     source,
                     request_id: &request_id,
                     read_only_reason: read_only_reason.as_deref(),
-                    expected_file: None,
                 },
             )?)
         }

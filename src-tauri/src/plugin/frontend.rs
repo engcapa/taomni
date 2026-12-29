@@ -2,6 +2,9 @@
 
 use super::*;
 
+mod mail;
+pub(crate) use mail::MailActor;
+
 #[derive(Debug, Default)]
 pub(super) struct PackageTrust(Mutex<Option<Arc<verify::InstalledTrust>>>);
 

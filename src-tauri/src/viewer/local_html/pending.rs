@@ -187,6 +187,16 @@ impl PendingGrants {
         false
     }
 
+    pub(super) fn has_source(&self, source: LocalSource, now: Instant) -> bool {
+        let valid = |r: &GrantRecord| r.source == source && r.expires_at_instant > now;
+        self.records.values().any(valid)
+            || self
+                .opening
+                .values()
+                .filter_map(Weak::upgrade)
+                .any(|record| valid(&record))
+    }
+
     pub(crate) fn revoke_source(&mut self, source: LocalSource) {
         self.validating
             .retain(|item| item.ticket.upgrade().is_some_and(|v| v.source != source));

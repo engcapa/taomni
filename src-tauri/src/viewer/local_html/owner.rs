@@ -20,6 +20,7 @@ use std::{
 
 pub(crate) mod exit;
 mod focus;
+pub(crate) mod mail;
 mod open;
 pub(crate) use focus::Version;
 mod transfer;
@@ -62,6 +63,7 @@ struct Lifecycle {
     vault: vault::Suspension,
     activations: focus::Activations,
     transfers: transfer::Transfers,
+    mail: mail::Book,
     exit: Option<exit::Batch>,
     locked: bool,
     scripts: bool,
@@ -77,6 +79,12 @@ impl Lifecycle {
             return Err(stale("preview-window"));
         }
         Ok(())
+    }
+
+    /// A Mail attachment is always an inert single-file document, even if
+    /// ordinary local files later gain isolated script execution.
+    fn scripts_for(&self, source: LocalSource) -> bool {
+        self.scripts && source != LocalSource::MailAttachment
     }
 
     fn verify(&self, lease: &Lease) -> Result<()> {
@@ -99,7 +107,6 @@ pub(crate) struct Selection<'a> {
     pub source: LocalSource,
     pub read_only_reason: Option<&'a str>,
     pub request_id: &'a str,
-    pub expected_file: Option<&'a str>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -215,6 +222,9 @@ impl Owner {
         if let Some(batch) = state.exit.as_mut() {
             batch.forget_window(lease);
         }
+        if lease.label == "main" {
+            state.mail.interrupt();
+        }
         state.windows.remove(&lease.label);
         state.activations.forget_window(lease);
         state.transfers.forget_window(lease);
@@ -246,6 +256,7 @@ impl Owner {
         state.locked = locked;
         if locked {
             state.exit = None;
+            state.mail.interrupt();
             state.windows.clear();
             state.vault = Default::default();
             state.activations = Default::default();
@@ -295,8 +306,8 @@ impl Owner {
         let reload = self.scope.prepare_reload(id, &lease.label)?;
         let mut state = self.lifecycle();
         state.verify(lease)?;
-        self.current(lease, id, generation)?;
-        let next = reload.commit(state.scripts, std::convert::identity)?;
+        let source = self.current(lease, id, generation)?.source;
+        let next = reload.commit(state.scripts_for(source), std::convert::identity)?;
         state.activations.forget_document(id);
         self.scope
             .active()?

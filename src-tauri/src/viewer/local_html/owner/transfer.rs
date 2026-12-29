@@ -59,6 +59,15 @@ struct Plan {
 pub(super) struct Transfers(HashMap<String, Plan>);
 
 impl Transfers {
+    pub(super) fn forget_documents(&mut self, retired: &HashSet<&str>) {
+        self.0.retain(|_, plan| {
+            !plan
+                .versions
+                .iter()
+                .any(|v| retired.contains(v.id.as_str()))
+        });
+    }
+
     pub(super) fn forget_window(&mut self, lease: &Lease) {
         self.0
             .retain(|target, plan| *target != lease.label && plan.from != *lease);
@@ -311,7 +320,6 @@ impl Owner {
                 source: current.source,
                 read_only_reason: current.read_only_reason.as_deref(),
                 request_id,
-                expected_file: None,
             },
         )?;
         {
@@ -353,7 +361,7 @@ impl Owner {
             return doc.into();
         }
         let mut next = doc.rotate(profile.sessions.next_generation(), doc.base_root.clone());
-        next.allow_scripts = state.scripts;
+        next.allow_scripts = state.scripts_for(doc.source);
         next.needs_open = false;
         state.activations.forget_document(&doc.document_id);
         profile
