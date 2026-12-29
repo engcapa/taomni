@@ -142,7 +142,8 @@ def click_html_point(ctx: Any, mode: str, target: str, x: float, y: float) -> st
             raise StepError("HTML frame point is occluded or sandbox differs")
         time.sleep(.1)
         second = evaluate(ctx, expression, mode)
-        if not second.get("hit") or first.get("src") != second.get("src"):
+        if (not isinstance(second, dict) or not second.get("hit")
+                or second.get("sandbox") != first["sandbox"] or first.get("src") != second.get("src")):
             raise StepError("HTML frame changed before pointer delivery")
         for key in ("x", "y"):
             if not isinstance(second.get(key), (int, float)) or not math.isfinite(second[key]) or abs(first[key] - second[key]) > 1:

@@ -61,8 +61,10 @@ def _native_click_in_frame(ctx, args):
         point = args.get("windows_point", point)
     if not isinstance(point, dict) or "x" not in point or "y" not in point:
         raise StepError("click_in_frame: native requires a frame-relative point {x, y}")
-    if platform.system() == "Darwin" and args["frame"] == '[data-testid="html-frame"]':
-        # WebDriver pointer events stop at the opaque frame in WKWebView.
+    if platform.system() in ("Windows", "Darwin") and args["frame"] == '[data-testid="html-frame"]':
+        # After a surface switch WebView2 can expose the previous frame bounds.
+        # Check the target twice and dispatch just one viewport gesture. On
+        # WKWebView the shared helper uses its existing OS pointer path.
         from .html_preview_observation import click_html_point
         return click_html_point(ctx, "native", args["selector"], point["x"], point["y"])
 

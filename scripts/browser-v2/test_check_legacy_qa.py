@@ -43,6 +43,17 @@ class RetentionTests(unittest.TestCase):
                     points += len(after)
         self.assertEqual((moves, points), (3567, 1550))
 
+    def test_application_route_requires_both_transitions_and_original_file_evidence(self):
+        old, new = self.candidate("008")
+        record = compare(old, new)
+        self.assertEqual(len(record["steps"]), 269)
+        self.assertEqual(len(record["added_steps"]), 19)
+        for i in set(record["added_steps"]) | {242, 243, 244, 267, 270, 271}:
+            broken = deepcopy(new)
+            broken["steps"][i - 1] = {"wait": 0.3}
+            with self.subTest(step=i), self.assertRaises(ValueError):
+                compare(old, broken)
+
     def test_document_owner_rejects_weakened_bytes_ids_preserved_and_added_steps(self):
         for name in sorted(DOCUMENTS):
             old, new = self.candidate(name[-3:])

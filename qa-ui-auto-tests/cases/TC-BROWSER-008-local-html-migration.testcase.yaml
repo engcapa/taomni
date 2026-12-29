@@ -6,7 +6,7 @@ description: AC-03/AC-08. Opens report.html from Explorer through the passive sa
   then cancels and confirms an external link (single system open, no new tab) and reopens the same path. R5 covers dirty close save/cancel/discard;
   R6 (S01) opens two dirty local HTML tabs (report.html, batch.html) and proves Close all with Discard on the first document then Cancel on the
   second keeps both tabs, both drafts and disk bytes intact, while retrying and discarding both closes them once without writing. R7 (S04) proves
-  a browser proxy mode switch preserves the local HTML tab, its unsaved draft and its default blocked-network grant policy without writing disk
+  changing the Core application proxy to an isolated endpoint and back to disabled preserves the local HTML tab, its unsaved draft and its default blocked-network grant policy without writing disk
   bytes. Read-only temporary copies and restore/pending boundaries remain with TC-FILE-OPEN-049/TC-BROWSER-005 and are recorded as unverified
   in this harness.
 modes:
@@ -33,6 +33,8 @@ ui_standard:
 - UI-DST-02
 - UI-DLG-04
 - UI-DLG-10
+- UI-FRM-04
+- UI-FBK-04
 timeout_sec: 300
 steps:
 - open: ${cfg.app.base_url}
@@ -450,16 +452,23 @@ steps:
 - assert_file_open_bytes:
     path: ${fixture.file_open_root}/report.html
     sha256: ${fixture.file_open_html_close_saved_sha}
+- record_browser_tabs: {label: before-route}
+- assert_browser_tabs: {count: 1, kinds: [local], phases: [ready], unique_ids: true, surface_detached: false}
 - click: '[data-testid="ribbon-settings"]'
 - wait_for: '[data-testid="settings-panel"]'
 - fill:
     selector: '[data-testid="settings-search-input"]'
     value: proxy
-- wait_for: '[data-testid="browser-proxy-mode"]'
-- select_option:
-    selector: '[data-testid="browser-proxy-mode"]'
-    value: app
-- wait: 0.8
+- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="false"]'
+- click: '[data-testid="app-proxy-enabled"]'
+- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="true"]'
+- fill: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', value: '${fixture.file_open_inactive_port}'}
+- press: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', key: Tab}
+- wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"][data-saved-port="${fixture.file_open_inactive_port}"]'
+- fill: {selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]', value: '127.0.0.1'}
+- press: {selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]', key: Tab}
+- wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"][data-saved-port="${fixture.file_open_inactive_port}"]'
+- assert_count: {selector: '[data-testid="browser-proxy-mode"]', equal: 0}
 - click: '[data-testid="side-tab-html-preview"]'
 - wait_for: '[data-testid="html-document-workspace"]'
 - wait_for: '[data-testid="html-preview"][data-loaded="true"]'
@@ -469,6 +478,7 @@ steps:
 - assert_count:
     selector: '[data-testid="html-document-tab"][data-active="true"]'
     equal: 1
+- assert_browser_tabs: {count: 1, kinds: [local], phases: [ready], unique_ids: true, same_ids_as: before-route, same_active_as: before-route, surface_detached: false}
 - assert_text:
     selector: '[data-testid="html-network-banner"]'
     contains: Network requests blocked
@@ -487,11 +497,12 @@ steps:
 - fill:
     selector: '[data-testid="settings-search-input"]'
     value: proxy
-- wait_for: '[data-testid="browser-proxy-mode"]'
-- select_option:
-    selector: '[data-testid="browser-proxy-mode"]'
-    value: none
-- wait: 0.8
+- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="true"]'
+- assert_attribute: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', name: value, equals: '${fixture.file_open_inactive_port}'}
+- assert_attribute: {selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]', name: value, equals: '127.0.0.1'}
+- click: '[data-testid="app-proxy-enabled"]'
+- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="false"]'
+- wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"]:not([data-saved-port])'
 - click: '[data-testid="side-tab-html-preview"]'
 - wait_for: '[data-testid="html-document-workspace"]'
 - wait_for: '[data-testid="html-preview"][data-loaded="true"]'
@@ -502,6 +513,17 @@ steps:
     selector: '[data-testid="html-network-banner"]'
     contains: Network requests blocked
 - assert_visible: '[data-testid="html-dirty-banner"]'
+- assert_browser_tabs: {count: 1, kinds: [local], phases: [ready], unique_ids: true, same_ids_as: before-route, same_active_as: before-route, surface_detached: false}
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
+- assert_text:
+    selector: '[data-testid="html-source"]'
+    contains: S04_GRANT
+    timeout_sec: 8
+- assert_file_open_bytes:
+    path: ${fixture.file_open_root}/report.html
+    sha256: ${fixture.file_open_html_close_saved_sha}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: 'Page scripts are disabled'}
 - assert_no_runtime_errors: null
 - screenshot: browser-s04-local-grant.png
 - assert_no_runtime_errors: null
@@ -622,63 +644,26 @@ verification:
     - 54
     - 57
   - id: R4
-    ui_standard:
-    - UI-DLG-04
-    requirement: 'An external link from the local page requires parent confirmation: Cancel dispatches nothing, and a confirmed system open dispatches
-      exactly once without adding a tab; reopening the same path reuses the single local tab.'
-    actions:
-    - 59
-    - 64
-    - 69
-    - 72
-    - 81
+    requirement: 'An external link from the local page requires parent confirmation: Cancel dispatches nothing, and a confirmed system open dispatches exactly once without adding a tab; reopening the same path reuses the single local tab.'
+    ui_standard: [UI-DLG-04]
+    actions: [59, 64, 69, 72, 81]
     checkpoints:
-    - step: 60
-      expectation: Clicking the external link opens the parent confirmation dialog.
-    - step: 61
-      expectation: Cancel owns initial focus.
-    - step: 62
-      expectation: The dialog shows the destination origin.
-    - step: 63
-      expectation: The dialog shows the full destination URL.
-    - step: 65
-      expectation: Cancel closes the dialog.
-    - step: 66
-      expectation: Cancel dispatched no external open.
-    - step: 67
-      expectation: Cancel leaves the original document alone with no extra browser or HTML tab.
-    - step: 71
-      expectation: The system browser is the only destination and no online identity option is available.
-    - step: 73
-      expectation: Confirming closes the dialog.
-    - step: 74
-      expectation: Exactly one original URL is dispatched in preview or accepted by the native platform; Linux separately checks the original record held from setup in this same test run, and a matching or absolute path alone is not sufficient.
-    - step: 75
-      expectation: External confirmation does not add a browser tab.
-    - step: 84
-      expectation: Reopening report.html reuses the single local tab.
-    - step: 85
-      expectation: No duplicate browser tabs exist.
-    - step: 87
-      expectation: External confirmation and reuse leave runtime healthy.
-    - step: 269
-      expectation: The complete remaining normal workflow leaves exactly one original confirmed handoff, with no delayed duplicate.
-    results:
-    - 60
-    - 61
-    - 62
-    - 63
-    - 65
-    - 66
-    - 67
-    - 71
-    - 73
-    - 74
-    - 75
-    - 84
-    - 85
-    - 87
-    - 269
+    - {step: 60, expectation: 'Clicking the external link opens the parent confirmation dialog.'}
+    - {step: 61, expectation: 'Cancel owns initial focus.'}
+    - {step: 62, expectation: 'The dialog shows the destination origin.'}
+    - {step: 63, expectation: 'The dialog shows the full destination URL.'}
+    - {step: 65, expectation: 'Cancel closes the dialog.'}
+    - {step: 66, expectation: 'Cancel dispatched no external open.'}
+    - {step: 67, expectation: 'Cancel leaves the original document alone with no extra browser or HTML tab.'}
+    - {step: 71, expectation: 'The system browser is the only destination and no online identity option is available.'}
+    - {step: 73, expectation: 'Confirming closes the dialog.'}
+    - {step: 74, expectation: 'Exactly one original URL is dispatched in preview or accepted by the native platform; Linux separately checks the original record held from setup in this same test run, and a matching or absolute path alone is not sufficient.'}
+    - {step: 75, expectation: 'External confirmation does not add a browser tab.'}
+    - {step: 84, expectation: 'Reopening report.html reuses the single local tab.'}
+    - {step: 85, expectation: 'No duplicate browser tabs exist.'}
+    - {step: 87, expectation: 'External confirmation and reuse leave runtime healthy.'}
+    - {step: 288, expectation: 'The complete remaining normal workflow leaves exactly one original confirmed handoff, with no delayed duplicate.'}
+    results: [60, 61, 62, 63, 65, 66, 67, 71, 73, 74, 75, 84, 85, 87, 288]
   - id: R5
     ui_standard:
     - UI-TAB-03
@@ -886,65 +871,40 @@ verification:
     - 216
     - 217
   - id: R7
-    ui_standard:
-    - UI-TAB-03
-    - UI-DST-02
-    - UI-DLG-04
-    requirement: Changing the browser proxy mode while a dirty local HTML tab is open preserves the local tab, its unsaved source draft and its
-      default blocked-network grant policy; the draft is not written to disk and switching the route back leaves the same local grant state intact.
-    actions:
-    - 223
-    - 232
-    - 241
-    - 254
-    - 258
+    requirement: 'A committed application proxy change and its reversal preserve the original offline document, unsaved source, file bytes and blocked network policy.'
+    ui_standard: [UI-TAB-03, UI-DST-02, UI-DLG-04, UI-FRM-04, UI-FBK-04]
+    actions: [223, 232, 239, 241, 243, 245, 246, 248, 249, 252, 260, 264, 266, 270, 273, 280]
     checkpoints:
-    - step: 228
-      expectation: A single local HTML tab opens with its preview loaded.
-    - step: 229
-      expectation: The reopened local tab starts with blocked network policy.
-    - step: 235
-      expectation: Editing the source marks the local draft dirty.
-    - step: 236
-      expectation: The dirty edit does not change report.html on disk.
-    - step: 240
-      expectation: The browser proxy mode exposes the follow-app option.
-    - step: 246
-      expectation: The local HTML tab survives the proxy switch as the only local tab.
-    - step: 247
-      expectation: Exactly one tab remains active after the proxy switch.
-    - step: 248
-      expectation: The local tab keeps its blocked-network grant policy after the proxy switch.
-    - step: 249
-      expectation: The unsaved local draft survives the proxy switch.
-    - step: 252
-      expectation: The draft source still contains the edit marker after the proxy switch.
-    - step: 253
-      expectation: The local draft was not written to disk during the proxy switch.
-    - step: 257
-      expectation: The browser proxy mode exposes the direct option.
-    - step: 264
-      expectation: Switching the route back preserves the local tab and its blocked-network policy.
-    - step: 265
-      expectation: Switching the route back preserves the dirty local draft.
-    - step: 266
-      expectation: The local grant proxy checks leave runtime errors empty.
-    results:
-    - 228
-    - 229
-    - 235
-    - 236
-    - 240
-    - 246
-    - 247
-    - 248
-    - 249
-    - 252
-    - 253
-    - 257
-    - 264
-    - 265
-    - 266
+    - {step: 228, expectation: 'A single local HTML tab opens with its preview loaded.'}
+    - {step: 229, expectation: 'The reopened local tab starts with blocked network policy.'}
+    - {step: 235, expectation: 'Editing the source marks the local draft dirty.'}
+    - {step: 236, expectation: 'The dirty edit does not change report.html on disk.'}
+    - {step: 238, expectation: 'The original dirty report is the sole active Core document.'}
+    - {step: 242, expectation: 'The application proxy starts disabled.'}
+    - {step: 244, expectation: 'Enabling the application route exposes the Core fields.'}
+    - {step: 247, expectation: 'Core stored the reserved non-listening port.'}
+    - {step: 250, expectation: 'The editor confirms the loopback endpoint was committed.'}
+    - {step: 251, expectation: 'No retired identity proxy editor was started.'}
+    - {step: 255, expectation: 'The local HTML tab survives the proxy switch as the only local tab.'}
+    - {step: 256, expectation: 'Exactly one tab remains active after the proxy switch.'}
+    - {step: 257, expectation: 'The original logical document is still active after enabling the application proxy.'}
+    - {step: 258, expectation: 'The local tab keeps its blocked-network grant policy after the proxy switch.'}
+    - {step: 259, expectation: 'The unsaved local draft survives the proxy switch.'}
+    - {step: 262, expectation: 'The draft source still contains the edit marker after the proxy switch.'}
+    - {step: 263, expectation: 'The local draft was not written to disk during the proxy switch.'}
+    - {step: 267, expectation: 'The enabled application route persisted after returning to the draft.'}
+    - {step: 268, expectation: 'Reopening Settings reads back the exact port owned by this fixture.'}
+    - {step: 269, expectation: 'The stored endpoint is loopback.'}
+    - {step: 271, expectation: 'The global proxy can be disabled again.'}
+    - {step: 272, expectation: 'The disabled route receives a saved status without an active port.'}
+    - {step: 277, expectation: 'Switching the route back preserves the local tab and its blocked-network policy.'}
+    - {step: 278, expectation: 'Switching the route back preserves the dirty local draft.'}
+    - {step: 279, expectation: 'The same original document remains active after disabling the application proxy.'}
+    - {step: 282, expectation: 'The unsaved marker survives both changes.'}
+    - {step: 283, expectation: 'Neither proxy change committed the source to disk.'}
+    - {step: 284, expectation: 'Page scripts remain disabled after restoring the application route.'}
+    - {step: 285, expectation: 'The local grant proxy checks leave runtime errors empty.'}
+    results: [228, 229, 235, 236, 238, 242, 244, 247, 250, 251, 255, 256, 257, 258, 259, 262, 263, 267, 268, 269, 271, 272, 277, 278, 279, 282, 283, 284, 285]
   visual:
   - check: Local HTML toolbar, badge, banner, device widths, close dialog and console layout remain legible in both themes.
     method: manual
@@ -966,9 +926,10 @@ verification:
     method: automated
     reason: R6 runs in both modes with real fixture bytes and the shared close dialog; native additionally proves the real local protocol, draft and disk
       boundary, while browser mode uses VFS and the stub close protocol.
-  - check: S04 local HTML grant/draft preservation across user browser proxy mode changes; proxy-switch destructive rebuild prompts and prefs-save
-      rollback.
-    method: manual
-    reason: R7 runs in both modes with real bytes/VFS and local blocked-network observations; it does not simulate a proxy switch that rebuilds
-      native views (Windows route-restart-required) or a preference write failure. Those are covered by Core/Rust tests plus the browser-mode
-      leave-required projection; native granted-network destinations remain outside this local-blocked case.
+  - check: Local HTML ownership and drafts across application proxy transitions.
+    method: automated
+    reason: R7 changes the actual global setting, binds the stored port to a loopback socket that cannot accept traffic, then disables the proxy.
+      Record the same document before and after each change, original bytes and the unsaved marker. TC-FILE-OPEN-009 independently checks traffic.
+  - check: Identity routing, leave confirmation, browser view rebuilds and failed preference writes.
+    method: external
+    reason: These former online consumers are absent in Core. Preserve their positive paths for the signed plugin proxy and view lifecycle cases.

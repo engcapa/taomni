@@ -5,6 +5,7 @@ import base64
 import hashlib
 import json
 import io
+import socket
 import wave
 import zipfile
 from pathlib import Path
@@ -100,7 +101,7 @@ def setup(ctx: Any) -> None:
         ).encode("utf-8")
         files["browser-link.html"] = (
             '<!doctype html><html><head><meta charset="utf-8"><title>Local controlled link</title>'
-            "<style>body{font:16px sans-serif;margin:24px}a{position:fixed;top:8px;width:220px;"
+            "<style>body{font:16px sans-serif;margin:24px;padding-top:36px}a{position:fixed;top:8px;width:220px;"
             "height:36px;display:flex;align-items:center;border:1px solid #888}"
             "a#controlled-b{left:8px}a#external-public{left:250px}</style></head>"
             '<body><h1>Local controlled link</h1><a id="controlled-b" href="' + browser_origin + '/b">'
@@ -493,6 +494,17 @@ def setup(ctx: Any) -> None:
         "files": {name: hashlib.sha256(data).hexdigest() for name, data in files.items()},
         "boundary": "Browser VFS bytes only; native independent host bytes. All runtime evidence unrun until an actual case receipt.",
     }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if ctx.case_id == "TC-BROWSER-008":
+        # A real saved proxy endpoint must never be another program's port.
+        # Binding without listen keeps it unreachable for the whole case.
+        inactive = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            inactive.bind(("127.0.0.1", 0))
+            ctx.values["file_open_inactive_port"] = str(inactive.getsockname()[1])
+            ctx.file_open_inactive_proxy = inactive
+        except BaseException:
+            inactive.close()
+            raise
 
 
 MAIL_REPORT_CASE = "TC-BV2-OFFLINE-MAIL-001"
@@ -535,4 +547,8 @@ def setup_mail(ctx: Any) -> None:
 
 
 def teardown(ctx: Any) -> None:
+    inactive = getattr(ctx, "file_open_inactive_proxy", None)
+    if inactive is not None:
+        inactive.close()
+        ctx.file_open_inactive_proxy = None
     platform_workspace_root.teardown(ctx)

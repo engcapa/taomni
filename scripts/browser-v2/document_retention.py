@@ -15,6 +15,12 @@ CASES = frozenset(f"TC-BROWSER-{suffix}" for suffix in ("002", "004", "008", "01
 # An obsolete offer or approval has no equivalent interactive control.
 # Keep its denial, offline status, ownership and byte checks explicit.
 ADDITIONAL_CHECKS = {
+    # Core has no identity route editor. Preserve both transitions against
+    # the application route, with exact receipts and an unchanged live draft.
+    "TC-BROWSER-008": {
+        240: [238, 251], 241: [244, 247, 250, 257], 242: [247, 250, 268, 269],
+        257: [268, 269], 258: [271, 272, 279], 259: [272, 282, 283, 284],
+    },
     "TC-BROWSER-002": {
         148: [152, 153, 155, 159, 163, 165, 167, 168, 169],
         169: [174, 175, 176, 180, 182, 189, 190, 193],

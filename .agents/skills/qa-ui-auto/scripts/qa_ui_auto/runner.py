@@ -201,19 +201,11 @@ def _run_browser_case_inner(payload: dict) -> dict:
             case_state={"runtime_console": captured_console, "browser_trace": result["browser_trace"]},
         )
 
+        from .browser_case import BrowserFixtures
+        fixtures = BrowserFixtures(ctx, result)
         try:
             fixture_started = time.monotonic()
-            # Run fixtures (setup); a FixtureSkip turns into "skipped" status.
-            for fname in case_dict.get("fixtures", []):
-                fix = get_fixture(fname)
-                try:
-                    deadline.remaining()
-                    fix.setup(ctx)
-                    deadline.remaining()
-                except FixtureSkip as fs:
-                    result["status"] = "skipped"
-                    result["fixtures_skipped"] = f"{fname}: {fs}"
-                    raise
+            fixtures.setup(get_fixture, deadline)
             if profile := module_profile.configured(cfg):
                 result["module_profile"] = module_profile.prepare_browser(profile, ctx, deadline)
             result["timings"]["fixtures_sec"] = time.monotonic() - fixture_started
@@ -256,8 +248,9 @@ def _run_browser_case_inner(payload: dict) -> dict:
             result["failure"] = failure
         finally:
             cleanup_started = time.monotonic()
+            fixtures.close()
             browser_evidence.close()
-            browser_tracing.stop(browser_ctx, case_dir, report_root, failure)
+            browser_tracing.stop(browser_ctx, case_dir, report_root, result.get("failure") or failure)
             with suppress(Exception):
                 browser_ctx.close()
             result["timings"]["cleanup_sec"] = time.monotonic() - cleanup_started

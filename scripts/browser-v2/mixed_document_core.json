@@ -1,0 +1,370 @@
+{
+  "schema": "taomni.browser-v2.mixed-document-retention.v1",
+  "original": "be592bd48b9ac424d44b39ad0b4d41ca26e7854e",
+  "enhanced": "6f8e895f18cfb8e9d3e5b2efcf6822f84edd4e39",
+  "document_ledger_sha256": "8f301a9714583ce58703b6bd4336c7afe6c4ff1f4930d7d04bd7bd64e014578a",
+  "runs_format": [
+    "enhanced_first",
+    "enhanced_last_inclusive",
+    "core_first"
+  ],
+  "neighbor": {
+    "TC-BV2-OFFLINE-001": [
+      "V-02-CANCEL",
+      "V-02-REOPEN"
+    ]
+  },
+  "cases": {
+    "TC-BROWSER-002": {
+      "file": "qa-ui-auto-tests/cases/TC-BROWSER-002-address-navigation-and-multitab.testcase.yaml",
+      "sha256": "ff2d4e015e3072d393701ddfe3e38ca7bcd5df9509e9626506632f7920a95408",
+      "steps": 196,
+      "checkpoints": [13, 10, 7, 6, 46, 7, 4, 4],
+      "original_steps": 189,
+      "original_checkpoints": [13, 10, 7, 6, 40, 7, 4, 4],
+      "original_sha256": "a052852b87c092bbbb7a0dd6a4ad01198b989864cd09157952660f2b49e00aa4",
+      "target": "TC-BV2-OFFLINE-CLOSE-001",
+      "runs": [
+        [1, 1, 1],
+        [103, 108, 3],
+        [109, 116, 66],
+        [117, 120, 75],
+        [121, 132, 80],
+        [133, 147, 93],
+        [148, 161, 113],
+        [162, 169, 129],
+        [170, 176, 154],
+        [177, 182, 163],
+        [183, 184, 172],
+        [185, 190, 176],
+        [194, 194, 187]
+      ],
+      "phases": [
+        {
+          "range": [1, 2],
+          "owner": "setup",
+          "scope": "Fresh profile and case-owned files. The online phase additionally needs the controlled Browser fixture."
+        },
+        {
+          "range": [3, 101],
+          "owner": "online",
+          "scope": "TASK-04A and TASK-04B. Recheck real history and redirect commitments, titles, HTTP errors, tab lifecycle, slow Stop, retries, popup refusal and invalid input."
+        },
+        {
+          "range": [102, 102],
+          "owner": "online",
+          "scope": "Record the existing web owner before entering Explorer."
+        },
+        {
+          "range": [103, 190],
+          "owner": "core",
+          "scope": "Close Others across three dirty documents. Commit only the first save, cancel the second, recheck all IDs and files, then retry the remaining decision."
+        },
+        {
+          "range": [191, 193],
+          "owner": "online",
+          "scope": "Return to the same preexisting web owner after closing the local documents."
+        },
+        {
+          "range": [194, 194],
+          "owner": "core",
+          "scope": "Check runtime health after the Core sequence."
+        },
+        {
+          "range": [195, 196],
+          "owner": "online",
+          "scope": "Retain the screenshot and final runtime assertion after the mixed round trip."
+        }
+      ]
+    },
+    "TC-BROWSER-004": {
+      "file": "qa-ui-auto-tests/cases/TC-BROWSER-004-detached-window-transfer.testcase.yaml",
+      "sha256": "c7e20a1b3452542d38541e0efe9304b7ce29c46463f61e2d2a39bbf692a9f5e1",
+      "steps": 304,
+      "checkpoints": [52, 20, 54],
+      "original_steps": 228,
+      "original_checkpoints": [39, 10, 42],
+      "original_sha256": "0242642b1932711a87a74879e02ae9c9ceabf6b69df64e8c7c4ebcc09c06c830",
+      "target": "TC-BV2-OFFLINE-RETURN-001",
+      "runs": [
+        [1, 1, 1],
+        [33, 38, 3],
+        [39, 47, 50],
+        [130, 150, 59],
+        [156, 156, 82],
+        [106, 106, 83],
+        [107, 110, 85],
+        [157, 162, 92],
+        [163, 168, 100],
+        [171, 210, 106],
+        [211, 216, 147],
+        [217, 218, 154],
+        [219, 239, 159],
+        [173, 174, 183],
+        [184, 184, 185],
+        [254, 259, 186],
+        [260, 261, 196],
+        [262, 267, 200],
+        [268, 268, 209],
+        [269, 269, 211],
+        [282, 283, 213],
+        [293, 294, 215],
+        [295, 301, 219],
+        [108, 108, 230],
+        [226, 226, 234],
+        [296, 296, 235],
+        [108, 108, 239],
+        [302, 302, 247]
+      ],
+      "phases": [
+        {
+          "range": [1, 2],
+          "owner": "setup",
+          "scope": "Start clean. Keep the original online fixture in the mixed case."
+        },
+        {
+          "range": [3, 32],
+          "owner": "online",
+          "scope": "TASK-04A. Restore the active page and inactive deferred Docs tab after restart. Preserve committed request counts and the quiescence checks."
+        },
+        {
+          "range": [33, 47],
+          "owner": "core",
+          "scope": "Use the Explorer preview to capture the first report ID."
+        },
+        {
+          "range": [48, 55],
+          "owner": "online",
+          "scope": "Create the third web tab and return to Page A."
+        },
+        {
+          "range": [56, 63],
+          "owner": "neighbor",
+          "scope": "TC-BV2-OFFLINE-001 edits the report before moving it. Retain the original web-to-report transition with its exact marker."
+        },
+        {
+          "range": [64, 67],
+          "owner": "online",
+          "scope": "Preserve three web IDs and the deferred tab before local review."
+        },
+        {
+          "range": [68, 91],
+          "owner": "neighbor",
+          "scope": "TC-BV2-OFFLINE-001 cancels a single dirty move, preserves its original editor and owner, then retries and discards to a pending child."
+        },
+        {
+          "range": [92, 104],
+          "owner": "online",
+          "scope": "Restore the original main web surface, move its group independently, preserve IDs and ensure Docs still has only its initial request."
+        },
+        {
+          "range": [105, 110],
+          "owner": "mixed",
+          "scope": "Reopen the transferred report explicitly. Core exercises this while the adjacent editor remains live. Verify the simultaneous online group separately."
+        },
+        {
+          "range": [111, 122],
+          "owner": "online",
+          "scope": "Activate the deferred page once, reattach the web group and check all three web tabs while the document stays in its child."
+        },
+        {
+          "range": [123, 129],
+          "owner": "mixed",
+          "scope": "Core returns a live child to a main window with a live neighbor. Preserve the original single-report return to an empty local group and explicit reopen alongside the web group."
+        },
+        {
+          "range": [130, 150],
+          "owner": "core",
+          "scope": "Move only the inactive report. Its original owner waits for a fresh open and the active adjacent editor keeps its own ID and bytes."
+        },
+        {
+          "range": [151, 155],
+          "owner": "online",
+          "scope": "Check the three unchanged online tabs while the inactive local file is away."
+        },
+        {
+          "range": [156, 168],
+          "owner": "core",
+          "scope": "Return the report pending beside the live adjacent editor, then close only that neighbor. Core additionally opens the child explicitly before the return."
+        },
+        {
+          "range": [169, 170],
+          "owner": "online",
+          "scope": "Preserve the original window screenshot and runtime check after all groups reunite."
+        },
+        {
+          "range": [171, 239],
+          "owner": "core",
+          "scope": "Reopen through Explorer and edit both files. Reject a second-item cancellation as authority to discard the first. Reinspect both edited sources and bytes."
+        },
+        {
+          "range": [240, 253],
+          "owner": "online",
+          "scope": "Select and pin the manual blank beside the two web pages. Retain the unsubmitted address and ordered group snapshot."
+        },
+        {
+          "range": [254, 269],
+          "owner": "core",
+          "scope": "Retry both decisions. Move only after final approval, preserving the two ordered pending references and removing the main copy."
+        },
+        {
+          "range": [270, 281],
+          "owner": "online",
+          "scope": "Retain the draft and selected pinned tab during a concurrent online move."
+        },
+        {
+          "range": [282, 283],
+          "owner": "core",
+          "scope": "Compare both original file digests while the local group is away."
+        },
+        {
+          "range": [284, 292],
+          "owner": "online",
+          "scope": "Reattach the three web IDs and independently recheck the pinned draft."
+        },
+        {
+          "range": [293, 302],
+          "owner": "core",
+          "scope": "Receive both pending references in main with the same active ID and no inherited frame. Verify discarded drafts and both file digests."
+        },
+        {
+          "range": [303, 304],
+          "owner": "online",
+          "scope": "Keep the original five-owner screenshot and final mixed runtime check."
+        }
+      ]
+    },
+    "TC-BROWSER-011": {
+      "file": "qa-ui-auto-tests/cases/TC-BROWSER-011-input-menu-and-theme.testcase.yaml",
+      "sha256": "c8261dec083aa11b63e31632fb1f9c7012520fdbd3280aa95bd7ebf25b676d0c",
+      "steps": 128,
+      "checkpoints": [9, 5, 4, 25, 10, 6],
+      "original_steps": 122,
+      "original_checkpoints": [9, 5, 4, 21, 10, 6],
+      "original_sha256": "05c4417b1215d30cb9e893de9c4fb003dcba20fc1e1713263fa27fd6424bd4dd",
+      "target": "TC-BV2-OFFLINE-CLOSE-001",
+      "runs": [
+        [1, 1, 1],
+        [77, 92, 3],
+        [93, 97, 23],
+        [98, 105, 30],
+        [106, 107, 39],
+        [108, 114, 44],
+        [115, 116, 53],
+        [117, 119, 58],
+        [122, 122, 61],
+        [125, 126, 62]
+      ],
+      "phases": [
+        {
+          "range": [1, 3],
+          "owner": "setup",
+          "scope": "The combined keyboard and batch case starts with its own clean profile."
+        },
+        {
+          "range": [4, 76],
+          "owner": "online",
+          "scope": "TASK-04C. Retain shortcuts, layered Escape, Find, zoom, theme, focus and rapid switching. Keep the original web ID for the eventual return."
+        },
+        {
+          "range": [77, 119],
+          "owner": "core",
+          "scope": "Repeat Ctrl+W from the original source editor. Verify Escape and visible Cancel both restore focus, text, dirty state and unchanged bytes. Then discard."
+        },
+        {
+          "range": [120, 121],
+          "owner": "online",
+          "scope": "Return to the active online tab."
+        },
+        {
+          "range": [122, 122],
+          "owner": "core",
+          "scope": "Ensure the local document stays closed."
+        },
+        {
+          "range": [123, 124],
+          "owner": "online",
+          "scope": "Verify the same Page A web ID and title after closing the document."
+        },
+        {
+          "range": [125, 126],
+          "owner": "core",
+          "scope": "Recheck independent disk bytes and runtime after discard."
+        },
+        {
+          "range": [127, 128],
+          "owner": "online",
+          "scope": "Keep the original mixed screenshot and final runtime check."
+        }
+      ]
+    },
+    "TC-BROWSER-017": {
+      "file": "qa-ui-auto-tests/cases/TC-BROWSER-017-system-close-merge-preserves-tabs.testcase.yaml",
+      "sha256": "87009f8b7ad3dcfc7eddc8ce6a4c239d0b848a7b44cc7c8ad7566f8faaef41f6",
+      "steps": 72,
+      "checkpoints": [30],
+      "original_steps": 52,
+      "original_checkpoints": [17],
+      "original_sha256": "546de35d04531047556efef457e978e052e03b9d14b89b69b8cec13a3115f8f3",
+      "target": "TC-BV2-OFFLINE-RETURN-001",
+      "runs": [
+        [1, 1, 1],
+        [3, 16, 3],
+        [17, 24, 19],
+        [9, 9, 33],
+        [59, 63, 34],
+        [64, 65, 42],
+        [68, 70, 45]
+      ],
+      "phases": [
+        {
+          "range": [1, 2],
+          "owner": "setup",
+          "scope": "The independent case preserves the original clean Explorer entry and file fixture."
+        },
+        {
+          "range": [3, 24],
+          "owner": "core",
+          "scope": "Detach the local report and verify one pending ID, no frame, no duplicate in main and unchanged bytes."
+        },
+        {
+          "range": [25, 58],
+          "owner": "online",
+          "scope": "TASK-04A. Pin the blank tab, edit its uncommitted address on both sides of the move, close the web window and check a fresh main page without restoring the pin or draft."
+        },
+        {
+          "range": [59, 65],
+          "owner": "core",
+          "scope": "Visit the still-pending original local child and use the window close control without ever granting an open."
+        },
+        {
+          "range": [66, 67],
+          "owner": "online",
+          "scope": "The new main online owner must survive the separate document close."
+        },
+        {
+          "range": [68, 70],
+          "owner": "core",
+          "scope": "No local file returns to main. The file stays unchanged and no runtime error occurs."
+        },
+        {
+          "range": [71, 72],
+          "owner": "online",
+          "scope": "Preserve the original post-close screenshot and final runtime check."
+        }
+      ]
+    },
+    "TC-BV2-OFFLINE-CLOSE-001": {
+      "file": "qa-ui-auto-tests/cases/TC-BV2-OFFLINE-CLOSE-001-keyboard-and-close-others.testcase.yaml",
+      "sha256": "d1b6a2bfd686a5afea59efb4adf862baf341bd99af00cacbeacb8ce9185d53c6",
+      "steps": 187,
+      "checkpoints": [20, 23, 19, 28, 27]
+    },
+    "TC-BV2-OFFLINE-RETURN-001": {
+      "file": "qa-ui-auto-tests/cases/TC-BV2-OFFLINE-RETURN-001-pending-group-return.testcase.yaml",
+      "sha256": "f07cf665240e6abbc97d39a96ca87173479f58dea8c73b0563fe220d68d8d536",
+      "steps": 247,
+      "checkpoints": [25, 21, 11, 32, 23, 23]
+    }
+  }
+}

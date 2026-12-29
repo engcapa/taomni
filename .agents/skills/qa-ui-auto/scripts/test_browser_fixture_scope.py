@@ -1,5 +1,6 @@
 """Exercise the hosted browser worker's actual fixture setup, not a shaped context double."""
 from pathlib import Path
+import socket
 import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
@@ -24,6 +25,9 @@ class BrowserFixtureScope(unittest.TestCase):
         def before_first_ui_action(ctx, _args):
             self.assertIsInstance(ctx.fixtures, tuple)
             self.assertEqual(tuple(declared), ctx.fixtures)
+            self.reserved = ctx.file_open_inactive_proxy
+            self.assertEqual(self.reserved.getsockname(), ("127.0.0.1", int(ctx.values["file_open_inactive_port"])))
+            self.assertFalse(self.reserved.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN))
             raise StepError("observed fixture boundary before first application action")
         with tempfile.TemporaryDirectory() as tmp, patch.object(runner, "_browser_context", return_value=browser), \
             patch.dict(runner.STEP_REGISTRY, {"open": before_first_ui_action}), \
@@ -41,6 +45,7 @@ class BrowserFixtureScope(unittest.TestCase):
         self.assertEqual(result["failure"]["message"], "observed fixture boundary before first application action")
         self.assertEqual((result["failure"]["step_index"], result["failure"]["verb"]), (1, "open"))
         self.assertIn("fixtures_sec", result["timings"])
+        self.assertEqual(self.reserved.fileno(), -1)
 
     def test_missing_or_out_of_order_reset_is_refused_before_ui_and_os(self):
         for names in (["file_open_files", "html_system_handoff"], ["html_system_handoff", "reset_db"]):
