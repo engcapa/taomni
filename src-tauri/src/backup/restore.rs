@@ -1,10 +1,13 @@
 //! Restore staging; verification, paths and restart transaction have separate owners.
 mod archive;
 mod journal;
+mod legacy_session;
+#[cfg(test)]
+mod mixed_tests;
 mod paths;
 mod rdp_pins;
 
-use super::manifest::BackupManifest;
+use super::{legacy_browser, manifest::BackupManifest};
 use archive::{verified_archive, verified_archive_with_context};
 pub(crate) use journal::JOURNAL_FILE;
 pub use journal::apply_pending_restore;
@@ -66,7 +69,16 @@ pub fn stage_restore_to_dir(
         .prefix(".restore-verify-")
         .tempdir_in(app_data)
         .map_err(|e| e.to_string())?;
-    for entry in &manifest.files {
+    // Verification above covered every member. Keep the original inventory
+    // visible to the user. Only the application subset crosses the restart.
+    let mut applying = manifest.clone();
+    let mixed = legacy_browser::mixed_restore(&manifest);
+    if mixed {
+        applying
+            .files
+            .retain(|entry| entry.path != legacy_browser::MEMBER);
+    }
+    for entry in &mut applying.files {
         let output = temp.path().join(&entry.path);
         std::fs::create_dir_all(output.parent().unwrap()).map_err(|e| e.to_string())?;
         let mut out = File::create(&output).map_err(|e| e.to_string())?;
@@ -76,6 +88,7 @@ pub fn stage_restore_to_dir(
         )
         .map_err(|e| e.to_string())?;
         out.sync_all().map_err(|e| e.to_string())?;
+        drop(out);
         if super::plugins::contracts::is_sqlite(&plugin_entries, &entry.path) {
             let db = rusqlite::Connection::open_with_flags(
                 &output,
@@ -89,6 +102,9 @@ pub fn stage_restore_to_dir(
                 return Err(format!("SQLite backup check failed: {check}"));
             }
         }
+        if mixed && entry.path == legacy_session::MEMBER {
+            *entry = legacy_session::sanitize_private_copy(&output, entry)?;
+        }
     }
     let temp_path = temp.keep();
     let pending = app_data.join(PENDING_RESTORE_DIR);
@@ -101,12 +117,16 @@ pub fn stage_restore_to_dir(
     })?;
     let intent = RestoreIntent {
         staged_at: super::model::now_ms(),
-        manifest: manifest.clone(),
+        manifest: applying,
     };
     super::control::write_json(&app_data.join(RESTORE_INTENT_FILE), &intent)?;
     Ok(StageRestoreResult {
         manifest,
         restart_required: true,
-        message: "Backup verified and staged. Restart to restore.".into(),
+        message: if mixed {
+            "Backup verified and staged. Legacy Browser data was not imported. Restart to restore the other files.".into()
+        } else {
+            "Backup verified and staged. Restart to restore.".into()
+        },
     })
 }

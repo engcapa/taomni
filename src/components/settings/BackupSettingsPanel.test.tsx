@@ -118,6 +118,38 @@ it("discards a late archive inspection when the user opens another backup", asyn
   expect(screen.getByTestId("backup-restore-files")).toBeVisible();
 });
 
+it("warns about the ignored legacy Browser section of a mixed restore and clears it for the next archive", async () => {
+  const members = ["browser/portable-v1.json", "configs/tunnels.json"];
+  mocks.invoke.mockImplementation(async (cmd, args) => {
+    const response = await h.invoke(cmd, args);
+    if (cmd !== "backup_inspect") return response;
+    return {
+      ...response,
+      files: members.map(path => ({ path, sizeBytes: 70, sha256: "1".repeat(64) })),
+    };
+  });
+  render(<BackupSettingsPanel />);
+  const trigger = screen.getByTestId("backup-history-restore");
+  trigger.focus();
+  fireEvent.click(trigger);
+  const notice = await screen.findByText(/legacy browser data will not be imported/i);
+  const confirm = screen.getByTestId("backup-restore-confirm");
+  expect(confirm).toHaveAccessibleDescription(/legacy browser data will not be imported/i);
+  expect(confirm).toBeDisabled();
+  expect(screen.getByTestId("backup-restore-files")).toHaveTextContent("configs/tunnels.json");
+  expect(screen.getByTestId("backup-restore-files")).toHaveTextContent("browser/portable-v1.json");
+  fireEvent.keyDown(screen.getByTestId("backup-restore-cancel"), { key: "Escape" });
+  expect(trigger).toHaveFocus();
+  expect(notice).not.toBeInTheDocument();
+  expect(mocks.invoke.mock.calls.some(([cmd]) => cmd === "backup_stage_restore")).toBe(false);
+
+  members.pop();
+  fireEvent.click(trigger);
+  expect(await screen.findByTestId("backup-restore-files")).toHaveTextContent("browser/portable-v1.json");
+  expect(screen.queryByText(/legacy browser data will not be imported/i)).toBeNull();
+  expect(screen.getByTestId("backup-restore-confirm")).not.toHaveAccessibleDescription(/legacy browser data/i);
+});
+
 it("shows expected password rejection, then stages once and waits before relaunch", async () => {
   const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
   try {

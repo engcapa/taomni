@@ -4,6 +4,27 @@ import { saveStubVault } from "./commands/vault";
 
 afterEach(() => localStorage.clear());
 
+it("lists and removes only registered backups in the renderer's preview directory", () => {
+  for (const path of ["/preview/backups/manual.taobak", "/preview/export.taobak",
+    "/preview/backups/nested/custom.taobak", "/preview/backups/notes.txt"]) {
+    rememberBackupPreview(path, { scope: "core", customOptions: null }, false);
+  }
+  const list = () => backupRestoreStub("backup_list_history", {});
+  const remove = (fileName: string) => backupRestoreStub("backup_delete_item", { fileName });
+  expect(list()).toEqual([{
+    fileName: "manual.taobak", filePath: "/preview/backups/manual.taobak", sizeBytes: 0,
+    isEncrypted: false, modifiedAt: expect.any(Number),
+  }]);
+  for (const fileName of ["../export.taobak", "nested/custom.taobak", "notes.txt", "missing.taobak"]) {
+    expect(() => remove(fileName)).toThrow("unavailable");
+  }
+  expect(list()).toHaveLength(1);
+  remove("manual.taobak");
+  expect(list()).toEqual([]);
+  expect(() => backupRestoreStub("backup_inspect", { path: "/preview/backups/manual.taobak" })).toThrow("unavailable");
+  expect(backupRestoreStub("backup_inspect", { path: "/preview/export.taobak" })).toHaveProperty("files");
+});
+
 it("keeps failed verification unstaged and never persists the submitted password", () => {
   saveStubVault({ state: "unlocked", masterPassword: "current", entries: [] });
   localStorage.setItem("taomni.stub.mfa.v1", JSON.stringify({ accounts: [{ id: "account" }] }));

@@ -19,6 +19,9 @@ export function BackupRestoreDialog({
   const password = useRef<HTMLInputElement>(null);
   const errorId = useId();
   const hintId = useId();
+  const excludedId = useId();
+  const mixedRestore = !!manifest && manifest.files.length > 1 &&
+    manifest.files.some(file => file.path === "browser/portable-v1.json");
   const locked = restoring || restoreStaged;
   const vaultPasswordError = inspectError === "backupSettings.vaultBadPassword" || inspectError === "backupSettings.vaultPasswordRequired";
   const archivePasswordError = inspectError === "backupSettings.badArchivePassword";
@@ -33,7 +36,8 @@ export function BackupRestoreDialog({
       {relaunchError !== null && <Button onClick={() => void restartAfterRestore()}>{t("update.restartNow")}</Button>}
       {manifest && <Button variant="danger" data-testid="backup-restore-confirm" busy={restoring}
         disabled={restoreStaged || !archiveName || confirmation !== archiveName}
-        aria-describedby={hintId} onClick={() => void handleConfirmRestore(confirmation)}>
+        aria-describedby={mixedRestore ? `${hintId} ${excludedId}` : hintId}
+        onClick={() => void handleConfirmRestore(confirmation)}>
         {t(restoring ? "backupSettings.restoring" : "backupSettings.confirmRestoreAndRestart")}
       </Button>}
     </>}>
@@ -55,6 +59,10 @@ export function BackupRestoreDialog({
           <div><dt className="text-theme-muted">{t("backupSettings.archiveDate")}</dt><dd>{new Date(manifest.createdAt).toLocaleString(getLocale())}</dd></div>
           <div><dt className="text-theme-muted">{t("backupSettings.archiveFilesCount")}</dt><dd>{t("backupSettings.filesCount", { count: manifest.files.length })}</dd></div>
         </dl>
+        {mixedRestore && <p id={excludedId} role="status"
+          className="rounded border border-ui-warning-border bg-ui-warning-surface p-2 text-ui-warning">
+          {t("coreDocuments.mixedRestore")}
+        </p>}
         <ul data-testid="backup-restore-files" className="max-h-36 overflow-y-auto rounded border border-theme-border p-2 font-mono text-ui-small">
           {manifest.files.map((file) => <li key={file.path} className="flex justify-between gap-2">
             <span className="break-all">{file.path}</span><span className="shrink-0">{(file.sizeBytes / 1024).toFixed(1)} KB</span>

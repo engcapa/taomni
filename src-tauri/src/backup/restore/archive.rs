@@ -86,7 +86,7 @@ pub(super) fn verified_archive_with_context(
     let mut total = 0u64;
     for entry in &manifest.files {
         destination(Path::new("."), &manifest, &entry.path)?;
-        if entry.path == "browser/portable-v1.json"
+        if entry.path == super::legacy_browser::MEMBER
             && entry.size_bytes > taomni_browser_routing::portable::MAX_BYTES as u64
         {
             return Err("browser-backup-size".into());
@@ -130,7 +130,7 @@ pub(super) fn verified_archive_with_context(
         let mut hash = Sha256::new();
         let mut buffer = [0u8; 65536];
         let mut header = Vec::with_capacity(16);
-        let mut browser_payload = (name == "browser/portable-v1.json").then(Vec::new);
+        let mut browser_payload = (name == super::legacy_browser::MEMBER).then(Vec::new);
         let mut length = 0u64;
         loop {
             context.check()?;

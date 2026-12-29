@@ -14,6 +14,7 @@ import zipfile
 from contextlib import closing
 
 from qa_ui_auto.fixtures import backup_cloud
+from qa_ui_auto.fixtures import browser_portable
 from qa_ui_auto.fixtures.backup_snapshot import inspect_selection
 
 
@@ -46,6 +47,40 @@ class BackupCloudFixtureTest(TestCase):
                 payload = json.loads(reader.read("browser/portable-v1.json"))
                 self.assertEqual(payload["identities"][0]["bookmarks"][0]["title"], "Portable bookmark")
                 self.assertFalse(payload["historyIncluded"])
+            backup_cloud.teardown(ctx)
+
+    def test_mixed_restore_controls_differ_only_in_the_intended_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            ctx = self.native(root, "TC-BV2-006")
+            values = ctx.values
+            self.assertEqual(hashlib.sha256(Path(values["restored_config"]).read_bytes()).hexdigest(),
+                             values["earlier_sha"])
+            self.assertNotEqual(values["earlier_sha"], values["restored_sha"])
+            for key in ("safety_config", "restore_intent_path", "restore_journal_path",
+                        "pending_restore_path", "browser_plan", "browser_inbox"):
+                self.assertFalse(Path(values[key]).exists())
+            for kind in ("mixed", "history", "damaged"):
+                path = Path(values[f"{kind}_path"])
+                self.assertEqual(path, root / "backups" / f"browser-{kind}.taobak")
+                self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), values[f"{kind}_sha"])
+                with zipfile.ZipFile(path) as reader:
+                    member = browser_portable.MEMBER
+                    other = browser_portable.OTHER
+                    self.assertCountEqual(reader.namelist(), ["manifest.json", member, other])
+                    manifest = json.loads(reader.read("manifest.json"))
+                    self.assertFalse(manifest["encrypted"])
+                    if kind == "mixed":
+                        self.assertEqual(manifest, browser_portable.mixed_preview())
+                    self.assertEqual(hashlib.sha256(reader.read(other)).hexdigest(), values["restored_sha"])
+                    for entry in manifest["files"]:
+                        data = reader.read(entry["path"])
+                        self.assertEqual(entry["sizeBytes"], len(data))
+                        self.assertEqual(entry["sha256"] != hashlib.sha256(data).hexdigest(),
+                                         kind == "damaged" and entry["path"] == member)
+                    profile = json.loads(reader.read(member))
+                    self.assertEqual(profile["historyIncluded"], kind == "history")
+                    self.assertEqual("history" in profile["identities"][0], kind == "history")
             backup_cloud.teardown(ctx)
 
     def test_native_authorization_polls_until_cancelled_without_issuing_tokens(self):
@@ -123,6 +158,19 @@ class BackupCloudFixtureTest(TestCase):
             backup_cloud.setup(ctx)
             script = context.add_init_script.call_args.args[0]
             self.assertEqual("taomni.qa.backup.failSaves" in script, expected)
+
+    def test_preview_restore_seed_is_limited_to_metadata_and_the_mixed_restore_case(self):
+        for case in ("TC-BV2-RESTORE-001", "TC-BACKUP-SETTINGS-001"):
+            context = Mock()
+            ctx = SimpleNamespace(cfg={"app": {"mode": "browser"}}, case_id=case, values={},
+                                  page=SimpleNamespace(context=context))
+            backup_cloud.setup(ctx)
+            script = context.add_init_script.call_args.args[0]
+            for token in ("taomni.stub.backup.archives.v1", "/preview/backups/browser-mixed.taobak",
+                          "/preview/backups/core.taobak", browser_portable.MEMBER, browser_portable.OTHER):
+                self.assertEqual(token in script, case == "TC-BV2-RESTORE-001")
+            self.assertNotIn("QA Restored Identity", script)
+            self.assertNotIn("taomni.stub.backup.staged", script)
 
     def test_native_snapshot_observer_uses_an_external_releasable_os_lock(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -1,5 +1,5 @@
 //! Restart-time atomic file application and compatible rollback journal.
-use super::super::{manifest::file_sha256, plugins};
+use super::super::{legacy_browser, manifest::file_sha256, plugins};
 use super::paths::{destination, no_symlink_ancestors};
 use super::{PENDING_RESTORE_DIR, RESTORE_INTENT_FILE, RestoreIntent};
 use serde::{Deserialize, Serialize};
@@ -161,15 +161,29 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
     }
     let mut mappings = vec![];
     let mut journal_paths = std::collections::BTreeSet::new();
+    let old_mixed_intent = legacy_browser::mixed_restore(&intent.manifest);
+    let mut projected_session = None;
     for entry in &intent.manifest.files {
-        let src = pending.join(&entry.path);
+        let mut src = pending.join(&entry.path);
         let dst = destination(app_data, &intent.manifest, &entry.path)?;
         no_symlink_ancestors(&src)?;
+        if old_mixed_intent && entry.path == legacy_browser::MEMBER {
+            legacy_browser::verify_staged(&src, entry, intent.manifest.encrypted)?;
+            continue;
+        }
         no_symlink_ancestors(&dst)?;
         if file_sha256(&src).map_err(|e| e.to_string())? != entry.sha256
             || std::fs::metadata(&src).map_err(|e| e.to_string())?.len() != entry.size_bytes
         {
             return Err("Staged restore data changed".into());
+        }
+        if old_mixed_intent && entry.path == super::legacy_session::MEMBER {
+            if projected_session.is_some() {
+                return Err("Duplicate backup entry".into());
+            }
+            let copy = super::legacy_session::copy_old_staging(app_data, &src, entry)?;
+            src = copy.database.clone();
+            projected_session = Some(copy);
         }
         let sqlite = plugins::contracts::is_sqlite(&plugin_entries, &entry.path);
         let mut paths = vec![dst.clone()];

@@ -1,5 +1,5 @@
 // Renderer-only archive metadata and staging. No disk restore or cryptography.
-import type { BackupManifest, BackupRange } from "../lib/backup";
+import type { BackupEntryInfo, BackupManifest, BackupRange } from "../lib/backup";
 import { loadStubVault } from "./commands/vault";
 
 const archivesKey = "taomni.stub.backup.archives.v1";
@@ -8,6 +8,19 @@ type Archives = Record<string, { manifest: BackupManifest; encrypted: boolean }>
 
 function archives(): Archives {
   return JSON.parse(localStorage.getItem(archivesKey) ?? "{}");
+}
+
+function localHistory(stored: Archives): BackupEntryInfo[] {
+  const result: BackupEntryInfo[] = [];
+  for (const [filePath, { manifest, encrypted }] of Object.entries(stored)) {
+    const match = /^\/preview\/backups\/([^/\\]+\.taobak)$/.exec(filePath);
+    if (!match) continue;
+    result.push({
+      fileName: match[1], filePath, isEncrypted: encrypted, modifiedAt: manifest.createdAt,
+      sizeBytes: manifest.files.reduce((sum, entry) => sum + entry.sizeBytes, 0),
+    });
+  }
+  return result.sort((a, b) => b.modifiedAt - a.modifiedAt);
 }
 
 export function rememberBackupPreview(path: string, range: BackupRange, encrypted: boolean): void {
@@ -25,8 +38,17 @@ export function rememberBackupPreview(path: string, range: BackupRange, encrypte
 }
 
 export function backupRestoreStub(command: string, args: Record<string, unknown>): unknown {
+  const stored = archives();
+  if (command === "backup_list_history") return localHistory(stored);
+  if (command === "backup_delete_item") {
+    const row = localHistory(stored).find(item => item.fileName === args.fileName);
+    if (!row) throw new Error("Preview archive is unavailable");
+    delete stored[row.filePath];
+    localStorage.setItem(archivesKey, JSON.stringify(stored));
+    return;
+  }
   const path = typeof args.path === "string" ? args.path : "";
-  const archive = archives()[path];
+  const archive = stored[path];
   if (!archive) throw new Error("Preview archive is unavailable; create a local backup first");
   if (archive.encrypted) throw new Error("Encrypted archive verification requires native testing");
   if (command === "backup_inspect") return archive.manifest;

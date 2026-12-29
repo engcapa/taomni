@@ -1,0 +1,74 @@
+id: TC-BV2-RESTORE-001
+title: Explain the Browser exclusion before restoring a mixed backup
+description: Use the renderer history with inventory metadata. Verify the mixed archive warning, safe initial focus, keyboard dismissal, and subsequent inspection of an unrelated archive. Native TC-BV2-006 owns file integrity and restart evidence.
+covers: [F-BACKUP-1, F-BROWSER-1]
+tags: [p1, browser, backup]
+modes: [browser]
+ui_standard: [UI-DLG-03, UI-DLG-04, UI-DLG-06, UI-DLG-07]
+fixtures: [reset_db, backup_cloud]
+timeout_sec: 120
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- click: '[data-testid="settings-group-toggle-backup"]'
+- click: '[data-testid="backup-history-row"][data-file-name="browser-mixed.taobak"] [data-testid="backup-history-restore"]'
+- assert_text: {selector: '[data-testid="backup-restore-files"]', contains: browser/portable-v1.json}
+- assert_text: {selector: '[data-testid="backup-restore-files"]', contains: configs/tunnels.json}
+- assert_text: {selector: '[data-testid="backup-restore-dialog"] [role="status"]', contains: Legacy Browser data will not be imported}
+- assert_attribute: {selector: '[data-testid="backup-restore-dialog"]', name: aria-modal, equals: 'true'}
+- assert_focus_on: '[data-testid="backup-restore-cancel"]'
+- assert_disabled: '[data-testid="backup-restore-confirm"]'
+- screenshot: mixed-archive-warning.png
+- press: Escape
+- assert_not_visible: '[data-testid="backup-restore-dialog"]'
+- assert_focus_on: '[data-testid="backup-history-row"][data-file-name="browser-mixed.taobak"] [data-testid="backup-history-restore"]'
+- click: '[data-testid="backup-history-row"][data-file-name="core.taobak"] [data-testid="backup-history-restore"]'
+- assert_text: {selector: '[data-testid="backup-restore-files"]', contains: configs/tunnels.json}
+- assert_count: {selector: '[data-testid="backup-restore-files"] li', equal: 1}
+- assert_count: {selector: '[data-testid="backup-restore-dialog"] [role="status"]', equal: 0}
+- assert_focus_on: '[data-testid="backup-restore-cancel"]'
+- press: Escape
+- assert_not_visible: '[data-testid="backup-restore-dialog"]'
+- assert_focus_on: '[data-testid="backup-history-row"][data-file-name="core.taobak"] [data-testid="backup-history-restore"]'
+- assert_not_visible: '[data-testid="backup-restore-staged"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: INSPECT
+    requirement: Show the complete inventory and exclusion before confirmation. A safe cancellation returns to the initiating row.
+    ui_standard: [UI-DLG-03, UI-DLG-04, UI-DLG-06, UI-DLG-07]
+    actions: [3, 4, 5, 13]
+    checkpoints:
+    - {step: 6, expectation: 'The original Browser member is still listed.'}
+    - {step: 7, expectation: 'The unrelated configuration is listed.'}
+    - {step: 8, expectation: 'The visible status explains that the historical Browser segment is excluded.'}
+    - {step: 9, expectation: 'The warning stays within the modal confirmation.'}
+    - {step: 10, expectation: 'The initial focus is on Cancel.'}
+    - {step: 11, expectation: 'An empty archive name cannot authorize restoration.'}
+    - {step: 14, expectation: 'Escape closes this inspection.'}
+    - {step: 15, expectation: 'Focus returns to the browser-mixed archive trigger.'}
+    results: [6, 7, 8, 9, 10, 11, 14, 15]
+  - id: NEXT
+    requirement: Inspecting a different archive starts a clean confirmation without the exclusion notice.
+    ui_standard: [UI-DLG-04, UI-DLG-06, UI-DLG-07]
+    actions: [16, 21]
+    checkpoints:
+    - {step: 17, expectation: 'The core archive has a configuration to restore.'}
+    - {step: 18, expectation: 'Only the core member is listed.'}
+    - {step: 19, expectation: 'The previous exclusion notice has gone.'}
+    - {step: 20, expectation: 'The new destructive confirmation starts on Cancel.'}
+    - {step: 22, expectation: 'Escape closes this inspection.'}
+    - {step: 23, expectation: 'Focus returns to the core archive trigger.'}
+    - {step: 24, expectation: 'No staging receipt was shown.'}
+    - {step: 25, expectation: 'The renderer reports no runtime errors.'}
+    results: [17, 18, 19, 20, 22, 23, 24, 25]
+  visual:
+  - check: Inspect mixed-archive-warning.png for readable warning text and complete reachability of both inventory entries and the cancel button.
+    method: manual
+    reason: Visual clipping and contrast require review on the running platform.
+  native:
+  - check: Verify real checksum and history rejection, unchanged archives, safety copy and startup without the archived identity.
+    method: external
+    reason: TC-BV2-006 owns native evidence. This renderer case uses inventory metadata only.
