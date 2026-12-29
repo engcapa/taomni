@@ -6,24 +6,24 @@ use tempfile::TempDir;
 
 const KEY: &str = "org/repo#9";
 
-struct Fixture {
-    owner: OrchestrationService,
+pub(super) struct Fixture {
+    pub(super) owner: OrchestrationService,
     _dir: TempDir,
-    watch: Watch,
-    target: Value,
-    at: i64,
+    pub(super) watch: Watch,
+    pub(super) target: Value,
+    pub(super) at: i64,
 }
 
 fn check(n: u64) -> Value {
     json!({"id":n,"head_sha":"a".repeat(40),"name":format!("Build {n}"),"status":"completed","conclusion":"success"})
 }
 
-fn snapshot(n: u64) -> Summary {
+pub(super) fn snapshot(n: u64) -> Summary {
     let rows = (1..=n).rev().map(check).collect::<Vec<_>>();
     Summary::project(&"a".repeat(40), "f".repeat(64), &rows, &[], 0, 0, None).unwrap()
 }
 
-fn fixture() -> Fixture {
+pub(super) fn fixture() -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let owner = OrchestrationService::open_persistent(dir.path(), "g").unwrap();
     let at = now_ms();
@@ -81,11 +81,11 @@ fn fixture() -> Fixture {
     }
 }
 
-fn main_actor() -> AuthenticatedPrincipal {
+pub(super) fn main_actor() -> AuthenticatedPrincipal {
     AuthenticatedPrincipal::desktop_human("main", now_ms())
 }
 
-fn request(params: Value) -> OrchestrationRequest {
+pub(super) fn request(params: Value) -> OrchestrationRequest {
     // Deliberately repeat the same request ID across pages and revocation.
     OrchestrationRequest {
         protocol: ORCHESTRATION_PROTOCOL_V1.into(),
@@ -96,7 +96,7 @@ fn request(params: Value) -> OrchestrationRequest {
 }
 
 impl Fixture {
-    fn publish(&self, n: u64) {
+    pub(super) fn publish(&self, n: u64) {
         self.owner.commit_then(|s|{
             s.conn.execute("UPDATE pr_watches SET updated_at_ms=?1,last_checked_ms=?1 WHERE pr_key=?2",params![self.at,KEY]).unwrap();
             s.conn.execute("INSERT INTO pr_poll_state(pr_key,due_ms,checks_hash) VALUES(?1,?2,?3)",
@@ -112,14 +112,14 @@ impl Fixture {
         self.owner.execute(&main_actor(), request(target))
     }
 
-    fn read(&self) -> Value {
+    pub(super) fn read(&self) -> Value {
         let response = self.run(self.target.clone());
         assert!(response.ok, "{response:?}");
         assert!(response.next.is_none());
         response.result.unwrap()
     }
 
-    fn sql(&self, stmt: &str) {
+    pub(super) fn sql(&self, stmt: &str) {
         self.owner
             .commit(|s| {
                 s.conn.execute_batch(stmt).unwrap();

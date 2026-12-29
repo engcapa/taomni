@@ -16730,6 +16730,54 @@ controls:
   selector: '[data-testid="fleet-pr-clear"]'
   kind: interactive
   optional: true
+- id: fleet-pr-manual-review
+  selector: '[data-testid="fleet-pr-manual-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-pr-manual-fetch
+  selector: '[data-testid="fleet-pr-manual-fetch"]'
+  kind: interactive
+  optional: true
+- id: fleet-pr-manual-stop
+  selector: '[data-testid="fleet-pr-manual-stop"]'
+  kind: interactive
+  optional: true
+- id: fleet-pr-route-app
+  selector: '[data-testid="fleet-pr-route-app"]'
+  kind: interactive
+  optional: true
+- id: fleet-pr-route-direct
+  selector: '[data-testid="fleet-pr-route-direct"]'
+  kind: interactive
+  optional: true
+- id: fleet-pr-route-manual
+  selector: '[data-testid="fleet-pr-route-manual"]'
+  kind: interactive
+  optional: true
+- id: fleet-pr-route-manual-url
+  selector: '[data-testid="fleet-pr-route-manual-url"]'
+  kind: interactive
+  optional: true
+- id: fleet-pr-manual
+  selector: '[data-testid="fleet-pr-manual"]'
+  kind: display
+  optional: true
+- id: fleet-pr-manual-target
+  selector: '[data-testid="fleet-pr-manual-target"]'
+  kind: display
+  optional: true
+- id: fleet-pr-manual-notice
+  selector: '[data-testid="fleet-pr-manual-notice"]'
+  kind: display
+  optional: true
+- id: fleet-pr-manual-progress
+  selector: '[data-testid="fleet-pr-manual-progress"]'
+  kind: display
+  optional: true
+- id: fleet-pr-route-error
+  selector: '[data-testid="fleet-pr-route-error"]'
+  kind: display
+  optional: true
 - id: fleet-pr-checks
   selector: '[data-testid="fleet-pr-checks"]'
   kind: display
@@ -18942,6 +18990,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R436–R440 的 TC-AGENT-118 覆盖已关注 PR 的独立手动读取、专用代理、目标和到期复核、取消、状态变化及旧页拒绝。实际只读授权、网络、限流、Vault 和旧计划撤销另需同源验收。
 
 R431–R435 的 TC-AGENT-117 覆盖 macOS WASI 多选公开文本的逐项同意、内存副本提示、取消、撤回和错摘要拒绝。匹配源码的双架构真实签名辅助程序、系统选择器、隔离边界、Vault 撤销与正式离线程序均待托管验收。
 

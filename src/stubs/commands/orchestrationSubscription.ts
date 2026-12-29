@@ -93,7 +93,8 @@ export function subscriptionFixture(
     // provider dispatch or mobile authority.
     ...((recovery || job || databaseReview || fixture === "history-index" || fixture === "checkpoint-quota" || fixture === "run-tools" || fixture === "frozen-run" || fixture === "acp-peer" || textOnly || ptyReview)
       ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "document.proposals", ...(directory ? ["fs.list"] : []), ...(branches ? ["git.list_branches"] : []),
-        ...(prChecks ? ["pr.checks"] : [])] } : {}),
+        ...(prChecks ? ["pr.checks"] : []),
+        ...(prChecks && new URLSearchParams(location.search).get("prRefresh") === "1" ? ["pr.refresh"] : [])] } : {}),
     ...(fixture === "archived-run" && new URLSearchParams(window.location.search).get("artifacts") === "1"
       ? { windowLabel: "main", capabilities: ["artifact.retirement",
         ...(new URLSearchParams(location.search).get("cleanup") === "1" ? ["worktree.recovery"] : [])] } : {}),

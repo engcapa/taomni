@@ -31,6 +31,11 @@ pub async fn orchestration_request(
             ));
         }
     };
+    if request.command == "pr.watch" && request.params["mode"] == "manual" {
+        return Ok(service
+            .manual_pr_request(&principal, &request, request_epoch)
+            .await);
+    }
     let mobile = state.legacy.mobile.clone();
     let response = tauri::async_runtime::spawn_blocking(move || {
         if request.command == "handover.decide" && principal.channel == "desktop:main" {

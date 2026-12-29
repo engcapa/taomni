@@ -1,19 +1,12 @@
 import { type KeyboardEvent, type RefObject, useId, useLayoutEffect, useRef, useState } from "react";
-import { getLocale, useT } from "../../lib/i18n";
-import { readPrChecks, validPr, type CheckState, type PrPage, type PrTarget } from "../../lib/orchestration/prChecks";
+import { FleetPrPage } from "./FleetPrPage";
+import { FleetPrRefresh } from "./FleetPrRefresh";
+import { useT } from "../../lib/i18n";
+import { readPrChecks, validPr, type PrPage, type PrTarget } from "../../lib/orchestration/prChecks";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
 
-const stateLabels: Record<CheckState, string> = {
-  success: "checksSuccess", failure: "checksFailure", waiting: "checksQueued", running: "checksRunning",
-  actionRequired: "checksActionRequired", cancelled: "checksCancelled", startupFailure: "checksStartupFailure",
-  timedOut: "checksTimedOut", stale: "checksStale", neutral: "checksNeutral", skipped: "checksSkipped", unknown: "checksUnknown",
-};
-const statusLabels = {
-  waiting: "checksWaiting", paused: "checksPaused", terminated: "checksTerminated",
-  failed: "checksFailed", observed: "checksObserved",
-};
 type Reader = RefObject<HTMLButtonElement | null>;
 type Props = Omit<PrTarget, "prNumber"> & { number: string; epoch: number; revision: string; readButton: Reader };
 type Result = { failure: "expired" | "unavailable" } | { page: PrPage };
@@ -61,7 +54,8 @@ function current(target: PrTarget, epoch: number, revision: string) {
 // raw number. Editing a field unmounts the previous request immediately.
 export function FleetPrChecks({ epoch, revision, number, readButton, ...scope }: Props) {
   const t = useT();
-  const locale = getLocale();
+  const canRefresh = useOrchestrationStore((s) => s.capabilities.includes("pr.refresh"));
+  const [manual, setManual] = useState(false);
   const target: PrTarget = { ...scope, prNumber: Number(number) };
   const [value, setValue] = useState<Result>();
   const [busy, setBusy] = useState(false);
@@ -72,7 +66,7 @@ export function FleetPrChecks({ epoch, revision, number, readButton, ...scope }:
   const page = value && "page" in value ? value.page : undefined;
   const report = page?.report;
   const allowed = validPr(scope.repoId, number);
-  const date = (ms: number) => new Date(ms).toLocaleString(locale);
+  useLayoutEffect(() => { if (!canRefresh) setManual(false); }, [canRefresh]);
 
   useLayoutEffect(() => () => { ++serial.current; }, []);
   useLayoutEffect(() => {
@@ -100,7 +94,7 @@ export function FleetPrChecks({ epoch, revision, number, readButton, ...scope }:
   }, [report]);
 
   async function read(previous?: PrPage) {
-    if (!allowed || pending.current || !current(target, epoch, revision)) return;
+    if (manual || !allowed || pending.current || !current(target, epoch, revision)) return;
     const request = ++serial.current;
     pending.current = true;
     setBusy(true);
@@ -127,7 +121,7 @@ export function FleetPrChecks({ epoch, revision, number, readButton, ...scope }:
   return <section className="space-y-2" aria-label={t("orchestration.checksRead")} data-testid="fleet-pr-checks">
     <p>{t("orchestration.checksHelp")}</p>
     <div className="flex flex-wrap gap-2">
-      <Button ref={readButton} busy={busy} disabled={!allowed} data-testid="fleet-pr-read"
+      <Button ref={readButton} busy={busy} disabled={manual || !allowed} data-testid="fleet-pr-read"
         onClick={() => void read()}>{t("orchestration.checksRead")}</Button>
       {(value || busy) && <Button data-testid="fleet-pr-clear" onClick={() => withdraw()}>
         {t(busy ? "orchestration.checksStop" : "orchestration.checksClear")}
@@ -136,36 +130,11 @@ export function FleetPrChecks({ epoch, revision, number, readButton, ...scope }:
     {value && "failure" in value && <p role="alert" data-testid="fleet-pr-error">
       {t(value.failure === "expired" ? "orchestration.checksExpired" : "orchestration.checksUnavailable")}
     </p>}
-    {page && <div className="space-y-2">
-      <p role="status" data-testid="fleet-pr-status">
-        {t("orchestration." + statusLabels[page.status], { count: page.failures })}
-      </p>
-      <p className="break-all" data-testid="fleet-pr-head">
-        {t("orchestration.checksHead", { head: page.head })}
-      </p>
-      {page.nextPollAtMs && page.status !== "paused" && page.status !== "terminated" && <p>
-        {t("orchestration.checksDue", { time: date(page.nextPollAtMs) })}
-      </p>}
-      {report && <div data-testid="fleet-pr-report" className="space-y-2">
-        <p>{t("orchestration.checksTime", { time: date(report.observedAtMs), expires: date(report.expiresAtMs) })}</p>
-        <p data-testid="fleet-pr-totals">{t("orchestration.checksTotals", report.totals)}</p>
-        <p>{t("orchestration.checksExcluded", { count: report.excluded })}</p>
-        <p data-testid="fleet-pr-reviews">{t("orchestration.checksReviews", report.reviews)}</p>
-        <p>{t("orchestration.checksComments", { issue: report.issueComments, inline: report.inlineComments })}</p>
-        {report.total === 0 ? <p>{t("orchestration.checksEmpty")}</p> : <>
-          <p role="status" data-testid="fleet-pr-range">
-            {t("orchestration.checksRange", { start: report.offset + 1, end: report.checks.length, total: report.total })}
-          </p>
-          <ul data-testid="fleet-pr-list" className="space-y-1">
-            {report.checks.slice(report.offset).map((row) => <li key={row.id} className="break-words">
-              <strong>{t("orchestration." + stateLabels[row.state])}</strong>
-              {" · "}{row.name ?? t("orchestration.checksUnnamed")} · #{row.id}
-            </li>)}
-          </ul>
-          {report.next !== null && <Button ref={nextButton} data-testid="fleet-pr-next"
-            onClick={() => void read(page)}>{t("orchestration.checksNext")}</Button>}
-        </>}
-      </div>}
-    </div>}
+    {page && <FleetPrPage page={page} nextButton={nextButton} onNext={() => void read(page)} />}
+    {canRefresh && <FleetPrRefresh target={target} enabled={allowed && !busy} live={() => current(target, epoch, revision)}
+      onActive={(active) => {
+        if (active) setValue(undefined);
+        setManual(active);
+      }} />}
   </section>;
 }

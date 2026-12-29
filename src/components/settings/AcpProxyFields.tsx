@@ -15,6 +15,7 @@ interface Props {
   includeInherit?: boolean;
   includeSession?: boolean;
   testIdPrefix: string;
+  fieldContext?: { label: string; invalid: boolean; errorId: string };
   onChange: (patch: AcpProxyPatch) => void;
 }
 
@@ -37,6 +38,7 @@ export function AcpProxyFields({
   includeInherit = false,
   includeSession = true,
   testIdPrefix,
+  fieldContext,
   onChange,
 }: Props) {
   const t = useT();
@@ -72,7 +74,7 @@ export function AcpProxyFields({
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-x-3 gap-y-1.5" role={includeSession ? undefined : "radiogroup"}
-        aria-label={includeSession ? undefined : t("aiSettings.codexProxyTitle")}>
+        aria-label={includeSession ? undefined : fieldContext?.label ?? t("aiSettings.codexProxyTitle")}>
         {modes.map(({ value, label }) => (
           <label key={value} className="flex items-center gap-1.5 cursor-pointer text-ui-small">
             <input
@@ -115,6 +117,10 @@ export function AcpProxyFields({
           className="taomni-input h-7 w-full text-ui-body font-mono"
           placeholder="http://127.0.0.1:31028"
           aria-label={t("settings.appProxyModeManual")}
+          aria-invalid={fieldContext?.invalid}
+          aria-describedby={fieldContext?.invalid ? fieldContext.errorId : undefined}
+          autoComplete={fieldContext ? "off" : undefined}
+          spellCheck={fieldContext ? false : undefined}
           defaultValue={proxyUrl ?? ""}
           onChange={includeSession ? undefined : (event) => onChange({ proxy_url: event.target.value })}
           onBlur={includeSession ? (event) => onChange({ proxy_url: event.target.value.trim() || null }) : undefined}

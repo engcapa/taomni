@@ -16,6 +16,7 @@ use std::{
     sync::Mutex,
 };
 
+pub(super) mod manual;
 mod summary;
 pub(super) use summary::{Pages, Summary};
 #[cfg(test)]
@@ -41,10 +42,14 @@ struct Item {
 }
 
 #[derive(Default)]
-pub(in crate::orchestration) struct Reports(Mutex<BTreeMap<String, Item>>);
+pub(in crate::orchestration) struct Reports(
+    Mutex<BTreeMap<String, Item>>,
+    pub(super) manual::Engine,
+);
 
 impl Reports {
     pub(in crate::orchestration) fn revoke(&self) {
+        self.1.revoke();
         if let Ok(mut rows) = self.0.lock() {
             rows.clear();
         }
@@ -112,6 +117,7 @@ struct Cursor {
     offset: usize,
 }
 
+#[derive(Clone, PartialEq, Eq)]
 struct Link {
     key: String,
     head: String,
@@ -241,6 +247,24 @@ pub(in crate::orchestration) fn execute(
     req: &OrchestrationRequest,
     epoch: u64,
 ) -> Result<(u64, Value)> {
+    require_owner(owner, actor, req)?;
+    let query: Query = serde_json::from_value(req.params.clone()).map_err(|_| stale())?;
+    let store = owner.store_guard()?;
+    admission::authorize(&store, actor, req)?;
+    let link = query.link(&store, &actor.subject)?;
+    let _authority = owner.authority_guard(COMMAND, epoch)?;
+    let now = now_ms();
+    let mut reports = owner.pr_reports.0.lock().map_err(|_| stale())?;
+    reports.retain(|_, item| item.epoch == epoch && now.saturating_sub(item.at) < MAX_AGE);
+    let body = query.page(&link, reports.get(&link.key), epoch, now)?;
+    Ok((store.watermark_seq().map_err(|_| stale())?, body))
+}
+
+fn require_owner(
+    owner: &OrchestrationService,
+    actor: &AuthenticatedPrincipal,
+    req: &OrchestrationRequest,
+) -> Result<()> {
     if req.command != COMMAND
         || actor.channel != "desktop:main"
         || !domain_auth::is_desktop_human(actor)
@@ -252,14 +276,5 @@ pub(in crate::orchestration) fn execute(
     {
         return Err(stale());
     }
-    let query: Query = serde_json::from_value(req.params.clone()).map_err(|_| stale())?;
-    let store = owner.store_guard()?;
-    admission::authorize(&store, actor, req)?;
-    let link = query.link(&store, &actor.subject)?;
-    let _authority = owner.authority_guard(COMMAND, epoch)?;
-    let now = now_ms();
-    let mut reports = owner.pr_reports.0.lock().map_err(|_| stale())?;
-    reports.retain(|_, item| item.epoch == epoch && now.saturating_sub(item.at) < MAX_AGE);
-    let body = query.page(&link, reports.get(&link.key), epoch, now)?;
-    Ok((store.watermark_seq().map_err(|_| stale())?, body))
+    Ok(())
 }

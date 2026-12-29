@@ -96,6 +96,7 @@ function verifyRows(report: Report, prior: PrPage | undefined) {
 
 export function parsePrChecks(
   reply: OrchestrationResponse<PrPage>, requestId: string, target: PrTarget, prior?: PrPage, now = Date.now(),
+  manual?: { ticket: string; head: string },
 ): PrPage {
   const view = reply?.result;
   if (!fields(reply, 4) || reply.ok !== true || reply.requestId !== requestId || typeof reply.seq !== "string"
@@ -104,14 +105,17 @@ export function parsePrChecks(
     || typeof view.head !== "string" || !/^[a-f0-9]{40}$/.test(view.head) || !count(view.failures) || view.failures > 8
     || (view.nextPollAtMs !== null && !time(view.nextPollAtMs))) throw new Error();
   if (view.status !== "observed") {
-    if (prior || !["waiting", "failed", "paused", "terminated"].includes(view.status)
+    if (manual || prior || !["waiting", "failed", "paused", "terminated"].includes(view.status)
       || (view.status === "failed" && !view.failures) || (view.status === "waiting" && view.failures)) throw new Error();
     return view;
   }
   const item = view.report;
   if (view.failures !== 0 || !item || !time(item.observedAtMs) || !time(item.expiresAtMs)
-    || item.observedAtMs > now || item.expiresAtMs <= now || !view.nextPollAtMs
-    || item.expiresAtMs !== Math.min(view.nextPollAtMs, item.observedAtMs + 120_000)
+    || item.observedAtMs > now || item.expiresAtMs <= now
+    || (manual
+      ? (view.nextPollAtMs !== null || manual.ticket !== item.ticket || manual.head !== view.head
+        || item.expiresAtMs - item.observedAtMs !== (item.totals?.pending ? 30_000 : 120_000))
+      : (!view.nextPollAtMs || item.expiresAtMs !== Math.min(view.nextPollAtMs, item.observedAtMs + 120_000)))
     || (prior && (!matches(prior, target) || !prior.report || prior.head !== view.head))) throw new Error();
   return { ...view, report: verifyRows(item, prior) };
 }

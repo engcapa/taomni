@@ -33,3 +33,67 @@ export function prChecksFixture(params: Record<string, unknown>, requestId: stri
     } }),
   } };
 }
+
+interface RefreshState {
+  id: string;
+  number: number;
+  at: number;
+  expires: number;
+}
+
+let session: RefreshState | undefined;
+let saved: Record<string, unknown> = { mode: "settings" };
+export function refreshFixture(params: Record<string, unknown>, requestId: string) {
+  const query = new URLSearchParams(location.search);
+  const target = params.target as Record<string, unknown>;
+  const op = params.operation as Record<string, unknown>;
+  const error = (messageKey: string) => ({ ok: false, requestId, error: { code: "PREVIEW_STALE", messageKey } });
+  const invalid = () => error("orch.error.previewStale");
+  const reply = (result: Record<string, unknown>) => ({ ok: true, requestId, seq: "17", result });
+  if (params.mode !== "manual" || query.get("fleetFixture") !== "run-tools" || query.get("prRefresh") !== "1" || !target || !op
+    || target.generation !== "browser-stub-gen-1" || target.runId !== "run-billing-1" || target.taskId !== "T-141"
+    || target.repoId !== "example/widget" || typeof target.prNumber !== "number" || ![9, 20, 21, 22, 23].includes(target.prNumber)
+    || Object.keys(params).length !== 3 || Object.keys(target).length !== 5) return invalid();
+  const n = target.prNumber;
+  const head = "a".repeat(40);
+  if (op.type === "review" && Object.keys(op).length === 1) {
+    if (n === 20) return error("orch.error.prRateLimited");
+    session = { id: crypto.randomUUID(), number: n, expires: Date.now() + 60_000, at: 0 };
+    return reply({ status: "review", ticket: session.id, head, target, route: saved, authenticated: false, expiresAtMs: session.expires });
+  }
+  if (!session || session.number !== n || op.ticket !== session.id) return invalid();
+  if (op.type === "stop") {
+    session = undefined;
+    return reply({ status: "stopped", ticket: op.ticket, target });
+  }
+  if (op.type === "fetch") {
+    if (session.at || session.expires <= Date.now() || !op.route || op.confirmed !== true || op.head !== head
+      || Object.keys(op).length !== 5) return invalid();
+    saved = op.route as Record<string, unknown>;
+    session.at = Date.now() - 100;
+    if (n === 21) return error("orch.error.prHeadChanged");
+    if (n === 22) return error("orch.error.proxyUnavailable");
+  } else if (op.type !== "next" || op.offset !== 16 || !session.at || Object.keys(op).length !== 3) return invalid();
+  const last = op.type === "next";
+  const checks = Array.from({ length: 17 }, (_, i) => ({
+    name: i === 16 ? "Fixture lint" : "Fixture build " + (i + 1),
+    id: String(301 + i), state: i === 0 ? "running" : "success",
+  }));
+  return reply({ status: "manual", page: {
+    ...target, head: last && n === 23 ? "b".repeat(40) : head, status: "observed", failures: 0, nextPollAtMs: null,
+    report: {
+      ticket: session.id, observedAtMs: session.at, expiresAtMs: session.at + 30_000,
+      offset: last ? 16 : 0, next: last ? null : 16, total: 17,
+      checks: last ? checks.slice(16) : checks.slice(0, 16), excluded: 0,
+      totals: { passed: 16, attention: 0, pending: 1, other: 0 },
+      reviews: { approved: 0, changesRequested: 0, commented: 1, dismissed: 0, other: 0, previous: 1, unlinked: 0 },
+      issueComments: 3, inlineComments: 0,
+    },
+  } });
+}
+
+export function resetPrChecksFixture() {
+  session = undefined;
+  observed = 0;
+  saved = { mode: "settings" };
+}

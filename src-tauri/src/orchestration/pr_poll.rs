@@ -276,6 +276,9 @@ pub(super) async fn sweep(
         return 0;
     }
     let watches = service.with_store(|store| {
+        if report::manual::blocked(store,now).unwrap_or(true) {
+            return Ok(Vec::new());
+        }
         let mut stmt = store.conn.prepare(
             "SELECT w.pr_key,w.repo_id,w.pr_number,w.head_oid,w.review_cursor,w.updated_at_ms,
                     p.checks_hash,p.conflict,p.queued
@@ -319,6 +322,17 @@ pub(super) async fn sweep(
     let mut polled = 0;
     for watch in watches {
         if service.is_vault_locked() || service.vault_epoch() != epoch || service.is_frozen() {
+            break;
+        }
+        // Serialize requests for the same GitHub identity, including
+        // one-off reads. A shared Retry-After cannot be bypassed.
+        let Ok(_network) = service.pr_reports.1.network.try_lock() else {
+            break;
+        };
+        if service
+            .with_store(|s| Ok(report::manual::blocked(s, now).unwrap_or(true)))
+            .unwrap_or(true)
+        {
             break;
         }
         let token = if override_base.is_none() {
@@ -370,70 +384,79 @@ pub(super) async fn sweep(
         } else {
             now.max(super::store::now_ms())
         };
-        let recorded = service.commit_then(|s| {
-            let current: bool = s
-                .conn
-                .query_row(
-                    "SELECT EXISTS(SELECT 1 FROM pr_watches WHERE pr_key=?1
+        let recorded = service.commit_then(
+            |s| {
+                let current: bool = s
+                    .conn
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM pr_watches WHERE pr_key=?1
                  AND paused=0 AND terminated=0 AND updated_at_ms=?2)",
-                    rusqlite::params![watch.key, watch.revision],
-                    |r| r.get(0),
-                )
-                .map_err(|e| store_err("watch revision", e))?;
-            if !current || service.is_vault_locked() || service.vault_epoch() != epoch {
-                return Ok(None);
-            }
-            let tick = s.reduce_pr_watch_tick(&watch.key, &snap, delay_origin)?;
-            let due = delay_origin.saturating_add(tick.next_poll_delay_ms);
-            s.conn
-                .execute(
-                    "INSERT INTO pr_poll_state(pr_key,due_ms,checks_hash,conflict,queued)
+                        rusqlite::params![watch.key, watch.revision],
+                        |r| r.get(0),
+                    )
+                    .map_err(|e| store_err("watch revision", e))?;
+                if !current || service.is_vault_locked() || service.vault_epoch() != epoch {
+                    return Ok(None);
+                }
+                let tick = s.reduce_pr_watch_tick(&watch.key, &snap, delay_origin)?;
+                let due = delay_origin.saturating_add(tick.next_poll_delay_ms);
+                s.conn
+                    .execute(
+                        "INSERT INTO pr_poll_state(pr_key,due_ms,checks_hash,conflict,queued)
                  VALUES(?1,?2,?3,?4,?5)
                  ON CONFLICT(pr_key) DO UPDATE SET due_ms=?2, checks_hash=COALESCE(?3,checks_hash),
                     conflict=COALESCE(?4,conflict),queued=COALESCE(?5,queued)",
-                    rusqlite::params![
-                        watch.key,
-                        due,
-                        baseline.checks,
-                        baseline.dirty,
-                        baseline.queued
-                    ],
-                )
-                .map_err(|e| store_err("watch next poll", e))?;
-            if snap.rate_limit_retry_after_ms.is_some(){
-                // The configured GitHub identity is shared across watches.
-                // A different watch must not bypass its server backoff.
-                s.conn.execute(
-                    "INSERT INTO pr_poll_state(pr_key,due_ms)
-                     SELECT pr_key,?1 FROM pr_watches WHERE host='github.com' AND paused=0 AND terminated=0
-                     ON CONFLICT(pr_key) DO UPDATE SET due_ms=MAX(pr_poll_state.due_ms,excluded.due_ms)",
-                    [due],
-                ).map_err(|e|store_err("persist account PR backoff",e))?;
-            }
-            // Only a complete, unchanged-head observation can consume the
-            // queue. Head transitions invalidate old plans; the next complete
-            // poll qualifies a new revision. A partial/failed read or rate
-            // limit is never a consumption ticket.
-            let eligible = !tick.paused && !tick.terminated
-                && snap.read_error.is_none()
-                && snap.rate_limit_retry_after_ms.is_none()
-                && snap.head_oid == watch.head
-                && baseline.checks.is_some();
-            let revision = if eligible {
-                Some(s.conn.query_row(
-                    "SELECT updated_at_ms FROM pr_watches WHERE pr_key=?1",
-                    [&watch.key], |r| r.get::<_,i64>(0),
-                ).map_err(|e|store_err("read verified watch revision",e))?)
-            } else {
-                None
-            };
-            Ok(Some(revision))
-        },|result|{
-            if let Some(revision)=result {
-                service.pr_reports.publish(service,&watch,revision,baseline.snapshot,epoch,delay_origin);
-            }
-            Ok(result)
-        });
+                        rusqlite::params![
+                            watch.key,
+                            due,
+                            baseline.checks,
+                            baseline.dirty,
+                            baseline.queued
+                        ],
+                    )
+                    .map_err(|e| store_err("watch next poll", e))?;
+                if snap.rate_limit_retry_after_ms.is_some() {
+                    report::manual::record_backoff(s, due, delay_origin)?;
+                }
+                // Only a complete, unchanged-head observation can consume the
+                // queue. Head transitions invalidate old plans; the next complete
+                // poll qualifies a new revision. A partial/failed read or rate
+                // limit is never a consumption ticket.
+                let eligible = !tick.paused
+                    && !tick.terminated
+                    && snap.read_error.is_none()
+                    && snap.rate_limit_retry_after_ms.is_none()
+                    && snap.head_oid == watch.head
+                    && baseline.checks.is_some();
+                let revision = if eligible {
+                    Some(
+                        s.conn
+                            .query_row(
+                                "SELECT updated_at_ms FROM pr_watches WHERE pr_key=?1",
+                                [&watch.key],
+                                |r| r.get::<_, i64>(0),
+                            )
+                            .map_err(|e| store_err("read verified watch revision", e))?,
+                    )
+                } else {
+                    None
+                };
+                Ok(Some(revision))
+            },
+            |result| {
+                if let Some(revision) = result {
+                    service.pr_reports.publish(
+                        service,
+                        &watch,
+                        revision,
+                        baseline.snapshot,
+                        epoch,
+                        delay_origin,
+                    );
+                }
+                Ok(result)
+            },
+        );
         if let Ok(Some(revision)) = recorded {
             polled += 1;
             if let Some(revision) = revision {
