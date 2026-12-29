@@ -1,4 +1,15 @@
 export const acpEN = {
+  acpFileSection: "Optional public text",
+  acpFileHint: "Choose one UTF-8 text or source file in this repository, up to 16 KiB. Only the reviewed text is added to the first prompt. The program may quote it in its reply. Exclude secrets and personal information.",
+  acpFileChoose: "Choose public text…",
+  acpFileRemove: "Remove file",
+  acpFileRemoving: "Withdrawing this review…",
+  acpFileWaiting: "Waiting for a file selection and verification…",
+  acpFileSize: "{bytes} bytes · send before {time}",
+  acpFileConfirm: "I reviewed this public text and agree to send it once to this offline program.",
+  acpFileChanged: "The review expired or changed. Choose the file again or remove it to continue without a file.",
+  acpFileDenied: "This file could not be verified. Choose a small, unlinked public text file in the project, or remove the selection.",
+  acpPlanUnknown: "The program approval could not be verified. Refresh the task before taking another action.",
   acpReview: "Check cancellation options",
   acpChoose: "Choose one item",
   acpItems: "Background items with a cancellation option",
@@ -20,6 +31,17 @@ export const acpEN = {
 };
 
 export const acpZHCN: typeof acpEN = {
+  acpFileSection: "可选公开文本",
+  acpFileHint: "可从当前仓库选择一个不超过 16 KiB 的 UTF-8 文本或源代码文件。仅在首次提问时附上已复核的文字，程序可能在回复中引用。请先排除密钥和个人信息。",
+  acpFileChoose: "选择公开文本…",
+  acpFileRemove: "移除文件",
+  acpFileRemoving: "正在撤回复核…",
+  acpFileWaiting: "等待选择并核验文件…",
+  acpFileSize: "{bytes} 字节 · 请在 {time} 前发送",
+  acpFileConfirm: "我已核对这份公开文本，同意向此离线程序发送一次。",
+  acpFileChanged: "复核已过期或内容有变化。请重新选择文件，或移除后仅发送任务文字。",
+  acpFileDenied: "无法核验文件。请选择项目中未链接的小型公开文本文件，或移除本次选择。",
+  acpPlanUnknown: "无法核实程序审批结果，请先刷新任务再操作。",
   acpReview: "查看可取消的工作",
   acpChoose: "请选择一项",
   acpItems: "可取消的后台工作",

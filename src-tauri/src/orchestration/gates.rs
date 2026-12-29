@@ -293,6 +293,8 @@ impl OrchestrationStore {
                 #[cfg(unix)]
                 "document.expiry".into(),
                 "artifact.retirement".into(),
+                #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]
+                "acp.document".into(),
                 #[cfg(target_os = "linux")]
                 "local.inspect".into(),
                 #[cfg(target_os = "linux")]

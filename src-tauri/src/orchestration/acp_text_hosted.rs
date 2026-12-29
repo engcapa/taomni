@@ -35,6 +35,12 @@ async fn orchestration_native_macos_signed_wasi_text_release_and_cleanup() {
 }
 
 async fn hosted(name: &str) {
+    for with_document in [false, true] {
+        exercise(name, with_document).await;
+    }
+}
+
+async fn exercise(name: &str, with_document: bool) {
     assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
     let peer = Pin::configured().unwrap();
     assert!(peer.text_only());
@@ -76,12 +82,48 @@ async fn hosted(name: &str) {
     .with_provider_binaries(None, Some(agent.clone()));
     let now = now_ms();
     let main = AuthenticatedPrincipal::desktop_human("main", now);
-    let task = owner
+    let project = root.path().canonicalize().unwrap().join("chosen-source-qa");
+    let source = project.join("review-only-qa.txt");
+    let (project_id, objective) = if with_document {
+        std::fs::create_dir(&project).unwrap();
+        for args in [
+            &["init", "-q", "-b", "main"][..],
+            &[
+                "-c",
+                "user.name=QA",
+                "-c",
+                "user.email=agent@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "--allow-empty",
+                "-qm",
+                "base",
+            ][..],
+        ] {
+            assert!(
+                std::process::Command::new("git")
+                    .current_dir(&project)
+                    .args(args)
+                    .status()
+                    .unwrap()
+                    .success()
+            );
+        }
+        std::fs::write(&source, "public QA text 文字").unwrap();
+        (
+            project.to_str().unwrap().to_owned(),
+            format!("{objective} attach-sample"),
+        )
+    } else {
+        ("private-qa-profile".to_owned(), objective)
+    };
+    let (run, task, _) = owner
         .commit(|s| {
-            let (run, id, _) = s.create_scoped_plan(
+            s.create_scoped_plan(
                 "desktop-human",
                 &CreateRunParams {
-                    project_id: "private-qa-profile".into(),
+                    project_id: project_id.clone(),
                     base_ref: "main".into(),
                     objective,
                     lead_agent: "acp-v2".into(),
@@ -89,29 +131,28 @@ async fn hosted(name: &str) {
                 },
                 &[],
                 now,
-            )?;
-            let scope = ["worktree:read".to_string()];
-            let (count, _) = s.approve_or_cancel_plan(
-                &run,
-                "desktop-human",
-                "approve",
-                Some("private-qa-profile"),
-                Some("main"),
-                Some(&scope),
-                now,
-            )?;
-            assert_eq!(count, 1);
-            crate::orchestration::acp_peer::text_plan::remember(
-                s,
-                &main,
-                &run,
-                Some(&scope),
-                Some(&json!(peer.binding())),
-                now,
-            )?;
-            Ok(id)
+            )
         })
         .unwrap();
+    let mut params = json!({"decision":"approve","runId":run,"expectedProjectId":project_id,
+        "expectedBaseRef":"main","approvedScope":["worktree:read"],"acpPeerRef":peer.binding()});
+    if with_document {
+        params["acpDocumentReview"] =
+            crate::orchestration::acp_document::hosted_preview(&owner, &run, &task, &peer, source)
+                .unwrap();
+    }
+    use crate::orchestration::contract::{ORCHESTRATION_PROTOCOL_V1, OrchestrationRequest};
+    let answer = owner.execute(
+        &main,
+        OrchestrationRequest {
+            protocol: ORCHESTRATION_PROTOCOL_V1.into(),
+            request_id: uuid::Uuid::new_v4().to_string(),
+            command: "run.approve".into(),
+            params,
+        },
+    );
+    assert!(answer.ok, "{:?}", answer.error);
+    assert_eq!(answer.result.unwrap()["affectedTasks"], 1);
     let dispatch = runtime.tick_claim_and_launch().await.unwrap().unwrap();
     assert_eq!(dispatch.task_id, task);
     let (mut events, actor, lease) = {
@@ -150,6 +191,17 @@ async fn hosted(name: &str) {
     .await
     .unwrap();
     assert!(accepted && actor.pending_permissions().is_empty());
+    let count: i64 = owner
+        .store_guard()
+        .unwrap()
+        .conn
+        .query_row(
+            "SELECT count(*) FROM events WHERE event_type='dispatch.acp_document' AND entity_id=?1",
+            [&dispatch.dispatch_id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(count, i64::from(with_document));
     #[cfg(windows)]
     assert_eq!(
         control.accept().unwrap_err().kind(),

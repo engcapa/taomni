@@ -387,6 +387,7 @@ impl AcpActor {
         &self,
         method: &str,
         params: Value,
+        admitted: Option<Box<dyn FnOnce() -> bool + Send>>,
     ) -> Result<(u64, oneshot::Receiver<Result<Value, String>>), OrchestrationError> {
         let id = self.next_id.fetch_add(1, Ordering::AcqRel);
         let (tx, rx) = oneshot::channel();
@@ -413,7 +414,7 @@ impl AcpActor {
             st.pending_rpc.insert(id, tx);
         }
         let payload = json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}).to_string();
-        if let Err(err) = self.write_frame(method, payload).await {
+        if let Err(err) = self.write_admitted(method, payload, admitted).await {
             self.shared
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
@@ -453,7 +454,7 @@ impl AcpActor {
     }
 
     async fn send_rpc(&self, method: &str, params: Value) -> Result<Value, OrchestrationError> {
-        let (id, rx) = self.begin_rpc(method, params).await?;
+        let (id, rx) = self.begin_rpc(method, params, None).await?;
         self.wait_rpc(id, rx, 15).await
     }
 
@@ -468,6 +469,7 @@ impl AcpActor {
     async fn begin_prompt(
         &self,
         text: &str,
+        attachment: Option<super::acp_document::Attachment>,
     ) -> Result<(u64, oneshot::Receiver<Result<Value, String>>), OrchestrationError> {
         let sid = self
             .shared
@@ -478,18 +480,41 @@ impl AcpActor {
             .ok_or_else(|| {
                 OrchestrationError::new(ErrorCode::Conflict, false, "orch.error.acpNoSession")
             })?;
+        let mut prompt = vec![json!({"type":"text","text":text})];
+        let admitted = attachment.map(|attachment| {
+            prompt.push(json!({"type":"text","text":attachment.block}));
+            attachment.admitted
+        });
         self.begin_rpc(
             "session/prompt",
-            json!({"sessionId":sid,"prompt":[{"type":"text","text":text}]}),
+            json!({"sessionId":sid,"prompt":prompt}),
+            admitted,
         )
         .await
+    }
+
+    pub(super) async fn submit_initial_prompt(
+        self: &Arc<Self>,
+        claim: &super::scheduler::ClaimedDispatch,
+        text: &str,
+    ) -> Result<(), OrchestrationError> {
+        let attachment = super::acp_document::prepare(self.peer_pin.as_ref(), claim, text)?;
+        self.submit_turn(text, attachment).await
     }
 
     pub(super) async fn submit_supervised_prompt(
         self: &Arc<Self>,
         text: &str,
     ) -> Result<(), OrchestrationError> {
-        let (id, rx) = self.begin_prompt(text).await?;
+        self.submit_turn(text, None).await
+    }
+
+    async fn submit_turn(
+        self: &Arc<Self>,
+        text: &str,
+        attachment: Option<super::acp_document::Attachment>,
+    ) -> Result<(), OrchestrationError> {
+        let (id, rx) = self.begin_prompt(text, attachment).await?;
         let actor = self.clone();
         tokio::spawn(async move {
             if actor.finish_prompt(id, rx).await.is_err() {
@@ -508,7 +533,7 @@ impl AcpActor {
     }
 
     pub async fn prompt(&self, text: &str) -> Result<String, OrchestrationError> {
-        let (id, rx) = self.begin_prompt(text).await?;
+        let (id, rx) = self.begin_prompt(text, None).await?;
         self.finish_prompt(id, rx).await
     }
 

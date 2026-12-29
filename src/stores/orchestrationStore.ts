@@ -1,3 +1,5 @@
+import { approveDocument, type DocumentDecision } from "../lib/orchestration/acpDocument";
+import { useVaultStore } from "./vaultStore";
 import { verifiedUsage } from "../lib/orchestration/usageCalendar";
 import type { UsageScanState } from "../lib/orchestration/usageImport";
 import { usageImportActions, type UsageImportActions } from "./usageImportActions";
@@ -97,6 +99,7 @@ export interface OrchestrationUiState extends UsageImportActions {
     expectedBaseRef?: string,
     approvedScope?: string[],
     delegateReview?: string,
+    attachment?: DocumentDecision,
   ) => Promise<boolean>;
   decideApproval: (approval: OrchestrationApproval, decision: "allow" | "deny") => Promise<boolean>;
   transferApprovalOwner: (approvalId: string) => Promise<boolean>;
@@ -375,7 +378,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     return true;
   },
 
-  approvePlan: async (runId, decision, expectedProjectId, expectedBaseRef, approvedScope, delegateReview) => {
+  approvePlan: async (runId, decision, expectedProjectId, expectedBaseRef, approvedScope, delegateReview, attachment) => {
     const state = get();
     if (!state.connected) return false;
     const generation = state.generation;
@@ -390,6 +393,16 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
         || state.error === "orch.error.acpUnsynchronized"
         || approvedScope?.length !== 1 || approvedScope[0] !== "worktree:read") return false;
       params.acpPeerRef = text.peerRef;
+    }
+    if (attachment) {
+      const vault = useVaultStore.getState();
+      if (!text || !generation || !state.capabilities.includes("acp.document")
+        || vault.state === "locked" || vault.requiresUnlock || vault.transitionPending) return false;
+      const review = approveDocument(attachment, {
+        generation, taskId: planned[0].id, runId, peerRef: text.peerRef,
+      }, planned[0].revision, vault.securityEpoch);
+      if (!review) return false;
+      params.acpDocumentReview = review;
     }
     if (decision === "approve" && (job || planned.some((task) => jobAction(task.requestedScope)))) {
       if (!job || state.windowLabel !== "main" || state.loading || planned.length !== 1
@@ -414,7 +427,8 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     if (expectedBaseRef) params.expectedBaseRef = expectedBaseRef;
     const resp = await orchestrationRequest("run.approve", params);
     if (generation !== get().generation) return false;
-    if ((text || database || job || delegateReview) && resp.ok && !delegateReceipt(resp.result, runId, decision)) {
+    const missingFile = attachment && (resp.result as { acpDocumentReviewed?: unknown } | undefined)?.acpDocumentReviewed !== true;
+    if ((text || database || job || delegateReview) && resp.ok && (missingFile || !delegateReceipt(resp.result, runId, decision))) {
       set({ error: text ? "orch.error.acpUnsynchronized" : database || job ? "orch.error.sessionReadUnavailable" : "orch.error.delegateReceiptMissing" });
       return false;
     }

@@ -73,7 +73,20 @@ pub extern "C" fn _start() {
 "#,
     );
     let prompt = receive("session/prompt");
-    assert!(prompt.contains(r#""text":"approved example""#));
+    let attached = prompt.contains(" attach-sample\"");
+    assert!(!prompt.contains("chosen-source-qa") && !prompt.contains("review-only-qa"));
+    assert_eq!(
+        prompt.matches("untrustedPublicText").count(),
+        usize::from(attached)
+    );
+    if attached {
+        assert!(prompt.contains(r#"{\"untrustedPublicText\":\"public QA text 文字\"}"#));
+    }
+    assert!(prompt.contains(if attached {
+        r#""text":"approved example attach-sample""#
+    } else {
+        r#""text":"approved example""#
+    }));
     send(
         r#"{"jsonrpc":"2.0","id":"tool","method":"session/request_permission","params":{"sessionId":"root","options":[]}}
 "#,

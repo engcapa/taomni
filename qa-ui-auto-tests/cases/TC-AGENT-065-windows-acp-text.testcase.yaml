@@ -72,6 +72,7 @@ steps:
     contains: acp-v2
 - assert_enabled: '[data-testid="fleet-plan-cancel"]'
 - assert_not_visible: '[data-testid="fleet-task-stop"]'
+- assert_not_visible: '[data-testid="fleet-acp-file-choose"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -144,6 +145,8 @@ verification:
     - step: 33
       expectation: An unapproved plan has no active process.
     - step: 34
+      expectation: A project label alone never offers native file selection.
+    - step: 35
       expectation: No runtime errors.
     results:
     - 3
@@ -169,6 +172,7 @@ verification:
     - 32
     - 33
     - 34
+    - 35
   visual:
   - check: Peer name and version
     method: manual
@@ -176,9 +180,10 @@ verification:
   native:
   - check: Real LPAC text peer
     method: external
-    reason: Run the matching Windows hosted job. Verify the paired executable hashes, same-profile access denials, private
-      pipes, fresh session, no workspace or lease, stop and cleanup. Repeat with a changed peer, revoked Vault, stale dispatch
-      and rejected tool request. Check a real offline peer separately.
+    reason: Run the matching Windows hosted job. Verify the paired executable hashes, same-profile access denials, private pipes,
+      fresh session, no workspace or lease, stop and cleanup. Repeat with a changed peer, revoked Vault, stale dispatch and rejected
+      tool request. Check a real offline peer separately. Run both the original prompt and a separate owner-approved example. Check
+      the exact additional text once with no filename, absolute path, or file capability in the program.
 ui_standard:
 - UI-BTN-01
 - UI-BTN-04

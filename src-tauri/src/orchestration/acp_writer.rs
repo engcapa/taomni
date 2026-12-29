@@ -28,13 +28,14 @@ pub(super) fn start(
             if w_stopped.load(Ordering::Acquire) || frame.payload.is_empty() {
                 break;
             }
-            if frame.admitted.is_some_and(|check| !check()) {
+            let payload = zeroize::Zeroizing::new(frame.payload);
+            if frame.admitted.is_some_and(|check| !check()) || w_stopped.load(Ordering::Acquire) {
                 if let Some(flushed) = frame.flushed {
                     let _ = flushed.send(false);
                 }
                 continue;
             }
-            let ok = stdin.write_all(frame.payload.as_bytes()).await.is_ok()
+            let ok = stdin.write_all(payload.as_bytes()).await.is_ok()
                 && stdin.write_all(b"\n").await.is_ok()
                 && stdin.flush().await.is_ok();
             if let Some(flushed) = frame.flushed {
@@ -54,12 +55,21 @@ impl AcpActor {
         method: &str,
         payload: String,
     ) -> Result<(), OrchestrationError> {
+        self.write_admitted(method, payload, None).await
+    }
+
+    pub(super) async fn write_admitted(
+        &self,
+        method: &str,
+        payload: String,
+        admitted: Option<Box<dyn FnOnce() -> bool + Send>>,
+    ) -> Result<(), OrchestrationError> {
         let (tx, rx) = oneshot::channel();
         crate::orchestration::launch_admission::enqueue(method, || {
             self.writer_tx
                 .send(AcpWrite {
                     payload,
-                    admitted: None,
+                    admitted,
                     flushed: Some(tx),
                 })
                 .map_err(|_| {

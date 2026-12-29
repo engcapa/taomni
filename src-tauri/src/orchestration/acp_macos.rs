@@ -38,6 +38,7 @@ pub(super) async fn open(plan: &AcpLaunchPlan, pin: &Pin) -> Result<Transport> {
     let binding = Binding::new(plan, pin, &cli, Path::new(&path), vault)?;
     let epoch = plan.attempt_epoch;
     binding.verify(&owner, epoch, None, read_private)?;
+    binding.verify_document(&owner)?;
     let candidate = binding.clone();
     let guarded = tokio::task::spawn_blocking(move || {
         text::Plan::prepare(
@@ -52,6 +53,7 @@ pub(super) async fn open(plan: &AcpLaunchPlan, pin: &Pin) -> Result<Transport> {
     .map_err(|_| unavailable())?;
     let mut command = PreparedCommand::text_helper(&guarded).map_err(|_| unavailable())?;
     binding.verify(&owner, epoch, None, read_private)?;
+    binding.verify_document(&owner)?;
     let mut session = ActorProcess::spawn(&mut command, &[]).map_err(|_| unavailable())?;
     let pid = session.id().ok_or_else(unavailable)?;
     let mut stdin = session.stdin.take().ok_or_else(unavailable)?;

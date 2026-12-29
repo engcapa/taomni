@@ -37,6 +37,7 @@ pub struct OrchestrationService {
     pub(super) worker_sessions: super::worker_sessions::Manager,
     pub(super) session_grants: Mutex<super::session_grants::Grants>,
     pub(super) sqlite_object_read: Mutex<()>,
+    pub(super) acp_documents: Arc<super::acp_document::Reviews>,
     pub(super) cost_reports: super::cost_report::Reports,
     pub(super) billing_review: Mutex<Option<super::billing_receipts::batch::Review>>,
     pub(crate) live_reads: Option<super::live_reads::LiveReads>,
@@ -87,6 +88,7 @@ impl OrchestrationService {
             session_grants: Mutex::default(),
             sqlite_object_read: Mutex::default(),
             billing_review: Mutex::default(),
+            acp_documents: Default::default(),
             cost_reports: Default::default(),
             leases: Default::default(),
             store: Mutex::new(store),
@@ -135,6 +137,7 @@ impl OrchestrationService {
             session_grants: Mutex::default(),
             sqlite_object_read: Mutex::default(),
             billing_review: Mutex::default(),
+            acp_documents: Default::default(),
             cost_reports: Default::default(),
             leases: Default::default(),
             store: Mutex::new(store),
@@ -180,6 +183,7 @@ impl OrchestrationService {
             session_grants: Mutex::default(),
             sqlite_object_read: Mutex::default(),
             billing_review: Mutex::default(),
+            acp_documents: Default::default(),
             cost_reports: Default::default(),
             leases: Default::default(),
             store: Mutex::new(store),
@@ -390,6 +394,7 @@ impl OrchestrationService {
         #[cfg(target_os = "linux")]
         self.pty_sessions.revoke();
         self.worker_sessions.revoke();
+        self.acp_documents.revoke();
         self.cost_reports.revoke();
         if let Ok(mut review) = self.billing_review.lock() {
             *review = None;
@@ -524,6 +529,7 @@ impl OrchestrationService {
         #[cfg(target_os = "linux")]
         self.pty_sessions.revoke();
         self.worker_sessions.revoke();
+        self.acp_documents.revoke();
         self.cost_reports.revoke();
         if let Ok(mut review) = self.billing_review.lock() {
             *review = None;

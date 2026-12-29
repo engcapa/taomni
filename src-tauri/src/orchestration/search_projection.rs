@@ -45,7 +45,7 @@ pub(super) fn restricted(value: &str, filter: &EphemeralSecretFilter) -> bool {
         || SENSITIVE.is_match(value)
 }
 
-fn sensitive_name(name: &str) -> bool {
+pub(super) fn sensitive_name(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
     name.split('/').any(|part| {
         part.starts_with('.')

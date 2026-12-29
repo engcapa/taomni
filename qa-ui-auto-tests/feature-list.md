@@ -17004,6 +17004,30 @@ controls:
 - id: fleet-task-retry
   selector: '[data-testid="fleet-task-retry"]'
   kind: interactive
+- id: fleet-acp-file-choose
+  selector: '[data-testid="fleet-acp-file-choose"]'
+  kind: interactive
+  optional: true
+- id: fleet-acp-file-remove
+  selector: '[data-testid="fleet-acp-file-remove"]'
+  kind: interactive
+  optional: true
+- id: fleet-acp-file-error
+  selector: '[data-testid="fleet-acp-file-error"]'
+  kind: display
+  optional: true
+- id: fleet-acp-file-summary
+  selector: '[data-testid="fleet-acp-file-summary"]'
+  kind: display
+  optional: true
+- id: fleet-acp-file-preview
+  selector: '[data-testid="fleet-acp-file-preview"]'
+  kind: display
+  optional: true
+- id: fleet-acp-file-confirm
+  selector: '[data-testid="fleet-acp-file-confirm"]'
+  kind: interactive
+  optional: true
 - id: fleet-acp-text-approval
   selector: '[data-testid="fleet-acp-text-approval"]'
   kind: display
@@ -17832,6 +17856,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R221–R225 `TC-AGENT-074` 检查离线 ACP 公开文本的复核、无效回执、独立确认和移除。TC-AGENT-065、066 保留默认纯任务模式。Windows 与 macOS 系统选择器、权限及程序实收文字另需托管证据。
 
 R212–R216 `TC-AGENT-073` 原生 QA 主窗口用无效占位符检查复核、密钥字段、重开和取消，不提交读取请求。
 

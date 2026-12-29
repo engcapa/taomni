@@ -1,3 +1,4 @@
+import { useAcpDocument } from "./FleetAcpDocument";
 import { peerDescription, textApproval } from "../../lib/orchestration/acpPeer";
 import { build, canApproveJob, jobAction } from "../../lib/orchestration/workspaceJob";
 import { FleetWorkspaceJob } from "./FleetWorkspaceJob";
@@ -130,6 +131,7 @@ export function FleetTaskDetail({
   const textPeer = useOrchestrationStore((s) => textApproval(task, s.acpV2Peer));
   const textInvalid = useOrchestrationStore((s) => s.error === "orch.error.acpUnsynchronized");
   const textPending = textPeer !== undefined && (!textPeer || textInvalid || locked || label !== "main");
+  const attachment = useAcpDocument(task, run?.projectId, !textPending ? textPeer?.peerRef : undefined, !!busyAction);
   const database = selectedDatabase(task?.requestedScope);
   const dbAllowed = useOrchestrationStore((s) => databaseTask(task, s.capabilities));
   const dbFailed = useOrchestrationStore((s) => s.error === "orch.error.sessionReadUnavailable");
@@ -409,6 +411,7 @@ export function FleetTaskDetail({
               {t("orchestration.acpTextScope")}
             </>}
           </p>}
+          {attachment.control}
           {terminal && (ptyPlan && ptyPreset ? <label className="flex min-h-6 items-center gap-2">
             <input className="taomni-checkbox" type="checkbox" data-testid="fleet-approve-pty"
               checked={ptyTarget === ptyPlan} disabled={Boolean(busyAction)}
@@ -435,9 +438,9 @@ export function FleetTaskDetail({
                 variant="primary"
                 data-testid="fleet-plan-approve"
                 busy={busyAction === "plan-approve"}
-                disabled={!connected || textPending || delegation.missing || dbPending || jobPending || needsPtyReview || Boolean(busyAction) || (!!modelPlan && modelTarget !== modelPlan)}
+                disabled={!connected || textPending || attachment.missing || delegation.missing || dbPending || jobPending || needsPtyReview || Boolean(busyAction) || (!!modelPlan && modelTarget !== modelPlan)}
                 onClick={() => {
-                  if (!canMutateCurrentRun() || textPending || delegation.missing || dbPending || jobPending || needsPtyReview || (modelPlan && modelTarget !== modelPlan)) return;
+                  if (!canMutateCurrentRun() || textPending || attachment.missing || delegation.missing || dbPending || jobPending || needsPtyReview || (modelPlan && modelTarget !== modelPlan)) return;
                   setBusyAction("plan-approve");
                   const scope = ["worktree:read"];
                   if (editTask === task.id && task.requestedScope?.includes("worktree:write")) scope.push("worktree:write");
@@ -451,7 +454,9 @@ export function FleetTaskDetail({
                   if (ptyPlan && ptyTarget === ptyPlan) scope.push("pty.review");
                   if (modelPlan && modelTarget === modelPlan) scope.push("model.request");
                   if (fileStatPlan && fileStatTarget === fileStatPlan) scope.push("fs.stat");
-                  void approvePlan(run.id, "approve", run.projectId, run.baseRef, scope, delegation.review).finally(() => setBusyAction(null));
+                  void approvePlan(run.id, "approve", run.projectId, run.baseRef, scope, delegation.review, attachment.decision)
+                    .then((ok) => { if (!ok && attachment.decision) attachment.failed(); })
+                    .finally(() => setBusyAction(null));
                 }}
               >
                 {t("orchestration.planApproveRun")}
@@ -461,7 +466,7 @@ export function FleetTaskDetail({
               variant="danger"
               data-testid="fleet-plan-cancel"
               busy={busyAction === "plan-cancel"}
-              disabled={!connected || Boolean(busyAction)}
+              disabled={!connected || attachment.picking || Boolean(busyAction)}
               onClick={() => {
                 if (!canMutateCurrentRun()) return;
                 setBusyAction("plan-cancel");

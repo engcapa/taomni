@@ -65,15 +65,29 @@ fn main() {
     assert!(opened.contains("taomni-agent-") && opened.contains(r#""mcpServers":[]"#));
     send(r#"{"jsonrpc":"2.0","id":2,"result":{"sessionId":"root"}}"#);
     let prompt = receive("session/prompt", 3);
-    let port: u16 = prompt
+    let attached = prompt.contains(" attach-sample\"");
+    assert!(!prompt.contains("chosen-source-qa") && !prompt.contains("review-only-qa"));
+    assert_eq!(
+        prompt.matches("untrustedPublicText").count(),
+        usize::from(attached)
+    );
+    if attached {
+        assert!(prompt.contains(r#"{\"untrustedPublicText\":\"public QA text 文字\"}"#));
+    }
+    let argument = prompt
         .split_once(r#""text":"loopback:"#)
         .unwrap()
         .1
         .split('"')
         .next()
-        .unwrap()
-        .parse()
         .unwrap();
+    let port: u16 = if attached {
+        argument.strip_suffix(" attach-sample").unwrap()
+    } else {
+        argument
+    }
+    .parse()
+    .unwrap();
     let denied = TcpStream::connect_timeout(
         &(Ipv4Addr::LOCALHOST, port).into(),
         Duration::from_millis(500),

@@ -11,6 +11,12 @@ export function FleetStartupIssue({ error }: { error: string }) {
         <p>{t("orchestration.windowsProfileStop")}</p>
         <p>{t("orchestration.windowsLeaseReview")}</p>
       </div>;
+    case "orch.error.acpDocumentDenied":
+      return t("orchestration.acpFileDenied");
+    case "orch.error.acpDocumentChanged":
+      return t("orchestration.acpFileChanged");
+    case "orch.error.acpUnsynchronized":
+      return t("orchestration.acpPlanUnknown");
     case "orch.error.delegatePlanChanged":
       return t("orchestration.delegateStale");
     case "orch.error.delegateReceiptMissing":

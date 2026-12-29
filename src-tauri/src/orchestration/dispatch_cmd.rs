@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 #[derive(Clone)]
 pub(super) struct DispatchHostContext {
+    pub acp_documents: std::sync::Arc<super::acp_document::Reviews>,
     pub vault_locked: bool,
     pub vault_epoch: u64,
     pub data_dir: Option<std::path::PathBuf>,
@@ -147,6 +148,7 @@ pub(super) fn dispatch_command(
                     "orch.error.invalidApprovedScope",
                 ));
             }
+            super::acp_document::approve(store, principal, req, host, now)?;
             if decision == "approve" {
                 super::delegate_plan::approve(
                     store,
@@ -176,13 +178,17 @@ pub(super) fn dispatch_command(
                     now,
                 )?;
             }
+            let mut receipt = json!({
+                "runId": run_id,
+                "decision": decision,
+                "affectedTasks": count
+            });
+            if req.params.get("acpDocumentReview").is_some() {
+                receipt["acpDocumentReviewed"] = json!(true);
+            }
             (
                 seq,
-                json!({
-                    "runId": run_id,
-                    "decision": decision,
-                    "affectedTasks": count
-                }),
+                receipt,
                 Some(if decision == "approve" {
                     "observe_run"
                 } else {

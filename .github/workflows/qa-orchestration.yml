@@ -315,6 +315,14 @@ jobs:
           cargo test --locked --lib orchestration -- --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           grep -F 'temp_index_checkpoint_restores_managed_worktree_and_enforces_r3_03_in_place_guards ... ok' ../evidence/unit-regressions.log
+          grep -F 'r221_document_picker_requires_main_current_vault_and_original_single_plan ... ok' ../evidence/unit-regressions.log
+          grep -F 'r221_document_accepts_only_bounded_public_utf8_under_the_recorded_root ... ok' ../evidence/unit-regressions.log
+          grep -F 'r221_review_changes_expiry_and_approval_rollback_leave_no_document_authority ... ok' ../evidence/unit-regressions.log
+          grep -F 'r221_document_release_is_single_use_without_path_or_body_in_events_settings_or_backup ... ok' ../evidence/unit-regressions.log
+          grep -F 'r221_dropping_document_marker_cannot_turn_it_into_an_ordinary_text_plan ... ok' ../evidence/unit-regressions.log
+          grep -F 'r221_document_guard_rechecks_vault_lease_dispatch_grant_and_file_at_write_time ... ok' ../evidence/unit-regressions.log
+          grep -F 'r221_dismissal_targets_one_pending_ticket_and_never_reopens_the_picker ... ok' ../evidence/unit-regressions.log
+          grep -F 'r221_preflight_refuses_replaced_or_already_released_documents_before_native_spawn ... ok' ../evidence/unit-regressions.log
           grep -F 'r212_cost_amounts_keep_signed_decimal_tokens_and_distinct_currency_units ... ok' ../evidence/unit-regressions.log
           grep -F 'r212_cost_reports_preserve_exact_signs_and_missing_days_without_zero_filling ... ok' ../evidence/unit-regressions.log
           grep -F 'r212_cost_pages_reject_mixed_projects_invalid_units_and_replayed_or_incomplete_pages ... ok' ../evidence/unit-regressions.log

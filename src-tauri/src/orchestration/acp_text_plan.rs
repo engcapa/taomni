@@ -54,7 +54,7 @@ impl Pin {
              FROM tasks t JOIN runs r ON r.id=t.run_id WHERE t.id=?1",
             [task],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?))
         ).map_err(|_|unavailable())?;
-        let body = json!([
+        let mut body = json!([
             "taomni.acp.text.v1",
             store.generation(),
             run,
@@ -65,6 +65,9 @@ impl Pin {
             at,
             self.binding()
         ]);
+        if let Some(reference) = crate::orchestration::acp_document::bound(store, task)? {
+            body = json!(["taomni.acp.text.document.v1", body, reference]);
+        }
         let value = json!(hex::encode(Sha256::digest(body.to_string()))).to_string();
         Ok((run, value, at))
     }

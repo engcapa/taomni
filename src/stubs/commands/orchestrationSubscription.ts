@@ -72,6 +72,8 @@ export function subscriptionFixture(
     ...(fixture === "usage-calendar" ? { windowLabel: "main", capabilities: ["usage-ledger", "usage.calendar"] } : {}),
     ...(fixture === "usage-import" ? { windowLabel: "main", capabilities: ["usage.import.progress", "usage.import.source", "usage-ledger"] } : {}),
     ...(fixture === "delegate-plan" ? { windowLabel: "main", capabilities: ["delegate.plan", "run.plan", "run.tools", "model.review"] } : {}),
+    ...(textOnly && new URLSearchParams(window.location.search).get("document") === "1"
+      ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "acp.document"] } : {}),
     ...(fixture === "acp-background" ? { windowLabel: "main", capabilities: ["acp.cancel"] } : {}),
     ...(modelReview ? { windowLabel: "main", capabilities: ["run.plan", "run.tools", "model.review", "document.proposals",
       ...(fixture === "account-limits" ? ["provider.accounts"] : []), ...(responsesReview ? ["model.responses"] : [])] } : {}),

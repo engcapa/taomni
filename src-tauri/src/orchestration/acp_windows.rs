@@ -36,6 +36,7 @@ pub(super) async fn open(plan: &AcpLaunchPlan, pin: &Pin) -> Result<Transport> {
     let binding = Binding::new(plan, pin, &cli, Path::new(&path), vault)?;
     let epoch = plan.attempt_epoch;
     binding.verify(&owner, epoch, None, read_private)?;
+    binding.verify_document(&owner)?;
     // Prepare and measure in a blocking task without the Vault or SQLite
     // locks. A dropped future cannot release the suspended provider.
     let candidate = binding.clone();
@@ -56,6 +57,7 @@ pub(super) async fn open(plan: &AcpLaunchPlan, pin: &Pin) -> Result<Transport> {
         return Err(unavailable());
     }
     binding.verify(&owner, epoch, None, read_private)?;
+    binding.verify_document(&owner)?;
     let (session, streams) =
         launch_admission::spawn(move || suspended.start()).map_err(|_| unavailable())?;
     Ok(Transport {

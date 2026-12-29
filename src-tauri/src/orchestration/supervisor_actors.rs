@@ -630,7 +630,7 @@ pub(crate) async fn spawn_and_submit_actor(
                     fresh.as_ref(),
                 ));
             }
-            if let Err(err) = a.submit_supervised_prompt(prompt).await {
+            if let Err(err) = a.submit_initial_prompt(claim, prompt).await {
                 return Err(ActorLaunchFailure::stopped(
                     err,
                     a.stop().await,

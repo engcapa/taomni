@@ -93,6 +93,18 @@ impl Binding {
         })
     }
 
+    #[cfg(any(windows, target_os = "macos"))]
+    pub(super) fn verify_document(&self, owner: &OrchestrationService) -> Result<()> {
+        crate::orchestration::acp_document::before_start(
+            owner,
+            self.vault,
+            &self.pin,
+            &self.run,
+            &self.task,
+            &self.dispatch,
+        )
+    }
+
     pub(super) fn live(&self, owner: &OrchestrationService) -> bool {
         owner.is_primary_writer()
             && !owner.is_vault_locked()
