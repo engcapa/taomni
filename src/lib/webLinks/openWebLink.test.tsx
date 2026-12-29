@@ -1,4 +1,4 @@
-import type { LinkProposal, WebLinkPreference } from "../webLinks/client";
+import type { LinkProposal, WebLinkPreference } from "./client";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t } from "../i18n";
@@ -40,9 +40,9 @@ vi.mock("../ipc/browser", async (importOriginal) => {
   };
 });
 vi.mock("../sftp", () => ({ openExternalUrl: mocks.openExternalUrl }));
-vi.mock("./openBrowser", () => ({ applyBrowserOpenDisposition: mocks.applyBrowserOpenDisposition }));
+vi.mock("../browser/openBrowser", () => ({ applyBrowserOpenDisposition: mocks.applyBrowserOpenDisposition }));
 
-vi.mock("../webLinks/client", () => ({
+vi.mock("./client", () => ({
   readWebLinkPreference: mocks.read,
   prepareWebLink: mocks.prepare,
   decideWebLink: mocks.decide,

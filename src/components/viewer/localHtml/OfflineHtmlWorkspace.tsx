@@ -8,7 +8,7 @@ import { closeHtmlSelection } from "../../../lib/openFile/localHtmlClose";
 import { bindHtmlPreviewCommands } from "../../../lib/openFile/htmlPreviewCommands";
 import { useOfflineExit } from "../../../lib/openFile/localHtmlExit";
 import { offlineHtml } from "../../../lib/openFile/offlineHtml";
-import { openWebLink } from "../../../lib/browser/openWebLink";
+import { openWebLink } from "../../../lib/webLinks/openWebLink";
 import { Button } from "../../ui/Button";
 import { HtmlDocumentTabs } from "./HtmlDocumentTabs";
 import { LocalHtmlDocument } from "./LocalHtmlDocument";

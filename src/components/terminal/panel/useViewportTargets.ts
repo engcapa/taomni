@@ -5,7 +5,7 @@ import type { Terminal } from "@xterm/xterm";
 import { openExplorer } from "../../../lib/explorer/openExplorer";
 import { openFile } from "../../../lib/openFile";
 import { writeText } from "../../../lib/clipboard";
-import { openWebLink, type WebLinkTarget } from "../../../lib/browser/openWebLink";
+import { openWebLink, type WebLinkTarget } from "../../../lib/webLinks/openWebLink";
 import { effectiveFileType, parentPath, sftpStat } from "../../../lib/sftp";
 import { revealAndWait } from "../../filebrowser/useFileReveal";
 import { useViewerLabels } from "../../viewer/viewerLabels";

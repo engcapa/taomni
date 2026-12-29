@@ -1,6 +1,6 @@
 // Renderer model only. The native implementation owns signature checks,
 // actual WebView identity, SQLite persistence and operating system handoff.
-import { validateWebUrl } from "../lib/browser/url";
+import { validateWebUrl } from "../lib/webLinks/url";
 import type { LinkOffer, WebLinkPreference } from "../lib/webLinks/client";
 import { recordExternalOpen, STUB_STATE_KEY } from "./commands/browserStubState";
 import { emitTo } from "./tauri-event";

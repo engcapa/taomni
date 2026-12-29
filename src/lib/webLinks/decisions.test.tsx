@@ -5,7 +5,7 @@ import {
 } from "../../stubs/commands/browserStubState";
 import { webLinkStub } from "../../stubs/webLinkStub";
 import { AppDialogProvider, confirmAppDialog, webLinkAppDialog } from "../appDialogs";
-import { openWebLink, resetWebLinkState, type OpenWebLinkResult } from "../browser/openWebLink";
+import { openWebLink, resetWebLinkState, type OpenWebLinkResult } from "./openWebLink";
 import { clearPendingSettingsSection, consumePendingSettingsSection } from "../settingsNavigation";
 import { decideWebLink, prepareWebLink, readWebLinkPreference, saveWebLinkPreference } from "./client";
 import { registerLinkWindow } from "./window";

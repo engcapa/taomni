@@ -4,7 +4,7 @@ import { deferred } from "./tests/pluginFrontendHarness";
 import { createPluginFrontendApi, installPluginFrontendHost } from "./pluginFrontendHost";
 
 const mocks = vi.hoisted(() => ({ invoke: vi.fn(), cancel: vi.fn().mockResolvedValue(true), open: vi.fn() }));
-vi.mock("./browser/openWebLink", () => ({ openWebLink: mocks.open }));
+vi.mock("./webLinks/openWebLink", () => ({ openWebLink: mocks.open }));
 vi.mock(import("./ipc/plugin"), async (original) => ({
   ...await original(), invokePlugin: mocks.invoke, cancelPluginRequest: mocks.cancel,
 }));

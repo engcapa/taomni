@@ -23,7 +23,7 @@ import {
   webLinkAnchorFromSelection,
   webLinkAnchorFromTarget,
   webLinkMenuPointForAnchor,
-} from "../../../lib/browser/openWebLink";
+} from "../../../lib/webLinks/openWebLink";
 import { openExternalUrl } from "../../../lib/sftp";
 import { openExplorer } from "../../../lib/explorer/openExplorer";
 import { codeHighlightStyle } from "../../../lib/codeViewTheme";

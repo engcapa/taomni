@@ -19,7 +19,7 @@ import {
   getDefaultLinkTarget,
   openWebLink,
   primeWebLinkTarget,
-} from "../browser/openWebLink";
+} from "../webLinks/openWebLink";
 import type { LinkPreference } from "../webLinks/client";
 
 export type MailWebLinkTarget = "default" | "internal" | "system";

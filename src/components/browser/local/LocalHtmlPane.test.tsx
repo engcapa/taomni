@@ -79,7 +79,7 @@ vi.mock("../../../lib/sftp", () => ({
   sftpOpenPath: mocks.sftpOpenPath,
 }));
 vi.mock("../../../lib/ipc/files", () => ({ selectFilePath: mocks.selectFilePath }));
-vi.mock("../../../lib/browser/openWebLink", () => ({
+vi.mock("../../../lib/webLinks/openWebLink", () => ({
   openWebLink: mocks.openWebLink,
   getDefaultLinkTarget: mocks.getDefaultLinkTarget,
   refreshDefaultLinkTarget: mocks.refreshDefaultLinkTarget,

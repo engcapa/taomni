@@ -19,8 +19,8 @@ vi.mock("../../../lib/sftp", async (load) => ({
 vi.mock("../../../lib/openFile", () => ({ openFile: mocks.file }));
 vi.mock("../../../lib/explorer/openExplorer", () => ({ openExplorer: mocks.explorer }));
 vi.mock("../../../lib/clipboard", () => ({ writeText: mocks.write }));
-vi.mock("../../../lib/browser/openWebLink", async (load) => ({
-  ...await load<typeof import("../../../lib/browser/openWebLink")>(), openWebLink: mocks.web,
+vi.mock("../../../lib/webLinks/openWebLink", async (load) => ({
+  ...await load<typeof import("../../../lib/webLinks/openWebLink")>(), openWebLink: mocks.web,
 }));
 
 afterEach(() => { cleanup(); vi.resetAllMocks(); });

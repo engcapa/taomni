@@ -7,7 +7,7 @@ import {
 import { applyBrowserAction, useBrowserStore } from "../../../stores/browserStore";
 import { useDocumentStore } from "../../../stores/documentStore";
 import { useT } from "../../../lib/i18n";
-import { openWebLink, getDefaultLinkTarget, refreshDefaultLinkTarget } from "../../../lib/browser/openWebLink";
+import { openWebLink, getDefaultLinkTarget, refreshDefaultLinkTarget } from "../../../lib/webLinks/openWebLink";
 import { localHtmlErrorDetail } from "../../../lib/browser/openLocalHtml";
 import { consumeLocalHtmlTransferRetention, resetLocalHtmlTabUiState } from "../../../lib/openFile/localHtmlTransferState";
 import { onBrowserUiEvent } from "../browserCommands";

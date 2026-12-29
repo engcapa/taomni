@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AsrPanel } from "./AsrPanel";
 import { useAiStore } from "../../stores/aiStore";
-import { resetWebLinkState } from "../../lib/browser/openWebLink";
+import { resetWebLinkState } from "../../lib/webLinks/openWebLink";
 const ipc = vi.hoisted(() => vi.fn());
 const picker = vi.hoisted(() => vi.fn());
 const progressListeners = vi.hoisted(() => new Set<(event: { payload: unknown }) => void>());

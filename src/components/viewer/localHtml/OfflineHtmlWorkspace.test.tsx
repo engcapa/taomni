@@ -21,7 +21,7 @@ vi.mock("../../../lib/runtime", async importOriginal => ({
 }));
 vi.mock("../../../lib/clipboard", () => ({ writeText: mock.writeText }));
 vi.mock("../../../lib/openFile", () => ({ openFile: vi.fn() }));
-vi.mock("../../../lib/browser/openWebLink", () => ({ openWebLink: vi.fn() }));
+vi.mock("../../../lib/webLinks/openWebLink", () => ({ openWebLink: vi.fn() }));
 vi.mock("../../../lib/explorer/openExplorer", () => ({ openExplorer: vi.fn() }));
 vi.mock("../../../lib/openFile/offlineHtml", () => ({ offlineHtml: null }));
 

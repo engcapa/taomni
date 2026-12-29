@@ -12,7 +12,7 @@ import {
   isWebLinkHref,
   openWebLink,
   primeWebLinkTarget,
-} from "../../../lib/browser/openWebLink";
+} from "../../../lib/webLinks/openWebLink";
 import type { TranslateFn } from "../../../lib/i18n";
 import type { MenuItem } from "../../ContextMenu";
 

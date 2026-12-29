@@ -1,6 +1,6 @@
 import { createdTabFields } from "./sessionCreateIntent";
 import { useCallback } from "react";
-import { openWebLink } from "../../lib/browser/openWebLink";
+import { openWebLink } from "../../lib/webLinks/openWebLink";
 import type { Tab } from "../../types";
 import { type SessionConfig } from "../../lib/ipc";
 import { getSessionTerminalProfile, loadTerminalDefaultProfile } from "../../lib/terminalProfile";

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Terminal } from "@xterm/xterm";
-import { resetWebLinkState } from "../../../lib/browser/openWebLink";
+import { resetWebLinkState } from "../../../lib/webLinks/openWebLink";
 import {
   installTerminalWebLinks,
   resolveTerminalWebLink,
@@ -45,8 +45,8 @@ vi.mock("@xterm/addon-web-links", () => ({
     dispose() { mocks.disposed = true; }
   },
 }));
-vi.mock("../../../lib/browser/openWebLink", async (original) => ({
-  ...await original<typeof import("../../../lib/browser/openWebLink")>(),
+vi.mock("../../../lib/webLinks/openWebLink", async (original) => ({
+  ...await original<typeof import("../../../lib/webLinks/openWebLink")>(),
   openWebLink: mocks.openWebLink,
 }));
 

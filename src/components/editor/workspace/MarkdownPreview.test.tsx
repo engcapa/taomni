@@ -1,27 +1,15 @@
+import { observeCoreLinkActions } from "../../../test/coreLinkActions";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MarkdownPreview } from "./MarkdownPreview";
 import { WorkspaceActionHost } from "./workspaceActionHost";
 import type { OpenFileState } from "./codeWorkspaceModel";
-import { resetWebLinkState } from "../../../lib/browser/openWebLink";
+import { resetWebLinkState } from "../../../lib/webLinks/openWebLink";
 
 const calls = vi.hoisted(() => ({ render: vi.fn() }));
-const linkIo = vi.hoisted(() => ({
-  browserRequestOpen: vi.fn(),
-  browserLinkTargetRead: vi.fn(),
-  openExternalUrl: vi.fn(),
-}));
+let links: ReturnType<typeof observeCoreLinkActions>;
 vi.mock("./model/mermaid", () => ({ renderMermaid: calls.render }));
-vi.mock("../../../lib/ipc/browser", async (original) => ({
-  ...await original<typeof import("../../../lib/ipc/browser")>(),
-  browserRequestOpen: linkIo.browserRequestOpen,
-  browserLinkTargetRead: linkIo.browserLinkTargetRead,
-  listenBrowserPreferences: vi.fn(async () => () => {}),
-}));
-vi.mock("../../../lib/sftp", async (original) => ({
-  ...await original<typeof import("../../../lib/sftp")>(),
-  openExternalUrl: linkIo.openExternalUrl,
-}));
+
 vi.mock("./codeWorkspaceModel", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./codeWorkspaceModel")>()),
   hashString: (value: string) => value.length,
@@ -32,12 +20,16 @@ vi.mock("./codeWorkspaceModel", async (importOriginal) => ({
 
 beforeEach(() => {
   resetWebLinkState();
-  linkIo.browserLinkTargetRead.mockResolvedValue({ linkTarget: "internal", revision: 1 });
-  linkIo.browserRequestOpen.mockResolvedValue({ operationId: "op", disposition: "focused" });
-  linkIo.openExternalUrl.mockResolvedValue(undefined);
+  links = observeCoreLinkActions();
 });
 
-afterEach(() => { cleanup(); resetWebLinkState(); delete document.documentElement.dataset.appTheme; vi.clearAllMocks(); });
+afterEach(() => {
+  vi.restoreAllMocks();
+  cleanup();
+  resetWebLinkState();
+  delete document.documentElement.dataset.appTheme;
+  vi.clearAllMocks();
+});
 
 it("keeps search marks, scroll and the completed diagram while changing only preview appearance", async () => {
   document.documentElement.dataset.appTheme = "light";
@@ -75,15 +67,28 @@ it("offers the shared web link menu for preview anchors and dispatches the chose
   const anchor = await screen.findByRole("link", { name: "Documentation" });
   fireEvent.contextMenu(anchor);
   const internal = await screen.findByTestId("context-menu-item-web-open-internal");
-  expect(internal).toHaveAttribute("aria-checked", "true");
+  expect(internal).toHaveAttribute("aria-checked", "false");
   fireEvent.click(internal);
-  await waitFor(() => expect(linkIo.browserRequestOpen).toHaveBeenCalledWith({
-    requestId: expect.stringMatching(/^web-link-/),
-    source: "markdown",
-    resource: { kind: "web", url: "https://example.test/docs?q=1" },
+  const href = "https://example.test/docs?q=1";
+  await waitFor(() => expect(links.review).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    href, pluginUnavailable: true,
+  })));
+  expect(links.prepare).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    requestId: expect.stringMatching(/^web-link-/), source: "markdown", target: "plugin", href,
   }));
+  await waitFor(() => expect(links.decide).toHaveBeenCalledExactlyOnceWith(expect.any(String), "cancel"));
+  expect(links.system).not.toHaveBeenCalled();
+  expect(links.direct).not.toHaveBeenCalled();
 
   fireEvent.contextMenu(screen.getByRole("link", { name: "Documentation" }));
-  fireEvent.click(await screen.findByTestId("context-menu-item-web-open-system"));
-  await waitFor(() => expect(linkIo.openExternalUrl).toHaveBeenCalledWith("https://example.test/docs?q=1"));
+  const system = await screen.findByTestId("context-menu-item-web-open-system");
+  expect(system).toHaveAttribute("aria-checked", "false");
+  fireEvent.click(system);
+  await waitFor(() => expect(links.system).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    requestId: expect.stringMatching(/^web-link-/), source: "markdown", target: "system", href,
+  })));
+  expect(links.prepare).toHaveBeenCalledTimes(2);
+  expect(links.prepare.mock.calls[0][0].requestId).not.toBe(links.prepare.mock.calls[1][0].requestId);
+  expect(links.review).toHaveBeenCalledTimes(1);
+  expect(links.direct).not.toHaveBeenCalled();
 });

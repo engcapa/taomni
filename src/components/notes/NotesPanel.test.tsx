@@ -9,8 +9,8 @@ const invokeMock = vi.hoisted(() => vi.fn());
 const openWebLinkMock = vi.hoisted(() => vi.fn(async () => ({ ok: true, target: "internal", requestId: "test" })));
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
-vi.mock("../../lib/browser/openWebLink", async (original) => ({
-  ...await original<typeof import("../../lib/browser/openWebLink")>(),
+vi.mock("../../lib/webLinks/openWebLink", async (original) => ({
+  ...await original<typeof import("../../lib/webLinks/openWebLink")>(),
   openWebLink: openWebLinkMock,
 }));
 

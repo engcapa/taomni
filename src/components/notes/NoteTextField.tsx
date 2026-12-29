@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
-import { isWebLinkMenuKeyEvent, openWebLink, useWebLinkMenu } from "../../lib/browser/openWebLink";
+import { isWebLinkMenuKeyEvent, openWebLink, useWebLinkMenu } from "../../lib/webLinks/openWebLink";
 import { useT } from "../../lib/i18n";
 import { extractNoteUrls, findNoteUrlAtIndex } from "../../lib/notes/noteLinks";
 import { useAppStore } from "../../stores/appStore";

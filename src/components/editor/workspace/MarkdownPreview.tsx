@@ -7,7 +7,7 @@ import {
   webLinkAnchorFromSelection,
   webLinkAnchorFromTarget,
   webLinkMenuPointForAnchor,
-} from "../../../lib/browser/openWebLink";
+} from "../../../lib/webLinks/openWebLink";
 import { consumeMarkdownJump, headingIndex, useMarkdownJump } from "../../../lib/markdownLinks";
 import { markdownDirectory } from "../../../lib/markdownAssets";
 import { documentPathKey, joinRootPath } from "../../../lib/openFile/pathIdentity";

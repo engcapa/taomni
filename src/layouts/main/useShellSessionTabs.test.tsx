@@ -1,12 +1,12 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { openWebLink, type OpenWebLinkResult } from "../../lib/browser/openWebLink";
+import { openWebLink, type OpenWebLinkResult } from "../../lib/webLinks/openWebLink";
 import { t } from "../../lib/i18n";
 import type { SessionConfig } from "../../lib/ipc";
 import { useShellSessionTabs } from "./useShellSessionTabs";
 import { useSessionStore } from "../../stores/sessionStore";
 
-vi.mock("../../lib/browser/openWebLink", () => ({ openWebLink: vi.fn() }));
+vi.mock("../../lib/webLinks/openWebLink", () => ({ openWebLink: vi.fn() }));
 
 const bookmark: SessionConfig = {
   id: "original", name: "Docs", session_type: "Browser", host: "///docs.example.test", port: 8443,

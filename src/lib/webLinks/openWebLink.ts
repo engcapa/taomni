@@ -1,5 +1,4 @@
-/** Core-owned ordinary HTTP(S) link dispatch. The historical import path
- * stays stable for existing callers. The browser engine is never invoked.
+/** Core-owned HTTP(S) link dispatch shared by documents, sessions and modules.
  * Default requests are prepared and consumed by the same native WebView.
  * Context menus freeze their URL and retain the original source guard.
  */
@@ -7,14 +6,13 @@ import { useCallback, useRef } from "react";
 import { useContextMenu, type MenuItem } from "../../components/ContextMenu";
 import { useAppStore } from "../../stores/appStore";
 import { writeText } from "../clipboard";
-import { LinkGestures } from "../webLinks/gestures";
-export { LINK_DEDUPE_WINDOW_MS, REQUEST_DEDUPE_WINDOW_MS } from "../webLinks/gestures";
+import { LinkGestures } from "./gestures";
+export { LINK_DEDUPE_WINDOW_MS, REQUEST_DEDUPE_WINDOW_MS } from "./gestures";
 import { t as translate, type TranslateFn } from "../i18n";
 import { webLinkAppDialog } from "../appDialogs";
 import { openSettingsSection } from "../settingsNavigation";
-import { captureLinkWindow } from "../webLinks/window";
-import { decideWebLink, listenWebLinkPreference, prepareWebLink, readWebLinkPreference, type LinkPreference } from "../webLinks/client";
-import type { BrowserOpenResult } from "../ipc/browser";
+import { captureLinkWindow } from "./window";
+import { decideWebLink, listenWebLinkPreference, prepareWebLink, readWebLinkPreference, type LinkPreference } from "./client";
 import { displayHost, validateWebUrl, type AddressErrorReason } from "./url";
 
 export type WebLinkTarget = "default" | "internal" | "plugin" | "system";
@@ -60,7 +58,6 @@ export interface OpenWebLinkSuccess {
   ok: true;
   target: ResolvedWebLinkTarget;
   requestId: string;
-  result?: BrowserOpenResult;
   /** True when this call was suppressed as a repeat of the same gesture. */
   deduplicated?: boolean;
 }
@@ -85,7 +82,6 @@ export interface OpenWebLinkHandled {
   handled: "copy" | "manage" | "cancel";
   requestId: string;
   deduplicated?: boolean;
-  result?: never;
   target?: never;
 }
 
@@ -134,7 +130,7 @@ export type WebLinkValidation = ValidatedWebLink | InvalidWebLink;
 const MAX_REASON_LENGTH = 240;
 const URL_IN_TEXT = /\b(?:https?|ftp|file|mailto|javascript|data|blob|tauri|taomni-[a-z-]+):[^\s"'<>]+/gi;
 
-function nextRequestId(): string {
+export function nextWebLinkRequestId(): string {
   return `web-link-${crypto.randomUUID()}`;
 }
 
@@ -433,7 +429,7 @@ export async function openWebLink(request: OpenWebLinkRequest): Promise<OpenWebL
     };
   }
   const suppliedId = typeof request.requestId === "string" ? request.requestId.trim() : "";
-  const requestId = suppliedId || nextRequestId();
+  const requestId = suppliedId || nextWebLinkRequestId();
   const source = typeof request.source === "string" && request.source ? request.source : "workspace";
   const args = {
     href: validated.href, source, target: request.target, requestId,
@@ -533,7 +529,7 @@ export function buildWebLinkMenuItems(args: BuildWebLinkMenuItemsArgs): MenuItem
   const translateFn = args.translate;
   const requestId = typeof args.requestId === "string" && args.requestId.trim()
     ? args.requestId.trim()
-    : nextRequestId();
+    : nextWebLinkRequestId();
   const sourceValid = () => (args.isValid ? args.isValid() : true);
 
   const dispatch = (target: "internal" | "system") => {

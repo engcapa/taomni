@@ -1,5 +1,5 @@
 import type { EditorView } from "@codemirror/view";
-import { openWebLink } from "../../../lib/browser/openWebLink";
+import { openWebLink } from "../../../lib/webLinks/openWebLink";
 import { openExplorer } from "../../../lib/explorer/openExplorer";
 import { parentPath, sftpOpenPath } from "../../../lib/sftp";
 import { openFile } from "../../../lib/openFile";

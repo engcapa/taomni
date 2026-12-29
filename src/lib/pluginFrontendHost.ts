@@ -116,7 +116,7 @@ export function createPluginFrontendApi(slug: string, isCurrent: () => boolean):
     calculatorRateUpdates: slug === "calculator",
     openBrowserLink: async (url) => {
       if (disposed || !isCurrent()) throw new DOMException("Module activation changed", "AbortError");
-      const { openWebLink } = await import("./browser/openWebLink");
+      const { openWebLink } = await import("./webLinks/openWebLink");
       if (disposed || !isCurrent()) throw new DOMException("Module activation changed", "AbortError");
       const result = await openWebLink({
         href: url, source: "signed-module", moduleId: `taomni-plugin-${slug}`,

@@ -18,8 +18,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@tauri-apps/plugin-shell", () => ({ open: mocks.shellOpen }));
-vi.mock("../browser/openWebLink", async (original) => {
-  const actual = await original<typeof import("../browser/openWebLink")>();
+vi.mock("../webLinks/openWebLink", async (original) => {
+  const actual = await original<typeof import("../webLinks/openWebLink")>();
   return { ...actual, openWebLink: mocks.openWebLink };
 });
 

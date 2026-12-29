@@ -1,34 +1,20 @@
+import { observeCoreLinkActions } from "../../test/coreLinkActions";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resetWebLinkState } from "../../lib/browser/openWebLink";
+import { resetWebLinkState } from "../../lib/webLinks/openWebLink";
 import { NoteTextField } from "./NoteTextField";
 
-const mocks = vi.hoisted(() => ({
-  browserRequestOpen: vi.fn(),
-  browserLinkTargetRead: vi.fn(),
-  openExternalUrl: vi.fn(),
-}));
+let links: ReturnType<typeof observeCoreLinkActions>;
 
-vi.mock("../../lib/ipc/browser", async (original) => ({
-  ...await original<typeof import("../../lib/ipc/browser")>(),
-  browserRequestOpen: mocks.browserRequestOpen,
-  browserLinkTargetRead: mocks.browserLinkTargetRead,
-  listenBrowserPreferences: vi.fn(async () => () => {}),
-}));
-vi.mock("../../lib/sftp", async (original) => ({
-  ...await original<typeof import("../../lib/sftp")>(),
-  openExternalUrl: mocks.openExternalUrl,
-}));
 
 beforeEach(() => {
   resetWebLinkState();
   vi.clearAllMocks();
-  mocks.browserLinkTargetRead.mockResolvedValue({ linkTarget: "internal", revision: 1 });
-  mocks.browserRequestOpen.mockResolvedValue({ operationId: "op", disposition: "focused" });
-  mocks.openExternalUrl.mockResolvedValue(undefined);
+  links = observeCoreLinkActions();
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   cleanup();
   resetWebLinkState();
 });
@@ -39,17 +25,21 @@ function renderBody(value: string, onChange = vi.fn()) {
 }
 
 describe("NoteTextField web links", () => {
-  it("opens the URL under the caret with Ctrl/Cmd+click through the shared dispatcher", async () => {
+  it("reviews the exact URL under the caret on Ctrl/Cmd+click and honours cancellation", async () => {
     const body = renderBody("Read https://example.test/docs before tomorrow.");
     body.focus();
     body.setSelectionRange(15, 15);
     fireEvent.click(body, { ctrlKey: true });
-    await waitFor(() => expect(mocks.browserRequestOpen).toHaveBeenCalledWith({
-      requestId: expect.stringMatching(/^web-link-/),
-      source: "notepad",
-      resource: { kind: "web", url: "https://example.test/docs" },
+    await waitFor(() => expect(links.review).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      href: "https://example.test/docs", pluginUnavailable: false,
+    })));
+    expect(links.prepare).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      requestId: expect.stringMatching(/^web-link-/), source: "notepad",
+      href: "https://example.test/docs", target: "default",
     }));
-    expect(mocks.openExternalUrl).not.toHaveBeenCalled();
+    await waitFor(() => expect(links.decide).toHaveBeenCalledExactlyOnceWith(expect.any(String), "cancel"));
+    expect(links.system).not.toHaveBeenCalled();
+    expect(links.direct).not.toHaveBeenCalled();
   });
 
   it("leaves ordinary Ctrl+click on non-link text untouched and does not prevent typing", () => {
@@ -59,8 +49,8 @@ describe("NoteTextField web links", () => {
     const event = new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true });
     body.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(false);
-    expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
-    expect(mocks.openExternalUrl).not.toHaveBeenCalled();
+    expect(links.prepare).not.toHaveBeenCalled();
+    expect(links.direct).not.toHaveBeenCalled();
   });
 
   it("offers the shared link menu from Shift+F10 and opens the frozen URL once", async () => {
@@ -69,13 +59,17 @@ describe("NoteTextField web links", () => {
     body.setSelectionRange(10, 10);
     fireEvent.keyDown(body, { key: "F10", shiftKey: true });
     const internal = await screen.findByTestId("context-menu-item-web-open-internal");
-    expect(internal).toHaveAttribute("aria-checked", "true");
+    expect(internal).toHaveAttribute("aria-checked", "false");
     expect(screen.getByTestId("context-menu-item-web-open-system")).toBeInTheDocument();
     expect(screen.getByTestId("context-menu-item-web-copy-link")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("context-menu-item-web-open-system"));
-    await waitFor(() => expect(mocks.openExternalUrl).toHaveBeenCalledWith("https://example.test/docs"));
-    expect(mocks.openExternalUrl).toHaveBeenCalledTimes(1);
-    expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
+    await waitFor(() => expect(links.system).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      requestId: expect.stringMatching(/^web-link-/), source: "notepad",
+      href: "https://example.test/docs", target: "system",
+    })));
+    expect(links.prepare).toHaveBeenCalledOnce();
+    expect(links.review).not.toHaveBeenCalled();
+    expect(links.direct).not.toHaveBeenCalled();
   });
 
   it("does not open a menu when Shift+F10 is pressed outside any URL", () => {

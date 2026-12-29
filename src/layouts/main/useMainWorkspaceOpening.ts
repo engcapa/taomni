@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from "react";
-import { openWebLink } from "../../lib/browser/openWebLink";
+import { openWebLink } from "../../lib/webLinks/openWebLink";
 import { t as tr } from "../../lib/i18n";
 import { type SessionConfig } from "../../lib/ipc";
 import { effectiveFileType, sftpOpenPath, sftpStat } from "../../lib/sftp";

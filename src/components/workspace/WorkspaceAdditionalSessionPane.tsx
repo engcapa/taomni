@@ -5,7 +5,7 @@ import { ProxyTestTab } from "../../layouts/main/panels";
 import { mailSmtpPasswordRefFromOptions, sessionToMailTabInfo } from "../../layouts/main/mailSession";
 import { openBrowserBookmark } from "../../lib/webLinks/savedSession";
 import { sessionToObjectStorageConfig } from "../../lib/objectStorage";
-import { openWebLink } from "../../lib/browser/openWebLink";
+import { openWebLink } from "../../lib/webLinks/openWebLink";
 import { parseSessionOptions } from "../../lib/terminalProfile";
 import { useAppStore } from "../../stores/appStore";
 import { useSessionStore } from "../../stores/sessionStore";
