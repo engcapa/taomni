@@ -1,6 +1,6 @@
-//! Core-only, read-only adapter to the verified Mail host. Mail has no
+//! Core-only, typed adapter to the verified Mail host. Mail has no
 //! reverse Vault service, so retain its negotiated wire mode and hold a Core
-//! read permit for the entire local operation. Never accept an RPC method,
+//! operation permit through each call. Never accept an RPC method,
 //! arbitrary payload or account route from a worker.
 use super::{PluginError, PluginRegistry, RequestId, RuntimeHost, Value, cancelled};
 use crate::plugin::{ModuleManifest, PluginRecord};
@@ -15,7 +15,9 @@ use taomni_plugin_services::CoreOperationPermit;
 use tokio_util::sync::CancellationToken;
 
 mod agenda;
+mod drafts;
 pub(crate) use agenda::Request as Agenda;
+pub(crate) use drafts::Draft;
 
 const CONTACTS: &str = "mail_search_contacts";
 const MESSAGES: &str = "mail_list_cached_messages";

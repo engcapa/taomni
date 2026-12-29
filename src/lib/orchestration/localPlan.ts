@@ -38,9 +38,13 @@ export function localAction(scope?: string[]) {
 export function localCapabilities(
   raw: string[], label: string | undefined, settings: OrchestrationSubscriptionSnapshot["settings"],
 ) {
-  const list = jobCapabilities(raw.filter((item) => !isNote(item) && item !== "personal.mail" && item !== "wsl.list"), label, settings.workspaceActions);
+  const list = jobCapabilities(raw.filter((item) => !isNote(item) && item !== "personal.mail"
+    && item !== "personal.draft" && item !== "wsl.list"), label, settings.workspaceActions);
   if (label === "main" && settings.wslInventory === true) list.push("wsl.list");
-  if (label === "main" && settings.personalMail === true) list.push("personal.mail");
+  if (label === "main" && settings.personalMail === true) {
+    list.push("personal.mail");
+    if (settings.personalDraft === true) list.push("personal.draft");
+  }
   if (label === "main" && settings.publicNotes === true) list.push(noteSearch, noteRead);
   return list;
 }

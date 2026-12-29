@@ -1,4 +1,7 @@
+import { localDraftEN, localDraftZHCN } from "./orchestrationLocalDraft";
+
 export const personalEN = {
+  ...localDraftEN,
   personalTitle: "Local mail and calendar",
   personalAgenda: "Upcoming calendar events",
   personalRange: "Time range",
@@ -51,6 +54,7 @@ export const personalEN = {
   personalClose: "Close and clear",
 };
 export const personalZHCN = {
+  ...localDraftZHCN,
   personalTitle: "本地邮件与日历",
   personalAgenda: "即将开始的日程",
   personalRange: "时间范围",

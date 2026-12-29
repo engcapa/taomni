@@ -24,6 +24,9 @@ pub(super) fn validate(record: &PluginRecord, action: Action) -> Result<()> {
     let mut map = CorePluginCommandRegistry::default();
     let permissions = ["fs.dataDir".into()].into_iter().collect();
     for method in std::iter::once(IMAP_MAILBOX_OWNER).chain(action.methods().iter().copied()) {
+        if !record.manifest.commands.contains(method) {
+            return Err(unavailable());
+        }
         map.register(PluginCommandMapping {
             plugin_slug: SLUG.into(),
             min_plugin_version: "0.1.61".into(),
@@ -98,7 +101,11 @@ impl Permission {
                     None,
                     "mail",
                     1,
-                    "domain.personal.read",
+                    if self.action == Action::Draft {
+                        "domain.personal.draft"
+                    } else {
+                        "domain.personal.read"
+                    },
                     &json!({"action":self.action.name(),"status":"authorized","desktopOnly":true}),
                     now,
                 )

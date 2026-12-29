@@ -1,0 +1,463 @@
+id: TC-AGENT-092
+title: Review, save and verify a local draft with no external delivery
+description: Uses a synthetic mailbox and drops one simulated receipt. Real disk, Vault, host identity and absence of upload require
+  separate evidence.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=personal-mail&draftLoss=1
+- vault_first_run: qa-agent-092
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-personal-open"]'
+- wait_for: '[data-testid="fleet-personal-account"]'
+- assert_not_visible: '[data-testid="fleet-personal-draft"]'
+- select_option:
+    selector: '[data-testid="fleet-personal-account"]'
+    label: Local sample
+- click: '[data-testid="fleet-personal-draft"]'
+- wait_for: '[data-testid="fleet-draft-modal"]'
+- assert_not_visible: '[data-testid="fleet-personal-account"]'
+- assert_text:
+    selector: '[data-testid="fleet-draft-scope"]'
+    contains: No upload
+- assert_text:
+    selector: '[data-testid="fleet-draft-scope"]'
+    contains: Local sample
+- assert_focus_on: '[data-testid="fleet-draft-recipient"]'
+- click: '[data-testid="fleet-draft-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-draft-invalid"]'
+    contains: required
+- assert_focus_on: '[data-testid="fleet-draft-recipient"]'
+- fill:
+    selector: '[data-testid="fleet-draft-recipient"]'
+    value: receiver@example.test
+- fill:
+    selector: '[data-testid="fleet-draft-subject"]'
+    value: Agenda review
+- fill:
+    selector: '[data-testid="fleet-draft-text"]'
+    value: First version
+- press:
+    selector: '[data-testid="fleet-draft-text"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Closing removes
+- click: '[data-testid="confirm-dialog-cancel"]'
+- assert_focus_on: '[data-testid="fleet-draft-text"]'
+- press:
+    selector: '[data-testid="fleet-draft-subject"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Local sample
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: receiver@example.test
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Agenda review
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: First version
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-draft-declined"]'
+    contains: Nothing was submitted
+- assert_focus_on: '[data-testid="fleet-draft-review"]'
+- fill:
+    selector: '[data-testid="fleet-draft-text"]'
+    value: Amended draft
+- click: '[data-testid="fleet-draft-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Local sample
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: receiver@example.test
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Agenda review
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Amended draft
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-draft-result"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-draft-text"]'
+- assert_not_visible: '[data-testid="fleet-draft-review"]'
+- assert_focus_on: '[data-testid="fleet-draft-again"]'
+- click: '[data-testid="fleet-draft-again"]'
+- wait_for: '[data-testid="fleet-personal-account"]'
+- assert_not_visible: '[data-testid="fleet-personal-draft"]'
+- select_option:
+    selector: '[data-testid="fleet-personal-account"]'
+    label: Local sample
+- click: '[data-testid="fleet-personal-draft"]'
+- wait_for: '[data-testid="fleet-draft-modal"]'
+- assert_not_visible: '[data-testid="fleet-personal-account"]'
+- assert_text:
+    selector: '[data-testid="fleet-draft-scope"]'
+    contains: no verified receipt
+- assert_not_visible: '[data-testid="fleet-draft-text"]'
+- assert_focus_on: '[data-testid="fleet-draft-review"]'
+- click: '[data-testid="fleet-draft-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: does not edit or retry
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-draft-result"]'
+    contains: matches the original
+- click: '[data-testid="fleet-draft-again"]'
+- wait_for: '[data-testid="fleet-personal-account"]'
+- assert_not_visible: '[data-testid="fleet-personal-draft"]'
+- select_option:
+    selector: '[data-testid="fleet-personal-account"]'
+    label: Local sample
+- click: '[data-testid="fleet-personal-draft"]'
+- wait_for: '[data-testid="fleet-draft-modal"]'
+- assert_not_visible: '[data-testid="fleet-personal-account"]'
+- assert_text:
+    selector: '[data-testid="fleet-draft-scope"]'
+    contains: No upload
+- assert_text:
+    selector: '[data-testid="fleet-draft-scope"]'
+    contains: Local sample
+- assert_focus_on: '[data-testid="fleet-draft-recipient"]'
+- click: '[data-testid="fleet-draft-review"]'
+- wait_for: '[data-testid="fleet-draft-invalid"]'
+- fill:
+    selector: '[data-testid="fleet-draft-recipient"]'
+    value: receiver@example.test
+- fill:
+    selector: '[data-testid="fleet-draft-subject"]'
+    value: Agenda review
+- fill:
+    selector: '[data-testid="fleet-draft-text"]'
+    value: First version
+- click: '[data-testid="fleet-draft-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Local sample
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: receiver@example.test
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Agenda review
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: First version
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-draft-result"]'
+    contains: Draft saved and verified
+- assert_text:
+    selector: '[data-testid="fleet-draft-result"]'
+    contains: Nothing was uploaded or sent
+- click: '[data-testid="fleet-draft-close"]'
+- assert_not_visible: '[data-testid="fleet-draft-modal"]'
+- assert_focus_on: '[data-testid="fleet-personal-open"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Edit only for the chosen account, preserve unsaved text and decline the single-use decision.
+    ui_standard:
+    - UI-DLG-01
+    - UI-DLG-04
+    - UI-DLG-05
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-DLG-09
+    - UI-DLG-10
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-KEY-01
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 5
+    - 8
+    - 9
+    - 15
+    - 18
+    - 19
+    - 20
+    - 21
+    - 23
+    - 25
+    - 31
+    checkpoints:
+    - step: 3
+      expectation: The main window is ready.
+    - step: 6
+      expectation: A fresh account selection is required.
+    - step: 7
+      expectation: The action has no implicit mailbox.
+    - step: 10
+      expectation: The draft belongs to this window.
+    - step: 11
+      expectation: The account is fixed during review.
+    - step: 12
+      expectation: This action has no external delivery or scheduling.
+    - step: 13
+      expectation: The selected mailbox is explicit.
+    - step: 14
+      expectation: The first required field receives focus.
+    - step: 16
+      expectation: Missing input cannot proceed.
+    - step: 17
+      expectation: The first invalid field receives focus.
+    - step: 22
+      expectation: Dirty edits require a separate discard decision.
+    - step: 24
+      expectation: Keeping the draft returns to editing.
+    - step: 26
+      expectation: The approved local account is visible.
+    - step: 27
+      expectation: The only recipient is visible.
+    - step: 28
+      expectation: The original subject is visible.
+    - step: 29
+      expectation: The reviewed text is exact.
+    - step: 30
+      expectation: The default decision declines the operation.
+    - step: 32
+      expectation: The decision was declined without affecting the local store.
+    - step: 33
+      expectation: A fresh decision is available.
+    results:
+    - 3
+    - 6
+    - 7
+    - 10
+    - 11
+    - 12
+    - 13
+    - 14
+    - 16
+    - 17
+    - 22
+    - 24
+    - 26
+    - 27
+    - 28
+    - 29
+    - 30
+    - 32
+    - 33
+  - id: R2
+    requirement: Resolve the lost receipt separately before another draft may be created.
+    ui_standard:
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-DLG-09
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-I18N-01
+    - UI-FND-07
+    actions:
+    - 34
+    - 35
+    - 41
+    - 46
+    - 49
+    - 50
+    - 56
+    - 58
+    checkpoints:
+    - step: 36
+      expectation: The approved local account is visible.
+    - step: 37
+      expectation: The only recipient is visible.
+    - step: 38
+      expectation: The original subject is visible.
+    - step: 39
+      expectation: The reviewed text is exact.
+    - step: 40
+      expectation: The default decision declines the operation.
+    - step: 42
+      expectation: The first simulated receipt is missing. No success is inferred.
+    - step: 43
+      expectation: The submitted content is no longer on screen.
+    - step: 44
+      expectation: No automatic retry can be submitted here.
+    - step: 45
+      expectation: Recovery requires a new account selection.
+    - step: 47
+      expectation: A fresh account selection is required.
+    - step: 48
+      expectation: The action has no implicit mailbox.
+    - step: 51
+      expectation: The draft belongs to this window.
+    - step: 52
+      expectation: The account is fixed during review.
+    - step: 53
+      expectation: Recovery is bound to the local account.
+    - step: 54
+      expectation: No editor is offered for a pending draft.
+    - step: 55
+      expectation: The only next step is reviewing the prior save.
+    - step: 57
+      expectation: Only an observation will be recorded.
+    - step: 59
+      expectation: The recovered receipt does not imply a new copy.
+    results:
+    - 36
+    - 37
+    - 38
+    - 39
+    - 40
+    - 42
+    - 43
+    - 44
+    - 45
+    - 47
+    - 48
+    - 51
+    - 52
+    - 53
+    - 54
+    - 55
+    - 57
+    - 59
+  - id: R3
+    requirement: Create a distinct local draft after reconciliation and return to the original window.
+    ui_standard:
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-I18N-01
+    - UI-FND-07
+    actions:
+    - 60
+    - 63
+    - 64
+    - 70
+    - 72
+    - 73
+    - 74
+    - 75
+    - 81
+    - 84
+    checkpoints:
+    - step: 61
+      expectation: A fresh account selection is required.
+    - step: 62
+      expectation: The action has no implicit mailbox.
+    - step: 65
+      expectation: The draft belongs to this window.
+    - step: 66
+      expectation: The account is fixed during review.
+    - step: 67
+      expectation: This action has no external delivery or scheduling.
+    - step: 68
+      expectation: The selected mailbox is explicit.
+    - step: 69
+      expectation: The first required field receives focus.
+    - step: 71
+      expectation: Nothing carried over from the previous submission.
+    - step: 76
+      expectation: The approved local account is visible.
+    - step: 77
+      expectation: The only recipient is visible.
+    - step: 78
+      expectation: The original subject is visible.
+    - step: 79
+      expectation: The reviewed text is exact.
+    - step: 80
+      expectation: The default decision declines the operation.
+    - step: 82
+      expectation: A distinct decision receives a valid local receipt.
+    - step: 83
+      expectation: No external delivery is claimed.
+    - step: 85
+      expectation: The modal has closed.
+    - step: 86
+      expectation: The desktop trigger retains focus.
+    - step: 87
+      expectation: No errors were raised by nested decisions or recovery.
+    results:
+    - 61
+    - 62
+    - 65
+    - 66
+    - 67
+    - 68
+    - 69
+    - 71
+    - 76
+    - 77
+    - 78
+    - 79
+    - 80
+    - 82
+    - 83
+    - 85
+    - 86
+    - 87
+  visual:
+  - check: Keyboard, draft and approval
+    method: manual
+    reason: Check both languages, themes, font endpoints and long multiline text. Confirm Escape, IME and tab focus. Within the
+      text area Ctrl+Enter on Windows/Linux or Command+Enter on macOS opens one local decision. No menu accelerator, terminal signal
+      or send action may fire.
+  native:
+  - check: Signed Mail, cancellation and missing receipts
+    method: external
+    reason: Use the disposable signed Mail upgrade gate. Require local-only readback, no adoption, message send, Outbox changes,
+      IMAP draft copy or external activity. Verify that a package without local drafts keeps only the read actions. Verify host replacement, closing during save, Vault rotation, profile change and interrupted
+      save recovery, including missing or edited rows. Check real WebView IPC and OS keys separately.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-04
+- UI-DLG-01
+- UI-DLG-04
+- UI-DLG-05
+- UI-DLG-06
+- UI-DLG-07
+- UI-DLG-09
+- UI-DLG-10
+- UI-FND-07
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-KEY-01
+- UI-SEL-01

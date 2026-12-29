@@ -160,6 +160,7 @@ export function subscriptionFixture(
     questions: recovery || job || databaseReview || ptyReview || fixture === "acp-interrupt" ? [] : structuredClone(state.questions),
     settings: {
       personalMail: fixture === "personal-mail",
+      personalDraft: fixture === "personal-mail" && new URLSearchParams(location.search).get("drafts") !== "off",
       wslInventory: fixture === "wsl-list",
       ...(language ? { workspaceActions: ["lsp.definition", "lsp.references", "lsp.rename"] }
         : notes ? { publicNotes: true } : job ? { workspaceActions: ["workspace.build", "workspace.test"] } : {}),

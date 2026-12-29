@@ -629,6 +629,7 @@ impl OrchestrationService {
         // Read installed metadata before the writer. Never start a host
         // merely to decide whether to offer the personal lookup.
         let personal_mail = label == "main" && super::personal_mail::advertised(self);
+        let personal_draft = personal_mail && super::personal_mail::draft_available(self);
         let wsl = label == "main"
             && self.is_primary_writer()
             && !self.is_vault_locked()
@@ -655,6 +656,7 @@ impl OrchestrationService {
             !self.read_only && !self.is_vault_locked(),
         )?;
         snapshot.settings["personalMail"] = json!(personal_mail && !self.is_vault_locked());
+        snapshot.settings["personalDraft"] = json!(personal_draft && !self.is_vault_locked());
         snapshot.settings["wslInventory"] = json!(wsl && !self.is_vault_locked());
         if let Ok(mut subs) = self.subscriptions.lock() {
             subs.insert(

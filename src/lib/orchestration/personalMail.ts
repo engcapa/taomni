@@ -51,7 +51,12 @@ export interface MailResults {
   expiresAtMs: number;
 }
 
+export type DraftInput = { mode: "save"; to: string; subject: string; text: string } | { mode: "inspect" };
 export type MailCommand =
+  | { type: "draftStatus"; accountRef: string }
+  | { type: "reviewDraft"; accountRef: string; draft: DraftInput }
+  | { type: "dismissDraft"; review: string }
+  | { type: "saveDraft" | "inspectDraft"; review: string; confirmed: true }
   | { type: "accounts" | "clear" | "check" }
   | ({ type: "review" } & LocalLookup)
   | { type: "reviewAgenda"; accountRef: string; days: number }
@@ -175,7 +180,7 @@ export function availableMessages(results: MailResults) {
     "subject" in row && "messageRef" in row && uuid(row.messageRef));
 }
 
-function safeBody(text: string) {
+export function safeBody(text: string) {
   return typeof text === "string" && text.trim().length > 0 && text.length <= 16384
     && encoder.encode(text).length <= 16384 && !text.includes("://")
     && !/[\p{Cc}\p{Cs}<>\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/u.test(text.replace(/[\n\r\t]/g, ""))

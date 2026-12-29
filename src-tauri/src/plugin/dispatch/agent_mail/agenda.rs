@@ -71,7 +71,30 @@ pub(super) fn run(
     stop: &CancellationToken,
     invoke: impl FnOnce(&'static str, Value) -> Result<Value, PluginError>,
 ) -> Result<Value, PluginError> {
-    let bytes = request.payload(account)?;
+    local_stream(
+        taomni_mail_api::CALDAV_AGENDA,
+        request.payload(account)?,
+        deadline,
+        stop,
+        invoke,
+    )
+}
+
+// Both typed adapters require the host to have completed adoption before
+// access. This transfer never supplies an import, including an empty one.
+pub(super) fn local_stream(
+    method: &'static str,
+    bytes: Zeroizing<Vec<u8>>,
+    deadline: Instant,
+    stop: &CancellationToken,
+    invoke: impl FnOnce(&'static str, Value) -> Result<Value, PluginError>,
+) -> Result<Value, PluginError> {
+    if !matches!(
+        method,
+        taomni_mail_api::CALDAV_AGENDA | taomni_mail_api::LOCAL_DRAFTS
+    ) {
+        return Err(unavailable());
+    }
     let runtime = Handle::try_current().map_err(|_| unavailable())?;
     let until = tokio::time::Instant::from_std(deadline);
     let (_route,endpoint,peer)=runtime.block_on(async{
@@ -91,7 +114,7 @@ pub(super) fn run(
             result=tokio::time::timeout_at(until,exchange(peer,bytes))=>result.map_err(|_|unavailable())?,
         }
     });
-    let receipt = invoke(taomni_mail_api::CALDAV_AGENDA, endpoint);
+    let receipt = invoke(method, endpoint);
     let completed = receipt
         .as_ref()
         .is_ok_and(|v| *v == serde_json::json!({"Ok":null}));

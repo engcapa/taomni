@@ -17168,6 +17168,54 @@ controls:
   selector: '[data-testid="fleet-wsl-names"]'
   kind: display
   optional: true
+- id: fleet-personal-draft
+  selector: '[data-testid="fleet-personal-draft"]'
+  kind: interactive
+  optional: true
+- id: fleet-draft-modal
+  selector: '[data-testid="fleet-draft-modal"]'
+  kind: display
+  optional: true
+- id: fleet-draft-close
+  selector: '[data-testid="fleet-draft-close"]'
+  kind: interactive
+  optional: true
+- id: fleet-draft-again
+  selector: '[data-testid="fleet-draft-again"]'
+  kind: interactive
+  optional: true
+- id: fleet-draft-review
+  selector: '[data-testid="fleet-draft-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-draft-scope
+  selector: '[data-testid="fleet-draft-scope"]'
+  kind: display
+  optional: true
+- id: fleet-draft-invalid
+  selector: '[data-testid="fleet-draft-invalid"]'
+  kind: display
+  optional: true
+- id: fleet-draft-recipient
+  selector: '[data-testid="fleet-draft-recipient"]'
+  kind: interactive
+  optional: true
+- id: fleet-draft-subject
+  selector: '[data-testid="fleet-draft-subject"]'
+  kind: interactive
+  optional: true
+- id: fleet-draft-text
+  selector: '[data-testid="fleet-draft-text"]'
+  kind: interactive
+  optional: true
+- id: fleet-draft-declined
+  selector: '[data-testid="fleet-draft-declined"]'
+  kind: display
+  optional: true
+- id: fleet-draft-result
+  selector: '[data-testid="fleet-draft-result"]'
+  kind: display
+  optional: true
 - id: fleet-personal-open
   selector: '[data-testid="fleet-personal-open"]'
   kind: interactive
@@ -18240,6 +18288,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R306–R310 的 TC-AGENT-092 核对单账户本地纯文本草稿、撤销编辑、失去回执后的独立核对与新建。真实签名宿主、无远端副本、无定时投递和锁定中断另取托管证据。
 
 R301–R305 的 TC-AGENT-091 覆盖多账户签名账期复核、取消、重新选择、独立美元限额及 Run 和定时预算分开结转。逐笔签名账单、唯一终账回执与 Vault 重验需托管取证。
 

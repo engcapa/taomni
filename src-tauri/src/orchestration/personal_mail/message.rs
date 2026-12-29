@@ -325,7 +325,7 @@ impl Message {
     }
 }
 
-fn safe_text(text: &str, epoch: u64) -> bool {
+pub(super) fn safe_text(text: &str, epoch: u64) -> bool {
     let filter = EphemeralSecretFilter::new(epoch, vec![]);
     !restricted(text, &filter)
         && !text.contains(['<', '>', '\u{061c}', '\u{feff}', '\u{2028}', '\u{2029}'])

@@ -124,6 +124,14 @@ async fn owner_lookup(registry: Arc<PluginRegistry>, profile: &Path) {
         owner.subscribe("other").unwrap().settings["personalMail"],
         false
     );
+    assert_eq!(
+        owner.subscribe("main").unwrap().settings["personalDraft"],
+        true
+    );
+    assert_eq!(
+        owner.subscribe("other").unwrap().settings["personalDraft"],
+        false
+    );
     let context = Uuid::new_v4().to_string();
     let call = |command| {
         execute(
@@ -212,4 +220,82 @@ async fn owner_lookup(registry: Arc<PluginRegistry>, profile: &Path) {
     assert_eq!(page["page"]["items"][0]["title"], "Sample event");
     assert!(!page.to_string().contains("private room"));
     assert!(call(run()).await.is_err());
+    local_draft(owner.clone(), context.clone()).await;
+}
+
+// The signed migration fixture has already adopted local drafts. Use a
+// disposable address and verify both the new row and the old queued item.
+#[cfg(unix)]
+async fn local_draft(owner: Arc<OrchestrationService>, context: String) {
+    let call = |command| {
+        execute(
+            owner.clone(),
+            "main",
+            Request {
+                generation: "mail-fixture".into(),
+                context: context.clone(),
+                command,
+            },
+        )
+    };
+    let accounts = call(Command::Accounts {}).await.unwrap();
+    let account_ref = accounts["accounts"][0]["accountRef"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let status = || Command::DraftStatus {
+        account_ref: account_ref.clone(),
+    };
+    assert_eq!(call(status()).await.unwrap()["pending"], false);
+    let request = || Command::ReviewDraft {
+        account_ref: account_ref.clone(),
+        draft: draft::Input::Save {
+            to: "fixture@example.test".into(),
+            subject: "Local draft sample".into(),
+            text: "Disposable draft only".into(),
+        },
+    };
+    let review = call(request()).await.unwrap();
+    let id = review["review"].as_str().unwrap().to_owned();
+    assert_eq!(review["draft"]["subject"], "Local draft sample");
+    assert_eq!(
+        call(Command::DismissDraft { review: id.clone() })
+            .await
+            .unwrap()["dismissed"],
+        true
+    );
+    let review = call(request()).await.unwrap();
+    assert_ne!(review["review"], id);
+    let save = || Command::SaveDraft {
+        review: review["review"].as_str().unwrap().to_owned(),
+        confirmed: true,
+    };
+    let result = call(save()).await.unwrap();
+    assert_eq!(result["status"], "saved");
+    assert!(!result.to_string().contains("fixture@example.test"));
+    assert!(call(save()).await.is_err());
+    let registry = owner.live_plugin_registry().unwrap();
+    let rows = registry
+        .invoke(
+            taomni_mail_api::SLUG,
+            "mail_list_drafts",
+            json!({"accountId":"default"}),
+        )
+        .unwrap();
+    let rows = rows.as_array().unwrap();
+    let saved: Vec<_> = rows
+        .iter()
+        .filter(|row| row["subject"] == "Local draft sample")
+        .collect();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0]["textBody"], "Disposable draft only");
+    assert_eq!(saved[0]["to"], json!(["fixture@example.test"]));
+    assert!(saved[0]["replyContext"].is_null());
+    assert!(saved[0]["remoteDraftUid"].is_null());
+    let prior = rows
+        .iter()
+        .find(|row| row["subject"] == "Legacy default draft")
+        .unwrap();
+    assert_eq!(prior["remoteDraftUid"], 9);
+    assert_eq!(prior["replyContext"]["outbox"]["sendAt"], 4102444800_i64);
 }

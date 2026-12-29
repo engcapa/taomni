@@ -17,6 +17,7 @@ import { ThemedSelect } from "../ThemedSelect";
 import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
 import { Modal } from "../ui/Modal";
+import { FleetPersonalDraft } from "./FleetPersonalDraft";
 import { FleetPersonalMessage } from "./FleetPersonalMessage";
 
 interface Selection extends MailBinding {
@@ -51,7 +52,7 @@ function useMailRegistry(unlocked: boolean, dismiss: () => void) {
       dismissRef.current();
       const owner = fleet.getState();
       if (owner.windowLabel === "main" && owner.connected) {
-        fleet.setState({ capabilities: owner.capabilities.filter((name) => name !== "personal.mail") });
+        fleet.setState({ capabilities: owner.capabilities.filter((name) => name !== "personal.mail" && name !== "personal.draft") });
         void owner.refresh();
       }
     };
@@ -149,6 +150,8 @@ function Lookup({ target, again, close, opener }: {
   const [accountRef, setAccountRef] = useState("");
   const { locale } = useLocale();
   const [action, setAction] = useState<MailAction | "calendar.list">("mail.search");
+  const draftsAllowed = fleet((s) => s.capabilities.includes("personal.draft"));
+  const [draft, setDraft] = useState(false);
   const [days, setDays] = useState<AgendaDays>(1);
   const [agenda, setAgenda] = useState<AgendaPage>();
   const [query, setQuery] = useState("");
@@ -172,6 +175,10 @@ function Lookup({ target, again, close, opener }: {
   const configured = accounts?.accounts.some((a) => a.accountRef === accountRef && a.calendar) === true;
   const valid = action === "calendar.list" ? configured : validLookup(lookup);
   const ready = !!accounts && !notice && !results && !agenda;
+
+  useLayoutEffect(() => {
+    if (draft && !draftsAllowed) end("personalFailed");
+  }, [draft, draftsAllowed]);
 
   function release() {
     active.current = false;
@@ -334,10 +341,22 @@ function Lookup({ target, again, close, opener }: {
     }
   }
 
+  const selected = accounts?.accounts.find((row) => row.accountRef === accountRef);
+  if (draft && ready && selected && draftsAllowed) {
+    return <FleetPersonalDraft binding={binding} accounts={accounts} account={selected}
+      current={() => current() && fleet.getState().capabilities.includes("personal.draft")}
+      close={close} again={again} opener={opener} />;
+  }
   return <Modal title={t("orchestration.personalTitle")} testId="fleet-personal-modal"
     initialFocus='[data-testid="fleet-personal-close"]' onCancel={close} returnFocus={opener}
     closeLabel={t("orchestration.personalClose")} footer={<>
       <Button data-testid="fleet-personal-close" onClick={close}>{t("orchestration.personalClose")}</Button>
+      {ready && selected && draftsAllowed && <Button data-testid="fleet-personal-draft" disabled={!!working} onClick={() => {
+        setQuery("");
+        setFolder("");
+        setPrepareBody(false);
+        setDraft(true);
+      }}>{t("orchestration.draftTitle")}</Button>}
       {ready && <Button data-testid="fleet-personal-confirm" variant="primary" disabled={!valid || !!working}
         onClick={() => void review()}>{t("orchestration.personalReview")}</Button>}
       {(notice || results || body || agenda) && <Button disabled={!!working} data-testid="fleet-personal-again" ref={retry} variant="primary"

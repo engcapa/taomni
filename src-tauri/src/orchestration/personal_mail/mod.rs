@@ -1,4 +1,4 @@
-//! One approved local contact or cached IMAP subject lookup for the main
+//! One approved personal lookup or a local-only Mail draft for the main
 //! window. This path never shares a worker grant, model context or history.
 use super::{
     command_authority::verify_live_mutation,
@@ -24,6 +24,8 @@ use uuid::Uuid;
 mod account;
 mod authority;
 mod calendar;
+mod draft;
+mod draft_journal;
 #[cfg(test)]
 pub(crate) mod hosted;
 mod message;
@@ -65,6 +67,24 @@ pub(crate) struct Request {
 )]
 enum Command {
     Accounts {},
+    DraftStatus {
+        account_ref: String,
+    },
+    ReviewDraft {
+        account_ref: String,
+        draft: draft::Input,
+    },
+    DismissDraft {
+        review: String,
+    },
+    SaveDraft {
+        review: String,
+        confirmed: bool,
+    },
+    InspectDraft {
+        review: String,
+        confirmed: bool,
+    },
     ReviewAgenda {
         account_ref: String,
         days: u8,
@@ -99,7 +119,11 @@ struct Access<'a> {
 }
 
 impl<'a> Access<'a> {
-    fn open(owner: &'a OrchestrationService, session: &'a Session) -> Result<Self> {
+    fn open(
+        owner: &'a OrchestrationService,
+        session: &'a Session,
+        kind: OperationKind,
+    ) -> Result<Self> {
         let registry = session.registry()?;
         if owner
             .data_dir()
@@ -112,10 +136,7 @@ impl<'a> Access<'a> {
         }
         let until = Instant::now() + Duration::from_secs(12);
         let permit = registry
-            .admit_core_operation(
-                OperationKind::ReadData,
-                Instant::now() + Duration::from_secs(15),
-            )
+            .admit_core_operation(kind, Instant::now() + Duration::from_secs(15))
             .map_err(|_| denied())?;
         let access = Self {
             owner,
@@ -224,6 +245,7 @@ impl<'a> Access<'a> {
                 value["prepareBody"] = json!(search.action == Action::Candidates);
             }
             Intent::Calendar(range) => value["range"] = range.view(),
+            Intent::Draft(draft) => value["draft"] = draft.preview(),
         }
         let plan = Arc::new(Plan {
             account_ref,
@@ -243,6 +265,9 @@ impl<'a> Access<'a> {
     }
     fn run(&self, review: String, confirmed: bool) -> Result<Value> {
         let (catalog, plan) = self.session.consume(&review, confirmed)?;
+        if matches!(plan.intent, Intent::Draft(_)) {
+            return Err(denied());
+        }
         let admitted = self.protect(&catalog, &plan, &plan.permission)?;
         let (page, choices) = admitted.search()?;
         admitted.authorized()?;
@@ -282,9 +307,21 @@ fn apply(
     session: &Session,
     command: Command,
 ) -> Result<(Value, CoreOperationPermit)> {
-    let access = Access::open(owner, session)?;
+    let kind = if matches!(command, Command::SaveDraft { .. }) {
+        OperationKind::WriteData
+    } else {
+        OperationKind::ReadData
+    };
+    let access = Access::open(owner, session, kind)?;
     let mut value = match command {
         Command::Accounts {} => access.accounts(),
+        Command::DraftStatus { account_ref } => access.draft_status(&account_ref),
+        Command::ReviewDraft { account_ref, draft } => access.review_draft(account_ref, draft),
+        Command::DismissDraft { review } => access.dismiss_draft(&review),
+        Command::SaveDraft { review, confirmed } => access.execute_draft(&review, confirmed, true),
+        Command::InspectDraft { review, confirmed } => {
+            access.execute_draft(&review, confirmed, false)
+        }
         Command::ReviewAgenda { account_ref, days } => access.review_intent(
             account_ref,
             Intent::Calendar(calendar::Window::new(days, now_ms())?),
@@ -317,7 +354,18 @@ pub(super) fn advertised(owner: &OrchestrationService) -> bool {
             .is_some_and(|registry| authority::installed(&registry, Action::Contacts).is_ok())
 }
 
-fn retire_after(owner: &Arc<OrchestrationService>, session: &Arc<Session>, duration: Duration) {
+pub(super) fn draft_available(owner: &OrchestrationService) -> bool {
+    owner
+        .live_plugin_registry()
+        .is_some_and(|registry| authority::installed(&registry, Action::Draft).is_ok())
+}
+
+fn retire_after(
+    owner: &Arc<OrchestrationService>,
+    session: &Arc<Session>,
+    duration: Duration,
+    review: Option<String>,
+) {
     let weak_owner = Arc::downgrade(owner);
     let weak_session = Arc::downgrade(session);
     let stop = session.stop.clone();
@@ -326,7 +374,11 @@ fn retire_after(owner: &Arc<OrchestrationService>, session: &Arc<Session>, durat
             _=stop.cancelled()=>{},
             _=tokio::time::sleep(duration)=>{
                 if let (Some(owner),Some(session))=(weak_owner.upgrade(),weak_session.upgrade()){
-                    owner.personal_mail.retire(&session);
+                    if let Some(id) = review {
+                        session.expire_review(&id);
+                    } else {
+                        owner.personal_mail.retire(&session);
+                    }
                 }
             }
         }
@@ -356,11 +408,12 @@ pub(crate) async fn execute(
         let session = owner
             .personal_mail
             .open(context, epoch, Arc::downgrade(&registry))?;
-        retire_after(&owner, &session, Duration::from_secs(180));
+        retire_after(&owner, &session, Duration::from_secs(180), None);
         session
     } else {
         owner.personal_mail.get(&context, epoch)?
     };
+    let draft_review = matches!(command, Command::ReviewDraft { .. });
     let reviewing = matches!(
         command,
         Command::Review { .. } | Command::ReviewAgenda { .. }
@@ -378,13 +431,19 @@ pub(crate) async fn execute(
             return Err(error);
         }
     };
-    if reviewing {
+    if reviewing || draft_review {
         let remaining = value["expiresAtMs"]
             .as_i64()
             .ok_or_else(denied)?
             .saturating_sub(now_ms())
             .clamp(0, 60_000);
-        retire_after(&owner, &session, Duration::from_millis(remaining as u64));
+        let id = draft_review.then(|| value["review"].as_str().unwrap_or_default().to_owned());
+        retire_after(
+            &owner,
+            &session,
+            Duration::from_millis(remaining as u64),
+            id,
+        );
     }
     let _gate = owner.authority_guard(COMMAND, epoch)?;
     permit

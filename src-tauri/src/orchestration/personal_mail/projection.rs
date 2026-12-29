@@ -36,6 +36,8 @@ pub(super) enum Action {
     Message,
     #[serde(skip)]
     Calendar,
+    #[serde(skip)]
+    Draft,
 }
 
 impl Action {
@@ -45,6 +47,7 @@ impl Action {
             Self::Subjects | Self::Candidates => "mail.search",
             Self::Message => "mail.read",
             Self::Calendar => "calendar.list",
+            Self::Draft => "mail.draft",
         }
     }
     pub(super) fn methods(self) -> &'static [&'static str] {
@@ -53,6 +56,7 @@ impl Action {
             Self::Subjects => &["mail_list_cached_messages"],
             Self::Candidates => &["mail_list_cached_messages", "mail_list_cached_folders"],
             Self::Calendar => &[taomni_mail_api::CALDAV_AGENDA],
+            Self::Draft => &[taomni_mail_api::LOCAL_DRAFTS],
             Self::Message => &[
                 "mail_list_cached_messages",
                 "mail_list_cached_folders",
@@ -113,7 +117,7 @@ impl Search {
     }
 }
 
-fn address(value: &str, filter: &EphemeralSecretFilter) -> bool {
+pub(super) fn address(value: &str, filter: &EphemeralSecretFilter) -> bool {
     let Some((local, domain)) = value.split_once('@') else {
         return false;
     };

@@ -17,12 +17,14 @@ use uuid::Uuid;
 pub(super) enum Intent {
     Search(Search),
     Calendar(super::calendar::Window),
+    Draft(super::draft::Plan),
 }
 impl Intent {
     pub fn action(&self) -> super::Action {
         match self {
             Self::Search(search) => search.action,
             Self::Calendar(_) => super::Action::Calendar,
+            Self::Draft(_) => super::Action::Draft,
         }
     }
 }
@@ -83,6 +85,14 @@ impl Session {
             registry.cancel_request(taomni_mail_api::SLUG, &self.request_id);
         }
     }
+    pub(super) fn expire_review(&self, id: &str) {
+        let mut phase = self.phase.lock().unwrap_or_else(|e| e.into_inner());
+        if let Phase::Review(catalog, plan) = &*phase {
+            if matches!(plan.intent, Intent::Draft(_)) && plan.review == id {
+                *phase = Phase::Accounts(catalog.clone());
+            }
+        }
+    }
     pub fn live(&self) -> bool {
         !self.stop.is_cancelled() && self.deadline > Instant::now() && self.expires_at > now_ms()
     }
@@ -110,7 +120,7 @@ impl Session {
 }
 
 #[derive(Default)]
-pub(crate) struct Manager(Mutex<Option<Arc<Session>>>);
+pub(crate) struct Manager(Mutex<Option<Arc<Session>>>, pub(super) Mutex<()>);
 impl Manager {
     pub(super) fn open(
         &self,

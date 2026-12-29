@@ -22,6 +22,14 @@ fn r280_plugin_reader_requires_the_live_local_mail_contract_and_enabled_state() 
     for action in [Action::Contacts, Action::Subjects] {
         authority::validate(&record, action).unwrap();
     }
+    authority::validate(&record, Action::Draft).unwrap();
+    let mut no_draft = record.clone();
+    no_draft
+        .manifest
+        .commands
+        .remove(taomni_mail_api::LOCAL_DRAFTS);
+    assert!(authority::validate(&no_draft, Action::Draft).is_err());
+    authority::validate(&no_draft, Action::Contacts).unwrap();
     let mut disabled = record.clone();
     disabled.state = LifecycleState::Disabled;
     assert!(authority::validate(&disabled, Action::Contacts).is_err());

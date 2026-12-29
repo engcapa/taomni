@@ -1,3 +1,5 @@
+import { draftFixture } from "./orchestrationDraft";
+import type { DraftOffer } from "../../lib/orchestration/personalDraft";
 import type { AgendaDays, AgendaReview } from "../../lib/orchestration/personalAgenda";
 import type { MailBinding, MailCommand, MailReview } from "../../lib/orchestration/personalMail";
 
@@ -7,6 +9,7 @@ interface Fixture {
   expiresAtMs: number;
   review?: MailReview;
   agenda?: AgendaReview;
+  draft?: DraftOffer;
   spent?: boolean;
   selected?: string;
 }
@@ -33,6 +36,9 @@ export function personalFixture(args: Record<string, unknown>, owner: { generati
   }
   if (!current || context !== current.context || current.expiresAtMs <= Date.now()) throw new Error("Expired");
   if (command.type === "check") return { context, current: true };
+  if ((current.draft || command.type === "draftStatus" || command.type === "reviewDraft") && !current.review && !current.agenda) {
+    return draftFixture(owner, current, command);
+  }
   if (command.type === "reviewAgenda" && !current.review && !current.agenda && command.accountRef === current.accountRef) {
     if (![1, 3, 7].includes(command.days)) throw new Error("Unavailable");
     const fromMs = Math.floor(Date.now() / 1000) * 1000;
