@@ -38,27 +38,65 @@ public static class QaPaste {
  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hwnd,int cmd);
  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
- [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hwnd,uint cmd);
  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint processId);
  [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
  [DllImport("user32.dll")] static extern bool AttachThreadInput(uint attach,uint attachTo,bool fAttach);
  [DllImport("user32.dll")] static extern void keybd_event(byte key,byte scan,uint flags,UIntPtr extra);
  delegate bool EnumWindowsProc(IntPtr hwnd,IntPtr lParam);
  [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc proc,IntPtr lParam);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd,System.Text.StringBuilder title,int count);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd,System.Text.StringBuilder name,int count);
+ [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr hwnd,EnumWindowsProc proc,IntPtr state);
+ [DllImport("user32.dll")] static extern IntPtr SetFocus(IntPtr hwnd);
+ static string WindowClass(IntPtr hwnd) {
+  var name=new System.Text.StringBuilder(128);
+  GetClassName(hwnd,name,name.Capacity);
+  return name.ToString();
+ }
+ static bool Owned(IntPtr hwnd,int pid) {
+  uint actual;
+  return hwnd!=IntPtr.Zero && GetWindowThreadProcessId(hwnd,out actual)!=0 && actual==(uint)pid && IsWindowVisible(hwnd);
+ }
  static IntPtr FindTargetWindow(Process process) {
-  var main=process.MainWindowHandle;
-  if(main!=IntPtr.Zero && IsWindowVisible(main)) return main;
+  string title=Environment.GetEnvironmentVariable("QA_EDIT_TITLE");
+  if(String.IsNullOrWhiteSpace(title) || title.Length>1024) throw new Exception("Missing editor window identity");
   IntPtr found=IntPtr.Zero;
-  uint targetPid=(uint)process.Id;
+  int count=0;
   EnumWindows((h, _) => {
-   uint pid=0;
-   GetWindowThreadProcessId(h,out pid);
-   if(pid!=targetPid || !IsWindowVisible(h)) return true;
-   if(GetWindow(h,4)==IntPtr.Zero) { found=h; return false; }
-   if(found==IntPtr.Zero) found=h;
+   if(!Owned(h,process.Id) || WindowClass(h)!="Tauri Window") return true;
+   var text=new System.Text.StringBuilder(1026);
+   if(GetWindowText(h,text,text.Capacity)==title.Length && text.ToString()==title) {
+    found=h;
+    count++;
+   }
    return true;
-  }, IntPtr.Zero);
-  return found!=IntPtr.Zero ? found : main;
+  },IntPtr.Zero);
+  if(count!=1) throw new Exception("Expected a unique visible QA editor window, got "+count);
+  return found;
+ }
+ static bool IsEditorView(IntPtr hwnd,int pid,IntPtr child) {
+  if(child==IntPtr.Zero || child==hwnd || GetAncestor(child,2)!=hwnd ||
+     !IsWindowVisible(child) || WindowClass(child)!="Chrome_WidgetWin_1") return false;
+  // Accept only the trusted shell's WebView2. Site children in their own
+  // browser host do not own the editor, even under the same top-level HWND.
+  for(var parent=GetAncestor(child,1);parent!=IntPtr.Zero && parent!=hwnd;parent=GetAncestor(parent,1)) {
+   if(WindowClass(parent)=="TaomniBrowserHost") return false;
+   if(WindowClass(parent)=="WRY_WEBVIEW" && GetAncestor(parent,1)==hwnd && Owned(parent,pid)) return true;
+  }
+  return false;
+ }
+ static IntPtr EditorView(IntPtr hwnd,int pid) {
+  int count=0;
+  IntPtr target=IntPtr.Zero;
+  EnumChildWindows(hwnd,(h, _) => {
+   if(IsEditorView(hwnd,pid,h)) {
+    target=h;
+    count++;
+   }
+   return true;
+  },IntPtr.Zero);
+  if(count!=1) throw new Exception("Expected one visible QA WebView2 child, got "+count);
+  return target;
  }
  static bool EnsureForeground(IntPtr hwnd) {
   if(IsIconic(hwnd)) ShowWindow(hwnd,9);
@@ -126,26 +164,44 @@ public static class QaPaste {
   return release;
  }
  static IntPtr FocusedChild(IntPtr hwnd,int pid) {
-  uint actual;
-  if(GetForegroundWindow()!=hwnd || IsIconic(hwnd) ||
-     GetWindowThreadProcessId(hwnd,out actual)==0 || actual!=(uint)pid) return IntPtr.Zero;
+  if(GetForegroundWindow()!=hwnd || IsIconic(hwnd) || !Owned(hwnd,pid)) return IntPtr.Zero;
   var gui=new GuiInfo();
   gui.size=(uint)Marshal.SizeOf(typeof(GuiInfo));
-  if(!GetGUIThreadInfo(0,ref gui) || gui.active!=hwnd || gui.focus==IntPtr.Zero ||
-     GetAncestor(gui.focus,2)!=hwnd) return IntPtr.Zero;
+  if(!GetGUIThreadInfo(0,ref gui) || gui.active!=hwnd || gui.focus==hwnd ||
+     !IsEditorView(hwnd,pid,gui.focus)) return IntPtr.Zero;
   return gui.focus;
  }
+ static void RestoreEditorFocus(IntPtr hwnd,int pid,IntPtr child) {
+  // An inactive Tauri shell can be activated with keyboard focus on the
+  // frame itself. Repair only that state. Never steal another child's focus.
+  uint ignored;
+  uint target=GetWindowThreadProcessId(child,out ignored);
+  uint current=GetCurrentThreadId();
+  bool attached=target!=0 && target!=current && AttachThreadInput(current,target,true);
+  if(!attached && current!=target) return;
+  try {
+   var gui=new GuiInfo();
+   gui.size=(uint)Marshal.SizeOf(typeof(GuiInfo));
+   if(GetForegroundWindow()==hwnd && Owned(hwnd,pid) && IsEditorView(hwnd,pid,child) &&
+      GetGUIThreadInfo(0,ref gui) && gui.active==hwnd && gui.focus==hwnd) SetFocus(child);
+  } finally {
+   if(attached) AttachThreadInput(current,target,false);
+  }
+ }
+ public static long FocusWindow {get; private set;}
  public static uint Accepted {get; private set;}
  static void Edit(IntPtr hwnd,int pid,byte key) {
   var chord=new Input[]{KeyDown(0x11),KeyDown(key),KeyUp(key),KeyUp(0x11)};
   int size=Marshal.SizeOf(typeof(Input));
+  var child=EditorView(hwnd,pid);
   var before=FocusedChild(hwnd,pid);
   // Foreground activation can return before the WebView has keyboard focus.
   // Wait only for stable ownership, with no edit during this interval.
   for(int check=0;check<20;check++) {
    System.Threading.Thread.Sleep(25);
    var current=FocusedChild(hwnd,pid);
-   if(current!=IntPtr.Zero && current==before) {
+   if(check==2 && current==IntPtr.Zero) RestoreEditorFocus(hwnd,pid,child);
+   if(current==child && current==before) {
     uint accepted=SendInput(4, chord, size);
     if(accepted!=4) {
      // Never retry the command. Release only presses Windows already took.
@@ -155,6 +211,7 @@ public static class QaPaste {
      }
      throw new Exception("Windows accepted "+accepted+" of 4 QA keyboard inputs");
     }
+    FocusWindow=child.ToInt64();
     Accepted=accepted;
     return;
    }
@@ -183,7 +240,7 @@ $owners=@(Get-Process | Where-Object { try { $_.Path -eq $application } catch { 
 if($owners.Count -ne 1){throw 'No unique QA executable process'};
 $key=$env:QA_EDIT_KEY.ToUpperInvariant();
 $window=[QaPaste]::Run($owners[0].Id,[byte][char]$key);
-@{pid=$owners[0].Id;window=$window;transport="Windows OS Ctrl+$key";osInputsAccepted=[QaPaste]::Accepted} | ConvertTo-Json -Compress
+@{pid=$owners[0].Id;window=$window;focusedChild=[QaPaste]::FocusWindow;transport="Windows OS Ctrl+$key";osInputsAccepted=[QaPaste]::Accepted} | ConvertTo-Json -Compress
 '''
 
 
@@ -199,6 +256,51 @@ def select_all(ctx, args):
     return _editing_key(ctx, args, "native_select_all", "a")
 
 
+def _watch_windows_key(session, selector, key):
+    """Observe one trusted chord at the original editor without capturing its contents."""
+    from uuid import uuid4
+    token = json.dumps("__qaEditorKey" + uuid4().hex)
+    script = """
+        const element = document.activeElement;
+        const field = [...document.querySelectorAll(%s)].find(node =>
+          node.getClientRects().length && (node === element || node.contains(element)));
+        if (!element || !field) return false;
+        const token = %s;
+        let received = false;
+        const keydown = event => {
+          if (event.isTrusted && event.ctrlKey && !event.repeat && !event.altKey &&
+              !event.shiftKey && !event.metaKey && event.code === %s &&
+              event.target === element && element.isConnected && field.contains(element)) {
+            received = true;
+          }
+        };
+        window.addEventListener("keydown", keydown, true);
+        const timeout = window.setTimeout(dispose, 25000);
+        function dispose() {
+          window.clearTimeout(timeout);
+          window.removeEventListener("keydown", keydown, true);
+          delete window[token];
+        }
+        window[token] = {received: () => received, dispose};
+        return true;
+    """ % (json.dumps(selector), token, json.dumps("Key" + key.upper()))
+    if session.execute(script) is not True:
+        raise StepError("Windows editor lost its original focus before input")
+    return token
+
+
+def _trusted_editor_key(session, token):
+    from .deadline import budget_time as time
+    deadline = time.monotonic() + 1.5
+    while True:
+        value = session.execute(f"return window[{token}]?.received()")
+        if value is True:
+            return True
+        if value is not False or time.monotonic() >= deadline:
+            return False
+        time.sleep(.04)
+
+
 def _editing_key(ctx, args, action, key):
     if not isinstance(args, dict) or set(args) != {"selector"} or not isinstance(args["selector"], str) or not args["selector"]:
         raise StepError(f"{action}: expected one focused editor selector")
@@ -212,6 +314,7 @@ def _editing_key(ctx, args, action, key):
     if focused is not True:
         raise StepError(f"{action}: target does not own focus")
     observation = {"selector": selector, "syntheticClipboardEvent": False, "passed": False}
+    watched = None
     try:
         system = platform.system()
         if system == "Linux":
@@ -232,6 +335,9 @@ def _editing_key(ctx, args, action, key):
             if system == "Darwin":
                 argv = ["osascript", "-l", "JavaScript", "-e", MAC]
             elif system == "Windows":
+                from native_pointer_buttons import _native_window
+                env["QA_EDIT_TITLE"] = _native_window(ctx.session)["title"]
+                watched = _watch_windows_key(ctx.session, selector, key)
                 argv = ["powershell.exe", "-NoProfile", "-NonInteractive", "-STA", "-Command", WIN]
             else:
                 raise StepError(f"{action}: unsupported OS")
@@ -242,18 +348,27 @@ def _editing_key(ctx, args, action, key):
             receipt = json.loads(result.stdout)
             if system == "Windows":
                 if (not isinstance(receipt, dict)
-                        or set(receipt) != {"pid", "window", "transport", "osInputsAccepted"}
+                        or set(receipt) != {"pid", "window", "focusedChild", "transport", "osInputsAccepted"}
                         or receipt["transport"] != f"Windows OS Ctrl+{key.upper()}"
                         or any(type(receipt[k]) is not int or receipt[k] <= 0
-                               for k in ("pid", "window", "osInputsAccepted"))
+                               for k in ("pid", "window", "focusedChild", "osInputsAccepted"))
+                        or receipt["focusedChild"] == receipt["window"]
                         or receipt["osInputsAccepted"] != 4):
                     raise StepError(f"{action}: incomplete Windows input receipt")
             observation.update(receipt)
+            if watched is not None:
+                observation["trustedKeydown"] = _trusted_editor_key(ctx.session, watched)
+                if not observation["trustedKeydown"]:
+                    raise StepError(f"{action}: no trusted Ctrl+{key.upper()} reached the original editor")
         observation["passed"] = True
         return f"Delivered {observation['transport']} to the focused QA window"
     except Exception as error:
         observation["error"] = str(error)
         raise
     finally:
+        if watched is not None:
+            from contextlib import suppress
+            with suppress(Exception):
+                ctx.session.execute(f"window[{watched}]?.dispose()")
         with (ctx.case_dir / (action.replace("_", "-") + ".jsonl")).open("a", encoding="utf-8") as stream:
             stream.write(json.dumps(observation) + "\n")

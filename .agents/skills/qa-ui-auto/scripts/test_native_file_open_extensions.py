@@ -354,10 +354,11 @@ class MarkdownNativeArtifactsTests(unittest.TestCase):
         ctx = SimpleNamespace(
             case_dir=self.root / 'win-case',
             dry_run=False,
-            session=SimpleNamespace(application='/tmp/taomni.exe', execute=lambda _script: True),
+            session=SimpleNamespace(application='/tmp/taomni.exe', execute=lambda _script: True,
+                                    endpoint=lambda path: path, request=lambda *_: {'title': 'Taomni', 'width': 800, 'height': 600}),
         )
         ctx.case_dir.mkdir(parents=True, exist_ok=True)
-        fake_completed = SimpleNamespace(returncode=0, stdout='{"pid":42,"window":99,"transport":"Windows OS Ctrl+V","osInputsAccepted":4}', stderr='')
+        fake_completed = SimpleNamespace(returncode=0, stdout='{"pid":42,"window":99,"transport":"Windows OS Ctrl+V","osInputsAccepted":4,"focusedChild":100}', stderr='')
         with patch('qa_ui_auto.native_paste.platform.system', return_value='Windows'), \
              patch('qa_ui_auto.native_paste.subprocess.run', return_value=fake_completed) as run_mock:
             result = native_paste.run(ctx, {'selector': '[data-testid="markdown-editor"] .cm-content'})
@@ -365,7 +366,7 @@ class MarkdownNativeArtifactsTests(unittest.TestCase):
         run_mock.assert_called_once()
         self.assertEqual(run_mock.call_args.kwargs['env']['QA_EDIT_KEY'], 'v')
         records = [json.loads(line) for line in (ctx.case_dir / 'native-paste.jsonl').read_text().splitlines()]
-        self.assertEqual(records, [{'selector': '[data-testid="markdown-editor"] .cm-content', 'syntheticClipboardEvent': False, 'passed': True, 'pid': 42, 'window': 99, 'transport': 'Windows OS Ctrl+V', 'osInputsAccepted': 4}])
+        self.assertEqual(records, [{'selector': '[data-testid="markdown-editor"] .cm-content', 'syntheticClipboardEvent': False, 'passed': True, 'pid': 42, 'window': 99, 'transport': 'Windows OS Ctrl+V', 'osInputsAccepted': 4, 'focusedChild': 100, 'trustedKeydown': True}])
 
 
 if __name__=='__main__':unittest.main()

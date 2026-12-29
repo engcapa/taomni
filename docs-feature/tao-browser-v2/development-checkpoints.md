@@ -767,3 +767,20 @@ In `addr-n11`, TC-BV2-OFFLINE-PASTE-001 step 13 and TC-EXPLORER-013 step 51 stil
 | Native `addr-n13/run-20261229-150526-136698500` | 1 passed, 1 failed in 60.3 s | `719f91452d56b90b3d9e4bdabda78bc5094a4329a8396f70f2b5e8f30bf4fa77` | `9d650ed270ea94e2a592ad97ec70697b3d6231871c61b838fa3a497ec3934439` |
 
 The five runs use product digest `92a71ac3cf4fb7544f642d6ea00d73d00cf2183ca338b1c13f68cace7e0ff2aa`, runner digest `1e0e22d348996e21c12b2e2f29bf93ddeba292fd12c4b2fda851bdd24508a0ec` and matching isolated QA Release `ff4e2fd7735cbabcfc97dc013301b603e151b5d68fa47de02ec6695b4ccc96e8`. All 737 artifacts, case digests and native cleanups were verified, including the failed cases.
+
+## CP-00B · Verify the Windows editor receives its own chord (2026-12-29)
+
+The isolated Windows comparison found a specific gap in `969d1f17a`. In `addr-n14` the working control had a focused WebView2 descendant. The failing TC-EXPLORER-013 activated its Tauri frame and left keyboard focus on that frame through the assertion timeout. In `addr-n15` both editors showed that same state. The former owner check accepted the frame as its own root. Windows accepted four inputs in each failure but the original editor never received the V key. Only window classes, handles, parentage and clipboard sequence numbers of the isolated QA application were sampled for the comparison.
+
+The Windows helper now identifies exactly one visible QA window by executable and the current Tauri window title. It verifies one WebView2 descendant in the original shell, rejects browser-site children, and repairs frame-only focus before any input. A fresh focus check precedes the one OS chord. A short-lived listener records only whether the original editor observed the matching trusted keydown. No key is resent, no clipboard event is synthesized and the listener is removed on failure as well as success. The existing text and disk checks remain independent.
+
+The new negative tests first failed against the old helper. All 44 focused Python tests passed after the fix. TC-BV2-OFFLINE-PASTE-001 and TC-EXPLORER-013 passed in Browser and three consecutive Native pairs. All nine Native submissions had four acknowledged OS inputs, a separate focused child and a trusted Ctrl+V in the original editor. The exact 30-, 47- and 44-byte fixtures were found on disk in each run. All 57 file observations passed. Product input digest and Release executable match the preceding address checkpoint. Runner SHA-256 changed from `1e0e22d348996e21c12b2e2f29bf93ddeba292fd12c4b2fda851bdd24508a0ec` to `8b58be7376112c85897b1c91b6dd99e97d32c85a962d8802ac646bfed92b1901`.
+
+| Windows run | Result | Summary SHA-256 | Receipt SHA-256 |
+|---|---|---|---|
+| Native `addr-n14/run-20261229-150744-875763000` | 1 passed, 1 failed in 60.4 s | `4811b70b5ab4343f4b3a35bce6ced918844b4ee23285bc989418efaf54862af6` | `254fd20123e946f099fa6d855a65046eac05ccb9aed8a0dd3aebad9dd6d4577d` |
+| Native `addr-n15/run-20261229-151133-422768300` | 0 passed, 2 failed in 63.6 s | `06e97f1e3163881cc416b2f2bc21cad24dd36ae74186b3510fbf66d46028920c` | `2c64330cfbe40e89aedc7e2ca48cefe67882865f089c06d3dbf8b5d7e8fdc3f3` |
+| Browser `webfocus-b1/run-20261229-151905-871810000` | 2 passed in 27.9 s | `52ed606952e9dcf1dcc656c8f668d4d14b8567afcc7c8ccc09b6b192d7ef6940` | `bf3bc7d5fa91f408bb4abfd026b706a62053b6df7f093301ba4ee82357f2ba1d` |
+| Native `webfocus-n1/run-20261229-151550-044433800` | 2 passed in 76.6 s | `4a2eb668b3c9c108b1dad2abf25a42ac093c0a2b84879dcf4ccf17ca0d8fb4c1` | `c123dc005cc7479f71d062b5d9583a1f8fa84ce96b2973765a4f4c4c2d0224b7` |
+| Native `webfocus-n2/run-20261229-151732-595970600` | 2 passed in 76.5 s | `8fb3019dcbf0804c37c9540ac0bb3f09007a6ce24da2486e3e6dcedcb6bf1a9e` | `022cd757b142b52d98d6d442d0fb1da05406ac29fda14d41d99ec20a641c0440` |
+| Native `webfocus-n3/run-20261229-151950-819947100` | 2 passed in 77.4 s | `0f35e5d2d17d81b567cb00433f7eacfb0e3e15151cb19fd24c98f30ff230814d` | `9ff7660bdedcec155b43a43c6bb12a75be1785fda037026f52b70a15419b1f55` |
