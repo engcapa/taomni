@@ -2,7 +2,7 @@
 //! 01G retires its writers, keep just one versioned choice for the profile.
 //! Neither a pending nor a migrated preference is an execution grant.
 use super::{Policy, storage};
-use rusqlite::{Connection, Error, Result, TransactionBehavior, params};
+use rusqlite::{Connection, Error, Result, Transaction, params};
 
 const TABLE: &str = "core_document_script_choice";
 
@@ -60,7 +60,7 @@ fn pending(db: &Connection) -> Result<Option<(u64, bool)>> {
     Ok(Some((revision as u64, scripts == 1)))
 }
 
-fn current(db: &Connection) -> Result<Selection> {
+pub(super) fn current(db: &Connection) -> Result<Selection> {
     if let Some(row) = storage::read(db)? {
         return Ok(Selection::Committed(row));
     }
@@ -82,12 +82,23 @@ fn next(revision: u64) -> Result<u64> {
         .ok_or(Error::InvalidQuery)
 }
 
+#[cfg(test)]
 pub(super) fn save(
     db: &mut Connection,
     expected: &str,
     scripts: bool,
 ) -> Result<(bool, Selection)> {
-    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    save_in(tx, expected, scripts)
+}
+
+/// Enter only after the IPC coordinator has rechecked the original owner
+/// under the acquired SQLite write transaction.
+pub(super) fn save_in(
+    tx: Transaction<'_>,
+    expected: &str,
+    scripts: bool,
+) -> Result<(bool, Selection)> {
     let before = current(&tx)?;
     if before.version() != expected {
         tx.commit()?;

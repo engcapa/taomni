@@ -174,6 +174,67 @@ fn failed_consumption_rolls_back_all_choices_without_overwriting_the_first_evide
 }
 
 #[test]
+fn a_damaged_temporary_copy_requires_a_fresh_observation_before_startup_can_commit() {
+    for payload in [
+        b"broken".to_vec(),
+        vec![b'x'; LIMIT + 1],
+        vec![0xff, 0],
+        br#"{"marker":{"kind":"unreadable"},"fileOpenScripts":{"kind":"missing"}}"#.to_vec(),
+        br#"{"marker":{"kind":"missing"},"fileOpenScripts":{"kind":"value","value":true},"unexpected":true}"#.to_vec(),
+    ] {
+        let (_dir, paths, mut db, generation) = fixture();
+        let gate = Writers::Retired;
+        stage(&mut db, gate, &generation, observation(true)).unwrap();
+        let selected = script_choice::save(&mut db, "pending:0", false).unwrap().1;
+        db.execute(
+            "UPDATE main.core_document_upgrade_input SET payload=CAST(?1 AS TEXT)",
+            [&payload],
+        )
+        .unwrap();
+        let before = db.total_changes();
+        assert!(activate(&paths, gate).unwrap().is_none());
+        assert_eq!(storage::read(&db).unwrap(), None);
+        assert_eq!(script_choice::read(&db).unwrap(), selected);
+        assert_eq!(pending_status(&db, Writers::Legacy, &generation).unwrap(), "pending");
+        assert_eq!(pending_status(&db, gate, &generation).unwrap(), "needs-evidence");
+        assert_eq!(db.total_changes(), before);
+        assert_eq!(
+            db.query_row(
+                "SELECT CAST(payload AS BLOB) FROM main.core_document_upgrade_input",
+                [],
+                |row| row.get::<_, Vec<u8>>(0),
+            )
+            .unwrap(),
+            payload
+        );
+        stage(&mut db, gate, &generation, observation(true)).unwrap();
+        assert_eq!(queued(&db, &generation).unwrap(), Some(observation(true)));
+        let policy = activate(&paths, gate).unwrap().unwrap();
+        assert!(!policy.scripts);
+        assert_eq!(policy.revision, 2);
+        assert_eq!(queued(&db, &generation).unwrap(), None);
+    }
+}
+
+#[test]
+fn a_malformed_staging_table_never_gets_repaired_as_a_bad_temporary_payload() {
+    let (_dir, paths, mut db, generation) = fixture();
+    db.execute_batch(
+        "DROP TABLE main.core_document_upgrade_input;
+         CREATE TABLE main.core_document_upgrade_input (
+           id INTEGER PRIMARY KEY, generation TEXT NOT NULL, payload TEXT NOT NULL, extra TEXT
+         );
+         INSERT INTO main.core_document_upgrade_input VALUES(1,'old','bad','untouched');",
+    )
+    .unwrap();
+    let before = db.total_changes();
+    assert!(activate(&paths, Writers::Retired).is_err());
+    assert!(stage(&mut db, Writers::Retired, &generation, observation(false)).is_err());
+    assert_eq!(db.total_changes(), before);
+    assert_eq!(storage::read(&db).unwrap(), None);
+}
+
+#[test]
 fn wipe_only_staged_legacy_input_from_the_backup_and_keep_core_choices() {
     let (_dir, _paths, mut db, generation) = fixture();
     stage(&mut db, Writers::Retired, &generation, observation(true)).unwrap();

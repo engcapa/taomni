@@ -7,7 +7,7 @@ use super::{
     safe_id, storage,
 };
 use crate::{runtime::paths::ProfilePaths, state::CoreState};
-use rusqlite::{Connection, Error, Result, TransactionBehavior, params};
+use rusqlite::{Connection, Error, Result, Transaction, params};
 use serde::{Deserialize, Serialize};
 
 const TABLE: &str = "core_document_upgrade_input";
@@ -145,8 +145,9 @@ fn queued(db: &Connection, generation: &str) -> Result<Option<RendererInput>> {
     }
     let mut stmt = db.prepare(
         "SELECT id,
-                CASE WHEN length(CAST(generation AS BLOB)) <= 128 THEN generation END,
-                CASE WHEN length(CAST(payload AS BLOB)) <= ?1 THEN payload END
+                CASE WHEN length(CAST(generation AS BLOB)) BETWEEN 1 AND 128 THEN generation END,
+                CASE WHEN typeof(payload)='text' AND length(CAST(payload AS BLOB)) BETWEEN 1 AND ?1
+                     THEN CAST(payload AS BLOB) END
          FROM main.core_document_upgrade_input LIMIT 2",
     )?;
     let mut rows = stmt.query([LIMIT as i64])?;
@@ -155,22 +156,37 @@ fn queued(db: &Connection, generation: &str) -> Result<Option<RendererInput>> {
     };
     let id: i64 = row.get(0)?;
     let previous: String = row.get(1)?;
-    let payload: String = row.get(2)?;
+    let payload: Option<Vec<u8>> = row.get(2)?;
     if id != 1 || rows.next()?.is_some() {
         return Err(Error::InvalidQuery);
     }
     if previous != generation {
         return Ok(None);
     }
-    let input: RendererInput = serde_json::from_str(&payload).map_err(|_| Error::InvalidQuery)?;
-    input.validate()?;
-    Ok(Some(input))
+    // A damaged transient copy is never an observation, even when the
+    // original generation still matches. Ask the trusted main window for
+    // a fresh read. Do not edit anything during this lookup or downgrade
+    // schema, owner, duplicate-row or SQLite errors to missing evidence.
+    Ok(payload
+        .and_then(|bytes| serde_json::from_slice::<RendererInput>(&bytes).ok())
+        .filter(|input| input.validate().is_ok()))
+}
+
+#[cfg(test)]
+pub(super) fn stage(
+    db: &mut Connection,
+    gate: Writers,
+    generation: &str,
+    input: RendererInput,
+) -> Result<()> {
+    let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    stage_in(tx, gate, generation, input)
 }
 
 /// Called only after a trusted main-shell check. An installed writer always
 /// rejects the request before touching legacy data or any migration marker.
-pub(super) fn stage(
-    db: &mut Connection,
+pub(super) fn stage_in(
+    tx: Transaction<'_>,
     gate: Writers,
     generation: &str,
     input: RendererInput,
@@ -179,7 +195,6 @@ pub(super) fn stage(
         return Err(Error::InvalidQuery);
     }
     input.validate()?;
-    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     if storage::read(&tx)?.is_some() || queued(&tx, generation)?.is_some() {
         return tx.commit();
     }

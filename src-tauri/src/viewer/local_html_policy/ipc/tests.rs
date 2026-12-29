@@ -6,6 +6,22 @@ fn op(input: Value) -> Request {
     serde_json::from_value(input).unwrap()
 }
 
+fn execute(
+    db: &mut Connection,
+    operation: Request,
+    generation: &str,
+    owner: &str,
+) -> Result<(Response, Option<u64>), &'static str> {
+    execute_current(
+        db,
+        operation,
+        generation,
+        owner,
+        transition::Writers::Legacy,
+        || true,
+    )
+}
+
 #[test]
 fn only_the_original_resources_table_keeps_the_settings_receipt() {
     let mut main = ResourceTable::default();
@@ -80,6 +96,155 @@ fn ordinary_commands_reject_activation_requests_foreign_data_and_link_changes() 
         assert!(serde_json::from_value::<Request>(request).is_err());
     }
     assert_eq!(read(&db).unwrap(), None);
+}
+
+#[test]
+fn sqlite_write_reservation_precedes_the_final_owner_check() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("test-policy.sqlite");
+    let mut db = Connection::open(&path).unwrap();
+    init_schema(&db).unwrap();
+    db.busy_timeout(std::time::Duration::ZERO).unwrap();
+    let mut other = Connection::open(&path).unwrap();
+    let held = other
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .unwrap();
+    let operation = || Request::Save {
+        expected: "owner:pending:0".into(),
+        scripts: true,
+        confirmed: true,
+    };
+    let gate = transition::Writers::Legacy;
+    let mut calls = 0;
+    let mut lost = || {
+        calls += 1;
+        false
+    };
+    let blocked = execute_current(&mut db, operation(), "profile", "owner:", gate, &mut lost);
+    assert_eq!(blocked.unwrap_err(), STORAGE);
+    held.rollback().unwrap();
+    let stale = execute_current(&mut db, operation(), "profile", "owner:", gate, lost);
+    assert_eq!(stale.unwrap_err(), DENIED);
+    assert_eq!(calls, 1);
+    assert_eq!(db.total_changes(), 0);
+    assert_eq!(script_choice::read(&db).unwrap().version(), "pending:0");
+}
+
+#[test]
+fn a_replaced_window_or_vault_epoch_denies_pending_and_committed_edits_before_mutation() {
+    for committed in [false, true] {
+        let mut db = Connection::open_in_memory().unwrap();
+        init_schema(&db).unwrap();
+        if committed {
+            db.execute_batch(
+                "INSERT INTO core_document_preferences VALUES(1,1,7,0,'system','conflict',0)",
+            )
+            .unwrap();
+        }
+        let before = script_choice::read(&db).unwrap();
+        let changes = db.total_changes();
+        let expected = format!("owner:{}", before.version());
+        let operation = Request::Save {
+            expected,
+            scripts: true,
+            confirmed: true,
+        };
+        let mut checked = false;
+        let denied = execute_current(
+            &mut db,
+            operation,
+            "profile",
+            "owner:",
+            transition::Writers::Retired,
+            || {
+                checked = true;
+                false
+            },
+        );
+        assert!(checked && db.is_autocommit());
+        assert_eq!(denied.unwrap_err(), DENIED);
+        assert_eq!(db.total_changes(), changes);
+        assert_eq!(script_choice::read(&db).unwrap(), before);
+    }
+}
+
+fn staged(expected: &str) -> Request {
+    op(json!({
+        "op":"stage","expected":expected,
+        "evidence":{"marker":{"kind":"missing"},"fileOpenScripts":{"kind":"value","value":true}}
+    }))
+}
+
+#[test]
+fn staging_rechecks_authority_and_the_script_revision_inside_one_write_transaction() {
+    let mut db = Connection::open_in_memory().unwrap();
+    init_schema(&db).unwrap();
+    let retired = transition::Writers::Retired;
+    let initial = "owner:pending:0";
+    assert_eq!(
+        execute_current(
+            &mut db,
+            staged(initial),
+            "profile",
+            "owner:",
+            retired,
+            || false,
+        )
+        .unwrap_err(),
+        DENIED
+    );
+    assert_eq!(db.total_changes(), 0);
+    script_choice::save(&mut db, "pending:0", false).unwrap();
+    let after_choice = db.total_changes();
+    let (stale, _) = execute_current(
+        &mut db,
+        staged(initial),
+        "profile",
+        "owner:",
+        retired,
+        || true,
+    )
+    .unwrap();
+    assert!(!stale.accepted);
+    assert_eq!(stale.preference.revision, "owner:pending:1");
+    assert_eq!(stale.preference.migration, "needs-evidence");
+    assert_eq!(db.total_changes(), after_choice);
+    let (fresh, _) = execute_current(
+        &mut db,
+        staged(&stale.preference.revision),
+        "profile",
+        "owner:",
+        retired,
+        || true,
+    )
+    .unwrap();
+    assert!(fresh.accepted && fresh.preference.stored);
+    assert!(!fresh.preference.scripts && !fresh.preference.author_scripts_allowed);
+    assert_eq!(fresh.preference.migration, "staged");
+    assert_eq!(fresh.preference.revision, stale.preference.revision);
+    assert_eq!(db.total_changes(), after_choice + 1);
+}
+
+#[test]
+fn committed_settings_do_not_accept_legacy_staging_even_on_a_matching_revision() {
+    let mut db = Connection::open_in_memory().unwrap();
+    init_schema(&db).unwrap();
+    db.execute_batch("INSERT INTO core_document_preferences VALUES(1,1,7,0,'system','conflict',0)")
+        .unwrap();
+    let changes = db.total_changes();
+    let (result, revision) = execute_current(
+        &mut db,
+        staged("owner:document:7"),
+        "profile",
+        "owner:",
+        transition::Writers::Retired,
+        || true,
+    )
+    .unwrap();
+    assert!(!result.accepted);
+    assert_eq!(revision, Some(7));
+    assert_eq!(result.preference.migration, "conflict");
+    assert_eq!(db.total_changes(), changes);
 }
 
 #[test]

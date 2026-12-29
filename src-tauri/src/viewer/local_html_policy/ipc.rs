@@ -5,7 +5,7 @@ use super::{
     transition::{self, RendererInput},
 };
 use crate::{state::AppState, windowing::origin::main_shell_allowed};
-use rusqlite::Connection;
+use rusqlite::{Connection, Transaction, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::Arc;
@@ -70,22 +70,30 @@ fn attached(table: &ResourceTable, caller: &Session) -> bool {
 fn live(app: &AppHandle, caller: &Session, state: &AppState) -> Result<String, &'static str> {
     let window = app.get_webview_window("main").ok_or(DENIED)?;
     if !main_shell_allowed(app, &window)
-        || !attached(&window.resources_table(), caller)
-        || state.core.paths.browser_partition.is_some()
+        || !state
+            .core
+            .vault
+            .status()
+            .is_ok_and(|v| v.state != crate::vault::VaultStateKind::Locked)
     {
         return Err(DENIED);
     }
+    binding(app, caller, state)
+}
+
+/// The additional check under SQLite ownership inspects only the in-process
+/// registration and lock epoch. Never ask the GUI thread for a URL or take
+/// another database lease while holding the application write transaction.
+fn binding(app: &AppHandle, caller: &Session, state: &AppState) -> Result<String, &'static str> {
+    let current = app.get_webview_window("main").ok_or(DENIED)?;
     let vault = state
         .core
         .local_html
         .vault_status("main")
         .map_err(|_| DENIED)?;
     if vault.locked
-        || !state
-            .core
-            .vault
-            .status()
-            .is_ok_and(|v| v.state != crate::vault::VaultStateKind::Locked)
+        || state.core.paths.browser_partition.is_some()
+        || !attached(&current.resources_table(), caller)
     {
         return Err(DENIED);
     }
@@ -102,13 +110,14 @@ fn receipt(
     selected: &Selection,
     generation: &str,
     owner: &str,
+    gate: transition::Writers,
 ) -> rusqlite::Result<Receipt> {
     let (scripts, stored, migration) = match selected {
         Selection::Committed(policy) => (policy.scripts, true, policy.migration.as_str()),
         Selection::Pending { revision, scripts } => (
             *scripts,
             *revision > 0,
-            transition::pending_status(db, transition::writers(), generation)?,
+            transition::pending_status(db, gate, generation)?,
         ),
     };
     Ok(Receipt {
@@ -120,11 +129,26 @@ fn receipt(
     })
 }
 
-fn execute(
+fn begin_write(
+    db: &mut Connection,
+    current: impl FnOnce() -> bool,
+) -> Result<Transaction<'_>, &'static str> {
+    let tx = db
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|_| STORAGE)?;
+    if !current() {
+        return Err(DENIED);
+    }
+    Ok(tx)
+}
+
+fn execute_current(
     db: &mut Connection,
     operation: Request,
     generation: &str,
     owner: &str,
+    gate: transition::Writers,
+    is_current: impl FnOnce() -> bool,
 ) -> Result<(Response, Option<u64>), &'static str> {
     let expected_version = |expected: String| {
         expected
@@ -144,23 +168,26 @@ fn execute(
                 return Err(DENIED);
             }
             let expected = expected_version(expected)?;
-            script_choice::save(db, &expected, scripts).map_err(|_| STORAGE)?
+            let tx = begin_write(db, is_current)?;
+            script_choice::save_in(tx, &expected, scripts).map_err(|_| STORAGE)?
         }
         Request::Stage { expected, evidence } => {
-            if transition::writers() != transition::Writers::Retired {
+            if gate != transition::Writers::Retired {
                 return Err(DENIED);
             }
             let expected = expected_version(expected)?;
-            let seen = script_choice::read(db).map_err(|_| STORAGE)?;
-            let current = expected == seen.version();
+            let tx = begin_write(db, is_current)?;
+            let seen = script_choice::current(&tx).map_err(|_| STORAGE)?;
+            let current = matches!(seen, Selection::Pending { .. }) && expected == seen.version();
             if current {
-                transition::stage(db, transition::writers(), generation, evidence)
-                    .map_err(|_| STORAGE)?;
+                transition::stage_in(tx, gate, generation, evidence).map_err(|_| STORAGE)?;
+            } else {
+                tx.commit().map_err(|_| STORAGE)?;
             }
-            (current, script_choice::read(db).map_err(|_| STORAGE)?)
+            (current, seen)
         }
     };
-    let preference = receipt(db, &selection, generation, owner).map_err(|_| STORAGE)?;
+    let preference = receipt(db, &selection, generation, owner, gate).map_err(|_| STORAGE)?;
     let revision = match selection {
         Selection::Committed(row) => Some(row.revision),
         Selection::Pending { .. } => None,
@@ -191,11 +218,13 @@ pub(crate) async fn core_document_policy(
         let notify = !matches!(operation, Request::Read {});
         let (reply, revision) = {
             let mut db = state.core.db.lock().map_err(|_| STORAGE)?;
-            execute(
+            execute_current(
                 &mut db,
                 operation,
                 state.core._profile.generation.as_str(),
                 &key,
+                transition::writers(),
+                || binding(&app, &owner, &state).is_ok_and(|now| now == key),
             )?
         };
         if notify && reply.accepted {
