@@ -12,10 +12,11 @@ from pathlib import Path
 import secrets
 import subprocess
 
-from candidate import ROOT, WORK, file_digest, require
+from candidate import ROOT, WORK, require
 from probe_modes import INSTALL_WINDOW, MODES
 from package_qa import Package, guarded_cleanup, installed, verify_active
 from runtime_tree import materialize, verify_for_launch
+from source_evidence import compare_sources
 
 
 @contextmanager
@@ -46,34 +47,41 @@ def platform_trust(package: Package, runtimes: list[Path], record: dict):
         yield
 
 
-def run(source: Path, expected: str, modes: list[str]) -> Path:
+def run(source: Path, expected: str, modes: list[str], *, controller_sha256: str) -> Path:
     require(source.parent == WORK and source.name.startswith("candidate-"), "unexpected QA source")
     require(0 < len(modes) <= 10 and set(modes) <= set(MODES), "invalid modes")
     require(INSTALL_WINDOW not in modes or modes == [INSTALL_WINDOW],
             "the installation comparison requires a single installation copy")
     require("registered-deny" not in modes or modes == ["registered-deny"],
             "the pre-registered control requires a separate deny-only run")
+    sources = compare_sources(source, expected)
+    sources.require_pin(controller_sha256)
     output = source / ("run-" + secrets.token_hex(8))
     output.mkdir()
     print("Output", output, flush=True)
     receipt = {
         "windows": platform.win32_ver(), "architecture": platform.machine(),
         "commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
-        "buildReceiptSha256": expected,
-        "runner": {path.name: file_digest(path)
-                   for path in Path(__file__).resolve().parent.iterdir()
-                   if path.is_file() and path.suffix in {".py", ".ps1", ".cs"}},
+        **sources.report(), "sourcesRechecked": False,
         "modes": modes, "passed": False,
     }
+
+    def recheck():
+        sources.recheck()
+        receipt["sourcesRechecked"] = True
+
     try:
-        with installed(source, expected, output) as package:
+        with guarded_cleanup("run and source recheck failed", recheck), \
+                installed(source, expected, output) as package:
             from engine import run_engine
             receipt["archiveSha256"] = package.digest
             runtimes = [materialize(package) for _ in modes]
+            sources.recheck()
             with platform_trust(package, runtimes, receipt):
                 for index, (mode, runtime) in enumerate(zip(modes, runtimes, strict=True)):
                     print("Running", mode, flush=True)
-                    run_engine(package, runtime, output / f"{index:02}-{mode}", mode)
+                    sources.recheck()
+                    run_engine(package, runtime, output / f"{index:02}-{mode}", mode, sources=sources)
         receipt["passed"] = True
     finally:
         (output / "run.json").write_text(json.dumps(receipt, sort_keys=True, indent=2), "utf-8")
@@ -85,7 +93,10 @@ if __name__ == "__main__":
     parser.add_argument("candidate", type=Path)
     parser.add_argument("receipt_sha256")
     parser.add_argument("modes", nargs="+", choices=MODES)
+    parser.add_argument("--controller-sha256", required=True,
+                        help="Pin the reviewed source_evidence.py controller digest for this build")
     parser.add_argument("--external-trust", action="store_true", required=True,
                         help="Require an independently authorized, isolated trust controller on stdin")
     args = parser.parse_args()
-    run(args.candidate.resolve(strict=True), args.receipt_sha256, args.modes)
+    run(args.candidate.resolve(strict=True), args.receipt_sha256, args.modes,
+        controller_sha256=args.controller_sha256)

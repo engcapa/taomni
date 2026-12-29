@@ -28,14 +28,14 @@ class ExternalTrustTests(unittest.TestCase):
             for modes in (["registered-deny", "window"], ["host-window", "registered-deny"],
                           ["registered-deny", "registered-deny"]):
                 with self.assertRaisesRegex(ValueError, "separate deny-only"):
-                    run(WORK / "candidate-test", "unused", modes)
+                    run(WORK / "candidate-test", "unused", modes, controller_sha256="unused")
             install.assert_not_called()
 
     def test_installation_comparison_is_one_copy_and_needs_a_distinct_operator_receipt(self):
         with patch("probe.installed") as install:
             for modes in (["install-window", "window"], ["install-window"] * 2):
                 with self.assertRaisesRegex(ValueError, "single installation"):
-                    run(WORK / "candidate-test", "unused", modes)
+                    run(WORK / "candidate-test", "unused", modes, controller_sha256="unused")
             install.assert_not_called()
         self.receipt["modes"] = ["install-window"]
         for signal, allowed in [(self.ready, False), ("READY-INSTALL " + self.pin, True)]:

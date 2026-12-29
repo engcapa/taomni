@@ -277,6 +277,21 @@ All 12 rosters emptied before the observer's fallback cleanup. The independent p
 
 Run `python -m unittest discover -s qa-ui-auto-tests/native/browser-v2/lifecycle -p test_job_lifetime.py` in the Windows QA environment. The original 110 controller tests and the three lifetime tests passed. Local JSON receipt `bv2-job-life4.json` SHA-256 `21b7bf4ef18f8a517125bc80f82a9224f53c0fef690e968ff4170951838d0685` includes the five input digests and four process identities per run. Rechecked all 48 identities and cleanup. Against the historical candidate above, only `win_process.py` differs among its 44 recorded inputs. The old receipt is unchanged. Capture the new controller identity in future engine evidence. A real sandboxed host and CEF descendant tree still have to satisfy G-CEF-01.
 
+### Comparing historical builds with current controllers (2026-12-29)
+
+The stored `build.json` includes hashes of the build inputs and the Python controller at compilation time. The controller can change between compilation and a later run. Compare the receipt with local sources before preparing a launch. This offline command only reads the pinned receipt and source files.
+
+```powershell
+$windows = 'qa-ui-auto-tests/native/browser-v2/windows'
+python "$windows/source_evidence.py" $candidate $receiptSha256
+```
+
+A different builder, signing implementation, CMake file, C++ source or header blocks reuse of the candidate. The report lists added, removed and changed Python controller files separately. Review the differences and retain the resulting `controllerSha256` independently. This digest binds the original `buildReceiptSha256`, the full `runner` map and the current two repository `verifiers` imported from outside the prototype. Historical builds did not record those two verifiers. The digest uses SHA-256 over sorted compact ASCII JSON of these three fields.
+
+The probe compares the reviewed digest before installation, before requesting the trust transition, before each engine run and immediately before starting its Job observation. A final comparison follows restoration and uninstall, including failed runs. An input mismatch fails the run without suppressing a separate launch or cleanup error. `run.json` includes the file hashes, changes and final `sourcesRechecked` status. Each `engine.json` carries both digests alongside the archive hash. These are point-in-time source observations. They cannot establish the integrity of the Python interpreter or prove a Windows signature, trust transition or sandbox state.
+
+At this checkpoint candidate `fd4d5d63fc5055d8` retained the original receipt digest above. All 11 build inputs matched. Of the 33 historical Python controller and test files, `engine.py`, `probe.py`, `test_probe.py` and `win_process.py` changed. `source_evidence.py` and `test_source_evidence.py` were added. The resulting 38 runner files and two verifiers gave controller SHA-256 `04279f5662b2d8334979632a984518db3e0fb38195bf58195c08d58741bb9617`. Recompute this value after any source change. All 23 offline source, probe and candidate tests passed with simulated platform calls. No signed launch occurred. The prior failure, pause and G-CEF-01 block remain in effect.
+
 ## Repeating the control safely
 
 Run the Python 3.11+ tests from the repository root with the QA environment, Pillow with Win32 window capture, psutil and cryptography available. The Windows runner requires x64 MSVC, an offline Cargo cache and PowerShell 7.4+. Use the [offline build and installation procedure](cef-supply-chain-preflight.md) to obtain a new isolated QA build and independently retained receipt digest. Keep the QA certificate, temporary profiles, binaries and runtime observations outside version control.
@@ -284,10 +299,10 @@ Run the Python 3.11+ tests from the repository root with the QA environment, Pil
 ```powershell
 $windows = 'qa-ui-auto-tests/native/browser-v2/windows'
 python -m unittest discover -s $windows -p 'test_*.py'
-python "$windows/probe.py" --external-trust $candidate $receiptSha256 window stop deny
+python "$windows/probe.py" --external-trust --controller-sha256 $controllerSha256 $candidate $receiptSha256 window stop deny
 ```
 
-This live command requires a separately authorized, isolated test environment with an external trust operator. The operator must agree on the exact image identity and pin before the exercise. No authorization for subsequent images can be inferred from earlier local receipts.
+This live command requires a separately authorized, isolated test environment with an external trust operator. Review and retain the [separate controller digest](#comparing-historical-builds-with-current-controllers-2026-12-29) as `$controllerSha256`. The operator must agree on the exact image identity and pin before the exercise. No authorization for subsequent images can be inferred from earlier local receipts.
 
 1. The runner verifies the initial untrusted Authenticode status and certificate pin, signs the module, runs the actual isolated Core installer, checks the active pointer and materializes an exclusive tree for each mode. No CEF process has started at this point.
 2. At `CHECK-TRUST <pin>` the independent operator provides `READY <pin>` on stdin only after establishing the approved Windows trust condition. Every tree has to pass a new inventory and Windows signature check. A signal cannot substitute for WinVerifyTrust. The repository contains no code to import, remove or suppress a platform trust prompt.

@@ -21,6 +21,7 @@ from job_timeline import (
 from topology import Topology, host_receipt
 from service_labels import UNKNOWN_LAUNCHES
 from probe_modes import INSTALL_WINDOW, MODES
+from source_evidence import SourceEvidence
 from installation_copy import authorize_installation_copy, check_permissions, public_files
 from loader_install import observes_install_permission
 from network_profile import network_profile
@@ -391,7 +392,7 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
     raise TimeoutError("CEF control timeout during " + phase)
 
 
-def run_engine(package, runtime: Path, output: Path, mode: str) -> None:
+def run_engine(package, runtime: Path, output: Path, mode: str, *, sources: SourceEvidence) -> None:
     require(mode in MODES, "unsupported engine mode")
     output.mkdir()
     install = mode == INSTALL_WINDOW
@@ -404,7 +405,8 @@ def run_engine(package, runtime: Path, output: Path, mode: str) -> None:
     cwd = package.directory.parents[3] / ("run-" + secrets.token_hex(8))
     cwd.mkdir()
     seed_profile(cwd)
-    record = {"mode": mode, "expectedNetworkSid": expected_sid, "archiveSha256": package.digest,
+    record = {**sources.pins(), "mode": mode, "expectedNetworkSid": expected_sid,
+              "archiveSha256": package.digest,
               "events": [], "passed": False}
     try:
         if install:
@@ -417,6 +419,7 @@ def run_engine(package, runtime: Path, output: Path, mode: str) -> None:
                 runtime, record, precreate=install or mode == "registered-deny"):
             try:
                 environment = private_environment(cwd, pipe.nonce)
+                sources.recheck()
                 started = time.monotonic()
                 with JobTimeline(job, runtime, started, record):
                     job.launch(runtime / (HOST if mode.startswith("host-") else EXE), cwd, environment)
