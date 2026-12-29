@@ -104,11 +104,19 @@ function Files({ generation, epoch, subscription, disabled, activity }: Props & 
     };
   }, []);
 
-  useEffect(() => {
+  // Restore focus when the fieldset becomes usable, before the next paint.
+  // A late decision must leave a different settings control or dialog alone.
+  useLayoutEffect(() => {
     if (!restore.current || busy) return;
     restore.current = false;
-    choice.current?.focus({ preventScroll: true });
-  }, [busy, view]);
+    const field = choice.current;
+    if (!field?.isConnected || disabled) return;
+    const doc = field.ownerDocument;
+    const focused = doc.activeElement;
+    if (focused === doc.body || focused === field.closest("dialog") || field.closest("fieldset")?.contains(focused)) {
+      field.focus({ preventScroll: true });
+    }
+  }, [busy, disabled, reload, view]);
 
   useEffect(() => {
     let timer: number | undefined;

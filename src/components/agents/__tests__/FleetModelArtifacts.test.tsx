@@ -186,3 +186,25 @@ it("refuses unrelated pins, extra paths, stale routes, copied job IDs and fabric
   await expect(cancelFile(generation, row)).rejects.toThrow();
   await expect(decideFile({ ...plan, expiresAtMs: 1 }, true)).rejects.toThrow();
 });
+
+it("keeps the user's new settings focus when a cancelled file decision resolves late", async () => {
+  await open();
+  await review("start");
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  invoke.mockImplementation(async (name, args) => {
+    if (name === command && args.request.action.type === "decide") await pending;
+    return invokeOrchestration(name, args);
+  });
+  fireEvent.click(screen.getByTestId("confirm-dialog-cancel"));
+  await waitFor(() => expect(actions().at(-1)).toMatchObject({ type: "decide", confirmed: false }));
+  expect(id("choice")).toBeDisabled();
+  const slots = screen.getByTestId("fleet-settings-slots-input");
+  slots.focus();
+  expect(slots).toHaveFocus();
+  await act(async () => { release(); });
+  await waitFor(() => expect(id("notice")).toHaveTextContent("Review cancelled"));
+  expect(id("choice")).toBeEnabled();
+  expect(slots).toHaveFocus();
+  expect(actions()).toHaveLength(2);
+});

@@ -154,6 +154,7 @@ steps:
 - assert_text:
     selector: '[data-testid="fleet-files-phase"]'
     contains: File verified
+- assert_focus_on: '[data-testid="fleet-files-choice"]'
 - click: '[data-testid="fleet-files-remove"]'
 - assert_text:
     selector: '[data-testid="confirm-dialog-message"]'
@@ -169,6 +170,7 @@ steps:
 - assert_text:
     selector: '[data-testid="fleet-files-phase"]'
     contains: Not downloaded
+- assert_focus_on: '[data-testid="fleet-files-choice"]'
 - select_option:
     selector: '[data-testid="fleet-files-choice"]'
     value: qwen3-4b-q4-k-m
@@ -393,7 +395,7 @@ verification:
     - 60
     - 62
   - id: R4
-    requirement: Remove only an explicitly confirmed file and keep a failed transfer separate.
+    requirement: Require explicit removal consent, restore the original keyboard selection and report failed transfers separately.
     ui_standard:
     - UI-BTN-01
     - UI-BTN-04
@@ -410,12 +412,12 @@ verification:
     actions:
     - 63
     - 68
-    - 70
-    - 74
-    - 77
-    - 78
-    - 82
-    - 86
+    - 71
+    - 75
+    - 79
+    - 80
+    - 84
+    - 88
     checkpoints:
     - step: 64
       expectation: The confirmation names the original model and quantization.
@@ -427,31 +429,35 @@ verification:
       expectation: Removal has a separate confirmation.
     - step: 69
       expectation: Refused cleanup preserves the file.
-    - step: 71
-      expectation: The confirmation names the original model and quantization.
+    - step: 70
+      expectation: Cancelling removal restores keyboard selection without touching the verified file.
     - step: 72
-      expectation: The review includes the expected digest.
-    - step: 73
-      expectation: Cancellation has initial focus.
-    - step: 75
-      expectation: Removal was acknowledged.
-    - step: 76
-      expectation: The selected copy is now absent.
-    - step: 79
       expectation: The confirmation names the original model and quantization.
-    - step: 80
+    - step: 73
       expectation: The review includes the expected digest.
-    - step: 81
+    - step: 74
       expectation: Cancellation has initial focus.
+    - step: 76
+      expectation: Removal was acknowledged.
+    - step: 77
+      expectation: The selected copy is now absent.
+    - step: 78
+      expectation: Confirmed removal returns focus to the remaining model selector.
+    - step: 81
+      expectation: The confirmation names the original model and quantization.
+    - step: 82
+      expectation: The review includes the expected digest.
     - step: 83
-      expectation: A range error gives a recovery step.
-    - step: 84
-      expectation: A malformed suffix is not credited.
+      expectation: Cancellation has initial focus.
     - step: 85
-      expectation: A new decision can retry the file.
+      expectation: A range error gives a recovery step.
+    - step: 86
+      expectation: A malformed suffix is not credited.
     - step: 87
+      expectation: A new decision can retry the file.
+    - step: 89
       expectation: The first model was never removed.
-    - step: 88
+    - step: 90
       expectation: No runtime errors after view changes or errors.
     results:
     - 64
@@ -459,19 +465,21 @@ verification:
     - 66
     - 67
     - 69
-    - 71
+    - 70
     - 72
     - 73
-    - 75
+    - 74
     - 76
-    - 79
-    - 80
+    - 77
+    - 78
     - 81
+    - 82
     - 83
-    - 84
     - 85
+    - 86
     - 87
-    - 88
+    - 89
+    - 90
   visual:
   - check: Long revisions, routes and digests fit the main window and remain selectable
     method: manual
