@@ -414,3 +414,6 @@ fn r226_v28_migration_keeps_existing_bills_and_creates_no_inferred_subscription(
 
 #[path = "subscription_boundary_tests.rs"]
 mod boundary_tests;
+
+#[path = "subscription_inbox_tests.rs"]
+mod inbox_tests;

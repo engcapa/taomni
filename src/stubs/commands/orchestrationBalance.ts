@@ -1,7 +1,7 @@
 // Browser-only sample data. The all-zero example signature cannot authorize
 // an import through the native command. No credentials or file reads.
 import { cycleExample } from "./orchestrationBudget";
-import type { Balance, Detail, Review } from "../../lib/orchestration/subscriptionBalance";
+import type { Balance, Detail, ReportReview, ReportSource, Review } from "../../lib/orchestration/subscriptionBalance";
 
 const initial: Balance = {
   cycleRef: "332fb8ecd47d1855d16372f779a7b6bfcea6a6d4f1c55e75bcf3f9f182abd014",
@@ -20,6 +20,46 @@ const detail: Detail = {
 const pending = new WeakMap<object, Review>();
 const saved = new WeakSet<object>();
 
+const reportCatalog: ReportSource[] = [
+  { provider: "claude-code", accountAlias: "0123456789abcdef", sourceRef: "1".repeat(64) },
+  { provider: "codex", accountAlias: initial.accountAlias, sourceRef: "2".repeat(64) },
+];
+const priorReport: Balance = {
+  ...initial, planId: "delivered-plan", cycleStartMs: Date.UTC(2020, 0, 1), cycleEndMs: Date.UTC(2099, 0, 1),
+  observedAtMs: Date.UTC(2021, 0, 1), issuedAtMs: Date.UTC(2021, 0, 2), cycleRef: "a".repeat(64),
+};
+const reports = new WeakMap<object, ReportReview>();
+const recorded = new WeakMap<object, Balance>();
+
+function reportFixture(operation: Record<string, unknown>, state: object) {
+  if (new URLSearchParams(window.location.search).get("reportInbox") !== "1") throw new Error();
+  if (operation.type === "sources") return { status: "sources", items: structuredClone(reportCatalog) };
+  const source = reportCatalog.find((item) => item.sourceRef === operation.sourceRef);
+  if (!source) throw new Error();
+  if (operation.type === "review") {
+    reports.delete(state);
+    pending.delete(state);
+    if (source.provider === "claude-code") return { status: "waiting", source };
+    if (recorded.has(state) || saved.has(state)) throw new Error();
+    const balance = {
+      ...priorReport, revision: "2", usedNano: updated.usedNano, remainingNano: updated.remainingNano,
+      observedAtMs: Date.UTC(2021, 0, 3), issuedAtMs: Date.UTC(2021, 0, 4),
+    };
+    const ticket: ReportReview = {
+      status: "review", review: crypto.randomUUID(), source, expiresAtMs: Date.now() + 120000,
+      summary: { balance, previous: priorReport, replay: false, detail },
+    };
+    reports.set(state, ticket);
+    return structuredClone(ticket);
+  }
+  const ticket = reports.get(state);
+  if (operation.type !== "apply" || !ticket || ticket.review !== operation.review) throw new Error();
+  reports.delete(state);
+  if (source !== ticket.source || operation.confirmed !== true || ticket.expiresAtMs <= Date.now()) throw new Error();
+  recorded.set(state, ticket.summary.balance);
+  return structuredClone({ status: "applied", review: ticket.review, source, summary: ticket.summary, recorded: ticket.summary.balance });
+}
+
 function previous(n: number): Balance {
   return {
     ...initial, cycleRef: n.toString(16).padStart(64, "0"), planId: "previous-example",
@@ -35,8 +75,10 @@ export function balanceFixture(args: Record<string, unknown>, state: { generatio
   if ((action.type === "boundary" || action.type === "triggerBoundary") && generation === state.generation) return { generation, result: cycleExample(action) };
   if (new URLSearchParams(window.location.search).get("fleetFixture") !== "subscription-balance"
     || generation !== state.generation) throw new Error("No subscription example");
-  const current = saved.has(state) ? updated : initial;
+  const delivered = new URLSearchParams(window.location.search).get("reportInbox") === "1";
+  const current = delivered ? recorded.get(state) ?? priorReport : saved.has(state) ? updated : initial;
   const respond = (result: object) => ({ generation, result });
+  if (action.type === "inbox") return respond(reportFixture(action.operation as Record<string, unknown>, state));
   if (action.type === "history") {
     if (action.cursor) return respond({ status: "history", items: [previous(11)], unverified: 0, cursor: null });
     return respond({ status: "history", items: [current, ...Array.from({ length: 10 }, (_, n) => previous(n + 1))],
@@ -49,6 +91,10 @@ export function balanceFixture(args: Record<string, unknown>, state: { generatio
     return respond({ status: "compared", balance: row, detail: row === current ? detail : { status: "unverified" } });
   }
   const ticket = pending.get(state);
+  if (action.type === "dismiss" && reports.has(state) && reports.get(state)?.review === action.review) {
+    reports.delete(state);
+    return respond({ status: "dismissed", review: action.review });
+  }
   if (action.type === "dismiss" && ticket?.review === action.review) {
     pending.delete(state);
     return respond({ status: "dismissed", review: action.review });
@@ -56,6 +102,7 @@ export function balanceFixture(args: Record<string, unknown>, state: { generatio
   const envelope = JSON.parse(String(action.statement));
   if (envelope.signatureHex !== "0".repeat(128) || JSON.parse(envelope.payload).reportId !== "example-report") throw new Error();
   if (action.type === "review") {
+    reports.delete(state);
     const next: Review = { status: "review", review: crypto.randomUUID(), expiresAtMs: Date.now() + 120000,
       summary: { balance: updated, previous: current, replay: current === updated, detail } };
     pending.set(state, next);

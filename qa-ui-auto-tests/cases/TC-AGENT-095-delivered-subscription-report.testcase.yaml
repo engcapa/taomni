@@ -1,0 +1,339 @@
+id: TC-AGENT-095
+title: Review a privately delivered subscription report and verify the recorded balance
+description: The browser fixture provides projected balance revisions only. Private file handling, account attestation and
+  signing must be verified separately on the primary writer.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=subscription-balance&reportInbox=1
+- vault_first_run: qa-agent-095
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- click: '[data-testid="fleet-tab-usage"]'
+- wait_for: '[data-testid="fleet-usage-view"]'
+- assert_not_visible: '[data-testid="usage-report-inbox"]'
+- click: '[data-testid="usage-balance-open"]'
+- assert_text:
+    selector: '[data-testid="usage-balance-history"]'
+    contains: Remaining at that time EUR 8
+- fill:
+    selector: '[data-testid="usage-balance-input"]'
+    value: manual draft
+- assert_disabled: '[data-testid="usage-balance-inbox"]'
+- press:
+    selector: '[data-testid="usage-balance-input"]'
+    key: Escape
+- assert_enabled: '[data-testid="usage-balance-inbox"]'
+- click: '[data-testid="usage-balance-inbox"]'
+- assert_text:
+    selector: '[data-testid="usage-report-inbox"]'
+    contains: private billing inbox
+- wait_for: '[data-testid="usage-report-source"]'
+- assert_not_visible: '[data-testid="usage-report-review"]'
+- assert_not_visible: '[data-testid="usage-balance-input"]'
+- select_option:
+    selector: '[data-testid="usage-report-source"]'
+    value: '1111111111111111111111111111111111111111111111111111111111111111'
+- assert_text:
+    selector: '[data-testid="usage-report-file"]'
+    contains: claude-code-0123456789abcdef.subscription.json
+- click: '[data-testid="usage-report-review"]'
+- assert_text:
+    selector: '[data-testid="usage-report-status"]'
+    contains: No report has arrived
+- assert_not_visible: '[data-testid="usage-report-apply"]'
+- click: '[data-testid="usage-report-refresh"]'
+- wait_for: '[data-testid="usage-report-source"]'
+- assert_not_visible: '[data-testid="usage-report-file"]'
+- select_option:
+    selector: '[data-testid="usage-report-source"]'
+    value: '2222222222222222222222222222222222222222222222222222222222222222'
+- assert_text:
+    selector: '[data-testid="usage-report-file"]'
+    contains: codex-81aa2ea149653e14.subscription.json
+- click: '[data-testid="usage-report-review"]'
+- assert_text:
+    selector: '[data-testid="usage-balance-summary"]'
+    contains: Previous report
+- assert_text:
+    selector: '[data-testid="usage-balance-summary"]'
+    contains: Remaining at that time EUR 7.499999999
+- assert_text:
+    selector: '[data-testid="usage-balance-comparison"]'
+    contains: still on hold · 1
+- assert_focus_on: '[data-testid="usage-report-dismiss"]'
+- assert_disabled: '[data-testid="usage-report-source"]'
+- assert_disabled: '[data-testid="usage-report-apply"]'
+- press:
+    selector: '[data-testid="usage-report-confirm"]'
+    key: Space
+- assert_enabled: '[data-testid="usage-report-apply"]'
+- press:
+    selector: '[data-testid="usage-report-confirm"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="usage-report-status"]'
+    contains: Review discarded
+- assert_not_visible: '[data-testid="usage-balance-summary"]'
+- click: '[data-testid="usage-report-review"]'
+- assert_text:
+    selector: '[data-testid="usage-balance-summary"]'
+    contains: Previous report
+- assert_disabled: '[data-testid="usage-report-apply"]'
+- click: '[data-testid="usage-report-confirm"]'
+- click: '[data-testid="usage-report-apply"]'
+- assert_text:
+    selector: '[data-testid="usage-report-status"]'
+    contains: Budget holds are unchanged
+- assert_text:
+    selector: '[data-testid="usage-balance-summary"]'
+    contains: Remaining at that time EUR 7.499999999
+- assert_not_visible: '[data-testid="usage-report-confirm"]'
+- click: '[data-testid="usage-report-review"]'
+- assert_text:
+    selector: '[data-testid="usage-report-status"]'
+    contains: Could not verify a new report
+- assert_not_visible: '[data-testid="usage-report-apply"]'
+- click: '[data-testid="usage-report-close"]'
+- assert_not_visible: '[data-testid="usage-report-inbox"]'
+- assert_text:
+    selector: '[data-testid="usage-balance-history"]'
+    contains: Remaining at that time EUR 7.499999999
+- assert_focus_on: '[data-testid="usage-balance-inbox"]'
+- click: '[data-testid="usage-balance-open"]'
+- assert_not_visible: '[data-testid="usage-balance-history"]'
+- assert_focus_on: '[data-testid="usage-balance-open"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Enter the subscription view, preserve a pasted draft and explicitly select a verified account. A missing
+      file leaves the ledger unchanged.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-KEY-01
+    - UI-INP-01
+    - UI-INP-02
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 9
+    - 11
+    - 13
+    - 15
+    - 20
+    - 22
+    - 25
+    checkpoints:
+    - step: 3
+      expectation: The isolated browser profile is ready.
+    - step: 5
+      expectation: The Agent workspace is active.
+    - step: 7
+      expectation: The primary usage view is visible.
+    - step: 8
+      expectation: The user chooses whether to inspect delivered files.
+    - step: 10
+      expectation: Record the previous balance before review.
+    - step: 12
+      expectation: The manual draft cannot be silently discarded.
+    - step: 14
+      expectation: Explicitly clearing the draft restores file review.
+    - step: 16
+      expectation: The report view explains the private source and unchanged budget.
+    - step: 17
+      expectation: The list of authorized sources is ready.
+    - step: 18
+      expectation: No source is preselected.
+    - step: 19
+      expectation: The file channel accepts no pasted contents.
+    - step: 21
+      expectation: Only the fixed name for this account is shown.
+    - step: 23
+      expectation: The missing file is a waiting state.
+    - step: 24
+      expectation: An empty inbox cannot be confirmed.
+    - step: 26
+      expectation: The user can reload the trusted accounts.
+    - step: 27
+      expectation: The user must choose the source again after refresh.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 10
+    - 12
+    - 14
+    - 16
+    - 17
+    - 18
+    - 19
+    - 21
+    - 23
+    - 24
+    - 26
+    - 27
+  - id: R2
+    requirement: Check the previous and new revisions, dismiss a checked review, then record a newly confirmed report. Keep
+      the actual holds and budget unchanged.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-KEY-01
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    actions:
+    - 28
+    - 30
+    - 37
+    - 39
+    - 42
+    - 45
+    - 46
+    checkpoints:
+    - step: 29
+      expectation: The new account has its own report filename.
+    - step: 31
+      expectation: The previously recorded revision is visible for comparison.
+    - step: 32
+      expectation: The incoming amount retains all nine decimal places.
+    - step: 33
+      expectation: Review does not settle billed turns.
+    - step: 34
+      expectation: Keyboard focus starts on the safe dismissal action.
+    - step: 35
+      expectation: A pending approval pins the exact account.
+    - step: 36
+      expectation: The read-only preview grants no approval.
+    - step: 38
+      expectation: The user can submit only after acknowledging the report.
+    - step: 40
+      expectation: Escape cancels the pending approval.
+    - step: 41
+      expectation: Cancelled balances are removed.
+    - step: 43
+      expectation: Cancellation left the previous revision unchanged.
+    - step: 44
+      expectation: The new review cannot reuse consent.
+    - step: 47
+      expectation: The receipt confirms only the new report.
+    - step: 48
+      expectation: The saved amount matches the reviewed incoming amount.
+    - step: 49
+      expectation: A successful review cannot be submitted again.
+    results:
+    - 29
+    - 31
+    - 32
+    - 33
+    - 34
+    - 35
+    - 36
+    - 38
+    - 40
+    - 41
+    - 43
+    - 44
+    - 47
+    - 48
+    - 49
+  - id: R3
+    requirement: Reject a duplicate, recover through the refreshed history, and close with keyboard focus returned to the
+      original controls.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-KEY-01
+    actions:
+    - 50
+    - 53
+    - 57
+    checkpoints:
+    - step: 51
+      expectation: The same delivered revision cannot be imported twice.
+    - step: 52
+      expectation: The duplicate cannot be approved.
+    - step: 54
+      expectation: The file view closes without retaining a decision.
+    - step: 55
+      expectation: The latest verified history is read again after return.
+    - step: 56
+      expectation: The file review opener regains focus.
+    - step: 58
+      expectation: The subscription view closes.
+    - step: 59
+      expectation: Focus returns to the subscription opener.
+    - step: 60
+      expectation: No runtime errors occurred during cancellation, confirmation or navigation.
+    results:
+    - 51
+    - 52
+    - 54
+    - 55
+    - 56
+    - 58
+    - 59
+    - 60
+  visual:
+  - check: Review the projected account, report values and confirmation state
+    method: manual
+    reason: Compare English and Simplified Chinese, light and dark themes, font-size endpoints and narrow layouts. Check the
+      disabled explanation, loading state, UTC timestamps, long plan IDs, prior and incoming balances, action focus and the
+      larger account picker with more than twelve options.
+  native:
+  - check: Verify private report identity, latest committed balance and unchanged holds
+    method: external
+    reason: Use a matching QA primary writer with a disposable profile, a bound native billing session and an authorized issuer.
+      Deliver one current signed report in the exact expected private file. Confirm, compare the verified latest revision
+      and redacted audit after reopening, and check that the file, correction-page cursor, existing holds and budget are unchanged.
+  - check: Require a fresh owner review when file, signature or ledger evidence changes
+    method: external
+    reason: Check duplicate or expired reports, a wrong issuer, account or profile generation, a revoked key, a changed session,
+      a replaced or missing file, new invoice data, a stale ticket and a relocked Vault. Test links, shared permissions, Windows
+      owner ACLs and a byte-identical replacement. Verify denial in another window, rollback on audit failure and no unreviewed
+      writes.
+  - check: Check platform input and focus
+    method: external
+    reason: On macOS, Windows and Linux verify Escape with IME composition, return focus, Space activation, keyboard navigation
+      of a long list and native menus. Confirm a single action for each OS keypress.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-I18N-01
+- UI-I18N-04
+- UI-INP-01
+- UI-INP-02
+- UI-KEY-01
+- UI-SEL-01

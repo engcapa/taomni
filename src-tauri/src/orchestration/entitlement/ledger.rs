@@ -84,7 +84,7 @@ impl Fact {
 
 pub(super) struct Latest {
     pub balance: Balance,
-    raw: String,
+    pub(super) raw: String,
 }
 
 pub(super) fn latest(s: &OrchestrationStore, cycle: &str) -> Result<Option<Latest>> {
@@ -114,7 +114,7 @@ pub(super) struct Change {
     pub summary: Value,
     pub digest: [u8; 32],
     pub replay: bool,
-    balance: Balance,
+    pub(super) balance: Balance,
 }
 
 impl Change {

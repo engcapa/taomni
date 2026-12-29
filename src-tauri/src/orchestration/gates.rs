@@ -292,6 +292,7 @@ impl OrchestrationStore {
                 "usage.import.source".into(),
                 "usage.calendar".into(),
                 "billing.subscription".into(),
+                "billing.subscriptionInbox".into(),
                 "billing.inbox".into(),
                 "billing.boundary".into(),
                 "billing.turnBoundary".into(),

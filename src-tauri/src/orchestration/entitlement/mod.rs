@@ -2,6 +2,7 @@
 //! It cannot price a request, release a reservation, or authorize a new one.
 pub(in crate::orchestration) mod boundary;
 mod comparison;
+mod inbox;
 mod ledger;
 
 use super::{
@@ -141,6 +142,9 @@ pub(crate) struct Request {
     deny_unknown_fields
 )]
 enum Action {
+    Inbox {
+        operation: inbox::Operation,
+    },
     Boundary {
         run_id: String,
         scope_key: String,
@@ -175,7 +179,14 @@ enum Action {
     },
 }
 
+enum Origin {
+    Manual,
+    Reading,
+    Inbox(String),
+}
+
 pub(in crate::orchestration) struct Ticket {
+    origin: Origin,
     id: String,
     epoch: u64,
     issued: i64,
@@ -218,10 +229,15 @@ pub(crate) fn execute(
         return Err(invalid());
     }
     let generation = request.generation;
+    if let Action::Inbox { operation } = &request.action {
+        let result = inbox::execute(owner, epoch, &generation, operation)?;
+        return Ok(json!({"generation":generation,"result":result}));
+    }
     let value=owner.commit_admitted(COMMAND,epoch,|s|{
         if generation!=s.generation() {return Err(changed());}
         let now=now_ms();
         match request.action {
+            Action::Inbox{..}=>Err(invalid()),
             Action::History{cursor}=>ledger::history(s,cursor),
             Action::Boundary{run_id,scope_key,renewal_review,include_accounts} =>
                 boundary::offer(s,owner,epoch,now,boundary::Target::Run(&run_id),&scope_key,&renewal_review,include_accounts),
@@ -239,7 +255,7 @@ pub(crate) fn execute(
                 let id=uuid::Uuid::new_v4().to_string();
                 let issued=now_ms();
                 *owner.subscription_review.lock().map_err(|_|changed())?=Some(Ticket{
-                    id:id.clone(),epoch,issued,since:Instant::now(),digest:change.digest,
+                    origin:Origin::Manual,id:id.clone(),epoch,issued,since:Instant::now(),digest:change.digest,
                 });
                 Ok(json!({"status":"review","review":id,"expiresAtMs":issued+TTL_MS,"summary":change.summary}))
             }
@@ -249,7 +265,7 @@ pub(crate) fn execute(
             }
             Action::Apply{statement,review,confirmed}=>{
                 let ticket=take(owner,&review,epoch)?;
-                if !confirmed {return Err(changed());}
+                if !confirmed || !matches!(&ticket.origin,Origin::Manual) {return Err(changed());}
                 let change=ledger::Change::prepare(s,&statement,now)?;
                 if ticket.digest!=change.digest {return Err(changed());}
                 change.install(s,&statement,now)?;

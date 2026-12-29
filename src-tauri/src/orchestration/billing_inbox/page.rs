@@ -112,35 +112,10 @@ impl Page {
             .checked_add(1)
             .filter(|n| *n <= LIMIT)
             .ok_or_else(invalid)?;
-        let directory = profile.join("billing-inbox");
-        let path = directory.join(format!(
-            "{}-{}-{sequence:016}.jsonl",
-            source.provider, source.alias
-        ));
-        if !directory.try_exists().map_err(|_| invalid())? {
+        let Some(bytes) = super::delivery::correction_page(profile, source, sequence, MAX_BYTES)?
+        else {
             return Ok(None);
-        }
-        let guard = crate::orchestration::store::snapshot::Directory::open(&directory)
-            .map_err(|_| invalid())?;
-        if !guard.member(&path).map_err(|_| invalid())? {
-            return Ok(None);
-        }
-        #[cfg(unix)]
-        let bytes = {
-            use crate::orchestration::{
-                lease_renewal::source::read_private, provider_private::private_directory,
-            };
-            private_directory(&directory)?;
-            Zeroizing::new(read_private(&path, MAX_BYTES).map_err(|_| invalid())?)
         };
-        #[cfg(windows)]
-        let bytes = Zeroizing::new(
-            taomni_profile_locks::windows_private_files::read_private(&path, MAX_BYTES)
-                .map_err(|_| invalid())?,
-        );
-        #[cfg(not(any(unix, windows)))]
-        let bytes: Zeroizing<Vec<u8>> = return Err(invalid());
-        guard.verify().map_err(|_| invalid())?;
         Self::decode(&bytes, source, now).map(Some)
     }
 

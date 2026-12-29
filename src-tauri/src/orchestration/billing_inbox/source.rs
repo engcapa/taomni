@@ -74,7 +74,7 @@ impl Source {
 
 // Enumerate only previously bound native billing sessions. A directory
 // entry, an untrusted page or a UI string cannot create a new source.
-fn candidates(s: &OrchestrationStore) -> Result<BTreeMap<String, Source>> {
+pub(super) fn candidates(s: &OrchestrationStore) -> Result<BTreeMap<String, Source>> {
     let mut stmt=s.conn.prepare(
         "SELECT DISTINCT b.identity_json FROM billing_identities b
          JOIN sessions a ON a.dispatch_id=b.dispatch_id AND a.native_session_ref=b.native_session_ref

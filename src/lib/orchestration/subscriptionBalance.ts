@@ -176,13 +176,77 @@ export async function applyBalance(input: SubscriptionInput, ticket: Review) {
   const result = await request<{ status: string; review: string; summary: Summary }>(input.generation, {
     type: "apply", review: ticket.review, confirmed: true, statement: input.statement,
   });
-  if (!fields(result, 3) || result.status !== "applied" || result.review !== ticket.review
-    || !verified(result.summary, ticket.summary.balance)) throw new Error();
-  const { previous, detail } = result.summary;
-  const prior = ticket.summary.previous;
-  if (result.summary.replay !== ticket.summary.replay
+  if (!fields(result, 3) || result.status !== "applied" || result.review !== ticket.review) throw new Error();
+  return matchedSummary(result.summary, ticket.summary);
+}
+
+function matchedSummary(result: Summary, expected: Summary) {
+  if (!verified(result, expected.balance)) throw new Error();
+  const { previous, detail } = result;
+  const prior = expected.previous;
+  if (result.replay !== expected.replay
     || (previous && prior ? !same(previous, prior) : previous !== prior)
-    || detail.status !== ticket.summary.detail.status
-    || Object.entries(detail).some(([key, value]) => Reflect.get(ticket.summary.detail, key) !== value)) throw new Error();
-  return result.summary;
+    || detail.status !== expected.detail.status
+    || Object.entries(detail).some(([key, value]) => Reflect.get(expected.detail, key) !== value)) throw new Error();
+  return result;
+}
+
+export type ReportSource = Pick<Balance, "provider" | "accountAlias"> & { sourceRef: string };
+export type ReportReview = Review & { source: ReportSource };
+
+function validSource(source: ReportSource) {
+  return fields(source, 3) && (source.provider === "codex" || source.provider === "claude-code")
+    && typeof source.accountAlias === "string" && /^[0-9a-f]{16}$/.test(source.accountAlias)
+    && typeof source.sourceRef === "string" && /^[0-9a-f]{64}$/.test(source.sourceRef);
+}
+
+function matchingSource(source: ReportSource, expected: ReportSource) {
+  return validSource(source) && validSource(expected) && source.sourceRef === expected.sourceRef
+    && source.provider === expected.provider && source.accountAlias === expected.accountAlias;
+}
+
+export async function reportSources(generation: string) {
+  const result = await request<{ status: string; items: ReportSource[] }>(generation, {
+    type: "inbox", operation: { type: "sources" },
+  });
+  if (!fields(result, 2) || result.status !== "sources" || !Array.isArray(result.items) || result.items.length > 64) throw new Error();
+  const aliases = new Set<string>();
+  let previous = "";
+  for (const source of result.items) {
+    if (!validSource(source) || source.sourceRef <= previous) throw new Error();
+    const key = source.provider + "/" + source.accountAlias;
+    if (aliases.has(key)) throw new Error();
+    previous = source.sourceRef;
+    aliases.add(key);
+  }
+  return result.items;
+}
+
+// The renderer never specifies a path or receives an envelope. Independently
+// check that the projection belongs to the exact selected, known source.
+export async function reviewReport(generation: string, source: ReportSource) {
+  if (!validSource(source)) throw new Error();
+  const result = await request<ReportReview | { status: "waiting"; source: ReportSource }>(generation, {
+    type: "inbox", operation: { type: "review", sourceRef: source.sourceRef },
+  });
+  if (!result || !matchingSource(result.source, source)) throw new Error();
+  if (result.status === "waiting" && fields(result, 2)) return null;
+  const now = Date.now();
+  if (result.status !== "review" || !fields(result, 5) || !uuid(result.review) || !millis(result.expiresAtMs)
+    || result.expiresAtMs <= now || result.expiresAtMs > now + 120000) throw new Error();
+  const balance = result.summary?.balance;
+  if (!valid(balance) || !verified(result.summary, balance) || result.summary.replay
+    || balance.accountAlias !== source.accountAlias || balance.provider !== source.provider
+    || balance.cycleStartMs > now || balance.cycleEndMs < result.expiresAtMs || balance.issuedAtMs > now) throw new Error();
+  return result;
+}
+
+export async function applyReport(generation: string, source: ReportSource, ticket: ReportReview) {
+  if (!matchingSource(ticket.source, source) || !uuid(ticket.review) || Date.now() >= ticket.expiresAtMs) throw new Error();
+  const result = await request<{ status: string; source: ReportSource; review: string; summary: Summary; recorded: Balance }>(generation, {
+    type: "inbox", operation: { type: "apply", sourceRef: source.sourceRef, review: ticket.review, confirmed: true },
+  });
+  if (!fields(result, 5) || result.status !== "applied" || result.review !== ticket.review
+    || !matchingSource(result.source, source) || !same(result.recorded, ticket.summary.balance)) throw new Error();
+  return matchedSummary(result.summary, ticket.summary);
 }

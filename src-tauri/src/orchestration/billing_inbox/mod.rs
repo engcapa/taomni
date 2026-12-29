@@ -4,6 +4,7 @@ use super::*;
 use page::Page;
 use source::Source;
 
+pub(in crate::orchestration::billing_receipts) mod delivery;
 mod page;
 mod source;
 

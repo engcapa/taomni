@@ -4328,6 +4328,17 @@
 - `[data-testid="usage-batch-status"]` — display [optional] — F-WS-6.usage-batch-status
 - `[data-testid="usage-batch-hint"]` — display [optional] — F-WS-6.usage-batch-hint
 - `[data-testid="usage-balance-open"]` — interactive [optional] — F-WS-6.usage-balance-open
+- `[data-testid="usage-balance-inbox"]` — interactive [optional] — F-WS-6.usage-balance-inbox
+- `[data-testid="usage-report-apply"]` — interactive [optional] — F-WS-6.usage-report-apply
+- `[data-testid="usage-report-close"]` — interactive [optional] — F-WS-6.usage-report-close
+- `[data-testid="usage-report-confirm"]` — interactive [optional] — F-WS-6.usage-report-confirm
+- `[data-testid="usage-report-dismiss"]` — interactive [optional] — F-WS-6.usage-report-dismiss
+- `[data-testid="usage-report-file"]` — display [optional] — F-WS-6.usage-report-file
+- `[data-testid="usage-report-inbox"]` — display [optional] — F-WS-6.usage-report-inbox
+- `[data-testid="usage-report-refresh"]` — interactive [optional] — F-WS-6.usage-report-refresh
+- `[data-testid="usage-report-review"]` — interactive [optional] — F-WS-6.usage-report-review
+- `[data-testid="usage-report-source"]` — interactive [optional] — F-WS-6.usage-report-source
+- `[data-testid="usage-report-status"]` — display [optional] — F-WS-6.usage-report-status
 - `[data-testid="usage-balance-refresh"]` — interactive [optional] — F-WS-6.usage-balance-refresh
 - `[data-testid="usage-balance-next"]` — interactive [optional] — F-WS-6.usage-balance-next
 - `[data-testid="usage-balance-history"]` — display [optional] — F-WS-6.usage-balance-history

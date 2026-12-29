@@ -75,6 +75,9 @@ jobs:
           cargo test --locked --lib native_agent_billing_inbox_private_delivery_reopen_and_link_denial -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-billing-inbox.log
           grep -F 'native_agent_billing_inbox_private_delivery_reopen_and_link_denial ... ok' ../evidence/windows-billing-inbox.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-billing-inbox.log
+          cargo test --locked --lib native_agent_subscription_inbox_private_delivery_reopen_and_link_denial -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-subscription-inbox.log
+          grep -F 'native_agent_subscription_inbox_private_delivery_reopen_and_link_denial ... ok' ../evidence/windows-subscription-inbox.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-subscription-inbox.log
           cargo test --locked --lib native_agent_sqlite_replacement_and_reopen -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-agent-snapshot.log
           grep -F 'native_agent_sqlite_replacement_and_reopen ... ok' ../evidence/windows-agent-snapshot.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-agent-snapshot.log
@@ -148,6 +151,9 @@ jobs:
           cargo test --locked --lib native_agent_billing_inbox_private_delivery_reopen_and_link_denial -- --ignored --test-threads=1 2>&1 | tee ../evidence/macos-billing-inbox.log
           grep -F 'native_agent_billing_inbox_private_delivery_reopen_and_link_denial ... ok' ../evidence/macos-billing-inbox.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/macos-billing-inbox.log
+          cargo test --locked --lib native_agent_subscription_inbox_private_delivery_reopen_and_link_denial -- --ignored --test-threads=1 2>&1 | tee ../evidence/macos-subscription-inbox.log
+          grep -F 'native_agent_subscription_inbox_private_delivery_reopen_and_link_denial ... ok' ../evidence/macos-subscription-inbox.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/macos-subscription-inbox.log
           cargo test --locked --lib native_agent_sqlite_replacement_and_reopen -- --ignored --test-threads=1 2>&1 | tee ../evidence/macos-agent-snapshot.log
           grep -F 'native_agent_sqlite_replacement_and_reopen ... ok' ../evidence/macos-agent-snapshot.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/macos-agent-snapshot.log
@@ -352,6 +358,9 @@ jobs:
           cargo test --locked --lib native_agent_billing_inbox_private_delivery_reopen_and_link_denial -- --ignored --test-threads=1 2>&1 | tee ../evidence/linux-billing-inbox.log
           grep -F 'native_agent_billing_inbox_private_delivery_reopen_and_link_denial ... ok' ../evidence/linux-billing-inbox.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/linux-billing-inbox.log
+          cargo test --locked --lib native_agent_subscription_inbox_private_delivery_reopen_and_link_denial -- --ignored --test-threads=1 2>&1 | tee ../evidence/linux-subscription-inbox.log
+          grep -F 'native_agent_subscription_inbox_private_delivery_reopen_and_link_denial ... ok' ../evidence/linux-subscription-inbox.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/linux-subscription-inbox.log
           cargo test --locked --lib native_agent_sqlite_replacement_and_reopen -- --ignored --test-threads=1 2>&1 | tee ../evidence/linux-agent-snapshot.log
           grep -F 'native_agent_sqlite_replacement_and_reopen ... ok' ../evidence/linux-agent-snapshot.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/linux-agent-snapshot.log

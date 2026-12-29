@@ -7,6 +7,7 @@ import {
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
+import { FleetSubscriptionInbox } from "./FleetSubscriptionInbox";
 import { usd } from "./budgetPeriod";
 
 type Action = "history" | "next" | "compare" | "review" | "apply" | "dismiss";
@@ -60,6 +61,10 @@ function SummaryView({ value }: { value: Summary }) {
 export function FleetSubscriptionBalance({ generation, epoch }: { generation: string; epoch: number }) {
   const t = useT();
   const [open, setOpen] = useState(false);
+  const enabled = fleet((s) => s.capabilities.includes("billing.subscriptionInbox"));
+  const [inbox, setInbox] = useState(false);
+  const inboxButton = useRef<HTMLButtonElement>(null);
+  const returning = useRef(false);
   const [page, setPage] = useState<Page>();
   const [selected, setSelected] = useState(0);
   const [detail, setDetail] = useState<Detail>();
@@ -93,11 +98,20 @@ export function FleetSubscriptionBalance({ generation, epoch }: { generation: st
     return () => { active.current = false; };
   }, []);
   useLayoutEffect(() => {
-    if (!open || busy) return;
+    if (inbox && !enabled) {
+      setInbox(false);
+      return;
+    }
+    if (!open || busy || inbox) return;
+    if (returning.current) {
+      returning.current = false;
+      (inboxButton.current ?? refresh.current)?.focus();
+      return;
+    }
     const doc = trigger.current?.ownerDocument;
     if (doc && doc.activeElement && doc.activeElement !== doc.body) return;
     (review ? dismiss : saved ? refresh : field).current?.focus();
-  }, [open, busy, review, saved]);
+  }, [open, busy, review, saved, inbox, enabled]);
   useEffect(() => {
     if (!review) return;
     const handle = setTimeout(() => {
@@ -177,6 +191,12 @@ export function FleetSubscriptionBalance({ generation, epoch }: { generation: st
       trigger.current?.focus();
     }
   }
+  if (inbox && enabled) return <FleetSubscriptionInbox generation={generation} epoch={epoch}
+    onClose={() => {
+      returning.current = true;
+      setInbox(false);
+      void run("history");
+    }} renderSummary={(value) => <SummaryView value={value} />} />;
   const message = notice && t("orchestration." + notice as `orchestration.${Notice}`);
   return <section className="space-y-2">
     <Button ref={trigger} aria-expanded={open} disabled={!!review || !!busy} onClick={toggle} data-testid="usage-balance-open">
@@ -190,6 +210,16 @@ export function FleetSubscriptionBalance({ generation, epoch }: { generation: st
         <div className="flex flex-wrap items-center gap-2">
           <Button ref={refresh} busy={busy === "history"} disabled={!!busy} onClick={() => void run("history")}
             data-testid="usage-balance-refresh">{t("orchestration.balanceRefresh")}</Button>
+          {enabled && <Button ref={inboxButton} disabled={!!busy || !!raw} data-testid="usage-balance-inbox"
+            onClick={() => {
+              if (!live() || raw || operation.current) return;
+              setSaved(undefined);
+              setNotice(undefined);
+              setDetail(undefined);
+              setPage(undefined);
+              setInbox(true);
+            }}>{t("orchestration.reportInboxOpen")}</Button>}
+          {enabled && !!raw && <p>{t("orchestration.reportInboxClear")}</p>}
           {(page?.cursor || busy === "next") && <Button data-testid="usage-balance-next" disabled={!!busy}
             busy={busy === "next"} onClick={() => void run("next")}>{t("orchestration.billNext")}</Button>}
         </div>

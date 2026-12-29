@@ -101,7 +101,8 @@ export function subscriptionFixture(
     ...(usagePricingFixture() ? { capabilities: ["usage-ledger"] } : {}),
     ...(usagePricingFixture() && new URLSearchParams(window.location.search).get("inbox") === "1"
       ? { windowLabel: "main", capabilities: ["usage-ledger", "billing.inbox"] } : {}),
-    ...(fixture === "subscription-balance" ? { windowLabel: "main", capabilities: ["usage-ledger", "billing.subscription"] } : {}),
+    ...(fixture === "subscription-balance" ? { windowLabel: "main", capabilities: ["usage-ledger", "billing.subscription",
+      ...(new URLSearchParams(window.location.search).get("reportInbox") === "1" ? ["billing.subscriptionInbox"] : [])] } : {}),
     ...(budgetRenewalFixtureActive() ? { windowLabel: "main", capabilities: ["run.tools",
       ...(new URLSearchParams(window.location.search).get("signedCycle") ? ["billing.boundary", "billing.turnBoundary"] : []),
       ...(new URLSearchParams(window.location.search).get("signedCycle") === "group" ? ["billing.sharedBoundary"] : []),
