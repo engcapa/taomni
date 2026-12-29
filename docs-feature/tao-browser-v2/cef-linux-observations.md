@@ -49,3 +49,51 @@ All ten archive and image policy tests passed. A private temporary directory on 
 - These are real kernel errors on disposable volumes with synthetic files. Full signed package staging, reboot recovery and physical power failure require separate evidence. No production limits were set by these controls.
 
 The first attempt at the full signed lifecycle timed out waiting for a Cargo artifact lock (`_local/cef-lifecycle1/install.log`). The first isolated Rust test checkout also omitted nine compile-time test inputs. The disposable package directory was removed. The receipt says `installationPassed=false` and `cleanup=true`. The missing inputs were restored and verified against Git object IDs at 07290fc0a before the next build.
+
+<a id="linux-signed-x11"></a>
+## Signed packages and the first X11 control on 2026-12-29
+
+The second lifecycle run finished at 20:12 UTC. Its overall exit code was **1**. The installation and cleanup checks passed. Neither layout met the conditions for releasing the compiled-in fixture. The `linux-cef-qa-v1` evidence remains blocked even if the classifier later changes.
+
+The isolated checkout used the Core verifier at `07290fc0a` with the [test-only Linux adapter](../../src-tauri/src/plugin/verify/cef_linux_qa.rs), the local QA sources and the restored pinned build inputs. The adapter exists only in Linux x86-64 Rust unit tests. It has no IPC, launch or production trust path. An in-memory QA signer signed both complete ZIP files. The adapter checked that the embedded **release** key rejected them before accepting the run-specific public key. No certificates or catalog entries were added. The two versions deliberately use identical engine bytes to isolate the activation and rollback path.
+
+| Item | SHA-256 |
+|---|---|
+| `0.0.1-qa.1`, 1,607,106,343 bytes | `472e90b91a7ae4b6701eae2d51c7c4de8ca8a088f9ececb0b3c59a7bc02fc9fd` |
+| `0.0.2-qa.1`, 1,607,106,343 bytes | `525521ec04274774b884ed1273610fcc4f8f7f833915c4eb47933da13e6efda6` |
+| Rust test executable | `f21859c7126f262004793811cb67d924b44aa7764e262a78f045f09abf7260af` |
+| `qa-ui-auto-report/_local/cef-lifecycle2/receipt.json` | `3a305144da0c51fb15b0ec1ee3cc646df3fce55dcaabf07fe94bd899e23274df` |
+
+All 180 recorded input digests were checked again against the original experiment. The four log files and seven process receipts were checked against the recorded hashes. The receipt covers verifier, manifest, lock, plugin and runner inputs. It does not attest the entire build environment. No report, archive, engine or private key belongs in source control.
+
+### Installation checks
+
+1. Install and reopen the verified files in an empty `com.taomni.app.qa` directory. Check the active pointer, retained archive, ELF headers, library search paths and the reviewed inventory. Materialize only from the installed version and mount the resulting runtime read-only for each offline launch.
+2. Refuse 11 runtime faults. These covered either missing executable, wrong machine for either executable or libcef, changed libcef, redirected ICU data, hard-linked resources, missing credits, one byte below the size requirement and an existing rename destination. The original active pointer stayed intact.
+3. Reopen the original after the two controls. The real installer also refused a missing, changed or linked host in the second verified tree. Each failure left the second version unpublished and the first active. Stage the intact upgrade, activate it, roll back, then rebuild the runtime from the restored version.
+4. Record uninstall, remove code and runtime trees, retain the four-byte data sentinel and remove the entire disposable root. Rust reported 1,994.60 s, 2,671.72 s and 526.04 s for the three test invocations. These include debug verification on a shared build machine and are unsuitable as release performance budgets.
+
+### Control observations
+
+Both topologies ran inside isolated mount, PID and network namespaces under an unprivileged Xvfb session. Only loopback was present. No user profile, SDK or checkout supplied the CEF libraries. These controls deliberately stop before fixture release unless the process, window, heartbeat and sandbox observations agree.
+
+| Topology | Authenticated sequence before close | Observations | Overall control | Exit |
+|---|---|---|---:|---|
+| Small host | accepted, engine, initialized, blank | 55 snapshots, 3 samples of 11 processes | 5,010.601 ms | 0, no residue |
+| Direct | accepted, initialized, blank | 49 snapshots, 3 samples of 10 processes | 6,315.581 ms | 0, no residue |
+
+Three heartbeats per layout were recorded. Neither blank event had independently verified window pixels. The first observer classified too many processes as browser and could not establish the renderer, GPU or network service identities. Redacted role summaries cannot recover the original argument boundaries. A reported blank event is insufficient to infer delivery of a page, JavaScript, a visible frame or a working sandbox. Both controllers withheld the fixture, requested close and observed stop and exit. `standalonePassed=false`, `sandboxGatePassed=false`.
+
+Five additional authenticated startup interruptions left no owned processes and the unrelated sentinel survived. Observed termination times for owner, entry and engine loss under the small host were 24.2, 6.0 and 14.1 ms. Direct owner and entry loss took 22.2 and 26.0 ms. These results cover failure during startup only. The controller was an isolated stand-in for Core. They do not prove recovery after page load, a real Core crash or G-CEF-01 check 6.
+
+### Repeating the experiment
+
+Use a clean version-matched source checkout with all Rust test fixtures, cached locked Cargo dependencies, `cryptography`, desktop build prerequisites, bubblewrap with unprivileged user namespaces, Xvfb and xauth. Supply the reviewed cache from the build above and a fresh output path inside a private directory. The scratch volume needs executable mounts and at least twelve times the runtime size plus one GiB, apart from compilation. Run with a dedicated display and no external network.
+
+```sh
+cd qa-ui-auto-tests/native/browser-v2/linux
+python3 -m unittest discover -s . -p 'test_*.py'
+xvfb-run -a -s '-screen 0 1440x900x24 -nolisten tcp' python3 probe.py "$cache" "$output" --matrix --x11 --loss
+```
+
+The v1 sources passed 42 Python unit tests. Treat a missing report, altered input, control failure or incomplete cleanup as a failed experiment. This is supplemental V-04 evidence for 02A/02B. TC-BV2-010 and TC-BV2-011 remain proposed case IDs. This run provides no hosted signature, platform eligibility, embedding or performance approval.

@@ -1,0 +1,98 @@
+"""Evidence reconciliation must reject gaps even if the last sample looks healthy."""
+from __future__ import annotations
+
+import copy
+import hashlib
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from control_clock import CONTROL_MS, HEARTBEAT_MS
+from control_review import review, save_frames
+from test_control import sample
+from x11_surface import FRAME, png
+
+
+def complete(host=True):
+    roles = [
+        sample("browser", 41, 40 if host else 2),
+        sample("gpu-process", 42, 41), sample("renderer", 43, 41), sample("network", 44, 41),
+    ]
+    if host:
+        roles.insert(0, sample("supervisor", 40, 2))
+    else:
+        roles[0].update(inheritedControl=True, inheritedInternal=False)
+    events = ["accepted"] + (["engine"] if host else []) + [
+        "initialized", "blank", "fixture-sent", "script", "pixels", "close-sent", "stopped", "exited",
+    ]
+    return {
+        "controller": 2, "topology": "host" if host else "direct", "owner": 40 if host else 41,
+        "events": events, "timeline": [{"event": event, "ms": 100*i} for i, event in enumerate(events)],
+        "pongs": 4, "heartbeatMs": [10.5, 45, 12, 25], "controlMs": 1200,
+        "baseline": {"filters": 1, "capable": False, "noNewPrivileges": True},
+        "controlLimitMs": CONTROL_MS, "heartbeatLimitMs": HEARTBEAT_MS, "phase": "closed",
+        "blankWindow": True, "onlyLoopback": True, "fixtureReleased": True, "exitCode": 0,
+        "residueAfterCleanup": [], "residueBeforeCleanup": [], "forcedOwnerCleanup": False,
+        "history": {"additionalSockets": 3 if host else 0, "blockers": [], "snapshots": 14,
+                    "processes": [{"pid": row["pid"], "start": row["start"]} for row in roles]},
+        "samples": [{"roles": copy.deepcopy(roles), "ms": 310 + 25*i, "processCount": len(roles),
+                     "gaps": [], "blockers": []} for i in range(3)],
+        "frames": {"blank": {"owner": 41, "marker": False}, "fixture": {"owner": 41, "marker": True}},
+    }
+
+
+class Review(unittest.TestCase):
+    def test_each_topology_reconciles(self):
+        self.assertEqual(review(complete()), [])
+        self.assertEqual(review(complete(False)), [])
+
+    def test_violations_are_never_reclassified_as_successful_shutdown(self):
+        for key, value in (
+            ("controller", 1), ("owner", 41), ("onlyLoopback", False), ("controlMs", CONTROL_MS),
+            ("pongs", 3), ("heartbeatMs", [10, 12, 3, HEARTBEAT_MS]), ("phase", "closing"),
+            ("residueBeforeCleanup", [43]), ("residueAfterCleanup", [43]), ("exitCode", -9),
+            ("forcedOwnerCleanup", True), ("failure", "heartbeat"), ("blankWindow", False),
+            ("fixtureReleased", False), ("heartbeatLimitMs", 9999), ("controlLimitMs", 99999),
+            ("events", []), ("timeline", []), ("samples", []), ("lateCommand", {"event": "close"}),
+        ):
+            with self.subTest(key=key):
+                result = complete()
+                result[key] = value
+                self.assertTrue(review(result))
+
+    def test_sample_order_and_history_are_bound_to_the_whole_run(self):
+        for index in range(3):
+            result = complete()
+            row = result["samples"][index]
+            row["roles"][-1]["serviceSandbox"] = "none"
+            row["roles"][-1]["start"] += 1
+            row["gaps"].append({"pid": 25})
+            result["history"]["additionalSockets"] = 0
+            result["history"]["processes"].append({"pid": 54, "start": 3244})
+            result["timeline"][6]["ms"] = 1199
+            self.assertTrue({"network:service-sandbox", "role-churn", "event-time", "second-channel",
+                             "history-mismatch", "incomplete-observation"} <= set(review(result)))
+
+    def test_saved_frames_are_exact_bounded_regular_files(self):
+        with TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            output = directory / "out"
+            output.mkdir()
+            data = png(bytes(FRAME))
+            name = directory / "blank.png"
+            name.write_bytes(data)
+            info = dict(observed=True, bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
+            result = dict(topology="host", frames={"blank": info})
+            save_frames(result, directory, output)
+            self.assertEqual((output / "host-blank.png").read_bytes(), data)
+            name.write_bytes(data[:-1] + b"X")
+            with self.assertRaisesRegex(ValueError, "frame changed"):
+                save_frames(result, directory, output)
+            name.unlink()
+            name.symlink_to(output / "host-blank.png")
+            with self.assertRaisesRegex(ValueError, "unexpected frame"):
+                save_frames(result, directory, output)
+
+
+if __name__ == "__main__":
+    unittest.main()

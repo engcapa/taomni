@@ -15,6 +15,8 @@ pub use catalog::VerifiedCatalog;
 pub use installed::InstalledTrust;
 pub use package::{VerifiedPackage, host_platform, verify_installed};
 
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+mod cef_linux_qa;
 #[cfg(all(test, target_os = "windows", target_arch = "x86_64"))]
 mod cef_windows_qa;
 #[cfg(test)]

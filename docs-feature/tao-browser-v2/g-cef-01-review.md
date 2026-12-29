@@ -17,7 +17,7 @@ The [supply-chain record](cef-supply-chain-preflight.md) identifies CEF 158.0.7,
 | Target | Decision | Required evidence |
 |---|---|---|
 | windows-x86_64 | BLOCKED, mandatory | Close all eight checks, review the hosted build and approve measured budgets |
-| linux-x86_64 | BLOCKED, two local builds reproduced | Verify the installed package and all eight checks. X11, XWayland and native Wayland require separate evidence |
+| linux-x86_64 | BLOCKED, [signed QA installation, rollback, retention and startup loss](cef-linux-observations.md#linux-signed-x11) checked locally | Both X11 controls withheld the fixture. Verify actual role confinement, presentation and all eight checks. X11, XWayland and native Wayland require separate evidence |
 | darwin-aarch64 | BLOCKED, UNRUN | Signed native runtime, input and presentation evidence required separately |
 | darwin-x86_64 | BLOCKED, UNRUN | Intel requires its own build and results |
 

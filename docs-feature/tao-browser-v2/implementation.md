@@ -64,8 +64,8 @@
 | [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | IN_PROGRESS（`feat/browser-v2`，本地 HTML 与网页链接设置已迁至常规，离线设置及分离窗实测通过，009、010 文件边界及旧在线设置退役后本地复验通过，完整验收待完成） |
 | [01G](#task-01g) | 删除在线运行链并验证 Core-only | 01A～01F、01H | V-00、V-01、V-02、V-03、V-13 | R-01、R-04 | IN_PROGRESS（`feat/browser-v2`，旧在线链已摘除。Windows 已验证旧档 UI、跨版本升级、离线整组移交与链接。Linux 26 条 Core 适用 V2 Browser 用例已取得本地通过回执，Native 已扩展，跨平台及托管待验收） |
 | [01H](#task-01h) | 抽取出口转发适配库 | 00A | V-03、V-09 | R-08 | IN_REVIEW（`feat/browser-v2`，Windows 实测通过；前置及托管未验收） |
-| [02A](#task-02a) | 原型供应链和签名包 | 00A | V-04 | R-05 | IN_PROGRESS（`feat/browser-v2`，Windows 隔离原型已实装，Linux 两次构建一致，临时卷实测 ENOSPC 与写入中断恢复，00A 前置及正式签名未验收） |
-| [02B](#task-02b) | 控制端、主循环与沙箱对照 | 02A | V-04 | R-06 | IN_PROGRESS（`feat/browser-v2`，Windows 隔离包已实装，profile 已修正，网络服务回落被拒绝，[G-CEF-01](g-cef-01-review.md) 尚未通过） |
+| [02A](#task-02a) | 原型供应链和签名包 | 00A | V-04 | R-05 | IN_PROGRESS（`feat/browser-v2`，Windows 隔离原型已实装，Linux 两次构建一致，临时卷写满与中断、QA 签名包安装、回退及卸载保留通过，00A 前置及正式签名未验收） |
+| [02B](#task-02b) | 控制端、主循环与沙箱对照 | 02A | V-04 | R-06 | IN_PROGRESS（`feat/browser-v2`，Windows 隔离包已实装，profile 已修正，网络服务回落被拒绝。Linux 两入口到达空白事件，角色及窗口不足，均未放行夹具，[G-CEF-01](g-cef-01-review.md) 尚未通过） |
 | [02C](#task-02c) | 画面呈现与真实输入 | 02B | V-04 | R-07 | PLANNED |
 | [02D](#task-02d) | 隔离、路由与存储验证 | 02B、01H | V-04 | R-08、R-12 | PLANNED |
 | [02E](#task-02e) | G-CEF-01 比较与选型 | 02C、02D | V-04 | R-07、R-09 | PLANNED |
@@ -305,6 +305,8 @@
 
 - **Linux 文件发布**　在两块独立临时卷上实测容量预检、真实写满、发布前中断、拒绝覆盖与重试。两轮均保留原激活指针，见[内核实测和限制](cef-linux-observations.md#linux-storage-and-interruption-controls)。签名安装首轮等构建锁超时，未作为通过记录。
 
+- **Linux QA 版签名包**　[第二轮真实安装](cef-linux-observations.md#linux-signed-x11)在空的独立目录核对两份签名、原始 234 项清单、11 项物化拒绝与 3 项正式安装器拒绝。两包仅版本元数据不同。实体升级、回退重开、卸载保留数据与临时目录清理通过。仅测试桥持有本轮公钥，发行密钥明确拒绝两包。02A 仍缺前置与正式供应链审查。
+
 <a id="task-02b"></a>
 ### TASK-02B　控制端、主循环与沙箱对照
 
@@ -336,6 +338,8 @@
 - **历史收据复核**　[Windows 离线复核](g-cef-01-review.md#historical-lifecycle-audit-on-2026-12-29)已检查 12 个目录和 30 份文件。41 个计划项中只有 8 份引擎收据，均失败且未放行测试页。75 项离线单测通过，现有候选构建输入未变。真实网络服务启动、沙箱和完整关闭均未证实。继续暂停需临时信任的验证，02B 与 G-CEF-01 仍未通过。
 
 - **02A 与 02B 离线补证**　[控制器时限和安装记录](g-cef-01-review.md#offline-control-and-installation-review-on-2026-12-29)已复核。控制器在消费心跳前检查 3 秒边界，在放行和关闭各阶段检查 25 秒总期限。历史安装与更新 7 组中 5 组在已记录范围内一致，2 组证据不足。104 项离线单测通过。未运行引擎或安装，真实故障位置未定。
+
+- **Linux X11 第一轮控制**　[小型 host 与直接入口](cef-linux-observations.md#linux-signed-x11)均完成认证、初始化、空白事件和关闭。五项启动丢失对照无残留。观察器未能独立证实窗口像素或各 Chromium 角色，未放行固定页面，整轮退出码为 1。保留失败和 42 项离线单测，02B 未通过。
 
 <a id="task-02c"></a>
 ### TASK-02C　画面呈现与真实输入

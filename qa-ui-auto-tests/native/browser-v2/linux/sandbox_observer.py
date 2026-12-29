@@ -1,0 +1,231 @@
+"""Read only the QA descendants inside one private Linux PID namespace."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+
+RUNTIME = "/opt/taomni-cef-qa"
+CLIENT = RUNTIME + "/taomni_cef_qa"
+HOST = RUNTIME + "/taomni_cef_host_qa"
+PROC = Path("/proc")
+REQUIRED = {"renderer", "gpu-process", "network"}
+SERVICES = {
+    "network.mojom.NetworkService": "network",
+    "storage.mojom.StorageService": "storage",
+    "audio.mojom.AudioService": "audio",
+    "data_decoder.mojom.DataDecoderService": "decoder",
+}
+UNSAFE = ("--no-sandbox", "--disable-gpu-sandbox", "--disable-seccomp-filter-sandbox",
+          "--single-process", "--remote-debugging", "--disable-namespace-sandbox",
+          "--disable-setuid-sandbox", "--no-zygote-sandbox", "--disable-web-security")
+SERVICE_LABELS = {"network", "none", "utility", "audio", "service", "on-device-model-execution"}
+
+
+def require(ok, reason: str):
+    if not ok:
+        raise ValueError(reason)
+
+
+def namespace(entry: Path, name: str) -> int:
+    return (entry / "ns" / name).stat().st_ino
+
+
+def status(entry: Path) -> dict:
+    info = {}
+    for line in (entry / "status").read_text().splitlines():
+        key, _, value = line.partition(":")
+        info[key] = value.strip()
+    return {
+        "uidMatches": all(int(v) == os.getuid() for v in info["Uid"].split()),
+        "gidMatches": all(int(v) == os.getgid() for v in info["Gid"].split()),
+        "capable": any(int(info[key], 16) != 0 for key in ("CapInh", "CapPrm", "CapEff", "CapAmb")),
+        "noNewPrivileges": int(info["NoNewPrivs"]) == 1,
+        "seccomp": int(info["Seccomp"]), "filters": int(info["Seccomp_filters"]),
+    }
+
+
+def identity(entry: Path) -> tuple[int, int, str]:
+    fields = (entry / "stat").read_text().rsplit(")", 1)[1].split()
+    return int(fields[19]), int(fields[1]), fields[0]
+
+
+def classify(argv: list[str], executable: str) -> tuple[str, str]:
+    def option(prefix: str):
+        values = [arg[len(prefix):] for arg in argv if arg.startswith(prefix)]
+        return values[0] if len(values) == 1 else "ambiguous" if values else ""
+
+    kind = option("--type=")
+    if executable == HOST and not kind:
+        return "supervisor", ""
+    if executable != CLIENT:
+        return "unknown", ""
+    if not kind:
+        return "browser", ""
+    if kind == "utility":
+        service = SERVICES.get(option("--utility-sub-type="), "unknown")
+        sandbox = option("--service-sandbox-type=")
+        return service, sandbox if sandbox in SERVICE_LABELS else "unrecognized"
+    if kind in {"renderer", "gpu-process", "zygote", "crashpad-handler"}:
+        return kind, ""
+    return "unknown", ""
+
+
+def mapped_images(entries: list[str], executable: str, role: str) -> dict:
+    """Match the actual mapped objects by device and inode as well as path."""
+    expected = {executable}
+    if role != "supervisor":
+        expected.add(RUNTIME + "/libcef.so")
+    allowed = expected | {RUNTIME + "/" + name for name in ("libvulkan.so.1", "libvk_swiftshader.so")}
+    mapped = set()
+    for line in entries:
+        parts = line.split(maxsplit=5)
+        if len(parts) != 6:
+            continue
+        path = parts[5]
+        if path.startswith(RUNTIME + "/") and "x" in parts[1] and path not in allowed:
+            raise ValueError("extra-image")
+        if "libcef.so" in path and path != RUNTIME + "/libcef.so":
+            raise ValueError("unexpected-library")
+        if path not in allowed or "x" not in parts[1]:
+            continue
+        info = Path(path).lstat()
+        device = tuple(int(n, 16) for n in parts[3].split(":"))
+        require(device == (os.major(info.st_dev), os.minor(info.st_dev))
+                and info.st_ino == int(parts[4]), "stale-mapped-image")
+        mapped.add(path)
+    return {"mappedExpectedCef": expected <= mapped and
+            (role != "supervisor" or mapped == expected),
+            "runtimeImages": sorted(Path(name).name for name in mapped & allowed)}
+
+
+def inspect(pid: int, baseline: dict, protected_sockets: set[str], internal: set[str]) -> dict:
+    entry = PROC / str(pid)
+    start, parent, phase = identity(entry)
+    require(phase not in ("Z", "X"), "exited-child")
+    argv = (entry / "cmdline").read_bytes().rstrip(b"\0").decode("utf8", "replace").split("\0")
+    executable = os.readlink(entry / "exe")
+    role, service = classify(argv, executable)
+    variables = (entry / "environ").read_bytes().split(b"\0")
+    names = {item.split(b"=", 1)[0] for item in variables}
+    links = {os.readlink(fd) for fd in (entry / "fd").iterdir()}
+    require(executable in (CLIENT, HOST), "unknown-image")
+    images = mapped_images((entry / "maps").read_text().splitlines(), executable, role)
+    require(os.path.samestat((entry / "exe").stat(), Path(executable).lstat()), "wrong-image")
+    data = {
+        "pid": pid, "start": start, "parent": parent, "role": role, "serviceSandbox": service,
+        "imageKnown": True, **images,
+        "unsafeOption": any(arg.startswith(UNSAFE) for arg in argv),
+        "loaderOverride": any(name.startswith(b"LD_") or name in {b"PATH", b"CEF_PATH"}
+                              for name in names),
+        "inheritedControl": bool(links & protected_sockets),
+        "inheritedInternal": bool(links & internal),
+        "controlVariable": b"TAOMNI_CEF_QA_CHANNEL" in names,
+        "privatePid": namespace(entry, "pid") != baseline["pid"],
+        "privateNet": namespace(entry, "net") != baseline["net"],
+        "privateUser": namespace(entry, "user") != baseline["user"],
+        "fdCount": len(links), **status(entry),
+    }
+    require(identity(entry)[:2] == (start, parent), "changed-child")
+    return data
+
+
+def blockers(records: list[dict], baseline: dict, topology: str) -> list[str]:
+    """The outer offline harness alone must never count as Chromium confinement."""
+    reasons = set()
+    roles = [row["role"] for row in records]
+    if roles.count("browser") != 1 or roles.count("supervisor") != int(topology == "host"):
+        reasons.add("owner-count")
+    for item in REQUIRED - set(roles):
+        reasons.add(f"{item}:absent")
+    for row in records:
+        role = row["role"]
+        if role in ("unknown", "crashpad-handler"):
+            reasons.add("unclassified-role")
+        if not (row["uidMatches"] and row["gidMatches"] and row["imageKnown"]
+                and row["mappedExpectedCef"] and row["noNewPrivileges"]):
+            reasons.add(role + ":identity-or-privileges")
+        if row["capable"] or row["unsafeOption"] or row["loaderOverride"]:
+            reasons.add(role + ":unsafe")
+        if role == "supervisor" or role == "browser":
+            if topology == "host" and not row["inheritedInternal"]:
+                reasons.add(role + ":missing-second-channel")
+            if topology == "direct" and row["inheritedInternal"]:
+                reasons.add(role + ":unexpected-second-channel")
+            if role == "browser" and topology == "host" and row["inheritedControl"]:
+                reasons.add("browser:host-fd")
+            continue
+        if row["inheritedControl"] or row["inheritedInternal"] or row["controlVariable"]:
+            reasons.add(role + ":leaked-owner-channel")
+        if row["serviceSandbox"] in ("none", "unrecognized"):
+            reasons.add(role + ":service-sandbox")
+        if role == "network" and row["serviceSandbox"] != "network":
+            reasons.add("network:unverified-policy")
+        if not (row["privatePid"] and row["privateUser"] and row["privateNet"]):
+            reasons.add(role + ":namespace")
+        if row["seccomp"] != 2 or row["filters"] <= baseline["filters"]:
+            reasons.add(role + ":seccomp")
+    return sorted(reasons)
+
+
+def environment() -> dict:
+    root = PROC / "self"
+    return {key: namespace(root, key) for key in ("pid", "user", "net")} | status(root)
+
+
+def processes() -> dict:
+    # The outer launcher sets up this isolated namespace with bwrap as PID 1.
+    require(os.readlink("/proc/1/exe").endswith("/bwrap") and os.getppid() == 1,
+            "private-pid-namespace-required")
+    table = {}
+    for path in PROC.iterdir():
+        if not path.name.isdecimal() or int(path.name) in (1, os.getpid()):
+            continue
+        try:
+            table[int(path.name)] = identity(path)
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+    return table
+
+
+def loopback_only() -> bool:
+    rows = (PROC / "net/dev").read_text().splitlines()[2:]
+    return [line.split(":")[0].strip() for line in rows] == ["lo"]
+
+
+def incomplete(pid: int, start: int, error: Exception) -> dict:
+    # Status remains useful when a sandboxed process denies maps or ns access.
+    # A role derived solely from argv is never a positive identity observation.
+    result = {"pid": pid, "start": start, "error": type(error).__name__}
+    entry = PROC / str(pid)
+    try:
+        fields = status(entry)
+        argv = (entry / "cmdline").read_bytes().rstrip(b"\0").decode("utf8", "replace").split("\0")
+        role, service = classify(argv, argv[0])
+        if identity(entry)[0] == start:
+            result.update(fields, roleHint=role, serviceHint=service,
+                          unsafeOption=any(arg.startswith(UNSAFE) for arg in argv))
+    except (OSError, KeyError, ValueError, IndexError):
+        pass
+    return result
+
+
+def observe(baseline: dict, sockets: set[str], topology: str, internal=frozenset()) -> dict:
+    table = processes()
+    evidence, missing = [], []
+    for pid in sorted(table):
+        try:
+            row = inspect(pid, baseline, sockets, internal)
+            require((row["start"], row["parent"]) == table[pid][:2], "replaced-during-observation")
+            evidence.append(row)
+        except (OSError, KeyError, ValueError, IndexError) as error:
+            missing.append(incomplete(pid, table[pid][0], error))
+    failures = blockers(evidence, baseline, topology)
+    after = processes()
+    if {k: v[:2] for k, v in table.items()} != {k: v[:2] for k, v in after.items()}:
+        failures.append("process-churn")
+    if missing:
+        failures.append("incomplete-observation")
+    if not loopback_only():
+        failures.append("network-isolation")
+    return {"roles": evidence, "gaps": missing, "blockers": failures, "processCount": len(table)}

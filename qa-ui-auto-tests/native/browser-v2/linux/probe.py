@@ -1,0 +1,149 @@
+"""Signed Linux CEF QA controls. Run from a dedicated, disposable development checkout."""
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timezone
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+
+from build_candidate import HERE, summary
+from distribution import digest, regular, require
+import installer_binary
+from runtime_image import check_root
+from runtime_tree import materialized, refusal_matrix
+from signed_package import ROOT, check_install, installer, signed_run
+
+
+def source_digests() -> dict:
+    cargo = ROOT / "src-tauri"
+    api = cargo / "crates/taomni-plugin-api"
+    plugins = cargo / "src/plugin"
+    # Record both the bridge and the real verifier, installer and manifest inputs.
+    # No git metadata is required, so a clean source archive is also auditable.
+    sources = {
+        ROOT / ".cargo/config.toml", cargo / "Cargo.lock", cargo / "Cargo.toml",
+        cargo / "build.rs", cargo / "tauri.conf.json", api / "Cargo.toml",
+        api / "schema/module.schema.json", plugins / "verify/cef_linux_qa.rs",
+        plugins / "verify.rs", plugins / "install.rs", plugins / "installation.rs",
+    }
+    for tree in (api / "src", plugins):
+        sources.update(tree.rglob("*.rs"))
+    sources.update(path for path in HERE.iterdir() if path.suffix in (".cc", ".h", ".py"))
+    result = {}
+    for path in sorted(sources):
+        regular(path)
+        result[path.relative_to(ROOT).as_posix()] = digest(path)
+    return result
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def run(cache: Path, output: Path, *, matrix: bool, x11: bool, loss: bool = False) -> None:
+    require(not loss or x11, "loss controls also require --x11")
+    output = output.absolute()
+    require(output.resolve() == output and not os.path.lexists(output), "use a fresh report")
+    output.mkdir(mode=0o700)
+    check_root(output, executable=False)
+    report = {
+        "schema": "linux-cef-qa-v1", "started": now(), "kernel": platform.release(),
+        "platform": platform.machine(), "glibc": os.confstr("CS_GNU_LIBC_VERSION"),
+        "stage": "package", "sources": source_digests(), "sandboxGatePassed": False,
+        "requested": {"matrix": matrix, "x11": x11, "loss": loss},
+        "python": platform.python_version(),
+        "installationPassed": False, "cleanup": False,
+    }
+    root = None
+    try:
+        if x11:
+            from offline import check_harness, run_control, run_loss
+            check_harness()
+        report["stage"] = "compile"
+        print("Checking the Rust installer and exact Linux test entries", flush=True)
+        runner, report["installer"] = installer_binary.build(ROOT / "src-tauri", output)
+        report["stage"] = "package"
+        print("Preparing both offline archives", flush=True)
+        with signed_run(cache) as package:
+            root = package.root
+            report.update(candidate=summary(package.candidate), base=package.base, update=package.update,
+                          qaPublicKeySha256=hashlib.sha256(package.public.encode()).hexdigest())
+            report["stage"] = "install"
+            print("Verifying empty-profile installation", flush=True)
+            report["install"] = installer(package, output, "install", runner)
+            try:
+                pointer = check_install(package, updated=False)
+                report["stage"] = "materialize"
+                print("Materializing verified runtime", flush=True)
+                with materialized(package, updated=False) as runtime:
+                    if matrix:
+                        report["stage"] = "faults"
+                        report["materialization"] = refusal_matrix(package, runtime)
+                        print("Refusal matrix complete", flush=True)
+                    if x11:
+                        report["stage"] = "standalone"
+                        report["controls"] = []
+                        for topology in ("host", "direct"):
+                            print("Testing isolated X11 topology", topology, flush=True)
+                            result = run_control(package, runtime, output, topology)
+                            report["controls"].append(result)
+                            print("Events", result["events"], "blockers", result["blockers"], flush=True)
+                        if loss:
+                            report["stage"] = "owner-and-entry-loss"
+                            report["loss"] = []
+                            for layout in ("host", "direct"):
+                                actions = ["owner-loss", "entry-loss"]
+                                if layout == "host":
+                                    actions.append("engine-loss")
+                                for action in actions:
+                                    print("Checking startup supervision", layout, action, flush=True)
+                                    report["loss"].append(run_loss(package, runtime, output, layout, action))
+                            report["lossPassed"] = all(row["passed"] for row in report["loss"])
+                require(check_install(package, updated=False) == pointer, "original changed")
+                report["stage"] = "update"
+                print("Exercising signed update and rollback", flush=True)
+                report["upgrade"] = installer(package, output, "update", runner)
+                report["stage"] = "reopen"
+                with materialized(package, updated=True) as restored:
+                    report["restored"] = restored.name == runtime.name
+                    require(report["restored"], "the version did not roll back")
+                report["stage"] = "uninstall"
+            finally:
+                print("Verifying uninstall and retention", flush=True)
+                report["uninstall"] = installer(package, output, "remove", runner)
+                sentinel = package.module / "data/sentinel"
+                require(regular(sentinel).st_size == 4 and sentinel.read_bytes() == b"keep"
+                        and not any(os.path.lexists(package.module / path)
+                                    for path in ("versions", "runtime")), "incomplete uninstall")
+        require(source_digests() == report["sources"], "runner changed")
+        report["installationPassed"] = True
+        if x11:
+            report["standalonePassed"] = len(report["controls"]) == 2 and all(
+                not item["blockers"] for item in report["controls"]
+            )
+        report["stage"] = "complete"
+    finally:
+        report["finished"] = now()
+        report["cleanup"] = root is not None and not os.path.lexists(root)
+        with (output / "receipt.json").open("x", encoding="utf-8") as stream:
+            json.dump(report, stream, indent=2, sort_keys=True)
+    require(report["cleanup"], "temporary root not removed")
+    print("Isolated installation checks complete", flush=True)
+    if loss:
+        require(report["lossPassed"], "startup supervision is BLOCKED")
+    if x11:
+        require(report["standalonePassed"], "X11 standalone control is BLOCKED")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("cache", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--matrix", action="store_true")
+    parser.add_argument("--x11", action="store_true", help="run both standalone controls under xvfb-run")
+    parser.add_argument("--loss", action="store_true", help="also exercise authenticated startup loss")
+    options = parser.parse_args()
+    run(options.cache, options.output, matrix=options.matrix, x11=options.x11, loss=options.loss)
