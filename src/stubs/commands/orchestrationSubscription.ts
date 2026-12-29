@@ -84,7 +84,8 @@ export function subscriptionFixture(
     ...((recovery || job || databaseReview || fixture === "history-index" || fixture === "checkpoint-quota" || fixture === "run-tools" || fixture === "frozen-run" || fixture === "acp-peer" || textOnly || ptyReview)
       ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "document.proposals", ...(directory ? ["fs.list"] : [])] } : {}),
     ...(fixture === "archived-run" && new URLSearchParams(window.location.search).get("artifacts") === "1"
-      ? { windowLabel: "main", capabilities: ["artifact.retirement"] } : {}),
+      ? { windowLabel: "main", capabilities: ["artifact.retirement",
+        ...(new URLSearchParams(location.search).get("cleanup") === "1" ? ["worktree.recovery"] : [])] } : {}),
     ...(fixture === "archived-run" && new URLSearchParams(window.location.search).get("undoCopies") === "1"
       ? { windowLabel: "main", capabilities: ["document.expiry"] } : {}),
     ...(fixture === "usage-calendar" ? { windowLabel: "main", capabilities: ["usage-ledger", "usage.calendar"] } : {}),

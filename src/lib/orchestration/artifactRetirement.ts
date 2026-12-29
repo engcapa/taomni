@@ -41,11 +41,11 @@ type Receipt = Pick<ArtifactReview, "worktreeId" | "reference" | "treeOid" | "re
 };
 
 const operation = "orchestration_artifact_retirement";
-const validId = (s: unknown): s is string => typeof s === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(s)
+export const validId = (s: unknown): s is string => typeof s === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(s)
   && !s.includes("..") && !/(\.lock|\.)$/i.test(s);
 const time = (n: number) => Number.isSafeInteger(n) && n >= 0 && n <= 8_640_000_000_000_000;
 const token = (v: string) => typeof v === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4})-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(v);
-const safePath = (path: string) => typeof path === "string" && path.length <= 4096
+export const safePath = (path: string) => typeof path === "string" && path.length <= 4096
   && /^(?:\/|[A-Za-z]:\\|\\\\)/.test(path)
   && !/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/.test(path);
 const decisionStatus = {

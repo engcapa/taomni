@@ -1,3 +1,4 @@
+import { FleetWorktreeRecovery } from "./FleetWorktreeRecovery";
 import { useAcpDocument } from "./FleetAcpDocument";
 import { peerDescription, textApproval } from "../../lib/orchestration/acpPeer";
 import { canApproveLocal, localAction, localApprovals } from "../../lib/orchestration/localPlan";
@@ -107,6 +108,7 @@ export function FleetTaskDetail({
   const frozen = run?.state === "frozen";
   const archived = run?.state === "archived";
   const retirement = useOrchestrationStore((s) => s.capabilities.includes("artifact.retirement"));
+  const recovery = useOrchestrationStore((s) => s.capabilities.includes("worktree.recovery"));
   const expiry = useOrchestrationStore((s) => s.capabilities.includes("document.expiry"));
   const readOnly = frozen || archived;
   useEffect(() => { if (readOnly) setToolTarget(""); }, [readOnly]);
@@ -315,6 +317,7 @@ export function FleetTaskDetail({
       {archived && run && connected && !locked && label === "main" &&
         <div key={JSON.stringify([generation, epoch, run.id, run.createdAtMs, task.id])} className="flex flex-wrap gap-2">
           <FleetRetention runId={run.id} generation={generation} />
+          {recovery && <FleetWorktreeRecovery runId={run.id} generation={generation} epoch={epoch} />}
           {retirement && <FleetArtifactRetirement runId={run.id} generation={generation} epoch={epoch} />}
           {expiry && <FleetUndoExpiry runId={run.id} generation={generation} epoch={epoch} />}
         </div>}

@@ -1,3 +1,4 @@
+import { checkoutFixture } from "./orchestrationCheckouts";
 // Archive display only. A browser fixture has no Git authority.
 export function artifactFixture(args: Record<string, unknown>, generation: string) {
   const request = args.request as { generation: string; runId: string;
@@ -6,6 +7,7 @@ export function artifactFixture(args: Record<string, unknown>, generation: strin
   const query = new URLSearchParams(window.location.search);
   if (query.get("fleetFixture") !== "archived-run" || query.get("artifacts") !== "1"
     || generation !== request.generation || runId !== "run-billing-1") throw new Error();
+  if (command.type === "cleanup") return checkoutFixture(args.request as Parameters<typeof checkoutFixture>[0], generation);
   const target = { runId, generation };
   const item = (n: number) => ({
     worktreeId: "wt-d-" + String(n).padStart(2, "0"), taskId: "T-" + (140 + n),

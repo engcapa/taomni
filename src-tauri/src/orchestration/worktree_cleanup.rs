@@ -1,6 +1,7 @@
 //! Exact-checkout retirement. Commit the intent before touching Git. An
 //! interrupted operation remains blocked until reviewed, never resubmitted.
 use super::*;
+use crate::orchestration::artifact_retirement::cleanup::Origin;
 use crate::orchestration::{checkpoint_git, store::OrchestrationStore};
 use rusqlite::OptionalExtension;
 
@@ -311,10 +312,24 @@ impl WorktreeManager {
             Ok(())
         };
         verify().inspect_err(|_| self.quarantine_worktree(service, worktree_id))?;
-        let intent = service.commit(|s| reserve(s, worktree_id, &row, &current_fp))?;
+
+        // Preserve the original eligibility rules for checkouts outside the
+        // narrow recovery profile. Only a verified local checkout can ever
+        // obtain a receipt that permits an interrupted cleanup to be closed.
+        let origin = Origin::observe(&canon_repo, &wt, &row.branch, &head, exit_proof).ok();
+        let intent = service.commit(|s| {
+            let intent = reserve(s, worktree_id, &row, &current_fp)?;
+            if let Some(origin) = &origin {
+                origin.record(s, worktree_id, &intent, false)?;
+            }
+            Ok(intent)
+        })?;
         // Never prune the repository. Other linked checkouts can be offline.
         let result = (|| {
             verify()?;
+            if let Some(origin) = &origin {
+                origin.before_removal()?;
+            }
             let mut args = vec!["worktree", "remove"];
             if dirty {
                 args.push("--force");
@@ -325,7 +340,20 @@ impl WorktreeManager {
             if !matches!(wt.symlink_metadata(),Err(e) if e.kind()==std::io::ErrorKind::NotFound) {
                 return Err(conflict("orch.error.worktreeRemoveFailed"));
             }
-            service.commit(|s| finish(s, worktree_id, &intent))
+            // Separate Git's successful outcome from the ledger transition.
+            // A crash before this point can only be recorded as unexplained
+            // absence. It will never authorize a replacement removal.
+            if let Some(origin) = &origin {
+                origin.missing()?;
+                service.commit(|s| origin.record(s, worktree_id, &intent, true))?;
+            }
+            service.commit(|s| {
+                finish(s, worktree_id, &intent)?;
+                if origin.is_some() {
+                    Origin::forget(s, worktree_id)?;
+                }
+                Ok(())
+            })
         })();
         result.inspect_err(|_| self.quarantine_worktree(service, worktree_id))
     }

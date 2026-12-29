@@ -3,6 +3,7 @@
 use super::*;
 use crate::orchestration::retention::document_window;
 
+pub(in crate::orchestration) mod cleanup;
 mod entry;
 mod retirement;
 use entry::Entry;
@@ -35,6 +36,9 @@ struct Request {
     rename_all_fields = "camelCase"
 )]
 enum Action {
+    Cleanup {
+        operation: cleanup::Operation,
+    },
     List {
         after: Option<String>,
     },
@@ -178,6 +182,7 @@ impl Context<'_> {
     fn handle(&self, action: Action) -> Result<Value> {
         let service = self.service;
         match action {
+            Action::Cleanup { operation } => cleanup::execute(self, operation),
             Action::List { after } => {
                 let s = service.store_guard()?;
                 self.page(&s, after.as_deref(), now_ms())

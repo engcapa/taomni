@@ -16977,6 +16977,58 @@ controls:
   selector: '[data-testid="fleet-cli-note"]'
   kind: display
   optional: true
+- id: fleet-checkout-open
+  selector: '[data-testid="fleet-checkout-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-checkout-choice
+  selector: '[data-testid="fleet-checkout-choice"]'
+  kind: interactive
+  optional: true
+- id: fleet-checkout-inspect
+  selector: '[data-testid="fleet-checkout-inspect"]'
+  kind: interactive
+  optional: true
+- id: fleet-checkout-next
+  selector: '[data-testid="fleet-checkout-next"]'
+  kind: interactive
+  optional: true
+- id: fleet-checkout-cancel
+  selector: '[data-testid="fleet-checkout-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-checkout-back
+  selector: '[data-testid="fleet-checkout-back"]'
+  kind: interactive
+  optional: true
+- id: fleet-checkout-confirm
+  selector: '[data-testid="fleet-checkout-confirm"]'
+  kind: interactive
+  optional: true
+- id: fleet-checkout-apply
+  selector: '[data-testid="fleet-checkout-apply"]'
+  kind: interactive
+  optional: true
+- id: fleet-checkout-modal
+  selector: '[data-testid="fleet-checkout-modal"]'
+  kind: display
+  optional: true
+- id: fleet-checkout-evidence
+  selector: '[data-testid="fleet-checkout-evidence"]'
+  kind: display
+  optional: true
+- id: fleet-checkout-hold
+  selector: '[data-testid="fleet-checkout-hold"]'
+  kind: display
+  optional: true
+- id: fleet-checkout-quarantine
+  selector: '[data-testid="fleet-checkout-quarantine"]'
+  kind: display
+  optional: true
+- id: fleet-checkout-notice
+  selector: '[data-testid="fleet-checkout-notice"]'
+  kind: display
+  optional: true
 - id: fleet-artifact-open
   selector: '[data-testid="fleet-artifact-open"]'
   kind: interactive
@@ -18408,6 +18460,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R346–R350 的 TC-AGENT-100 核对本人归档清理清单、隔离保留、撤回、登记缺失及补记正向回执。托管 Git 用例另验 SQL 失败重开、替换保护与其他离线工作树。
 
 R341–R345 的 TC-AGENT-099 核对 257 笔原币抵扣、主动停止、账单变化恢复及超限处理。受信报告、实际签名账单、撤销与迟到结算需托管取证。
 

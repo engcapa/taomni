@@ -1,0 +1,178 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import { getLocale, useT } from "../../lib/i18n";
+import type { ArchiveTarget } from "../../lib/orchestration/artifactRetirement";
+import {
+  dismissCheckout, inspectCheckout, listCheckouts, reconcileCheckout, type Inventory, type Review,
+} from "../../lib/orchestration/worktreeRecovery";
+import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
+import { useVaultStore as vault } from "../../stores/vaultStore";
+import { Button } from "../ui/Button";
+import { Modal } from "../ui/Modal";
+import { useDeadline } from "./FleetApproval";
+
+type Step = "open" | "next" | "inspect" | "apply" | "back" | "cancel";
+type Notice = "recoveryClosed" | "recoveryNoted" | "recoveryChanged" | "recoveryUncertain";
+
+export function FleetWorktreeRecovery({ epoch, ...target }: ArchiveTarget & { epoch: number }) {
+  const t = useT();
+  const [page, setPage] = useState<Inventory>();
+  const [selected, setSelected] = useState("");
+  const [busy, setBusy] = useState<Step>();
+  const [notice, setNotice] = useState<Notice>();
+  const [review, setReview] = useState<Review>();
+  const [blocked, setBlocked] = useState(false);
+  const [checked, setChecked] = useState(false);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const active = useRef(false);
+  const pending = useRef<Step | undefined>(undefined);
+  const outstanding = useRef<Review | undefined>(undefined);
+  const restore = useRef(false);
+  const expired = useDeadline(review?.expiresAtMs);
+  const choice = page?.items.find((item) => item.worktreeId === selected);
+  const date = (ms: number) => new Date(ms).toLocaleString(getLocale());
+
+  function current() {
+    const state = fleet.getState();
+    const auth = vault.getState();
+    return active.current && state.generation === target.generation && state.connected && state.windowLabel === "main"
+      && !!state.subscriptionId && state.capabilities.includes("worktree.recovery")
+      && state.runs.some((r) => r.id === target.runId && r.state === "archived")
+      && !auth.transitionPending && !auth.requiresUnlock && auth.state === "unlocked" && auth.securityEpoch === epoch;
+  }
+
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+      const item = outstanding.current;
+      outstanding.current = undefined;
+      if (item && !pending.current) void dismissCheckout(target, item).catch(() => {});
+    };
+  }, [target.generation, target.runId, epoch]);
+
+  useLayoutEffect(() => {
+    if (busy) return;
+    if (page) cancel.current?.focus({ preventScroll: true });
+    else if (restore.current) {
+      restore.current = false;
+      opener.current?.focus();
+    }
+  }, [busy, page, review, expired]);
+
+  function close(message?: Notice) {
+    outstanding.current = undefined;
+    restore.current = true;
+    setNotice(message);
+    setPage(undefined);
+    setSelected("");
+    setChecked(false);
+    setReview(undefined);
+    setBlocked(false);
+  }
+
+  async function act(step: Step) {
+    if (!current() || pending.current) return;
+    if (step === "apply" && (!review || !checked || expired || review.worktreeId !== selected)) return;
+    setBusy(step);
+    pending.current = step;
+    setChecked(false);
+    setNotice(undefined);
+    setBlocked(false);
+    try {
+      if (step === "open" || step === "next") {
+        const list = await listCheckouts(target, step === "next" ? page : undefined);
+        if (!current()) return;
+        setSelected("");
+        setPage(list);
+      } else if (step === "inspect" && choice && !review) {
+        const view = await inspectCheckout(target, choice);
+        if (!current()) {
+          if (view) void dismissCheckout(target, view).catch(() => {});
+          return;
+        }
+        if (!view) setBlocked(true);
+        else { outstanding.current = view; setReview(view); }
+      } else if (step === "back" || step === "cancel") {
+        if (review) await dismissCheckout(target, review);
+        if (!current()) return;
+        outstanding.current = undefined;
+        setReview(undefined);
+        if (step === "cancel") close();
+      } else if (step === "apply" && review) {
+        const status = await reconcileCheckout(target, review);
+        if (current()) close(status === "receiptClosed" ? "recoveryClosed" : "recoveryNoted");
+      }
+    } catch {
+      if (current()) close(step === "apply" ? "recoveryUncertain" : "recoveryChanged");
+    } finally {
+      pending.current = undefined;
+      if (active.current) setBusy(undefined);
+    }
+  }
+
+  return <>
+    <Button data-testid="fleet-checkout-open" ref={opener} busy={busy === "open"} disabled={!!busy || !!page}
+      onClick={() => void act("open")}>{t("orchestration.recoveryOpen")}</Button>
+    {notice && <p role={notice === "recoveryChanged" || notice === "recoveryUncertain" ? "alert" : "status"}
+      data-testid="fleet-checkout-notice">{t(`orchestration.${notice}`)}</p>}
+    {page && <Modal testId="fleet-checkout-modal" title={t("orchestration.recoveryTitle")}
+      initialFocus='[data-testid="fleet-checkout-cancel"]' closeLabel={t("orchestration.settingsClose")}
+      onCancel={() => void act("cancel")}
+      footer={<div className="flex flex-wrap gap-2">
+        <Button ref={cancel} data-testid="fleet-checkout-cancel" busy={busy === "cancel"} disabled={!!busy}
+          onClick={() => void act("cancel")}>{t("orchestration.recoveryCancel")}</Button>
+        {review ? <>
+          <Button data-testid="fleet-checkout-back" busy={busy === "back"} disabled={!!busy}
+            onClick={() => void act("back")}>{t("orchestration.recoveryBack")}</Button>
+          <Button variant="primary" data-testid="fleet-checkout-apply" busy={busy === "apply"}
+            disabled={!checked || expired || !!busy} onClick={() => void act("apply")}>
+            {t(review.decision === "closeReceipt" ? "orchestration.recoveryFinish" : "orchestration.recoveryNote")}
+          </Button>
+        </> : <>
+          {page.more && <Button data-testid="fleet-checkout-next" busy={busy === "next"} disabled={!!busy}
+            onClick={() => void act("next")}>{t("orchestration.recoveryNext")}</Button>}
+          <Button data-testid="fleet-checkout-inspect" disabled={!!busy || choice?.state !== "check" || blocked}
+            busy={busy === "inspect"} onClick={() => void act("inspect")}>{t("orchestration.recoveryCheck")}</Button>
+        </>}
+      </div>}>
+      <div className="space-y-3 break-words text-xs">
+        <p>{t("orchestration.recoveryScope", { run: target.runId })}</p>
+        {!page.items.length && <p role="status">{t("orchestration.recoveryEmpty")}</p>}
+        {!review && !!page.items.length && <label className="block">
+          {t("orchestration.recoveryChoice")}
+          <select className="taomni-input w-full" data-testid="fleet-checkout-choice" disabled={!!busy}
+            value={selected} onChange={(e) => { setSelected(e.target.value); setBlocked(false); }}>
+            <option value="">{t("orchestration.recoveryChoose")}</option>
+            {page.items.map((row) => <option key={row.worktreeId} value={row.worktreeId}>
+              {row.taskId} · {row.worktreeId}
+            </option>)}
+          </select>
+        </label>}
+        {choice?.quarantined && <p data-testid="fleet-checkout-quarantine" className="text-[var(--taomni-warning-text)]">
+          {t("orchestration.recoveryQuarantine")}
+        </p>}
+        {(blocked || choice?.state === "protected" || choice?.state === "observed") && <p role="status" data-testid="fleet-checkout-hold">
+          {t(choice?.state === "observed" ? "orchestration.recoveryObserved" : "orchestration.recoveryProtected")}
+        </p>}
+        {review && <>
+          <div data-testid="fleet-checkout-evidence" className="select-text space-y-1 break-all">
+            <p>{review.taskId} · {review.worktreeId} · {review.dispatchId}</p>
+            <p>{t("orchestration.recoveryRepo")} · <bdi>{review.repoRoot}</bdi></p>
+            <p>{t("orchestration.recoveryCheckout")} · <bdi>{review.checkout}</bdi></p>
+            <p>{t("orchestration.recoveryBranch")} · <bdi>{review.branch}</bdi> · <span className="font-mono">{review.head}</span></p>
+            <p>{t("orchestration.recoveryIntent", { date: date(review.startedAtMs) })}</p>
+            <p>{review.verifiedAtMs === null ? t("orchestration.recoveryMissing")
+              : t("orchestration.recoveryVerified", { date: date(review.verifiedAtMs) })}</p>
+          </div>
+          {expired && <p role="alert">{t("orchestration.recoveryExpired")}</p>}
+          <label className="flex items-start gap-2">
+            <input type="checkbox" className="taomni-checkbox" data-testid="fleet-checkout-confirm"
+              disabled={expired || !!busy} checked={checked && !expired} onChange={(e) => setChecked(e.target.checked)} />
+            {t("orchestration.recoveryAccept")}
+          </label>
+        </>}
+      </div>
+    </Modal>}
+  </>;
+}

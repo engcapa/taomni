@@ -1,0 +1,340 @@
+id: TC-AGENT-100
+title: Reconcile an interrupted checkout without issuing a second Git removal
+description: Synthetic review states for the renderer. Durable original ownership, Git, replacement and restart need hosted evidence.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 120
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1
+- vault_first_run: qa-agent-100
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- assert_enabled: '[data-testid="fleet-checkout-open"]'
+- click: '[data-testid="fleet-checkout-open"]'
+- wait_for: '[data-testid="fleet-checkout-modal"]'
+- assert_focus_on: '[data-testid="fleet-checkout-cancel"]'
+- assert_disabled: '[data-testid="fleet-checkout-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-checkout-modal"]'
+    contains: existing quarantines stay untouched
+- select_option:
+    selector: '[data-testid="fleet-checkout-choice"]'
+    value: wt-d-03
+- assert_text:
+    selector: '[data-testid="fleet-checkout-hold"]'
+    contains: Keep this checkout protected
+- assert_disabled: '[data-testid="fleet-checkout-inspect"]'
+- select_option:
+    selector: '[data-testid="fleet-checkout-choice"]'
+    value: wt-d-04
+- assert_text:
+    selector: '[data-testid="fleet-checkout-hold"]'
+    contains: Absence was already noted
+- assert_disabled: '[data-testid="fleet-checkout-inspect"]'
+- click: '[data-testid="fleet-checkout-next"]'
+- assert_not_visible: '[data-testid="fleet-checkout-next"]'
+- select_option:
+    selector: '[data-testid="fleet-checkout-choice"]'
+    value: wt-d-11
+- click: '[data-testid="fleet-checkout-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-checkout-hold"]'
+    contains: Keep this checkout protected
+- assert_not_visible: '[data-testid="fleet-checkout-apply"]'
+- click: '[data-testid="fleet-checkout-cancel"]'
+- assert_focus_on: '[data-testid="fleet-checkout-open"]'
+- click: '[data-testid="fleet-checkout-open"]'
+- wait_for: '[data-testid="fleet-checkout-modal"]'
+- assert_focus_on: '[data-testid="fleet-checkout-cancel"]'
+- assert_disabled: '[data-testid="fleet-checkout-inspect"]'
+- select_option:
+    selector: '[data-testid="fleet-checkout-choice"]'
+    value: wt-d-01
+- click: '[data-testid="fleet-checkout-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-checkout-evidence"]'
+    contains: /disposable/trees/run-billing-1/d-01
+- assert_text:
+    selector: '[data-testid="fleet-checkout-evidence"]'
+    contains: No successful removal was recorded
+- assert_text:
+    selector: '[data-testid="fleet-checkout-apply"]'
+    contains: Record absence
+- assert_disabled: '[data-testid="fleet-checkout-apply"]'
+- click: '[data-testid="fleet-checkout-confirm"]'
+- assert_enabled: '[data-testid="fleet-checkout-apply"]'
+- click: '[data-testid="fleet-checkout-back"]'
+- assert_not_visible: '[data-testid="fleet-checkout-evidence"]'
+- select_option:
+    selector: '[data-testid="fleet-checkout-choice"]'
+    value: wt-d-02
+- assert_text:
+    selector: '[data-testid="fleet-checkout-quarantine"]'
+    contains: remains quarantined
+- click: '[data-testid="fleet-checkout-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-checkout-evidence"]'
+    contains: /disposable/source
+- assert_text:
+    selector: '[data-testid="fleet-checkout-evidence"]'
+    contains: taomni/attempt/d-02
+- assert_text:
+    selector: '[data-testid="fleet-checkout-evidence"]'
+    contains: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="fleet-checkout-evidence"]'
+    contains: Git reported successful removal
+- assert_disabled: '[data-testid="fleet-checkout-apply"]'
+- assert_text:
+    selector: '[data-testid="fleet-checkout-apply"]'
+    contains: Close verified receipt
+- click: '[data-testid="fleet-checkout-confirm"]'
+- click: '[data-testid="fleet-checkout-apply"]'
+- assert_text:
+    selector: '[data-testid="fleet-checkout-notice"]'
+    contains: Original removal receipt closed
+- assert_focus_on: '[data-testid="fleet-checkout-open"]'
+- click: '[data-testid="fleet-checkout-open"]'
+- wait_for: '[data-testid="fleet-checkout-modal"]'
+- assert_focus_on: '[data-testid="fleet-checkout-cancel"]'
+- assert_disabled: '[data-testid="fleet-checkout-inspect"]'
+- select_option:
+    selector: '[data-testid="fleet-checkout-choice"]'
+    value: wt-d-01
+- click: '[data-testid="fleet-checkout-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-checkout-apply"]'
+    contains: Record absence
+- click: '[data-testid="fleet-checkout-confirm"]'
+- click: '[data-testid="fleet-checkout-apply"]'
+- assert_text:
+    selector: '[data-testid="fleet-checkout-notice"]'
+    contains: No removal was confirmed
+- assert_not_visible: '[data-testid="fleet-checkout-modal"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Inspect the protected inventory, including a replaced target, without changing Git or the record.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 8
+    - 13
+    - 16
+    - 19
+    - 21
+    - 22
+    - 25
+    checkpoints:
+    - step: 3
+      expectation: The desktop is ready.
+    - step: 5
+      expectation: The archived run exists.
+    - step: 7
+      expectation: Only the main owner may review the local record.
+    - step: 9
+      expectation: Review opens in the original archived run.
+    - step: 10
+      expectation: Cancellation has initial focus.
+    - step: 11
+      expectation: There is no default selection.
+    - step: 12
+      expectation: Explain the local-only boundary.
+    - step: 14
+      expectation: Missing ownership evidence keeps older records unavailable.
+    - step: 15
+      expectation: Do not adopt a legacy record.
+    - step: 17
+      expectation: An absence note is distinct from the successful outcome.
+    - step: 18
+      expectation: Do not record the same observation twice.
+    - step: 20
+      expectation: The second page is the last page.
+    - step: 23
+      expectation: A replaced checkout is rejected.
+    - step: 24
+      expectation: A refusal has no confirmation step.
+    - step: 26
+      expectation: The archived run regains focus.
+    results:
+    - 3
+    - 5
+    - 7
+    - 9
+    - 10
+    - 11
+    - 12
+    - 14
+    - 15
+    - 17
+    - 18
+    - 20
+    - 23
+    - 24
+    - 26
+  - id: R2
+    requirement: Revoke the first choice and explicitly close only a verified original receipt. Keep quarantine.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-CHK-01
+    - UI-CHK-03
+    actions:
+    - 27
+    - 31
+    - 32
+    - 37
+    - 39
+    - 41
+    - 43
+    - 50
+    - 51
+    checkpoints:
+    - step: 28
+      expectation: Review opens in the original archived run.
+    - step: 29
+      expectation: Cancellation has initial focus.
+    - step: 30
+      expectation: There is no default selection.
+    - step: 33
+      expectation: Review exactly the intended checkout.
+    - step: 34
+      expectation: Absence does not close an unresolved cleanup.
+    - step: 35
+      expectation: Only an observation can be submitted.
+    - step: 36
+      expectation: No automatic approval.
+    - step: 38
+      expectation: A checked record could be submitted.
+    - step: 40
+      expectation: Back discards this approval.
+    - step: 42
+      expectation: The second checkout retains its independent quarantine.
+    - step: 44
+      expectation: The original repository is visible.
+    - step: 45
+      expectation: The prior branch belongs to this dispatch.
+    - step: 46
+      expectation: Verify the entire commit identity.
+    - step: 47
+      expectation: Only this branch has a successful receipt.
+    - step: 48
+      expectation: A previous decision cannot cross over.
+    - step: 49
+      expectation: No delete control is offered.
+    - step: 52
+      expectation: Verify the response without unlocking a checkout.
+    - step: 53
+      expectation: Restore the invoking button.
+    results:
+    - 28
+    - 29
+    - 30
+    - 33
+    - 34
+    - 35
+    - 36
+    - 38
+    - 40
+    - 42
+    - 44
+    - 45
+    - 46
+    - 47
+    - 48
+    - 49
+    - 52
+    - 53
+  - id: R3
+    requirement: Record an absence without elevating it to successful removal.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-CHK-01
+    - UI-CHK-03
+    actions:
+    - 54
+    - 58
+    - 59
+    - 61
+    - 62
+    checkpoints:
+    - step: 55
+      expectation: Review opens in the original archived run.
+    - step: 56
+      expectation: Cancellation has initial focus.
+    - step: 57
+      expectation: There is no default selection.
+    - step: 60
+      expectation: The unresolved checkout remains distinct.
+    - step: 63
+      expectation: The outcome explicitly preserves uncertainty.
+    - step: 64
+      expectation: Dismiss the selection and clear private paths.
+    - step: 65
+      expectation: No errors while switching, cancelling or closing the decisions.
+    results:
+    - 55
+    - 56
+    - 57
+    - 60
+    - 63
+    - 64
+    - 65
+  visual:
+  - check: Evidence fits the main window and the safety action has focus
+    method: manual
+    reason: Check long paths, keyboard and IME, Escape, both languages and themes, font endpoints, expiry and Vault transition
+      while viewing the record.
+  native:
+  - check: Recover a positive original receipt after a real Git removal and interrupted SQL receipt
+    method: external
+    reason: Run the isolated Git gate on the exact source. Reopen the profile, retain a replacement directory and unrelated offline
+      checkout, reject stale consent, verify the original branch and quarantine remain. Separately check legacy receipts, checkout
+      aliases, lock and backups on each platform.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-I18N-01
+- UI-KEY-01
+- UI-SEL-01

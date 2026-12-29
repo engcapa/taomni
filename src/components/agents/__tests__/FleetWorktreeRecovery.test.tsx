@@ -1,0 +1,171 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { getLocale, setLocale } from "../../../lib/i18n";
+import {
+  reconcileCheckout, inspectCheckout, listCheckouts, type Review,
+} from "../../../lib/orchestration/worktreeRecovery";
+import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
+import { useVaultStore as vault } from "../../../stores/vaultStore";
+import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
+import { AgentsPlatformView } from "../AgentsPlatformView";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+const binding = { generation: "browser-stub-gen-1", runId: "run-billing-1" };
+const url = window.location.href;
+const locale = getLocale();
+const endpoint = "orchestration_artifact_retirement";
+const commands = () => invoke.mock.calls.filter(([cmd]) => cmd === endpoint).map(([, args]) => args.request.command.operation);
+const id = (key: string) => screen.getByTestId("fleet-checkout-" + key);
+const query = (key: string) => screen.queryByTestId("fleet-checkout-" + key);
+const click = async (key: string) => act(async () => { fireEvent.click(id(key)); });
+const select = (index: number) => fireEvent.change(id("choice"), { target: {
+  value: (id("choice") as HTMLSelectElement).options[index].value,
+} });
+
+beforeEach(() => {
+  window.history.replaceState({}, "", "/?fleetFixture=archived-run&artifacts=1&cleanup=1");
+  setLocale("en");
+  fleet.setState(fleet.getInitialState(), true);
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
+  resetOrchestrationStub();
+  invoke.mockReset().mockImplementation(invokeOrchestration);
+});
+
+afterEach(() => {
+  cleanup();
+  vault.setState(vault.getInitialState(), true);
+  setLocale(locale);
+  window.history.replaceState({}, "", url);
+});
+
+async function open() {
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId("fleet-task-item-T-143"));
+  await screen.findByTestId("fleet-checkout-open");
+  await click("open");
+  expect(id("cancel")).toHaveFocus();
+}
+
+it("keeps an observed absence distinct from a verified outcome and preserves quarantine", async () => {
+  await open();
+  expect(id("modal")).toHaveTextContent("Files, Git references");
+  expect(id("inspect")).toBeDisabled();
+  select(1);
+  await click("inspect");
+  expect(id("evidence")).toHaveTextContent("/disposable/trees/run-billing-1/d-01");
+  expect(id("evidence")).toHaveTextContent("No successful removal was recorded");
+  expect(id("apply")).toHaveTextContent("Record absence");
+  expect(id("cancel")).toHaveFocus();
+  expect(id("apply")).toBeDisabled();
+  await click("confirm");
+  await click("back");
+  expect(commands().at(-1).type).toBe("dismiss");
+  select(2);
+  expect(id("quarantine")).toHaveTextContent("remains quarantined");
+  await click("inspect");
+  expect(id("evidence")).toHaveTextContent("Git reported successful removal");
+  expect(id("apply")).toBeDisabled();
+  expect(id("confirm")).not.toBeChecked();
+  await click("confirm");
+  await click("apply");
+  expect(id("notice")).toHaveTextContent("Original removal receipt closed");
+  const request = commands().at(-1);
+  expect(request).toEqual({ type: "apply", decision: "closeReceipt", worktreeId: "wt-d-02",
+    review: expect.any(String), confirmed: true });
+  expect(JSON.stringify(commands())).not.toContain("disposable");
+  await waitFor(() => expect(id("open")).toHaveFocus());
+  act(() => setLocale("zh-CN"));
+  await click("open");
+  select(1);
+  await click("inspect");
+  expect(id("apply")).toHaveTextContent("登记缺失");
+  await click("confirm");
+  await click("apply");
+  expect(id("notice")).toHaveTextContent("仍未确认移除");
+});
+
+it("does not inspect legacy entries or supply a usable decision for a changed repository", async () => {
+  await open();
+  select(3);
+  expect(id("hold")).toHaveTextContent("Keep this checkout protected");
+  expect(id("inspect")).toBeDisabled();
+  select(4);
+  expect(id("hold")).toHaveTextContent("already noted");
+  expect(commands()).toEqual([{ type: "list", after: null }]);
+  await click("next");
+  expect(commands().at(-1)).toEqual({ type: "list", after: "wt-d-10" });
+  select(1);
+  await click("inspect");
+  expect(id("hold")).toHaveTextContent("Keep this checkout protected");
+  expect(query("evidence")).toBeNull();
+  expect(query("apply")).toBeNull();
+  await click("cancel");
+  expect(query("modal")).toBeNull();
+});
+
+it("discards unconsumed decisions on Vault transition, capability loss or a changed run", async () => {
+  await open();
+  select(1);
+  await click("inspect");
+  const first = commands().length;
+  act(() => vault.setState({ transitionPending: true }));
+  await waitFor(() => expect(query("evidence")).toBeNull());
+  expect(commands()[first].type).toBe("dismiss");
+  act(() => vault.setState({ transitionPending: false, securityEpoch: 2 }));
+  await click("open");
+  select(2);
+  await click("inspect");
+  act(() => fleet.setState({ capabilities: [] }));
+  expect(query("modal")).toBeNull();
+  expect(commands().at(-1).type).toBe("dismiss");
+  act(() => fleet.setState({ capabilities: ["worktree.recovery"] }));
+  await click("open");
+  select(1);
+  await click("inspect");
+  act(() => fleet.setState({ runs: [] }));
+  expect(query("apply")).toBeNull();
+  expect(commands().some((v) => v.type === "apply")).toBe(false);
+});
+
+it("shows uncertainty after a mismatched receipt and requires another review", async () => {
+  await open();
+  select(2);
+  await click("inspect");
+  await click("confirm");
+  invoke.mockImplementationOnce(async (cmd, args) => ({
+    ...await invokeOrchestration<object>(cmd, args), quarantined: false,
+  }));
+  await click("apply");
+  expect(query("modal")).toBeNull();
+  expect(id("notice")).toHaveTextContent("could not be confirmed");
+  expect(commands().filter((v) => v.type === "apply")).toHaveLength(1);
+  await click("open");
+  expect(id("inspect")).toBeDisabled();
+});
+
+it("validates paths, receipt source, target identity, decision kind and immutable file status", async () => {
+  const page = await listCheckouts(binding);
+  const entry = page.items[0];
+  const original = await inspectCheckout(binding, entry) as Review;
+  for (const patch of [
+    { repoRoot: "../repo" }, { checkout: "/new/run/d-01" }, { checkout: "/x/../x/run-billing-1/d-01" },
+    { branch: "refs/heads/main" }, { branch: "taomni/hidden.lock" }, { dispatchId: "different" },
+    { verifiedAtMs: 1700000001000 }, { decision: "closeReceipt" }, { proof: "new" },
+  ]) {
+    invoke.mockResolvedValueOnce({ ...original, ...patch });
+    await expect(inspectCheckout(binding, entry)).rejects.toThrow();
+  }
+  const { review, dispatchId, taskId, worktreeId, decision, quarantined } = original;
+  const result = { ...binding, review, dispatchId, taskId, worktreeId, decision, quarantined,
+    filesChanged: false, status: "absenceRecorded" };
+  for (const patch of [{ worktreeId: "new" }, { filesChanged: true }, { review: crypto.randomUUID() },
+    { decision: "closeReceipt" }, { status: "receiptClosed" }, { generation: "other" }]) {
+    invoke.mockResolvedValueOnce({ ...result, ...patch });
+    await expect(reconcileCheckout(binding, original)).rejects.toThrow();
+  }
+  invoke.mockResolvedValueOnce({ ...binding, ...page, items: [entry, entry], more: false });
+  await expect(listCheckouts(binding)).rejects.toThrow();
+  await expect(reconcileCheckout(binding, { ...original, expiresAtMs: Date.now() - 1 })).rejects.toThrow();
+});
