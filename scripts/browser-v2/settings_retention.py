@@ -4,8 +4,8 @@ CATEGORY_COUNT = (
     "366e60012f8ab787c5cb7f53222c386e7f7abc2cd173c0210c5967dcc461f5e2",
     "2e1eeca322b4e5aaf8c9813ab6e6b4b606fbdf7bb8d6050f64dbe11a339cca0f",
 )
-ADDITIONS = "4720ce9e10f1460255a209b27445f4eb0bdc7e55e12efb006a30b765a1fe30d6"
-V14 = "c04518cc43766a08d75e15d82ae1c238841bf240abb8c0cc457ba81728229ab1"
+ADDITIONS = "f211781be63e62d56a7a14b12d8a49a5f1381d3ba4136bef27fd92c15c10b867"
+V14 = "53ad736fd1824b862f6e5fed70211d747721b7b22df230bd17d000dc48ec7766"
 
 
 def compare_settings_case(original, candidate, digest, require, remap):
@@ -23,11 +23,11 @@ def compare_settings_case(original, candidate, digest, require, remap):
         if field != "requirements":
             require(previous.get(field) == current.get(field), f"{case_id}: changed {field}")
     before, after = original["steps"], candidate["steps"]
-    require(len(before) == 33 and len(after) == 38, f"{case_id}: changed step count")
-    additions = [5, 34, 35, 36, 37]
+    require(len(before) == 33 and len(after) == 54, f"{case_id}: changed step count")
+    additions = [5, 25, *range(35, 54)]
     require(digest([after[i - 1] for i in additions]) == ADDITIONS,
-            f"{case_id}: changed deferred loading or General checks")
-    mapped = dict(zip(range(1, 34), (i for i in range(1, 39) if i not in additions), strict=True))
+            f"{case_id}: changed deferred loading, committed rename or General checks")
+    mapped = dict(zip(range(1, 34), (i for i in range(1, 55) if i not in additions), strict=True))
     steps = []
     for old, new in mapped.items():
         left, right = digest(before[old - 1]), digest(after[new - 1])

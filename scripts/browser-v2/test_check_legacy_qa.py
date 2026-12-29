@@ -269,11 +269,11 @@ class RetentionTests(unittest.TestCase):
     def test_settings_only_moves_one_group_and_retains_the_identity_and_security_workflows(self):
         old, new = self.candidate("063")
         result = compare(old, new)
-        self.assertEqual(result["added_steps"], [5, 34, 35, 36, 37])
+        self.assertEqual(result["added_steps"], [5, 25, *range(35, 54)])
         self.assertEqual([s["original"] for s in result["steps"] if s["change"] != "preserved"], [5])
         self.assertEqual([len(r["checkpoints"]) for r in result["requirements"]], [6, 8])
-        self.assertEqual(result["requirements"][1]["additional_checkpoints"], [34, 36, 37])
-        for index in range(38):
+        self.assertEqual(result["requirements"][1]["additional_checkpoints"], [25, 35, 37, 38, 40, 42, 43, 45, 47, 49, 51, 53])
+        for index in range(54):
             invalid = deepcopy(new)
             invalid["steps"][index] = {"wait": 0.1}
             with self.subTest(step=index + 1), self.assertRaises(ValueError):

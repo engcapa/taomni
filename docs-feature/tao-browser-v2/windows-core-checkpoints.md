@@ -116,3 +116,18 @@ The first three rows are retained failures. Both offline cases in mkt-n1 recorde
 - Isolated `com.taomni.app.qa` Release SHA-256 `f971191c0f62c2a6d89637b2055ea3e7991aa831b51e30d40e6f9b5c59f573c6`
 
 Local checks passed 9,775 Vitest tests across 1,155 files with 23 existing skips, 174 selected Rust integration tests, 33 observer tests, TypeScript, refactor gates and the catalog audit. The audit matches the zero-count selector sets separately from legacy interactive controls. Its baseline is unchanged. These receipts precede the retirement of the online runtime and do not cover trusted CEF, signed Mail approval or a system file dialog.
+
+## 2026-12-29 · 01G final online reference
+
+At `3d6208c85` the desktop and stub still host the online engine. The positive online interactions of TC-BROWSER-063 were exercised here before removal. They remain requirements for the future plugin. The two Core searches and absence of the old settings group require independent Core-only checks.
+
+The first Native pass lost the renamed option at step 26. The captured DOM showed the revised label immediately after the failure. The test now waits for the original selected option to have the exact committed name in an enabled picker before switching away. It then selects by label and checks the edited name again. All six online settings groups, the two Core entries in English and Chinese, and the original report and identity checks remain in the 54 steps.
+
+| Windows run | Result | Summary SHA-256 | Receipt SHA-256 |
+|---|---|---|---|
+| Browser `ol1-b/run-20261229-200338-467594200` | 5 passed in 45.8 s | `b94e09a96d5ed4e8d1b2a276b0863f5ba0e5f67787cd70a6e382590e4929d4a3` | `07c786ab5f40bb8190e63ba6dcf1a04fa51f66406fd737f619ae67674463a063` |
+| Native `ol1-n/run-20261229-200339-785024100` | 3 passed, 1 failed in 118.0 s | `ea4f6c6106059a71634bdba827943ad8671a8602ceb2a5af49b489c6a8c1936c` | `76b3a97ec7da08bebb8d7646e63887e36127772dbdb2f88a485b07d381d84a6d` |
+| Browser `ol2-b/run-20261229-200804-731632100` | 5 passed in 43.4 s | `730afdfb0435fe8c0232557df6fdde5ddfbf7722f8db2cbf8ce598673144c84c` | `11c2319b1b08c45938afe6336ce9fbe92cace494e4f175e64af67db5c9071daa` |
+| Native `ol2-n/run-20261229-200805-899118500` | 4 passed in 125.8 s | `b4d052f6e3b9223f629cc4a429719c7aafefcbd69368f902a19e988728d0e03b` | `95fdbd612867d59793197bdc17e6a52e9931d9cb6620ebe69f2bca23ee3d93e2` |
+
+Both reruns were matched to the selection and to the same source, runner and QA Release as the preceding marketplace checkpoint. The 29 Browser and 78 Native artifacts matched their sizes and digests. TC-BROWSER-008, TC-BV2-003 and TC-BV2-004 passed in both modes. TC-BV2-APP-PROXY-001 passed in Browser. The added retention script checks were applied after those runs and cover all 70 IDs with the original 3,567 steps and 1,550 checkpoints. The current cases contain 3,832 steps and 1,710 checkpoints. No result in this section proves the new application can run without the online engine.
