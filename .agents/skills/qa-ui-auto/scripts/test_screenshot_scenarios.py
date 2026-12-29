@@ -22,6 +22,23 @@ class ScreenshotScenariosTest(TestCase):
         self.assertEqual(len(scenarios), len(set(scenarios)))
         self.assertEqual(set(scenarios), set(SCENARIOS))
 
+    def test_private_ocr_requires_only_the_fixed_fixture_and_a_bound_one_use_result(self):
+        details = dict(recognized=True, version="0.1.6", bound=True, oneRelease=True, private=True)
+        good = {"scenario": "ocr-private-module"}
+        for key in details:
+            with self.subTest(key=key):
+                payload = json.dumps({**details, key: 1})
+                self.ctx.session.execute.side_effect = [True, {"done": True, "value": "OK " + payload}, True]
+                with self.assertRaises(StepError):
+                    run_scenario(self.ctx, good)
+        self.ctx.session.execute.side_effect = [True, {"done": True, "value": "OK " + json.dumps(details)}, True]
+        self.assertIn("verified", run_scenario(self.ctx, good))
+        body = self.ctx.session.execute.call_args_list[-3].args[0]
+        self.assertIn('"screenshot_qa_ocr_redact", {"expectPrivate": true}', body)
+        for field in ["path", "command", "image", "format", "signed_renderer"]:
+            with self.assertRaises(StepError):
+                run_scenario(self.ctx, {**good, field: "untrusted"})
+
     def test_settles_promises_instead_of_serializing_pending_promise(self):
         self.ctx.session.execute.side_effect = [True, {"done": False},
             {"done": True, "value": 'OK {"frames":30}'}, True]

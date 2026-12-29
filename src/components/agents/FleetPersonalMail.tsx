@@ -1,12 +1,10 @@
-import { listen } from "@tauri-apps/api/event";
+import { usePrivateRegistry } from "./usePrivateRegistry";
 import { MailSearch } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useLocale, useT } from "../../lib/i18n";
 import { reviewAgenda, runAgenda, type AgendaDays, type AgendaPage } from "../../lib/orchestration/personalAgenda";
 import { AgendaRange, AgendaResults, agendaTime } from "./FleetPersonalAgenda";
-import { PLUGIN_REGISTRY_CHANGED, subscribePluginRegistryChanges } from "../../lib/pluginRegistryEvents";
-import { isTauriRuntime } from "../../lib/runtime";
 import {
   checkPersonal, clearPersonal, localAccounts, readLocalMessage, reviewLocal, runLocal, validLookup,
   type LocalAccount, type LocalBody, type MailAction, type MailBinding, type MailResults, type MailReview, type MessageChoice,
@@ -32,45 +30,6 @@ function live({ epoch, generation }: Selection) {
     && auth.state === "unlocked" && !auth.requiresUnlock && !auth.transitionPending;
 }
 
-function useMailRegistry(unlocked: boolean, dismiss: () => void) {
-  const [tracking, setTracking] = useState(!isTauriRuntime());
-  const dismissRef = useRef(dismiss);
-  const previous = useRef(unlocked);
-  useLayoutEffect(() => { dismissRef.current = dismiss; }, [dismiss]);
-  useEffect(() => {
-    const wasUnlocked = previous.current;
-    previous.current = unlocked;
-    if (!wasUnlocked && unlocked && fleet.getState().windowLabel === "main") void fleet.getState().refresh();
-  }, [unlocked]);
-  useEffect(() => {
-    let active = true;
-    let unlisten: (() => void) | undefined;
-    const invalidate = (slug?: string | null) => {
-      if (!active || (slug && slug !== "mail")) return;
-      // Registry messages are revocations only. Reload the owner's own
-      // projection even when the message claims a module is now available.
-      dismissRef.current();
-      const owner = fleet.getState();
-      if (owner.windowLabel === "main" && owner.connected) {
-        fleet.setState({ capabilities: owner.capabilities.filter((name) => name !== "personal.mail" && name !== "personal.draft") });
-        void owner.refresh();
-      }
-    };
-    const unsubscribe = subscribePluginRegistryChanges(invalidate);
-    if (isTauriRuntime()) {
-      void listen<{ slug?: string | null }>(PLUGIN_REGISTRY_CHANGED, ({ payload }) => invalidate(payload?.slug))
-        .then((stop) => {
-          if (!active) return stop();
-          unlisten = stop;
-          setTracking(true);
-          invalidate();
-        }).catch(() => { if (active) setTracking(false); });
-    }
-    return () => { active = false; unlisten?.(); unsubscribe(); };
-  }, []);
-  return tracking;
-}
-
 export function FleetPersonalMail() {
   const t = useT();
   const generation = fleet((s) => s.generation);
@@ -79,7 +38,7 @@ export function FleetPersonalMail() {
   const unlocked = vault((s) => s.state === "unlocked" && !s.requiresUnlock && !s.transitionPending);
   const [target, setTarget] = useState<Selection>();
   const [opener, setOpener] = useState<HTMLElement>();
-  const tracking = useMailRegistry(unlocked, () => setTarget(undefined));
+  const tracking = usePrivateRegistry("mail", unlocked, () => setTarget(undefined));
   const visible = tracking && unlocked && allowed && generation.length > 0;
   useLayoutEffect(() => {
     if (target && !live(target)) setTarget(undefined);

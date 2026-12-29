@@ -1,0 +1,308 @@
+id: TC-AGENT-096
+title: Review and clear private text recognized from one local PNG
+description: Browser-only review and projection with synthetic data. Native IPC and signed offline assets require TC-MODULES-061.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 120
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=personal-ocr&ocrWait=1
+- vault_first_run: qa-agent-096
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- assert_text:
+    selector: '[data-testid="fleet-ocr-scope"]'
+    contains: No image or text is sent to an agent
+- assert_enabled: '[data-testid="fleet-ocr-choose"]'
+- click: '[data-testid="fleet-ocr-choose"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Museum.png
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 640 × 240
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: SHA-256 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: two-minute review
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-ocr-notice"]'
+    contains: review cancelled
+- assert_not_visible: '[data-testid="fleet-ocr-result"]'
+- assert_focus_on: '[data-testid="fleet-ocr-choose"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- assert_enabled: '[data-testid="fleet-ocr-choose"]'
+- click: '[data-testid="fleet-ocr-choose"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Museum.png
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 640 × 240
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: SHA-256 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: two-minute review
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-ocr-stop"]'
+- assert_disabled: '[data-testid="fleet-ocr-choose"]'
+- assert_focus_on: '[data-testid="fleet-ocr-stop"]'
+- click: '[data-testid="fleet-ocr-stop"]'
+- assert_text:
+    selector: '[data-testid="fleet-ocr-notice"]'
+    contains: review cancelled
+- assert_not_visible: '[data-testid="fleet-ocr-result"]'
+- assert_focus_on: '[data-testid="fleet-ocr-choose"]'
+- assert_enabled: '[data-testid="fleet-ocr-choose"]'
+- click: '[data-testid="fleet-ocr-choose"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Museum.png
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 640 × 240
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: SHA-256 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: two-minute review
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-ocr-text"]'
+    contains: Museum hours
+- assert_text:
+    selector: '[data-testid="fleet-ocr-text"]'
+    contains: 周二至周日开放
+- assert_text:
+    selector: '[data-testid="fleet-ocr-result"]'
+    contains: Some lines were hidden
+- assert_text:
+    selector: '[data-testid="fleet-ocr-result"]'
+    contains: private details may remain
+- assert_disabled: '[data-testid="fleet-ocr-choose"]'
+- assert_focus_on: '[data-testid="fleet-ocr-clear"]'
+- click: '[data-testid="fleet-ocr-clear"]'
+- assert_not_visible: '[data-testid="fleet-ocr-text"]'
+- assert_not_visible: '[data-testid="fleet-ocr-result"]'
+- assert_focus_on: '[data-testid="fleet-ocr-choose"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Review a single image, decline and keep it private.
+    ui_standard:
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 10
+    - 16
+    checkpoints:
+    - step: 3
+      expectation: The main desktop is unlocked.
+    - step: 5
+      expectation: A main-window subscription is active.
+    - step: 7
+      expectation: Open Fleet settings.
+    - step: 8
+      expectation: Personal recognition is explicitly local.
+    - step: 9
+      expectation: Selecting one local image is available.
+    - step: 11
+      expectation: Confirm the selected leaf without a directory.
+    - step: 12
+      expectation: Review image dimensions.
+    - step: 13
+      expectation: Match the digest of this single file.
+    - step: 14
+      expectation: Disclose the short lifetime.
+    - step: 15
+      expectation: Cancellation has initial focus.
+    - step: 17
+      expectation: No background release survives a refusal.
+    - step: 18
+      expectation: No image content appears after refusal.
+    - step: 19
+      expectation: The file chooser button regains focus.
+    - step: 20
+      expectation: Closing the review preserves the original settings window.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 17
+    - 18
+    - 19
+    - 20
+  - id: R2
+    requirement: Cancel a pending operation and discard any text returned later.
+    ui_standard:
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    actions:
+    - 22
+    - 28
+    - 32
+    checkpoints:
+    - step: 21
+      expectation: Selecting one local image is available.
+    - step: 23
+      expectation: Confirm the selected leaf without a directory.
+    - step: 24
+      expectation: Review image dimensions.
+    - step: 25
+      expectation: Match the digest of this single file.
+    - step: 26
+      expectation: Disclose the short lifetime.
+    - step: 27
+      expectation: Cancellation has initial focus.
+    - step: 29
+      expectation: The first accepted recognition is pending.
+    - step: 30
+      expectation: Two recognitions cannot overlap.
+    - step: 31
+      expectation: Keyboard users can stop the active recognition.
+    - step: 33
+      expectation: No background release survives a refusal.
+    - step: 34
+      expectation: No image content appears after refusal.
+    - step: 35
+      expectation: The file chooser button regains focus.
+    results:
+    - 21
+    - 23
+    - 24
+    - 25
+    - 26
+    - 27
+    - 29
+    - 30
+    - 31
+    - 33
+    - 34
+    - 35
+  - id: R3
+    requirement: A new recognition shows only the current local projection. Clear it and restore the first control.
+    ui_standard:
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    actions:
+    - 37
+    - 43
+    - 50
+    checkpoints:
+    - step: 36
+      expectation: Selecting one local image is available.
+    - step: 38
+      expectation: Confirm the selected leaf without a directory.
+    - step: 39
+      expectation: Review image dimensions.
+    - step: 40
+      expectation: Match the digest of this single file.
+    - step: 41
+      expectation: Disclose the short lifetime.
+    - step: 42
+      expectation: Cancellation has initial focus.
+    - step: 44
+      expectation: Read the English line from the new decision.
+    - step: 45
+      expectation: Preserve the second language.
+    - step: 46
+      expectation: Warn when the local projection discarded lines.
+    - step: 47
+      expectation: Do not promise comprehensive redaction.
+    - step: 48
+      expectation: Visible text must be cleared first.
+    - step: 49
+      expectation: Focus follows completion to clear the private text.
+    - step: 51
+      expectation: Text is removed immediately.
+    - step: 52
+      expectation: No previous projection remains.
+    - step: 53
+      expectation: A new review can begin.
+    - step: 54
+      expectation: No lifecycle or cancellation errors.
+    results:
+    - 36
+    - 38
+    - 39
+    - 40
+    - 41
+    - 42
+    - 44
+    - 45
+    - 46
+    - 47
+    - 48
+    - 49
+    - 51
+    - 52
+    - 53
+    - 54
+  visual:
+  - check: Main-window picker, review digest and text display
+    method: manual
+    reason: Check long names and digests, IME and Escape handling, focus on stop and clear, both themes and font endpoints, English
+      and Chinese labels. Confirm the system picker belongs to the current main window.
+  native:
+  - check: Native single-file release, signed OCR and revocation
+    method: external
+    reason: Run TC-MODULES-061. Separately check chooser cancellation, alias, same-content replacement, offline loading, rejected
+      metadata, no transmission, expiry, Vault transition and disabling Screenshot during recognition. Verify the other windows
+      have neither the capability nor any case data.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-04
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-I18N-01
+- UI-KEY-01

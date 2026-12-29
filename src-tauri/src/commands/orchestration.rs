@@ -630,6 +630,18 @@ pub(crate) async fn orchestration_history_search(
 }
 
 #[tauri::command]
+pub(crate) async fn orchestration_local_ocr(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    request: crate::orchestration::local_ocr::Request,
+) -> Result<serde_json::Value, String> {
+    let owner = state.core.orchestration.service().clone();
+    crate::orchestration::local_ocr::execute(owner, window, request)
+        .await
+        .map_err(|_| "orch.error.localOcrUnavailable".into())
+}
+
+#[tauri::command]
 pub(crate) async fn orchestration_personal_mail(
     window: WebviewWindow,
     state: State<'_, AppState>,
@@ -702,6 +714,7 @@ pub(super) fn handles(command: &str) -> bool {
             | "orchestration_storage_session"
             | "orchestration_history_search"
             | "orchestration_personal_mail"
+            | "orchestration_local_ocr"
             | "orchestration_note_session"
             | "orchestration_workspace_job"
             | "orchestration_document_history"
@@ -734,6 +747,7 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::commands::orchestration::orchestration_storage_session,
         crate::commands::orchestration::orchestration_history_search,
         crate::commands::orchestration::orchestration_personal_mail,
+        crate::commands::orchestration::orchestration_local_ocr,
         crate::commands::orchestration::orchestration_note_session,
         crate::commands::orchestration::orchestration_workspace_job,
         crate::commands::orchestration::orchestration_document_history,

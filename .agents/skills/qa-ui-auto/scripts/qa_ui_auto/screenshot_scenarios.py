@@ -17,6 +17,7 @@ SCENARIOS = {
     "ocr-redact": "screenshot_qa_ocr_redact",
     "ocr-disabled": "screenshot_qa_ocr_redact",
     "ocr-offline-module": "screenshot_qa_ocr_redact",
+    "ocr-private-module": "screenshot_qa_ocr_redact",
     "scroll": "screenshot_qa_scroll",
     "overlay-copy": "screenshot_qa_overlay_copy",
     "record": "screenshot_qa_record",
@@ -51,7 +52,8 @@ SCENARIOS = {
 # the overlay in three groups of 20 real captures. The case's own deadline
 # remains authoritative through budget_time; this cap must not undercut it.
 DEFAULT_DEADLINE = 90
-DEADLINES = {"startup-timing": 600, "startup-isolation": 150, "ocr-offline-module": 120}
+DEADLINES = {"startup-timing": 600, "startup-isolation": 150, "ocr-offline-module": 120,
+             "ocr-private-module": 120}
 
 
 def run_scenario(ctx, args):
@@ -67,6 +69,8 @@ def run_scenario(ctx, args):
         params["expectDisabled"] = True
     if scenario == "ocr-offline-module":
         params["expectOffline"] = True
+    if scenario == "ocr-private-module":
+        params["expectPrivate"] = True
     recorder = scenario in {"recorder", "recorder-cancel"}
     if scenario == "recorder-cancel":
         params["expectCancel"] = True
@@ -137,4 +141,8 @@ def run_scenario(ctx, args):
         raise StepError(f"native_screenshot_scenario: invalid evidence: {e}") from e
     if not isinstance(details, dict) or not details:
         raise StepError("native_screenshot_scenario: missing evidence details")
+    if scenario == "ocr-private-module":
+        if (details.get("version") != "0.1.6" or
+                any(details.get(k) is not True for k in ("recognized", "bound", "oneRelease", "private"))):
+            raise StepError("native_screenshot_scenario: missing private OCR evidence")
     return f"native {scenario} verified: {path.name}; {value}"

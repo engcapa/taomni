@@ -155,6 +155,7 @@ export interface OrchestrationSubscriptionSnapshot {
     publicNotes?: boolean;
     personalMail?: boolean;
     personalDraft?: boolean;
+    personalOcr?: boolean;
     wslInventory?: boolean;
     sshRevision?: boolean;
     objectList?: boolean;

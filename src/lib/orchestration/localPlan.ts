@@ -39,7 +39,8 @@ export function localCapabilities(
   raw: string[], label: string | undefined, settings: OrchestrationSubscriptionSnapshot["settings"],
 ) {
   const list = jobCapabilities(raw.filter((item) => !isNote(item) && item !== "personal.mail"
-    && item !== "personal.draft" && item !== "wsl.list"), label, settings.workspaceActions);
+    && item !== "personal.draft" && item !== "wsl.list" && item !== "ocr.recognize"), label, settings.workspaceActions);
+  if (label === "main" && settings.personalOcr === true) list.push("ocr.recognize");
   if (label === "main" && settings.wslInventory === true) list.push("wsl.list");
   if (label === "main" && settings.personalMail === true) {
     list.push("personal.mail");

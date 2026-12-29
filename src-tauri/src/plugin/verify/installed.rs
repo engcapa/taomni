@@ -39,7 +39,6 @@ impl InstalledTrust {
         &self.manifest
     }
 
-    #[cfg(target_os = "macos")]
     pub(crate) fn contains_file(&self, relative: &str) -> bool {
         self.checksums.contains_key(relative)
     }

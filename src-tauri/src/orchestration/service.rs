@@ -16,6 +16,8 @@ use uuid::Uuid;
 
 #[path = "service_execute.rs"]
 mod execute;
+#[path = "service_subscription.rs"]
+mod subscription;
 
 pub use super::writer_lease::WriterLease;
 
@@ -40,6 +42,7 @@ pub struct OrchestrationService {
     pub(super) acp_documents: Arc<super::acp_document::Reviews>,
     pub(super) cost_reports: super::cost_report::Reports,
     pub(super) personal_mail: super::personal_mail::Manager,
+    pub(super) local_ocr: super::local_ocr::Manager,
     pub(super) wsl_inventory: super::wsl_inventory::Manager,
     pub(super) subscription_review: Mutex<Option<super::billing_receipts::entitlement::Ticket>>,
     pub(super) billing_review: Mutex<Option<super::billing_receipts::batch::Review>>,
@@ -95,6 +98,7 @@ impl OrchestrationService {
             acp_documents: Default::default(),
             cost_reports: Default::default(),
             personal_mail: Default::default(),
+            local_ocr: Default::default(),
             wsl_inventory: Default::default(),
             leases: Default::default(),
             store: Mutex::new(store),
@@ -147,6 +151,7 @@ impl OrchestrationService {
             acp_documents: Default::default(),
             cost_reports: Default::default(),
             personal_mail: Default::default(),
+            local_ocr: Default::default(),
             wsl_inventory: Default::default(),
             leases: Default::default(),
             store: Mutex::new(store),
@@ -196,6 +201,7 @@ impl OrchestrationService {
             acp_documents: Default::default(),
             cost_reports: Default::default(),
             personal_mail: Default::default(),
+            local_ocr: Default::default(),
             wsl_inventory: Default::default(),
             leases: Default::default(),
             store: Mutex::new(store),
@@ -354,6 +360,9 @@ impl OrchestrationService {
         plugin_slug: &str,
         now: i64,
     ) -> Result<super::plugin_bridge::PluginLifecycleDrainReport, OrchestrationError> {
+        if plugin_slug == taomni_screenshot_api::SLUG {
+            self.local_ocr.revoke();
+        }
         if plugin_slug == taomni_mail_api::SLUG {
             self.personal_mail.revoke();
         }
@@ -413,6 +422,7 @@ impl OrchestrationService {
         self.cost_reports.revoke();
         self.personal_mail.revoke();
         self.wsl_inventory.revoke();
+        self.local_ocr.revoke();
         if let Ok(mut review) = self.subscription_review.lock() {
             *review = None;
         }
@@ -553,6 +563,7 @@ impl OrchestrationService {
         self.cost_reports.revoke();
         self.personal_mail.revoke();
         self.wsl_inventory.revoke();
+        self.local_ocr.revoke();
         if let Ok(mut review) = self.subscription_review.lock() {
             *review = None;
         }
@@ -607,98 +618,6 @@ impl OrchestrationService {
                 "in_memory".to_string()
             },
         })
-    }
-
-    pub fn subscribe(
-        &self,
-        window_label: impl Into<String>,
-    ) -> Result<SubscriptionSnapshot, OrchestrationError> {
-        let label = window_label.into();
-        if self.is_frozen() {
-            let issue = if label == "main" {
-                self.startup_error
-            } else {
-                None
-            };
-            return Err(OrchestrationError::new(
-                ErrorCode::RuntimeUnavailable,
-                false,
-                issue.unwrap_or("orch.error.runtimeUnavailable"),
-            ));
-        }
-        // Read installed metadata before the writer. Never start a host
-        // merely to decide whether to offer the personal lookup.
-        let personal_mail = label == "main" && super::personal_mail::advertised(self);
-        let personal_draft = personal_mail && super::personal_mail::draft_available(self);
-        let wsl = label == "main"
-            && self.is_primary_writer()
-            && !self.is_vault_locked()
-            && super::wsl_inventory::available();
-        let sub_id = format!("sub-{}", Uuid::new_v4().simple());
-        let store = self.store_guard().map_err(|err| {
-            if let Some(key) = startup_guidance(&err.message_key, cfg!(windows)) {
-                OrchestrationError::new(
-                    ErrorCode::RuntimeUnavailable,
-                    false,
-                    if label == "main" {
-                        key
-                    } else {
-                        "orch.error.runtimeUnavailable"
-                    },
-                )
-            } else {
-                err
-            }
-        })?;
-        let mut snapshot = store.build_snapshot_for_window(
-            sub_id.clone(),
-            &label,
-            !self.read_only && !self.is_vault_locked(),
-        )?;
-        snapshot.settings["personalMail"] = json!(personal_mail && !self.is_vault_locked());
-        snapshot.settings["personalDraft"] = json!(personal_draft && !self.is_vault_locked());
-        snapshot.settings["wslInventory"] = json!(wsl && !self.is_vault_locked());
-        if let Ok(mut subs) = self.subscriptions.lock() {
-            subs.insert(
-                sub_id.clone(),
-                SubscriptionHandle {
-                    subscription_id: sub_id,
-                    window_label: label,
-                    generation: self.generation.clone(),
-                },
-            );
-        }
-        Ok(snapshot)
-    }
-
-    pub fn unsubscribe_window(&self, id: &str, window: &str) -> bool {
-        let Ok(mut subs) = self.subscriptions.lock() else {
-            return false;
-        };
-        if subs.get(id).is_some_and(|s| s.window_label == window) {
-            subs.remove(id);
-            true
-        } else {
-            false
-        }
-    }
-
-    pub fn unsubscribe(&self, subscription_id: &str) -> bool {
-        self.subscriptions
-            .lock()
-            .map(|mut subs| subs.remove(subscription_id).is_some())
-            .unwrap_or(false)
-    }
-
-    pub fn has_subscription(&self, subscription_id: &str) -> bool {
-        self.subscriptions
-            .lock()
-            .map(|subs| subs.contains_key(subscription_id))
-            .unwrap_or(false)
-    }
-
-    pub fn event_receiver(&self) -> broadcast::Receiver<OrchestrationEvent> {
-        self.events_tx.subscribe()
     }
 
     /// Publish the stored projections, in commit order, while still holding the writer.

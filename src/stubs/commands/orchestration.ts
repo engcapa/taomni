@@ -15,6 +15,7 @@ import { publicTextFixture } from "./orchestrationAcpDocument";
 import { balanceFixture } from "./orchestrationBalance";
 import { costFixture } from "./orchestrationCosts";
 import { billingBatchFixture } from "./orchestrationBatch";
+import { ocrFixture } from "./orchestrationOcr";
 import { personalFixture } from "./orchestrationPersonal";
 import { indexFixture } from "./orchestrationIndex";
 import { checkpointFixture } from "./orchestrationCheckpoint";
@@ -228,6 +229,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
     return subscriptionFixture(state, SAMPLE_DIFF_LINES) as T;
   }
   if (cmd === "orchestration_acp_background") return acpControlFixture(args, state.generation) as T;
+  if (cmd === "orchestration_local_ocr") return ocrFixture(args, state) as T;
   if (cmd === "orchestration_personal_mail") return personalFixture(args, state) as T;
   if (cmd === "orchestration_history_search") return indexFixture(args, state) as T;
   if (cmd === "orchestration_usage_import_directory") return directoryExample(args, state.generation) as T;

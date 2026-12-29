@@ -1,3 +1,4 @@
+import { ocrEN, ocrZHCN } from "./orchestrationOcr";
 import { wslEN, wslZHCN } from "./orchestrationWsl";
 import { personalEN, personalZHCN } from "./orchestrationPersonal";
 import { subscriptionEN, subscriptionZHCN } from "./orchestrationSubscription";
@@ -39,6 +40,7 @@ export const automationEN = {
   ...ptyEN,
   ...directoryEN,
   ...personalEN,
+  ...ocrEN,
   ...wslEN,
   macHelperComplete: "macOS helper checks passed",
   macHelperIncomplete: "macOS helper checks incomplete",
@@ -291,6 +293,7 @@ export const automationZHCN = {
   ...ptyZHCN,
   ...directoryZHCN,
   ...personalZHCN,
+  ...ocrZHCN,
   ...wslZHCN,
   macHelperComplete: "macOS 辅助程序检查通过",
   macHelperIncomplete: "macOS 辅助程序检查未完成",

@@ -1,3 +1,4 @@
+import { FleetLocalOcr } from "./FleetLocalOcr";
 import { FleetWslInventory } from "./FleetWslInventory";
 import { FleetUsageImport } from "./FleetUsageImport";
 import { useState } from "react";
@@ -195,6 +196,7 @@ export function FleetSettingsModal({ maxConcurrentSlots, onClose, onSave }: Flee
           />
         </div>
 
+        {connected && main && generation && <FleetLocalOcr key={"ocr-" + generation} generation={generation} disabled={saving} />}
         {connected && main && generation && <FleetWslInventory key={"wsl-" + generation} generation={generation} disabled={saving} />}
         <FleetProviderAccounts disabled={saving} />
         {connected && main && generation && <FleetCliSection key={generation} generation={generation} disabled={saving} />}

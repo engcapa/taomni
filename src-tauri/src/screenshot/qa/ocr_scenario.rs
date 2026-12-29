@@ -6,6 +6,7 @@ pub async fn screenshot_qa_ocr_redact(
     app: AppHandle,
     expect_disabled: Option<bool>,
     expect_offline: Option<bool>,
+    expect_private: Option<bool>,
 ) -> Result<String, String> {
     ensure_qa(&app)?;
     let _cleanup = ScenarioCleanup(app.clone());
@@ -21,6 +22,12 @@ pub async fn screenshot_qa_ocr_redact(
         region.3,
     )
     .await?;
+    if expect_private == Some(true) {
+        #[cfg(debug_assertions)]
+        return private_ocr(&app, &source.path).await;
+        #[cfg(not(debug_assertions))]
+        return Err("Private OCR verification requires the isolated debug app".into());
+    }
     if expect_offline == Some(true) {
         return signed_offline_ocr(&app, &source.path).await;
     }
@@ -264,4 +271,65 @@ fn retain_ocr_inputs(page: &mut Value) -> bool {
         };
     }
     retained == 2 && exports.contains_key("ocr") && exports.contains_key("redact")
+}
+
+#[cfg(debug_assertions)]
+async fn private_ocr(app: &AppHandle, path: &str) -> Result<String, String> {
+    ensure_qa(app)?;
+    let main = app
+        .get_webview_window("main")
+        .ok_or("Missing main window")?;
+    let state = app.state::<crate::state::AppState>();
+    let owner = state.core.orchestration.service().clone();
+    let epoch = owner
+        .capture_request_epoch("orchestration_local_ocr")
+        .map_err(|e| e.message_key)?;
+    let generation = owner.generation().to_owned();
+    let handle = app.clone();
+    let capture = std::path::PathBuf::from(path);
+    let (_folder, selection) = tauri::async_runtime::spawn_blocking(move || {
+        crate::orchestration::local_ocr::review_qa_capture(&handle, &owner, capture, epoch)
+    })
+    .await
+    .map_err(|_| "OCR review unavailable")?
+    .map_err(|e| e.message_key)?;
+    let script = format!(
+        r#"
+        const item = {selection};
+        const ask = (command) => window.__TAURI_INTERNALS__.invoke('orchestration_local_ocr', {{
+          request: {{generation:{generation},context:item.context,command}}
+        }});
+        const review = item.review;
+        const rejected = async (command) => {{try {{await ask(command); return false;}} catch {{return true;}}}};
+        try {{
+          const early = await rejected({{type:'reveal',review}});
+          const before = await ask({{type:'check',review}});
+          const entry = new URL('/__taomni_plugins__/screenshot/'+item.version+'/frontend/index.js',location.href).href;
+          const renderer = await import(entry);
+          const reply = await ask({{type:'pixels',review,confirmed:true}});
+          const text = await renderer.recognizePrivate('data:image/png;base64,'+reply.png,
+            new URL('screenshot-ocr/',entry).href,new AbortController().signal);
+          const shown = await ask({{type:'reveal',review}});
+          const repeated = await rejected({{type:'reveal',review}});
+          const replay = await rejected({{type:'pixels',review,confirmed:true}});
+          return {{
+            version:item.version,recognized:typeof text==='string' && text.includes('user@example.com'),
+            bound:reply.context===item.context && reply.review===review && reply.digest===item.digest &&
+              reply.width===item.width && reply.height===item.height && reply.expiresAtMs===item.expiresAtMs,
+            oneRelease:replay && early && repeated && before.visible===false && shown.visible===true,
+            private:!(('path' in item) || ('path' in reply) || ('png' in item) || ('text' in shown))
+          }};
+        }} finally {{await ask({{type:'clear'}});}}
+        "#,
+        generation = json!(generation),
+        selection = selection
+    );
+    let evidence = run_js(&main, &script, Duration::from_secs(105))
+        .await
+        .map_err(|e| format!("{e:#}"))?;
+    let ok = evidence["version"] == json!("0.1.6")
+        && ["recognized", "bound", "oneRelease", "private"]
+            .iter()
+            .all(|k| evidence[*k] == true);
+    Ok(report(ok, evidence))
 }

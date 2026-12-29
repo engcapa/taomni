@@ -44,6 +44,69 @@ impl ActivePackage {
     }
 }
 
+/// Pin one installed frontend without retaining its package after disable
+/// or removal. Reinstalling an identical version creates a new trust object.
+pub(crate) struct FrontendPin {
+    trust: std::sync::Weak<PackageTrust>,
+}
+
+#[cfg(test)]
+impl FrontendPin {
+    pub(crate) fn detached() -> Self {
+        Self {
+            trust: std::sync::Weak::new(),
+        }
+    }
+}
+
+impl PluginRegistry {
+    pub(crate) fn pin_frontend(
+        &self,
+        slug: &str,
+        version: &str,
+        required: &[&str],
+    ) -> Result<FrontendPin, PluginError> {
+        let _lock = self
+            .lifecycle
+            .lock()
+            .expect("plugin lifecycle lock poisoned");
+        let active = self.active_package_locked(slug, version)?;
+        let verified = active.verified()?;
+        if required.is_empty()
+            || !required
+                .iter()
+                .all(|path| path.starts_with("frontend/") && verified.contains_file(path))
+        {
+            return Err(PluginError::InvalidManifest(
+                "Missing signed renderer assets".into(),
+            ));
+        }
+        Ok(FrontendPin {
+            trust: Arc::downgrade(&active.trust),
+        })
+    }
+
+    /// Closure must not reenter the registry, perform I/O or wait for a worker.
+    pub(crate) fn with_pinned_frontend<T>(
+        &self,
+        pin: &FrontendPin,
+        slug: &str,
+        version: &str,
+        publish: impl FnOnce() -> T,
+    ) -> Result<T, PluginError> {
+        let _lock = self
+            .lifecycle
+            .lock()
+            .expect("plugin lifecycle lock poisoned");
+        let active = self.active_package_locked(slug, version)?;
+        if !std::sync::Weak::ptr_eq(&pin.trust, &Arc::downgrade(&active.trust)) {
+            return Err(PluginError::HostUnavailable(slug.into()));
+        }
+        active.verified()?;
+        Ok(publish())
+    }
+}
+
 impl PluginRegistry {
     pub(super) fn has_verified_client_locked(&self, slug: &str, start: &str, test: &str) -> bool {
         let Ok(record) = self.enabled_record(slug) else {

@@ -6,7 +6,7 @@ tags: [modules, screenshot, native-boundary, p1]
 modes: [native]
 native_platforms: [Linux, Windows, macOS]
 fixtures: [reset_db, module_signed_screenshot_archive]
-timeout_sec: 270
+timeout_sec: 420
 steps:
 - open: ${cfg.app.base_url}
 - wait_for: '[data-testid="system-screenshot"]'
@@ -23,6 +23,8 @@ steps:
 - native_screenshot_scenario: {scenario: ocr-redact}
 - assert_signed_screenshot_host: running
 - native_screenshot_scenario: {scenario: ocr-offline-module}
+- vault_first_run: qa-private-ocr-review
+- native_screenshot_scenario: {scenario: ocr-private-module}
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: module store}
 - click: '[data-testid="module-action-disable-screenshot"]'
@@ -45,21 +47,30 @@ verification:
     - {step: 14, expectation: The host issued with this package identity holds the writer lease.}
     - {step: 15, expectation: The signed renderer and local WASM assets recognize the actual fixture text and produce word geometry.}
     results: [8, 11, 13, 14, 15]
+  - id: private-ocr
+    requirement: The unlocked main window uses only one reviewed file and the signed private text renderer.
+    actions: [16]
+    checkpoints:
+    - {step: 17, expectation: 'The isolated capture replaces only the picker. The real command verifies the review, normalizes RGB, and accepts a single release and reveal. The signed worker reads the fixture text. Early or repeated releases are denied. No image or text is retained in this receipt.'}
+    results: [17]
   - id: disable
     requirement: Disabling Screenshot releases the host lease. Native capture remains available, and recording directs the user to the module store before acquiring the desktop.
-    actions: [18, 21]
+    actions: [20, 23]
     checkpoints:
-    - {step: 19, expectation: The module is available to enable again.}
-    - {step: 20, expectation: The installed host released its native writer lease.}
-    - {step: 22, expectation: 'Native capture succeeds. OCR, redaction and recording identify the module store while another capture owns the lease. No recorder window opens.'}
-    - {step: 23, expectation: The rejected requests leave the host stopped.}
-    - {step: 24, expectation: The restored main window has no runtime errors.}
-    results: [19, 20, 22, 23, 24]
+    - {step: 21, expectation: The module is available to enable again.}
+    - {step: 22, expectation: The installed host released its native writer lease.}
+    - {step: 24, expectation: 'Native capture succeeds. OCR, redaction and recording identify the module store while another capture owns the lease. No recorder window opens.'}
+    - {step: 25, expectation: The rejected requests leave the host stopped.}
+    - {step: 26, expectation: The restored main window has no runtime errors.}
+    results: [21, 22, 24, 25, 26]
   visual:
   - check: OCR panel, redaction undo and redo, and the restored main window.
     method: automated
     reason: The native scenario inspects the recognized text and action results in the overlay.
   native:
+  - check: Actual native picker parenting and dismissal in the main window.
+    method: manual
+    reason: The automatic private case supplies only its isolated capture at the picker boundary. Also check the system picker, Vault relock and file replacement without using personal data.
   - check: Installed host bytes, writer lease, captured text, and actual clipboard pixels.
     method: automated
     reason: The case reads the isolated profile and captures an external native window through the app's normal commands.

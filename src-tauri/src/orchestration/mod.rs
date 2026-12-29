@@ -101,6 +101,7 @@ pub(crate) mod live_reads;
 mod local;
 mod local_archive;
 mod local_document;
+pub(crate) mod local_ocr;
 pub mod mailbox;
 #[cfg(target_os = "linux")]
 pub(crate) mod managed_pty;
@@ -124,6 +125,7 @@ pub mod p3_ssh_transport;
 #[cfg(test)]
 mod p3_tests;
 pub(crate) mod personal_mail;
+mod picker_input;
 mod plan_continuation;
 mod plans;
 pub mod plugin_bridge;

@@ -4018,6 +4018,7 @@
                 "ocr-redact",
                 "ocr-disabled",
                 "ocr-offline-module",
+                "ocr-private-module",
                 "freehand",
                 "controls",
                 "full-recorder",

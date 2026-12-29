@@ -4162,6 +4162,13 @@
 - `[data-testid="fleet-pty-history"]` — interactive [optional] — F-WS-6.fleet-pty-history
 - `[data-testid="fleet-pty-screen"]` — display [optional] — F-WS-6.fleet-pty-screen
 - `[data-testid="fleet-pty-position"]` — display [optional] — F-WS-6.fleet-pty-position
+- `[data-testid="fleet-ocr-scope"]` — display [optional] — F-WS-6.fleet-ocr-scope
+- `[data-testid="fleet-ocr-choose"]` — interactive [optional] — F-WS-6.fleet-ocr-choose
+- `[data-testid="fleet-ocr-stop"]` — interactive [optional] — F-WS-6.fleet-ocr-stop
+- `[data-testid="fleet-ocr-clear"]` — interactive [optional] — F-WS-6.fleet-ocr-clear
+- `[data-testid="fleet-ocr-result"]` — display [optional] — F-WS-6.fleet-ocr-result
+- `[data-testid="fleet-ocr-notice"]` — display [optional] — F-WS-6.fleet-ocr-notice
+- `[data-testid="fleet-ocr-text"]` — display [optional] — F-WS-6.fleet-ocr-text
 - `[data-testid="fleet-wsl-scope"]` — display [optional] — F-WS-6.fleet-wsl-scope
 - `[data-testid="fleet-wsl-review"]` — interactive [optional] — F-WS-6.fleet-wsl-review
 - `[data-testid="fleet-wsl-cancel"]` — interactive [optional] — F-WS-6.fleet-wsl-cancel

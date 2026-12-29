@@ -17148,6 +17148,34 @@ controls:
   selector: '[data-testid="fleet-pty-position"]'
   kind: display
   optional: true
+- id: fleet-ocr-scope
+  selector: '[data-testid="fleet-ocr-scope"]'
+  kind: display
+  optional: true
+- id: fleet-ocr-choose
+  selector: '[data-testid="fleet-ocr-choose"]'
+  kind: interactive
+  optional: true
+- id: fleet-ocr-stop
+  selector: '[data-testid="fleet-ocr-stop"]'
+  kind: interactive
+  optional: true
+- id: fleet-ocr-clear
+  selector: '[data-testid="fleet-ocr-clear"]'
+  kind: interactive
+  optional: true
+- id: fleet-ocr-result
+  selector: '[data-testid="fleet-ocr-result"]'
+  kind: display
+  optional: true
+- id: fleet-ocr-notice
+  selector: '[data-testid="fleet-ocr-notice"]'
+  kind: display
+  optional: true
+- id: fleet-ocr-text
+  selector: '[data-testid="fleet-ocr-text"]'
+  kind: display
+  optional: true
 - id: fleet-wsl-scope
   selector: '[data-testid="fleet-wsl-scope"]'
   kind: display
@@ -18336,6 +18364,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R326–R330 的 TC-AGENT-096 复核主窗口单张 PNG、撤回、停止、文字过滤和清除。TC-MODULES-061 要求当前签名截图模块的离线识别、真实 IPC、重复领取与过早显示拒绝。原生选择器、锁定与停用仍须取证。
 
 R321–R325 的 TC-AGENT-095 覆盖私有订阅报告的账户选择、等待、复核、撤回、确认、重复拒绝及历史回读。实际签发、目录和文件权限、同内容替换与重启须托管取证。
 

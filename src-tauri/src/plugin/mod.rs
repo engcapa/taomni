@@ -8,6 +8,7 @@ mod dispatch;
 pub(crate) use dispatch::agent_mail;
 pub mod download;
 mod frontend;
+pub(crate) use frontend::FrontendPin;
 pub mod host;
 pub mod install;
 mod installation;
