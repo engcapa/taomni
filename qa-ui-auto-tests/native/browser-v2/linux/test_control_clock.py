@@ -10,7 +10,7 @@ from unittest.mock import Mock, patch
 from control import admit, startup, stop
 from control_clock import Clock, CONTROL_MS, HEARTBEAT_MS
 from control_history import History
-from sandbox_observer import CLIENT, RUNTIME, mapped_images
+from sandbox_observer import CLIENT, RUNTIME, describe_arguments, mapped_images
 from x11_surface import FRAME, GREEN, WIDTH, WHITE, marker, png
 
 
@@ -101,7 +101,8 @@ class TransientEvidence(unittest.TestCase):
         history = History(Clock({}))
         args = (CLIENT + "\0--type=utility\0--utility-sub-type=network.mojom.NetworkService"
                 "\0--service-sandbox-type=none\0--no-sandbox").encode()
-        with patch("control_history.identity", return_value=row), patch.object(Path, "read_bytes", return_value=args):
+        with patch("control_history.identity", return_value=row), \
+             patch("control_history.read_arguments", return_value=describe_arguments(args)):
             history.sample({51: row})
         later = [{"role": "network", "pid": 51, "start": 502, "parent": 5}]
         self.assertEqual(set(history.check_final(later)),
@@ -111,7 +112,7 @@ class TransientEvidence(unittest.TestCase):
 
     def test_missing_initial_census_and_reparenting(self):
         history = History(Clock({}))
-        with patch.object(Path, "read_bytes", side_effect=PermissionError):
+        with patch("control_history.read_arguments", side_effect=PermissionError):
             history.sample({51: (501, 5, "S")})
             history.sample({51: (501, 3, "Z")})
         self.assertEqual(history.failures, {"startup-gap", "reparented", "exited-before-release"})

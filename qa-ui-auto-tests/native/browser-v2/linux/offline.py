@@ -1,6 +1,7 @@
 """Launch only a verified QA runtime in an offline mount, network and PID namespace."""
 from __future__ import annotations
 
+from contextlib import nullcontext
 import json
 import os
 from pathlib import Path
@@ -12,7 +13,9 @@ import tempfile
 
 from build_candidate import HERE
 from control_review import review, save_frames
+from control_scenarios import accepted, actions
 from distribution import digest, regular, require
+from nested_display import isolated_display, MODES
 from runtime_image import check_root
 from runtime_tree import check_tree
 from signed_package import Package, check_install
@@ -63,6 +66,7 @@ def private_mounts(root: Path) -> list[str]:
     state = root / "state"
     state.mkdir(mode=0o700)
     for name in ("control.py", "control_clock.py", "control_history.py", "control_loss.py",
+                 "control_scenarios.py",
                  "sandbox_observer.py", "x11_surface.py", "x11_selfcheck.py"):
         source = HERE / name
         regular(source)
@@ -82,7 +86,7 @@ def check_harness() -> None:
     """Exercise namespace and display setup without mounting or loading any QA image."""
     with tempfile.TemporaryDirectory(prefix="taomni-x11-") as temp:
         cmd = [*BASE, *x11(), *private_mounts(Path(temp)), "/usr/bin/python3", "-B", "-S", "-c", """
-import os, subprocess, sys
+import os, sys
 sys.path.insert(0, '/probe')
 import sandbox_observer as observer
 from control import Link
@@ -90,7 +94,6 @@ import x11_selfcheck
 import control_loss
 observer.require(observer.loopback_only() and not observer.processes(), 'unexpected namespace')
 observer.require(not os.path.exists('/workspace') and not os.path.exists('/opt/taomni-cef-qa'), 'mount')
-subprocess.run(['/usr/bin/xdpyinfo'], stdout=subprocess.DEVNULL, check=True)
 x11_selfcheck.run()
 control_loss.check_harness()
 print('X11 accessible without network or SDK', observer.environment())
@@ -98,9 +101,55 @@ print('X11 accessible without network or SDK', observer.environment())
         subprocess.run(cmd, env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"}, check=True, timeout=60)
 
 
-def execute(package: Package, runtime: Path, output: Path, topology: str, action: str):
-    require(action in ("control", "owner-loss", "entry-loss", "engine-loss"), "unrecognized action")
+def check_nested() -> None:
+    """Check both actual client namespaces before touching a signed runtime."""
+    for mode in MODES:
+        with (tempfile.TemporaryDirectory(prefix="taomni-display-") as temp,
+              isolated_display(mode) as (mounts, peers)):
+            cmd = [*BASE, *mounts, *private_mounts(Path(temp)),
+                   "/usr/bin/python3", "-B", "-S", "-c", """
+import ctypes
+import os
+import sys
+sys.path.insert(0, "/probe")
+from control import display_environment
+from sandbox_observer import require, loopback_only, processes
+require(loopback_only() and not processes(), "unexpected namespace")
+require(not os.path.exists("/workspace") and not os.path.exists("/opt/taomni-cef-qa"), "mount")
+require(not os.path.exists("/tmp/.X11-unix/X94"), "seat exposed")
+env = display_environment(os.environ)
+if sys.argv[1] == "xwayland":
+    require(env.get("DISPLAY") == ":95" and not os.path.exists("/run/bv2-wayland"), "wrong X11")
+    import x11_selfcheck
+    x11_selfcheck.run()
+else:
+    require("WAYLAND_DISPLAY" in env and not os.listdir("/tmp/.X11-unix")
+            and not os.path.exists("/etc/qa-xauth"), "X11 fallback")
+    wl = ctypes.CDLL("libwayland-client.so.0")
+    wl.wl_display_connect.argtypes = [ctypes.c_char_p]
+    wl.wl_display_connect.restype = ctypes.c_void_p
+    wl.wl_display_roundtrip.argtypes = [ctypes.c_void_p]
+    wl.wl_display_roundtrip.restype = ctypes.c_int
+    wl.wl_display_disconnect.argtypes = [ctypes.c_void_p]
+    wl.wl_display_disconnect.restype = None
+    handle = wl.wl_display_connect(None)
+    require(handle, "Wayland connection failed")
+    try:
+        require(wl.wl_display_roundtrip(handle) >= 0, "Wayland roundtrip failed")
+    finally:
+        wl.wl_display_disconnect(handle)
+""", mode]
+            subprocess.run(cmd, env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"}, check=True, timeout=30)
+        print("Verified isolated compositor connection", peers["backend"], flush=True)
+
+
+def execute(package: Package, runtime: Path, output: Path, topology: str, action: str,
+            backend: str = "Xvfb"):
+    require(action == "control" or action in actions(topology), "unrecognized action")
     stem = topology if action == "control" else topology + "-" + action
+    require(backend == "Xvfb" or (action == "control" and backend in MODES), "invalid backend")
+    if backend != "Xvfb":
+        stem = backend + "-" + stem
     target = ["/probe/control.py", topology] if action == "control" else [
         "/probe/control_loss.py", topology, action,
     ]
@@ -109,8 +158,10 @@ def execute(package: Package, runtime: Path, output: Path, topology: str, action
     require(runtime == package.module / "runtime" / ("linux-" + package.base["sha256"][:20]),
             "not the installed QA runtime")
     check_tree(runtime, package)
-    with tempfile.TemporaryDirectory(dir=package.root, prefix="session-") as temp:
-        cmd = [*BASE, *x11(), *private_mounts(Path(temp)),
+    display = nullcontext((x11(), None)) if backend == "Xvfb" else isolated_display(backend)
+    with (tempfile.TemporaryDirectory(dir=package.root, prefix="session-") as temp,
+          display as (mounts, peers)):
+        cmd = [*BASE, *mounts, *private_mounts(Path(temp)),
                "--ro-bind", str(runtime), "/opt/taomni-cef-qa",
                "/usr/bin/python3", "-B", "-S", *target]
         child = subprocess.run(cmd, env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"},
@@ -121,9 +172,15 @@ def execute(package: Package, runtime: Path, output: Path, topology: str, action
         require(result["topology"] == topology and result["onlyLoopback"], "unexpected session")
         result["packageSha256"] = package.base["sha256"]
         result["activeSha256"] = pointer
-        result["backend"] = "Xvfb"
+        result["backend"] = backend
+        if peers:
+            result["display"] = peers
+        if backend == "wayland":
+            require(result["fixtureReleased"] is False and not result["frames"],
+                    "unverified native Wayland surface")
         if action == "control":
-            save_frames(result, Path(temp) / "state", output)
+            save_frames(result, Path(temp) / "state", output,
+                        prefix="" if backend == "Xvfb" else backend + "-")
             result["refusals"] = review(result)
         else:
             require(result["action"] == action and result["fixtureReleased"] is False,
@@ -142,9 +199,11 @@ def execute(package: Package, runtime: Path, output: Path, topology: str, action
     return result
 
 
-def run_control(package: Package, runtime: Path, output: Path, topology: str) -> dict:
-    result = execute(package, runtime, output, topology, "control")
+def run_control(package: Package, runtime: Path, output: Path, topology: str,
+                backend: str = "Xvfb") -> dict:
+    result = execute(package, runtime, output, topology, "control", backend)
     return {
+        "backend": backend,
         "topology": topology, "receipt": result["receipt"],
         "blank": result.get("blankWindow", False), "script": "script" in result["events"],
         "fixtureReleased": result["fixtureReleased"], "events": result["events"],
@@ -159,9 +218,8 @@ def run_loss(package: Package, runtime: Path, output: Path, topology: str, actio
     result = execute(package, runtime, output, topology, action)
     return {
         "topology": topology, "action": action, "receipt": result["receipt"],
-        "passed": (result.get("failure") is None and result["unrelatedSurvived"]
-                   and result["authenticated"] and not result["residue"]
-                   and result.get("residueBeforeCleanup") == []),
+        "passed": accepted(result, topology, action), "scope": result["scope"],
+        "timeout": result.get("timeout"), "expiryMs": result.get("expiryMs"),
         "failure": result.get("failure"), "exitMs": result.get("exitMs"),
     }
 

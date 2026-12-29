@@ -81,6 +81,17 @@ class Link:
         self.write(self.session + str(self.outgoing) + "/" + event)
 
 
+def display_environment(env) -> dict:
+    if "WAYLAND_DISPLAY" in env:
+        require(env["WAYLAND_DISPLAY"] == "/run/bv2-wayland" and "DISPLAY" not in env
+                and "XAUTHORITY" not in env, "unexpected-wayland-environment")
+        return {"WAYLAND_DISPLAY": env["WAYLAND_DISPLAY"], "XDG_SESSION_TYPE": "wayland",
+                "GDK_BACKEND": "wayland"}
+    require(re.fullmatch(r":[1-9][0-9]{1,4}", env.get("DISPLAY", ""))
+            and env.get("XAUTHORITY") == "/etc/qa-xauth", "unexpected-x11-environment")
+    return {"DISPLAY": env["DISPLAY"], "XAUTHORITY": "/etc/qa-xauth"}
+
+
 def launch(topology: str, log):
     executable = HOST if topology == "host" else CLIENT
     owner, child = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET | socket.SOCK_CLOEXEC)
@@ -91,8 +102,8 @@ def launch(topology: str, log):
         env = {
             "HOME": str(STATE / "home"), "XDG_RUNTIME_DIR": str(STATE / "xdg"),
             "XDG_CONFIG_HOME": str(STATE / "config"), "XDG_CACHE_HOME": str(STATE / "cache"),
-            "XDG_DATA_HOME": str(STATE / "data"), "DISPLAY": os.environ["DISPLAY"],
-            "XAUTHORITY": "/etc/qa-xauth", "LANG": "C.UTF-8",
+            "XDG_DATA_HOME": str(STATE / "data"), **display_environment(os.environ),
+            "LANG": "C.UTF-8",
             "FONTCONFIG_FILE": "/etc/qa-fonts.conf",
             "TAOMNI_CEF_QA_CHANNEL": str(child.fileno()),
         }
@@ -170,7 +181,11 @@ def session(report, process, link: Link, sockets: set[str], clock: Clock, histor
     for number in range(3):
         clock.heartbeat(link)
         take_sample(report, history, process.pid, sockets, clock)
-        if number == 0:
+        if "WAYLAND_DISPLAY" in os.environ:
+            # No X11 capture, no invisible fallback and no fixture authorization
+            # from a callback alone. Native surface verification is still open.
+            report["samples"][-1]["blockers"].append("wayland-surface-unverified")
+        elif number == 0:
             roles = report["samples"][-1]["roles"]
             owners = [row["pid"] for row in roles if row["role"] == "browser"]
             if len(owners) == 1:

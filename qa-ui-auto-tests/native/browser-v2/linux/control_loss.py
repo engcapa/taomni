@@ -1,4 +1,4 @@
-"""Observe loss of a QA controller or supervised entry during authenticated startup.
+"""Exercise authenticated loss, deadline and close cases on an offline CEF runtime.
 
 Runs as PID 2 in a fresh offline namespace. Never issue the fixture command.
 The child waiting for a byte on a pipe is a sibling outside the test group.
@@ -16,8 +16,9 @@ import sys
 import tempfile
 import time
 
-from control import launch, STATE
+from control import launch, STATE, stop
 from control_clock import Clock
+from control_scenarios import actions, expect_expiry, expected_proof, needs_blank, target_role
 from sandbox_observer import (
     CLIENT, HOST, RUNTIME, environment, identity, loopback_only, processes, require,
 )
@@ -33,22 +34,41 @@ def owned_entry(pid: int, parent: int, path: str) -> int:
     return start
 
 
-def child(channel, topology: str):
-    """The child under test owns the outer endpoint. No other process gets a copy."""
+def child(channel, topology: str, action: str):
+    """No other process gets a copy of this controller's CEF endpoint."""
     try:
         with tempfile.TemporaryFile(dir=STATE) as log:
+            clock = Clock({"events": []})
             process, link, _ = launch(topology, log)
-            clock = Clock({})
+            started = owned_entry(process.pid, os.getpid(), HOST if topology == "host" else CLIENT)
             link.accept("host" if topology == "host" else "client", clock=clock)
+            proof = ["accepted"]
             if topology == "host":
                 require(link.receive(clock.remaining()) == "engine", "missing-engine-handshake")
+                proof.append("engine")
+            if needs_blank(action):
+                for expected in ("initialized", "blank"):
+                    event = link.receive(clock.remaining())
+                    require(event == expected, "wrong-ready-stage")
+                    proof.append(event)
+                clock.heartbeat(link)
+                proof.append("pong")
             clock.check()
-            channel.sendall(str(process.pid).encode("ascii"))
+            channel.sendall(json.dumps([process.pid, proof]).encode("ascii"))
             channel.settimeout(clock.remaining())
             require(channel.recv(16) == b"wait", "wrong-controller-instruction")
-            status = process.wait(timeout=clock.remaining())
-            require(status != 0, "unexpected-clean-exit")
-            channel.sendall(str(status).encode("ascii"))
+            expiry = {}
+            if action.endswith("-stall"):
+                expiry = expect_expiry(action, link, clock)
+                terminate(process.pid, (started, os.getpid()))
+                status = process.wait(timeout=4)
+            elif action.startswith("blank-close"):
+                stop(link, process, clock)
+                status = process.returncode
+            else:
+                status = process.wait(timeout=clock.remaining())
+            require(clock.report["fixtureReleased"] is False, "unexpected-command")
+            channel.sendall(json.dumps([status, expiry]).encode("ascii"))
         os._exit(0)
     except BaseException:
         os._exit(128)
@@ -102,20 +122,39 @@ def terminate(pid: int, expected: tuple[int, int]):
         os.close(descriptor)
 
 
+def pause_entry(pid: int, expected: tuple[int, int]):
+    descriptor = os.pidfd_open(pid)
+    try:
+        entry = Path("/proc") / str(pid)
+        require(identity(entry)[:2] == expected, "replaced-target")
+        signal.pidfd_send_signal(descriptor, signal.SIGSTOP)
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline:
+            started, parent, phase = identity(entry)
+            require((started, parent) == expected, "changed-target")
+            if phase == "T":
+                return
+            time.sleep(0.01)
+        raise ValueError("entry-did-not-pause")
+    finally:
+        os.close(descriptor)
+
+
 def exercise(report, sentinel: int, started: int):
     observer, owned = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET | socket.SOCK_CLOEXEC)
     topology = report["topology"]
     supervisor = os.fork()
     if supervisor == 0:
         observer.close()
-        child(owned, topology)
+        child(owned, topology, report["action"])
         os._exit(129)
     owned.close()
     with observer:
         observer.settimeout(30)
-        data = observer.recv(32)
-        require(data.isdigit(), "missing-authenticated-startup")
-        entry = int(data)
+        entry, proof = json.loads(observer.recv(256))
+        action = report["action"]
+        require(type(entry) is int and entry > 2 and proof == expected_proof(topology, action),
+                "missing-authenticated-startup")
         table = get_processes(sentinel, started)
         require(table[supervisor][1] == os.getpid() and table[entry][1] == supervisor,
                 "not-owned")
@@ -128,27 +167,35 @@ def exercise(report, sentinel: int, started: int):
             require(len(children) == 1, "wrong-child-count")
             engine = children[0]
             require(owned_entry(engine, entry, CLIENT) == table[engine][0], "engine-replaced")
-        action = report["action"]
-        target = {"owner-loss": supervisor, "entry-loss": entry, "engine-loss": engine}[action]
-        report.update(controller=supervisor, entry=entry, client=engine, target=target,
+        target = {"controller": supervisor, "entry": entry, "client": engine}[target_role(action)]
+        report.update(controller=supervisor, entry=entry, client=engine, target=target, proof=proof,
                       authenticated=True, processCount=len(table))
         since = time.monotonic()
-        terminate(target, table[target][:2])
-        if action != "owner-loss":
+        if action.endswith("-stall"):
+            pause_entry(target, table[target][:2])
+            report["paused"] = True
+        elif not action.startswith("blank-close"):
+            terminate(target, table[target][:2])
+        if target != supervisor:
             observer.sendall(b"wait")
-            report["reportedExit"] = int(observer.recv(32))
+            status, expiry = json.loads(observer.recv(256))
+            require(type(status) is int and isinstance(expiry, dict)
+                    and expiry.keys() <= {"timeout", "expiryMs"}, "unexpected-response")
+            report.update(reportedExit=status, **expiry)
         statuses, residue = wait_for_exit(sentinel, started, 10)
         report.update(exitStatuses=statuses, exitMs=(time.monotonic() - since)*1000,
                       residueBeforeCleanup=residue)
         require(not residue, "surviving-entry")
-        expected = -signal.SIGKILL if action == "owner-loss" else 0
+        expected = -signal.SIGKILL if target == supervisor else 0
         require(statuses.get(supervisor) == expected, "unconfirmed-controller-exit")
-        if action == "owner-loss":
+        if target == supervisor:
             require(statuses.get(entry) == -signal.SIGKILL, "unconfirmed-parent-death")
-        elif action == "entry-loss":
-            require(report.get("reportedExit") == -signal.SIGKILL, "entry-termination-not-observed")
+        elif action.startswith("blank-close"):
+            require(report["reportedExit"] == 0, "unclean-close")
+        elif target == entry:
+            require(report["reportedExit"] == -signal.SIGKILL, "entry-termination-not-observed")
         else:
-            require(report.get("reportedExit") == 120, "host-did-not-report-engine-loss")
+            require(report["reportedExit"] == 120, "host-did-not-report-engine-loss")
 
 
 def check_harness():
@@ -165,6 +212,7 @@ def check_harness():
             raise ValueError("stale-target-accepted")
         entries = get_processes(sentinel, started)
         require(entries[first][:2] == (birth, os.getpid()), "unexpected-inert-child")
+        pause_entry(first, entries[first][:2])
         terminate(first, entries[first][:2])
         statuses, residue = wait_for_exit(sentinel, started, 4)
         require(not residue and statuses == {first: -signal.SIGKILL}, "inert-child-did-not-exit")
@@ -178,8 +226,7 @@ def check_harness():
 
 
 def main(topology: str, action: str):
-    require(topology in ("direct", "host") and action in ("owner-loss", "entry-loss", "engine-loss")
-            and not (topology == "direct" and action == "engine-loss"), "unknown-control")
+    require(action in actions(topology), "unknown-control")
     require(loopback_only() and not processes() and os.getuid() > 0, "wrong-context")
     require(not Path("/workspace").exists() and not Path("/sdk").exists()
             and os.statvfs(RUNTIME).f_flag & os.ST_RDONLY, "wrong-mount")
@@ -189,7 +236,8 @@ def main(topology: str, action: str):
     for directory in ("home", "config", "cache", "data", "xdg", "profile"):
         (STATE / directory).mkdir(mode=0o700)
     report = dict(topology=topology, action=action, baseline=baseline, authenticated=False,
-                  unrelatedSurvived=False, fixtureReleased=False, scope="authenticated-startup")
+                  unrelatedSurvived=False, fixtureReleased=False,
+                  scope="blank-and-heartbeat" if needs_blank(action) else "authenticated-startup")
     sentinel, release, started = sibling()
     try:
         exercise(report, sentinel, started)

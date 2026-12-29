@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ctypes as c
 import os
+import subprocess
 import sys
 
 from sandbox_observer import require
@@ -21,6 +22,9 @@ def run():
     display = lib.XOpenDisplay(None)
     require(display, "selfcheck-display")
     try:
+        # Keep a client connected across both checks. Xvfb resets on the
+        # last disconnect, which can race the next XOpenDisplay.
+        subprocess.run(["/usr/bin/xdpyinfo"], stdout=subprocess.DEVNULL, check=True, timeout=5)
         root = lib.XDefaultRootWindow(display)
         atom = lib.XInternAtom(display, b"_NET_WM_PID", 0)
         pid = L(os.getpid())

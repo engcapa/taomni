@@ -54,6 +54,13 @@ class Installer:
         return result
 
 
+# Only speed up the standard digest and signature libraries. Keep the actual
+# installer, its assertions, limits, archive reopening and negative cases in
+# the ordinary test profile. The CLI overrides never affect a product build.
+PROFILE = ("profile.test.package.minisign-verify.opt-level=3",
+           'profile.test.package."sha2@0.11.0".opt-level=3')
+
+
 def build(root: Path, output: Path) -> tuple[Installer, dict]:
     started = time.monotonic()
     versions = {binary: subprocess.check_output([binary, "--version"], cwd=root, encoding="utf-8",
@@ -62,7 +69,8 @@ def build(root: Path, output: Path) -> tuple[Installer, dict]:
     log = output / "compile.log"
     with log.open("xb") as stream:
         result = subprocess.run(
-            ["cargo", "test", "--offline", "--locked", "--lib", "--no-run", "--message-format=json"],
+            ["cargo", "test", "--offline", "--locked", "--lib", "--no-run", "--message-format=json",
+             *[arg for value in PROFILE for arg in ("--config", value)]],
             cwd=root, stdout=subprocess.PIPE, stderr=stream,
         )
         if result.returncode:
@@ -83,6 +91,6 @@ def build(root: Path, output: Path) -> tuple[Installer, dict]:
             "missing or extra ignored Linux fixture")
     return runner, {
         "toolchain": versions, "sha256": runner.sha256, "elapsed": time.monotonic() - started,
-        "compileSha256": digest(log), "fixtures": sorted(TESTS),
+        "profileOverrides": list(PROFILE), "compileSha256": digest(log), "fixtures": sorted(TESTS),
         "manifestSha256": digest(manifest), "lockSha256": digest(root / "Cargo.lock"),
     }

@@ -1,0 +1,100 @@
+"""Loss and timeout controls never acquire permission to run the CEF fixture."""
+import copy
+import signal
+import unittest
+from unittest.mock import Mock, patch
+
+from control_clock import Clock, CONTROL_MS, HEARTBEAT_MS
+from control_scenarios import actions, accepted, expect_expiry, needs_blank, target_role
+
+
+def result(layout, action):
+    stage = "blank-and-heartbeat" if needs_blank(action) else "authenticated-startup"
+    target = target_role(action)
+    host = layout == "host"
+    engine = 6 if host else 5
+    killed = -signal.SIGKILL
+    observed = 0 if action.startswith("blank-close") else 120 if target == "client" else killed
+    data = dict(action=action, topology=layout, scope=stage, onlyLoopback=True,
+                controller=4, entry=5, client=engine, target={"controller": 4, "client": engine,
+                "entry": 5}[target], authenticated=True, processCount=12,
+                unrelatedSurvived=True, fixtureReleased=False, residueBeforeCleanup=[], residue=[],
+                exitStatuses={"4": killed, "5": killed} if target == "controller" else {"4": 0},
+                proof=["accepted"] + (["engine"] if host else []) +
+                      (["initialized", "blank", "pong"] if needs_blank(action) else []))
+    if target != "controller":
+        data["reportedExit"] = observed
+    if action.endswith("-stall"):
+        heartbeat = action == "heartbeat-stall"
+        data.update(paused=True, timeout="heartbeat-deadline" if heartbeat else "control-deadline",
+                    expiryMs=HEARTBEAT_MS if heartbeat else CONTROL_MS)
+    return data
+
+
+class DisruptionProofs(unittest.TestCase):
+    def test_each_action_needs_matching_startup_and_cleanup(self):
+        for topology in ("host", "direct"):
+            for scenario in actions(topology):
+                data = result(topology, scenario)
+                with self.subTest(topology=topology, scenario=scenario):
+                    self.assertTrue(accepted(data, topology, scenario))
+                    for key, variant in [
+                        ("unrelatedSurvived", False), ("onlyLoopback", False), ("fixtureReleased", True),
+                        ("residueBeforeCleanup", [7]), ("residue", [7]), ("authenticated", False),
+                        ("exitStatuses", {}), ("target", -1), ("action", "unknown"),
+                        ("proof", data["proof"] + ["fixture"]), ("proof", data["proof"][:-1]),
+                        ("failure", "lost"), ("scope", "unknown"), ("controller", data["client"]),
+                    ]:
+                        changed = copy.deepcopy(data)
+                        changed[key] = variant
+                        self.assertFalse(accepted(changed, topology, scenario), key)
+                    if needs_blank(scenario):
+                        self.assertFalse(accepted(dict(data, processCount=3), topology, scenario))
+                    if scenario.endswith("-stall"):
+                        for extra in (dict(paused=False), dict(expiryMs=0), dict(timeout="missing")):
+                            self.assertFalse(accepted({**data, **extra}, topology, scenario))
+                    if "reportedExit" in data:
+                        self.assertFalse(accepted(dict(data, reportedExit=18), topology, scenario))
+
+    def test_fixed_scenarios_and_no_direct_engine_loss(self):
+        self.assertEqual(len(actions("host")), 10)
+        self.assertEqual(len(actions("direct")), 8)
+        self.assertNotIn("blank-engine-loss", actions("direct"))
+        self.assertEqual(target_role("blank-owner-loss"), "controller")
+        self.assertEqual(target_role("blank-engine-loss"), "client")
+        for bad in ("", "external", "host/engine"):
+            with self.assertRaises(ValueError):
+                actions(bad)
+        self.assertFalse(accepted({}, "direct", "engine-loss"))
+
+    def test_require_real_deadline_and_never_send_navigation(self):
+        for action in ("startup-stall", "heartbeat-stall"):
+            for response in ("late", "early", "packet"):
+                with self.subTest(action=action, response=response):
+                    ns = 0
+
+                    def receive(timeout):
+                        nonlocal ns
+                        if response == "packet":
+                            return "pong"
+                        if response == "late":
+                            ns += int(timeout * 1e9)
+                        raise TimeoutError
+
+                    report = {}
+                    with patch("control_clock.time.monotonic_ns", side_effect=lambda: ns):
+                        clock = Clock(report)
+                        link = Mock()
+                        link.receive.side_effect = receive
+                        if response == "late":
+                            expiry = expect_expiry(action, link, clock)
+                            self.assertEqual(expiry["expiryMs"],
+                                             HEARTBEAT_MS if action == "heartbeat-stall" else CONTROL_MS)
+                        else:
+                            with self.assertRaises((ValueError, TimeoutError)):
+                                expect_expiry(action, link, clock)
+                        if action == "heartbeat-stall":
+                            link.send.assert_called_once_with("ping")
+                        else:
+                            link.send.assert_not_called()
+                        self.assertFalse(report["fixtureReleased"])

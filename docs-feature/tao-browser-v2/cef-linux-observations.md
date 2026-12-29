@@ -97,3 +97,21 @@ xvfb-run -a -s '-screen 0 1440x900x24 -nolisten tcp' python3 probe.py "$cache" "
 ```
 
 The v1 sources passed 42 Python unit tests. Treat a missing report, altered input, control failure or incomplete cleanup as a failed experiment. This is supplemental V-04 evidence for 02A/02B. TC-BV2-010 and TC-BV2-011 remain proposed case IDs. This run provides no hosted signature, platform eligibility, embedding or performance approval.
+
+<a id="linux-control-matrix"></a>
+## Linux control matrix and receipt review
+
+Keep the [original failure at 13785e5c1](#linux-signed-x11). The v2 observer can separate a single bounded, space-delimited Chromium process title from the NUL-separated argv form. It records the classification, never the full title. Even a recognized role must independently pass executable, mapping, channel, privilege, namespace and seccomp checks. Conflicting roles, unknown utilities, missing history, unsafe flags or service policies still block release. A final clean sample cannot erase an earlier failure.
+
+- Run the small host and direct entry under Xvfb, XWayland and a Wayland-only socket in separate namespaces. The additional compositors require Weston, a software renderer and XWayland. Check socket peer credentials, PID namespace ownership, executable identity, display selection and cleanup. No X11 endpoint is mounted for the native Wayland client. A Wayland round trip alone cannot verify the client surface, presentation or input.
+- In 18 separate X11 scenarios, compare authenticated startup loss with loss after the blank event, hold the entry at startup and during a heartbeat, and repeat ordinary shutdown twice per topology. Require the expected event order, bounded clock behavior, owned tree cleanup and survival of an unrelated process. The deadline checks stay at 25 seconds overall and 3 seconds per heartbeat. No disruption control can release the test page.
+- Pin the v2 runner, verifier, lock, fixture list and executable. The test build records package-specific optimization for `minisign-verify` and `sha2@0.11.0`. All verification and real installation steps remain enabled. Do not share an active Cargo target or edit the checkout during the run.
+
+Use the same prerequisites as the first run. `BV2_QA_USR`, if needed, selects an additional trusted system tree for the disposable display servers. The engine has its own read-only runtime. The output directory must be absent. Save the root receipt digest separately at collection time. Replay against that digest from the same source revision, even on a blocked run.
+
+```sh
+xvfb-run -a -s '-screen 0 1440x900x24 -nolisten tcp' python3 probe.py "$cache" "$output" --matrix --x11 --loss --nested
+python3 receipt_replay.py "$output" "$independently_recorded_sha256"
+```
+
+Replay requires the full matrix, exact files and digests, both archive identities and the active pointer, signed installer log markers, denial controls, timing and independently derived outcomes. A successful replay can confirm a failed experiment. It always leaves `sandboxGatePassed=false`. The v1 schema is ineligible. The local harness checks passed 56/56, with separate X11 pixel and Wayland connection self-checks. These tests do not exercise a live CEF instance.

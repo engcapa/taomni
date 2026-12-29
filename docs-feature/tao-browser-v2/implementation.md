@@ -341,6 +341,8 @@
 
 - **Linux X11 第一轮控制**　[小型 host 与直接入口](cef-linux-observations.md#linux-signed-x11)均完成认证、初始化、空白事件和关闭。五项启动丢失对照无残留。观察器未能独立证实窗口像素或各 Chromium 角色，未放行固定页面，整轮退出码为 1。保留失败和 42 项离线单测，02B 未通过。
 
+- **Linux 观测器复核**　[三种显示路径与退出矩阵](cef-linux-observations.md#linux-control-matrix)区分进程标题和 argv，核对额外显示服务归属。两入口合计 18 项中断和正常退出对照。可按独立摘要离线复核完整回执。56 项单测与显示环境自检通过，不追认旧记录，真实 CEF 复跑另计。
+
 <a id="task-02c"></a>
 ### TASK-02C　画面呈现与真实输入
 

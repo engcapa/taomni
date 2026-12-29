@@ -10,6 +10,7 @@ from pathlib import Path
 import platform
 
 from build_candidate import HERE, summary
+from control_scenarios import actions
 from distribution import digest, regular, require
 import installer_binary
 from runtime_image import check_root
@@ -31,7 +32,7 @@ def source_digests() -> dict:
     }
     for tree in (api / "src", plugins):
         sources.update(tree.rglob("*.rs"))
-    sources.update(path for path in HERE.iterdir() if path.suffix in (".cc", ".h", ".py"))
+    sources.update(path for path in HERE.iterdir() if path.suffix in (".cc", ".h", ".py", ".sh"))
     result = {}
     for path in sorted(sources):
         regular(path)
@@ -43,25 +44,28 @@ def now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def run(cache: Path, output: Path, *, matrix: bool, x11: bool, loss: bool = False) -> None:
-    require(not loss or x11, "loss controls also require --x11")
+def run(cache: Path, output: Path, *, matrix: bool, x11: bool, loss: bool = False,
+        nested: bool = False) -> None:
+    require(not (loss or nested) or x11, "loss and nested controls also require --x11")
     output = output.absolute()
     require(output.resolve() == output and not os.path.lexists(output), "use a fresh report")
     output.mkdir(mode=0o700)
     check_root(output, executable=False)
     report = {
-        "schema": "linux-cef-qa-v1", "started": now(), "kernel": platform.release(),
+        "schema": "linux-cef-qa-v2", "started": now(), "kernel": platform.release(),
         "platform": platform.machine(), "glibc": os.confstr("CS_GNU_LIBC_VERSION"),
         "stage": "package", "sources": source_digests(), "sandboxGatePassed": False,
-        "requested": {"matrix": matrix, "x11": x11, "loss": loss},
+        "requested": {"matrix": matrix, "x11": x11, "loss": loss, "nested": nested},
         "python": platform.python_version(),
         "installationPassed": False, "cleanup": False,
     }
     root = None
     try:
         if x11:
-            from offline import check_harness, run_control, run_loss
+            from offline import check_harness, check_nested, run_control, run_loss
             check_harness()
+            if nested:
+                check_nested()
         report["stage"] = "compile"
         print("Checking the Rust installer and exact Linux test entries", flush=True)
         runner, report["installer"] = installer_binary.build(ROOT / "src-tauri", output)
@@ -91,15 +95,23 @@ def run(cache: Path, output: Path, *, matrix: bool, x11: bool, loss: bool = Fals
                             result = run_control(package, runtime, output, topology)
                             report["controls"].append(result)
                             print("Events", result["events"], "blockers", result["blockers"], flush=True)
+                        if nested:
+                            report["stage"] = "compositors"
+                            report["compositors"] = []
+                            for mode in ("xwayland", "wayland"):
+                                for layout in ("host", "direct"):
+                                    print("Checking isolated compositor", mode, layout, flush=True)
+                                    row = run_control(package, runtime, output, layout, mode)
+                                    report["compositors"].append(row)
+                                    print("Events", row["events"], "blockers", row["blockers"], flush=True)
+                            report["compositorsPassed"] = all(
+                                not item["blockers"] for item in report["compositors"])
                         if loss:
                             report["stage"] = "owner-and-entry-loss"
                             report["loss"] = []
                             for layout in ("host", "direct"):
-                                actions = ["owner-loss", "entry-loss"]
-                                if layout == "host":
-                                    actions.append("engine-loss")
-                                for action in actions:
-                                    print("Checking startup supervision", layout, action, flush=True)
+                                for action in actions(layout):
+                                    print("Checking supervision", layout, action, flush=True)
                                     report["loss"].append(run_loss(package, runtime, output, layout, action))
                             report["lossPassed"] = all(row["passed"] for row in report["loss"])
                 require(check_install(package, updated=False) == pointer, "original changed")
@@ -133,9 +145,11 @@ def run(cache: Path, output: Path, *, matrix: bool, x11: bool, loss: bool = Fals
     require(report["cleanup"], "temporary root not removed")
     print("Isolated installation checks complete", flush=True)
     if loss:
-        require(report["lossPassed"], "startup supervision is BLOCKED")
+        require(report["lossPassed"], "supervision is BLOCKED")
     if x11:
         require(report["standalonePassed"], "X11 standalone control is BLOCKED")
+    if nested:
+        require(report["compositorsPassed"], "nested display controls are BLOCKED")
 
 
 if __name__ == "__main__":
@@ -144,6 +158,8 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--matrix", action="store_true")
     parser.add_argument("--x11", action="store_true", help="run both standalone controls under xvfb-run")
-    parser.add_argument("--loss", action="store_true", help="also exercise authenticated startup loss")
+    parser.add_argument("--loss", action="store_true", help="check loss, stalls and repeated closes")
+    parser.add_argument("--nested", action="store_true", help="also try XWayland and Wayland-only")
     options = parser.parse_args()
-    run(options.cache, options.output, matrix=options.matrix, x11=options.x11, loss=options.loss)
+    run(options.cache, options.output, matrix=options.matrix, x11=options.x11,
+        loss=options.loss, nested=options.nested)

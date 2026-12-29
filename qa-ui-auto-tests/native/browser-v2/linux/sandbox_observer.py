@@ -52,16 +52,18 @@ def identity(entry: Path) -> tuple[int, int, str]:
 
 def classify(argv: list[str], executable: str) -> tuple[str, str]:
     def option(prefix: str):
+        if any(arg in (prefix, prefix[:-1]) for arg in argv):
+            return "ambiguous"
         values = [arg[len(prefix):] for arg in argv if arg.startswith(prefix)]
         return values[0] if len(values) == 1 else "ambiguous" if values else ""
 
     kind = option("--type=")
-    if executable == HOST and not kind:
+    if executable == HOST and not argv:
         return "supervisor", ""
     if executable != CLIENT:
         return "unknown", ""
     if not kind:
-        return "browser", ""
+        return ("unknown" if argv else "browser"), ""
     if kind == "utility":
         service = SERVICES.get(option("--utility-sub-type="), "unknown")
         sandbox = option("--service-sandbox-type=")
@@ -69,6 +71,43 @@ def classify(argv: list[str], executable: str) -> tuple[str, str]:
     if kind in {"renderer", "gpu-process", "zygote", "crashpad-handler"}:
         return kind, ""
     return "unknown", ""
+
+
+MAX_COMMAND_BYTES = 128 * 1024
+
+
+def describe_arguments(raw: bytes, executable: str | None = None) -> dict:
+    """Recognize only controlled program names and option labels.
+
+    Linux may expose a Chromium process title as one space-delimited field.
+    A title is a hint, never a substitute for the checks on exe, maps,
+    ownership and sandbox. Keep values, arbitrary names and paths out of QA.
+    """
+    require(0 < len(raw) <= MAX_COMMAND_BYTES, "invalid-cmdline-size")
+    fields = raw.rstrip(b"\0").decode("utf-8", "strict").split("\0")
+    require(all(fields) and all(field.isprintable() for field in fields), "invalid-cmdline")
+    if " " in fields[0]:
+        require(len(fields) == 1 and not fields[0].startswith(" "), "mixed-cmdline")
+        form = "title"
+        argv = fields[0].split()
+    else:
+        form = "argv"
+        argv = fields
+        require(all(" " not in field for field in fields), "ambiguous-cmdline")
+    require(0 < len(argv) <= 1024, "argument-count")
+    option_names = sorted({prefix for arg in argv for prefix in UNSAFE if arg.startswith(prefix)})
+    program = argv[0]
+    role, service = classify(argv[1:], program)
+    if executable is not None and executable != program:
+        role, service = "unknown", ""
+    return {"role": role, "serviceSandbox": service, "argumentFormat": form,
+            "argumentCount": len(argv), "unsafeOption": bool(option_names),
+            "unsafeSwitches": option_names}
+
+
+def read_arguments(entry: Path, executable: str | None = None) -> dict:
+    with (entry / "cmdline").open("rb") as stream:
+        return describe_arguments(stream.read(MAX_COMMAND_BYTES + 1), executable)
 
 
 def mapped_images(entries: list[str], executable: str, role: str) -> dict:
@@ -103,9 +142,9 @@ def inspect(pid: int, baseline: dict, protected_sockets: set[str], internal: set
     entry = PROC / str(pid)
     start, parent, phase = identity(entry)
     require(phase not in ("Z", "X"), "exited-child")
-    argv = (entry / "cmdline").read_bytes().rstrip(b"\0").decode("utf8", "replace").split("\0")
     executable = os.readlink(entry / "exe")
-    role, service = classify(argv, executable)
+    arguments = read_arguments(entry, executable)
+    role = arguments["role"]
     variables = (entry / "environ").read_bytes().split(b"\0")
     names = {item.split(b"=", 1)[0] for item in variables}
     links = {os.readlink(fd) for fd in (entry / "fd").iterdir()}
@@ -113,9 +152,8 @@ def inspect(pid: int, baseline: dict, protected_sockets: set[str], internal: set
     images = mapped_images((entry / "maps").read_text().splitlines(), executable, role)
     require(os.path.samestat((entry / "exe").stat(), Path(executable).lstat()), "wrong-image")
     data = {
-        "pid": pid, "start": start, "parent": parent, "role": role, "serviceSandbox": service,
+        "pid": pid, "start": start, "parent": parent, **arguments,
         "imageKnown": True, **images,
-        "unsafeOption": any(arg.startswith(UNSAFE) for arg in argv),
         "loaderOverride": any(name.startswith(b"LD_") or name in {b"PATH", b"CEF_PATH"}
                               for name in names),
         "inheritedControl": bool(links & protected_sockets),
@@ -200,11 +238,10 @@ def incomplete(pid: int, start: int, error: Exception) -> dict:
     entry = PROC / str(pid)
     try:
         fields = status(entry)
-        argv = (entry / "cmdline").read_bytes().rstrip(b"\0").decode("utf8", "replace").split("\0")
-        role, service = classify(argv, argv[0])
+        arguments = read_arguments(entry)
         if identity(entry)[0] == start:
-            result.update(fields, roleHint=role, serviceHint=service,
-                          unsafeOption=any(arg.startswith(UNSAFE) for arg in argv))
+            result.update(fields, roleHint=arguments.pop("role"),
+                          serviceHint=arguments.pop("serviceSandbox"), **arguments)
     except (OSError, KeyError, ValueError, IndexError):
         pass
     return result

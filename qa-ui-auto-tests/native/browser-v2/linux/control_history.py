@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from sandbox_observer import classify, identity, processes, require, UNSAFE
+from sandbox_observer import identity, processes, read_arguments, require
 
 
 class History:
@@ -45,12 +45,19 @@ class History:
                 continue
             entry = Path("/proc") / str(pid)
             try:
-                argv = (entry / "cmdline").read_bytes().rstrip(b"\0").decode("utf8", "replace").split("\0")
+                arguments = read_arguments(entry)
                 require(identity(entry)[:2] == (started, parent), "pid-replaced")
-                role, service = classify(argv, argv[0])
+                role = arguments["role"]
+                service = arguments["serviceSandbox"]
                 # argv is a hint. It never replaces executable or maps checks.
-                item.update(roleHint=role, serviceHint=service)
-                if any(arg.startswith(UNSAFE) for arg in argv):
+                item.update(roleHint=role, serviceHint=service,
+                            argumentFormat=arguments["argumentFormat"],
+                            argumentCount=arguments["argumentCount"])
+                if role in ("unknown", "crashpad-handler"):
+                    self.failures.add("unclassified-startup-role")
+                if arguments["unsafeOption"]:
+                    seen = set(item.get("unsafeSwitches", []))
+                    item["unsafeSwitches"] = sorted(seen.union(arguments["unsafeSwitches"]))
                     self.failures.add("unsafe-option")
                 if service in ("none", "unrecognized") or (role == "network" and service != "network"):
                     self.failures.add("unsafe-service")

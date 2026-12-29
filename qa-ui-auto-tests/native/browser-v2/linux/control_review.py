@@ -97,10 +97,12 @@ def review(result: dict) -> list[str]:
     return sorted(reasons)
 
 
-def save_frames(result: dict, state: Path, output: Path) -> None:
+def save_frames(result: dict, state: Path, output: Path, *, prefix: str = "") -> None:
     """Copy only the observer's exact bounded file out of this private staging root."""
     from distribution import regular
 
+    require(prefix in ("", "wayland-", "xwayland-") and result["topology"] in ("host", "direct"),
+            "unexpected frame source")
     for phase, row in result["frames"].items():
         require(phase in ("blank", "fixture"), "unexpected frame")
         if not row["observed"]:
@@ -112,5 +114,5 @@ def save_frames(result: dict, state: Path, output: Path) -> None:
         require(data[:16] == b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"
                 and data[16:24] == struct.pack(">II", WIDTH, HEIGHT)
                 and hashlib.sha256(data).hexdigest() == row["sha256"], "frame changed")
-        with (output / (result["topology"] + "-" + phase + ".png")).open("xb") as stream:
+        with (output / (prefix + result["topology"] + "-" + phase + ".png")).open("xb") as stream:
             stream.write(data)
