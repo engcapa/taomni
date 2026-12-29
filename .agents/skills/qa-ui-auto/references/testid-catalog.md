@@ -3963,6 +3963,11 @@
 - `[data-testid="fleet-period-lookup"]` — interactive [optional] — F-WS-6.fleet-period-lookup
 - `[data-testid="fleet-period-accounts"]` — display [optional] — F-WS-6.fleet-period-accounts
 - `[data-testid="fleet-period-trigger"]` — display [optional] — F-WS-6.fleet-period-trigger
+- `[data-testid="fleet-period-continue"]` — interactive [optional] — F-WS-6.fleet-period-continue
+- `[data-testid="fleet-period-limit"]` — display [optional] — F-WS-6.fleet-period-limit
+- `[data-testid="fleet-period-progress"]` — display [optional] — F-WS-6.fleet-period-progress
+- `[data-testid="fleet-period-stop"]` — interactive [optional] — F-WS-6.fleet-period-stop
+- `[data-testid="fleet-period-stopped"]` — display [optional] — F-WS-6.fleet-period-stopped
 - `[data-testid="fleet-period-offer"]` — display [optional] — F-WS-6.fleet-period-offer
 - `[data-testid="fleet-period-none"]` — display [optional] — F-WS-6.fleet-period-none
 - `[data-testid="fleet-period-error"]` — display [optional] — F-WS-6.fleet-period-error

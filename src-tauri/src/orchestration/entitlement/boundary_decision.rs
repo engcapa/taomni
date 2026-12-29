@@ -46,6 +46,20 @@ pub(in crate::orchestration) fn check(
     let Some(raw) = params.get("subscriptionBoundary") else {
         return Ok(None);
     };
+    if raw.get("batch").is_some() {
+        let sealed = host.period_approval.as_ref().ok_or_else(outdated)?;
+        if host.vault_locked
+            || host.data_dir.is_none()
+            || s.conn.is_autocommit()
+            || params.get("inheritComposite").is_some()
+        {
+            return Err(outdated());
+        }
+        let (review, audit) = sealed
+            .accept(s, host, params, scope, reset, next, now)
+            .ok_or_else(outdated)?;
+        return Ok(Some(Accepted { review, audit }));
+    }
     if raw.get("accounts").is_some_and(|rows| {
         rows.as_array()
             .is_none_or(|a| !(2..=scope_evidence::MAX_ACCOUNTS).contains(&a.len()))

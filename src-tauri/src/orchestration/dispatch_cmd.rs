@@ -13,6 +13,8 @@ use serde_json::{Value, json};
 #[derive(Clone)]
 pub(super) struct DispatchHostContext {
     pub acp_documents: std::sync::Arc<super::acp_document::Reviews>,
+    pub period_approval:
+        Option<Box<super::billing_receipts::entitlement::boundary::period_scan::Approval>>,
     pub vault_locked: bool,
     pub vault_epoch: u64,
     pub instance_id: String,

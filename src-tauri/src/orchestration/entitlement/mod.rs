@@ -142,6 +142,9 @@ pub(crate) struct Request {
     deny_unknown_fields
 )]
 enum Action {
+    PeriodScan {
+        operation: boundary::period_scan::Operation,
+    },
     Inbox {
         operation: inbox::Operation,
     },
@@ -229,6 +232,10 @@ pub(crate) fn execute(
         return Err(invalid());
     }
     let generation = request.generation;
+    if let Action::PeriodScan { operation } = &request.action {
+        let result = boundary::period_scan::execute(owner, epoch, operation)?;
+        return Ok(json!({"generation":generation,"result":result}));
+    }
     if let Action::Inbox { operation } = &request.action {
         let result = inbox::execute(owner, epoch, &generation, operation)?;
         return Ok(json!({"generation":generation,"result":result}));
@@ -237,7 +244,7 @@ pub(crate) fn execute(
         if generation!=s.generation() {return Err(changed());}
         let now=now_ms();
         match request.action {
-            Action::Inbox{..}=>Err(invalid()),
+            Action::Inbox{..}|Action::PeriodScan{..}=>Err(invalid()),
             Action::History{cursor}=>ledger::history(s,cursor),
             Action::Boundary{run_id,scope_key,renewal_review,include_accounts} =>
                 boundary::offer(s,owner,epoch,now,boundary::Target::Run(&run_id),&scope_key,&renewal_review,include_accounts),

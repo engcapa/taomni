@@ -1,7 +1,8 @@
 import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { useT } from "../../lib/i18n";
+import { getLocale, useT } from "../../lib/i18n";
 import { billingCurrency, billingIdentifier } from "../../lib/orchestration/billingTerms";
+import { cancelPeriod, PERIOD_LIMIT, scanPeriod, type PeriodProgress } from "../../lib/orchestration/periodScan";
 import { validNano } from "../../lib/orchestration/nanoUsd";
 import { fields } from "../../lib/orchestration/workerOperation";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
@@ -30,8 +31,11 @@ type Boundary = {
 type Target = { scopeKey: string; renewalReview: string } & ({ runId: string } | { trigger: Trigger });
 type Result = Target & { status: "boundary" | "triggerBoundary"; boundary: Boundary | null };
 type Props = { runId: string; trigger?: Trigger; generation: string; epoch: number; budget?: Budget; onChange: () => void };
-type Choice = { key: string; state: "busy" | "failed" | "absent" }
-  | { key: string; state: "ready"; boundary: Boundary; selected: boolean };
+type Choice = { key: string; state: "failed" | "absent" | "cancelled" }
+  | { key: string; state: "busy"; progress?: PeriodProgress }
+  | { key: string; state: "paused"; progress: PeriodProgress }
+  | { key: string; state: "limit"; turns: number }
+  | { key: string; state: "ready"; boundary: Boundary; selected: boolean; progress?: PeriodProgress };
 
 const revision = (raw: unknown) => validNano(raw) && raw !== "0" && BigInt(raw) <= 9223372036854775807n;
 
@@ -41,7 +45,7 @@ function validSource(item: Source) {
     && revision(item.previousRevision) && revision(item.revision);
 }
 
-function validAccounts(accounts: Member[]) {
+function validAccounts(accounts: Member[], expected?: number) {
   if (!Array.isArray(accounts) || accounts.length < 2 || accounts.length > 8) return false;
   let previous = "";
   let turns = 0;
@@ -51,7 +55,7 @@ function validAccounts(accounts: Member[]) {
     previous = member.accountAlias;
     turns += member.turns;
   }
-  return turns <= 128;
+  return expected === undefined ? turns <= 128 : turns === expected;
 }
 
 function validTrigger(trigger: Trigger, scopeKey?: string) {
@@ -69,21 +73,21 @@ function sameTarget(result: Result, target: Target) {
   return result.status === "boundary" && "runId" in result && result.runId === target.runId;
 }
 
-function validCoverage(value: Boundary, independent: boolean) {
+function validCoverage(value: Boundary, independent: boolean, total?: number) {
   if (!independent) return !("coverage" in value);
   const counts = value.coverage;
   return !!counts && fields(counts, 2) && Number.isSafeInteger(counts.occurrences) && Number.isSafeInteger(counts.turns)
-    && counts.occurrences > 0 && counts.occurrences <= counts.turns && counts.turns <= 128
+    && counts.occurrences > 0 && counts.occurrences <= counts.turns && (total === undefined ? counts.turns <= 128 : counts.turns === total)
     && (!("accounts" in value) || value.accounts.reduce((sum, member) => sum + member.turns, 0) === counts.turns);
 }
 
-function valid(value: Boundary, budget: Budget, provider: string, shared: boolean, independent: boolean) {
+function valid(value: Boundary, budget: Budget, provider: string, shared: boolean, independent: boolean, total?: number) {
   if (!value || typeof value !== "object") return false;
   const last = budget.closedPeriods?.[0];
   const sources = "accounts" in value
-    ? shared && fields(value, independent ? 7 : 6) && validAccounts(value.accounts)
+    ? shared && fields(value, independent ? 7 : 6) && validAccounts(value.accounts, total)
     : fields(value, independent ? 10 : 9) && validSource(value);
-  return sources && validCoverage(value, independent) && (value.provider === "claude-code" || value.provider === "codex")
+  return sources && validCoverage(value, independent, total) && (value.provider === "claude-code" || value.provider === "codex")
     && (provider === "invoices" || value.provider === provider)
     && typeof value.review === "string" && /^[a-f0-9]{64}$/.test(value.review)
     && [value.previousStartMs, value.startMs, value.endMs].every(Number.isSafeInteger)
@@ -113,39 +117,67 @@ export function useSubscriptionBoundary({ runId, trigger, generation, epoch, bud
   const enabled = fleet((s) => s.connected && s.windowLabel === "main" && s.capabilities.includes("billing.boundary"));
   const independent = fleet((s) => s.capabilities.includes("billing.triggerBoundary"));
   const direct = independent ? trigger : undefined;
+  const scans = fleet((s) => s.capabilities.includes("billing.periodScan"));
   const groups = fleet((s) => s.capabilities.includes("billing.sharedBoundary"));
   const invoices = fleet((s) => s.capabilities.includes("billing.turnBoundary"));
   const [choice, setChoice] = useState<Choice>();
   const current = useRef(0);
+  const outstanding = useRef<string | null>(null);
+  const lookup = useRef<HTMLButtonElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const select = useRef<HTMLInputElement>(null);
   const scopeKey = budget?.scopeKey;
   const renewalReview = budget?.renewalReview;
   const scope = scopeKey?.match(/^acct:([a-zA-Z0-9._:-]{1,128})\|src:(claude-code|codex)\|env:local\|run:([^|]+)\|reset:[^|]+$/);
   const byTurn = invoices && (direct ? validTrigger(direct, scopeKey)
     : billingIdentifier(runId) && (scopeKey === "run:" + runId || scopeKey === "trigger:cron-" + runId));
   const shared = byTurn && groups;
+  const paged = scans && shared && (!!direct || scopeKey === "run:" + runId);
   const provider = byTurn ? "invoices" : scope && (scope[3] === runId || scope[3] === "*") ? scope[2] : undefined;
   const key = enabled && generation && scopeKey && renewalReview && provider
-    ? JSON.stringify([generation, epoch, runId, scopeKey, renewalReview, budget?.resetAtMs, shared, direct]) : "";
+    ? JSON.stringify([generation, epoch, runId, scopeKey, renewalReview, budget?.resetAtMs, shared, direct, paged]) : "";
   const item = key && choice?.key === key ? choice : undefined;
   const offer = item?.state === "ready" ? item.boundary : undefined;
   const selected = item?.state === "ready" && item.selected;
-  const expired = useDeadline(offer?.endMs);
-  const busy = item?.state === "busy";
+  const progress = item && "progress" in item ? item.progress : undefined;
+  const expired = useDeadline(progress ? Math.min(offer?.endMs ?? Infinity, progress.expiresAtMs) : offer?.endMs);
+  const busy = !expired && (item?.state === "busy" || item?.state === "paused");
   const clearConsent = useEffectEvent(onChange);
+
+  function release() {
+    const ticket = outstanding.current;
+    outstanding.current = null;
+    if (ticket) void cancelPeriod(generation, ticket).catch(() => {});
+  }
 
   useLayoutEffect(() => {
     current.current++;
     // Losing the offer can reveal a different, previously entered date.
     clearConsent();
     setChoice(undefined);
-    return () => { current.current++; };
-  }, [key, budget]);
+    return () => { current.current++; release(); };
+  }, [key, budget, generation]);
 
-  async function check() {
-    if (!key || !budget || !provider || !scopeKey || !renewalReview || busy) return;
+  useLayoutEffect(() => {
+    if (!paged || (!progress && item?.state !== "cancelled")) return;
+    const node = busy ? cancel.current : !expired && offer ? select.current : lookup.current;
+    if (node?.isConnected && node.ownerDocument.activeElement === node.ownerDocument.body) node.focus({ preventScroll: true });
+  }, [paged, busy, expired, progress, item?.state, offer]);
+
+  function stop() {
+    current.current++;
+    release();
+    onChange();
+    setChoice({ key, state: "cancelled" });
+  }
+
+  async function check(resume?: PeriodProgress) {
+    if (!key || !budget || !provider || !scopeKey || !renewalReview || (busy && !resume)) return;
+    if (resume && (expired || item?.state !== "paused" || outstanding.current !== resume.ticket)) return;
+    if (!resume) release();
     const ticket = ++current.current;
     onChange();
-    setChoice({ key, state: "busy" });
+    setChoice({ key, state: "busy", progress: resume });
     const live = () => {
       const secret = vault.getState();
       const owner = fleet.getState();
@@ -153,16 +185,48 @@ export function useSubscriptionBoundary({ runId, trigger, generation, epoch, bud
         && !secret.transitionPending && secret.state !== "locked" && owner.connected && generation === owner.generation
         && owner.windowLabel === "main" && owner.capabilities.includes("billing.boundary")
         && (!trigger || independent === owner.capabilities.includes("billing.triggerBoundary"))
+        && (!paged || owner.capabilities.includes("billing.periodScan"))
         && (!byTurn || (owner.capabilities.includes("billing.turnBoundary")
           && groups === owner.capabilities.includes("billing.sharedBoundary")));
     };
     try {
       const target = direct ? { trigger: direct, scopeKey, renewalReview } : { runId, scopeKey, renewalReview };
+      if (paged) {
+        let cursor = resume;
+        for (;;) {
+          const result = await scanPeriod<Boundary>(generation, target, cursor);
+          if (!live()) {
+            if (!cursor && "progress" in result) void cancelPeriod(generation, result.progress.ticket).catch(() => {});
+            return;
+          }
+          if (result.status === "standard") break;
+          if (!("progress" in result)) {
+            outstanding.current = null;
+            setChoice(result.status === "limit" ? { key, state: "limit", turns: result.turns } : { key, state: "absent" });
+            return;
+          }
+          outstanding.current = result.progress.ticket;
+          if (result.status === "ready") {
+            if (!valid(result.boundary, budget, provider, shared, !!direct, result.progress.turns)) throw new Error();
+            setChoice({ key, state: "ready", boundary: result.boundary, selected: false, progress: result.progress });
+            return;
+          }
+          if (!cursor) {
+            setChoice({ key, state: "paused", progress: result.progress });
+            return;
+          }
+          cursor = result.progress;
+          setChoice({ key, state: "busy", progress: cursor });
+        }
+      }
       const boundary = await read(generation, target, budget, provider, shared);
       if (!live()) return;
       setChoice(boundary ? { key, state: "ready", boundary, selected: false } : { key, state: "absent" });
     } catch {
-      if (live()) setChoice({ key, state: "failed" });
+      if (live()) {
+        release();
+        setChoice({ key, state: "failed" });
+      }
     }
   }
 
@@ -170,15 +234,32 @@ export function useSubscriptionBoundary({ runId, trigger, generation, epoch, bud
     {byTurn && <p data-testid="fleet-period-turns" className="text-[var(--taomni-text-muted)]">
       {t(shared ? "orchestration.periodSharedProof" : "orchestration.periodTurnProof")}
     </p>}
-    <Button data-testid="fleet-period-lookup" busy={busy} onClick={() => void check()}>
+    <Button ref={lookup} data-testid="fleet-period-lookup" busy={busy && item?.state === "busy"} disabled={busy} onClick={() => void check()}>
       {t("orchestration.periodLookup")}
     </Button>
+    {progress && !expired && <p role="progressbar" aria-live="polite" data-testid="fleet-period-progress"
+      aria-label={t("orchestration.periodScanStart")} aria-valuemin={0}
+      aria-valuenow={progress.checked} aria-valuemax={progress.turns}>
+      {t("orchestration.periodScanProgress", { checked: progress.checked.toLocaleString(getLocale()),
+        turns: progress.turns.toLocaleString(getLocale()), limit: PERIOD_LIMIT.toLocaleString(getLocale()) })}
+    </p>}
+    {busy && progress && <div className="flex flex-wrap gap-2">
+      <Button ref={cancel} data-testid="fleet-period-stop" onClick={stop}>{t("orchestration.periodScanStop")}</Button>
+      {item?.state === "paused" && <Button data-testid="fleet-period-continue"
+        onClick={() => void check(item.progress)}>{t("orchestration.periodScanStart")}</Button>}
+    </div>}
+    {item?.state === "limit" && <p role="alert" data-testid="fleet-period-limit">
+      {t("orchestration.periodScanLimit", { turns: item.turns.toLocaleString(getLocale()), limit: PERIOD_LIMIT.toLocaleString(getLocale()) })}
+    </p>}
+    {item?.state === "cancelled" && <p role="status" data-testid="fleet-period-stopped">{t("orchestration.periodScanStopped")}</p>}
     {item?.state === "absent" && <p role="status" data-testid="fleet-period-none">
-      {t(direct ? "orchestration.periodTriggerAbsent" : shared ? "orchestration.periodSharedAbsent" : "orchestration.periodAbsent")}
+      {t(paged ? "orchestration.periodScanAbsent" : direct ? "orchestration.periodTriggerAbsent"
+        : shared ? "orchestration.periodSharedAbsent" : "orchestration.periodAbsent")}
     </p>}
     {(expired || item?.state === "failed") && <p role="alert" data-testid="fleet-period-error">{t("orchestration.periodFailed")}</p>}
     {offer && !expired && <>
       <div role="status" className="space-y-1 break-words" data-testid="fleet-period-offer">
+        {progress && <p>{t("orchestration.batchExpires", { time: new Date(Math.min(progress.expiresAtMs, offer.endMs)).toISOString() })}</p>}
         {direct && offer.coverage && <p data-testid="fleet-period-trigger">
           {t(direct.kind === "cron" ? "orchestration.periodCronCoverage" : "orchestration.periodWebhookCoverage", {
             id: direct.id, occurrences: offer.coverage.occurrences, turns: offer.coverage.turns,
@@ -205,10 +286,10 @@ export function useSubscriptionBoundary({ runId, trigger, generation, epoch, bud
         </>}
       </div>
       <label className="flex min-h-6 items-center gap-2">
-        <input type="checkbox" className="taomni-checkbox" data-testid="fleet-period-select" checked={selected}
+        <input ref={select} type="checkbox" className="taomni-checkbox" data-testid="fleet-period-select" checked={selected}
           onChange={(e) => {
             onChange();
-            setChoice({ key, state: "ready", boundary: offer, selected: e.target.checked });
+            setChoice({ key, state: "ready", boundary: offer, selected: e.target.checked, progress });
           }} />
         {t("accounts" in offer ? "orchestration.periodSharedSelect" : "orchestration.periodSelect")}
       </label>
@@ -217,9 +298,11 @@ export function useSubscriptionBoundary({ runId, trigger, generation, epoch, bud
   return {
     control, busy, selected, expired: selected && expired,
     end: selected ? offer?.endMs : undefined,
+    submitted: () => { outstanding.current = null; },
     decision: selected && offer && !expired ? {
       ...(direct ? { trigger: direct, coverage: offer.coverage } : { runId }),
       review: offer.review, confirmed: true,
+      ...(progress ? { batch: { ticket: progress.ticket, turns: progress.turns } } : {}),
       ...("accounts" in offer ? { accounts: offer.accounts } : {}),
     } : undefined,
   };

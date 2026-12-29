@@ -64,6 +64,19 @@ pub(super) struct Identity {
     pub proof_id: String,
 }
 
+fn authorities() -> Option<String> {
+    let config = option_env!("TAOMNI_BILLING_AUTHORITIES_JSON").map(str::to_owned);
+    #[cfg(test)]
+    let config = TEST_ISSUERS.with(|slot| slot.borrow().clone()).or(config);
+    config
+}
+
+// A paged authorization must not span a change to the active issuer set.
+pub(super) fn authority_version() -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(authorities().unwrap_or_default()).into()
+}
+
 impl Identity {
     pub(super) fn account_alias(&self, generation: &str) -> String {
         use sha2::{Digest, Sha256};
@@ -94,9 +107,7 @@ impl Identity {
         {
             return Err(invalid());
         }
-        let config = option_env!("TAOMNI_BILLING_AUTHORITIES_JSON").map(str::to_owned);
-        #[cfg(test)]
-        let config = TEST_ISSUERS.with(|slot| slot.borrow().clone()).or(config);
+        let config = authorities();
         let pins: Vec<Issuer> =
             serde_json::from_str(&config.ok_or_else(invalid)?).map_err(|_| invalid())?;
         let mut matching = pins.into_iter().filter(|p| {

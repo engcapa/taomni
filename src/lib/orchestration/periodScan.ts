@@ -1,0 +1,68 @@
+import { invoke } from "@tauri-apps/api/core";
+import { fields, uuid } from "./workerOperation";
+
+type Trigger = { id: string; kind: string; projectId: string };
+type Target = { runId: string } | { trigger: Trigger };
+type Request = Target & { scopeKey: string; renewalReview: string };
+export type PeriodProgress = { ticket: string; checked: number; turns: number; expiresAtMs: number };
+type Result<T> = { status: "standard" | "absent" | "limit"; turns: number }
+  | { status: "scanning"; progress: PeriodProgress }
+  | { status: "ready"; progress: PeriodProgress; boundary: T };
+type Reply<T> = PeriodProgress & {
+  status: string; scopeKey: string; renewalReview: string; target: Target; limit: number; boundary: T;
+};
+
+export const PERIOD_LIMIT = 1024;
+const PAGE = 16;
+
+function same(target: Target, selected: Request) {
+  if (!fields(target, 1)) return false;
+  return "runId" in selected ? "runId" in target && target.runId === selected.runId
+    : "trigger" in target && fields(target.trigger, 3) && target.trigger.id === selected.trigger.id
+      && target.trigger.kind === selected.trigger.kind && target.trigger.projectId === selected.trigger.projectId;
+}
+
+async function request<T>(generation: string, operation: Record<string, unknown>) {
+  const raw = await invoke<{ generation: string; result: T }>("orchestration_subscription_balance", {
+    request: { generation, action: { type: "periodScan", operation } },
+  });
+  if (!fields(raw, 2) || generation !== raw.generation) throw new Error();
+  return raw.result;
+}
+
+export async function cancelPeriod(generation: string, ticket: string) {
+  if (!uuid(ticket)) throw new Error();
+  const result = await request<{ status: string; ticket: string }>(generation, { type: "cancel", ticket });
+  if (!fields(result, 2) || result.status !== "cancelled" || result.ticket !== ticket) throw new Error();
+}
+
+// Each step must belong to the same profile, exact funding target and
+// closing ledger. Progress receipts never carry dates or signed projections.
+export async function scanPeriod<T>(generation: string, selected: Request, previous?: PeriodProgress): Promise<Result<T>> {
+  const { scopeKey, renewalReview } = selected;
+  const target = "runId" in selected ? { runId: selected.runId } : { trigger: selected.trigger };
+  const result = await request<Reply<T>>(generation, previous
+    ? { type: "advance", ticket: previous.ticket, checked: previous.checked }
+    : { type: "begin", target, scopeKey, renewalReview });
+  if (!result || result.scopeKey !== scopeKey || result.renewalReview !== renewalReview || !same(result.target, selected)
+    || result.limit !== PERIOD_LIMIT || !Number.isSafeInteger(result.turns) || result.turns < 0
+    || (previous && previous.turns !== result.turns)) throw new Error();
+  const { status, turns, checked, ticket, expiresAtMs } = result;
+  if (fields(result, 6)) {
+    if (!previous && status === "standard" && turns <= 128) return { status, turns };
+    if (!previous && status === "limit" && turns > PERIOD_LIMIT) return { status, turns };
+    if (previous && status === "absent") return { status, turns };
+    throw new Error();
+  }
+  const now = Date.now();
+  if (turns <= 128 || turns > PERIOD_LIMIT || !uuid(ticket)
+    || !Number.isSafeInteger(expiresAtMs) || expiresAtMs <= now || expiresAtMs > now + 300000
+    || (previous && (previous.ticket !== ticket || previous.expiresAtMs !== expiresAtMs))
+    || checked !== (previous ? Math.min(turns, previous.checked + PAGE) : 0)) throw new Error();
+  const progress = { ticket, turns, checked, expiresAtMs };
+  if (status === "scanning" && checked < turns && fields(result, 9)) return { status, progress };
+  if (status === "ready" && checked === turns && fields(result, 10) && result.boundary) {
+    return { status, progress, boundary: result.boundary };
+  }
+  throw new Error();
+}

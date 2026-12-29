@@ -1,0 +1,539 @@
+id: TC-AGENT-097
+title: Verify an entire large billed period before offering signed renewal dates
+description: The browser fixture covers progress, explicit start and stop, a completed large ledger and an over-limit refusal.
+  Native signature, concurrency and transaction behavior require independent evidence.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&pendingTurns=1&signedCycle=bulk
+- vault_first_run: qa-agent-097
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-target"]'
+- assert_focus_on: '[data-testid="fleet-limit"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-period-lookup"]'
+- click: '[data-testid="fleet-period-lookup"]'
+- assert_text:
+    selector: '[data-testid="fleet-period-progress"]'
+    contains: Verified 0 of 131 billed turns
+- assert_attribute:
+    selector: '[data-testid="fleet-period-progress"]'
+    name: role
+    equals: progressbar
+- assert_attribute:
+    selector: '[data-testid="fleet-period-progress"]'
+    name: aria-valuemin
+    equals: '0'
+- assert_attribute:
+    selector: '[data-testid="fleet-period-progress"]'
+    name: aria-valuemax
+    equals: '131'
+- assert_attribute:
+    selector: '[data-testid="fleet-period-progress"]'
+    name: aria-valuenow
+    equals: '0'
+- assert_not_visible: '[data-testid="fleet-period-offer"]'
+- assert_not_visible: '[data-testid="fleet-period-select"]'
+- assert_disabled: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-period-stop"]'
+- assert_text:
+    selector: '[data-testid="fleet-period-stopped"]'
+    contains: No signed dates were selected
+- assert_not_visible: '[data-testid="fleet-period-progress"]'
+- assert_enabled: '[data-testid="fleet-budget-reset-date"]'
+- assert_disabled: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-period-lookup"]'
+- assert_text:
+    selector: '[data-testid="fleet-period-progress"]'
+    contains: Verified 0 of 131 billed turns
+- press:
+    selector: '[data-testid="fleet-period-continue"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-period-progress"]'
+    contains: Verified 131 of 131 billed turns
+- assert_attribute:
+    selector: '[data-testid="fleet-period-progress"]'
+    name: aria-valuenow
+    equals: '131'
+- assert_text:
+    selector: '[data-testid="fleet-period-accounts"]'
+    contains: monthly · USD · Turns · 61
+- assert_text:
+    selector: '[data-testid="fleet-period-accounts"]'
+    contains: studio · EUR · Turns · 70
+- assert_text:
+    selector: '[data-testid="fleet-period-offer"]'
+    contains: '2099-01-01T00:00:00.987Z'
+- assert_enabled: '[data-testid="fleet-budget-reset-date"]'
+- press:
+    selector: '[data-testid="fleet-period-select"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-budget-reset-date"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- fill:
+    selector: '[data-testid="fleet-limit"]'
+    value: '4'
+- assert_disabled: '[data-testid="fleet-budget-renew"]'
+- press:
+    selector: '[data-testid="fleet-budget-renew-confirm"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-budget-renew"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-result"]'
+    contains: Dispatch and resume remain blocked
+- assert_text:
+    selector: '[data-testid="fleet-budget-history"]'
+    contains: $2.5
+- assert_not_visible: '[data-testid="fleet-period-progress"]'
+- assert_not_visible: '[data-testid="fleet-budget-renew"]'
+- press:
+    selector: '[data-testid="fleet-tools-close"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-tools-modal"]'
+- assert_focus_on: '[data-testid="fleet-run-tools"]'
+- click: '[data-testid="fleet-automation-open"]'
+- wait_for: '[data-testid="fleet-automation-select"]'
+- select_option:
+    selector: '[data-testid="fleet-automation-select"]'
+    value: cron-run-billing-1
+- click: '[data-testid="fleet-automation-budget-read"]'
+- wait_for: '[data-testid="fleet-period-lookup"]'
+- click: '[data-testid="fleet-period-lookup"]'
+- assert_text:
+    selector: '[data-testid="fleet-period-progress"]'
+    contains: Verified 0 of 133 billed turns
+- click: '[data-testid="fleet-period-continue"]'
+- assert_text:
+    selector: '[data-testid="fleet-period-trigger"]'
+    contains: Verified occurrences · 21 · Billed turns · 133
+- assert_attribute:
+    selector: '[data-testid="fleet-period-progress"]'
+    name: aria-valuenow
+    equals: '133'
+- click: '[data-testid="fleet-period-select"]'
+- assert_disabled: '[data-testid="fleet-automation-renew-confirm"]'
+- fill:
+    selector: '[data-testid="fleet-automation-limit"]'
+    value: '5'
+- click: '[data-testid="fleet-automation-renew-confirm"]'
+- click: '[data-testid="fleet-automation-renew"]'
+- assert_text:
+    selector: '[data-testid="fleet-automation-budget"]'
+    contains: Dispatch and resume remain blocked
+- assert_text:
+    selector: '[data-testid="fleet-automation-toggle"]'
+    contains: Disable schedule
+- press:
+    selector: '[data-testid="fleet-automation-close"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-automation-modal"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&pendingTurns=1&signedCycle=bulk-limit
+- vault_first_run: qa-agent-097
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-target"]'
+- assert_focus_on: '[data-testid="fleet-limit"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-period-lookup"]'
+- click: '[data-testid="fleet-period-lookup"]'
+- assert_text:
+    selector: '[data-testid="fleet-period-limit"]'
+    contains: 1,025 billed turns
+- assert_text:
+    selector: '[data-testid="fleet-period-limit"]'
+    contains: The limit is 1,024
+- assert_not_visible: '[data-testid="fleet-period-continue"]'
+- assert_not_visible: '[data-testid="fleet-period-select"]'
+- assert_enabled: '[data-testid="fleet-budget-reset-date"]'
+- select_option:
+    selector: '[data-testid="fleet-budget-target"]'
+    value: trigger
+- assert_not_visible: '[data-testid="fleet-period-limit"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-period-lookup"]'
+- click: '[data-testid="fleet-period-lookup"]'
+- assert_text:
+    selector: '[data-testid="fleet-period-offer"]'
+    contains: example-plan
+- assert_not_visible: '[data-testid="fleet-period-progress"]'
+- press:
+    selector: '[data-testid="fleet-tools-close"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-run-tools"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Review the billed-turn count and stop without approving a date or changing the closing budget.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-SEL-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 10
+    - 12
+    - 21
+    checkpoints:
+    - step: 3
+      expectation: The isolated profile is ready.
+    - step: 5
+      expectation: The target Run has an active task.
+    - step: 8
+      expectation: The Run budget editor is open.
+    - step: 9
+      expectation: Focus starts on the USD limit.
+    - step: 11
+      expectation: The closing ledger must be read before lookup.
+    - step: 13
+      expectation: No signed date appears before checking the whole ledger.
+    - step: 14
+      expectation: The count is accessible as progress.
+    - step: 15
+      expectation: A new review starts at zero.
+    - step: 16
+      expectation: The denominator is the real number of closing turns.
+    - step: 17
+      expectation: The initial accessible value is zero.
+    - step: 18
+      expectation: No unverified dates are exposed.
+    - step: 19
+      expectation: The user cannot approve a partial result.
+    - step: 20
+      expectation: A pending review cannot renew this budget.
+    - step: 22
+      expectation: The user may stop without modifying the ledger.
+    - step: 23
+      expectation: The stopped review is cleared.
+    - step: 24
+      expectation: Manual renewal is still available.
+    - step: 25
+      expectation: Stopping did not confer approval.
+    results:
+    - 3
+    - 5
+    - 8
+    - 9
+    - 11
+    - 13
+    - 14
+    - 15
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+    - 22
+    - 23
+    - 24
+    - 25
+  - id: R2
+    requirement: Start again, verify both accounts and all nine pages, then choose a separate limit and carry approval.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    actions:
+    - 26
+    - 28
+    - 35
+    - 38
+    - 40
+    - 42
+    - 47
+    checkpoints:
+    - step: 27
+      expectation: A restart must check the entire period from the beginning.
+    - step: 29
+      expectation: Only the complete period is offered.
+    - step: 30
+      expectation: The accessible value is updated on completion.
+    - step: 31
+      expectation: The first account has its own invoice count.
+    - step: 32
+      expectation: Both accounts together cover all 131 turns.
+    - step: 33
+      expectation: Preserve the reviewed UTC endpoint including milliseconds.
+    - step: 34
+      expectation: Checking the invoices alone cannot change the chosen date.
+    - step: 36
+      expectation: The selected date is fixed to the signed endpoint.
+    - step: 37
+      expectation: The owner must still choose a USD limit.
+    - step: 39
+      expectation: The prior holds require a separate approval.
+    - step: 41
+      expectation: A complete review can be submitted once.
+    - step: 43
+      expectation: All prior holds remain in effect.
+    - step: 44
+      expectation: The previous period is accounted for once.
+    - step: 45
+      expectation: A successful receipt removes the task.
+    - step: 46
+      expectation: The same choice cannot be submitted twice.
+    - step: 48
+      expectation: The top dialog closes safely.
+    - step: 49
+      expectation: Focus returns to the invoking control.
+    results:
+    - 27
+    - 29
+    - 30
+    - 31
+    - 32
+    - 33
+    - 34
+    - 36
+    - 37
+    - 39
+    - 41
+    - 43
+    - 44
+    - 45
+    - 46
+    - 48
+    - 49
+  - id: R3
+    requirement: Verify a separate schedule using a new ticket. Its trigger count is distinct from its billed-turn count.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-SEL-01
+    actions:
+    - 50
+    - 52
+    - 53
+    - 55
+    - 57
+    - 60
+    - 62
+    - 63
+    - 64
+    - 67
+    checkpoints:
+    - step: 51
+      expectation: The schedule manager lists owned triggers.
+    - step: 54
+      expectation: Read the independent schedule budget.
+    - step: 56
+      expectation: The previous Run review does not transfer.
+    - step: 58
+      expectation: One trigger occurrence may fund multiple turns.
+    - step: 59
+      expectation: The independent review starts and ends with its own count.
+    - step: 61
+      expectation: The Run budget approval cannot be reused.
+    - step: 65
+      expectation: Schedule renewal preserves its own holds.
+    - step: 66
+      expectation: Schedule renewal leaves the trigger enabled.
+    - step: 68
+      expectation: Only the schedule dialog closes.
+    - step: 69
+      expectation: No runtime error while changing scopes or submitting a complete proof.
+    results:
+    - 51
+    - 54
+    - 56
+    - 58
+    - 59
+    - 61
+    - 65
+    - 66
+    - 68
+    - 69
+  - id: R4
+    requirement: Refuse a ledger over the supported size. Leave manual entry available and retain compatibility with small
+      trigger budgets.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-SEL-01
+    actions:
+    - 70
+    - 71
+    - 73
+    - 75
+    - 76
+    - 79
+    - 81
+    - 87
+    - 89
+    - 91
+    - 94
+    checkpoints:
+    - step: 72
+      expectation: The isolated profile is ready.
+    - step: 74
+      expectation: The target Run has an active task.
+    - step: 77
+      expectation: The Run budget editor is open.
+    - step: 78
+      expectation: Focus starts on the USD limit.
+    - step: 80
+      expectation: The closing ledger must be read before lookup.
+    - step: 82
+      expectation: The full ledger size is shown.
+    - step: 83
+      expectation: The supported maximum is explicit.
+    - step: 84
+      expectation: An oversized ledger cannot enter a partial scan.
+    - step: 85
+      expectation: No unchecked dates can be selected.
+    - step: 86
+      expectation: An explicitly entered manual date is still possible.
+    - step: 88
+      expectation: The prior refusal does not follow another budget.
+    - step: 90
+      expectation: Read the small trigger budget independently.
+    - step: 92
+      expectation: The original small-period path remains usable.
+    - step: 93
+      expectation: Small periods require no long-running scan.
+    - step: 95
+      expectation: Closing without approval returns focus.
+    - step: 96
+      expectation: No runtime error after an oversized ledger or the small-period fallback.
+    results:
+    - 72
+    - 74
+    - 77
+    - 78
+    - 80
+    - 82
+    - 83
+    - 84
+    - 85
+    - 86
+    - 88
+    - 90
+    - 92
+    - 93
+    - 95
+    - 96
+  visual:
+  - check: Inspect progress, counts, timestamps and confirmation
+    method: manual
+    reason: Check English and Simplified Chinese, light and dark themes, font-size endpoints and narrow windows. Confirm readable
+      progress, distinct stop and start controls, keyboard focus, no clipped long account plans and correct millisecond UTC
+      dates.
+  native:
+  - check: Verify all billed turns and inspect primary writer responsiveness
+    method: external
+    reason: Use a matching primary writer and disposable profiles at 128, 129, 1024 and 1025 closing turns. Include two authenticated
+      accounts, an independent trigger, original signed final receipts and adjacent signed reports. Check the count, ordered
+      page positions, actual cancellation, absence of a partial offer, exact audit count and held charges. Record peak memory,
+      writer lock intervals, companion IPC responsiveness and Vault lock latency while verifying signatures.
+  - check: Exercise serialized publication and revalidation after a concurrent write
+    method: external
+    reason: Revoke a signing key, remove a final receipt, change an equal-cost invoice, transfer a trigger, change a held
+      turn or lock the Vault between pages and again immediately before submission. Require a stale refusal without a rollover.
+      A separate budget edit and unrelated request deduplication writes should still allow renewal after the selected ledger
+      is revalidated. Stop and restart, then check the unchanged budget and single committed receipt after reopening.
+  - check: Verify keyboard and assistive technology behavior
+    method: external
+    reason: On macOS, Windows and Linux check focus return, IME composition, Space activation, native menu handling and accessible
+      progress announcements. A single OS key event must produce at most one action.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-I18N-01
+- UI-I18N-04
+- UI-INP-01
+- UI-INP-02
+- UI-KEY-01
+- UI-SEL-01

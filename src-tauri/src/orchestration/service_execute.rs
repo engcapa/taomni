@@ -95,6 +95,7 @@ impl OrchestrationService {
         }
         if self.read_only {
             let mut host_ctx = orch::dispatch_cmd::DispatchHostContext {
+                period_approval: None,
                 vault_locked: self.is_vault_locked(),
                 vault_epoch: self.vault_epoch(),
                 instance_id: self.instance_id().to_owned(),
@@ -296,6 +297,7 @@ impl OrchestrationService {
             };
         }
         let mut host_ctx = orch::dispatch_cmd::DispatchHostContext {
+            period_approval: None,
             vault_locked: self.is_vault_locked(),
             vault_epoch: request_epoch,
             instance_id: self.instance_id().to_owned(),
@@ -313,6 +315,11 @@ impl OrchestrationService {
             }
             Ok(())
         };
+        // A large subscription review may require a scoped replay. Do
+        // that work outside the write transaction and recheck after admission.
+        let period = self
+            .period_scans
+            .prepare(self, principal, &request, request_epoch);
         let result = self.commit_for_request(authority, request_epoch, |store| {
             // The snapshot above may have been taken before waiting for the
             // writer. Recheck the live epoch under the writer.
@@ -320,6 +327,9 @@ impl OrchestrationService {
             orch::admission::authorize(store, principal, &request)?;
             verify_live_mutation(self, authority, request_epoch)?;
             host_ctx.vault_locked = self.is_vault_locked();
+            host_ctx.period_approval = period
+                .and_then(|value| value.admit(self, store))
+                .map(Box::new);
             let outcome = store.live_authorization(|store| {
                 dispatch_command(store, principal, &request, now_ms(), pin, &host_ctx)
             })?;

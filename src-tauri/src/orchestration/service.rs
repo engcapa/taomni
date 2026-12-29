@@ -45,6 +45,7 @@ pub struct OrchestrationService {
     pub(super) local_ocr: super::local_ocr::Manager,
     pub(super) wsl_inventory: super::wsl_inventory::Manager,
     pub(super) subscription_review: Mutex<Option<super::billing_receipts::entitlement::Ticket>>,
+    pub(super) period_scans: super::billing_receipts::entitlement::boundary::period_scan::Manager,
     pub(super) billing_review: Mutex<Option<super::billing_receipts::batch::Review>>,
     pub(crate) live_reads: Option<super::live_reads::LiveReads>,
     pub(crate) leases: super::ipc::ProxyLeaseRegistry,
@@ -94,6 +95,7 @@ impl OrchestrationService {
             session_grants: Mutex::default(),
             sqlite_object_read: Mutex::default(),
             subscription_review: Default::default(),
+            period_scans: Default::default(),
             billing_review: Mutex::default(),
             acp_documents: Default::default(),
             cost_reports: Default::default(),
@@ -147,6 +149,7 @@ impl OrchestrationService {
             session_grants: Mutex::default(),
             sqlite_object_read: Mutex::default(),
             subscription_review: Default::default(),
+            period_scans: Default::default(),
             billing_review: Mutex::default(),
             acp_documents: Default::default(),
             cost_reports: Default::default(),
@@ -197,6 +200,7 @@ impl OrchestrationService {
             session_grants: Mutex::default(),
             sqlite_object_read: Mutex::default(),
             subscription_review: Default::default(),
+            period_scans: Default::default(),
             billing_review: Mutex::default(),
             acp_documents: Default::default(),
             cost_reports: Default::default(),
@@ -420,6 +424,7 @@ impl OrchestrationService {
         self.worker_sessions.revoke();
         self.acp_documents.revoke();
         self.cost_reports.revoke();
+        self.period_scans.revoke();
         self.personal_mail.revoke();
         self.wsl_inventory.revoke();
         self.local_ocr.revoke();
@@ -561,6 +566,7 @@ impl OrchestrationService {
         self.worker_sessions.revoke();
         self.acp_documents.revoke();
         self.cost_reports.revoke();
+        self.period_scans.revoke();
         self.personal_mail.revoke();
         self.wsl_inventory.revoke();
         self.local_ocr.revoke();

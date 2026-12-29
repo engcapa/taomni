@@ -1,6 +1,7 @@
 //! A Run or its own cron budget has no permanent account selector. Discover
 //! the closing period only from authenticated invoices for every reserved
 //! turn. Never infer an account from a task label or a new login.
+use super::trigger_evidence::Registration;
 use super::{Balance, OrchestrationStore, Result, Target, invalid, pair, params};
 use crate::orchestration::{
     billing_identity::authenticate, billing_receipts::Statement,
@@ -10,7 +11,7 @@ use rusqlite::OptionalExtension;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
-const MAX_TURNS: usize = 128;
+pub(super) const MAX_TURNS: usize = 128;
 
 pub(super) const MAX_ACCOUNTS: usize = 8;
 
@@ -91,7 +92,7 @@ fn origin(s: &OrchestrationStore, run: &str, scope: &str) -> Result<Origin> {
     })
 }
 
-struct Turn {
+pub(super) struct Turn {
     dispatch: String,
     turn: String,
     agent: Option<String>,
@@ -103,7 +104,14 @@ struct Turn {
     schedule: Option<String>,
 }
 
-fn turns(s: &OrchestrationStore, scope: &str, reset: i64, origin: &Origin) -> Result<Vec<Turn>> {
+fn turns(
+    s: &OrchestrationStore,
+    scope: &str,
+    reset: i64,
+    origin: &Origin,
+    after: Option<&(String, String)>,
+    limit: usize,
+) -> Result<Vec<Turn>> {
     let mut statement=s.conn.prepare(
         "SELECT r.dispatch_id,r.turn_id,d.agent_id,x.id,b.trigger_id,p.envelope,p.revision,p.received_at_ms,
           CASE WHEN b.trigger_id IS NOT NULL THEN json_array(b.scope_key,b.estimated_nano,b.turn_mode,a.id,a.kind,
@@ -118,6 +126,7 @@ fn turns(s: &OrchestrationStore, scope: &str, reset: i64, origin: &Origin) -> Re
            AND p.revision=(SELECT max(q.revision) FROM billing_turn_statements q
             WHERE q.dispatch_id=r.dispatch_id AND q.reservation_turn_id=r.turn_id)
          WHERE r.scope_key=?1 AND r.reset_at_ms=?2 AND r.dispatch_id!='__policy__'
+           AND (?6 IS NULL OR (r.dispatch_id,r.turn_id)>(?6,?7))
          ORDER BY r.dispatch_id,r.turn_id LIMIT ?5"
     ).map_err(|_|invalid())?;
     statement
@@ -127,7 +136,9 @@ fn turns(s: &OrchestrationStore, scope: &str, reset: i64, origin: &Origin) -> Re
                 reset,
                 origin.project,
                 origin.lead,
-                MAX_TURNS as i64 + 1
+                limit as i64,
+                after.map(|v| v.0.as_str()),
+                after.map(|v| v.1.as_str())
             ],
             |r| {
                 Ok(Turn {
@@ -203,50 +214,89 @@ fn accepted_charge(s: &OrchestrationStore, bill: &Statement, amount: u128) -> Re
         .map_err(|_| invalid())
 }
 
-pub(super) fn signed(
-    s: &OrchestrationStore,
-    target: Target<'_>,
-    scope: &str,
-    reset: i64,
-    now: i64,
-    include_accounts: bool,
-) -> Result<Option<Evidence>> {
-    let (origin, run, mut registration) = match target {
-        Target::Run(run) => (origin(s, run, scope)?, Some(run), None),
-        Target::Trigger(trigger) => {
-            let live = trigger.registration(s, scope)?;
-            let origin = Origin {
-                lead: live.lead.clone(),
-                project: trigger.project_id.clone(),
-                trigger: Some(trigger.id.clone()),
-                binding: live.binding.clone(),
-            };
-            (origin, None, Some(live))
-        }
-    };
-    let rows = turns(s, scope, reset, &origin)?;
-    if rows.is_empty() || rows.len() > MAX_TURNS {
-        return Ok(None);
+impl Turn {
+    pub(super) fn verify(&self) -> Result<Statement> {
+        authenticate(self.envelope.as_deref().ok_or_else(invalid)?)
     }
-    // Keep the ordering independent of row order. The alias is for display
-    // and ordering only. Every hit must match the full signed identity.
-    let mut accounts: BTreeMap<String, Account> = BTreeMap::new();
-    let mut digest = Sha256::new();
-    digest.update(b"taomni.subscription.signed-turns.v1\0");
-    digest.update(serde_json::json!([origin.lead, origin.project, origin.binding]).to_string());
-    for turn in rows {
+    pub(super) fn missing(&self) -> bool {
+        self.envelope.is_none()
+    }
+}
+
+// Accumulate account totals and authenticated fingerprints. Only the last
+// key, at most eight pairs and the occurrence proof set survive a page.
+pub(super) struct Accumulator {
+    origin: Origin,
+    run: Option<String>,
+    registration: Option<Registration>,
+    accounts: BTreeMap<String, Account>,
+    digest: Sha256,
+    position: Option<(String, String)>,
+}
+
+impl Accumulator {
+    pub(super) fn start(s: &OrchestrationStore, target: Target<'_>, scope: &str) -> Result<Self> {
+        let (origin, run, registration) = match target {
+            Target::Run(run) => (origin(s, run, scope)?, Some(run.to_owned()), None),
+            Target::Trigger(trigger) => {
+                let live = trigger.registration(s, scope)?;
+                let origin = Origin {
+                    lead: live.lead.clone(),
+                    project: trigger.project_id.clone(),
+                    trigger: Some(trigger.id.clone()),
+                    binding: live.binding.clone(),
+                };
+                (origin, None, Some(live))
+            }
+        };
+
+        let mut digest = Sha256::new();
+        digest.update(b"taomni.subscription.signed-turns.v1\0");
+        digest.update(serde_json::json!([origin.lead, origin.project, origin.binding]).to_string());
+        Ok(Self {
+            origin,
+            run,
+            registration,
+            digest,
+            accounts: BTreeMap::new(),
+            position: None,
+        })
+    }
+
+    pub(super) fn page(
+        &self,
+        s: &OrchestrationStore,
+        scope: &str,
+        reset: i64,
+        limit: usize,
+    ) -> Result<Vec<Turn>> {
+        turns(s, scope, reset, &self.origin, self.position.as_ref(), limit)
+    }
+
+    pub(super) fn add(
+        &mut self,
+        s: &OrchestrationStore,
+        scope: &str,
+        reset: i64,
+        now: i64,
+        include_accounts: bool,
+        turn: Turn,
+        bill: Statement,
+    ) -> Result<bool> {
+        let accounts = &mut self.accounts;
+        let digest = &mut self.digest;
+        let origin = &self.origin;
         let (Some(raw), Some(agent), Some(revision), Some(received)) = (
             turn.envelope.as_deref(),
             turn.agent.as_deref(),
             turn.revision,
             turn.received,
         ) else {
-            return Ok(None);
+            return Ok(false);
         };
-        if !origin.matches(s, &turn, run, scope)? {
-            return Ok(None);
+        if !origin.matches(s, &turn, self.run.as_deref(), scope)? {
+            return Ok(false);
         }
-        let bill: Statement = authenticate(raw)?;
         if bill.profile_generation != s.generation()
             || bill.dispatch_id != turn.dispatch
             || bill.reservation_turn_id != turn.turn
@@ -258,24 +308,24 @@ pub(super) fn signed(
             || !resolve_provider_model(&origin.lead, None)
                 .is_ok_and(|m| m.provider_instance == bill.identity.provider)
         {
-            return Ok(None);
+            return Ok(false);
         }
         let (_, amount) = bill.validate(s, received)?;
         if !accepted_charge(s, &bill, amount)? {
-            return Ok(None);
+            return Ok(false);
         }
-        if let Some(live) = &mut registration {
+        if let Some(live) = &mut self.registration {
             let Some(proof) =
                 live.verify(s, turn.run.as_deref().ok_or_else(invalid)?, &bill, scope)?
             else {
-                return Ok(None);
+                return Ok(false);
             };
             digest.update(proof.as_bytes());
         }
         let alias = bill.identity.account_alias(s.generation());
         if !accounts.contains_key(&alias) {
             if accounts.len() >= MAX_ACCOUNTS || (!include_accounts && !accounts.is_empty()) {
-                return Ok(None);
+                return Ok(false);
             }
             let Some((previous, current)) = pair(
                 s,
@@ -285,7 +335,7 @@ pub(super) fn signed(
                 now,
             )?
             else {
-                return Ok(None);
+                return Ok(false);
             };
             let incoming = Account {
                 previous,
@@ -297,14 +347,15 @@ pub(super) fn signed(
                 .next()
                 .is_some_and(|base| !incoming.aligned(base))
             {
-                return Ok(None);
+                return Ok(false);
             }
             accounts.insert(alias.clone(), incoming);
         }
         let account = accounts.get_mut(&alias).ok_or_else(invalid)?;
         if !account.matches(&bill) {
-            return Ok(None);
+            return Ok(false);
         }
+        self.position = Some((turn.dispatch, turn.turn));
         account.turns += 1;
         digest.update(
             serde_json::json!([
@@ -316,22 +367,61 @@ pub(super) fn signed(
             ])
             .to_string(),
         );
+
+        Ok(true)
     }
-    if accounts.len() > 1 {
-        // Within one issuer, duplicate report IDs would make the sources
-        // indistinguishable even when their displayed dates coincide.
-        let mut reports = BTreeSet::new();
-        for account in accounts.values() {
-            if !reports.insert(&account.previous.report_id)
-                || !reports.insert(&account.current.report_id)
-            {
-                return Ok(None);
+
+    pub(super) fn finish(self) -> Result<Option<Evidence>> {
+        let Self {
+            accounts,
+            digest,
+            registration,
+            ..
+        } = self;
+        if accounts.is_empty() {
+            return Ok(None);
+        }
+        if accounts.len() > 1 {
+            // Within one issuer, duplicate report IDs would make the sources
+            // indistinguishable even when their displayed dates coincide.
+            let mut reports = BTreeSet::new();
+            for account in accounts.values() {
+                if !reports.insert(&account.previous.report_id)
+                    || !reports.insert(&account.current.report_id)
+                {
+                    return Ok(None);
+                }
             }
         }
+        Ok(Some(Evidence {
+            accounts: accounts.into_values().collect(),
+            digest: hex::encode(digest.finalize()),
+            occurrences: registration.map(|verified| verified.count()),
+        }))
     }
-    Ok(Some(Evidence {
-        accounts: accounts.into_values().collect(),
-        digest: hex::encode(digest.finalize()),
-        occurrences: registration.map(|verified| verified.count()),
-    }))
+}
+
+pub(super) fn signed(
+    s: &OrchestrationStore,
+    target: Target<'_>,
+    scope: &str,
+    reset: i64,
+    now: i64,
+    include_accounts: bool,
+) -> Result<Option<Evidence>> {
+    let mut accumulator = Accumulator::start(s, target, scope)?;
+    let rows = accumulator.page(s, scope, reset, MAX_TURNS + 1)?;
+    if rows.is_empty() || rows.len() > MAX_TURNS {
+        return Ok(None);
+    }
+    for turn in rows {
+        if turn.missing() {
+            return Ok(None);
+        }
+        let verified = turn.verify()?;
+        if !accumulator.add(s, scope, reset, now, include_accounts, turn, verified)? {
+            return Ok(None);
+        }
+    }
+    accumulator.finish()
 }

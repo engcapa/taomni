@@ -78,6 +78,7 @@ function IndependentBudget({ trigger, generation }: { trigger: AutomationTrigger
   };
   const save = (renew: boolean) => {
     if (!scopeKey || !editable || !limitNano || (renew && (!canRenew || !consent))) return;
+    if (renew && boundary.decision) boundary.submitted();
     setBudget(undefined);
     const params = { scopeKey, limitNano, ...(renew ? { renewExpectedResetAtMs: old, resetAtMs, renewalReview: budget?.renewalReview,
       ...(boundary.decision ? { subscriptionBoundary: boundary.decision } : {}),

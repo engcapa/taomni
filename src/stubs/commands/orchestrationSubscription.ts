@@ -106,6 +106,8 @@ export function subscriptionFixture(
     ...(budgetRenewalFixtureActive() ? { windowLabel: "main", capabilities: ["run.tools",
       ...(new URLSearchParams(window.location.search).get("signedCycle") ? ["billing.boundary", "billing.turnBoundary"] : []),
       ...(new URLSearchParams(window.location.search).get("signedCycle") === "group" ? ["billing.sharedBoundary"] : []),
+      ...(["bulk", "bulk-limit"].includes(new URLSearchParams(window.location.search).get("signedCycle") ?? "")
+        ? ["billing.sharedBoundary", "billing.triggerBoundary", "billing.periodScan"] : []),
       ...(new URLSearchParams(window.location.search).get("signedCycle") === "trigger" ? ["billing.sharedBoundary", "billing.triggerBoundary"] : [])] } : {}),
     generation: state.generation,
     watermarkSeq: String(state.seq),

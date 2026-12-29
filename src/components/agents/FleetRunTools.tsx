@@ -236,7 +236,8 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   const renewBudget = () => {
     if (pending.current || !canEditPeriod || !expiredBudget || renewalBlocked || !renewConfirmed
       || !observedBudget || typeof oldReset !== "number" || nextReset <= Date.now()) return;
-    // No consent is reusable after a failed, ambiguous, or stale response.
+    // Hand the active ticket to budget.set before resetting the form.
+    if (boundary.decision) boundary.submitted();
     invalidateBudget();
     void submit<Budget>("budget.set", { scopeKey, limitNano, resetAtMs: nextReset, renewExpectedResetAtMs: oldReset,
       renewalReview: observedBudget.renewalReview, ...(carry ? { carryReview: observedBudget.carryReview } : {}),

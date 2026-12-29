@@ -469,3 +469,6 @@ fn r311_two_webhook_occurrences_preserve_account_coverage_and_reject_receipt_rea
     assert!(!d.send("main", "budget.set", p).ok);
     d.original();
 }
+
+#[path = "subscription_scan_tests.rs"]
+mod scan_tests;

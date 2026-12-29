@@ -1,6 +1,6 @@
 // Browser-only sample data. The all-zero example signature cannot authorize
 // an import through the native command. No credentials or file reads.
-import { cycleExample } from "./orchestrationBudget";
+import { cycleExample, periodExample } from "./orchestrationBudget";
 import type { Balance, Detail, ReportReview, ReportSource, Review } from "../../lib/orchestration/subscriptionBalance";
 
 const initial: Balance = {
@@ -72,6 +72,9 @@ function previous(n: number): Balance {
 
 export function balanceFixture(args: Record<string, unknown>, state: { generation: string }) {
   const { generation, action } = args.request as { generation: string; action: Record<string, unknown> };
+  if (action.type === "periodScan" && generation === state.generation) {
+    return { generation, result: periodExample(action.operation as Record<string, unknown>) };
+  }
   if ((action.type === "boundary" || action.type === "triggerBoundary") && generation === state.generation) return { generation, result: cycleExample(action) };
   if (new URLSearchParams(window.location.search).get("fleetFixture") !== "subscription-balance"
     || generation !== state.generation) throw new Error("No subscription example");

@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+#[path = "period_scan/mod.rs"]
+pub(in crate::orchestration) mod period_scan;
 #[path = "scope_evidence.rs"]
 mod scope_evidence;
 use scope_evidence::Account;
@@ -205,7 +207,7 @@ fn pair(
 }
 
 impl Context<'_> {
-    fn select(&self, s: &OrchestrationStore) -> Result<Option<Selection>> {
+    fn resolve<'a>(&'a self, s: &OrchestrationStore) -> Result<(i64, Option<(&'a str, &'a str)>)> {
         if self.instance.is_empty() || self.renewal.len() != 64 {
             return Err(invalid());
         }
@@ -244,6 +246,11 @@ impl Context<'_> {
         if self.renewal != run_budget::renewal_review(s, &budget)? {
             return Err(changed());
         }
+        Ok((reset, selected))
+    }
+
+    fn select(&self, s: &OrchestrationStore) -> Result<Option<Selection>> {
+        let (reset, selected) = self.resolve(s)?;
         let (accounts, attribution, coverage) = if let Some((account, provider)) = selected {
             let Some((previous, next)) = pair(s, account, provider, reset, self.now)? else {
                 return Ok(None);
@@ -275,6 +282,17 @@ impl Context<'_> {
             });
             (evidence.accounts, Some(evidence.digest), coverage)
         };
+        self.assemble(s, reset, accounts, attribution, coverage)
+    }
+
+    fn assemble(
+        &self,
+        s: &OrchestrationStore,
+        reset: i64,
+        accounts: Vec<Account>,
+        attribution: Option<String>,
+        coverage: Option<Coverage>,
+    ) -> Result<Option<Selection>> {
         let first = accounts.first().ok_or_else(invalid)?;
         let previous = &first.previous;
         let next = &first.current;

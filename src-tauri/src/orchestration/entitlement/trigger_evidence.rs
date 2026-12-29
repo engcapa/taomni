@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(in crate::orchestration::billing_receipts::entitlement) struct Trigger {
     pub(super) id: String,
@@ -32,8 +32,8 @@ fn digest(s: &str) -> bool {
             .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
 }
 
-pub(super) struct Registration<'a> {
-    trigger: &'a Trigger,
+pub(super) struct Registration {
+    trigger: Trigger,
     pub lead: String,
     pub binding: String,
     slot: Option<i64>,
@@ -54,11 +54,7 @@ impl Trigger {
         Ok(())
     }
 
-    pub(super) fn registration(
-        &self,
-        s: &OrchestrationStore,
-        scope: &str,
-    ) -> Result<Registration<'_>> {
+    pub(super) fn registration(&self, s: &OrchestrationStore, scope: &str) -> Result<Registration> {
         self.check(scope)?;
         let (raw,zone,schedule,slot,binding):(String,String,String,Option<i64>,String)=s.conn.query_row(
             "SELECT config_json,timezone,schedule,last_slot_sec,
@@ -91,7 +87,7 @@ impl Trigger {
             _ => return Err(invalid()),
         };
         Ok(Registration {
-            trigger: self,
+            trigger: self.clone(),
             lead,
             binding: hex::encode(fingerprint(&json!(binding))),
             slot,
@@ -111,7 +107,7 @@ struct Root {
     proof: Option<String>,
 }
 
-impl Registration<'_> {
+impl Registration {
     pub(super) fn count(&self) -> usize {
         self.seen.len()
     }
