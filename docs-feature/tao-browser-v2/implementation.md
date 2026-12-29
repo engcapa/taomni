@@ -277,6 +277,8 @@
 
 - **网络服务阶段标记**　固定版 Chromium 在创建主任务执行器、建立子进程 I/O 线程时有两个可观测标记。仅针对已核验的本次 Job 网络进程做有限只读采样，不保存线程名，不参与放行。110 项 Python 测试、额外 3 次无网络子进程读取及 14 项加载器对照通过。[结果](cef-windows-observations.md#network-startup-markers-on-windows-2026-12-29)仅证明观察器可用，真实故障位置与 02B 仍待核验。
 
+- **Windows 进程回收**　监督者现在同时等作业清空和原进程句柄退出。原实现三次强停都曾在退出码就绪前返回。修正后正常关闭、强停、宿主丢失和监督者丢失的 [12 轮惰性进程对照](cef-windows-observations.md#windows-job-lifetime-controls-2026-12-29) 全部通过，独立同名进程正常退出。原 110 项及新增 3 项 Windows 测试通过。历史候选的 44 份输入中仅控制端 `win_process.py` 已变化，未重签、未启动 CEF、未改权限或信任。真实引擎和 02B 门槛仍待验证。
+
 <a id="task-02c"></a>
 ### TASK-02C　画面呈现与真实输入
 

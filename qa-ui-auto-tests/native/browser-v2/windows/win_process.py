@@ -220,9 +220,17 @@ class Job:
 
     def wait_empty(self, timeout: float = 5) -> None:
         deadline = time.monotonic() + timeout
-        while self.members():
-            require(time.monotonic() < deadline, "owned job still has live processes")
-            time.sleep(0.01)
+        while True:
+            members = self.members()
+            # TerminateJobObject can remove the final PID before the retained
+            # owner handle is signalled. A caller may read the exit code as
+            # soon as this returns. Never infer it from an empty PID list.
+            if not members and (self.process is None or self.exit_status() is not None):
+                return
+            remaining = deadline - time.monotonic()
+            require(remaining > 0, "owned job still has live processes" if members
+                    else "owned job owner has not finished exiting")
+            time.sleep(min(remaining, 0.01))
 
     def terminate(self) -> None:
         checked(terminate_job(self.handle, 92))
@@ -235,6 +243,8 @@ class Job:
         try:
             if self.members():
                 self.terminate()
+            elif self.process is not None:
+                self.wait_empty()
         finally:
             if self.process:
                 close(self.process)

@@ -260,6 +260,23 @@ Built `candidate-fd4d5d63fc5055d8` from the local Windows x64 distribution after
 
 After integration at `aa7cabd64`, rechecked the build receipt SHA-256 `aeaf7d90bd3b095618ca7f639a449f93b474ea84f933d82b0536089b2652fdc4`, all 237 payload files, the eight-image signing inventory and all 44 source digests. The recorded QA certificate SHA-256 is `797583EDFF1191B984E00543A060578A521C2DA1C62E8784C9B8ED139E3419D5`. This is build evidence only. There was no trust transition, installation-copy permission change, signed launch, service observation or fixture release for this candidate. Live trust-dependent runs are on hold. The previous launch failure and the 02B and G-CEF-01 blocks remain in effect.
 
+### Windows Job lifetime controls (2026-12-29)
+
+The isolated controller now waits for both an empty Windows Job and the original owner's process handle to signal. In all three forced stops in `bv2-job-life2.log`, Windows had already removed the last process from the Job while the inner controller still observed no exit code. The independent observer later received 92 from the same process object. Two focused tests also reproduced the premature return. The new check uses the original deadline. An unstarted Job still needs only an empty census.
+
+The first attempt used the console interpreter, which created an extra `conhost.exe` per process. The exact roster check rejected it. All helpers exited and the twelve empty scratch directories were removed. The final control uses the GUI interpreter in isolated mode with no window. It verifies membership and image on pinned process handles, holds an outer Job open until the exit assertions finish, and runs a fourth copy of the same interpreter in a separate Job. No signed candidate, network access, installation permissions or trust change is involved.
+
+| Transition | Supervisor, owner, leaf exit codes | Milliseconds from release to all exits |
+|---|---|---|
+| Orderly close | 0, 0, 0 | 69, 94, 93 |
+| Stop the owned Job | 0, 92, 92 | 44, 38, 41 |
+| Lose owner while the leaf is still live | 0, 71, 92 | 33, 42, 46 |
+| Lose supervisor without running its cleanup | 73, 0, 0 | 18, 9, 7 |
+
+All 12 rosters emptied before the observer's fallback cleanup. The independent process survived each transition, failed the cross-Job membership check and exited normally on its own signal. With supervisor loss the owner and leaf did not receive an orderly-exit signal. Their observed zero codes alone would be misleading. These times measure inert helper shutdown only.
+
+Run `python -m unittest discover -s qa-ui-auto-tests/native/browser-v2/lifecycle -p test_job_lifetime.py` in the Windows QA environment. The original 110 controller tests and the three lifetime tests passed. Local JSON receipt `bv2-job-life4.json` SHA-256 `21b7bf4ef18f8a517125bc80f82a9224f53c0fef690e968ff4170951838d0685` includes the five input digests and four process identities per run. Rechecked all 48 identities and cleanup. Against the historical candidate above, only `win_process.py` differs among its 44 recorded inputs. The old receipt is unchanged. Capture the new controller identity in future engine evidence. A real sandboxed host and CEF descendant tree still have to satisfy G-CEF-01.
+
 ## Repeating the control safely
 
 Run the Python 3.11+ tests from the repository root with the QA environment, Pillow with Win32 window capture, psutil and cryptography available. The Windows runner requires x64 MSVC, an offline Cargo cache and PowerShell 7.4+. Use the [offline build and installation procedure](cef-supply-chain-preflight.md) to obtain a new isolated QA build and independently retained receipt digest. Keep the QA certificate, temporary profiles, binaries and runtime observations outside version control.
