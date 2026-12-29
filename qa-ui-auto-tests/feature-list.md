@@ -3827,7 +3827,7 @@ controls:
 - 密码输入弹窗
 - 空密码不可提交（防 Enter 误触）
 
-### 6.6 OpenSSH 配置导入 ✅
+### 6.6 OpenSSH 配置导入与会话树导出 ✅
 
 <!-- feature
 id: F6.6
@@ -3835,7 +3835,16 @@ status: done
 area: sessions/import
 files:
   - src/lib/sessionImportExport.ts
+  - src/components/sidebar/sessionTree/createFolderContextMenu.tsx
+  - src/components/sidebar/sessionTree/createSessionExports.ts
+  - src/lib/fileHelpers.ts
 controls:
+  - id: export-taomni-sessions
+    selector: '[data-testid="context-menu-item-export-taomni-sessions"]'
+    kind: interactive
+  - id: export-sessions-as-csv
+    selector: '[data-testid="context-menu-item-export-sessions-as-csv"]'
+    kind: interactive
   - id: menu-import-sessions
     selector: '[data-testid="menu-import-sessions"]'
     kind: interactive

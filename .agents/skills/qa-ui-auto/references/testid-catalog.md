@@ -5418,6 +5418,8 @@
 
 ## sessions/import (F6.6)
 
+- `[data-testid="context-menu-item-export-taomni-sessions"]` — interactive — F6.6.export-taomni-sessions
+- `[data-testid="context-menu-item-export-sessions-as-csv"]` — interactive — F6.6.export-sessions-as-csv
 - `[data-testid="menu-import-sessions"]` — interactive [optional] — F6.6.menu-import-sessions
 
 ## sessions/multiselect (F-Sidebar-1)
