@@ -188,3 +188,134 @@ it("cleans listeners registered after the panel was closed", async () => {
   const view = render(<BackupSettingsPanel />); view.unmount();
   await act(async () => held.resolve(stop)); expect(stop).toHaveBeenCalledOnce();
 });
+
+const token = "a".repeat(32);
+const archiveMember = { path: "databases/orchestration.db", sizeBytes: 4096, sha256: "b".repeat(64) };
+const reviewed = (review: unknown = token, files = [archiveMember]) => ({
+  formatVersion: 1, appName: "Taomni", appVersion: "0.4.0", createdAt: 1788500000000,
+  backupScope: "core", encrypted: false, files, agentRestoreReview: review,
+});
+const withdrawCalls = () => mocks.invoke.mock.calls.filter(([name, args]) => name === "backup_inspect" && args.withdrawAgentReview);
+const stageCalls = () => mocks.invoke.mock.calls.filter(([name]) => name === "backup_stage_restore");
+
+function reviewFixture(inspect: () => unknown, stage?: (args: Record<string, unknown>) => unknown) {
+  mocks.invoke.mockImplementation(async (cmd, args) => {
+    if (cmd === "backup_inspect") return args.withdrawAgentReview ? null : inspect();
+    if (cmd === "backup_stage_restore" && stage) return stage(args);
+    return h.invoke(cmd, args);
+  });
+  render(<BackupSettingsPanel />);
+  const button = screen.getByTestId("backup-history-restore");
+  button.focus();
+  fireEvent.click(button);
+  return button;
+}
+
+it("R391 explains the previous Windows safety copy with a preview-only CLI and cancels back to that archive", async () => {
+  const button = reviewFixture(() => { throw new Error("AGENT_SAFETY_COPY_REVIEW_REQUIRED"); });
+  const help = await screen.findByTestId("backup-agent-safety-help");
+  expect(help).toHaveTextContent("profile-privacy --agent-safety-copy --profile-dir");
+  expect(help).toHaveTextContent("changeBackupsDirectory, changeSafetyDirectory, changeFiles and stagedIntent");
+  expect(help).toHaveTextContent("future inheritance");
+  expect(help).toHaveTextContent("Leave restore journals in place");
+  expect(help.querySelector("code")).not.toHaveTextContent("--confirm-review");
+  expect(screen.queryByTestId("backup-restore-confirm")).toBeNull();
+  expect(screen.queryByTestId("backup-restore-password")).toBeNull();
+  expect(screen.getByTestId("backup-restore-cancel")).toHaveFocus();
+  act(() => setLocale("zh-CN"));
+  expect(help).toHaveTextContent("请单独使用 --agent-safety-copy");
+  expect(help).toHaveTextContent("请保留恢复日志");
+  fireEvent.keyDown(screen.getByTestId("backup-restore-cancel"), { key: "Escape" });
+  expect(button).toHaveFocus();
+  expect(stageCalls()).toHaveLength(0);
+  expect(mocks.relaunch).not.toHaveBeenCalled();
+  expect(mocks.invoke.mock.calls.some(([cmd]) => String(cmd).includes("cli"))).toBe(false);
+});
+
+it.each([
+  ["archived manifest without a review", () => reviewed(null)],
+  ["wrong token", () => reviewed("bad")],
+  ["duplicate Agent entry", () => reviewed(token, [archiveMember, archiveMember])],
+  ["extraneous token", () => reviewed(token, [])],
+] as const)("R391 refuses a malformed inspection with %s", async (_name, sample) => {
+  reviewFixture(sample);
+  expect(await screen.findByTestId("backup-restore-error")).toHaveTextContent("Cancel and open the archive again");
+  expect(screen.queryByTestId("backup-restore-confirm")).toBeNull();
+  expect(screen.queryByTestId("backup-restore-vault-password")).toBeNull();
+  expect(stageCalls()).toHaveLength(0);
+});
+
+it("R391 releases a late reply only for its original path after cancellation", async () => {
+  const deferredPreview = deferred<unknown>();
+  const button = reviewFixture(() => deferredPreview.promise);
+  fireEvent.click(screen.getByTestId("backup-restore-cancel"));
+  expect(button).toHaveFocus();
+  await act(async () => deferredPreview.resolve(reviewed()));
+  expect(withdrawCalls()).toEqual([["backup_inspect", {
+    path: "/backups/legacy.taobak", password: null, withdrawAgentReview: token,
+  }]]);
+  expect(screen.queryByTestId("backup-restore-dialog")).toBeNull();
+  expect(stageCalls()).toHaveLength(0);
+});
+
+it("R391 withdraws a reviewed archive on an epoch change and consumes no old password or approval", async () => {
+  const previous = useVaultStore.getState();
+  try {
+    reviewFixture(() => reviewed());
+    expect(await screen.findByTestId("backup-agent-review-scope")).toHaveTextContent("five minutes");
+    fireEvent.change(screen.getByTestId("backup-restore-name"), { target: { value: "legacy.taobak" } });
+    fireEvent.change(screen.getByTestId("backup-restore-vault-password"), { target: { value: "temporary" } });
+    act(() => useVaultStore.setState({ securityEpoch: previous.securityEpoch + 2 }));
+    expect(await screen.findByTestId("backup-restore-error")).toHaveTextContent("review changed");
+    expect(screen.getByTestId("backup-restore-cancel")).toHaveFocus();
+    expect(screen.queryByTestId("backup-restore-confirm")).toBeNull();
+    expect(screen.queryByTestId("backup-restore-vault-password")).toBeNull();
+    expect(withdrawCalls()).toHaveLength(1);
+    expect(JSON.stringify(withdrawCalls())).not.toContain("temporary");
+    expect(stageCalls()).toHaveLength(0);
+  } finally {
+    act(() => useVaultStore.setState(previous, true));
+  }
+});
+
+it("R391 preserves the Vault challenge, refuses a replaced archive and never schedules a restart", async () => {
+  reviewFixture(() => reviewed(), (args) => {
+    if (args.vaultPassword !== "current") throw new Error("VAULT_BAD_PASSWORD");
+    throw new Error("AGENT_RESTORE_REVIEW_CHANGED");
+  });
+  await screen.findByTestId("backup-agent-review-scope");
+  const enter = (key: string, value: string) =>
+    fireEvent.change(screen.getByTestId("backup-restore-" + key), { target: { value } });
+  enter("name", "legacy.taobak");
+  const confirm = screen.getByTestId("backup-restore-confirm");
+  fireEvent.click(confirm);
+  expect(stageCalls()).toHaveLength(0);
+  enter("vault-password", "wrong");
+  fireEvent.click(confirm);
+  await waitFor(() => expect(screen.getByTestId("backup-restore-error")).toHaveTextContent("Incorrect vault master password"));
+  expect(withdrawCalls()).toHaveLength(0);
+  enter("vault-password", "current");
+  fireEvent.click(confirm);
+  await waitFor(() => expect(screen.getByTestId("backup-restore-error")).toHaveTextContent("review changed"));
+  expect(stageCalls()).toHaveLength(2);
+  expect(stageCalls()[1][1]).toEqual({
+    path: "/backups/legacy.taobak", password: null, vaultPassword: "current", agentRestoreReview: token,
+  });
+  expect(screen.queryByTestId("backup-restore-staged")).toBeNull();
+  expect(screen.queryByTestId("backup-restore-files")).toBeNull();
+  expect(screen.queryByTestId("backup-restore-confirm")).toBeNull();
+  expect(screen.getByTestId("backup-restore-cancel")).toHaveFocus();
+  expect(mocks.relaunch).not.toHaveBeenCalled();
+});
+
+it("R391 requires an authorized window and retains existing restore material without submitting", async () => {
+  let denied = true;
+  const button = reviewFixture(() => { throw new Error(denied ? "AGENT_RESTORE_MAIN_REQUIRED" : "AGENT_RESTORE_ALREADY_PENDING"); });
+  expect(await screen.findByTestId("backup-restore-error")).toHaveTextContent("main desktop window");
+  fireEvent.click(screen.getByTestId("backup-restore-cancel"));
+  denied = false;
+  fireEvent.click(button);
+  expect(await screen.findByTestId("backup-restore-error")).toHaveTextContent("recovery journal");
+  expect(screen.queryByTestId("backup-restore-name")).toBeNull();
+  expect(stageCalls()).toHaveLength(0);
+});

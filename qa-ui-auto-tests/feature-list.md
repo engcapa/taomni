@@ -13896,6 +13896,14 @@ controls:
 - id: restore-confirm
   selector: '[data-testid="backup-restore-confirm"]'
   kind: interactive
+- id: backup-agent-safety-help
+  selector: '[data-testid="backup-agent-safety-help"]'
+  kind: display
+  optional: true
+- id: backup-agent-review-scope
+  selector: '[data-testid="backup-agent-review-scope"]'
+  kind: display
+  optional: true
 - id: restore-error
   selector: '[data-testid="backup-restore-error"]'
   kind: display
@@ -18783,6 +18791,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R391–R395 的 TC-AGENT-109 覆盖设置中 Agent 安全副本权限提示、仅本人主窗口归档复核、取消返回原归档、Vault 主密码与过期选择撤回。Windows ACL、登录身份、断点恢复、真实 CLI 和重启仍需托管取证。
 
 R386–R390 的 TC-AGENT-108 覆盖公开章节相邻链接、起点改选、方向与双网址确认、单次交付、撤回及替换拒绝。实际文本浏览器进程、网络和工作者领取仍需托管取证。
 

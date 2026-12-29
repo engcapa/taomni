@@ -12,6 +12,7 @@ import { historySearchEN, historySearchZHCN } from "./orchestrationHistorySearch
 import { remoteEN, remoteZHCN } from "./orchestrationRemote";
 import { limitEN, limitZHCN } from "./orchestrationLimit";
 import { calendarEN, calendarZHCN } from "./orchestrationCalendar";
+import { safetyEN, safetyZHCN } from "./orchestrationSafety";
 import { importEN, importZHCN } from "./orchestrationImport";
 import { checkpointEN, checkpointZHCN } from "./orchestrationCheckpoint";
 import { expiryEN, expiryZHCN } from "./orchestrationExpiry";
@@ -27,6 +28,7 @@ import { ptyEN, ptyZHCN } from "./orchestrationPty";
 export const automationEN = {
   ...limitEN,
   ...calendarEN,
+  ...safetyEN,
   ...importEN,
   ...checkpointEN,
   ...expiryEN,
@@ -285,6 +287,7 @@ export const automationEN = {
 export const automationZHCN = {
   ...limitZHCN,
   ...calendarZHCN,
+  ...safetyZHCN,
   ...importZHCN,
   ...checkpointZHCN,
   ...expiryZHCN,

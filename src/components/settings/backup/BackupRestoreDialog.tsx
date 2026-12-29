@@ -16,6 +16,8 @@ export function BackupRestoreDialog({
   handleRetryInspectWithPassword, restoreStaged, relaunchError, restartAfterRestore, restoring, handleConfirmRestore,
 }: RestoreProps) {
   const [confirmation, setConfirmation] = useState("");
+  const cancel = useRef<HTMLButtonElement>(null);
+  const restricted = !!inspectError?.startsWith("orchestration.");
   const password = useRef<HTMLInputElement>(null);
   const errorId = useId();
   const hintId = useId();
@@ -23,13 +25,14 @@ export function BackupRestoreDialog({
   const vaultPasswordError = inspectError === "backupSettings.vaultBadPassword" || inspectError === "backupSettings.vaultPasswordRequired";
   const archivePasswordError = inspectError === "backupSettings.badArchivePassword";
   useEffect(() => {
-    if (vaultPasswordError || archivePasswordError) password.current?.focus();
-  }, [vaultPasswordError, archivePasswordError]);
+    if (restricted && !locked) cancel.current?.focus();
+    else if (vaultPasswordError || archivePasswordError) password.current?.focus();
+  }, [vaultPasswordError, archivePasswordError, restricted, locked]);
 
   return <Modal title={t("backupSettings.restoreModalTitle")} testId="backup-restore-dialog"
     initialFocus='[data-testid="backup-restore-cancel"]' onCancel={dismissRestore}
     footer={<>
-      <Button data-testid="backup-restore-cancel" disabled={locked && relaunchError === null} onClick={dismissRestore}>{t("common.cancel")}</Button>
+      <Button ref={cancel} data-testid="backup-restore-cancel" disabled={locked && relaunchError === null} onClick={dismissRestore}>{t("common.cancel")}</Button>
       {relaunchError !== null && <Button onClick={() => void restartAfterRestore()}>{t("update.restartNow")}</Button>}
       {manifest && <Button variant="danger" data-testid="backup-restore-confirm" busy={restoring}
         disabled={restoreStaged || !archiveName || confirmation !== archiveName}
@@ -43,9 +46,17 @@ export function BackupRestoreDialog({
       </p>
       {inspectError && inspectError !== "backupSettings.inputPasswordForDecrypt" &&
         <p id={errorId} role="alert" data-testid="backup-restore-error" className="rounded border border-ui-danger-border bg-ui-danger-surface p-2 text-ui-danger">
-          {inspectError.startsWith("backupSettings.") ? t(inspectError) : inspectError}
+          {restricted || inspectError.startsWith("backupSettings.") ? t(inspectError) : inspectError}
         </p>}
-      {inspecting ? <p role="status">{t("backupSettings.inspecting")}</p> : manifest ? <>
+      {inspectError === "orchestration.windowsSafetyCopyReview" &&
+        <div className="space-y-2 text-ui-small" data-testid="backup-agent-safety-help">
+          <code className="select-text break-all">{'taomni-cli orchestration profile-privacy --agent-safety-copy --profile-dir "<data-directory>" --json'}</code>
+          <p>{t("orchestration.windowsSafetyCopyScope")}</p>
+          <p>{t("orchestration.windowsSafetyCopyConfirm")}</p>
+        </div>}
+      {restricted ? null : inspecting ? <p role="status">{t("backupSettings.inspecting")}</p> : manifest ? <>
+        {manifest.agentRestoreReview && <p data-testid="backup-agent-review-scope"
+          className="text-ui-small text-theme-muted">{t("orchestration.agentRestoreReview")}</p>}
         <p className="text-theme-muted">{t("backupSettings.provenance", {
           source: manifest.provenance ? `${manifest.provenance.deviceName} · ${manifest.provenance.deviceId}` : t("backupSettings.unknownSource"),
         })}{t("backupSettings.restoreIdentityHint")}</p>

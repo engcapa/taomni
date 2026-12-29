@@ -41,6 +41,7 @@ interface BackupStore {
     path: string,
     password?: string,
     vaultPassword?: string,
+    agentRestoreReview?: string,
   ) => Promise<StageRestoreResult>;
   deleteBackup: (fileName: string) => Promise<void>;
   clearError: () => void;
@@ -116,10 +117,10 @@ export const useBackupStore = create<BackupStore>((set, get) => ({
     return inspectBackup(path, password);
   },
 
-  performStageRestore: async (path, password, vaultPassword) => {
+  performStageRestore: async (path, password, vaultPassword, agentRestoreReview) => {
     set({ restoring: true, error: null });
     try {
-      const res = await stageRestore(path, password, vaultPassword);
+      const res = await stageRestore(path, password, vaultPassword, agentRestoreReview);
       return res;
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);

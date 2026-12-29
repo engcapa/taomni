@@ -10,6 +10,7 @@ export function FleetStartupIssue({ error }: { error: string }) {
         <p>{t("orchestration.windowsProfileRoot")}</p>
         <p>{t("orchestration.windowsProfileStop")}</p>
         <p>{t("orchestration.windowsLeaseReview")}</p>
+        <p>{t("orchestration.windowsSafetyCopyOptional")}</p>
       </div>;
     case "orch.error.acpDocumentDenied":
       return t("orchestration.acpFileDenied");

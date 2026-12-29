@@ -455,3 +455,6 @@ fn native_worker_lease_review_rejects_changes_and_preserves_other_worktrees() {
 
 #[path = "windows_lease_batch_tests.rs"]
 mod batch_tests;
+
+#[path = "windows_safety_copy_tests.rs"]
+mod safety_copy_tests;

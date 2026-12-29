@@ -48,6 +48,7 @@ pub use engine::{BackupCustomOptions, BackupEntryInfo, BackupResult};
 pub use manifest::BackupManifest;
 pub use policy::BackupPolicy;
 pub use restore::StageRestoreResult;
+pub use restore::review::Inspection as BackupInspection;
 
 #[cfg(all(test, feature = "qa-release-trust-gates"))]
 pub(crate) use archive_writer::pack_staged_archive_with_plugins;
@@ -77,16 +78,37 @@ pub async fn backup_create(
 /// Inspect a backup archive and return its manifest.
 #[tauri::command]
 pub async fn backup_inspect(
+    window: tauri::WebviewWindow,
     app: AppHandle,
     path: String,
     password: Option<String>,
-) -> Result<BackupManifest, String> {
+    withdraw_agent_review: Option<String>,
+) -> Result<Option<BackupInspection>, String> {
+    let owner = restore::review::Origin::capture(&app, &window);
+    if let Some(token) = withdraw_agent_review {
+        if password.is_some() {
+            return Err("AGENT_RESTORE_REVIEW_CHANGED".into());
+        }
+        app.state::<scheduler::BackupCoordinator>()
+            .agent_reviews
+            .withdraw(&owner, std::path::Path::new(&path), &token)?;
+        return Ok(None);
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let coordinator = app.state::<scheduler::BackupCoordinator>();
         let _operation = coordinator.operation.lock().map_err(|e| e.to_string())?;
         let _process_operation = coordination::BackupProcessLock::acquire(&app)?;
         let p = PathBuf::from(path);
-        restore::inspect_archive(&p, password.as_deref())
+        coordinator
+            .agent_reviews
+            .inspect(
+                &crate::resolved_app_data_dir(&app)?,
+                &p,
+                password.as_deref(),
+                &owner,
+                || restore::review::Origin::capture(&app, &window),
+            )
+            .map(Some)
     })
     .await
     .map_err(|e| format!("inspect task join error: {e}"))?
@@ -95,11 +117,14 @@ pub async fn backup_inspect(
 /// Verify and stage a backup archive for restart restoration.
 #[tauri::command]
 pub async fn backup_stage_restore(
+    window: tauri::WebviewWindow,
     app: AppHandle,
     path: String,
     password: Option<String>,
     vault_password: Option<String>,
+    agent_restore_review: Option<String>,
 ) -> Result<StageRestoreResult, String> {
+    let owner = restore::review::Origin::capture(&app, &window);
     let vault_password = vault_password.map(zeroize::Zeroizing::new);
     tauri::async_runtime::spawn_blocking(move || {
         let coordinator = app.state::<scheduler::BackupCoordinator>();
@@ -111,7 +136,20 @@ pub async fn backup_stage_restore(
             vault_password.as_deref().map(String::as_str),
         )?;
         let p = PathBuf::from(path);
-        restore::stage_restore(&app, &p, password.as_deref())
+        let service = state.core.orchestration.service();
+        coordinator.agent_reviews.stage(
+            &crate::resolved_app_data_dir(&app)?,
+            &p,
+            password.as_deref(),
+            agent_restore_review.as_deref(),
+            &owner,
+            || restore::review::Origin::capture(&app, &window),
+            || {
+                service
+                    .agent_restore_guard(owner.vault_epoch)
+                    .map_err(|_| "AGENT_RESTORE_REVIEW_CHANGED".to_string())
+            },
+        )
     })
     .await
     .map_err(|e| format!("stage restore join error: {e}"))?

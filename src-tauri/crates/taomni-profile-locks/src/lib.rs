@@ -9,6 +9,8 @@ mod lease;
 #[cfg(any(windows, test))]
 mod lease_batches;
 mod paths;
+#[cfg(any(windows, test))]
+mod safety_copy;
 mod wait;
 
 #[cfg(windows)]

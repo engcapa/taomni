@@ -312,6 +312,23 @@ impl OrchestrationService {
         Ok(epoch)
     }
 
+    /// Keep the captured Vault epoch valid only while publishing the two
+    /// prepared Agent restore names. Never hold this gate through extraction.
+    pub(crate) fn agent_restore_guard(
+        &self,
+        epoch: u64,
+    ) -> Result<std::sync::MutexGuard<'_, ()>, OrchestrationError> {
+        let gate = self.authority_guard("backup.agent_restore", epoch)?;
+        if !self.is_primary_writer() || self.is_read_only() {
+            return Err(OrchestrationError::new(
+                ErrorCode::ScopeDenied,
+                false,
+                "orch.error.restoreWriterRequired",
+            ));
+        }
+        Ok(gate)
+    }
+
     pub(super) fn authority_guard(
         &self,
         command: &str,

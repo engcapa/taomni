@@ -30,6 +30,15 @@ fn failure(code: &str, status: u8) -> ExitCode {
 }
 
 pub(super) fn run(args: &[String]) -> ExitCode {
+    if let Some((path, review)) = safety_option(args) {
+        #[cfg(windows)]
+        return windows_safety(path, review);
+        #[cfg(not(windows))]
+        {
+            let _ = (path, review);
+            return failure("WINDOWS_REQUIRED", 5);
+        }
+    }
     let (workers, rest) = worker_option(args);
     let (batch, rest) = batch_option(workers, rest);
     let (include_root, rest) = directory_option(rest);
@@ -49,6 +58,54 @@ pub(super) fn run(args: &[String]) -> ExitCode {
             let _ = (batch, include_root);
             failure("WINDOWS_REQUIRED", 5)
         }
+    }
+}
+
+fn safety_option(args: &[String]) -> Option<(&str, Option<&str>)> {
+    match args {
+        [scope, rest @ ..] if scope == "--agent-safety-copy" => parse(rest),
+        _ => None,
+    }
+}
+
+#[cfg(any(windows, test))]
+fn safety_digest(path: &str, evidence: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    hash.update(b"taomni.profile-privacy.agent-safety-copy.v1\0");
+    hash.update(path.as_bytes());
+    hash.update([0]);
+    hash.update(evidence);
+    hex::encode(hash.finalize())
+}
+
+#[cfg(windows)]
+fn windows_safety(path: &str, expected: Option<&str>) -> ExitCode {
+    use taomni_profile_locks::windows_private_files::{SafetyCopyReview, review_safety_copy_acl};
+    let mut report = SafetyCopyReview::default();
+    let mut review = String::new();
+    let mut attempted = false;
+    let result = review_safety_copy_acl(std::path::Path::new(path), |scope, evidence| {
+        review = safety_digest(path, evidence);
+        report = scope;
+        attempted = report.changes() && expected == Some(review.as_str());
+        attempted
+    });
+    match result {
+        Err(_) if attempted => failure("PROTECTION_INCOMPLETE_REVIEW_AGAIN", 6),
+        Err(_) => failure("AGENT_SAFETY_COPY_UNSAFE_OR_BUSY", 3),
+        Ok(false) if expected.is_some() => failure("PROFILE_REVIEW_CHANGED", 4),
+        Ok(applied) => emit_json_and_exit(
+            &json!({
+                "ok":true,"scope":"agent-safety-copy","review":review,"applied":applied,
+                "liveDatabase":report.live_database,"stagedIntent":report.staged_intent,
+                "backupsDirectory":report.backups_directory,"safetyDirectory":report.safety_directory,
+                "changeBackupsDirectory":report.change_backups_directory,
+                "changeSafetyDirectory":report.change_safety_directory,
+                "files":report.files,"changeFiles":report.change_files,
+            }),
+            0,
+        ),
     }
 }
 
@@ -295,5 +352,52 @@ mod tests {
         assert_ne!(reviewed, lease_digest(path, false, b"input"));
         assert_ne!(reviewed, lease_digest("D", true, b"input"));
         assert_ne!(reviewed, lease_digest(path, true, b"changed"));
+    }
+
+    #[test]
+    fn r391_agent_copy_preview_and_apply_have_a_single_scope() {
+        let args = |v: &str| v.split_whitespace().map(str::to_owned).collect::<Vec<_>>();
+        let scope = "--agent-safety-copy";
+        let path = r"C:\qa";
+        let digest = "f".repeat(64);
+        let base = format!("{scope} --profile-dir {path}");
+        assert_eq!(
+            safety_option(&args(&format!("{base} --json"))),
+            Some((path, None))
+        );
+        assert_eq!(
+            safety_option(&args(&format!("{base} --confirm-review {digest} --json"))),
+            Some((path, Some(digest.as_str())))
+        );
+        for bad in [
+            format!("{base} --confirm-review {} --json", digest.to_uppercase()),
+            format!("{base} --json --confirm-review {digest}"),
+            format!("{scope} --include-profile-root --profile-dir {path} --json"),
+            format!("--worker-leases {base} --json"),
+            format!("{scope} --worker-leases --next-batch --profile-dir {path} --json"),
+            format!("{scope} {base} --json"),
+            format!("{base} --file other.db --json"),
+            format!("{base} --delete --json"),
+            format!("{base} --confirm-review {digest} --confirm-review {digest} --json"),
+        ] {
+            let words = args(&bad);
+            assert!(safety_option(&words).is_none(), "{bad}");
+            let (workers, rest) = worker_option(&words);
+            let (_, rest) = batch_option(workers, rest);
+            assert!(parse(directory_option(rest).1).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn r391_copy_review_cannot_authorize_a_lease_another_profile_or_different_objects() {
+        let path = r"C:\qa";
+        let proof = b"identity";
+        let token = safety_digest(path, proof);
+        assert_eq!(token.len(), 64);
+        assert_ne!(token, safety_digest(r"D:\qa", proof));
+        assert_ne!(token, safety_digest(path, b"changed"));
+        for batched in [true, false] {
+            assert_ne!(token, lease_digest(path, batched, proof));
+        }
     }
 }

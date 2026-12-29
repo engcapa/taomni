@@ -34,11 +34,15 @@ it("offers only offline review guidance on a profile failure and retries subscri
   expect(help).toHaveTextContent("--worker-leases --next-batch on both calls");
   expect(help).toHaveTextContent("selectedWorkers and remainingWorkers");
   expect(help).toHaveTextContent("until both change counts are zero");
+  expect(help).toHaveTextContent("review it separately with --agent-safety-copy");
+  expect(help).toHaveTextContent("Keep any pending restore or journal");
   expect(screen.getByTestId("agents-dispatch-open")).toBeDisabled();
   act(() => setLocale("zh-CN"));
   expect(help).toHaveTextContent("可信备份");
   expect(help).toHaveTextContent("单独检查旧 Worker 租约");
   expect(help).toHaveTextContent("每批完成后重新预览");
+  expect(help).toHaveTextContent("单独用 --agent-safety-copy");
+  expect(help).toHaveTextContent("保留待恢复资料和日志");
   expect(help).toHaveTextContent("--worker-leases --next-batch");
   window.history.replaceState({}, "", "/?fleetFixture=run-tools");
   fireEvent.click(screen.getByTestId("fleet-reconnect"));

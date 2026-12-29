@@ -289,6 +289,11 @@ pub use lease_review::{
 mod worker_leases;
 pub use worker_leases::{remove_worker_lease_if, write_worker_lease};
 
+#[path = "windows_safety_copy.rs"]
+mod safety_copy;
+pub use crate::safety_copy::SafetyCopyReview;
+pub use safety_copy::review_safety_copy_acl;
+
 #[path = "windows_directory_review.rs"]
 mod directory_review;
 const WRITE_DAC: u32 = 0x0004_0000;

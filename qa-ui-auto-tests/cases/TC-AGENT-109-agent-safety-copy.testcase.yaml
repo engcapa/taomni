@@ -1,0 +1,400 @@
+id: TC-AGENT-109
+title: Review an Agent safety copy offline and withdraw a changed restore decision
+description: Browser-only refusal, dismissal and replacement projections in Settings and Fleet. No file access, ACL change
+  or desktop restart occurs in this case. Verify real Windows behavior in the separate hosted cases.
+modes:
+- browser
+covers:
+- F-WS-6
+- F-BACKUP-1
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- backup
+- regression
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}/?agentRestoreFixture=windows
+- vault_first_run: qa-agent-109
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: backup
+- wait_for: '[data-testid="backup-local-select"]'
+- set_check:
+    selector: '[data-testid="backup-local-select"]'
+    checked: true
+- click: '[data-testid="backup-selected-start"]'
+- wait_for:
+    selector: :nth-child(1 of [data-testid="backup-cloud-job"][data-operation="local"][data-phase="completed"]) [data-testid="backup-local-restore"]
+    timeout_sec: 90
+- press:
+    selector: :nth-child(1 of [data-testid="backup-cloud-job"][data-operation="local"][data-phase="completed"]) [data-testid="backup-local-restore"]
+    key: Enter
+- wait_for: '[data-testid="backup-agent-safety-help"]'
+- assert_text:
+    selector: '[data-testid="backup-restore-error"]'
+    contains: Keep the archive and any pending restore
+- assert_text:
+    selector: '[data-testid="backup-agent-safety-help"]'
+    contains: profile-privacy --agent-safety-copy --profile-dir
+- assert_text:
+    selector: '[data-testid="backup-agent-safety-help"]'
+    contains: changeBackupsDirectory, changeSafetyDirectory, changeFiles and stagedIntent
+- assert_text:
+    selector: '[data-testid="backup-agent-safety-help"]'
+    contains: pre_restore_safety_copy
+- assert_text:
+    selector: '[data-testid="backup-agent-safety-help"]'
+    contains: future inheritance
+- assert_text:
+    selector: '[data-testid="backup-agent-safety-help"]'
+    contains: Leave restore journals in place
+- assert_not_visible: '[data-testid="backup-restore-confirm"]'
+- assert_not_visible: '[data-testid="backup-restore-vault-password"]'
+- assert_not_visible: '[data-testid="backup-restore-password"]'
+- assert_focus_on: '[data-testid="backup-restore-cancel"]'
+- press: Escape
+- assert_not_visible: '[data-testid="backup-restore-dialog"]'
+- assert_focus_on: :nth-child(1 of [data-testid="backup-cloud-job"][data-operation="local"][data-phase="completed"]) [data-testid="backup-local-restore"]
+- press:
+    selector: :nth-child(1 of [data-testid="backup-cloud-job"][data-operation="local"][data-phase="completed"]) [data-testid="backup-local-restore"]
+    key: Enter
+- wait_for: '[data-testid="backup-agent-review-scope"]'
+- assert_text:
+    selector: '[data-testid="backup-agent-review-scope"]'
+    contains: five minutes
+- assert_text:
+    selector: '[data-testid="backup-restore-files"]'
+    contains: databases/orchestration.db
+- assert_not_visible: '[data-testid="backup-agent-safety-help"]'
+- assert_focus_on: '[data-testid="backup-restore-cancel"]'
+- fill:
+    selector: '[data-testid="backup-restore-name"]'
+    value: wrong.taobak
+- assert_disabled: '[data-testid="backup-restore-confirm"]'
+- press: Escape
+- assert_not_visible: '[data-testid="backup-restore-dialog"]'
+- assert_focus_on: :nth-child(1 of [data-testid="backup-cloud-job"][data-operation="local"][data-phase="completed"]) [data-testid="backup-local-restore"]
+- press:
+    selector: :nth-child(1 of [data-testid="backup-cloud-job"][data-operation="local"][data-phase="completed"]) [data-testid="backup-local-restore"]
+    key: Enter
+- wait_for: '[data-testid="backup-agent-review-scope"]'
+- assert_disabled: '[data-testid="backup-restore-confirm"]'
+- fill:
+    selector: '[data-testid="backup-restore-name"]'
+    value: manual.taobak
+- click: '[data-testid="backup-restore-confirm"]'
+- assert_text:
+    selector: '[data-testid="backup-restore-error"]'
+    contains: Vault master password is required
+- assert_focus_on: '[data-testid="backup-restore-vault-password"]'
+- fill:
+    selector: '[data-testid="backup-restore-vault-password"]'
+    value: wrong-password
+- click: '[data-testid="backup-restore-confirm"]'
+- assert_text:
+    selector: '[data-testid="backup-restore-error"]'
+    contains: Incorrect vault master password
+- assert_not_visible: '[data-testid="backup-restore-staged"]'
+- fill:
+    selector: '[data-testid="backup-restore-vault-password"]'
+    value: qa-agent-109
+- click: '[data-testid="backup-restore-confirm"]'
+- assert_text:
+    selector: '[data-testid="backup-restore-error"]'
+    contains: Cancel and open the archive again
+- assert_not_visible: '[data-testid="backup-restore-files"]'
+- assert_not_visible: '[data-testid="backup-restore-confirm"]'
+- assert_not_visible: '[data-testid="backup-restore-vault-password"]'
+- assert_not_visible: '[data-testid="backup-restore-staged"]'
+- assert_focus_on: '[data-testid="backup-restore-cancel"]'
+- press: Enter
+- assert_not_visible: '[data-testid="backup-restore-dialog"]'
+- assert_focus_on: :nth-child(1 of [data-testid="backup-cloud-job"][data-operation="local"][data-phase="completed"]) [data-testid="backup-local-restore"]
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=profile-review
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-profile-help"]'
+- assert_text:
+    selector: '[data-testid="fleet-profile-help"]'
+    contains: --include-profile-root
+- assert_text:
+    selector: '[data-testid="fleet-profile-help"]'
+    contains: --worker-leases --next-batch
+- assert_text:
+    selector: '[data-testid="fleet-profile-help"]'
+    contains: review it separately with --agent-safety-copy
+- assert_text:
+    selector: '[data-testid="fleet-profile-help"]'
+    contains: Keep any pending restore or journal
+- assert_disabled: '[data-testid="agents-dispatch-open"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Read offline-only recovery guidance when a previous Windows Agent safety copy cannot be verified.
+    ui_standard:
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-03
+    - UI-KEY-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 5
+    - 7
+    - 8
+    - 10
+    - 22
+    checkpoints:
+    - step: 3
+      expectation: The isolated desktop is ready.
+    - step: 6
+      expectation: A local backup can be selected.
+    - step: 9
+      expectation: A completed local archive offers a restore decision.
+    - step: 11
+      expectation: The Windows safety-copy refusal opens the recovery steps.
+    - step: 12
+      expectation: The failed review explicitly protects existing material.
+    - step: 13
+      expectation: The preview uses the standalone safety scope.
+    - step: 14
+      expectation: The user can compare every change group.
+    - step: 15
+      expectation: The compatibility folder is distinguished from the live database.
+    - step: 16
+      expectation: A parent permission change also affects future objects.
+    - step: 17
+      expectation: Interrupted recovery is preserved.
+    - step: 18
+      expectation: The refusal cannot launch a restore.
+    - step: 19
+      expectation: The recovery guidance has no Vault prompt.
+    - step: 20
+      expectation: No archive password is requested to cure a permission failure.
+    - step: 21
+      expectation: The safe action owns initial focus.
+    - step: 23
+      expectation: Escape closes the original modal.
+    - step: 24
+      expectation: The exact originating archive owns focus again.
+    results:
+    - 3
+    - 6
+    - 9
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+    - 23
+    - 24
+  - id: R2
+    requirement: Reopen the same backup and require a fresh decision for its Agent inventory.
+    ui_standard:
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-DST-01
+    - UI-DST-02
+    - UI-INP-01
+    - UI-INP-06
+    - UI-BTN-01
+    - UI-BTN-04
+    actions:
+    - 25
+    - 31
+    - 33
+    checkpoints:
+    - step: 26
+      expectation: A successful fresh inspection identifies the Agent archive.
+    - step: 27
+      expectation: The user sees the review lifetime.
+    - step: 28
+      expectation: The reviewed Agent member appears in the existing file inventory.
+    - step: 29
+      expectation: A stale recovery message cannot replace a new inspection.
+    - step: 30
+      expectation: Cancel remains the default confirmation action.
+    - step: 32
+      expectation: A mismatched name cannot confirm the archive.
+    - step: 34
+      expectation: Cancellation clears the local confirmation.
+    - step: 35
+      expectation: The exact originating archive owns focus again.
+    results:
+    - 26
+    - 27
+    - 28
+    - 29
+    - 30
+    - 32
+    - 34
+    - 35
+  - id: R3
+    requirement: Refuse a changed archive after the current Vault challenge, then return to the same backup.
+    ui_standard:
+    - UI-DLG-04
+    - UI-DLG-07
+    - UI-DST-01
+    - UI-DST-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-04
+    actions:
+    - 36
+    - 39
+    - 40
+    - 43
+    - 44
+    - 47
+    - 48
+    - 55
+    checkpoints:
+    - step: 37
+      expectation: The next decision has a fresh review.
+    - step: 38
+      expectation: The cancelled name is no longer authorizing the action.
+    - step: 41
+      expectation: The existing Vault requirement still applies.
+    - step: 42
+      expectation: The missing-password error focuses the original password field.
+    - step: 45
+      expectation: The password check prevents staging.
+    - step: 46
+      expectation: A rejected credential produces no completion status.
+    - step: 49
+      expectation: A changed archive invalidates the original decision.
+    - step: 50
+      expectation: The old file list is withdrawn.
+    - step: 51
+      expectation: The stale confirmation cannot be retried.
+    - step: 52
+      expectation: The password field is cleared and removed.
+    - step: 53
+      expectation: No restart is offered for an unverified handoff.
+    - step: 54
+      expectation: The original modal remains cancellable by keyboard.
+    - step: 56
+      expectation: Enter activates only the focused Cancel action.
+    - step: 57
+      expectation: The exact originating archive owns focus again.
+    - step: 58
+      expectation: Failure, cancellation and recovery leave the desktop operational.
+    results:
+    - 37
+    - 38
+    - 41
+    - 42
+    - 45
+    - 46
+    - 49
+    - 50
+    - 51
+    - 52
+    - 53
+    - 54
+    - 56
+    - 57
+    - 58
+  - id: R4
+    requirement: Keep the older Fleet startup guidance and the safety copy scope separate from worker leases.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-I18N-01
+    actions:
+    - 59
+    - 61
+    checkpoints:
+    - step: 60
+      expectation: The primary desktop exposes Fleet.
+    - step: 62
+      expectation: A profile failure opens the offline instructions.
+    - step: 63
+      expectation: The profile-root scope is preserved.
+    - step: 64
+      expectation: The worker-lease scope is preserved.
+    - step: 65
+      expectation: The rolling copy requires its own preview.
+    - step: 66
+      expectation: Existing recovery material must be retained.
+    - step: 67
+      expectation: No agent can be started during a profile failure.
+    - step: 68
+      expectation: The guidance is passive and leaves Fleet available for retry.
+    results:
+    - 60
+    - 62
+    - 63
+    - 64
+    - 65
+    - 66
+    - 67
+    - 68
+  visual:
+  - check: Check recovery guidance, archive preview and cancellation
+    method: manual
+    reason: Check English and Simplified Chinese, narrow settings and Agent windows, both themes and font-size endpoints.
+      Verify wrapped command text, exact case and punctuation, the visible Cancel focus ring, and legible error and recovery
+      text. The CLI guidance stays selectable and passive.
+  native:
+  - check: Exercise the matched Windows CLI on an isolated local NTFS profile
+    method: external
+    reason: Use native_agent_safety_copy_pins_offline_ownership_membership_and_staged_intent and windows_cli_applies_only_the_fresh_agent_safety_review.
+      Keep source SHA, paired CLI identity, runner and redacted owner, logon, ACL, file identities, existing and absent members,
+      no-change preview, review rejection and fresh postcheck. Cover active desktop handles, hard links, junctions, an untrusted
+      writer, stale confirmation, missing live Agent database and unchanged unrelated files.
+  - check: Restore across a real interrupted handoff with an existing intent
+    method: external
+    reason: Run native_agent_restore_rechecks_a_reviewed_safety_copy_before_staging and retain TC-AGENT-013 and TC-AGENT-036.
+      Verify failure before publishing, a pre-existing uncommitted intent without a journal, exclusive offline repair, original
+      intent preservation, successful restart and the correct backup and live SQLite families. Reject a journal, orphaned
+      sidecars, mixed versions and stale scope. Recheck WAL reopen and active profile locks. Compare a legacy archive without
+      Agent members.
+  - check: Verify desktop ownership, approvals and keyboard delivery
+    method: external
+    reason: Use isolated native QA desktops on each supported platform. Verify the main and detached windows, standard Vault
+      challenge, lock while verifying, a changed archive with the same name, reviewer expiration, cancellation and late replies.
+      Confirm no CLI launch, no restore or relaunch on failure, current archive name required and focus returned to the original
+      backup. Check AppKit menu dispatch and IME composition as applicable.
+ui_standard:
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-DST-01
+- UI-DST-02
+- UI-I18N-01
+- UI-I18N-04
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-KEY-01
+- UI-PAT-06

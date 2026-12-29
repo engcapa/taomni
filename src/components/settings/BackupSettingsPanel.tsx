@@ -1,6 +1,7 @@
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { agentRestoreError, changedReview, validRestorePreview, withdrawAgentReview } from "../../lib/backupAgentReview";
 import { basename } from "../../lib/filePaths";
 import type { BackupManifest } from "../../lib/backup";
 import { useT } from "../../lib/i18n";
@@ -16,6 +17,8 @@ import { BackupSettingsView } from "./backup/BackupSettingsView";
 export function BackupSettingsPanel() {
   const t = useT();
   const vaultState = useVaultStore((s) => s.state);
+  const vaultEpoch = useVaultStore((s) => s.securityEpoch);
+  const vaultBlocked = useVaultStore((s) => s.state === "locked" || s.transitionPending || s.requiresUnlock);
   const refreshVault = useVaultStore((s) => s.refresh);
 
   const {
@@ -45,6 +48,7 @@ export function BackupSettingsPanel() {
   const [restoreModalOpen, setRestoreModalOpen] = useState(false);
   const restoreRequest = useRef(0);
   const staging = useRef(false);
+  const review = useRef<{ path: string; token: string; epoch: number } | null>(null);
   const [selectedRestorePath, setSelectedRestorePath] = useState<string | null>(null);
   const [inspecting, setInspecting] = useState(false);
   const [manifest, setManifest] = useState<BackupManifest | null>(null);
@@ -148,9 +152,37 @@ export function BackupSettingsPanel() {
     }
   };
 
+  const discardReview = useCallback(() => {
+    const prior = review.current;
+    review.current = null;
+    if (prior) withdrawAgentReview(prior.path, prior.token);
+  }, []);
+
+  const withdrawPreview = useCallback((key: string) => {
+    discardReview();
+    clearError();
+    setManifest(null);
+    setRestorePassword("");
+    setRestoreVaultPassword("");
+    setInspectError(key);
+  }, [clearError, discardReview]);
+
+  useEffect(() => () => {
+    ++restoreRequest.current;
+    if (!staging.current) discardReview();
+  }, [discardReview]);
+
+  useEffect(() => {
+    if (!staging.current && review.current && (review.current.epoch !== vaultEpoch || vaultBlocked)) {
+      withdrawPreview(changedReview);
+    }
+  }, [vaultBlocked, vaultEpoch, withdrawPreview]);
+
   const dismissRestore = () => {
     if (staging.current || (restoreStaged && relaunchError === null)) return;
     ++restoreRequest.current;
+    discardReview();
+    setManifest(null);
     setRestoreModalOpen(false);
     setSelectedRestorePath(null);
     setRestorePassword("");
@@ -163,11 +195,25 @@ export function BackupSettingsPanel() {
     setInspectError(null);
     try {
       const meta = await inspectArchive(filePath, archivePassword);
-      if (request === restoreRequest.current) setManifest(meta);
+      if (request !== restoreRequest.current) {
+        withdrawAgentReview(filePath, meta.agentRestoreReview);
+        return;
+      }
+      const active = useVaultStore.getState();
+      if (!validRestorePreview(meta) || (meta.agentRestoreReview && (vaultEpoch !== active.securityEpoch
+        || active.transitionPending || active.requiresUnlock || active.state === "locked"))) {
+        withdrawAgentReview(filePath, meta.agentRestoreReview);
+        withdrawPreview(changedReview);
+        return;
+      }
+      if (meta.agentRestoreReview) review.current = { path: filePath, token: meta.agentRestoreReview, epoch: vaultEpoch };
+      setManifest(meta);
     } catch (error) {
       if (request !== restoreRequest.current) return;
       const message = error instanceof Error ? error.message : String(error);
-      if (message.includes("BACKUP_PASSWORD_REQUIRED")) setInspectError("backupSettings.inputPasswordForDecrypt");
+      const refusal = agentRestoreError(message);
+      if (refusal) withdrawPreview(refusal);
+      else if (message.includes("BACKUP_PASSWORD_REQUIRED")) setInspectError("backupSettings.inputPasswordForDecrypt");
       else if (message.includes("BACKUP_BAD_PASSWORD")) setInspectError("backupSettings.badArchivePassword");
       else setInspectError(message);
     } finally {
@@ -176,6 +222,7 @@ export function BackupSettingsPanel() {
   };
 
   const openRestoreModal = async (filePath: string) => {
+    discardReview();
     setSelectedRestorePath(filePath);
     setRestoreModalOpen(true);
     setManifest(null);
@@ -207,6 +254,12 @@ export function BackupSettingsPanel() {
         staging.current || restoreStaged) return;
     setInspectError(null);
 
+    if (manifest.agentRestoreReview && (!review.current || review.current.token !== manifest.agentRestoreReview
+      || review.current.path !== selectedRestorePath || review.current.epoch !== vaultEpoch || vaultBlocked)) {
+      withdrawPreview(changedReview);
+      return;
+    }
+
     if (vaultState !== "empty" && !restoreVaultPassword.trim()) {
       setInspectError("backupSettings.vaultPasswordRequired");
       return;
@@ -218,16 +271,23 @@ export function BackupSettingsPanel() {
         selectedRestorePath,
         restorePassword.trim() ? restorePassword.trim() : undefined,
         vaultState !== "empty" ? restoreVaultPassword.trim() : undefined,
+        manifest.agentRestoreReview,
       );
+      review.current = null;
       setRestoreStaged(true);
       setTimeout(() => void restartAfterRestore(), 1500);
     } catch (e) {
       staging.current = false;
       const msg = e instanceof Error ? e.message : String(e);
-      if (msg.includes("VAULT_BAD_PASSWORD")) {
+      const refusal = agentRestoreError(msg);
+      if (refusal) {
+        withdrawPreview(refusal);
+      } else if (msg.includes("VAULT_BAD_PASSWORD")) {
         setInspectError("backupSettings.vaultBadPassword");
       } else if (msg.includes("VAULT_PASSWORD_REQUIRED")) {
         setInspectError("backupSettings.vaultPasswordRequired");
+      } else if (manifest.agentRestoreReview) {
+        withdrawPreview(changedReview);
       } else {
         console.error("Failed to stage restore", e);
         setInspectError(e instanceof Error ? e.message : String(e));

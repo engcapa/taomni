@@ -191,6 +191,41 @@ impl LogonIdentity {
         Ok(bytes)
     }
 
+    // Bind an offline review to the same interactive logon, including
+    // unchanged guards and their actual ACLs. These bytes stay local.
+    pub(super) fn safety_evidence(&self, handle: BorrowedHandle<'_>) -> io::Result<Vec<u8>> {
+        let acl = actual_acl(handle)?;
+        if !self.trusted_container_acl(&acl) {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        let mut out = Vec::new();
+        out.extend_from_slice(&self.session.to_le_bytes());
+        out.extend_from_slice(&self.authentication_id.low.to_le_bytes());
+        out.extend_from_slice(&self.authentication_id.high.to_le_bytes());
+        out.extend_from_slice(self.sid.as_bytes());
+        out.push(0);
+        out.push(u8::from(acl.protected));
+        for entry in acl.entries {
+            out.extend([entry.kind, entry.flags]);
+            out.extend_from_slice(&entry.mask.to_le_bytes());
+            out.extend_from_slice(entry.sid.as_bytes());
+            out.push(0);
+        }
+        Ok(out)
+    }
+
+    pub(super) fn exact_sqlite_directory(&self, dir: BorrowedHandle<'_>) -> bool {
+        actual_acl(dir).is_ok_and(|acl| {
+            acl.owner == self.sid
+                && acl.protected
+                && acl.entries.len() == 1
+                && acl.entries[0].kind == 0
+                && acl.entries[0].flags == 3
+                && matches!(acl.entries[0].mask, 0x001f_01ff | 0x1000_0000)
+                && acl.entries[0].sid == self.sid
+        })
+    }
+
     pub(super) fn private_file_sddl(&self) -> String {
         format!("O:{}D:P(A;;FA;;;{})", self.sid, self.sid)
     }

@@ -24,17 +24,44 @@ export function rememberBackupPreview(path: string, range: BackupRange, encrypte
   localStorage.setItem(archivesKey, JSON.stringify({ ...archives(), [path]: { manifest, encrypted } }));
 }
 
+// An explicit browser-only sequence to check refusal and re-inspection.
+// No real filesystem permissions or restore result are simulated.
+let warned = false;
+let pending: { path: string; token: string } | null = null;
+
 export function backupRestoreStub(command: string, args: Record<string, unknown>): unknown {
   const path = typeof args.path === "string" ? args.path : "";
+  if (command === "backup_inspect" && args.withdrawAgentReview !== undefined) {
+    if (pending?.path === path && pending.token === args.withdrawAgentReview) pending = null;
+    return null;
+  }
+  const review = new URLSearchParams(window.location.search).get("agentRestoreFixture") === "windows";
   const archive = archives()[path];
   if (!archive) throw new Error("Preview archive is unavailable; create a local backup first");
   if (archive.encrypted) throw new Error("Encrypted archive verification requires native testing");
+  if (command === "backup_inspect" && review) {
+    if (!warned) {
+      warned = true;
+      throw new Error("AGENT_SAFETY_COPY_REVIEW_REQUIRED");
+    }
+    const token = crypto.randomUUID().replaceAll("-", "");
+    pending = { path, token };
+    return { ...archive.manifest, agentRestoreReview: token, files: [...archive.manifest.files,
+      { path: "databases/orchestration.db", sha256: "1".repeat(64), sizeBytes: 4096 }] };
+  }
   if (command === "backup_inspect") return archive.manifest;
   if (command !== "backup_stage_restore") throw new Error("Unsupported preview restore operation");
   const vault = loadStubVault();
   if (vault.state !== "empty") {
     if (typeof args.vaultPassword !== "string" || !args.vaultPassword.trim()) throw new Error("VAULT_PASSWORD_REQUIRED");
     if (args.vaultPassword !== vault.masterPassword) throw new Error("VAULT_BAD_PASSWORD");
+  }
+  if (review || args.agentRestoreReview !== undefined) {
+    if (!pending || pending.token !== args.agentRestoreReview || pending.path !== path) {
+      throw new Error("AGENT_RESTORE_MAIN_REQUIRED");
+    }
+    pending = null;
+    throw new Error("AGENT_RESTORE_REVIEW_CHANGED");
   }
   localStorage.setItem(stagedKey, JSON.stringify({ path, manifest: archive.manifest }));
   return { manifest: archive.manifest, restartRequired: true, message: "Preview restore staged; native apply is not simulated" };

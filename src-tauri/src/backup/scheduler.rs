@@ -10,6 +10,7 @@ const DAY_MS: i64 = 24 * 60 * 60 * 1_000;
 #[derive(Default)]
 pub struct BackupCoordinator {
     pub operation: Mutex<()>,
+    pub(super) agent_reviews: super::restore::review::Reviews,
     exit_started: AtomicBool,
     exit_finished: AtomicBool,
 }

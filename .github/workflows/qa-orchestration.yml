@@ -63,7 +63,7 @@ jobs:
           cargo test --locked -p taomni-profile-locks trusted_profile_acl_rejects_other_owners_and_each_write_like_right 2>&1 | tee ../evidence/windows-profile-acl-policy.log
           grep -F 'trusted_profile_acl_rejects_other_owners_and_each_write_like_right ... ok' ../evidence/windows-profile-acl-policy.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-profile-acl-policy.log
-          for scenario in native_private_discovery_file_protects_create_read_replace_and_remove native_discovery_rejects_broad_acl_links_and_untrusted_profile_without_touching_objects native_private_database_rejects_unsafe_files_without_changing_existing_data native_profile_privacy_migrates_read_sharing_only_after_review native_profile_root_recovery_requires_explicit_scope_and_offline_desktop native_worker_lease_rotation_checks_the_exact_object_before_retirement native_worker_lease_review_rejects_changes_and_preserves_other_worktrees native_lease_batch_preserves_unselected_slots_and_requires_fresh_review; do
+          for scenario in native_private_discovery_file_protects_create_read_replace_and_remove native_discovery_rejects_broad_acl_links_and_untrusted_profile_without_touching_objects native_private_database_rejects_unsafe_files_without_changing_existing_data native_profile_privacy_migrates_read_sharing_only_after_review native_profile_root_recovery_requires_explicit_scope_and_offline_desktop native_worker_lease_rotation_checks_the_exact_object_before_retirement native_worker_lease_review_rejects_changes_and_preserves_other_worktrees native_lease_batch_preserves_unselected_slots_and_requires_fresh_review native_agent_safety_copy_pins_offline_ownership_membership_and_staged_intent; do
             logfile="../evidence/${scenario}.log"
             cargo test --locked -p taomni-profile-locks "$scenario" -- --ignored --test-threads=1 2>&1 | tee "$logfile"
             grep -F "$scenario ... ok" "$logfile"
@@ -91,6 +91,12 @@ jobs:
           timeout 5m cargo test --locked -p taomni-cli --test windows_lease_batches -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-cli-batches.log
           grep -F 'windows_cli_applies_only_the_selected_fresh_lease_batch ... ok' ../evidence/windows-cli-batches.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-cli-batches.log
+          timeout 5m cargo test --locked -p taomni-cli --test windows_safety_copy -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-cli-safety-copy.log
+          grep -F 'windows_cli_applies_only_the_fresh_agent_safety_review ... ok' ../evidence/windows-cli-safety-copy.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-cli-safety-copy.log
+          cargo test --locked --lib native_agent_restore_rechecks_a_reviewed_safety_copy_before_staging -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-restore-safety-review.log
+          grep -F 'native_agent_restore_rechecks_a_reviewed_safety_copy_before_staging ... ok' ../evidence/windows-restore-safety-review.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-restore-safety-review.log
           cargo test --locked -p taomni-cli r80_cleanup_previews_flat_and_cold_buckets_without_following_links -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-cli-cleanup.log
           grep -F 'r80_cleanup_previews_flat_and_cold_buckets_without_following_links ... ok' ../evidence/windows-cli-cleanup.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-cli-cleanup.log
@@ -227,6 +233,10 @@ jobs:
           grep -F 'native_offline_llm_copy_cannot_be_modified_or_truncated ... ok' ../evidence/model-seals.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/model-seals.log
           grep -F 'r106_isolation_check_never_accepts_a_destination_or_program ... ok' ../evidence/cli-linux.log
+          grep -F 'r391_agent_copy_preview_and_apply_have_a_single_scope ... ok' ../evidence/cli-linux.log
+          grep -F 'r391_copy_review_cannot_authorize_a_lease_another_profile_or_different_objects ... ok' ../evidence/cli-linux.log
+          cargo test --locked -p taomni-profile-locks --lib r391_ -- --test-threads=1 2>&1 | tee ../evidence/agent-safety-rules.log
+          grep -F 'test result: ok. 3 passed; 0 failed; 0 ignored' ../evidence/agent-safety-rules.log
           cargo test --locked -p taomni-profile-locks --lib r145_ 2>&1 | tee ../evidence/worker-batches.log
           grep -E 'test result: ok\. 3 passed; 0 failed; 0 ignored' ../evidence/worker-batches.log
           grep -F 'r145_worker_batch_has_its_own_confirmation_and_no_offset_or_root_override ... ok' ../evidence/cli-linux.log
@@ -380,7 +390,7 @@ jobs:
           cargo test --locked --lib native_agent_sqlite_replacement_and_reopen -- --ignored --test-threads=1 2>&1 | tee ../evidence/linux-agent-snapshot.log
           grep -F 'native_agent_sqlite_replacement_and_reopen ... ok' ../evidence/linux-agent-snapshot.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/linux-agent-snapshot.log
-          cargo test --locked --lib -- orchestration r291_ r306_ --test-threads=1 --show-output \
+          cargo test --locked --lib -- orchestration r291_ r306_ r391_ --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           python tests/fixtures/test_orchestration_receipts.py
           python tests/fixtures/orchestration_receipts.py ../evidence/unit-regressions.log

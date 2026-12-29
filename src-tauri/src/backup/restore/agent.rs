@@ -32,6 +32,34 @@ pub(super) fn private_child(path: &Path) -> Result<Directory> {
     }
 }
 
+// Inspect only fixed destinations that already exist. A read-shared
+// legacy Windows backup could otherwise prevent the next startup after
+// staging had already promised a restart. The journal still rechecks each
+// handle and digest independently during the actual replacement.
+pub(super) fn check_safety_copy(profile: &Path) -> Result<()> {
+    #[cfg(windows)]
+    const ERR: &str = "AGENT_SAFETY_COPY_REVIEW_REQUIRED";
+    #[cfg(not(windows))]
+    const ERR: &str = "AGENT_SAFETY_COPY_UNVERIFIED";
+    fn existing(path: &Path) -> Result<Option<Directory>> {
+        no_symlink_ancestors(path)?;
+        match path.symlink_metadata() {
+            Ok(_) => Directory::open(path).map(Some),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(_) => Err(ERR.into()),
+        }
+    }
+    let parent = profile.join("backups");
+    let Some(_parent_guard) = existing(&parent).map_err(|_| ERR)? else {
+        return Ok(());
+    };
+    let old = parent.join("pre_restore_safety_copy");
+    if let Some(guard) = existing(&old).map_err(|_| ERR)? {
+        guard.family(true).map_err(|_| ERR)?;
+    }
+    Ok(())
+}
+
 pub(super) fn prepare_profile(root: &Path) -> Result<()> {
     no_symlink_ancestors(root)?;
     if let Err(error) = root.symlink_metadata() {
