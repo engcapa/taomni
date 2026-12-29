@@ -169,7 +169,8 @@ class IntegrationTests(unittest.TestCase):
         self.assertIn("inputs.inline_macos_build", batch["if"])
         names = [s.get("name") for s in steps]
         self.assertLess(steps.index(batch), names.index("Start the serial macOS consumer from the clean pinned checkout"))
-        self.assertIn("steps.runtime-upload.outcome == 'success'", steps[-1]["if"])
+        browser = next(s for s in steps if s.get("uses") == "./.github/actions/qa-macos-browser-next")
+        self.assertIn("steps.runtime-upload.outcome == 'success'", browser["if"])
 
     def test_missing_export_job_or_late_producer_errors_are_infrastructure_failures(self):
         for producer, gate, observed in [("success", "success", True), ("abandoned", "success", True),

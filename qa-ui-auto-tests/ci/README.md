@@ -235,11 +235,11 @@ from clean checkouts. A bounded Linux check verifies the runtime and candidate
 uploads for this invocation, releasing consumers before those tests finish.
 When all four Apple hosts share this plan, one isolated signer checks every
 candidate and UI receipt before importing the fixed certificate. Each module
-keeps separate signed packages and Apple evidence. The producer, export checks,
-all signing jobs and uploads must succeed. Lifecycle versions require distinct
-hosts. The handshake fixture uses the current host.
-An unassigned runner can fail even with one pending request. Queue duration
-alone cannot identify a capacity failure. Check the job annotations.
+keeps separate signed packages and Apple evidence. All exports, signatures and
+uploads must succeed. Lifecycle hosts are distinct. Handshakes use the current host.
+Pinned full runs without a release roster can run both signed native/browser pairs
+on one keyless ARM64 VM within a three-hour estimate. Each shard keeps a fresh
+checkout, inputs and report. Check job annotations for ARM64 capacity failures.
 The other browser platforms do not wait. Frontend checkouts use one commit for
 identical source and tooling SHAs, retain history for cross-revision comparisons
 and retry a stalled checkout once before the trusted input comparison.

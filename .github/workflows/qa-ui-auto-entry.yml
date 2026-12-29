@@ -34,7 +34,9 @@ defaults:
     shell: bash
 jobs:
   entry:
-    name: ${{ matrix.followup.id && format('{0} + {1}', matrix.id, matrix.followup.id) || matrix.id }}
+    name: >-
+      ${{ matrix.next_pair.id && format('{0} + {1} + {2} + {3}', matrix.id, matrix.followup.id, matrix.next_pair.id, matrix.next_pair.followup.id)
+      || matrix.followup.id && format('{0} + {1}', matrix.id, matrix.followup.id) || matrix.id }}
     strategy:
       fail-fast: false
       max-parallel: ${{ inputs.max_parallel }}
@@ -740,26 +742,13 @@ jobs:
           with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as stream:
               stream.write('platform=' + platform_key() + '\n')
           with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as stream:
-              stream.write('QA_SIGNED_MODULE_ROOT=' + os.path.abspath('qa-ui-auto-report/official-module-input') + '\n')
-              stream.write('QA_SIGNED_MFA_ROOT=' + os.path.abspath('qa-ui-auto-report/official-mfa-input') + '\n')
-              stream.write('QA_SIGNED_VNC_ROOT=' + os.path.abspath('qa-ui-auto-report/official-vnc-input') + '\n')
-              stream.write('QA_SIGNED_RDP_ROOT=' + os.path.abspath('qa-ui-auto-report/official-rdp-input') + '\n')
-              stream.write('QA_SIGNED_MAIL_ROOT=' + os.path.abspath('qa-ui-auto-report/official-mail-input') + '\n')
-              stream.write('QA_SIGNED_SCREENSHOT_ROOT=' + os.path.abspath('qa-ui-auto-report/official-screenshot-input') + '\n')
-              stream.write('QA_SIGNED_VNC_SERVER_ROOT=' + os.path.abspath('qa-ui-auto-report/official-vnc-server-input') + '\n')
-              stream.write('QA_SIGNED_RDP_SERVER_ROOT=' + os.path.abspath('qa-ui-auto-report/official-rdp-server-input') + '\n')
-              stream.write('QA_SIGNED_SERVERS_ROOT=' + os.path.abspath('qa-ui-auto-report/official-servers-input') + '\n')
-              stream.write('QA_SIGNED_LOCAL_VOICE_ROOT=' + os.path.abspath('qa-ui-auto-report/official-voice-input') + '\n')
-              stream.write('QA_SIGNED_SOCKSCAP_ROOT=' + os.path.abspath('qa-ui-auto-report/official-sockscap-input') + '\n')
-              stream.write('QA_SIGNED_TAOFFICE_VIDEO_ROOT=' + os.path.abspath('qa-ui-auto-report/official-taoffice-video-input') + '\n')
-              stream.write('QA_SIGNED_TAOFFICE_PDF_ROOT=' + os.path.abspath('qa-ui-auto-report/official-taoffice-pdf-input') + '\n')
-              stream.write('QA_SIGNED_TAOFFICE_EXCEL_ROOT=' + os.path.abspath('qa-ui-auto-report/official-taoffice-excel-input') + '\n')
-              stream.write('QA_SIGNED_TAOFFICE_WORD_ROOT=' + os.path.abspath('qa-ui-auto-report/official-taoffice-word-input') + '\n')
-              stream.write('QA_SIGNED_TAOFFICE_PROJECT_ROOT=' + os.path.abspath('qa-ui-auto-report/official-taoffice-project-input') + '\n')
-              stream.write('QA_SIGNED_TAOFFICE_PPT_ROOT=' + os.path.abspath('qa-ui-auto-report/official-taoffice-ppt-input') + '\n')
-              stream.write('QA_SIGNED_TAOFFICE_VISIO_ROOT=' + os.path.abspath('qa-ui-auto-report/official-taoffice-visio-input') + '\n')
-              stream.write('QA_SIGNED_CALCULATOR_ROOT=' + os.path.abspath('qa-ui-auto-report/official-calculator-input') + '\n')
-              stream.write('QA_SIGNED_TAOFFICE_IMAGE_ROOT=' + os.path.abspath('qa-ui-auto-report/official-taoffice-image-input') + '\n')
+              suffixes = ("module mfa vnc rdp mail screenshot vnc-server rdp-server servers voice "
+                          "sockscap taoffice-video taoffice-pdf taoffice-excel taoffice-word "
+                          "taoffice-project taoffice-ppt taoffice-visio calculator taoffice-image")
+              for suffix in suffixes.split():
+                  key = "LOCAL_VOICE" if suffix == "voice" else suffix.upper().replace("-", "_")
+                  path = os.path.abspath(f"qa-ui-auto-report/official-{suffix}-input")
+                  print(f"QA_SIGNED_{key}_ROOT={path}", file=stream)
               stream.write('QA_LOCAL_VOICE_AUDIO_ROOT=' + os.path.abspath('qa-ui-auto-report/official-voice-fixture') + '\n')
           PY
       - name: Bind the first-upgrade roster to the selected release build
@@ -980,3 +969,10 @@ jobs:
           head: ${{ inputs.head }}
           artifact_key: ${{ inputs.artifact_key }}
           pair: ${{ toJSON(matrix) }}
+      - name: Run the second signed macOS pair
+        if: ${{ !cancelled() && matrix.next_pair.id != '' && runner.os == 'macOS' && inputs.operation == 'run' && !inputs.inline_macos_build && inputs.first_release_run == '' && env.QA_BRANCH_ARTIFACTS == 'true' && inputs.head == github.workflow_sha }}
+        uses: ./.github/actions/qa-macos-signed-next
+        with:
+          head: ${{ inputs.head }}
+          artifact_key: ${{ inputs.artifact_key }}
+          sequence: ${{ toJSON(matrix) }}
