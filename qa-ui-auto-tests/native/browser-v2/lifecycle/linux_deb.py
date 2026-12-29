@@ -1,4 +1,4 @@
-"""00A Linux package-manager control in disposable, unprivileged namespaces."""
+"""00A Linux release formats on Debian in disposable, unprivileged namespaces."""
 from __future__ import annotations
 
 import argparse
@@ -35,8 +35,28 @@ def parent_directories(entries: list[str]) -> set[PurePosixPath]:
     return parents
 
 
-def prepare(assets: Path, cache: Path | None, staging: Path) -> list[str]:
-    # Re-check the complete release, then stage only the same pinned .debs.
+def selected_asset(kind: str, version: str) -> str:
+    require(version in VERSIONS and kind in ("AppImage", "deb", "rpm"), "unknown release target")
+    return (f"Taomni-{version}-1.x86_64.rpm" if kind == "rpm"
+            else f"Taomni_{version}_amd64.{kind}")
+
+
+def package_parents(path: Path) -> set[PurePosixPath]:
+    names = subprocess.check_output(["bsdtar", "-tf", path], text=True, timeout=120)
+    if path.suffix == ".rpm":
+        return parent_directories([name.removeprefix("/") for name in names.splitlines()])
+    # bsdtar lists ar members for .deb, not the data archive.
+    require(path.suffix == ".deb" and "debian-binary" in names.splitlines(),
+            "invalid deb container")
+    with subprocess.Popen(["dpkg-deb", "--fsys-tarfile", path], stdout=subprocess.PIPE) as unpack:
+        entries = subprocess.check_output(["tar", "-tf", "-"], stdin=unpack.stdout,
+                                          text=True, timeout=180)
+        require(unpack.wait(timeout=30) == 0, "failed to inspect deb payload")
+    return parent_directories(entries.splitlines())
+
+
+def prepare(assets: Path, cache: Path | None, staging: Path, kind: str) -> list[str]:
+    # Recheck the complete release, then stage only the pinned format.
     source, deps, empty = [staging / name for name in ("source", "deps", "empty")]
     for directory in (source, deps, empty):
         directory.mkdir()
@@ -44,31 +64,33 @@ def prepare(assets: Path, cache: Path | None, staging: Path) -> list[str]:
     for version in VERSIONS:
         tag = "v" + version
         result = inventory(assets, tag)
-        name = f"Taomni_{version}_amd64.deb"
+        name = selected_asset(kind, version)
         stage(assets / tag, source, name, PINS[tag]["assets"][name])
-        (source / name).rename(source / (version + ".deb"))
-        expected.append(result["deb"]["sha256"])
+        staged = source / (version + "." + kind)
+        (source / name).rename(staged)
+        if kind == "AppImage":
+            staged.chmod(0o700)
+        expected.append(result[kind]["sha256"])
     if cache:
         # Optional for the unprivileged Debian 13 cloud image. Never take an
         # arbitrary package, URI, executable or APT option from an argument.
-        for name, pin in json.loads((HERE / "trixie.json").read_bytes()).items():
+        packages = json.loads((HERE / "trixie.json").read_bytes())
+        if kind == "rpm":
+            packages.update(json.loads((HERE / "trixie-rpm.json").read_bytes()))
+        for name, pin in packages.items():
             stage(cache.absolute(), deps, name, pin)
     for path in [*source.iterdir(), *deps.iterdir()]:
         print(f"{digest(path)} {path.name}", flush=True)
-        names = subprocess.check_output(["bsdtar", "-tf", path], text=True, timeout=120)
-        # bsdtar lists ar members for .deb, not the data archive.
-        require("debian-binary" in names.splitlines(), "invalid deb container")
-        with subprocess.Popen(["dpkg-deb", "--fsys-tarfile", path], stdout=subprocess.PIPE) as unpack:
-            entries = subprocess.check_output(["tar", "-tf", "-"], stdin=unpack.stdout,
-                                              text=True, timeout=180)
-            require(unpack.wait(timeout=30) == 0, "failed to inspect deb payload")
-        for parent in parent_directories(entries.splitlines()):
+        if path.suffix == ".AppImage":
+            continue
+        for parent in package_parents(path):
             if (Path("/") / parent).is_dir():
                 (empty / parent).mkdir(parents=True, exist_ok=True)
     return expected
 
 
 def sandbox(staging: Path, out: Path, fonts: Path | None) -> list[str]:
+    (staging / "empty/usr").mkdir(parents=True, exist_ok=True)
     command = ["bwrap", "--clearenv", *TEMP, "--hostname", "bv2-deb",
                "--overlay-src", "/usr", "--overlay-src", staging / "empty/usr",
                "--tmp-overlay", "/usr", "--proc", "/proc", "--dev", "/dev",
@@ -88,7 +110,7 @@ def sandbox(staging: Path, out: Path, fonts: Path | None) -> list[str]:
         command.extend(["--ro-bind", "/etc/fonts", "/etc/fonts"])
     for path, name in (("/var/lib/dpkg", "/db"), (staging / "source", "/source"),
                        (staging / "deps", "/deps"), (HERE / "control.sh", "/opt/test.sh"),
-                       (HERE / "window.sh", "/opt/observe.sh")):
+                       (HERE / "window.sh", "/opt/observe.sh"), (HERE / "rpm.sh", "/opt/rpm.sh")):
         command.extend(["--ro-bind", path, name])
     command.extend(["--setenv", "HOME", "/home/qa", "--setenv", "PATH", "/usr/bin:/bin:/usr/sbin",
                     "--setenv", "LANG", "C.UTF-8", "--setenv", "DEBIAN_FRONTEND", "noninteractive",
@@ -107,19 +129,20 @@ def require_clean_base() -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("assets", type=Path)
+    parser.add_argument("--format", choices=("deb", "rpm", "AppImage"), default="deb")
     parser.add_argument("--trixie-cache", type=Path, help="optional frozen Debian 13 runtime packages")
     args = parser.parse_args()
     require_clean_base()
     os.umask(0o077)
     BASE.mkdir(exist_ok=True, parents=True)
-    out = Path(tempfile.mkdtemp(prefix="linux-deb-", dir=BASE))
+    out = Path(tempfile.mkdtemp(prefix=f"linux-debian-{args.format}-", dir=BASE))
     print(f"Evidence {out}", flush=True)
     fonts = os.environ.get("BV2_QA_FONT_CONFIG")
     with tempfile.TemporaryDirectory() as temp:
         staging = Path(temp)
-        expected = prepare(args.assets.absolute(), args.trixie_cache, staging)
+        expected = prepare(args.assets.absolute(), args.trixie_cache, staging, args.format)
         command = sandbox(staging, out, Path(fonts).resolve(strict=True) if fonts else None)
-        subprocess.run([*command, *expected], check=True, timeout=850)
+        subprocess.run([*command, *expected, args.format], check=True, timeout=850)
     require_clean_base()
     for version in VERSIONS:
         print(version, digest(out / version / "first.png"))

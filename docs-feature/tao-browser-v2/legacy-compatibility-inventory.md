@@ -106,7 +106,7 @@
 
 [两版 Linux 清单、运行范围与复核命令](linux-core-checkpoints.md#linux-signed-history)。v0.6.13 与 v0.6.14 的 AppImage、Deb、RPM 均通过 updater 签名验证。两次目录验签均为 sequence 542，各有 19 个模块、10 项 legacyUpgrade。签名目录、包内路径以及实测 Deb 主进程映射均未发现候选冲突。每个包里的主程序摘要独立记录，不能用版本号推定其余包也匹配。未检查任何实际用户目录。
 
-**包管理器复核**　[Debian 13 隔离安装与升级](linux-core-checkpoints.md#linux-dpkg)通过。两个已发布版本在同一临时 HOME 首先安装 0.6.13，再覆盖为 0.6.14 并移除。程序和菜单入口消失，合成哨兵仍在。V2 旧身份和草稿另由 TC-BV2-UPGRADE-001/002 验证。
+**包管理器复核**　[Debian 13 隔离安装与升级](linux-core-checkpoints.md#linux-dpkg)通过。两个已发布版本在同一临时 HOME 首先安装 0.6.13，再覆盖为 0.6.14 并移除。程序和菜单入口消失，合成哨兵仍在。同机 [AppImage 解包运行与 RPM 兼容安装](linux-core-checkpoints.md#linux-packaged-history)均已核对两版、关闭和哨兵。未覆盖 FUSE 或原生 RPM 发行版。V2 旧身份和草稿另由 TC-BV2-UPGRADE-001/002 验证。
 
 ## 01G · 已移除的注册与保留的边界
 

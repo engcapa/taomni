@@ -45,3 +45,25 @@ class DebianControlTests(TestCase):
         self.assertEqual(command[command.index("--tmp-overlay") + 1], "/usr")
         temporary = [command[i + 1] for i, arg in enumerate(command) if arg == "--tmpfs"]
         self.assertEqual(set(temporary), {"/run", "/tmp", "/home", "/var"})
+
+    def test_only_explicit_signed_release_pairs(self):
+        for kind in ("deb", "rpm", "AppImage"):
+            for version in ("0.6.13", "0.6.14"):
+                with self.subTest(version=version, kind=kind):
+                    asset = deb.selected_asset(kind, version)
+                    self.assertIn(asset, deb.PINS["v" + version]["assets"])
+                    self.assertEqual(Path(asset).suffix, "." + kind)
+        for args in (("rpm", "../0.6.13"), ("appimage", "0.6.14"), ("deb", "0.6.15")):
+            with self.subTest(args=args), self.assertRaisesRegex(ValueError, "unknown release"):
+                deb.selected_asset(*args)
+
+    def test_rpm_parent_preparation_is_relative_and_rejects_traversal(self):
+        for entry in ("./usr/bin/taomni", "/usr/bin/taomni", "usr/bin/taomni"):
+            with self.subTest(entry=entry), patch.object(
+                    deb.subprocess, "check_output", return_value=entry + "\n"):
+                self.assertEqual(deb.package_parents(Path("a.rpm")),
+                                 {PurePosixPath("usr"), PurePosixPath("usr/bin")})
+        for entry in ("//usr/bin/program", "/usr/../etc/problem"):
+            with self.subTest(entry=entry), patch.object(
+                    deb.subprocess, "check_output", return_value=entry), self.assertRaises(ValueError):
+                deb.package_parents(Path("b.rpm"))

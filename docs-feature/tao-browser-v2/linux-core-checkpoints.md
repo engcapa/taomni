@@ -143,3 +143,21 @@ bash "$tools/linux-display/run.sh" wayland
 |---|---:|---|---|
 | 0.6.13 | 204 | 第 5、6 帧，2386 色 | `b7d962a36917736aceff483c08319ee09788fea86dcf1e5986ae8ac85e9e1f3d` |
 | 0.6.14 | 53 | 第 2、3 帧，2386 色 | `9b4875d2acf79c3c18ab3b3e3f3c6a2e74ea390dfbb57ea98fa2d48e84d4e78e` |
+
+<a id="linux-packaged-history"></a>
+## 00A · Debian 13 上的 AppImage 与 RPM 补测
+
+2026-12-29，同一工具新增 `--format AppImage` 和 `--format rpm`，缺省仍为 `deb`。沿用上节准备和隔离要求，RPM 模式额外需要 `rpm`、`bsdtar` 和 `linux-deb/trixie-rpm.json` 中固定的 Debian 依赖。每种格式重新核对两版已发布签名清单，创建各自的临时 HOME。0.6.13 正常关窗后写入无敏感数据的哨兵，切到 0.6.14 前后及结束时复核摘要。每轮仅有 loopback，记录实际运行的 ELF、WebKit 子进程、稳定主窗与 WM 关闭结果。
+
+- AppImage 保持已签名文件原状，以 `APPIMAGE_EXTRACT_AND_RUN=1` 启动。核对启动组、APPDIR、实际主进程及随包 WebKit 路径，两版 Home 和版本标签均已看图复核。未测试 FUSE 挂载、桌面集成或在线自更新。初次运行遇到版本显示管道 SIGPIPE，改为完整消费输出，再重跑两版。
+- RPM 在私有数据库以 install、upgrade、erase 顺序执行。先查包名、架构、版本、摘要、脚本和依赖项，严格匹配三个非 rpmlib 依赖，核对 Debian 已安装包和共享库归属。由于 RPM 数据库不含 Debian 记录，按仓库 Debian 兼容路径只在私有安装和升级时用 `--nodeps`，执行后查文件所有权、ELF 摘要和 ldd 缺失项。移除后库为空，无程序和桌面入口。此项不涵盖 RPM 系发行版的原生依赖解析或系统升级。
+- 四次关闭都正常，哨兵保留，主进程均属合成目录。RPM 两张图分别与上节对应 Deb PNG 逐字节相同。未检查真实用户数据，未跑最终 Core-only 签名包。包格式检查独立于两条旧数据迁移用例。
+
+| 本机 _local 日志与目录 | 版本 | 命名空间主 PID | PNG SHA-256 |
+|---|---|---:|---|
+| linux-historical-AppImage-2.log，linux-debian-AppImage-dj0tl7l8 | 0.6.13 | 388 | `ed62c610558920d3984bff417794e934cd3e797724fa67629057572686226824` |
+| 同上 | 0.6.14 | 244 | `5482dde195b4c53f98ae4162dc5d010db2dcaf2a55cdbf5bff9e7a54dd0be88c` |
+| linux-historical-rpm-1.log，linux-debian-rpm-dg7uqzxf | 0.6.13 | 123 | `b7d962a36917736aceff483c08319ee09788fea86dcf1e5986ae8ac85e9e1f3d` |
+| 同上 | 0.6.14 | 50 | `9b4875d2acf79c3c18ab3b3e3f3c6a2e74ea390dfbb57ea98fa2d48e84d4e78e` |
+
+提取共享目录检查后，10 项 Linux 发行物与安装控制单测、三个脚本语法和 `pnpm check:refactor` 均通过。用最终脚本再独立执行 `linux-historical-deb-1.log`、`linux-historical-rpm-2.log`、`linux-historical-AppImage-3.log`，均退出 0，六次正常关窗、三组哨兵保留。两份 Deb 图与前次相同，RPM 与 AppImage 窗口位置有变化，已看图确认四张均为正常 Home。不将跨运行像素相同作为判据。

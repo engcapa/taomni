@@ -107,7 +107,7 @@
 
 - **Linux 旧写入者**　TC-BV2-UPGRADE-001/002 复用两版原始检出与各自的 QA Release 校验，限定 X11、独立 PID 空间与回环网络。已验证真实夹具的同源存储正反例和沙箱空白页，完整升级仍待实测。见[环境和记录](linux-core-checkpoints.md#linux-upgrades)。
 
-- **Linux 公开发行物**　[两版历史清单与冷启动](linux-core-checkpoints.md#linux-signed-history)。逐一核对已发布 Linux x86-64 包、目录签名、更新通道和 ELF。旧版 Deb 均在无外网临时环境显示 Home 并正常退出。后续在临时系统[用 dpkg 安装、升级和移除](linux-core-checkpoints.md#linux-dpkg)，两次显示稳定主窗并正常退出。最终 Core-only 数据升级与托管仍缺，00A 维持 BLOCKED。
+- **Linux 公开发行物**　[两版历史清单与冷启动](linux-core-checkpoints.md#linux-signed-history)。逐一核对已发布 Linux x86-64 包、目录签名、更新通道和 ELF。旧版 Deb 均在无外网临时环境显示 Home 并正常退出。后续在临时系统[用 dpkg 安装、升级和移除](linux-core-checkpoints.md#linux-dpkg)，两次显示稳定主窗并正常退出。同机[两版 AppImage 与 RPM](linux-core-checkpoints.md#linux-packaged-history)已补验，限解包运行及 Debian 兼容模式。最终 Core-only 数据升级与托管仍缺，00A 维持 BLOCKED。
 
 <a id="task-00b"></a>
 ### TASK-00B　保留行为与旧断言台账
