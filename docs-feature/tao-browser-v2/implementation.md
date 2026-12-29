@@ -64,7 +64,7 @@
 | [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | IN_PROGRESS（`feat/browser-v2`，本地 HTML 与网页链接设置已迁至常规，离线设置及分离窗实测通过，009、010 文件边界及旧在线设置退役后本地复验通过，完整验收待完成） |
 | [01G](#task-01g) | 删除在线运行链并验证 Core-only | 01A～01F、01H | V-00、V-01、V-02、V-03、V-13 | R-01、R-04 | IN_PROGRESS（`feat/browser-v2`，旧在线链已摘除。Windows 已验证旧档 UI、跨版本升级、离线整组移交与链接。Linux 26 条 Core 适用 V2 Browser 用例已取得本地通过回执，Native 已扩展，跨平台及托管待验收） |
 | [01H](#task-01h) | 抽取出口转发适配库 | 00A | V-03、V-09 | R-08 | IN_REVIEW（`feat/browser-v2`，Windows 实测通过；前置及托管未验收） |
-| [02A](#task-02a) | 原型供应链和签名包 | 00A | V-04 | R-05 | IN_PROGRESS（`feat/browser-v2`，Windows 隔离原型已实装，Linux 两次构建一致，00A 前置及正式签名未验收） |
+| [02A](#task-02a) | 原型供应链和签名包 | 00A | V-04 | R-05 | IN_PROGRESS（`feat/browser-v2`，Windows 隔离原型已实装，Linux 两次构建一致，临时卷实测 ENOSPC 与写入中断恢复，00A 前置及正式签名未验收） |
 | [02B](#task-02b) | 控制端、主循环与沙箱对照 | 02A | V-04 | R-06 | IN_PROGRESS（`feat/browser-v2`，Windows 隔离包已实装，profile 已修正，网络服务回落被拒绝，[G-CEF-01](g-cef-01-review.md) 尚未通过） |
 | [02C](#task-02c) | 画面呈现与真实输入 | 02B | V-04 | R-07 | PLANNED |
 | [02D](#task-02d) | 隔离、路由与存储验证 | 02B、01H | V-04 | R-08、R-12 | PLANNED |
@@ -288,6 +288,8 @@
 - **第二版候选**　[独立小型宿主和直接启动两条路径](cef-supply-chain-preflight.md#two-signed-windows-process-layouts-2026-12-28)共 237 个文件，8 个临时签名映像、1 个保留 Microsoft 签名的映像。9 个真实物化故障及 9 个签名升级故障均拒绝，健康激活、回滚、卸载与清理通过。新叶证书仅按用户针对该指纹的临时授权用于当前用户，验证结束已核对恢复。
 
 - **Linux 隔离构建**　[Linux x86-64 输入和产物](cef-linux-observations.md)已锁定 CEF 与 Chromium 同版 minimal 归档、Linux API、全部 971 个 SDK 文件、许可、工具和源码。小型宿主、直接入口与完整资源两次独立暂存均为 234 文件，清单摘要一致。归档和 ELF 策略 10 项单测通过，真实 noexec 挂载点拒绝。未安装特权辅助程序，未向 Core 增加 CEF 依赖。签名安装、进程沙箱和各显示协议分别取证。
+
+- **Linux 文件发布**　在两块独立临时卷上实测容量预检、真实写满、发布前中断、拒绝覆盖与重试。两轮均保留原激活指针，见[内核实测和限制](cef-linux-observations.md#linux-storage-and-interruption-controls)。签名安装首轮等构建锁超时，未作为通过记录。
 
 <a id="task-02b"></a>
 ### TASK-02B　控制端、主循环与沙箱对照
