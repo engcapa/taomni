@@ -16403,6 +16403,10 @@ controls:
   selector: '[data-testid="fleet-period-accounts"]'
   kind: display
   optional: true
+- id: fleet-period-trigger
+  selector: '[data-testid="fleet-period-trigger"]'
+  kind: display
+  optional: true
 - id: fleet-period-offer
   selector: '[data-testid="fleet-period-offer"]'
   kind: display
@@ -18288,6 +18292,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R311–R315 的 TC-AGENT-093 核对原运行已归档的独立定时预算、暂停中的 Webhook、多账户发生记录及独立批准。真实触发、派发凭证、账单与 Vault 撤权仍须托管取证。
 
 R306–R310 的 TC-AGENT-092 核对单账户本地纯文本草稿、撤销编辑、失去回执后的独立核对与新建。真实签名宿主、无远端副本、无定时投递和锁定中断另取托管证据。
 

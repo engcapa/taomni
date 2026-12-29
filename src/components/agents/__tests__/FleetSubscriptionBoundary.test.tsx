@@ -364,3 +364,108 @@ it("keeps explicit composite policies account-specific even on a shared-capable 
   expect(screen.queryByTestId("fleet-period-select")).toBeNull();
   expect(writes()).toEqual([]);
 });
+
+const hook = { id: "release-hook", kind: "webhook", projectId: "billing-api" };
+const retired = { id: "cron-archived-signed", kind: "cron", projectId: "retired-project" };
+
+async function readTrigger(id: string) {
+  change("automation-select", id);
+  click("automation-budget-read");
+  await screen.findByTestId("fleet-period-lookup");
+}
+
+it.each([hook, retired])("uses the verified $kind funding history independently of an active origin", async (target) => {
+  await plain(true, "trigger&pendingTurns=1");
+  await readTrigger(target.id);
+  const webhook = target.kind === "webhook";
+  await choose();
+  expect(el("period-trigger")).toHaveTextContent(webhook
+    ? "Webhook release-hook · Verified deliveries · 2 · Billed turns · 3"
+    : "Schedule cron-archived-signed · Verified occurrences · 2 · Billed turns · 2");
+  expect(invoke.mock.calls.find(([cmd]) => cmd === endpoint)?.[1].request.action).toEqual({
+    type: "triggerBoundary", trigger: target, scopeKey: "trigger:" + target.id,
+    renewalReview: (webhook ? "8" : "7").repeat(64), includeAccounts: true,
+  });
+  expect(el("automation-renew-confirm")).toBeDisabled();
+  change("automation-limit", "5");
+  click("automation-renew-confirm");
+  click("automation-renew");
+  await screen.findByText(/Dispatch and resume remain blocked/);
+  expect(el("automation-toggle")).toHaveTextContent(webhook ? "Resume schedule" : "Disable schedule");
+  expect(writes()).toEqual([{
+    scopeKey: "trigger:" + target.id, limitNano: "5000000000", renewalReview: (webhook ? "8" : "7").repeat(64),
+    renewExpectedResetAtMs: Date.UTC(2020, 0, 1), resetAtMs: Date.UTC(2099, 0, 1) + 987,
+    carryReview: "b".repeat(64), subscriptionBoundary: {
+      trigger: target, coverage: { occurrences: 2, turns: webhook ? 3 : 2 },
+      review: (webhook ? "c" : "a").repeat(64), confirmed: true, ...(webhook ? { accounts: members } : {}),
+    },
+  }]);
+  expect(invoke.mock.calls.some(([, args]) => args?.request?.command === "trigger.register")).toBe(false);
+  expect(screen.queryByTestId("fleet-period-trigger")).toBeNull();
+});
+
+it("rejects substituted schedules, mixed targets, partial coverage and late receipts from a previous schedule", async () => {
+  await plain(true, "trigger");
+  await readTrigger(hook.id);
+  const original = await invokeOrchestration<{ generation: string; result: { boundary: Record<string, unknown> } }>(endpoint, {
+    request: { generation: fleet.getState().generation, action: {
+      type: "triggerBoundary", trigger: hook, scopeKey: "trigger:" + hook.id, renewalReview: "8".repeat(64), includeAccounts: true,
+    } },
+  });
+  const boundary = original.result.boundary;
+  for (const patch of [
+    { trigger: retired }, { trigger: { ...hook, projectId: "other" } }, { trigger: { ...hook, kind: "cron" } },
+    { status: "boundary" }, { trigger: { ...hook, secretRef: "private" } }, { runId: "run-billing-1" },
+    ...[null, { occurrences: 0, turns: 3 }, { occurrences: 4, turns: 3 }, { occurrences: 2, turns: 2 },
+      { occurrences: 1.5, turns: 3 }, { occurrences: 1, turns: 3, witness: "hidden" }]
+      .map((coverage) => ({ boundary: { ...boundary, coverage } })),
+  ]) {
+    invoke.mockResolvedValueOnce({ ...original, result: { ...original.result, ...patch } });
+    await act(async () => { click("period-lookup"); });
+    expect(el("period-error")).toHaveTextContent("could not be verified");
+    expect(screen.queryByTestId("fleet-period-trigger")).toBeNull();
+    expect(screen.queryByTestId("fleet-period-select")).toBeNull();
+  }
+  let finish!: (value: unknown) => void;
+  invoke.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  click("period-lookup");
+  await readTrigger(retired.id);
+  await act(async () => { finish(original); });
+  expect(screen.queryByTestId("fleet-period-offer")).toBeNull();
+  await choose();
+  act(() => setLocale("zh-CN"));
+  expect(el("period-trigger")).toHaveTextContent("已核验 2 次触发 · 2 个计费回合");
+  expect(writes()).toEqual([]);
+});
+
+it("removes an approved Webhook after permission withdrawal without falling back to any Run", async () => {
+  await plain(true, "trigger");
+  await readTrigger(hook.id);
+  await choose();
+  change("automation-limit", "5");
+  click("automation-renew-confirm");
+  expect(el("automation-renew")).toBeEnabled();
+  act(() => fleet.setState({ capabilities: fleet.getState().capabilities.filter((c) => c !== "billing.triggerBoundary") }));
+  expect(screen.queryByTestId("fleet-period-lookup")).toBeNull();
+  expect(screen.queryByTestId("fleet-period-trigger")).toBeNull();
+  expect(el("automation-renew-confirm")).not.toBeChecked();
+  expect(el("automation-renew")).toBeDisabled();
+  expect(writes()).toEqual([]);
+});
+
+it("uses only the independent schedule receipt for a trigger in Run tools", async () => {
+  await plain(false, "trigger");
+  change("budget-target", "trigger");
+  click("budget-read");
+  await screen.findByTestId("fleet-period-lookup");
+  await choose();
+  expect(el("period-trigger")).toHaveTextContent("Schedule cron-run-billing-1");
+  change("limit", "4");
+  click("budget-renew-confirm");
+  click("budget-renew");
+  await waitFor(() => expect(el("budget-history")).toHaveTextContent("$2.5"));
+  expect(writes()[0].subscriptionBoundary).toEqual({
+    trigger: { id: "cron-run-billing-1", kind: "cron", projectId: "billing-api" },
+    coverage: { occurrences: 1, turns: 2 }, review: "9".repeat(64), confirmed: true,
+  });
+});

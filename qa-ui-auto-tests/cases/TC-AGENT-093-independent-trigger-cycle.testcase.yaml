@@ -1,0 +1,422 @@
+id: TC-AGENT-093
+title: Renew independent cron and Webhook budgets after the original Run has been archived
+description: The renderer fixture has an archived origin and a paused Webhook. Native scheduling, signed ingestion and budget
+  changes require separate writer evidence.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=trigger&pendingTurns=1
+- vault_first_run: qa-agent-093
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-target"]'
+- assert_focus_on: '[data-testid="fleet-limit"]'
+- select_option:
+    selector: '[data-testid="fleet-budget-target"]'
+    value: trigger
+- assert_not_visible: '[data-testid="fleet-period-lookup"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-period-lookup"]'
+- click: '[data-testid="fleet-period-lookup"]'
+- assert_text:
+    selector: '[data-testid="fleet-period-trigger"]'
+    contains: Schedule cron-run-billing-1 · Verified occurrences · 1 · Billed turns · 2
+- assert_text:
+    selector: '[data-testid="fleet-period-offer"]'
+    contains: '2099-01-01T00:00:00.987Z'
+- press:
+    selector: '[data-testid="fleet-period-select"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-budget-reset-date"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- press:
+    selector: '[data-testid="fleet-tools-close"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-tools-modal"]'
+- assert_focus_on: '[data-testid="fleet-run-tools"]'
+- click: '[data-testid="fleet-automation-open"]'
+- wait_for: '[data-testid="fleet-automation-select"]'
+- assert_focus_on: '[data-testid="fleet-automation-close"]'
+- select_option:
+    selector: '[data-testid="fleet-automation-select"]'
+    value: cron-archived-signed
+- click: '[data-testid="fleet-automation-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-automation-budget"]'
+    contains: Carry $1.25 reserved and $0.5 unresolved
+- click: '[data-testid="fleet-period-lookup"]'
+- assert_text:
+    selector: '[data-testid="fleet-period-trigger"]'
+    contains: Schedule cron-archived-signed · Verified occurrences · 2 · Billed turns · 2
+- assert_text:
+    selector: '[data-testid="fleet-period-offer"]'
+    contains: example-plan
+- press:
+    selector: '[data-testid="fleet-period-select"]'
+    key: Space
+- fill:
+    selector: '[data-testid="fleet-automation-limit"]'
+    value: '4'
+- press:
+    selector: '[data-testid="fleet-automation-renew-confirm"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-automation-renew"]'
+- select_option:
+    selector: '[data-testid="fleet-automation-select"]'
+    value: release-hook
+- assert_not_visible: '[data-testid="fleet-period-trigger"]'
+- assert_not_visible: '[data-testid="fleet-automation-renew"]'
+- select_option:
+    selector: '[data-testid="fleet-automation-select"]'
+    value: cron-archived-signed
+- click: '[data-testid="fleet-automation-budget-read"]'
+- wait_for: '[data-testid="fleet-period-lookup"]'
+- click: '[data-testid="fleet-period-lookup"]'
+- assert_text:
+    selector: '[data-testid="fleet-period-trigger"]'
+    contains: Verified occurrences · 2
+- click: '[data-testid="fleet-period-select"]'
+- assert_disabled: '[data-testid="fleet-automation-renew-confirm"]'
+- fill:
+    selector: '[data-testid="fleet-automation-limit"]'
+    value: '4'
+- click: '[data-testid="fleet-automation-renew-confirm"]'
+- click: '[data-testid="fleet-automation-renew"]'
+- assert_text:
+    selector: '[data-testid="fleet-automation-budget"]'
+    contains: Dispatch and resume remain blocked
+- assert_text:
+    selector: '[data-testid="fleet-automation-toggle"]'
+    contains: Disable schedule
+- assert_not_visible: '[data-testid="fleet-period-trigger"]'
+- select_option:
+    selector: '[data-testid="fleet-automation-select"]'
+    value: release-hook
+- assert_text:
+    selector: '[data-testid="fleet-automation-toggle"]'
+    contains: Resume schedule
+- click: '[data-testid="fleet-automation-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-automation-budget"]'
+    contains: Carry $1.25 reserved
+- click: '[data-testid="fleet-period-lookup"]'
+- assert_text:
+    selector: '[data-testid="fleet-period-trigger"]'
+    contains: Webhook release-hook · Verified deliveries · 2 · Billed turns · 3
+- assert_text:
+    selector: '[data-testid="fleet-period-accounts"]'
+    contains: monthly · USD · Turns · 1
+- assert_text:
+    selector: '[data-testid="fleet-period-accounts"]'
+    contains: studio · EUR · Turns · 2
+- press:
+    selector: '[data-testid="fleet-period-select"]'
+    key: Space
+- fill:
+    selector: '[data-testid="fleet-automation-limit"]'
+    value: '5'
+- press:
+    selector: '[data-testid="fleet-automation-renew-confirm"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-automation-renew"]'
+- click: '[data-testid="fleet-period-select"]'
+- assert_disabled: '[data-testid="fleet-automation-renew"]'
+- click: '[data-testid="fleet-period-select"]'
+- assert_disabled: '[data-testid="fleet-automation-renew"]'
+- click: '[data-testid="fleet-automation-renew-confirm"]'
+- click: '[data-testid="fleet-automation-renew"]'
+- assert_text:
+    selector: '[data-testid="fleet-automation-budget"]'
+    contains: Dispatch and resume remain blocked
+- assert_text:
+    selector: '[data-testid="fleet-automation-toggle"]'
+    contains: Resume schedule
+- assert_not_visible: '[data-testid="fleet-automation-renew"]'
+- assert_not_visible: '[data-testid="fleet-period-trigger"]'
+- press:
+    selector: '[data-testid="fleet-automation-close"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-automation-modal"]'
+- assert_focus_on: '[data-testid="fleet-automation-open"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Select the independent schedule from Run tools. Verify the billed occurrence count and discard the selection
+      without saving.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-KEY-01
+    - UI-SEL-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 10
+    - 12
+    - 14
+    - 17
+    - 20
+    checkpoints:
+    - step: 3
+      expectation: An isolated browser profile is ready.
+    - step: 5
+      expectation: The active Run provides a starting context.
+    - step: 8
+      expectation: The budget editor is visible.
+    - step: 9
+      expectation: The USD limit receives focus.
+    - step: 11
+      expectation: Read the actual trigger budget first.
+    - step: 13
+      expectation: The selected trigger budget has a closing period.
+    - step: 15
+      expectation: The label binds this review to one funded occurrence with two billed turns.
+    - step: 16
+      expectation: Show the signed UTC end including milliseconds.
+    - step: 18
+      expectation: Use the selected signed end without editing the local date.
+    - step: 19
+      expectation: No limit was inferred from the dates.
+    - step: 21
+      expectation: Escape discards this selection.
+    - step: 22
+      expectation: The invoking button receives focus again.
+    results:
+    - 3
+    - 5
+    - 8
+    - 9
+    - 11
+    - 13
+    - 15
+    - 16
+    - 18
+    - 19
+    - 21
+    - 22
+  - id: R2
+    requirement: Review a separate cron budget with no active original Run. Changing the trigger discards approval. Renew
+      the archived-origin schedule with a fresh decision while preserving its holds.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-KEY-01
+    - UI-SEL-01
+    actions:
+    - 23
+    - 26
+    - 27
+    - 29
+    - 32
+    - 33
+    - 34
+    - 36
+    - 39
+    - 40
+    - 42
+    - 44
+    - 46
+    - 47
+    - 48
+    checkpoints:
+    - step: 24
+      expectation: The schedule manager lists owned triggers.
+    - step: 25
+      expectation: Initial focus is inside the manager.
+    - step: 28
+      expectation: Review retained charges on the archived-origin schedule.
+    - step: 30
+      expectation: A registered trigger can use its own funded occurrences.
+    - step: 31
+      expectation: Single-account reviews still display their plan.
+    - step: 35
+      expectation: The dates and USD limit are confirmed independently.
+    - step: 37
+      expectation: The previously approved occurrence list disappears.
+    - step: 38
+      expectation: The next budget cannot inherit the old decision.
+    - step: 41
+      expectation: Reread the closed period after returning to the schedule.
+    - step: 43
+      expectation: Recheck the trigger on return.
+    - step: 45
+      expectation: The previous USD limit was discarded.
+    - step: 49
+      expectation: The closing holds remain on the independent budget.
+    - step: 50
+      expectation: The enabled schedule stays enabled.
+    - step: 51
+      expectation: A completed review cannot be reused.
+    results:
+    - 24
+    - 25
+    - 28
+    - 30
+    - 31
+    - 35
+    - 37
+    - 38
+    - 41
+    - 43
+    - 45
+    - 49
+    - 50
+    - 51
+  - id: R3
+    requirement: Review a paused Webhook across two accounts. Require fresh consent after deselection and preserve both the
+      pause and pending charges.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-KEY-01
+    - UI-SEL-01
+    actions:
+    - 52
+    - 54
+    - 56
+    - 60
+    - 61
+    - 62
+    - 64
+    - 66
+    - 68
+    - 69
+    - 74
+    checkpoints:
+    - step: 53
+      expectation: The Webhook starts paused.
+    - step: 55
+      expectation: The Webhook ledger remains independent.
+    - step: 57
+      expectation: The number of accepted deliveries is distinct from billed turns.
+    - step: 58
+      expectation: Review the first account and its billed turn.
+    - step: 59
+      expectation: The second account retains its own currency.
+    - step: 63
+      expectation: The new Webhook budget has its own approval.
+    - step: 65
+      expectation: Clearing the signed dates erases consent.
+    - step: 67
+      expectation: Choosing again cannot restore old consent.
+    - step: 70
+      expectation: The closing holds are still charged.
+    - step: 71
+      expectation: Renewal did not resume the Webhook.
+    - step: 72
+      expectation: A successful decision cannot be resubmitted.
+    - step: 73
+      expectation: The accepted delivery review is retired.
+    - step: 75
+      expectation: Only the top dialog closes.
+    - step: 76
+      expectation: The manager opener receives focus again.
+    - step: 77
+      expectation: No runtime error while changing targets, cancelling or saving.
+    results:
+    - 53
+    - 55
+    - 57
+    - 58
+    - 59
+    - 63
+    - 65
+    - 67
+    - 70
+    - 71
+    - 72
+    - 73
+    - 75
+    - 76
+    - 77
+  visual:
+  - check: Inspect the ordered list in both views
+    method: manual
+    reason: Check English and Simplified Chinese, light and dark themes, both font-size endpoints, narrow windows, a long
+      plan ID and eight rows. Inspect all dates including signed milliseconds. Check busy states and the reason for each disabled
+      action.
+  native:
+  - check: Bind the review to genuine occurrences, final charges and the historical login
+    method: external
+    reason: Use a matching disposable primary writer. Register an independent cron budget, archive its origin and allow a
+      due occurrence. On an isolated QA ingress register a second budget and accept two authorized signed test Webhook deliveries.
+      Verify the actual template, task ancestry, funding record, historical dispatch pin and witness, signed final invoices
+      and two adjacent subscription reports per account. Check the old and new UTC boundaries, unchanged template, redacted
+      audit, exact covered counts, retained holds and inactive original Run.
+  - check: Refuse stale or substituted authority
+    method: external
+    reason: Try another window, owner, project, trigger kind or scope, a non-fired delivery, a changed template, a missing
+      login proof, an equal-cost correction and a stale Vault epoch. Try swapping the active Run and independent target approvals,
+      altering the account list and replaying the decision. Require rollback and a fresh explicit review. Check that the response
+      and audit contain no delivery body, secret reference, credential proof or raw account.
+  - check: Verify keyboard ownership and platform input
+    method: external
+    reason: On macOS, Windows and Linux use OS input with the limit field focused and with IME composition active. Verify
+      that Escape dismisses composition first and only the top modal next. Check Space, focus return and absence of duplicate
+      activation, including AppKit menu accelerators.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-I18N-01
+- UI-I18N-04
+- UI-INP-01
+- UI-INP-02
+- UI-KEY-01
+- UI-SEL-01

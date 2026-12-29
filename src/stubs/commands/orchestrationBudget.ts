@@ -8,6 +8,8 @@ const expiredAt = Date.UTC(2020, 0, 1);
 
 const triggerScopeKey = "trigger:cron-run-billing-1";
 const archivedScopeKey = "trigger:cron-archived-history";
+const retiredScope = "trigger:cron-archived-signed";
+const webhookScope = "trigger:release-hook";
 let archivedEnabled = true;
 let legacyReviewed = false;
 let legacyEnabled = true;
@@ -17,7 +19,8 @@ function seedBudget(target = scopeKey) {
     && new URLSearchParams(window.location.search).get("pendingTurns") === "1";
   return {
     scopeKey: target,
-    renewalReview: (target === scopeKey ? "1" : target === compositeKey ? "2" : target === triggerScopeKey ? "3" : "4").repeat(64),
+    renewalReview: (target === scopeKey ? "1" : target === compositeKey ? "2" : target === triggerScopeKey ? "3"
+      : target === retiredScope ? "7" : target === webhookScope ? "8" : "4").repeat(64),
     resetAtMs: expiredAt,
     limitNano: "2000000000",
     warned80: true,
@@ -40,6 +43,7 @@ function seedBudget(target = scopeKey) {
 
 function seedBudgets() {
   return new Map([[scopeKey, seedBudget()], [compositeKey, seedBudget(compositeKey)], [triggerScopeKey, seedBudget(triggerScopeKey)],
+    [retiredScope, seedBudget(retiredScope)], [webhookScope, seedBudget(webhookScope)],
     [archivedScopeKey, { ...seedBudget(archivedScopeKey), resetAtMs: Date.UTC(2099, 0, 1), blocked: false, blockReason: undefined }]]);
 }
 let budgets = seedBudgets();
@@ -61,6 +65,35 @@ const accounts = [
   { accountAlias: "eeeeeeeeeeeeeeee", planId: "studio", currency: "EUR", turns: 2, previousRevision: "7", revision: "11" },
 ];
 
+const schedules = [
+  { id: "cron-run-billing-1", kind: "cron", projectId: "billing-api", coverage: { occurrences: 1, turns: 2 }, review: "9".repeat(64) },
+  { id: "cron-archived-signed", kind: "cron", projectId: "retired-project", coverage: { occurrences: 2, turns: 2 }, review: "a".repeat(64) },
+  { id: "release-hook", kind: "webhook", projectId: "billing-api", coverage: { occurrences: 2, turns: 3 }, review: "c".repeat(64) },
+];
+
+function matchSchedule(scope: unknown, value: unknown) {
+  if (signedCycle() !== "trigger" || !value || typeof value !== "object" || Object.keys(value).length !== 3) return;
+  const trigger = value as Record<string, unknown>;
+  return schedules.find((s) => scope === "trigger:" + s.id && trigger.id === s.id
+    && trigger.kind === s.kind && trigger.projectId === s.projectId);
+}
+
+function triggerCycle(action: Record<string, unknown>) {
+  const record = matchSchedule(action.scopeKey, action.trigger);
+  const budget = budgets.get(String(action.scopeKey));
+  if (!budgetRenewalFixtureActive() || !record || !budget || "runId" in action
+    || action.renewalReview !== budget.renewalReview || budget.resetAtMs !== expiredAt) throw new Error();
+  const source = record.kind === "webhook" ? { accounts: structuredClone(accounts) }
+    : { accountAlias: "1234567890abcdef", planId: "example-plan", previousRevision: "2", revision: "1" };
+  return {
+    status: "triggerBoundary", trigger: action.trigger, scopeKey: action.scopeKey, renewalReview: action.renewalReview,
+    boundary: ("accounts" in source && action.includeAccounts !== true) ? null : {
+      ...source, provider: "codex", previousStartMs: Date.UTC(2019, 0, 1), startMs: expiredAt, endMs: sampleEnd,
+      coverage: { ...record.coverage }, review: record.review,
+    },
+  };
+}
+
 function cycleFor(action: Record<string, unknown>) {
   const dates = { provider: "codex", previousStartMs: Date.UTC(2019, 0, 1), startMs: expiredAt, endMs: sampleEnd };
   if (signedCycle() === "group") {
@@ -74,6 +107,7 @@ function cycleFor(action: Record<string, unknown>) {
 }
 
 export function cycleExample(action: Record<string, unknown>) {
+  if (action.type === "triggerBoundary") return triggerCycle(action);
   const index = action.scopeKey === scopeKey ? "1" : action.scopeKey === compositeKey ? "2"
     : action.scopeKey === triggerScopeKey ? "3" : undefined;
   if (!budgetRenewalFixtureActive() || !signedCycle() || action.runId !== "run-billing-1" || !index
@@ -88,6 +122,12 @@ export function handleAutomationFixture(command: string, params: Record<string, 
   if (!budgetRenewalFixtureActive()) return undefined;
   if (command === "trigger.list") return { ok: true, requestId, result: { triggers: [
     { id: "cron-run-billing-1", kind: "cron", projectId: "billing-api", timezone: "UTC", schedule: "0 9 * * *", objective: "Current recurring work", enabled: true, budgetScopeKey: triggerScopeKey, blockedReason: null, credentialRequirementPending: false, credentialReviewRequired: false },
+    ...(signedCycle() === "trigger" ? schedules.slice(1).map(({ id, kind, projectId }) => ({
+      id, kind, projectId, timezone: "UTC", schedule: kind === "cron" ? "0 9 * * *" : "webhook",
+      objective: kind === "cron" ? "Archived origin with invoices" : "Inbound release check",
+      enabled: kind === "cron", budgetScopeKey: "trigger:" + id, blockedReason: null, credentialRequirementPending: false,
+      credentialReviewRequired: false,
+    })) : []),
     { id: "cron-archived-history", kind: "cron", projectId: "retired-project", timezone: "UTC", schedule: "0 8 * * *", objective: "Archived origin", enabled: archivedEnabled, budgetScopeKey: archivedScopeKey, blockedReason: null, credentialRequirementPending: false, credentialReviewRequired: false },
     { id: "cron-legacy-credential", kind: "cron", projectId: "legacy-project", timezone: "UTC", schedule: "0 8 * * *", objective: "Older registration", enabled: legacyEnabled, budgetScopeKey: null, blockedReason: null, credentialRequirementPending: !legacyReviewed, credentialReviewRequired: !legacyReviewed },
   ] } };
@@ -139,14 +179,21 @@ export function handleBudgetRenewalFixture(command: string, params: Record<strin
   if (params.renewalReview !== budget.renewalReview) return rejected("orch.error.budgetClosingChanged");
   const carry = !!budget.carryReview;
   if (params.carryReview !== budget.carryReview) return rejected("orch.error.budgetClosingChanged");
-  const signed = params.subscriptionBoundary as { runId: string; review: string; confirmed: boolean; accounts?: unknown } | undefined;
-  const grouped = signedCycle() === "group";
-  const review = grouped ? sharedReview(params.scopeKey) : sampleReview;
-  if (signed && ((!composite && params.scopeKey !== scopeKey && params.scopeKey !== triggerScopeKey)
-    || (grouped ? composite || JSON.stringify(signed.accounts) !== JSON.stringify(accounts) : signedCycle() !== "1")
-    || Object.keys(signed).length !== (grouped ? 4 : 3) || signed.runId !== "run-billing-1"
-    || signed.review !== review || signed.confirmed !== true || resetAtMs !== sampleEnd)) {
-    return rejected("orch.error.budgetClosingChanged");
+  const signed = params.subscriptionBoundary as Record<string, unknown> | undefined;
+  const schedule = matchSchedule(params.scopeKey, signed?.trigger);
+  const grouped = schedule ? schedule.kind === "webhook" : signedCycle() === "group";
+  const review = schedule?.review ?? (grouped ? sharedReview(params.scopeKey) : sampleReview);
+  if (signed) {
+    const match = schedule
+      ? !("runId" in signed) && JSON.stringify(signed.coverage) === JSON.stringify(schedule.coverage)
+      : (composite || params.scopeKey === scopeKey || params.scopeKey === triggerScopeKey)
+        && (grouped ? !composite : signedCycle() === "1" || (signedCycle() === "trigger" && params.scopeKey === scopeKey))
+        && signed.runId === "run-billing-1";
+    if (!match || Object.keys(signed).length !== 3 + Number(!!schedule) + Number(grouped)
+      || (grouped && JSON.stringify(signed.accounts) !== JSON.stringify(accounts))
+      || signed.review !== review || signed.confirmed !== true || resetAtMs !== sampleEnd) {
+      return rejected("orch.error.budgetClosingChanged");
+    }
   }
   if (Object.keys(params).length !== (composite ? 6 : 5) + Number(carry) + Number(!!signed) || (composite && params.inheritComposite !== true)
     || renewExpectedResetAtMs !== budget.resetAtMs || budget.resetAtMs > Date.now()

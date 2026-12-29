@@ -17,16 +17,19 @@ type Source = {
   revision: string;
 };
 type Member = Source & { currency: string; turns: number };
+type Trigger = { id: string; kind: string; projectId: string };
+type Coverage = { occurrences: number; turns: number };
 type Boundary = {
+  coverage?: Coverage;
   provider: string;
   previousStartMs: number;
   startMs: number;
   endMs: number;
   review: string;
 } & (Source | { accounts: Member[] });
-type Target = { runId: string; scopeKey: string; renewalReview: string };
-type Result = Target & { status: "boundary"; boundary: Boundary | null };
-type Props = { runId: string; generation: string; epoch: number; budget?: Budget; onChange: () => void };
+type Target = { scopeKey: string; renewalReview: string } & ({ runId: string } | { trigger: Trigger });
+type Result = Target & { status: "boundary" | "triggerBoundary"; boundary: Boundary | null };
+type Props = { runId: string; trigger?: Trigger; generation: string; epoch: number; budget?: Budget; onChange: () => void };
 type Choice = { key: string; state: "busy" | "failed" | "absent" }
   | { key: string; state: "ready"; boundary: Boundary; selected: boolean };
 
@@ -51,13 +54,36 @@ function validAccounts(accounts: Member[]) {
   return turns <= 128;
 }
 
-function valid(value: Boundary, budget: Budget, provider: string, shared: boolean) {
+function validTrigger(trigger: Trigger, scopeKey?: string) {
+  return fields(trigger, 3) && typeof trigger.id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(trigger.id)
+    && (trigger.kind === "cron" || trigger.kind === "webhook") && typeof trigger.projectId === "string"
+    && trigger.projectId.trim().length > 0 && scopeKey === "trigger:" + trigger.id;
+}
+
+function sameTarget(result: Result, target: Target) {
+  if ("trigger" in target) {
+    return result.status === "triggerBoundary" && "trigger" in result && validTrigger(result.trigger, target.scopeKey)
+      && result.trigger.id === target.trigger.id && result.trigger.kind === target.trigger.kind
+      && result.trigger.projectId === target.trigger.projectId;
+  }
+  return result.status === "boundary" && "runId" in result && result.runId === target.runId;
+}
+
+function validCoverage(value: Boundary, independent: boolean) {
+  if (!independent) return !("coverage" in value);
+  const counts = value.coverage;
+  return !!counts && fields(counts, 2) && Number.isSafeInteger(counts.occurrences) && Number.isSafeInteger(counts.turns)
+    && counts.occurrences > 0 && counts.occurrences <= counts.turns && counts.turns <= 128
+    && (!("accounts" in value) || value.accounts.reduce((sum, member) => sum + member.turns, 0) === counts.turns);
+}
+
+function valid(value: Boundary, budget: Budget, provider: string, shared: boolean, independent: boolean) {
   if (!value || typeof value !== "object") return false;
   const last = budget.closedPeriods?.[0];
   const sources = "accounts" in value
-    ? shared && fields(value, 6) && validAccounts(value.accounts)
-    : fields(value, 9) && validSource(value);
-  return sources && (value.provider === "claude-code" || value.provider === "codex")
+    ? shared && fields(value, independent ? 7 : 6) && validAccounts(value.accounts)
+    : fields(value, independent ? 10 : 9) && validSource(value);
+  return sources && validCoverage(value, independent) && (value.provider === "claude-code" || value.provider === "codex")
     && (provider === "invoices" || value.provider === provider)
     && typeof value.review === "string" && /^[a-f0-9]{64}$/.test(value.review)
     && [value.previousStartMs, value.startMs, value.endMs].every(Number.isSafeInteger)
@@ -69,19 +95,24 @@ function valid(value: Boundary, budget: Budget, provider: string, shared: boolea
 
 async function read(generation: string, target: Target, budget: Budget, provider: string, shared: boolean) {
   const raw = await invoke<{ generation: string; result: Result }>("orchestration_subscription_balance", {
-    request: { generation, action: { type: "boundary", ...target, ...(shared ? { includeAccounts: true } : {}) } },
+    request: { generation, action: {
+      type: "trigger" in target ? "triggerBoundary" : "boundary",
+      ...target, ...(shared ? { includeAccounts: true } : {}),
+    } },
   });
   if (!fields(raw, 2) || raw.generation !== generation || !fields(raw.result, 5)) throw new Error();
   const result = raw.result;
-  if (result.status !== "boundary" || result.runId !== target.runId || result.scopeKey !== target.scopeKey
+  if (!sameTarget(result, target) || result.scopeKey !== target.scopeKey
     || result.renewalReview !== target.renewalReview
-    || (result.boundary !== null && !valid(result.boundary, budget, provider, shared))) throw new Error();
+    || (result.boundary !== null && !valid(result.boundary, budget, provider, shared, "trigger" in target))) throw new Error();
   return result.boundary;
 }
 
-export function useSubscriptionBoundary({ runId, generation, epoch, budget, onChange }: Props) {
+export function useSubscriptionBoundary({ runId, trigger, generation, epoch, budget, onChange }: Props) {
   const t = useT();
   const enabled = fleet((s) => s.connected && s.windowLabel === "main" && s.capabilities.includes("billing.boundary"));
+  const independent = fleet((s) => s.capabilities.includes("billing.triggerBoundary"));
+  const direct = independent ? trigger : undefined;
   const groups = fleet((s) => s.capabilities.includes("billing.sharedBoundary"));
   const invoices = fleet((s) => s.capabilities.includes("billing.turnBoundary"));
   const [choice, setChoice] = useState<Choice>();
@@ -89,11 +120,12 @@ export function useSubscriptionBoundary({ runId, generation, epoch, budget, onCh
   const scopeKey = budget?.scopeKey;
   const renewalReview = budget?.renewalReview;
   const scope = scopeKey?.match(/^acct:([a-zA-Z0-9._:-]{1,128})\|src:(claude-code|codex)\|env:local\|run:([^|]+)\|reset:[^|]+$/);
-  const byTurn = invoices && billingIdentifier(runId) && (scopeKey === "run:" + runId || scopeKey === "trigger:cron-" + runId);
+  const byTurn = invoices && (direct ? validTrigger(direct, scopeKey)
+    : billingIdentifier(runId) && (scopeKey === "run:" + runId || scopeKey === "trigger:cron-" + runId));
   const shared = byTurn && groups;
   const provider = byTurn ? "invoices" : scope && (scope[3] === runId || scope[3] === "*") ? scope[2] : undefined;
   const key = enabled && generation && scopeKey && renewalReview && provider
-    ? JSON.stringify([generation, epoch, runId, scopeKey, renewalReview, budget?.resetAtMs, shared]) : "";
+    ? JSON.stringify([generation, epoch, runId, scopeKey, renewalReview, budget?.resetAtMs, shared, direct]) : "";
   const item = key && choice?.key === key ? choice : undefined;
   const offer = item?.state === "ready" ? item.boundary : undefined;
   const selected = item?.state === "ready" && item.selected;
@@ -120,11 +152,13 @@ export function useSubscriptionBoundary({ runId, generation, epoch, budget, onCh
       return ticket === current.current && epoch === secret.securityEpoch && !secret.requiresUnlock
         && !secret.transitionPending && secret.state !== "locked" && owner.connected && generation === owner.generation
         && owner.windowLabel === "main" && owner.capabilities.includes("billing.boundary")
+        && (!trigger || independent === owner.capabilities.includes("billing.triggerBoundary"))
         && (!byTurn || (owner.capabilities.includes("billing.turnBoundary")
           && groups === owner.capabilities.includes("billing.sharedBoundary")));
     };
     try {
-      const boundary = await read(generation, { runId, scopeKey, renewalReview }, budget, provider, shared);
+      const target = direct ? { trigger: direct, scopeKey, renewalReview } : { runId, scopeKey, renewalReview };
+      const boundary = await read(generation, target, budget, provider, shared);
       if (!live()) return;
       setChoice(boundary ? { key, state: "ready", boundary, selected: false } : { key, state: "absent" });
     } catch {
@@ -140,11 +174,16 @@ export function useSubscriptionBoundary({ runId, generation, epoch, budget, onCh
       {t("orchestration.periodLookup")}
     </Button>
     {item?.state === "absent" && <p role="status" data-testid="fleet-period-none">
-      {t(shared ? "orchestration.periodSharedAbsent" : "orchestration.periodAbsent")}
+      {t(direct ? "orchestration.periodTriggerAbsent" : shared ? "orchestration.periodSharedAbsent" : "orchestration.periodAbsent")}
     </p>}
     {(expired || item?.state === "failed") && <p role="alert" data-testid="fleet-period-error">{t("orchestration.periodFailed")}</p>}
     {offer && !expired && <>
       <div role="status" className="space-y-1 break-words" data-testid="fleet-period-offer">
+        {direct && offer.coverage && <p data-testid="fleet-period-trigger">
+          {t(direct.kind === "cron" ? "orchestration.periodCronCoverage" : "orchestration.periodWebhookCoverage", {
+            id: direct.id, occurrences: offer.coverage.occurrences, turns: offer.coverage.turns,
+          })}
+        </p>}
         {"accounts" in offer ? <>
           <p>{offer.provider} · {t("orchestration.periodSharedDates", { start: new Date(offer.startMs).toISOString(),
             end: new Date(offer.endMs).toISOString() })}</p>
@@ -179,7 +218,8 @@ export function useSubscriptionBoundary({ runId, generation, epoch, budget, onCh
     control, busy, selected, expired: selected && expired,
     end: selected ? offer?.endMs : undefined,
     decision: selected && offer && !expired ? {
-      runId, review: offer.review, confirmed: true,
+      ...(direct ? { trigger: direct, coverage: offer.coverage } : { runId }),
+      review: offer.review, confirmed: true,
       ...("accounts" in offer ? { accounts: offer.accounts } : {}),
     } : undefined,
   };

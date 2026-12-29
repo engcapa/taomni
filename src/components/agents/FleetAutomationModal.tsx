@@ -26,15 +26,22 @@ function IndependentBudget({ trigger, generation }: { trigger: AutomationTrigger
   const origin = trigger.kind === "cron" && trigger.id.startsWith("cron-") ? trigger.id.slice(5) : "";
   const owned = useOrchestrationStore((s) => s.runs.some((r) => r.id === origin && r.projectId === trigger.projectId && r.state === "active"));
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
-  const current = () => active.current && useOrchestrationStore.getState().generation === generation && useOrchestrationStore.getState().connected;
+  const current = () => {
+    const owner = useOrchestrationStore.getState();
+    const vault = useVaultStore.getState();
+    return active.current && owner.generation === generation && owner.connected && owner.windowLabel === "main"
+      && vault.securityEpoch === epoch && !vault.requiresUnlock && !vault.transitionPending && vault.state !== "locked";
+  };
   const limitNano = nanoUsd(limit);
   const old = budget?.resetAtMs;
   const expired = typeof old === "number" && old <= Date.now();
   const fixed = typeof old === "number" && !expired;
   const reviewed = !!scopeKey && !!budget && completeBudgetPeriod(budget, scopeKey);
   const boundary = useSubscriptionBoundary({
-    runId: origin, generation, epoch, onChange: () => setConsent(false),
-    budget: editable && owned && reviewed && expired ? budget : undefined,
+    runId: owned ? origin : "", generation, epoch, onChange: () => setConsent(false),
+    trigger: { id: trigger.id, kind: trigger.kind, projectId: trigger.projectId },
+    budget: editable && reviewed && expired && !trigger.credentialRequirementPending && !trigger.credentialReviewRequired
+      ? budget : undefined,
   });
   const resetAtMs = boundary.end ?? (date ? Date.parse(date) : NaN);
   const validDate = Number.isSafeInteger(resetAtMs) && resetAtMs > Date.now() && resetAtMs <= 8_640_000_000_000_000;
@@ -195,7 +202,7 @@ export function FleetAutomationModal({ onClose }: { onClose: () => void }) {
           <Button data-testid="fleet-automation-confirm-no-credential" disabled={busy || !eligible} onClick={() => void confirmLegacy()}>{t("orchestration.automationConfirmNoCredential")}</Button></>}
         {!selected.credentialReviewRequired && selected.credentialRequirementPending && <p>{t("orchestration.automationCredentialPending")}</p>}
         <Button data-testid="fleet-automation-toggle" disabled={busy || !eligible || (!selected.enabled && selected.credentialRequirementPending)} onClick={() => void toggle()}>{t(selected.enabled ? "orchestration.cronPause" : "orchestration.automationResume")}</Button>
-        {eligible && !locked && <IndependentBudget key={JSON.stringify([generation, epoch, selected.id, selected.budgetScopeKey])} generation={generation} trigger={selected} />}
+        {eligible && !busy && !locked && <IndependentBudget key={JSON.stringify([generation, epoch, selected])} generation={generation} trigger={selected} />}
       </>}
       {error && <p role="alert">{error}</p>}
     </div>

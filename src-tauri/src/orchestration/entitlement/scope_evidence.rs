@@ -1,7 +1,7 @@
 //! A Run or its own cron budget has no permanent account selector. Discover
 //! the closing period only from authenticated invoices for every reserved
 //! turn. Never infer an account from a task label or a new login.
-use super::{Balance, OrchestrationStore, Result, invalid, pair, params};
+use super::{Balance, OrchestrationStore, Result, Target, invalid, pair, params};
 use crate::orchestration::{
     billing_identity::authenticate, billing_receipts::Statement,
     supervisor_actors::resolve_provider_model,
@@ -48,6 +48,7 @@ impl Account {
 pub(super) struct Evidence {
     pub accounts: Vec<Account>,
     pub digest: String,
+    pub occurrences: Option<usize>,
 }
 
 struct Origin {
@@ -148,13 +149,19 @@ fn turns(s: &OrchestrationStore, scope: &str, reset: i64, origin: &Origin) -> Re
 }
 
 impl Origin {
-    fn matches(&self, s: &OrchestrationStore, turn: &Turn, run: &str, scope: &str) -> Result<bool> {
+    fn matches(
+        &self,
+        s: &OrchestrationStore,
+        turn: &Turn,
+        run: Option<&str>,
+        scope: &str,
+    ) -> Result<bool> {
         let Some(actual) = turn.run.as_deref() else {
             return Ok(false);
         };
         match self.trigger.as_deref() {
-            Some(id) => Ok(actual != run && turn.trigger.as_deref() == Some(id)),
-            None if actual == run => Ok(true),
+            Some(id) => Ok(Some(actual) != run && turn.trigger.as_deref() == Some(id)),
+            None if Some(actual) == run => Ok(true),
             None => {
                 // An occurrence can have the original Run's scope explicitly
                 // assigned by its owner. A same-project Run alone is insufficient.
@@ -198,13 +205,25 @@ fn accepted_charge(s: &OrchestrationStore, bill: &Statement, amount: u128) -> Re
 
 pub(super) fn signed(
     s: &OrchestrationStore,
-    run: &str,
+    target: Target<'_>,
     scope: &str,
     reset: i64,
     now: i64,
     include_accounts: bool,
 ) -> Result<Option<Evidence>> {
-    let origin = origin(s, run, scope)?;
+    let (origin, run, mut registration) = match target {
+        Target::Run(run) => (origin(s, run, scope)?, Some(run), None),
+        Target::Trigger(trigger) => {
+            let live = trigger.registration(s, scope)?;
+            let origin = Origin {
+                lead: live.lead.clone(),
+                project: trigger.project_id.clone(),
+                trigger: Some(trigger.id.clone()),
+                binding: live.binding.clone(),
+            };
+            (origin, None, Some(live))
+        }
+    };
     let rows = turns(s, scope, reset, &origin)?;
     if rows.is_empty() || rows.len() > MAX_TURNS {
         return Ok(None);
@@ -244,6 +263,14 @@ pub(super) fn signed(
         let (_, amount) = bill.validate(s, received)?;
         if !accepted_charge(s, &bill, amount)? {
             return Ok(None);
+        }
+        if let Some(live) = &mut registration {
+            let Some(proof) =
+                live.verify(s, turn.run.as_deref().ok_or_else(invalid)?, &bill, scope)?
+            else {
+                return Ok(None);
+            };
+            digest.update(proof.as_bytes());
         }
         let alias = bill.identity.account_alias(s.generation());
         if !accounts.contains_key(&alias) {
@@ -305,5 +332,6 @@ pub(super) fn signed(
     Ok(Some(Evidence {
         accounts: accounts.into_values().collect(),
         digest: hex::encode(digest.finalize()),
+        occurrences: registration.map(|verified| verified.count()),
     }))
 }

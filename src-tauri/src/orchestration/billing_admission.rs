@@ -188,7 +188,7 @@ pub(super) fn attested_launch(dispatch: &str) -> bool {
         .unwrap_or(false)
 }
 
-fn proof_key(identity: &Identity) -> Result<String> {
+pub(super) fn proof_key(identity: &Identity) -> Result<String> {
     Ok(hex::encode(Sha256::digest(
         serde_json::to_vec(identity).map_err(|_| invalid())?,
     )))

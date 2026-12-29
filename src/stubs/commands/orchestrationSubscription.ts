@@ -103,7 +103,8 @@ export function subscriptionFixture(
     ...(fixture === "subscription-balance" ? { windowLabel: "main", capabilities: ["usage-ledger", "billing.subscription"] } : {}),
     ...(budgetRenewalFixtureActive() ? { windowLabel: "main", capabilities: ["run.tools",
       ...(new URLSearchParams(window.location.search).get("signedCycle") ? ["billing.boundary", "billing.turnBoundary"] : []),
-      ...(new URLSearchParams(window.location.search).get("signedCycle") === "group" ? ["billing.sharedBoundary"] : [])] } : {}),
+      ...(new URLSearchParams(window.location.search).get("signedCycle") === "group" ? ["billing.sharedBoundary"] : []),
+      ...(new URLSearchParams(window.location.search).get("signedCycle") === "trigger" ? ["billing.sharedBoundary", "billing.triggerBoundary"] : [])] } : {}),
     generation: state.generation,
     watermarkSeq: String(state.seq),
     runs: state.runs.map((run) => fixture === "frozen-run" && run.id === "run-billing-1"

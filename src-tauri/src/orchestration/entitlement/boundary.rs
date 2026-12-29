@@ -1,12 +1,7 @@
-//! Optional budget boundary from two consecutive signed subscription reports.
+//! Optional budget boundary from each account's consecutive signed reports.
 //! Never infer a monetary limit, exchange rate or release decision.
 use super::{Balance, OrchestrationStore, Result, changed, fingerprint, invalid, ledger, token};
-use crate::orchestration::{
-    contract::{ErrorCode, OrchestrationError},
-    dispatch_cmd::DispatchHostContext,
-    run_budget,
-    service::OrchestrationService,
-};
+use crate::orchestration::{run_budget, service::OrchestrationService};
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -15,11 +10,30 @@ use sha2::{Digest, Sha256};
 #[path = "scope_evidence.rs"]
 mod scope_evidence;
 use scope_evidence::Account;
+#[path = "trigger_evidence.rs"]
+mod trigger_evidence;
+pub(super) use trigger_evidence::Trigger;
+#[path = "boundary_decision.rs"]
+mod decision;
+pub(in crate::orchestration) use decision::check;
+
+#[derive(Clone, Copy)]
+pub(super) enum Target<'a> {
+    Run(&'a str),
+    Trigger(&'a Trigger),
+}
+
+#[derive(Deserialize, Serialize, PartialEq, Eq, Copy, Clone)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Coverage {
+    occurrences: usize,
+    turns: usize,
+}
 
 struct Context<'a> {
     instance: &'a str,
     epoch: u64,
-    run: &'a str,
+    target: Target<'a>,
     scope: &'a str,
     renewal: &'a str,
     now: i64,
@@ -40,6 +54,7 @@ struct Member {
 struct Selection {
     accounts: Vec<Account>,
     digest: String,
+    coverage: Option<Coverage>,
 }
 
 impl Selection {
@@ -83,6 +98,9 @@ impl Selection {
             value["previousRevision"] = json!(before.revision.to_string());
             value["revision"] = json!(next.revision.to_string());
         }
+        if let Some(coverage) = self.coverage {
+            value["coverage"] = json!(coverage);
+        }
         Ok(value)
     }
 
@@ -111,16 +129,11 @@ impl Selection {
         audit["fromMs"] = json!(reset);
         audit["untilMs"] = json!(next);
         audit["review"] = json!(self.digest);
+        if let Some(coverage) = self.coverage {
+            audit["coverage"] = json!(coverage);
+        }
         Ok(audit.to_string())
     }
-}
-
-fn outdated() -> OrchestrationError {
-    OrchestrationError::new(
-        ErrorCode::PreviewStale,
-        false,
-        "orch.error.budgetClosingChanged",
-    )
 }
 
 fn account<'a>(scope: &'a str, run: &str) -> Result<(&'a str, &'a str)> {
@@ -193,24 +206,36 @@ fn pair(
 
 impl Context<'_> {
     fn select(&self, s: &OrchestrationStore) -> Result<Option<Selection>> {
-        let selected = if self.scope.starts_with("acct:") {
-            if self.include_accounts {
-                return Err(invalid());
-            }
-            Some(account(self.scope, self.run)?)
-        } else if self.scope == format!("run:{}", self.run)
-            || self.scope == format!("trigger:cron-{}", self.run)
-        {
-            None
-        } else {
-            return Err(invalid());
-        };
-        let active:bool=s.conn.query_row(
-            "SELECT EXISTS(SELECT 1 FROM runs WHERE id=?1 AND state='active' AND coordinator_principal='desktop-human')",
-            [self.run],|r|r.get(0)).map_err(|_|invalid())?;
-        if !active || self.instance.is_empty() || self.renewal.len() != 64 {
+        if self.instance.is_empty() || self.renewal.len() != 64 {
             return Err(invalid());
         }
+        let selected = match self.target {
+            Target::Run(run) => {
+                let active:bool=s.conn.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM runs WHERE id=?1 AND state='active' AND coordinator_principal='desktop-human')",
+                    [run],|r|r.get(0)
+                ).map_err(|_|invalid())?;
+                if !active {
+                    return Err(invalid());
+                }
+                if self.scope.starts_with("acct:") {
+                    if self.include_accounts {
+                        return Err(invalid());
+                    }
+                    Some(account(self.scope, run)?)
+                } else if self.scope == format!("run:{run}")
+                    || self.scope == format!("trigger:cron-{run}")
+                {
+                    None
+                } else {
+                    return Err(invalid());
+                }
+            }
+            Target::Trigger(trigger) => {
+                trigger.check(self.scope)?;
+                None
+            }
+        };
         let budget = s.query_budget_status(self.scope)?;
         let reset = budget
             .reset_at_ms
@@ -219,7 +244,7 @@ impl Context<'_> {
         if self.renewal != run_budget::renewal_review(s, &budget)? {
             return Err(changed());
         }
-        let (accounts, attribution) = if let Some((account, provider)) = selected {
+        let (accounts, attribution, coverage) = if let Some((account, provider)) = selected {
             let Some((previous, next)) = pair(s, account, provider, reset, self.now)? else {
                 return Ok(None);
             };
@@ -230,11 +255,12 @@ impl Context<'_> {
                     turns: 0,
                 }],
                 None,
+                None,
             )
         } else {
             let Some(evidence) = scope_evidence::signed(
                 s,
-                self.run,
+                self.target,
                 self.scope,
                 reset,
                 self.now,
@@ -243,7 +269,11 @@ impl Context<'_> {
             else {
                 return Ok(None);
             };
-            (evidence.accounts, Some(evidence.digest))
+            let coverage = evidence.occurrences.map(|occurrences| Coverage {
+                occurrences,
+                turns: evidence.accounts.iter().map(|a| a.turns).sum(),
+            });
+            (evidence.accounts, Some(evidence.digest), coverage)
         };
         let first = accounts.first().ok_or_else(invalid)?;
         let previous = &first.previous;
@@ -280,43 +310,56 @@ impl Context<'_> {
                 return Ok(None);
             }
         }
-        // Preserve the old receipt for one verified source. A multi-account
-        // review commits to every authenticated pair and its coverage, never
-        // just the first account or an aggregate turn count.
-        let snapshot = if accounts.len() == 1 {
-            json!([
+        // A directly selected trigger is distinct from any active Run
+        // review even when both selectors currently resolve to the same budget.
+        let source = |r: &Balance| json!([r.view(), r.report_id, r.dispatch_id, r.identity]);
+        let sources = || {
+            accounts
+                .iter()
+                .map(|a| json!([source(&a.previous), source(&a.current), a.turns]))
+                .collect::<Vec<_>>()
+        };
+        let snapshot = match self.target {
+            Target::Run(run) if accounts.len() == 1 => json!([
                 "taomni.subscription.boundary.v2",
                 attribution,
                 self.instance,
                 self.epoch,
                 s.generation(),
-                self.run,
+                run,
                 self.scope,
                 self.renewal,
                 previous.view(),
                 next.view()
-            ])
-        } else {
-            let source = |r: &Balance| json!([r.view(), r.report_id, r.dispatch_id, r.identity]);
-            let sources: Vec<_> = accounts
-                .iter()
-                .map(|a| json!([source(&a.previous), source(&a.current), a.turns]))
-                .collect();
-            json!([
+            ]),
+            Target::Run(run) => json!([
                 "taomni.subscription.boundary.v3",
                 attribution,
                 self.instance,
                 self.epoch,
                 s.generation(),
-                self.run,
+                run,
                 self.scope,
                 self.renewal,
-                sources
-            ])
+                sources()
+            ]),
+            Target::Trigger(trigger) => json!([
+                "taomni.subscription.trigger.v1",
+                attribution,
+                self.instance,
+                self.epoch,
+                s.generation(),
+                trigger,
+                self.scope,
+                self.renewal,
+                sources(),
+                coverage
+            ]),
         };
         Ok(Some(Selection {
             accounts,
             digest: hex::encode(fingerprint(&snapshot)),
+            coverage,
         }))
     }
 }
@@ -326,7 +369,7 @@ pub(super) fn offer(
     owner: &OrchestrationService,
     epoch: u64,
     now: i64,
-    run: &str,
+    target: Target<'_>,
     scope: &str,
     renewal: &str,
     include_accounts: bool,
@@ -335,7 +378,7 @@ pub(super) fn offer(
         instance: owner.instance_id(),
         epoch,
         now,
-        run,
+        target,
         scope,
         renewal,
         include_accounts,
@@ -344,98 +387,12 @@ pub(super) fn offer(
         .select(s)?
         .map(|selection| selection.view())
         .transpose()?;
-    Ok(
-        json!({"status":"boundary","runId":run,"scopeKey":scope,"renewalReview":renewal,"boundary":boundary}),
-    )
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Decision {
-    run_id: String,
-    review: String,
-    confirmed: bool,
-    accounts: Option<Vec<Member>>,
-}
-
-pub(in crate::orchestration) struct Accepted {
-    review: String,
-    audit: String,
-}
-
-pub(in crate::orchestration) fn check(
-    s: &OrchestrationStore,
-    host: &DispatchHostContext,
-    params: &Value,
-    scope: &str,
-    reset: i64,
-    next: i64,
-    now: i64,
-) -> Result<Option<Accepted>> {
-    let Some(raw) = params.get("subscriptionBoundary") else {
-        return Ok(None);
-    };
-    if raw.get("accounts").is_some_and(|rows| {
-        rows.as_array()
-            .is_none_or(|a| !(2..=scope_evidence::MAX_ACCOUNTS).contains(&a.len()))
-    }) {
-        return Err(outdated());
-    }
-    let choice: Decision = serde_json::from_value(raw.clone()).map_err(|_| outdated())?;
-    if !choice.confirmed
-        || host.vault_locked
-        || host.data_dir.is_none()
-        || (scope.starts_with("acct:") && params["inheritComposite"] != true)
-        || (!scope.starts_with("acct:") && params.get("inheritComposite").is_some())
-        || s.conn.is_autocommit()
-    {
-        return Err(outdated());
-    }
-    let selection = Context {
-        instance: &host.instance_id,
-        epoch: host.vault_epoch,
-        run: &choice.run_id,
-        scope,
-        renewal: params["renewalReview"].as_str().ok_or_else(outdated)?,
-        now,
-        include_accounts: choice.accounts.is_some(),
-    }
-    .select(s)
-    .map_err(|_| outdated())?
-    .ok_or_else(outdated)?;
-    let current = &selection.primary().map_err(|_| outdated())?.current;
-    if selection.digest != choice.review
-        || selection.members() != choice.accounts
-        || current.cycle_start_ms != reset
-        || current.cycle_end_ms != next
-    {
-        return Err(outdated());
-    }
-    let audit = selection
-        .audit(scope, reset, next)
-        .map_err(|_| outdated())?;
-    Ok(Some(Accepted {
-        review: choice.review,
-        audit,
-    }))
-}
-
-impl Accepted {
-    pub(in crate::orchestration) fn record(
-        &self,
-        s: &OrchestrationStore,
-        id: &str,
-        now: i64,
-        receipt: &mut Value,
-    ) -> Result<()> {
-        s.conn
-            .execute(
-                "INSERT INTO audit_log(operation_id,actor,policy,decision,result,created_at)
-             VALUES(?1,'desktop:main','billing.subscription.boundary.v1','confirmed',?2,?3)",
-                params![id, self.audit, now],
-            )
-            .map_err(|_| outdated())?;
-        receipt["subscriptionBoundaryReview"] = json!(self.review);
-        Ok(())
-    }
+    Ok(match target {
+        Target::Run(run) => json!({"status":"boundary","runId":run,"scopeKey":scope,
+            "renewalReview":renewal,"boundary":boundary}),
+        Target::Trigger(trigger) => {
+            json!({"status":"triggerBoundary","trigger":trigger,"scopeKey":scope,
+            "renewalReview":renewal,"boundary":boundary})
+        }
+    })
 }

@@ -32,7 +32,7 @@ function previous(n: number): Balance {
 
 export function balanceFixture(args: Record<string, unknown>, state: { generation: string }) {
   const { generation, action } = args.request as { generation: string; action: Record<string, unknown> };
-  if (action.type === "boundary" && generation === state.generation) return { generation, result: cycleExample(action) };
+  if ((action.type === "boundary" || action.type === "triggerBoundary") && generation === state.generation) return { generation, result: cycleExample(action) };
   if (new URLSearchParams(window.location.search).get("fleetFixture") !== "subscription-balance"
     || generation !== state.generation) throw new Error("No subscription example");
   const current = saved.has(state) ? updated : initial;
