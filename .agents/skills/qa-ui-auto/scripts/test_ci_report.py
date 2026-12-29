@@ -17,7 +17,7 @@ class ReportTests(unittest.TestCase):
                         identity={"source_sha256": "source", "runner_sha256": "runner"}, gaps=[], unreviewed=[])
         run = root / "linux-browser" / "run-1"
         run.mkdir(parents=True)
-        code = 0 if status == "passed" else 1
+        code = 1 if status == "failed" else 0
         summary = dict(exit_code=code, mode="browser", platform="Linux", workers=1, dry_run=False,
                        identity_stable=True, identity=manifest["identity"],
                        runner_image={"label": "ubuntu-24.04", "architecture": "X64"},
@@ -51,6 +51,23 @@ class ReportTests(unittest.TestCase):
                     result = aggregate(manifest, root)
                     self.assertFalse(result["report_ok"])
                     self.assertIn("runner", result["infrastructure_errors"][0]["message"])
+
+    def test_even_matching_exit_codes_must_agree_with_the_reported_case_status(self):
+        for status, code in (("passed", 1), ("skipped", 1), ("failed", 0)):
+            with self.subTest(status=status), tempfile.TemporaryDirectory() as d:
+                root = Path(d)
+                manifest, run = self.example(root, status)
+                summary = json.loads((run / "summary.json").read_bytes())
+                self.write_receipt(run, dict(summary, exit_code=code))
+                path = run.parent / "ci-outcome.json"
+                outcome = json.loads(path.read_bytes())
+                outcome.update(runner_exit_code=code, case_result_exit_code=code)
+                write_json(path, outcome)
+                result = aggregate(manifest, root)
+                self.assertFalse(result["report_ok"])
+                self.assertFalse(result["passed"])
+                self.assertEqual(result["entries"][0]["counts"], {status: 1})
+                self.assertIn("exit code", result["infrastructure_errors"][0]["message"])
 
     def test_interrupted_or_incomplete_process_cannot_certify_an_ordinary_case_failure(self):
         with tempfile.TemporaryDirectory() as d:

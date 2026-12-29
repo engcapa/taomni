@@ -28,6 +28,8 @@ runs:
       working-directory: qa-ui-auto-report/second-checkout
       env:
         QA_BROWSER_PAIR: ${{ inputs.pair }}
+        QA_ARTIFACT_KEY: ${{ inputs.artifact_key }}
+        GH_TOKEN: ${{ github.token }}
       run: |
         test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
         test "$RUNNER_OS" = macOS && test "$RUNNER_ARCH" = ARM64
@@ -93,7 +95,6 @@ runs:
         python .agents/skills/qa-ui-auto/scripts/stage_screenshot_artifacts.py
         --source "$RUNNER_TEMP/taomni-qa-artifacts"
         --report "qa-ui-auto-report/$QA_ENTRY"
-        --macos-crash-reports
     - uses: actions/upload-artifact@v4
       if: always()
       with:

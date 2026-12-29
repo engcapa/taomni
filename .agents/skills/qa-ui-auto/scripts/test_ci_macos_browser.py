@@ -6,14 +6,14 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import yaml
 
 from ci_live_shards import blocked_entries
 from qa_ui_auto import ci_job_results
 from qa_ui_auto.ci_lanes import attach_browsers, lanes
-from qa_ui_auto.ci_macos_browser import pair_browser, pair_native_browser, verify_pair
+from qa_ui_auto.ci_macos_browser import HOSTED_PREVIEWS, pair_browser, pair_native_browser, verify_pair, wait_previews
 from qa_ui_auto.ci_macos_host import MATRIX_FIELDS
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -162,6 +162,54 @@ class NativeBrowserPairTests(unittest.TestCase):
         self.assertLess(flow.index(runtime), flow.index(run))
         self.assertEqual(run["env"]["QA_NATIVE_ARTIFACT"], "")
         self.assertTrue(any(s.get("uses") == "pnpm/action-setup@v4" for s in flow))
+
+
+class BrowserPreviewTests(unittest.TestCase):
+    def test_preview_wait_uses_this_invocations_artifact_and_the_selected_capabilities(self):
+        plan = full_release()
+        shard = plan["entries"][0]
+        client = Mock(run_id="23")
+        pause = Mock()
+        item = dict(name="taoffice-pdf-browser-key", expired=False, workflow_run={"id": 23, "head_sha": HEAD},
+                    digest="sha256:" + "8" * 64, size_in_bytes=10)
+        job = dict(name="taoffice-pdf-browser-frontend / frontend", head_sha=HEAD,
+                   run_attempt=1, status="in_progress", conclusion=None)
+        client.listing.side_effect = [[dict(item, name=item["name"] + "x")],
+                                      [dict(job, run_attempt=2, status="completed", conclusion="failure"), job],
+                                      [item]]
+        wait_previews(client, plan, shard, "key", sleep=pause)
+        pause.assert_called_once()
+        client.listing.side_effect = [[], [dict(job, status="completed", conclusion="failure")]]
+        with self.assertRaisesRegex(ValueError, "taoffice-pdf.*failure"):
+            wait_previews(client, plan, shard, "key", sleep=pause)
+        for bad in [dict(item, workflow_run={"id": 23, "head_sha": "3"*40}), dict(item, digest=None)]:
+            client.listing.side_effect = [[bad]]
+            with self.assertRaises(ValueError):
+                wait_previews(client, plan, shard, "key", sleep=pause)
+        client.listing.side_effect = [[], [job]]
+        with self.assertRaises(TimeoutError):
+            wait_previews(client, plan, shard, "key", sleep=pause, timeout=1, clock=iter([0,0,2]).__next__)
+        idle = Mock(run_id="23")
+        wait_previews(idle, plan, plan["entries"][3], "key")
+        wait_previews(idle, plan, dict(capabilities=["taoffice-video", "taoffice-project"]), "key")
+        idle.listing.assert_not_called()
+
+    def test_native_browser_preview_readiness_and_diagnostic_boundaries(self):
+        flow = yaml.safe_load((ROOT / ".github/actions/qa-macos-browser-next/action.yml").read_text())["runs"]["steps"]
+        check = next(s for s in flow if "qa_ui_auto.ci_macos_browser" in s.get("run", ""))
+        install = next(s for s in flow if s.get("uses") == "./.github/actions/qa-browser-previews")
+        stage = next(s for s in flow if "stage_screenshot_artifacts.py" in s.get("run", ""))
+        self.assertLess(flow.index(check), flow.index(install))
+        self.assertEqual(check["env"]["QA_ARTIFACT_KEY"], "${{ inputs.artifact_key }}")
+        self.assertEqual(check["env"]["GH_TOKEN"], "${{ github.token }}")
+        self.assertNotIn("continue-on-error", check)
+        self.assertNotIn("--macos-crash-reports", stage["run"])
+        self.assertIn("--source", stage["run"])
+        self.assertIn("--report", stage["run"])
+        action = yaml.safe_load((ROOT / ".github/actions/qa-browser-previews/action.yml").read_text())["runs"]
+        names = {s["with"]["name"].split("-browser-")[0] for s in action["steps"]
+                 if s.get("uses") == "./.github/actions/qa-download-artifact"}
+        self.assertEqual(names, HOSTED_PREVIEWS)
 
 
 class BrowserPairsTests(unittest.TestCase):

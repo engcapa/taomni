@@ -6,11 +6,14 @@ import os
 from pathlib import Path
 import re
 
+from ci_live_shards import GitHubArtifacts
 from .ci_macos_host import MATRIX_FIELDS
+from .ci_wait_exports import wait_for_exports
 
 _PREVIEWS = {f"taoffice-{slug}" for slug in (
     "excel", "image", "pdf", "ppt", "project", "video", "visio", "word",
 )}
+HOSTED_PREVIEWS = _PREVIEWS - {"taoffice-project", "taoffice-video"}
 _SERIAL = {"ssh", "ssh_posix", "vnc"}
 _MAX_PAIR_SECONDS = 4 * 60 * 60
 
@@ -104,11 +107,25 @@ def verify_pair(plan, pair, sha, run, attempt):
         raise ValueError("macOS browser pair differs from the original selection or workflow invocation")
 
 
+def wait_previews(client: GitHubArtifacts, plan: dict, shard: dict, key: str, *,
+                  timeout=60 * 60, **options) -> None:
+    if not key:
+        raise ValueError("missing preview artifact key")
+    required = {
+        f"{slug}-browser-{key}": f"{slug}-browser-frontend / frontend"
+        for slug in HOSTED_PREVIEWS.intersection(shard["capabilities"])
+    }
+    wait_for_exports(client, plan, required, timeout=timeout, **options)
+
+
 def main():
     env = os.environ
     plan = json.loads(Path("qa-ui-auto-report/selection.json").read_bytes())
-    verify_pair(plan, json.loads(env["QA_BROWSER_PAIR"]), env["GITHUB_SHA"],
-                env["GITHUB_RUN_ID"], env["GITHUB_RUN_ATTEMPT"])
+    pair = json.loads(env["QA_BROWSER_PAIR"])
+    verify_pair(plan, pair, env["GITHUB_SHA"], env["GITHUB_RUN_ID"], env["GITHUB_RUN_ATTEMPT"])
+    if pair["mode"] == "native":
+        client = GitHubArtifacts(env["GITHUB_REPOSITORY"], plan["run_id"])
+        wait_previews(client, plan, pair["followup"], env["QA_ARTIFACT_KEY"])
 
 
 if __name__ == "__main__":

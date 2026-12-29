@@ -741,8 +741,8 @@ Read the run's **qa-ui-auto-platforms-result** summary and download
 The UUID keeps multiple reusable calls within one caller isolated. The plan
 summary lists exact selected IDs, reasons and changed paths before execution. `selection.json` binds the selected commit, source,
 runner and case hashes. The collector verifies the original ZIP digest and
-checks that every file listed in the runner receipt exists with the recorded
-size. The aggregate checks the runner label, architecture, workers, build
+streams every file listed in the runner receipt to verify its size and SHA-256.
+The aggregate checks the runner label, architecture, workers, build
 profile and binary identity against the selection. It compares the runner
 exit code with the receipt and the completed supervisor record. A process
 interruption after writing a summary still fails the workflow. Original

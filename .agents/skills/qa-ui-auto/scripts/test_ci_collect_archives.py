@@ -73,7 +73,7 @@ class CollectTests(TestCase):
             {"path": "summary.json", "bytes": 2, "sha256": "sha256:" + hashlib.sha256(b"{}").hexdigest()},
             {"path": r"TC-A\shot.png", "bytes": 3, "sha256": "sha256:" + hashlib.sha256(b"png").hexdigest()},
         ]}).encode()
-        for i, data in enumerate((b"png", b"x", None)):
+        for i, data in enumerate((b"png", b"bad", b"x", None)):
             with self.subTest(data=data):
                 files = {"run-123/summary.json": b"{}", "run-123/runner_receipt.json": record}
                 if data is not None:

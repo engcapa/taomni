@@ -48,6 +48,9 @@ def check_attachments(archive: zipfile.ZipFile, target: Path) -> None:
                     or binding["bytes"] != item.file_size
                     or not re.fullmatch(r"sha256:[0-9a-f]{64}", binding["sha256"])):
                 raise ValueError("incomplete receipt attachment")
+            with archive.open(item) as stream:
+                if "sha256:" + hashlib.file_digest(stream, "sha256").hexdigest() != binding["sha256"]:
+                    raise ValueError("receipt attachment content differs")
             seen.add(name)
 
 

@@ -140,6 +140,10 @@ def aggregate(manifest: dict, root: Path) -> dict:
                 errors.append(str(actual.get("error") or "execution failed"))
             elif not errors and not complete_outcome(actual, codes):
                 errors.append("execution incomplete or runner exit code differs from receipt")
+            elif not errors and codes != [int(totals["failed"] > 0)]:
+                # The hosted command does not use --require-pass. A skip on
+                # its own is a strict case gap but has a normal zero exit.
+                errors.append("hosted runner exit code disagrees with recorded case results")
         except (OSError, ValueError, TypeError, AttributeError):
             errors.append("missing execution outcome (build/setup/cancellation)")
         failures.extend({"entry": entry["id"], "group_id": group_id, "case": "infrastructure", "message": e[:2500]} for e in errors)
