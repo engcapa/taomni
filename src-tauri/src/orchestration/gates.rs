@@ -357,6 +357,7 @@ impl OrchestrationStore {
                     && !self.conn.is_readonly("main").unwrap_or(true))
                 .then(|| {
                     [
+                        "billing.deliveryPickup".to_owned(),
                         "usage.dispatchAttribution".to_owned(),
                         "pr.checks".to_owned(),
                         "pr.refresh".to_owned(),

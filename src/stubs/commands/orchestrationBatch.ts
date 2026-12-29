@@ -34,8 +34,8 @@ function example(): BatchSummary {
 }
 
 const advanced = new WeakSet<object>();
-const delivery = new WeakMap<object, { challenge: string; head: string; issuedAtMs: number; received: boolean }>();
-type InboxAction = { type: string; operation?: InboxAction; challenge?: string; sourceRef?: string; after?: string; review?: string; confirmed?: boolean };
+const delivery = new WeakMap<object, { challenge: string; head: string; issuedAtMs: number; received: boolean; pickup: boolean; picked: boolean }>();
+type InboxAction = { type: string; operation?: InboxAction; challenge?: string; allowPickup?: boolean; sourceRef?: string; after?: string; review?: string; confirmed?: boolean };
 
 function inbox(action: InboxAction, state: object) {
   if (new URLSearchParams(window.location.search).get("inbox") !== "1") throw new Error();
@@ -49,11 +49,16 @@ function inbox(action: InboxAction, state: object) {
     const op = action.operation;
     const slot = delivery.get(state);
     const settings = new URLSearchParams(window.location.search);
-    if (op.type === "open" && op.confirmed && !slot && !advanced.has(state)) {
+    const pickup = settings.get("issuerPickup");
+    const enabled = pickup !== null && pickup !== "off";
+    if (op.type === "options") return { generation, status: "options", before: current, pickup: enabled };
+    const automatic = op.type === "openIssuer" && enabled && op.allowPickup === true;
+    if ((op.type === "open" || automatic) && op.confirmed && !slot && !advanced.has(state)) {
       const challenge = "22345678-0000-4000-8000-" + String(++count).padStart(12, "0");
       const issuedAtMs = Date.now();
-      delivery.set(state, { challenge, issuedAtMs, head: current.headSha256, received: false });
-      return { generation, status: "listening", challenge, issuedAtMs, expiresAtMs: issuedAtMs + 300000, before: current };
+      delivery.set(state, { challenge, issuedAtMs, head: current.headSha256, received: false, pickup: automatic, picked: false });
+      return { generation, status: "listening", challenge, issuedAtMs, expiresAtMs: issuedAtMs + 300000, before: current,
+        ...(automatic ? { pickup: { status: "waiting" } } : {}) };
     }
     if (!slot || slot.challenge !== op.challenge || slot.head !== current.headSha256) throw new Error();
     const { challenge, issuedAtMs } = slot;
@@ -62,17 +67,21 @@ function inbox(action: InboxAction, state: object) {
       if (pending.get(state)?.text === challenge) pending.delete(state);
       return { generation, status: "stopped", challenge };
     }
+    const selection = (altered = false) => slot.pickup ? {
+      pickup: slot.picked ? { status: "issued", pageSha256: (altered ? "7" : "4").repeat(64) } : { status: "waiting" },
+    } : {};
     if (op.type === "status") {
-      slot.received = !settings.has("waitDelivery");
+      slot.received = !settings.has("waitDelivery") && (!slot.pickup || (slot.picked && pickup !== "hold"));
+      slot.picked = slot.pickup && pickup !== "waiting";
       return { generation, status: slot.received ? "received" : "listening", challenge,
-        issuedAtMs, expiresAtMs: issuedAtMs + 300000, before: current };
+        issuedAtMs, expiresAtMs: issuedAtMs + 300000, before: current, ...selection() };
     }
     if (!slot.received) throw new Error();
     if (op.type === "review") {
       const review = "12345678-0000-4000-8000-" + String(++count).padStart(12, "0");
       const expiresAtMs = Math.min(Date.now() + 120000, issuedAtMs + 300000);
       pending.set(state, { review, text: challenge, expiresAtMs });
-      return { status: "review", generation, challenge, review, expiresAtMs, summary: example(), before, next };
+      return { status: "review", generation, challenge, review, expiresAtMs, summary: example(), before, next, ...selection() };
     }
     const ticket = pending.get(state);
     if (!ticket || op.type !== "apply" || !op.confirmed || ticket.review !== op.review
@@ -82,7 +91,7 @@ function inbox(action: InboxAction, state: object) {
     advanced.add(state);
     const summary = example();
     if (settings.has("changedDelivery")) summary.items.reverse();
-    return { status: "applied", generation, challenge, review: op.review, summary, before, next };
+    return { status: "applied", generation, challenge, review: op.review, summary, before, next, ...selection(pickup === "changed") };
   }
   if (action.type === "review") {
     if (advanced.has(state)) return { generation, status: "waiting", before: current };

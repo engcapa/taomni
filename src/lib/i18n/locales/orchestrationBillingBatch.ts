@@ -1,4 +1,9 @@
 export const billingBatchEN = {
+  pickupChecking: "Checking whether this issuer can collect a code.",
+  pickupUnavailable: "Automatic pickup could not be verified. You can still share a code manually.",
+  pickupConsent: "Allow the verified issuer to collect this code once for one specific page. Keep a local record of the request digest.",
+  pickupWaiting: "Waiting for the issuer to request a code for the next page.",
+  pickupIssued: "The issuer collected the code. Only a page with this full-page digest can be received.",
   issuerDeliveryTitle: "Receive a page from the issuer",
   deliverySequence: "Expected page {sequence}",
   deliveryHint: "Use the local Taomni CLI with your issuer’s delivery service. The page stays in memory until you review it. Closing this panel discards any unconfirmed page.",
@@ -63,6 +68,11 @@ export const billingBatchEN = {
 };
 
 export const billingBatchZHCN: typeof billingBatchEN = {
+  pickupChecking: "正在核对签发方是否可领取接收号。",
+  pickupUnavailable: "无法核实自动领取权限，仍可手动转交接收号。",
+  pickupConsent: "允许已核验的签发方为指定账页领取一次接收号，并在本机记录领号请求的摘要。",
+  pickupWaiting: "等待签发方为下一页账单申请接收号。",
+  pickupIssued: "签发方已领取接收号。只允许接收符合此完整账页摘要的原文。",
   issuerDeliveryTitle: "接收签发方投递的账单",
   deliverySequence: "等待第 {sequence} 页",
   deliveryHint: "通过本机 Taomni CLI 接收签发方的账单。待复核的账单仅暂存于内存，离开此面板将丢弃未确认的账单。",

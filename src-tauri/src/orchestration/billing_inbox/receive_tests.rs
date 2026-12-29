@@ -377,3 +377,6 @@ fn r521_delivery_rolls_back_cursor_receipts_and_budget_together_on_audit_failure
 
 #[path = "receive_hosted.rs"]
 mod hosted;
+
+#[path = "pickup_tests.rs"]
+mod pickup;

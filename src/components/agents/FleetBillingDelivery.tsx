@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import {
-  applyDelivery, deliveryStatus, openDelivery, reviewDelivery, stopDelivery,
+  applyDelivery, deliveryStatus, openDelivery, pickupAvailable, reviewDelivery, stopDelivery,
   type DeliveryReview, type DeliveryTarget, type DeliveryWindow,
 } from "../../lib/orchestration/billingDelivery";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
@@ -22,6 +22,9 @@ export function FleetBillingDelivery({ generation, source, onExit }: Props) {
   const subscription = useOrchestrationStore((s) => s.subscriptionId);
   const [slot, setSlot] = useState<DeliveryWindow>();
   const [preview, setPreview] = useState<DeliveryReview>();
+  const canRequest = useOrchestrationStore((s) => s.capabilities.includes("billing.deliveryPickup"));
+  const [options, setOptions] = useState<"pending" | "enabled" | "off" | "error">(canRequest ? "pending" : "off");
+  const [automatic, setAutomatic] = useState(false);
   const [armed, setArmed] = useState(false);
   const [consent, setConsent] = useState(false);
   const [job, setJob] = useState<Job>();
@@ -36,6 +39,7 @@ export function FleetBillingDelivery({ generation, source, onExit }: Props) {
   function live(version: number) {
     const vault = useVaultStore.getState();
     const owner = useOrchestrationStore.getState();
+    if ((automatic || current.current?.pickup) && !owner.capabilities.includes("billing.deliveryPickup")) return false;
     return active.current && version === serial.current && epoch === vault.securityEpoch
       && vault.state !== "locked" && !vault.transitionPending && !vault.requiresUnlock
       && owner.subscriptionId === subscription && owner.windowLabel === "main" && owner.connected
@@ -67,6 +71,22 @@ export function FleetBillingDelivery({ generation, source, onExit }: Props) {
   }, []);
 
   useLayoutEffect(() => {
+    if (automatic && !canRequest) exit("failed");
+  }, [automatic, canRequest]);
+
+  useEffect(() => {
+    if (!canRequest) return;
+    const version = serial.current;
+    let ended = false;
+    void pickupAvailable(target).then((enabled) => {
+      if (!ended && live(version)) setOptions(enabled ? "enabled" : "off");
+    }).catch(() => {
+      if (!ended && live(version)) setOptions("error");
+    });
+    return () => { ended = true; };
+  }, [canRequest]);
+
+  useLayoutEffect(() => {
     const node = back.current;
     if (job || !node || !origin.current) return;
     const doc = node.ownerDocument;
@@ -74,7 +94,7 @@ export function FleetBillingDelivery({ generation, source, onExit }: Props) {
     origin.current = null;
   }, [job, slot, preview]);
 
-  async function perform(next: Job, automatic = false) {
+  async function perform(next: Job, backgroundPoll = false) {
     if (!live(serial.current)) return;
     const cancel = next === "stop";
     if (pending.current && !(cancel && pending.current !== "stop" && pending.current !== "apply")) return;
@@ -83,13 +103,14 @@ export function FleetBillingDelivery({ generation, source, onExit }: Props) {
     if (next !== "open" && !slot) return;
     const version = ++serial.current;
     pending.current = next;
-    if (!automatic || check.current?.ownerDocument.activeElement === check.current) {
+    if (!backgroundPoll || check.current?.ownerDocument.activeElement === check.current) {
       origin.current = back.current?.ownerDocument.activeElement ?? null;
     }
     setJob(next);
     try {
       if (next === "open") {
-        const opened = await openDelivery(target);
+        if (automatic && (!canRequest || options !== "enabled")) return;
+        const opened = await openDelivery(target, automatic);
         if (!live(version)) return release(opened);
         current.current = opened;
         setSlot(opened);
@@ -154,6 +175,16 @@ export function FleetBillingDelivery({ generation, source, onExit }: Props) {
     </p>
     {!slot && <>
       <p>{t("orchestration.deliveryHint")}</p>
+      {options === "pending" && <p role="status">{t("orchestration.pickupChecking")}</p>}
+      {options === "error" && <p role="alert">{t("orchestration.pickupUnavailable")}</p>}
+      {options === "enabled" && canRequest && <label className="flex min-h-6 items-center gap-2">
+        <input data-testid="usage-delivery-auto" className="taomni-checkbox" type="checkbox"
+          disabled={!!job} checked={automatic} onChange={(event) => {
+            setAutomatic(event.target.checked);
+            setArmed(false);
+          }} />
+        {t("orchestration.pickupConsent")}
+      </label>}
       <label className="flex min-h-6 items-center gap-2">
         <input data-testid="usage-delivery-enable" className="taomni-checkbox" type="checkbox" disabled={!!job}
           checked={armed} onChange={(event) => setArmed(event.target.checked)} />
@@ -164,11 +195,17 @@ export function FleetBillingDelivery({ generation, source, onExit }: Props) {
       <p data-testid="usage-delivery-status" role="status">
         {t(slot.status === "listening" ? "orchestration.deliveryWaiting" : "orchestration.deliveryReceived")}
       </p>
-      {slot.status === "listening" && <>
+      {slot.status === "listening" && !slot.pickup && <>
         <p>{t("orchestration.deliveryHandoff")}</p>
         <code className="block select-all break-all" data-testid="usage-delivery-challenge">{slot.challenge}</code>
       </>}
     </>}
+    {slot?.pickup && <div data-testid="usage-delivery-pickup" className="space-y-1" role="status">
+      {slot.pickup.status === "waiting" ? t("orchestration.pickupWaiting") : <>
+        <p>{t("orchestration.pickupIssued")}</p>
+        <p className="break-all font-mono" data-testid="usage-delivery-digest">SHA-256 {slot.pickup.pageSha256}</p>
+      </>}
+    </div>}
     {preview && <>
       <p>{t("orchestration.inboxReady", { sequence: preview.next.sequence, time: new Date(preview.next.issuedAtMs).toISOString() })}</p>
       <p className="break-all font-mono" data-testid="usage-delivery-head">SHA-256 {preview.next.headSha256}</p>

@@ -18797,6 +18797,18 @@ controls:
   selector: '[data-testid="usage-delivery-account"]'
   kind: display
   optional: true
+- id: usage-delivery-auto
+  selector: '[data-testid="usage-delivery-auto"]'
+  kind: interactive
+  optional: true
+- id: usage-delivery-pickup
+  selector: '[data-testid="usage-delivery-pickup"]'
+  kind: display
+  optional: true
+- id: usage-delivery-digest
+  selector: '[data-testid="usage-delivery-digest"]'
+  kind: display
+  optional: true
 - id: usage-delivery-enable
   selector: '[data-testid="usage-delivery-enable"]'
   kind: interactive
@@ -19485,6 +19497,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R531–R535 的 TC-AGENT-137 覆盖普通签发方、签发方主动领号、领号后撤销、本人确认、原始页摘要及回执核对。原生三端 CLI、独立密钥、原登录与真实受权通道另验。
 
 R526–R530 的 TC-AGENT-136 覆盖归档任务中仅剩 Git 登记的工作树、受限缺失、分步许可、保全撤回、冲突及再次比对。Git、Vault、存储卷、进程退出、权限和备份还原需另取托管证据。
 

@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 mod billing_delivery;
+mod billing_pickup;
 #[cfg(target_os = "linux")]
 mod delegate_stdio;
 mod document_undo;
@@ -87,6 +88,7 @@ Commands:
 - `taomni-cli skills get orchestration`
 
 Issuer delivery:
+- `taomni-cli orchestration billing-pickup --profile-dir <absolute-path> --pickup-stdin --json` accepts one freshly signed issuer request. Read only the one-time public challenge for the reviewed page. Keep the private signing key at the issuer. Never repeat a lost request automatically.
 - `taomni-cli orchestration billing-deliver --profile-dir <absolute-path> --delivery-stdin --json` accepts an issuer-signed one-time lease line and its exact signed JSONL page via private stdin. Use the challenge shown by the main window. A received page still needs personal review. Check the desktop before retrying a lost response.
 
 Local maintenance (no lease or connection):
@@ -570,6 +572,9 @@ fn run_cli(args: &[String]) -> ExitCode {
         );
     }
     let subcmd = args[1].as_str();
+    if subcmd == "billing-pickup" {
+        return billing_pickup::run(&args[2..]);
+    }
     if subcmd == "billing-deliver" {
         return billing_delivery::run(&args[2..]);
     }

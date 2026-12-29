@@ -77,28 +77,7 @@ fn deliver(c: &Case, frame: &Value, expected: i32) -> Value {
 #[test]
 #[ignore = "Hosted QA only, requires a matching CLI and the platform private listener"]
 fn native_agent_signed_delivery_cli_rejects_replay_and_confirms_only_in_the_main_window() {
-    assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().canonicalize().unwrap().join("profile");
-    Directory::create(&root).unwrap();
-    let f = Fixture::new();
-    let owner = Arc::new(OrchestrationService::open_persistent(&root, "generation-a").unwrap());
-    let id = owner
-        .with_store(|s| {
-            let (id, epoch) = seed_session(s, &f, true, "session", true);
-            s.fence_stopped_actor(&id, Some(epoch), &exit(true), 106)
-                .unwrap();
-            Ok(id)
-        })
-        .unwrap();
-    owner
-        .billing_receiver
-        .1
-        .set(trust::TEST_ISSUERS.with(|v| v.borrow().clone().unwrap()))
-        .unwrap();
-    let client = OrchestrationClient::new(owner.clone());
-    assert!(client.start_listener().unwrap());
-    let mut c = Case::open(dir, owner, f, id);
+    let (mut c, client, root) = setup(false);
     let original = snapshot(&c.owner);
     let frame = c.frame();
     let received = json!({"ok":true,"status":"received","applied":false});
@@ -129,4 +108,74 @@ fn native_agent_signed_delivery_cli_rejects_replay_and_confirms_only_in_the_main
     )
     .unwrap();
     assert_eq!(list["items"][0], view["next"]);
+}
+
+fn setup(automatic: bool) -> (Case, OrchestrationClient, std::path::PathBuf) {
+    assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap().join("profile");
+    Directory::create(&root).unwrap();
+    let f = Fixture::new();
+    if automatic {
+        super::pickup::allow_pickup();
+    }
+    let owner = Arc::new(OrchestrationService::open_persistent(&root, "generation-a").unwrap());
+    let id = owner
+        .with_store(|s| {
+            let (id, epoch) = seed_session(s, &f, true, "session", true);
+            s.fence_stopped_actor(&id, Some(epoch), &exit(true), 106)
+                .unwrap();
+            Ok(id)
+        })
+        .unwrap();
+    owner
+        .billing_receiver
+        .1
+        .set(trust::TEST_ISSUERS.with(|v| v.borrow().clone().unwrap()))
+        .unwrap();
+    let client = OrchestrationClient::new(owner.clone());
+    assert!(client.start_listener().unwrap());
+    (Case::open(dir, owner, f, id), client, root)
+}
+
+#[test]
+#[ignore = "Hosted QA only, requires the private listener, matching CLI and Node"]
+fn native_agent_signed_pickup_verifies_the_issuer_and_paired_local_relay() {
+    let (mut c, client, root) = setup(true);
+    c.step("stop").unwrap();
+    c.lease = c
+        .call(json!({"type":"openIssuer","confirmed":true,"allowPickup":true}))
+        .unwrap();
+    let mut process = Command::new("node")
+        .arg(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/billing-issuer.mjs"),
+        )
+        .arg(root)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    process
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(c.page().as_bytes())
+        .unwrap();
+    let output = process.wait_with_output().unwrap();
+    assert!(output.status.success());
+    assert!(output.stderr.is_empty());
+    assert_eq!(output.stdout, b"pickup-and-delivery-received\n");
+    let status = c.step("status").unwrap();
+    assert_eq!(status["status"], "received");
+    assert_eq!(
+        status["pickup"],
+        json!({"status":"issued","pageSha256":digest(&c.page())})
+    );
+    let view = c.step("review").unwrap();
+    assert_eq!(snapshot(&c.owner)["billing_turn_statements"], 0);
+    assert_eq!(c.apply(&view, true).unwrap()["status"], "applied");
+    assert_eq!(snapshot(&c.owner)["status"]["settledNano"], "70");
+    client.stop_listener();
 }

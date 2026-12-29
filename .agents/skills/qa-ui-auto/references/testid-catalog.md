@@ -4563,6 +4563,9 @@
 - `[data-testid="usage-inbox-delivery"]` — interactive [optional] — F-WS-6.usage-inbox-delivery
 - `[data-testid="usage-delivery"]` — display [optional] — F-WS-6.usage-delivery
 - `[data-testid="usage-delivery-account"]` — display [optional] — F-WS-6.usage-delivery-account
+- `[data-testid="usage-delivery-auto"]` — interactive [optional] — F-WS-6.usage-delivery-auto
+- `[data-testid="usage-delivery-pickup"]` — display [optional] — F-WS-6.usage-delivery-pickup
+- `[data-testid="usage-delivery-digest"]` — display [optional] — F-WS-6.usage-delivery-digest
 - `[data-testid="usage-delivery-enable"]` — interactive [optional] — F-WS-6.usage-delivery-enable
 - `[data-testid="usage-delivery-status"]` — display [optional] — F-WS-6.usage-delivery-status
 - `[data-testid="usage-delivery-challenge"]` — display [optional] — F-WS-6.usage-delivery-challenge

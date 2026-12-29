@@ -33,6 +33,7 @@ impl Input {
             || proof.profile_generation != window.source.generation
             || !(window.issued..=now).contains(&proof.issued_at_ms)
             || !window.source.matches(&proof.identity)
+            || !window.handoff.permits(&proof.identity, &proof.page_sha256)
             || page::digest(&self.page) != proof.page_sha256
         {
             return Err(invalid());
@@ -60,10 +61,13 @@ fn receive(
     let epoch = owner.capture_request_epoch(COMMAND)?;
     let mut hs: HandshakeRequest =
         serde_json::from_value(envelope["handshake"].clone()).map_err(|_| invalid())?;
+    owner.handshake(&hs)?;
+    if hs.capabilities == [cli_pairing(), PICKUP.to_string()] {
+        return pickup::release(owner, epoch, &hs, &envelope["statementPickup"]);
+    }
     if hs.capabilities != [cli_pairing(), AUDIENCE.to_string()] {
         return Err(invalid());
     }
-    owner.handshake(&hs)?;
     let body = &envelope["statementDelivery"];
     if body.as_object().is_none_or(|o| o.len() != 3) {
         return Err(invalid());

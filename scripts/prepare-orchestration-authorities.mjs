@@ -61,6 +61,10 @@ export function prepare(raw, env) {
       requireValid(typeof pin.canGuaranteeRequestCharge === "boolean");
       extras.push("canGuaranteeRequestCharge");
     }
+    if (pin && Object.hasOwn(pin, "canRequestDelivery")) {
+      requireValid(typeof pin.canRequestDelivery === "boolean");
+      extras.push("canRequestDelivery");
+    }
     authority(pin, "minimumGeneration", extras);
     requireValid(["codex", "claude-code"].includes(pin.provider));
     const instances = pin.revokedInstances;

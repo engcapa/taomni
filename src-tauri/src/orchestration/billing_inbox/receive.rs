@@ -8,6 +8,11 @@ use std::{
 use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
+#[path = "pickup.rs"]
+mod pickup;
+use pickup::Handoff;
+pub(in crate::orchestration) use pickup::PICKUP;
+
 #[path = "signed_page.rs"]
 mod signed_page;
 pub(in crate::orchestration) use signed_page::{AUDIENCE, deposit};
@@ -17,8 +22,14 @@ const WINDOW_MS: i64 = 300_000;
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) enum Operation {
+    Options {},
     Open {
         confirmed: bool,
+    },
+    OpenIssuer {
+        confirmed: bool,
+        #[serde(rename = "allowPickup")]
+        allow_pickup: bool,
     },
     Status {
         challenge: String,
@@ -50,6 +61,7 @@ struct Window {
     opened: Instant,
     stop: CancellationToken,
     input: Option<Input>,
+    handoff: Handoff,
 }
 
 impl Drop for Window {
@@ -73,6 +85,7 @@ impl Window {
     fn verify(&self, store: &OrchestrationStore, epoch: u64, challenge: &str) -> Result<()> {
         let now = now_ms();
         self.check_clock(epoch, now)?;
+        self.handoff.check(store, &self.source)?;
         if self.challenge != challenge
             || store.generation() != self.source.generation
             || source::selected(store, &self.source.reference, &self.source.head, now)?
@@ -89,8 +102,10 @@ impl Window {
         } else {
             "listening"
         };
-        json!({"status":status,"challenge":self.challenge,"generation":self.source.generation,
-            "before":self.source.view(),"issuedAtMs":self.issued,"expiresAtMs":self.issued + WINDOW_MS})
+        let mut result = json!({"status":status,"challenge":self.challenge,"generation":self.source.generation,
+            "before":self.source.view(),"issuedAtMs":self.issued,"expiresAtMs":self.issued + WINDOW_MS});
+        self.handoff.project(&mut result);
+        result
     }
 }
 
@@ -112,7 +127,7 @@ impl Receiver {
         }
     }
 
-    fn open(&self, source: Source, epoch: u64) -> Result<Value> {
+    fn open(&self, source: Source, epoch: u64, handoff: Handoff) -> Result<Value> {
         if source.sequence >= page::LIMIT {
             return Err(invalid());
         }
@@ -135,6 +150,7 @@ impl Receiver {
             opened: Instant::now(),
             stop: stop.clone(),
             input: None,
+            handoff,
         };
         let value = window.status();
         let deadline = window.opened + Duration::from_millis(WINDOW_MS as u64);
@@ -179,6 +195,7 @@ fn decide(
     )?;
     window.check_clock(epoch, now_ms())?;
     result["challenge"] = json!(window.challenge);
+    window.handoff.project(&mut result);
     if let Some(end) = result["expiresAtMs"].as_i64() {
         result["expiresAtMs"] = json!(end.min(window.issued + WINDOW_MS));
     }
@@ -198,17 +215,27 @@ pub(super) fn execute(
     }
     let receiver = &owner.billing_receiver;
     let challenge = match operation {
-        Operation::Open { confirmed } => {
-            if !confirmed {
-                return Err(invalid());
-            }
+        Operation::Open { .. } | Operation::OpenIssuer { .. } | Operation::Options {} => {
             let store = owner.store_guard()?;
             let _guard = owner.authority_guard(COMMAND, epoch)?;
             if generation != store.generation() {
                 return Err(stale());
             }
             let source = source::selected(&store, reference, after, now_ms())?;
-            return receiver.open(source, epoch);
+            let handoff = match operation {
+                Operation::Options {} => {
+                    let enabled = pickup::eligible(&store, &source)?;
+                    return Ok(json!({"generation":generation,"status":"options",
+                        "before":source.view(),"pickup":enabled}));
+                }
+                Operation::Open { confirmed: true } => Handoff::Manual,
+                Operation::OpenIssuer {
+                    confirmed: true,
+                    allow_pickup: true,
+                } if pickup::eligible(&store, &source)? => Handoff::Waiting,
+                _ => return Err(invalid()),
+            };
+            return receiver.open(source, epoch, handoff);
         }
         Operation::Status { challenge }
         | Operation::Stop { challenge }

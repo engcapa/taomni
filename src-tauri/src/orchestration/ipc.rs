@@ -377,6 +377,10 @@ pub fn verify_unix_peer_uid(
 
 pub(super) fn valid_cli_frame(frame: &Value) -> bool {
     use sha2::{Digest, Sha256};
+    if frame.get("statementPickup").is_some() {
+        return frame.as_object().is_some_and(|fields| fields.len() == 2)
+            && frame["handshake"]["capabilities"] == json!([cli_pairing(), receive::PICKUP]);
+    }
     if frame.get("statementDelivery").is_some() {
         return frame.as_object().is_some_and(|fields| fields.len() == 2)
             && frame["handshake"]["capabilities"] == json!([cli_pairing(), receive::AUDIENCE]);
@@ -404,9 +408,14 @@ pub fn handle_ipc_envelope(
     expected_audience: &str,
 ) -> OrchestrationResponse {
     if envelope.get("statementDelivery").is_some()
+        || envelope.get("statementPickup").is_some()
         || envelope["handshake"]["capabilities"]
             .as_array()
-            .is_some_and(|items| items.iter().any(|value| value == receive::AUDIENCE))
+            .is_some_and(|items| {
+                items
+                    .iter()
+                    .any(|value| value == receive::AUDIENCE || value == receive::PICKUP)
+            })
     {
         return receive::deposit(service, envelope, expected_audience);
     }

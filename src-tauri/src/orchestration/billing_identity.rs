@@ -45,6 +45,8 @@ struct Issuer {
     revoked_instances: Vec<String>,
     #[serde(default)]
     can_guarantee_request_charge: bool,
+    #[serde(default)]
+    can_request_delivery: bool,
 }
 
 #[cfg(test)]
@@ -87,6 +89,10 @@ impl Identity {
     pub(super) fn can_guarantee_charge(&self) -> Result<bool, OrchestrationError> {
         Ok(matches!(self.provider.as_str(), "claude-code" | "codex")
             && self.authority()?.can_guarantee_request_charge)
+    }
+
+    pub(super) fn can_request_delivery(&self) -> Result<bool, OrchestrationError> {
+        Ok(self.authority()?.can_request_delivery)
     }
 
     pub(super) fn trusted(&self) -> bool {

@@ -83,3 +83,19 @@ test("inclusive request charge authority requires an explicit supported billing 
     assert.throws(() => prepare(format({ pricing: null, billing: [{ ...trusted, ...override }] }), {}));
   }
 });
+
+test("automatic challenge release requires a separate typed issuer permission", () => {
+  const pin = (extra) => format({ pricing: null, billing: [{ ...issuer, ...extra }] });
+  const request = prepare(pin({ canRequestDelivery: true }), {});
+  const guarantee = prepare(pin({ canGuaranteeRequestCharge: true }), {});
+  assert.notEqual(request.digest, guarantee.digest);
+  assert.notEqual(request.digest, prepare(pin({ canRequestDelivery: false }), {}).digest);
+  assert.notEqual(request.digest, prepare(pin({}), {}).digest);
+  assert.match(request.lines[0], /"canRequestDelivery":true/);
+  assert.doesNotMatch(request.lines[0], /canGuaranteeRequestCharge/);
+  const combined = { canRequestDelivery: true, canGuaranteeRequestCharge: true };
+  assert.notEqual(prepare(pin(combined), {}).digest, request.digest);
+  for (const value of ["true", 1, 0, null, {}, []]) {
+    assert.throws(() => prepare(pin({ canRequestDelivery: value }), {}));
+  }
+});

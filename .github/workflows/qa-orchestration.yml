@@ -83,6 +83,9 @@ jobs:
           cargo test --locked --lib native_agent_signed_delivery_cli_rejects_replay_and_confirms_only_in_the_main_window -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-issuer-delivery.log
           grep -F 'native_agent_signed_delivery_cli_rejects_replay_and_confirms_only_in_the_main_window ... ok' ../evidence/windows-issuer-delivery.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-issuer-delivery.log
+          cargo test --locked --lib native_agent_signed_pickup_verifies_the_issuer_and_paired_local_relay -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-issuer-pickup.log
+          grep -F 'native_agent_signed_pickup_verifies_the_issuer_and_paired_local_relay ... ok' ../evidence/windows-issuer-pickup.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-issuer-pickup.log
           cargo test --locked --lib native_agent_subscription_inbox_private_delivery_reopen_and_link_denial -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-subscription-inbox.log
           grep -F 'native_agent_subscription_inbox_private_delivery_reopen_and_link_denial ... ok' ../evidence/windows-subscription-inbox.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-subscription-inbox.log
@@ -188,6 +191,9 @@ jobs:
           cargo test --locked --lib native_agent_signed_delivery_cli_rejects_replay_and_confirms_only_in_the_main_window -- --ignored --test-threads=1 2>&1 | tee ../evidence/macos-issuer-delivery.log
           grep -F 'native_agent_signed_delivery_cli_rejects_replay_and_confirms_only_in_the_main_window ... ok' ../evidence/macos-issuer-delivery.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/macos-issuer-delivery.log
+          cargo test --locked --lib native_agent_signed_pickup_verifies_the_issuer_and_paired_local_relay -- --ignored --test-threads=1 2>&1 | tee ../evidence/macos-issuer-pickup.log
+          grep -F 'native_agent_signed_pickup_verifies_the_issuer_and_paired_local_relay ... ok' ../evidence/macos-issuer-pickup.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/macos-issuer-pickup.log
           cargo test --locked --lib native_agent_subscription_inbox_private_delivery_reopen_and_link_denial -- --ignored --test-threads=1 2>&1 | tee ../evidence/macos-subscription-inbox.log
           grep -F 'native_agent_subscription_inbox_private_delivery_reopen_and_link_denial ... ok' ../evidence/macos-subscription-inbox.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/macos-subscription-inbox.log
@@ -278,6 +284,8 @@ jobs:
           grep -F 'r521_delivery_rejects_argv_secrets_implicit_profiles_and_proxy_leases ... ok' ../evidence/cli-linux.log
           grep -F 'r521_delivery_frames_preserve_line_endings_and_refuse_different_generation_or_digest ... ok' ../evidence/cli-linux.log
           grep -F 'r521_delivery_receipt_requires_the_exact_page_and_request_without_extras ... ok' ../evidence/cli-linux.log
+          grep -F 'r531_pickup_never_accepts_a_deposit_worker_lease_or_second_line ... ok' ../evidence/cli-linux.log
+          grep -F 'r531_only_a_matching_fresh_challenge_receipt_can_be_returned_to_the_issuer ... ok' ../evidence/cli-linux.log
           cargo test --locked -p taomni-profile-locks --lib r516_ -- --test-threads=1 2>&1 | tee ../evidence/agent-previous-rules.log
           grep -F 'test result: ok. 4 passed; 0 failed; 0 ignored' ../evidence/agent-previous-rules.log
           cargo test --locked -p taomni-profile-locks --lib r145_ 2>&1 | tee ../evidence/worker-batches.log
@@ -481,6 +489,9 @@ jobs:
           cargo test --locked --lib native_agent_signed_delivery_cli_rejects_replay_and_confirms_only_in_the_main_window -- --ignored --test-threads=1 2>&1 | tee ../evidence/linux-issuer-delivery.log
           grep -F 'native_agent_signed_delivery_cli_rejects_replay_and_confirms_only_in_the_main_window ... ok' ../evidence/linux-issuer-delivery.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/linux-issuer-delivery.log
+          cargo test --locked --lib native_agent_signed_pickup_verifies_the_issuer_and_paired_local_relay -- --ignored --test-threads=1 2>&1 | tee ../evidence/linux-issuer-pickup.log
+          grep -F 'native_agent_signed_pickup_verifies_the_issuer_and_paired_local_relay ... ok' ../evidence/linux-issuer-pickup.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/linux-issuer-pickup.log
           cargo test --locked --lib native_agent_subscription_inbox_private_delivery_reopen_and_link_denial -- --ignored --test-threads=1 2>&1 | tee ../evidence/linux-subscription-inbox.log
           grep -F 'native_agent_subscription_inbox_private_delivery_reopen_and_link_denial ... ok' ../evidence/linux-subscription-inbox.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/linux-subscription-inbox.log
