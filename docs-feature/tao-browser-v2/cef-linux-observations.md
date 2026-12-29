@@ -115,3 +115,32 @@ python3 receipt_replay.py "$output" "$independently_recorded_sha256"
 ```
 
 Replay requires the full matrix, exact files and digests, both archive identities and the active pointer, signed installer log markers, denial controls, timing and independently derived outcomes. A successful replay can confirm a failed experiment. It always leaves `sandboxGatePassed=false`. The v1 schema is ineligible. The local harness checks passed 56/56, with separate X11 pixel and Wayland connection self-checks. These tests do not exercise a live CEF instance.
+
+<a id="linux-notice-inventory"></a>
+## Offline notice review · 2026-12-29
+
+The [review tool](../../qa-ui-auto-tests/native/browser-v2/linux/notices/inventory.py) reads the 971-file SDK and the 234-file QA candidate with inventory SHA-256 `1e116bb2f0b49196e00779b0e3b0a1e60f7fa2dbc5bcc7afead77efba2eb99e5`. It repeats the existing file, compiler and ELF checks. The [signed installation above](#linux-signed-x11) used this candidate. The notice comparison did not start CEF or re-open an installed profile.
+
+| File in both roots | Bytes | SHA-256 |
+|---|---:|---|
+| LICENSE.txt | 1,662 | `058c3827ffb827ff3edda471ae7e1bb1d1aa5931985f0126043ccd33409e792f` |
+| CREDITS.html | 5,517,269 | `dfb7dd8d2377ba0c1eb35690fa60019a6c4b2cf2d732a6ffe64191b3b427d3d0` |
+| README.txt | 4,316 | `1c09f6e3633b41566686073915ccf7d12ecfa58f55d69635d5d1bb0eb3d86422` |
+
+Run as the same unprivileged account with the system library owner IDs visible. Use an output file outside the SDK and checkout.
+
+```sh
+cd qa-ui-auto-tests/native/browser-v2/linux
+python -m unittest discover -p 'test_*.py'
+python -m notices.inventory "$QA_CACHE" > "$QA_OUTPUT/notices.json"
+sha256sum "$QA_OUTPUT/notices.json"
+```
+
+Both trees matched byte for byte (5,523,247 bytes). Only after that comparison did the reader parse inert text, without running scripts, rendering untrusted HTML or following any link. All 488 license blocks had a title and nonempty text. Keep all 480 distinct titles in their original sequence, including every occurrence of BoringSSL, d3, FreeType, Highway, Lit, mitt and Polymer. The ordered record digest was `4d1700e14f486d781bc4e86b5e02958bbfaec1c6e25ce7e3f1a0a2308d0539fa`. Two separate runs emitted identical 81,459-byte reports with SHA-256 `a61063d417a67a7b6315ba96d6a8342f3f9f16eee22e30bc3d80a3c789cac0d2`. In two earlier environments root was mapped to the overflow UID. The original system dependency check refused both. No owner check was relaxed. All 65 local tests passed, including nine new controls for ordering, escaping, duplicate names, invalid blocks, changed bytes, inventories and links.
+
+**Open review for check 8**
+
+- The CEF license requires retention of its copyright, conditions and disclaimer, reproduction in binary distribution materials and observance of the endorsement restriction. Keep the full original notices available offline to recipients. Verify their visibility and accessibility in the future distribution. The report contains hashes and cannot replace those files.
+- A case-insensitive literal scan found 33 blocks mentioning GNU General Public License, 13 mentioning GNU Lesser General Public License, 24 mentioning Mozilla Public License and 252 mentioning patent license. Counts overlap. Mixed licenses, examples and exceptions require source-level review. A mention proves neither linkage nor the applicable terms.
+- Inspect the actual build configuration, upstream sources and modifications for FFmpeg (entry 107, LGPL 2.1+ and conditional terms), OpenH264 (292), AOM (9) and dav1d (80). Determine enabled codecs, source and relinking obligations, attribution and patent coverage before redistribution. Include ANGLE (16), SwiftShader (386), Chromium (411), V8 (438) and the Vulkan loader (442) in the dependency review. A credits page alone cannot establish an enabled feature list.
+- Release authorization, the update owner, response deadlines and a signed security-upgrade path remain open. This review applies only to this Linux archive. It grants no platform or release approval.
