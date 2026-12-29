@@ -10,6 +10,7 @@ on:
       native_builds: {type: string, required: true}
       max_parallel: {type: number, default: 2}
       apple_batch: {type: boolean, default: false}
+      host_matrix: {type: string, default: ''}
     secrets:
       TAURI_SIGNING_PRIVATE_KEY: {required: true}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: {required: false}
@@ -19,6 +20,10 @@ on:
     outputs:
       apple_signed:
         value: ${{ jobs.apple.outputs.apple_signed }}
+      runtime_ready:
+        value: ${{ jobs.hosts.outputs.runtime_ready }}
+      hosts_ready:
+        value: ${{ jobs.hosts.outputs.hosts_ready }}
 
 permissions:
   contents: read
@@ -29,9 +34,20 @@ defaults:
     shell: bash
 
 jobs:
+  # A warm producer releases its independent native consumer on runtime
+  # export. Package consumers still require the separate full export check.
+  hosts:
+    if: inputs.host_matrix != ''
+    uses: ./.github/workflows/qa-macos-exports.yml
+    with:
+      host_matrix: ${{ inputs.host_matrix }}
+      artifact_key: ${{ inputs.artifact_key }}
+      runtime_only: false
+
   packages:
     name: ${{ matrix.caller }}
-    if: github.event_name != 'pull_request'
+    needs: hosts
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     strategy:
       fail-fast: false
       max-parallel: ${{ inputs.max_parallel }}
@@ -55,8 +71,9 @@ jobs:
 
   apple:
     name: Sign Apple ARM64 hosts
-    needs: packages
+    needs: [hosts, packages]
     if: >-
+      !cancelled() && (inputs.host_matrix == '' || needs.hosts.result == 'success') &&
       inputs.apple_batch && needs.packages.result == 'success' &&
       github.event_name == 'workflow_dispatch' && github.repository == 'engcapa/taomni' &&
       startsWith(github.ref, 'refs/heads/') && inputs.head == github.sha && inputs.head == github.workflow_sha &&

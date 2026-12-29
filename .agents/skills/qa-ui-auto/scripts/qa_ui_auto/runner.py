@@ -256,10 +256,8 @@ def _run_browser_case_inner(payload: dict) -> dict:
             result["failure"] = failure
         finally:
             cleanup_started = time.monotonic()
-            browser_evidence.close()
-            browser_tracing.stop(browser_ctx, case_dir, report_root, failure)
-            with suppress(Exception):
-                browser_ctx.close()
+            browser_tracing.finish(browser_ctx, browser_evidence, case_dir, report_root,
+                                   failure, result["browser_trace"])
             result["timings"]["cleanup_sec"] = time.monotonic() - cleanup_started
 
     result["duration_sec"] = time.time() - started

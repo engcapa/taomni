@@ -101,10 +101,10 @@ def main():
         job = pair[0]
     if sys.argv[1] == "verify":
         if requested and plan.get("scope") == "all":
-            from .ci_macos_browser import producer_pair
+            from .ci_macos_browser import expected_producer
             if (sha == os.environ["GITHUB_SHA"] and plan["run_id"] == os.environ["GITHUB_RUN_ID"]
                     and plan["attempt"] == os.environ["GITHUB_RUN_ATTEMPT"]):
-                job = producer_pair(plan, sha)
+                job = expected_producer(plan, sha, json.loads(os.environ["QA_SERIAL_MATRIX"]))
         if job is None or job != json.loads(os.environ["QA_SERIAL_MATRIX"]):
             raise SystemExit("serial macOS producer or execution identity disagrees with the original selection")
         return

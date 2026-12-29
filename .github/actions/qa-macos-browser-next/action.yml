@@ -39,7 +39,7 @@ runs:
       working-directory: qa-ui-auto-report/second-checkout
       run: |
         if [[ -d "$RUNNER_TEMP/taomni-qa-artifacts" ]]; then
-          mv "$RUNNER_TEMP/taomni-qa-artifacts" "$RUNNER_TEMP/taomni-qa-first-shard"
+          mv "$RUNNER_TEMP/taomni-qa-artifacts" "$(mktemp -d "$RUNNER_TEMP/qa-prior.XXXXXXXX")/"
         fi
     - name: Provision Chromium after native execution
       if: fromJSON(inputs.pair).mode == 'native'
@@ -50,6 +50,7 @@ runs:
     - name: Provide pnpm on native runners without a frontend install
       if: >-
         fromJSON(inputs.pair).mode == 'native' && !fromJSON(inputs.pair).build_capabilities &&
+        env.QA_MACOS_PNPM_READY != 'true' &&
         !contains(fromJSON(inputs.pair).capabilities, 'mobile') &&
         !contains(fromJSON(inputs.pair).capabilities, 'updater')
       uses: pnpm/action-setup@v4
@@ -58,7 +59,9 @@ runs:
     - name: Install the frozen dependencies in the new checkout
       shell: bash
       working-directory: qa-ui-auto-report/second-checkout
-      run: pnpm install --frozen-lockfile
+      run: |
+        pnpm install --frozen-lockfile
+        echo "QA_MACOS_PNPM_READY=true" >> "$GITHUB_ENV"
     - name: Shared VNC fixture ownership contracts
       if: contains(fromJSON(inputs.pair).followup.capabilities, 'vnc')
       shell: bash

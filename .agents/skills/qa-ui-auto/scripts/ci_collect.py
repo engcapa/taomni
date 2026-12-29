@@ -91,7 +91,17 @@ def extract(path, digest, target, kind):
                 )
 
 
-def download(client, artifact, target, kind):
+def download(client, candidates, target, kind):
+    if len(candidates) != 1:
+        raise ValueError(f"expected one current {kind} artifact, found {len(candidates)}")
+    artifact, = candidates
+    owner = artifact.get("workflow_run") or {}
+    # The workflow revision may intentionally test a different checkout.
+    # Bind the GitHub object to its producer and the plan to the tested SHA.
+    if (str(owner.get("id")) != client.run_id or owner.get("head_sha") != os.environ["GITHUB_SHA"]
+            or type(artifact.get("size_in_bytes")) is not int or artifact["size_in_bytes"] <= 0
+            or not re.fullmatch(r"sha256:[0-9a-f]{64}", artifact.get("digest") or "")):
+        raise ValueError("unexpected archive producer, size or digest metadata")
     for attempt in range(3):
         try:
             with TemporaryDirectory(dir=target.parent) as temp:
@@ -101,8 +111,15 @@ def download(client, artifact, target, kind):
                 endpoint = f"repos/{client.repository}/actions/artifacts/{int(artifact['id'])}/zip"
                 with path.open("wb") as stream:
                     subprocess.run(["gh", "api", endpoint], stdout=stream, timeout=180, check=True)
+                if path.stat().st_size != artifact["size_in_bytes"]:
+                    raise ValueError("original archive size differs from GitHub")
                 extract(path, artifact["digest"], stage, kind)
                 if kind == "selection":
+                    plan = json.loads((stage / "selection.json").read_bytes())
+                    if (plan["run_id"] != client.run_id or plan["attempt"] != os.environ["GITHUB_RUN_ATTEMPT"]
+                            or plan["head"] != os.environ["QA_HEAD"]):
+                        raise ValueError("selection differs from the requested invocation")
+                    expected_entries(plan)
                     (stage / "selection.json").replace(target / "selection.json")
                 else:
                     stage.rename(target)
@@ -126,21 +143,34 @@ def collect(target, key):
             if attempt == 2:
                 raise
             time.sleep(5)
-    artifacts = {a["name"]: a for a in listing if not a["expired"]}
-    download(client, artifacts[f"qa-selection-{key}"], target, "selection")
+    artifacts = {}
+    for item in listing:
+        if item.get("expired") is False:
+            artifacts.setdefault(item["name"], []).append(item)
+    download(client, artifacts.get(f"qa-selection-{key}", []), target, "selection")
     plan = json.loads((target / "selection.json").read_bytes())
-    if (plan["run_id"] != client.run_id or plan["attempt"] != os.environ["GITHUB_RUN_ATTEMPT"]
-            or plan["head"] != os.environ["QA_HEAD"]):
-        raise ValueError("selection differs from the requested invocation")
     requests = {entry: "entry" for entry in expected_entries(plan)}
     requests.update({f"frontend-unit-shard-{n}": "frontend" for n in range(1, 5)})
     # Absent shards remain absent. The strict report enumerates all their IDs.
     with ThreadPoolExecutor(max_workers=4) as pool:
-        pending = [pool.submit(download, client, artifacts[name], target / entry, kind)
+        pending = {entry: pool.submit(download, client, artifacts[name], target / entry, kind)
                    for entry, kind in requests.items()
-                   if (name := f"qa-{entry}-{key}") in artifacts]
-        for future in pending:
-            future.result()
+                   if (name := f"qa-{entry}-{key}") in artifacts}
+        failed = []
+        for entry, future in pending.items():
+            try:
+                future.result()
+            except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, zipfile.BadZipFile) as exc:
+                # Preserve every healthy shard for the report step. Nothing
+                # from an unverified archive can contribute case results.
+                failed.append(entry)
+                directory = target / entry
+                directory.mkdir(exist_ok=True)
+                message = f"Could not collect original ZIP for {entry} ({type(exc).__name__})"
+                (directory / "archive-error.txt").write_text(message + "\n", encoding="utf-8")
+                print(message, file=sys.stderr)
+        if failed:
+            raise RuntimeError("Failed QA artifact checks: " + ", ".join(failed))
 
 
 if __name__ == "__main__":

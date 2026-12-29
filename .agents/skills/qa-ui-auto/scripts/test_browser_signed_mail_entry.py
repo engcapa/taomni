@@ -54,6 +54,30 @@ class SignedMailEntry(unittest.TestCase):
                        dict(selected_ids=[CASE, "TC-MODULES-101"]), dict(selected_ids=["other"])]:
             self.assertFalse(use_release({"entries": [entry, dict(entry, **change)]}, cases))
 
+    def test_catalog_discovery_only_for_a_possible_linux_compatibility_exception(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from qa_ui_auto.browser_mail import CASE, use_release
+
+        case = SimpleNamespace(id=CASE, fixtures=["module_signed_mail_archive"])
+        linux = dict(mode="native", platform_key="linux", arch="X64",
+                     capabilities=["signed-mail"], selected_ids=[CASE])
+        with patch("qa_ui_auto.testcase.discover", return_value=[case]) as discover:
+            self.assertFalse(use_release({"entries": [dict(linux, capabilities=["release"])]}))
+            self.assertFalse(use_release({"entries": [linux], "module_profile": "full"}))
+            for change in (dict(platform_key="windows"), dict(platform_key="macos"),
+                           dict(arch="ARM64"), dict(mode="browser")):
+                self.assertFalse(use_release({"entries": [linux, dict(linux, **change)]}))
+            discover.assert_not_called()
+
+            self.assertTrue(use_release({"entries": [linux]}))
+            discover.assert_called_once_with(Path("qa-ui-auto-tests/cases"))
+            case.fixtures = []
+            self.assertFalse(use_release({"entries": [linux]}))
+            discover.side_effect = ValueError("invalid catalog")
+            with self.assertRaisesRegex(ValueError, "invalid catalog"):
+                use_release({"entries": [linux]})
+
     def test_release_cannot_replace_other_mail_or_accept_changed_assets(self):
         from tempfile import TemporaryDirectory
         import json

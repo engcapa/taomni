@@ -1,7 +1,7 @@
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from qa_ui_auto import browser_tracing
 
@@ -51,6 +51,68 @@ class BrowserTracingTests(unittest.TestCase):
         failure = {"message": "slow frame", "artifacts": {"screenshot": "failure.png"}}
         browser_tracing.stop(context, Path("report/case"), Path("report"), failure)
         self.assertEqual(failure, {"message": "slow frame", "artifacts": {"screenshot": "failure.png"}})
+
+
+class BrowserCleanupTests(unittest.TestCase):
+    def finish(self, *, windows=True, failed=True, page_error=False, trace_error=False):
+        events = []
+        context, evidence = Mock(), Mock()
+        first, popup = Mock(), Mock()
+        context.pages = [first, popup]
+        failure = {"message": "original", "artifacts": {"html": "case/error.html"}} if failed else None
+        record = {"started": True}
+        evidence.close.side_effect = lambda: events.append("evidence")
+
+        def close_first(*, run_before_unload):
+            self.assertFalse(run_before_unload)
+            events.append("first")
+            context.pages.remove(first)
+            if page_error:
+                raise RuntimeError("page already closed")
+
+        def export(**kwargs):
+            self.assertEqual(kwargs, {"path": str(Path("root/case/trace.zip"))} if failed else {})
+            events.append("trace")
+            if trace_error:
+                raise RuntimeError("trace export failed")
+
+        first.close.side_effect = close_first
+        popup.close.side_effect = lambda run_before_unload: events.append("popup")
+        context.tracing.stop.side_effect = export
+        context.close.side_effect = lambda: events.append("context")
+        with patch.object(browser_tracing.sys, "platform", "win32" if windows else "linux"):
+            browser_tracing.finish(context, evidence, Path("root/case"), Path("root"), failure, record)
+        self.assertEqual(set(record["cleanup"]["seconds"]), {"listeners", "pages", "trace", "context"})
+        self.assertTrue(all(t >= 0 for t in record["cleanup"]["seconds"].values()))
+        self.assertGreater(record["cleanup"]["process_id"], 0)
+        return events, failure, record
+
+    def test_windows_releases_pages_after_captures_and_before_exporting_the_entire_trace(self):
+        events, failure, record = self.finish()
+        self.assertEqual(events, ["evidence", "first", "popup", "trace", "context"])
+        self.assertEqual(record["cleanup"]["pages_closed"], 2)
+        self.assertEqual(failure["message"], "original")
+        self.assertEqual(failure["artifacts"]["html"], "case/error.html")
+        self.assertEqual(failure["artifacts"]["trace"], str(Path("case/trace.zip")))
+
+    def test_other_platforms_and_successful_cases_retain_context_owned_teardown(self):
+        for kwargs in (dict(windows=False), dict(failed=False)):
+            events, _, record = self.finish(**kwargs)
+            self.assertEqual(events, ["evidence", "trace", "context"])
+            self.assertEqual(record["cleanup"]["pages_closed"], 0)
+
+    def test_closed_page_does_not_prevent_other_pages_or_the_failure_trace(self):
+        events, failure, record = self.finish(page_error=True)
+        self.assertEqual(events, ["evidence", "first", "popup", "trace", "context"])
+        self.assertEqual(record["cleanup"]["pages_closed"], 1)
+        self.assertEqual(record["cleanup"]["page_errors"], ["RuntimeError"])
+        self.assertIn("trace", failure["artifacts"])
+
+    def test_trace_error_is_visible_and_never_erases_original_diagnostics(self):
+        events, failure, record = self.finish(trace_error=True)
+        self.assertEqual(events[-2:], ["trace", "context"])
+        self.assertEqual(failure, {"message": "original", "artifacts": {"html": "case/error.html"}})
+        self.assertEqual(record["cleanup"]["trace_error"], "RuntimeError")
 
 
 if __name__ == "__main__":

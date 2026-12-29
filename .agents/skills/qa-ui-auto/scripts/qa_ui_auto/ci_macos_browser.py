@@ -5,9 +5,11 @@ import json
 import os
 from pathlib import Path
 import re
+import sys
 
 from ci_live_shards import GitHubArtifacts
 from .ci_sharding import MATRIX_FIELDS, validate_partition
+from .ci_signed_inputs import MODULES, input_paths
 from .ci_wait_exports import wait_for_exports
 
 _PREVIEWS = {f"taoffice-{slug}" for slug in (
@@ -131,8 +133,70 @@ def producer_pair(plan, sha):
     return dict(primary, profile=build["profile"], build_capabilities=caps)
 
 
+def signed_sequence(plan, sha):
+    """Run both signed pairs on one unprivileged VM, leaving 3h for setup and variance."""
+    if not producer_pair(plan, sha):
+        return None
+    pairs = {row["id"]: row for row in pair_native_browser(plan, sha)}
+    first, second = (pairs[f"macos-native-shard-{n}"] for n in (3, 4))
+    common = {"display", "rdp", "release", "signed-roster"}
+    # First-upgrade and VNC fixtures run only in the original job. The
+    # clean second checkout provisions the legacy installer and voice data.
+    layouts = (
+        (first, common | {"first-upgrade-installer", "vnc"}, {"signed-local-vnc", "signed-rdp"}),
+        (second, common | {"legacy-installer"}, set()),
+    )
+    for row, required, missing in layouts:
+        caps = set(row["capabilities"])
+        modules = MODULES.keys() - missing
+        variants = {f"{cap}-lifecycle" for cap in modules}
+        if caps - variants != required | modules or len(caps) != len(row["capabilities"]):
+            return None
+    if (first["followup"]["workers"] != 2 or second["followup"]["workers"] != 1
+            or set(second["followup"]["capabilities"]) != _SERIAL):
+        return None
+    entries = {e["id"]: e for e in plan["entries"]}
+    seconds = sum(entries[row["id"]]["estimated_seconds"]
+                  for pair in (first, second) for row in (pair, pair["followup"]))
+    if seconds > 3 * 60 * 60:
+        return None
+    return dict(first, next_pair=second)
+
+
+def host_sequences(plan, sha):
+    """Attach the two signed pairs to separate unprivileged ARM64 allocations."""
+    sequence = signed_sequence(plan, sha)
+    if not sequence:
+        return None
+    producer = producer_pair(plan, sha)
+    peer, = [row for row in pair_native_browser(plan, sha) if row["id"] == "macos-native-shard-2"]
+    if not set(peer["capabilities"]) <= _PRODUCER_CAPS | {"ard", "audio", "mobile", "updater"}:
+        return None
+    first = sequence.copy()
+    second = first.pop("next_pair")
+    # Reserve an hour for runtime/host production. Give its runner the
+    # shorter serial browser fixture. The other runner starts on runtime
+    # export and can handle the longer parallel browser shard.
+    result = (dict(producer, next_pair=second), dict(peer, next_pair=first))
+    entries = {row["id"]: row for row in plan["entries"]}
+    for allocation, reserve in zip(result, (3600, 0), strict=True):
+        rows = [row for pair in (allocation, allocation["next_pair"]) for row in (pair, pair["followup"])]
+        if reserve + sum(entries[row["id"]]["estimated_seconds"] for row in rows) > 5 * 3600:
+            return None
+    return result
+
+
+def expected_producer(plan, sha, matrix):
+    if "next_pair" in matrix:
+        sequences = host_sequences(plan, sha)
+        return sequences[0] if sequences else None
+    return producer_pair(plan, sha)
+
+
 def verify_pair(plan, pair, sha, run, attempt):
-    if "build_capabilities" in pair:
+    if "next_pair" in pair:
+        expected = [signed_sequence(plan, sha), *(host_sequences(plan, sha) or ())]
+    elif "build_capabilities" in pair:
         expected = [producer_pair(plan, sha)]
     else:
         expected = pair_native_browser(plan, sha) if pair.get("mode") == "native" else pair_browser(plan, sha)
@@ -151,11 +215,37 @@ def wait_previews(client: GitHubArtifacts, plan: dict, shard: dict, key: str, *,
     wait_for_exports(client, plan, required, timeout=timeout, **options)
 
 
+def verify_next(pair, env, root):
+    """Check that every module and fixture will be downloaded into a clean directory."""
+    if ("next_pair" not in pair or env["RUNNER_OS"] != "macOS" or env["RUNNER_ARCH"] != "ARM64"
+            or env["QA_WORKFLOW_SHA"] != env["GITHUB_SHA"] or env.get("QA_FIRST_RELEASE_RUN")
+            or not re.fullmatch(r"[a-f0-9]{32}", env["QA_ARTIFACT_KEY"])):
+        raise ValueError("expected a same-source ARM64 signed sequence")
+    paths = input_paths(root)
+    paths["QA_LEGACY_INSTALLER_DIR"] = root / "legacy-installer-input"
+    # An unsigned initial shard has no module paths. Only a verified
+    # assignment may create them, after the clean checkout was checked.
+    configure = pair["id"] in {"macos-native-shard-1", "macos-native-shard-2"}
+    for name, path in paths.items():
+        expected = None if configure else str(path)
+        if env.get(name) != expected or path.exists() or path.is_symlink():
+            raise ValueError(f"stale or mismatched native input: {name}")
+    if configure:
+        with open(env["GITHUB_ENV"], "a", encoding="utf-8") as stream:
+            for name, path in paths.items():
+                print(f"{name}={path}", file=stream)
+
+
 def main():
     env = os.environ
     plan = json.loads(Path("qa-ui-auto-report/selection.json").read_bytes())
     pair = json.loads(env["QA_BROWSER_PAIR"])
     verify_pair(plan, pair, env["GITHUB_SHA"], env["GITHUB_RUN_ID"], env["GITHUB_RUN_ATTEMPT"])
+    if sys.argv[1:] == ["verify-next"]:
+        verify_next(pair, env, Path("qa-ui-auto-report").resolve())
+        return
+    if sys.argv[1:]:
+        raise SystemExit("expected no arguments or verify-next")
     if pair["mode"] == "native":
         client = GitHubArtifacts(env["GITHUB_REPOSITORY"], plan["run_id"])
         wait_previews(client, plan, pair["followup"], env["QA_ARTIFACT_KEY"])

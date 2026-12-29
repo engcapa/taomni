@@ -7,25 +7,11 @@ import os
 from pathlib import Path
 import re
 
-from .ci_macos_browser import HOSTED_PREVIEWS, pair_browser, pair_native_browser, producer_pair
-from .ci_sharding import MATRIX_FIELDS
-
-# capability -> (artifact/directory suffix, module slug, reusable workflow caller)
-MODULES = {
-    "signed-module": ("module", "hello-plugin", "signed-modular-packages"),
-    "signed-mfa": ("mfa", "mfa", "signed-mfa-{os}"),
-    "signed-vnc": ("vnc", "vnc-client", "signed-vnc-{os}"),
-    "signed-rdp": ("rdp", "rdp-client", "signed-rdp-{os}"),
-    "signed-local-rdp": ("rdp-server", "rdp-server", "signed-rdp-server-{os}"),
-    "signed-local-vnc": ("vnc-server", "vnc-server", "signed-vnc-server"),
-    "signed-local-servers": ("servers", "servers", "signed-servers"),
-    "signed-local-voice": ("voice", "ai-voice-local", "signed-voice"),
-    **{f"signed-{slug}": (slug, slug, f"signed-{slug}") for slug in (
-        "mail", "screenshot", "sockscap", "calculator", "taoffice-video", "taoffice-pdf",
-        "taoffice-excel", "taoffice-word", "taoffice-project", "taoffice-ppt", "taoffice-visio",
-        "taoffice-image",
-    )},
-}
+from .ci_macos_browser import (
+    HOSTED_PREVIEWS, host_sequences, pair_browser, pair_native_browser, producer_pair, signed_sequence,
+)
+from .ci_sharding import MATRIX_FIELDS, retained_arm64_runtime
+from .ci_signed_inputs import MODULES
 
 APPLE_HOSTS = {"calculator", "taoffice-excel", "taoffice-video", "rdp-server"}
 FRONTEND_ONLY = {"taoffice-pdf", "taoffice-word", "taoffice-ppt", "taoffice-visio", "taoffice-image"}
@@ -205,6 +191,40 @@ def apple_recipes(shared, batch):
     return recipes
 
 
+def combine_signed_pairs(plan, sha, groups, first_release_run):
+    """Reduce two simultaneous ARM64 requests only for the complete, pinned layout."""
+    if first_release_run or len(groups["extra"]) != 2:
+        return False
+    combined = signed_sequence(plan, sha)
+    if not combined:
+        return False
+    original = combined.copy()
+    second = original.pop("next_pair")
+    if sorted(groups["extra"], key=lambda row: row["id"]) != [original, second]:
+        return False
+    groups["extra"] = [combined]
+    return True
+
+
+def attach_signed_pairs(plan, sha, groups, primary, recipes):
+    """Only reuse both VMs when a matching branch runtime is available for this plan."""
+    if not recipes or len(groups["early"]) != 1 or len(groups["extra"]) != 1:
+        return None
+    if not retained_arm64_runtime({"capabilities": primary["build_capabilities"]}, recipes):
+        return None
+    assignments = host_sequences(plan, sha)
+    if not assignments:
+        return None
+    build, peer = assignments
+    original = groups["extra"][0].copy()
+    second = original.pop("next_pair", None)
+    if build != dict(primary, next_pair=second) or peer != dict(groups["early"][0], next_pair=original):
+        return None
+    groups["early"] = [peer]
+    groups["extra"] = []
+    return build
+
+
 def main():
     plan = json.loads(Path("qa-ui-auto-report/selection.json").read_text(encoding="utf-8"))
     batch = macos_batch(plan, os.environ["QA_ARTIFACT_KEY"], os.environ.get("GITHUB_SHA", ""))
@@ -229,13 +249,19 @@ def main():
                 primary = None
                 if attached and os.environ.get("QA_INLINE_HOSTS") == "true":
                     primary = reserve_producer(plan, os.environ["GITHUB_SHA"], groups)
-                producer = json.dumps({"include": [primary]}, separators=(",", ":")) if primary else ""
-                print(f"macos_host_matrix={producer}", file=out)
                 signing = bool(primary and apple_recipes(groups["shared"], batch))
                 print(f"macos_apple_batch={str(signing).lower()}", file=out)
                 print(f"macos native shard on build host: {primary['id'] if primary else 'none'}")
                 print(f"macos_native_browser={str(attached).lower()}", file=out)
-                print(f"macos native allocations with browser followups: {4 if attached else 0}")
+                combined = signing and combine_signed_pairs(
+                    plan, os.environ["GITHUB_SHA"], groups, os.environ.get("QA_FIRST_RELEASE_RUN", ""))
+                if combined:
+                    recipes = set(os.environ.get("QA_ARM64_REUSE", "").split(",")) - {""}
+                    primary = attach_signed_pairs(plan, os.environ["GITHUB_SHA"], groups, primary, recipes) or primary
+                producer = json.dumps({"include": [primary]}, separators=(",", ":")) if primary else ""
+                print(f"macos_host_matrix={producer}", file=out)
+                allocations = len(groups["early"]) + len(groups["extra"]) + int(bool(primary))
+                print(f"macos native allocations with browser followups: {allocations if attached else 0}")
             for name, rows in groups.items():
                 if platform == "macos" and name in {"shared", "independent"}:
                     for row in rows:

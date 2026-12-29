@@ -4,6 +4,7 @@ on:
     inputs:
       artifact_key: {type: string, required: true}
       host_matrix: {type: string, default: ''}
+      runtime_only: {type: boolean, default: false}
     outputs:
       runtime_ready:
         value: ${{ jobs.exports.outputs.runtime_ready }}
@@ -33,11 +34,12 @@ jobs:
         with:
           name: qa-selection-${{ inputs.artifact_key }}
           path: qa-ui-auto-report
-      - name: Verify the selected runtime and each unsigned candidate
+      - name: Verify the selected runtime and requested host exports
         id: verify
         env:
           PYTHONPATH: .agents/skills/qa-ui-auto/scripts
           GH_TOKEN: ${{ github.token }}
           QA_ARTIFACT_KEY: ${{ inputs.artifact_key }}
           QA_HOST_MATRIX: ${{ inputs.host_matrix }}
+          QA_RUNTIME_ONLY: ${{ inputs.runtime_only }}
         run: python3 -m qa_ui_auto.ci_macos_exports

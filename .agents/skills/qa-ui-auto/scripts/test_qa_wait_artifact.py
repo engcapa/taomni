@@ -1,11 +1,16 @@
+from contextlib import chdir
 import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
 import yaml
+
+from qa_ui_auto.ci_signed_inputs import input_paths
 
 ROOT = Path(__file__).resolve().parents[4]
 SPEC = importlib.util.spec_from_file_location(
@@ -25,11 +30,24 @@ def reply(code, data=None, tag="tag"):
     return subprocess.CompletedProcess([], int(code != 200), head + (json.dumps(data).encode() if data else b""), b"")
 
 
+def exported_inputs():
+    entry = yaml.safe_load((ROOT / ".github/workflows/qa-ui-auto-entry.yml").read_text())["jobs"]["entry"]
+    script = next(s["run"] for s in entry["steps"] if s.get("id") == "module_platform")
+    program = script.split("\n", 1)[1].rsplit("\nPY", 1)[0]
+    with TemporaryDirectory() as tmp, chdir(tmp), patch.dict(os.environ, GITHUB_ENV="env", GITHUB_OUTPUT="out"):
+        exec(compile(program, "module_platform", "exec"), {})
+        pairs = [line.split("=", 1) for line in Path("env").read_text().splitlines()]
+        return {key: Path(path).relative_to(Path.cwd()) for key, path in pairs}
+
+
 class WaitArtifactTests(unittest.TestCase):
     def test_all_capabilities_match_callers_targets_and_input_directories(self):
         workflows = ROOT / ".github/workflows"
         jobs = yaml.safe_load((workflows / "qa-ui-auto-platforms.yml").read_text())["jobs"]
-        entry = (workflows / "qa-ui-auto-entry.yml").read_text()
+        inputs = exported_inputs()
+        self.assertEqual(inputs, input_paths(Path("qa-ui-auto-report")))
+        self.assertEqual(len(inputs), 21)
+        self.assertIn("QA_SIGNED_LOCAL_VOICE_ROOT", inputs)
         self.assertEqual(len(wait.MODULES), 20)
         self.assertEqual(set(wait.PLATFORMS), {"linux-x86_64", "windows-x86_64", "darwin-aarch64", "darwin-x86_64"})
         for platform in wait.PLATFORMS:
@@ -59,7 +77,9 @@ class WaitArtifactTests(unittest.TestCase):
                 else:
                     self.assertTrue(suffix.startswith("-"))
                 self.assertEqual(selected["key"], "abc" + suffix)
-                self.assertIn(item.path.as_posix(), entry)
+                directory = wait.MODULES[cap][0]
+                key = "LOCAL_VOICE" if directory == "voice" else directory.upper().replace("-", "_")
+                self.assertEqual(item.path, inputs[f"QA_SIGNED_{key}_ROOT"])
                 self.assertEqual(wait.packages(platform, "abc", [cap]), [item])
         self.assertFalse(wait.packages("linux-x86_64", "abc", ["signed-roster", "rdp"]))
 

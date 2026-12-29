@@ -180,7 +180,8 @@ class AppleSigningWorkflowTests(unittest.TestCase):
                     "inputs.head == github.workflow_sha", "qa-ui-auto-platforms.yml@",
                     "inputs.macos_runner == 'macos-15'", "inputs.macos_runner == 'macos-26'"):
             self.assertIn(key, self.signer["if"])
-        self.assertEqual(self.signer["needs"], "packages")
+        self.assertEqual(self.signer["needs"], ["hosts", "packages"])
+        self.assertIn("inputs.host_matrix == '' || needs.hosts.result == 'success'", self.signer["if"])
         self.assertNotIn("strategy", self.signer)
         self.assertNotIn("continue-on-error", self.signer)
         self.assertEqual(self.signer["runs-on"],

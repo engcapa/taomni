@@ -1,0 +1,154 @@
+name: Run a second signed macOS pair
+description: Reuse an unprivileged ARM64 machine after the previous two reports were uploaded
+inputs:
+  head:
+    required: true
+    description: Source and workflow commit
+  sequence:
+    required: true
+    description: Both original native entries and their browser follow-ups
+  artifact_key:
+    required: true
+    description: Artifact key of this invocation
+runs:
+  using: composite
+  steps:
+    - name: Isolate the previous checkout reports and screenshots
+      shell: bash
+      env:
+        QA_EXPECTED_HEAD: ${{ inputs.head }}
+      run: |
+        test "$QA_EXPECTED_HEAD" = "$GITHUB_SHA"
+        test "$RUNNER_OS" = macOS
+        test "$RUNNER_ARCH" = ARM64
+        prior="$(mktemp -d "$RUNNER_TEMP/qa-signed-pair.XXXXXXXX")"
+        mv qa-ui-auto-report "$prior/"
+        if [[ -d "$RUNNER_TEMP/taomni-qa-artifacts" ]]; then
+          mv "$RUNNER_TEMP/taomni-qa-artifacts" "$prior/"
+        fi
+    - name: Start the second signed shard from the clean source
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ inputs.head }}
+        clean: true
+        persist-credentials: false
+    - name: Exclude previous inputs and build outputs
+      shell: bash
+      run: |
+        test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+        test ! -e qa-ui-auto-report
+        test ! -e qa-build-output
+        test ! -e src-tauri/target
+    - uses: ./.github/actions/qa-download-artifact
+      with:
+        name: qa-selection-${{ inputs.artifact_key }}
+        path: qa-ui-auto-report
+    - name: Verify all four original entries and their new input paths
+      id: verify
+      shell: bash
+      env:
+        QA_BROWSER_PAIR: ${{ inputs.sequence }}
+        QA_ARTIFACT_KEY: ${{ inputs.artifact_key }}
+        QA_WORKFLOW_SHA: ${{ github.workflow_sha }}
+      run: |
+        python -m qa_ui_auto.ci_macos_browser verify-next
+        test "$(python -c 'from qa_ui_auto.fixtures.module_signed_archive import platform_key; print(platform_key())')" = darwin-aarch64
+    - name: Prepare native dependencies and verify both pinned OCR languages
+      shell: bash
+      env:
+        QA_CAPABILITIES: ${{ toJSON(fromJSON(inputs.sequence).next_pair.capabilities) }}
+      run: |
+        bash .github/actions/qa-runtime/install-macos-ocr.sh
+        python .agents/skills/qa-ui-auto/scripts/setup_screenshot_ocr.py
+        python .agents/skills/qa-ui-auto/scripts/ci_services.py install
+    - name: Prepare pinned voice assets afresh
+      shell: bash
+      run: python scripts/voice-fixture.py --root "$QA_LOCAL_VOICE_AUDIO_ROOT"
+    - name: Stage the selected legacy installer
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        QA_FIRST_UPGRADE: ${{ contains(fromJSON(inputs.sequence).next_pair.capabilities, 'first-upgrade-installer') }}
+      run: |
+        if [[ "$QA_FIRST_UPGRADE" == true ]]; then
+          python -m qa_ui_auto.legacy_release qa-ui-auto-report/legacy-installer-input --first-upgrade
+        else
+          python -m qa_ui_auto.legacy_release qa-ui-auto-report/legacy-installer-input
+        fi
+    - name: Fetch this shard's own signed module inputs
+      uses: ./.github/actions/qa-wait-artifact
+      with:
+        platform: darwin-aarch64
+        artifact-key: ${{ inputs.artifact_key }}
+        capabilities: ${{ toJSON(fromJSON(inputs.sequence).next_pair.capabilities) }}
+    - name: Restore the verified runtime of this attempt
+      uses: ./.github/actions/qa-download-artifact
+      with:
+        name: runtime-${{ fromJSON(inputs.sequence).next_pair.build_id }}-${{ inputs.artifact_key }}
+        path: qa-ui-auto-report/native-runtime
+    - name: Run ${{ fromJSON(inputs.sequence).next_pair.id }}
+      shell: bash
+      env:
+        QA_ENTRY: ${{ fromJSON(inputs.sequence).next_pair.id }}
+        QA_NATIVE_ARTIFACT: qa-ui-auto-report/native-runtime/runtime.tar.gz
+      run: >-
+        python .agents/skills/qa-ui-auto/scripts/ci_execute.py
+        --selection qa-ui-auto-report/selection.json --entry "$QA_ENTRY"
+        --report "qa-ui-auto-report/$QA_ENTRY"
+    - name: Stage screenshot outputs under the report root
+      if: always()
+      env:
+        QA_ENTRY: ${{ fromJSON(inputs.sequence).next_pair.id }}
+      shell: bash
+      run: >-
+        python .agents/skills/qa-ui-auto/scripts/stage_screenshot_artifacts.py
+        --source "$RUNNER_TEMP/taomni-qa-artifacts"
+        --report "qa-ui-auto-report/$QA_ENTRY"
+        --macos-crash-reports
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: qa-${{ fromJSON(inputs.sequence).next_pair.id }}-${{ inputs.artifact_key }}
+        # Receipts include hidden fixture metadata and provider logs.
+        include-hidden-files: true
+        # Keep every file bound by the runner receipt, including the updater's
+        # signed bundles and disposable install. Omitting fixture payloads
+        # here makes the published receipt impossible to verify in full.
+        path: |
+          qa-ui-auto-report/${{ fromJSON(inputs.sequence).next_pair.id }}/
+          !qa-ui-auto-report/${{ fromJSON(inputs.sequence).next_pair.id }}/**/native-appdata/**
+          !qa-ui-auto-report/${{ fromJSON(inputs.sequence).next_pair.id }}/**/native-appconfig/**
+          !qa-ui-auto-report/${{ fromJSON(inputs.sequence).next_pair.id }}/**/native-appcache/**
+          !qa-ui-auto-report/${{ fromJSON(inputs.sequence).next_pair.id }}/**/_workdirs/**
+        if-no-files-found: error
+        retention-days: 14
+    - name: Retain compact native diagnostics
+      uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        # Keep this outside the aggregate's qa-* pattern: these are copies
+        # for diagnosis, not a second set of execution receipts.
+        name: diagnostics-${{ fromJSON(inputs.sequence).next_pair.id }}-${{ inputs.artifact_key }}
+        include-hidden-files: true
+        path: |
+          qa-ui-auto-report/${{ fromJSON(inputs.sequence).next_pair.id }}/**/*.json
+          qa-ui-auto-report/${{ fromJSON(inputs.sequence).next_pair.id }}/**/*.jsonl
+          qa-ui-auto-report/${{ fromJSON(inputs.sequence).next_pair.id }}/**/*.log
+          qa-ui-auto-report/${{ fromJSON(inputs.sequence).next_pair.id }}/**/*.html
+          !qa-ui-auto-report/${{ fromJSON(inputs.sequence).next_pair.id }}/**/native-appdata/**
+          !qa-ui-auto-report/${{ fromJSON(inputs.sequence).next_pair.id }}/**/native-appconfig/**
+          !qa-ui-auto-report/${{ fromJSON(inputs.sequence).next_pair.id }}/**/native-appcache/**
+          !qa-ui-auto-report/${{ fromJSON(inputs.sequence).next_pair.id }}/**/_workdirs/**
+          !qa-ui-auto-report/${{ fromJSON(inputs.sequence).next_pair.id }}/**/_updater-assets/**
+          !qa-ui-auto-report/${{ fromJSON(inputs.sequence).next_pair.id }}/**/TC-UPDATE-MACOS-*/artifacts/**
+          !qa-ui-auto-report/${{ fromJSON(inputs.sequence).next_pair.id }}/**/TC-UPDATE-MACOS-*/staged/*.app.tar.gz
+          !qa-ui-auto-report/${{ fromJSON(inputs.sequence).next_pair.id }}/**/TC-UPDATE-MACOS-*/Disposable.app/**
+        if-no-files-found: warn
+        retention-days: 14
+    - name: Run the independent serial browser fixture last
+      if: ${{ !cancelled() && steps.verify.outcome == 'success' }}
+      uses: ./.github/actions/qa-macos-browser-next
+      with:
+        head: ${{ inputs.head }}
+        artifact_key: ${{ inputs.artifact_key }}
+        pair: ${{ toJSON(fromJSON(inputs.sequence).next_pair) }}
