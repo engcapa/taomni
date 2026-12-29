@@ -101,6 +101,10 @@ fn database(root: &ScopedRoot, path: &str, limit: u64) -> Result<Option<Image>, 
 }
 
 fn scalar(bytes: &[u8]) -> Evidence<LegacyRow> {
+    read_image(bytes, read_legacy_row)
+}
+
+fn read_image<T>(bytes: &[u8], read: impl FnOnce(&Connection) -> Evidence<T>) -> Evidence<T> {
     // The legacy settings writer uses rollback journaling. Never edit a WAL
     // header to make an incomplete main file appear to be a usable snapshot.
     if bytes.len() < 100 || !bytes.starts_with(b"SQLite format 3\0") {
@@ -136,7 +140,41 @@ fn scalar(bytes: &[u8]) -> Evidence<LegacyRow> {
     {
         return Evidence::Unreadable;
     }
-    read_legacy_row(&db)
+    read(&db)
+}
+
+/// Passive lookup for the transition's *link* default. Never initializes a
+/// Browser runtime, reads a different identity, or commits a migration. A
+/// concurrent writer, sidecar or owner change invalidates the observation.
+pub(super) fn link_default(
+    paths: &ProfilePaths,
+    app: &Connection,
+) -> Result<(String, Evidence<(u64, super::Link)>), ()> {
+    use super::{legacy_catalog::default_owner, scalar::link_row};
+    let source = Snapshot::start(paths)?;
+    let root = &source.root;
+    let catalog = image(root, DIRECTORY, MAX_CATALOG_BYTES as u64)?;
+    let result = if let Some(catalog) = &catalog {
+        let id = default_owner(&catalog.bytes).ok_or(())?;
+        let path = format!("browser/identities/{id}/settings.sqlite");
+        let first = database(root, &path, MAX_DATABASE)?;
+        let row = first
+            .as_ref()
+            .map_or(Evidence::Missing, |f| read_image(&f.bytes, link_row));
+        if first.map(|f| f.stamp) != database(root, &path, MAX_DATABASE)?.map(|f| f.stamp) {
+            return Err(());
+        }
+        // Do not expose an identity name or identifier over the link IPC.
+        (hex::encode(Sha256::digest(id.as_bytes())), row)
+    } else {
+        ("app".to_owned(), link_row(app))
+    };
+    if catalog.map(|c| c.stamp)
+        != image(root, DIRECTORY, MAX_CATALOG_BYTES as u64)?.map(|c| c.stamp)
+    {
+        return Err(());
+    }
+    Ok(result)
 }
 
 impl Snapshot {

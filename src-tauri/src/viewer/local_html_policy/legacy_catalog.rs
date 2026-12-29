@@ -70,6 +70,10 @@ fn decode(bytes: &[u8]) -> Option<Catalog> {
     Some(catalog)
 }
 
+pub(super) fn default_owner(bytes: &[u8]) -> Option<String> {
+    decode(bytes).map(|catalog| catalog.default_id)
+}
+
 /// Read only the exact listed ordinary identities, including disabled rows.
 /// Invalid or unreadable directory evidence never authorizes a fallback
 /// source; only affirmative absence authorizes the pre-catalog app row.

@@ -4,7 +4,10 @@ use rusqlite::{Connection, OptionalExtension};
 /// Select only known scalar fields. The caller owns the DB or verified
 /// read-only legacy file handle (including path, symlink and profile checks).
 /// No legacy default is materialized, and no table is created or repaired.
-pub(crate) fn read_legacy_row(conn: &Connection) -> Evidence<LegacyRow> {
+fn read_singleton<T>(
+    conn: &Connection,
+    read: impl FnOnce(&Connection) -> Evidence<T>,
+) -> Evidence<T> {
     let found = conn
         .query_row(
             "SELECT type FROM main.sqlite_master WHERE name='browser_preferences' COLLATE NOCASE",
@@ -44,6 +47,45 @@ pub(crate) fn read_legacy_row(conn: &Connection) -> Evidence<LegacyRow> {
         Ok(false) => return Evidence::Invalid,
         Err(_) => return Evidence::Unreadable,
     }
+    read(conn)
+}
+
+/// A normal link lookup must not read HTML, network or credential fields.
+pub(super) fn link_row(conn: &Connection) -> Evidence<(u64, Link)> {
+    read_singleton(conn, |conn| {
+        let value = conn
+            .query_row(
+                "SELECT schema_version, revision, CASE WHEN typeof(link_target)='text'
+                   AND length(CAST(link_target AS BLOB))<=8 THEN link_target END
+             FROM main.browser_preferences WHERE id=1",
+                [],
+                |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, i64>(1)?,
+                        row.get::<_, Option<String>>(2)?,
+                    ))
+                },
+            )
+            .optional();
+        match value {
+            Ok(None) => Evidence::Missing,
+            Ok(Some((1, revision, Some(target)))) if revision >= 0 => match target.as_str() {
+                "system" => Evidence::Value((revision as u64, Link::System)),
+                "internal" => Evidence::Value((revision as u64, Link::Ask)),
+                _ => Evidence::Invalid,
+            },
+            Ok(_) => Evidence::Invalid,
+            Err(_) => Evidence::Unreadable,
+        }
+    })
+}
+
+pub(crate) fn read_legacy_row(conn: &Connection) -> Evidence<LegacyRow> {
+    read_singleton(conn, read_full_row)
+}
+
+fn read_full_row(conn: &Connection) -> Evidence<LegacyRow> {
     let row = conn.query_row(
         "SELECT schema_version, revision,
           CASE WHEN typeof(local_html)='text' AND length(CAST(local_html AS BLOB))<=65536 AND instr(local_html, char(0))=0 AND json_valid(local_html)

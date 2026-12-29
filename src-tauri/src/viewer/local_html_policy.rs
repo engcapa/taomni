@@ -3,6 +3,7 @@
 //! ownership after the legacy writers have stopped.
 pub(crate) mod legacy_catalog;
 pub(crate) mod legacy_source;
+pub(crate) mod link_choice;
 pub(crate) mod maintenance;
 #[cfg(test)]
 mod profile_tests;
@@ -22,7 +23,8 @@ pub(crate) enum Evidence<T> {
     Invalid,
     Unreadable,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
 pub(crate) enum Link {
     Ask,
     System,

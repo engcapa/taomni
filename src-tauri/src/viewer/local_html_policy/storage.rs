@@ -10,7 +10,8 @@ pub(crate) fn init_schema(conn: &Connection) -> Result<()> {
       revision INTEGER NOT NULL CHECK(revision>=1), scripts INTEGER NOT NULL CHECK(scripts IN (0,1)),
       link_target TEXT NOT NULL CHECK(link_target IN ('ask','system','plugin')),
       migration TEXT NOT NULL CHECK(migration IN ('migrated','no-source','conflict','invalid','unreadable')),
-      link_warning INTEGER NOT NULL CHECK(link_warning IN(0,1)));")
+      link_warning INTEGER NOT NULL CHECK(link_warning IN(0,1)));")?;
+    super::link_choice::init_schema(conn)
 }
 
 /// Only the physical singleton in the main database is authoritative. An
@@ -74,13 +75,13 @@ pub(crate) fn read(conn: &Connection) -> Result<Option<Policy>> {
 /// This singleton has never owned triggers. A restored schema must not be
 /// able to suppress the migration marker or redirect a write to other rows.
 /// A pre-existing valid row stays readable while a failed write is retried.
-fn require_direct_write(conn: &Connection) -> Result<()> {
+pub(super) fn require_direct_write(conn: &Connection, table: &str) -> Result<()> {
     let triggered: bool = conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM main.sqlite_schema
-                         WHERE type='trigger' AND tbl_name='core_document_preferences' COLLATE NOCASE)
+                         WHERE type='trigger' AND tbl_name=?1 COLLATE NOCASE)
              OR EXISTS(SELECT 1 FROM temp.sqlite_schema
-                         WHERE type='trigger' AND tbl_name='core_document_preferences' COLLATE NOCASE)",
-        [],
+                         WHERE type='trigger' AND tbl_name=?1 COLLATE NOCASE)",
+        [table],
         |r| r.get(0),
     )?;
     if triggered {
@@ -89,7 +90,11 @@ fn require_direct_write(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-fn commit_exact(tx: rusqlite::Transaction<'_>, changed: usize, expected: &Policy) -> Result<()> {
+pub(super) fn commit_exact(
+    tx: rusqlite::Transaction<'_>,
+    changed: usize,
+    expected: &Policy,
+) -> Result<()> {
     if changed != 1 || read(&tx)?.as_ref() != Some(expected) {
         return Err(rusqlite::Error::InvalidQuery);
     }
@@ -135,20 +140,22 @@ pub(crate) fn initialize_once(
         tx.commit()?;
         return Ok(existing);
     }
-    require_direct_write(&tx)?;
-    let policy = resolve_legacy(&snapshot(&tx)?);
+    require_direct_write(&tx, "core_document_preferences")?;
+    let mut policy = resolve_legacy(&snapshot(&tx)?);
     if policy.migration == Status::Unreadable {
         return Err(InitializeError::LegacyUnreadable);
     }
+    super::link_choice::adopt_pending(&tx, &mut policy)?;
     let changed = tx.execute(
         "INSERT INTO main.core_document_preferences
          (id, schema_version, revision, scripts, link_target, migration, link_warning)
-         VALUES (1,1,1,?1,?2,?3,?4)",
+         VALUES (1,1,?5,?1,?2,?3,?4)",
         params![
             policy.scripts,
             policy.link.as_str(),
             policy.migration.as_str(),
-            policy.link_warning
+            policy.link_warning,
+            policy.revision as i64,
         ],
     )?;
     commit_exact(tx, changed, &policy)?;
@@ -173,7 +180,7 @@ pub(crate) fn write(
         tx.commit()?;
         return Ok(WriteOutcome::Conflict(current));
     }
-    require_direct_write(&tx)?;
+    require_direct_write(&tx, "core_document_preferences")?;
     let revision = current
         .revision
         .checked_add(1)
