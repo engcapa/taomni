@@ -47,6 +47,12 @@ pub(super) struct Target {
     pub table: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub columns: Vec<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "super::indexes::requested"
+    )]
+    pub indexes: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Eq, Clone)]
@@ -162,6 +168,7 @@ fn uuid(s: &str) -> bool {
 impl Target {
     pub(super) fn scope(&self) -> Scope {
         match self.engine {
+            Engine::Postgresql if !self.indexes.is_empty() => Scope::PostgresIndexes,
             Engine::Postgresql => Scope::PostgresColumns,
             Engine::Mysql => Scope::MysqlColumns,
             Engine::Redis
@@ -183,7 +190,8 @@ impl Target {
         }
     }
     fn valid(&self) -> bool {
-        if self.engine.remote() != self.ssh.is_some()
+        if (!self.indexes.is_empty() && self.engine != Engine::Postgresql)
+            || self.engine.remote() != self.ssh.is_some()
             || self.engine.storage() != self.object.is_some()
         {
             return false;
@@ -266,6 +274,7 @@ impl Target {
         hex::encode(Sha256::digest(
             json!([
                 match self.engine {
+                    Engine::Postgresql if !self.indexes.is_empty() => self.scope().policy(),
                     Engine::Postgresql => "worker.session.pg.v1",
                     Engine::Mysql => "worker.session.mysql.v1",
                     Engine::Redis | Engine::Ssh | Engine::Sftp | Engine::S3 | Engine::Azure =>
@@ -293,6 +302,9 @@ impl Target {
             "environment":self.environment,"host":self.host,"port":self.port,"serverMajor":self.server_major,
             "database":self.database,"schema":self.schema,"table":self.table,
             "principal":self.principal,"columns":self.columns});
+        if !self.indexes.is_empty() {
+            preview["indexes"] = json!(self.indexes);
+        }
         if let Some(pin) = &self.mysql {
             preview["mysql"] = json!(pin)
         }

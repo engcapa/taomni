@@ -14,6 +14,7 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                 "session.list"
                     | "session.get"
                     | ACTION
+                    | PG_INDEXES
                     | MYSQL
                     | REDIS_KEYS
                     | REDIS_GET

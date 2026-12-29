@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 pub(in crate::orchestration) fn recover(conn: &rusqlite::Connection, now: i64) -> Result<()> {
     conn.execute(
         "UPDATE audit_log SET result=CASE WHEN result='ready' THEN 'revoked' ELSE 'interrupted' END
-         WHERE policy IN ('worker.session.postgres.v1','worker.session.mysql.v1','worker.session.redis.keys.v1','worker.session.redis.flag.v1','worker.notes.read.v1','worker.notes.search.v1','worker.workspace.build.v1','worker.workspace.test.v1','worker.workspace.project.build.v1','worker.workspace.project.test.v1','worker.language.definition.v1','worker.language.references.v1','worker.language.rename.v1','worker.session.ssh.revision.v1','worker.session.sftp.verify.v1','worker.session.object.size.v1','worker.session.object.verify.v1','worker.session.object.list.v1','worker.local.chat.v1','worker.browser.document.v1','worker.browser.link.v1') AND operation_id IN (
+         WHERE policy IN ('worker.session.postgres.v1','worker.session.postgres.indexes.v1','worker.session.mysql.v1','worker.session.redis.keys.v1','worker.session.redis.flag.v1','worker.notes.read.v1','worker.notes.search.v1','worker.workspace.build.v1','worker.workspace.test.v1','worker.workspace.project.build.v1','worker.workspace.project.test.v1','worker.language.definition.v1','worker.language.references.v1','worker.language.rename.v1','worker.session.ssh.revision.v1','worker.session.sftp.verify.v1','worker.session.object.size.v1','worker.session.object.verify.v1','worker.session.object.list.v1','worker.local.chat.v1','worker.browser.document.v1','worker.browser.link.v1') AND operation_id IN (
             SELECT operation_id FROM worker_session_receipts WHERE state IN ('reading','cancelling','ready'))", []
     ).map_err(|e|store_err("close interrupted session audit records",e))?;
     conn.execute(
@@ -107,53 +107,49 @@ impl Operation {
 }
 
 pub(super) fn history(s: &OrchestrationStore, task: &str) -> Result<Vec<Value>> {
-    matching_history(s, task, [ACTION, MYSQL, REDIS_GET, REDIS_KEYS])
+    matching_history(
+        s,
+        task,
+        [ACTION, super::PG_INDEXES, MYSQL, REDIS_GET, REDIS_KEYS],
+    )
 }
 pub(super) fn storage_history(s: &OrchestrationStore, task: &str) -> Result<Vec<Value>> {
     matching_history(
         s,
         task,
-        [
-            super::OBJECT_SIZE,
-            super::OBJECT_VERIFY,
-            super::OBJECT_LIST,
-            "",
-        ],
+        [super::OBJECT_SIZE, super::OBJECT_VERIFY, super::OBJECT_LIST],
     )
 }
 pub(super) fn web_history(s: &OrchestrationStore, task: &str) -> Result<Vec<Value>> {
-    matching_history(s, task, [super::SNAPSHOT, super::FOLLOW, "", ""])
+    matching_history(s, task, [super::SNAPSHOT, super::FOLLOW])
 }
 pub(super) fn chat_history(s: &OrchestrationStore, task: &str) -> Result<Vec<Value>> {
-    matching_history(s, task, [super::CHAT, "", "", ""])
+    matching_history(s, task, [super::CHAT])
 }
 pub(super) fn notes_history(s: &OrchestrationStore, task: &str) -> Result<Vec<Value>> {
-    matching_history(s, task, [super::NOTE_READ, super::NOTE_SEARCH, "", ""])
+    matching_history(s, task, [super::NOTE_READ, super::NOTE_SEARCH])
 }
 pub(super) fn remote_history(s: &OrchestrationStore, task: &str) -> Result<Vec<Value>> {
-    matching_history(s, task, [super::REVISION, super::SFTP_VERIFY, "", ""])
+    matching_history(s, task, [super::REVISION, super::SFTP_VERIFY])
 }
-fn matching_history(s: &OrchestrationStore, task: &str, actions: [&str; 4]) -> Result<Vec<Value>> {
+fn matching_history<const N: usize>(
+    s: &OrchestrationStore,
+    task: &str,
+    actions: [&str; N],
+) -> Result<Vec<Value>> {
     let mut stmt = s
         .conn
         .prepare(
             "SELECT r.operation_id,r.dispatch_id,CASE WHEN r.state='failed' THEN COALESCE(f.reason,'failed') ELSE r.state END,
                 r.started_at,r.updated_at,r.expires_at
          FROM worker_session_receipts r LEFT JOIN worker_session_failures f ON f.operation_id=r.operation_id
-         WHERE generation=?1 AND task_id=?2 AND action IN (?3,?4,?5,?6)
+         WHERE generation=?1 AND task_id=?2 AND action IN (SELECT value FROM json_each(?3))
          ORDER BY updated_at DESC,r.rowid DESC LIMIT 20",
         )
         .map_err(|_| denied())?;
     let rows = stmt
         .query_map(
-            params![
-                s.generation(),
-                task,
-                actions[0],
-                actions[1],
-                actions[2],
-                actions[3]
-            ],
+            params![s.generation(), task, json!(actions.as_slice()).to_string()],
             |row| {
                 Ok(json!({
                     "operationId":row.get::<_,String>(0)?,"dispatchId":row.get::<_,String>(1)?,

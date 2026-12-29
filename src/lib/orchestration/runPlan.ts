@@ -1,6 +1,6 @@
 import { canPlanLocal, chat, documentOutline, followChapter, canPlanNotes, type NoteAction } from "./localPlan";
 import { canPlanJob, type WorkspaceAction } from "./workspaceJob";
-import { canPlanDatabase, objectAction, sshRevisionAction, sftpVerifyAction, databaseAction, mysqlAction, redisKeysAction, redisFlagAction } from "./databaseSession";
+import { canPlanDatabase, objectAction, sshRevisionAction, sftpVerifyAction, databaseAction, pgIndexesAction, mysqlAction, redisKeysAction, redisFlagAction } from "./databaseSession";
 import { canDelegate, validDelegateBudget, type DelegateBudget } from "./delegatePlan";
 import { canPlanPeer, type AcpPeer } from "./acpPeer";
 import { canReviewModel } from "./modelReview";
@@ -20,6 +20,7 @@ export interface RunPlan {
   noteAction?: NoteAction;
   remoteCheck?: "terminal.run" | "sftp.verify_file" | "storage.object_size" | "storage.verify_object" | "storage.list_prefix";
   requestPostgres?: boolean;
+  indexAction?: typeof pgIndexesAction;
   requestMysql?: boolean;
   redisProjection?: "keys" | "boolean";
   requestRedisVersion?: boolean;
@@ -55,26 +56,28 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
   ].filter((s): s is string => typeof s === "string");
   const requested = ["worktree:read"];
   const main = atomic && windowLabel === "main";
+  const database = input.requestPostgres || input.requestMysql || input.redisProjection !== undefined
+    || input.indexAction !== undefined;
   if (input.requestBranches && (!main || !capabilities.includes("git.list_branches") || optional.length !== 1
     || allowWrite || input.continuationOf || !input.projectId.trim().startsWith("/")
     || (leadAgent !== "Claude Code" && leadAgent !== "Codex"))) return null;
   if (acpPeerRef && acpV2Peer?.isolation) {
     if (!main || leadAgent !== "acp-v2" || allowWrite || optional.length || ptyPeerRef !== undefined
       || requestModel || input.workspaceAction !== undefined || input.remoteCheck !== undefined || input.noteAction !== undefined
-      || input.requestPostgres || input.requestMysql || input.redisProjection !== undefined
+      || database
       || input.delegateBudget !== undefined) return null;
     return requested;
   }
   if (input.noteAction !== undefined) {
     if (!main || input.continuationOf || ptyPeerRef !== undefined || input.delegateBudget || allowWrite
       || input.workspaceAction !== undefined || input.remoteCheck !== undefined || requestModel || optional.length
-      || input.requestPostgres || input.requestMysql || input.redisProjection !== undefined
+      || database
       || !canPlanNotes(leadAgent, capabilities, input.noteAction)) return null;
     return [...requested, input.noteAction];
   }
   if (input.remoteCheck !== undefined) {
     if (!main || input.continuationOf || ptyPeerRef !== undefined || input.delegateBudget || allowWrite
-      || input.requestPostgres || input.requestMysql || input.redisProjection !== undefined || requestModel
+      || database || requestModel
       || input.workspaceAction !== undefined || optional.length
       || (input.remoteCheck !== sshRevisionAction && input.remoteCheck !== sftpVerifyAction && !objectAction(input.remoteCheck))
       || !canPlanDatabase(leadAgent, capabilities, input.remoteCheck)) return null;
@@ -82,18 +85,19 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
   }
   if (input.workspaceAction !== undefined) {
     if (!main || input.continuationOf || ptyPeerRef !== undefined || input.delegateBudget || allowWrite
-      || input.requestPostgres || input.requestMysql || input.redisProjection !== undefined || requestModel
+      || database || requestModel
       || optional.length || !(input.workspaceAction === chat || input.workspaceAction === documentOutline
         || input.workspaceAction === followChapter
         ? canPlanLocal(leadAgent, capabilities, input.workspaceAction)
         : canPlanJob(leadAgent, capabilities, input.workspaceAction))) return null;
     return [...requested, input.workspaceAction];
   }
-  if (input.requestPostgres || input.requestMysql || input.redisProjection !== undefined) {
+  if (database) {
+    if (input.indexAction !== undefined && input.indexAction !== pgIndexesAction) return null;
     if (input.redisProjection !== undefined && !["keys", "boolean"].includes(input.redisProjection)) return null;
     const action = input.redisProjection === "keys" ? redisKeysAction : input.redisProjection === "boolean"
-      ? redisFlagAction : input.requestMysql ? mysqlAction : databaseAction;
-    if ([input.requestMysql, input.requestPostgres, input.redisProjection].filter(Boolean).length !== 1) return null;
+      ? redisFlagAction : input.indexAction ?? (input.requestMysql ? mysqlAction : databaseAction);
+    if ([input.requestMysql, input.requestPostgres, input.redisProjection, input.indexAction].filter(Boolean).length !== 1) return null;
     if (!main || input.continuationOf || ptyPeerRef !== undefined || input.delegateBudget || allowWrite
       || requestModel || optional.length || !canPlanDatabase(leadAgent, capabilities, action)) return null;
     return [...requested, action];

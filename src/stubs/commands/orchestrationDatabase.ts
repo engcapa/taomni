@@ -5,6 +5,10 @@ export const databaseFixtureTarget = {
   schema: "public", table: "shapes", columns: ["shape_id", "name"],
 } as const;
 
+export const pgIndexesFixtureTarget = {
+  ...databaseFixtureTarget, targetRef: "e".repeat(64), indexes: ["by_name", "shapes_pkey"],
+} as const;
+
 export const mysqlFixtureTarget = {
   ...databaseFixtureTarget, targetRef: "a".repeat(64), engine: "mysql", schema: "geometry",
   serverMajor: 8, port: 3306, mysql: { accountHost: "127.0.0.1", serverVersion: "8.4.2",
@@ -25,9 +29,10 @@ export function databaseFixture(args: Record<string, unknown>, generation: strin
   const { taskId, dispatchId, command } = request;
   const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
   const redis = fixture === "redis-session";
-  if ((!redis && fixture !== "postgres-session" && fixture !== "mysql-session") || generation !== request.generation) throw new Error();
+  const pgIndexes = fixture === "postgres-indexes";
+  if ((!redis && !pgIndexes && fixture !== "postgres-session" && fixture !== "mysql-session") || generation !== request.generation) throw new Error();
   const target = redis ? redisFixtureTarget(taskId === "T-142")
-    : fixture === "mysql-session" ? mysqlFixtureTarget : databaseFixtureTarget;
+    : fixture === "mysql-session" ? mysqlFixtureTarget : pgIndexes ? pgIndexesFixtureTarget : databaseFixtureTarget;
   const binding = { generation, taskId, dispatchId };
   if (!redis && taskId === "T-142" && dispatchId === "disp-142") {
     const operationId = "56c313b9-99ba-4266-80ad-421c341c8cee";

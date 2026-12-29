@@ -59,12 +59,13 @@ export function subscriptionFixture(
   const language = fixture === "language-job";
   const projectJob = fixture === "workspace-job" && !!new URLSearchParams(location.search).get("projectInputs");
   const job = fixture === "workspace-job" || notes || localChat || document || language;
+  const pgIndexes = fixture === "postgres-indexes";
   const mysql = fixture === "mysql-session";
   const redis = fixture === "redis-session";
   const storage = fixture === "storage-session";
   const prefixList = storage && new URLSearchParams(window.location.search).get("prefixList") === "1";
   const remote = fixture === "ssh-session";
-  const databaseReview = fixture === "postgres-session" || mysql || redis || remote || storage;
+  const databaseReview = fixture === "postgres-session" || pgIndexes || mysql || redis || remote || storage;
   const responsesReview = fixture === "responses-review";
   const modelReview = responsesReview || fixture === "model-stream" || fixture === "account-limits" || fixture === "model-review" || fixture === "model-exercise";
   if (fixture === "profile-review" || fixture === "writer-busy") {
@@ -156,7 +157,8 @@ export function subscriptionFixture(
       ...(databaseReview && ["T-141", "T-142"].includes(task.id) ? {
         state: "running" as const, uiKind: "work" as const,
         dispatchState: "active" as const, requestedScope: ["worktree:read",
-          prefixList && task.id === "T-141" ? "storage.list_prefix" : storage ? (task.id === "T-141" ? "storage.object_size" : "storage.verify_object") : remote ? (task.id === "T-141" ? "terminal.run" : "sftp.verify_file") : redis ? (task.id === "T-141" ? "redis.list_keys" : "redis.get") : mysql ? "db.mysql.describe" : "db.postgres.describe"],
+          prefixList && task.id === "T-141" ? "storage.list_prefix" : storage ? (task.id === "T-141" ? "storage.object_size" : "storage.verify_object") : remote ? (task.id === "T-141" ? "terminal.run" : "sftp.verify_file") : redis ? (task.id === "T-141" ? "redis.list_keys" : "redis.get") : mysql ? "db.mysql.describe"
+            : pgIndexes ? "db.postgres.indexes" : "db.postgres.describe"],
       } : {}),
       ...(modelReview && task.id === "T-141"
         ? { agentId: responsesReview ? "Codex" : "Claude Code",
@@ -212,7 +214,7 @@ export function subscriptionFixture(
         : document ? { publicDocuments: true, publicLinks: link }
         : localChat ? { localChat: true } : notes ? { publicNotes: true } : job ? { workspaceActions: projectJob
           ? ["workspace.build_project", "workspace.test_project"] : ["workspace.build", "workspace.test"] } : {}),
-      ...(databaseReview ? { objectList: storage, objectSize: storage, objectVerify: storage, sshRevision: remote, sftpVerify: remote, postgresMetadata: !redis && !remote && !storage, mysqlMetadata: mysql, redisKeys: redis, redisFlag: redis } : {}),
+      ...(databaseReview ? { objectList: storage, objectSize: storage, objectVerify: storage, sshRevision: remote, sftpVerify: remote, postgresMetadata: !redis && !remote && !storage, postgresIndexes: pgIndexes, mysqlMetadata: mysql, redisKeys: redis, redisFlag: redis } : {}),
       ...(ptyReview ? { ptyPresets: [fixture === "pty-follow" ? multiLine : ptyPreset] } : {}),
       ...(textOnly ? { acpV2Peer: {
         name: mac ? "wasi-example" : "offline-example", version: "1.0", peerRef: textPeer,

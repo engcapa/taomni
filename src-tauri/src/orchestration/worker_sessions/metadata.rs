@@ -30,6 +30,7 @@ pub(super) enum Projection {
         exit: u8,
     },
     Columns(Vec<Column>),
+    Indexes(Vec<super::indexes::Index>),
     Keys(Vec<usize>),
     Flag(bool),
     RevisionMatch(bool),
@@ -42,6 +43,7 @@ impl Projection {
     pub(super) fn response(&self, t: &Target, id: &str) -> super::Result<Value> {
         let action = t.scope().action();
         match (self, t.scope()) {
+            (Self::Indexes(rows), Scope::PostgresIndexes) => super::indexes::response(rows, t, id),
             (Self::Columns(columns), Scope::PostgresColumns | Scope::MysqlColumns)
                 if columns.iter().map(|c| &c.name).eq(t.columns.iter()) =>
             {

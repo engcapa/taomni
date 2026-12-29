@@ -85,6 +85,24 @@ def pg_fixture(root, pg, env):
         subprocess.run(["cargo", "test", "--locked", "--lib",
                         "orchestration_native_independent_postgres_tls_projection_cancel_and_reconnect",
                         "--", "--ignored", "--test-threads=1"], env=test_env, check=True, timeout=240)
+        administer("""
+            ALTER TABLE public.shapes ADD PRIMARY KEY (shape_id);
+            CREATE INDEX by_name ON public.shapes (name, shape_id);
+            CREATE INDEX hidden_key ON public.shapes (shape_id, hidden);
+            CREATE INDEX with_expression ON public.shapes (lower(name));
+            CREATE INDEX with_condition ON public.shapes (name) WHERE name IS NOT NULL;
+            CREATE INDEX with_include ON public.shapes (shape_id) INCLUDE (name);
+            CREATE INDEX with_hash ON public.shapes USING hash (name);
+        """)
+        for name in ["by_name", "hidden_key", "with_expression", "with_condition",
+                     "with_include", "with_hash", "missing_key"]:
+            approved = {**target, "indexes": [name, "shapes_pkey"]}
+            index_env = {**test_env, "TAOMNI_QA_PG_INDEX_CASE": name,
+                         "TAOMNI_ORCH_DATABASE_CATALOG": json.dumps([approved])}
+            subprocess.run(["cargo", "test", "--locked", "--lib",
+                            "orchestration_native_postgres_index_access_requires_every_named_key_and_no_extra_fields",
+                            "--", "--ignored", "--test-threads=1"], env=index_env, check=True, timeout=180)
+            print(f"Verified PostgreSQL named index case {name}", flush=True)
     finally:
         if (db / "postmaster.pid").exists():
             tool("pg_ctl", "-D", db, "-m", "fast", "-w", "stop")

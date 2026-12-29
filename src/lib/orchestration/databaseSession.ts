@@ -3,6 +3,7 @@ import type { OrchestrationTask } from "./ipc";
 
 export const databaseAction = "db.postgres.describe";
 
+export const pgIndexesAction = "db.postgres.indexes";
 export const mysqlAction = "db.mysql.describe";
 export const redisKeysAction = "redis.list_keys";
 export const redisFlagAction = "redis.get";
@@ -36,6 +37,10 @@ export const databaseOptions = {
     setting: "postgresMetadata", capability: "db.postgres", id: "postgres",
     plan: "orchestration.dbPlan", approve: "orchestration.dbPlanApprove", title: "orchestration.dbTitle",
   },
+  [pgIndexesAction]: {
+    setting: "postgresIndexes", capability: "db.postgres.indexes", id: "postgres-indexes",
+    plan: "orchestration.pgIndexesPlan", approve: "orchestration.pgIndexesApprove", title: "orchestration.pgIndexesTitle",
+  },
   [mysqlAction]: {
     setting: "mysqlMetadata", capability: "db.mysql", id: "mysql",
     plan: "orchestration.mysqlPlan", approve: "orchestration.mysqlPlanApprove", title: "orchestration.mysqlTitle",
@@ -66,6 +71,7 @@ export function databaseCapabilities(capabilities: string[], window: string | un
   sshRevision?: boolean;
   sftpVerify?: boolean;
   postgresMetadata?: boolean;
+  postgresIndexes?: boolean;
   mysqlMetadata?: boolean;
   redisKeys?: boolean;
   redisFlag?: boolean;
@@ -129,6 +135,7 @@ interface SqlTarget extends DatabaseEndpoint {
   schema: string;
   table: string;
   columns: string[];
+  indexes?: string[];
 }
 
 export type DatabaseTarget = SqlTarget | RedisTarget;
@@ -184,7 +191,12 @@ export function validDatabaseRoute(route: DatabaseRoute) {
 }
 
 function engineValid(t: SqlTarget) {
-  if (fields(t, 12) && t.engine === "postgresql" && !("mysql" in t)) return t.serverMajor >= 14 && t.serverMajor <= 18;
+  if (t.engine === "postgresql") {
+    if ("mysql" in t || t.serverMajor < 14 || t.serverMajor > 18) return false;
+    if (!("indexes" in t)) return fields(t, 12);
+    return fields(t, 13) && Array.isArray(t.indexes) && t.indexes.length > 0 && t.indexes.length <= 16
+      && t.indexes.every(identifier) && new Set(t.indexes).size === t.indexes.length;
+  }
   if (!fields(t, 13) || t.engine !== "mysql" || t.serverMajor !== 8 || t.database !== t.schema
     || ["mysql", "sys", "performance_schema"].includes(t.database) || t.principal === "root"
     || typeof t.principal !== "string" || t.principal.length > 32 || !t.mysql) return false;
@@ -213,7 +225,8 @@ function redisValid(t: RedisTarget) {
 
 function actionOf(t: DatabaseTarget) {
   if (t.engine === "redis") return t.redis.projection === "keys" ? redisKeysAction : redisFlagAction;
-  return t.engine === "mysql" ? mysqlAction : databaseAction;
+  if (t.engine === "mysql") return mysqlAction;
+  return t.indexes ? pgIndexesAction : databaseAction;
 }
 
 function targetValid(t: DatabaseTarget) {
@@ -268,7 +281,8 @@ export async function reviewDatabase(binding: DatabaseBinding, selected: Databas
     || expiresAtMs <= Date.now() || expiresAtMs > Date.now() + 60000
     || !validDatabaseRoute(reply.route) || reply.route.mode !== route.mode
     || (route.mode === "custom" && (reply.route.mode !== "custom" || route.url !== reply.route.url))
-    || !targetValid(target) || (Object.keys(selected) as (keyof DatabaseTarget)[]).some(
+    || !targetValid(target) || actionOf(target) !== actionOf(selected)
+    || (Object.keys(selected) as (keyof DatabaseTarget)[]).some(
       (key) => JSON.stringify(target[key]) !== JSON.stringify(selected[key]))) throw new Error();
   return { review, expiresAtMs };
 }

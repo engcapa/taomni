@@ -691,3 +691,6 @@ mod chat_flows;
 
 #[path = "web_flows.rs"]
 mod web_flows;
+
+#[path = "index_flows.rs"]
+mod index_flows;

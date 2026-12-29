@@ -40,6 +40,7 @@ impl Engine {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Scope {
     PostgresColumns,
+    PostgresIndexes,
     MysqlColumns,
     RedisKeys,
     RedisFlag,
@@ -115,6 +116,7 @@ impl Scope {
             super::OBJECT_LIST => Some(Self::ObjectList),
             super::OBJECT_VERIFY => Some(Self::ObjectVerify),
             super::ACTION => Some(Self::PostgresColumns),
+            super::PG_INDEXES => Some(Self::PostgresIndexes),
             super::MYSQL => Some(Self::MysqlColumns),
             super::REVISION => Some(Self::SshRevision),
             super::SFTP_VERIFY => Some(Self::SftpVerify),
@@ -142,6 +144,7 @@ impl Scope {
             Self::Rename => super::workspace::RENAME,
 
             Self::PostgresColumns => super::ACTION,
+            Self::PostgresIndexes => super::PG_INDEXES,
             Self::MysqlColumns => super::MYSQL,
             Self::RedisKeys => super::REDIS_KEYS,
             Self::SshRevision => super::REVISION,
@@ -156,7 +159,7 @@ impl Scope {
             Self::NoteRead | Self::NoteSearch => "local:notes",
             Self::Build | Self::Test | Self::ProjectBuild | Self::ProjectTest => "local:execution",
             Self::Definition | Self::References | Self::Rename => "local:language",
-            Self::PostgresColumns => "session:postgresql",
+            Self::PostgresColumns | Self::PostgresIndexes => "session:postgresql",
             Self::MysqlColumns => "session:mysql",
             Self::RedisKeys | Self::RedisFlag => "session:redis",
             Self::SshRevision => "session:ssh",
@@ -183,6 +186,7 @@ impl Scope {
             Self::Rename => "worker.language.rename.v1",
 
             Self::PostgresColumns => "worker.session.postgres.v1",
+            Self::PostgresIndexes => "worker.session.postgres.indexes.v1",
             Self::MysqlColumns => "worker.session.mysql.v1",
             Self::RedisKeys => "worker.session.redis.keys.v1",
             Self::RedisFlag => "worker.session.redis.flag.v1",
@@ -221,7 +225,9 @@ pub(super) async fn read(
         | Scope::Definition
         | Scope::References
         | Scope::Rename => super::workspace::run(review, stop).await,
-        Scope::PostgresColumns => super::postgres::read(review, stop).await,
+        Scope::PostgresColumns | Scope::PostgresIndexes => {
+            super::postgres::read(review, stop).await
+        }
         #[cfg(target_os = "linux")]
         Scope::MysqlColumns => super::mysql::read(review, stop).await,
         #[cfg(not(target_os = "linux"))]

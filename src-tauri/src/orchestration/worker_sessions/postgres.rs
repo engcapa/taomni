@@ -1,6 +1,7 @@
 //! No GUI pool, connection string, arbitrary SQL, table data or diagnostics.
 //! Both the statement and protocol-level cancellation use the same selected
 //! proxy route, hostname-verified TLS and the original private connection.
+mod indexes;
 use super::{Review, catalog::Target, route::Route};
 use postgres_native_tls::TlsConnector;
 use std::{sync::Arc, time::Duration};
@@ -299,7 +300,11 @@ async fn inspect(
             stop,
         )
         .await?;
-        project(rows, target)
+        let columns = project(rows, target)?;
+        if review.access.scope == super::Scope::PostgresIndexes {
+            return indexes::read(&tx, review, target, stop).await;
+        }
+        Ok(columns)
     }
     .await;
     if !matches!(

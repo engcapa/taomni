@@ -17993,6 +17993,10 @@ controls:
   selector: '[data-testid="fleet-db-target"]'
   kind: interactive
   optional: true
+- id: fleet-db-indexes
+  selector: '[data-testid="fleet-db-indexes"]'
+  kind: display
+  optional: true
 - id: fleet-db-selection
   selector: '[data-testid="fleet-db-selection"]'
   kind: display
@@ -18305,8 +18309,16 @@ controls:
   selector: '[data-testid="fleet-approve-mysql"]'
   kind: interactive
   optional: true
+- id: fleet-request-postgres-indexes
+  selector: '[data-testid="fleet-request-postgres-indexes"]'
+  kind: interactive
+  optional: true
 - id: fleet-request-postgres
   selector: '[data-testid="fleet-request-postgres"]'
+  kind: interactive
+  optional: true
+- id: fleet-approve-postgres-indexes
+  selector: '[data-testid="fleet-approve-postgres-indexes"]'
   kind: interactive
   optional: true
 - id: fleet-approve-postgres
@@ -19113,6 +19125,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R466–R470 的 TC-AGENT-124 将 PostgreSQL 指定普通索引和列元数据的计划、目标核对及取消分开。完整键列、授权、取消、重连与交付需要托管的独立 TLS 会话和配对 CLI 取证。
 
 R461–R465 的 TC-AGENT-123 覆盖逐户异步账期连续性、本机手填上限和日期、逐户授权、保留冻结、重新核验、分段取消与预算真实回执约束。浏览器使用隔离样例，实际签发方、进程、授权撤销及持久化待原生取证。
 

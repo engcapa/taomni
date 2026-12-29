@@ -10,6 +10,7 @@ mod workspace;
 use chat::CHAT;
 pub(super) use routing::supports;
 use web::{FOLLOW, SNAPSHOT};
+mod indexes;
 mod language;
 mod listing;
 use language::{DEFINITION, REFERENCES, RENAME};
@@ -28,6 +29,7 @@ const PROJECT_TEST: &str = "workspace.test_project";
 const PROJECT_BUILD: &str = "workspace.build_project";
 const FLAG: &str = "redis.get";
 const MYSQL: &str = "db.mysql.describe";
+const PG_INDEXES: &str = "db.postgres.indexes";
 const DESCRIBE: &str = "db.postgres.describe";
 fn operation(s: &str) -> bool {
     Uuid::parse_str(s).is_ok_and(|id| !id.is_nil() && id.to_string() == s)
@@ -95,6 +97,7 @@ pub(super) fn parse(
         ("redis-list-keys", Some(id)) => json!({"action":KEYS,"operationId":id}),
         ("redis-flag", Some(id)) => json!({"action":FLAG,"operationId":id}),
         ("mysql-describe", Some(id)) => json!({"action":MYSQL,"operationId":id}),
+        ("postgres-indexes", Some(id)) => json!({"action":PG_INDEXES,"operationId":id}),
         ("postgres-describe", Some(id)) => json!({"action":DESCRIBE,"operationId":id}),
         _ => return Err(invalid()),
     };
@@ -108,6 +111,7 @@ pub(super) fn expected(params: &Value) -> Option<Value> {
             "session.list"
                 | "session.get"
                 | DESCRIBE
+                | PG_INDEXES
                 | MYSQL
                 | KEYS
                 | FLAG
@@ -155,6 +159,7 @@ fn status(item: &Value) -> bool {
             item["action"].as_str(),
             Some(
                 DESCRIBE
+                    | PG_INDEXES
                     | MYSQL
                     | KEYS
                     | FLAG
@@ -242,6 +247,7 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
                 && key(&body["key"])
                 && body["value"].is_boolean()
         }
+        Some(PG_INDEXES) => indexes::valid(expected, body),
         Some(DESCRIBE | MYSQL) => {
             let mut names = std::collections::HashSet::new();
             size(body, 5)
@@ -302,6 +308,7 @@ mod tests {
             ("object-size", OBJECT_SIZE),
             ("object-verify", OBJECT_VERIFY),
             ("postgres-describe", DESCRIBE),
+            ("postgres-indexes", PG_INDEXES),
             ("mysql-describe", MYSQL),
             ("redis-flag", FLAG),
             ("build-result", BUILD),

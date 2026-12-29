@@ -168,6 +168,7 @@ export interface OrchestrationSubscriptionSnapshot {
     objectVerify?: boolean;
     sftpVerify?: boolean;
     postgresMetadata?: boolean;
+    postgresIndexes?: boolean;
     mysqlMetadata?: boolean;
     redisKeys?: boolean;
     redisFlag?: boolean;

@@ -42,8 +42,15 @@ async fn start(f: &Fixture) -> String {
 }
 
 fn pg_server() -> (Fixture, zeroize::Zeroizing<String>) {
+    pg_server_for(None)
+}
+
+fn pg_server_for(names: Option<&[&str]>) -> (Fixture, zeroize::Zeroizing<String>) {
     assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
     let mut target = entry();
+    if let Some(names) = names {
+        target["indexes"] = json!(names);
+    }
     let port = std::env::var("TAOMNI_QA_PG_PORT")
         .unwrap()
         .parse::<u16>()
@@ -223,5 +230,54 @@ async fn orchestration_native_redis_acl_exact_keys_and_typed_flag() {
         wait(&f, &second, "ready").await;
         f.owner.on_vault_locked(now_ms()).unwrap();
         assert!(!f.invoke(json!({"action":action,"operationId":second})).ok);
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "Hosted Linux temporary TLS cluster with explicitly named PostgreSQL indexes"]
+async fn orchestration_native_postgres_index_access_requires_every_named_key_and_no_extra_fields() {
+    let case = std::env::var("TAOMNI_QA_PG_INDEX_CASE").unwrap();
+    assert!(matches!(
+        case.as_str(),
+        "by_name"
+            | "hidden_key"
+            | "with_expression"
+            | "with_condition"
+            | "with_include"
+            | "with_hash"
+            | "missing_key"
+    ));
+    let (f, secret) = pg_server_for(Some(&[case.as_str(), "shapes_pkey"]));
+    let operation = start(&f).await;
+    let action = json!({"action":PG_INDEXES,"operationId":operation});
+    if case != "by_name" {
+        wait(&f, &operation, "permissions").await;
+        assert!(!f.invoke(action).ok);
+        assert_eq!(f.history()[0]["state"], "permissions");
+    } else {
+        wait(&f, &operation, "ready").await;
+        assert!(
+            !f.invoke(json!({"action":ACTION,"operationId":operation}))
+                .ok
+        );
+        let value = f.invoke(action.clone()).result.unwrap();
+        assert_eq!(
+            value,
+            json!({"action":PG_INDEXES,"operationId":operation,"schema":"public","table":"shapes","indexes":[
+                {"name":"by_name","method":"btree","columns":["name","shape_id"],"unique":false,"primary":false},
+                {"name":"shapes_pkey","method":"btree","columns":["shape_id"],"unique":true,"primary":true}
+            ]})
+        );
+        assert!(!f.invoke(action).ok);
+        wait(&f, &operation, "consumed").await;
+        let retry = start(&f).await;
+        assert_ne!(retry, operation);
+        wait(&f, &retry, "ready").await;
+        f.owner.on_vault_locked(now_ms()).unwrap();
+        assert!(
+            !f.invoke(json!({"action":PG_INDEXES,"operationId":retry}))
+                .ok
+        );
+        assert!(!value.to_string().contains(secret.as_str()));
     }
 }

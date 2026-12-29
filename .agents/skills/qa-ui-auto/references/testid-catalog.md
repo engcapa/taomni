@@ -4373,6 +4373,7 @@
 - `[data-testid="fleet-db-notice"]` — display [optional] — F-WS-6.fleet-db-notice
 - `[data-testid="fleet-db-list"]` — interactive [optional] — F-WS-6.fleet-db-list
 - `[data-testid="fleet-db-target"]` — interactive [optional] — F-WS-6.fleet-db-target
+- `[data-testid="fleet-db-indexes"]` — display [optional] — F-WS-6.fleet-db-indexes
 - `[data-testid="fleet-db-selection"]` — display [optional] — F-WS-6.fleet-db-selection
 - `[data-testid="fleet-db-route-app"]` — interactive [optional] — F-WS-6.fleet-db-route-app
 - `[data-testid="fleet-db-route-manual"]` — interactive [optional] — F-WS-6.fleet-db-route-manual
@@ -4451,7 +4452,9 @@
 - `[data-testid="fleet-job-notice"]` — display [optional] — F-WS-6.fleet-job-notice
 - `[data-testid="fleet-request-mysql"]` — interactive [optional] — F-WS-6.fleet-request-mysql
 - `[data-testid="fleet-approve-mysql"]` — interactive [optional] — F-WS-6.fleet-approve-mysql
+- `[data-testid="fleet-request-postgres-indexes"]` — interactive [optional] — F-WS-6.fleet-request-postgres-indexes
 - `[data-testid="fleet-request-postgres"]` — interactive [optional] — F-WS-6.fleet-request-postgres
+- `[data-testid="fleet-approve-postgres-indexes"]` — interactive [optional] — F-WS-6.fleet-approve-postgres-indexes
 - `[data-testid="fleet-approve-postgres"]` — interactive [optional] — F-WS-6.fleet-approve-postgres
 - `[data-testid="fleet-request-delegate"]` — interactive [optional] — F-WS-6.fleet-request-delegate
 - `[data-testid="fleet-delegate-limit"]` — interactive [optional] — F-WS-6.fleet-delegate-limit

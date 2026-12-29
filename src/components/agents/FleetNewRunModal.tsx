@@ -1,7 +1,7 @@
 import { peerDescription, workspacePeer } from "../../lib/orchestration/acpPeer";
 import { canPlanLocal, chat, documentOutline, followChapter, isNote, localTitles, localActions, type LocalAction } from "../../lib/orchestration/localPlan";
 import {
-  canPlanDatabase, databaseAction, databaseActions, databaseOptions, mysqlAction, objectAction, objectListAction, redisAction, remoteAction,
+  canPlanDatabase, databaseAction, databaseActions, databaseOptions, pgIndexesAction, mysqlAction, objectAction, objectListAction, redisAction, remoteAction,
   redisKeysAction, redisFlagAction, type DatabaseAction,
 } from "../../lib/orchestration/databaseSession";
 import { useDelegateDraft } from "./FleetDelegatePlan";
@@ -137,6 +137,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
         ...(job ? isNote(job) ? { noteAction: job } : { workspaceAction: job } : {}),
         ...(database && dbDraft && (remoteAction(dbDraft.action) || objectAction(dbDraft.action)) ? { remoteCheck: dbDraft.action } : {}),
         ...(database && dbDraft?.action === databaseAction ? { requestPostgres: true } : {}),
+        ...(database && dbDraft?.action === pgIndexesAction ? { indexAction: dbDraft.action } : {}),
         ...(database && dbDraft?.action === mysqlAction ? { requestMysql: true } : {}),
         ...(database && dbDraft?.action === redisKeysAction ? { redisProjection: "keys" as const } : {}),
         ...(database && dbDraft?.action === redisFlagAction ? { redisProjection: "boolean" as const } : {}),
@@ -296,6 +297,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
         {dbDraft && <p role={database ? "status" : "alert"}>{t(database
           ? dbDraft.action === objectListAction ? "orchestration.objectListHint"
             : objectAction(dbDraft.action) ? "orchestration.objectTaskHint" : remoteAction(dbDraft.action) ? "orchestration.remoteSessionHint"
+            : dbDraft.action === pgIndexesAction ? "orchestration.dbIndexesHint"
             : redisAction(dbDraft.action) ? "orchestration.redisHint" : "orchestration.dbPlanHint"
           : (remoteAction(dbDraft.action) || objectAction(dbDraft.action)) ? "orchestration.remoteSessionChanged" : "orchestration.dbChanged")}</p>}
         {canRequestRedis && <label className="flex min-h-6 items-center gap-2">

@@ -21,6 +21,7 @@ mod chat;
 #[cfg(target_os = "linux")]
 mod companion;
 mod engine;
+mod indexes;
 mod metadata;
 #[cfg(target_os = "linux")]
 mod mysql;
@@ -75,6 +76,7 @@ pub(super) fn restricted_action(name: &str) -> bool {
     Scope::from_action(name).is_some()
 }
 pub(super) const MYSQL: &str = "db.mysql.describe";
+pub(super) const PG_INDEXES: &str = "db.postgres.indexes";
 pub(super) const ACTION: &str = "db.postgres.describe";
 type Result<T> = std::result::Result<T, OrchestrationError>;
 const MAX_PARALLEL: usize = 16;
@@ -341,7 +343,7 @@ impl Operation {
                 }
                 #[cfg(target_os="linux")]
                 if let Projection::Web(snapshot)=&projection && snapshot.review!=review.token {return Err(denied());}
-                if matches!(review.access.scope.command(),STORAGE|NOTES|LOCAL_CHAT|WEB){
+                if matches!(review.access.scope.command(),COMMAND|STORAGE|NOTES|LOCAL_CHAT|WEB){
                     review.resource.response(&self.id,&projection)?;
                 }
                 if let Some(trust)=review.resource.trust(){

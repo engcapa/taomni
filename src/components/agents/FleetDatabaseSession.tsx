@@ -3,7 +3,7 @@ import { confirmAppDialog } from "../../lib/appDialogs";
 import { useLocale, useT } from "../../lib/i18n";
 import {
   cancelDatabase, databaseStates, databaseTask, decideDatabase, liveRecord, readDatabaseCatalog, readDatabaseHistory,
-  reviewDatabase, validDatabaseRoute, databaseOptions, redisAction, selectedDatabase, objectAction, objectListAction, remoteAction, type DatabaseRecord, type DatabaseRoute, type DatabaseTarget,
+  reviewDatabase, validDatabaseRoute, pgIndexesAction, databaseOptions, redisAction, selectedDatabase, objectAction, objectListAction, remoteAction, type DatabaseRecord, type DatabaseRoute, type DatabaseTarget,
 } from "../../lib/orchestration/databaseSession";
 import {
   cancelRemote, decideRemote, readRemoteCatalog, readRemoteHistory, remoteStatus, reviewRemote, type RemoteTarget,
@@ -192,6 +192,10 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
           : "ssh" in target
           ? target.engine === "ssh" ? t("orchestration.sshRevisionConsent", { ...common, oid: target.ssh.expectedRevision })
             : t("orchestration.sftpVerifyConsent", { ...common, bytes: target.ssh.bytes, digest: target.ssh.fileSha256 })
+          : !target.redis && target.indexes
+          ? t("orchestration.dbIndexesConsent", {
+            ...common, indexes: target.indexes.join(", "), columns: target.columns.join(", "),
+          })
           : t(target.redis ? (target.redis.projection === "keys" ? "orchestration.redisKeyConsent"
             : "orchestration.redisFlagConsent") : "orchestration.dbConsent", {
             ...common, columns: (target.redis ? target.redis.keys : target.columns).join(", "),
@@ -253,7 +257,10 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
 
   return <section data-testid="fleet-db-session" className="space-y-2 rounded border border-[var(--taomni-card-border)] p-3 text-xs">
     <h4 className="font-semibold">{t(action ? databaseOptions[action].title : "orchestration.dbTitle")}</h4>
-    <p className="text-[var(--taomni-text-muted)]">{t(runnable ? listing ? "orchestration.objectListHint" : storage ? "orchestration.objectTaskHint" : remote ? "orchestration.remoteSessionHint" : redis ? "orchestration.redisHint" : "orchestration.dbSafety" : "orchestration.dbReadOnly")}</p>
+    <p className="text-[var(--taomni-text-muted)]">{t(!runnable ? "orchestration.dbReadOnly"
+      : listing ? "orchestration.objectListHint" : storage ? "orchestration.objectTaskHint"
+      : remote ? "orchestration.remoteSessionHint" : redis ? "orchestration.redisHint"
+      : action === pgIndexesAction ? "orchestration.dbIndexesHint" : "orchestration.dbSafety")}</p>
     <div className="flex flex-wrap items-center gap-2">
       <Button ref={refresh} data-testid="fleet-db-refresh" disabled={!!busy} busy={busy === "refresh"}
         onClick={() => void act("refresh")}>{t("orchestration.dbRefresh")}</Button>
@@ -287,6 +294,10 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
             <dd data-testid="fleet-remote-pin" className="font-mono">{target.engine === "ssh" ? target.ssh.expectedRevision
               : t("orchestration.remoteFilePin", { bytes: target.ssh.bytes, digest: target.ssh.fileSha256 })}</dd>
           </> : <>
+            {!target.redis && target.indexes && <>
+              <dt>{t("orchestration.dbIndexes")}</dt>
+              <dd data-testid="fleet-db-indexes" className="font-mono">{target.indexes.join(", ")}</dd>
+            </>}
             <dt>{t(redis ? "orchestration.redisKeys" : "orchestration.dbColumns")}</dt>
             <dd className="font-mono">{(target.redis ? target.redis.keys : target.columns).join(", ")}</dd>
           </>}
@@ -307,7 +318,9 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
     <ol className="space-y-2" data-testid="fleet-db-history">
       {history?.map((item) => <li key={item.operationId} className="break-words">
         <span className="text-[var(--taomni-text-muted)]">{new Date(item.updatedAtMs).toLocaleString(locale)}</span>
-        <p role={item === active ? "status" : undefined}>{t(storage ? storageStatus(item.state, listing) : remote ? remoteStatus(item.state) : redis && item.state === "reading" ? "orchestration.redisReading" : redis && item.state === "failed" ? "orchestration.redisFailed" : databaseStates[item.state])}</p>
+        <p role={item === active ? "status" : undefined}>{t(storage ? storageStatus(item.state, listing) : remote ? remoteStatus(item.state) : redis && item.state === "reading" ? "orchestration.redisReading" : redis && item.state === "failed" ? "orchestration.redisFailed"
+          : action === pgIndexesAction && item.state === "permissions" ? "orchestration.dbIndexPermissions"
+          : databaseStates[item.state])}</p>
         {item.state === "ready" && <p>{t("orchestration.dbUntil", { time: new Date(item.expiresAtMs).toLocaleTimeString(locale) })}</p>}
         <p className="break-all font-mono">{item.operationId}</p>
       </li>)}
