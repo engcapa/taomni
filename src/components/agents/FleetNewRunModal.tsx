@@ -1,5 +1,5 @@
 import { peerDescription } from "../../lib/orchestration/acpPeer";
-import { canPlanLocal, chat, documentOutline, isNote, localTitles, localActions, type LocalAction } from "../../lib/orchestration/localPlan";
+import { canPlanLocal, chat, documentOutline, followChapter, isNote, localTitles, localActions, type LocalAction } from "../../lib/orchestration/localPlan";
 import {
   canPlanDatabase, databaseAction, databaseActions, databaseOptions, mysqlAction, objectAction, objectListAction, redisAction, remoteAction,
   redisKeysAction, redisFlagAction, type DatabaseAction,
@@ -260,7 +260,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
         {selectedModel && <p>{t("orchestration.modelPlanDetail")}</p>}
         {selectedModel && leadAgent === "Codex" && <p>{t("orchestration.modelResponses")}</p>}
         {(jobOptions.length > 0 || jobDraft) && <label className="block">
-          {t(jobOptions.some(isNote) || jobOptions.includes(chat) || jobOptions.includes(documentOutline) ? "orchestration.localPlan" : "orchestration.jobPlan")}
+          {t(jobOptions.some(isNote) || jobOptions.includes(chat) || jobOptions.includes(documentOutline) || jobOptions.includes(followChapter) ? "orchestration.localPlan" : "orchestration.jobPlan")}
           <select className="taomni-input w-full" data-testid="fleet-request-job"
             disabled={submitting || branches || !!dbDraft || delegation.selected || selectedModel || write || redis || sqlite || docx || fileStat || directory || documentEdit}
             value={jobDraft?.action ?? ""} onChange={(event) => {
@@ -275,6 +275,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
           </select>
         </label>}
         {jobDraft && <p role={job ? "status" : "alert"}>{t(job ? job === chat ? "orchestration.offlinePlanHint"
+          : job === followChapter ? "orchestration.webLinkPlan"
           : job === documentOutline ? "orchestration.webPlanHint"
           : isNote(job) ? "orchestration.notesPlanHint"
           : isLanguage(job) ? "orchestration.languagePlanHint" : "orchestration.jobPlanHint" : "orchestration.jobChanged")}</p>}

@@ -3,7 +3,7 @@
 //! A worker may consume the audited outline once. It cannot browse itself.
 use super::{
     Access, Failure, OrchestrationService, OrchestrationStore, Projection, Resource, Result,
-    Review, SNAPSHOT, Scope, WEB_HOST,
+    Review, Scope, WEB_HOST,
     companion::{self, Companion},
     denied,
 };
@@ -21,6 +21,8 @@ use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
 mod fetch;
+mod link;
+use link::{Link, Proof};
 #[cfg(test)]
 pub(super) mod tests;
 
@@ -93,6 +95,7 @@ pub(super) fn catalog(s: &OrchestrationStore) -> Result<Value> {
 
 pub(super) struct Input {
     page: Page,
+    link: Option<Link>,
     pub(super) route: Route,
     pub(super) companion: Companion,
     binding: String,
@@ -104,23 +107,30 @@ impl Input {
         owner: &OrchestrationService,
         access: &Access,
         id: &str,
+        from: Option<&str>,
         route: Choice,
     ) -> Result<Self> {
-        if access.scope != Scope::Web || !companion::configured() {
+        if !companion::configured() {
             return Err(denied());
         }
         let page = select(id)?;
+        let link = match (access.scope, from) {
+            (Scope::Web, None) => None,
+            (Scope::Link, Some(start)) => Some(Link::capture(start, &page)?),
+            _ => return Err(denied()),
+        };
         let companion = Companion::capture()?;
         let route = route.download(owner)?;
         let mut hash = Sha256::new();
         hash.update(b"taomni.browser.snapshot.v1\0");
         hash.update(uuid::Uuid::new_v4().as_bytes());
         hash.update(
-            serde_json::to_vec(&(&page, &route.choice, &companion.cli_sha, VERSION))
+            serde_json::to_vec(&(&page, &link, &route.choice, &companion.cli_sha, VERSION))
                 .map_err(|_| denied())?,
         );
         Ok(Self {
             page,
+            link,
             route,
             companion,
             binding: hex::encode(hash.finalize()),
@@ -128,14 +138,30 @@ impl Input {
         })
     }
     pub(super) fn preview(&self) -> Value {
-        json!({"page":self.page,"version":VERSION,"cliSha256":self.companion.cli_sha,
-            "maxBytes":MAX,"maxHeadings":NODES,"action":SNAPSHOT})
+        let mut view = json!({"page":self.page,"version":VERSION,"cliSha256":self.companion.cli_sha,
+            "maxBytes":MAX,"maxHeadings":NODES,"action":self.scope().action()});
+        if let Some(link) = &self.link {
+            view["link"] = json!(link);
+        }
+        view
+    }
+    pub(super) fn scope(&self) -> Scope {
+        if self.link.is_some() {
+            Scope::Link
+        } else {
+            Scope::Web
+        }
     }
     pub(super) fn digest(&self) -> String {
         self.binding.clone()
     }
     fn validate(&self) -> Result<()> {
         self.companion.check()?;
+        if let Some(link) = &self.link
+            && Link::capture(&link.page.id, &self.page)? != *link
+        {
+            return Err(denied());
+        }
         if select(&self.page.id)? != self.page {
             return Err(denied());
         }
@@ -161,11 +187,19 @@ impl Input {
     }
     pub(super) fn response(&self, operation: &str, snapshot: &Snapshot) -> Result<Value> {
         snapshot.validate(&self.page, self.vault)?;
-        Ok(
-            json!({"action":SNAPSHOT,"operationId":operation,"url":self.page.url,
+        let mut body = json!({"action":self.scope().action(),"operationId":operation,"url":self.page.url,
            "pageId":self.page.id,"headings":snapshot.headings,"bytes":snapshot.bytes,
-           "sha256":snapshot.sha256,"limited":snapshot.limited}),
-        )
+           "sha256":snapshot.sha256,"limited":snapshot.limited});
+        match (&self.link, &snapshot.proof) {
+            (None, None) => {}
+            (Some(link), Some(proof)) if proof.sha256 != snapshot.sha256 => {
+                proof.verify(link, &self.page, &snapshot.review)?;
+                body["source"] = json!({"pageId":link.page.id,"url":link.page.url,"relation":link.relation,
+                    "sha256":proof.sha256,"bytes":proof.bytes});
+            }
+            _ => return Err(denied()),
+        }
+        Ok(body)
     }
 }
 
@@ -179,6 +213,8 @@ struct Heading {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Snapshot {
+    #[serde(skip)]
+    proof: Option<Proof>,
     version: String,
     pub(super) review: String,
     page_id: String,
@@ -255,7 +291,7 @@ async fn parse(
     review: &Review,
     stop: CancellationToken,
     doc: &[u8],
-) -> std::result::Result<Projection, Failure> {
+) -> std::result::Result<Snapshot, Failure> {
     let input = input(review)?;
     if !(1..=MAX).contains(&doc.len()) {
         return Err(Failure::Failed);
@@ -272,9 +308,21 @@ async fn parse(
     request.push(b'\n');
     request.extend_from_slice(doc);
     let out = companion::exchange(review, stop, request).await?;
-    decode(input, &review.token, doc.len(), &sha, &out)
-        .map(Projection::Web)
-        .map_err(|_| Failure::Failed)
+    decode(input, &review.token, doc.len(), &sha, &out).map_err(|_| Failure::Failed)
+}
+
+async fn load(
+    review: &Review,
+    stop: &CancellationToken,
+    proof: Option<&Proof>,
+) -> std::result::Result<Zeroizing<Vec<u8>>, Failure> {
+    tokio::select! {
+        biased;
+        _=stop.cancelled()=>Err(Failure::Cancelled),
+        result=tokio::time::timeout(Duration::from_secs(25),fetch::load(review,stop,proof))=>{
+            result.map_err(|_|Failure::Route)?
+        }
+    }
 }
 
 pub(super) async fn run(
@@ -282,13 +330,19 @@ pub(super) async fn run(
     stop: CancellationToken,
 ) -> std::result::Result<Projection, Failure> {
     companion::prepare(review.clone(), stop.clone()).await?;
-    let doc = tokio::select! {
-        biased;
-        _=stop.cancelled()=>return Err(Failure::Cancelled),
-        result=tokio::time::timeout(Duration::from_secs(25),fetch::load(&review,&stop))=>{
-            result.map_err(|_|Failure::Route)??
-        }
+    let proof = if input(&review)?.link.is_some() {
+        let source = load(&review, &stop, None).await?;
+        review.check().map_err(|_| Failure::Revoked)?;
+        let proof = link::activate(&review, stop.clone(), &source).await?;
+        drop(source);
+        companion::prepare(review.clone(), stop.clone()).await?;
+        Some(proof)
+    } else {
+        None
     };
+    let doc = load(&review, &stop, proof.as_ref()).await?;
     review.check().map_err(|_| Failure::Revoked)?;
-    parse(&review, stop, &doc).await
+    let mut snapshot = parse(&review, stop, &doc).await?;
+    snapshot.proof = proof;
+    Ok(Projection::Web(snapshot))
 }

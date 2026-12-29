@@ -153,6 +153,7 @@ export interface OrchestrationSubscriptionSnapshot {
   settings: {
     localChat?: boolean;
     publicDocuments?: boolean;
+    publicLinks?: boolean;
     workspaceActions?: string[];
     publicNotes?: boolean;
     personalMail?: boolean;

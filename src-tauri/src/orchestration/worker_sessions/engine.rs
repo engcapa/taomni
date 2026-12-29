@@ -49,6 +49,7 @@ pub(super) enum Scope {
     NoteSearch,
     Chat,
     Web,
+    Link,
     ObjectSize,
     ObjectVerify,
     ObjectList,
@@ -70,7 +71,7 @@ impl Scope {
         self.language() || matches!(self, Self::Build | Self::Test)
     }
     pub(super) fn command(self) -> &'static str {
-        if self == Self::Web {
+        if matches!(self, Self::Web | Self::Link) {
             super::WEB
         } else if self == Self::Chat {
             super::LOCAL_CHAT
@@ -93,6 +94,7 @@ impl Scope {
         match action {
             super::CHAT => Some(Self::Chat),
             super::SNAPSHOT => Some(Self::Web),
+            super::FOLLOW => Some(Self::Link),
             super::NOTE_READ => Some(Self::NoteRead),
             super::NOTE_SEARCH => Some(Self::NoteSearch),
             super::workspace::BUILD => Some(Self::Build),
@@ -120,6 +122,7 @@ impl Scope {
             Self::ObjectVerify => super::OBJECT_VERIFY,
             Self::Chat => super::CHAT,
             Self::Web => super::SNAPSHOT,
+            Self::Link => super::FOLLOW,
             Self::NoteRead => super::NOTE_READ,
             Self::NoteSearch => super::NOTE_SEARCH,
             Self::Build => super::workspace::BUILD,
@@ -139,7 +142,7 @@ impl Scope {
     pub(super) fn destination(self) -> &'static str {
         match self {
             Self::Chat => "local:model",
-            Self::Web => "browser:sandbox",
+            Self::Web | Self::Link => "browser:sandbox",
             Self::NoteRead | Self::NoteSearch => "local:notes",
             Self::Build | Self::Test => "local:execution",
             Self::Definition | Self::References | Self::Rename => "local:language",
@@ -158,6 +161,7 @@ impl Scope {
             Self::ObjectVerify => "worker.session.object.verify.v1",
             Self::Chat => "worker.local.chat.v1",
             Self::Web => "worker.browser.document.v1",
+            Self::Link => "worker.browser.link.v1",
             Self::NoteRead => "worker.notes.read.v1",
             Self::NoteSearch => "worker.notes.search.v1",
             Self::Build => "worker.workspace.build.v1",
@@ -187,9 +191,9 @@ pub(super) async fn read(
         #[cfg(target_os = "linux")]
         Scope::Chat => super::chat::run(review, stop).await,
         #[cfg(not(target_os = "linux"))]
-        Scope::Chat | Scope::Web => Err(Failure::Revoked),
+        Scope::Chat | Scope::Web | Scope::Link => Err(Failure::Revoked),
         #[cfg(target_os = "linux")]
-        Scope::Web => super::web::run(review, stop).await,
+        Scope::Web | Scope::Link => super::web::run(review, stop).await,
         #[cfg(target_os = "linux")]
         Scope::ObjectSize | Scope::ObjectVerify | Scope::ObjectList => {
             super::objects::read(review, stop).await

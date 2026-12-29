@@ -4350,6 +4350,10 @@
 - `[data-testid="fleet-web-notice"]` — display [optional] — F-WS-6.fleet-web-notice
 - `[data-testid="fleet-web-history"]` — display [optional] — F-WS-6.fleet-web-history
 - `[data-testid="fleet-web-url"]` — display [optional] — F-WS-6.fleet-web-url
+- `[data-testid="fleet-link-source"]` — interactive [optional] — F-WS-6.fleet-link-source
+- `[data-testid="fleet-link-help"]` — display [optional] — F-WS-6.fleet-link-help
+- `[data-testid="fleet-link-url"]` — display [optional] — F-WS-6.fleet-link-url
+- `[data-testid="fleet-link-pair"]` — display [optional] — F-WS-6.fleet-link-pair
 - `[data-testid="fleet-request-job"]` — interactive [optional] — F-WS-6.fleet-request-job
 - `[data-testid="fleet-approve-job"]` — interactive [optional] — F-WS-6.fleet-approve-job
 - `[data-testid="fleet-job-tools"]` — interactive [optional] — F-WS-6.fleet-job-tools

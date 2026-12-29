@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "re
 import type { DatabaseRecord } from "../../lib/orchestration/databaseSession";
 import { liveRecord } from "../../lib/orchestration/databaseSession";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
-import { canApproveLocal, chat, documentOutline } from "../../lib/orchestration/localPlan";
+import { canApproveLocal, chat, documentOutline, followChapter } from "../../lib/orchestration/localPlan";
 import type { OperationBinding } from "../../lib/orchestration/workerOperation";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
@@ -14,7 +14,7 @@ type Notice = "dismissed" | "expired" | "stale";
 type Review = { review: string; expiresAtMs: number };
 
 interface Actions<Offer extends Review, Row extends DatabaseRecord, Catalog> {
-  action: typeof chat | typeof documentOutline;
+  action: typeof chat | typeof documentOutline | typeof followChapter;
   field: RefObject<HTMLElement | null>;
   canReview: boolean;
   matches: (offer: Offer) => boolean;

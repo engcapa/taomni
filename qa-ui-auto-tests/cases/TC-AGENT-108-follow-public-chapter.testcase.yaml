@@ -1,0 +1,568 @@
+id: TC-AGENT-108
+title: Follow an exact public chapter link and deliver only the reviewed destination outline
+description: Controlled renderer fixtures. These checks do not fetch pages or run a native process.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 165
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=public-link
+- vault_first_run: qa-agent-108
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-web-panel"]'
+    contains: empty temporary profile
+- assert_text:
+    selector: '[data-testid="fleet-link-help"]'
+    contains: second request
+- assert_disabled: '[data-testid="fleet-web-page"]'
+- assert_disabled: '[data-testid="fleet-web-review"]'
+- select_option:
+    selector: '[data-testid="fleet-link-source"]'
+    value: rust-ownership
+- assert_text:
+    selector: '[data-testid="fleet-web-page"]'
+    contains: Next chapter
+- select_option:
+    selector: '[data-testid="fleet-web-page"]'
+    value: rust-borrowing
+- assert_enabled: '[data-testid="fleet-web-review"]'
+- select_option:
+    selector: '[data-testid="fleet-link-source"]'
+    value: rust-slices
+- assert_text:
+    selector: '[data-testid="fleet-web-page"]'
+    contains: Previous chapter
+- assert_disabled: '[data-testid="fleet-web-review"]'
+- select_option:
+    selector: '[data-testid="fleet-link-source"]'
+    value: rust-borrowing
+- assert_text:
+    selector: '[data-testid="fleet-link-url"]'
+    contains: https://doc.rust-lang.org/book/ch04-02-references-and-borrowing.html
+- select_option:
+    selector: '[data-testid="fleet-web-page"]'
+    value: rust-slices
+- assert_text:
+    selector: '[data-testid="fleet-web-url"]'
+    contains: https://doc.rust-lang.org/book/ch04-03-slices.html
+- click: '[data-testid="fleet-web-route-direct"]'
+- click: '[data-testid="fleet-web-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-link-pair"]'
+    contains: Next chapter
+- assert_text:
+    selector: '[data-testid="fleet-link-pair"]'
+    contains: ch04-02-references-and-borrowing.html
+- assert_text:
+    selector: '[data-testid="fleet-link-pair"]'
+    contains: ch04-03-slices.html
+- assert_text:
+    selector: '[data-testid="fleet-web-binding"]'
+    contains: At most two HTTPS requests
+- assert_focus_on: '[data-testid="fleet-web-discard"]'
+- assert_disabled: '[data-testid="fleet-link-source"]'
+- assert_disabled: '[data-testid="fleet-web-page"]'
+- assert_disabled: '[data-testid="fleet-web-confirm"]'
+- press:
+    selector: '[data-testid="fleet-web-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-web-confirm"]'
+- press:
+    selector: '[data-testid="fleet-web-discard"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-web-notice"]'
+    contains: Review discarded
+- assert_focus_on: '[data-testid="fleet-link-source"]'
+- assert_disabled: '[data-testid="fleet-web-page"]'
+- assert_not_visible: '[data-testid="fleet-link-pair"]'
+- select_option:
+    selector: '[data-testid="fleet-link-source"]'
+    value: rust-borrowing
+- assert_text:
+    selector: '[data-testid="fleet-link-url"]'
+    contains: https://doc.rust-lang.org/book/ch04-02-references-and-borrowing.html
+- select_option:
+    selector: '[data-testid="fleet-web-page"]'
+    value: rust-slices
+- assert_text:
+    selector: '[data-testid="fleet-web-url"]'
+    contains: https://doc.rust-lang.org/book/ch04-03-slices.html
+- click: '[data-testid="fleet-web-route-app"]'
+- click: '[data-testid="fleet-web-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-link-pair"]'
+    contains: Next chapter
+- assert_text:
+    selector: '[data-testid="fleet-link-pair"]'
+    contains: ch04-02-references-and-borrowing.html
+- assert_text:
+    selector: '[data-testid="fleet-link-pair"]'
+    contains: ch04-03-slices.html
+- assert_text:
+    selector: '[data-testid="fleet-web-binding"]'
+    contains: At most two HTTPS requests
+- assert_focus_on: '[data-testid="fleet-web-discard"]'
+- assert_disabled: '[data-testid="fleet-link-source"]'
+- assert_disabled: '[data-testid="fleet-web-page"]'
+- assert_disabled: '[data-testid="fleet-web-confirm"]'
+- click: '[data-testid="fleet-web-consent"]'
+- click: '[data-testid="fleet-web-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-web-history"]'
+    contains: Outline ready for one collection
+- assert_not_visible: '[data-testid="fleet-link-source"]'
+- assert_not_visible: '[data-testid="fleet-link-pair"]'
+- click: '[data-testid="fleet-web-refresh"]'
+- assert_enabled: '[data-testid="fleet-web-stop"]'
+- click: '[data-testid="fleet-web-stop"]'
+- assert_text:
+    selector: '[data-testid="fleet-web-history"]'
+    contains: Outline withdrawn
+- assert_disabled: '[data-testid="fleet-web-page"]'
+- select_option:
+    selector: '[data-testid="fleet-link-source"]'
+    value: rust-borrowing
+- assert_text:
+    selector: '[data-testid="fleet-link-url"]'
+    contains: https://doc.rust-lang.org/book/ch04-02-references-and-borrowing.html
+- select_option:
+    selector: '[data-testid="fleet-web-page"]'
+    value: rust-slices
+- assert_text:
+    selector: '[data-testid="fleet-web-url"]'
+    contains: https://doc.rust-lang.org/book/ch04-03-slices.html
+- click: '[data-testid="fleet-web-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-link-pair"]'
+    contains: Next chapter
+- assert_text:
+    selector: '[data-testid="fleet-link-pair"]'
+    contains: ch04-02-references-and-borrowing.html
+- assert_text:
+    selector: '[data-testid="fleet-link-pair"]'
+    contains: ch04-03-slices.html
+- assert_text:
+    selector: '[data-testid="fleet-web-binding"]'
+    contains: At most two HTTPS requests
+- assert_focus_on: '[data-testid="fleet-web-discard"]'
+- assert_disabled: '[data-testid="fleet-link-source"]'
+- assert_disabled: '[data-testid="fleet-web-page"]'
+- assert_disabled: '[data-testid="fleet-web-confirm"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-web-history"]'
+    contains: No public pages
+- assert_not_visible: '[data-testid="fleet-link-pair"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: example
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Review chapters
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: edit
+- assert_disabled: '[data-testid="fleet-request-job"]'
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: read
+- select_option:
+    selector: '[data-testid="fleet-request-job"]'
+    value: browser.click
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: browser.click
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-job"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-job"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-approve-job"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=public-link&staleLink=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-web-panel"]'
+    contains: empty temporary profile
+- select_option:
+    selector: '[data-testid="fleet-link-source"]'
+    value: rust-borrowing
+- assert_text:
+    selector: '[data-testid="fleet-link-url"]'
+    contains: https://doc.rust-lang.org/book/ch04-02-references-and-borrowing.html
+- select_option:
+    selector: '[data-testid="fleet-web-page"]'
+    value: rust-slices
+- assert_text:
+    selector: '[data-testid="fleet-web-url"]'
+    contains: https://doc.rust-lang.org/book/ch04-03-slices.html
+- click: '[data-testid="fleet-web-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-web-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-web-confirm"]'
+- click: '[data-testid="fleet-web-refresh"]'
+- assert_not_visible: '[data-testid="fleet-web-notice"]'
+- assert_disabled: '[data-testid="fleet-web-review"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Select an adjacent chapter, inspect both addresses and decline by keyboard.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-FOC-02
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-CHK-04
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 11
+    - 13
+    - 15
+    - 18
+    - 20
+    - 22
+    - 23
+    - 32
+    - 34
+    checkpoints:
+    - step: 3
+      expectation: The dashboard is ready.
+    - step: 5
+      expectation: The selected example is available.
+    - step: 7
+      expectation: The public scope is visible.
+    - step: 8
+      expectation: Following requires a real link.
+    - step: 9
+      expectation: Target requires a known starting chapter.
+    - step: 10
+      expectation: Both choices are required.
+    - step: 12
+      expectation: A chapter at the beginning has one neighbor.
+    - step: 14
+      expectation: The selected pair is eligible for review.
+    - step: 16
+      expectation: The last chapter offers only the previous chapter.
+    - step: 17
+      expectation: A starting page change clears the target even for a shared neighbor.
+    - step: 19
+      expectation: The original URL is visible.
+    - step: 21
+      expectation: Check the approved destination.
+    - step: 24
+      expectation: The original direction must be retained.
+    - step: 25
+      expectation: The source and destination are bound together.
+    - step: 26
+      expectation: Only the reviewed second chapter can be disclosed.
+    - step: 27
+      expectation: The maximum number of requests is visible.
+    - step: 28
+      expectation: Default focus permits safe dismissal.
+    - step: 29
+      expectation: The approved starting chapter cannot change.
+    - step: 30
+      expectation: The approved destination cannot change.
+    - step: 31
+      expectation: Only a new decision can authorize the pair.
+    - step: 33
+      expectation: Explicit consent for this pair is required.
+    - step: 35
+      expectation: The operator can back out.
+    - step: 36
+      expectation: Focus returns to the starting chapter.
+    - step: 37
+      expectation: Old choices are cleared.
+    - step: 38
+      expectation: The expired pair cannot be submitted.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 10
+    - 12
+    - 14
+    - 16
+    - 17
+    - 19
+    - 21
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 29
+    - 30
+    - 31
+    - 33
+    - 35
+    - 36
+    - 37
+    - 38
+  - id: R2
+    requirement: Allow one linked destination outline and withdraw it before collection.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-FOC-02
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    actions:
+    - 39
+    - 41
+    - 43
+    - 44
+    - 53
+    - 54
+    - 58
+    - 60
+    - 63
+    - 65
+    - 67
+    - 76
+    checkpoints:
+    - step: 40
+      expectation: The original URL is visible.
+    - step: 42
+      expectation: Check the approved destination.
+    - step: 45
+      expectation: The original direction must be retained.
+    - step: 46
+      expectation: The source and destination are bound together.
+    - step: 47
+      expectation: Only the reviewed second chapter can be disclosed.
+    - step: 48
+      expectation: The maximum number of requests is visible.
+    - step: 49
+      expectation: Default focus permits safe dismissal.
+    - step: 50
+      expectation: The approved starting chapter cannot change.
+    - step: 51
+      expectation: The approved destination cannot change.
+    - step: 52
+      expectation: Only a new decision can authorize the pair.
+    - step: 55
+      expectation: Only the destination outline is waiting for this worker.
+    - step: 56
+      expectation: No simultaneous request can be made.
+    - step: 57
+      expectation: Both URLs leave the review.
+    - step: 59
+      expectation: The ready result can be withdrawn.
+    - step: 61
+      expectation: Confirm withdrawal from the task history.
+    - step: 62
+      expectation: The previous target stays cleared.
+    - step: 64
+      expectation: The original URL is visible.
+    - step: 66
+      expectation: Check the approved destination.
+    - step: 68
+      expectation: The original direction must be retained.
+    - step: 69
+      expectation: The source and destination are bound together.
+    - step: 70
+      expectation: Only the reviewed second chapter can be disclosed.
+    - step: 71
+      expectation: The maximum number of requests is visible.
+    - step: 72
+      expectation: Default focus permits safe dismissal.
+    - step: 73
+      expectation: The approved starting chapter cannot change.
+    - step: 74
+      expectation: The approved destination cannot change.
+    - step: 75
+      expectation: Only a new decision can authorize the pair.
+    - step: 77
+      expectation: Other tasks do not inherit selected addresses.
+    - step: 78
+      expectation: A pending pair does not move to another task.
+    results:
+    - 40
+    - 42
+    - 45
+    - 46
+    - 47
+    - 48
+    - 49
+    - 50
+    - 51
+    - 52
+    - 55
+    - 56
+    - 57
+    - 59
+    - 61
+    - 62
+    - 64
+    - 66
+    - 68
+    - 69
+    - 70
+    - 71
+    - 72
+    - 73
+    - 74
+    - 75
+    - 77
+    - 78
+  - id: R3
+    requirement: Plan a read-only document worker and cancel before execution.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-FOC-02
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-INP-02
+    actions:
+    - 79
+    - 81
+    - 82
+    - 83
+    - 85
+    - 86
+    - 89
+    - 92
+    - 94
+    checkpoints:
+    - step: 80
+      expectation: A plan is a separate decision.
+    - step: 84
+      expectation: Write access excludes this grant.
+    - step: 87
+      expectation: Only the public document action is added.
+    - step: 88
+      expectation: The document worker stays read only.
+    - step: 90
+      expectation: Approval identifies the exact plan.
+    - step: 91
+      expectation: Consent is required.
+    - step: 93
+      expectation: An explicit selection allows the plan.
+    - step: 95
+      expectation: The cancelled plan cannot start an operation.
+    - step: 96
+      expectation: Task changes and cleanup complete safely.
+    results:
+    - 80
+    - 84
+    - 87
+    - 88
+    - 90
+    - 91
+    - 93
+    - 95
+    - 96
+  - id: R4
+    requirement: Reject a substituted direction and explicitly refresh.
+    ui_standard:
+    - UI-FBK-03
+    - UI-BTN-01
+    - UI-I18N-01
+    - UI-SEL-01
+    actions:
+    - 97
+    - 99
+    - 101
+    - 103
+    - 105
+    - 107
+    - 110
+    checkpoints:
+    - step: 98
+      expectation: The dashboard is ready.
+    - step: 100
+      expectation: The selected example is available.
+    - step: 102
+      expectation: The public scope is visible.
+    - step: 104
+      expectation: The original URL is visible.
+    - step: 106
+      expectation: Check the approved destination.
+    - step: 108
+      expectation: A different relation never opens a consent panel.
+    - step: 109
+      expectation: A substituted chapter cannot be approved.
+    - step: 111
+      expectation: A new status request clears the old error.
+    - step: 112
+      expectation: The declined choice is not replayed.
+    - step: 113
+      expectation: Review failure stays local.
+    results:
+    - 98
+    - 100
+    - 102
+    - 104
+    - 106
+    - 108
+    - 109
+    - 111
+    - 112
+    - 113
+  visual:
+  - check: Inspect the ordered chapter URLs, direction, proxy and limits
+    method: manual
+    reason: Check English and Chinese, both theme and font endpoints, IME composition, Escape, long addresses, consent reset, window
+      ownership and restore focus.
+  native:
+  - check: Verified source anchor, one destination and no implicit network activity
+    method: external
+    reason: Use a staged Linux reader with matched source, disposable profiles, no shared browser, offline two-document fixtures
+      and separately authorized public traffic. Record both digests, the actual relation and exit results. A missing link, mixed
+      mobile/desktop targets, redirect, logout, lock or cancellation before the second request must block it. Verify one successful
+      delivery, no cookies or referrer across the two pages and no stale replay.
+ui_standard:
+- UI-A11Y-01
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-CHK-04
+- UI-FBK-03
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-02
+- UI-KEY-01
+- UI-SEL-01

@@ -1,4 +1,15 @@
 export const webEN = {
+  webFollow: "Follow one public chapter link",
+  webLinkApprove: "Allow one read-only linked page task. I will approve both addresses together before each request.",
+  webLinkPlan: "The Linux text browser checks one adjacent link in a public chapter before it reads the destination. The worker can collect only the destination outline.",
+  webLinkHelp: "Choose a starting chapter and an adjacent destination. Both URLs will be reviewed together. The second request requires an exact previous or next link on the first page.",
+  webLinkSource: "Starting chapter",
+  webLinkTarget: "Permitted destination",
+  webLinkNext: "Next chapter · {title}",
+  webLinkPrev: "Previous chapter · {title}",
+  webLinkLimit: "At most two HTTPS requests · Up to 512 KiB each · No redirects · Up to 24 destination headings",
+  webLinkConsent: "I approve both public requests in this order and allow this worker to collect the untrusted destination outline once.",
+  webLinkStart: "Follow and share once",
   webOutline: "Read a public page outline",
   webApprove: "Allow this worker to collect a public page outline. I will approve the page and route separately each time.",
   webPlanHint: "One read-only worker can collect the headings of a page you approve from the Rust book. No access to your personal browser.",
@@ -26,6 +37,17 @@ export const webEN = {
 };
 
 export const webZHCN: typeof webEN = {
+  webFollow: "访问公开章节中的一个链接",
+  webLinkApprove: "允许一个只读章节导航任务。我会在每次读取前一并核对两个网址。",
+  webLinkPlan: "Linux 文本浏览器先核对公开章节中相邻的实际链接，再读取目标网页。Worker 只能领取目标页的提纲。",
+  webLinkHelp: "请选择起始章节和相邻的目标章节。两个网址需一起复核。只有起始页包含完全匹配的上一章或下一章链接，才会发起第二次请求。",
+  webLinkSource: "起始章节",
+  webLinkTarget: "允许访问的目标章节",
+  webLinkNext: "下一章 · {title}",
+  webLinkPrev: "上一章 · {title}",
+  webLinkLimit: "至多两次 HTTPS 请求 · 每次最多 512 KiB · 禁止跳转 · 最多交付 24 个目标页标题",
+  webLinkConsent: "我同意按此顺序读取两个公开网页，允许当前 Worker 领取一次不受信任的目标页提纲。",
+  webLinkStart: "访问链接并交付一次",
   webOutline: "读取公开网页提纲",
   webApprove: "允许该 Worker 领取公开网页提纲。我会另行逐次批准网页与网络路径。",
   webPlanHint: "单个只读 Worker 可以领取本人批准的 Rust 教程章节标题，无法访问个人浏览器。",

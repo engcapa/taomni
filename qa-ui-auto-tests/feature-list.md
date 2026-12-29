@@ -17895,6 +17895,22 @@ controls:
   selector: '[data-testid="fleet-web-url"]'
   kind: display
   optional: true
+- id: fleet-link-source
+  selector: '[data-testid="fleet-link-source"]'
+  kind: interactive
+  optional: true
+- id: fleet-link-help
+  selector: '[data-testid="fleet-link-help"]'
+  kind: display
+  optional: true
+- id: fleet-link-url
+  selector: '[data-testid="fleet-link-url"]'
+  kind: display
+  optional: true
+- id: fleet-link-pair
+  selector: '[data-testid="fleet-link-pair"]'
+  kind: display
+  optional: true
 - id: fleet-request-job
   selector: '[data-testid="fleet-request-job"]'
   kind: interactive
@@ -18767,6 +18783,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R386–R390 的 TC-AGENT-108 覆盖公开章节相邻链接、起点改选、方向与双网址确认、单次交付、撤回及替换拒绝。实际文本浏览器进程、网络和工作者领取仍需托管取证。
 
 R381–R385 的 TC-AGENT-107 覆盖主窗口按期间和来源核对已关联、未关联、关联冲突，拒绝错一 token 的回执、重读、空态和键盘切换。登录归属、扫描回滚、撤销恢复与原生锁定仍需托管取证。
 

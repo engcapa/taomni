@@ -218,3 +218,6 @@ async fn native_agent_public_document_reaches_only_the_reviewed_edition() {
     assert_eq!(body["url"], first["target"]["page"]["url"]);
     assert!(body["bytes"].as_u64().unwrap() > 500);
 }
+
+#[path = "web_link_flows.rs"]
+mod link_flows;

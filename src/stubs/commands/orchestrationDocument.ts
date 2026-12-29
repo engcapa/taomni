@@ -1,5 +1,6 @@
 // Deterministic renderer example. No HTML is loaded or sent.
 import pages from "../../../src-tauri/src/orchestration/worker_sessions/web/pages.json";
+import { chapterDirection } from "../../lib/orchestration/documentSession";
 import type { ModelRoute } from "../../lib/orchestration/modelReview";
 
 type Ticket = { review: string; deadline: number; route: ModelRoute };
@@ -10,10 +11,11 @@ export function documentExample(state: { generation: string }, args: Record<stri
   const query = new URLSearchParams(location.search);
   const { generation, taskId, dispatchId, command } = args.request as {
     generation: string; taskId: string; dispatchId: string;
-    command: { type: string; pageId: string; route: ModelRoute; operationId: string; review: string;
+    command: { type: string; pageId: string; fromPageId?: string; acknowledgePublicLink?: boolean; route: ModelRoute; operationId: string; review: string;
       confirmed: boolean; acknowledgePublicDocument: boolean };
   };
-  if (query.get("fleetFixture") !== "public-document" || generation !== state.generation
+  const linked = query.get("fleetFixture") === "public-link";
+  if ((!linked && query.get("fleetFixture") !== "public-document") || generation !== state.generation
     || !["T-141", "T-142"].includes(taskId) || dispatchId !== "disp-" + taskId.slice(2)) throw new Error();
   const base = { generation, taskId, dispatchId };
   const sessions = examples.get(state) ?? new Map<string, Example>();
@@ -29,14 +31,18 @@ export function documentExample(state: { generation: string }, args: Record<stri
       state: sample.withdrawn ? "revoked" : now > start + 90_000 ? "expired" : "ready",
     }] : [] };
   }
-  if (command.type === "openDocument") {
+  if (command.type === (linked ? "followDocument" : "openDocument")) {
     const page = pages.find((item) => item.id === command.pageId);
     if (!page) throw new Error();
+    const from = pages.find((item) => item.id === command.fromPageId);
+    const relation = from && chapterDirection(from, page);
+    if (linked && !relation) throw new Error();
     const review = crypto.randomUUID();
     sample.review = { review, deadline: now + 60_000, route: command.route };
     return { ...base, status: "review", expiresAtMs: sample.review.deadline, review, route: command.route,
       target: { page: query.has("stalePage") ? { ...page, url: "https://invalid.example/" } : page,
-        action: "browser.snapshot", version: __APP_VERSION__, cliSha256: "b".repeat(64), maxHeadings: 24, maxBytes: 524288 } };
+        ...(linked ? { link: { page: from, relation: query.has("staleLink") ? "invalid" : relation } } : {}),
+        action: linked ? "browser.click" : "browser.snapshot", version: __APP_VERSION__, cliSha256: "b".repeat(64), maxHeadings: 24, maxBytes: 524288 } };
   }
   if (command.type === "cancel" && sample.operation && command.operationId === sample.operation && !sample.withdrawn) {
     sample.withdrawn = true;
@@ -46,7 +52,9 @@ export function documentExample(state: { generation: string }, args: Record<stri
   if (!review || command.review !== review.review || now >= review.deadline) throw new Error();
   sample.review = undefined;
   if (command.type === "dismiss") return { ...base, status: "dismissed", review: review.review };
-  if (command.type !== "start" || !command.confirmed || !command.acknowledgePublicDocument) throw new Error();
+  if (command.type !== "start" || !command.confirmed || (linked
+    ? !command.acknowledgePublicLink || command.acknowledgePublicDocument
+    : !command.acknowledgePublicDocument || command.acknowledgePublicLink)) throw new Error();
   sample.started = now;
   sample.withdrawn = false;
   sample.route = review.route;

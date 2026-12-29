@@ -419,6 +419,9 @@ jobs:
           timeout 3m cargo test --locked --lib native_agent_public_document_reads_an_isolated_outline_without_a_network -- --ignored --test-threads=1 2>&1 | tee ../evidence/offline-document.log
           grep -F 'native_agent_public_document_reads_an_isolated_outline_without_a_network ... ok' ../evidence/offline-document.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/offline-document.log
+          timeout 3m cargo test --locked --lib native_agent_document_link_needs_a_real_source_anchor_before_the_second_sandbox -- --ignored --test-threads=1 2>&1 | tee ../evidence/offline-link.log
+          grep -F 'native_agent_document_link_needs_a_real_source_anchor_before_the_second_sandbox ... ok' ../evidence/offline-link.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/offline-link.log
       - name: Read a reviewed public documentation chapter on the authorized runner
         if: vars.TAOMNI_QA_PUBLIC_DOCS == '1'
         working-directory: src-tauri
@@ -428,9 +431,12 @@ jobs:
           timeout 3m cargo test --locked --lib native_agent_public_document_reaches_only_the_reviewed_edition -- --ignored --test-threads=1 2>&1 | tee ../evidence/public-document.log
           grep -F 'native_agent_public_document_reaches_only_the_reviewed_edition ... ok' ../evidence/public-document.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/public-document.log
+          timeout 3m cargo test --locked --lib native_agent_document_link_rechecks_two_known_chapters_before_disclosure -- --ignored --test-threads=1 2>&1 | tee ../evidence/public-link.log
+          grep -F 'native_agent_document_link_rechecks_two_known_chapters_before_disclosure ... ok' ../evidence/public-link.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/public-link.log
       - name: Record unrun public document access
         if: vars.TAOMNI_QA_PUBLIC_DOCS != '1'
-        run: echo 'NOT RUN. Public documentation egress was not enabled.' > evidence/public-document-unrun.txt
+        run: echo 'NOT RUN. Public document and link egress were not enabled.' > evidence/public-document-unrun.txt
       - name: Verify the provisioned offline Qwen model with the bundled CLI
         if: vars.TAOMNI_QA_QWEN_MODEL != ''
         working-directory: src-tauri

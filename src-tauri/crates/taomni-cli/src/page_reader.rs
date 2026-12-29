@@ -10,6 +10,8 @@ use std::{
     process::ExitCode,
 };
 
+mod link;
+
 const MAX: usize = 512 * 1024;
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -19,6 +21,7 @@ struct Frame {
     version: String,
     review: String,
     page_id: String,
+    target_page_id: Option<String>,
     bytes: usize,
     sha256: String,
 }
@@ -105,7 +108,11 @@ fn snapshot(input: &[u8]) -> Option<Vec<u8>> {
         return None;
     }
     let item = page(&frame.page_id)?;
-    let (headings, limited) = outline(&item, std::str::from_utf8(bytes).ok()?)?;
+    let html = std::str::from_utf8(bytes).ok()?;
+    let (headings, limited) = outline(&item, html)?;
+    if let Some(target) = &frame.target_page_id {
+        return link::proof(&frame, html, target);
+    }
     serde_json::to_vec(
         &json!({"review":frame.review,"pageId":frame.page_id,"bytes":frame.bytes,
         "sha256":frame.sha256,"headings":headings,"limited":limited,"version":VERSION}),

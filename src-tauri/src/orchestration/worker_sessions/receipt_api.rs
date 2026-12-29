@@ -21,6 +21,12 @@ enum Command {
     History {},
     List {},
     #[cfg(target_os = "linux")]
+    FollowDocument {
+        from_page_id: String,
+        page_id: String,
+        route: crate::orchestration::https_route::Choice,
+    },
+    #[cfg(target_os = "linux")]
     OpenDocument {
         page_id: String,
         route: crate::orchestration::https_route::Choice,
@@ -49,6 +55,7 @@ enum Command {
         acknowledge_public_notes: Option<bool>,
         acknowledge_public_chat: Option<bool>,
         acknowledge_public_document: Option<bool>,
+        acknowledge_public_link: Option<bool>,
     },
     Cancel {
         operation_id: String,
@@ -124,11 +131,25 @@ impl Request {
             }
             #[cfg(target_os = "linux")]
             Command::List {} if endpoint == WEB => {
-                if access()?.scope != Scope::Web {
+                if !matches!(access()?.scope, Scope::Web | Scope::Link) {
                     return Err(denied());
                 }
                 let store = owner.store_guard()?;
                 web::catalog(&store)?
+            }
+            #[cfg(target_os = "linux")]
+            Command::FollowDocument {
+                from_page_id,
+                page_id,
+                route,
+            } => {
+                if endpoint != WEB {
+                    return Err(denied());
+                }
+                let access = access()?;
+                let input =
+                    web::Input::capture(owner, &access, &page_id, Some(&from_page_id), route)?;
+                approve(access, Resource::Web(Box::new(input)))?
             }
             #[cfg(target_os = "linux")]
             Command::OpenDocument { page_id, route } => {
@@ -136,7 +157,7 @@ impl Request {
                     return Err(denied());
                 }
                 let access = access()?;
-                let input = web::Input::capture(owner, &access, &page_id, route)?;
+                let input = web::Input::capture(owner, &access, &page_id, None, route)?;
                 approve(access, Resource::Web(Box::new(input)))?
             }
             Command::History {} if endpoint == LOCAL_CHAT => {
@@ -237,12 +258,16 @@ impl Request {
                 acknowledge_public_notes,
                 acknowledge_public_chat,
                 acknowledge_public_document,
+                acknowledge_public_link,
             } => {
                 let approved = take(&review)?;
                 let needs_ack = approved.resource.trust().is_some_and(ssh::Trust::blocked);
                 if acknowledge_host_change != needs_ack.then_some(true)
                     || acknowledge_public_chat != (endpoint == LOCAL_CHAT).then_some(true)
-                    || acknowledge_public_document != (endpoint == WEB).then_some(true)
+                    || acknowledge_public_document
+                        != (approved.access.scope == Scope::Web).then_some(true)
+                    || acknowledge_public_link
+                        != (approved.access.scope == Scope::Link).then_some(true)
                     || acknowledge_public_notes != (endpoint == NOTES).then_some(true)
                 {
                     return Err(denied());

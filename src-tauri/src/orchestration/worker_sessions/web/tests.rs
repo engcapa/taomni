@@ -3,6 +3,7 @@ use crate::orchestration::worker_sessions::companion::Companion;
 
 pub(in crate::orchestration::worker_sessions) fn projection(review: &str) -> Projection {
     Projection::Web(Snapshot {
+        proof: None,
         version: VERSION.into(),
         review: review.into(),
         page_id: "rust-slices".into(),
@@ -29,7 +30,7 @@ pub(in crate::orchestration::worker_sessions) async fn offline(review: Arc<Revie
         .unwrap();
     let html=br#"<main><h1>The Slice Type</h1><h2>Approved heading</h2><h2 hidden>Private heading</h2>
         <script>document.title="sensitive"</script><iframe src="https://unselected.invalid/"></iframe></main>"#;
-    parse(&review, stop, html).await.unwrap()
+    Projection::Web(parse(&review, stop, html).await.unwrap())
 }
 
 #[test]
@@ -61,6 +62,7 @@ fn r376_response_verifies_the_original_digest_version_page_and_all_heading_field
     let owner = OrchestrationService::open_persistent(dir.path(), "g").unwrap();
     let input = Input {
         page: select("rust-slices").unwrap(),
+        link: None,
         route: Choice::Direct.download(&owner).unwrap(),
         companion: Companion::capture().unwrap(),
         vault: owner.vault_epoch(),
@@ -123,16 +125,68 @@ fn r376_no_consumer_headers_or_body_leave_on_a_document_request() {
     let owner = OrchestrationService::open_persistent(dir.path(), "g").unwrap();
     let input = Input {
         page: select("rust-slices").unwrap(),
+        link: None,
         route: Choice::Direct.download(&owner).unwrap(),
         companion: Companion::capture().unwrap(),
         vault: owner.vault_epoch(),
         binding: "b".repeat(64),
     };
-    let req = fetch::request(&input).unwrap();
+    let req = fetch::request(&input, &input.page).unwrap();
     assert_eq!(req.method(), reqwest::Method::GET);
     assert_eq!(req.url().as_str(), input.page.url);
     assert_eq!(req.headers().len(), 4);
     assert_eq!(req.headers()["accept-encoding"], "identity");
     assert_eq!(req.headers()["accept"], "text/html");
     assert!(req.body().is_none());
+}
+
+pub(in crate::orchestration::worker_sessions) use super::link::projection as link_projection;
+
+pub(in crate::orchestration::worker_sessions) fn verify_next(review: &Review) {
+    let data = input(review).unwrap();
+    assert_eq!(
+        data.destination(&review.token, None).unwrap().id,
+        "rust-borrowing"
+    );
+    let Projection::Web(snapshot) = link_projection(&review.token) else {
+        panic!()
+    };
+    let proof = snapshot.proof.as_ref().unwrap();
+    assert!(data.destination("changed", Some(proof)).is_err());
+    let next = data.destination(&review.token, Some(proof)).unwrap();
+    assert_eq!(next.id, "rust-slices");
+    let req = fetch::request(data, next).unwrap();
+    assert_eq!(req.url().as_str(), next.url);
+    assert!(req.headers().get("referer").is_none());
+    assert!(req.headers().get("cookie").is_none());
+}
+
+pub(in crate::orchestration::worker_sessions) async fn offline_link(
+    review: Arc<Review>,
+) -> Projection {
+    let stop = CancellationToken::new();
+    companion::prepare(review.clone(), stop.clone())
+        .await
+        .unwrap();
+    let wrong=br#"<main><h2>References and Borrowing</h2></main><a rel="next" href="unrelated.html">Next</a>"#;
+    assert!(link::activate(&review, stop.clone(), wrong).await.is_err());
+    let source=br#"<main><h2>References and Borrowing</h2><h3>Private source</h3></main><a rel="next" href="ch04-03-slices.html">Next</a>"#;
+    let proof = link::activate(&review, stop.clone(), source).await.unwrap();
+    assert_eq!(
+        input(&review)
+            .unwrap()
+            .destination(&review.token, Some(&proof))
+            .unwrap()
+            .id,
+        "rust-slices"
+    );
+    let mut snapshot = parse(
+        &review,
+        stop,
+        b"<main><h2>The Slice Type</h2><h3>Approved destination</h3></main>",
+    )
+    .await
+    .unwrap();
+    snapshot.proof = Some(proof);
+    Projection::Web(snapshot)
 }

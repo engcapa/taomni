@@ -84,7 +84,7 @@ impl Resource {
             #[cfg(target_os = "linux")]
             Self::Chat(_) => Scope::Chat,
             #[cfg(target_os = "linux")]
-            Self::Web(_) => Scope::Web,
+            Self::Web(input) => input.scope(),
             #[cfg(target_os = "linux")]
             Self::Workspace(input) => input.recipe.scope(),
         }

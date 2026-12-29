@@ -7,19 +7,19 @@ use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 type Result<T> = std::result::Result<T, Failure>;
 
-pub(super) fn request(data: &Input) -> Result<Request> {
+pub(super) fn request(data: &Input, page: &super::Page) -> Result<Request> {
     data.check().map_err(|_| Revoked)?;
     let req = data
         .route
         .client
-        .get(&data.page.url)
+        .get(&page.url)
         .header(ACCEPT, "text/html")
         .header(ACCEPT_ENCODING, "identity")
         .header(CACHE_CONTROL, "no-cache, no-store")
         .header(USER_AGENT, "Taomni-Document-Reader/1")
         .build()
         .map_err(|_| Route)?;
-    if req.url().as_str() != data.page.url
+    if req.url().as_str() != page.url
         || req.body().is_some()
         || [AUTHORIZATION, COOKIE, REFERER, ORIGIN]
             .iter()
@@ -94,15 +94,22 @@ fn append(out: &mut Vec<u8>, chunk: &[u8], expected: Option<usize>) -> Result<()
     Ok(())
 }
 
-pub(super) async fn load(review: &Review, stop: &CancellationToken) -> Result<Zeroizing<Vec<u8>>> {
+pub(super) async fn load(
+    review: &Review,
+    stop: &CancellationToken,
+    proof: Option<&super::Proof>,
+) -> Result<Zeroizing<Vec<u8>>> {
     let data = input(review)?;
-    let req = request(data)?;
+    let page = data
+        .destination(&review.token, proof)
+        .map_err(|_| Revoked)?;
+    let req = request(data, page)?;
     review.check().map_err(|_| Revoked)?;
     if stop.is_cancelled() {
         return Err(Cancelled);
     }
     let mut resp = data.route.client.execute(req).await.map_err(|_| Route)?;
-    if resp.url().as_str() != data.page.url {
+    if resp.url().as_str() != page.url {
         return Err(Failed);
     }
     let expected = length(resp.status(), resp.headers())?;

@@ -22,9 +22,10 @@ export function operationApi(endpoint: Endpoint) {
   }
 
   async function decide(binding: OperationBinding, review: string, allow: boolean, acknowledgeHostChange = false,
-    disclosure?: "notes" | "chat" | "document") {
+    disclosure?: "notes" | "chat" | "document" | "link") {
     const required = !allow ? undefined : endpoint === "orchestration_note_session" ? "notes"
-      : endpoint === "orchestration_local_chat" ? "chat" : endpoint === "orchestration_browser_session" ? "document" : undefined;
+      : endpoint === "orchestration_local_chat" ? "chat" : endpoint === "orchestration_browser_session"
+        ? disclosure === "link" ? "link" : "document" : undefined;
     if (!uuid(review) || required !== disclosure) throw new Error();
     if (acknowledgeHostChange && (!allow || endpoint !== "orchestration_remote_session")) throw new Error();
     if (!allow) {
@@ -34,6 +35,7 @@ export function operationApi(endpoint: Endpoint) {
     }
     const reply = await request<{ status: string; review: string; operationId: string; expiresAtMs: number }>(
       binding, { type: "start", review, confirmed: true, ...(acknowledgeHostChange ? { acknowledgeHostChange: true } : {}),
+        ...(disclosure === "link" ? { acknowledgePublicLink: true } : {}),
         ...(disclosure === "document" ? { acknowledgePublicDocument: true } : {}),
         ...(disclosure === "chat" ? { acknowledgePublicChat: true } : {}),
         ...(disclosure === "notes" ? { acknowledgePublicNotes: true } : {}) }, 4);

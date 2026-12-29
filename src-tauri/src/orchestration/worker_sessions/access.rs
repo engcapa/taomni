@@ -96,7 +96,7 @@ impl Access {
         ).map_err(|_|denied())?;
         let engine = Scope::from_action(&action).ok_or_else(denied)?;
         let mut destinations = vec!["local:workspace", engine.destination()];
-        if engine == Scope::Web {
+        if matches!(engine, Scope::Web | Scope::Link) {
             destinations.push(super::WEB_HOST);
         }
         if targets != serde_json::json!(destinations).to_string() {

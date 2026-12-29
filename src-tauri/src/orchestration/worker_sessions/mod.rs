@@ -53,6 +53,7 @@ use route::Route;
 pub(super) use worker::matches_request;
 
 pub(crate) const WEB: &str = "orchestration_browser_session";
+pub(super) const FOLLOW: &str = "browser.click";
 pub(super) const SNAPSHOT: &str = "browser.snapshot";
 pub(super) const WEB_HOST: &str = "browser:host:doc.rust-lang.org";
 pub(crate) const LOCAL_CHAT: &str = "orchestration_local_chat";
@@ -110,7 +111,7 @@ pub(super) fn configured(action: &str) -> bool {
     let Some(scope) = Scope::from_action(action) else {
         return false;
     };
-    if matches!(scope, Scope::Chat | Scope::Web) {
+    if matches!(scope, Scope::Chat | Scope::Web | Scope::Link) {
         #[cfg(target_os = "linux")]
         return companion::configured();
         #[cfg(not(target_os = "linux"))]
@@ -238,10 +239,12 @@ impl Manager {
         let key = &op.approval.access.dispatch;
         if active.len() >= MAX_PARALLEL
             || active.contains_key(key)
-            || (matches!(op.approval.access.scope, Scope::Chat | Scope::Web)
-                && active
-                    .values()
-                    .any(|other| other.approval.access.scope == op.approval.access.scope))
+            || (matches!(
+                op.approval.access.scope,
+                Scope::Chat | Scope::Web | Scope::Link
+            ) && active.values().any(|other| {
+                other.approval.access.scope.command() == op.approval.access.scope.command()
+            }))
             || (op.approval.access.scope.workspace()
                 && active
                     .values()

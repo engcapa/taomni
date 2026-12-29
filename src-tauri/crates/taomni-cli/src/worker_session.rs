@@ -6,7 +6,7 @@ use uuid::Uuid;
 mod chat;
 pub(crate) mod web;
 use chat::CHAT;
-use web::SNAPSHOT;
+use web::{FOLLOW, SNAPSHOT};
 mod language;
 mod listing;
 use language::{DEFINITION, REFERENCES, RENAME};
@@ -68,6 +68,7 @@ pub(super) fn parse(
         return Err(invalid());
     }
     let params = match (name, id) {
+        ("browser-follow", Some(id)) => json!({"action":FOLLOW,"operationId":id}),
         ("browser-snapshot", Some(id)) => json!({"action":SNAPSHOT,"operationId":id}),
         ("local-chat-result", Some(id)) => json!({"action":CHAT,"operationId":id}),
         ("session-list", None) => json!({"action":"session.list"}),
@@ -115,6 +116,7 @@ pub(super) fn expected(params: &Value) -> Option<Value> {
                 | NOTE_READ
                 | NOTE_SEARCH
                 | CHAT
+                | FOLLOW
                 | SNAPSHOT
                 | OBJECT_LIST
         )
@@ -159,6 +161,7 @@ fn status(item: &Value) -> bool {
                     | NOTE_READ
                     | NOTE_SEARCH
                     | CHAT
+                    | FOLLOW
                     | SNAPSHOT
                     | OBJECT_LIST
             )
@@ -189,7 +192,7 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
         }
         Some("session.get") => status(body) && expected["operationId"] == body["operationId"],
         Some(CHAT) => chat::valid(expected, body),
-        Some(SNAPSHOT) => web::valid(expected, body),
+        Some(SNAPSHOT | FOLLOW) => web::valid(expected, body),
         Some(NOTE_READ | NOTE_SEARCH) => notes::valid(expected, body),
         Some(DEFINITION | REFERENCES | RENAME) => language::valid(expected, body),
         Some(OBJECT_LIST) => listing::valid(expected, body),

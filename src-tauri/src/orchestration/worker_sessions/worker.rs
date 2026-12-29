@@ -23,6 +23,7 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                     | OBJECT_VERIFY
                     | OBJECT_LIST
                     | SNAPSHOT
+                    | FOLLOW
                     | CHAT
                     | NOTE_READ
                     | NOTE_SEARCH
