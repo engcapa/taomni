@@ -29,12 +29,26 @@ pub struct ControlHandler {
     pub(super) tool_router: ToolRouter<Self>,
 }
 
+#[cfg(test)]
+#[test]
+fn browser_off_excludes_control_from_the_registered_tool_catalog() {
+    let routes = crate::agent::browser_off::scoped_routes(ControlHandler::tool_router());
+    assert!(routes.has_route("session_open"));
+    assert!(routes.has_route("permission_prompt"));
+    assert!(
+        routes
+            .list_all()
+            .iter()
+            .all(|tool| !crate::agent::browser_off::reserved(&tool.name))
+    );
+}
+
 impl ControlHandler {
     pub fn new(app: AppHandle, tokens: TokenMap) -> Self {
         Self {
             app,
             tokens,
-            tool_router: Self::tool_router(),
+            tool_router: crate::agent::browser_off::scoped_routes(Self::tool_router()),
         }
     }
 
@@ -73,6 +87,8 @@ impl ControlHandler {
         tool: &str,
         args: Value,
     ) -> Result<CallToolResult, ErrorData> {
+        crate::agent::browser_off::check(tool)
+            .map_err(|reason| ErrorData::invalid_params(reason, None))?;
         let call_id = Uuid::new_v4().to_string();
         let mobile = self.app_state().legacy.mobile.clone();
         let _mobile_gate = crate::mobile::confirmation::DesktopConfirmation::new(

@@ -68,6 +68,9 @@ pub(crate) async fn request_permission(
     input: &serde_json::Value,
     trust: &str,
 ) -> CcPermissionDecision {
+    if crate::agent::browser_off::reserved(tool) {
+        return CcPermissionDecision::Deny;
+    }
     let call_id = Uuid::new_v4().to_string();
     let (tx, rx) = tokio::sync::oneshot::channel::<CcPermissionDecision>();
     {
@@ -169,6 +172,10 @@ pub(crate) async fn decide_permission(
     input: &serde_json::Value,
     is_readonly: bool,
 ) -> CallToolResult {
+    // Application or session trust never substitutes for browser authority.
+    if let Err(reason) = crate::agent::browser_off::check(raw_tool_name) {
+        return deny_result(reason);
+    }
     let tool_name = normalize_tool_name(raw_tool_name).to_string();
     let uses_bound_session_scope = tool_uses_bound_session_scope(&tool_name);
 
@@ -183,7 +190,7 @@ pub(crate) async fn decide_permission(
         tool: tool_name.clone(),
         args: input.clone(),
     };
-    if let Err(reason) = crate::agent::safety::check_tool_call(&call) {
+    if let Err(reason) = crate::agent::safety::check_named_tool_call(raw_tool_name, &call) {
         return deny_result(reason);
     }
     // 3. Per-session "AI 写动作禁用".
@@ -220,6 +227,8 @@ pub(crate) async fn enforce_inline_permission(
     input: &serde_json::Value,
     is_readonly: bool,
 ) -> Result<(), ErrorData> {
+    crate::agent::browser_off::check(raw_tool_name)
+        .map_err(|reason| ErrorData::invalid_params(reason, None))?;
     if !scope.inline_permission {
         return Ok(());
     }
@@ -232,7 +241,8 @@ pub(crate) async fn enforce_inline_permission(
         tool: tool_name.clone(),
         args: input.clone(),
     };
-    crate::agent::safety::check_tool_call(&call).map_err(|e| ErrorData::invalid_params(e, None))?;
+    crate::agent::safety::check_named_tool_call(raw_tool_name, &call)
+        .map_err(|e| ErrorData::invalid_params(e, None))?;
     if uses_bound_session_scope {
         let state = app.state::<AppState>();
         crate::agent::safety::check_session_disable(&state, &call)

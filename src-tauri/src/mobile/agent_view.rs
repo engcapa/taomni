@@ -2,6 +2,37 @@ use super::Core;
 use crate::state::{AppState, CcPermissionDecision};
 use serde_json::{Value, json};
 
+fn available_on_mobile(confirmation: &Value) -> bool {
+    !confirmation["tool"]
+        .as_str()
+        .is_some_and(crate::agent::browser_off::reserved)
+}
+
+#[cfg(test)]
+#[test]
+fn browser_off_never_inherits_a_mobile_decision_or_changes_other_tools() {
+    for tool in [
+        "browser.navigate",
+        "mcp__taomni_control__browser_read",
+        "desktop_browser",
+    ] {
+        for supported in [true, false] {
+            assert!(!available_on_mobile(&json!({
+                "id":"legacy", "thread_id":"old", "tool":tool,
+                "supported":supported, "decision":"approve",
+            })));
+        }
+    }
+    for tool in [
+        "session_open",
+        "tab_open_file_browser",
+        "ACP permission",
+        "run_in_terminal",
+    ] {
+        assert!(available_on_mobile(&json!({"tool":tool})));
+    }
+}
+
 pub fn confirmations(state: &AppState, thread: &str) -> Vec<Value> {
     let pending = state
         .core
@@ -18,6 +49,7 @@ pub fn confirmations(state: &AppState, thread: &str) -> Vec<Value> {
         .values()
         .filter(|v| {
             v["thread_id"] == thread
+                && available_on_mobile(v)
                 && (v["supported"] == false
                     || v["id"].as_str().is_some_and(|id| pending.contains_key(id)))
         })
@@ -48,7 +80,7 @@ pub fn confirm(
     let Some(known) = known.filter(|v| v["thread_id"] == tid) else {
         return Err("not_supported_on_mobile".into());
     };
-    if known["supported"] != true {
+    if !available_on_mobile(&known) || known["supported"] != true {
         return Err("not_supported_on_mobile".into());
     }
     let sender = state

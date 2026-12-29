@@ -75,7 +75,10 @@ impl ToolRegistry {
     }
 
     pub fn register(&mut self, tool: Box<dyn Tool>) {
-        self.tools.insert(tool.descriptor().name.to_string(), tool);
+        let name = tool.descriptor().name;
+        if !super::browser_off::reserved(name) {
+            self.tools.insert(name.to_owned(), tool);
+        }
     }
 
     pub fn describe_all(&self) -> String {
@@ -94,6 +97,9 @@ impl ToolRegistry {
     }
 
     pub async fn execute(&self, call: &ToolCall) -> ToolResult {
+        if let Err(reason) = super::browser_off::check(&call.tool) {
+            return ToolResult::err("browser", reason);
+        }
         match self.tools.get(&call.tool) {
             Some(tool) => tool.execute(&call.args).await,
             None => ToolResult::err(&call.tool, format!("Unknown tool: {}", call.tool)),

@@ -22,6 +22,38 @@ pub(crate) mod test_support;
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
+#[test]
+fn browser_off_has_no_module_permission_or_host_service() {
+    for permission in package::KNOWN_PERMISSIONS {
+        assert!(!crate::agent::browser_off::reserved(permission));
+    }
+    for slug in ["mail", "tao-browser"] {
+        let mut manifest = test_support::manifest();
+        manifest.slug = slug.to_owned();
+        manifest.permissions = [
+            "chat.control",
+            "chat.observe",
+            "desktop.input",
+            "window.open",
+            "network.egress",
+            "session.read",
+            "capture.screen",
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+        let grants = crate::plugin::services::manifest_grants(&manifest).unwrap();
+        let services = grants.service_capabilities();
+        assert_eq!(services.0.len(), 1);
+        assert!(
+            services
+                .0
+                .contains_key(taomni_plugin_api::services::CAPTURE_STILL_SERVICE)
+        );
+    }
+}
+
 use std::cmp::Ordering;
 
 use sha2::{Digest, Sha256};

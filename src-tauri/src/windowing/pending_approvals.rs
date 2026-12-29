@@ -37,6 +37,15 @@ impl PendingApprovals {
         thread: &str,
         mut payload: Value,
     ) {
+        // The provider rejects these calls before allocating a responder.
+        // A stale CC event must not turn into a replayable desktop approval.
+        if matches!(id, ApprovalId::Cc(_))
+            && payload["tool"]
+                .as_str()
+                .is_some_and(crate::agent::browser_off::reserved)
+        {
+            return;
+        }
         let mut pending = self.0.lock().unwrap_or_else(|e| e.into_inner());
         if pending.contains_key(&id) {
             return;

@@ -345,6 +345,32 @@ mod tests {
     }
 
     #[test]
+    fn browser_off_approval_cannot_be_displayed_resolved_or_replayed_on_reattach() {
+        use crate::windowing::pending_approvals::{ApprovalId, PendingApprovals};
+        let approvals = PendingApprovals::default();
+        let bus = FakeBus::with_windows(&["main", "terminal-A"]);
+        let windows = ThreadWindows::new();
+        windows.record("thread-1", "terminal-A");
+        approvals.publish(
+            &bus,
+            &windows,
+            ApprovalId::Cc("old-approval".into()),
+            "thread-1",
+            json!({ "threadId": "thread-1", "callId": "old-approval", "tool": "browser.read",
+                "args": {"url":"private-page", "legacyPermission":"allow-session"} }),
+        );
+        assert!(
+            approvals
+                .replay("terminal-A", "agent-cc-permission")
+                .is_empty()
+        );
+        approvals.window_closed(&bus, &windows, "terminal-A", "Build session");
+        assert!(approvals.replay("main", "agent-cc-permission").is_empty());
+        assert!(approvals.take_cc("old-approval", "main").is_err());
+        assert!(bus.targeted.borrow().is_empty() && bus.broadcasts.borrow().is_empty());
+    }
+
+    #[test]
     fn pending_cc_moves_once_to_main_with_its_original_identity_and_source() {
         use crate::windowing::pending_approvals::{ApprovalId, PendingApprovals};
         let approvals = PendingApprovals::default();

@@ -24,12 +24,26 @@ pub(super) struct CcHandler {
     pub(super) tool_router: ToolRouter<Self>,
 }
 
+#[cfg(test)]
+#[test]
+fn browser_off_excludes_control_from_the_registered_tool_catalog() {
+    let routes = crate::agent::browser_off::scoped_routes(CcHandler::tool_router());
+    assert!(routes.has_route("list_sessions"));
+    assert!(routes.has_route("permission_prompt"));
+    assert!(
+        routes
+            .list_all()
+            .iter()
+            .all(|tool| !crate::agent::browser_off::reserved(&tool.name))
+    );
+}
+
 impl CcHandler {
     pub(super) fn new(app: AppHandle, tokens: TokenMap) -> Self {
         Self {
             app,
             tokens,
-            tool_router: Self::tool_router(),
+            tool_router: crate::agent::browser_off::scoped_routes(Self::tool_router()),
         }
     }
 
@@ -89,6 +103,12 @@ pub(crate) async fn request_tool_dispatch(
     tool: &str,
     args: serde_json::Value,
 ) -> CcToolOutcome {
+    if let Err(reason) = crate::agent::browser_off::check(tool) {
+        return CcToolOutcome {
+            ok: false,
+            output: reason.to_owned(),
+        };
+    }
     let call_id = Uuid::new_v4().to_string();
     let state = app.state::<AppState>();
     let mobile = state.legacy.mobile.clone();
