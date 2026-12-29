@@ -1,5 +1,6 @@
 // Renderer-only archive metadata and staging. No disk restore or cryptography.
 import type { BackupEntryInfo, BackupManifest, BackupRange } from "../lib/backup";
+import { hasReviewableFiles, legacyBrowserMember, restoreKind } from "../lib/backupRestore";
 import { loadStubVault } from "./commands/vault";
 
 const archivesKey = "taomni.stub.backup.archives.v1";
@@ -51,6 +52,7 @@ export function backupRestoreStub(command: string, args: Record<string, unknown>
   const archive = stored[path];
   if (!archive) throw new Error("Preview archive is unavailable; create a local backup first");
   if (archive.encrypted) throw new Error("Encrypted archive verification requires native testing");
+  if (!hasReviewableFiles(archive.manifest)) throw new Error("Invalid preview backup inventory");
   // A deterministic metadata comparison is enough for the renderer model.
   // Only Native authenticates archive bytes and computes their real digest.
   const reviewId = JSON.stringify(archive.manifest);
@@ -62,6 +64,11 @@ export function backupRestoreStub(command: string, args: Record<string, unknown>
     if (args.vaultPassword !== vault.masterPassword) throw new Error("VAULT_BAD_PASSWORD");
   }
   if (args.reviewId !== undefined && args.reviewId !== reviewId) throw new Error("BACKUP_REVIEW_CHANGED");
-  localStorage.setItem(stagedKey, JSON.stringify({ path, manifest: archive.manifest }));
+  const { manifest } = archive;
+  if (restoreKind(manifest) === "verify") {
+    return { manifest, restartRequired: false, message: "Preview inventory checked. No files changed." };
+  }
+  const files = manifest.files.filter(file => file.path !== legacyBrowserMember);
+  localStorage.setItem(stagedKey, JSON.stringify({ path, manifest: { ...manifest, files } }));
   return { manifest: archive.manifest, restartRequired: true, message: "Preview restore staged; native apply is not simulated" };
 }

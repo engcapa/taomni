@@ -54,15 +54,15 @@
 
 | 卡 | 标题 | 前置 | 验证 | 风险 | 状态 |
 |---|---|---|---|---|---|
-| [00A](#task-00a) | 入口、数据与兼容基线 | — | V-00 | R-01、R-02 | BLOCKED（已核对八版签名目录，Windows 同名残留、v0.6.13 与改造前普通/临时身份升级已验证，缺最终 Core-only 及托管证据） |
+| [00A](#task-00a) | 入口、数据与兼容基线 | — | V-00 | R-01、R-02 | BLOCKED（已核对八版签名目录。Windows Core-only 同名残留、v0.6.13 与改造前普通及临时身份升级已验证，发行安装和托管证据仍缺） |
 | [00B](#task-00b) | 保留行为与旧断言台账 | 00A | V-01 | R-18 | IN_PROGRESS（`feat/browser-v2`，已核对保留版本逐步映射，最终替代与审查待 00A） |
 | [01A](#task-01a) | Core 授权、退出和锁定 | 00A | V-03 | R-01 | IN_PROGRESS（`feat/browser-v2`，用户允许独立可实施工作；前置未验收） |
 | [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | IN_PROGRESS（`feat/browser-v2`，Core 独立授权应用代理，已移除旧页面复核，Windows 应用与模块代理联测通过，前置及完整验收未完成） |
 | [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，恢复与文件选择、工作区、File 会话、ZIP、SFTP 双窗共享与 Mail 附件源码已实测，Explorer 首次打开、分离窗交还与 Mail 分配置审批已接入，签名包真实审批及最终 Core-only 待验证） |
-| [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，旧写入者已停用，独占启动可提交已核实的来源，纯旧档结果与真实升级复验待完成） |
+| [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，旧写入者已停用。Windows 两版真实升级、一次性提交、热备过滤、独立校验和混合恢复通过，完整验收待完成） |
 | [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | IN_PROGRESS（`feat/browser-v2`，书签分派、最近连接及 JSON/CSV 往返已接入，移动端和 IM 旧入口已关闭，默认询问、系统目标与书签入口已接入，签名模块交付和最终 Core-only 待验证） |
 | [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | IN_PROGRESS（`feat/browser-v2`，本地 HTML 与网页链接设置已迁至常规，离线设置及分离窗实测通过，009、010 文件边界及旧在线设置退役后本地复验通过，完整验收待完成） |
-| [01G](#task-01g) | 删除在线运行链并验证 Core-only | 01A～01F、01H | V-00、V-01、V-02、V-03、V-13 | R-01、R-04 | IN_PROGRESS（`feat/browser-v2`，已摘除旧在线链，Windows Core-only 首轮回执核验通过，旧档 UI、相邻回归、升级及完整验收待完成） |
+| [01G](#task-01g) | 删除在线运行链并验证 Core-only | 01A～01F、01H | V-00、V-01、V-02、V-03、V-13 | R-01、R-04 | IN_PROGRESS（`feat/browser-v2`，旧在线链已摘除。Windows 已验证旧档 UI、跨版本升级、离线整组移交与链接。相邻回归和完整验收仍在进行） |
 | [01H](#task-01h) | 抽取出口转发适配库 | 00A | V-03、V-09 | R-08 | IN_REVIEW（`feat/browser-v2`，Windows 实测通过；前置及托管未验收） |
 | [02A](#task-02a) | 原型供应链和签名包 | 00A | V-04 | R-05 | IN_PROGRESS（`feat/browser-v2`，用户明确要求同步推进 Windows CEF 隔离原型，00A 前置及正式签名未验收） |
 | [02B](#task-02b) | 控制端、主循环与沙箱对照 | 02A | V-04 | R-06 | IN_PROGRESS（`feat/browser-v2`，Windows 隔离包已实装，profile 已修正，网络服务回落被拒绝，[G-CEF-01](g-cef-01-review.md) 尚未通过） |
@@ -194,6 +194,8 @@
 
 - **Explorer 首次打开与交还**　双击、命令和预览入口使用单次 Core 打开。ZIP 正式接收的临时文件不会随原工作面卸载而提前清理。分离窗可将完整、按序且带版本的文档组交还原主窗，接收后仍需显式重开。TC-BROWSER-004 扩至 304 步，验证独立本地组与网页组、取消、顺序、地址草稿和延迟加载。Windows 集成 Browser 9/9、Native 20/20 通过，见[验证记录](windows-core-checkpoints.md)与[旧用例映射](legacy-qa-retention.md)。文件网络边界、剩余设置切换与签名 Mail 仍需另验。
 
+- **Mail 交还**　修正分离窗口向主窗口交还附件后无法显式重开的限制。窗口、文档、代次、原文件和授权仍逐项核对，旧窗口失去访问权。已读和未读路径的 [Core 单测和待实测分支](mail-html-permission.md#附件交还与显式重开)分开记录。签名 Mail 的现场审批仍未执行。
+
 <a id="task-01d"></a>
 ### TASK-01D　本地策略与备份兼容
 
@@ -209,6 +211,8 @@
 
 - **恢复确认绑定**　`5c4c29005` 要求确认时重新核对同名归档清单、大小和摘要。TC-BV2-006 与 TC-BV2-RESTORE-001 增加归档替换、重新检查与恢复步骤。Windows 实测中取消没有变更应用配置代次，恢复后的新代次在再次预览时保持 revision 19，四次均未导入旧 Browser 数据。
 
+- **Core-only 实测**　旧版先分别保存内部与系统目标和关闭脚本的选择。两项安装前配置在首次候选启动均只暂存证据。设置页真实热备的六个成员逐项核对，主库不含旧行、暂存证据或旧可移植身份。两次重启依次得到首次迁移的 revision 1 和用户修改后的 revision 2，未发现重复导入或页面重放。独立旧档同名替换必须重新审批。校验完成不重启，混合档只恢复无关资料，保留 revision 19。详见 [Windows 本地结果](windows-core-checkpoints.md#2026-12-29--01d-migration-and-restore)。
+
 <a id="task-01e"></a>
 ### TASK-01E　链接、Browser 会话与旧远控入口
 
@@ -222,6 +226,8 @@
 - **会话与往返**　`9d3d1659f` 将书签地址拼接和分派统一到 Core 前端，只有首次成功才更新原会话最近连接。TC-BV2-007 扩至 128 步，覆盖保存、双击、快速连接、最近连接、全局搜索及工作区显式打开。`759f1363c` 修复 JSON/CSV 截断长地址，补 TC-BV2-SESSION-001。`ca5bac71c` 与 `1f9856032` 将用例补至 61 步，通过原始下载、选择文件、预览、取消和重试，再分别打开两份导入记录，核对原始长地址及接收次数。签名旧 Mail 在 Windows 通过被动阅读检查，主动点击、插件状态及默认询问仍需后续验收。
 
 - **远控退出**　`b9d0395fd` 移除旧浏览窗口、IM 打开命令和手机网址表单。配对前返回 401，配对后固定返回 410，屏幕开关前后均无站点请求，独立屏幕及原窗输入通过。Windows Browser 10/10、Native 10/10，另保留切换 Explorer 前的 Browser 3/3、Native 6/6 [回执](windows-core-checkpoints.md)。
+
+- **Markdown 与书签**　已移除的在线侧栏使历史 009 无法从头执行，保留原 145 步及加强后的 226 步供签名阶段复验。TC-BV2-LINK-MARKDOWN-001 单独完成 221 步和 124 个检查点，在 Windows Browser 和 Native 分别核对 9 次明确交付、同 URL 的书签最近连接归属、离线文档确认及原始字节。可执行范围见[台账](legacy-qa-retention.md#01g-独立执行与在线阶段保留)。
 
 <a id="task-01f"></a>
 ### TASK-01F　重整 Core Settings 与预览 UI
@@ -247,6 +253,7 @@
 - **新增步骤与通过条件**　升级旧 activeSideTab 和分离窗口状态，确认旧 IPC 全部失效、无在线菜单、无 CEF 文件和进程。重开文件、SFTP、终端、截图及模块，验证可交互、加载内容、窗口关闭重开及无运行错误。
 - **摘除前对照**　旧 surface 参考提交 `3d6208c85cf4781691e1a6bfe91e0bfe86982262` 的 `src/layouts/main/BrowserSurfaceSlot.tsx` 与 `src-tauri/src/browser/layout_delivery.rs` 对应 Git 对象分别为 `28de8614b900dfdcb7e138f616dbab25579c99c4` 和 `d271663f9ba663f28e1050c3d7b489b55cc781af`，与设计起点一致。旧设置和 Core 相邻操作的 [Windows 对照](windows-core-checkpoints.md#2026-12-29--01g-final-online-reference) 经 Browser 5/5、Native 4/4 核对。此阶段按 D-01、DEC-11 在集成分支准备整体验证，不向用户投放中间态。需要另行核验 48 个基线 IPC、过渡时新增命令、存量配置及真实旧版本升级。
 - **Core-only 首轮整合**　原生运行时、设置、菜单、分离窗路由、预览替身和旧代理复核已同步移除。保留 Core 文档退出、锁定、应用代理、文件视图及三个共享网络库。新建数据库不写旧表。TC-BV2-009 在两种模式的开始和结束都实际核对 50 个旧命令被拒绝，测试目录未自动创建模块。匹配的 Windows QA Release、运行控制端和产品源码合并去重后，Browser 27 项、Native 27 项复验通过，见[失败、修复和证据范围](windows-core-checkpoints.md#2026-12-29--01g-core-only-integration-and-real-windows)。工作区、终端、SFTP、截图、模块、旧档升级和托管验收仍须分别回填。
+- **01G 相邻工作流**　TC-BROWSER-008 已迁入应用代理配置和保存回执对照。TC-BV2-OFFLINE-CLOSE-001 和 RETURN-001 分别验证三文档批量关闭、分离窗归还与逐份重开。两个用例保留 002、004、011、017 的本地编辑器所有权和文件断言，在线混合路径仍需签名插件。
 - **合回条件**　本卡通过后 Phase 0 才算完整。合回 `main` 前按 DEC-14 取得用户确认，并准备设计 §3.0 要求的发行说明。
 
 <a id="task-01h"></a>
@@ -304,6 +311,8 @@
 - **Windows 进程回收**　监督者现在同时等作业清空和原进程句柄退出。原实现三次强停都曾在退出码就绪前返回。修正后正常关闭、强停、宿主丢失和监督者丢失的 [12 轮惰性进程对照](cef-windows-observations.md#windows-job-lifetime-controls-2026-12-29) 全部通过，独立同名进程正常退出。原 110 项及新增 3 项 Windows 测试通过。历史候选的 44 份输入中仅控制端 `win_process.py` 已变化，未重签、未启动 CEF、未改权限或信任。真实引擎和 02B 门槛仍待验证。
 
 - **历史收据复核**　[Windows 离线复核](g-cef-01-review.md#historical-lifecycle-audit-on-2026-12-29)已检查 12 个目录和 30 份文件。41 个计划项中只有 8 份引擎收据，均失败且未放行测试页。75 项离线单测通过，现有候选构建输入未变。真实网络服务启动、沙箱和完整关闭均未证实。继续暂停需临时信任的验证，02B 与 G-CEF-01 仍未通过。
+
+- **02A 与 02B 离线补证**　[控制器时限和安装记录](g-cef-01-review.md#offline-control-and-installation-review-on-2026-12-29)已复核。控制器在消费心跳前检查 3 秒边界，在放行和关闭各阶段检查 25 秒总期限。历史安装与更新 7 组中 5 组在已记录范围内一致，2 组证据不足。104 项离线单测通过。未运行引擎或安装，真实故障位置未定。
 
 <a id="task-02c"></a>
 ### TASK-02C　画面呈现与真实输入

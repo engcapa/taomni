@@ -1,107 +1,151 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { CheckCircle2, Info } from "lucide-react";
 import { Button } from "../../ui/Button";
 import { Modal } from "../../ui/Modal";
-import { getLocale } from "../../../lib/i18n";
-import type { BackupSettingsViewProps } from "./BackupSettingsTypes";
-
-type RestoreProps = Pick<BackupSettingsViewProps,
-  "t" | "archiveName" | "dismissRestore" | "inspecting" | "manifest" | "vaultState" |
-  "restoreVaultPassword" | "setRestoreVaultPassword" | "setInspectError" | "inspectError" |
-  "restorePassword" | "setRestorePassword" | "handleRetryInspectWithPassword" |
-  "restoreStaged" | "relaunchError" | "restartAfterRestore" | "restoring" | "handleConfirmRestore">;
+import { restoreKind } from "../../../lib/backupRestore";
+import { basename } from "../../../lib/filePaths";
+import { getLocale, useT } from "../../../lib/i18n";
+import type { RestoreDialogState } from "./useBackupRestore";
 
 export function BackupRestoreDialog({
-  t, archiveName, dismissRestore, inspecting, manifest, vaultState, restoreVaultPassword,
-  setRestoreVaultPassword, inspectError, setInspectError, restorePassword, setRestorePassword,
-  handleRetryInspectWithPassword, restoreStaged, relaunchError, restartAfterRestore, restoring, handleConfirmRestore,
-}: RestoreProps) {
+  review, vaultState, restoring, dismiss, setArchivePassword, setVaultPassword, unlock, confirm, retryRestart,
+}: RestoreDialogState) {
+  const t = useT();
+  const { path, manifest, phase, error, archivePassword, vaultPassword } = review;
+  const archiveName = basename(path);
   const [confirmation, setConfirmation] = useState("");
   const password = useRef<HTMLInputElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
+  const restart = useRef<HTMLButtonElement>(null);
   const errorId = useId();
   const hintId = useId();
-  const excludedId = useId();
-  const staleReview = inspectError === "coreDocuments.restoreChanged";
-  const mixedRestore = !staleReview && !!manifest && manifest.files.length > 1 &&
-    manifest.files.some(file => file.path === "browser/portable-v1.json");
-  const locked = restoring || restoreStaged;
-  const vaultPasswordError = inspectError === "backupSettings.vaultBadPassword" || inspectError === "backupSettings.vaultPasswordRequired";
-  const archivePasswordError = inspectError === "backupSettings.badArchivePassword";
-  useEffect(() => {
-    if (staleReview) cancel.current?.focus();
-    else if (vaultPasswordError || archivePasswordError) password.current?.focus();
-  }, [vaultPasswordError, archivePasswordError, staleReview]);
+  const noticeId = useId();
+  const kind = manifest && restoreKind(manifest);
+  const verifyOnly = kind === "verify";
+  const stale = phase === "stale";
+  const verified = phase === "verified";
+  const retry = phase === "restart-failed";
+  const submitting = phase === "submitting";
+  const waiting = phase === "staged" || phase === "restarting";
+  const locked = submitting || waiting;
+  const externalBusy = restoring && phase === "ready";
+  const vaultPasswordError = error === "backupSettings.vaultBadPassword" || error === "backupSettings.vaultPasswordRequired";
+  const archivePasswordError = error === "backupSettings.badArchivePassword";
+  const canConfirm = phase === "ready" && !externalBusy && !!archiveName && confirmation === archiveName;
+  const notice = !stale && !locked && !retry && !externalBusy && (
+    verified ? "backupReview.verified" :
+    verifyOnly ? "backupReview.notice" : kind === "mixed" ? "coreDocuments.mixedRestore" : null
+  );
 
-  return <Modal title={t("backupSettings.restoreModalTitle")} testId="backup-restore-dialog"
-    initialFocus='[data-testid="backup-restore-cancel"]' onCancel={dismissRestore}
+  useEffect(() => {
+    if (verified || stale || phase === "invalid") cancel.current?.focus();
+    else if (retry) restart.current?.focus();
+    else if (phase === "password" || (phase === "ready" && error)) password.current?.focus();
+  }, [phase, verified, stale, retry, error]);
+
+  function verifyOnEnter(event: KeyboardEvent<HTMLInputElement>) {
+    // Destructive restoration still requires an explicit button activation.
+    if (event.key !== "Enter" || !verifyOnly || !canConfirm) return;
+    event.preventDefault();
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+    void confirm(confirmation);
+  }
+
+  const title = verified ? "backupReview.verifiedTitle" :
+    verifyOnly ? "backupReview.title" : "backupSettings.restoreModalTitle";
+  return <Modal title={t(title)} testId="backup-restore-dialog" tone={verified ? "success" : "default"}
+    initialFocus='[data-testid="backup-restore-cancel"]' onCancel={dismiss}
     footer={<>
-      <Button ref={cancel} data-testid="backup-restore-cancel" disabled={locked && relaunchError === null}
-        aria-describedby={staleReview ? errorId : undefined} onClick={dismissRestore}>{t("common.cancel")}</Button>
-      {relaunchError !== null && <Button onClick={() => void restartAfterRestore()}>{t("update.restartNow")}</Button>}
-      {manifest && <Button variant="danger" data-testid="backup-restore-confirm" busy={restoring}
-        disabled={restoreStaged || staleReview || !archiveName || confirmation !== archiveName}
-        aria-describedby={staleReview ? errorId : mixedRestore ? `${hintId} ${excludedId}` : hintId}
-        onClick={() => void handleConfirmRestore(confirmation)}>
-        {t(restoring ? "backupSettings.restoring" : "backupSettings.confirmRestoreAndRestart")}
+      <Button ref={cancel} data-testid="backup-restore-cancel" disabled={locked}
+        aria-describedby={stale ? errorId : verified ? noticeId : undefined} onClick={dismiss}>
+        {t(verified ? "backupReview.close" : "common.cancel")}
+      </Button>
+      {retry && <Button ref={restart} onClick={() => void retryRestart()}>{t("update.restartNow")}</Button>}
+      {manifest && !verified && <Button variant={verifyOnly ? "primary" : "danger"}
+        data-testid="backup-restore-confirm" busy={submitting} disabled={!canConfirm}
+        aria-describedby={stale ? errorId : notice ? `${hintId} ${noticeId}` : hintId}
+        onClick={() => void confirm(confirmation)}>
+        {t(verifyOnly ? "backupReview.confirm" : "backupSettings.confirmRestoreAndRestart")}
       </Button>}
     </>}>
     <div className="space-y-3">
-      <p className="rounded border border-ui-warning-border bg-ui-warning-surface p-3 text-ui-warning">
+      {manifest && !verifyOnly && !stale && <p className="rounded border border-ui-warning-border bg-ui-warning-surface p-3 text-ui-warning">
         {t("backupSettings.restoreModalWarning")}
-      </p>
-      {inspectError && inspectError !== "backupSettings.inputPasswordForDecrypt" &&
+      </p>}
+      {error && !retry &&
         <p id={errorId} role="alert" data-testid="backup-restore-error" className="rounded border border-ui-danger-border bg-ui-danger-surface p-2 text-ui-danger">
-          {staleReview || inspectError.startsWith("backupSettings.") ? t(inspectError) : inspectError}
+          {/^(backupSettings|coreDocuments|backupReview)\./.test(error) ? t(error) : error}
         </p>}
-      {inspecting ? <p role="status">{t("backupSettings.inspecting")}</p> : manifest ? <>
-        <p className="text-theme-muted">{t("backupSettings.provenance", {
+      {submitting && <p role="status">{t(verifyOnly ? "backupReview.verifying" : "backupReview.staging")}</p>}
+      {externalBusy && <p role="status">{t("backupReview.busy")}</p>}
+      {notice && <p id={noticeId} role="status" data-result={verified ? "verified" : undefined}
+        className={verified ? "flex items-start gap-2 rounded border border-ui-success-border bg-ui-success-surface p-2 text-ui-success" :
+          "flex items-start gap-2 rounded border border-ui-warning-border bg-ui-warning-surface p-2 text-ui-warning"}>
+        {verified ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden /> :
+          <Info className="mt-0.5 size-4 shrink-0" aria-hidden />}
+        <span>{t(notice)}</span>
+      </p>}
+      {phase === "inspecting" && <p role="status">{t("backupSettings.inspecting")}</p>}
+      {manifest && <>
+        <p className="break-words text-theme-muted">{t("backupSettings.provenance", {
           source: manifest.provenance ? `${manifest.provenance.deviceName} · ${manifest.provenance.deviceId}` : t("backupSettings.unknownSource"),
-        })}{t("backupSettings.restoreIdentityHint")}</p>
+        })}{!verifyOnly && t("backupSettings.restoreIdentityHint")}</p>
         <dl className="grid grid-cols-2 gap-2 rounded border border-theme-border bg-theme-surface p-3">
           <div><dt className="text-theme-muted">{t("backupSettings.archiveVersion")}</dt><dd>{manifest.appVersion}</dd></div>
           <div><dt className="text-theme-muted">{t("backupSettings.scopeLabel")}</dt><dd>{manifest.backupScope}</dd></div>
           <div><dt className="text-theme-muted">{t("backupSettings.archiveDate")}</dt><dd>{new Date(manifest.createdAt).toLocaleString(getLocale())}</dd></div>
-          <div><dt className="text-theme-muted">{t("backupSettings.archiveFilesCount")}</dt><dd>{t("backupSettings.filesCount", { count: manifest.files.length })}</dd></div>
+          <div>
+            <dt className="text-theme-muted">{t("backupSettings.archiveFilesCount")}</dt>
+            <dd>{manifest.files.length === 1
+              ? t("backupReview.oneFile")
+              : t("backupSettings.filesCount", { count: manifest.files.length })}</dd>
+          </div>
         </dl>
-        {mixedRestore && <p id={excludedId} role="status"
-          className="rounded border border-ui-warning-border bg-ui-warning-surface p-2 text-ui-warning">
-          {t("coreDocuments.mixedRestore")}
-        </p>}
         <ul data-testid="backup-restore-files" className="max-h-36 overflow-y-auto rounded border border-theme-border p-2 font-mono text-ui-small">
           {manifest.files.map((file) => <li key={file.path} className="flex justify-between gap-2">
             <span className="break-all">{file.path}</span><span className="shrink-0">{(file.sizeBytes / 1024).toFixed(1)} KB</span>
           </li>)}
         </ul>
-        <label className="block"><span id={hintId}>{t("backupSettings.typeArchiveName", { name: archiveName })}</span>
-          <input className="taomni-input mt-1 w-full" value={confirmation} disabled={locked || staleReview}
-            data-testid="backup-restore-name" autoComplete="off" spellCheck={false}
-            onChange={(event) => setConfirmation(event.target.value)} />
-        </label>
-        {vaultState !== "empty" ? <>
-          <label className="block">{t("backupSettings.restoreVaultPasswordLabel")}
-            <input ref={password} type="password" className="taomni-input mt-1 w-full" disabled={locked || staleReview}
-              autoComplete="current-password" required aria-invalid={vaultPasswordError || undefined}
-              aria-describedby={vaultPasswordError ? errorId : undefined}
-              data-testid="backup-restore-vault-password" value={restoreVaultPassword}
-              onChange={(event) => { setRestoreVaultPassword(event.target.value); setInspectError(null); }}
-              placeholder={t("backupSettings.restoreVaultPasswordPh")} />
+        {!verified && <>
+          <label className="block"><span id={hintId} className="break-words">
+            {t(verifyOnly ? "backupReview.name" : "backupSettings.typeArchiveName", { name: archiveName })}
+          </span>
+            <input className="taomni-input mt-1 w-full" value={confirmation} disabled={locked || stale || retry}
+              data-testid="backup-restore-name" autoComplete="off" spellCheck={false}
+              onKeyDown={verifyOnEnter} onChange={event => setConfirmation(event.target.value)} />
           </label>
-          <p className="text-ui-small text-theme-muted">{t("backupSettings.restoreVaultPasswordHint")}</p>
-        </> : <p className="text-ui-small text-theme-muted">{t("backupSettings.vaultEmptyNotice")}</p>}
-      </> : <form className="space-y-2" onSubmit={(event) => {
+          {vaultState !== "empty" ? <>
+            <label className="block">{t("backupSettings.restoreVaultPasswordLabel")}
+              <input ref={password} type="password" className="taomni-input mt-1 w-full" disabled={locked || stale || retry}
+                autoComplete="current-password" required aria-invalid={vaultPasswordError || undefined}
+                aria-describedby={vaultPasswordError ? errorId : undefined}
+                data-testid="backup-restore-vault-password" value={vaultPassword}
+                onChange={event => setVaultPassword(event.target.value)} onKeyDown={verifyOnEnter}
+                placeholder={t(verifyOnly ? "backupReview.passwordPlaceholder" : "backupSettings.restoreVaultPasswordPh")} />
+            </label>
+            <p className="text-ui-small text-theme-muted">{t(verifyOnly ? "backupReview.passwordHint" : "backupSettings.restoreVaultPasswordHint")}</p>
+          </> : !verifyOnly && <p className="text-ui-small text-theme-muted">{t("backupSettings.vaultEmptyNotice")}</p>}
+        </>}
+      </>}
+      {phase === "password" && <form className="space-y-2" onSubmit={event => {
         event.preventDefault();
-        if (restorePassword) void handleRetryInspectWithPassword();
+        void unlock();
       }}>
         <label className="block">{t("backupSettings.inputPasswordForDecrypt")}
-          <input ref={password} type="password" data-testid="backup-restore-password" value={restorePassword}
+          <input ref={password} type="password" data-testid="backup-restore-password" value={archivePassword}
             required aria-invalid={archivePasswordError || undefined} aria-describedby={archivePasswordError ? errorId : undefined}
-            className="taomni-input mt-1 w-full" onChange={(event) => { setRestorePassword(event.target.value); setInspectError(null); }}
+            onKeyDown={event => {
+              if (event.key === "Enter" && (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)) {
+                event.preventDefault();
+              }
+            }}
+            className="taomni-input mt-1 w-full" onChange={event => setArchivePassword(event.target.value)}
             placeholder={t("backupSettings.archivePasswordPh")} />
         </label>
-        <Button type="submit" data-testid="backup-restore-unlock" disabled={!restorePassword}>{t("backupSettings.unlockAndVerify")}</Button>
+        <Button type="submit" data-testid="backup-restore-unlock" disabled={!archivePassword}>{t("backupSettings.unlockAndVerify")}</Button>
       </form>}
-      {relaunchError !== null && <p role="alert" className="text-ui-danger">{t("backupSettings.restartError", { reason: relaunchError })}</p>}
-      {restoreStaged && relaunchError === null && <p role="status" data-testid="backup-restore-staged" className="rounded border border-ui-success-border bg-ui-success-surface p-2 text-ui-success">
+      {retry && <p role="alert" className="text-ui-danger">{t("backupSettings.restartError", { reason: error ?? "" })}</p>}
+      {waiting && <p role="status" data-testid="backup-restore-staged" className="rounded border border-ui-success-border bg-ui-success-surface p-2 text-ui-success">
         {t("backupSettings.restoreStagedSuccess")}
       </p>}
     </div>

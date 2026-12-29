@@ -198,6 +198,30 @@ def visit_private_partition(session, step, case_dir, data, origin, receipt):
     receipt["privateReleased"] = True
 
 
+def save_document_choices(step, case):
+    """Give the later reader real, distinct choices through the pinned Settings UI."""
+    step("click", '[data-testid="ribbon-settings"]')
+    step("wait_for", '[data-testid="settings-group-toggle-browser"]')
+    step("click", '[data-testid="settings-group-toggle-browser"]')
+    step("wait_for", '[data-testid="browser-local-html-scripts"][aria-checked="true"]:enabled')
+    step("eval_readonly", {
+        "expression": """JSON.parse(localStorage.getItem('taomni.browser.localHtmlMigrated.v1')||'{}').status==='none'""",
+        "expect_truthy": True,
+        "timeout_sec": 10,
+    })
+    step("click", '[data-testid="browser-local-html-scripts"]')
+    step("wait_for", '[data-testid="browser-local-html-scripts"][aria-checked="false"]:enabled')
+    step("assert_attribute", {"selector": '[data-testid="browser-link-default-internal"]',
+                              "name": "aria-checked", "equals": "true"})
+    if case == BASELINE:
+        step("click", '[data-testid="browser-link-default-system"]')
+        step("wait_for", '[data-testid="browser-link-default-system"][aria-checked="true"]:enabled')
+        step("assert_visible", '[data-testid="browser-settings-modified-links"]')
+    step("assert_no_runtime_errors", None)
+    step("click", '[data-testid="tab-item"][data-tab-type="settings"] [data-testid="tab-close"]')
+    step("assert_not_visible", '[data-testid="tab-item"][data-tab-type="settings"]')
+
+
 def exercise(session, case_dir, cfg, origin, receipt, data, case):
     from qa_ui_auto.native_steps import NativeStepContext, run_native_step
 
@@ -223,6 +247,8 @@ def exercise(session, case_dir, cfg, origin, receipt, data, case):
     step("assert_no_runtime_errors", None)
     session.screenshot(case_dir / "legacy-draft.png")
     receipt["draftCreated"] = True
+    save_document_choices(step, case)
+    receipt["documentChoicesSaved"] = True
     step("click", '[data-testid="side-tab-browser"]')
     step("wait_for", '[data-testid="browser-workspace"]')
     verify_temp_selection(session)

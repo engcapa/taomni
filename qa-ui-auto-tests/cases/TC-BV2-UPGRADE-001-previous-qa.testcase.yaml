@@ -8,17 +8,44 @@ description: >-
   recovery, exact retained history, no site replay and no automatic browser module.
   This scenario exercises a profile transition between two independently built
   QA versions. It does not execute a distribution installer.
+  The verified prior app also disables local HTML scripts through Settings.
+  The first candidate stages its evidence. The next start commits revision 1.
+  Change the link target in Core and restart again to prove revision 2 wins.
+  Before the first restart, create a real local backup from Settings and
+  compare its manifest, checksums and filtered session database with the live profile.
 modes: [native]
 native_platforms: [Windows]
-covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1, F-Modules-1]
+covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1, F-Modules-1, F-BACKUP-1]
 fixtures: [reset_db, browser_site, browser_v0613]
 tags: [p0, regression, browser, lifecycle, upgrade]
-ui_standard: [UI-TAB-03, UI-DST-05, UI-WIN-02]
-timeout_sec: 360
+ui_standard: [UI-TAB-03, UI-DST-05, UI-WIN-02, UI-CHK-03, UI-FRM-04, UI-FBK-04]
+timeout_sec: 540
 steps:
 - open: ${cfg.app.base_url}
 - wait_for: '[data-testid="sidebar-rail"]'
+- assert_count: {selector: '[data-testid="side-tab-browser"], [data-testid="browser-workspace"]', equal: 0}
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: local HTML}
+- wait_for: '[data-search-id="file-open-local-html"][data-search-match="true"] [data-testid="local-document-migration"][data-status="staged"][data-stored="false"][data-settings-revision="0"]'
+- assert_visible: '[data-testid="local-document-scripts"][aria-checked="false"]'
+- assert_visible: '[data-testid="local-document-execution"][data-allowed="false"]'
+- assert_text: {selector: '[data-testid="local-document-migration"]', contains: Earlier settings will be checked at the next available startup}
+- assert_localstorage: {key: taomni.browser.localHtmlMigrated.v1, contains: '"status":"none"'}
+- fill: {selector: '[data-testid="settings-search-input"]', value: ''}
+- click: '[data-testid="settings-group-toggle-backup"]'
+- wait_for: '[data-testid="backup-global-categories"]'
+- assert_attribute: {selector: '[data-testid="backup-global-includeSessions"]', name: aria-checked, equals: 'true'}
+- assert_attribute: {selector: '[data-testid="backup-global-includeConfigs"]', name: aria-checked, equals: 'true'}
+- assert_count: {selector: '[data-testid="backup-global-includeBrowserHistory"]', equal: 0}
+- wait_for: '[data-testid="backup-local-select"]:checked:enabled'
+- assert_count: {selector: '[data-testid="backup-destination-select"]', equal: 0}
+- click: '[data-testid="backup-selected-start"]:enabled'
+- wait_for: {selector: '[data-testid="backup-action-success"]', timeout_sec: 90}
+- wait_for: '[data-testid="backup-manual-result"][data-target-id="local"][data-job-id]'
 - assert_browser_profile_upgrade: startup
+- click: '[data-testid="tab-item"][data-tab-type="settings"] [data-testid="tab-close"]'
+- assert_not_visible: '[data-testid="tab-item"][data-tab-type="settings"]'
 - assert_site_requests: {path: /one, count: 1, timeout_sec: 1.5}
 - assert_site_requests: {path: /icons/one.png, count: 1, timeout_sec: 1.5}
 - assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
@@ -41,39 +68,152 @@ steps:
 - assert_site_requests: {path: /icons/one.png, count: 1, timeout_sec: 1.5}
 - assert_browser_profile_upgrade: restart
 - assert_no_runtime_errors: null
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: local HTML}
+- wait_for: '[data-search-id="file-open-local-html"][data-search-match="true"] [data-testid="local-document-migration"][data-status="migrated"][data-stored="true"][data-settings-revision="1"]'
+- assert_visible: '[data-testid="local-document-scripts"][aria-checked="false"]'
+- assert_visible: '[data-testid="local-document-execution"][data-allowed="false"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: web links}
+- assert_visible: '[data-search-id="web-links"][data-search-match="true"] [data-testid="web-links-target"]'
+- wait_for: '[data-testid="web-links-ask"]:checked:enabled'
+- click: '[data-testid="web-links-system"]'
+- wait_for: '[data-testid="web-links-system"]:checked:enabled'
+- fill: {selector: '[data-testid="settings-search-input"]', value: local HTML}
+- wait_for: '[data-search-id="file-open-local-html"][data-search-match="true"] [data-testid="local-document-migration"][data-status="migrated"][data-stored="true"][data-settings-revision="2"]'
+- assert_visible: '[data-testid="local-document-scripts"][aria-checked="false"]'
+- assert_visible: '[data-testid="local-document-execution"][data-allowed="false"]'
+- click: '[data-testid="tab-item"][data-tab-type="settings"] [data-testid="tab-close"]'
+- assert_not_visible: '[data-testid="tab-item"][data-tab-type="settings"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="file-viewer"][data-active="true"][data-path^="untitled:"][data-dirty="true"]'
+- assert_no_runtime_errors: null
+- native_restart_app:
+    expect_exit_confirmation:
+      title: Exit
+      message: There are 2 open tabs. Exit Taomni and close them?
+      confirm_label: Exit
+- wait_for: '[data-testid="file-viewer"][data-active="true"][data-path^="untitled:"][data-dirty="true"]'
+- assert_items: {selector: '[data-testid="viewer-editor"] .cm-line', equals: ['Browser v2 draft 草稿 <h1>unchanged</h1>']}
+- assert_visible: '[data-testid="explorer-workspace-tab"][data-active="true"] [data-testid="viewer-tab-dirty"]'
+- assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
+- assert_site_requests: {path: /one, count: 1, timeout_sec: 1.5}
+- assert_site_requests: {path: /icons/one.png, count: 1, timeout_sec: 1.5}
+- assert_browser_profile_upgrade: restart
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: local HTML}
+- wait_for: '[data-search-id="file-open-local-html"][data-search-match="true"] [data-testid="local-document-migration"][data-status="migrated"][data-stored="true"][data-settings-revision="2"]'
+- assert_visible: '[data-testid="local-document-scripts"][aria-checked="false"]'
+- assert_visible: '[data-testid="local-document-execution"][data-allowed="false"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: web links}
+- assert_visible: '[data-search-id="web-links"][data-search-match="true"] [data-testid="web-links-target"]'
+- wait_for: '[data-testid="web-links-system"]:checked:enabled'
+- assert_localstorage: {key: taomni.browser.localHtmlMigrated.v1, contains: '"status":"none"'}
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
   - id: V-00-PROFILE-TRANSITION
     requirement: The candidate accepts a real historical profile without replay, installation or data loss.
     ui_standard: [UI-TAB-03, UI-DST-05]
-    actions: [1, 7]
+    actions: [1, 29]
     checkpoints:
     - {step: 2, expectation: 'The candidate reaches its shell on the profile left by the old application.'}
-    - {step: 3, expectation: 'Different release binaries, preserved history and key, no automatic registration or install and an unchanged request log. The owned candidate runs WebView2 with no adjacent or mapped CEF image and no observed CEF child.'}
-    - {step: 4, expectation: 'Only the legacy writer requested the page.'}
-    - {step: 5, expectation: 'Only the legacy writer requested its original icon.'}
-    - {step: 6, expectation: 'No temporary local frame has been created.'}
-    - {step: 8, expectation: 'Explorer exposes the original dirty untitled document.'}
-    - {step: 9, expectation: 'The restored editor has the exact previous draft including Unicode and literal markup.'}
-    - {step: 10, expectation: 'The current document still displays its unsaved marker.'}
-    - {step: 11, expectation: 'No runtime errors during the upgrade.'}
-    results: [2, 3, 4, 5, 6, 8, 9, 10, 11]
+    - {step: 23, expectation: 'Different release binaries, preserved history and key, no automatic registration or install and an unchanged request log. The owned candidate runs WebView2 with no adjacent or mapped CEF image and no observed CEF child.'}
+    - {step: 26, expectation: 'Only the legacy writer requested the page.'}
+    - {step: 27, expectation: 'Only the legacy writer requested its original icon.'}
+    - {step: 28, expectation: 'No temporary local frame has been created.'}
+    - {step: 30, expectation: 'Explorer exposes the original dirty untitled document.'}
+    - {step: 31, expectation: 'The restored editor has the exact previous draft including Unicode and literal markup.'}
+    - {step: 32, expectation: 'The current document still displays its unsaved marker.'}
+    - {step: 33, expectation: 'No runtime errors during the upgrade.'}
+    results: [2, 23, 26, 27, 28, 30, 31, 32, 33]
   - id: V-00-RESTART
     requirement: A normal second start keeps the same draft and neither replays the old site nor installs a module.
     ui_standard: [UI-TAB-03, UI-DST-05, UI-WIN-02]
-    actions: [13]
+    actions: [35]
     checkpoints:
-    - {step: 14, expectation: 'The normal close and verified exit confirmation retain the dirty tab.'}
-    - {step: 15, expectation: 'A second process still shows the exact draft.'}
-    - {step: 16, expectation: 'The draft remains unsaved.'}
-    - {step: 17, expectation: 'The temporary document does not restart.'}
-    - {step: 18, expectation: 'Restart creates no extra visit.'}
-    - {step: 19, expectation: 'Restart creates no icon request.'}
-    - {step: 20, expectation: 'A new candidate process retains the original key and history row. The module and observed CEF runtime stay absent with WebView2 present.'}
-    - {step: 21, expectation: 'Restart and recovery emit no runtime errors.'}
-    results: [14, 15, 16, 17, 18, 19, 20, 21]
+    - {step: 36, expectation: 'The normal close and verified exit confirmation retain the dirty tab.'}
+    - {step: 37, expectation: 'A second process still shows the exact draft.'}
+    - {step: 38, expectation: 'The draft remains unsaved.'}
+    - {step: 39, expectation: 'The temporary document does not restart.'}
+    - {step: 40, expectation: 'Restart creates no extra visit.'}
+    - {step: 41, expectation: 'Restart creates no icon request.'}
+    - {step: 42, expectation: 'A new candidate process retains the original key and history row. The module and observed CEF runtime stay absent with WebView2 present.'}
+    - {step: 43, expectation: 'Restart and recovery emit no runtime errors.'}
+    results: [36, 37, 38, 39, 40, 41, 42, 43]
+  - id: V-02-FIRST-STAGE
+    requirement: The old writer leaves verifiable disabled scripts. The current renderer only stages evidence on the first launch.
+    ui_standard: [UI-CHK-03, UI-FRM-04, UI-FBK-04, UI-TAB-03]
+    actions: [4, 6, 24]
+    checkpoints:
+    - {step: 3, expectation: "The candidate offers no legacy online shell."}
+    - {step: 7, expectation: "General shows the staged document preference at revision 0."}
+    - {step: 8, expectation: "The document scripts control remains off."}
+    - {step: 9, expectation: "Remembering a preference never authorizes page scripts."}
+    - {step: 10, expectation: "A future exclusive start is still required."}
+    - {step: 11, expectation: "The marker belongs to the earlier release and stays unchanged."}
+    - {step: 25, expectation: "Settings is closed before checking the original work."}
+    - {step: 23, expectation: "Exactly one generation-bound observation exists with no committed preference or extra policy fields. The original settings rows and files are unchanged."}
+    results: [3, 7, 8, 9, 10, 11, 25, 23]
+  - id: V-02-FIRST-COMMIT
+    requirement: Migrate the verified historical choice at the next available exclusive startup. Save a different Core link choice.
+    ui_standard: [UI-CHK-03, UI-FRM-04, UI-FBK-04, UI-WIN-02]
+    actions: [35, 44, 46, 50, 53, 55, 59, 61]
+    checkpoints:
+    - {step: 42, expectation: "The new process has consumed the only staged record and committed the migrated choice once without changing the old tables."}
+    - {step: 47, expectation: "General shows the migrated document preference at revision 1."}
+    - {step: 48, expectation: "The document scripts control remains off."}
+    - {step: 49, expectation: "Remembering a preference never authorizes page scripts."}
+    - {step: 51, expectation: "Search highlights the Core web link group."}
+    - {step: 52, expectation: "General shows ask as the selected link target."}
+    - {step: 54, expectation: "The user can save a new destination in the current profile."}
+    - {step: 56, expectation: "General shows the migrated document preference at revision 2."}
+    - {step: 57, expectation: "The document scripts control remains off."}
+    - {step: 58, expectation: "Remembering a preference never authorizes page scripts."}
+    - {step: 60, expectation: "Settings is closed before checking the original work."}
+    - {step: 62, expectation: "The same original dirty draft is active before the second normal exit."}
+    - {step: 63, expectation: "Migration and the explicit edit finish without renderer errors."}
+    results: [42, 47, 48, 49, 51, 52, 54, 56, 57, 58, 60, 62, 63]
+  - id: V-02-ONE-TIME
+    requirement: A subsequent ordinary start does not overwrite the new choice or disturb draft and site continuity.
+    ui_standard: [UI-CHK-03, UI-FRM-04, UI-FBK-04, UI-WIN-02, UI-DST-05]
+    actions: [64, 72, 74, 78]
+    checkpoints:
+    - {step: 65, expectation: "The normal close and verified exit confirmation retain the dirty tab."}
+    - {step: 66, expectation: "A second process still shows the exact draft."}
+    - {step: 67, expectation: "The draft remains unsaved."}
+    - {step: 68, expectation: "The temporary document does not restart."}
+    - {step: 69, expectation: "Restart creates no extra visit."}
+    - {step: 70, expectation: "Restart creates no icon request."}
+    - {step: 71, expectation: "A third distinct owned process retains revision 2 and the edited link with no staged evidence. The ordinary files, key, request set, generation and retired rows are unchanged."}
+    - {step: 75, expectation: "General shows the migrated document preference at revision 2."}
+    - {step: 76, expectation: "The document scripts control remains off."}
+    - {step: 77, expectation: "Remembering a preference never authorizes page scripts."}
+    - {step: 79, expectation: "Search highlights the Core web link group."}
+    - {step: 80, expectation: "General shows system as the selected link target."}
+    - {step: 81, expectation: "The one-time Core transaction leaves the old renderer marker intact."}
+    - {step: 82, expectation: "The second restart and readback finish without renderer errors."}
+    results: [65, 66, 67, 68, 69, 70, 71, 75, 76, 77, 79, 80, 81, 82]
+  - id: V-10-LOCAL-SNAPSHOT
+    requirement: Verify a real session backup during migration without including the online identity or transient observation.
+    ui_standard: [UI-FRM-04, UI-FBK-04]
+    actions: [12, 13, 20]
+    checkpoints:
+    - {step: 14, expectation: "The backup controls belong to the current profile."}
+    - {step: 15, expectation: "The manual range includes the session database."}
+    - {step: 16, expectation: "Normal configuration backup remains enabled."}
+    - {step: 17, expectation: "The retired history export cannot be selected."}
+    - {step: 18, expectation: "The selected destination is the isolated local backup directory."}
+    - {step: 19, expectation: "No cloud destination can receive the historical profile."}
+    - {step: 21, expectation: "The manual request was accepted."}
+    - {step: 22, expectation: "The local operation has its own visible job identity."}
+    - {step: 23, expectation: "The completed job owns the verified ZIP. The archived database keeps its schema with no retired records, committed default or pending input. The live profile keeps all legacy rows and the staged observation."}
+    results: [14, 15, 16, 17, 18, 19, 21, 22, 23]
   native:
+  - {check: Local hot backup, method: automated, reason: Match the current Settings job to a completed local journal and its archive. Check exact inventory and hashes and inspect an isolated temporary copy of the session database.}
+  - {check: Document migration, method: automated, reason: Verify the exact legacy tables before launch and on each start. Compare the original profile generation and staged input with the committed singleton and the later explicit link choice.}
   - {check: Windows Core process ownership, method: automated, reason: Hold handles to the driver-owned application and its WebView2 roots while checking the executable digest and sampling the mapped files and child tree on each start.}
   - {check: Two real releases and disk continuity, method: automated, reason: The tagged QA release exits before the current QA build takes the same disposable profile.}
   - {check: Traffic and module installation, method: automated, reason: Exact origin and icon counts are checked with a native registry query and independent file observation.}

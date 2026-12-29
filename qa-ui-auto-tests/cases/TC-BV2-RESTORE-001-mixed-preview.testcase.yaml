@@ -1,10 +1,10 @@
 id: TC-BV2-RESTORE-001
 title: Explain the Browser exclusion before restoring a mixed backup
-description: Use the renderer history with inventory metadata. Verify the mixed archive warning, safe initial focus, keyboard dismissal, same-name replacement and subsequent inspection of an unrelated archive. Native TC-BV2-006 owns file integrity and restart evidence.
+description: Use the renderer history with inventory metadata. Verify the mixed archive warning, safe initial focus, keyboard dismissal, same-name replacement, a standalone verification with no pending restart and subsequent inspection of an unrelated archive. Native TC-BV2-006 owns file integrity and restart evidence.
 covers: [F-BACKUP-1, F-BROWSER-1]
 tags: [p1, browser, backup]
 modes: [browser]
-ui_standard: [UI-DLG-03, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-09]
+ui_standard: [UI-DLG-03, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-09, UI-DLG-05, UI-BTN-05, UI-FBK-02]
 fixtures: [reset_db, backup_cloud]
 timeout_sec: 120
 steps:
@@ -43,9 +43,41 @@ steps:
 - click: '[data-testid="backup-history-row"][data-file-name="browser-mixed.taobak"] [data-testid="backup-history-restore"]'
 - assert_text: {selector: '[data-testid="backup-restore-files"]', contains: browser/portable-v1.json}
 - assert_count: {selector: '[data-testid="backup-restore-files"] li', equal: 1}
-- assert_count: {selector: '[data-testid="backup-restore-dialog"] [role="status"]', equal: 0}
+- assert_text: {selector: '[data-testid="backup-restore-dialog"] [role="status"]', contains: Legacy Browser}
 - assert_not_visible: '[data-testid="backup-restore-error"]'
 - assert_disabled: '[data-testid="backup-restore-confirm"]'
+- assert_text_equals: {selector: '[data-testid="backup-restore-confirm"]', equals: Verify backup}
+- assert_attribute: {selector: '[data-testid="backup-restore-confirm"]', name: data-primary, equals: 'true'}
+- eval_readonly:
+    expression: >-
+      !/overwrite|restart/i.test(document.querySelector('dialog[open]').textContent)
+    expect_truthy: true
+- eval_readonly: {expression: 'localStorage.getItem("taomni.stub.backup.staged.v1") === null', expect_truthy: true}
+- eval_readonly:
+    expression: >-
+      document.querySelectorAll('dialog[open]').length === 1 &&
+      document.querySelector('dialog[open]').dataset.testid === 'backup-restore-dialog' &&
+      !document.querySelector('dialog[open]').textContent.includes('Taomni will restore the other files')
+    expect_truthy: true
+- assert_focus_on: '[data-testid="backup-restore-cancel"]'
+- assert_text_equals: {selector: '[data-testid="backup-restore-dialog"] dl > div:last-child dd', equals: 1 file}
+- screenshot: standalone-review.png
+- fill: {selector: '[data-testid="backup-restore-name"]', value: browser-mixed.taobak}
+- assert_enabled: '[data-testid="backup-restore-confirm"]'
+- press: {selector: '[data-testid="backup-restore-name"]', key: Enter}
+- assert_text: {selector: '[data-testid="backup-restore-dialog"]', contains: No files changed}
+- assert_not_visible: '[data-testid="backup-restore-staged"]'
+- assert_not_visible: '[data-testid="backup-restore-error"]'
+- assert_attribute: {selector: '[data-testid="backup-restore-dialog"] [role="status"]', name: data-result, equals: verified}
+- assert_count: {selector: '[data-testid="backup-restore-confirm"]', equal: 0}
+- assert_count: {selector: '[data-testid="backup-restore-name"]', equal: 0}
+- eval_readonly: {expression: 'localStorage.getItem("taomni.stub.backup.staged.v1") === null', expect_truthy: true}
+- assert_text_equals: {selector: '[data-testid="backup-restore-cancel"]', equals: Close}
+- assert_focus_on: '[data-testid="backup-restore-cancel"]'
+- press: Tab
+- assert_focus_on: '[data-testid="backup-restore-cancel"]'
+- assert_text_equals: {selector: '[data-testid="backup-restore-dialog"] dl > div:last-child dd', equals: 1 file}
+- screenshot: standalone-verified.png
 - press: Escape
 - assert_not_visible: '[data-testid="backup-restore-dialog"]'
 - assert_focus_on: '[data-testid="backup-history-row"][data-file-name="browser-mixed.taobak"] [data-testid="backup-history-restore"]'
@@ -53,6 +85,7 @@ steps:
 - assert_text: {selector: '[data-testid="backup-restore-files"]', contains: configs/tunnels.json}
 - assert_count: {selector: '[data-testid="backup-restore-files"] li', equal: 1}
 - assert_count: {selector: '[data-testid="backup-restore-dialog"] [role="status"]', equal: 0}
+- assert_attribute: {selector: '[data-testid="backup-restore-confirm"]', name: data-danger, equals: 'true'}
 - assert_focus_on: '[data-testid="backup-restore-cancel"]'
 - press: Escape
 - assert_not_visible: '[data-testid="backup-restore-dialog"]'
@@ -79,9 +112,9 @@ verification:
     - {step: 17, expectation: 'Focus returns to the browser-mixed archive trigger.'}
     results: [6, 7, 8, 9, 10, 11, 12, 13, 16, 17]
   - id: CHANGED
-    requirement: A different valid archive under the same name requires a new review and cannot use the earlier consent.
+    requirement: 'A different valid archive under the same name requires a new review and cannot use the earlier consent.'
     ui_standard: [UI-DLG-04, UI-DLG-07, UI-DLG-09]
-    actions: [18, 21, 23, 24, 30, 33, 39]
+    actions: [18, 21, 23, 24, 30, 33, 63]
     checkpoints:
     - {step: 20, expectation: 'The visible status explains that the historical Browser segment is excluded.'}
     - {step: 22, expectation: 'The original review is complete before the archive is changed.'}
@@ -94,27 +127,63 @@ verification:
     - {step: 32, expectation: 'Focus returns to the browser-mixed archive trigger.'}
     - {step: 34, expectation: 'The same row can be inspected afresh.'}
     - {step: 35, expectation: 'The new review now shows exactly the standalone identity payload.'}
-    - {step: 36, expectation: 'The obsolete mixed import warning no longer applies.'}
+    - {step: 36, expectation: 'The replacement has a standalone legacy data notice.'}
     - {step: 37, expectation: 'No rejection from the earlier review survives.'}
     - {step: 38, expectation: 'The newly reviewed archive requires fresh consent.'}
-    - {step: 40, expectation: 'Escape closes this inspection.'}
-    - {step: 41, expectation: 'Focus returns to the browser-mixed archive trigger.'}
-    results: [20, 22, 25, 26, 27, 28, 29, 31, 32, 34, 35, 36, 37, 38, 40, 41]
+    - {step: 64, expectation: 'Escape closes this inspection.'}
+    - {step: 65, expectation: 'Focus returns to the browser-mixed archive trigger.'}
+    results: [20, 22, 25, 26, 27, 28, 29, 31, 32, 34, 35, 36, 37, 38, 64, 65]
   - id: NEXT
-    requirement: Inspecting a different archive starts a clean confirmation without the exclusion notice.
+    requirement: 'Inspecting a different archive starts a clean confirmation without the exclusion notice.'
     ui_standard: [UI-DLG-04, UI-DLG-06, UI-DLG-07]
-    actions: [42, 47]
+    actions: [66, 72]
     checkpoints:
-    - {step: 43, expectation: 'The core archive has a configuration to restore.'}
-    - {step: 44, expectation: 'Only the core member is listed.'}
-    - {step: 45, expectation: 'The previous exclusion notice has gone.'}
-    - {step: 46, expectation: 'The new destructive confirmation starts on Cancel.'}
-    - {step: 48, expectation: 'Escape closes this inspection.'}
-    - {step: 49, expectation: 'Focus returns to the core archive trigger.'}
-    - {step: 50, expectation: 'No staging receipt was shown.'}
-    - {step: 51, expectation: 'The renderer reports no runtime errors.'}
-    results: [43, 44, 45, 46, 48, 49, 50, 51]
+    - {step: 67, expectation: 'The core archive has a configuration to restore.'}
+    - {step: 68, expectation: 'Only the core member is listed.'}
+    - {step: 69, expectation: 'The previous exclusion notice has gone.'}
+    - {step: 71, expectation: 'The new destructive confirmation starts on Cancel.'}
+    - {step: 73, expectation: 'Escape closes this inspection.'}
+    - {step: 74, expectation: 'Focus returns to the core archive trigger.'}
+    - {step: 75, expectation: 'No staging receipt was shown.'}
+    - {step: 76, expectation: 'The renderer reports no runtime errors.'}
+    results: [67, 68, 69, 71, 73, 74, 75, 76]
+  - id: V-10-VERIFY-ONLY
+    requirement: 'Review the identity-only replacement from scratch. Verify it without staging a restore or requesting a restart.'
+    ui_standard: [UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-09]
+    actions: [33, 47, 49, 63]
+    checkpoints:
+    - {step: 43, expectation: 'The old mixed-archive explanation is gone.'}
+    - {step: 44, expectation: 'Verification still starts on the safe dismissal control.'}
+    - {step: 45, expectation: 'The inventory identifies one file, matching the standalone member.'}
+    - {step: 48, expectation: 'Fresh consent is accepted only for the reviewed replacement.'}
+    - {step: 50, expectation: 'The confirmation reports verification without applying any files.'}
+    - {step: 51, expectation: 'The standalone identity cannot request a relaunch.'}
+    - {step: 52, expectation: 'A valid excluded payload does not produce an error.'}
+    - {step: 65, expectation: 'Dismissal returns focus to the same reviewed row.'}
+    results: [43, 44, 45, 48, 50, 51, 52, 65]
+  - id: V-10-VERIFY-RESULT
+    requirement: 'Verify only the standalone identity and keep the result accessible without offering another submission.'
+    ui_standard: [UI-DLG-03, UI-DLG-04, UI-DLG-05, UI-DLG-06, UI-DLG-07, UI-DLG-09, UI-BTN-05, UI-FBK-02]
+    actions: [33, 49, 59]
+    checkpoints:
+    - {step: 39, expectation: 'The standalone action offers verification without a destructive restore.'}
+    - {step: 40, expectation: 'Verification uses the standard primary action.'}
+    - {step: 41, expectation: 'The review contains no destructive restart or overwrite instructions.'}
+    - {step: 42, expectation: 'There is no pre-existing preview restore intent.'}
+    - {step: 53, expectation: 'Verification has its own completion state.'}
+    - {step: 54, expectation: 'The same verification cannot be submitted again.'}
+    - {step: 55, expectation: 'The previous archive-name approval is no longer editable.'}
+    - {step: 56, expectation: 'The preview does not create a staging receipt.'}
+    - {step: 57, expectation: 'The result has a single explicit dismissal.'}
+    - {step: 58, expectation: 'Focus moved to Close after verification.'}
+    - {step: 60, expectation: 'Tab stays with the only control in the modal result.'}
+    - {step: 61, expectation: 'The verified inventory still contains exactly one file.'}
+    - {step: 70, expectation: 'The unrelated real restore keeps its danger styling and fresh authorization.'}
+    results: [39, 40, 41, 42, 53, 54, 55, 56, 57, 58, 60, 61, 70]
   visual:
+  - check: Compare standalone-review.png and standalone-verified.png.
+    method: manual
+    reason: Look for the one-member list, a verification action distinct from mixed restore and a legible final status with a single Close button.
   - check: Inspect mixed-archive-warning.png for readable warning text and complete reachability of all three inventory entries and the cancel button.
     method: manual
     reason: Visual clipping and contrast require review on the running platform.

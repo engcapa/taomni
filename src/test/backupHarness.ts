@@ -16,6 +16,8 @@ export function backupSnapshot(): BackupSettingsSnapshot {
     revisions: { policy: 0, control: 0 } };
 }
 export function backupHarness() {
+  const manifest = { formatVersion: 1, appName: "Taomni", appVersion: "0.3.0", createdAt: 1788500000000,
+    backupScope: "core", encrypted: false, files: [] };
   const h = {
     disk: backupSnapshot(), sessions: [] as AuthorizationSession[], jobs: [] as BackupJob[], files: [] as RemoteBackup[],
     history: [{ fileName: "legacy.taobak", filePath: "/backups/legacy.taobak", sizeBytes: 2097152, modifiedAt: 1788500000000, isEncrypted: false }],
@@ -61,8 +63,8 @@ export function backupHarness() {
       if (cmd === "backup_get_default_dir") return "/backups";
       if (cmd === "backup_run_manual") return [{ targetId: "local", jobId: null, localPath: "/backups/manual.taobak", error: null }];
       if (cmd === "backup_delete_item") { h.history = []; return; }
-      if (cmd === "backup_inspect") return { formatVersion: 1, appName: "Taomni", appVersion: "0.3.0", createdAt: 1788500000000, backupScope: "core", encrypted: false, files: [], reviewId: "1".repeat(64) };
-      if (cmd === "backup_stage_restore") return { restartRequired: true, manifest: {}, message: "Stage complete" };
+      if (cmd === "backup_inspect") return { ...copy(manifest), reviewId: "1".repeat(64) };
+      if (cmd === "backup_stage_restore") return { restartRequired: true, manifest: copy(manifest), message: "Stage complete" };
       return null;
     },
     reset: () => {

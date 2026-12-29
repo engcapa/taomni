@@ -39,6 +39,52 @@ it("rejects a changed preview inventory until that same path is inspected again"
   expect(backupRestoreStub("backup_stage_restore", { path, reviewId: next })).toMatchObject({ restartRequired: true });
 });
 
+it("verifies only the reviewed standalone Browser member and leaves any pending restore untouched", () => {
+  const path = "/preview/backups/old.taobak";
+  const archiveKey = "taomni.stub.backup.archives.v1";
+  const stagedKey = "taomni.stub.backup.staged.v1";
+  const payload = { path: "browser/portable-v1.json", sizeBytes: 80, sha256: "a".repeat(64) };
+  const manifest = {
+    formatVersion: 1, appName: "Taomni", appVersion: "0.6.13", createdAt: 1, backupScope: "custom",
+    encrypted: false, files: [payload],
+  };
+  const seed = (files: typeof payload[]) => localStorage.setItem(archiveKey, JSON.stringify({
+    [path]: { manifest: { ...manifest, files }, encrypted: false },
+  }));
+  seed(manifest.files);
+  const inspect = () => backupRestoreStub("backup_inspect", { path }) as { reviewId: string };
+  const stage = (reviewId: string, vaultPassword?: string) =>
+    backupRestoreStub("backup_stage_restore", { path, reviewId, vaultPassword });
+  const first = inspect().reviewId;
+  expect(stage(first)).toMatchObject({ manifest, restartRequired: false });
+  expect(localStorage.getItem(stagedKey)).toBeNull();
+  localStorage.setItem(stagedKey, "earlier pending restore");
+  saveStubVault({ state: "unlocked", masterPassword: "current", entries: [] });
+  expect(() => stage(first)).toThrow("VAULT_PASSWORD_REQUIRED");
+  expect(() => stage(first, "old")).toThrow("VAULT_BAD_PASSWORD");
+  expect(stage(first, "current")).toMatchObject({ manifest, restartRequired: false });
+  expect(localStorage.getItem(stagedKey)).toBe("earlier pending restore");
+  seed([{ ...payload, path: "configs/tunnels.json" }, payload]);
+  expect(() => stage(first, "current")).toThrow("BACKUP_REVIEW_CHANGED");
+  expect(localStorage.getItem(stagedKey)).toBe("earlier pending restore");
+  expect(stage(inspect().reviewId, "current")).toMatchObject({ restartRequired: true });
+  expect(localStorage.getItem(stagedKey)).toContain("configs/tunnels.json");
+  expect(localStorage.getItem(stagedKey)).not.toContain("browser/portable-v1.json");
+  expect(localStorage.getItem(stagedKey)).not.toContain("current");
+  const pending = localStorage.getItem(stagedKey);
+  for (const files of [
+    [payload, payload],
+    [payload, { ...payload, path: "Browser/portable-v1.json" }],
+    [{ ...payload, path: "BROWSER/PORTABLE-V1.JSON" }],
+    [{ ...payload, path: "browser/unknown.json" }],
+  ]) {
+    seed(files);
+    expect(() => inspect()).toThrow("Invalid preview backup inventory");
+    expect(() => stage(first, "current")).toThrow("Invalid preview backup inventory");
+    expect(localStorage.getItem(stagedKey)).toBe(pending);
+  }
+});
+
 it("keeps failed verification unstaged and never persists the submitted password", () => {
   saveStubVault({ state: "unlocked", masterPassword: "current", entries: [] });
   localStorage.setItem("taomni.stub.mfa.v1", JSON.stringify({ accounts: [{ id: "account" }] }));

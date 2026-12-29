@@ -1,9 +1,12 @@
 """Read-only checks of two historical Windows releases upgrading to this candidate."""
 import json
 import os
+import uuid
 from pathlib import Path
 
 from .browser_core_windows import observe_core
+from .document_policy_evidence import candidate_policy
+from .document_upgrade_backup import startup_backup
 from .fixtures.backup_policy import isolated_data_root
 from .fixtures.browser_upgrade import BASELINE, SOURCES, retained, requests
 from .module_signed_observation import invoke
@@ -45,7 +48,12 @@ def run(ctx, phase):
         raise StepError("Unexpected upgrade report directory")
     before = owner.browser_upgrade
     partitioned = owner.case_id == BASELINE
-    record = {"phase": phase, "passed": False}
+    processes = getattr(owner, "browser_upgrade_processes", ())
+    starts = len(processes)
+    # Reuse the existing restart verb. A second ordinary restart has its
+    # own evidence and must retain the explicit change made after migration.
+    suffix = "restart-2" if phase == "restart" and starts == 2 else phase
+    record = {"phase": phase, "passed": False, "previousStarts": starts}
     try:
         record["retained"] = retained(data, partitioned=partitioned)
         if record["retained"] != before["retained"]:
@@ -55,20 +63,32 @@ def run(ctx, phase):
             raise StepError("The candidate installed or registered a browser module")
         record["absent"] = True
         record["core"] = observe_core(ctx.session, before["candidateSha256"])
-        if phase == "startup":
-            owner.browser_upgrade_process = (record["core"]["pid"], record["core"]["created"])
-        else:
-            previous = getattr(owner, "browser_upgrade_process", None)
-            if not previous or previous == (record["core"]["pid"], record["core"]["created"]):
-                raise StepError("The candidate upgrade did not start a new Windows process")
+        process = (record["core"]["pid"], record["core"]["created"])
+        if phase == "restart" and (not processes or process in processes):
+            raise StepError("The candidate upgrade did not start a new Windows process")
         if partitioned:
             record["nativeWindows"] = candidate_windows(ctx.session)
         record["requests"] = requests(case_dir, partitioned=partitioned)
         if record["requests"] != before["requests"]:
             raise StepError("The candidate replayed a legacy request")
-        record["passed"] = True
-        return f"{phase} preserved the historical visit and key, no new requests or plugin"
-    finally:
-        (case_dir / f"upgrade-{phase}.json").write_text(
-            json.dumps(record, indent=2, sort_keys=True), encoding="utf-8",
+        if (phase == "startup") != (starts == 0) or starts > 2:
+            raise StepError("Unexpected candidate observation sequence")
+        if starts == 0:
+            record["backup"] = startup_backup(ctx, data, before["legacyPolicy"])
+        record["documentPolicy"] = candidate_policy(
+            data, before["legacyPolicy"], partitioned=partitioned, starts=starts,
         )
+        record["passed"] = True
+    finally:
+        # Never replace a prior success or hide a failed attempt. Advance the
+        # process history only after persistence of the full observation.
+        if not record["passed"]:
+            suffix += "-failed-" + uuid.uuid4().hex
+        output = case_dir / f"upgrade-{suffix}.json"
+        try:
+            with output.open("x", encoding="utf-8") as stream:
+                json.dump(record, stream, indent=2, sort_keys=True)
+        except OSError as error:
+            raise StepError("Unsafe upgrade report destination") from error
+    owner.browser_upgrade_processes = (*processes, process)
+    return f"{phase} checked Core policy, retained history and no new requests or plugin"

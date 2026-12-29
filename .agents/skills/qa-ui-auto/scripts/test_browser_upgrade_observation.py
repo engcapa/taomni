@@ -33,7 +33,7 @@ class UpgradeEvidence(unittest.TestCase):
         ) + "\n" for path in ["/one", "/icons/one.png"]), encoding="utf8")
         self.ctx = SimpleNamespace(
             fixture_context=SimpleNamespace(case_id=CASE, case_dir=self.data, browser_upgrade={
-                "candidateSha256": "a" * 64, "requests": requests(self.data), "retained": retained(self.data)}),
+                "candidateSha256": "a" * 64, "legacyPolicy": {}, "requests": requests(self.data), "retained": retained(self.data)}),
             case_dir=self.data, session=object(),
         )
 
@@ -49,9 +49,12 @@ class UpgradeEvidence(unittest.TestCase):
         process = process or {"pid": 100, "created": 12 if phase == "startup" else 13}
         with patch.object(observation, "isolated_data_root", return_value=self.data), \
                 patch.object(observation, "observe_core", return_value=process), \
+                patch.object(observation, "candidate_policy", return_value={"legacyUnchanged": True}), \
+                patch.object(observation, "startup_backup", return_value={"pendingRows": 0}), \
                 patch.object(observation, "invoke", return_value=registry or {"value": []}):
             observation.run(self.ctx, phase)
-        return (self.data / f"upgrade-{phase}.json").read_text(encoding="utf8")
+        suffix = "restart-2" if len(self.ctx.fixture_context.browser_upgrade_processes) == 3 else phase
+        return (self.data / f"upgrade-{suffix}.json").read_text(encoding="utf8")
 
     def test_stalled_historical_writer_stops_only_its_own_driver_tree(self):
         child = MagicMock(pid=172, returncode=None)
@@ -75,6 +78,7 @@ class UpgradeEvidence(unittest.TestCase):
         for phase in ["startup", "restart"]:
             raw = self.check(phase)
             self.assertTrue(json.loads(raw)["passed"])
+            self.assertEqual("backup" in json.loads(raw), phase == "startup")
             self.assertNotIn("sensitive", raw)
             self.assertNotIn("do-not-log", raw)
             self.assertNotIn(str(self.data), raw)
@@ -97,6 +101,29 @@ class UpgradeEvidence(unittest.TestCase):
         # A recycled PID alone cannot identify an old Windows process.
         restarted = json.loads(self.check("restart", process={"pid": 50, "created": 78}))
         self.assertTrue(restarted["passed"])
+
+    def test_repeated_migration_requires_three_owned_processes_and_distinct_receipts(self):
+        first = {"pid": 5, "created": 7}
+        second = {"pid": 5, "created": 8}
+        third = {"pid": 9, "created": 10}
+        self.check(process=first)
+        one = self.check("restart", process=second)
+        with self.assertRaisesRegex(StepError, "new Windows process"):
+            self.check("restart", process=first)
+        two = self.check("restart", process=third)
+        self.assertEqual((self.data / "upgrade-restart.json").read_text("utf8"), one)
+        self.assertEqual(json.loads(two)["previousStarts"], 2)
+        self.assertEqual(len(list(self.data.glob("upgrade-restart-2-failed-*.json"))), 1)
+        with self.assertRaisesRegex(StepError, "sequence"):
+            self.check("restart", process={"pid": 11, "created": 12})
+
+    def test_unexpected_report_target_cannot_advance_the_upgrade(self):
+        path = self.data / "upgrade-startup.json"
+        path.write_bytes(b"previous")
+        with self.assertRaisesRegex(StepError, "destination"):
+            self.check()
+        self.assertEqual(path.read_bytes(), b"previous")
+        self.assertFalse(hasattr(self.ctx.fixture_context, "browser_upgrade_processes"))
 
     def test_a_different_case_or_phase_cannot_run_the_probe(self):
         with self.assertRaises(StepError):
@@ -150,7 +177,7 @@ class UpgradeEvidence(unittest.TestCase):
                                          "role": "origin", "path": url}) + "\n")
         self.ctx.fixture_context.case_id = browser_upgrade.BASELINE
         self.ctx.fixture_context.browser_upgrade = {
-            "candidateSha256": "a" * 64,
+            "candidateSha256": "a" * 64, "legacyPolicy": {},
             "retained": retained(self.data, partitioned=True),
             "requests": requests(self.data, partitioned=True),
         }

@@ -64,6 +64,21 @@ def _session_bytes() -> bytes:
             CREATE TABLE browser_bookmarks(
                 id TEXT PRIMARY KEY, title TEXT NOT NULL, url TEXT NOT NULL, created_at INTEGER NOT NULL);
             INSERT INTO browser_bookmarks VALUES('archive-only','Historical profile bookmark','https://old.example/',1);
+            CREATE TABLE browser_preferences(
+                id INTEGER PRIMARY KEY, schema_version INTEGER NOT NULL, revision INTEGER NOT NULL,
+                link_target TEXT NOT NULL, search_template TEXT NOT NULL,
+                network TEXT NOT NULL, local_html TEXT NOT NULL);
+            INSERT INTO browser_preferences VALUES(
+                1,1,9,'system','https://old.example/?q={query}','{"mode":"direct"}',
+                '{"scripts":false,"networkPolicy":"ask"}');
+            CREATE TABLE browser_download_display(
+                id INTEGER PRIMARY KEY CHECK(id=1),show_completed INTEGER NOT NULL CHECK(show_completed IN(0,1)));
+            INSERT INTO browser_download_display VALUES(1,0);
+            CREATE TABLE core_document_upgrade_input(
+                id INTEGER PRIMARY KEY CHECK(id=1), generation TEXT NOT NULL, payload TEXT NOT NULL);
+            INSERT INTO core_document_upgrade_input VALUES(
+                1,'33333333-3333-4333-8333-333333333333',
+                '{"marker":{"kind":"missing"},"fileOpenScripts":{"kind":"value","value":false}}');
             CREATE TABLE qa_restore_marker(value TEXT NOT NULL);
             INSERT INTO qa_restore_marker VALUES('mixed-restore-data');
         """)

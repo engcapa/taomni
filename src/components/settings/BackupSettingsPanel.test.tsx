@@ -147,7 +147,8 @@ it("warns about the ignored legacy Browser section of a mixed restore and clears
   fireEvent.click(trigger);
   expect(await screen.findByTestId("backup-restore-files")).toHaveTextContent("browser/portable-v1.json");
   expect(screen.queryByText(/legacy browser data will not be imported/i)).toBeNull();
-  expect(screen.getByTestId("backup-restore-confirm")).not.toHaveAccessibleDescription(/legacy browser data/i);
+  expect(screen.getByTestId("backup-restore-confirm")).toHaveAccessibleDescription(/legacy browser data is the only content/i);
+  expect(screen.getByTestId("backup-restore-confirm")).not.toHaveAccessibleDescription(/restore the other files/i);
 });
 
 it("cannot use the direct restore path when an inspection returns no review identifier", async () => {

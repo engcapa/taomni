@@ -139,6 +139,9 @@ def run_writer(old: Path, args: dict, env: dict, log) -> None:
 
 
 def setup(ctx):
+    # Load the observer after fixture registration completes.
+    from ..document_policy_evidence import historical_profile
+
     require(platform.system() == "Windows" and ctx.case_id in SOURCES,
             "legacy browser writer is restricted to the Windows upgrade scenarios")
     case = ctx.case_id
@@ -177,7 +180,7 @@ def setup(ctx):
     require(receipt.get("sourceCommit") == source and receipt.get("version") == version
             and receipt.get("identifier") == "com.taomni.app.qa" and receipt.get("profile") == "release"
             and all(receipt.get(flag) is True for flag in
-                    ["closed", "draftCreated", "temporaryReleased", "ordinaryLoaded"]),
+                    ["closed", "draftCreated", "temporaryReleased", "ordinaryLoaded", "documentChoicesSaved"]),
             "incomplete historical writer evidence")
     if partitioned:
         require(all(receipt.get(key) is True for key in ("privateLoaded", "privateClosed", "privateReleased")),
@@ -194,7 +197,12 @@ def setup(ctx):
     require(not os.path.lexists(data / "plugins/tao-browser"), "previous app installed a browser module")
     before = {"writer": receipt, "writerSha256": writer_sha256,
               "candidateSha256": candidate["binary_sha256"], "candidateSource": candidate["source_sha256"],
+              "legacyPolicy": historical_profile(data, partitioned=partitioned),
               "retained": retained(data, partitioned=partitioned),
               "requests": requests(case_dir, partitioned=partitioned)}
     (case_dir / "upgrade-before.json").write_text(json.dumps(before, sort_keys=True, indent=2), "utf-8")
+    jobs = data / "backup-control/jobs"
+    if os.path.lexists(jobs):
+        require(jobs.resolve() == jobs and jobs.is_dir(), "redirected historical job directory")
+    ctx.browser_upgrade_prior_jobs = {path.stem for path in jobs.glob("*.json")}
     ctx.browser_upgrade = before

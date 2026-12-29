@@ -1,12 +1,12 @@
 id: TC-BV2-006
-title: Reject invalid Browser payloads and apply only the other data from a mixed archive
-description: Review three case-owned archives in Settings, reject plaintext history and a bad digest, reject same-name replacement of a separate reviewed copy, then confirm the mixed archive and reconnect after the desktop relaunch. Check the actual configuration, safety copy, source files and identity directory.
+title: Verify a standalone legacy Browser archive and restore only unrelated data from a mixed archive
+description: Review three case-owned archives in Settings, reject plaintext history and a bad digest, reject same-name replacement of a separate reviewed copy, verify its identity-only replacement without restarting, then confirm the mixed archive and reconnect after the desktop relaunch. Check the actual configuration, safety copy, source files and identity directory.
 covers: [F-BACKUP-1, F-BROWSER-1, F-FILEOPEN-1]
 tags: [p1, browser, backup, native]
 modes: [native]
-ui_standard: [UI-DLG-03, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-09]
+ui_standard: [UI-DLG-03, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-09, UI-CHK-03, UI-FRM-04, UI-FBK-04, UI-DLG-05, UI-BTN-05, UI-FBK-02]
 fixtures: [reset_db, backup_cloud, file_open_files]
-timeout_sec: 300
+timeout_sec: 390
 steps:
 - open: ${cfg.app.base_url}
 - wait_for: '[data-testid="welcome-panel"]'
@@ -17,6 +17,11 @@ steps:
 - wait_for: '[data-testid="vault-setup-dialog"]'
 - vault_first_run: qa-bv2-006
 - assert_text_equals: {selector: '[data-testid="vault-state-badge"]', equals: unlocked}
+- fill: {selector: '[data-testid="settings-search-input"]', value: local HTML}
+- wait_for: '[data-testid="local-document-migration"][data-status="staged"][data-stored="false"][data-settings-revision="0"]'
+- assert_visible: '[data-testid="local-document-execution"][data-allowed="false"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: ''}
+- wait_for: '[data-testid="settings-group-toggle-backup"]'
 - click: '[data-testid="settings-group-toggle-backup"]'
 - assert_document_policy_restore: before
 - click: '[data-testid="backup-history-row"][data-file-name="browser-history.taobak"] [data-testid="backup-history-restore"]'
@@ -65,7 +70,7 @@ steps:
 - assert_file_absent: {path: '${fixture.browser_inbox}'}
 - assert_file_absent: {path: '${fixture.browser_plan}'}
 - assert_file_sha256: {path: '${fixture.restored_config}', equals: '${fixture.earlier_sha}'}
-- assert_document_policy_restore: cancelled
+- assert_file_absent: {path: '${fixture.safety_config}'}
 - click: '[data-testid="backup-history-row"][data-file-name="browser-review.taobak"] [data-testid="backup-history-restore"]'
 - wait_for: '[data-testid="backup-restore-files"]'
 - assert_text: {selector: '[data-testid="backup-restore-dialog"] [role="status"]', contains: Legacy Browser data will not be imported}
@@ -95,12 +100,54 @@ steps:
 - click: '[data-testid="backup-history-row"][data-file-name="browser-review.taobak"] [data-testid="backup-history-restore"]'
 - assert_text: {selector: '[data-testid="backup-restore-files"]', contains: browser/portable-v1.json}
 - assert_count: {selector: '[data-testid="backup-restore-files"] li', equal: 1}
-- assert_count: {selector: '[data-testid="backup-restore-dialog"] [role="status"]', equal: 0}
+- assert_text: {selector: '[data-testid="backup-restore-dialog"] [role="status"]', contains: Legacy Browser}
 - assert_not_visible: '[data-testid="backup-restore-error"]'
 - assert_disabled: '[data-testid="backup-restore-confirm"]'
+- assert_text_equals: {selector: '[data-testid="backup-restore-confirm"]', equals: Verify backup}
+- assert_attribute: {selector: '[data-testid="backup-restore-confirm"]', name: data-primary, equals: 'true'}
+- eval_readonly:
+    expression: >-
+      !/overwrite|restart/i.test(document.querySelector('dialog[open]').textContent)
+    expect_truthy: true
+- eval_readonly:
+    expression: >-
+      document.querySelectorAll('dialog[open]').length === 1 &&
+      document.querySelector('dialog[open]').dataset.testid === 'backup-restore-dialog' &&
+      !document.querySelector('dialog[open]').textContent.includes('Taomni will restore the other files')
+    expect_truthy: true
+- assert_focus_on: '[data-testid="backup-restore-cancel"]'
+- assert_text_equals: {selector: '[data-testid="backup-restore-dialog"] dl > div:last-child dd', equals: 1 file}
+- assert_attribute: {selector: '[data-testid="backup-restore-vault-password"]', name: placeholder, equals: 'Current Vault master password'}
+- screenshot: standalone-review.png
+- fill: {selector: '[data-testid="backup-restore-name"]', value: browser-review.taobak}
+- fill: {selector: '[data-testid="backup-restore-vault-password"]', value: qa-bv2-006}
+- assert_enabled: '[data-testid="backup-restore-confirm"]'
+- click: '[data-testid="backup-restore-confirm"]'
+- assert_text: {selector: '[data-testid="backup-restore-dialog"]', contains: No files changed}
+- assert_not_visible: '[data-testid="backup-restore-staged"]'
+- assert_not_visible: '[data-testid="backup-restore-error"]'
+- assert_attribute: {selector: '[data-testid="backup-restore-dialog"] [role="status"]', name: data-result, equals: verified}
+- assert_count: {selector: '[data-testid="backup-restore-confirm"]', equal: 0}
+- assert_count: {selector: '[data-testid="backup-restore-name"]', equal: 0}
+- assert_count: {selector: '[data-testid="backup-restore-vault-password"]', equal: 0}
+- assert_text_equals: {selector: '[data-testid="backup-restore-cancel"]', equals: Close}
+- assert_focus_on: '[data-testid="backup-restore-cancel"]'
+- press: Tab
+- assert_focus_on: '[data-testid="backup-restore-cancel"]'
+- assert_text_equals: {selector: '[data-testid="backup-restore-dialog"] dl > div:last-child dd', equals: 1 file}
+- screenshot: standalone-verified.png
+- assert_file_absent: {path: '${fixture.restore_intent_path}'}
+- assert_file_absent: {path: '${fixture.pending_restore_path}'}
+- assert_file_absent: {path: '${fixture.restore_journal_path}'}
+- assert_file_absent: {path: '${fixture.browser_inbox}'}
+- assert_file_absent: {path: '${fixture.browser_plan}'}
+- assert_file_absent: {path: '${fixture.safety_config}'}
+- assert_file_sha256: {path: '${fixture.review_path}', equals: '${fixture.review_replacement_sha}'}
+- assert_file_sha256: {path: '${fixture.restored_config}', equals: '${fixture.earlier_sha}'}
 - press: Escape
 - assert_not_visible: '[data-testid="backup-restore-dialog"]'
 - assert_focus_on: '[data-testid="backup-history-row"][data-file-name="browser-review.taobak"] [data-testid="backup-history-restore"]'
+- assert_document_policy_restore: cancelled
 - click: '[data-testid="backup-history-row"][data-file-name="browser-mixed.taobak"] [data-testid="backup-history-restore"]'
 - wait_for: '[data-testid="backup-restore-files"]'
 - assert_text: {selector: '[data-testid="backup-restore-dialog"] [role="status"]', contains: Legacy Browser data will not be imported}
@@ -123,13 +170,15 @@ steps:
 - assert_file_sha256: {path: '${fixture.history_path}', equals: '${fixture.history_sha}'}
 - assert_file_sha256: {path: '${fixture.damaged_path}', equals: '${fixture.damaged_sha}'}
 - assert_document_policy_restore: restored
-- click: '[data-testid="side-tab-browser"]'
-- wait_for: '[data-testid="browser-workspace"]'
-- click: '[data-testid="browser-identity"]'
-- assert_visible: '[data-testid="browser-identity-current"]'
-- assert_count: {selector: '[data-testid="browser-identity-dialog"] [data-identity-select][data-identity-name="QA Restored Identity"]', equal: 0}
-- click: '[data-testid="browser-identity-close"]'
-- assert_not_visible: '[data-testid="browser-identity-dialog"]'
+- assert_count: {selector: '[data-testid="side-tab-browser"], [data-testid="browser-workspace"]', equal: 0}
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: local HTML}
+- wait_for: '[data-testid="local-document-migration"][data-status="migrated"][data-stored="true"][data-settings-revision="19"]'
+- assert_visible: '[data-testid="local-document-scripts"][aria-checked="true"]'
+- assert_visible: '[data-testid="local-document-execution"][data-allowed="false"]'
+- click: '[data-testid="tab-item"][data-tab-type="settings"] [data-testid="tab-close"]'
+- assert_not_visible: '[data-testid="tab-item"][data-tab-type="settings"]'
 - assert_no_runtime_errors: null
 - seed_storage: {key: taomni.browser.localHtmlPending.v1, value: '[{"docKey":"archived","path":"${fixture.file_open_root}/report.html","name":"report.html","origin":"viewer-tabs","source":"local","addedAt":1,"allowNetwork":true}]'}
 - reload_window: null
@@ -158,147 +207,203 @@ verification:
   requirements:
   - id: VAULT
     requirement: Prepare an isolated current Vault before inspecting the fixture archives.
-    actions: [3, 4, 6, 8, 10]
+    actions: [3, 4, 6, 8, 15]
     checkpoints:
     - {step: 5, expectation: 'The fixture starts with a fresh Vault.'}
     - {step: 9, expectation: 'The current Vault has a password and is unlocked.'}
-    - {step: 11, expectation: 'The fresh profile has no committed Core preference or archived sentinel.'}
-    results: [5, 9, 11]
+    - {step: 16, expectation: 'Only fresh generation-bound evidence is staged. There is no committed choice, legacy table, identity or unrelated archived row.'}
+    results: [5, 9, 16]
   - id: REJECT-HISTORY
     requirement: Plaintext history blocks the complete restore even when Browser data is excluded.
     ui_standard: [UI-DLG-04, UI-DLG-07, UI-DLG-09]
-    actions: [12, 15]
+    actions: [17, 20]
     checkpoints:
-    - {step: 13, expectation: 'The alert identifies the exact reason for rejection.'}
-    - {step: 14, expectation: 'Confirmation is unavailable after failed verification.'}
-    - {step: 16, expectation: 'Escape closes this inspection.'}
-    - {step: 17, expectation: 'Focus returns to the browser-history archive trigger.'}
-    - {step: 18, expectation: 'There is no pending restore intent.'}
-    - {step: 19, expectation: 'The staged directory is absent.'}
-    - {step: 20, expectation: 'No restore journal remains.'}
-    - {step: 21, expectation: 'There is no portable Browser inbox.'}
-    - {step: 22, expectation: 'There is no Browser import plan.'}
-    - {step: 23, expectation: 'The live configuration remains byte-for-byte unchanged.'}
-    - {step: 24, expectation: 'No restore attempt replaced the live configuration.'}
-    - {step: 25, expectation: 'The rejected archive remains unchanged.'}
-    results: [13, 14, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]
+    - {step: 18, expectation: 'The alert identifies the exact reason for rejection.'}
+    - {step: 19, expectation: 'Confirmation is unavailable after failed verification.'}
+    - {step: 21, expectation: 'Escape closes this inspection.'}
+    - {step: 22, expectation: 'Focus returns to the browser-history archive trigger.'}
+    - {step: 23, expectation: 'There is no pending restore intent.'}
+    - {step: 24, expectation: 'The staged directory is absent.'}
+    - {step: 25, expectation: 'No restore journal remains.'}
+    - {step: 26, expectation: 'There is no portable Browser inbox.'}
+    - {step: 27, expectation: 'There is no Browser import plan.'}
+    - {step: 28, expectation: 'The live configuration remains byte-for-byte unchanged.'}
+    - {step: 29, expectation: 'No restore attempt replaced the live configuration.'}
+    - {step: 30, expectation: 'The rejected archive remains unchanged.'}
+    results: [18, 19, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]
   - id: REJECT-DAMAGED
     requirement: A wrong member digest blocks the complete restore even when Browser data is excluded.
     ui_standard: [UI-DLG-04, UI-DLG-07, UI-DLG-09]
-    actions: [26, 29]
+    actions: [31, 34]
     checkpoints:
-    - {step: 27, expectation: 'The alert identifies the exact reason for rejection.'}
-    - {step: 28, expectation: 'Confirmation is unavailable after failed verification.'}
-    - {step: 30, expectation: 'Escape closes this inspection.'}
-    - {step: 31, expectation: 'Focus returns to the browser-damaged archive trigger.'}
-    - {step: 32, expectation: 'There is no pending restore intent.'}
-    - {step: 33, expectation: 'The staged directory is absent.'}
-    - {step: 34, expectation: 'No restore journal remains.'}
-    - {step: 35, expectation: 'There is no portable Browser inbox.'}
-    - {step: 36, expectation: 'There is no Browser import plan.'}
-    - {step: 37, expectation: 'The live configuration remains byte-for-byte unchanged.'}
-    - {step: 38, expectation: 'No restore attempt replaced the live configuration.'}
-    - {step: 39, expectation: 'The rejected archive remains unchanged.'}
-    results: [27, 28, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39]
+    - {step: 32, expectation: 'The alert identifies the exact reason for rejection.'}
+    - {step: 33, expectation: 'Confirmation is unavailable after failed verification.'}
+    - {step: 35, expectation: 'Escape closes this inspection.'}
+    - {step: 36, expectation: 'Focus returns to the browser-damaged archive trigger.'}
+    - {step: 37, expectation: 'There is no pending restore intent.'}
+    - {step: 38, expectation: 'The staged directory is absent.'}
+    - {step: 39, expectation: 'No restore journal remains.'}
+    - {step: 40, expectation: 'There is no portable Browser inbox.'}
+    - {step: 41, expectation: 'There is no Browser import plan.'}
+    - {step: 42, expectation: 'The live configuration remains byte-for-byte unchanged.'}
+    - {step: 43, expectation: 'No restore attempt replaced the live configuration.'}
+    - {step: 44, expectation: 'The rejected archive remains unchanged.'}
+    results: [32, 33, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44]
   - id: INSPECT
     requirement: Show the complete inventory and exclusion before confirmation. A safe cancellation returns to the initiating row.
     ui_standard: [UI-DLG-03, UI-DLG-04, UI-DLG-06, UI-DLG-07]
-    actions: [40, 49]
+    actions: [45, 54]
     checkpoints:
-    - {step: 41, expectation: 'The original Browser member is still listed.'}
-    - {step: 42, expectation: 'The unrelated configuration is listed.'}
-    - {step: 43, expectation: 'The original session database is included in the reviewed inventory.'}
-    - {step: 44, expectation: 'The visible status explains that the historical Browser segment is excluded.'}
-    - {step: 45, expectation: 'The warning stays within the modal confirmation.'}
-    - {step: 46, expectation: 'The initial focus is on Cancel.'}
-    - {step: 47, expectation: 'An empty archive name cannot authorize restoration.'}
-    - {step: 50, expectation: 'Escape closes this inspection.'}
-    - {step: 51, expectation: 'Focus returns to the browser-mixed archive trigger.'}
-    - {step: 52, expectation: 'There is no pending restore intent.'}
-    - {step: 53, expectation: 'The staged directory is absent.'}
-    - {step: 54, expectation: 'No restore journal remains.'}
-    - {step: 55, expectation: 'There is no portable Browser inbox.'}
-    - {step: 56, expectation: 'There is no Browser import plan.'}
-    - {step: 57, expectation: 'Cancellation left the original configuration intact.'}
-    - {step: 58, expectation: 'The rejected archives and cancellation retained the original generation and empty policy.'}
-    results: [41, 42, 43, 44, 45, 46, 47, 50, 51, 52, 53, 54, 55, 56, 57, 58]
+    - {step: 46, expectation: 'The original Browser member is still listed.'}
+    - {step: 47, expectation: 'The unrelated configuration is listed.'}
+    - {step: 48, expectation: 'The original session database is included in the reviewed inventory.'}
+    - {step: 49, expectation: 'The visible status explains that the historical Browser segment is excluded.'}
+    - {step: 50, expectation: 'The warning stays within the modal confirmation.'}
+    - {step: 51, expectation: 'The initial focus is on Cancel.'}
+    - {step: 52, expectation: 'An empty archive name cannot authorize restoration.'}
+    - {step: 55, expectation: 'Escape closes this inspection.'}
+    - {step: 56, expectation: 'Focus returns to the browser-mixed archive trigger.'}
+    - {step: 57, expectation: 'There is no pending restore intent.'}
+    - {step: 58, expectation: 'The staged directory is absent.'}
+    - {step: 59, expectation: 'No restore journal remains.'}
+    - {step: 60, expectation: 'There is no portable Browser inbox.'}
+    - {step: 61, expectation: 'There is no Browser import plan.'}
+    - {step: 62, expectation: 'Cancellation left the original configuration intact.'}
+    - {step: 63, expectation: 'Cancellation created no safety copy.'}
+    results: [46, 47, 48, 49, 50, 51, 52, 55, 56, 57, 58, 59, 60, 61, 62, 63]
   - id: CHANGED
-    requirement: A different valid archive under the same name requires a new review and cannot use the earlier consent.
+    requirement: 'A different valid archive under the same name requires a new review and cannot use the earlier consent.'
     ui_standard: [UI-DLG-04, UI-DLG-07, UI-DLG-09]
-    actions: [59, 62, 63, 66, 68, 82, 85, 91]
+    actions: [64, 67, 68, 71, 73, 87, 90, 129]
     checkpoints:
-    - {step: 61, expectation: 'The visible status explains that the historical Browser segment is excluded.'}
-    - {step: 64, expectation: 'The original review is complete before the archive is changed.'}
-    - {step: 65, expectation: 'The disposable review copy starts as the exact mixed archive.'}
-    - {step: 67, expectation: 'The same filename now contains another valid identity-only backup.'}
-    - {step: 69, expectation: 'The dialog asks the user to inspect the changed backup again.'}
-    - {step: 70, expectation: 'Consent from the old review cannot be retried.'}
-    - {step: 71, expectation: 'The stale confirmation cannot be edited.'}
-    - {step: 72, expectation: 'The stale password field is disabled.'}
-    - {step: 73, expectation: 'The enabled cancellation action receives focus.'}
-    - {step: 74, expectation: 'A stale review produces no successful staging receipt.'}
-    - {step: 75, expectation: 'There is no pending restore intent.'}
-    - {step: 76, expectation: 'The staged directory is absent.'}
-    - {step: 77, expectation: 'No restore journal remains.'}
-    - {step: 78, expectation: 'There is no portable Browser inbox.'}
-    - {step: 79, expectation: 'There is no Browser import plan.'}
-    - {step: 80, expectation: 'The changed review left the live configuration intact.'}
-    - {step: 81, expectation: 'The refused confirmation never edits the replacement backup.'}
-    - {step: 83, expectation: 'Escape closes this inspection.'}
-    - {step: 84, expectation: 'Focus returns to the browser-review archive trigger.'}
-    - {step: 86, expectation: 'The same row can be inspected afresh.'}
-    - {step: 87, expectation: 'The new review now shows exactly the standalone identity payload.'}
-    - {step: 88, expectation: 'The obsolete mixed import warning no longer applies.'}
-    - {step: 89, expectation: 'No rejection from the earlier review survives.'}
-    - {step: 90, expectation: 'The newly reviewed archive requires fresh consent.'}
-    - {step: 92, expectation: 'Escape closes this inspection.'}
-    - {step: 93, expectation: 'Focus returns to the browser-review archive trigger.'}
-    results: [61, 64, 65, 67, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 83, 84, 86, 87, 88, 89, 90, 92, 93]
+    - {step: 66, expectation: 'The visible status explains that the historical Browser segment is excluded.'}
+    - {step: 69, expectation: 'The original review is complete before the archive is changed.'}
+    - {step: 70, expectation: 'The disposable review copy starts as the exact mixed archive.'}
+    - {step: 72, expectation: 'The original cancelled profile was checked before replacement. The same filename now contains another valid identity-only backup.'}
+    - {step: 74, expectation: 'The dialog asks the user to inspect the changed backup again.'}
+    - {step: 75, expectation: 'Consent from the old review cannot be retried.'}
+    - {step: 76, expectation: 'The stale confirmation cannot be edited.'}
+    - {step: 77, expectation: 'The stale password field is disabled.'}
+    - {step: 78, expectation: 'The enabled cancellation action receives focus.'}
+    - {step: 79, expectation: 'A stale review produces no successful staging receipt.'}
+    - {step: 80, expectation: 'There is no pending restore intent.'}
+    - {step: 81, expectation: 'The staged directory is absent.'}
+    - {step: 82, expectation: 'No restore journal remains.'}
+    - {step: 83, expectation: 'There is no portable Browser inbox.'}
+    - {step: 84, expectation: 'There is no Browser import plan.'}
+    - {step: 85, expectation: 'The changed review left the live configuration intact.'}
+    - {step: 86, expectation: 'The refused confirmation never edits the replacement backup.'}
+    - {step: 88, expectation: 'Escape closes this inspection.'}
+    - {step: 89, expectation: 'Focus returns to the browser-review archive trigger.'}
+    - {step: 91, expectation: 'The same row can be inspected afresh.'}
+    - {step: 92, expectation: 'The new review now shows exactly the standalone identity payload.'}
+    - {step: 93, expectation: 'The replacement has a standalone legacy data notice.'}
+    - {step: 94, expectation: 'No rejection from the earlier review survives.'}
+    - {step: 95, expectation: 'The newly reviewed archive requires fresh consent.'}
+    - {step: 130, expectation: 'Escape closes this inspection.'}
+    - {step: 131, expectation: 'Focus returns to the browser-review archive trigger.'}
+    results: [66, 69, 70, 72, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 88, 89, 91, 92, 93, 94, 95, 130, 131]
   - id: APPLY
-    requirement: Confirm only the reviewed archive and verify its unrelated data after the application's own relaunch.
+    requirement: 'Confirm only the reviewed archive and verify its unrelated data after the application''s own relaunch.'
     ui_standard: [UI-DLG-09]
-    actions: [94, 97, 98, 99, 102, 103]
+    actions: [133, 136, 137, 138, 141, 142]
     checkpoints:
-    - {step: 96, expectation: 'The visible status explains that the historical Browser segment is excluded.'}
-    - {step: 101, expectation: 'Unlock still requires the current master password.'}
-    - {step: 104, expectation: 'The original Vault unlocks after relaunch.'}
-    - {step: 105, expectation: 'The restored configuration contains the exact archived bytes.'}
-    - {step: 106, expectation: 'The retained safety copy contains the previous configuration.'}
-    - {step: 107, expectation: 'There is no pending restore intent.'}
-    - {step: 108, expectation: 'The staged directory is absent.'}
-    - {step: 109, expectation: 'No restore journal remains.'}
-    - {step: 110, expectation: 'There is no portable Browser inbox.'}
-    - {step: 111, expectation: 'There is no Browser import plan.'}
-    - {step: 112, expectation: 'The mixed archive keeps its original digest.'}
-    - {step: 113, expectation: 'The history archive keeps its original digest.'}
-    - {step: 114, expectation: 'The damaged archive keeps its original digest.'}
-    - {step: 115, expectation: 'The restored generation contains the original Core preference and unrelated row without a raw Browser bookmark.'}
-    results: [96, 101, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115]
-  - id: NO-IDENTITY
-    requirement: The transitional identity manager does not consume a mixed archive.
-    actions: [116, 118, 121]
-    checkpoints:
-    - {step: 119, expectation: 'The active ordinary identity remains available.'}
-    - {step: 120, expectation: 'No ordinary identity from the mixed archive was installed.'}
-    - {step: 122, expectation: 'The existing identity dialog dismisses normally.'}
-    - {step: 123, expectation: 'Restore and identity inspection cause no renderer errors.'}
-    results: [119, 120, 122, 123]
+    - {step: 135, expectation: 'The visible status explains that the historical Browser segment is excluded.'}
+    - {step: 140, expectation: 'Unlock still requires the current master password.'}
+    - {step: 143, expectation: 'The original Vault unlocks after relaunch.'}
+    - {step: 144, expectation: 'The restored configuration contains the exact archived bytes.'}
+    - {step: 145, expectation: 'The retained safety copy contains the previous configuration.'}
+    - {step: 146, expectation: 'There is no pending restore intent.'}
+    - {step: 147, expectation: 'The staged directory is absent.'}
+    - {step: 148, expectation: 'No restore journal remains.'}
+    - {step: 149, expectation: 'There is no portable Browser inbox.'}
+    - {step: 150, expectation: 'There is no Browser import plan.'}
+    - {step: 151, expectation: 'The mixed archive keeps its original digest.'}
+    - {step: 152, expectation: 'The history archive keeps its original digest.'}
+    - {step: 153, expectation: 'The damaged archive keeps its original digest.'}
+    - {step: 154, expectation: 'The restored generation contains the original revision 19 and unrelated row. All three legacy tables are empty, the archived input was discarded and there is no online identity.'}
+    results: [135, 140, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154]
   - id: OFFLINE-POLICY
-    requirement: A saved opt-in and a legacy network hint cannot enable the offline report's author scripts or network access.
-    actions: [125, 126, 129, 135, 138, 139]
+    requirement: 'A saved opt-in and a legacy network hint cannot enable the offline report''s author scripts or network access.'
+    actions: [166, 167, 170, 176, 179, 180]
     checkpoints:
-    - {step: 128, expectation: 'The historical entry cannot mount a preview without explicit action.'}
-    - {step: 131, expectation: 'A stored scripts preference cannot authorize an author script.'}
-    - {step: 132, expectation: 'The legacy network hint is ignored.'}
-    - {step: 133, expectation: 'The preview retains an opaque sandbox.'}
-    - {step: 134, expectation: 'The frame does not disclose its referrer.'}
-    - {step: 137, expectation: 'The report load handler did not emit its script markers.'}
-    - {step: 141, expectation: 'The original source contains the author script and its positive log marker.'}
-    - {step: 142, expectation: 'Opening the preview does not edit the source file.'}
-    - {step: 143, expectation: 'Preview and reload keep the restored generation and exact saved revision without importing the bookmark.'}
-    - {step: 145, expectation: 'The renderer reports no runtime errors.'}
-    results: [128, 131, 132, 133, 134, 137, 141, 142, 143, 145]
+    - {step: 169, expectation: 'The historical entry cannot mount a preview without explicit action.'}
+    - {step: 172, expectation: 'A stored scripts preference cannot authorize an author script.'}
+    - {step: 173, expectation: 'The legacy network hint is ignored.'}
+    - {step: 174, expectation: 'The preview retains an opaque sandbox.'}
+    - {step: 175, expectation: 'The frame does not disclose its referrer.'}
+    - {step: 178, expectation: 'The report load handler did not emit its script markers.'}
+    - {step: 182, expectation: 'The original source contains the author script and its positive log marker.'}
+    - {step: 183, expectation: 'Opening the preview does not edit the source file.'}
+    - {step: 184, expectation: 'Preview and reload keep the restored generation and exact saved revision without importing the bookmark.'}
+    - {step: 186, expectation: 'The renderer reports no runtime errors.'}
+    results: [169, 172, 173, 174, 175, 178, 182, 183, 184, 186]
+  - id: V-02-FRESH
+    requirement: Observe the first exclusive migration input on a newly initialized profile before inspecting archives.
+    ui_standard: [UI-FRM-04, UI-FBK-04]
+    actions: [10, 13]
+    checkpoints:
+    - {step: 11, expectation: "The initial renderer has staged its missing inputs without a committed policy."}
+    - {step: 12, expectation: "The initial profile cannot run page scripts."}
+    - {step: 14, expectation: "The normal Backup section is available again."}
+    results: [11, 12, 14]
+  - id: V-10-VERIFY-ONLY
+    requirement: 'Review the identity-only replacement from scratch. Verify it without staging a restore or requesting a restart.'
+    ui_standard: [UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-09]
+    actions: [90, 104, 105, 107, 129]
+    checkpoints:
+    - {step: 99, expectation: 'The old mixed-archive explanation is gone.'}
+    - {step: 100, expectation: 'Verification still starts on the safe dismissal control.'}
+    - {step: 101, expectation: 'The inventory identifies one file, matching the standalone member.'}
+    - {step: 102, expectation: 'The password placeholder asks for the current credential without implying a destructive restore.'}
+    - {step: 106, expectation: 'Fresh consent is accepted only for the reviewed replacement.'}
+    - {step: 108, expectation: 'The confirmation reports verification without applying any files.'}
+    - {step: 109, expectation: 'The standalone identity cannot request a relaunch.'}
+    - {step: 110, expectation: 'A valid excluded payload does not produce an error.'}
+    - {step: 121, expectation: 'Validation creates no pending intent.'}
+    - {step: 122, expectation: 'Validation creates no staging directory.'}
+    - {step: 123, expectation: 'Validation creates no restore journal.'}
+    - {step: 124, expectation: 'Validation creates no legacy inbox.'}
+    - {step: 125, expectation: 'Validation creates no import plan.'}
+    - {step: 126, expectation: 'Validation creates no safety copy.'}
+    - {step: 127, expectation: 'The validated archive itself is unchanged.'}
+    - {step: 128, expectation: 'The previous configuration is still in place.'}
+    - {step: 132, expectation: 'After dismissal the original session, profile generation, pending evidence, configuration and source hashes still match. No identity was provisioned.'}
+    results: [99, 100, 101, 102, 106, 108, 109, 110, 121, 122, 123, 124, 125, 126, 127, 128, 132]
+  - id: NO-IDENTITY
+    requirement: 'Inspect the restored preference in General and prove the historical identity was never published.'
+    ui_standard: [UI-FRM-04, UI-FBK-04, UI-CHK-03]
+    actions: [138, 156, 158, 162]
+    checkpoints:
+    - {step: 154, expectation: 'Only this confirmed restore advances the generation. No staged input, old preferences, bookmarks, download choice, identity storage or module is published.'}
+    - {step: 155, expectation: 'The online sidebar and workspace are absent after relaunch.'}
+    - {step: 159, expectation: 'The original committed revision appears in General after restore.'}
+    - {step: 160, expectation: 'The saved preference from the mixed archive survives.'}
+    - {step: 161, expectation: 'The restored choice grants no author script execution.'}
+    - {step: 163, expectation: 'Settings closes normally.'}
+    - {step: 164, expectation: 'Identity exclusion and policy readback emit no runtime errors.'}
+    results: [154, 155, 159, 160, 161, 163, 164]
+  - id: V-10-VERIFY-RESULT
+    requirement: 'Verify only the standalone identity and keep the result accessible without offering another submission.'
+    ui_standard: [UI-DLG-03, UI-DLG-04, UI-DLG-05, UI-DLG-06, UI-DLG-07, UI-DLG-09, UI-BTN-05, UI-FBK-02]
+    actions: [90, 107, 117]
+    checkpoints:
+    - {step: 96, expectation: 'The standalone action offers verification without a destructive restore.'}
+    - {step: 97, expectation: 'Verification uses the standard primary action.'}
+    - {step: 98, expectation: 'The review contains no destructive restart or overwrite instructions.'}
+    - {step: 111, expectation: 'Verification has its own completion state.'}
+    - {step: 112, expectation: 'The same verification cannot be submitted again.'}
+    - {step: 113, expectation: 'The previous archive-name approval is no longer editable.'}
+    - {step: 114, expectation: 'The password field is gone after verification.'}
+    - {step: 115, expectation: 'The result has a single explicit dismissal.'}
+    - {step: 116, expectation: 'Focus moved to Close after verification.'}
+    - {step: 118, expectation: 'Tab stays with the only control in the modal result.'}
+    - {step: 119, expectation: 'The verified inventory still contains exactly one file.'}
+    results: [96, 97, 98, 111, 112, 113, 114, 115, 116, 118, 119]
   visual:
+  - check: Compare standalone-review.png and standalone-verified.png.
+    method: manual
+    reason: Look for the one-member list, a verification action distinct from mixed restore and a legible final status with a single Close button.
   - check: Inspect mixed-archive-warning.png for readable warning text and complete reachability of all three inventory entries and the cancel button.
     method: manual
     reason: Visual clipping and contrast require review on the running platform.

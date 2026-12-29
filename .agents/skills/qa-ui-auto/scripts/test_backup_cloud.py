@@ -87,6 +87,15 @@ class BackupCloudFixtureTest(TestCase):
                                          [(1, 1, 19, 1, "plugin", "migrated", 0)])
                         self.assertEqual(session.execute("SELECT id FROM browser_bookmarks").fetchall(),
                                          [("archive-only",)])
+                        self.assertEqual(session.execute(
+                            "SELECT revision,link_target,json_type(local_html,'$.scripts') FROM browser_preferences"
+                        ).fetchall(), [(9, "system", "false")])
+                        self.assertEqual(session.execute("SELECT * FROM browser_download_display").fetchall(),
+                                         [(1, 0)])
+                        self.assertEqual(session.execute(
+                            "SELECT generation,json_type(payload,'$.fileOpenScripts.value') "
+                            "FROM core_document_upgrade_input"
+                        ).fetchall(), [("33333333-3333-4333-8333-333333333333", "false")])
                         self.assertEqual(session.execute("SELECT value FROM qa_restore_marker").fetchall(),
                                          [("mixed-restore-data",)])
             backup_cloud.teardown(ctx)
