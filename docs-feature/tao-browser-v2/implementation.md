@@ -62,7 +62,7 @@
 | [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，混合恢复及已提交偏好读取已接入，首次迁移待旧写入者停写，前置未验收） |
 | [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | IN_PROGRESS（`feat/browser-v2`，书签分派、最近连接及 JSON/CSV 往返已接入，移动端和 IM 旧入口已关闭，默认询问、系统目标与书签入口已接入，签名模块交付和最终 Core-only 待验证） |
 | [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | IN_PROGRESS（`feat/browser-v2`，本地 HTML 与网页链接设置已迁至常规，离线设置及分离窗实测通过，009、010 文件边界本地复验通过，旧在线组退役与最终验收待完成） |
-| [01G](#task-01g) | 删除在线运行链并验证 Core-only | 01A～01F、01H | V-00、V-01、V-02、V-03、V-13 | R-01、R-04 | PLANNED |
+| [01G](#task-01g) | 删除在线运行链并验证 Core-only | 01A～01F、01H | V-00、V-01、V-02、V-03、V-13 | R-01、R-04 | IN_PROGRESS（`feat/browser-v2`，已保留摘除前 Windows 基线，按独立工作树整合，前置与最终验收仍开放） |
 | [01H](#task-01h) | 抽取出口转发适配库 | 00A | V-03、V-09 | R-08 | IN_REVIEW（`feat/browser-v2`，Windows 实测通过；前置及托管未验收） |
 | [02A](#task-02a) | 原型供应链和签名包 | 00A | V-04 | R-05 | IN_PROGRESS（`feat/browser-v2`，用户明确要求同步推进 Windows CEF 隔离原型，00A 前置及正式签名未验收） |
 | [02B](#task-02b) | 控制端、主循环与沙箱对照 | 02A | V-04 | R-06 | IN_PROGRESS（`feat/browser-v2`，Windows 隔离包已实装，profile 已修正，网络服务回落被拒绝，[G-CEF-01](g-cef-01-review.md) 尚未通过） |
@@ -245,6 +245,7 @@
 - **实施与交付**　R/lib.rs、state/core.rs、windowing/、main.rs、src-tauri/build.rs、capabilities/browser.json、Cargo、src/layouts/main/、stores、stubs、nativeAppMenu.ts。完成 §3.2 步骤 7 与兼容索引，删除 01B 的代理复核适配点。`taomni-browser-http1`、`taomni-browser-routing` 和 01H 的共享 crate 保留。删除前在 PR 中记录旧 surface 代码的参考提交。
 - **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-008、TC-WS-070、TC-EXPLORER-013。拟补 `TC-BV2-009`（B+N，`TC-BV2-009-core-only.testcase.yaml`）。
 - **新增步骤与通过条件**　升级旧 activeSideTab 和分离窗口状态，确认旧 IPC 全部失效、无在线菜单、无 CEF 文件和进程。重开文件、SFTP、终端、截图及模块，验证可交互、加载内容、窗口关闭重开及无运行错误。
+- **摘除前对照**　旧 surface 参考提交 `3d6208c85cf4781691e1a6bfe91e0bfe86982262` 的 `src/layouts/main/BrowserSurfaceSlot.tsx` 与 `src-tauri/src/browser/layout_delivery.rs` 对应 Git 对象分别为 `28de8614b900dfdcb7e138f616dbab25579c99c4` 和 `d271663f9ba663f28e1050c3d7b489b55cc781af`，与设计起点一致。旧设置和 Core 相邻操作的 [Windows 对照](windows-core-checkpoints.md#2026-12-29--01g-final-online-reference) 经 Browser 5/5、Native 4/4 核对。此阶段按 D-01、DEC-11 在集成分支准备整体验证，不向用户投放中间态。需要另行核验 48 个基线 IPC、过渡时新增命令、存量配置及真实旧版本升级。
 - **合回条件**　本卡通过后 Phase 0 才算完整。合回 `main` 前按 DEC-14 取得用户确认，并准备设计 §3.0 要求的发行说明。
 
 <a id="task-01h"></a>
