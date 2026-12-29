@@ -9,7 +9,9 @@ fn shell_routes_are_exact_and_preview_documents_have_no_module_or_settings_autho
         ("notes-a-b", "#notes=a_b", true),
         ("plugin-mail", "#plugin=mail", true),
         ("html-preview-abc", "#html-preview=abc", true),
-        ("browser-foo", "#browser=foo", true),
+        ("browser-foo", "#browser=foo", false),
+        ("html-preview-foo", "#browser=foo", false),
+        ("browser-foo", "#html-preview=foo", false),
         ("plugin-other", "#plugin=mail", false),
         ("terminal-one", "#notes=one", false),
         ("plugin-mail", "", false),
@@ -24,6 +26,7 @@ fn shell_routes_are_exact_and_preview_documents_have_no_module_or_settings_autho
     assert!(permitted("terminal-one", "terminal", None, None));
     assert!(permitted("notes-one", "notepad", None, None));
     assert!(permitted("html-preview-abc", "browser-local", None, None));
+    assert!(!permitted("browser-foo", "browser-local", None, None));
     assert!(!permitted("html-preview-abc", "terminal", None, None));
     assert!(!permitted("plugin-mail", "mail", None, None));
     assert!(!permitted("main", "signed-module", None, None));

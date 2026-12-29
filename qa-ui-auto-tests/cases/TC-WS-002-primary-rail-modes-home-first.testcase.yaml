@@ -1,6 +1,6 @@
 id: TC-WS-002
 title: Primary navigation and the Sessions sidebar
-description: The primary rail is Home, Workspaces, Sessions, Browser, Explorer, Tao Notepad, TaOffice and Tools; Home launch actions remain available. Crew is retained on Home and in global search.
+description: The primary rail is Home, Workspaces, Sessions, Explorer, Tao Notepad, TaOffice and Tools; Home launch actions remain available. Crew is retained on Home and in global search.
 modes:
 - browser
 - native
@@ -14,7 +14,7 @@ tags:
 - regression
 fixtures:
 - reset_db
-ui_standard: [UI-PNL-03]
+ui_standard: [UI-PNL-03, UI-KEY-02, UI-SRF-04, UI-A11Y-01]
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}
@@ -33,7 +33,6 @@ steps:
     - nav-mode-home
     - nav-mode-workspaces
     - side-tab-sessions
-    - side-tab-browser
     - side-tab-explorer
     - side-tab-notepad
     - side-tab-taoffice
@@ -63,6 +62,26 @@ steps:
 - assert_not_visible: '[data-testid="expanded-sidebar-panel"]'
 - click: '[data-testid="side-tab-sessions"]'
 - assert_visible: '[data-testid="session-tree"]'
+- press: {selector: '[data-testid="nav-mode-home"]', key: Enter}
+- wait_for: '[data-testid="welcome-panel"]'
+- assert_attribute: {selector: '[data-testid="nav-mode-home"]', name: aria-pressed, equals: 'true'}
+- assert_count: {selector: '[data-testid="side-tab-browser"]', equal: 0}
+- assert_count: {selector: '[data-testid="side-tab-html-preview"]', equal: 0}
+- assert_items:
+    selector: '[data-testid="sidebar-rail"] [data-testid="rail-mode-group"] button'
+    attribute: data-testid
+    equals:
+    - nav-mode-home
+    - nav-mode-workspaces
+    - side-tab-sessions
+    - side-tab-explorer
+    - side-tab-notepad
+    - side-tab-taoffice
+    - side-tab-tools
+- press: {selector: '[data-testid="side-tab-sessions"]', key: Enter}
+- wait_for: '[data-testid="tab-item"][data-tab-type="terminal"][data-active="true"]'
+- assert_attribute: {selector: '[data-testid="side-tab-sessions"]', name: aria-pressed, equals: 'true'}
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -77,8 +96,8 @@ verification:
     - {step: 29, expectation: The expanded sidebar is hidden.}
     - {step: 31, expectation: The Sessions rail opens the sidebar again.}
   - id: R1
-    requirement: The primary rail has all eight entries in order, the duplicate top robot is absent, one bottom chat entry remains and Home, Workspaces, Sessions, Browser,
-      Explorer and Tools navigation works.
+    requirement: The seven permanent rail entries keep their order. Home, Workspaces, Sessions and Tools remain reachable.
+      The online Browser entry is gone and an empty HTML preview has no rail button.
     actions:
     - 3
     - 16
@@ -101,7 +120,7 @@ verification:
       expectation: '{"assert_visible": "[data-testid=\"sidebar-rail\"] [data-testid=\"side-tab-tools\"]"}'
     - step: 10
       expectation: '{"assert_items": {"selector": "[data-testid=\"sidebar-rail\"] [data-testid=\"rail-mode-group\"] button", "attribute": "data-testid",
-        "equals": ["nav-mode-home", "nav-mode-workspaces", "side-tab-sessions", "side-tab-browser", "side-tab-explorer", "side-tab-notepad", "side-tab-taoffice", "side-tab-tools"]}}'
+        "equals": ["nav-mode-home", "nav-mode-workspaces", "side-tab-sessions", "side-tab-explorer", "side-tab-notepad", "side-tab-taoffice", "side-tab-tools"]}}'
     - step: 12
       expectation: '{"wait_for": "[data-testid=\"collapsed-sidebar-rail\"]"}'
     - step: 13
@@ -138,12 +157,26 @@ verification:
     - 20
     - 21
     - 23
+  - id: CORE-RAIL-RETURN
+    requirement: Use the keyboard to revisit Home and restore the active terminal without creating an extra rail entry.
+    ui_standard: [UI-PNL-03, UI-KEY-02, UI-SRF-04, UI-A11Y-01]
+    actions: [32, 38]
+    results: [33, 34, 35, 36, 37, 39, 40, 41]
+    checkpoints:
+    - {step: 33, expectation: Home becomes visible.}
+    - {step: 34, expectation: The Home rail button exposes its selected state.}
+    - {step: 35, expectation: There is no built-in online Browser entry.}
+    - {step: 36, expectation: No local preview button is created without a document.}
+    - {step: 37, expectation: The seven permanent entries retain their exact order after returning.}
+    - {step: 39, expectation: The terminal remains active on return to Sessions.}
+    - {step: 40, expectation: Sessions is the selected rail entry.}
+    - {step: 41, expectation: There was no runtime failure during either round trip.}
   visual:
   - check: Compact controls retain readable icons and active states without toolbar overlap.
     method: manual
-    reason: Inspect the retained screenshots; functional assertions do not establish visual matching.
+    reason: Review the screenshot for icon legibility, selected state and toolbar spacing.
   native:
-  - check: The primary rail has all eight entries in order, the duplicate top robot is absent, one bottom chat entry remains and Home, Workspaces, Sessions, Browser,
-      Explorer and Tools navigation works.
+  - check: The seven permanent rail entries keep their order. Home, Workspaces, Sessions and Tools remain reachable.
+      The online Browser entry is gone and an empty HTML preview has no rail button.
     method: automated
     reason: Runs the isolated packaged application and explicitly asserts real native effects.

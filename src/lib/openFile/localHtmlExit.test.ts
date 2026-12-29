@@ -3,7 +3,7 @@ import { useDocumentStore } from "../../stores/documentStore";
 import { localHtmlTransport, type LocalHtmlPreview } from "../ipc/localHtml";
 import type { HtmlExitClaim } from "../ipc/localHtmlExit";
 import {
-  browserOwnsExitDecision, documentOwnsExitDecision, dropBrowserExit, dropOfflineExit, holdBrowserExit,
+  documentOwnsExitDecision, dropOfflineExit,
 } from "./exitDecisions";
 import {
   abortHtmlPrompt, beginOperation, endOperation, resetOperationStateForTests,
@@ -57,7 +57,6 @@ beforeEach(async () => {
 
 afterEach(() => {
   participant.dispose();
-  dropBrowserExit();
   dropOfflineExit("exit-1");
   useOfflineExit.setState({ held: undefined });
   abortHtmlPrompt();
@@ -98,7 +97,6 @@ describe("offline HTML exit participation", () => {
     await accepted();
     expect(documentOwnsExitDecision(key, 0)).toBe(true);
     expect(documentOwnsExitDecision(key, 1)).toBe(false);
-    expect(browserOwnsExitDecision(key, 0)).toBe(false);
     expect(useOfflineExit.getState().held).toBe("exit-1");
     expect(beginOperation("close")).toBe(false);
     await expect(participant.respond(claim("commit"))).resolves.toBe(false);
@@ -161,14 +159,16 @@ describe("offline HTML exit participation", () => {
     await accepted();
   });
 
-  it("does not duplicate an earlier decision for an editor shared with the transitional owner", async () => {
-    holdBrowserExit("exit-1", [{ key, editVersion: 0 }]);
-    await expect(participant.respond(claim("review"))).resolves.toBe(true);
-    expect(prompt.getState().active).toBe(false);
-    await participant.respond(claim("check"));
-    await participant.respond(claim("commit"));
+  it("releases only its own held decision and never grants a different edit a free discard", async () => {
+    await accepted();
+    expect(documentOwnsExitDecision(key, 0)).toBe(true);
+    expect(documentOwnsExitDecision(key, 1)).toBe(false);
+    expect(documentOwnsExitDecision(key, undefined)).toBe(false);
+    dropOfflineExit("another-review");
+    expect(documentOwnsExitDecision(key, 0)).toBe(true);
+    participant.release("exit-1");
+    expect(documentOwnsExitDecision(key, 0)).toBe(false);
     expect(discard).not.toHaveBeenCalled();
-    expect(browserOwnsExitDecision(key, 0)).toBe(true);
   });
 
   it("cancels only its own prompt when a native approval is withdrawn", async () => {

@@ -1,6 +1,6 @@
 //! Pinned filesystem authority of a Core preview resource session.
-//! The caller supplies its own reviewed-project metadata, if any. No Browser
-//! runtime, tab owner, transport, or online route policy is needed here.
+//! An ordinary document can reference only declared local assets beneath
+//! its pinned root. Temporary copies always authorize a single file.
 use super::pending::GrantRecord;
 use super::{
     FileIdentity, GrantRoot, LOCAL_HTML_LIMIT, PreviewAccessError, is_link_like, map_access_error,
@@ -12,23 +12,16 @@ use std::{fs, path::PathBuf, sync::Arc};
 
 /// Filesystem root of one live resource session.
 #[derive(Debug)]
-pub(crate) enum PreviewResourceRoot<P> {
-    /// Regular local/workspace document: pinned parent directory. Siblings
-    /// and subdirectories are readable through `ScopedRoot`, nothing else.
+pub(crate) enum PreviewResourceRoot {
+    /// Pinned parent of a regular document. Each non-entry file must also
+    /// appear in the current generation's declared association set.
     Directory(ScopedRoot),
-    Project {
-        scope: P,
-        dir: ScopedRoot,
-        entry: String,
-    },
     /// Temporary copy (`remote-temp` / `mail-attachment`): only this exact
     /// owned file may be requested, never its shared temp parent.
     SingleFile { path: PathBuf, name: String },
 }
 
-pub(crate) fn build_root<P>(
-    record: &GrantRecord,
-) -> Result<PreviewResourceRoot<P>, PreviewAccessError> {
+pub(crate) fn build_root(record: &GrantRecord) -> Result<PreviewResourceRoot, PreviewAccessError> {
     match &record.root {
         GrantRoot::Directory { parent } => {
             let scoped = ScopedRoot::new(parent).map_err(|error| map_access_error(&error))?;
@@ -45,15 +38,12 @@ pub(crate) fn build_root<P>(
 /// the pinned location, owned as a temp copy when applicable. When `expected`
 /// is supplied the metadata identity must still match; `reload` passes `None`
 /// and adopts the newly saved version.
-pub(crate) fn verify_entry<P>(
-    root: &PreviewResourceRoot<P>,
+pub(crate) fn verify_entry(
+    root: &PreviewResourceRoot,
     name: &str,
     expected: Option<&FileIdentity>,
 ) -> Result<FileIdentity, PreviewAccessError> {
     let file = match root {
-        PreviewResourceRoot::Project { dir, entry, .. } => {
-            dir.open(entry).map_err(|e| map_access_error(&e))?
-        }
         PreviewResourceRoot::Directory(scoped) => {
             scoped.open(name).map_err(|e| map_access_error(&e))?
         }
@@ -105,8 +95,8 @@ pub(crate) struct PreparedResource {
 
 /// Read only from the caller's pinned root and exact declared association set.
 /// Do not interpret a request path as new filesystem authority.
-pub(crate) fn read_resource<P>(
-    root: &PreviewResourceRoot<P>,
+pub(crate) fn read_resource(
+    root: &PreviewResourceRoot,
     relative_entry: &str,
     entry_identity: &FileIdentity,
     associated: &Arc<Associated>,
@@ -114,11 +104,10 @@ pub(crate) fn read_resource<P>(
     relative: &str,
 ) -> Result<PreparedResource, String> {
     if relative.starts_with("_net/") {
-        return Err("permission: Network resources require asynchronous transport".into());
+        return Err("permission: Network is disabled for this HTML preview".into());
     }
     let entry = relative == relative_entry;
     let mut file = match root {
-        PreviewResourceRoot::Project { dir, .. } => dir.open(relative)?,
         PreviewResourceRoot::Directory(root) => {
             // The pinned root directory is traversed segment-by-segment with
             // no-follow opens, so a renamed root or swapped leaf symlink is
@@ -164,9 +153,7 @@ pub(crate) fn read_resource<P>(
         }
     }
     let path = match root {
-        PreviewResourceRoot::Directory(root) | PreviewResourceRoot::Project { dir: root, .. } => {
-            root.path.join(relative)
-        }
+        PreviewResourceRoot::Directory(root) => root.path.join(relative),
         PreviewResourceRoot::SingleFile { path, .. } => path.clone(),
     };
     let mime = crate::viewer::mime(&path, &[]);
@@ -213,13 +200,7 @@ mod tests {
     }
 
     fn context() -> PreviewContext {
-        PreviewContext::for_origin(
-            "http://taomni-preview.localhost",
-            "test",
-            "nonce",
-            false,
-            true,
-        )
+        PreviewContext::for_origin("http://taomni-preview.localhost", "test", "nonce", true)
     }
 
     #[test]
@@ -232,7 +213,7 @@ mod tests {
         fs::write(temp.path().join("style.css"), css).unwrap();
         fs::write(temp.path().join("unrelated.css"), b"other").unwrap();
         let grant = record(&path, LocalSource::Workspace);
-        let root = build_root::<()>(&grant).unwrap();
+        let root = build_root(&grant).unwrap();
         let associated = Arc::new(Associated::default());
         let read = |relative| {
             read_resource(
@@ -267,7 +248,7 @@ mod tests {
         );
         assert_eq!(
             read("_net/test").err().as_deref(),
-            Some("permission: Network resources require asynchronous transport")
+            Some("permission: Network is disabled for this HTML preview")
         );
         fs::write(&path, b"<p>new identity: explicit reload required</p>").unwrap();
         assert_eq!(
@@ -280,7 +261,7 @@ mod tests {
     fn temporary_resource_reader_never_grants_shared_parent_and_rechecks_ownership() {
         let temp = crate::viewer::create_temp("fixture.htm", b"<p>fixture</p>").unwrap();
         let grant = record(std::path::Path::new(&temp.path), LocalSource::RemoteTemp);
-        let root = build_root::<()>(&grant).unwrap();
+        let root = build_root(&grant).unwrap();
         let associated = Arc::new(Associated::default());
         associated.observe(&grant.name, "other.css");
         let read = |relative| {
@@ -305,7 +286,7 @@ mod tests {
     }
 
     #[test]
-    fn approved_project_root_is_pinned_without_expanding_to_its_parent() {
+    fn workspace_documents_never_inherit_access_to_undeclared_project_files() {
         let temp = tempfile::tempdir().unwrap();
         let project = temp.path().join("project");
         fs::create_dir_all(&project).unwrap();
@@ -314,11 +295,7 @@ mod tests {
         fs::write(project.join("asset.css"), b"p {color: blue}").unwrap();
         fs::write(temp.path().join("outside.css"), b"outside").unwrap();
         let grant = record(&entry, LocalSource::Workspace);
-        let root = PreviewResourceRoot::Project {
-            scope: (),
-            dir: ScopedRoot::new(&project).unwrap(),
-            entry: grant.name.clone(),
-        };
+        let root = build_root(&grant).unwrap();
         let associated = Arc::new(Associated::default());
         let read = |relative| {
             read_resource(
@@ -330,6 +307,8 @@ mod tests {
                 relative,
             )
         };
+        assert!(read("asset.css").is_err(), "no directory-wide access");
+        associated.observe(&grant.name, "asset.css");
         assert_eq!(read("asset.css").unwrap().bytes, b"p {color: blue}");
         assert!(read("../outside.css").is_err());
         assert_eq!(read(&grant.name).unwrap().bytes, b"<p>project</p>");
@@ -341,7 +320,7 @@ mod tests {
         let path = temp.path().join("fixture.html");
         fs::write(&path, b"<p>before</p>").unwrap();
         let grant = record(&path, LocalSource::Workspace);
-        let root = build_root::<()>(&grant).unwrap();
+        let root = build_root(&grant).unwrap();
         assert_eq!(
             verify_entry(&root, &grant.name, Some(&grant.identity)).unwrap(),
             grant.identity
@@ -363,7 +342,7 @@ mod tests {
     fn owned_temporary_entry_revalidates_name_and_registry() {
         let temp = crate::viewer::create_temp("fixture.htm", b"<p>fixture</p>").unwrap();
         let grant = record(std::path::Path::new(&temp.path), LocalSource::RemoteTemp);
-        let root = build_root::<()>(&grant).unwrap();
+        let root = build_root(&grant).unwrap();
         assert!(matches!(&root, PreviewResourceRoot::SingleFile { .. }));
         assert_eq!(
             verify_entry(&root, "other.htm", None).unwrap_err().detail,

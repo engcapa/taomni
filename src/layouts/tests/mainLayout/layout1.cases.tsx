@@ -6,7 +6,10 @@ import { useAppStore } from "../../../stores/appStore";
 import { useMainRailHostStore } from "../../../stores/mainRailHostStore";
 import { useSessionStore } from "../../../stores/sessionStore";
 import { MainLayout } from "../../MainLayout";
-import { browserWorkspaceMock, panelResizeMock, sidebarMock, terminalPanelMock } from "./harness";
+import {
+  abortHtmlPrompt, nextOperationId, useHtmlClosePromptStore, waitForDecision,
+} from "../../../lib/openFile/localHtmlClosePrompt";
+import { panelResizeMock, sidebarMock, terminalPanelMock } from "./harness";
 
 export function registerMainLayoutLayout1Cases() {
 
@@ -47,6 +50,31 @@ export function registerMainLayoutLayout1Cases() {
       cleanup();
       host.remove();
       useMainRailHostStore.setState({ host: null });
+    });
+
+    it("keeps a single main-window HTML decision available while the preview is in the background", async () => {
+      render(<MainLayout />);
+      const decision = waitForDecision();
+      try {
+        act(() => useHtmlClosePromptStore.setState({
+          active: true, intent: "exit", operationId: nextOperationId(), index: 0,
+          entries: [{
+            tabId: "report", tabIds: ["report"], path: "/docs/report.html", key: "/docs/report.html",
+            name: "report.html", editVersion: 3, readOnly: false, canSave: true, conflict: false, source: "local",
+          }],
+        }));
+        const prompt = screen.getByTestId("browser-close-dialog");
+        expect(prompt).toHaveAccessibleName("Save changes before exiting?");
+        expect(screen.getByTestId("browser-close-path")).toHaveTextContent("/docs/report.html");
+        await waitFor(() => expect(screen.getByTestId("browser-close-cancel")).toHaveFocus());
+        act(() => useAppStore.getState().setActiveSideTab("explorer"));
+        expect(screen.getByTestId("browser-close-dialog")).toBe(prompt);
+        fireEvent.click(screen.getByTestId("browser-close-cancel"));
+        await expect(decision).resolves.toBe("cancel");
+      } finally {
+        act(() => abortHtmlPrompt());
+      }
+      expect(screen.queryByTestId("browser-close-dialog")).toBeNull();
     });
 
     it("restores terminal collapse preferences while Home remains full width", async () => {
@@ -111,7 +139,7 @@ export function registerMainLayoutLayout1Cases() {
       expect(useAppStore.getState().tabs.map(tab => tab.id)).toEqual(["welcome", "ssh-tab"]);
     });
 
-    it("enters Browser as a rail-only surface, mounts the lazy workspace with the tab host and restores Sessions", async () => {
+    it("enters offline HTML as a rail-only surface and restores the original Sessions layout", async () => {
       useAppStore.setState({
         activeTabId: "ssh-tab",
         sidebarCollapsed: false,
@@ -119,10 +147,10 @@ export function registerMainLayoutLayout1Cases() {
       });
       render(<MainLayout />);
       expect(screen.getByTestId("expanded-sidebar-panel")).toBeInTheDocument();
-      act(() => useAppStore.getState().setActiveSideTab("browser"));
-      await waitFor(() => expect(screen.getByTestId("browser-workspace")).toBeInTheDocument());
+      act(() => useAppStore.getState().setActiveSideTab("html-preview"));
+      await waitFor(() => expect(screen.getByTestId("html-preview-surface")).toBeInTheDocument());
       expect(useAppStore.getState()).toMatchObject({
-        activeSideTab: "browser",
+        activeSideTab: "html-preview",
         activeTabId: "ssh-tab",
         sidebarCollapsed: true,
       });
@@ -133,31 +161,29 @@ export function registerMainLayoutLayout1Cases() {
       expect(screen.getByTestId("global-session-surface")).toHaveStyle({ display: "none" });
 
       // The lazy workspace receives the unique ControlBar tab-strip host.
-      await waitFor(() => expect(screen.getByTestId("browser-workspace")).toHaveAttribute("data-has-host", "true"));
-      const host = screen.getByTestId("browser-tab-strip-host");
-      expect(browserWorkspaceMock.props.at(-1)?.tabStripHost).toBe(host);
-      expect(await screen.findByTestId("browser-tab-strip-portal")).toBeInTheDocument();
+      expect(screen.queryByTestId("browser-tab-strip-host")).toBeNull();
+      const host = screen.getByTestId("html-document-strip-host");
+      expect(screen.getByTestId("html-preview-home")).toBeVisible();
 
-      // Ctrl+B and the View-menu toggle never expand a Browser panel.
+      // Ctrl+B and the View-menu toggle never expand a hidden panel.
       fireEvent.keyDown(document.body, { ctrlKey: true, key: "b", code: "KeyB" });
       fireEvent.click(screen.getByTestId("mock-sidebar-toggle"));
       expect(useAppStore.getState().sidebarCollapsed).toBe(true);
 
-      // Browser → tools → browser: the portal unmounts cleanly, the host node
-      // stays stable, and re-entering mounts the lazy workspace again.
+      // HTML → Tools → HTML preserves the host while the workspace is hidden.
+      expect(screen.queryByTestId("browser-surface-slot")).toBeNull();
       act(() => useAppStore.getState().setActiveSideTab("tools"));
-      await waitFor(() => expect(screen.queryByTestId("browser-workspace")).toBeNull());
-      expect(screen.queryByTestId("browser-tab-strip-portal")).toBeNull();
-      expect(screen.getByTestId("browser-tab-strip-host")).toBe(host);
-      act(() => useAppStore.getState().setActiveSideTab("browser"));
-      await waitFor(() => expect(screen.getByTestId("browser-workspace")).toBeInTheDocument());
-      expect(await screen.findByTestId("browser-tab-strip-portal")).toBeInTheDocument();
-      expect(screen.getByTestId("browser-tab-strip-host")).toBe(host);
+      await waitFor(() => expect(screen.queryByTestId("html-preview-surface")).toBeNull());
+      expect(screen.getByTestId("html-document-strip-host")).toBe(host);
+      act(() => useAppStore.getState().setActiveSideTab("html-preview"));
+      await waitFor(() => expect(screen.getByTestId("html-preview-surface")).toBeInTheDocument());
+      expect(screen.getByTestId("html-preview-home")).toBeVisible();
+      expect(screen.getByTestId("html-document-strip-host")).toBe(host);
 
       // The background Sessions tab is kept; returning restores the navigator.
       expect(useAppStore.getState().tabs.map((tab) => tab.id)).toEqual(["welcome", "ssh-tab"]);
       act(() => useAppStore.getState().setActiveSideTab("sessions"));
-      await waitFor(() => expect(screen.queryByTestId("browser-workspace")).toBeNull());
+      await waitFor(() => expect(screen.queryByTestId("html-preview-surface")).toBeNull());
       expect(useAppStore.getState()).toMatchObject({ activeTabId: "ssh-tab", sidebarCollapsed: false });
       await waitFor(() => expect(screen.queryByTestId("main-sidebar-resize-handle")).not.toBeNull());
       expect(screen.getByTestId("expanded-sidebar-panel")).toBeInTheDocument();

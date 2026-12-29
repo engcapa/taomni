@@ -65,18 +65,16 @@ export function selectSurface(s: AppState, mode: SideTab, target?: Tab): Partial
   const common = { activeSideTab: mode, lastSurfaceTabs, sessionsSidebarCollapsed,
     ...(mode === "html-preview" && s.activeSideTab !== "html-preview" ? { htmlReturnTab: s.activeSideTab } : {}),
     ...(mode !== s.activeSideTab ? { tabFilter: null } : {}) };
-  if (mode === "home" || mode === "explorer" || mode === "browser" || mode === "html-preview" || isDocumentWorkspace(mode) || mode === "workspaces" || mode === "agents") {
-    // Browser and HTML previews are rail-only surfaces. The left navigator has
+  if (mode === "home" || mode === "explorer" || mode === "html-preview" || isDocumentWorkspace(mode) || mode === "workspaces" || mode === "agents") {
+    // The HTML preview is a rail-only surface. The left navigator has
     // no expandable panel, and the background Sessions tab stays selected so
     // returning restores the same work item and sidebar width.
     return { ...common, ...(target && { activeTabId: target.id }),
       sidebarCollapsed: mode === "workspaces" ? s.workspaceSidebarCollapsed : mode !== "agents" };
   }
   const candidates = surfaceTabs(s.tabs, mode);
-  // Neither viewer changes activeTabId, so returning to Sessions keeps the
-  // background session that was active before entering Browser instead of
-  // falling back to a stale surface map.
-  const returningFromViewer = s.activeSideTab === "browser" || s.activeSideTab === "html-preview";
+  // A preview leaves the original session active even if the last-surface map is stale.
+  const returningFromViewer = s.activeSideTab === "html-preview";
   const next = target
     ?? (returningFromViewer ? candidates.find((tab) => tab.id === s.activeTabId) : undefined)
     ?? candidates.find((tab) => tab.id === lastSurfaceTabs[mode])

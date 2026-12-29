@@ -17,7 +17,7 @@ fn execute(
         operation,
         generation,
         owner,
-        transition::Writers::Legacy,
+        transition::writers(),
         || true,
     )
 }
@@ -42,7 +42,7 @@ fn an_old_owner_or_lock_epoch_cannot_apply_script_confirmation() {
     assert!(revision.is_none());
     assert!(!first.preference.scripts);
     assert!(!first.preference.stored);
-    assert_eq!(first.preference.migration, "pending");
+    assert_eq!(first.preference.migration, "needs-evidence");
     let change = |confirmed| {
         op(json!({
             "op":"save","expected":first.preference.revision,"scripts":true,"confirmed":confirmed
@@ -69,17 +69,61 @@ fn an_old_owner_or_lock_epoch_cannot_apply_script_confirmation() {
 }
 
 #[test]
-fn ordinary_commands_reject_activation_requests_foreign_data_and_link_changes() {
+fn only_the_current_main_receipt_can_stage_first_evidence_without_activating_scripts() {
     let mut db = Connection::open_in_memory().unwrap();
     init_schema(&db).unwrap();
     let input = json!({
         "op":"stage","expected":"owner:pending:0",
         "evidence":{"marker":{"kind":"missing"},"fileOpenScripts":{"kind":"value","value":true}}
     });
+    for wrong in ["foreign:", "owner:other-generation:", "owner:locked:"] {
+        assert_eq!(
+            execute(&mut db, op(input.clone()), "profile", wrong).unwrap_err(),
+            DENIED
+        );
+    }
+    let mut stale = input.clone();
+    stale["expected"] = json!("owner:pending:1");
+    let (rejected, _) = execute(&mut db, op(stale), "profile", "owner:").unwrap();
+    assert!(!rejected.accepted);
+    assert_eq!(rejected.preference.migration, "needs-evidence");
+    let mut unreadable = input.clone();
+    unreadable["evidence"]["marker"] = json!({"kind":"unreadable"});
     assert_eq!(
-        execute(&mut db, op(input), "profile", "owner:").unwrap_err(),
-        DENIED
+        execute(&mut db, op(unreadable), "profile", "owner:").unwrap_err(),
+        STORAGE
     );
+    let (before, _) = execute(&mut db, Request::Read {}, "profile", "owner:").unwrap();
+    assert_eq!(before.preference.migration, "needs-evidence");
+
+    let (staged, revision) = execute(&mut db, op(input.clone()), "profile", "owner:").unwrap();
+    assert!(staged.accepted);
+    assert_eq!(staged.preference.migration, "staged");
+    assert!(!staged.preference.author_scripts_allowed);
+    assert!(!staged.preference.scripts && !staged.preference.stored);
+    assert!(revision.is_none());
+    // Repeated staging is idempotent. Neither a retry nor a late observation
+    // can change the first accepted input for this profile generation.
+    let mut later = input.clone();
+    later["evidence"]["fileOpenScripts"]["value"] = json!(false);
+    execute(&mut db, op(later), "profile", "owner:").unwrap();
+    let payload: String = db
+        .query_row(
+            "SELECT payload FROM core_document_upgrade_input WHERE generation = 'profile'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&payload).unwrap(),
+        input["evidence"]
+    );
+    assert_eq!(read(&db).unwrap(), None);
+}
+
+#[test]
+fn ordinary_commands_reject_activation_requests_foreign_data_and_link_changes() {
+    assert!(serde_json::from_value::<Request>(json!({"op":"activate"})).is_err());
     for key in [
         "origin",
         "network",
@@ -94,8 +138,13 @@ fn ordinary_commands_reject_activation_requests_foreign_data_and_link_changes() 
             json!({"op":"save","expected":"owner:pending:0","scripts":true,"confirmed":true});
         request[key] = json!(true);
         assert!(serde_json::from_value::<Request>(request).is_err());
+        let mut queued = json!({
+            "op":"stage","expected":"owner:pending:0",
+            "evidence":{"marker":{"kind":"missing"},"fileOpenScripts":{"kind":"missing"}}
+        });
+        queued["evidence"][key] = json!(true);
+        assert!(serde_json::from_value::<Request>(queued).is_err());
     }
-    assert_eq!(read(&db).unwrap(), None);
 }
 
 #[test]
@@ -173,6 +222,33 @@ fn staged(expected: &str) -> Request {
         "op":"stage","expected":expected,
         "evidence":{"marker":{"kind":"missing"},"fileOpenScripts":{"kind":"value","value":true}}
     }))
+}
+
+#[test]
+fn a_running_legacy_writer_rejects_staging_before_reserving_the_database() {
+    let mut db = Connection::open_in_memory().unwrap();
+    init_schema(&db).unwrap();
+    let gate = transition::Writers::Legacy;
+    let (before, revision) =
+        execute_current(&mut db, Request::Read {}, "profile", "owner:", gate, || {
+            true
+        })
+        .unwrap();
+    assert_eq!(before.preference.migration, "pending");
+    assert!(revision.is_none());
+    let changes = db.total_changes();
+    let denied = execute_current(
+        &mut db,
+        staged(&before.preference.revision),
+        "profile",
+        "owner:",
+        gate,
+        || panic!("the legacy gate must reject before a write is attempted"),
+    );
+    assert_eq!(denied.unwrap_err(), DENIED);
+    assert!(db.is_autocommit());
+    assert_eq!(db.total_changes(), changes);
+    assert_eq!(read(&db).unwrap(), None);
 }
 
 #[test]

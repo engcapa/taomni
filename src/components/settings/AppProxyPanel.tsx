@@ -5,8 +5,7 @@ import { reasonFor, messageKeys, type ProxyFeedback } from "./appProxyFeedback";
 import { AppProxyPortField } from "./AppProxyPortField";
 import {proxyChoices,stageProxyPassword,discardProxyPassword,testOwnedProxy,saveOwnedProxySession} from "../../lib/ipc/proxyEditor";
 import { useEffect, useId, useRef, useState } from "react";
-import { isApplicationEditor, prepareAppProxyChange } from "./appProxyChange";
-import { useLegacyAppProxyReview } from "./appProxyLegacyBridge";
+import { isApplicationEditor, saveApplicationEdit } from "./appProxyChange";
 import { Network, Loader2 } from "lucide-react";
 import { getLocale, useT } from "../../lib/i18n";
 import {
@@ -57,6 +56,8 @@ interface Props {
   value?: AppProxyConfig;
   onDraft?: (config: AppProxyConfig) => void;
   onSave?: (config: AppProxyConfig) => Promise<void>;
+  /** Return control to the Settings read/retry UI when the replacement grant cannot be issued. */
+  onEditorUnavailable?: (reason: "owner" | "read") => void;
   testHost?: string;
   passwordKind?: string;
   passwordLabel?: string;
@@ -72,7 +73,7 @@ interface Props {
 }
 export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.com",
   passwordKind = "app_proxy_password", passwordLabel = "Application Proxy Password",
-  testButtonTestId, testLabel, testIdPrefix, onMessage, onPendingPassword }: Props = {}) {
+  testButtonTestId, testLabel, testIdPrefix, onMessage, onPendingPassword, onEditorUnavailable }: Props = {}) {
   const fieldGroup = useId();
   const embedded = !!(onDraft || onSave);
   const t = useT();
@@ -90,7 +91,6 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
   // A connection observation belongs to the exact edit visible when Test began.
   // An older successful field save must not erase a newer Test (and vice versa).
   const writeReceipt = useAppProxyWriteReceipt();
-  const reviewAdapter = useLegacyAppProxyReview();
   const testGeneration = useRef(0);
   const editorLive = useRef(true);
   const invalidateTest = () => {
@@ -107,6 +107,11 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
   // A successful local write rotates the server token even for an unrelated
   // field. Only replacement authority, not a normal save, invalidates local typing.
   const [endpointEpoch, setEndpointEpoch] = useState(0);
+  const authorityEpoch = useRef(0);
+  const [replacing, setReplacing] = useState(false);
+  const currentOwner = () => editorLive.current && authorityEpoch.current === endpointEpoch;
+  const currentEditor = (editor: AppProxyConfig) => currentOwner() &&
+    cfgRef.current?.area === editor.area && cfgRef.current?.editId === editor.editId;
   const pendingPatchRef = useRef<Partial<AppProxyConfig>>({});
   const persistSeq = useRef(0);
   const persistQueue = useRef<Promise<boolean>>(Promise.resolve(true));
@@ -124,7 +129,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
     if(!embedded && !value)getAppProxyConfig().then(c=>{if(live){committedRef.current=c;setCfg(c)}}).catch(()=>{if(live)setMsg({ok:false,text:zh?"无法读取代理设置":"Could not read proxy settings"})});
     return () => {
       live = false; editorLive.current = false;
-      // A still-pending preview, approval or test cannot be continued on
+      // A still-pending write or test cannot be continued on
       // behalf of the old Settings owner. Core also checks the edit binding.
       persistSeq.current++;
       testGeneration.current++;
@@ -154,12 +159,12 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
   // `committedRef` only advances after a successful save, so failed, skipped or
   // cancelled optimistic edits can never become the baseline for a later patch.
   const persist = (patch: Partial<AppProxyConfig>): Promise<boolean> => {
-    if (!editorLive.current) return Promise.resolve(false);
+    if (!currentOwner()) return Promise.resolve(false);
     const previousUi = cfgRef.current ?? committedRef.current ?? DEFAULT_CFG;
     if(previousUi.projectionVersion===1){
       if (!previousUi.editId) {
         invalidateFeedback();
-        setMsg({ ok: false, reason: "unavailable", text: t("browserSettings.proxySaveUnavailable") });
+        setMsg({ ok: false, reason: "unavailable", text: t("settings.appProxySaveUnavailable") });
         return Promise.resolve(false);
       }
       if("username" in patch)patch={...patch,usernameChange:patch.username};
@@ -171,7 +176,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
     if (JSON.stringify(previousUi) !== JSON.stringify(nextUi)) invalidateFeedback();
     const seq = ++persistSeq.current;
     if (onDraft) {
-      // Browser settings owns the draft. Submit and Cancel must see edits
+      // The embedding feature owns the draft. Submit and Cancel must see edits
       // synchronously, including a click in the same event turn.
       committedRef.current = nextUi;
       cfgRef.current = nextUi;
@@ -217,37 +222,46 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
           await onSave(next);
           return settle();
         }
-        const approval = await prepareAppProxyChange(
-          reviewAdapter, next, committed, () => seq === persistSeq.current,
-        );
-        if (approval.kind === "superseded-before-review") {
-          // A later field arrived during candidate validation. Recheck
-          // the combined edit once, preserving newer values for the same key.
-          pendingPatchRef.current = { ...patch, ...pendingPatchRef.current };
-          return false;
+        // A previous save can rotate the grant while this task waits. A
+        // staged password or saved session is valid for its original grant only.
+        if ((patch.passwordChange || patch.sessionChange) && committed.editId !== previousUi.editId) {
+          throw new Error("proxy-editor-stale");
         }
-        if (approval.kind === "superseded-after-review") return false;
-        if (approval.kind === "cancelled") {
-          const text = t("browserSettings.proxySaveCancelled");
-          rollbackIfLatest(text);
-          if (seq === persistSeq.current) setMsg({ ok: false, reason: "cancelled", text });
-          return false;
-        }
-        const saved = await saveAppProxyConfig(next, approval.token);
-        // A profile-bound Settings writer advances only on its own native receipt.
-        if (isApplicationEditor(value) && !isApplicationEditor(saved)) throw new Error("proxy-editor-stale");
-        if (saved) next = saved;
+        const saved = await saveApplicationEdit(committed, next, saveAppProxyConfig);
+        if (!editorLive.current) return false;
+        next = saved;
         window.dispatchEvent(new Event("taomni:app-proxy-saved"));
         return settle(saved);
       } catch (error) {
         if (!editorLive.current) return false;
         const reason = reasonFor(error);
-        const stale = reason === "changed";
-        if (stale && !embedded) {
-          setEndpointEpoch(n => n + 1);
-          committedRef.current = await getAppProxyConfig().catch(() => committed);
+        const message = t("settings." + messageKeys[reason]);
+        if (reason === "changed" && !embedded) {
+          // A queued field, session or unstored password belongs to the
+          // rejected editor. Never replay it against a replacement grant.
+          authorityEpoch.current++;
+          setReplacing(true);
+          persistSeq.current++;
+          pendingPatchRef.current = {};
+          persistedPasswordInputRef.current = null;
+          createdSessionRef.current = null;
+          setPassword("");
+          invalidateFeedback();
+          writeReceipt.invalidate();
+          const replacement = await getAppProxyConfig().catch(() => undefined);
+          if (!editorLive.current) return false;
+          setReplacing(false);
+          setPassword("");
+          const fresh = isApplicationEditor(replacement) ? replacement : null;
+          committedRef.current = fresh;
+          cfgRef.current = fresh;
+          setCfg(fresh);
+          setEndpointEpoch(authorityEpoch.current);
+          if (!fresh) onEditorUnavailable?.(replacement ? "owner" : "read");
+          lastPersistErrorRef.current = message;
+          setMsg({ ok: false, text: message, reason });
+          return false;
         }
-        const message = t("browserSettings." + messageKeys[reason]);
         rollbackIfLatest(message);
         if (seq === persistSeq.current) setMsg({ ok: false, text: message, reason });
         return false;
@@ -260,11 +274,12 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
   // Release only an unclaimed reference created by this attempt. With an
   // ambiguous app write, read back before removing anything from the vault.
   const savePasswordRef = async (plain: string) => {
-    if (!editorLive.current) return null;
-    if(cfg.projectionVersion===1){
-      const change=await stageProxyPassword(cfg,plain);
-      if(await persist({password_ref:change}))return change;
-      await discardProxyPassword(cfg,change).catch(()=>undefined);return null;
+    if (!currentEditor(cfg)) return null;
+    if (cfg.projectionVersion === 1) {
+      const change = await stageProxyPassword(cfg, plain);
+      if (currentEditor(cfg) && await persist({ password_ref: change })) return change;
+      await discardProxyPassword(cfg, change).catch(() => undefined);
+      return null;
     }
     const res = await vaultPut(passwordKind, passwordLabel, plain);
     if (await persist({ password_ref: res.reference })) return res.reference;
@@ -279,7 +294,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
   // Store the manual password in the vault and keep only the ref. The vault
   // must be unlocked — we never write the secret to proxy.json in the clear.
   const storePassword = async () => {
-    if (!password) return;
+    if (!password || !currentEditor(cfg)) return;
     setBusy(true);
     setMsg(null);
     try {
@@ -296,8 +311,9 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
       setPassword("");
       setMsg({ ok: true, text: t("settings.appProxySaved") });
     } catch (e) {
+      if (!currentOwner()) return;
       setMsg({ ok: false, text: cfg.projectionVersion === 1
-        ? t("browserSettings." + messageKeys[reasonFor(e)]) : String(e) });
+        ? t("settings." + messageKeys[reasonFor(e)]) : String(e) });
     } finally {
       setBusy(false);
     }
@@ -343,6 +359,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
   };
 
   const handleTest = async () => {
+    if (!currentEditor(cfg)) return;
     const generation = ++testGeneration.current;
     const publish = (ok: boolean, text: string) => {
       if (editorLive.current && generation === testGeneration.current) setMsg({ ok, text, purpose: "test" });
@@ -379,6 +396,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
   // Persist the manual entry as a reusable Proxy session. The password (if
   // any) is stored in the vault and referenced from the session options.
   const handleSaveAsSession = async () => {
+    if (!currentEditor(cfg)) return;
     if (!cfg.host.trim()) {
       setMsg({ ok: false, text: t("settings.appProxyHostRequired") });
       return;
@@ -395,13 +413,16 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
         const signature=JSON.stringify([current.editId,current.kind,current.host,current.port,current.usernameChange,current.passwordChange]);
         let saved=createdSessionRef.current;
         if(!saved?.saved || saved.signature!==signature){
-          const choice=await saveOwnedProxySession(current);
-          if (!editorLive.current) return;
-          saved=createdSessionRef.current={signature,id:choice,saved:true};
-          try{setProxySessions(await proxyChoices(current))}catch{/* Main operation already persisted. */}
+          const choice = await saveOwnedProxySession(current);
+          if (!currentEditor(current)) return;
+          saved = createdSessionRef.current = { signature, id: choice, saved: true };
+          const choices = await proxyChoices(current).catch(() => null);
+          if (!currentEditor(current)) return;
+          if (choices) setProxySessions(choices);
         }
         lastPersistErrorRef.current=null;
-        if(!await persist({mode:"session",session_id:saved.id})){
+        if (!await persist({ mode: "session", session_id: saved.id })) {
+          if (!currentEditor(current)) return;
           setMsg({ok:false,text:zh?"代理会话已保存，切换尚未完成。请重试。":"Proxy session saved, but switching the proxy did not complete. Retry to apply it."});return;
         }
         createdSessionRef.current=null;persistedPasswordInputRef.current=null;setPassword("");setMsg({ok:true,text:t("settings.appProxySessionSaved")});return;
@@ -498,15 +519,16 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
       setPassword("");
       setMsg({ ok: true, text: t("settings.appProxySessionSaved") });
     } catch (e) {
+      if (!currentOwner()) return;
       setMsg({ ok: false, text: cfg.projectionVersion === 1
-        ? t("browserSettings." + messageKeys[reasonFor(e)]) : String(e) });
+        ? t("settings." + messageKeys[reasonFor(e)]) : String(e) });
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <div className="space-y-3" onChangeCapture={() => {
+    <div className="space-y-3" inert={replacing} aria-busy={replacing || undefined} onChangeCapture={() => {
       invalidateTest();
       if (!embedded) writeReceipt.invalidate();
     }}>
@@ -627,6 +649,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
                   value={password}
                   disabled={busy}
                   onChange={(e) => {
+                    if (!currentOwner()) return;
                     persistedPasswordInputRef.current = null;
                     createdSessionRef.current = null;
                     invalidateFeedback();
@@ -685,13 +708,13 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
         data-state={writeReceipt.status.state}
         data-saved-port={writeReceipt.status.state === "saved" ? writeReceipt.status.port : undefined}
         className="text-ui-small text-[var(--taomni-text-muted)]">
-        {t(writeReceipt.status.state === "saving" ? "browserSettings.proxyWriting" : "settings.appProxySaved")}
+        {t(writeReceipt.status.state === "saving" ? "settings.appProxyWriting" : "settings.appProxySaved")}
       </div>}
       {msg && <div data-testid={!embedded ? "app-proxy-feedback" : undefined} data-reason={msg.reason}
-        role={msg.ok || msg.reason === "cancelled" ? "status" : "alert"}
-        className={`text-ui-small break-all max-w-full ${msg.reason === "cancelled" ? "text-[var(--taomni-text-muted)]" : msg.ok ? "text-ui-success" : "text-ui-danger"}`}>
+        role={msg.ok ? "status" : "alert"}
+        className={`text-ui-small break-all max-w-full ${msg.ok ? "text-ui-success" : "text-ui-danger"}`}>
         {msg.text}
-        {!embedded && cfg.projectionVersion === 1 && !msg.ok && msg.reason !== "cancelled" &&
+        {!embedded && cfg.projectionVersion === 1 && !msg.ok &&
           <CopyErrorDetails message={msg.text} />}
       </div>}
     </div>

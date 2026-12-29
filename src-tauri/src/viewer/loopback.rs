@@ -18,7 +18,7 @@ use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
 use tokio::runtime::Builder;
 
-/// A preview route registered by the local browser module. It receives a
+/// A preview route registered by the Core offline document owner. It receives a
 /// `GET`-only capability request whose URI carries the loopback authority.
 pub(crate) type PreviewFallback = Arc<
     dyn Fn(
@@ -94,11 +94,6 @@ pub(crate) fn origin() -> &'static str {
 #[cfg(test)]
 pub(crate) fn port() -> u16 {
     server().port
-}
-
-#[cfg(test)]
-pub(crate) fn host_header() -> &'static str {
-    &server().host_header
 }
 
 pub(crate) fn is_origin_authority(scheme: &str, authority: &str) -> bool {

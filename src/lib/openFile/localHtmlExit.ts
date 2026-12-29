@@ -137,7 +137,10 @@ export async function prepareOfflineExit(operationId: string): Promise<OfflineAp
   const native = isTauriRuntime();
   const participant = new HtmlExitParticipant(offlineHtml, false);
   const initial = offlineHtml.getSnapshot();
-  if (initial.covered) return null;
+  if (initial.covered) {
+    if (native) await localHtmlExitIpc.release(operationId).catch(() => undefined);
+    return null;
+  }
   const documents = orderedHtmlReferences(initial).map(({ id, generation }) => ({ id, generation }));
   let stop = () => participant.dispose();
   let finished = false;

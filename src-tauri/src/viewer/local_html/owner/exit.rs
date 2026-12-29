@@ -39,6 +39,7 @@ struct Question {
 pub(super) struct Batch {
     operation_id: String,
     roster: Roster,
+    awaiting_review: bool,
     round: Round,
     pending: BTreeMap<String, Question>,
     accepted: usize,
@@ -62,7 +63,10 @@ impl Batch {
     }
 
     fn approved(&self) -> bool {
-        !self.invalid && self.accepted == self.roster.len() && self.pending.is_empty()
+        !self.awaiting_review
+            && !self.invalid
+            && self.accepted == self.roster.len()
+            && self.pending.is_empty()
     }
 
     fn ask(&mut self, round: Round) -> Vec<Delivery> {
@@ -99,6 +103,11 @@ pub(crate) struct Delivery {
     pub notice: String,
     pub claimed: oneshot::Receiver<()>,
     pub response: oneshot::Receiver<bool>,
+}
+
+pub(crate) struct Reservation {
+    pub operation_id: String,
+    pub retired: Option<(String, Vec<String>)>,
 }
 
 pub(crate) struct RoundPlan {
@@ -157,40 +166,55 @@ impl Owner {
         Ok(())
     }
 
-    pub(crate) fn current_review(&self) -> Option<String> {
-        self.lifecycle()
+    /// The trusted main command obtains a fresh operation before the first
+    /// review. A reload may supersede an abandoned receipt, never a live
+    /// challenge or a worker's frozen roster.
+    pub(crate) fn begin_exit(&self) -> Result<Reservation> {
+        let mut state = self.lifecycle();
+        if state
             .exit
             .as_ref()
-            .filter(|batch| !batch.frozen())
-            .map(|batch| batch.operation_id.clone())
-    }
-
-    /// Attach a review only to the operation already accepted by the main
-    /// application coordinator. A later document always requires a new review.
-    pub(crate) fn review_exit(&self, operation: &str) -> Result<RoundPlan> {
-        let mut state = self.lifecycle();
-        if state.exit.is_some()
-            || operation.is_empty()
-            || operation.len() > 128
-            || operation.chars().any(char::is_control)
+            .is_some_and(|batch| batch.frozen() || (!batch.invalid && !batch.pending.is_empty()))
         {
             return Err(changed());
         }
-        let mut batch = Batch {
-            operation_id: operation.to_owned(),
-            roster: self.roster(&state)?,
-            round: Round::Review,
-            pending: BTreeMap::new(),
-            accepted: 0,
-            invalid: false,
-        };
-        let requests = batch.ask(Round::Review);
-        if !requests.is_empty() {
-            state.exit = Some(batch);
+        let roster = self.roster(&state)?;
+        let operation_id = new_token();
+        let retired = state
+            .exit
+            .replace(Batch {
+                operation_id: operation_id.clone(),
+                roster,
+                awaiting_review: true,
+                round: Round::Review,
+                pending: BTreeMap::new(),
+                accepted: 0,
+                invalid: false,
+            })
+            .filter(|batch| !batch.awaiting_review)
+            .map(|batch| (batch.operation_id, batch.roster.into_keys().collect()));
+        Ok(Reservation {
+            operation_id,
+            retired,
+        })
+    }
+
+    /// Issuance alone cannot approve an exit, even for an empty roster.
+    pub(crate) fn review_exit(&self, operation: &str) -> Result<RoundPlan> {
+        let mut state = self.lifecycle();
+        let current = self.roster(&state)?;
+        let batch = state.exit.as_mut().ok_or_else(changed)?;
+        if batch.operation_id != operation
+            || !batch.awaiting_review
+            || batch.invalid
+            || batch.roster != current
+        {
+            return Err(changed());
         }
+        batch.awaiting_review = false;
         Ok(RoundPlan {
             operation_id: operation.to_owned(),
-            requests,
+            requests: batch.ask(Round::Review),
         })
     }
 
@@ -208,11 +232,12 @@ impl Owner {
                 return Err(changed());
             }
         } else {
-            if !current.is_empty() {
+            if approval.is_some() || !current.is_empty() {
                 return Err(changed());
             }
             state.exit = Some(Batch {
-                operation_id: approval.map(str::to_owned).unwrap_or_else(new_token),
+                operation_id: new_token(),
+                awaiting_review: false,
                 roster: current,
                 round: Round::Review,
                 pending: BTreeMap::new(),

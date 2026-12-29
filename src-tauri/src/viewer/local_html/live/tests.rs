@@ -3,7 +3,7 @@ use crate::viewer::local_html::{access::GrantRequest, protocol::serve_async, ser
 use std::{fs, time::Duration};
 use tauri::http::{Request, Response, StatusCode};
 
-type Offline = Document<()>;
+type Offline = Document;
 
 async fn get(registry: &Registry<Offline>, url: &str, owner: &str) -> Response<Vec<u8>> {
     let request = Request::builder().uri(url).body(Vec::new()).unwrap();
@@ -43,14 +43,12 @@ async fn offline_document_opens_real_files_refreshes_and_closes_without_a_browse
         .authorize(request(path.to_str().unwrap()), Duration::from_secs(60))
         .unwrap();
     assert!(scope.peek_grant(&receipt.grant_id, "detached").is_err());
-    let grant = scope
-        .consume_grant::<()>(&receipt.grant_id, "main")
-        .unwrap();
+    let grant = scope.consume_grant(&receipt.grant_id, "main").unwrap();
     assert!(scope.peek_grant(&receipt.grant_id, "main").is_err());
     let verified = grant.revalidate("main").unwrap();
     let first = {
         let mut profile = scope.active().unwrap();
-        let first = Arc::new(profile.open_document("doc", verified, None, false).unwrap());
+        let first = Arc::new(profile.open_document("doc", verified, false).unwrap());
         assert!(profile.install("doc", first.clone()).is_none());
         first
     };
@@ -159,12 +157,12 @@ fn install(scope: &Scope<Offline>, path: &str, id: &str) -> Arc<Offline> {
         .authorize(request(path), Duration::from_secs(60))
         .unwrap();
     let grant = scope
-        .consume_grant::<()>(&receipt.grant_id, "main")
+        .consume_grant(&receipt.grant_id, "main")
         .unwrap()
         .revalidate("main")
         .unwrap();
     let mut profile = scope.active().unwrap();
-    let current = Arc::new(profile.open_document(id, grant, None, false).unwrap());
+    let current = Arc::new(profile.open_document(id, grant, false).unwrap());
     assert!(profile.install(id, current.clone()).is_none());
     current
 }

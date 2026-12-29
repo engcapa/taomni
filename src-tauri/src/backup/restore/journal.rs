@@ -109,7 +109,6 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
         if !journal.committed {
             rollback(app_data, &journal)?;
         }
-        finish_browser_privacy(app_data)?;
         if intent_path.exists() {
             std::fs::remove_file(&intent_path).map_err(|e| e.to_string())?;
         }
@@ -129,6 +128,29 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
     if intent.manifest.app_name != "Taomni" {
         return Err("Unsupported restore intent".into());
     }
+    // Older builds staged identity-only archives and mixed archives with
+    // their original manifest. Re-verify the retired member before creating
+    // a journal, rotating a generation or touching any live destination.
+    let old_mixed_intent = legacy_browser::contains_portable(&intent.manifest);
+    if old_mixed_intent {
+        let mut portable = intent
+            .manifest
+            .files
+            .iter()
+            .filter(|entry| entry.path == legacy_browser::MEMBER);
+        let member = portable.next().expect("present legacy member");
+        if portable.next().is_some() {
+            return Err("Duplicate backup entry".into());
+        }
+        let src = pending.join(legacy_browser::MEMBER);
+        no_symlink_ancestors(&src)?;
+        legacy_browser::verify_staged(&src, member, intent.manifest.encrypted)?;
+        if intent.manifest.files.len() == 1 {
+            std::fs::remove_file(&intent_path).map_err(|e| e.to_string())?;
+            std::fs::remove_dir_all(&pending).map_err(|e| e.to_string())?;
+            return Ok(());
+        }
+    }
     let rdp_pins = super::rdp_pins::stage(app_data, &pending, &intent.manifest)?;
     let has_rdp_projection = rdp_pins.is_some();
     let (_plugin_leases, old_plugin_files) =
@@ -140,6 +162,7 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
             .manifest
             .files
             .iter()
+            .filter(|entry| entry.path != legacy_browser::MEMBER)
             .map(|entry| destination(app_data, &intent.manifest, &entry.path))
             .collect::<Result<Vec<_>, _>>()?
             .into_iter(),
@@ -161,16 +184,14 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
     }
     let mut mappings = vec![];
     let mut journal_paths = std::collections::BTreeSet::new();
-    let old_mixed_intent = legacy_browser::mixed_restore(&intent.manifest);
     let mut projected_session = None;
     for entry in &intent.manifest.files {
+        if entry.path == legacy_browser::MEMBER {
+            continue;
+        }
         let mut src = pending.join(&entry.path);
         let dst = destination(app_data, &intent.manifest, &entry.path)?;
         no_symlink_ancestors(&src)?;
-        if old_mixed_intent && entry.path == legacy_browser::MEMBER {
-            legacy_browser::verify_staged(&src, entry, intent.manifest.encrypted)?;
-            continue;
-        }
         no_symlink_ancestors(&dst)?;
         if file_sha256(&src).map_err(|e| e.to_string())? != entry.sha256
             || std::fs::metadata(&src).map_err(|e| e.to_string())?.len() != entry.size_bytes
@@ -314,17 +335,8 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
             }
         }
     }
-    // A failed browser finalization is a committed restore awaiting retry,
-    // not a completed restore or an instruction to copy the archive again.
-    finish_browser_privacy(app_data)?;
     std::fs::remove_file(&intent_path).map_err(|e| e.to_string())?;
     std::fs::remove_dir_all(&pending).map_err(|e| e.to_string())?;
     std::fs::remove_file(&journal_path).map_err(|e| e.to_string())?;
     Ok(())
-}
-
-fn finish_browser_privacy(app_data: &Path) -> Result<(), String> {
-    crate::browser::service::on_profile_restored(app_data).map_err(|_| {
-        "Browser privacy cleanup after restore is pending; repair the profile and retry".to_owned()
-    })
 }

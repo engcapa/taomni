@@ -68,9 +68,11 @@ steps:
 - screenshot: bv2-detached-grant.png
 - assert_no_runtime_errors: null
 - switch_window: {selector: '[data-testid="sidebar-rail"]', close_with: '[data-testid="window-close"]', timeout_sec: 30}
-- click: '[data-testid="side-tab-browser"]'
-- wait_for: '[data-testid="browser-home"]'
+- click: '[data-testid="nav-mode-home"]'
+- wait_for: '[data-testid="welcome-panel"]'
 - assert_count: {selector: '[data-testid="html-document-tab"], [data-testid="browser-tab"][data-kind="local"]', equal: 0}
+- assert_count: {selector: '[data-testid="side-tab-browser"]', equal: 0}
+- assert_attribute: {selector: '[data-testid="nav-mode-home"]', name: aria-pressed, equals: 'true'}
 - click: '[data-testid="side-tab-sessions"]'
 - click: '[data-testid="nav-mode-workspaces"]'
 - wait_for: '[data-testid="code-workspace-tree-file"][data-path="report.html"]'
@@ -119,18 +121,20 @@ verification:
     - {step: 52, expectation: 'Left arrow restores the selected preview radio.'}
     results: [39, 40, 41, 42, 44, 45, 47, 48, 50, 52]
   - id: V-01-RECOVER
-    requirement: Closing the recipient leaves no main copy and a new explicit workspace open succeeds.
+    requirement: 'Closing the recipient leaves no main copy and a new explicit workspace open succeeds.'
     ui_standard: [UI-TAB-03, UI-WIN-02]
-    actions: [55, 56, 59, 60, 62, 63]
+    actions: [55, 56, 61, 62, 64, 65]
     checkpoints:
     - {step: 54, expectation: 'No runtime errors occurred in the detached document after switching modes.'}
-    - {step: 57, expectation: 'The main browser is back on its welcome page.'}
+    - {step: 57, expectation: 'The main window has a working Home panel.'}
     - {step: 58, expectation: 'No duplicate local owner appeared in main.'}
-    - {step: 64, expectation: 'The report can be opened again.'}
-    - {step: 66, expectation: 'The new local owner belongs to main.'}
-    - {step: 67, expectation: 'The original bytes remain unchanged.'}
-    - {step: 68, expectation: 'No runtime errors occurred after closing the recipient.'}
-    results: [54, 57, 58, 64, 66, 67, 68]
+    - {step: 59, expectation: 'Closing the detached document never creates an online rail entry.'}
+    - {step: 60, expectation: 'The original main window still responds to a deliberate selection.'}
+    - {step: 66, expectation: 'The report can be opened again.'}
+    - {step: 68, expectation: 'The new local owner belongs to main.'}
+    - {step: 69, expectation: 'The original bytes remain unchanged.'}
+    - {step: 70, expectation: 'No runtime errors occurred after closing the recipient.'}
+    results: [54, 57, 58, 59, 60, 66, 68, 69, 70]
   native:
   - {check: Native owner and resource lifetime, method: automated, reason: The close control is dispatched once. WebDriver must observe the original window disappear before selecting main and reopening from the workspace. Verify local rendering and the disk digest.}
   visual:

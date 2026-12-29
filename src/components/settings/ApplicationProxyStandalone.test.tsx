@@ -6,16 +6,6 @@ import { ApplicationProxySettings } from "./ApplicationProxySettings";
 
 const commands = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke: commands }));
-vi.mock("../../stores/browserStore", () => {
-  throw new Error("Application settings initialized the browser store");
-});
-vi.mock("../../lib/browser/closeCoordinator", () => {
-  throw new Error("An empty impact initialized the Browser leave UI");
-});
-vi.mock("../../lib/browser/closePromptStore", () => {
-  throw new Error("An empty impact initialized the Browser prompt store");
-});
-
 const initial = useVaultStore.getState();
 const projection = (editId?: string, enabled = true) => ({
   projectionVersion: 1, area: "application", editId, enabled, mode: "manual", kind: "http",
@@ -44,20 +34,20 @@ afterEach(() => {
 
 describe("standalone Core application proxy editor", () => {
   it("recovers the actual preview editor, refuses a transport probe and preserves a competing save", async () => {
-    const { globalProxyPreview, resetProxyPreview } = await import("../../stubs/commands/browserStubGlobalProxy");
-    const { PREVIEW_APP_PROXY_KEY, initialPreviewAppProxy } = await import("../../stubs/commands/browserStubAppProxyStorage");
-    const { STUB_STATE_KEY, resetBrowserStubForTests } = await import("../../stubs/commands/browserStubState");
-    resetBrowserStubForTests();
-    resetProxyPreview();
+    const { invoke } = await import("../../stubs/tauri-core");
+    const PREVIEW_APP_PROXY_KEY = "taomni.preview.application-proxy.v1";
+    const STUB_STATE_KEY = "taomni.browser.stub.state.v1";
     commands.mockImplementation(async (name: string, args?: Record<string, unknown>) =>
-      globalProxyPreview(name, args ?? {}));
+      invoke(name, args ?? {}));
     const write = (value: object) => localStorage.setItem(PREVIEW_APP_PROXY_KEY, JSON.stringify(value));
     write({ enabled: "bad", host: "invalid-preview.example" });
     render(<ApplicationProxySettings />);
     const retry = await screen.findByTestId("app-proxy-retry");
     expect(screen.getByRole("alert")).not.toHaveTextContent("invalid-preview.example");
-    const { session_id, ...defaults } = initialPreviewAppProxy();
-    const original = { ...defaults, host: "127.0.0.1", port: 41731, session_id };
+    const original = {
+      enabled: false, mode: "manual", kind: "http", host: "127.0.0.1", port: 41731,
+      username: "", password_ref: "", session_id: "",
+    };
     write(original);
     retry.focus();
     fireEvent.click(retry);
@@ -81,14 +71,13 @@ describe("standalone Core application proxy editor", () => {
     await waitFor(() => expect(screen.getByTestId("app-proxy-write-status")).toHaveAttribute("data-state", "saved"));
     expect(localStorage.getItem(PREVIEW_APP_PROXY_KEY)).toBe(JSON.stringify({ ...competing, enabled: false }));
     expect(localStorage.getItem(STUB_STATE_KEY)).toBeNull();
-    resetProxyPreview();
+    expect(names().filter(name => name.startsWith("browser_"))).toEqual([]);
   });
 
   it("saves the native receipt with no Browser store, leave prompt or embedded settings mutation", async () => {
     commands.mockImplementation(async (name: string) => {
       if (name === "get_app_proxy_config") return projection("original", false);
       if (name === "proxy_editor_options") return [];
-      if (name === "browser_app_proxy_preflight") return null;
       if (name === "save_app_proxy_config") return projection("committed");
       throw new Error("unexpected command");
     });
@@ -98,7 +87,7 @@ describe("standalone Core application proxy editor", () => {
     fireEvent.click(toggle);
     await waitFor(() => expect(screen.getByTestId("app-proxy-write-status")).toHaveAttribute("data-state", "saved"));
     expect(toggle).toHaveAttribute("aria-checked", "true");
-    expect(names().filter(n => n.startsWith("browser_"))).toEqual(["browser_app_proxy_preflight"]);
+    expect(names().filter(n => n.startsWith("browser_"))).toEqual([]);
     const saves = commands.mock.calls.filter(([cmd]) => cmd === "save_app_proxy_config");
     expect(saves).toEqual([["save_app_proxy_config", { config: {
       editId: "original", enabled: true, mode: "manual", kind: "http", host: "127.0.0.1", port: 3128,
@@ -112,7 +101,6 @@ describe("standalone Core application proxy editor", () => {
       commands.mockImplementation(async (name: string) => {
         if (name === "get_app_proxy_config") return projection("original", false);
         if (name === "proxy_editor_options") return [];
-        if (name === "browser_app_proxy_preflight") return null;
         if (name === "save_app_proxy_config") return result;
         throw new Error("unexpected command");
       });
@@ -154,13 +142,13 @@ describe("standalone Core application proxy editor", () => {
     },
   );
 
-  it("retires an unresolved review and uncommitted password at lock before reading a new editor", async () => {
-    let resolve!: (impact: null) => void;
+  it("retires a pending write and uncommitted password at lock before reading a new editor", async () => {
+    let resolve!: (receipt: ReturnType<typeof projection>) => void;
     let read = 0;
     commands.mockImplementation(async (name: string) => {
       if (name === "get_app_proxy_config") return projection("read-" + ++read);
       if (name === "proxy_editor_options") return [];
-      if (name === "browser_app_proxy_preflight") return new Promise(done => { resolve = done; });
+      if (name === "save_app_proxy_config") return new Promise(done => { resolve = done; });
       throw new Error("unexpected command");
     });
     mount();
@@ -169,14 +157,16 @@ describe("standalone Core application proxy editor", () => {
     const port = screen.getByTestId("standalone-port");
     fireEvent.input(port, { target: { value: "4567" } });
     fireEvent.blur(port);
-    await waitFor(() => expect(names()).toContain("browser_app_proxy_preflight"));
+    await waitFor(() => expect(names()).toContain("save_app_proxy_config"));
     lock();
     expect(screen.getByTestId("app-proxy-locked")).toBeInTheDocument();
     expect(screen.queryByTestId("standalone-password")).toBeNull();
     act(() => useVaultStore.setState({ state: "unlocked", transitionPending: false, requiresUnlock: true }));
     expect(screen.getByTestId("app-proxy-locked")).toBeInTheDocument();
-    await act(async () => { resolve(null); });
-    expect(names()).not.toContain("save_app_proxy_config");
+    await act(async () => { resolve({ ...projection("stale"), port: 4567 }); });
+    expect(names().filter(name => name === "save_app_proxy_config")).toHaveLength(1);
+    expect(screen.queryByTestId("app-proxy-write-status")).toBeNull();
+    expect(names().filter(name => name.startsWith("browser_"))).toEqual([]);
     expect(names()).not.toContain("proxy_editor_stage");
     expect(read).toBe(1);
     unlock();

@@ -2,16 +2,11 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../../lib/i18n";
 import { externalPreviewHref } from "../../../lib/openFile/localHtmlBridge";
 
-type Target = "internal" | "system";
-
 export interface LocalHtmlLinkProvider {
-  /** Only the transitional browser adapter supplies its legacy destination. */
-  allowInternal?: boolean;
-  getDefaultLinkTarget(): Target;
   openWebLink(request: {
     href: string;
     source: "browser-local";
-    target: Target;
+    target: "system";
     requestId: string;
     isValid?: () => boolean;
   }): Promise<{ ok: true } | { ok: false; error: string; retryable: boolean }>;
@@ -20,8 +15,6 @@ export interface LocalHtmlLinkProvider {
 interface Consent {
   href: string;
   requestId: string;
-  defaultTarget: Target;
-  target?: Target;
   busy: boolean;
   error?: string;
   retryable?: boolean;
@@ -64,7 +57,7 @@ export function useLocalHtmlConsent(
       if (pending.current) cooldown.current = Date.now() + COOLDOWN_MS;
       pending.current = undefined;
     };
-  }, [owner, token, src, visible, close, provider.allowInternal]);
+  }, [owner, token, src, visible, close, provider]);
 
   const propose = useCallback((input: string) => {
     const href = externalPreviewHref(input);
@@ -73,21 +66,20 @@ export function useLocalHtmlConsent(
     if (!token || !src || !visible || document.hidden || pending.current || Date.now() < cooldown.current) return true;
     const request: Consent = {
       href, requestId: gestureId(owner),
-      defaultTarget: provider.allowInternal ? provider.getDefaultLinkTarget() : "system",
       busy: false,
     };
     pending.current = request;
     setDialog(request);
     return true;
-  }, [owner, token, src, visible, provider]);
+  }, [owner, token, src, visible]);
 
-  const confirm = useCallback(async (target: Target) => {
+  const confirm = useCallback(async () => {
     if (!dialog || pending.current !== dialog || dialog.busy) return;
-    if (!visible || document.hidden || !src || !token || (target === "internal" && !provider.allowInternal)) {
+    if (!visible || document.hidden || !src || !token) {
       close();
       return;
     }
-    const attempt = { ...dialog, busy: true, error: undefined, target };
+    const attempt = { ...dialog, busy: true, error: undefined };
     pending.current = attempt;
     setDialog(attempt);
     const fail = (error: string, retryable: boolean) => {
@@ -98,7 +90,7 @@ export function useLocalHtmlConsent(
     };
     try {
       const result = await provider.openWebLink({
-        href: attempt.href, source: "browser-local", target, requestId: attempt.requestId,
+        href: attempt.href, source: "browser-local", target: "system", requestId: attempt.requestId,
         isValid: () => pending.current === attempt && !document.hidden,
       });
       if (pending.current !== attempt) return;

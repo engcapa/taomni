@@ -20,6 +20,7 @@ import { UI_FONTS } from "./panel/fonts";
 import { type SettingsSearchContextValue } from "./panel/search";
 import { SettingsPanelView } from "./panel/SettingsPanelView";
 import { revealSettingsSection } from "./panel/sectionReveal";
+import { isRetiredBrowserSearch, isRetiredBrowserSection } from "./settingsCatalog";
 import { defaultExpandedGroups, groupIdForEntry, matchingGroupIds, matchingIds, resolveSettingsSection, SETTINGS_GROUPS } from "./settingsSearch";
 
 function moduleCatalogEntry(record: PluginRecord): ModuleStoreCatalogEntry | null {
@@ -76,7 +77,8 @@ export function SettingsPanel() {
   const anchorRefs = useRef<Map<string, HTMLElement>>(new Map());
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(defaultExpandedGroups);
-  const browserExpansion = useRef<number | undefined>(undefined);
+  const [unavailable, setUnavailable] = useState<string | null>(null);
+  const [manageRequested, setManageRequested] = useState(false);
   const sectionReveal = useRef<(() => void) | undefined>(undefined);
   const stopSectionReveal = useCallback(() => {
     sectionReveal.current?.();
@@ -112,16 +114,30 @@ export function SettingsPanel() {
     });
   }, [ensureGroupExpanded, stopSectionReveal]);
 
-  const focusSection = useCallback((detail: OpenSettingsSectionDetail) => {
+  const focusSection = useCallback((detail: OpenSettingsSectionDetail, manage = false) => {
     stopSectionReveal();
-    // Preserve legacy and non-catalog anchors until the actual Core controls
-    // exist. A retired alias only resolves to a registered active target.
-    const id = resolveSettingsSection(detail.id) ?? detail.id;
+    if (!manage) setManageRequested(false);
+    const resolved = resolveSettingsSection(detail.id);
+    if (!resolved && isRetiredBrowserSection(detail.id)) {
+      clearPendingSettingsSection();
+      setQuery("");
+      setUnavailable(detail.id);
+      return;
+    }
+    setUnavailable(null);
+    const id = resolved ?? detail.id;
     ensureGroupExpanded(id);
+    const resolveAnchor = () => {
+      const anchor = anchorRefs.current.get(id);
+      return manage ? anchor?.querySelector<HTMLElement>('[data-testid="module-store-panel"]') ?? undefined : anchor;
+    };
     const dispose = revealSettingsSection({
-      resolveAnchor: () => anchorRefs.current.get(id),
+      resolveAnchor,
       maintainLayout: !detail.presetId,
-      onReveal: () => { if (!detail.presetId) clearPendingSettingsSection(); },
+      onReveal: () => {
+        if (manage) resolveAnchor()?.focus({ preventScroll: true });
+        if (!detail.presetId) clearPendingSettingsSection();
+      },
     });
     sectionReveal.current = dispose;
     return dispose;
@@ -132,28 +148,26 @@ export function SettingsPanel() {
     setActiveIndex(0);
     if (matchIds.length === 0) { stopSectionReveal(); return; }
     const groups = matchingGroupIds(matchIds);
-    // Mounting the old Browser settings can create a legacy identity. Do
-    // not do that for transient, secondary hits such as "w" in "web links".
-    // A direct match, a deep link or navigation to a hit stays immediate.
-    const deferBrowser = groups.includes("browser") && groups[0] !== "browser";
     setExpandedGroups((prev) => {
       const next = { ...prev };
       for (const g of SETTINGS_GROUPS) {
         // While searching, open groups with hits so matches are reachable;
         // leave other groups as the user left them (usually collapsed after browse).
-        if (groups.includes(g.id) && !(deferBrowser && g.id === "browser")) next[g.id] = true;
+        if (groups.includes(g.id)) next[g.id] = true;
       }
       return next;
     });
     scrollToId(matchIds[0]);
-    if (deferBrowser) {
-      browserExpansion.current = window.setTimeout(() => {
-        setExpandedGroups(previous => previous.browser ? previous : { ...previous, browser: true });
-      }, 350);
-      return () => window.clearTimeout(browserExpansion.current);
-    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [matchKey, query]);
+
+  // Clear a stale filter before revealing the real module management panel.
+  // This action never performs a module install or changes an existing draft.
+  useEffect(() => {
+    if (!manageRequested) return;
+    setManageRequested(false);
+    focusSection({ id: "module-store" }, true);
+  }, [manageRequested, focusSection]);
 
   // Status bar / deep links: open Settings and scroll to a section.
   useEffect(() => {
@@ -192,7 +206,6 @@ export function SettingsPanel() {
   const matchedGroupIds = useMemo(() => matchingGroupIds(matchIds), [matchKey]);
 
   const toggleGroup = useCallback((groupId: string) => {
-    if (groupId === "browser") window.clearTimeout(browserExpansion.current);
     setExpandedGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
   }, []);
 
@@ -362,7 +375,20 @@ export function SettingsPanel() {
     t={t}
     searchInputRef={searchInputRef}
     query={query}
-    setQuery={setQuery}
+    setQuery={value => { setUnavailable(null); setQuery(value); }}
+    browserNotice={unavailable || (!matchIds.length && isRetiredBrowserSearch(query)) ? {
+      requested: unavailable,
+      manage: () => {
+        setUnavailable(null);
+        setQuery("");
+        setManageRequested(true);
+      },
+      dismiss: () => {
+        setUnavailable(null);
+        setQuery("");
+        searchInputRef.current?.focus({ preventScroll: true });
+      },
+    } : null}
     goToMatch={goToMatch}
     searching={searching}
     matchIds={matchIds}

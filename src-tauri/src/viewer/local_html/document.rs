@@ -10,15 +10,10 @@ use tauri::utils::html2::{parse_doc, serialize_doc};
 
 use super::context::csp;
 
-pub(crate) fn document(bytes: &[u8], ctx: &PreviewContext) -> Result<Vec<u8>, String> {
-    document_with_base(bytes, ctx, None)
-}
+#[cfg(test)]
+mod tests;
 
-pub(crate) fn document_with_base(
-    bytes: &[u8],
-    ctx: &PreviewContext,
-    base: Option<&url::Url>,
-) -> Result<Vec<u8>, String> {
+pub(crate) fn document(bytes: &[u8], ctx: &PreviewContext) -> Result<Vec<u8>, String> {
     let (source, _, _) =
         decode_text_bytes(bytes, None).map_err(|error| format!("binary: {error}"))?;
     let document = parse_doc(source);
@@ -36,42 +31,30 @@ pub(crate) fn document_with_base(
             }
         }
     }
-    // Static resources are routed before the parser can start loading them.
+    // Observe only the presentation dependencies declared by the local
+    // document. Never convert an external reference into a native URL.
     for node in document.select("*").nodes() {
-        if base.is_none()
-            && node.node_name().is_some_and(|n| n.as_ref() == "a")
-            && let Some(value) = node.attr("href")
-            && let Some((set, from)) = &ctx.associated
-        {
-            set.observe(from, &value);
-        }
         for attribute in ["src", "poster", "background", "data"] {
             if let Some(value) = node.attr(attribute) {
-                let rewritten = rewrite::reference(&value, base, ctx)?;
-                node.set_attr(attribute, &rewritten);
+                rewrite::reference(&value, ctx);
             }
         }
         if node
             .node_name()
-            .is_some_and(|name| matches!(name.as_ref(), "link" | "image" | "use"))
+            .is_some_and(|name| matches!(name.as_ref(), "a" | "link" | "image" | "use"))
+            && let Some(value) = node.attr("href")
         {
-            if let Some(value) = node.attr("href") {
-                let rewritten = rewrite::reference(&value, base, ctx)?;
-                node.set_attr("href", &rewritten);
-            }
+            rewrite::reference(&value, ctx);
         }
         if let Some(value) = node.attr("srcset") {
-            node.set_attr("srcset", &rewrite::srcset(&value, base, ctx)?);
+            rewrite::srcset(&value, ctx);
         }
         if let Some(value) = node.attr("style") {
-            node.set_attr("style", &rewrite::css(&value, base, ctx)?);
+            rewrite::css(&value, ctx);
         }
-        // Remote resource module relative imports remain unmediated and CSP
-        // rejects them; do not accidentally allow their origin through.
     }
     for node in document.select("style").nodes() {
-        let rewritten = rewrite::css(&node.text(), base, ctx)?;
-        node.set_text(rewritten.as_str());
+        rewrite::css(&node.text(), ctx);
     }
     let head = document.head().ok_or("binary: HTML document has no head")?;
     let bridge = document.tree.new_element("script");
@@ -80,14 +63,6 @@ pub(crate) fn document_with_base(
         .replace(
             "__VIEWER_NETWORK_BRIDGE__",
             include_str!("html_network_bridge.js"),
-        )
-        .replace(
-            "__VIEWER_ALLOW_NETWORK__",
-            if ctx.allow_network { "true" } else { "false" },
-        )
-        .replace(
-            "__VIEWER_SOURCE_BASE__",
-            &serde_json::to_string(&base.map(url::Url::as_str)).unwrap(),
         )
         .replace(
             "__VIEWER_TOKEN__",

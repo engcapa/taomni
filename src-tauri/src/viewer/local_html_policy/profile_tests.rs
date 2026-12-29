@@ -22,6 +22,16 @@ fn session_bootstrap_creates_only_the_schema_and_keeps_a_committed_policy_on_reo
     init_db(&db).unwrap();
     assert_eq!(read(&db).unwrap(), None);
     let legacy = read_legacy_row(&db);
+    assert_eq!(legacy, Evidence::Missing);
+    let count: i64 = db
+        .query_row(
+            "SELECT COUNT(*) FROM main.sqlite_schema WHERE name COLLATE NOCASE IN
+            ('browser_preferences', 'browser_bookmarks', 'browser_download_display')",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(count, 0, "new Core profiles must not create retired tables");
     let committed = initialize_once(&mut db, |_| Ok(sample())).unwrap();
     drop(db);
 
@@ -36,12 +46,22 @@ fn session_bootstrap_creates_only_the_schema_and_keeps_a_committed_policy_on_reo
 fn staged_backup_keeps_the_committed_core_policy_and_discards_legacy_preferences() {
     let mut staged = Connection::open_in_memory().unwrap();
     init_db(&staged).unwrap();
+    // Only a historical profile supplies the old row. A fresh Core startup
+    // must neither synthesize it nor recreate it after a sanitized restore.
+    staged
+        .execute_batch(
+            r#"CREATE TABLE browser_preferences(id INTEGER PRIMARY KEY, schema_version INTEGER,
+             revision INTEGER, link_target TEXT, local_html TEXT);
+           INSERT INTO browser_preferences VALUES(1,1,3,'system','{"scripts":false}');"#,
+        )
+        .unwrap();
     let policy = initialize_once(&mut staged, |_| Ok(sample())).unwrap();
     assert!(matches!(read_legacy_row(&staged), Evidence::Value(_)));
     omit_legacy_snapshot_rows(&staged).unwrap();
     assert_eq!(read_legacy_row(&staged), Evidence::Missing);
     assert_eq!(read(&staged).unwrap(), Some(policy.clone()));
     init_db(&staged).unwrap();
+    assert_eq!(read_legacy_row(&staged), Evidence::Missing);
     assert_eq!(
         initialize_once(&mut staged, |_| panic!("reimport")).unwrap(),
         policy

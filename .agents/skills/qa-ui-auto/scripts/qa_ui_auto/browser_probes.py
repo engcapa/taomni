@@ -300,6 +300,10 @@ def assert_browser_requests_browser(ctx: Any, args: Any) -> str:
     if getattr(ctx, "dry_run", False):
         return "dry-run: browser request projection not observed"
 
+    from .offline_request_history import CASE, assert_quiet
+    if getattr(ctx, "case_id", None) == CASE:
+        return assert_quiet(ctx, args, _poll_count, _record)
+
     from .browser_request_history import observe
 
     def fetch() -> list[dict]:

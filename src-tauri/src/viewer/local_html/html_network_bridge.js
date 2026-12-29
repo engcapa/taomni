@@ -1,20 +1,9 @@
 // Included inside the pre-author-script bridge. Security remains native+CSP;
 // unrecognized dynamic constructs are blocked, never sent directly.
-const allowNetwork = __VIEWER_ALLOW_NETWORK__;
-const sourceBase = __VIEWER_SOURCE_BASE__ || location.href;
-const encoder = new TextEncoder();
-const rootOrigin = new URL(root).origin;
 const mediate = value => {
-  const url = new URL(String(value), sourceBase);
+  const url = new URL(String(value), location.href);
   if (url.href.startsWith(root) || url.protocol === "data:" || url.protocol === "blob:") return url.href;
-  if (url.protocol !== "http:" && url.protocol !== "https:") return url.href;
-  if (!allowNetwork) throw new TypeError("Network is disabled for this HTML preview");
-  if (url.username || url.password || url.origin === rootOrigin || ["ipc.localhost", "tauri.localhost", "asset.localhost", "taomni-preview.localhost"].includes(url.hostname)) {
-    throw new TypeError("Forbidden HTML resource URL");
-  }
-  url.hash = "";
-  const encoded = btoa(String.fromCharCode(...encoder.encode(url.href))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  return `${root}_net/${encoded}`;
+  throw new TypeError("Network is disabled for this HTML preview");
 };
 const sourceUrl = value => value instanceof Request ? value.url : String(value);
 const originalFetch = window.fetch.bind(window);

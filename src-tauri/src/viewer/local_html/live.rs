@@ -19,7 +19,7 @@ mod tests;
 
 pub const MAX_LOCAL_PREVIEWS: usize = 256;
 
-pub(crate) struct Document<P> {
+pub(crate) struct Document {
     pub token: String,
     pub document_id: String,
     pub owner_window: String,
@@ -30,8 +30,8 @@ pub(crate) struct Document<P> {
     associated: Arc<Associated>,
     pub entry_display: String,
     pub entry_identity: FileIdentity,
-    pub root: Arc<PreviewResourceRoot<P>>,
-    pub base_root: Arc<PreviewResourceRoot<P>>,
+    pub root: Arc<PreviewResourceRoot>,
+    pub base_root: Arc<PreviewResourceRoot>,
     pub source: LocalSource,
     pub read_only_reason: Option<String>,
     pub allow_scripts: bool,
@@ -42,15 +42,14 @@ pub(crate) struct Document<P> {
 }
 
 impl<S: ManagedSession> Profile<S> {
-    /// Caller holds the profile lock through publication. The optional reviewed
-    /// project root is never available to a temporary or Mail document.
-    pub(crate) fn open_document<P>(
+    /// The caller holds the profile lock through publication. Only the
+    /// revalidated grant supplies filesystem authority.
+    pub(crate) fn open_document(
         &mut self,
         id: &str,
-        VerifiedGrant(grant): VerifiedGrant<P>,
-        project: Option<PreviewResourceRoot<P>>,
+        VerifiedGrant(grant): VerifiedGrant,
         scripts: bool,
-    ) -> Result<Document<P>, PreviewAccessError> {
+    ) -> Result<Document, PreviewAccessError> {
         if id.is_empty() || id.len() > 128 || id.chars().any(char::is_control) {
             return Err(policy("invalid-tab"));
         }
@@ -71,9 +70,6 @@ impl<S: ManagedSession> Profile<S> {
         } else if self.sessions.len() >= MAX_LOCAL_PREVIEWS {
             return Err(super::too_large("too-many-previews"));
         }
-        if project.is_some() && grant.record.source.is_temp() {
-            return Err(policy("project-document"));
-        }
         let record = self.grants.finish_open(grant.record, Instant::now())?;
         Ok(Document {
             token: new_token(),
@@ -87,7 +83,7 @@ impl<S: ManagedSession> Profile<S> {
             entry_display: record.display_path,
             entry_identity: record.identity,
             base_root: grant.root.clone(),
-            root: project.map(Arc::new).unwrap_or(grant.root),
+            root: grant.root,
             associated: Default::default(),
             source: record.source,
             read_only_reason: record.read_only_reason,
@@ -97,44 +93,28 @@ impl<S: ManagedSession> Profile<S> {
     }
 }
 
-impl<P> Document<P> {
-    pub(crate) fn relative_entry(&self) -> &str {
-        match self.root.as_ref() {
-            PreviewResourceRoot::Project { entry, .. } => entry,
-            _ => &self.entry_name,
-        }
-    }
-
+impl Document {
     pub(crate) fn url(&self) -> String {
-        let entry = self
-            .relative_entry()
-            .split('/')
-            .map(|s| urlencoding::encode(s))
-            .collect::<Vec<_>>()
-            .join("/");
-        format!("{}/{}/{}", origin(), self.token, entry)
+        format!(
+            "{}/{}/{}",
+            origin(),
+            self.token,
+            urlencoding::encode(&self.entry_name)
+        )
     }
 
-    pub(crate) fn context(&self, legacy_network: bool) -> PreviewContext {
-        PreviewContext::new(&self.token, &self.nonce, legacy_network, self.allow_scripts)
-    }
-
-    pub(crate) fn read_local(
-        &self,
-        relative: &str,
-        legacy_network: bool,
-    ) -> Result<PreparedResource, String> {
+    fn read_local(&self, relative: &str) -> Result<PreparedResource, String> {
         resource::read_resource(
             self.root.as_ref(),
-            self.relative_entry(),
+            &self.entry_name,
             &self.entry_identity,
             &self.associated,
-            self.context(legacy_network),
+            PreviewContext::new(&self.token, &self.nonce, self.allow_scripts),
             relative,
         )
     }
 
-    pub(crate) fn rotate(&self, generation: u64, root: Arc<PreviewResourceRoot<P>>) -> Self {
+    pub(crate) fn rotate(&self, generation: u64, root: Arc<PreviewResourceRoot>) -> Self {
         Self {
             token: new_token(),
             nonce: new_token(),
@@ -157,23 +137,11 @@ impl<P> Document<P> {
     }
 }
 
-pub(crate) trait PreviewSession: ManagedSession {
-    type Project;
-    fn document(&self) -> &Document<Self::Project>;
-}
-
-impl<P> PreviewSession for Document<P> {
-    type Project = P;
-    fn document(&self) -> &Self {
-        self
-    }
-}
-
 /// Reload holds the original session alive, never the profile lock. Closing,
 /// moving or replacing the document revokes the right to publish this result.
-pub(crate) struct Reload<'a, S: PreviewSession> {
-    scope: &'a Scope<S>,
-    original: Arc<S>,
+pub(crate) struct Reload<'a> {
+    scope: &'a Scope<Document>,
+    original: Arc<Document>,
     identity: FileIdentity,
 }
 
@@ -185,19 +153,18 @@ fn stale_owner(error: OwnershipError) -> PreviewAccessError {
     })
 }
 
-impl<S: PreviewSession> Scope<S> {
+impl Scope<Document> {
     pub(crate) fn prepare_reload(
         &self,
         id: &str,
         owner: &str,
-    ) -> Result<Reload<'_, S>, PreviewAccessError> {
+    ) -> Result<Reload<'_>, PreviewAccessError> {
         let original = self
             .active()?
             .sessions
             .current(id, owner)
             .map_err(stale_owner)?;
-        let document = original.document();
-        let identity = resource::verify_entry(&document.root, &document.entry_name, None)?;
+        let identity = resource::verify_entry(&original.root, &original.entry_name, None)?;
         Ok(Reload {
             scope: self,
             original,
@@ -206,15 +173,14 @@ impl<S: PreviewSession> Scope<S> {
     }
 }
 
-impl<S: PreviewSession> Reload<'_, S> {
-    /// The adapter supplies only an in-memory wrapper. All disk checks and
-    /// transport preparation must finish before this atomic replacement.
+impl Reload<'_> {
+    /// Validate the exact original session before preparing its replacement.
     pub(crate) fn commit(
         self,
         scripts: bool,
-        wrap: impl FnOnce(Document<S::Project>) -> S,
-    ) -> Result<Arc<S>, PreviewAccessError> {
-        let document = self.original.document();
+        wrap: impl FnOnce(Document) -> Document,
+    ) -> Result<Arc<Document>, PreviewAccessError> {
+        let document = &self.original;
         let id = &document.document_id;
         let mut profile = self.scope.active()?;
         let current = profile
@@ -237,7 +203,7 @@ impl<S: PreviewSession> Reload<'_, S> {
     }
 }
 
-impl<P> LiveSession for Document<P> {
+impl LiveSession for Document {
     fn token(&self) -> &str {
         &self.token
     }
@@ -249,7 +215,7 @@ impl<P> LiveSession for Document<P> {
     }
 }
 
-impl<P> ManagedSession for Document<P> {
+impl ManagedSession for Document {
     fn document_generation(&self) -> u64 {
         self.document_generation
     }
@@ -260,11 +226,11 @@ impl<P> ManagedSession for Document<P> {
     fn cancel(&self) {}
 }
 
-impl<P: Send + Sync + 'static> ResourceSession for Document<P> {
+impl ResourceSession for Document {
     fn read(&self, relative: &str) -> Result<PreparedResource, String> {
         if self.needs_open {
             return Err("preview requires an explicit open".into());
         }
-        self.read_local(relative, false)
+        self.read_local(relative)
     }
 }

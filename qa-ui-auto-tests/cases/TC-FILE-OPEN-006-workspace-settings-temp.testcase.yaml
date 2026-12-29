@@ -115,11 +115,15 @@ steps:
 - wait_for: '[data-search-id="file-open-local-html"][data-search-match="true"] [data-testid="local-document-scripts"]'
 - assert_visible: '[data-testid="settings-group-general"][data-expanded="true"] [data-testid="file-open-local-html-settings"]'
 - assert_text: {selector: '[data-testid="local-document-offline"]', contains: 'network connections are blocked'}
-- assert_visible: '[data-testid="local-document-migration"][data-status="pending"][data-stored="false"]'
+- assert_visible: '[data-testid="local-document-migration"][data-stored="false"]'
 - eval_readonly:
     expression: localStorage.getItem("taomni.browser.localHtmlMigrated.v1") === null && Number.isSafeInteger(Number(document.querySelector("[data-settings-revision]")?.dataset.settingsRevision)) && Number(document.querySelector("[data-settings-revision]")?.dataset.settingsRevision) === 0
     expect_truthy: true
-- assert_attribute: {selector: '[data-testid="local-document-migration"]', name: data-status, equals: pending}
+- eval_readonly:
+    expression: >-
+      document.querySelector("[data-settings-revision]")?.dataset.status ===
+      ('${cfg.app.mode}' === 'native' ? 'staged' : 'pending')
+    expect_truthy: true
 - assert_count: {selector: '[data-testid="browser-local-html-network"],[data-testid="browser-local-html-proxy-mode"],[data-testid="browser-local-html-scripts"]', equal: 0}
 - assert_attribute: {selector: '[data-testid="local-document-scripts"]', name: aria-checked, equals: 'false'}
 - assert_localstorage: {key: taomni.fileOpen.preferences.v1, contains: '"htmlNetwork":"ask"'}
@@ -202,8 +206,12 @@ steps:
 - fill: {selector: '[data-testid="settings-search-input"]', value: 本地 HTML}
 - wait_for: '[data-search-id="file-open-local-html"][data-search-match="true"] [data-testid="local-document-scripts"]'
 - assert_visible: '[data-testid="settings-group-general"][data-expanded="true"] [data-testid="file-open-local-html-settings"]'
-- assert_attribute: {selector: '[data-testid="local-document-migration"]', name: data-status, equals: pending}
-- wait_for: '[data-testid="local-document-migration"][data-status="pending"][data-stored="true"]'
+- eval_readonly:
+    expression: >-
+      document.querySelector("[data-settings-revision]")?.dataset.status ===
+      ('${cfg.app.mode}' === 'native' ? 'staged' : 'pending')
+    expect_truthy: true
+- wait_for: '[data-testid="local-document-migration"][data-stored="true"]'
 - eval_readonly:
     expression: localStorage.getItem("taomni.browser.localHtmlMigrated.v1") === null && Number.isSafeInteger(Number(document.querySelector("[data-settings-revision]")?.dataset.settingsRevision)) && Number(document.querySelector("[data-settings-revision]")?.dataset.settingsRevision) > 0
     expect_truthy: true
@@ -358,7 +366,7 @@ verification:
     checkpoints:
     - {step: 41, expectation: General owns the inline local HTML settings.}
     - {step: 42, expectation: The offline policy explains the network block.}
-    - {step: 45, expectation: No legacy migration is declared complete while an old writer exists.}
+    - {step: 45, expectation: Native has staged evidence for the next application startup. The Browser model lacks an exclusive profile and stays pending.}
     - {step: 46, expectation: None of the three obsolete identity controls is present.}
     - {step: 47, expectation: The Core preference is initially off.}
     - {step: 48, expectation: The original ask policy is unchanged.}
@@ -377,7 +385,7 @@ verification:
     - {step: 65, expectation: Old script and network evidence stay untouched without creating a migration marker.}
     - {step: 66, expectation: The historical custom proxy mode remains intact after the save.}
     - {step: 90, expectation: Chinese search finds the same section after reload and file settings reset.}
-    - {step: 91, expectation: The partial Core choice did not run a migration.}
+    - {step: 91, expectation: A window reload preserves the same mode-specific status without claiming an exclusive migration.}
     - {step: 94, expectation: The stored user choice survives a reset of file-opening defaults.}
     - {step: 95, expectation: The runtime still blocks scripts after reload.}
     - {step: 96, expectation: The old network policy is preserved even after file defaults are restored.}

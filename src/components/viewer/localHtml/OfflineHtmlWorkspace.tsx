@@ -14,7 +14,7 @@ import { HtmlDocumentTabs } from "./HtmlDocumentTabs";
 import { LocalHtmlDocument } from "./LocalHtmlDocument";
 import "./offlineHtml.css";
 
-const links = { openWebLink, getDefaultLinkTarget: () => "system" as const };
+const links = { openWebLink };
 
 function describe(t: TranslateFn, cause: unknown) {
   const error = localPreviewFailure(cause);
@@ -45,6 +45,7 @@ export function OfflineHtmlWorkspace({ owner = offlineHtml, tabStripHost, detach
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const running = useRef(false);
+  const restoreOnEnable = useRef<(() => void) | null>(null);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -54,9 +55,19 @@ export function OfflineHtmlWorkspace({ owner = offlineHtml, tabStripHost, detach
   const exiting = useOfflineExit(s => !!s.held);
   const busy = action !== undefined || exiting;
 
+  useLayoutEffect(() => {
+    // A decision can resolve before React enables its opener. Focus on the
+    // commit that enables it, even when the WebView delays animation frames.
+    if (busy) return;
+    const restore = restoreOnEnable.current;
+    restoreOnEnable.current = null;
+    restore?.();
+  }, [busy]);
+
   const run = useCallback(async (kind: Action, ids: readonly string[]) => {
     if (running.current || state !== owner.getSnapshot() || useOfflineExit.getState().held) return;
     running.current = true;
+    restoreOnEnable.current = null;
     setAction(kind);
     setMessage("");
     setError("");
@@ -69,14 +80,13 @@ export function OfflineHtmlWorkspace({ owner = offlineHtml, tabStripHost, detach
         const operation = detached && kind === "transfer" ? "return" : kind;
         const done = await closeHtmlSelection(owner, state, ids, operation, setCommitting);
         if (!done) {
-          // The modal may unmount while the transfer button is still
-          // disabled. Restore it after the busy state clears, unless the
-          // user has already chosen another control or document.
-          if (restore) requestAnimationFrame(() => {
+          if (restore) restoreOnEnable.current = () => {
             if (mounted.current && !running.current && owner.getSnapshot() === state &&
-              focused?.isConnected && document.activeElement === document.body &&
-              !document.querySelector('[aria-modal="true"]')) focused.focus({ preventScroll: true });
-          });
+              focused.isConnected && document.activeElement === document.body &&
+              !document.querySelector('[aria-modal="true"], [role="menu"]')) {
+              focused.focus({ preventScroll: true });
+            }
+          };
           return;
         }
         if (orderedHtmlReferences(owner.getSnapshot()).length === 0) {

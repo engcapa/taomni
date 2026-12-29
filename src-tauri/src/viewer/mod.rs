@@ -16,8 +16,6 @@ mod document_xml;
 mod drawio_frame;
 pub(crate) mod filesystem;
 pub(crate) mod local_html;
-// TASK-01D seam: activate the new owner only after preview/link cutover.
-#[allow(dead_code)]
 pub(crate) mod local_html_policy;
 pub(crate) mod loopback;
 pub(crate) mod markdown_images;
@@ -32,7 +30,7 @@ pub(crate) mod tiff_preview;
 pub(crate) use assets::save_pasted_image;
 pub(crate) use chunks::read_text_chunk;
 pub(crate) use filesystem::{
-    bounded_read, mime, open_regular, read_bytes, read_with_limit, stat, stat_with_root,
+    bounded_read, mime, read_bytes, read_with_limit, stat, stat_with_root,
 };
 pub(crate) use network::resolve_proxy as resolve_preview_proxy;
 pub(crate) use paths::{ScopedRoot, display as display_path, io_error as path_io_error};

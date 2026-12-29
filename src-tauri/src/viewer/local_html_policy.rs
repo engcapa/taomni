@@ -1,6 +1,6 @@
 //! Core-owned document policies, independent of legacy Browser runtime.
-//! Startup binds an existing revision only. Legacy reads require exclusive
-//! ownership after the legacy writers have stopped.
+//! An exclusive startup can commit verified evidence from a prior run.
+//! Only the profile owner can inspect the read-only legacy source.
 pub(crate) mod ipc;
 pub(crate) mod legacy_catalog;
 pub(crate) mod legacy_source;

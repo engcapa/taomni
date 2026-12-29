@@ -15,7 +15,7 @@ import { ApplicationProxySettings } from "../ApplicationProxySettings";
 import { AppThemeSwitcher } from "../AppThemeSwitcher";
 import { AsrPanel } from "../AsrPanel";
 import { BackupSettingsPanel } from "../BackupSettingsPanel";
-import { BrowserSettingsPanel } from "../BrowserSettingsPanel";
+import { BrowserModuleNotice } from "../BrowserModuleNotice";
 import { ChatHistoryPanel } from "../ChatHistoryPanel";
 import { ChatOutputFormatPanel } from "../ChatOutputFormatPanel";
 import { ChatSendShortcutPanel } from "../ChatSendShortcutPanel";
@@ -51,6 +51,7 @@ export interface SettingsPanelViewProps {
   t: ReturnType<typeof useT>;
   searchInputRef: import("react").RefObject<HTMLInputElement | null>;
   query: string;
+  browserNotice: React.ComponentProps<typeof BrowserModuleNotice> | null;
   setQuery: import("react").Dispatch<import("react").SetStateAction<string>>;
   goToMatch: (delta: number) => void;
   searching: boolean;
@@ -188,6 +189,7 @@ export function SettingsPanelView(inputs: SettingsPanelViewProps) {
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
                     if (e.key === "Enter") {
                       e.preventDefault();
                       goToMatch(e.shiftKey ? -1 : 1);
@@ -231,7 +233,8 @@ export function SettingsPanelView(inputs: SettingsPanelViewProps) {
                 </div>
               )}
             </div>
-            {searching && matchIds.length === 0 && (
+            {inputs.browserNotice && <BrowserModuleNotice {...inputs.browserNotice} />}
+            {!inputs.browserNotice && searching && matchIds.length === 0 && (
               <div
                 data-testid="settings-search-empty"
                 className="mt-2 text-ui-body text-[var(--taomni-text-muted)]"
@@ -576,20 +579,6 @@ export function SettingsPanelView(inputs: SettingsPanelViewProps) {
 
             <SettingsAnchor id="mobile-service"><MobileServiceSettings /></SettingsAnchor>
 
-          </SettingsGroup>
-
-          {/* —— Browser —— */}
-          <SettingsGroup
-            id="browser"
-            title={groupTitle("settings.groupBrowser")}
-            expanded={!!expandedGroups.browser}
-            onToggle={() => toggleGroup("browser")}
-            matchCount={matchCountByGroup.browser ?? 0}
-            searching={searching}
-          >
-            {/* Reading the legacy settings can create an identity and change
-                the source of a first Core link decision. Expand before mounting. */}
-            {expandedGroups.browser && <BrowserSettingsPanel />}
           </SettingsGroup>
 
           {/* —— AI —— */}

@@ -1,6 +1,6 @@
 
 
-import { resetProxyEditors } from "./browserStubProxyEditor";
+import { resetProxyEditors } from "./applicationProxyEditor";
 import { suspendOfflineViewer } from "./viewerLocalHtml";
 
 export const VAULT_STORAGE_KEY = "taomni.stub.vault.v1";

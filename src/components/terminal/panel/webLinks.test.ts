@@ -1,3 +1,4 @@
+import { retiredBrowserIpc } from "../../../test/retiredBrowserIpc";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Terminal } from "@xterm/xterm";
 import { resetWebLinkState } from "../../../lib/webLinks/openWebLink";
@@ -10,8 +11,6 @@ import {
 
 const mocks = vi.hoisted(() => ({
   openWebLink: vi.fn(),
-  browserRequestOpen: vi.fn(),
-  browserLinkTargetRead: vi.fn(),
   openExternalUrl: vi.fn(),
   prepare: vi.fn(),
   decide: vi.fn(),
@@ -25,12 +24,6 @@ vi.mock("../../../lib/webLinks/client", () => ({
   decideWebLink: mocks.decide,
   readWebLinkPreference: vi.fn(async () => ({ target: "ask", revision: "choice:1", warning: false })),
   listenWebLinkPreference: vi.fn(async () => () => {}),
-}));
-vi.mock("../../../lib/ipc/browser", async (original) => ({
-  ...await original<typeof import("../../../lib/ipc/browser")>(),
-  browserRequestOpen: mocks.browserRequestOpen,
-  browserLinkTargetRead: mocks.browserLinkTargetRead,
-  listenBrowserPreferences: vi.fn(async () => () => {}),
 }));
 vi.mock("../../../lib/sftp", async (original) => ({
   ...await original<typeof import("../../../lib/sftp")>(),
@@ -68,8 +61,6 @@ beforeEach(() => {
   mocks.prepare.mockImplementation(async (request) => ({ ...request, warning: false, token: "terminal" }));
   mocks.decide.mockResolvedValue({ main: true });
   mocks.openWebLink.mockResolvedValue({ ok: true, target: "internal", requestId: "test" });
-  mocks.browserLinkTargetRead.mockResolvedValue({ linkTarget: "internal", revision: 1 });
-  mocks.browserRequestOpen.mockResolvedValue({ operationId: "op", disposition: "focused" });
   mocks.openExternalUrl.mockResolvedValue(undefined);
 });
 
@@ -151,7 +142,7 @@ describe("terminal web link activation and menu", () => {
       href: "https://example.test/hovered", target: "system", source: "terminal",
     }));
     expect(mocks.openExternalUrl).not.toHaveBeenCalled();
-    expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
+    expect(retiredBrowserIpc).not.toHaveBeenCalled();
     registration.dispose();
   });
 

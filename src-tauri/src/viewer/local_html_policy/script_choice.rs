@@ -1,5 +1,5 @@
-//! Saving explicitly in General must not run the legacy migration. Until
-//! 01G retires its writers, keep just one versioned choice for the profile.
+//! General can save a versioned profile choice while migration evidence
+//! awaits the next exclusive startup. Saving never initiates migration.
 //! Neither a pending nor a migrated preference is an execution grant.
 use super::{Policy, storage};
 use rusqlite::{Connection, Error, Result, Transaction, params};

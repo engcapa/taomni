@@ -5,7 +5,6 @@ mod appearance;
 mod asr;
 mod atomic_replace;
 pub mod backup;
-mod browser;
 pub(crate) mod capture;
 mod chat;
 mod commands;
@@ -24,8 +23,6 @@ mod java_debug_adapter;
 mod java_test;
 mod links;
 pub mod linux_startup;
-#[cfg(target_os = "linux")]
-pub mod linux_webkit_launch;
 pub mod llm;
 mod local_history;
 mod lsp;
@@ -180,12 +177,9 @@ pub fn run() {
     webview_environment::prepare_qa_driver(&context.config().identifier);
     #[cfg(target_os = "linux")]
     screenshot::shortcut::prepare_portal_identity(&context.config().identifier);
-    let builder =
-        plugin::protocol::register_protocol(viewer::local_html::protocol::register_protocol(
-            tauri::Builder::default(),
-            browser::local::lookup_token,
-            browser::local::shutdown,
-        ));
+    let builder = plugin::protocol::register_protocol(
+        viewer::local_html::protocol::register_protocol(tauri::Builder::default()),
+    );
     #[cfg(target_os = "macos")]
     let builder = builder.on_web_content_process_terminate(|webview| {
         webview_recovery::terminated(webview.app_handle(), webview.label(), "renderer-exited");
@@ -310,19 +304,13 @@ pub fn run() {
                     .hidden_title(true);
                 let builder = qa_driver::configure(app.handle(), builder);
                 let main_window = builder.build()?;
-                // Main window destruction outside the graceful exit path still
-                // saves browser tabs as a recovery card for the next launch.
+                // A later main WebView cannot reuse a retired proxy editor token.
                 let app_for_main_events = app.handle().clone();
                 main_window.on_window_event(move |event| {
                     if let tauri::WindowEvent::Destroyed = event {
                         if let Some(state) = app_for_main_events.try_state::<AppState>() {
                             state.core.proxy_editor.clear();
                         }
-                        crate::browser::windowing::handle_window_event(
-                            &app_for_main_events,
-                            "main",
-                            event,
-                        );
                     }
                 });
                 windowing::live_window::install_main_window_cleanup(&main_window, live_registry);

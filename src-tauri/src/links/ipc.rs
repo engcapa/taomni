@@ -58,10 +58,8 @@ fn shell_route(label: &str, url: &url::Url) -> bool {
     let Some((kind, id)) = url.fragment().and_then(|f| f.split_once('=')) else {
         return false;
     };
-    if !matches!(
-        kind,
-        "terminal" | "notes" | "plugin" | "browser" | "html-preview"
-    ) || id.is_empty()
+    if !matches!(kind, "terminal" | "notes" | "plugin" | "html-preview")
+        || id.is_empty()
         || id.len() > 180
     {
         return false;
@@ -94,9 +92,7 @@ fn permitted(label: &str, source: &str, module_id: Option<&str>, registered: Opt
         "main" => true,
         _ if label.starts_with("terminal-") => source == "terminal",
         _ if label.starts_with("notes-") => matches!(source, "notepad" | "notes" | "markdown"),
-        _ if label.starts_with("browser-") || label.starts_with("html-preview-") => {
-            source == "browser-local"
-        }
+        _ if label.starts_with("html-preview-") => source == "browser-local",
         _ => false,
     }
 }

@@ -12,6 +12,18 @@ from typing import Any
 from . import StepContext, StepError, verb
 
 
+@verb("prepare_browser_core_route")
+def step_prepare_browser_core_route(ctx: StepContext, phase: str) -> None:
+    from ..browser_core_only import prepare_route
+    prepare_route(ctx, phase)
+
+
+@verb("assert_browser_core_only")
+def step_assert_browser_core_only(ctx: StepContext, phase: str) -> None:
+    from ..browser_core_only import observe
+    observe(ctx, phase)
+
+
 @verb("assert_html_system_handoff")
 def step_assert_html_system_handoff(ctx: StepContext, args: Any) -> None:
     from ..html_system_observation import assert_handoff

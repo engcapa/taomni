@@ -39,11 +39,21 @@ fn core_book_share_preserves_one_edit_owner_and_clears_all_clones() {
 fn owner(area: Area) -> Owner {
     Owner {
         area,
-        identity: "identity-a".into(),
         window: "main".into(),
         generation: "version-1".into(),
     }
 }
+#[test]
+fn application_is_the_only_native_editor_scope() {
+    assert_eq!(
+        serde_json::from_str::<Area>(r#""application""#).unwrap(),
+        Area::Application
+    );
+    for retired in ["web", "local-html", "browser", ""] {
+        assert!(serde_json::from_value::<Area>(serde_json::json!(retired)).is_err());
+    }
+}
+
 fn configured() -> AppProxyConfig {
     AppProxyConfig {
         enabled: true,
@@ -70,7 +80,7 @@ fn edit(v: &View) -> Edit {
 #[test]
 fn projection_and_opaque_choices_never_contain_stored_username_ref_or_session_id() {
     let c = configured();
-    let o = owner(Area::Web);
+    let o = owner(Area::Application);
     let mut b = Book::default();
     let v = b.view(o.clone(), &c, true);
     let w = serde_json::to_string(&v).unwrap();
@@ -107,11 +117,15 @@ fn projection_and_opaque_choices_never_contain_stored_username_ref_or_session_id
 fn edit_keeps_exact_route_credentials_only_and_binds_baseline_owner_and_stage() {
     let c = configured();
     let mut b = Book::default();
-    let o = owner(Area::LocalHtml);
+    let o = owner(Area::Application);
     let v = b.view(o.clone(), &c, true);
     let mut e = edit(&v);
     assert_eq!(b.plan(&o, &c, &e).unwrap().config, c);
-    assert!(b.plan(&owner(Area::Application), &c, &e).is_err());
+    let other_profile = Owner {
+        generation: "another-profile".into(),
+        ..o.clone()
+    };
+    assert!(b.plan(&other_profile, &c, &e).is_err());
     assert!(b.plan(&o, &AppProxyConfig::default(), &e).is_err());
     e.host = "other.example".into();
     let cfg = b.plan(&o, &c, &e).unwrap().config;
@@ -129,7 +143,7 @@ fn edit_keeps_exact_route_credentials_only_and_binds_baseline_owner_and_stage() 
 #[test]
 fn independent_temporary_stages_and_replaced_baselines_do_not_renew_old_handles() {
     let c = configured();
-    let o = owner(Area::Web);
+    let o = owner(Area::Application);
     let mut b = Book::default();
     let v = b.view(o.clone(), &c, true);
     let mut e = edit(&v);

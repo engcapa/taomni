@@ -68,9 +68,9 @@ it("keeps the rail-only Explorer surface collapsed on Ctrl+B and restores the to
   expect(useAppStore.getState().sidebarCollapsed).toBe(true);
 });
 
-it("keeps Browser rail-only on Ctrl+B and restores the toggle afterwards", () => {
+it("keeps HTML rail-only on Ctrl+B and restores the toggle afterwards", () => {
   render(<Surface />);
-  act(() => useAppStore.setState({ activeSideTab: "browser", sidebarCollapsed: true, sessionsSidebarCollapsed: false }));
+  act(() => useAppStore.setState({ activeSideTab: "html-preview", sidebarCollapsed: true, sessionsSidebarCollapsed: false }));
 
   fireEvent.keyDown(document.body, { ctrlKey: true, key: "b", code: "KeyB" });
   expect(useAppStore.getState().sidebarCollapsed).toBe(true);

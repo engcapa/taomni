@@ -25,19 +25,31 @@ fn observation(scripts: bool) -> RendererInput {
 }
 
 #[test]
-fn the_live_browser_composition_cannot_queue_or_consume_evidence() {
-    assert_eq!(writers(), Writers::Legacy);
+fn only_the_retired_writer_composition_may_consume_observations_at_startup() {
+    assert_eq!(writers(), Writers::Retired);
     let (_dir, paths, mut db, generation) = fixture();
-    assert!(stage(&mut db, writers(), &generation, observation(true)).is_err());
+    assert!(stage(&mut db, Writers::Legacy, &generation, observation(true)).is_err());
     assert_eq!(
-        pending_status(&db, writers(), &generation).unwrap(),
+        pending_status(&db, Writers::Legacy, &generation).unwrap(),
         "pending"
     );
     assert_eq!(queued(&db, &generation).unwrap(), None);
-    stage(&mut db, Writers::Retired, &generation, observation(false)).unwrap();
-    before_startup(&paths);
+    assert_eq!(
+        pending_status(&db, writers(), &generation).unwrap(),
+        "needs-evidence"
+    );
+    stage(&mut db, writers(), &generation, observation(false)).unwrap();
+    assert_eq!(activate(&paths, Writers::Legacy).unwrap(), None);
     assert_eq!(queued(&db, &generation).unwrap(), Some(observation(false)));
     assert_eq!(storage::read(&db).unwrap(), None);
+    before_startup(&paths);
+    let committed = storage::read(&db)
+        .unwrap()
+        .expect("policy committed at startup");
+    assert!(!committed.scripts);
+    assert_eq!(queued(&db, &generation).unwrap(), None);
+    before_startup(&paths);
+    assert_eq!(storage::read(&db).unwrap(), Some(committed));
 }
 
 #[test]

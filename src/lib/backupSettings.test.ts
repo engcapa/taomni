@@ -15,6 +15,12 @@ describe("backup category compatibility", () => {
     expect(options.includeServerCertificates).toBe(scope !== "custom");
     expect(JSON.stringify(policy)).toBe(before);
   });
+  it.each(["core", "full", "custom"] as const)("does not revive a legacy history selection in %s", scope => {
+    const range = { scope, customOptions: { includeConfigs: true, includeBrowserHistory: true } };
+    expect(rangeOptions(range)).toMatchObject({ includeConfigs: true });
+    expect(rangeOptions(range)).not.toHaveProperty("includeBrowserHistory");
+    expect(range.customOptions.includeBrowserHistory).toBe(true);
+  });
   it("preserves explicit mail exclusion in full and includes every legacy mail child when enabled", () => {
     for (const scope of ["core", "full"] as const) {
       const options = rangeOptions({ scope, customOptions: { includeMail: false } });

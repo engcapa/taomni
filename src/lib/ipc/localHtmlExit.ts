@@ -12,6 +12,9 @@ export interface HtmlExitClaim {
  * authorize the renderer to commit a pending discard.
  */
 export const localHtmlExitIpc = {
+  begin(): Promise<string> {
+    return invoke("viewer_local_html", { request: { op: "beginExit" } });
+  },
   review(operationId: string): Promise<void> {
     return invoke("viewer_local_html", { request: { op: "reviewExit", operationId } });
   },

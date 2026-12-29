@@ -24,7 +24,6 @@ function properties() {
     id: "standalone", generation: 1, path: state.doc.path, source: "local", active: true,
     allowScripts: false, preview: { url: "http://taomni-preview.localhost/first/main.html", token: "first" },
     links: {
-      getDefaultLinkTarget: vi.fn(() => "internal" as const),
       openWebLink: vi.fn(async () => ({ ok: true as const })),
     },
     reload: vi.fn(async () => undefined),
@@ -104,7 +103,7 @@ describe("Core HTML document without a browser tab", () => {
     expect(screen.queryByText(/Choose folder for this preview/)).toBeNull();
     sendExternal(frame);
     expect(await screen.findByTestId("html-external-url")).toHaveTextContent("https://pages.example/report");
-    expect(props.links.getDefaultLinkTarget).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("html-external-target-system")).toBeNull();
     expect(screen.queryByTestId("html-external-target-internal")).toBeNull();
     expect(props.links.openWebLink).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId("html-external-open"));

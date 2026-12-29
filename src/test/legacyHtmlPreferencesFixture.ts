@@ -23,7 +23,7 @@ import {
   type BrowserLocalHtmlPreferences,
   type BrowserNetworkPreferences,
   type BrowserPreferences,
-} from "../lib/ipc/browser";
+} from "./legacyHtmlPreferenceStore";
 import type { AppProxyConfig } from "../lib/ipc/proxy";
 import { FILE_OPEN_PREFERENCES_KEY } from "../lib/openFile/preferences";
 

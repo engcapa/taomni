@@ -1,9 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  browserQa, freshState, loadState, resetBrowserStubForTests, saveState, STUB_STATE_KEY,
-} from "../../stubs/commands/browserStubState";
-import { webLinkStub } from "../../stubs/webLinkStub";
+import { externalOpens as receiver } from "../../stubs/externalOpens";
+import { LEGACY_LINK_KEY as STUB_STATE_KEY, webLinkStub } from "../../stubs/webLinkStub";
 import { AppDialogProvider, confirmAppDialog, webLinkAppDialog } from "../appDialogs";
 import { openWebLink, resetWebLinkState, type OpenWebLinkResult } from "./openWebLink";
 import { clearPendingSettingsSection, consumePendingSettingsSection } from "../settingsNavigation";
@@ -23,7 +21,6 @@ vi.mock("@tauri-apps/api/event", () => import("../../stubs/tauri-event"));
 const KEY = "taomni.core.webLinks.v1";
 const href = "https://example.test/path?doc=A%20B#item";
 const link = { href, source: "markdown" };
-const receiver = browserQa.externalOpens;
 const copy = vi.fn();
 
 function show() {
@@ -63,24 +60,18 @@ afterEach(() => {
 });
 
 describe("Core web link decisions", () => {
-  it("retains legacy fixtures through the old renderer's own load and save lifecycle", async () => {
-    try {
-      resetBrowserStubForTests();
-      localStorage.setItem(STUB_STATE_KEY, JSON.stringify({ preferences: { linkTarget: "system" } }));
-      // The old settings service discards an incomplete history projection.
-      expect(loadState().preferences.linkTarget).toBe("internal");
-      for (const target of ["system", "internal", "unknown"] as const) {
-        const snapshot = freshState({});
-        const preferences = { ...snapshot.preferences, linkTarget: target, revision: 1 };
-        localStorage.setItem(STUB_STATE_KEY, JSON.stringify({ ...snapshot, revision: 1, preferences }));
-        saveState(loadState());
-        expect(await readWebLinkPreference()).toMatchObject({
-          target: target === "system" ? "system" : "ask", warning: target === "unknown",
-        });
-      }
-    } finally {
-      resetBrowserStubForTests();
-    }
+  it.each(["system", "internal", "unknown"])("reads %s from a frozen legacy profile without starting any writer", async target => {
+    const original = JSON.stringify({
+      generation: "historical", currentIdentity: "inactive", revision: 1,
+      preferences: { linkTarget: target, revision: 1 }, groups: { main: { tabs: [] } },
+    });
+    localStorage.setItem(STUB_STATE_KEY, original);
+    expect(await readWebLinkPreference()).toMatchObject({
+      target: target === "system" ? "system" : "ask", warning: target === "unknown",
+    });
+    expect(localStorage.getItem(STUB_STATE_KEY)).toBe(original);
+    expect(localStorage.getItem(KEY)).toBeNull();
+    expect(receiver).toEqual([]);
   });
 
   it.each([undefined, "internal", "unknown"])("asks for %s and never repairs the old record on cancel", async old => {

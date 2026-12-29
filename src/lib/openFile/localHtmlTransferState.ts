@@ -48,8 +48,8 @@ export function defaultLocalHtmlUiState(): LocalHtmlTabUiState {
 const states = new Map<string, LocalHtmlTabUiState>();
 
 /**
- * Per-tab view state survives switching tabs (the browser surface may unmount
- * the inactive pane). History only keeps approved in-root routes; tokens and
+ * Per-tab view state survives switching tabs (the workspace may unmount
+ * the inactive pane). History only keeps approved in-root routes. Tokens and
  * grants are never stored here.
  */
 export function loadLocalHtmlUiState(tabId: string): LocalHtmlTabUiState {

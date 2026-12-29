@@ -15,7 +15,6 @@
 
 mod application_change;
 pub(crate) mod editor;
-pub(crate) mod legacy_application;
 
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -287,12 +286,14 @@ pub async fn get_app_proxy_config(
     window: tauri::WebviewWindow,
     state: State<'_, AppState>,
 ) -> Result<editor::View, String> {
-    legacy_application::project(&state, &app, &window)
+    let caller = editor::commands::owner(&app, &window)?;
+    editor::state_db(&state, |db| {
+        editor::application::Application::from_state(&state, db).project(caller)
+    })
 }
 #[tauri::command]
 pub async fn save_app_proxy_config(
     config: editor::Edit,
-    approval_token: Option<String>,
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
     state: State<'_, AppState>,
@@ -302,7 +303,14 @@ pub async fn save_app_proxy_config(
     }
     // Keep Vault lock and unlock outside the staged publication/rollback.
     let _transition = state.core.vault_transition.lock().await;
-    legacy_application::save(&state, &app, &window, &config, approval_token.as_deref())
+    let caller = editor::commands::owner(&app, &window)?;
+    editor::state_db(&state, |db| {
+        let application = editor::application::Application::from_state(&state, db);
+        let proposal = application.propose(caller, &config)?;
+        application
+            .commit(caller, &config, &proposal)
+            .map(|saved| saved.view)
+    })
 }
 
 /// Legacy display-only endpoint. Authentication is never sent to JS;

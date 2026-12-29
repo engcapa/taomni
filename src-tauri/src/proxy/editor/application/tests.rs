@@ -50,12 +50,12 @@ fn edit(view: &View) -> Edit {
 fn fresh_profile_commit_and_restart_do_not_require_browser_tables_or_an_identity() {
     let fixture = Fixture::new();
     let app = fixture.app();
-    let first = app.project("main", true).unwrap();
+    let first = app.project("main").unwrap();
     assert!(!app.path.exists());
     assert!(!first.enabled && first.active_endpoint.is_none());
     assert_eq!(first.area, Area::Application);
-    assert!(app.readonly().unwrap().edit_id.is_none());
-    assert!(app.project("main", false).unwrap().edit_id.is_none());
+    assert!(app.project("browser-child").is_err());
+    assert!(app.project("plugin-mail").is_err());
     let draft = edit(&first);
     let approved = app.propose("main", &draft).unwrap();
     let receipt = app.commit("main", &draft, &approved).unwrap();
@@ -68,7 +68,7 @@ fn fresh_profile_commit_and_restart_do_not_require_browser_tables_or_an_identity
         book: &fresh,
         ..app
     };
-    let view = reopened.project("main", true).unwrap();
+    let view = reopened.project("main").unwrap();
     assert!(view.enabled);
     assert_eq!(view.host, "proxy.example");
     assert_eq!(view.kind, "socks5");
@@ -101,10 +101,10 @@ fn fresh_profile_commit_and_restart_do_not_require_browser_tables_or_an_identity
 fn only_the_original_main_profile_can_commit_the_exact_reviewed_candidate() {
     let fixture = Fixture::new();
     let app = fixture.app();
-    let draft = edit(&app.project("main", true).unwrap());
+    let draft = edit(&app.project("main").unwrap());
     let reviewed = app.propose("main", &draft).unwrap();
     for wrong in ["", "plugin-mail", "browser-child", "html-preview-child"] {
-        assert!(app.project(wrong, true).is_err());
+        assert!(app.project(wrong).is_err());
         assert!(app.propose(wrong, &draft).is_err());
         assert!(app.commit(wrong, &draft, &reviewed).is_err());
     }
@@ -120,7 +120,7 @@ fn only_the_original_main_profile_can_commit_the_exact_reviewed_candidate() {
     };
     assert_eq!(
         app.commit("main", &altered, &reviewed).err().as_deref(),
-        Some("proxy-preflight-stale")
+        Some("proxy-editor-stale")
     );
     assert!(!app.path.exists());
     let external = AppProxyConfig {
@@ -132,7 +132,7 @@ fn only_the_original_main_profile_can_commit_the_exact_reviewed_candidate() {
     assert!(app.commit("main", &draft, &reviewed).is_err());
     assert_eq!(fs::read(&app.path).unwrap(), bytes);
     fs::write(&app.path, b"broken").unwrap();
-    assert!(app.project("main", true).is_err());
+    assert!(app.project("main").is_err());
     assert!(app.commit("main", &draft, &reviewed).is_err());
     assert_eq!(fs::read(&app.path).unwrap(), b"broken");
 }
@@ -143,7 +143,7 @@ fn a_lock_veto_window_retirement_and_shutdown_cannot_revive_staged_credentials()
     fixture.vault.init("test-proxy-master").unwrap();
     let app = fixture.app();
     for event in ["window", "veto", "vault", "shutdown"] {
-        let mut draft = edit(&app.project("main", true).unwrap());
+        let mut draft = edit(&app.project("main").unwrap());
         draft.password_change = Some(
             app.edit("main", |book, owner, base| {
                 book.stage(&owner, base, &draft.edit_id, "fixture-password".into())
@@ -155,20 +155,20 @@ fn a_lock_veto_window_retirement_and_shutdown_cannot_revive_staged_credentials()
             "window" => fixture.editor.clear(),
             "veto" => {
                 fixture.editor.lock_application();
-                assert!(app.project("main", true).unwrap().edit_id.is_none());
+                assert!(app.project("main").unwrap().edit_id.is_none());
                 assert!(app.commit("main", &draft, &proposal).is_err());
                 fixture.editor.unlock_application();
             }
             "vault" => {
                 fixture.vault.lock().unwrap();
-                assert!(app.project("main", true).unwrap().edit_id.is_none());
+                assert!(app.project("main").unwrap().edit_id.is_none());
                 fixture.vault.unlock("test-proxy-master").unwrap();
             }
             "shutdown" => {
                 fixture.editor.retire_application();
                 fixture.editor.lock_application();
                 fixture.editor.unlock_application();
-                assert!(app.project("main", true).is_err());
+                assert!(app.project("main").is_err());
             }
             _ => unreachable!(),
         }
@@ -183,7 +183,7 @@ fn committed_password_is_resolved_in_core_and_never_exposed_by_a_projection() {
     let fixture = Fixture::new();
     fixture.vault.init("test-proxy-master").unwrap();
     let app = fixture.app();
-    let mut draft = edit(&app.project("main", true).unwrap());
+    let mut draft = edit(&app.project("main").unwrap());
     draft.username_change = Some("fixture-user".into());
     draft.password_change = Some(
         app.edit("main", |book, owner, base| {
@@ -195,7 +195,11 @@ fn committed_password_is_resolved_in_core_and_never_exposed_by_a_projection() {
     assert_eq!(fixture.vault.status().unwrap().entry_count, 0);
     let result = app.commit("main", &draft, &proposal).unwrap();
     assert_eq!(fixture.vault.status().unwrap().entry_count, 1);
-    for view in [result.view, app.readonly().unwrap()] {
+    fixture.editor.lock_application();
+    let readonly = app.project("main").unwrap();
+    assert!(readonly.edit_id.is_none());
+    fixture.editor.unlock_application();
+    for view in [result.view, readonly] {
         let encoded = serde_json::to_string(&view).unwrap();
         assert!(view.has_username && view.has_password);
         assert!(view.active_endpoint.unwrap().needs_password);
@@ -227,7 +231,7 @@ fn a_saved_proxy_uses_its_actual_endpoint_without_exposing_a_session_id() {
            '{"proxyKind":"http","passwordRef":"vault:private"}');"#,
     ).unwrap();
     let app = f.app();
-    let mut draft = edit(&app.project("main", true).unwrap());
+    let mut draft = edit(&app.project("main").unwrap());
     draft.mode = "session".into();
     let choices = app
         .edit("main", |book, owner, base| {

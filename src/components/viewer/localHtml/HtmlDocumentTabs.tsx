@@ -65,19 +65,19 @@ export function HtmlDocumentTabs({ owner, state, busy, canDetach, detached, clos
   const actions = (doc: LocalHtmlReference): MenuItem[] => {
     const index = tabs.indexOf(doc);
     const entries: MenuItem[] = [
-      { label: t("browser.closeTab"), testId: "html-tab-menu-close", onClick: () => close([doc.id]) },
+      { label: t("html.closeTab"), testId: "html-tab-menu-close", onClick: () => close([doc.id]) },
     ];
     if (tabs.length > 1) entries.push({
-      label: t("browser.closeOtherTabs"), testId: "html-tab-menu-close-others",
+      label: t("html.closeOtherTabs"), testId: "html-tab-menu-close-others",
       onClick: () => close(ids(tabs.filter(item => item !== doc))),
     });
     if (index < tabs.length - 1) entries.push({
-      label: t("browser.closeTabsRight"), testId: "html-tab-menu-close-right",
+      label: t("html.closeTabsRight"), testId: "html-tab-menu-close-right",
       onClick: () => close(ids(tabs.slice(index + 1))),
     });
-    entries.push({ label: t("browser.closeAllTabs"), testId: "html-tab-menu-close-all", onClick: () => close(ids(tabs)) });
+    entries.push({ label: t("html.closeAllTabs"), testId: "html-tab-menu-close-all", onClick: () => close(ids(tabs)) });
     if (canDetach) entries.push({
-      label: t("browser.moveTabToDetached"), testId: "html-tab-menu-detach", onClick: () => move([doc.id]),
+      label: t("html.moveTabToDetached"), testId: "html-tab-menu-detach", onClick: () => move([doc.id]),
     });
     entries.push({
       label: t("html.copyPath"), testId: "html-tab-menu-copy-path",
@@ -162,7 +162,7 @@ export function HtmlDocumentTabs({ owner, state, busy, canDetach, detached, clos
                 <span data-testid="html-document-title" className="min-w-0 truncate">{doc.name}</span>
               </button>
               <Button variant="ghost" className="html-doc-close" aria-label={t("html.closeDocument", { name: doc.name })}
-                title={t("browser.closeTab")} data-testid="html-document-close" disabled={busy}
+                title={t("html.closeTab")} data-testid="html-document-close" disabled={busy}
                 tabIndex={active ? 0 : -1} onClick={() => close([doc.id])}>
                 <X aria-hidden="true" className="size-3.5" />
               </Button>
@@ -187,7 +187,7 @@ export function HtmlDocumentTabs({ owner, state, busy, canDetach, detached, clos
         <PanelTopOpen aria-hidden="true" className="size-3.5" />
       </Button>}
       {canDetach && tabs.length > 0 && <Button variant="ghost" data-testid="html-detach-group" disabled={busy}
-        title={t("browser.moveGroupHint")} aria-label={t("browser.moveGroup")} onClick={() => move(ids(tabs))}>
+        title={t("html.moveGroupHint")} aria-label={t("html.moveGroup")} onClick={() => move(ids(tabs))}>
         <AppWindow className="size-3.5" aria-hidden="true" />
       </Button>}
       {menu.render}

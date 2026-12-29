@@ -1,7 +1,7 @@
 id: TC-BV2-OFFLINE-MAIL-003
 title: An old Browser grant cannot authorize Mail and survives revocation of a separate Core sample
 description: >-
-  TASK-01C. Inspect the original Browser permission, verify that the Core
+  TASK-01C. Inspect the frozen Browser ledger directly, verify that the Core
   permission is empty, then seed one browser-only Settings sample. Cancel
   and confirm removal using the ordinary dialog. Neither fixture can issue
   a delivery, approve a file or modify any native permission.
@@ -14,14 +14,14 @@ timeout_sec: 120
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: bv2-mail-sample
-- click: '[data-testid="side-tab-browser"]'
-- click: '[data-testid="browser-identity"]'
-- wait_for: '[data-testid="browser-identity-dialog"]'
-- click: '[data-testid="browser-module-permissions"]'
-- wait_for: '[data-testid="browser-module-grant-list"][aria-busy="false"]'
-- assert_count: {selector: '[data-testid="browser-module-grant-row"]', equal: 1}
-- assert_text: {selector: '[data-testid="browser-module-grant-row"]', contains: Legacy Browser access}
-- click: '[data-testid="browser-identity-close"]'
+- click: '[data-testid="nav-mode-home"]'
+- wait_for: '[data-testid="welcome-panel"]'
+- assert_count: {selector: '[data-testid="side-tab-browser"]', equal: 0}
+- assert_count: {selector: '[data-testid="browser-identity-dialog"]', equal: 0}
+- assert_localstorage: {key: taomni.preview.mail-html-permission.v1, exists: false}
+- eval_readonly: {expression: 'JSON.parse(localStorage.getItem("taomni.browser.preview.module-grants.v1")).length === 1', expect_truthy: true}
+- assert_localstorage: {key: taomni.browser.preview.module-grants.v1, equals: '[{"grant": {"key": {"module": "taomni-plugin-mail", "capability": "mail.attachment-preview", "identity": "idn-default"}, "versionAtGrant": "1.0", "grantedAt": 1}, "scope": "persistent"}]'}
+- assert_count: {selector: '[data-testid="browser-module-grant-list"]', equal: 0}
 - click: '[data-testid="side-tab-sessions"]'
 - click: '[data-testid="ribbon-settings"]'
 - wait_for: '[data-testid="settings-panel"]'
@@ -67,29 +67,33 @@ steps:
 - eval_readonly: {expression: 'localStorage.getItem("taomni.preview.mail-html-permission.v1") === null', expect_truthy: true}
 - click: '[data-testid="tab-item"][data-tab-type="settings"] [data-testid="tab-close"]'
 - wait_for: {selector: '[data-testid="settings-panel"]', state: hidden}
-- click: '[data-testid="side-tab-browser"]'
-- click: '[data-testid="browser-identity"]'
-- wait_for: '[data-testid="browser-identity-dialog"]'
-- click: '[data-testid="browser-module-permissions"]'
-- wait_for: '[data-testid="browser-module-grant-list"][aria-busy="false"]'
-- assert_count: {selector: '[data-testid="browser-module-grant-row"]', equal: 1}
-- assert_text: {selector: '[data-testid="browser-module-grant-row"]', contains: Mail}
-- click: '[data-testid="browser-identity-close"]'
+- click: '[data-testid="nav-mode-home"]'
+- wait_for: '[data-testid="welcome-panel"]'
+- assert_count: {selector: '[data-testid="side-tab-browser"]', equal: 0}
+- assert_count: {selector: '[data-testid="browser-identity-dialog"]', equal: 0}
+- assert_localstorage: {key: taomni.preview.mail-html-permission.v1, exists: false}
+- eval_readonly: {expression: 'JSON.parse(localStorage.getItem("taomni.browser.preview.module-grants.v1")).length === 1', expect_truthy: true}
+- assert_localstorage: {key: taomni.browser.preview.module-grants.v1, equals: '[{"grant": {"key": {"module": "taomni-plugin-mail", "capability": "mail.attachment-preview", "identity": "idn-default"}, "versionAtGrant": "1.0", "grantedAt": 1}, "scope": "persistent"}]'}
+- assert_count: {selector: '[data-testid="browser-module-grant-list"]', equal: 0}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
   - id: V-01C-NO-INHERITANCE
-    requirement: The existing Browser row is not an app-profile decision. Desktop-only approval remains clearly explained.
+    requirement: 'The existing Browser row is not an app-profile decision. Desktop-only approval remains clearly explained.'
     ui_standard: [UI-PAT-14, UI-BTN-04]
-    actions: [1, 2, 3, 4, 6, 10, 11, 12, 14]
+    actions: [1, 2, 3, 11, 12, 14]
     checkpoints:
-    - {step: 8, expectation: The fixture has one existing Browser grant.}
-    - {step: 9, expectation: The row describes the legacy permission.}
-    - {step: 16, expectation: Settings reads no Core decision.}
-    - {step: 17, expectation: The browser preview explains why it cannot approve an attachment.}
-    - {step: 18, expectation: No Core permission can be revoked.}
-    results: [8, 9, 16, 17, 18]
+    - {step: 5, expectation: 'The Browser rail entry is absent.'}
+    - {step: 6, expectation: 'The legacy identity controls cannot grant approval.'}
+    - {step: 7, expectation: 'No Core sample exists.'}
+    - {step: 8, expectation: 'The fixture has one existing Browser grant.'}
+    - {step: 9, expectation: 'The exact former Mail identity, capability, version, timestamp and grant scope are preserved.'}
+    - {step: 10, expectation: 'There is no live Browser grant editor.'}
+    - {step: 16, expectation: 'Settings reads no Core decision.'}
+    - {step: 17, expectation: 'The browser preview explains why it cannot approve an attachment.'}
+    - {step: 18, expectation: 'No Core permission can be revoked.'}
+    results: [5, 6, 7, 8, 9, 10, 16, 17, 18]
   - id: V-01C-READ-ERROR
     requirement: An unreadable sample blocks withdrawal and exposes a recoverable error. Refresh reads the repaired sample.
     ui_standard: [UI-FBK-03, UI-BTN-04]
@@ -118,19 +122,23 @@ verification:
     - {step: 42, expectation: The original sample remains stored.}
     results: [28, 29, 32, 33, 35, 37, 40, 41, 42]
   - id: V-01C-WITHDRAW
-    requirement: Confirming by keyboard removes just the inspected app-profile sample and leaves the Browser grant intact.
+    requirement: 'Confirming by keyboard removes just the inspected app-profile sample and leaves the Browser grant intact.'
     ui_standard: [UI-DLG-06, UI-DLG-07, UI-DST-02, UI-PAT-15, UI-BTN-04, UI-FOC-03]
-    actions: [43, 46, 48, 54, 56, 57, 59, 63]
+    actions: [43, 46, 48, 54, 56]
     checkpoints:
-    - {step: 45, expectation: Reopening focuses Cancel again.}
-    - {step: 47, expectation: The user deliberately selected the destructive action.}
-    - {step: 51, expectation: Further revocation is disabled.}
-    - {step: 52, expectation: Focus returns to the remaining enabled permission control.}
-    - {step: 53, expectation: The withdrawn sample is absent.}
-    - {step: 61, expectation: The unrelated Browser ledger still has one entry.}
-    - {step: 62, expectation: The Browser entry still belongs to Mail.}
-    - {step: 64, expectation: The complete interaction produced no runtime error.}
-    results: [45, 47, 51, 52, 53, 61, 62, 64]
+    - {step: 45, expectation: 'Reopening focuses Cancel again.'}
+    - {step: 47, expectation: 'The user deliberately selected the destructive action.'}
+    - {step: 51, expectation: 'Further revocation is disabled.'}
+    - {step: 52, expectation: 'Focus returns to the remaining enabled permission control.'}
+    - {step: 53, expectation: 'The withdrawn sample is absent.'}
+    - {step: 58, expectation: 'No online rail item was created.'}
+    - {step: 59, expectation: 'The old identity dialog is still absent.'}
+    - {step: 60, expectation: 'The withdrawn Core decision stays absent after leaving Settings.'}
+    - {step: 61, expectation: 'The unrelated Browser ledger still has one entry.'}
+    - {step: 62, expectation: 'The original Mail row is byte-for-byte identical after revocation.'}
+    - {step: 63, expectation: 'Withdrawal does not create an online grant editor.'}
+    - {step: 64, expectation: 'The complete interaction produced no runtime error.'}
+    results: [45, 47, 51, 52, 53, 58, 59, 60, 61, 62, 63, 64]
   native:
   - {check: Signed Mail approvals and real file lifetime, method: manual, reason: Follow the Windows checks in docs-feature/tao-browser-v2/mail-html-permission.md with approval for system prompts.}
   visual:

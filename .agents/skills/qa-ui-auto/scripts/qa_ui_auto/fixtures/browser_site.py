@@ -158,6 +158,10 @@ def _setup(ctx):
                 scenario,
             )
 
+    if not native and ctx.case_id == "TC-BV2-008":
+        from ..offline_request_history import setup as observe_offline_settings
+        observe_offline_settings(ctx)
+
     manifest = {
         "schema": "qa.browser-site.v2",
         "mode": "native" if native else "browser",
@@ -235,6 +239,9 @@ def _setup(ctx):
 
 
 def teardown(ctx):
+    traffic = getattr(ctx, "offline_policy_traffic", None)
+    if traffic is not None:
+        traffic.close()
     gtk_link_observation.disarm(ctx)
     windows_handoff_observation.disarm(ctx)
     browser_route_origin.restore_origin(ctx)

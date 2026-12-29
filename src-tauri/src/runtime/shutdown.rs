@@ -126,7 +126,7 @@ pub(crate) fn final_exit(app: &tauri::AppHandle) {
         app.try_state::<ApplicationRuntime>(),
         app.try_state::<AppState>(),
     ) {
-        document_lifecycle::shutdown(app, &state);
+        document_lifecycle::shutdown(&state);
         if let Err(error) = tauri::async_runtime::block_on(runtime.shutdown(&state)) {
             tracing::warn!(%error, "Final plugin termination was not confirmed");
         }

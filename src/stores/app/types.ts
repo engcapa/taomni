@@ -11,7 +11,7 @@ import { type SidebarCollapsedByGroup } from "../sidebarRailPolicy";
  * automation and stored preferences stay valid; `home`, `workspaces` and
  * `agents` extend the same rail.
  */
-export type PrimaryNavMode = "home" | "workspaces" | "sessions" | "browser" | "html-preview" | "explorer" | "agents" | "tools" | "taoffice-mail" | DocumentWorkspace;
+export type PrimaryNavMode = "home" | "workspaces" | "sessions" | "html-preview" | "explorer" | "agents" | "tools" | "taoffice-mail" | DocumentWorkspace;
 
 /** Backwards-compatible alias for the former two-value sidebar tab type. */
 export type SideTab = PrimaryNavMode;

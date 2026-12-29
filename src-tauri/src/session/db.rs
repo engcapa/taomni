@@ -80,8 +80,6 @@ pub fn init_db(conn: &Connection) -> SqlResult<()> {
     // Create the Core schema without marking the legacy evidence as migrated.
     // Both fresh and restored databases enter here before a renderer is available.
     crate::viewer::local_html_policy::init_schema(conn)?;
-    // Legacy bookmarks and preferences remain available during the transition.
-    crate::browser::store::init_tables(conn)?;
 
     Ok(())
 }

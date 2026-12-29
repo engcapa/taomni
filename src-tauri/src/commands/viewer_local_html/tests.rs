@@ -36,6 +36,8 @@ fn protocol_rejects_extra_authority_and_omitted_instance_or_generation() {
         );
     }
     for invalid in [
+        json!({"op":"beginExit","operationId":"renderer-supplied"}),
+        json!({"op":"beginExit","label":"main"}),
         json!({"op":"reviewExit","operationId":"exit","window":"child"}),
         json!({"op":"claimExit","instance":"owner","notice":"a","round":"commit"}),
         json!({"op":"answerExit","notice":"a","accepted":true}),
@@ -69,6 +71,29 @@ fn protocol_rejects_extra_authority_and_omitted_instance_or_generation() {
     ] {
         assert!(serde_json::from_value::<Request>(invalid).is_err());
     }
+}
+
+#[test]
+fn only_the_native_window_route_can_begin_exit_and_the_reply_is_a_plain_identifier() {
+    let owner = Owner::new(&Arc::new(Registry::default()), "profile");
+    for label in ["main", "plugin-mail", "html-preview-child"] {
+        let request = serde_json::from_value(json!({"op":"beginExit"})).unwrap();
+        assert_eq!(
+            operation(&owner, label, request).unwrap_err().detail_id,
+            "native-exit-required"
+        );
+    }
+    let id = owner.begin_exit().unwrap().operation_id;
+    assert_eq!(id.len(), 32);
+    assert!(
+        id.bytes()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+    );
+    assert_eq!(
+        serde_json::to_value(Reply::ExitOperation(id.clone())).unwrap(),
+        json!(id)
+    );
+    assert!(owner.verify_exit(&id, Round::Review).is_err());
 }
 
 #[test]

@@ -35,8 +35,17 @@ class MigrationReadback(unittest.TestCase):
             {"selector": '[data-testid="local-document-scripts"]', "name": "aria-checked", "equals": value}
             for value in ["false", "true"]
         ])
-        self.assertIn({"assert_visible": '[data-testid="local-document-migration"][data-status="pending"][data-stored="false"]'}, checks)
-        self.assertIn({"wait_for": '[data-testid="local-document-migration"][data-status="pending"][data-stored="true"]'}, checks)
+        self.assertIn({"assert_visible": '[data-testid="local-document-migration"][data-stored="false"]'}, checks)
+        self.assertIn({"wait_for": '[data-testid="local-document-migration"][data-stored="true"]'}, checks)
+
+    def test_requires_native_staging_and_preview_pending_before_and_after_window_reload(self):
+        checks = self.checks("R4")
+        status = """document.querySelector("[data-settings-revision]")?.dataset.status === ('${cfg.app.mode}' === 'native' ? 'staged' : 'pending')"""
+        for i in (45, 91):
+            check = {"eval_readonly": {"expression": status, "expect_truthy": True}}
+            self.assertEqual(self.steps[i - 1], check)
+            self.assertIn(check, checks)
+        self.assertEqual(self.steps[66], {"reload_window": None})
 
     def test_preserves_original_ask_and_custom_proxy_while_execution_remains_blocked(self):
         checks = self.checks("R4")

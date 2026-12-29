@@ -1,9 +1,7 @@
 import { prepareDocumentExitApproval } from "./documentExit";
 
 /**
- * Restart must not bypass document exit approval. The Core currently emits
- * the legacy Browser's one pre-mutation signal; preserve its exact compatibility
- * error and every unrelated failure and make at most one confirmed retry.
+ * Retry the compatible pre-mutation signal once, after Core reviews the current documents.
  */
 export async function withRestartApproval(run: (operationId?: string) => Promise<void>): Promise<void> {
   try {

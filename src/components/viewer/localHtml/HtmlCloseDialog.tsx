@@ -10,17 +10,17 @@ import {
 } from "../../../lib/openFile/localHtmlClosePrompt";
 
 function promptTitle(intent: HtmlClosePromptState["intent"], t: ReturnType<typeof useT>): string {
-  if (intent === "transfer") return t("browser.closePrompt.titleTransfer");
-  if (intent === "exit") return t("browser.closePrompt.titleExit");
-  return t("browser.closePrompt.titleClose");
+  if (intent === "transfer") return t("html.closePrompt.titleTransfer");
+  if (intent === "exit") return t("html.closePrompt.titleExit");
+  return t("html.closePrompt.titleClose");
 }
 
 function promptErrorText(error: HtmlClosePromptError, t: ReturnType<typeof useT>): string {
   switch (error.kind) {
-    case "conflict": return t("browser.closePrompt.conflictFailed");
-    case "save": return t("browser.closePrompt.saveFailed");
-    case "readOnly": return t("browser.closePrompt.readOnlyGeneric");
-    default: return t("browser.closePrompt.unavailable");
+    case "conflict": return t("html.closePrompt.conflictFailed");
+    case "save": return t("html.closePrompt.saveFailed");
+    case "readOnly": return t("html.closePrompt.readOnlyGeneric");
+    default: return t("html.closePrompt.unavailable");
   }
 }
 
@@ -61,7 +61,7 @@ export function HtmlCloseDialog() {
           busy={prompt.pending === "discard"}
           onClick={() => submitHtmlCloseDecision("discard")}
         >
-          {t("browser.closePrompt.discard")}
+          {t("html.closePrompt.discard")}
         </Button>
         <Button
           data-testid="browser-close-cancel"
@@ -69,7 +69,7 @@ export function HtmlCloseDialog() {
           disabled={busy}
           onClick={() => submitHtmlCloseDecision("cancel")}
         >
-          {prompt.pending === "cancel" ? t("browser.closePrompt.cancelling") : t("browser.closePrompt.cancel")}
+          {prompt.pending === "cancel" ? t("html.closePrompt.cancelling") : t("html.closePrompt.cancel")}
         </Button>
         <Button
           variant="primary"
@@ -79,7 +79,7 @@ export function HtmlCloseDialog() {
           busy={prompt.pending === "save"}
           onClick={() => submitHtmlCloseDecision("save")}
         >
-          {prompt.pending === "save" ? t("browser.closePrompt.saving") : t("browser.closePrompt.save")}
+          {prompt.pending === "save" ? t("html.closePrompt.saving") : t("html.closePrompt.save")}
         </Button>
       </>}
     >
@@ -89,20 +89,20 @@ export function HtmlCloseDialog() {
         data-index={prompt.index}
         data-total={total}
       >
-        <p>{total > 1 ? t("browser.closePrompt.bodyMulti", { count: total }) : t("browser.closePrompt.body")}</p>
+        <p>{total > 1 ? t("html.closePrompt.bodyMulti", { count: total }) : t("html.closePrompt.body")}</p>
         <p>
-          <span>{t("browser.closePrompt.pathLabel")}: </span>
+          <span>{t("html.closePrompt.pathLabel")}: </span>
           <code data-testid="browser-close-path">{entry.path}</code>
         </p>
-        <p data-testid="browser-close-progress">{t("browser.closePrompt.progress", { index: prompt.index + 1, total })}</p>
+        <p data-testid="browser-close-progress">{t("html.closePrompt.progress", { index: prompt.index + 1, total })}</p>
         {entry.readOnly && (
           <p data-testid="browser-close-readonly">
             {entry.readOnlyReason
-              ? t("browser.closePrompt.readOnly", { reason: entry.readOnlyReason })
-              : t("browser.closePrompt.readOnlyGeneric")}
+              ? t("html.closePrompt.readOnly", { reason: entry.readOnlyReason })
+              : t("html.closePrompt.readOnlyGeneric")}
           </p>
         )}
-        {entry.conflict && <p data-testid="browser-close-conflict">{t("browser.closePrompt.conflict")}</p>}
+        {entry.conflict && <p data-testid="browser-close-conflict">{t("html.closePrompt.conflict")}</p>}
         {prompt.error && errorText && (
           <p role="alert" data-testid="browser-close-error">
             {errorText}

@@ -10,8 +10,8 @@ import { type InvokeOptions } from "./commands/runtime";
 import { loadStubVault, invokeVault } from "./commands/vault";
 import { invokeApplication } from "./commands/application";
 import { AGENT_BROWSER_UNAVAILABLE, isAgentBrowserTool } from "../lib/agentBrowserGuard";
-import { globalProxyPreview } from "./commands/browserStubGlobalProxy";
-import { invokeBrowser } from "./commands/browser";
+import { globalProxyPreview } from "./commands/applicationProxy";
+import { recordExternalOpen } from "./externalOpens";
 import { invokeTerminal } from "./commands/terminal";
 import { invokeWorkspace } from "./commands/workspace";
 import { invokeSession } from "./commands/session";
@@ -81,9 +81,18 @@ export async function invoke<T>(cmd: string, args?: any, options?: InvokeOptions
   if (cmd === "agent_execute_tool" && isAgentBrowserTool(args?.tool)) throw new Error(AGENT_BROWSER_UNAVAILABLE);
   if (cmd === "core_web_link") return webLinkStub(args?.request) as T;
   if (cmd === "core_document_policy") return documentPolicyStub(args?.request) as T;
-  if(cmd==="get_app_proxy_config"||cmd==="save_app_proxy_config"||cmd.startsWith("proxy_editor_"))return globalProxyPreview(cmd,args??{}) as T;
-  if (cmd === "viewer_local_html_cancel_grant") cancelOfflineGrant(String(args?.grantId ?? ""));
-  if (cmd.startsWith("browser_") || cmd === "open_external_url" || cmd === "viewer_local_html_cancel_grant") return await invokeBrowser<T>(cmd, (args ?? {}) as Record<string, unknown>);
+  if (cmd === "get_app_proxy_config" || cmd === "save_app_proxy_config" || cmd.startsWith("proxy_editor_")) {
+    return globalProxyPreview(cmd, args ?? {}) as T;
+  }
+  if (cmd === "viewer_local_html_cancel_grant") {
+    cancelOfflineGrant(String(args?.grantId ?? ""));
+    return undefined as T;
+  }
+  if (cmd === "open_external_url") {
+    if (typeof args?.url === "string" && args.url) recordExternalOpen(args.url);
+    return undefined as T;
+  }
+  if (cmd.startsWith("browser_")) throw new Error(`Command ${cmd} not found`);
   if (cmd === "backup_inspect" || cmd === "backup_stage_restore") return backupRestoreStub(cmd, args ?? {}) as T;
   if (cmd.startsWith("plugin_")) return await invokePlugin<T>(cmd, args);
   // Issue #869: the bridge re-reads its pending approvals on mount. Browser

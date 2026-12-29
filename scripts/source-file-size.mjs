@@ -19,9 +19,6 @@ const exceptions = new Map([
   ["src/lib/i18n/locales/zh-CN.ts", "Chinese locale dictionary."],
   ["src-tauri/src/commands/mod.rs", "Homogeneous compile-time Tauri command routing table."],
   ["src-tauri/crates/taomni-plugin-api/frontend/drawio/vendor/viewer-static.min.js", "Unmodified draw.io distribution asset. See adjacent README for its pinned source."],
-  ["src-tauri/src/browser/tests/session.rs", "Rust 2024 rustfmt expansion of browser session tests; extract scenario modules to return under 800 lines."],
-  ["src-tauri/src/browser/tests/data.rs", "Rust 2024 rustfmt expansion of browser data tests; extract scenario modules to return under 800 lines."],
-  ["src-tauri/src/browser/tests/placeholder.rs", "Rust 2024 rustfmt expansion of browser placeholder tests; extract scenario modules to return under 800 lines."],
 ]);
 
 function sources(directory) {

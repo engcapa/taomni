@@ -50,9 +50,8 @@ export function buildSettingsEntryIndex(
   return map;
 }
 
-// Only the Core-owned controls relocate in Browser V2. The future anchor must
-// exist in the active catalog before an old deep link can resolve to it.
-// Never redirect online Browser-only controls to an unrelated Core page.
+// Resolve only entries with a real owner in this build. Old online locations
+// never redirect to the application proxy or another unrelated Core editor.
 const RELOCATED_CORE_ANCHORS = new Map<string, string>([
   ["browser-links", "web-links"],
   ["browser-local-html", "file-open-local-html"],
@@ -65,4 +64,25 @@ export function resolveSettingsAnchor(
   if (active.has(id)) return id;
   const relocated = RELOCATED_CORE_ANCHORS.get(id);
   return relocated && active.has(relocated) ? relocated : undefined;
+}
+
+const retiredOnlineEntries = new Set([
+  "browser", "browser-search", "browser-identities", "browser-network",
+  "browser-data", "browser-downloads", "browser-about",
+]);
+
+export function isRetiredBrowserSection(id: string) {
+  return retiredOnlineEntries.has(id);
+}
+
+// Show a recovery action on an exact, otherwise empty search. A generic
+// proxy search must still list only real application and module controls.
+const retiredOnlineTerms = new Set([
+  "browser settings", "browser proxy", "browser identities", "identity rules", "browser downloads",
+  "browser engine", "search engine", "browsing data", "webrtc",
+  "浏览器设置", "浏览器代理", "浏览器身份", "身份规则", "浏览器下载", "浏览器引擎", "搜索引擎", "浏览数据",
+]);
+
+export function isRetiredBrowserSearch(query: string) {
+  return retiredOnlineTerms.has(query.trim().toLowerCase());
 }

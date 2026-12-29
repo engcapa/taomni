@@ -12,7 +12,6 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 pub(crate) mod application;
 pub(crate) mod commands;
-pub(crate) mod runtime;
 pub(crate) mod writes;
 const MAX: usize = 128;
 const TTL: Duration = Duration::from_secs(15 * 60);
@@ -20,13 +19,10 @@ const TTL: Duration = Duration::from_secs(15 * 60);
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Area {
     Application,
-    Web,
-    LocalHtml,
 }
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Owner {
     pub area: Area,
-    pub identity: String,
     pub generation: String,
     pub window: String,
 }
@@ -106,9 +102,6 @@ pub(crate) struct Book {
 }
 
 /// Profile-local Core owner of all opaque proxy edit IDs and staged secrets.
-/// The surviving legacy actor borrows the exact same book until its approval
-/// and scope adapters are removed. Never hold a Book guard while entering a
-/// legacy transition or registry lock.
 #[derive(Clone, Default)]
 pub(crate) struct BookOwner(Arc<std::sync::Mutex<Book>>);
 

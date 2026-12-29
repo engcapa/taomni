@@ -7,11 +7,10 @@ use std::{io::Read, path::Path};
 
 pub(crate) const MEMBER: &str = "browser/portable-v1.json";
 
-/// A Core restore must not silently install an unrelated Browser profile.
-/// The transitional Browser-only import has no Core data to apply. Keep
-/// that separate path until the old identity manager retires in 01G.
-pub(crate) fn mixed_restore(manifest: &BackupManifest) -> bool {
-    manifest.files.len() > 1 && manifest.files.iter().any(|file| file.path == MEMBER)
+/// Validate the archived bytes, but never give this retired payload a live
+/// destination. An archive containing only this member has no Core changes.
+pub(crate) fn contains_portable(manifest: &BackupManifest) -> bool {
+    manifest.files.iter().any(|file| file.path == MEMBER)
 }
 
 /// Earlier builds may have staged both parts before this application starts.

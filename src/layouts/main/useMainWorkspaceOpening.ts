@@ -24,7 +24,7 @@ export function useMainWorkspaceOpening(context: UseMainWorkspaceOpeningContext)
 
   // File entries share the global open service. Explicit folder reveals keep
   // their file-manager behavior; ordinary HTTP(S) URLs use the unified
-  // web-link target (built-in browser by default).
+  // web-link preference and a review in the originating window.
   const handleOpenLocalPath = useCallback(async (
     target: string,
     opts: { embedFolder?: boolean; title?: string; sessionId?: string; } = {},

@@ -1,5 +1,4 @@
 import { forwardRef, useEffect, useImperativeHandle } from "react";
-import { createPortal } from "react-dom";
 import { vi } from "vitest";
 import { type SessionConfig } from "../../../lib/ipc";
 import { type TerminalProfile } from "../../../lib/terminalProfile";
@@ -41,10 +40,6 @@ const controlBarMock = vi.hoisted(() => ({
     onDuplicateTab?: (id: string) => void;
     onDetachActiveTab?: () => void;
   }>,
-}));
-
-const browserWorkspaceMock = vi.hoisted(() => ({
-  props: [] as Array<{ tabStripHost: HTMLElement | null }>,
 }));
 
 const dbClientMock = vi.hoisted(() => ({
@@ -140,7 +135,7 @@ vi.mock("../../../components/tabbar/ControlBar", () => ({
     onDetachActiveTab,
     onToggleSidebar,
     slotRef,
-    onBrowserTabStripHost,
+    onHtmlTabStripHost,
   }: {
     onCommand?: (command: string) => void;
     onCloseWindow?: () => void;
@@ -148,7 +143,7 @@ vi.mock("../../../components/tabbar/ControlBar", () => ({
     onDetachActiveTab?: () => void;
     onToggleSidebar?: () => void;
     slotRef?: (el: HTMLDivElement | null) => void;
-    onBrowserTabStripHost?: (el: HTMLDivElement | null) => void;
+    onHtmlTabStripHost?: (el: HTMLDivElement | null) => void;
   }) => {
     controlBarMock.props.push({ onDuplicateTab, onDetachActiveTab });
     return (
@@ -163,18 +158,7 @@ vi.mock("../../../components/tabbar/ControlBar", () => ({
           Sidebar
         </button>
         <div ref={slotRef} data-testid="tab-action-slot" />
-        <div ref={onBrowserTabStripHost} data-testid="browser-tab-strip-host" />
-      </div>
-    );
-  },
-}));
-
-vi.mock("../../../components/browser/BrowserWorkspace", () => ({
-  BrowserWorkspace: ({ tabStripHost }: { tabStripHost: HTMLElement | null }) => {
-    browserWorkspaceMock.props.push({ tabStripHost });
-    return (
-      <div data-testid="browser-workspace" data-has-host={tabStripHost ? "true" : "false"}>
-        {tabStripHost ? createPortal(<div data-testid="browser-tab-strip-portal" />, tabStripHost) : null}
+        <div ref={onHtmlTabStripHost} data-testid="html-document-strip-host" />
       </div>
     );
   },
@@ -527,7 +511,6 @@ export function setNavigatorPlatform(platform: string): () => void {
 }
 
 export {
-  browserWorkspaceMock,
   controlBarMock,
   dbClientMock,
   hbaseShellMock,

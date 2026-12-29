@@ -275,6 +275,33 @@ describe("standalone HTML document tabs", () => {
     expect(onEmpty).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])("returns keyboard focus on the enable commit without waiting for a frame, moved=%s", async moved => {
+    const { returnToMain } = await setup(["a"], true);
+    fireEvent.click(screen.getByTestId("html-needs-open-open"));
+    await screen.findByTestId("html-frame");
+    act(() => { useDocumentStore.getState().createUntitled("/docs/a.html", { content: "draft", dirty: true }); });
+    const button = screen.getByTestId("html-return-to-main");
+    button.focus();
+    fireEvent.click(button);
+    const cancel = await screen.findByTestId("browser-close-cancel");
+    expect(button).toBeDisabled();
+    const other = document.createElement("button");
+    document.body.append(other);
+    const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 1);
+    try {
+      fireEvent.click(cancel);
+      if (moved) other.focus();
+      await waitFor(() => expect(button).toBeEnabled());
+      expect(screen.queryByTestId("browser-close-dialog")).toBeNull();
+      expect(moved ? other : button).toHaveFocus();
+      expect(rows()[0]).toHaveAttribute("data-dirty", "true");
+      expect(returnToMain).not.toHaveBeenCalled();
+    } finally {
+      frame.mockRestore();
+      other.remove();
+    }
+  });
+
   it("keeps transferred references inert, handles a refused reopen, and retries the exact version", async () => {
     const { reopen, onEmpty } = await setup(["a"], true);
     expect(screen.queryByTestId("html-frame")).toBeNull();

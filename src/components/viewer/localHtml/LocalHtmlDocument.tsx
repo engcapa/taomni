@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { html } from "@codemirror/lang-html";
 import { Save } from "lucide-react";
 import { openExplorer } from "../../../lib/explorer/openExplorer";
@@ -31,13 +31,6 @@ import "./localHtml.css";
 const HTML_EXTENSIONS = [html()];
 const FRAME_TIMEOUT_MS = 15000;
 
-export interface LocalHtmlControlState {
-  busy: boolean;
-  loading: boolean;
-  clearConsole(): void;
-  runAction: ReturnType<typeof useLocalHtmlActions>["runAction"];
-}
-
 interface LocalHtmlDocumentProps {
   id: string;
   generation: number;
@@ -55,17 +48,15 @@ interface LocalHtmlDocumentProps {
   reload(): Promise<unknown>;
   describeFailure(error: unknown): { message: string; retryable: boolean };
   listenSave?: (listener: () => void) => () => void;
-  renderAccess?: (state: LocalHtmlControlState) => ReactNode;
 }
 
 /** The parent owns the native lease and lifetime. A document can display
- * only its validated frame and local editor. Additional legacy controls
- * stay in their caller and are absent from standalone offline previews.
+ * only its validated frame and local editor.
  */
 export function LocalHtmlDocument({
   id, generation, path, source, active, readOnlyReason, allowScripts, preview,
   transferLocked = false, loadError, invalidSession, rootIdentity, links,
-  reload, describeFailure, listenSave, renderAccess,
+  reload, describeFailure, listenSave,
 }: LocalHtmlDocumentProps) {
   const t = useT();
   const docKey = documentPathKey(path);
@@ -308,7 +299,7 @@ export function LocalHtmlDocument({
     });
   }, []);
   useEffect(() => {
-    if (!visible || transferLocked || renderAccess) return;
+    if (!visible || transferLocked) return;
     return registerZoomTarget({
       element: () => previewRef.current,
       pageKeyboard: true,
@@ -317,7 +308,7 @@ export function LocalHtmlDocument({
         else changeZoom(action === "in" ? 1 : -1);
       },
     });
-  }, [visible, transferLocked, renderAccess, changeZoom]);
+  }, [visible, transferLocked, changeZoom]);
 
   const keyboard = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.nativeEvent.isComposing || event.ctrlKey || event.metaKey || event.altKey ||
@@ -376,15 +367,13 @@ export function LocalHtmlDocument({
         onSystemOpen={openSystem}
         onWorkspaceOpen={openWorkspace}
       />
-      {renderAccess ? renderAccess({ busy: action !== "idle", loading, clearConsole, runAction }) : (
-        <div className="fv-banner html-network-banner" data-testid="html-network-banner" role="status">
-          <span data-testid="html-read-access" data-scope={associated ? "associated" : "single"}>
-            {t(associated ? "html.readAssociated" : "html.readSingle")}
-          </span>
-          <span>{t("html.networkBlocked")}</span>
-          <span className="html-script-policy">{allowScripts ? t("html.scriptsOn") : t("html.scriptsOff")}</span>
-        </div>
-      )}
+      <div className="fv-banner html-network-banner" data-testid="html-network-banner" role="status">
+        <span data-testid="html-read-access" data-scope={associated ? "associated" : "single"}>
+          {t(associated ? "html.readAssociated" : "html.readSingle")}
+        </span>
+        <span>{t("html.networkBlocked")}</span>
+        <span className="html-script-policy">{allowScripts ? t("html.scriptsOn") : t("html.scriptsOff")}</span>
+      </div>
       {actionError && (
         <div className="html-network-error" role="alert" data-testid="html-action-error">
           <span>{actionError.message}</span>
@@ -447,14 +436,12 @@ export function LocalHtmlDocument({
       {dialog && visible && (
         <LocalHtmlExternalLinkDialog
           href={dialog.href}
-          defaultTarget={dialog.defaultTarget}
-          allowInternal={links.allowInternal}
           busy={dialog.busy}
           error={dialog.error}
           retryable={dialog.retryable}
           onCancel={close}
-          onConfirm={(target) => void confirm(target)}
-          onRetry={() => void confirm(dialog.target ?? dialog.defaultTarget)}
+          onConfirm={() => void confirm()}
+          onRetry={() => void confirm()}
         />
       )}
     </div>

@@ -76,6 +76,17 @@ pub(super) fn stage_reviewed_restore_to_dir(
     if app_data.join(RESTORE_INTENT_FILE).exists() || app_data.join(JOURNAL_FILE).exists() {
         return Err("A restore is already staged; restart before preparing another restore".into());
     }
+    // The entire archive, including the retired identity payload, was checked
+    // above. Do not create a staging tree, generation or restart for a no-op.
+    let excluded = legacy_browser::contains_portable(&manifest);
+    if excluded && manifest.files.len() == 1 {
+        return Ok(StageRestoreResult {
+            manifest,
+            restart_required: false,
+            message: "Backup verified. Legacy Browser data was not imported. No files changed."
+                .into(),
+        });
+    }
     std::fs::create_dir_all(app_data).map_err(|e| e.to_string())?;
     let temp = tempfile::Builder::new()
         .prefix(".restore-verify-")
@@ -84,8 +95,7 @@ pub(super) fn stage_reviewed_restore_to_dir(
     // Verification above covered every member. Keep the original inventory
     // visible to the user. Only the application subset crosses the restart.
     let mut applying = manifest.clone();
-    let mixed = legacy_browser::mixed_restore(&manifest);
-    if mixed {
+    if excluded {
         applying
             .files
             .retain(|entry| entry.path != legacy_browser::MEMBER);
@@ -114,7 +124,7 @@ pub(super) fn stage_reviewed_restore_to_dir(
                 return Err(format!("SQLite backup check failed: {check}"));
             }
         }
-        if mixed && entry.path == legacy_session::MEMBER {
+        if excluded && entry.path == legacy_session::MEMBER {
             *entry = legacy_session::sanitize_private_copy(&output, entry)?;
         }
     }
@@ -135,7 +145,7 @@ pub(super) fn stage_reviewed_restore_to_dir(
     Ok(StageRestoreResult {
         manifest,
         restart_required: true,
-        message: if mixed {
+        message: if excluded {
             "Backup verified and staged. Legacy Browser data was not imported. Restart to restore the other files.".into()
         } else {
             "Backup verified and staged. Restart to restore.".into()

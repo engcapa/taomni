@@ -6,7 +6,6 @@ import {
   Download,
   FileText,
   FolderOpen,
-  AppWindow,
   HelpCircle,
   Menu,
   Inbox,
@@ -85,8 +84,8 @@ interface ControlBarProps {
   onOpenGlobalSearch?: () => void;
   /** Receives the DOM node that hosts the active tab's contextual actions. */
   slotRef: (el: HTMLDivElement | null) => void;
-  /** Receives the browser tab-strip mount point (browser mode only). */
-  onBrowserTabStripHost?: (el: HTMLDivElement | null) => void;
+  /** Receives the active offline document tab strip. */
+  onHtmlTabStripHost?: (el: HTMLDivElement | null) => void;
 }
 export function ControlBar({
   activeTabClosable,
@@ -108,13 +107,13 @@ export function ControlBar({
   leftSidebarCollapsed = false,
   onOpenGlobalSearch,
   slotRef,
-  onBrowserTabStripHost,
+  onHtmlTabStripHost,
 }: ControlBarProps) {
   const ctx = useContextMenu();
   const menuHost = useMainRailHostStore((s) => s.menuHost);
   const hasToolsSurfaceTabs = useAppStore((state) => state.tabs.some((tab) => tabSurface(tab) === "tools"));
   const activeSideTab = useAppStore((state) => state.activeSideTab);
-  const ownsTabStrip = activeSideTab === "browser" || activeSideTab === "html-preview";
+  const ownsTabStrip = activeSideTab === "html-preview";
   const t = useT();
   const {
     hasSessions,
@@ -140,11 +139,9 @@ export function ControlBar({
     const canCloseActiveTab = mode === "workspaces"
       ? !!workspace?.openTabs.find((tab) => tab.id === workspace.activeTabId)?.closable
       : mode === "html-preview" ? !!htmlPreviewCommands()
-      : mode === "browser"
-        ? true
-        : mode === "explorer" || isDocumentWorkspace(mode)
-          ? !!activeExplorerTab(mode === "explorer" ? undefined : mode)?.closable
-          : activeTabClosable;
+      : mode === "explorer" || isDocumentWorkspace(mode)
+        ? !!activeExplorerTab(mode === "explorer" ? undefined : mode)?.closable
+        : activeTabClosable;
     const importExportItems: MenuItem[] = [
       {
         label: t("menu.importSessions"),
@@ -235,7 +232,6 @@ export function ControlBar({
           { label: t("tabs.mailUnified"), testId: "context-menu-item-mail-unified", icon: <Inbox className="w-3 h-3" />, onClick: () => onCommand("mail-unified") },
           { label: t("menu.mfa"), testId: "context-menu-item-mfa", icon: <KeyRound className="w-3 h-3" />, onClick: () => onCommand("mfa") },
           { label: t("menu.calculator"), testId: "context-menu-item-calculator", icon: <Calculator className="w-3 h-3" />, onClick: () => onCommand("calculator") },
-          { label: t("menu.browser"), testId: "context-menu-item-browser", icon: <AppWindow className="w-3 h-3" />, onClick: () => onCommand("browser") },
           { label: t("menu.networkTools"), testId: "context-menu-item-network-tools", icon: <Wrench className="w-3 h-3" />, onClick: () => onCommand("tools") },
         ],
         onClick: () => {},
@@ -280,8 +276,8 @@ export function ControlBar({
         {/* Keep the portal host mounted across rail changes. Only the active
             document surface can portal a tab strip into it. */}
         <div
-          data-testid={activeSideTab === "html-preview" ? "html-document-strip-host" : "browser-tab-strip-host"}
-          ref={onBrowserTabStripHost}
+          data-testid={ownsTabStrip ? "html-document-strip-host" : undefined}
+          ref={onHtmlTabStripHost}
           hidden={!ownsTabStrip}
           className={ownsTabStrip ? "min-w-0 flex-1 h-full" : "hidden"}
         />

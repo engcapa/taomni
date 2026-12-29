@@ -35,11 +35,12 @@ async fn lock_drops_file_handles_and_cancels_every_old_grant_and_exit_decision()
     let consumed = f
         .owner
         .scope
-        .consume_grant::<()>(&other, &f.second.label)
+        .consume_grant(&other, &f.second.label)
         .unwrap()
         .revalidate(&f.second.label)
         .unwrap();
-    let mut question = f.owner.review_exit("prior").unwrap().requests.remove(0);
+    let prior = f.owner.begin_exit().unwrap().operation_id;
+    let mut question = f.owner.review_exit(&prior).unwrap().requests.remove(0);
     f.owner.claim_exit(&f.main, &question.notice).unwrap();
     assert!(f.owner.suspend_for_vault().contains(&"main".to_owned()));
     assert!(held.upgrade().is_none());
@@ -53,6 +54,7 @@ async fn lock_drops_file_handles_and_cancels_every_old_grant_and_exit_decision()
     );
     assert!(f.owner.attach("main").is_err());
     assert!(f.owner.pending(&f.main).is_err());
+    assert!(f.owner.begin_exit().is_err());
     assert!(f.owner.review_exit("during").is_err());
     assert!(f.owner.ensure_unguarded_safe().is_err());
     let state = f.owner.vault_status("main").unwrap();
@@ -76,7 +78,7 @@ async fn lock_drops_file_handles_and_cancels_every_old_grant_and_exit_decision()
             .is_err()
     );
     assert!(f.owner.snapshot(&fresh).unwrap().is_empty());
-    assert!(f.owner.check_exit(Some("prior")).is_err());
+    assert!(f.owner.check_exit(Some(&prior)).is_err());
     let waiting = f.owner.pending(&fresh).unwrap();
     assert_eq!(waiting.len(), 1);
     assert_eq!(waiting[0].id, file.id);
@@ -146,7 +148,8 @@ async fn only_a_matching_native_window_can_acknowledge_a_cover_after_a_fast_unlo
             .reopen_pending(&main, &version(&waiting[0]), "other")
             .is_err()
     );
-    let request = f.owner.review_exit("after").unwrap().requests.remove(0);
+    let operation = f.owner.begin_exit().unwrap().operation_id;
+    let request = f.owner.review_exit(&operation).unwrap().requests.remove(0);
     assert_eq!(request.label, *label);
     let claim = f.owner.claim_exit(&fresh, &request.notice).unwrap();
     assert_eq!(claim.documents, [version(&waiting[0])]);

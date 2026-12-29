@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppDialogProvider } from "../../lib/appDialogs";
 import { setLocale } from "../../lib/i18n";
-import { clearPendingSettingsSection, consumePendingSettingsSection, LEGACY_LINK_SOURCE_READY } from "../../lib/settingsNavigation";
+import { clearPendingSettingsSection, consumePendingSettingsSection } from "../../lib/settingsNavigation";
 import { deferred } from "../../lib/tests/pluginFrontendHarness";
 import type { LinkWrite, WebLinkPreference } from "../../lib/webLinks/client";
 import { WebLinkSettings } from "./WebLinkSettings";
@@ -58,19 +58,19 @@ describe("General web link settings", () => {
     expect(ipc.stop).toHaveBeenCalledTimes(1);
   });
 
-  it("rereads a provisioned legacy source before a choice and never follows it after saving", async () => {
-    ipc.read.mockResolvedValueOnce({ ...ask, revision: "empty:app" });
+  it("ignores retired Browser notifications and continues to follow the Core preference", async () => {
     show();
     await screen.findByTestId("web-links-target");
-    await act(async () => { window.dispatchEvent(new Event(LEGACY_LINK_SOURCE_READY)); });
-    expect(ipc.read).toHaveBeenCalledTimes(2);
-    expect(ipc.save).not.toHaveBeenCalled();
-    fireEvent.click(radio("system"));
-    await waitFor(() => expect(radio("system")).toBeChecked());
-    expect(ipc.save).toHaveBeenCalledExactlyOnceWith(ask.revision, "system");
-    await act(async () => { window.dispatchEvent(new Event(LEGACY_LINK_SOURCE_READY)); });
+    await act(async () => {
+      window.dispatchEvent(new Event("taomni:legacy-link-source-ready"));
+      window.dispatchEvent(new Event("taomni:browser-preferences"));
+    });
+    expect(ipc.read).toHaveBeenCalledOnce();
+    ipc.read.mockResolvedValueOnce(system);
+    await act(async () => { ipc.listen.mock.calls[0][0](); });
     expect(ipc.read).toHaveBeenCalledTimes(2);
     expect(radio("system")).toBeChecked();
+    expect(ipc.save).not.toHaveBeenCalled();
   });
 
   it("saves immediately and changes the checked radio only on a confirmed receipt", async () => {

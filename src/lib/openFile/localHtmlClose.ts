@@ -4,7 +4,6 @@
  */
 import { useDocumentStore } from "../../stores/documentStore";
 import type { LocalHtmlReference, LocalHtmlVersion } from "../ipc/localHtml";
-import { browserOwnsExitDecision } from "./exitDecisions";
 import { viewerReleaseTemp } from "../viewer";
 import { isTauriRuntime } from "../runtime";
 import { hasViewerHost } from "./viewerHosts";
@@ -148,9 +147,6 @@ export async function reviewHtmlExit(
   if (!ids.size || ids.size !== versions.length || ids.size !== refs.length ||
     refs.some(doc => ids.get(doc.id) !== doc.generation)) return null;
   const review = collect(snapshot, new Set(ids.keys()));
-  // A transitional viewer can share an editor with the old surface. Never
-  // review or discard that exact edit twice for the same application exit.
-  review.entries = review.entries.filter(entry => !browserOwnsExitDecision(entry.key, entry.editVersion));
   const current = () => valid() && owner.getSnapshot() === snapshot;
   if (!await decisions(review, "exit", current)) return null;
   const discards = new Map(review.entries.filter(entry => review.discard.has(entry.key))

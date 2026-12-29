@@ -9,19 +9,15 @@ import { modelInspectorEn } from "./modelInspector";
 import { notesWorkspaceEn } from "./notesWorkspace";
 import { feishuSettingsEn, mobileSettingsEn } from "./mobileSettings";
 import { moduleFrontendEn } from "./moduleFrontend";
-import { browserEn, browserMenuEn, browserPlatformEn, browserSettingsGroupEn, browserSidebarEn } from "./browser";
+import { localHtmlEn } from "./localHtml";
+import { linkLabelsEn } from "./linkLabels";
 type Dict = {
   [key: string]: string | Dict;
 };
 
 const dict = {
-  ...browserEn,
-  browserShellSettings: {
-    saveFailed: "Could not save this setting. The previous value is kept.",
-    proxyTest: "Check proxy",
-    proxyStatusLabel: "Proxy status",
-    scopeSeparator: ", ",
-  },
+  html: localHtmlEn,
+  links: linkLabelsEn,
   fileSearch: fileSearchEn,
   recovery: recoveryEn,
   plugins: moduleFrontendEn,
@@ -470,7 +466,6 @@ const dict = {
     system: "Follow system",
   },
   menu: {
-    ...browserMenuEn,
     terminal: "Terminal",
     sessions: "Sessions",
     view: "View",
@@ -851,7 +846,6 @@ const dict = {
     wslDetectFailed: "Failed to detect WSL distros: {error}",
   },
   platform: {
-    ...browserPlatformEn,
     explorerSort: "Sort by",
     explorerAscending: "Ascending",
     explorerDescending: "Descending",
@@ -1039,7 +1033,6 @@ const dict = {
     splitDown: "Split down",
   },
   sidebar: {
-    ...browserSidebarEn,
     bookmarks: "Bookmarks",
     sessions: "Sessions",
     user: "User sessions",
@@ -2867,7 +2860,6 @@ const dict = {
     overdueBadge: "Overdue",
   },
   settings: {
-    ...browserSettingsGroupEn,
     title: "Settings",
     subtitle: "Application appearance and terminal defaults",
     searchPlaceholder: "Search settings…",

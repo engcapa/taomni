@@ -440,6 +440,7 @@ controls:
     selector: '[data-testid="module-store-panel"]'
     aliases:
     - '[data-search-id="module-store"] [data-testid="module-store-panel"]'
+    - '[data-testid="module-store-panel"]:focus'
     kind: display
   - id: status-sockscap-recovery
     selector: '[data-testid="status-sockscap-recovery"]'
@@ -22232,7 +22233,7 @@ controls:
     selector: '[data-testid="html-network-origin-input"],[data-testid="html-network-origin-review"],[data-testid="html-network-allow"],[data-testid="browser-workspace"]'
     aliases:
     - '[data-testid="html-network-allow"], [data-testid="html-network-block"], [data-testid="html-network-proxy"], [data-testid="html-network-scope"], [data-testid="html-network-origin-input"], [data-testid="html-network-origin-review"], [data-testid="html-network-origin-current"], [data-testid="html-network-origin-dialog"]'
-    - '[data-testid="html-network-allow"], [data-testid="html-network-scope"], [data-testid="html-read-access"], [data-testid="browser-address"]'
+    - '[data-testid="html-network-allow"], [data-testid="html-network-block"], [data-testid="html-network-proxy"], [data-testid="html-network-scope"], [data-testid="html-project-once"], [data-testid="html-project-remember"], [data-testid="browser-address"]'
     kind: display
     optional: true
   - id: html-save-refresh
@@ -22489,6 +22490,30 @@ controls:
   - id: local-document-status
     selector: '[data-testid="local-document-status"]'
     kind: display
+  - id: settings-browser-unavailable
+    selector: '[data-testid="settings-browser-unavailable"]'
+    kind: display
+    optional: true
+  - id: settings-browser-manage
+    selector: '[data-testid="settings-browser-manage"]'
+    kind: interactive
+    optional: true
+  - id: settings-browser-dismiss
+    selector: '[data-testid="settings-browser-dismiss"]'
+    kind: interactive
+    optional: true
+  - id: settings-retired-online-controls
+    selector: '[data-testid="settings-group-browser"],[data-testid="browser-settings-panel"]'
+    kind: display
+    optional: true
+  - id: settings-active-search-hits
+    selector: '[data-search-match="true"]'
+    kind: display
+    optional: true
+  - id: settings-active-search-groups
+    selector: '[data-group-match="true"]'
+    kind: display
+    optional: true
   - id: web-links-settings
     selector: '[data-testid="web-links-settings"]'
     kind: display
@@ -23492,7 +23517,7 @@ TC-BROWSER-008 requires its original registered recipient and original case-owne
 
 TC-BV2-001 (Browser V2 name collision) seeds only an isolated native profile with inert unsigned tao-browser residue and a stale enabled preference. The real registry must expose a disabled placeholder without executable entries or grants. Both startup and restart preserve the exact version pointer, manifest and data bytes. An installed legacy upgrade remains a separate requirement.
 
-TC-BV2-002 (Browser V2 retained-flow baseline) opens HTML from Explorer in Core and exercises the global application proxy control with a case-owned loopback endpoint while a local HTML draft is dirty. Enabling and disabling the global configuration must preserve the same local document identity, the unsaved marker, blocked network policy display, and the original file hash. Reopening Settings verifies the saved control state and unchanged direct browser-identity mode. Browser and native modes have separate evidence; the local policy display alone does not prove native network egress.
+TC-BV2-002 (Browser V2 retained-flow baseline) opens HTML from Explorer in Core and exercises the global application proxy control with a case-owned loopback endpoint while a local HTML draft is dirty. Enabling and disabling the global configuration must preserve the same local document identity, the unsaved marker, blocked network policy display, and the original file hash. Reopening Settings verifies the saved application state, the absence of identity proxy controls and the separate direct route for module downloads. The displayed policy alone cannot prove native network egress.
 
 TC-BV2-003 (Browser V2 Core exit approval) checks the application menu exit with an unsaved Explorer document in the offline editor. Cancel the initial document decision, provisionally choose Discard in a second exit and cancel the later application confirmation, then require a fresh third exit prompt. Edit the same document again and cancel a fourth provisional discard, checking both unsaved revisions and the exact active tab. Each canceled transaction preserves the original owner, unsaved source and original file digest. Browser and Windows/Linux native execution establish their own visible/real document evidence; macOS native menu, multiple-window ownership, updater and MFA restart are separate outstanding checks.
 
@@ -23514,7 +23539,7 @@ Both Windows upgrade cases check two distinct QA application processes against t
 
 TC-BV2-UPGRADE-001 (Windows legacy browser profile) uses the v0.6.13 QA release to create a real draft and visit a controlled origin. It also verifies a temporary HTML grant and release. The distinct candidate QA release must recover the exact draft, preserve the old history and key and avoid all further requests or installation of tao-browser on first start and restart. It requires TAOMNI_QA_BROWSER_V0613 and does not run a distribution installer.
 
-TC-BV2-005 (Browser V2 workspace local preview owner) opens a real case-owned HTML from the project tree, verifies the local CSS/image and sandbox, reopens the exact owner, then independently opens/closes a case-owned HTM and verifies its opaque sandbox and no-referrer policy after final close and reopen. With mixed recovery records, it requires an explicit local reopen, excludes temporary copies, checks blocked networking and verifies consumption. Returning an unused workspace grant twice must give a precise stale-owner refusal before expiry, leave the card intact and create no local owner or frame. Both modes exercise the independent offline viewer with a fixed report, verify instance and request binding, single use, stable reuse, token rotation and stale close rejection. Both reject grants predating reload and close before expiry and require a fresh owner with a new document ID and token, followed by a clean snapshot. Browser also runs the typed owner against IndexedDB and checks embedded CSS, image, offline CSP and blob replacement. Native uses the actual main WebView IPC and token-bound protocol root. A fresh explicit open must still succeed. Light and dark theme changes at 10px and 18px keep the active document, a usable source switch and keyboard device selection. An editor save shortcut must advance the offline generation of that exact owner. Verify the opaque frame, CSS currentColor, enlarged one-pixel PNG and SVG before and after saving. The loopback server sees its positive control and zero preview requests. Original bytes and exact owner observations remain required.
+TC-BV2-005 (Browser V2 workspace local preview owner) opens a real case-owned HTML from the project tree, verifies the local CSS/image and sandbox, reopens the exact owner, then independently opens/closes a case-owned HTM and verifies its opaque sandbox and no-referrer policy after final close and reopen. With mixed recovery records, it requires an explicit local reopen, excludes temporary copies, checks blocked networking and verifies consumption. Return two distinct unused Core workspace grants twice each. Each open must report an unknown grant before expiry, leave the card intact and create no local owner or frame. Both modes exercise the independent offline viewer with a fixed report, verify instance and request binding, single use, stable reuse, token rotation and stale close rejection. Both reject grants predating reload and close before expiry and require a fresh owner with a new document ID and token, followed by a clean snapshot. Browser also runs the typed owner against IndexedDB and checks embedded CSS, image, offline CSP and blob replacement. Native uses the actual main WebView IPC and token-bound protocol root. A fresh explicit open must still succeed. Light and dark theme changes at 10px and 18px keep the active document, a usable source switch and keyboard device selection. An editor save shortcut must advance the offline generation of that exact owner. Verify the opaque frame, CSS currentColor, enlarged one-pixel PNG and SVG before and after saving. The loopback server sees its positive control and zero preview requests. Original bytes and exact owner observations remain required.
 
 TC-BV2-006 (F-BACKUP-1, F-BROWSER-1, F-FILEOPEN-1) exercises mixed historical archives through native Settings. Unprotected history and an invalid digest must leave the profile and source archives unchanged and create no transaction. After cancellation and a fresh confirmation the automatic restart must restore the unrelated configuration, retain its safety copy and leave no imported Browser identity, bookmark, inbox, plan or transaction files. Check the SQLite policy and profile generation before and after restore. Explicitly reopen a report and verify the archived script preference and old network hint do not grant execution or network access. TC-BROWSER-049 separately retains standalone identity compatibility.
 
@@ -23526,7 +23551,7 @@ TC-BV2-OFFLINE-RESTART-001 exercises full Windows shutdown after an explicit dis
 
 TC-BV2-OFFLINE-MAIL-001 opens a real loopback IMAP HTML attachment through its Notepad file association. Check the read-only source, MIME digest and same-path reuse. The last close removes the directory. Reopening must use a fresh copy without adding it to recovery, drafts or recent files. This case leaves HTML preview approval untouched.
 
-TC-BV2-OFFLINE-MAIL-002 inspects the current Core profile in File opening settings and refreshes the empty permission by keyboard on Browser and Windows Native. TC-BV2-OFFLINE-MAIL-003 exercises cancellation, focus and revocation with a management-only Browser sample. The legacy Browser identity grant must neither preauthorize Core nor be removed by Core revocation. Real signed delivery, scope lifetime and cross-window withdrawal require the [Mail HTML native checks](../docs-feature/tao-browser-v2/mail-html-permission.md).
+TC-BV2-OFFLINE-MAIL-002 inspects the current Core profile in File opening settings and refreshes the empty permission by keyboard on Browser and Windows Native. TC-BV2-OFFLINE-MAIL-003 exercises cancellation, focus and revocation with a management-only Browser sample. Check the frozen Mail identity ledger byte for byte before and after withdrawal. It cannot preauthorize Core or be changed by a Core revocation. Real signed delivery, scope lifetime and cross-window withdrawal require the [Mail HTML native checks](../docs-feature/tao-browser-v2/mail-html-permission.md).
 
 TC-BV2-OFFLINE-SFTP-001 opens a loopback SFTP report from the real attached file browser. Compare the Notepad and offline viewer paths, transfer the preview to a native child, and verify both close orders. Each source and preview pair must share one download until the final close. Require matching bytes and an empty temporary directory after cleanup.
 
@@ -23542,11 +23567,11 @@ TC-BV2-OFFLINE-PASTE-001 uses the ordinary Explorer text editor and the independ
 
 TC-BV2-OFFLINE-PICK-001 (Browser) and TC-BV2-OFFLINE-PICK-002 (Native) check cancellation, a rejected text file and an explicit HTML selection on the recovery home. A keyboard close must leave the unrelated recovery reference intact. Both file digests must remain unchanged.
 
-TC-BV2-OFFLINE-NAV-001 checks the temporary `side-tab-html-preview` entry and the separate `html-preview-surface`. Recovery requires an explicit open. Switching to the online group preserves the draft. The main Close Active Tab command must target the foreground report, preserve it on Escape and return to the original browser tab after discard.
+TC-BV2-OFFLINE-NAV-001 checks the temporary `side-tab-html-preview` entry and the separate `html-preview-surface`. Recovery requires an explicit open. Switching to Home preserves the draft. The main Close Active Tab command must target the foreground report, preserve it on Escape and return to the one selected Home panel after discard. The online rail item stays absent.
 
 TC-BV2-OFFLINE-MAIN-001 and TC-BV2-OFFLINE-EXIT-001 open a report in the main and detached offline viewer, respectively. The original editor must review application exit. Cancelling the later application prompt after a provisional discard must preserve its tab ID, draft and source file. A new edit and another exit must prompt again.
 
-TC-BV2-OFFLINE-001 restores a local report in the independent offline viewer, edits its source, cancels a move and verifies the unchanged draft and file. After explicit discard, a real recipient window must keep the logical document ID, require a fresh open and preserve only the device and split selection. A second move checks that reopening in main activates the existing detached owner, consumes the recovery card and leaves no duplicate or disk change.
+TC-BV2-OFFLINE-001 restores a local report in the independent offline viewer, edits its source, cancels a move and verifies the unchanged draft and file. After explicit discard, a real recipient window must keep the logical document ID, require a fresh open and preserve only the device and split selection. The scope is a passive label for the document and its declared assets. No project grant or network controls appear. A second move checks that reopening in main activates the existing detached owner, consumes the recovery card and leaves no duplicate or disk change.
 
 TC-BV2-TRANSFER-001 opens the same workspace report from main after detaching it, checks the unchanged child tab IDs, painted CSS, PNG and SVG, zero requests beyond a loopback control, sandbox, toolbar layout and arrow-key device and split selection, requires the original recipient WebView to disappear after a single close request and verifies no duplicate before a new main open.
 
@@ -23562,7 +23587,11 @@ TC-BROWSER-065/066 distinguish a non-authoritative preview from a genuinely limi
 TC-BROWSER-064 covers rejecting an untrusted HTTPS fixture, a fresh GET retry and canceling the original-target system handoff; native and preview evidence are separate.
 TC-BROWSER-063 checks six remaining Browser groups, one offline HTML entry under General, identity creation, scoped download display and capability refresh.
 
-TC-BV2-008 searches both languages for web links, local HTML, the application proxy and module downloads. It checks confirmation and scoped reset, saves a controlled local page, cancels an external handoff and retains a second unsaved edit across application proxy changes. Native checks the loopback server log. Browser checks the renderer model only.
+TC-BV2-008 searches both languages for web links, local HTML, the application proxy and module downloads. It checks confirmation and scoped reset, saves a controlled local page, cancels an external handoff and retains a second unsaved edit across application proxy changes. Native checks the loopback server log. Browser checks request attempts and the matching server log before and after each quiet interval. Positive controls cover both observations. An unrelated Settings search must leave the module catalog idle.
+
+TC-BV2-009 covers the Core-only shell. The original 48 commands and the two transitional commands must have no registrations and return the exact missing-command result both at startup and after the workflow. Reload the two legacy detached routes and return to Home. Check Tools, the website bookmark editor and cancellation, module management, no system handoff and no network requests to the test origin. Windows Native additionally checks the QA executable, its adjacent resources, mapped modules, process samples, real windows and an unchanged synthetic private file. TC-WS-002 checks the rail order before and after opening a document.
+
+The five former online dialog scenarios and their registration records are frozen in `fixtures/browser-dialogs-v1/` for plugin verification. The active Core contracts cover Quick Connect link confirmation, web link and HTML resets, offline external handoff and dirty draft review. TC-UIC-041-core-proxy-editing covers the application and module proxy forms.
 
 TC-BV2-SETTINGS-STATE-001 covers read failure, explicit retry, a competing revision, cancellation and fresh confirmation. TC-UIC-DLG-browser-local-proxy retains the original focus cycle and geometry checks on the replacement Core preference confirmation.
 

@@ -1,9 +1,9 @@
 id: TC-BV2-OFFLINE-NAV-001
-title: The offline HTML rail keeps its own editor and never intercepts an explicit browser selection
+title: The offline HTML rail keeps its own editor and returns to the selected Home panel after closing
 description: >-
-  TASK-01C. Open a recovery reference before the first online selection.
-  Switch from a dirty report to the browser and back, then close the report
-  using the main menu. A cancelled decision keeps both owners independent.
+  TASK-01C. Open a recovery reference before selecting another surface.
+  Switch from a dirty report to Home and back, then close the report
+  using the main menu. A cancelled decision keeps the original document and its draft.
 modes: [browser, native]
 native_platforms: [Windows, Linux]
 covers: [F-FILEOPEN-1, F-BROWSER-1, F-Confirm-1]
@@ -41,18 +41,18 @@ steps:
 - type: '<!-- BV2_SWITCH_UNSAVED -->'
 - wait_for: '[data-testid="html-dirty-banner"]'
 - assert_localstorage: {key: taomni.viewer.drafts.v1, contains: BV2_SWITCH_UNSAVED}
-- click: '[data-testid="side-tab-browser"]'
-- wait_for: '[data-testid="browser-home"]'
-- assert_attribute: {selector: '[data-testid="side-tab-browser"]', name: aria-pressed, equals: 'true'}
+- click: '[data-testid="nav-mode-home"]'
+- wait_for: '[data-testid="welcome-panel"]'
+- assert_attribute: {selector: '[data-testid="nav-mode-home"]', name: aria-pressed, equals: 'true'}
 - assert_count: {selector: '[data-testid="html-document-tab"], [data-testid="html-preview"], [data-testid="html-source"], [data-testid="html-pending-card"]', equal: 0}
-- record_browser_tabs: {label: online}
-- assert_browser_tabs: {count: 1, unique_ids: true, surface_detached: false}
+- assert_count: {selector: '[data-testid="side-tab-browser"]', equal: 0}
+- assert_count: {selector: '[data-testid="welcome-panel"]', equal: 1}
 - click: '[data-testid="side-tab-html-preview"]'
 - wait_for: '[data-testid="html-preview"][data-loaded="true"]'
 - assert_browser_tabs: {same_ids_as: original, same_active_as: original, phases: [ready], count: 1}
 - assert_text: {selector: '[data-testid="html-source"]', contains: BV2_SWITCH_UNSAVED}
 - assert_count: {selector: '[data-testid="browser-tab"], [data-testid="browser-surface-slot"]', equal: 0}
-- screenshot: offline-after-browser.png
+- screenshot: offline-after-home.png
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
 - click: '[data-testid="html-recovery-toggle"]'
 - wait_for: '[data-testid="html-pending-card"]'
@@ -91,9 +91,11 @@ steps:
 - click: '[data-testid="context-menu-item-close-active-tab"]'
 - wait_for: '[data-testid="browser-close-dialog"]'
 - click: '[data-testid="browser-close-discard"]'
-- wait_for: '[data-testid="browser-home"]'
+- wait_for: '[data-testid="welcome-panel"]'
 - assert_count: {selector: '[data-testid="side-tab-html-preview"], [data-testid="html-frame"], [data-testid="html-document-tab"]', equal: 0}
-- assert_browser_tabs: {same_ids_as: online, same_active_as: online, count: 1}
+- assert_attribute: {selector: '[data-testid="nav-mode-home"]', name: aria-pressed, equals: 'true'}
+- assert_count: {selector: '[data-testid="side-tab-browser"]', equal: 0}
+- assert_count: {selector: '[data-testid="welcome-panel"]', equal: 1}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
 - assert_no_runtime_errors: null
 verification:
@@ -116,19 +118,20 @@ verification:
     - {step: 22, expectation: 'Legacy network permission is ignored.'}
     results: [4, 11, 12, 13, 16, 17, 19, 20, 21, 22]
   - id: V-01-SELECTION
-    requirement: Explicit online and offline selections show the correct tab strip without replacing the dirty preview.
+    requirement: 'Home and the offline editor switch independently without replacing the dirty preview.'
     ui_standard: [UI-TAB-01, UI-TAB-03, UI-WIN-02, UI-DST-02]
     actions: [23, 25, 26, 27, 30, 36]
     checkpoints:
     - {step: 29, expectation: 'The editor has stored its own recovery draft.'}
-    - {step: 32, expectation: 'Selecting Browser still opens the requested online surface.'}
+    - {step: 32, expectation: 'The user selection is now Home.'}
     - {step: 33, expectation: 'The hidden preview leaves no visible or hidden source in this panel.'}
-    - {step: 35, expectation: 'The online group has exactly its original page.'}
+    - {step: 34, expectation: 'There is no retired Browser rail item.'}
+    - {step: 35, expectation: 'Exactly one Home panel is visible.'}
     - {step: 38, expectation: 'The report keeps the original document identity.'}
     - {step: 39, expectation: 'The unsaved editor returns in split mode.'}
     - {step: 40, expectation: 'Only the offline tabs are mounted.'}
     - {step: 42, expectation: 'Switching the foreground panel did not save the edit.'}
-    results: [29, 32, 33, 35, 38, 39, 40, 42]
+    results: [29, 32, 33, 34, 35, 38, 39, 40, 42]
   - id: V-02-ASSETS
     requirement: A second reference opens beside the dirty original and renders linked CSS, PNG and SVG on first display and after switching.
     ui_standard: [UI-TAB-01, UI-TAB-02, UI-TAB-05, UI-SRF-01]
@@ -148,7 +151,7 @@ verification:
     - {step: 65, expectation: 'Rendering the second file never changed its bytes.'}
     results: [45, 46, 47, 52, 53, 54, 55, 57, 60, 61, 64, 65]
   - id: V-03-MENU
-    requirement: The main menu reviews the visible offline draft and preserves the online group after cancellation and discard.
+    requirement: 'The menu preserves the edited document on cancellation and restores the previous Home selection after discard.'
     ui_standard: [UI-DLG-04, UI-DLG-06, UI-DLG-10, UI-DST-02, UI-TAB-05]
     actions: [66, 67, 72, 76, 77, 79]
     checkpoints:
@@ -158,10 +161,12 @@ verification:
     - {step: 74, expectation: 'Escape preserves the edited text.'}
     - {step: 75, expectation: 'The same report is active.'}
     - {step: 81, expectation: 'The last close removes the temporary entry and its frame.'}
-    - {step: 82, expectation: 'The previous online tab remains selected with its original identity.'}
-    - {step: 83, expectation: 'Discard leaves the physical file intact.'}
-    - {step: 84, expectation: 'No application error was observed.'}
-    results: [69, 70, 71, 74, 75, 81, 82, 83, 84]
+    - {step: 82, expectation: 'Home is active after the last close.'}
+    - {step: 83, expectation: 'Returning from the document did not reopen an online workspace.'}
+    - {step: 84, expectation: 'The original Home panel is the only Home panel.'}
+    - {step: 85, expectation: 'Discard leaves the physical file intact.'}
+    - {step: 86, expectation: 'No application error was observed.'}
+    results: [69, 70, 71, 74, 75, 81, 82, 83, 84, 85, 86]
   native:
   - {check: Main WebView and file identity, method: automated, reason: Check real IPC and the source digest before and after switching and closing.}
   visual:

@@ -78,7 +78,7 @@ mod tests {
     }
 
     #[test]
-    fn refused_approval_rolls_back_new_secret_and_preserves_config() {
+    fn refused_publication_rolls_back_new_secret_and_preserves_config() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("proxy.json");
         let vault = Vault::open(&dir.path().join("vault.db")).unwrap();
@@ -90,9 +90,9 @@ mod tests {
         let reference = planned.config.password_ref.clone();
         let result = commit_planned(&vault, planned, |config| {
             assert!(vault.resolve(&config.password_ref).unwrap().is_some());
-            Err("proxy-preflight-stale".into())
+            Err("proxy-editor-stale".into())
         });
-        assert_eq!(result.unwrap_err(), "proxy-preflight-stale");
+        assert_eq!(result.unwrap_err(), "proxy-editor-stale");
         assert_eq!(std::fs::read(&path).unwrap(), previous);
         assert!(!secret.kept.load(Ordering::Acquire));
         assert!(vault.resolve(&reference).is_err());
@@ -130,6 +130,33 @@ mod tests {
             !std::fs::read_to_string(path)
                 .unwrap()
                 .contains("fixture-only-password")
+        );
+    }
+
+    #[test]
+    fn failed_reuse_of_a_committed_session_secret_cannot_roll_back_its_first_owner() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = Vault::open(&dir.path().join("vault.db")).unwrap();
+        vault.init("proxy-fixture-master").unwrap();
+        let (planned, secret) = candidate();
+        let config = planned.config.clone();
+        commit_planned(&vault, planned, |_| Ok(true)).unwrap();
+        let second = Planned {
+            config: config.clone(),
+            secret: Some(secret.clone()),
+        };
+        let error =
+            commit_planned(&vault, second, |_| Err("proxy-config-write".into())).unwrap_err();
+        assert_eq!(error, "proxy-config-write");
+        assert!(secret.kept.load(Ordering::Acquire));
+        assert_eq!(vault.status().unwrap().entry_count, 1);
+        assert_eq!(
+            vault
+                .resolve(&config.password_ref)
+                .unwrap()
+                .unwrap()
+                .as_str(),
+            "fixture-only-password"
         );
     }
 

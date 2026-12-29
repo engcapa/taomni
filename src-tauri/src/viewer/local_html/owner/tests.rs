@@ -215,7 +215,7 @@ fn retiring_a_document_revokes_in_flight_and_cross_window_opens_only_for_that_se
     let consumed = f
         .owner
         .scope
-        .consume_grant::<()>(&f.grant(&f.main), "main")
+        .consume_grant(&f.grant(&f.main), "main")
         .unwrap()
         .revalidate("main")
         .unwrap();
@@ -346,7 +346,7 @@ fn a_validated_file_cannot_be_published_to_a_recreated_window() {
     let grant = f
         .owner
         .scope
-        .consume_grant::<()>(&id, "main")
+        .consume_grant(&id, "main")
         .unwrap()
         .revalidate("main")
         .unwrap();

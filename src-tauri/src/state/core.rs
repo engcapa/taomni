@@ -23,16 +23,14 @@ pub struct CoreState {
     pub(crate) proxy_editor: crate::proxy::editor::BookOwner,
     pub database: DatabaseRuntime,
     pub agent: AgentRuntime,
-    /// Lazily initialized built-in browser service (no disk/WebKit until used).
-    pub browser: crate::browser::BrowserRuntime,
     // Declared last: all stores and runtime owners close before profile locks release.
     pub(crate) _profile: Arc<crate::runtime::profile::ProfileRuntimeLeases>,
 }
 
 impl CoreState {
-    // 01G removes the legacy Browser runtime and its preference writers
-    // together. Until then neither application mode may run first migration.
-    pub(crate) const LEGACY_DOCUMENT_WRITERS_ACTIVE: bool = true;
+    // Neither desktop nor headless Core creates a legacy writer. Keep the
+    // first-migration decision compiled into this composition, outside IPC.
+    pub(crate) const LEGACY_DOCUMENT_WRITERS_ACTIVE: bool = false;
 
     pub(crate) fn new(
         paths: ProfilePaths,
@@ -58,11 +56,6 @@ impl CoreState {
         {
             local_html.set_locked(true);
         }
-        let browser = crate::browser::BrowserRuntime::with_editor_book(
-            paths.clone(),
-            profile.generation.as_str().to_string(),
-            proxy_editor.clone(),
-        );
         Self {
             paths,
             local_html,
@@ -115,7 +108,6 @@ impl CoreState {
                 agent_db_selected_objects: Arc::new(RwLock::new(HashMap::new())),
                 agent_code_workspaces: Arc::new(RwLock::new(HashMap::new())),
             },
-            browser,
         }
     }
 }

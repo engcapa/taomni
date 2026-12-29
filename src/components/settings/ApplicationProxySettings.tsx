@@ -75,7 +75,11 @@ function ApplicationEditor({ testIdPrefix }: Props) {
       }}>{t("settings.appProxyRetry")}</Button>
       <CopyErrorDetails message={message} />
     </div> : view
-      ? <AppProxyPanel value={view} testIdPrefix={testIdPrefix} testButtonTestId={testIdPrefix + "-test"} />
+      ? <AppProxyPanel value={view} testIdPrefix={testIdPrefix} testButtonTestId={testIdPrefix + "-test"}
+          onEditorUnavailable={reason => {
+            setView(undefined);
+            setError(reason);
+          }} />
       : spinner && <p role="status" className="flex items-center gap-2 text-ui-body text-[var(--taomni-text-muted)]">
         <Loader2 aria-hidden="true" size={14} className="animate-spin" />
         {t("settings.appProxyChecking")}

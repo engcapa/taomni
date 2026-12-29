@@ -118,7 +118,7 @@ fn a_replaced_attachment_cannot_be_reread_even_on_an_explicit_reload() {
     let path = delivered();
     let name = path.to_str().unwrap();
     let object = validate_entry(name, LocalSource::MailAttachment).unwrap();
-    let root: PreviewResourceRoot<()> = PreviewResourceRoot::SingleFile {
+    let root: PreviewResourceRoot = PreviewResourceRoot::SingleFile {
         path: object.canonical_path.clone(),
         name: object.name.clone(),
     };

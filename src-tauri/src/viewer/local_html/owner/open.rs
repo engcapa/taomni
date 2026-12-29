@@ -100,7 +100,7 @@ impl Owner {
         lease: &Lease,
         id: &str,
         request_id: &str,
-    ) -> Result<VerifiedGrant<()>> {
+    ) -> Result<VerifiedGrant> {
         {
             let state = self.lifecycle();
             state.verify(lease)?;
@@ -109,14 +109,14 @@ impl Owner {
                 return Err(stale("grant-request"));
             }
         }
-        let grant = self.scope.consume_grant::<()>(id, &lease.label)?;
+        let grant = self.scope.consume_grant(id, &lease.label)?;
         grant.revalidate(&lease.label)
     }
 
     pub(super) fn publish(
         &self,
         lease: &Lease,
-        grant: VerifiedGrant<()>,
+        grant: VerifiedGrant,
         intent: OpenIntent,
     ) -> Result<Opened> {
         let record = &grant.0.record;
@@ -154,8 +154,7 @@ impl Owner {
                 // was starting. Only a newly validated selection by that
                 // receiver may bind the same reference to the new disk bytes.
                 let id = &existing.document_id;
-                let doc =
-                    Arc::new(profile.open_document(id, grant, None, state.scripts_for(source))?);
+                let doc = Arc::new(profile.open_document(id, grant, state.scripts_for(source))?);
                 profile.grants.revoke_document(doc.source, &doc.entry_path);
                 state.activations.forget_document(id);
                 profile.install(id, doc.clone());
@@ -193,7 +192,7 @@ impl Owner {
             return Err(too_large("too-many-previews"));
         }
         let id = new_token();
-        let doc = Arc::new(profile.open_document(&id, grant, None, state.scripts_for(source))?);
+        let doc = Arc::new(profile.open_document(&id, grant, state.scripts_for(source))?);
         profile.install(&id, doc.clone());
         if let Some(mut copy) = retained {
             copy.adopt();

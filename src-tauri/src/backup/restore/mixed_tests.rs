@@ -142,24 +142,92 @@ fn same_path_replacement_cannot_change_the_reviewed_browser_import_decision() {
             assert_eq!(file_sha256(&path).unwrap(), digest);
         }
         let result = stage_reviewed_restore_to_dir(root, &path, None, Some(latest_id)).unwrap();
-        assert_eq!(result.message.contains("not imported"), second_mixed);
+        assert!(result.message.contains("not imported"));
+        assert_eq!(result.restart_required, second_mixed);
         apply_pending_restore(root).unwrap();
-        assert_eq!(root.join(INBOX).exists(), !second_mixed);
+        assert_clean(root);
         assert_eq!(root.join("tunnels.json").exists(), second_mixed);
         assert_eq!(file_sha256(&path).unwrap(), digest);
     }
 }
 
 #[test]
-fn standalone_identity_restore_remains_with_the_transition_adapter_until_retirement() {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path();
-    let legacy = portable();
-    let archive = pack(root, &legacy, false, None);
-    let staged = stage_restore_to_dir(root, &archive, None).unwrap();
-    assert!(!staged.message.contains("not imported"));
-    apply_pending_restore(root).unwrap();
-    assert_eq!(fs::read(root.join(INBOX)).unwrap(), legacy);
+fn identity_only_archive_is_verified_and_reported_without_a_restart_or_generation_change() {
+    for (payload, password) in [
+        (portable(), None),
+        (with_history(), Some("fixture-password")),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let original = crate::runtime::generation::current(root).unwrap();
+        let archive = pack(root, &payload, false, password);
+        let hash = file_sha256(&archive).unwrap();
+        let inspection = inspect_archive(&archive, password).unwrap();
+        assert!(paths::destination(root, &inspection, PORTABLE).is_err());
+        let staged = stage_restore_to_dir(root, &archive, password).unwrap();
+        assert_eq!(staged.manifest, inspection);
+        assert!(!staged.restart_required);
+        assert!(staged.message.contains("not imported"));
+        assert_clean(root);
+        apply_pending_restore(root).unwrap();
+        assert_clean(root);
+        assert_eq!(crate::runtime::generation::current(root).unwrap(), original);
+        assert_eq!(file_sha256(&archive).unwrap(), hash);
+    }
+}
+
+#[test]
+fn identity_only_intents_from_older_builds_are_rechecked_and_consumed_without_publication() {
+    for kind in ["valid", "invalid", "changed", "unprotected", "duplicate"] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let original = crate::runtime::generation::current(root).unwrap();
+        let mut manifest = BackupManifest::new("0.6.9".into(), "custom".into(), false);
+        let bytes = match kind {
+            "invalid" => b"{}".to_vec(),
+            "unprotected" => with_history(),
+            _ => portable(),
+        };
+        let path = root.join(PENDING_RESTORE_DIR).join(PORTABLE);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, &bytes).unwrap();
+        manifest.add_file(PORTABLE.into(), bytes_sha256(&bytes), bytes.len() as u64);
+        if kind == "duplicate" {
+            manifest.files.push(manifest.files[0].clone());
+        }
+        if kind == "changed" {
+            fs::write(&path, b"changed").unwrap();
+        }
+        let intent = RestoreIntent {
+            staged_at: 1,
+            manifest,
+        };
+        fs::write(
+            root.join(RESTORE_INTENT_FILE),
+            serde_json::to_vec(&intent).unwrap(),
+        )
+        .unwrap();
+        if kind == "valid" {
+            apply_pending_restore(root).unwrap();
+            apply_pending_restore(root).unwrap();
+            assert_clean(root);
+        } else {
+            let error = apply_pending_restore(root).unwrap_err();
+            let expected = match kind {
+                "invalid" => "browser-backup-format",
+                "unprotected" => "Unprotected browser history",
+                "duplicate" => "Duplicate backup entry",
+                _ => "Staged restore data changed",
+            };
+            assert!(error.contains(expected), "{error}");
+            assert!(path.exists());
+            assert!(root.join(RESTORE_INTENT_FILE).exists());
+            assert!(!root.join(JOURNAL_FILE).exists());
+            assert!(!root.join(INBOX).exists());
+        }
+        assert_eq!(crate::runtime::generation::current(root).unwrap(), original);
+        assert!(!root.join("backups").exists());
+    }
 }
 
 #[test]

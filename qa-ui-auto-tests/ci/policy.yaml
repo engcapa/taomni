@@ -272,8 +272,8 @@ cases:
 - TC-SURFACE-003
 - TC-SURFACE-004
 - TC-UIC-DLG-terminal-links
-- TC-UIC-DLG-browser-identity
-- TC-UIC-DLG-browser-retire-identity
+- TC-UIC-DLG-core-quick-link
+- TC-UIC-DLG-core-html-draft-close
 - TC-PANELS-001
 - TC-PANELS-002
 - TC-GIT-WORKTREES-001
@@ -1674,6 +1674,7 @@ cases:
 - TC-BV2-OFFLINE-RESTART-001
 - TC-BV2-007
 - TC-BV2-008
+- TC-BV2-009
 - TC-BV2-SETTINGS-STATE-001
 - TC-BV2-027
 - TC-BV2-AGENT-OFF-001
@@ -1695,7 +1696,8 @@ cases:
 - TC-SESSION-CREATE-001
 - TC-SESSION-CREATE-002
 - TC-BROWSER-017
-- TC-UIC-DLG-browser-data-clear
+- TC-UIC-DLG-core-html-preference-reset
 - TC-UIC-DLG-browser-local-proxy
-- TC-UIC-DLG-browser-proxy
-- TC-UIC-DLG-browser-search-template
+- TC-UIC-041-core-proxy-editing
+- TC-UIC-DLG-core-html-external-link
+- TC-UIC-DLG-core-web-link-reset

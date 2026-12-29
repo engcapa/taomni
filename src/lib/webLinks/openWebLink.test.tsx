@@ -1,9 +1,9 @@
+import { retiredBrowserIpc } from "../../test/retiredBrowserIpc";
 import type { LinkProposal, WebLinkPreference } from "./client";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t } from "../i18n";
 import {
-  BROWSER_PREFERENCES_DOM_EVENT,
   buildWebLinkMenuItems,
   copyWebLink,
   getCachedLinkTarget,
@@ -20,27 +20,13 @@ import {
 } from "./openWebLink";
 
 const mocks = vi.hoisted(() => ({
-  browserRequestOpen: vi.fn(),
-  browserLinkTargetRead: vi.fn(),
-  listenBrowserPreferences: vi.fn(),
   openExternalUrl: vi.fn(),
-  applyBrowserOpenDisposition: vi.fn(),
   clipboardWriteText: vi.fn(),
   read: vi.fn(), listen: vi.fn(), prepare: vi.fn(), decide: vi.fn(),
   dialog: vi.fn(), openSettings: vi.fn(), receiver: vi.fn(),
 }));
 
-vi.mock("../ipc/browser", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../ipc/browser")>();
-  return {
-    ...actual,
-    browserRequestOpen: mocks.browserRequestOpen,
-    browserLinkTargetRead: mocks.browserLinkTargetRead,
-    listenBrowserPreferences: mocks.listenBrowserPreferences,
-  };
-});
 vi.mock("../sftp", () => ({ openExternalUrl: mocks.openExternalUrl }));
-vi.mock("../browser/openBrowser", () => ({ applyBrowserOpenDisposition: mocks.applyBrowserOpenDisposition }));
 
 vi.mock("./client", () => ({
   readWebLinkPreference: mocks.read,
@@ -91,9 +77,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
-  expect(mocks.browserLinkTargetRead).not.toHaveBeenCalled();
-  expect(mocks.applyBrowserOpenDisposition).not.toHaveBeenCalled();
+  expect(retiredBrowserIpc).not.toHaveBeenCalled();
   expect(mocks.openExternalUrl).not.toHaveBeenCalled();
   cleanup();
   resetWebLinkState();
@@ -250,13 +234,16 @@ describe("openWebLink target resolution", () => {
     expect(mocks.receiver).toHaveBeenCalledTimes(1);
   });
 
-  it("refreshes the confirmed value on both Core and forwarded legacy events", async () => {
+  it("refreshes the confirmed value only from Core and ignores retired messages", async () => {
     expect(await refreshDefaultLinkTarget()).toMatchObject({ target: "ask", confirmed: true });
     preference.target = "system";
     await act(async () => preferenceListeners.forEach((fn) => fn()));
     expect(getDefaultLinkTarget()).toBe("system");
     preference.target = "plugin";
-    await act(async () => { window.dispatchEvent(new Event(BROWSER_PREFERENCES_DOM_EVENT)); });
+    await act(async () => { window.dispatchEvent(new Event("taomni:browser-preferences")); });
+    expect(getDefaultLinkTarget()).toBe("system");
+    expect(mocks.read).toHaveBeenCalledTimes(2);
+    await act(async () => preferenceListeners.forEach(fn => fn()));
     expect(getDefaultLinkTarget()).toBe("plugin");
     expect(mocks.read).toHaveBeenCalledTimes(3);
     expect(mocks.listen).toHaveBeenCalledTimes(1);
@@ -296,14 +283,13 @@ describe("openWebLink target resolution", () => {
     expect(result).toMatchObject({ ok: true, target: "system", requestId: "auth-gesture" });
     expect(mocks.receiver).toHaveBeenCalledTimes(1);
     expect(mocks.receiver).toHaveBeenCalledWith(url);
-    expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
-    expect(mocks.applyBrowserOpenDisposition).not.toHaveBeenCalled();
+    expect(retiredBrowserIpc).not.toHaveBeenCalled();
 
     // The same gesture cannot launch the external flow twice.
     const duplicate = await openWebLink({ href: url, source: "settings", requestId: "auth-gesture" });
     expect(duplicate).toMatchObject({ ok: true, target: "system", deduplicated: true });
     expect(mocks.receiver).toHaveBeenCalledTimes(1);
-    expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
+    expect(retiredBrowserIpc).not.toHaveBeenCalled();
   });
 
   it("keeps external auth, mailto, file paths and credentials out of the internal browser", async () => {
@@ -326,9 +312,8 @@ describe("openWebLink target resolution", () => {
         expect(result.error).not.toContain("secret");
       }
     }
-    expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
+    expect(retiredBrowserIpc).not.toHaveBeenCalled();
     expect(mocks.receiver).not.toHaveBeenCalled();
-    expect(mocks.applyBrowserOpenDisposition).not.toHaveBeenCalled();
   });
 });
 
@@ -512,7 +497,7 @@ describe("buildWebLinkMenuItems", () => {
     system.onClick?.();
     await waitFor(() => expect(mocks.receiver).toHaveBeenCalledWith("https://example.test/menu?secret=1"));
     expect(mocks.read).not.toHaveBeenCalled();
-    expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
+    expect(retiredBrowserIpc).not.toHaveBeenCalled();
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ ok: true, target: "system" }));
   });
 
@@ -544,7 +529,7 @@ describe("buildWebLinkMenuItems", () => {
     const internal = items.find((item) => item.testId === WEB_LINK_MENU_TEST_IDS.openInternal)!;
     internal.onClick?.();
     await Promise.resolve();
-    expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
+    expect(retiredBrowserIpc).not.toHaveBeenCalled();
     expect(mocks.receiver).not.toHaveBeenCalled();
     expect(onError).toHaveBeenCalledWith(expect.objectContaining({ code: "source-changed", retryable: false }));
   });
@@ -594,7 +579,7 @@ describe("buildWebLinkMenuItems", () => {
     expect(system).toHaveAttribute("aria-checked", "false");
     fireEvent.click(system);
     await waitFor(() => expect(mocks.receiver).toHaveBeenCalledWith("https://example.test/menu"));
-    expect(mocks.browserRequestOpen).not.toHaveBeenCalled();
+    expect(retiredBrowserIpc).not.toHaveBeenCalled();
   });
 });
 

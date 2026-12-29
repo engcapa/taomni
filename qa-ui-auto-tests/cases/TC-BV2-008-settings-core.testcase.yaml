@@ -1,18 +1,20 @@
 id: TC-BV2-008
 title: General owns offline HTML preferences and keeps a local draft through application proxy changes
 description: >-
-  Start with a legacy ask policy and a custom proxy. Search in both languages, confirm a stored
+  Start with a legacy ask policy and a custom proxy. Exercise the missing online settings
+  notice, module management and the backup category editor. Search in both languages, confirm a stored
   script choice and reload. Use the project tree and real source editor to save a case-owned
   test document with three loopback resources. Verify the disabled script policy, a surviving
   link, zero received requests and explicit cancellation. Preserve the next draft through both
-  global proxy transitions and a scoped reset. The first migration and script execution gates
-  stay closed. Browser observes the renderer model. Native observes the isolated origin log.
+  global proxy transitions and a scoped reset. A window reload cannot complete a migration.
+  Native stages the earlier preference for the next exclusive launch. Browser stays pending.
+  Verify that execution remains blocked and observe the Native isolated origin log.
 modes: [browser, native]
-covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1, F-Modules-1]
+covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1, F-Modules-1, F-BACKUP-1]
 fixtures: [reset_db, browser_site, file_open_files]
 tags: [p0, regression, local, settings, proxy]
-timeout_sec: 280
-ui_standard: [UI-FRM-04, UI-FRM-05, UI-CHK-03, UI-FBK-04, UI-PLAT-01, UI-A11Y-01, UI-DLG-03, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-KEY-02, UI-PLAT-02, UI-SRF-01, UI-TAB-03, UI-DST-02, UI-BTN-04, UI-DLG-10]
+timeout_sec: 320
+ui_standard: [UI-SRF-04, UI-BTN-04, UI-FBK-04, UI-KEY-02, UI-A11Y-01, UI-FRM-04, UI-CHK-03, UI-FRM-05, UI-PLAT-01, UI-DLG-03, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-PLAT-02, UI-SRF-01, UI-TAB-03, UI-DST-02, UI-DLG-10]
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: qa-bv2-settings-core
@@ -21,6 +23,40 @@ steps:
 - reload_window: null
 - click: '[data-testid="ribbon-settings"]'
 - wait_for: '[data-testid="settings-panel"]'
+- assert_count: {selector: '[data-testid="settings-group-browser"],[data-testid="browser-settings-panel"]', equal: 0}
+- assert_count: {selector: '[data-testid="module-store-panel"]', equal: 0}
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- wait_for: '[data-testid="settings-browser-unavailable"]'
+- assert_text: {selector: '[data-testid="settings-browser-unavailable"]', contains: 'Online Browser settings are unavailable'}
+- assert_focus_on: '[data-testid="settings-search-input"]'
+- assert_count: {selector: '[data-search-match="true"]', equal: 0}
+- press: {selector: '[data-testid="settings-search-input"]', key: Tab}
+- assert_focus_on: '[data-testid="settings-browser-manage"]'
+- press: {selector: '[data-testid="settings-browser-manage"]', key: Tab}
+- assert_focus_on: '[data-testid="settings-browser-dismiss"]'
+- press: {selector: '[data-testid="settings-browser-dismiss"]', key: Enter}
+- assert_focus_on: '[data-testid="settings-search-input"]'
+- assert_not_visible: '[data-testid="settings-browser-unavailable"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: 浏览器代理}
+- wait_for: '[data-testid="settings-browser-manage"]'
+- assert_text: {selector: '[data-testid="settings-browser-manage"]', contains: 'Manage modules'}
+- screenshot: core-only-browser-settings.png
+- press: {selector: '[data-testid="settings-browser-manage"]', key: Enter}
+- wait_for: '[data-testid="module-store-panel"]:focus'
+- assert_attribute: {selector: '[data-testid="module-store-panel"]', name: aria-label, equals: Module Store}
+- assert_not_visible: '[data-testid="settings-browser-unavailable"]'
+- assert_attribute: {selector: '[data-testid="settings-search-input"]', name: value, equals: ''}
+- assert_count: {selector: '[data-testid="settings-group-browser"],[data-testid="browser-settings-panel"]', equal: 0}
+- fill: {selector: '[data-testid="settings-search-input"]', value: taobak}
+- wait_for: '[data-testid="backup-global-categories"]'
+- assert_count: {selector: '[data-testid="backup-global-includeBrowserHistory"]', equal: 0}
+- assert_attribute: {selector: '[data-testid="backup-global-includeConfigs"]', name: aria-checked, equals: 'true'}
+- set_check: {selector: '[data-testid="backup-global-includeConfigs"]', checked: false}
+- assert_attribute: {selector: '[data-testid="backup-global-includeConfigs"]', name: aria-checked, equals: 'false'}
+- set_check: {selector: '[data-testid="backup-global-includeConfigs"]', checked: true}
+- assert_attribute: {selector: '[data-testid="backup-global-includeConfigs"]', name: aria-checked, equals: 'true'}
+- assert_count: {selector: '[data-testid="backup-global-includeBrowserHistory"]', equal: 0}
+- assert_no_runtime_errors: null
 - fill: {selector: '[data-testid="settings-search-input"]', value: web links}
 - wait_for: '[data-testid="settings-group-general"][data-expanded="true"] [data-search-id="web-links"][data-search-match="true"] [data-testid="web-links-ask"]:checked:enabled'
 - fill: {selector: '[data-testid="settings-search-input"]', value: 网页链接打开方式}
@@ -29,7 +65,12 @@ steps:
 - wait_for: '[data-testid="web-links-system"]:checked:enabled'
 - fill: {selector: '[data-testid="settings-search-input"]', value: local HTML}
 - wait_for: '[data-testid="settings-group-general"][data-expanded="true"] [data-search-id="file-open-local-html"][data-search-match="true"] [data-testid="local-document-scripts"][aria-checked="false"]'
-- assert_visible: '[data-testid="local-document-migration"][data-status="pending"][data-stored="false"][data-settings-revision="0"]'
+- assert_visible: '[data-testid="local-document-migration"][data-stored="false"][data-settings-revision="0"]'
+- eval_readonly:
+    expression: >-
+      document.querySelector("[data-settings-revision]")?.dataset.status ===
+      ('${cfg.app.mode}' === 'native' ? 'staged' : 'pending')
+    expect_truthy: true
 - assert_text: {selector: '[data-testid="local-document-offline"]', contains: 'Remote images, scripts, style sheets and network connections are blocked'}
 - assert_visible: '[data-testid="local-document-reset"]:disabled'
 - assert_not_visible: '[data-testid="local-document-modified"]'
@@ -67,12 +108,23 @@ steps:
 - wait_for: '[data-testid="local-document-scripts"][aria-checked="true"]:not([aria-busy="true"])'
 - assert_text: {selector: '[data-testid="local-document-modified"]', contains: '1 changed'}
 - assert_visible: '[data-testid="local-document-execution"][data-allowed="false"]'
-- assert_visible: '[data-testid="local-document-migration"][data-status="pending"][data-stored="true"][data-settings-revision="1"]'
+- assert_visible: '[data-testid="local-document-migration"][data-stored="true"][data-settings-revision="1"]'
+- eval_readonly:
+    expression: >-
+      document.querySelector("[data-settings-revision]")?.dataset.status ===
+      ('${cfg.app.mode}' === 'native' ? 'staged' : 'pending')
+    expect_truthy: true
 - reload_window: null
 - click: '[data-testid="ribbon-settings"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: local html}
 - wait_for: '[data-testid="local-document-scripts"][aria-checked="true"]'
 - assert_visible: '[data-testid="local-document-execution"][data-allowed="false"]'
+- eval_readonly:
+    expression: >-
+      document.querySelector("[data-settings-revision]")?.dataset.status ===
+      ('${cfg.app.mode}' === 'native' ? 'staged' : 'pending')
+    expect_truthy: true
+- assert_visible: '[data-testid="local-document-migration"][data-stored="true"][data-settings-revision="1"]'
 - assert_visible: '[data-testid="web-links-system"]:checked:enabled'
 - assert_localstorage: {key: taomni.fileOpen.preferences.v1, contains: '"htmlScripts":false'}
 - assert_localstorage: {key: taomni.fileOpen.preferences.v1, contains: '"htmlNetwork":"ask"'}
@@ -142,6 +194,10 @@ steps:
 - fill: {selector: '[data-testid="settings-search-input"]', value: proxy}
 - wait_for: '[data-search-id="module-store"][data-search-match="true"] [data-testid="module-network-mode"]:has(option[value="app"]:checked)'
 - wait_for: '[data-testid="settings-group-network"][data-expanded="true"] [data-search-id="app-proxy"][data-search-match="true"] [data-testid="app-proxy-enabled"][aria-checked="false"]'
+- assert_text: {selector: '[data-testid="settings-search-count"]', contains: '1 / 4'}
+- assert_count: {selector: '[data-search-match="true"]', equal: 4}
+- assert_count: {selector: '[data-group-match="true"]', equal: 3}
+- assert_not_visible: '[data-testid="settings-browser-unavailable"]'
 - assert_attribute: {selector: '[data-search-id="file-open-local-html"]', name: data-search-match, equals: 'false'}
 - fill: {selector: '[data-testid="settings-search-input"]', value: 模块下载代理}
 - assert_visible: '[data-search-id="module-store"][data-search-match="true"] [data-testid="module-network-mode"]'
@@ -188,7 +244,12 @@ steps:
 - wait_for: '[data-testid="confirm-dialog"]:modal'
 - click: '[data-testid="confirm-dialog-confirm"]'
 - wait_for: '[data-testid="local-document-scripts"][aria-checked="false"]:not([aria-busy="true"])'
-- assert_visible: '[data-testid="local-document-migration"][data-status="pending"][data-stored="true"][data-settings-revision="2"]'
+- assert_visible: '[data-testid="local-document-migration"][data-stored="true"][data-settings-revision="2"]'
+- eval_readonly:
+    expression: >-
+      document.querySelector("[data-settings-revision]")?.dataset.status ===
+      ('${cfg.app.mode}' === 'native' ? 'staged' : 'pending')
+    expect_truthy: true
 - assert_not_visible: '[data-testid="local-document-modified"]'
 - assert_visible: '[data-testid="local-document-reset"]:disabled'
 - assert_visible: '[data-testid="web-links-system"]:checked:enabled'
@@ -227,145 +288,190 @@ steps:
 verification:
   review: reviewed
   requirements:
+  - id: CORE-ONLY-SETTINGS
+    requirement: "An unavailable online setting explains how to manage modules. Dismissal returns focus to Search and explicit management enters the actual module store."
+    ui_standard: [UI-SRF-04, UI-BTN-04, UI-FBK-04, UI-KEY-02, UI-A11Y-01]
+    actions: [1, 2, 3, 4, 5, 6, 10, 15, 17, 19, 22, 26]
+    checkpoints:
+    - {step: 8, expectation: "The old online group and its editor are absent."}
+    - {step: 9, expectation: "Before any request the management panel is collapsed."}
+    - {step: 11, expectation: "An exact online search explains why it has no editor."}
+    - {step: 12, expectation: "The explanation describes unavailable module settings."}
+    - {step: 13, expectation: "The notice never interrupts typing."}
+    - {step: 14, expectation: "The online query cannot select an unrelated proxy."}
+    - {step: 16, expectation: "Management is the first available action."}
+    - {step: 18, expectation: "Dismiss is keyboard-accessible."}
+    - {step: 20, expectation: "Dismissal restores Search focus."}
+    - {step: 21, expectation: "The dismissed explanation is no longer shown."}
+    - {step: 23, expectation: "The Chinese query offers the same management action."}
+    - {step: 24, expectation: "The action names module management."}
+    - {step: 27, expectation: "Explicit activation focuses the real management panel."}
+    - {step: 28, expectation: "The management destination is labelled."}
+    - {step: 29, expectation: "The explanation clears once the user reaches management."}
+    - {step: 30, expectation: "The retired search filter is cleared."}
+    - {step: 31, expectation: "Opening management restores no retired controls."}
+    results: [8, 9, 11, 12, 13, 14, 16, 18, 20, 21, 23, 24, 27, 28, 29, 30, 31]
+  - id: BACKUP-HISTORY
+    requirement: "New global backup ranges exclude the retired Browser history category. Configuration choices stay editable."
+    ui_standard: [UI-FRM-04, UI-CHK-03, UI-FBK-04]
+    actions: [32, 36, 38]
+    checkpoints:
+    - {step: 33, expectation: "The live global backup category editor is visible."}
+    - {step: 34, expectation: "The retired history opt-in is absent."}
+    - {step: 35, expectation: "New profiles still include configuration backups."}
+    - {step: 37, expectation: "The user can remove configurations."}
+    - {step: 39, expectation: "The original configuration choice is restored."}
+    - {step: 40, expectation: "Enabling configurations does not reveal or revive history."}
+    - {step: 41, expectation: "No error occurs while changing these categories."}
+    results: [33, 34, 35, 37, 39, 40, 41]
   - id: GENERAL-SEARCH
     requirement: "Both language searches resolve to General, keeping the old ask and custom proxy settings out of the new controls."
     ui_standard: [UI-FRM-04, UI-FRM-05, UI-CHK-03, UI-FBK-04, UI-PLAT-01, UI-A11Y-01]
-    actions: [1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 20]
+    actions: [42, 44, 46, 48, 55]
     checkpoints:
-    - {step: 9, expectation: "English link search opens the Core Ask control in General."}
-    - {step: 11, expectation: "Chinese link search reaches the same link target."}
-    - {step: 13, expectation: "The ordinary link preference is saved as System."}
-    - {step: 15, expectation: "General owns the initially off script preference."}
-    - {step: 16, expectation: "A legacy writer prevents migration and no Core choice exists yet."}
-    - {step: 17, expectation: "The user sees the scope of the offline policy."}
-    - {step: 18, expectation: "A default preference cannot be reset."}
-    - {step: 19, expectation: "No modified marker is shown at defaults."}
-    - {step: 21, expectation: "The Chinese HTML search resolves to one current switch."}
-    - {step: 22, expectation: "No legacy identity control accompanies the new preference."}
-    - {step: 23, expectation: "The existing Markdown preference is visible."}
-    - {step: 24, expectation: "The file handler hint is visible beside its controls."}
-    - {step: 25, expectation: "The hint names only the current platform gesture."}
-    - {step: 26, expectation: "The preference exposes switch semantics."}
-    - {step: 27, expectation: "The native button has an explicit non-submit type."}
-    - {step: 28, expectation: "The switch has an accessible action name."}
-    results: [9, 11, 13, 15, 16, 17, 18, 19, 21, 22, 23, 24, 25, 26, 27, 28]
+    - {step: 43, expectation: "English link search opens the Core Ask control in General."}
+    - {step: 45, expectation: "Chinese link search reaches the same link target."}
+    - {step: 47, expectation: "The ordinary link preference is saved as System."}
+    - {step: 49, expectation: "General owns the initially off script preference."}
+    - {step: 50, expectation: "There is no stored Core choice yet."}
+    - {step: 51, expectation: "Native reports staged evidence for the next launch and Browser reports a pending choice."}
+    - {step: 52, expectation: "The user sees the scope of the offline policy."}
+    - {step: 53, expectation: "A default preference cannot be reset."}
+    - {step: 54, expectation: "No modified marker is shown at defaults."}
+    - {step: 56, expectation: "The Chinese HTML search resolves to one current switch."}
+    - {step: 57, expectation: "No legacy identity control accompanies the new preference."}
+    - {step: 58, expectation: "The existing Markdown preference is visible."}
+    - {step: 59, expectation: "The file handler hint is visible beside its controls."}
+    - {step: 60, expectation: "The hint names only the current platform gesture."}
+    - {step: 61, expectation: "The preference exposes switch semantics."}
+    - {step: 62, expectation: "The native button has an explicit non-submit type."}
+    - {step: 63, expectation: "The switch has an accessible action name."}
+    results: [43, 45, 47, 49, 50, 51, 52, 53, 54, 56, 57, 58, 59, 60, 61, 62, 63]
   - id: REVIEW-PREFERENCE
     requirement: "A deliberate second confirmation stores the future preference, retaining the execution block across a real reload."
     ui_standard: [UI-CHK-03, UI-DLG-03, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-FBK-04, UI-KEY-02, UI-PLAT-02, UI-A11Y-01]
-    actions: [30, 35, 37, 39, 43, 45, 50, 51, 52]
+    actions: [65, 70, 72, 74, 78, 80, 86, 87, 88]
     checkpoints:
-    - {step: 32, expectation: "The warning identifies the stored preference."}
-    - {step: 33, expectation: "The warning explains the current execution policy."}
-    - {step: 34, expectation: "Cancel is the initial focus."}
-    - {step: 36, expectation: "Reverse Tab wraps to the last action."}
-    - {step: 38, expectation: "Forward Tab wraps to the first action."}
-    - {step: 40, expectation: "Escape closes the warning."}
-    - {step: 41, expectation: "Focus returns to the unchanged switch."}
-    - {step: 42, expectation: "Cancellation leaves the Core counter at zero."}
-    - {step: 46, expectation: "Only confirmation changes the stored choice."}
-    - {step: 47, expectation: "The scoped modified count is one."}
-    - {step: 48, expectation: "The stored choice grants no execution."}
-    - {step: 49, expectation: "The first explicit choice is stored without legacy migration."}
-    - {step: 53, expectation: "The current profile reads back the stored selection after reload."}
-    - {step: 54, expectation: "Reload keeps execution blocked."}
-    - {step: 55, expectation: "The ordinary System link preference remains separate."}
-    - {step: 56, expectation: "The historical switch is still false."}
-    - {step: 57, expectation: "The historical network policy is still ask."}
-    - {step: 58, expectation: "The historical proxy mode stays custom."}
-    - {step: 59, expectation: "The old migration marker was never manufactured."}
-    results: [32, 33, 34, 36, 38, 40, 41, 42, 46, 47, 48, 49, 53, 54, 55, 56, 57, 58, 59]
+    - {step: 67, expectation: "The warning identifies the stored preference."}
+    - {step: 68, expectation: "The warning explains the current execution policy."}
+    - {step: 69, expectation: "Cancel is the initial focus."}
+    - {step: 71, expectation: "Reverse Tab wraps to the last action."}
+    - {step: 73, expectation: "Forward Tab wraps to the first action."}
+    - {step: 75, expectation: "Escape closes the warning."}
+    - {step: 76, expectation: "Focus returns to the unchanged switch."}
+    - {step: 77, expectation: "Cancellation leaves the Core counter at zero."}
+    - {step: 81, expectation: "Only confirmation changes the stored choice."}
+    - {step: 82, expectation: "The scoped modified count is one."}
+    - {step: 83, expectation: "The stored choice grants no execution."}
+    - {step: 84, expectation: "The first explicit choice is stored without legacy migration."}
+    - {step: 85, expectation: "Native reports staged evidence for the next launch and Browser reports a pending choice."}
+    - {step: 89, expectation: "The current profile reads back the stored selection after reload."}
+    - {step: 90, expectation: "Reload keeps execution blocked."}
+    - {step: 91, expectation: "Reloading a WebView does not commit a migration."}
+    - {step: 92, expectation: "The same explicit revision remains stored."}
+    - {step: 93, expectation: "The ordinary System link preference remains separate."}
+    - {step: 94, expectation: "The historical switch is still false."}
+    - {step: 95, expectation: "The historical network policy is still ask."}
+    - {step: 96, expectation: "The historical proxy mode stays custom."}
+    - {step: 97, expectation: "The old migration marker was never manufactured."}
+    results: [67, 68, 69, 71, 73, 75, 76, 77, 81, 82, 83, 84, 85, 89, 90, 91, 92, 93, 94, 95, 96, 97]
   - id: OFFLINE-PREVIEW
     requirement: "Saving a local test page keeps the link available, refuses the three loopback resources and requires user review even when ordinary links default to System."
     ui_standard: [UI-SRF-01, UI-TAB-03, UI-DST-02, UI-DLG-04, UI-DLG-06, UI-DLG-07]
-    actions: [60, 61, 63, 64, 66, 67, 74, 76, 80, 84, 93, 98]
+    actions: [98, 99, 101, 102, 104, 105, 112, 114, 118, 122, 131, 136]
     checkpoints:
-    - {step: 71, expectation: "The project entry owns exactly one local HTML document."}
-    - {step: 72, expectation: "The test starts with the original file bytes."}
-    - {step: 73, expectation: "The preview offers no network or developer origin permission."}
-    - {step: 78, expectation: "The draft contains a script that would remove the link if executed."}
-    - {step: 79, expectation: "The first draft does not change disk bytes."}
-    - {step: 83, expectation: "The real saved document contains the remote resource addresses and both scripts."}
-    - {step: 85, expectation: "The existing opaque frame retains only its trusted bootstrap permission."}
-    - {step: 86, expectation: "The preview does not send a referrer."}
-    - {step: 87, expectation: "The effective document policy remains disabled."}
-    - {step: 88, expectation: "The effective preview network policy remains blocked."}
-    - {step: 89, expectation: "No test image request reaches the observed receiver."}
-    - {step: 90, expectation: "No test style sheet request reaches the observed receiver."}
-    - {step: 91, expectation: "No author script request reaches the observed receiver."}
-    - {step: 92, expectation: "Loading the page alone produces no system handoff."}
-    - {step: 94, expectation: "The link survived rendering and requires review."}
-    - {step: 95, expectation: "The external link decision focuses Cancel."}
-    - {step: 96, expectation: "The decision displays the exact origin."}
-    - {step: 97, expectation: "The decision displays the entire frozen destination."}
-    - {step: 99, expectation: "Escape closes the link review."}
-    - {step: 101, expectation: "Cancellation leaves the system receiver empty."}
-    results: [71, 72, 73, 78, 79, 83, 85, 86, 87, 88, 89, 90, 91, 92, 94, 95, 96, 97, 99, 101]
+    - {step: 109, expectation: "The project entry owns exactly one local HTML document."}
+    - {step: 110, expectation: "The test starts with the original file bytes."}
+    - {step: 111, expectation: "The preview offers no network or developer origin permission."}
+    - {step: 116, expectation: "The draft contains a script that would remove the link if executed."}
+    - {step: 117, expectation: "The first draft does not change disk bytes."}
+    - {step: 121, expectation: "The real saved document contains the remote resource addresses and both scripts."}
+    - {step: 123, expectation: "The existing opaque frame retains only its trusted bootstrap permission."}
+    - {step: 124, expectation: "The preview does not send a referrer."}
+    - {step: 125, expectation: "The effective document policy remains disabled."}
+    - {step: 126, expectation: "The effective preview network policy remains blocked."}
+    - {step: 127, expectation: "No test image request reaches the observed receiver."}
+    - {step: 128, expectation: "No test style sheet request reaches the observed receiver."}
+    - {step: 129, expectation: "No author script request reaches the observed receiver."}
+    - {step: 130, expectation: "Loading the page alone produces no system handoff."}
+    - {step: 132, expectation: "The link survived rendering and requires review."}
+    - {step: 133, expectation: "The external link decision focuses Cancel."}
+    - {step: 134, expectation: "The decision displays the exact origin."}
+    - {step: 135, expectation: "The decision displays the entire frozen destination."}
+    - {step: 137, expectation: "Escape closes the link review."}
+    - {step: 139, expectation: "Cancellation leaves the system receiver empty."}
+    results: [109, 110, 111, 116, 117, 121, 123, 124, 125, 126, 127, 128, 129, 130, 132, 133, 134, 135, 137, 139]
   - id: PROXY-DRAFT
     requirement: "Application and module proxy searches remain distinct. Enabling and disabling the application proxy preserves the same edited document and disk bytes."
     ui_standard: [UI-FRM-04, UI-FBK-04, UI-DST-02, UI-TAB-03]
-    actions: [102, 104, 105, 106, 109, 111, 115, 118, 120, 123, 124, 126, 127, 130, 135, 140, 141, 144]
+    actions: [140, 142, 143, 144, 147, 149, 157, 160, 162, 165, 166, 168, 169, 172, 177, 182, 183, 186]
     checkpoints:
-    - {step: 108, expectation: "The second edit is visible and remains unsaved."}
-    - {step: 112, expectation: "English proxy search reaches the module download route."}
-    - {step: 113, expectation: "Application proxy starts disabled in Network."}
-    - {step: 114, expectation: "The Core document section is absent from proxy results."}
-    - {step: 116, expectation: "Chinese module proxy search reaches the independent module selector."}
-    - {step: 117, expectation: "The module query does not select the global owner."}
-    - {step: 119, expectation: "Chinese application proxy search locates only the intended setting."}
-    - {step: 125, expectation: "The global owner saves the controlled application proxy port."}
-    - {step: 129, expectation: "The application proxy host points to loopback."}
-    - {step: 133, expectation: "The same document remains current with the application proxy enabled."}
-    - {step: 134, expectation: "The unsaved marker survives the proxy change."}
-    - {step: 137, expectation: "The draft survives the first round trip."}
-    - {step: 138, expectation: "Proxy activation never saves an unsaved draft."}
-    - {step: 139, expectation: "The document retains the offline policy while the global proxy is on."}
-    - {step: 143, expectation: "The current application proxy port is read back."}
-    - {step: 145, expectation: "The application proxy switches off again."}
-    - {step: 146, expectation: "The backend acknowledges the global proxy edit."}
-    results: [108, 112, 113, 114, 116, 117, 119, 125, 129, 133, 134, 137, 138, 139, 143, 145, 146]
+    - {step: 146, expectation: "The second edit is visible and remains unsaved."}
+    - {step: 150, expectation: "English proxy search reaches the module download route."}
+    - {step: 151, expectation: "Application proxy starts disabled in Network."}
+    - {step: 152, expectation: "The proxy catalog has exactly four active matches."}
+    - {step: 153, expectation: "Only four live entries match the proxy search."}
+    - {step: 154, expectation: "Those proxy results belong to three active groups."}
+    - {step: 155, expectation: "A general proxy search has no missing-module warning."}
+    - {step: 156, expectation: "The Core document section is absent from proxy results."}
+    - {step: 158, expectation: "Chinese module proxy search reaches the independent module selector."}
+    - {step: 159, expectation: "The module query does not select the global owner."}
+    - {step: 161, expectation: "Chinese application proxy search locates only the intended setting."}
+    - {step: 167, expectation: "The global owner saves the controlled application proxy port."}
+    - {step: 171, expectation: "The application proxy host points to loopback."}
+    - {step: 175, expectation: "The same document remains current with the application proxy enabled."}
+    - {step: 176, expectation: "The unsaved marker survives the proxy change."}
+    - {step: 179, expectation: "The draft survives the first round trip."}
+    - {step: 180, expectation: "Proxy activation never saves an unsaved draft."}
+    - {step: 181, expectation: "The document retains the offline policy while the global proxy is on."}
+    - {step: 185, expectation: "The current application proxy port is read back."}
+    - {step: 187, expectation: "The application proxy switches off again."}
+    - {step: 188, expectation: "The backend acknowledges the global proxy edit."}
+    results: [146, 150, 151, 152, 153, 154, 155, 156, 158, 159, 161, 167, 171, 175, 176, 179, 180, 181, 185, 187, 188]
   - id: SCOPED-RESET
     requirement: "Cancel and confirm a local reset without changing ordinary links, application proxy, file settings, the in-memory draft or the saved source."
     ui_standard: [UI-BTN-04, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-FRM-05, UI-CHK-03, UI-DST-02]
-    actions: [147, 149, 153, 156, 158, 167, 172]
+    actions: [189, 191, 195, 198, 200, 210, 215]
     checkpoints:
-    - {step: 151, expectation: "The confirmation identifies the single affected preference."}
-    - {step: 152, expectation: "The scoped reset initially focuses its primary action."}
-    - {step: 154, expectation: "Escape restores the original reset button."}
-    - {step: 155, expectation: "Cancelling the reset preserves the saved preference."}
-    - {step: 159, expectation: "The scoped reset turns the preference off."}
-    - {step: 160, expectation: "An explicit off choice supersedes earlier preferences."}
-    - {step: 161, expectation: "The Core modified count disappears."}
-    - {step: 162, expectation: "Reset is disabled at the default value."}
-    - {step: 163, expectation: "The general link preference is still System."}
-    - {step: 164, expectation: "The original Markdown directory survives the scoped reset."}
-    - {step: 165, expectation: "The application proxy remains disabled."}
-    - {step: 166, expectation: "The original rollback record still has its custom proxy mode."}
-    - {step: 170, expectation: "The same document remains active after global proxy disable and preference reset."}
-    - {step: 171, expectation: "The dirty marker remains present."}
-    - {step: 174, expectation: "The original unsaved marker survives both changes."}
-    - {step: 175, expectation: "The source on disk still contains only the explicitly saved version."}
-    - {step: 176, expectation: "Neither application proxy transition causes any test resource request."}
-    - {step: 177, expectation: "The cancelled handoff is never replayed."}
-    - {step: 179, expectation: "No runtime error occurred across either proxy transition or reset."}
-    results: [151, 152, 154, 155, 159, 160, 161, 162, 163, 164, 165, 166, 170, 171, 174, 175, 176, 177, 179]
+    - {step: 193, expectation: "The confirmation identifies the single affected preference."}
+    - {step: 194, expectation: "The scoped reset initially focuses its primary action."}
+    - {step: 196, expectation: "Escape restores the original reset button."}
+    - {step: 197, expectation: "Cancelling the reset preserves the saved preference."}
+    - {step: 201, expectation: "The scoped reset turns the preference off."}
+    - {step: 202, expectation: "An explicit off choice supersedes earlier preferences."}
+    - {step: 203, expectation: "Native reports staged evidence for the next launch and Browser reports a pending choice."}
+    - {step: 204, expectation: "The Core modified count disappears."}
+    - {step: 205, expectation: "Reset is disabled at the default value."}
+    - {step: 206, expectation: "The general link preference is still System."}
+    - {step: 207, expectation: "The original Markdown directory survives the scoped reset."}
+    - {step: 208, expectation: "The application proxy remains disabled."}
+    - {step: 209, expectation: "The original rollback record still has its custom proxy mode."}
+    - {step: 213, expectation: "The same document remains active after global proxy disable and preference reset."}
+    - {step: 214, expectation: "The dirty marker remains present."}
+    - {step: 217, expectation: "The original unsaved marker survives both changes."}
+    - {step: 218, expectation: "The source on disk still contains only the explicitly saved version."}
+    - {step: 219, expectation: "Neither application proxy transition causes any test resource request."}
+    - {step: 220, expectation: "The cancelled handoff is never replayed."}
+    - {step: 222, expectation: "No runtime error occurred across either proxy transition or reset."}
+    results: [193, 194, 196, 197, 201, 202, 203, 204, 205, 206, 207, 208, 209, 213, 214, 217, 218, 219, 220, 222]
   - id: DRAFT-CLOSE
     requirement: "Closing the current offline owner asks before discarding its unsaved changes. Cancelling preserves the edited document and its saved disk version."
     ui_standard: [UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-DST-02, UI-PLAT-02]
-    actions: [180, 185, 190, 192]
+    actions: [223, 228, 233, 235]
     checkpoints:
-    - {step: 182, expectation: "The offline owner is reviewing the close action."}
-    - {step: 183, expectation: "The close prompt identifies the edited document."}
-    - {step: 184, expectation: "Cancel receives initial focus."}
-    - {step: 186, expectation: "Escape closes only the prompt."}
-    - {step: 187, expectation: "The second draft is still editable after the cancelled close."}
-    - {step: 188, expectation: "The original active document is retained."}
-    - {step: 189, expectation: "No silent save occurred during close review."}
-    - {step: 193, expectation: "An explicit discard releases the offline owner."}
-    - {step: 194, expectation: "The confirmed discard leaves only the first saved version on disk."}
-    - {step: 195, expectation: "Neither closing path reported errors."}
-    results: [182, 183, 184, 186, 187, 188, 189, 193, 194, 195]
+    - {step: 225, expectation: "The offline owner is reviewing the close action."}
+    - {step: 226, expectation: "The close prompt identifies the edited document."}
+    - {step: 227, expectation: "Cancel receives initial focus."}
+    - {step: 229, expectation: "Escape closes only the prompt."}
+    - {step: 230, expectation: "The second draft is still editable after the cancelled close."}
+    - {step: 231, expectation: "The original active document is retained."}
+    - {step: 232, expectation: "No silent save occurred during close review."}
+    - {step: 236, expectation: "An explicit discard releases the offline owner."}
+    - {step: 237, expectation: "The confirmed discard leaves only the first saved version on disk."}
+    - {step: 238, expectation: "Neither closing path reported errors."}
+    results: [225, 226, 227, 229, 230, 231, 232, 236, 237, 238]
   native:
   - {check: Windows Core persistence and offline preview, method: automated, reason: The packaged shell edits the local test file and queries the dedicated loopback log and isolated system receiver.}
-  - {check: Full WebView isolation and first migration, method: external, reason: These require independent retirement and isolation evidence before enabling either gate.}
+  - {check: Full WebView isolation and first migration, method: external, reason: A new process must acquire exclusive leases before consuming staged evidence. An isolated origin log alone cannot verify all WebView boundaries.}
   visual:
   - {check: Local HTML explanation and scope of reset, method: manual, reason: Review the screenshots at the supported font sizes and themes.}

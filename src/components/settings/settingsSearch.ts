@@ -1,7 +1,6 @@
 import type { TranslateFn } from "../../lib/i18n";
 
 import { buildSettingsEntryIndex, resolveSettingsAnchor, type SettingsSearchEntry, type SettingsGroupDef } from "./settingsCatalog";
-import { LEGACY_BROWSER_SETTINGS_ENTRIES, LEGACY_BROWSER_SETTINGS_ENTRY_IDS } from "./legacyBrowserSettingsCatalog";
 export type { SettingsSearchEntry, SettingsGroupDef } from "./settingsCatalog";
 
 // Order MUST match the render order in SettingsPanel so prev/next navigation
@@ -42,7 +41,7 @@ export const SETTINGS_SEARCH_ENTRIES: SettingsSearchEntry[] = [
   },
   {
     id: "web-links",
-    titleKeys: ["webLinks.heading", "webLinks.ask", "webLinks.system", "browserSettings.linkTargetTitle"],
+    titleKeys: ["webLinks.heading", "webLinks.ask", "webLinks.system"],
     terms: [
       "browser", "web links", "link target", "link opening", "default browser", "system browser", "built-in browser",
       "网站链接", "网页链接打开方式", "链接", "默认浏览器", "系统浏览器", "内置浏览器", "打开前询问",
@@ -177,7 +176,6 @@ export const SETTINGS_SEARCH_ENTRIES: SettingsSearchEntry[] = [
       "应用代理", "全局代理", "代理", "网络", "出站",
     ],
   },
-  ...LEGACY_BROWSER_SETTINGS_ENTRIES,
   {
     id: "mobile-service",
     titleKeys: ["mobileSettings.title", "mobileSettings.allowOpenSessions", "mobileSettings.allowScreenCapture", "mobileSettings.hostsTitle", "mobileSettings.allowAllHosts", "feishuSettings.title"],
@@ -305,11 +303,6 @@ export const SETTINGS_GROUPS: SettingsGroupDef[] = [
     id: "network",
     titleKey: "settings.groupNetwork",
     entryIds: ["app-proxy", "mobile-service"],
-  },
-  {
-    id: "browser",
-    titleKey: "settings.groupBrowser",
-    entryIds: LEGACY_BROWSER_SETTINGS_ENTRY_IDS,
   },
   {
     id: "ai",

@@ -85,11 +85,14 @@ pub(super) fn verified_archive_with_context(
     let mut names = std::collections::HashSet::new();
     let mut total = 0u64;
     for entry in &manifest.files {
-        destination(Path::new("."), &manifest, &entry.path)?;
-        if entry.path == super::legacy_browser::MEMBER
-            && entry.size_bytes > taomni_browser_routing::portable::MAX_BYTES as u64
-        {
-            return Err("browser-backup-size".into());
+        if entry.path == super::legacy_browser::MEMBER {
+            // Recognize only the exact historical member. It is still
+            // authenticated below, but has no writable Core destination.
+            if entry.size_bytes > taomni_browser_routing::portable::MAX_BYTES as u64 {
+                return Err("browser-backup-size".into());
+            }
+        } else {
+            destination(Path::new("."), &manifest, &entry.path)?;
         }
         if !names.insert(entry.path.to_lowercase()) {
             return Err("Duplicate backup entry".into());

@@ -2,9 +2,10 @@
 // actual WebView identity, SQLite persistence and operating system handoff.
 import { validateWebUrl } from "../lib/webLinks/url";
 import type { LinkOffer, WebLinkPreference } from "../lib/webLinks/client";
-import { recordExternalOpen, STUB_STATE_KEY } from "./commands/browserStubState";
+import { recordExternalOpen } from "./externalOpens";
 import { emitTo } from "./tauri-event";
 
+export const LEGACY_LINK_KEY = "taomni.browser.stub.state.v1";
 const KEY = "taomni.core.webLinks.v1";
 interface Pending {
   href: string;
@@ -27,7 +28,7 @@ function preference(): WebLinkPreference {
     throw new Error("LINK_STORAGE");
   }
   try {
-    const previous = JSON.parse(localStorage.getItem(STUB_STATE_KEY) ?? "null");
+    const previous = JSON.parse(localStorage.getItem(LEGACY_LINK_KEY) ?? "null");
     const old = previous?.preferences?.linkTarget;
     if (old === undefined || old === "internal" || old === "system") {
       const target = old === "system" ? "system" : "ask";

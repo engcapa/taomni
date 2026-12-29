@@ -57,12 +57,12 @@
 | [00A](#task-00a) | 入口、数据与兼容基线 | — | V-00 | R-01、R-02 | BLOCKED（已核对八版签名目录，Windows 同名残留、v0.6.13 与改造前普通/临时身份升级已验证，缺最终 Core-only 及托管证据） |
 | [00B](#task-00b) | 保留行为与旧断言台账 | 00A | V-01 | R-18 | IN_PROGRESS（`feat/browser-v2`，已核对保留版本逐步映射，最终替代与审查待 00A） |
 | [01A](#task-01a) | Core 授权、退出和锁定 | 00A | V-03 | R-01 | IN_PROGRESS（`feat/browser-v2`，用户允许独立可实施工作；前置未验收） |
-| [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | IN_PROGRESS（`feat/browser-v2`，Core 已独立授权全局代理编辑，保留旧页面复核，Windows 首轮集成通过，前置及 Core-only 验收未完成） |
+| [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | IN_PROGRESS（`feat/browser-v2`，Core 独立授权应用代理，已移除旧页面复核，Windows 应用与模块代理联测通过，前置及完整验收未完成） |
 | [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，恢复与文件选择、工作区、File 会话、ZIP、SFTP 双窗共享与 Mail 附件源码已实测，Explorer 首次打开、分离窗交还与 Mail 分配置审批已接入，签名包真实审批及最终 Core-only 待验证） |
-| [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，混合恢复及已提交偏好读取已接入，首次迁移待旧写入者停写，前置未验收） |
+| [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，旧写入者已停用，独占启动可提交已核实的来源，纯旧档结果与真实升级复验待完成） |
 | [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | IN_PROGRESS（`feat/browser-v2`，书签分派、最近连接及 JSON/CSV 往返已接入，移动端和 IM 旧入口已关闭，默认询问、系统目标与书签入口已接入，签名模块交付和最终 Core-only 待验证） |
-| [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | IN_PROGRESS（`feat/browser-v2`，本地 HTML 与网页链接设置已迁至常规，离线设置及分离窗实测通过，009、010 文件边界本地复验通过，旧在线组退役与最终验收待完成） |
-| [01G](#task-01g) | 删除在线运行链并验证 Core-only | 01A～01F、01H | V-00、V-01、V-02、V-03、V-13 | R-01、R-04 | IN_PROGRESS（`feat/browser-v2`，已保留摘除前 Windows 基线，按独立工作树整合，前置与最终验收仍开放） |
+| [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | IN_PROGRESS（`feat/browser-v2`，本地 HTML 与网页链接设置已迁至常规，离线设置及分离窗实测通过，009、010 文件边界及旧在线设置退役后本地复验通过，完整验收待完成） |
+| [01G](#task-01g) | 删除在线运行链并验证 Core-only | 01A～01F、01H | V-00、V-01、V-02、V-03、V-13 | R-01、R-04 | IN_PROGRESS（`feat/browser-v2`，已摘除旧在线链，Windows Core-only 首轮回执核验通过，旧档 UI、相邻回归、升级及完整验收待完成） |
 | [01H](#task-01h) | 抽取出口转发适配库 | 00A | V-03、V-09 | R-08 | IN_REVIEW（`feat/browser-v2`，Windows 实测通过；前置及托管未验收） |
 | [02A](#task-02a) | 原型供应链和签名包 | 00A | V-04 | R-05 | IN_PROGRESS（`feat/browser-v2`，用户明确要求同步推进 Windows CEF 隔离原型，00A 前置及正式签名未验收） |
 | [02B](#task-02b) | 控制端、主循环与沙箱对照 | 02A | V-04 | R-06 | IN_PROGRESS（`feat/browser-v2`，Windows 隔离包已实装，profile 已修正，网络服务回落被拒绝，[G-CEF-01](g-cef-01-review.md) 尚未通过） |
@@ -243,9 +243,10 @@
 
 - **Core 集成**　前置 01A、01B、01C、01D、01E、01F、01H　｜　AC-01 → V-00、V-01、V-02、V-03、V-13　｜　风险 R-01、R-04
 - **实施与交付**　R/lib.rs、state/core.rs、windowing/、main.rs、src-tauri/build.rs、capabilities/browser.json、Cargo、src/layouts/main/、stores、stubs、nativeAppMenu.ts。完成 §3.2 步骤 7 与兼容索引，删除 01B 的代理复核适配点。`taomni-browser-http1`、`taomni-browser-routing` 和 01H 的共享 crate 保留。删除前在 PR 中记录旧 surface 代码的参考提交。
-- **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-008、TC-WS-070、TC-EXPLORER-013。拟补 `TC-BV2-009`（B+N，`TC-BV2-009-core-only.testcase.yaml`）。
+- **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-008、TC-WS-070、TC-EXPLORER-013。已接入 `TC-BV2-009`（B+N，`TC-BV2-009-core-only.testcase.yaml`）。
 - **新增步骤与通过条件**　升级旧 activeSideTab 和分离窗口状态，确认旧 IPC 全部失效、无在线菜单、无 CEF 文件和进程。重开文件、SFTP、终端、截图及模块，验证可交互、加载内容、窗口关闭重开及无运行错误。
 - **摘除前对照**　旧 surface 参考提交 `3d6208c85cf4781691e1a6bfe91e0bfe86982262` 的 `src/layouts/main/BrowserSurfaceSlot.tsx` 与 `src-tauri/src/browser/layout_delivery.rs` 对应 Git 对象分别为 `28de8614b900dfdcb7e138f616dbab25579c99c4` 和 `d271663f9ba663f28e1050c3d7b489b55cc781af`，与设计起点一致。旧设置和 Core 相邻操作的 [Windows 对照](windows-core-checkpoints.md#2026-12-29--01g-final-online-reference) 经 Browser 5/5、Native 4/4 核对。此阶段按 D-01、DEC-11 在集成分支准备整体验证，不向用户投放中间态。需要另行核验 48 个基线 IPC、过渡时新增命令、存量配置及真实旧版本升级。
+- **Core-only 首轮整合**　原生运行时、设置、菜单、分离窗路由、预览替身和旧代理复核已同步移除。保留 Core 文档退出、锁定、应用代理、文件视图及三个共享网络库。新建数据库不写旧表。TC-BV2-009 在两种模式的开始和结束都实际核对 50 个旧命令被拒绝，测试目录未自动创建模块。匹配的 Windows QA Release、运行控制端和产品源码合并去重后，Browser 27 项、Native 27 项复验通过，见[失败、修复和证据范围](windows-core-checkpoints.md#2026-12-29--01g-core-only-integration-and-real-windows)。工作区、终端、SFTP、截图、模块、旧档升级和托管验收仍须分别回填。
 - **合回条件**　本卡通过后 Phase 0 才算完整。合回 `main` 前按 DEC-14 取得用户确认，并准备设计 §3.0 要求的发行说明。
 
 <a id="task-01h"></a>

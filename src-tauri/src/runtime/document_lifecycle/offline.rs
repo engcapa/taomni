@@ -1,5 +1,5 @@
-//! Drive the reversible offline viewer checks alongside the transitional
-//! participant. No renderer can request a final discard or approve a peer.
+//! Drive reversible document checks across offline preview windows.
+//! No renderer can request a final discard or approve a peer.
 use crate::{
     state::AppState,
     viewer::local_html::owner::{
@@ -54,6 +54,19 @@ async fn ask(app: &AppHandle, question: Delivery, round: Round) -> Result<(), St
         return Err(stale());
     }
     Ok(())
+}
+
+pub(crate) fn begin(
+    app: &AppHandle,
+    owner: &Owner,
+) -> Result<String, crate::viewer::local_html::PreviewAccessError> {
+    let reservation = owner.begin_exit()?;
+    if let Some((id, labels)) = reservation.retired {
+        for label in labels {
+            let _ = app.emit_to(EventTarget::labeled(label), ABORT, &id);
+        }
+    }
+    Ok(reservation.operation_id)
 }
 
 pub(crate) fn release(app: &AppHandle, owner: &Owner, operation: &str, native: bool) {
@@ -139,28 +152,13 @@ impl Freeze {
 
 pub(crate) async fn review(app: &AppHandle, operation: &str) -> Result<bool, String> {
     let state = app.state::<AppState>();
-    if !state.core.browser.has_exit_batch(operation) {
-        return Err(stale());
-    }
     let owner = state.core.local_html.clone();
-    // A main renderer can reload after approving a child and before it
-    // releases the receipt. Only supersede an already retired application
-    // operation, never a live review or a native freeze.
-    if let Some(previous) = owner.current_review()
-        && previous != operation
-        && !state.core.browser.has_exit_batch(&previous)
-    {
-        release(app, &owner, &previous, false);
-    }
     let plan = owner.review_exit(operation).map_err(|_| stale())?;
     if plan.requests.is_empty() {
         return Ok(false);
     }
     let return_focus = plan.requests.iter().any(|request| request.label != "main");
     let mut guard = Freeze::collect(app, owner, plan, Round::Review).await?;
-    if !state.core.browser.has_exit_batch(operation) {
-        return Err(stale());
-    }
     // The renderer holds this receipt through its remaining confirmations.
     // Native prepare rechecks and takes over the rollback guard.
     guard.operation = None;

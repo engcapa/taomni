@@ -14,19 +14,15 @@ fn access<T>(
     area: Area,
     apply: impl FnOnce(&mut Book, Owner, &AppProxyConfig) -> Result<T, String>,
 ) -> Result<T, String> {
-    if area == Area::Application {
-        super::super::legacy_application::edit(state, db, caller, apply)
-    } else {
-        state
-            .core
-            .browser
-            .with_editor(caller, db, area, true, |book, owner, base, _| {
-                apply(book, owner, base)
-            })
+    match area {
+        Area::Application => application::Application::from_state(state, db).edit(caller, apply),
     }
 }
 
-fn owner<'a>(app: &AppHandle, w: &'a WebviewWindow) -> Result<&'a str, String> {
+pub(in crate::proxy) fn owner<'a>(
+    app: &AppHandle,
+    w: &'a WebviewWindow,
+) -> Result<&'a str, String> {
     if app.get_webview_window(w.label()).is_some()
         && crate::windowing::origin::main_shell_allowed(app, w)
     {
@@ -127,11 +123,7 @@ pub async fn proxy_editor_test(
         proxy_pass: p.password,
         ..Default::default()
     };
-    let dest = if area == Area::Application {
-        "www.google.com"
-    } else {
-        "www.bing.com"
-    };
+    let dest = "www.google.com";
     let start = std::time::Instant::now();
     // Connectivity only to the pre-existing test site, never a renderer target.
     let stream = establish_transport(dest, 443, Some(&ns))
@@ -189,11 +181,7 @@ pub async fn proxy_editor_save_session(
             }
             let v = &p.config;
             b.share_session(&o, c, &edit.edit_id, v, |id| {
-                let mut writes = if area == Area::Application {
-                    Writes::application(&state.core.vault, p.secret.clone())?
-                } else {
-                    Writes::prepare(&state.core.vault, p.secret.clone())?
-                };
+                let mut writes = Writes::application(&state.core.vault, p.secret.clone())?;
                 let now = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .unwrap_or_default()

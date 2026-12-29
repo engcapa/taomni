@@ -2,7 +2,7 @@
 //! settings and browser IPC. A consumed handle is still revocable until the
 //! caller commits it to a document under the issuing profile lock.
 use super::{
-    FileIdentity, LocalSource, PreviewAccessError, PreviewAccessKind,
+    LocalSource, PreviewAccessError, PreviewAccessKind,
     pending::{GRANT_TTL_MS, GrantRecord, LocalGrantSummary},
     policy,
     resource::{self, PreviewResourceRoot},
@@ -144,11 +144,11 @@ impl<S: ManagedSession> Scope<S> {
         )
     }
 
-    pub(crate) fn consume_grant<P>(
+    pub(crate) fn consume_grant(
         &self,
         id: &str,
         owner: &str,
-    ) -> Result<ConsumedGrant<P>, PreviewAccessError> {
+    ) -> Result<ConsumedGrant, PreviewAccessError> {
         validate_owner_window(owner)?;
         let record = {
             let mut profile = self.active()?;
@@ -167,13 +167,13 @@ impl<S: ManagedSession> Scope<S> {
 }
 
 #[derive(Debug)]
-pub struct ConsumedGrant<P> {
+pub struct ConsumedGrant {
     pub(super) record: Arc<GrantRecord>,
-    pub(super) root: Arc<PreviewResourceRoot<P>>,
+    pub(super) root: Arc<PreviewResourceRoot>,
 }
 
-impl<P> ConsumedGrant<P> {
-    pub(crate) fn revalidate(self, owner: &str) -> Result<VerifiedGrant<P>, PreviewAccessError> {
+impl ConsumedGrant {
+    pub(crate) fn revalidate(self, owner: &str) -> Result<VerifiedGrant, PreviewAccessError> {
         if self.record.owner_window != owner {
             return Err(stale("grant-owner"));
         }
@@ -182,17 +182,10 @@ impl<P> ConsumedGrant<P> {
     }
 }
 
-pub(crate) struct VerifiedGrant<P>(pub(super) ConsumedGrant<P>);
-
-impl<P> VerifiedGrant<P> {
-    pub(crate) fn project_entry(&self) -> Option<(&std::path::Path, &FileIdentity)> {
-        let record = &self.0.record;
-        (!record.source.is_temp()).then_some((&record.canonical_path, &record.identity))
-    }
-}
+pub(crate) struct VerifiedGrant(pub(super) ConsumedGrant);
 
 #[allow(dead_code)] // opaque capability accessors for Core/tests
-impl<P> ConsumedGrant<P> {
+impl ConsumedGrant {
     pub fn summary(&self) -> LocalGrantSummary {
         self.record.summary()
     }

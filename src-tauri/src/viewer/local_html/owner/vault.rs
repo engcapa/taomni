@@ -191,7 +191,7 @@ impl Lifecycle {
         lease: &Lease,
         profile: &mut Profile<Offline>,
         reference: Reference,
-        grant: VerifiedGrant<()>,
+        grant: VerifiedGrant,
     ) -> Result<Opened> {
         let record = &grant.0.record;
         let pending = &reference.document;
@@ -209,7 +209,7 @@ impl Lifecycle {
         let elsewhere = lease.label != reference.owner;
         let intent = elsewhere.then(|| record.as_ref().clone());
         let id = &pending.id;
-        let mut doc = profile.open_document(id, grant, None, self.scripts)?;
+        let mut doc = profile.open_document(id, grant, self.scripts)?;
         let result = if let Some(intent) = intent {
             // Opening the same file from main must still use the recipient's
             // one-use focus confirmation. Until it succeeds this remains

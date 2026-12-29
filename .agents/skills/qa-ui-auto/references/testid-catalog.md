@@ -370,7 +370,7 @@
 - `[data-testid="html-external-target-internal"], [data-testid="html-external-target-system"]` — display [optional] — F-BROWSER-1.offline-document-forbidden-target-switch
 - `[data-testid="html-network-origin-input"],[data-testid="html-network-origin-review"],[data-testid="html-network-allow"],[data-testid="browser-workspace"]` — display [optional] — F-BROWSER-1.offline-document-forbidden-network-controls
   ↳ `[data-testid="html-network-allow"], [data-testid="html-network-block"], [data-testid="html-network-proxy"], [data-testid="html-network-scope"], [data-testid="html-network-origin-input"], [data-testid="html-network-origin-review"], [data-testid="html-network-origin-current"], [data-testid="html-network-origin-dialog"]` — alias
-  ↳ `[data-testid="html-network-allow"], [data-testid="html-network-scope"], [data-testid="html-read-access"], [data-testid="browser-address"]` — alias
+  ↳ `[data-testid="html-network-allow"], [data-testid="html-network-block"], [data-testid="html-network-proxy"], [data-testid="html-network-scope"], [data-testid="html-project-once"], [data-testid="html-project-remember"], [data-testid="browser-address"]` — alias
 - `[data-testid="html-save-refresh"]` — interactive — F-BROWSER-1.html-save-refresh
 - `[data-testid="html-console-count"]` — display — F-BROWSER-1.html-console-count
 - `[data-testid="html-dirty-banner"]` — display — F-BROWSER-1.html-dirty-banner
@@ -456,6 +456,12 @@
 - `[data-testid="local-document-draft"]` — display [optional] — F-BROWSER-1.local-document-draft
 - `[data-testid="local-document-retry"]` — interactive [optional] — F-BROWSER-1.local-document-retry
 - `[data-testid="local-document-status"]` — display — F-BROWSER-1.local-document-status
+- `[data-testid="settings-browser-unavailable"]` — display [optional] — F-BROWSER-1.settings-browser-unavailable
+- `[data-testid="settings-browser-manage"]` — interactive [optional] — F-BROWSER-1.settings-browser-manage
+- `[data-testid="settings-browser-dismiss"]` — interactive [optional] — F-BROWSER-1.settings-browser-dismiss
+- `[data-testid="settings-group-browser"],[data-testid="browser-settings-panel"]` — display [optional] — F-BROWSER-1.settings-retired-online-controls
+- `[data-search-match="true"]` — display [optional] — F-BROWSER-1.settings-active-search-hits
+- `[data-group-match="true"]` — display [optional] — F-BROWSER-1.settings-active-search-groups
 - `[data-testid="web-links-settings"]` — display — F-BROWSER-1.web-links-settings
 - `[data-testid="web-links-target"]` — display — F-BROWSER-1.web-links-target
   ↳ `[data-search-id="web-links"] [data-testid="web-links-target"]` — alias
@@ -4470,6 +4476,7 @@
 - `[data-testid="tao-home-lan-chat"]` — display — F-Modules-1.removed-lanchat-home-card
 - `[data-testid="module-store-panel"]` — display — F-Modules-1.module-store-panel
   ↳ `[data-search-id="module-store"] [data-testid="module-store-panel"]` — alias
+  ↳ `[data-testid="module-store-panel"]:focus` — alias
 - `[data-testid="status-sockscap-recovery"]` — interactive [optional] — F-Modules-1.status-sockscap-recovery
 - `[data-testid="module-sockscap-recovery"]` — display [optional] — F-Modules-1.module-sockscap-recovery
 - `[data-testid="module-sockscap-recover"]` — interactive [optional] — F-Modules-1.module-sockscap-recover

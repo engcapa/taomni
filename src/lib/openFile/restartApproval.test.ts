@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({ guard: vi.fn(), release: vi.fn(), finalize: vi.fn(), verify: vi.fn(), id: vi.fn() }));
-vi.mock("../browser/closeCoordinator", () => ({ guardBrowserCloseBeforeExit: state.guard, releaseBrowserExitGuard: state.release, finalizeBrowserExit: state.finalize, verifyBrowserExitGuard: state.verify }));
-vi.mock("./exitDecisions", () => ({ browserExitOperationId: state.id }));
+vi.mock("./documentExit", () => ({
+  prepareDocumentExitApproval: async () => await state.guard() ? {
+    operationId: state.id, finalize: state.finalize, release: state.release, isCurrent: state.verify,
+  } : null,
+}));
 import { withRestartApproval } from "./restartApproval";
 beforeEach(() => { vi.resetAllMocks(); state.guard.mockResolvedValue(true); state.verify.mockReturnValue(true); state.id.mockReturnValue("confirmed-operation"); });
 describe("Core restart decisions", () => {

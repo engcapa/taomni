@@ -20,9 +20,9 @@ async fn viewer_local_html_cancel_grant(
     grant_id: String,
 ) -> Result<(), String> {
     let owner = window.label().to_owned();
-    if !crate::windowing::origin::local_origin_allowed(&app, &window)
+    // Selection grants are issued only to the registered main shell.
+    if !crate::windowing::origin::main_shell_allowed(&app, &window)
         || app.get_webview_window(&owner).is_none()
-        || !crate::browser::service::is_trusted_shell_label(&owner)
         || grant_id.len() != 32
         || !grant_id.bytes().all(|b| b.is_ascii_hexdigit())
     {
@@ -30,7 +30,6 @@ async fn viewer_local_html_cancel_grant(
     }
     on_worker(move || {
         viewer::local_html::owner::cancel_pending(&grant_id, &owner);
-        crate::browser::local::session::cancel_pending_grant(&grant_id, &owner);
         Ok(())
     })
     .await

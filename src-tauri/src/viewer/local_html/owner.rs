@@ -31,7 +31,7 @@ pub(crate) use vault::VaultStatus;
 mod tests;
 
 type Result<T> = std::result::Result<T, PreviewAccessError>;
-pub(crate) type Offline = Document<()>;
+pub(crate) type Offline = Document;
 
 static REGISTRY: LazyLock<Arc<Registry<Offline>>> = LazyLock::new(Default::default);
 

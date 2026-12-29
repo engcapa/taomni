@@ -134,13 +134,10 @@ export function nextWebLinkRequestId(): string {
   return `web-link-${crypto.randomUUID()}`;
 }
 
-export const BROWSER_PREFERENCES_DOM_EVENT = "taomni:browser-preferences";
-
 let cachedLinkTarget: LinkPreference | null = null;
 let refreshInFlight: Promise<LinkTargetState> | null = null;
 let preferenceListenerInstalled = false;
 let preferenceGeneration = 0;
-let preferenceDomListener: (() => void) | null = null;
 
 const gestures = new LinkGestures<OpenWebLinkResult>();
 let targetEpoch = 0;
@@ -232,14 +229,6 @@ function readCurrentTarget(): Promise<LinkTargetState> {
 function ensurePreferenceSubscription(): void {
   if (typeof window === "undefined") return;
   const generation = preferenceGeneration;
-  // The main window listens to the Core event. Legacy shells that forward it
-  // as a window event (detached browser window / preview) are covered too.
-  if (!preferenceDomListener) {
-    preferenceDomListener = () => {
-      if (generation === preferenceGeneration) void refreshLinkTargetCache();
-    };
-    window.addEventListener(BROWSER_PREFERENCES_DOM_EVENT, preferenceDomListener);
-  }
   if (preferenceListenerInstalled) return;
   preferenceListenerInstalled = true;
   try {
@@ -255,28 +244,12 @@ function ensurePreferenceSubscription(): void {
         }
       })
       .catch(() => {
-        // Keep the DOM-event listener active and allow a later open to retry
-        // attaching the Tauri listener.
+        // A later link action can retry the Core subscription.
         if (generation === preferenceGeneration) preferenceListenerInstalled = false;
       });
   } catch {
     if (generation === preferenceGeneration) preferenceListenerInstalled = false;
   }
-}
-
-/**
- * A forwarded preference event (`taomni:browser-preferences`) already updates
- * the cache even before the first link open; attach this cheap DOM listener at
- * module load so a settings change is reflected by the next menu without an
- * eager backend read on every mounted surface.
- */
-function attachDomPreferenceListener(): void {
-  if (typeof window === "undefined" || preferenceDomListener) return;
-  const generation = preferenceGeneration;
-  preferenceDomListener = () => {
-    if (generation === preferenceGeneration) void refreshLinkTargetCache();
-  };
-  window.addEventListener(BROWSER_PREFERENCES_DOM_EVENT, preferenceDomListener);
 }
 
 /** Last confirmed preference target when known; `null` before the first read. */
@@ -321,10 +294,6 @@ export function resetWebLinkState(): void {
   try { stopListening?.(); } catch { /* window already closed */ }
   stopListening = undefined;
   preferenceListenerInstalled = false;
-  if (preferenceDomListener && typeof window !== "undefined") {
-    window.removeEventListener(BROWSER_PREFERENCES_DOM_EVENT, preferenceDomListener);
-  }
-  preferenceDomListener = null;
   cachedLinkTarget = null;
   refreshInFlight = null;
   for (const operation of inFlight.keys()) operation.abort();
@@ -709,8 +678,3 @@ export function useWebLinkMenu(options: WebLinkMenuOptions = {}) {
 
   return { ...menu, showWebLink, showWebLinkAt };
 }
-
-// Installed at load (no backend call): a settings preference broadcast updates
-// the target cache before the next menu opens. Tauri's `core://web-link-policy`
-// listener is attached lazily by the first read/menu open.
-attachDomPreferenceListener();

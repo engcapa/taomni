@@ -2,7 +2,7 @@ id: TC-BV2-002
 title: Global application proxy changes preserve the local HTML draft and document owner
 description: >-
   TASK-01C / V-01 and TASK-01B / V-14. Open the independent Core viewer from the Explorer command bar.
-  Change the global application proxy and verify the separate Browser identity stays direct.
+  Change the global application proxy and verify that the independent module download route stays direct. The retired Browser editor remains absent.
   With a run-owned local proxy endpoint and an unsaved HTML edit, both the enable and disable
   transitions must preserve the same document owner, draft marker, blocked local-network policy and original bytes.
   Browser execution verifies the renderer and its fixture; native execution verifies real application settings and local document state.
@@ -51,6 +51,12 @@ steps:
 - wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"][data-saved-port="${fixture.browser_site_proxy_app_port}"]'
 - fill: {selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]', value: 127.0.0.1}
 - press: {selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]', key: Enter}
+- wait_for: '[data-testid="app-proxy-write-status"][data-state="saved"][data-saved-port="${fixture.browser_site_proxy_app_port}"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: 'module store'}
+- wait_for: '[data-testid="module-network-mode"]:has(option[value="app"]:checked)'
+- select_option: {selector: '[data-testid="module-network-mode"]', value: none}
+- wait_for: '[data-testid="module-network-save-status"][data-state="saved"]'
+- wait_for: '[data-testid="module-network-mode"]:has(option[value="none"]:checked)'
 - click: '[data-testid="side-tab-html-preview"]'
 - wait_for: '[data-testid="html-preview"][data-loaded="true"]'
 - record_browser_tabs: {label: bv2-app-proxy-on}
@@ -67,7 +73,11 @@ steps:
 - wait_for: '[data-testid="app-proxy-enabled"][aria-checked="true"]'
 - assert_attribute: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', name: value, equals: '${fixture.browser_site_proxy_app_port}'}
 - assert_attribute: {selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]', name: value, equals: 127.0.0.1}
-- assert_visible: '[data-testid="browser-proxy-mode"]:has(option[value="none"]:checked)'
+- assert_count: {selector: '[data-testid="browser-proxy-mode"]', equal: 0}
+- fill: {selector: '[data-testid="settings-search-input"]', value: 'module store'}
+- wait_for: '[data-testid="module-network-mode"]:has(option[value="none"]:checked)'
+- fill: {selector: '[data-testid="settings-search-input"]', value: 'proxy'}
+- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="true"]'
 - click: '[data-testid="app-proxy-enabled"]'
 - wait_for: '[data-testid="app-proxy-enabled"][aria-checked="false"]'
 - click: '[data-testid="side-tab-html-preview"]'
@@ -86,49 +96,58 @@ steps:
 - wait_for: '[data-testid="settings-panel"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: proxy}
 - wait_for: '[data-testid="app-proxy-enabled"][aria-checked="false"]'
-- assert_visible: '[data-testid="browser-proxy-mode"]:has(option[value="none"]:checked)'
+- assert_count: {selector: '[data-testid="browser-proxy-mode"]', equal: 0}
+- fill: {selector: '[data-testid="settings-search-input"]', value: 'module store'}
+- wait_for: '[data-testid="module-network-mode"]:has(option[value="none"]:checked)'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
   - id: V-01-RETAINED
-    requirement: The actual global proxy enable/configure/disable sequence does not replace the local document owner, lose its unsaved draft, write original bytes or loosen the displayed blocked network policy.
+    requirement: 'The actual global proxy enable/configure/disable sequence does not replace the local document owner, lose its unsaved draft, write original bytes or loosen the displayed blocked network policy.'
     ui_standard: [UI-TAB-03, UI-DST-02, UI-FBK-04]
-    actions: [13, 19, 23, 27, 31, 34, 37, 39, 45, 49, 56, 58, 64]
+    actions: [13, 19, 23, 27, 31, 34, 37, 45, 51, 55, 66, 68, 74]
     checkpoints:
-    - {step: 16, expectation: One local document is opened through the real Explorer entry.}
-    - {step: 17, expectation: The original file hash is unchanged before editing.}
-    - {step: 25, expectation: The unsaved draft marker is present.}
-    - {step: 26, expectation: Editing has not written the original file.}
-    - {step: 42, expectation: The same unique local tab remains the active owner after enabling global proxy.}
-    - {step: 43, expectation: The local preview still displays blocked network policy.}
-    - {step: 44, expectation: The dirty draft remains visible.}
-    - {step: 47, expectation: The original unsaved marker survives the first Settings round trip.}
-    - {step: 48, expectation: Enabling global proxy did not write the document.}
-    - {step: 61, expectation: Disabling the global proxy also preserves the original owner identity.}
-    - {step: 62, expectation: The local-network policy remains blocked.}
-    - {step: 63, expectation: The dirty banner remains visible.}
-    - {step: 66, expectation: The same unsaved marker survives both real global proxy changes.}
-    - {step: 67, expectation: The original file hash is still unchanged.}
-    - {step: 68, expectation: No runtime error occurs during the retained flow.}
-    results: [16, 17, 25, 26, 42, 43, 44, 47, 48, 61, 62, 63, 66, 67, 68]
+    - {step: 16, expectation: 'One local document is opened through the real Explorer entry.'}
+    - {step: 17, expectation: 'The original file hash is unchanged before editing.'}
+    - {step: 25, expectation: 'The unsaved draft marker is present.'}
+    - {step: 26, expectation: 'Editing has not written the original file.'}
+    - {step: 48, expectation: 'The same unique local tab remains the active owner after enabling global proxy.'}
+    - {step: 49, expectation: 'The local preview still displays blocked network policy.'}
+    - {step: 50, expectation: 'The dirty draft remains visible.'}
+    - {step: 53, expectation: 'The original unsaved marker survives the first Settings round trip.'}
+    - {step: 54, expectation: 'Enabling global proxy did not write the document.'}
+    - {step: 71, expectation: 'Disabling the global proxy also preserves the original owner identity.'}
+    - {step: 72, expectation: 'The local-network policy remains blocked.'}
+    - {step: 73, expectation: 'The dirty banner remains visible.'}
+    - {step: 76, expectation: 'The same unsaved marker survives both real global proxy changes.'}
+    - {step: 77, expectation: 'The original file hash is still unchanged.'}
+    - {step: 78, expectation: 'No runtime error occurs during the retained flow.'}
+    results: [16, 17, 25, 26, 48, 49, 50, 53, 54, 71, 72, 73, 76, 77, 78]
   - id: V-14-APP-PROXY
-    requirement: Global proxy settings explicitly enable and save the controlled endpoint, preserve it on reopen, then disable and persist that choice without changing the browser identity mode.
+    requirement: 'Global proxy settings persist the controlled endpoint and the later disabled state while the independent module route remains direct.'
     ui_standard: [UI-FRM-04, UI-FBK-04]
-    actions: [27, 29, 31, 34, 35, 37, 38, 49, 51, 56, 70, 72]
+    actions: [27, 29, 31, 34, 35, 37, 38, 40, 42, 55, 57, 62, 64, 66, 80, 82, 85]
     checkpoints:
-    - {step: 30, expectation: Global proxy initially explicitly disabled.}
-    - {step: 32, expectation: The global toggle becomes enabled.}
-    - {step: 36, expectation: A saved status binds the controlled proxy port.}
-    - {step: 52, expectation: Reopening Settings confirms the enabled state.}
-    - {step: 53, expectation: The persisted port matches the fixture.}
-    - {step: 54, expectation: The persisted host is loopback.}
-    - {step: 55, expectation: The separate browser identity route remains direct.}
-    - {step: 57, expectation: Global proxy is disabled again.}
-    - {step: 73, expectation: The disabled value persists after reopening Settings.}
-    - {step: 74, expectation: The separate browser identity route is still direct.}
-    - {step: 75, expectation: Settings round trips raise no runtime errors.}
-    results: [30, 32, 36, 52, 53, 54, 55, 57, 73, 74, 75]
+    - {step: 30, expectation: 'Global proxy initially explicitly disabled.'}
+    - {step: 32, expectation: 'The global toggle becomes enabled.'}
+    - {step: 36, expectation: 'A saved status binds the controlled proxy port.'}
+    - {step: 39, expectation: 'Core confirms the application proxy write before leaving its panel.'}
+    - {step: 41, expectation: 'The module download route starts on application settings.'}
+    - {step: 43, expectation: 'The independent direct route was committed.'}
+    - {step: 44, expectation: 'Module downloads now use direct mode.'}
+    - {step: 58, expectation: 'Reopening Settings confirms the enabled state.'}
+    - {step: 59, expectation: 'The persisted port matches the fixture.'}
+    - {step: 60, expectation: 'The persisted host is loopback.'}
+    - {step: 61, expectation: 'No retired Browser proxy editor is present while the application proxy is enabled.'}
+    - {step: 63, expectation: 'Module downloads are still direct after returning to the document.'}
+    - {step: 65, expectation: 'The global application proxy remains enabled after the separate module edit.'}
+    - {step: 67, expectation: 'Global proxy is disabled again.'}
+    - {step: 83, expectation: 'The disabled value persists after reopening Settings.'}
+    - {step: 84, expectation: 'No retired Browser proxy editor is present after the application proxy is switched off.'}
+    - {step: 86, expectation: 'The direct module selection persists after the global proxy is disabled.'}
+    - {step: 87, expectation: 'Settings round trips raise no runtime errors.'}
+    results: [30, 32, 36, 39, 41, 43, 44, 58, 59, 60, 61, 63, 65, 67, 83, 84, 86, 87]
   visual:
   - {check: Local draft remains visibly open after both transitions, method: manual, reason: Inspect the case screenshot; execution alone does not certify visual layout.}
   native:

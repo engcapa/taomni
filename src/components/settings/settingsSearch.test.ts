@@ -10,7 +10,7 @@ import {
   matchingIds,
   resolveSettingsSection,
 } from "./settingsSearch";
-import { buildSettingsEntryIndex, resolveSettingsAnchor } from "./settingsCatalog";
+import { buildSettingsEntryIndex, isRetiredBrowserSearch, isRetiredBrowserSection, resolveSettingsAnchor } from "./settingsCatalog";
 
 const t = (key: string) => key;
 
@@ -57,28 +57,41 @@ describe("settingsSearch groups", () => {
     // Local HTML is offline. The module download proxy and the application
     // proxy remain independently searchable.
     const ids = matchingIds("proxy", t);
-    expect(ids).toEqual(["module-store", "app-proxy", "browser-network", "mobile-service", "ai-acp"]);
-    expect(matchingGroupIds(ids)).toEqual(["general", "network", "browser", "ai"]);
+    expect(ids).toEqual(["module-store", "app-proxy", "mobile-service", "ai-acp"]);
+    expect(matchingGroupIds(ids)).toEqual(["general", "network", "ai"]);
   });
 
-  it("maps every Browser settings entry into the browser group in render order", () => {
-    for (const id of ["browser-search", "browser-identities", "browser-network", "browser-data", "browser-downloads", "browser-about"]) {
-      expect(groupIdForEntry(id)).toBe("browser");
+  it("exposes no inactive online settings and keeps the two independent Core owners", () => {
+    for (const id of ["browser", "browser-search", "browser-identities", "browser-network",
+      "browser-data", "browser-downloads", "browser-about"]) {
+      expect(isRetiredBrowserSection(id)).toBe(true);
+      expect(resolveSettingsSection(id)).toBeUndefined();
+      expect(groupIdForEntry(id)).toBeUndefined();
     }
-    const group = SETTINGS_GROUPS.find((candidate) => candidate.id === "browser");
-    expect(group?.entryIds).toEqual(["browser-search", "browser-identities", "browser-network", "browser-data", "browser-downloads", "browser-about"]);
-    expect(SETTINGS_GROUPS.map((candidate) => candidate.id)).toEqual([
-      "general", "code", "database", "terminal", "security", "backup", "network", "browser", "ai",
+    for (const id of ["browser-links", "browser-local-html", "unknown-browser", "app-proxy", "module-store"]) {
+      expect(isRetiredBrowserSection(id)).toBe(false);
+    }
+    expect(SETTINGS_GROUPS.map(group => group.id)).toEqual([
+      "general", "code", "database", "terminal", "security", "backup", "network", "ai",
     ]);
+    for (const query of ["browser proxy", "浏览器代理", "identity rules", "浏览器身份", "浏览数据", "webrtc"]) {
+      expect(isRetiredBrowserSearch(query)).toBe(true);
+      expect(matchingIds(query, t)).toEqual([]);
+    }
+    for (const query of ["proxy", "代理", "browser", "local html", "模块下载代理", "网页链接"]) {
+      expect(isRetiredBrowserSearch(query)).toBe(false);
+    }
+    const future = new Map([["browser-network", "browser"], ["app-proxy", "network"]]);
+    expect(resolveSettingsAnchor(future, "browser-network")).toBe("browser-network");
   });
 
-  it("finds browser entries in English and Chinese", () => {
+  it("finds only active Core entries in English and Chinese", () => {
     expect(matchingIds("web links", t)).toContain("web-links");
-    expect(matchingIds("search engine", t)).toContain("browser-search");
+    expect(matchingIds("search engine", t)).toEqual([]);
     expect(matchingIds("local html", t)).toEqual(["file-open-local-html"]);
     expect(matchingIds("网页链接打开方式", t)).toEqual(["web-links"]);
-    expect(matchingIds("搜索引擎", t)).toEqual(["browser-search"]);
-    expect(matchingIds("浏览数据", t)).toEqual(["browser-data"]);
+    expect(matchingIds("搜索引擎", t)).toEqual([]);
+    expect(matchingIds("浏览数据", t)).toEqual([]);
     expect(matchingIds("本地 HTML", t)).toEqual(["file-open-local-html"]);
     for (const term of ["offline document", "scripts", "离线文档", "脚本"]) {
       expect(matchingIds(term, t)).toContain("file-open-local-html");
@@ -90,16 +103,15 @@ describe("settingsSearch groups", () => {
       expect(matchingIds(term, t)).toEqual(["app-proxy"]);
     }
     expect(matchingIds("local HTML proxy", t)).toEqual([]);
-    expect(matchingIds("清空数据", t)).toEqual(["browser-data"]);
+    expect(matchingIds("清空数据", t)).toEqual([]);
   });
 
   it.each([
-    ["browserSettings.linkTargetTitle", "web-links"],
     ["webLinks.heading", "web-links"],
     ["webLinks.ask", "web-links"],
-    ["browserSettings.searchEngineTitle", "browser-search"],
-    ["browserSettings.networkTitle", "browser-network"],
-    ["browserSettings.dataTitle", "browser-data"],
+    ["webLinks.system", "web-links"],
+    ["settings.appProxyTitle", "app-proxy"],
+    ["settings.moduleStoreTitle", "module-store"],
     ["coreDocuments.heading", "file-open-local-html"],
     ["coreDocuments.scripts", "file-open-local-html"],
   ] as const)("finds %s through its localized visible title in en and zh-CN", (key, entryId) => {

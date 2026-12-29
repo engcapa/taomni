@@ -177,6 +177,7 @@
         "browser_limited_process",
         "browser_rejected_tls",
         "browser_module_grant",
+        "browser_core_only",
         "browser_residue",
         "browser_v0613",
         "browser_pre_v2",
@@ -3501,6 +3502,14 @@
         "assert_browser_profile_upgrade": {
           "enum": ["startup", "restart"],
           "description": "TC-BV2-UPGRADE-001 and 002 only. Verify retained encrypted history and key, no replay and no browser plugin on the same profile written by the verified previous Windows QA build. The design baseline also requires the original identity directory and no private session."
+        },
+        "prepare_browser_core_route": {
+          "enum": ["hash", "query", "clean"],
+          "description": "TC-BV2-009 only. Stage the fixed legacy detached hash, query or clean route in the same isolated main window before reload_window."
+        },
+        "assert_browser_core_only": {
+          "enum": ["startup", "after-hash", "after-query", "after-clean", "finished"],
+          "description": "TC-BV2-009 only. Check the real Home selection and absence of online controls, 48 retired plus 2 transitional route rejections, and Windows QA process ownership and package observations."
         },
         "assert_browser_residue": {
           "enum": ["startup", "restart", "before-agent", "after-agent"],

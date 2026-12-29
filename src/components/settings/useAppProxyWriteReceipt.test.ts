@@ -6,7 +6,8 @@ import { useAppProxyWriteReceipt } from "./useAppProxyWriteReceipt";
 const view: AppProxyConfig = { projectionVersion: 1, area: "application", editId: "owned",
   enabled: true, mode: "manual", kind: "http", host: "localhost", port: 32123,
   username: "", password_ref: "", session_id: "" };
-it.each([undefined, { ...view, area: "web" as const }, { ...view, editId: "" },
+it.each([undefined, { ...view, area: "web" as AppProxyConfig["area"] }, { ...view, editId: "" },
+  { ...view, editId: " " },
   { ...view, projectionVersion: undefined }])("never certifies a missing, legacy or other-area save", candidate => {
   const { result } = renderHook(() => useAppProxyWriteReceipt());
   let ticket = 0;

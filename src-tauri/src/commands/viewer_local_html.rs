@@ -35,6 +35,7 @@ enum Request {
     ConfirmCover {
         epoch: u64,
     },
+    BeginExit {},
     ReviewExit {
         operation_id: String,
     },
@@ -151,6 +152,7 @@ enum Request {
 #[derive(Debug, Serialize)]
 #[serde(untagged)]
 enum Reply {
+    ExitOperation(String),
     Exit(Claim),
     Vault(VaultStatus),
     Attached(Lease),
@@ -218,7 +220,10 @@ fn operation(owner: &Owner, label: &str, request: Request) -> Result<Reply, Fail
         Request::VaultStatus {} | Request::ConfirmCover { .. } => {
             return Err(denied("native-window-required"));
         }
-        Request::ReviewExit { .. } | Request::ReleaseExit { .. } | Request::ClaimExit { .. } => {
+        Request::BeginExit {}
+        | Request::ReviewExit { .. }
+        | Request::ReleaseExit { .. }
+        | Request::ClaimExit { .. } => {
             return Err(denied("native-exit-required"));
         }
         Request::AnswerExit {
@@ -379,6 +384,14 @@ async fn viewer_local_html(
         return attach(&app, &window, &owner);
     }
     let label = window.label().to_owned();
+    if matches!(request, Request::BeginExit {}) {
+        if label != "main" {
+            return Err(denied("main-exit-required"));
+        }
+        return Ok(Reply::ExitOperation(
+            crate::runtime::document_lifecycle::offline::begin(&app, &owner)?,
+        ));
+    }
     if let Request::ReviewExit { operation_id } = request {
         if label != "main" {
             return Err(denied("main-exit-required"));

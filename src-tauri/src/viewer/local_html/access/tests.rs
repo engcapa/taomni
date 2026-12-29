@@ -2,7 +2,7 @@ use super::*;
 use crate::viewer::local_html::{live::Document, service::Registry};
 
 const TTL: Duration = Duration::from_secs(60);
-type Offline = Document<()>;
+type Offline = Document;
 
 fn request(path: &str) -> GrantRequest<'_> {
     GrantRequest {
@@ -95,13 +95,13 @@ fn a_reload_completed_during_file_validation_cannot_be_overwritten() {
     let (_dir, path, scope) = fixture();
     let ready = scope.authorize(request(&path), TTL).unwrap();
     let file = scope
-        .consume_grant::<()>(&ready.grant_id, "main")
+        .consume_grant(&ready.grant_id, "main")
         .unwrap()
         .revalidate("main")
         .unwrap();
     let original = {
         let mut profile = scope.active().unwrap();
-        let doc = Arc::new(profile.open_document("doc", file, None, false).unwrap());
+        let doc = Arc::new(profile.open_document("doc", file, false).unwrap());
         profile.install("doc", doc.clone());
         doc
     };
@@ -116,13 +116,13 @@ fn a_reload_completed_during_file_validation_cannot_be_overwritten() {
         })
         .unwrap();
     let file = scope
-        .consume_grant::<()>(&delayed.grant_id, "main")
+        .consume_grant(&delayed.grant_id, "main")
         .unwrap()
         .revalidate("main")
         .unwrap();
     let mut profile = scope.active().unwrap();
     assert!(
-        matches!(profile.open_document("doc", file, None, false), Err(e) if e.detail == "tab-generation")
+        matches!(profile.open_document("doc", file, false), Err(e) if e.detail == "tab-generation")
     );
     assert_eq!(
         profile
@@ -162,11 +162,11 @@ fn only_the_original_window_can_release_an_unused_grant_across_profile_switches(
     assert_eq!(second.active().unwrap().grants.len(), 0);
     assert!(first.peek_grant(&current, "main").is_ok());
 
-    let accepted = first.consume_grant::<()>(&current, "main").unwrap();
+    let accepted = first.consume_grant(&current, "main").unwrap();
     registry.cancel_pending(&current, "main");
     let file = accepted.revalidate("main").unwrap();
     let mut profile = first.active().unwrap();
-    let doc = Arc::new(profile.open_document("doc", file, None, false).unwrap());
+    let doc = Arc::new(profile.open_document("doc", file, false).unwrap());
     profile.install("doc", doc.clone());
     drop(profile);
     registry.cancel_pending(&current, "main");

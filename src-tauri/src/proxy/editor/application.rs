@@ -1,6 +1,5 @@
-//! The global proxy belongs to the application profile. Its editor is usable
-//! without loading an online identity, creating a Browser service or opening
-//! any tabs. A live consumer may veto a proposed write, but cannot grant it.
+//! The global proxy belongs to the application profile. Trusted main-window
+//! editors are bound to that profile and the currently persisted configuration.
 use super::{AppProxyConfig, Area, Book, BookOwner, Edit, Endpoint, Owner, View, safe_host};
 use crate::{
     proxy::application_change,
@@ -54,8 +53,7 @@ pub(crate) struct Application<'a> {
     vault: &'a Vault,
 }
 
-/// The planned config stays in Core. A consumer's approval applies to this
-/// exact transition, including any newly staged credential reference.
+/// The proposed transition and any new credential reference stay in Core.
 pub(crate) struct Proposal {
     base: AppProxyConfig,
     pub(crate) next: AppProxyConfig,
@@ -79,13 +77,12 @@ impl<'a> Application<'a> {
     }
 
     /// The native shell verifies origin and physical window registration.
-    /// The optional legacy adapter may further restrict a main-window read.
-    pub(crate) fn project(&self, caller: &str, eligible: bool) -> Result<View, String> {
+    pub(crate) fn project(&self, caller: &str) -> Result<View, String> {
         if caller != "main" {
             return Err("proxy-editor-owner".into());
         }
         let mut book = self.book.lock();
-        let writable = self.editable(&mut book, caller)? && eligible;
+        let writable = self.editable(&mut book, caller)?;
         let current = AppProxyConfig::load_strict(&self.path)?;
         let view = if writable {
             book.view(self.owner(), &current, true)
@@ -93,13 +90,6 @@ impl<'a> Application<'a> {
             View::of(Area::Application, &current, None)
         };
         Ok(self.with_endpoint(view, &current))
-    }
-
-    /// Existing authenticated consumer windows may inspect the endpoint
-    /// without ever receiving a Core editor or touching its live drafts.
-    pub(crate) fn readonly(&self) -> Result<View, String> {
-        let current = AppProxyConfig::load_strict(&self.path)?;
-        Ok(self.with_endpoint(View::of(Area::Application, &current, None), &current))
     }
 
     fn editable(&self, book: &mut Book, caller: &str) -> Result<bool, String> {
@@ -125,7 +115,6 @@ impl<'a> Application<'a> {
     fn owner(&self) -> Owner {
         Owner {
             area: Area::Application,
-            identity: "application".into(),
             generation: self.generation.to_owned(),
             window: "main".into(),
         }
@@ -154,8 +143,7 @@ impl<'a> Application<'a> {
         })
     }
 
-    /// The caller holds any active consumer's review guard. Reopen the
-    /// original edit and baseline under the Core book lock before staging a
+    /// Reopen the original edit and baseline under the Core book lock before staging a
     /// Vault row. Never release this lock between authorization and rotation.
     pub(crate) fn commit(
         &self,
@@ -166,7 +154,7 @@ impl<'a> Application<'a> {
         self.edit(caller, |book, owner, current| {
             let plan = book.plan(&owner, current, edit)?;
             if proposal.base != *current || proposal.next != plan.config {
-                return Err("proxy-preflight-stale".into());
+                return Err("proxy-editor-stale".into());
             }
             let changed = if current == &plan.config {
                 false

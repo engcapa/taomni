@@ -40,10 +40,10 @@ export function createInitialFloatingMfaState(): FloatingMfaWindowState {
 }
 
 function rememberSidebarChange(s: AppState, collapsed: boolean): Partial<AppState> {
-  // Home, Browser and Explorer are rail-only surfaces: their collapsed state
+  // Home, local documents and Explorer are rail-only surfaces: their collapsed state
   // is implied by the mode and must never overwrite the remembered state of a
   // real sidebar group.
-  if (s.activeSideTab === "home" || s.activeSideTab === "browser" || s.activeSideTab === "html-preview" || s.activeSideTab === "explorer" || isDocumentWorkspace(s.activeSideTab)) return {};
+  if (s.activeSideTab === "home" || s.activeSideTab === "html-preview" || s.activeSideTab === "explorer" || isDocumentWorkspace(s.activeSideTab)) return {};
   if (s.activeSideTab === "workspaces") {
     writeWorkspaceSidebarCollapsed(collapsed);
     return { workspaceSidebarCollapsed: collapsed };

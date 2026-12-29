@@ -8,37 +8,11 @@ import uuid
 
 from .steps import StepError
 
-# Keep the capability inside the owning WebView. Only classification and
-# timing information leave the page, including on unexpected failures.
-PROBE = """
-async (invoke, path, requestId) => {
-  const {grantId, expiresAt} = await invoke("browser_local_grant", {
-    path, source: "workspace", requestId
-  });
-  if (!grantId || !Number.isFinite(expiresAt)) return {issued: false};
-  await invoke("viewer_local_html_cancel_grant", {grantId});
-  await invoke("viewer_local_html_cancel_grant", {grantId});
-  try {
-    await invoke("browser_request_open", {
-      request: {requestId, source: "local-html", resource: {kind: "local", grantId}}
-    });
-    return {accepted: true};
-  } catch (e) {
-    return {
-      issued: true, cancelledTwice: true, beforeExpiry: Date.now() < expiresAt,
-      staleOwner: e?.code === "STALE_OWNER", unknownGrant: e?.detailId === "grant-unknown"
-    };
-  }
-}
-"""
-
-
 # Keep all operations, rejection matching and cleanup inside the original
 # WebView. The browser runner uses the same IPC contract with VFS blobs.
 # Return only the individual, fixed verdicts to the runner.
 OFFLINE_PROBE = """
 async (invoke, path, requestId, browser = false) => {
-  const legacy = await (""" + PROBE + """)(invoke, path, requestId);
   const ipc = request => invoke("viewer_local_html", {request});
   const {label, instance} = await ipc({op: "attach"});
   const send = (op, input = {}) => ipc({op, instance, ...input});
@@ -48,12 +22,35 @@ async (invoke, path, requestId, browser = false) => {
   };
   if (label !== "main" || !/^[0-9a-f]{32}$/.test(instance) || (await send("snapshot")).length)
     return {initial: false};
+  // The standalone Core owner is the only issuer now. Exercise a distinct
+  // workspace request first, before interleaving further grants and reloads.
+  const cancelledId = requestId + "-cancel";
+  const firstGrant = await send("grant", {path, source: "workspace", requestId: cancelledId});
+  const issued = typeof firstGrant.grantId === "string" && firstGrant.grantId.length > 0
+    && Number.isFinite(firstGrant.expiresAt) && firstGrant.ownerWindow === label
+    && firstGrant.path.replaceAll(String.fromCharCode(92), "/") === path.replaceAll(String.fromCharCode(92), "/")
+    && firstGrant.source === "workspace";
+  if (!issued) return {issued: false};
+  for (let i = 0; i < 2; ++i) {
+    await invoke("viewer_local_html_cancel_grant", {grantId: firstGrant.grantId});
+  }
+  let rejection;
+  try {
+    await send("open", {grantId: firstGrant.grantId, requestId: cancelledId});
+    return {accepted: true};
+  } catch (error) {
+    rejection = {
+      issued, cancelledTwice: true, beforeExpiry: Date.now() < firstGrant.expiresAt,
+      staleOwner: error?.code === "STALE_OWNER", unknownGrant: error?.detailId === "grant-unknown"
+    };
+  }
+  if ((await send("snapshot")).length) return {unexpectedOwner: true};
   const grant = () => send("grant", {path, source: "workspace", requestId});
   const {grantId, expiresAt} = await grant();
   const cancel = () => invoke("viewer_local_html_cancel_grant", {grantId});
   await cancel();
   await cancel();
-  const offlineReturned = await deny(() => send("open", {grantId, requestId}), "grant-unknown")
+  const offlineReturned = grantId !== firstGrant.grantId && await deny(() => send("open", {grantId, requestId}), "grant-unknown")
     && Date.now() < expiresAt && (await send("snapshot")).length === 0;
   const prohibited = await deny(() => send("grant", {
     path, source: "workspace", requestId, allowScripts: true
@@ -103,7 +100,7 @@ async (invoke, path, requestId, browser = false) => {
   } finally {
     if (fresh.preview) await send("close", version(fresh.preview));
   }
-  return {...legacy, ...checks, staleAfterClose, freshOwner, closed: (await send("snapshot")).length === 0};
+  return {...rejection, ...checks, staleAfterClose, freshOwner, closed: (await send("snapshot")).length === 0};
 }
 """
 

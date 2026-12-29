@@ -6,7 +6,7 @@ import { isTauriRuntime } from "../runtime";
  * The message protocol
  * (`taomni-html-preview`), token root rules, safe relative navigation, external
  * link classification and address display stay byte-for-byte compatible with
- * the Rust `browser/local` bridge and the QA observer fixtures.
+ * the Rust `viewer/local_html` bridge and the QA observer fixtures.
  */
 export interface LocalHtmlSession { url: string; token: string }
 
