@@ -1,12 +1,17 @@
 """Verify the supervisor's refusal rules with synthetic process observations."""
+import os
 from pathlib import Path
+import re
 import sys
 import time
 import unittest
 from unittest.mock import MagicMock, call, patch
 
 if sys.platform == "win32":
-    from engine import BOOTSTRAP, check_sandbox, exercise
+    from candidate import EXE
+    from engine import BOOTSTRAP, check_sandbox, exercise, observe_members
+    from job_timeline import reviewed_switches
+    from service_labels import REFUSED_SERVICES, UNKNOWN_LAUNCHES
     from win_process import Job, LocalPipe
 
 
@@ -23,6 +28,36 @@ class SupervisorTests(unittest.TestCase):
         ]
         for pid, item in enumerate(self.observed, start=333):
             item["pid"] = pid
+
+    def test_live_census_queries_only_pinned_members_and_rejects_retirement(self):
+        job = MagicMock(pid=53)
+        job.members.return_value = {53}
+        runtime = Path.cwd().resolve()
+        with patch("engine.open_member", side_effect=ValueError("not a member")), \
+                patch("engine.psutil.Process") as process:
+            with self.assertRaisesRegex(ValueError, "not a member"):
+                observe_members(job, runtime)
+            process.assert_not_called()
+        for samples in ([0], [None, 0], [None, None]):
+            with self.subTest(samples=samples), patch("engine.open_member", return_value=89), \
+                    patch("engine.psutil.Process") as process, patch("engine.token_evidence", return_value={}), \
+                    patch("engine.process_status", side_effect=samples), patch("engine.close") as release:
+                app = process.return_value
+                app.exe.return_value = str(runtime / EXE)
+                app.cmdline.return_value = [EXE]
+                app.environ.return_value = {"USERPROFILE": "private"}
+                app.ppid.return_value = os.getpid()
+                if samples[-1] is None:
+                    receipt = observe_members(job, runtime)
+                    self.assertEqual(receipt[0]["pid"], job.pid)
+                    self.assertNotIn("USERPROFILE", receipt[0])
+                    self.assertNotIn("private", receipt[0].values())
+                else:
+                    with self.assertRaisesRegex(ValueError, "exited"):
+                        observe_members(job, runtime)
+                    if len(samples) == 1:
+                        process.assert_not_called()
+                release.assert_called_once_with(89)
 
     def test_empty_job_and_unconnected_pipe_cannot_release_content(self):
         with Job() as job, LocalPipe() as pipe:
@@ -65,6 +100,29 @@ class SupervisorTests(unittest.TestCase):
                       {**storage, "integrityRid": 4096}, {**self.observed[1], "integrityRid": 4096}):
             with self.subTest(extra=extra), self.assertRaises(ValueError):
                 check_sandbox([*self.observed, extra], "network-sid")
+
+    def test_refused_service_names_match_the_client_and_never_authorize_a_launch(self):
+        text = Path(__file__).with_name("qa_services.h").read_text("utf8")
+        names = re.findall(r'\{"([\w.]+)", "launch other-([a-z-]+)"\}', text)
+        self.assertEqual(len(names), len(REFUSED_SERVICES))
+        self.assertEqual(dict(names), REFUSED_SERVICES)
+        for name, label in names:
+            with self.subTest(service=name):
+                tag = "launch other-" + label
+                self.assertIn(tag, UNKNOWN_LAUNCHES)
+                role = reviewed_switches(["--type=utility", "--utility-sub-type=" + name,
+                                          "--service-sandbox-type=service", "--arbitrary=private"])
+                self.assertEqual(role, {"role": "utility", "service": name, "sandbox": "service"})
+                extra = {**role, "restricted": True, "integrityRid": 0, "appContainer": False, "pid": 520}
+                with self.assertRaisesRegex(ValueError, "unreviewed utility"):
+                    check_sandbox([*self.observed, extra], "network-sid")
+                with self.assertRaisesRegex(ValueError, "unreviewed child"):
+                    self.drive([[BOOTSTRAP, tag, "profile-ready", "window 1", "blank"]], [None])
+                self.pipe.command.assert_not_called()
+                with self.assertRaisesRegex(ValueError, "unreviewed utility in Job history"):
+                    self.drive([[BOOTSTRAP, "profile-ready", "window 1", "blank"]], [None],
+                               history={"processes": [*self.observed, {**extra, "exitCode": 0}]})
+                self.pipe.command.assert_not_called()
 
     def drive(self, events, exits, mode="window", observations=None, history=None):
         job = MagicMock(pid=333)

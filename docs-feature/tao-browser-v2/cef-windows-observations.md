@@ -227,6 +227,23 @@ The Job went from seven members to zero. The disposable AppContainer was removed
 | Both AppContainer observations | `9252f8e473fbb93b7c51364315aa6be0c2475d27daf08f9e133b5fa1e5bf03b0` |
 | `_local/bv2-9cf7-install-window.log` | `cec412838f125fb89f6b3093be3310b4027501b3eff10a809f0ff53a8c8f2774` |
 
+## Preserving failed launch evidence on Windows (2026-12-29)
+
+The failure at 413.13 ms in `run-f3886ed4c002b826` lost the whole census when one of seven members exited. The first sample of PID 27980 reached the observer at 439.32 ms and the primary token was available at 450.90 ms. It had already exited by the time the reader attempted classification. The later PID 38988 had a service sandbox and an unrecognized utility name. There is no evidence these PIDs had the same role. Two NetworkService processes returned `0x80000003`. The exit code alone does not establish which check failed.
+
+The Job reader now tries to classify a live process immediately after the primary token, before reading file permissions. On failure the supervisor pins each member separately for a bounded role snapshot, recording an exit code or sanitized error if needed. The complete live census still requires a stable Job. It verifies membership and liveness before inspecting each image, checks liveness again after the sample and fails on any missing member. The diagnostic rows never authorize content.
+
+The pinned Chromium [network service implementation](https://github.com/chromium/chromium/blob/5ff9b21a37fbc784561076fb23670ae4694bb605/content/browser/network_service_instance_impl.cc#L933-L950) runs its certificate verifier factory in process. A matching string in the binary cannot identify an observed launch. The [content service registry](https://github.com/chromium/chromium/blob/5ff9b21a37fbc784561076fb23670ae4694bb605/content/utility/services.cc#L398-L465) and [Chrome services](https://github.com/chromium/chromium/blob/5ff9b21a37fbc784561076fb23670ae4694bb605/chrome/utility/services.cc) informed a closed set of 26 denied utility names. The compiled client emits only 25 fixed diagnostic labels, including one shared proxy label. Any further name maps to the generic denied label. All are refused even with a restricted token or a clean exit.
+
+MSVC built the unsigned QA client and the independent host passed its import check. Both CTest controls and 104 Windows Python checks passed. The short-lived inert process was observed in its own Job and exited with code 23. Rechecked 15 source digests per loader receipt, including the new service vocabulary, and all 28 process rows. No CEF package, certificate or trust change was involved.
+
+| Inert control | Windows result | Receipt SHA-256 |
+|---|---|---|
+| `loader-ed0752a6c317d142.json` | 8/8 expected | `8bea2ec54b0f1598b8ae952262c4901d6bea61f3a603520e2d7e1e78ea429a69` |
+| `loader-aac9672ec44266ba.json` | 6/6 expected | `5d567cd5ae8836905de24128234e6f24fb673c6b6e964ae0540f41bb6c86817d` |
+
+The additional labels have no effect on historical receipts. A new signed launch requires independent approval. The identity of the utility, the NetworkService fault location and the complete launch remain unresolved. 02B and G-CEF-01 remain blocked.
+
 ## Repeating the control safely
 
 Run the Python 3.11+ tests from the repository root with the QA environment, Pillow with Win32 window capture, psutil and cryptography available. The Windows runner requires x64 MSVC, an offline Cargo cache and PowerShell 7.4+. Use the [offline build and installation procedure](cef-supply-chain-preflight.md) to obtain a new isolated QA build and independently retained receipt digest. Keep the QA certificate, temporary profiles, binaries and runtime observations outside version control.

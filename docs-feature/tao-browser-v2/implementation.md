@@ -259,6 +259,8 @@
 
 - **安装文件权限实包复验**　`0c4e1c249` 在本次单独授权的一份副本上完成[签名实测](cef-windows-observations.md#signed-installation-copy-on-windows-2026-12-29)。GPU 和存储服务启动线程读执行通过，短暂观测中未再出现 `0xC0000135`。三个网络服务均为预期 SID、LPAC、低完整性且具备安装权限，但其中两个以 `0x80000003` 退出。未核准 utility 导致测试页前安全停止。进程、容器、证书和安装目录全部恢复，99 项 Windows 单测通过。仍须定位网络服务异常并核实全部启动角色，02B 未通过。
 
+- **失败诊断**　按进程独立记录失败现场，先核对 Job 归属再读取进程信息。已对照固定版 Chromium 服务注册表，增加 26 个拒绝项的精确分类。MSVC 编译、2 个 CTest、104 个 Windows Python 检查及 14 个无网络对照通过，[回执](cef-windows-observations.md#preserving-failed-launch-evidence-on-windows-2026-12-29)保留历史失败。新分类尚未用于签名启动，不能追溯推断旧未知服务。02B 仍未通过。
+
 <a id="task-02c"></a>
 ### TASK-02C　画面呈现与真实输入
 

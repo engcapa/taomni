@@ -16,6 +16,7 @@ import time
 import psutil
 
 from probe_modes import INSTALL_WINDOW
+from service_labels import DIAGNOSTIC_SERVICES, NETWORK as SERVICE
 from candidate import EXE, HOST, require
 from sandbox_access import code_access, token_evidence
 from startup_access import sample_thread
@@ -36,13 +37,6 @@ LIMIT = 128
 # observation. No sample is a prerequisite or substitute for live checks.
 FOLLOWUP_MS = (1, 4, 10, 20)
 STARTUP_LIMIT_MS = 32
-SERVICE = "network.mojom.NetworkService"
-DIAGNOSTIC_SERVICES = frozenset({
-    SERVICE, "storage.mojom.StorageService", "audio.mojom.AudioService",
-    "network.mojom.ProxyResolverFactory", "proxy_resolver.mojom.ProxyResolverFactory",
-    "data_decoder.mojom.DataDecoderService", "video_capture.mojom.VideoCaptureService",
-    "tracing.mojom.TracingService", "device.mojom.DeviceService",
-})
 FORBIDDEN = frozenset({
     "--no-sandbox", "--disable-gpu-sandbox", "--single-process",
     "--remote-debugging-port", "--remote-debugging-pipe",
@@ -123,6 +117,32 @@ def describe(pid: int, handle: int, runtime: Path, control_image: str | None) ->
     return item
 
 
+def failure_roles(job: Job, runtime: Path, pids: list[int]) -> list[dict]:
+    """Bounded, best-effort labels from the failed Job, never a release census.
+
+    A child may already be gone while another has only just started. Pin
+    each independently and classify before the more expensive environment
+    and parent checks. A stale PID must not discard all the other samples.
+    """
+    result = []
+    for pid in pids[:LIMIT]:
+        row = {"pid": pid}
+        result.append(row)
+        try:
+            handle = open_member(job, pid)
+            try:
+                status = process_status(handle)
+                if status is None:
+                    row.update(describe(pid, handle, runtime, None))
+                else:
+                    row["exitCode"] = status
+            finally:
+                close(handle)
+        except (OSError, ValueError, psutil.Error) as error:
+            row["error"] = error_kind(error)
+    return result
+
+
 class JobTimeline:
     """The reader thread owns all process handles and writes bounded diagnostics."""
     def __init__(self, job: Job, runtime: Path, started: float, record: dict,
@@ -193,6 +213,16 @@ class JobTimeline:
                 item.pop("tokenError", None)
             except (OSError, ValueError) as error:
                 item["tokenError"] = error_kind(error)
+        # Classify a live executable while its command is still available.
+        # Access checks use the pinned process handle even on an early exit.
+        if process_status(handle) is None:
+            try:
+                info = describe(pid, handle, self.runtime, self.control_image)
+                item.update(info)
+                item.pop("sampleError", None)
+                item["sampleMs"] = self.ms()
+            except (OSError, ValueError, psutil.Error) as error:
+                item["sampleError"] = error_kind(error)
         if "primaryRx" not in item and "primaryRxError" not in item:
             try:
                 item["primaryRx"] = code_access(handle, self.runtime, bool(self.control_image))
@@ -202,13 +232,6 @@ class JobTimeline:
             if pid != self.job.pid:
                 item.setdefault("startupThread", {"state": "exited", "ms": self.ms()})
             return
-        try:
-            info = describe(pid, handle, self.runtime, self.control_image)
-            item.update(info)
-            item.pop("sampleError", None)
-            item["sampleMs"] = self.ms()
-        except (OSError, ValueError, psutil.Error) as error:
-            item["sampleError"] = error_kind(error)
         if pid != self.job.pid and "startupThread" not in item:
             # Extra diagnostics follow the mandatory process sample. Never
             # substitute a thread observation for the primary token proof.

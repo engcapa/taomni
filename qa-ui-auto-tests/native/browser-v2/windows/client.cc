@@ -13,6 +13,7 @@
 
 #include "control.h"
 #include "qa_profile.h"
+#include "qa_services.h"
 
 #if !defined(CEF_USE_BOOTSTRAP) || !defined(_M_X64) || CEF_API_VERSION != 15800
 #error "Windows CEF QA requires the pinned x64 sandbox bootstrap and stable API"
@@ -125,24 +126,8 @@ class Client final : public CefApp,
     } else {
       // Closed diagnostic vocabulary only. Each of these labels still
       // aborts the run. Do not export a command line or a raw service name.
-      if (type != "utility") {
-        control_.Send("launch other-unknown");
-      } else if (service == "audio.mojom.AudioService") {
-        control_.Send("launch other-audio");
-      } else if (service == "network.mojom.ProxyResolverFactory" ||
-                 service == "proxy_resolver.mojom.ProxyResolverFactory") {
-        control_.Send("launch other-proxy");
-      } else if (service == "data_decoder.mojom.DataDecoderService") {
-        control_.Send("launch other-decoder");
-      } else if (service == "video_capture.mojom.VideoCaptureService") {
-        control_.Send("launch other-video");
-      } else if (service == "tracing.mojom.TracingService") {
-        control_.Send("launch other-tracing");
-      } else if (service == "device.mojom.DeviceService") {
-        control_.Send("launch other-device");
-      } else {
-        control_.Send("launch other-utility");
-      }
+      control_.Send(type == "utility" ? qa::RefusedServiceEvent(service.ToString())
+                                     : "launch other-unknown");
     }
   }
 

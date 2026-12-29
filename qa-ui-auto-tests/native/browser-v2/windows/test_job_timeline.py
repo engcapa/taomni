@@ -4,12 +4,12 @@ import subprocess
 import sys
 import time
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 if sys.platform == "win32":
     import _winapi
     from engine import BOOTSTRAP, capture_failure, client_error, exercise
-    from job_timeline import JobTimeline, SERVICE, open_member, reviewed_switches
+    from job_timeline import LIMIT, JobTimeline, SERVICE, failure_roles, open_member, reviewed_switches
     from win_process import Job, CREATE_NO_WINDOW, CREATE_SUSPENDED, assign, checked, close, resume
 
 
@@ -79,6 +79,7 @@ class TimelineTests(unittest.TestCase):
                 try:
                     checked(assign(job.handle, process))
                     self.assertEqual(resume(thread), 1)
+                    self.assertEqual(failure_roles(job, binary.parent, [pid]), [{"pid": pid, "role": "browser"}])
                     self.assertEqual(_winapi.WaitForSingleObject(process, 5000), 0)
                 except BaseException:
                     if job.exit_status() is None:
@@ -133,14 +134,61 @@ class TimelineTests(unittest.TestCase):
         job.members.return_value = {20, 25}
         job.exit_status.return_value = 83
         record = {"clientError": {"event": "load-error", "code": -3}, "passed": False}
-        with patch("engine.observe_members", side_effect=PermissionError("private data")):
+        labels = [{"pid": 20, "role": "browser"}, {"pid": 25, "error": "NoSuchProcess"}]
+        with patch("engine.failure_roles", return_value=labels), \
+                patch("engine.observe_members", side_effect=PermissionError("private data")):
             capture_failure(job, Path("runtime"), record, time.monotonic())
         self.assertEqual(record["failureSnapshot"]["pids"], [20, 25])
+        self.assertEqual(record["failureSnapshot"]["roles"], labels)
+        self.assertNotIn("members", record["failureSnapshot"])
         self.assertEqual(record["failureSnapshot"]["censusError"], "PermissionError")
         self.assertEqual(record["clientError"]["code"], -3)
         self.assertEqual(record["exitCode"], 83)
         self.assertFalse(record["passed"])
         self.assertNotIn("private", str(record))
+
+    def test_failure_roles_retain_survivors_and_never_follow_an_unowned_or_exited_pid(self):
+        job = MagicMock()
+        handles = [18, ValueError("private membership failure"), 20, 21, 22]
+        with patch("job_timeline.open_member", side_effect=handles), \
+                patch("job_timeline.process_status", side_effect=[None, 0, None, None]), \
+                patch("job_timeline.describe", side_effect=[
+                    {"role": "browser"}, PermissionError("private data"), {"role": "renderer"}
+                ]) as describe, patch("job_timeline.close") as release:
+            labels = failure_roles(job, Path("runtime"), [1, 2, 3, 4, 5])
+        self.assertEqual(labels, [{"pid": 1, "role": "browser"}, {"pid": 2, "error": "ValueError"},
+                                  {"pid": 3, "exitCode": 0}, {"pid": 4, "error": "PermissionError"},
+                                  {"pid": 5, "role": "renderer"}])
+        self.assertEqual([args.args[0] for args in describe.call_args_list], [1, 4, 5])
+        self.assertEqual(release.call_args_list, [call(n) for n in [18, 20, 21, 22]])
+
+    def test_bounded_failed_job_never_becomes_a_valid_census(self):
+        job = MagicMock()
+        job.members.return_value = set(range(1, LIMIT + 2))
+        job.exit_status.return_value = 0
+        record = {"passed": False}
+        with patch("job_timeline.open_member", side_effect=PermissionError("private")) as pin, \
+                patch("engine.observe_members", side_effect=ValueError("missing")):
+            capture_failure(job, Path("runtime"), record, time.monotonic())
+        self.assertEqual(pin.call_count, LIMIT)
+        self.assertTrue(record["failureSnapshot"]["rolesTruncated"])
+        self.assertEqual(record["failureSnapshot"]["censusError"], "ValueError")
+        self.assertFalse(record["passed"])
+
+    def test_a_child_exiting_during_rx_checks_keeps_its_original_role(self):
+        tracker = JobTimeline(MagicMock(pid=5), Path("runtime"), 0, {})
+        with patch("job_timeline.token_evidence", return_value={"restricted": True}), \
+                patch("job_timeline.process_status", side_effect=[None, 0x80000003]), \
+                patch("job_timeline.describe", return_value={"role": "utility", "service": SERVICE}), \
+                patch("job_timeline.code_access", return_value={".": True}), \
+                patch("job_timeline.sample_thread") as sample:
+            item = {}
+            tracker._sample(6, 63, item)
+        sample.assert_not_called()
+        self.assertEqual(item["service"], SERVICE)
+        self.assertEqual(item["startupThread"]["state"], "exited")
+        self.assertTrue(item["restricted"])
+        self.assertTrue(item["primaryRx"]["."])
 
 
 if __name__ == "__main__":

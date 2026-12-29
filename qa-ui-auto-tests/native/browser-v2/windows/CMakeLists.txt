@@ -39,3 +39,8 @@ target_compile_features(taomni_cef_qa_paths PRIVATE cxx_std_20)
 target_compile_definitions(taomni_cef_qa_paths PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_compile_options(taomni_cef_qa_paths PRIVATE /W4 /WX /utf-8)
 add_test(NAME isolated_profile COMMAND taomni_cef_qa_paths)
+
+add_executable(taomni_cef_qa_services qa_services_test.cc)
+target_compile_features(taomni_cef_qa_services PRIVATE cxx_std_20)
+target_compile_options(taomni_cef_qa_services PRIVATE /W4 /WX /utf-8)
+add_test(NAME refused_services COMMAND taomni_cef_qa_services)

@@ -15,8 +15,11 @@ from PIL import ImageGrab
 import psutil
 
 from candidate import CLIENT, EXE, HOST, VERSION, require
-from job_timeline import JobTimeline, SERVICE, error_kind, open_member, reviewed_switches
+from job_timeline import (
+    LIMIT, JobTimeline, SERVICE, error_kind, failure_roles, open_member, process_status, reviewed_switches,
+)
 from topology import Topology, host_receipt
+from service_labels import UNKNOWN_LAUNCHES
 from probe_modes import INSTALL_WINDOW, MODES
 from installation_copy import authorize_installation_copy, check_permissions, public_files
 from loader_install import observes_install_permission
@@ -32,8 +35,6 @@ visible = api(user, "IsWindowVisible", w.BOOL, w.HWND)
 dpi = api(user, "GetDpiForWindow", w.UINT, w.HWND)
 top_level = api(user, "GetAncestor", w.HWND, w.HWND, w.UINT)
 BOOTSTRAP = "bootstrap " + VERSION + " 289b33a8be8a12a3"
-UNKNOWN_LAUNCHES = {"launch other"} | {"launch other-" + role for role in (
-    "audio", "proxy", "decoder", "video", "tracing", "device", "utility", "unknown")}
 LAUNCHES = UNKNOWN_LAUNCHES | {"launch " + role for role in
                               ("renderer", "gpu", "storage", "network", "unverified-network")}
 
@@ -64,33 +65,34 @@ def observe_members(job: Job, runtime: Path, browser_pid: int | None = None) -> 
         pids.remove(job.pid)
     result = []
     for pid in sorted(pids):
-        process = psutil.Process(pid)
-        require(Path(process.exe()).resolve() == runtime / EXE, "job image outside verified runtime")
-        # Inspect only the private QA process, after verifying the image.
-        # Never persist environment values or the pipe nonce.
-        env = process.environ()
-        require(not any(key.upper().startswith("TAOMNI_CEF_QA_") for key in env),
-                "child inherited a private supervisor setting")
-        args = process.cmdline()
-        require(bool(args), "missing observed command")
-        classification = reviewed_switches(args[1:])
-        parent = process.ppid()
-        if pid == browser_pid:
-            require(classification["role"] == "browser" and parent == (job.pid if hosted else os.getpid()),
-                    "bootstrap must be the supervisor's browser child")
-        else:
-            require(classification["role"] != "browser" and parent == browser_pid,
-                    "unreviewed CEF process ancestry")
+        # Pin membership before querying the image, command, parent or
+        # environment. No private value is retained in the receipt.
         handle = open_member(job, pid)
         try:
+            require(process_status(handle) is None, "exited before CEF census")
+            process = psutil.Process(pid)
+            require(Path(process.exe()).resolve() == runtime / EXE, "job image outside verified runtime")
+            env = process.environ()
+            require(not any(key.upper().startswith("TAOMNI_CEF_QA_") for key in env),
+                    "child inherited a private supervisor setting")
+            args = process.cmdline()
+            require(bool(args), "missing observed command")
+            classification = reviewed_switches(args[1:])
+            parent = process.ppid()
+            if pid == browser_pid:
+                require(classification["role"] == "browser" and parent == (job.pid if hosted else os.getpid()),
+                        "bootstrap must be the supervisor's browser child")
+            else:
+                require(classification["role"] != "browser" and parent == browser_pid,
+                        "unreviewed CEF process ancestry")
             token = token_evidence(handle)
             if classification.get("service") == SERVICE and token.get("appContainer"):
                 token["installCapability"] = observes_install_permission(handle)
+            result.append({"pid": pid, **classification, "parentPid": parent, "privateSettingsCleared": True,
+                           **token, "rssBytes": process.memory_info().rss, "handles": process.num_handles()})
+            require(process_status(handle) is None, "exited during CEF census")
         finally:
             close(handle)
-        item = {"pid": pid, **classification, "parentPid": parent, "privateSettingsCleared": True, **token,
-                "rssBytes": process.memory_info().rss, "handles": process.num_handles()}
-        result.append(item)
     require(job.members() == pids | {job.pid}, "CEF process tree changed during the census")
     return result
 
@@ -245,6 +247,9 @@ def capture_failure(job: Job, runtime: Path, record: dict, started: float) -> No
     snapshot = record["failureSnapshot"] = {"ms": round((time.monotonic() - started) * 1000, 2)}
     try:
         snapshot["pids"] = sorted(job.members())
+        snapshot["roles"] = failure_roles(job, runtime, snapshot["pids"])
+        if len(snapshot["pids"]) > LIMIT:
+            snapshot["rolesTruncated"] = True
         snapshot["members"] = observe_members(job, runtime, record.get("browserPid"))
     except (OSError, psutil.Error, ValueError) as error:
         snapshot["censusError"] = error_kind(error)
