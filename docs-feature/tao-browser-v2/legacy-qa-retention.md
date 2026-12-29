@@ -58,8 +58,8 @@ Windows B 基线列来自实际 `run-20261227-184630-534277100`；斜线后的 P
 | TC-BROWSER-050 | N / 13 | R1(6) | 转 / 05A | 真实 private 独立窗、明确指示且普通主窗不变。 | UNRUN |
 | TC-BROWSER-051 | B / 10 | R1(5) | 转 / 05A | preview 不宣称真实 private storage，不静默用普通身份代替。 | PASS |
 | TC-BROWSER-052 | N / 24 | R1(8) | 转 / 05D | 发布失败保留原文件，fresh owner 审批，验证内容改名保存。 | UNRUN |
-| TC-BROWSER-053 | B+N / 13 | R1(6) | 转 / 03B/04D | 打开和关闭权限列表不增 grant、不暴露数据。 | PASS |
-| TC-BROWSER-054 | B / 17 | R1(5) | 转 / 03B/04D | 撤销具体签名模块权限，重读不恢复。 | PASS |
+| TC-BROWSER-053 | B+N / 13 | R1(6) | 混 / 01C/03B/04D | 查看旧权限不新增授权、不暴露数据。Mail 原生审批改按应用配置复验，保留替换文件与延迟读取的否定断言。 | PASS |
+| TC-BROWSER-054 | B / 17 | R1(5) | 混 / 01C/03B/04D | 撤销指定旧 Browser 授权后重读不恢复。Core 独立撤权不得改变旧记录。 | PASS |
 | TC-BROWSER-055 | B+N / 20 | R1(11) | 转 / 04B | 只显示 committed origin，不暴露 path/query 或地址草稿；关闭不换 tab。 | PASS |
 | TC-BROWSER-056 | B+N / 32 | V-09(15) | 转 / 04B | origin negative permission 持久与 reset，下一请求独立。 | PASS |
 | TC-BROWSER-057 | N / 19 | V-09(6) | 混 / 04B | WebView2 实际通知回调换真实 CEF 请求，来源明确、拒绝到原操作。 | UNRUN |
@@ -84,6 +84,20 @@ Windows B 基线列来自实际 `run-20261227-184630-534277100`；斜线后的 P
 | TC-BROWSER-076 | N / 52 | V-04(19)、V-VAULT(4) | 转 / 01H/05B/05C | macOS 真实 CEF 拒绝无旁路，独立 Vault；本轮 UNRUN。 | UNRUN |
 | TC-BROWSER-077 | N / 10 | V-13(5) | 退原子项 / 02B/02E | Linux 旧 engine/SDK qualification 退役，真实 CEF sandbox 失败留 owner、零请求、无外部恢复/危险 retry。 | UNRUN |
 | TC-BROWSER-078 | B / 30 | R-RETRY(6)、R-CANCEL(6) | 转 / 05D | 错误 chooser 保留 offer；重试仅一次原任务，取消不创建额外传输。 | PASS |
+
+## 2026-12-29 Mail 原生复验范围
+
+根据[总设计 §3.2](../tao-browser-v2-design.md)确认的应用配置范围，仅调整 053、054 各自第一条 `verification.native` 手工检查。053 的自动步骤 1～13、R1 的 6 个检查点和 054 的自动步骤 1～17、R1 的 5 个检查点逐项保持不变。两者的模式、夹具、操作与结果引用、视觉检查、UI 规则及上表历史回执均保留。
+
+| 原用例及手工检查序号 | 冻结行为 | 当前对应与保留条件 |
+| --- | --- | --- |
+| TC-BROWSER-053 第 1 条 → 第 1 条 | 签名 Mail 真实交付、拒绝与 Esc、单次批准、已有身份 A/B 与新身份 C、升级、新能力、单独撤权和延迟读取 | 旧 A/B 与新 C 均不能提供 Core 授权。单次批准只用于原请求，会话随退出结束，持久权限仅在同一应用配置与能力下跨签名升级保留。另一配置或新能力要单独审批。撤销其一时中止延迟响应，另一配置和原 Browser 授权均不受影响。 |
+| TC-BROWSER-053 第 2 条 → 第 2 条 | 同大小、同修改时间文件替换 | 整条保持不变。旧授权不得交付另一个文件，独立选取必须重新审批。 |
+| TC-BROWSER-054 第 1 条 → 第 1 条 | 引用 053 复验签名路径、在途交付、升级和身份隔离 | 保留对 053 的引用。撤权后在途响应不得交付正文。签名升级不能跨配置转移权限或创建 Browser 身份授权。 |
+
+`check_legacy_qa.py --full` 在这两个 ID 的 `native_reviews` 中列出原序号、现序号、变化类型及整条记录前后的 SHA-256。核对范围包括 `check`、`method` 和 `reason`。删项、增项、变序、还原成旧审批范围、弱化断言或向其他 ID 套用同一映射均会失败。
+
+[Mail 专项记录](mail-html-permission.md)列出 Windows 签名复验步骤。TC-BV2-OFFLINE-MAIL-002 检查空配置，003 用浏览器样本核对撤权和错误恢复。两项都不能替代真实签名交付、系统审批或延迟读取的原生证据。这些手工检查仍为 UNRUN。
 
 ## 2026-12-29 工作区独立预览
 

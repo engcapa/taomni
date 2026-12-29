@@ -15,6 +15,82 @@ class RetentionTests(unittest.TestCase):
         path, = (ROOT / CASES).glob(f"{case_id}-*.testcase.yaml")
         return self.original[case_id], decode(path.read_bytes())
 
+    def test_mail_reviews_map_only_the_first_manual_item_and_keep_every_step(self):
+        for number, total in (("053", 13), ("054", 17)):
+            with self.subTest(number=number):
+                old, new = self.candidate(number)
+                report = compare(old, new)
+                self.assertEqual(old["steps"], new["steps"])
+                self.assertEqual(old["verification"]["requirements"], new["verification"]["requirements"])
+                self.assertEqual(len(report["steps"]), total)
+                self.assertTrue(all(s["original"] == s["current"] and s["change"] == "preserved"
+                                    for s in report["steps"]))
+                self.assertEqual(report["added_steps"], [])
+                rows = report["native_reviews"]
+                self.assertEqual(len(rows), 2 if number == "053" else 1)
+                self.assertEqual([r["original"] for r in rows], [r["current"] for r in rows])
+                self.assertEqual(rows[0]["original"], 1)
+                self.assertEqual(rows[0]["change"], "core-profile")
+                self.assertNotEqual(rows[0]["original_sha256"], rows[0]["current_sha256"])
+                self.assertNotIn("check", rows[0])
+                if number == "053":
+                    self.assertEqual(rows[1]["change"], "preserved")
+                    self.assertEqual(rows[1]["original_sha256"], rows[1]["current_sha256"])
+
+    def test_mail_notes_reject_weakening_reordering_or_a_different_baseline(self):
+        for number in ("053", "054"):
+            old, new = self.candidate(number)
+            original = old["verification"]["native"]
+            current = new["verification"]["native"]
+            for side, source in (("before", original), ("after", current)):
+                for i in range(len(source)):
+                    for key, replacement in (("check", "always true"), ("method", "automated"),
+                                             ("reason", "preview only"), ("extra", "skip")):
+                        changed = deepcopy(source)
+                        changed[i][key] = replacement
+                        a, b = deepcopy(old), deepcopy(new)
+                        target = a if side == "before" else b
+                        target["verification"]["native"] = changed
+                        with self.subTest(number=number, side=side, row=i, key=key), \
+                                self.assertRaisesRegex(ValueError, "native"):
+                            compare(a, b)
+            for replacement in (None, [], current[:-1], current + current[:1], original):
+                changed = deepcopy(new)
+                changed["verification"]["native"] = replacement
+                with self.subTest(number=number, replacement=replacement), self.assertRaisesRegex(ValueError, "native"):
+                    compare(old, changed)
+            if len(current) > 1:
+                changed = deepcopy(new)
+                changed["verification"]["native"].reverse()
+                with self.assertRaisesRegex(ValueError, "native"):
+                    compare(old, changed)
+
+    def test_mail_manual_mapping_cannot_mask_changed_actions_or_other_reviews(self):
+        for number in ("053", "054"):
+            old, new = self.candidate(number)
+            for field in ("visual", "native"):
+                changed = deepcopy(new)
+                del changed["verification"][field]
+                with self.subTest(number=number, field=field), self.assertRaisesRegex(ValueError, field):
+                    compare(old, changed)
+            changed = deepcopy(new)
+            changed["steps"][-1] = {"wait": 0.1}
+            with self.assertRaisesRegex(ValueError, "step"):
+                compare(old, changed)
+            changed = deepcopy(new)
+            changed["verification"]["requirements"][0]["checkpoints"][-1]["expectation"] = "true"
+            with self.assertRaisesRegex(ValueError, "requirement R1"):
+                compare(old, changed)
+
+    def test_other_cases_cannot_reuse_a_reviewed_mail_native_row(self):
+        old, new = self.candidate("004")
+        before, after = self.candidate("054")
+        old = deepcopy(old)
+        old["verification"]["native"] = before["verification"]["native"]
+        new["verification"]["native"] = after["verification"]["native"]
+        with self.assertRaisesRegex(ValueError, "changed native"):
+            compare(old, new)
+
     def test_ordinary_steps_and_requirements_are_not_exempt(self):
         old, new = self.candidate("004")
         report = compare(old, new)

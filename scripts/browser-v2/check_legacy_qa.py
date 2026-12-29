@@ -34,6 +34,23 @@ PASSIVE_FRAME = (
 RESTORE_ADDITIONS = "92824dd200ca6dfbb05c24fec113a91188e401cc1ccbe4e5d5d5aa81f5b7d887"
 
 
+# The approved Mail decision moves consent from Browser identities to the
+# current Core profile. Pin both versions of each complete row (check,
+# method and reason) in order. The file-substitution check in 053 is unchanged.
+MAIL_FILE_SUBSTITUTION = "e10ae4bc08049cdc64424a98910c5570d1ec2c75d74b47f10f953256d85ac81c"
+MAIL_NATIVE_REVIEWS = {
+    "TC-BROWSER-053": (
+        ("7a0c97339649c83f493f59db2688c17cfd526bd1162d546d9f0301ab475d24e6",
+         "56968994c232efe943fffcb747fc7ff892964cadf9ff037d34940fd90a50ee57"),
+        (MAIL_FILE_SUBSTITUTION, MAIL_FILE_SUBSTITUTION),
+    ),
+    "TC-BROWSER-054": (
+        ("dceb2638ffa693bcb445920799be433065d829b9278077be5b6269cfef58e577",
+         "fb730f97a01f1167d9dd45ed8f092cbc126ffcc574753c3c49d4feb714d9231e"),
+    ),
+}
+
+
 def digest(value: object) -> str:
     payload = json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
     return hashlib.sha256(payload).hexdigest()
@@ -66,6 +83,23 @@ def remap(requirement: dict, step_map: dict[int, int]) -> dict:
     return result
 
 
+def compare_mail_reviews(case_id: str, previous: dict, current: dict) -> list[dict]:
+    expected = MAIL_NATIVE_REVIEWS[case_id]
+    before, after = previous.get("native"), current.get("native")
+    require(isinstance(before, list) and isinstance(after, list)
+            and len(before) == len(after) == len(expected), f"{case_id}: changed native review count")
+    rows = []
+    for number, (old, new, pair) in enumerate(zip(before, after, expected, strict=True), 1):
+        a, b = digest(old), digest(new)
+        require((a, b) == pair, f"{case_id}: unreviewed native item {number}")
+        rows.append({
+            "original": number, "current": number,
+            "change": "preserved" if a == b else "core-profile",
+            "original_sha256": a, "current_sha256": b,
+        })
+    return rows
+
+
 def compare(original: dict, candidate: dict) -> dict:
     case_id = original["id"]
     for field in set(original) | set(candidate):
@@ -73,7 +107,12 @@ def compare(original: dict, candidate: dict) -> dict:
             require(original.get(field) == candidate.get(field), f"{case_id}: changed {field}")
     previous = original["verification"]
     current = candidate["verification"]
+    mail_reviews = None
+    if case_id in MAIL_NATIVE_REVIEWS:
+        mail_reviews = compare_mail_reviews(case_id, previous, current)
     for field in set(previous) | set(current):
+        if field == "native" and mail_reviews is not None:
+            continue
         if field != "requirements":
             require(previous.get(field) == current.get(field), f"{case_id}: changed {field}")
 
@@ -117,7 +156,10 @@ def compare(original: dict, candidate: dict) -> dict:
                 for c in old["checkpoints"]
             ],
         })
-    return {"id": case_id, "steps": details, "requirements": checks, "added_steps": additions}
+    result = {"id": case_id, "steps": details, "requirements": checks, "added_steps": additions}
+    if mail_reviews is not None:
+        result["native_reviews"] = mail_reviews
+    return result
 
 
 def counts(cases: dict[str, dict]) -> dict:
