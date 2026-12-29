@@ -104,7 +104,8 @@ export function subscriptionFixture(
             ...(new URLSearchParams(location.search).get("jobs") === "1" ? ["pr.actionsTail"] : [])] : [])] } : {}),
     ...(fixture === "archived-run" && new URLSearchParams(window.location.search).get("artifacts") === "1"
       ? { windowLabel: "main", capabilities: ["artifact.retirement",
-        ...(new URLSearchParams(location.search).get("cleanup") === "1" ? ["worktree.recovery"] : [])] } : {}),
+        ...(new URLSearchParams(location.search).get("cleanup") === "1" ? ["worktree.recovery",
+          ...(new URLSearchParams(location.search).get("retained") === "1" ? ["worktree.retained"] : [])] : [])] } : {}),
     ...(fixture === "archived-run" && new URLSearchParams(window.location.search).get("undoCopies") === "1"
       ? { windowLabel: "main", capabilities: ["document.expiry"] } : {}),
     ...(fixture === "usage-calendar" ? { windowLabel: "main", capabilities: ["usage-ledger", "usage.calendar",

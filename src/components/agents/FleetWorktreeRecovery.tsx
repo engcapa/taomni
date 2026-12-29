@@ -8,6 +8,7 @@ import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore"
 import { useVaultStore as vault } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
+import { FleetRetainedCheckout } from "./FleetRetainedCheckout";
 import { useDeadline } from "./FleetApproval";
 
 type Step = "open" | "next" | "inspect" | "apply" | "back" | "cancel";
@@ -15,6 +16,9 @@ type Notice = "recoveryClosed" | "recoveryNoted" | "recoveryChanged" | "recovery
 
 export function FleetWorktreeRecovery({ epoch, ...target }: ArchiveTarget & { epoch: number }) {
   const t = useT();
+  // Unlock refreshes the private subscription. Do not let the previous
+  // snapshot offer a new inspection while its ownership is being replaced.
+  const subscription = fleet((s) => !s.loading && s.capabilities.includes("worktree.retained") && s.subscriptionId);
   const [page, setPage] = useState<Inventory>();
   const [selected, setSelected] = useState("");
   const [busy, setBusy] = useState<Step>();
@@ -114,6 +118,8 @@ export function FleetWorktreeRecovery({ epoch, ...target }: ArchiveTarget & { ep
   return <>
     <Button data-testid="fleet-checkout-open" ref={opener} busy={busy === "open"} disabled={!!busy || !!page}
       onClick={() => void act("open")}>{t("orchestration.recoveryOpen")}</Button>
+    {subscription && <FleetRetainedCheckout key={subscription} {...target} epoch={epoch}
+      subscription={subscription} disabled={!!busy || !!page} />}
     {notice && <p role={notice === "recoveryChanged" || notice === "recoveryUncertain" ? "alert" : "status"}
       data-testid="fleet-checkout-notice">{t(`orchestration.${notice}`)}</p>}
     {page && <Modal testId="fleet-checkout-modal" title={t("orchestration.recoveryTitle")}

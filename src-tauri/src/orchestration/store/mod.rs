@@ -75,7 +75,7 @@ impl OrchestrationStore {
                 let now = now_ms();
                 store
                     .conn
-                    .execute("DELETE FROM settings WHERE key IN ('retention.preview.v1','document.expiry.v1.pending','artifact.retire.v1.preview','checkpoint.review.v1') OR key GLOB 'provider.recheck.v1.*'", [])
+                    .execute("DELETE FROM settings WHERE key IN ('retention.preview.v1','document.expiry.v1.pending','artifact.retire.v1.preview','artifact.retire.v1.reconcile','checkpoint.review.v1') OR key GLOB 'provider.recheck.v1.*'", [])
                     .map_err(|e| super::scheduler::store_err("expire old cleanup consent", e))?;
                 // Query-local session evidence for usage and budget reconciliation.
                 store.conn.execute_batch(

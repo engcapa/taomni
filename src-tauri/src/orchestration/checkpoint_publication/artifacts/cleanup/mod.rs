@@ -2,6 +2,8 @@
 //! here can remove a checkout, a reference, or an existing quarantine.
 use super::*;
 mod origin;
+#[cfg(unix)]
+mod retained;
 pub(in crate::orchestration) use origin::Origin;
 #[cfg(test)]
 mod tests;
@@ -17,6 +19,10 @@ const OBSERVED: &str = "artifact.retire.v1.observed.";
     rename_all_fields = "camelCase"
 )]
 pub(in crate::orchestration) enum Operation {
+    #[cfg(unix)]
+    Retained {
+        action: retained::Action,
+    },
     List {
         after: Option<String>,
     },
@@ -96,6 +102,7 @@ fn list(s: &OrchestrationStore, run: &str, after: Option<&str>, now: i64) -> Res
         .prepare(
             "SELECT w.id,w.task_id,w.quarantined,CASE
             WHEN z.key IS NOT NULL THEN 'observed'
+            WHEN h.key IS NOT NULL THEN 'protected'
             WHEN c.key IS NULL OR NOT json_valid(c.value_json) THEN 'protected'
             WHEN json_extract(c.value_json,'$.state') IS NOT 'pending'
               OR json_extract(c.value_json,'$.generation') IS NOT ?3
@@ -106,6 +113,7 @@ fn list(s: &OrchestrationStore, run: &str, after: Option<&str>, now: i64) -> Res
          LEFT JOIN settings c ON c.key='worktree.cleanup.v1.'||w.id
          LEFT JOIN settings a ON a.key='artifact.retire.v1.checkout.'||w.id
          LEFT JOIN settings z ON z.key='artifact.retire.v1.observed.'||w.id
+         LEFT JOIN settings h ON h.key='artifact.retire.v1.retained.'||w.id
          WHERE w.run_id=?1 AND w.id>?2 AND (w.quarantined=1 OR CASE WHEN c.key IS NULL THEN 0
             WHEN NOT json_valid(c.value_json) THEN 1
             ELSE json_extract(c.value_json,'$.state') IS NOT 'removed' END)
@@ -137,6 +145,15 @@ fn list(s: &OrchestrationStore, run: &str, after: Option<&str>, now: i64) -> Res
 
 impl Item {
     fn load(s: &OrchestrationStore, run: &str, id: &str, now: i64) -> Result<Self> {
+        Self::bound(s, run, id, now, false)
+    }
+    fn bound(
+        s: &OrchestrationStore,
+        run: &str,
+        id: &str,
+        now: i64,
+        retained: bool,
+    ) -> Result<Self> {
         let archived = owned(s, run, now)?;
         let (task,dispatch,quarantine,raw,created,revision):(String,String,bool,String,i64,i64)=s.conn.query_row(
             "SELECT w.task_id,w.owner_dispatch_id,w.quarantined,c.value_json,c.updated_at,t.revision
@@ -152,10 +169,11 @@ impl Item {
               AND (SELECT COUNT(*) FROM worktrees WHERE owner_dispatch_id=d.id)=1
               AND (SELECT COUNT(*) FROM worktrees WHERE worktree_path=w.worktree_path)=1
               AND NOT EXISTS(SELECT 1 FROM settings WHERE key='artifact.retire.v1.observed.'||w.id)
+              AND (?3 OR NOT EXISTS(SELECT 1 FROM settings WHERE key='artifact.retire.v1.retained.'||w.id))
               AND NOT EXISTS(SELECT 1 FROM effects WHERE run_id=?1 AND state NOT IN ('confirmed','failed'))
               AND NOT EXISTS(SELECT 1 FROM budget_reservations WHERE dispatch_id=d.id AND state NOT IN ('settled','released'))
               AND NOT EXISTS(SELECT 1 FROM handoffs WHERE source_task_id=t.id AND delivery_state='pending')",
-              params![run,id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?))
+              params![run,id,retained],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?))
         ).map_err(|_|changed())?;
         let intent: Intent = serde_json::from_str(&raw).map_err(|_| changed())?;
         if !refs::segment(id)
@@ -383,6 +401,8 @@ fn apply(
 
 pub(super) fn execute(context: &Context<'_>, op: Operation) -> Result<Value> {
     match op {
+        #[cfg(unix)]
+        Operation::Retained { action } => retained::execute(context, action),
         Operation::List { after } => {
             let store = context.service.store_guard()?;
             list(&store, context.run, after.as_deref(), now_ms())

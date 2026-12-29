@@ -317,6 +317,8 @@ impl OrchestrationStore {
                 "document.expiry".into(),
                 "artifact.retirement".into(),
                 "worktree.recovery".into(),
+                #[cfg(unix)]
+                "worktree.retained".into(),
                 "model.artifacts".into(),
                 #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]
                 "acp.document".into(),

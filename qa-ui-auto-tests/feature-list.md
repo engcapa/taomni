@@ -17351,6 +17351,70 @@ controls:
   selector: '[data-testid="fleet-cli-note"]'
   kind: display
   optional: true
+- id: fleet-retained-open
+  selector: '[data-testid="fleet-retained-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-retained-error
+  selector: '[data-testid="fleet-retained-error"]'
+  kind: display
+  optional: true
+- id: fleet-retained-receipt
+  selector: '[data-testid="fleet-retained-receipt"]'
+  kind: display
+  optional: true
+- id: fleet-retained-modal
+  selector: '[data-testid="fleet-retained-modal"]'
+  kind: display
+  optional: true
+- id: fleet-retained-cancel
+  selector: '[data-testid="fleet-retained-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-retained-back
+  selector: '[data-testid="fleet-retained-back"]'
+  kind: interactive
+  optional: true
+- id: fleet-retained-keep
+  selector: '[data-testid="fleet-retained-keep"]'
+  kind: interactive
+  optional: true
+- id: fleet-retained-compare
+  selector: '[data-testid="fleet-retained-compare"]'
+  kind: interactive
+  optional: true
+- id: fleet-retained-next
+  selector: '[data-testid="fleet-retained-next"]'
+  kind: interactive
+  optional: true
+- id: fleet-retained-inspect
+  selector: '[data-testid="fleet-retained-inspect"]'
+  kind: interactive
+  optional: true
+- id: fleet-retained-choice
+  selector: '[data-testid="fleet-retained-choice"]'
+  kind: interactive
+  optional: true
+- id: fleet-retained-block
+  selector: '[data-testid="fleet-retained-block"]'
+  kind: display
+  optional: true
+- id: fleet-retained-evidence
+  selector: '[data-testid="fleet-retained-evidence"]'
+  kind: display
+  optional: true
+- id: fleet-retained-outcome
+  selector: '[data-testid="fleet-retained-outcome"]'
+  kind: display
+  optional: true
+- id: fleet-retained-expired
+  selector: '[data-testid="fleet-retained-expired"]'
+  kind: display
+  optional: true
+- id: fleet-retained-confirm
+  selector: '[data-testid="fleet-retained-confirm"]'
+  kind: interactive
+  optional: true
 - id: fleet-checkout-open
   selector: '[data-testid="fleet-checkout-open"]'
   kind: interactive
@@ -19141,6 +19205,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R481–R485 的 TC-AGENT-127 覆盖原归档目标、保留现场分类、读取与保全两次确认、撤回、差异、回执和再次核验。Unix 实际 Git、Vault、备份、重启、进程终态和操作系统权限须另取托管证据。
 
 R476–R480 的 TC-AGENT-126 覆盖独立 MySQL 普通索引、键列数和主键名称的单独计划和授权。范围不全、代理和取消证据分开显示。受限角色、真实 TLS 实例及一次性交付需托管核验。
 

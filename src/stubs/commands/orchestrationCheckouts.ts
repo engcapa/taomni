@@ -1,16 +1,90 @@
 import type { ArchiveTarget } from "../../lib/orchestration/artifactRetirement";
+import type { RetainedAction } from "../../lib/orchestration/retainedCheckout";
 import type { Operation } from "../../lib/orchestration/worktreeRecovery";
 
-let bound: { review: string; generation: string; worktreeId: string } | undefined;
+// Browser preview data only. No filesystem, real Git or native evidence.
+type Command = Operation | { type: "retained"; action: RetainedAction };
+type Ticket = { generation: string; review: string; worktreeId: string; expiresAtMs: number;
+  purpose: "cleanup" | "compare" | "keep" };
 
-export function checkoutFixture(request: ArchiveTarget & { command: { operation: Operation } }, generation: string) {
+let bound: Ticket | undefined;
+let saved: { worktreeId: string; generation: string; recordedAtMs: number } | undefined;
+
+export function resetCheckoutFixture() {
+  bound = undefined;
+  saved = undefined;
+}
+
+function issue(generation: string, worktreeId: string, purpose: Ticket["purpose"], expiresAtMs = Date.now() + 60000) {
+  const review = crypto.randomUUID();
+  bound = { generation, worktreeId, purpose, expiresAtMs, review };
+  return { review, expiresAtMs };
+}
+
+function claim(generation: string, review: string, retained: boolean) {
+  const ticket = bound;
+  if (ticket?.review !== review || ticket.generation !== generation || (ticket.purpose === "cleanup") === retained) {
+    throw new Error();
+  }
+  bound = undefined;
+  return ticket;
+}
+
+function retainedFixture(target: ArchiveTarget, action: RetainedAction) {
+  const { generation } = target;
+  if (action.type === "dismiss") {
+    claim(generation, action.review, true);
+    return { ...target, status: "dismissed", review: action.review };
+  }
+  const { worktreeId } = action;
+  const dispatchId = worktreeId.slice(3);
+  const taskId = "T-" + (140 + Number(worktreeId.slice(-2)));
+  const evidence = { ...target, worktreeId, gitLocked: true, quarantined: true };
+  const previousAtMs = saved?.generation === generation && saved.worktreeId === worktreeId ? saved.recordedAtMs : null;
+  const data = { files: 2, bytes: 1536 };
+  const reject = (reason: string) => ({ ...target, status: "protected", worktreeId, reason });
+  if (action.type === "inspect") {
+    bound = undefined;
+    if (worktreeId === "wt-d-01") return reject("notQuarantined");
+    if (worktreeId === "wt-d-03") return reject("noOrigin");
+    if (worktreeId === "wt-d-02" || worktreeId === "wt-d-04") return reject("otherReceipt");
+    if (worktreeId === "wt-d-11") return reject("missing");
+    if (!["wt-d-05", "wt-d-06", "wt-d-07"].includes(worktreeId)) return reject("busy");
+    return { ...evidence, status: "inspection", taskId, dispatchId, ...issue(generation, worktreeId, "compare"),
+      previousAtMs, startedAtMs: 1700000000000, limitEntries: 128, limitBytes: 16777216,
+      repoRoot: "/disposable/source", checkout: "/disposable/trees/" + target.runId + "/" + dispatchId,
+      branch: "taomni/attempt/" + dispatchId, head: "b".repeat(40) };
+  }
+  const ticket = claim(generation, action.review, true);
+  if (ticket.worktreeId !== worktreeId || !action.confirmed || action.type !== ticket.purpose
+    || ticket.expiresAtMs <= Date.now()) throw new Error();
+  if (action.type === "compare") {
+    if (worktreeId === "wt-d-07") return reject("unsafeEntry");
+    const status = worktreeId === "wt-d-06" ? "different" : previousAtMs === null ? "matched" : "same";
+    const review = status === "matched" ? issue(generation, worktreeId, "keep", ticket.expiresAtMs).review : null;
+    return { ...evidence, ...data, status, previousAtMs, inspection: action.review, review, expiresAtMs: ticket.expiresAtMs };
+  }
+  if (worktreeId !== "wt-d-05" || previousAtMs !== null) throw new Error();
+  const recordedAtMs = Date.now();
+  saved = { generation, worktreeId, recordedAtMs };
+  return { ...evidence, ...data, taskId, dispatchId, status: "kept", review: action.review,
+    cleanupPending: true, filesChanged: false, recordedAtMs };
+}
+
+export function checkoutFixture(request: ArchiveTarget & { command: { operation: Command } }, generation: string) {
   if (request.generation !== generation || request.runId !== "run-billing-1"
     || new URLSearchParams(location.search).get("cleanup") !== "1") throw new Error();
   const target = { generation, runId: request.runId };
   const operation = request.command.operation;
+  const retained = new URLSearchParams(location.search).get("retained") === "1";
+  if (operation.type === "retained") {
+    if (!retained) throw new Error();
+    return retainedFixture(target, operation.action);
+  }
   const row = (i: number) => ({
-    worktreeId: "wt-d-" + String(i).padStart(2, "0"), taskId: "T-" + (140 + i), quarantined: i === 2,
-    state: i === 3 ? "protected" : i === 4 ? "observed" : "check",
+    worktreeId: "wt-d-" + String(i).padStart(2, "0"), taskId: "T-" + (140 + i), quarantined: i === 2 || (retained && i >= 3),
+    state: i === 3 || (retained && saved?.generation === generation && i === 5)
+      ? "protected" : i === 4 ? "observed" : "check",
   });
   if (operation.type === "list") {
     if (operation.after !== null && operation.after !== row(10).worktreeId) throw new Error();
@@ -18,10 +92,10 @@ export function checkoutFixture(request: ArchiveTarget & { command: { operation:
       items: operation.after ? [row(11)] : Array.from({ length: 10 }, (_, i) => row(i + 1)) };
   }
   if (operation.type === "dismiss") {
-    if (bound?.review !== operation.review || bound.generation !== generation) throw new Error();
-    bound = undefined;
+    claim(generation, operation.review, false);
     return { ...target, status: "dismissed", review: operation.review };
   }
+  if (operation.type === "inspect") bound = undefined;
   const worktreeId = operation.worktreeId;
   if (![row(1).worktreeId, row(2).worktreeId].includes(worktreeId)) return { ...target, status: "protected", worktreeId };
   const known = worktreeId === row(2).worktreeId;
@@ -30,15 +104,13 @@ export function checkoutFixture(request: ArchiveTarget & { command: { operation:
   const decision = known ? "closeReceipt" : "recordAbsence";
   const selected = { ...target, taskId, quarantined, worktreeId, decision, dispatchId };
   if (operation.type === "inspect") {
-    const review = crypto.randomUUID();
-    bound = { review, worktreeId, generation };
-    return { ...selected, status: "review", review, expiresAtMs: Date.now() + 60000,
+    return { ...selected, status: "review", ...issue(generation, worktreeId, "cleanup"),
       startedAtMs: 1700000000000, verifiedAtMs: known ? 1700000003000 : null,
       repoRoot: "/disposable/source", checkout: "/disposable/trees/" + request.runId + "/" + dispatchId,
       branch: "taomni/attempt/" + dispatchId, head: "a".repeat(40) };
   }
-  if (!operation.confirmed || bound?.review !== operation.review || bound.worktreeId !== worktreeId
-    || bound.generation !== generation || decision !== operation.decision) throw new Error();
-  bound = undefined;
+  const ticket = claim(generation, operation.review, false);
+  if (!operation.confirmed || ticket.worktreeId !== worktreeId || ticket.expiresAtMs <= Date.now()
+    || decision !== operation.decision) throw new Error();
   return { ...selected, review: operation.review, filesChanged: false, status: known ? "receiptClosed" : "absenceRecorded" };
 }

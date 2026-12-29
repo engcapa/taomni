@@ -13,6 +13,9 @@ use std::path::{Path, PathBuf};
 #[cfg(unix)]
 #[path = "git_branch_list/mod.rs"]
 pub(super) mod listing;
+#[cfg(unix)]
+#[path = "git_retained.rs"]
+pub(super) mod retained;
 
 fn denied() -> OrchestrationError {
     OrchestrationError::new(ErrorCode::ScopeDenied, false, "orch.error.worktreeNotBound")

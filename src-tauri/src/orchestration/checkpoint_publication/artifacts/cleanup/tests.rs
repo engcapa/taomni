@@ -283,3 +283,7 @@ fn r346_funding_dispatch_and_archive_changes_block_a_previously_settled_candidat
 #[cfg(target_os = "linux")]
 #[path = "hosted.rs"]
 mod hosted;
+
+#[cfg(unix)]
+#[path = "retained_tests.rs"]
+mod retained_tests;

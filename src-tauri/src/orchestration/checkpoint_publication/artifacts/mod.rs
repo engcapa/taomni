@@ -227,6 +227,20 @@ pub(crate) fn execute(
 ) -> Result<Value> {
     authorize(actor)?;
     let req: Request = serde_json::from_value(raw).map_err(|_| invalid())?;
+    #[cfg(unix)]
+    if matches!(
+        &req.command,
+        Action::Cleanup {
+            operation: cleanup::Operation::Retained { .. }
+        }
+    ) && (actor.device_id.as_deref() != Some("local-desktop")
+        || actor.run_id.is_some()
+        || actor.dispatch_id.is_some()
+        || actor.epoch.is_some()
+        || service.is_frozen())
+    {
+        return Err(changed());
+    }
     if !refs::segment(&req.run_id)
         || req.generation != service.generation()
         || !service.is_primary_writer()

@@ -1,0 +1,687 @@
+id: TC-AGENT-127
+title: Check retained checkout evidence without retrying a failed Git cleanup
+description: Synthetic browser evidence for independent inspection, file read consent and one saved baseline. Native
+  Git, private storage, quarantine, Vault interruption and repeated comparison require hosted verification.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&retained=1
+- vault_first_run: qa-agent-127
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- assert_enabled: '[data-testid="fleet-checkout-open"]'
+- assert_enabled: '[data-testid="fleet-retained-open"]'
+- click: '[data-testid="fleet-retained-open"]'
+- wait_for: '[data-testid="fleet-retained-modal"]'
+- assert_focus_on: '[data-testid="fleet-retained-cancel"]'
+- assert_disabled: '[data-testid="fleet-retained-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-retained-modal"]'
+    contains: cannot remove files
+- select_option:
+    selector: '[data-testid="fleet-retained-choice"]'
+    value: wt-d-03
+- click: '[data-testid="fleet-retained-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-retained-block"]'
+    contains: missing or unreadable
+- assert_not_visible: '[data-testid="fleet-retained-evidence"]'
+- assert_not_visible: '[data-testid="fleet-retained-compare"]'
+- select_option:
+    selector: '[data-testid="fleet-retained-choice"]'
+    value: wt-d-02
+- click: '[data-testid="fleet-retained-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-retained-block"]'
+    contains: Review checkout cleanup
+- assert_not_visible: '[data-testid="fleet-retained-evidence"]'
+- assert_not_visible: '[data-testid="fleet-retained-compare"]'
+- select_option:
+    selector: '[data-testid="fleet-retained-choice"]'
+    value: wt-d-08
+- click: '[data-testid="fleet-retained-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-retained-block"]'
+    contains: without removing lock files
+- assert_not_visible: '[data-testid="fleet-retained-evidence"]'
+- assert_not_visible: '[data-testid="fleet-retained-compare"]'
+- click: '[data-testid="fleet-retained-next"]'
+- assert_not_visible: '[data-testid="fleet-retained-block"]'
+- assert_not_visible: '[data-testid="fleet-retained-next"]'
+- select_option:
+    selector: '[data-testid="fleet-retained-choice"]'
+    value: wt-d-11
+- click: '[data-testid="fleet-retained-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-retained-block"]'
+    contains: verify the absence separately
+- press:
+    selector: '[data-testid="fleet-retained-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-retained-modal"]'
+- assert_focus_on: '[data-testid="fleet-retained-open"]'
+- click: '[data-testid="fleet-retained-open"]'
+- wait_for: '[data-testid="fleet-retained-modal"]'
+- assert_focus_on: '[data-testid="fleet-retained-cancel"]'
+- assert_disabled: '[data-testid="fleet-retained-inspect"]'
+- select_option:
+    selector: '[data-testid="fleet-retained-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-retained-inspect"]'
+- assert_focus_on: '[data-testid="fleet-retained-cancel"]'
+- assert_disabled: '[data-testid="fleet-retained-compare"]'
+- assert_not_visible: '[data-testid="fleet-retained-keep"]'
+- assert_text:
+    selector: '[data-testid="fleet-retained-evidence"]'
+    contains: /disposable/trees/run-billing-1/d-05
+- assert_text:
+    selector: '[data-testid="fleet-retained-evidence"]'
+    contains: taomni/attempt/d-05
+- assert_text:
+    selector: '[data-testid="fleet-retained-evidence"]'
+    contains: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+- assert_text:
+    selector: '[data-testid="fleet-retained-evidence"]'
+    contains: Git has a worktree lock
+- assert_text:
+    selector: '[data-testid="fleet-retained-modal"]'
+    contains: hidden and ignored files
+- assert_text:
+    selector: '[data-testid="fleet-retained-modal"]'
+    contains: 16 MiB
+- press:
+    selector: '[data-testid="fleet-retained-confirm"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-retained-compare"]'
+- click: '[data-testid="fleet-retained-compare"]'
+- assert_focus_on: '[data-testid="fleet-retained-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-retained-outcome"]'
+    contains: 2 · 1536 bytes
+- assert_text:
+    selector: '[data-testid="fleet-retained-outcome"]'
+    contains: Matches the original clean fingerprint
+- assert_disabled: '[data-testid="fleet-retained-keep"]'
+- press:
+    selector: '[data-testid="fleet-retained-confirm"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-retained-keep"]'
+- click: '[data-testid="fleet-retained-back"]'
+- assert_not_visible: '[data-testid="fleet-retained-evidence"]'
+- assert_not_visible: '[data-testid="fleet-retained-receipt"]'
+- click: '[data-testid="fleet-retained-cancel"]'
+- assert_focus_on: '[data-testid="fleet-retained-open"]'
+- click: '[data-testid="fleet-retained-open"]'
+- wait_for: '[data-testid="fleet-retained-modal"]'
+- assert_focus_on: '[data-testid="fleet-retained-cancel"]'
+- assert_disabled: '[data-testid="fleet-retained-inspect"]'
+- select_option:
+    selector: '[data-testid="fleet-retained-choice"]'
+    value: wt-d-07
+- click: '[data-testid="fleet-retained-inspect"]'
+- assert_focus_on: '[data-testid="fleet-retained-cancel"]'
+- assert_disabled: '[data-testid="fleet-retained-compare"]'
+- assert_not_visible: '[data-testid="fleet-retained-keep"]'
+- press:
+    selector: '[data-testid="fleet-retained-confirm"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-retained-compare"]'
+- click: '[data-testid="fleet-retained-compare"]'
+- assert_focus_on: '[data-testid="fleet-retained-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-retained-block"]'
+    contains: special file prevents a complete read
+- assert_not_visible: '[data-testid="fleet-retained-outcome"]'
+- assert_not_visible: '[data-testid="fleet-retained-keep"]'
+- select_option:
+    selector: '[data-testid="fleet-retained-choice"]'
+    value: wt-d-06
+- click: '[data-testid="fleet-retained-inspect"]'
+- assert_focus_on: '[data-testid="fleet-retained-cancel"]'
+- assert_disabled: '[data-testid="fleet-retained-compare"]'
+- assert_not_visible: '[data-testid="fleet-retained-keep"]'
+- press:
+    selector: '[data-testid="fleet-retained-confirm"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-retained-compare"]'
+- click: '[data-testid="fleet-retained-compare"]'
+- assert_focus_on: '[data-testid="fleet-retained-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-retained-outcome"]'
+    contains: clean fingerprint does not match
+- assert_text:
+    selector: '[data-testid="fleet-retained-outcome"]'
+    contains: original archive
+- assert_not_visible: '[data-testid="fleet-retained-confirm"]'
+- assert_not_visible: '[data-testid="fleet-retained-keep"]'
+- click: '[data-testid="fleet-retained-back"]'
+- assert_not_visible: '[data-testid="fleet-retained-outcome"]'
+- select_option:
+    selector: '[data-testid="fleet-retained-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-retained-inspect"]'
+- assert_focus_on: '[data-testid="fleet-retained-cancel"]'
+- assert_disabled: '[data-testid="fleet-retained-compare"]'
+- assert_not_visible: '[data-testid="fleet-retained-keep"]'
+- assert_text:
+    selector: '[data-testid="fleet-retained-evidence"]'
+    contains: No successful removal or local baseline
+- press:
+    selector: '[data-testid="fleet-retained-confirm"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-retained-compare"]'
+- click: '[data-testid="fleet-retained-compare"]'
+- assert_focus_on: '[data-testid="fleet-retained-cancel"]'
+- assert_disabled: '[data-testid="fleet-retained-keep"]'
+- click: '[data-testid="fleet-retained-confirm"]'
+- press:
+    selector: '[data-testid="fleet-retained-keep"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-retained-receipt"]'
+    contains: T-145 · wt-d-05
+- assert_text:
+    selector: '[data-testid="fleet-retained-receipt"]'
+    contains: Cleanup stays pending and quarantine remains
+- assert_not_visible: '[data-testid="fleet-retained-modal"]'
+- assert_focus_on: '[data-testid="fleet-retained-open"]'
+- click: '[data-testid="fleet-retained-open"]'
+- wait_for: '[data-testid="fleet-retained-modal"]'
+- assert_focus_on: '[data-testid="fleet-retained-cancel"]'
+- assert_disabled: '[data-testid="fleet-retained-inspect"]'
+- select_option:
+    selector: '[data-testid="fleet-retained-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-retained-inspect"]'
+- assert_focus_on: '[data-testid="fleet-retained-cancel"]'
+- assert_disabled: '[data-testid="fleet-retained-compare"]'
+- assert_not_visible: '[data-testid="fleet-retained-keep"]'
+- assert_text:
+    selector: '[data-testid="fleet-retained-evidence"]'
+    contains: Baseline recorded
+- press:
+    selector: '[data-testid="fleet-retained-confirm"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-retained-compare"]'
+- click: '[data-testid="fleet-retained-compare"]'
+- assert_focus_on: '[data-testid="fleet-retained-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-retained-outcome"]'
+    contains: saved file attributes still match
+- assert_not_visible: '[data-testid="fleet-retained-keep"]'
+- assert_not_visible: '[data-testid="fleet-retained-confirm"]'
+- press:
+    selector: '[data-testid="fleet-retained-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-retained-open"]'
+- assert_not_visible: '[data-testid="fleet-retained-error"]'
+- click: '[data-testid="fleet-refresh-btn"]'
+- assert_enabled: '[data-testid="fleet-retained-open"]'
+- click: '[data-testid="fleet-retained-open"]'
+- assert_focus_on: '[data-testid="fleet-retained-cancel"]'
+- assert_disabled: '[data-testid="fleet-retained-inspect"]'
+- assert_not_visible: '[data-testid="fleet-retained-evidence"]'
+- assert_not_visible: '[data-testid="fleet-retained-confirm"]'
+- click: '[data-testid="fleet-retained-cancel"]'
+- assert_focus_on: '[data-testid="fleet-retained-open"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Distinguish unsupported, busy and missing evidence before any file access.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 9
+    - 14
+    - 15
+    - 19
+    - 20
+    - 24
+    - 25
+    - 29
+    - 32
+    - 33
+    - 35
+    checkpoints:
+    - step: 3
+      expectation: Start in an isolated profile.
+    - step: 5
+      expectation: Open the archived run from the task board.
+    - step: 7
+      expectation: The earlier removal receipt review remains available.
+    - step: 8
+      expectation: The separate retained checkout capability is available.
+    - step: 10
+      expectation: Open a fresh inventory for this archived run.
+    - step: 11
+      expectation: Focus starts on the safe action.
+    - step: 12
+      expectation: No checkout is selected by default.
+    - step: 13
+      expectation: The non-destructive boundary is visible.
+    - step: 16
+      expectation: A legacy checkout needs the original local source.
+    - step: 17
+      expectation: No path or branch is displayed for a protected entry.
+    - step: 18
+      expectation: No file consent is offered for unverifiable evidence.
+    - step: 21
+      expectation: Route existing removal records to the original review.
+    - step: 22
+      expectation: No path or branch is displayed for a protected entry.
+    - step: 23
+      expectation: No file consent is offered for unverifiable evidence.
+    - step: 26
+      expectation: Wait for an in-progress Git update.
+    - step: 27
+      expectation: No path or branch is displayed for a protected entry.
+    - step: 28
+      expectation: No file consent is offered for unverifiable evidence.
+    - step: 30
+      expectation: Clear the previous reason when paging.
+    - step: 31
+      expectation: This is the final page.
+    - step: 34
+      expectation: Missing entries need a distinct absence review.
+    - step: 36
+      expectation: Escape dismisses the review.
+    - step: 37
+      expectation: Return to the original opener.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 10
+    - 11
+    - 12
+    - 13
+    - 16
+    - 17
+    - 18
+    - 21
+    - 22
+    - 23
+    - 26
+    - 27
+    - 28
+    - 30
+    - 31
+    - 34
+    - 36
+    - 37
+  - id: R2
+    requirement: Separate file reading from the second decision and allow withdrawal after a match.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-CHK-01
+    - UI-CHK-03
+    actions:
+    - 38
+    - 42
+    - 43
+    - 53
+    - 55
+    - 60
+    - 62
+    - 65
+    checkpoints:
+    - step: 39
+      expectation: Open a fresh inventory for this archived run.
+    - step: 40
+      expectation: Focus starts on the safe action.
+    - step: 41
+      expectation: No checkout is selected by default.
+    - step: 44
+      expectation: The returned evidence does not authorize reading files.
+    - step: 45
+      expectation: A separate read confirmation is required.
+    - step: 46
+      expectation: No baseline can be saved before a match.
+    - step: 47
+      expectation: Bind the exact original target.
+    - step: 48
+      expectation: Show the branch under review.
+    - step: 49
+      expectation: Show the complete pinned commit.
+    - step: 50
+      expectation: Keep the original checkout lock.
+    - step: 51
+      expectation: Disclose exactly which files the comparison may read.
+    - step: 52
+      expectation: Bound the review and keep limits visible.
+    - step: 54
+      expectation: One read decision enables comparison only.
+    - step: 56
+      expectation: Focus returns to the safe action.
+    - step: 57
+      expectation: Show only aggregate evidence.
+    - step: 58
+      expectation: Distinguish a content match from removal.
+    - step: 59
+      expectation: The earlier read cannot authorize a saved baseline.
+    - step: 61
+      expectation: Explicit consent would permit a new check and one saved receipt.
+    - step: 63
+      expectation: Discard the decision and remove the selected paths.
+    - step: 64
+      expectation: Cancellation saved no baseline.
+    - step: 66
+      expectation: Cancel the inventory and return to the original opener.
+    results:
+    - 39
+    - 40
+    - 41
+    - 44
+    - 45
+    - 46
+    - 47
+    - 48
+    - 49
+    - 50
+    - 51
+    - 52
+    - 54
+    - 56
+    - 57
+    - 58
+    - 59
+    - 61
+    - 63
+    - 64
+    - 66
+  - id: R3
+    requirement: Keep unsafe files and a fingerprint difference protected.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-CHK-01
+    - UI-CHK-03
+    actions:
+    - 67
+    - 71
+    - 72
+    - 76
+    - 78
+    - 83
+    - 84
+    - 88
+    - 90
+    - 96
+    checkpoints:
+    - step: 68
+      expectation: Open a fresh inventory for this archived run.
+    - step: 69
+      expectation: Focus starts on the safe action.
+    - step: 70
+      expectation: No checkout is selected by default.
+    - step: 73
+      expectation: The returned evidence does not authorize reading files.
+    - step: 74
+      expectation: A separate read confirmation is required.
+    - step: 75
+      expectation: No baseline can be saved before a match.
+    - step: 77
+      expectation: One read decision enables comparison only.
+    - step: 79
+      expectation: Focus returns to the safe action.
+    - step: 80
+      expectation: Incomplete evidence is not actionable.
+    - step: 81
+      expectation: A partial scan has no file count or result.
+    - step: 82
+      expectation: Do not offer a write on incomplete evidence.
+    - step: 85
+      expectation: The returned evidence does not authorize reading files.
+    - step: 86
+      expectation: A separate read confirmation is required.
+    - step: 87
+      expectation: No baseline can be saved before a match.
+    - step: 89
+      expectation: One read decision enables comparison only.
+    - step: 91
+      expectation: Focus returns to the safe action.
+    - step: 92
+      expectation: Disagreement remains inconclusive.
+    - step: 93
+      expectation: Guide the owner to the archive comparison.
+    - step: 94
+      expectation: No further decision is available.
+    - step: 95
+      expectation: A difference cannot establish a baseline.
+    - step: 97
+      expectation: No previous result remains attached to the next selection.
+    results:
+    - 68
+    - 69
+    - 70
+    - 73
+    - 74
+    - 75
+    - 77
+    - 79
+    - 80
+    - 81
+    - 82
+    - 85
+    - 86
+    - 87
+    - 89
+    - 91
+    - 92
+    - 93
+    - 94
+    - 95
+    - 97
+  - id: R4
+    requirement: Save the exact local receipt and compare again without overwriting it.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-CHK-01
+    - UI-CHK-03
+    actions:
+    - 98
+    - 99
+    - 104
+    - 106
+    - 109
+    - 110
+    - 115
+    - 119
+    - 120
+    - 125
+    - 127
+    - 132
+    - 135
+    - 137
+    - 142
+    checkpoints:
+    - step: 100
+      expectation: The returned evidence does not authorize reading files.
+    - step: 101
+      expectation: A separate read confirmation is required.
+    - step: 102
+      expectation: No baseline can be saved before a match.
+    - step: 103
+      expectation: The cancelled decision did not save the first result.
+    - step: 105
+      expectation: One read decision enables comparison only.
+    - step: 107
+      expectation: Focus returns to the safe action.
+    - step: 108
+      expectation: A new confirmation belongs to this match only.
+    - step: 111
+      expectation: The receipt belongs to the reviewed worktree.
+    - step: 112
+      expectation: A baseline does not confirm removal or release quarantine.
+    - step: 113
+      expectation: Dismiss evidence after the confirmed action.
+    - step: 114
+      expectation: Return to the original main window control.
+    - step: 116
+      expectation: Open a fresh inventory for this archived run.
+    - step: 117
+      expectation: Focus starts on the safe action.
+    - step: 118
+      expectation: No checkout is selected by default.
+    - step: 121
+      expectation: The returned evidence does not authorize reading files.
+    - step: 122
+      expectation: A separate read confirmation is required.
+    - step: 123
+      expectation: No baseline can be saved before a match.
+    - step: 124
+      expectation: The next inspection reads the saved date.
+    - step: 126
+      expectation: One read decision enables comparison only.
+    - step: 128
+      expectation: Focus returns to the safe action.
+    - step: 129
+      expectation: Report the comparison with the first baseline.
+    - step: 130
+      expectation: A new baseline cannot replace the first one.
+    - step: 131
+      expectation: The previous read has no pending approval.
+    - step: 133
+      expectation: The owner can open a different entry.
+    - step: 134
+      expectation: No stale error remains after a successful review.
+    - step: 136
+      expectation: The retained view can be reopened after a refreshed subscription.
+    - step: 138
+      expectation: The owner starts from the new selection screen.
+    - step: 139
+      expectation: The previous item is not implicitly selected.
+    - step: 140
+      expectation: The old evidence has been withdrawn.
+    - step: 141
+      expectation: No file decision passes to the new subscription.
+    - step: 143
+      expectation: Closing the new list returns to its own opener.
+    - step: 144
+      expectation: No renderer crashes during cancellation, file disagreement, baseline recording or reinspection.
+    results:
+    - 100
+    - 101
+    - 102
+    - 103
+    - 105
+    - 107
+    - 108
+    - 111
+    - 112
+    - 113
+    - 114
+    - 116
+    - 117
+    - 118
+    - 121
+    - 122
+    - 123
+    - 124
+    - 126
+    - 128
+    - 129
+    - 130
+    - 131
+    - 133
+    - 134
+    - 136
+    - 138
+    - 139
+    - 140
+    - 141
+    - 143
+    - 144
+  visual:
+  - check: Check the two consent steps in the original main window
+    method: manual
+    reason: Verify English and Chinese, both themes, minimum and maximum font-size settings and a narrow main window.
+      Confirm untruncated selectable paths, isolated text direction, keyboard and IME behavior, Escape, focus return,
+      announcement of errors, scroll access to the footer, expiry and immediate dismissal on Vault transition. On macOS
+      check the actual menu and keyboard routing separately from WebView events.
+  native:
+  - check: Run the isolated Linux Git retained-checkout contract on matching source
+    method: external
+    reason: Use orchestration_native_retained_checkout_preserves_a_failed_locked_removal on a disposable profile and
+      local repository. Record the failed real Git removal, retained checkout and lock, pending intent, preserved branch,
+      separate comparison, dismissal, first consented baseline, recheck after restart and later modified bytes. Preserve
+      exact SHA, runner, build and filtered test result. The worker exit is supplied and needs independent real evidence.
+  - check: Verify native authority, cancellation and backup boundaries
+    method: external
+    reason: Use QA builds on Linux and macOS. Confirm an actual reclaimed worker and failed locked checkout removal.
+      Inspect from the authenticated main owner only. Withhold read consent and confirm no checkout payload read. Interrupt
+      a read by locking the Vault or dismissing. Confirm no new baseline or audit. Test a changed registration, file
+      replacement, symlinks, offline volume and a restored copy. Keep Git files, branch, locks, backup and original cleanup
+      unchanged. Verify the successful local audit includes no contents, individual names, paths or lock reason. Confirm
+      Windows and an older client have no new control.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-KEY-01
+- UI-SEL-01

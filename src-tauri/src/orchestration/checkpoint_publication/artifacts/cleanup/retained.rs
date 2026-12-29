@@ -1,0 +1,424 @@
+//! An owner can verify a retained, quarantined checkout, keep a single
+//! local baseline and compare it again. No cleanup command is issued.
+use super::*;
+use crate::orchestration::git_branch_read::retained::{
+    Anchor, Issue, MAX_BYTES, MAX_ENTRIES, Probe, Sample,
+};
+use std::time::Instant;
+
+#[path = "retained_record.rs"]
+mod record;
+
+#[derive(Deserialize)]
+#[serde(
+    tag = "type",
+    deny_unknown_fields,
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub(in crate::orchestration) enum Action {
+    Inspect {
+        worktree_id: String,
+    },
+    Compare {
+        worktree_id: String,
+        review: String,
+        confirmed: bool,
+    },
+    Keep {
+        worktree_id: String,
+        review: String,
+        confirmed: bool,
+    },
+    Dismiss {
+        review: String,
+    },
+}
+
+struct Candidate {
+    item: Item,
+    fingerprint: String,
+    prior: Option<record::Saved>,
+}
+
+fn protected(id: &str, reason: impl Serialize) -> Value {
+    json!({"status":"protected","worktreeId":id,"reason":reason})
+}
+
+// Do not even open a directory for a copied, unauthorized, unrelated or
+// pre-upgrade record. Distinguish the remedy without exposing its path.
+fn obstruction(s: &OrchestrationStore, run: &str, id: &str) -> Result<Option<&'static str>> {
+    s.conn.query_row(
+      "SELECT CASE
+       WHEN c.key IS NULL OR NOT json_valid(c.value_json) THEN 'noOrigin'
+       WHEN json_type(c.value_json,'$.detached') IS NOT NULL
+         OR json_extract(c.value_json,'$.generation') IS NOT ?3 THEN 'detached'
+       WHEN z.key IS NOT NULL OR json_extract(c.value_json,'$.state') IS NOT 'pending' THEN 'otherReceipt'
+       WHEN a.key IS NULL OR NOT json_valid(a.value_json) THEN 'noOrigin'
+       WHEN json_type(a.value_json,'$.verifiedAtMs') IS NOT 'null' THEN 'otherReceipt'
+       WHEN w.quarantined!=1 THEN 'notQuarantined'
+       WHEN d.id IS NULL OR d.environment_id!='local' OR d.agent_id!=t.agent_id
+         OR EXISTS(SELECT 1 FROM tasks u WHERE u.run_id=w.run_id
+              AND (u.active_dispatch_id IS NOT NULL OR u.state NOT IN ('completed','failed','cancelled','circuit_broken')))
+         OR EXISTS(SELECT 1 FROM dispatches x JOIN tasks y ON x.task_id=y.id WHERE y.run_id=w.run_id AND
+             (x.state!='settled' OR x.settled_at IS NULL OR x.slot_held!=0
+             OR EXISTS(SELECT 1 FROM budget_reservations b WHERE b.dispatch_id=x.id AND b.state NOT IN ('settled','released'))
+             OR EXISTS(SELECT 1 FROM questions q WHERE q.dispatch_id=x.id AND q.status='open')
+             OR EXISTS(SELECT 1 FROM approvals p WHERE p.dispatch_id=x.id AND p.state IN ('open','allowed') AND p.consumed_at IS NULL)))
+         OR EXISTS(SELECT 1 FROM effects e WHERE e.run_id=w.run_id AND e.state NOT IN ('confirmed','failed'))
+         OR EXISTS(SELECT 1 FROM pr_watches p WHERE p.run_id=w.run_id AND p.terminated=0)
+         OR EXISTS(SELECT 1 FROM handoffs h JOIN tasks u ON u.id=h.source_task_id
+              WHERE u.run_id=w.run_id AND h.delivery_state='pending') THEN 'dependency'
+       ELSE NULL END
+       FROM worktrees w JOIN tasks t ON t.id=w.task_id AND t.run_id=w.run_id
+       LEFT JOIN dispatches d ON d.id=w.owner_dispatch_id AND d.task_id=t.id
+       LEFT JOIN settings c ON c.key='worktree.cleanup.v1.'||w.id
+       LEFT JOIN settings a ON a.key='artifact.retire.v1.checkout.'||w.id
+       LEFT JOIN settings z ON z.key='artifact.retire.v1.observed.'||w.id
+       WHERE w.id=?1 AND w.run_id=?2",
+       params![id,run,s.generation()],|r|r.get::<_,Option<String>>(0)
+    ).map_err(|_|changed()).and_then(|reason|match reason.as_deref(){
+        None=>Ok(None),
+        Some("noOrigin")=>Ok(Some("noOrigin")),
+        Some("detached")=>Ok(Some("detached")),
+        Some("otherReceipt")=>Ok(Some("otherReceipt")),
+        Some("notQuarantined")=>Ok(Some("notQuarantined")),
+        Some("dependency")=>Ok(Some("dependency")),
+        _=>Err(changed()),
+    })
+}
+
+impl Candidate {
+    fn load(s: &OrchestrationStore, run: &str, key: &str, now: i64) -> Result<Self> {
+        if obstruction(s, run, key)?.is_some() {
+            return Err(changed());
+        }
+        let item = Item::bound(s, run, key, now, true)?;
+        let source = &item.receipt.origin;
+        if !item.quarantine
+            || item.receipt.verified_at_ms.is_some()
+            || !refs::segment(&source.admin)
+            || source.branch.len() > 256
+            || !source.branch.split('/').all(refs::segment)
+            || !refs::oid(&source.head)
+        {
+            return Err(changed());
+        }
+        let raw: Intent = serde_json::from_str(&item.raw).map_err(|_| changed())?;
+        let prior = record::load(s, &item, now)?;
+        Ok(Self {
+            item,
+            fingerprint: raw.fingerprint,
+            prior,
+        })
+    }
+
+    fn anchor(&self) -> Anchor<'_> {
+        let source = &self.item.receipt.origin;
+        Anchor {
+            repo: &source.repo.root,
+            common: &source.repo.common,
+            checkout: &source.checkout,
+            repo_id: &source.repo.location,
+            common_digest: &source.repo.identity,
+            parent_id: &source.parent,
+            checkout_id: &source.object,
+            admin: &source.admin,
+            admin_id: &source.admin_id,
+            branch: &source.branch,
+            head: &source.head,
+        }
+    }
+
+    fn current(&self, s: &OrchestrationStore, run: &str, now: i64, probe: &Probe) -> Result<()> {
+        let fresh = Self::load(s, run, &self.item.key, now)?;
+        if fresh.item.stamp != self.item.stamp
+            || fresh.prior != self.prior
+            || self.anchor().open().map_err(|_| changed())?.stamp != probe.stamp
+        {
+            return Err(changed());
+        }
+        Ok(())
+    }
+
+    fn stamp(&self, probe: &Probe) -> Result<String> {
+        digest(&(
+            "worktree.retained.review.v1",
+            &self.item.stamp,
+            &probe.stamp,
+            &self.prior,
+        ))
+    }
+
+    fn view(&self, probe: &Probe, review: &str, deadline: i64) -> Value {
+        let origin = &self.item.receipt.origin;
+        json!({"status":"inspection","worktreeId":self.item.key,"taskId":self.item.task,
+            "dispatchId":self.item.dispatch,"quarantined":true,"startedAtMs":self.item.created,
+            "review":review,"expiresAtMs":deadline,"previousAtMs":self.prior.as_ref().map(|p|p.time),
+            "checkout":origin.checkout,"repoRoot":origin.repo.root,"branch":origin.branch,"head":origin.head,
+            "gitLocked":probe.locked,"limitEntries":MAX_ENTRIES,"limitBytes":MAX_BYTES})
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Ticket {
+    id: String,
+    target: String,
+    worktree: String,
+    created: i64,
+    stamp: String,
+    // A second and separately confirmed ticket pins the measured file set.
+    sample: Option<String>,
+}
+
+struct Claim<'a, 'b> {
+    context: &'a Context<'b>,
+    id: String,
+    marker: Value,
+    start: i64,
+    since: Instant,
+}
+
+impl<'a, 'b> Claim<'a, 'b> {
+    fn new(context: &'a Context<'b>, id: String, start: i64) -> Result<Self> {
+        let marker = json!({"retainedBusy":id,"target":context.target()?});
+        Ok(Self {
+            context,
+            id,
+            marker,
+            start,
+            since: Instant::now(),
+        })
+    }
+    fn check(&self, s: &OrchestrationStore) -> Result<i64> {
+        let now = now_ms();
+        let owner = self.context.service;
+        if !(self.start..self.start.saturating_add(TTL)).contains(&now)
+            || self.since.elapsed().as_millis() >= TTL as u128
+            || owner.is_vault_locked()
+            || owner.vault_epoch() != self.context.epoch
+            || owner.is_frozen()
+            || !owner.is_primary_writer()
+            || owner.generation() != s.generation()
+            || read(s, TICKET)?.as_ref() != Some(&self.marker)
+        {
+            return Err(changed());
+        }
+        Ok(now)
+    }
+    fn live(&self) -> bool {
+        self.context
+            .service
+            .store_guard()
+            .is_ok_and(|s| self.check(&s).is_ok())
+    }
+    fn reject(&self, candidate: &Candidate, issue: Issue) -> Result<Value> {
+        if issue == Issue::Interrupted {
+            return Err(changed());
+        }
+        self.context
+            .service
+            .commit_admitted(COMMAND, self.context.epoch, |s| {
+                let now = self.check(s)?;
+                let key = &candidate.item.key;
+                let fresh = Candidate::load(s, self.context.run, key, now)?;
+                if fresh.item.stamp != candidate.item.stamp || fresh.prior != candidate.prior {
+                    return Err(changed());
+                }
+                clear(s)?;
+                if issue == Issue::Missing && candidate.prior.is_some() {
+                    return Ok(protected(key, "baselineMissing"));
+                }
+                Ok(protected(key, issue))
+            })
+    }
+}
+
+fn clear(s: &OrchestrationStore) -> Result<()> {
+    if s.conn
+        .execute("DELETE FROM settings WHERE key=?1", [TICKET])
+        .map_err(|_| changed())?
+        != 1
+    {
+        return Err(changed());
+    }
+    Ok(())
+}
+
+fn inspect(ctx: &Context<'_>, key: &str) -> Result<Value> {
+    let claim = Claim::new(ctx, Uuid::new_v4().to_string(), now_ms())?;
+    let initial = ctx.service.commit_admitted(COMMAND, ctx.epoch, |s| {
+        owned(s, ctx.run, claim.start)?;
+        write(s, TICKET, &claim.marker, claim.start)?;
+        if let Some(reason) = obstruction(s, ctx.run, key)? {
+            clear(s)?;
+            return Ok(Err(protected(key, reason)));
+        }
+        match Candidate::load(s, ctx.run, key, claim.start) {
+            Ok(candidate) => Ok(Ok(candidate)),
+            Err(_) => {
+                clear(s)?;
+                Ok(Err(protected(key, "unverified")))
+            }
+        }
+    })?;
+    let candidate = match initial {
+        Ok(item) => item,
+        Err(blocked) => return Ok(blocked),
+    };
+    let probe = match candidate.anchor().verify(&mut || claim.live()) {
+        Ok(probe) => probe,
+        Err(issue) => return claim.reject(&candidate, issue),
+    };
+    ctx.service.commit_admitted(COMMAND, ctx.epoch, |s| {
+        let now = claim.check(s)?;
+        candidate.current(s, ctx.run, now, &probe)?;
+        let ticket = Ticket {
+            id: claim.id.clone(),
+            worktree: key.to_owned(),
+            target: ctx.target()?,
+            created: claim.start,
+            stamp: candidate.stamp(&probe)?,
+            sample: None,
+        };
+        write(s, TICKET, &json!(ticket), now)?;
+        Ok(candidate.view(&probe, &ticket.id, ticket.created + TTL))
+    })
+}
+
+fn consume(ctx: &Context<'_>, id: &str) -> Result<(Ticket, Value)> {
+    ctx.service.commit_admitted(COMMAND, ctx.epoch, |s| {
+        let value = read(s, TICKET)?.ok_or_else(changed)?;
+        let ticket: Ticket = serde_json::from_value(value).map_err(|_| changed())?;
+        if ticket.id != id || ticket.target != ctx.target()? || !valid_token(id) {
+            return Err(changed());
+        }
+        let marker = json!({"retainedBusy":id,"target":ticket.target});
+        write(s, TICKET, &marker, now_ms())?;
+        Ok((ticket, marker))
+    })
+}
+
+fn sample(ctx: &Context<'_>, id: &str, key: &str, confirmed: bool, keep: bool) -> Result<Value> {
+    let (ticket, marker) = consume(ctx, id)?;
+    if !confirmed || ticket.worktree != key || ticket.sample.is_some() != keep {
+        return Err(changed());
+    }
+    let claim = Claim::new(ctx, id.to_owned(), ticket.created)?;
+    if claim.marker != marker {
+        return Err(changed());
+    }
+    let candidate = {
+        let s = ctx.service.store_guard()?;
+        Candidate::load(&s, ctx.run, key, claim.check(&s)?)?
+    };
+    let source = candidate.anchor();
+    let probe = match source.verify(&mut || claim.live()) {
+        Ok(probe) => probe,
+        Err(issue) => return claim.reject(&candidate, issue),
+    };
+    if candidate.stamp(&probe)? != ticket.stamp {
+        return Err(changed());
+    }
+    let sample = match probe.sample(source.head, &mut || claim.live()) {
+        Ok(sample) => sample,
+        Err(issue) => return claim.reject(&candidate, issue),
+    };
+    // Recheck all linked names after content IO, outside the writer.
+    if source
+        .verify(&mut || claim.live())
+        .map_err(|_| changed())?
+        .stamp
+        != probe.stamp
+    {
+        return Err(changed());
+    }
+    ctx.service.commit_admitted(COMMAND, ctx.epoch, |s| {
+        let now = claim.check(s)?;
+        candidate.current(s, ctx.run, now, &probe)?;
+        sample.recheck(&probe).map_err(|_| changed())?;
+        let now = claim.check(s)?;
+        let seal = digest(&(
+            &sample.metadata,
+            &sample.content,
+            sample.bytes,
+            sample.files,
+        ))?;
+        let matched = sample.content == candidate.fingerprint;
+        if keep {
+            if !matched || candidate.prior.is_some() || ticket.sample.as_ref() != Some(&seal) {
+                return Err(changed());
+            }
+            clear(s)?;
+            return record::keep(s, &candidate.item, &probe, &sample, id, now);
+        }
+        let (status, next) = if !matched {
+            ("different", None)
+        } else if let Some(original) = &candidate.prior {
+            (
+                if !original.matches(&sample) {
+                    "attributesChanged"
+                } else if original.locked != probe.locked {
+                    "lockChanged"
+                } else {
+                    "same"
+                },
+                None,
+            )
+        } else {
+            ("matched", Some(Uuid::new_v4().to_string()))
+        };
+        if let Some(review) = next.as_ref() {
+            let approval = Ticket {
+                id: review.clone(),
+                sample: Some(seal),
+                ..ticket
+            };
+            write(s, TICKET, &json!(approval), now)?;
+        } else {
+            clear(s)?;
+        }
+        Ok(
+            json!({"status":status,"worktreeId":key,"inspection":id,"review":next,
+            "expiresAtMs":claim.start+TTL,"files":sample.files,"bytes":sample.bytes,
+            "gitLocked":probe.locked,"previousAtMs":candidate.prior.as_ref().map(|p|p.time),
+            "quarantined":true}),
+        )
+    })
+}
+
+fn dismiss(ctx: &Context<'_>, id: &str) -> Result<Value> {
+    ctx.service.commit_admitted(COMMAND, ctx.epoch, |s| {
+        let raw = read(s, TICKET)?.ok_or_else(changed)?;
+        if !valid_token(id)
+            || raw["target"] != ctx.target()?
+            || (raw["retainedBusy"] != id
+                && !serde_json::from_value::<Ticket>(raw.clone()).is_ok_and(|t| t.id == id))
+        {
+            return Err(changed());
+        }
+        clear(s)?;
+        Ok(json!({"status":"dismissed","review":id}))
+    })
+}
+
+pub(super) fn execute(ctx: &Context<'_>, action: Action) -> Result<Value> {
+    match action {
+        Action::Inspect { worktree_id } if refs::segment(&worktree_id) => {
+            inspect(ctx, &worktree_id)
+        }
+        Action::Compare {
+            worktree_id,
+            review,
+            confirmed,
+        } if refs::segment(&worktree_id) => sample(ctx, &review, &worktree_id, confirmed, false),
+        Action::Keep {
+            worktree_id,
+            review,
+            confirmed,
+        } if refs::segment(&worktree_id) => sample(ctx, &review, &worktree_id, confirmed, true),
+        Action::Dismiss { review } => dismiss(ctx, &review),
+        _ => Err(invalid()),
+    }
+}

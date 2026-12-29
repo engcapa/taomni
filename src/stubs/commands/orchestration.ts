@@ -19,6 +19,7 @@ import { personalFixture } from "./orchestrationPersonal";
 import { indexFixture } from "./orchestrationIndex";
 import { checkpointFixture } from "./orchestrationCheckpoint";
 import { artifactFixture } from "./orchestrationArtifacts";
+import { resetCheckoutFixture } from "./orchestrationCheckouts";
 import { undoExpiryFixture } from "./orchestrationExpiry";
 import { workerFixture } from "./orchestrationWorker";
 import { acpControlFixture, accountCommand, isolationFixture, streamFixture, ptyFixture } from "./orchestrationAccounts";
@@ -41,6 +42,7 @@ export function resetOrchestrationStub(): void {
   resetP3StubState();
   resetBudgetRenewalFixture();
   resetRetentionFixture();
+  resetCheckoutFixture();
   resetCliFixture();
   resetModelFiles();
 }
