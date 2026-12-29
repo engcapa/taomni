@@ -8,7 +8,10 @@ import math
 from pathlib import Path
 import statistics
 
-from .ci_macos_host import fits_arm64
+ARM64_CAPABILITIES = {"display", "release", "secret-service", "ssh", "mysql", "rdp",
+                      "audio", "java", "java-bundles", "legacy-mail-imap"}
+ARM64_SERIAL_SECONDS = 30 * 60
+ARM64_PEER_SECONDS = 20 * 60
 
 COSTS = Path('qa-ui-auto-tests/ci/durations.json')
 SHARED = {'ssh', 'ssh_posix', 'vnc', 'ard'}
@@ -32,6 +35,19 @@ AUTO_NATIVE_CAPS = {
     ('windows', 'all'): 4,
     ('macos', 'all'): 4,
 }
+
+
+def fits_arm64(entry, seconds):
+    return (entry["platform_key"] == "macos" and entry["mode"] == "native"
+            and entry["runner"] in {"macos-15", "macos-26"} and entry["arch"] == "ARM64"
+            and 0 < seconds <= ARM64_SERIAL_SECONDS
+            and {"display", "release"} <= set(entry["capabilities"]) <= ARM64_CAPABILITIES)
+
+
+def use_arm64_peer(entries, seconds):
+    """A Linux build provides an admission point for the second ARM64 runner."""
+    return (ARM64_PEER_SECONDS < seconds <= ARM64_SERIAL_SECONDS
+            and any(e["platform_key"] == "linux" and e["mode"] == "native" for e in entries))
 
 
 def components(ids, dependencies):
@@ -136,7 +152,7 @@ def schedule(entries, by_id, dependencies, *, scope, shards='auto', browser_work
             if entry['mode'] == 'native':
                 cap = AUTO_NATIVE_CAPS.get((platform, bucket_scope), 4)
                 if (compact_macos and scope == 'selected' and not modular_release
-                        and fits_arm64(entry, total)
+                        and fits_arm64(entry, total) and not use_arm64_peer(selected_entries, total)
                         and sum(e['platform_key'] == 'macos' and e['mode'] == 'native'
                                 for e in selected_entries) == 1):
                     cap = 1

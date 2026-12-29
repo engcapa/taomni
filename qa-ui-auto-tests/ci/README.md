@@ -363,11 +363,14 @@ runtime hits separately from cold builds. This exact sample does not replace
 the mandatory suites or establish a bound for arbitrary sets of 50 cases.
 
 For an exact manual Release selection pinned to the workflow commit, auto
-sharding can keep an eligible ARM64 native group of up to 30 estimated case
-minutes on a single VM. The build and consumer still have separate IDs.
-The consumer starts from a clean checkout, downloads the original selection
-and exported runtime again, and validates the same build and case identities.
-Unsupported capabilities and larger groups retain the existing fan-out.
+sharding keeps eligible ARM64 groups up to 20 estimated minutes on the build
+VM. Between 20 and 30 minutes, a selection with Linux native can use two
+Macs. The second starts after the Linux build ends and waits for the first
+Mac's export from the same run and attempt. Without Linux or a second
+independent group, the first Mac handles up to 30 minutes. Every consumer
+has a separate ID, clean checkout, original selection, verified runtime,
+serial execution and independent report. Explicit single-shard requests,
+unsupported capabilities and larger groups retain their existing schedules.
 
 When a dispatch branch has no retained artifact, build and contract producers
 also read the matching Cargo dependency archive published by the trusted

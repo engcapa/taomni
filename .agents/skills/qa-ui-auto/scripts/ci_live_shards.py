@@ -140,6 +140,8 @@ def blocked_entries(entries: dict[str, dict], jobs: list[dict]) -> set[str]:
             other = {f"{group}-extra / {identifier}"}
             if entry["platform_key"] == "linux":
                 other.add(f"{group}-overlap / {identifier}")
+            if entry["platform_key"] == "macos":
+                other.add(f"{group}-peer / {identifier}")
             execution.extend(job for job in jobs if job["name"] in other)
         if group == "execute-macos-browser":
             execution.extend(job for job in jobs if job["name"].startswith(group + " / ")
@@ -165,6 +167,10 @@ def blocked_entries(entries: dict[str, dict], jobs: list[dict]) -> set[str]:
             prefix = f"build-{entry['platform_key']}"
             producers = [job for job in jobs if job["name"] == prefix
                          or job["name"] == f"{prefix} / {entry['build_id']}"]
+            # The inline macOS path skips build-macos before its two consumers
+            # expand. Wait for a real execution job or a terminal workflow.
+            if entry["platform_key"] == "macos":
+                producers = [job for job in producers if job.get("conclusion") != "skipped"]
             if producers and all(job["status"] == "completed"
                                  and job.get("conclusion") != "success" for job in producers):
                 blocked.add(identifier)

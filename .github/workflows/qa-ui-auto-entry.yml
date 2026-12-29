@@ -121,22 +121,8 @@ jobs:
           QA_ARCH: ${{ matrix.arch }}
           QA_RUNNER: ${{ matrix.runner }}
           QA_PROFILE: ${{ matrix.profile }}
-          QA_BUILD_CAPABILITIES: ${{ toJSON(matrix.capabilities) }}
-        run: |
-          python - <<'PYTHON'
-          import json
-          import os
-          from native_build import module_build_options, reusable_cache_key
-          key = reusable_cache_key(
-              platform_key=os.environ["QA_PLATFORM_KEY"],
-              arch=os.environ["QA_ARCH"],
-              runner=os.environ["QA_RUNNER"],
-              profile=os.environ["QA_PROFILE"],
-              **module_build_options(json.loads(os.environ["QA_BUILD_CAPABILITIES"])),
-          )
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write(f"key={key}\n")
-          PYTHON
+          QA_BUILD_CAPABILITIES: ${{ toJSON(matrix.build_capabilities || matrix.capabilities) }}
+        run: python -m qa_ui_auto.ci_runtime_key
       - name: Find a retained runtime on the dispatch branch
         id: branch-runtime
         if: env.QA_DO_BUILD == 'true' && env.QA_BRANCH_ARTIFACTS == 'true'
@@ -887,6 +873,14 @@ jobs:
           platform: ${{ steps.module_platform.outputs.platform }}
           artifact-key: ${{ inputs.artifact_key }}
           capabilities: ${{ steps.signed-capabilities.outputs.capabilities }}
+      - name: Wait for the other macOS shard to export this invocation's native runtime
+        if: inputs.operation == 'run' && matrix.mode == 'native' && matrix.producer_id != ''
+        env:
+          QA_SERIAL_REQUESTED: ${{ env.QA_BRANCH_ARTIFACTS == 'true' && runner.os == 'macOS' }}
+          QA_SERIAL_MATRIX: ${{ toJSON(matrix) }}
+          QA_ARTIFACT_KEY: ${{ inputs.artifact_key }}
+          GH_TOKEN: ${{ github.token }}
+        run: python -m qa_ui_auto.ci_macos_peer
       - name: Download this invocation's verified native runtime
         if: inputs.operation == 'run' && matrix.mode == 'native'
         uses: ./.github/actions/qa-download-artifact

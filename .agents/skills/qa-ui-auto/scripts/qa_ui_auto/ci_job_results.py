@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import sys
 
 
 def main():
@@ -11,6 +12,8 @@ def main():
     required = {"macos-hosts"} if os.environ.get("QA_MACOS_BATCH_REQUIRED") == "true" else set()
     if os.environ.get("QA_LINUX_OVERLAP_REQUIRED") == "true":
         required.add("execute-linux-native-overlap")
+    if outputs.get("macos_peer_matrix"):
+        required.add("execute-macos-native-peer")
     for platform in ("linux", "windows", "macos"):
         for phase in ("shared", "independent"):
             if outputs.get(f"{platform}_{phase}"):
@@ -44,5 +47,27 @@ def main():
     return int(bool(failures) or not path.is_file())
 
 
+def require_complete() -> int:
+    root = Path('qa-ui-auto-report')
+    result = json.loads((root / 'ci-summary.json').read_text(encoding='utf-8'))
+    execution_ok = result.get('report_ok') is True and isinstance(result.get('passed'), bool)
+    all_cases_passed = result.get('passed') is True
+    text = (
+        '\n## Final QA status\n\n'
+        f"- Workflow execution: {'COMPLETE' if execution_ok else 'INCOMPLETE'}\n"
+        f"- All planned cases passed: {'YES' if all_cases_passed else 'NO — review failures and skips'}\n"
+        '- A complete workflow is not an all-cases pass; inspect the original reports.\n'
+    )
+    print(text)
+    for target in (root / 'summary.md', Path(os.environ['GITHUB_STEP_SUMMARY'])):
+        with target.open('a', encoding='utf-8') as stream:
+            stream.write(text)
+    return int(not execution_ok)
+
+
 if __name__ == "__main__":
+    if sys.argv[1:] == ["verify"]:
+        raise SystemExit(require_complete())
+    if len(sys.argv) != 1:
+        raise SystemExit("expected no arguments or verify")
     raise SystemExit(main())

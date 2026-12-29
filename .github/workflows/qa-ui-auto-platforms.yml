@@ -288,7 +288,7 @@ jobs:
         run: python -m unittest test_language_startup_observer test_sdk_startup_probe test_workspace_slow_sdk test_sdk_editor_input test_sdk_action_trace test_file_open_probe test_workspace_stage_trace test_project_tree_reveal test_browser_tracing test_workspace_tab_reveal test_native_contenteditable test_native_paced_input test_rdp_deferred_clipboard
       - name: Signed input, duration and build cache contracts
         if: ${{ !cancelled() && steps.tool-deps.outcome == 'success' }}
-        run: python -m unittest test_qa_wait_artifact test_ci_live_monitor test_ci_collect_archives test_ci_lanes test_ci_linux_overlap test_ci_macos_packages test_ci_macos_browser test_macos_serial_host test_native_wayland_button test_refresh_qa_durations test_ci_vendor_cache test_native_build_check test_frontend_cache
+        run: python -m unittest test_qa_wait_artifact test_ci_live_monitor test_ci_collect_archives test_ci_lanes test_ci_linux_overlap test_ci_macos_packages test_ci_macos_browser test_ci_macos_peer test_macos_serial_host test_native_wayland_button test_refresh_qa_durations test_ci_vendor_cache test_native_build_check test_frontend_cache
       - name: Linux package setup contracts
         if: ${{ !cancelled() && steps.tool-deps.outcome == 'success' }}
         run: python -m unittest test_ci_linux_setup test_ci_setup_protoc test_ci_cargo_artifact
@@ -348,6 +348,7 @@ jobs:
       macos_build_matrix: ${{ steps.plan.outputs.macos_build_matrix }}
       macos_inline: ${{ steps.macos-serial.outputs.enabled }}
       macos_inline_matrix: ${{ steps.macos-serial.outputs.matrix }}
+      macos_peer_matrix: ${{ steps.macos-serial.outputs.peer }}
       has_macos_native: ${{ steps.plan.outputs.has_macos_native }}
       contracts_matrix: ${{ steps.plan.outputs.contracts_matrix }}
       has_contracts: ${{ steps.plan.outputs.has_contracts }}
@@ -441,7 +442,7 @@ jobs:
           QA_ARTIFACT_KEY: ${{ steps.invocation.outputs.key }}
           QA_PINNED_MAIL: ${{ steps.browser_mail.outputs.enabled }}
         run: python -m qa_ui_auto.ci_lanes
-      - name: Select one allocation for an exact serial macOS shard
+      - name: Select the macOS producer and any second exact native shard
         id: macos-serial
         run: python -m qa_ui_auto.ci_macos_host plan
       - uses: actions/upload-artifact@v4
@@ -781,6 +782,18 @@ jobs:
       operation: run
       workspace_stage_trace: ${{ inputs.workspace_stage_trace || false }}
 
+  execute-macos-native-peer:
+    needs: [plan, build-linux]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.macos_peer_matrix != '' }}
+    uses: ./.github/workflows/qa-ui-auto-entry.yml
+    with:
+      matrix: ${{ needs.plan.outputs.macos_peer_matrix }}
+      first_release_run: ${{ inputs.first_release_run }}
+      head: ${{ needs.plan.outputs.head }}
+      artifact_key: ${{ needs.plan.outputs.artifact_key }}
+      operation: run
+      workspace_stage_trace: ${{ inputs.workspace_stage_trace || false }}
+
   execute-macos-native-extra:
     needs: [plan, build-macos, macos-hosts, packages-macos-shared, packages-macos-independent]
     if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.build-macos.result == 'success' || (needs.plan.outputs.macos_batch != '' && needs.macos-hosts.outputs.runtime_ready == 'true')) && needs.plan.outputs.macos_extra != '' }}
@@ -897,7 +910,7 @@ jobs:
       checks: read
     name: qa-ui-auto-platforms-result
     if: always() && needs.plan.result != 'skipped'
-    needs: [plan, zmodem-platforms, zmodem-live, tool-contracts, sftp-contracts, selected-build-checks, frontend-contracts, packages-linux-shared, packages-windows-shared, macos-hosts, packages-macos-shared, packages-linux-independent, packages-windows-independent, packages-macos-independent, execute-linux-native-extra, execute-linux-native-overlap, execute-windows-native-extra, execute-macos-native-extra, taoffice-visio-browser-frontend, taoffice-image-browser-frontend, taoffice-word-browser-frontend, taoffice-ppt-browser-frontend, taoffice-pdf-browser-frontend, taoffice-excel-browser-frontend, execute-browser, execute-macos-browser, build-linux, build-windows, build-macos, execute-linux-native, execute-windows-native, execute-macos-native, native-contracts]
+    needs: [plan, zmodem-platforms, zmodem-live, tool-contracts, sftp-contracts, selected-build-checks, frontend-contracts, packages-linux-shared, packages-windows-shared, macos-hosts, packages-macos-shared, packages-linux-independent, packages-windows-independent, packages-macos-independent, execute-linux-native-extra, execute-linux-native-overlap, execute-windows-native-extra, execute-macos-native-extra, execute-macos-native-peer, taoffice-visio-browser-frontend, taoffice-image-browser-frontend, taoffice-word-browser-frontend, taoffice-ppt-browser-frontend, taoffice-pdf-browser-frontend, taoffice-excel-browser-frontend, execute-browser, execute-macos-browser, build-linux, build-windows, build-macos, execute-linux-native, execute-windows-native, execute-macos-native, native-contracts]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -963,25 +976,7 @@ jobs:
         run: python -m qa_ui_auto.ci_macos_recovery
       - name: Require complete QA execution evidence
         if: always() && needs.plan.result == 'success'
-        run: |
-          python - <<'PYTHON'
-          import json, os, pathlib, sys
-          root = pathlib.Path('qa-ui-auto-report')
-          result = json.loads((root / 'ci-summary.json').read_text(encoding='utf-8'))
-          execution_ok = result.get('report_ok') is True and isinstance(result.get('passed'), bool)
-          all_cases_passed = result.get('passed') is True
-          text = (
-              '\n## Final QA status\n\n'
-              f"- Workflow execution: {'COMPLETE' if execution_ok else 'INCOMPLETE'}\n"
-              f"- All planned cases passed: {'YES' if all_cases_passed else 'NO — review failures and skips'}\n"
-              '- A complete workflow is not an all-cases pass; inspect the original reports.\n'
-          )
-          print(text)
-          for target in (root / 'summary.md', pathlib.Path(os.environ['GITHUB_STEP_SUMMARY'])):
-              with target.open('a', encoding='utf-8') as stream:
-                  stream.write(text)
-          sys.exit(0 if execution_ok else 1)
-          PYTHON
+        run: python -m qa_ui_auto.ci_job_results verify
       - uses: actions/upload-artifact@v4
         if: always()
         with:
