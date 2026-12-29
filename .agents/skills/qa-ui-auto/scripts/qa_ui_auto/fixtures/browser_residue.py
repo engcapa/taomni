@@ -8,6 +8,7 @@ from pathlib import Path
 from .backup_policy import isolated_data_root
 
 CASE = "TC-BV2-001"
+AGENT_CASE = "TC-BV2-AGENT-OFF-001"
 SLUG = "tao-browser"
 FILES = {
     "active.json": b'{"activeVersion":"0.0.7","previousVersion":null}\n',
@@ -50,8 +51,10 @@ def inventory(root: Path) -> dict:
 
 
 def setup(ctx):
-    if ctx.case_id != CASE:
-        raise RuntimeError("The Browser residue fixture is restricted to its registered native case")
+    if ctx.case_id not in (CASE, AGENT_CASE):
+        raise RuntimeError("The Browser residue fixture requires a registered native case")
+    if ctx.case_id == AGENT_CASE and tuple(ctx.fixtures) != ("reset_db", "browser_site", "browser_residue"):
+        raise RuntimeError("The Agent boundary fixture requires its isolated site and fresh profile")
     data = isolated_data_root(ctx)
     plugins = data / "plugins"
     if plugins.resolve() != plugins:

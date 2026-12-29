@@ -47,6 +47,30 @@ pub(crate) fn check_round(calls: &[crate::llm::ChatToolCall]) -> Result<(), &'st
     calls.iter().try_for_each(|call| check(&call.name))
 }
 
+/// ACP can return only a cancelled outcome. Report the reason privately to
+/// the current thread owner. An unavailable action never needs a responder,
+/// so there is no broadcast, pending entry, permission or mobile notification.
+pub(crate) fn notify(app: &tauri::AppHandle, thread_id: &str) {
+    use tauri::Manager;
+    let state = app.state::<crate::state::AppState>();
+    notify_owner(app, &state.core.agent.thread_windows, thread_id);
+}
+
+pub(crate) fn notify_owner(
+    bus: &impl crate::windowing::thread_delivery::EventBus,
+    windows: &crate::windowing::thread_delivery::ThreadWindows,
+    thread_id: &str,
+) {
+    use crate::windowing::thread_delivery::{Delivery, plan_delivery};
+    if let Delivery::Target(label) = plan_delivery(bus, windows, thread_id) {
+        bus.emit_to_label(
+            &label,
+            "agent-browser-unavailable",
+            serde_json::json!({"windowLabel": label}),
+        );
+    }
+}
+
 /// Apply the same deny rule to invocation and discovery on the existing
 /// loopback servers. There is no new browser route or listening socket.
 pub(super) fn scoped_routes<S: Send + Sync + 'static>(mut router: ToolRouter<S>) -> ToolRouter<S> {

@@ -1,4 +1,4 @@
-"""Point-in-time CEF absence checks for the two owned Windows upgrade cases."""
+"""Point-in-time CEF absence checks for owned Windows QA processes."""
 from __future__ import annotations
 
 from contextlib import closing
@@ -38,7 +38,15 @@ def mapped_names(pid: int) -> set[str]:
             for item in psutil.Process(pid).memory_maps(grouped=True) if item.path}
 
 
-def observe_core(session, expected: str) -> dict:
+def _listeners(pid: int) -> set[tuple[str, int]]:
+    """Read the verified application's listeners only. Never probe or connect."""
+    import psutil
+    return {(item.laddr.ip, item.laddr.port)
+            for item in psutil.Process(pid).net_connections(kind="tcp")
+            if item.status == psutil.CONN_LISTEN}
+
+
+def observe_core(session, expected: str, *, listeners: set[tuple[str, int]] | None = None) -> dict:
     """Bind the snapshots to live process objects and the candidate binary digest.
 
     This cannot rule out a short-lived process between observations or replace
@@ -66,6 +74,9 @@ def observe_core(session, expected: str) -> dict:
             raise StepError("Missing the QA executable in the process image census")
         if images & IMAGE_NAMES:
             raise StepError("The Windows QA application mapped a CEF image")
+        if listeners is not None:
+            # Keep endpoints in memory only while comparing this owned process.
+            listeners.update(_listeners(app.pid))
         after = descendants(process_table(), app.pid, roots)
         if any(p.exit_code(0) is not None for p in owner.held):
             raise StepError("The Windows QA process changed during observation")

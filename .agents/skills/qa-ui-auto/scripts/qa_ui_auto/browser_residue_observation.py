@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from .fixtures.browser_residue import CASE, SLUG, inventory
+from .fixtures.browser_residue import AGENT_CASE, CASE, SLUG, inventory
 from .fixtures.module_download import plugin_root
 from .module_signed_observation import invoke
 from .steps import StepError
@@ -27,8 +27,9 @@ def check(records):
 
 def run(ctx, phase):
     owner = getattr(ctx, "fixture_context", None)
-    if (phase not in ("startup", "restart") or getattr(owner, "case_id", None) != CASE
-            or not getattr(owner, "browser_residue", None)):
+    case = getattr(owner, "case_id", None)
+    allowed = {CASE: ("startup", "restart"), AGENT_CASE: ("before-agent", "after-agent")}
+    if phase not in allowed.get(case, ()) or not getattr(owner, "browser_residue", None):
         raise StepError("Browser residue observation requires its native fixture and fixed phase")
     root = plugin_root(ctx) / SLUG
     record = {"phase": phase, "passed": False}
@@ -40,6 +41,9 @@ def run(ctx, phase):
         record["files"] = inventory(root)
         if record["files"] != owner.browser_residue:
             raise StepError("The original residue changed")
+        if case == AGENT_CASE:
+            from .browser_agent_observation import observe_agent_boundary
+            observe_agent_boundary(ctx, phase, record)
         record["passed"] = True
         return f"{phase}: disabled placeholder, no module entry, three original files retained"
     finally:

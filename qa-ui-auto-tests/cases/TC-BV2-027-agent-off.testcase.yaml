@@ -1,0 +1,113 @@
+id: TC-BV2-027
+title: Agent browser requests are unavailable without registering a provider or offering an approval
+description: >-
+  TASK-06A and V-11 Core boundary. Use the isolated approval chord to submit
+  the fixed browser_open request through the existing Agent command. Require
+  the exact unavailable reason, no browser module, no pending CC or ACP
+  approval and zero handoffs to the system receiver. Then reject an ordinary
+  approval and repeat the denied request. Browser preview models IPC. Native
+  uses the real command. Testing an installed module and CEF process state
+  requires the later host integration.
+modes: [browser, native]
+native_platforms: [Windows]
+covers: [F-AI-2.4, F-BROWSER-1]
+fixtures: [reset_db, browser_site]
+tags: [p0, regression, browser, ai, approval, permissions]
+timeout_sec: 140
+ui_standard: [UI-FBK-01, UI-FBK-03, UI-FBK-07, UI-I18N-01, UI-PAT-15, UI-FOC-03]
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-bv2-agent
+- wait_for: '[data-testid="status-bar"]'
+- click: '[data-testid="rail-chat-button"]'
+- wait_for: '[data-testid="ai-chat-drawer"]'
+- assert_not_visible: '[data-testid="browser-workspace"]'
+- seed_storage: {key: qa.agentApproval.threadId, value: '"qa-bv2-agent-thread"'}
+- seed_storage: {key: qa.agentApproval.mode, value: '"browser-off"'}
+- press: Control+Alt+Shift+F9
+- wait_for: '[data-testid="agent-browser-unavailable"][role="alert"]'
+- assert_text: {selector: '[data-testid="agent-browser-unavailable"]', contains: 'Browser control is unavailable to the Agent.'}
+- assert_text: {selector: '[data-testid="agent-browser-unavailable"]', contains: 'You can open the page manually.'}
+- assert_localstorage: {key: qa.agentApproval.lastResult, equals: '{"mode":"browser-off","windowLabel":"main","outcome":"unavailable","before":{"modules":0,"approvals":0},"after":{"modules":0,"approvals":0}}'}
+- assert_count: {selector: '[data-testid="ai-chat-safety-gate"], [data-testid="ai-chat-cc-permission-allow"], [data-testid="ai-chat-acp-permission-card"]', equal: 0}
+- assert_count: {selector: '[data-testid="browser-tab"], [data-testid="browser-window"], [data-testid="web-link-dialog"]', equal: 0}
+- assert_system_open: {url: 'https://example.test/agent-off', log: '${fixture.browser_site_system_log}', count: 0, timeout_sec: 3}
+- screenshot: agent-browser-off.png
+- press: Control+Alt+Shift+F9
+- assert_text: {selector: '[data-testid="agent-browser-unavailable"]', contains: '×2'}
+- assert_count: {selector: '[data-testid="agent-browser-unavailable"]', equal: 1}
+- assert_count: {selector: '[data-testid="ai-chat-safety-gate"], [data-testid="ai-chat-cc-permission-allow"], [data-testid="ai-chat-acp-permission-card"]', equal: 0}
+- press: {selector: '[data-testid="agent-browser-unavailable-close"]', key: Escape}
+- wait_for: {selector: '[data-testid="agent-browser-unavailable"]', state: detached}
+- assert_visible: '[data-testid="ai-chat-drawer"]'
+- assert_no_runtime_errors: null
+- seed_storage: {key: qa.agentApproval.mode, value: '"own"'}
+- press: Control+Alt+Shift+F9
+- wait_for: '[data-testid="ai-chat-safety-gate"]'
+- assert_attribute: {selector: '[data-testid="ai-chat-safety-gate"]', name: data-queue-length, equals: '1'}
+- assert_text: {selector: '[data-testid="ai-chat-safety-gate"]', contains: 'echo qa'}
+- click: '[data-testid="ai-chat-cc-permission-deny"]'
+- wait_for: {selector: '[data-testid="ai-chat-safety-gate"]', state: detached}
+- eval_readonly: {expression: "localStorage.getItem('qa.agentApproval.lastResult')||''", contains: '"mode":"own"', timeout_sec: 20}
+- seed_storage: {key: qa.agentApproval.mode, value: '"browser-off"'}
+- press: Control+Alt+Shift+F9
+- wait_for: '[data-testid="agent-browser-unavailable"][role="alert"]'
+- assert_localstorage: {key: qa.agentApproval.lastResult, equals: '{"mode":"browser-off","windowLabel":"main","outcome":"unavailable","before":{"modules":0,"approvals":0},"after":{"modules":0,"approvals":0}}'}
+- assert_count: {selector: '[data-testid="ai-chat-safety-gate"], [data-testid="ai-chat-cc-permission-allow"], [data-testid="ai-chat-acp-permission-card"]', equal: 0}
+- assert_count: {selector: '[data-testid="browser-tab"], [data-testid="browser-window"], [data-testid="web-link-dialog"]', equal: 0}
+- assert_system_open: {url: 'https://example.test/agent-off', log: '${fixture.browser_site_system_log}', count: 0, timeout_sec: 3}
+- press: {selector: '[data-testid="agent-browser-unavailable-close"]', key: Enter}
+- wait_for: {selector: '[data-testid="agent-browser-unavailable"]', state: detached}
+- assert_not_visible: '[data-testid="browser-workspace"]'
+- assert_visible: '[data-testid="ai-chat-drawer"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-11-DEFAULT-OFF
+    requirement: No approval, target tab or system handoff is permitted for an unavailable browser action in a fresh profile.
+    ui_standard: [UI-FBK-01, UI-FBK-03, UI-FBK-07, UI-I18N-01, UI-PAT-15]
+    actions: [1, 2, 4, 7, 8, 9, 18, 22]
+    checkpoints:
+    - {step: 3, expectation: 'The application is ready in its isolated profile.'}
+    - {step: 5, expectation: 'The main window is showing the ordinary chat drawer.'}
+    - {step: 6, expectation: 'No Browser workspace is active at entry.'}
+    - {step: 10, expectation: 'The renderer reports the unavailable response as a visible error.'}
+    - {step: 11, expectation: 'The notice describes which capability is unavailable.'}
+    - {step: 12, expectation: 'The next step is actionable without suggesting a permission override.'}
+    - {step: 13, expectation: 'The existing Agent execution command returned its specific unavailable result. The filtered module registry and both approval queues were empty before and after.'}
+    - {step: 14, expectation: 'An unavailable operation cannot be approved through any existing permission card.'}
+    - {step: 15, expectation: 'No browser tab, separate browser surface or ordinary web-link confirmation opened in the current shell.'}
+    - {step: 16, expectation: 'The controlled system-open receiver recorded no fallback handoff.'}
+    - {step: 19, expectation: 'A second rejected request updates the same notice.'}
+    - {step: 20, expectation: 'Duplicate errors do not stack.'}
+    - {step: 21, expectation: 'An unavailable operation cannot be approved through any existing permission card.'}
+    - {step: 23, expectation: 'The error is dismissed in the active window.'}
+    - {step: 24, expectation: 'Dismissing the notice keeps the originating chat drawer available.'}
+    - {step: 25, expectation: 'Both refusals were handled without renderer errors.'}
+    results: [3, 5, 6, 10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 23, 24, 25]
+  - id: V-11-UNRELATED-APPROVAL
+    requirement: A normal approval can still be denied and the next browser request must independently remain unavailable.
+    ui_standard: [UI-FBK-01, UI-FOC-03, UI-PAT-15]
+    actions: [26, 27, 31, 34, 35, 41]
+    checkpoints:
+    - {step: 28, expectation: 'Normal Agent approvals still reach the main window.'}
+    - {step: 29, expectation: 'There is exactly one unrelated approval and no queued browser decision.'}
+    - {step: 30, expectation: 'The isolated ordinary approval contains its fixed command preview.'}
+    - {step: 32, expectation: 'Deny dismisses the ordinary card.'}
+    - {step: 33, expectation: 'The ordinary probe finishes before the browser request is retried.'}
+    - {step: 36, expectation: 'A new unavailable response appears after normal approval processing.'}
+    - {step: 37, expectation: 'The existing Agent execution command returned its specific unavailable result. The filtered module registry and both approval queues were empty before and after.'}
+    - {step: 38, expectation: 'An unavailable operation cannot be approved through any existing permission card.'}
+    - {step: 39, expectation: 'No browser tab, separate browser surface or ordinary web-link confirmation opened in the current shell.'}
+    - {step: 40, expectation: 'The controlled system-open receiver recorded no fallback handoff.'}
+    - {step: 42, expectation: 'The error is dismissed in the active window.'}
+    - {step: 43, expectation: 'The flow never selected the Browser workspace.'}
+    - {step: 44, expectation: 'Chat is still present after dismissing the second notice.'}
+    - {step: 45, expectation: 'The normal decision and subsequent refusal completed without runtime errors.'}
+    results: [28, 29, 30, 32, 33, 36, 37, 38, 39, 40, 42, 43, 44, 45]
+  native:
+  - {check: Core command and uninstalled registry, method: automated, reason: Windows runs the production Agent command against the isolated registry and both real pending-approval projections.}
+  - {check: Installed module lifecycle and process inventory, method: external, reason: The signed browser package and runtime service are prerequisites for disabled and disconnected lifecycle receipts.}
+  visual:
+  - {check: Localized unavailable notice, method: manual, reason: Inspect agent-browser-off.png for clipping and overlap with the normal chat surface.}

@@ -237,6 +237,11 @@ pub(super) fn collect_grok_media_event(
         AcpRuntimeEvent::Closed => {
             dismiss_acp_permission(app, thread_id, Some(permission_owner_id), None)
         }
+        AcpRuntimeEvent::ProtocolWarning { message }
+            if message == crate::agent::browser_off::UNAVAILABLE =>
+        {
+            crate::agent::browser_off::notify(app, thread_id);
+        }
         AcpRuntimeEvent::ProtocolWarning { message } => {
             tracing::warn!("ACP protocol warning during Grok media generation: {message}");
         }

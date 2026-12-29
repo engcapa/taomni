@@ -9,6 +9,7 @@ import { mailStubSeed, invokeMail } from "./commands/mail";
 import { type InvokeOptions } from "./commands/runtime";
 import { loadStubVault, invokeVault } from "./commands/vault";
 import { invokeApplication } from "./commands/application";
+import { AGENT_BROWSER_UNAVAILABLE, isAgentBrowserTool } from "../lib/agentBrowserGuard";
 import { globalProxyPreview } from "./commands/browserStubGlobalProxy";
 import { invokeBrowser } from "./commands/browser";
 import { invokeTerminal } from "./commands/terminal";
@@ -76,6 +77,7 @@ const NOTEPAD_VIEWER_COMMANDS = new Set([
 ]);
 
 export async function invoke<T>(cmd: string, args?: any, options?: InvokeOptions): Promise<T> {
+  if (cmd === "agent_execute_tool" && isAgentBrowserTool(args?.tool)) throw new Error(AGENT_BROWSER_UNAVAILABLE);
   if (cmd === "core_web_link") return webLinkStub(args?.request) as T;
   if(cmd==="get_app_proxy_config"||cmd==="save_app_proxy_config"||cmd.startsWith("proxy_editor_"))return globalProxyPreview(cmd,args??{}) as T;
   if (cmd === "viewer_local_html_cancel_grant") cancelOfflineGrant(String(args?.grantId ?? ""));

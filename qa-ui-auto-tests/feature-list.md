@@ -5683,6 +5683,14 @@ files:
   - src/components/settings/LlmProvidersPanel.tsx
   - src/stores/opencodeGoStore.ts
   - src/components/agent/bridge/usePendingApprovals.ts
+  - src/components/agent/AgentBrowserUnavailable.tsx
+  - src/components/agent/browserOffProbe.ts
+  - src/components/chat/browserToolMarkers.ts
+  - src/lib/agentBrowserGuard.ts
+  - src-tauri/src/agent/browser_off.rs
+  - src-tauri/src/agent/cc_bridge/mcp_http/permissions.rs
+  - src-tauri/src/agent/acp_bridge/protocol/permissions.rs
+  - src-tauri/src/mobile/agent_view.rs
   - src-tauri/src/windowing/pending_approvals.rs
   - src-tauri/src/llm/opencode_go/
   - src/components/chat/ChatThreadList.tsx
@@ -5781,6 +5789,12 @@ controls:
     selector: '[data-testid="ai-chat-drawer-opacity-slider"]'
     kind: interactive
     optional: true       # only while opacity popover is open
+  - id: agent-browser-unavailable
+    selector: '[data-testid="agent-browser-unavailable"]'
+    kind: display
+  - id: agent-browser-unavailable-close
+    selector: '[data-testid="agent-browser-unavailable-close"]'
+    kind: interactive
   - id: ai-chat-safety-gate
     selector: '[data-testid="ai-chat-safety-gate"]'
     kind: display
@@ -5847,6 +5861,8 @@ controls:
 - **AI safety gate**：Claude Code / Codex 权限 prompt 的 `ActionCard` 优先附着到可见 `ai-chat-drawer` 右下角；点击 gate 不会触发悬浮抽屉自动隐藏
 - 历史对话面板可删除 thread；删除当前 thread 时自动落到下一个或新建
 - 左/右固定时抽屉与原 tab 并列并占用宽度；左/右悬浮以及上/下位置覆盖在 tab 上方；宽度/高度、位置、固定状态，以及顶部/底部悬浮透明度持久化
+
+TC-BV2-027 复用隔离审批探针，在 Browser 与 Windows Native 中通过现有 Agent 命令请求固定的浏览器动作。没有模块时显示明确的不可用原因，不产生 CC 或 ACP 审批，不打开网页或回退到系统浏览器。重复消息合并，键盘可关闭，之后普通审批仍可单独拒绝。TC-BV2-AGENT-OFF-001 在 Windows Native 中复验未签名残留目录被隔离的状态，比较操作前后程序映像、窗口、Core 监听端点、占位记录与文件摘要。正式签名插件的停用和平台断连仍需要独立原生回执。
 
 ### 14.5 Web Search Provider 矩阵 ✅
 

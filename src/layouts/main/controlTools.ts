@@ -1,3 +1,4 @@
+import { rejectAgentBrowserDispatch } from "../../lib/agentBrowserGuard";
 import { invoke } from "@tauri-apps/api/core";
 import type { Tab } from "../../types";
 import { useAppStore } from "../../stores/appStore";
@@ -66,6 +67,7 @@ export function createExecuteControlTool(controllerContext: ExecuteControlToolCo
     };
 
     try {
+      rejectAgentBrowserDispatch(dispatch.tool);
       switch (dispatch.tool) {
         case "session_open": {
           const session = await resolveSession();

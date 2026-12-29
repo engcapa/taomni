@@ -136,6 +136,11 @@ impl AcpEventAccumulator {
             AcpRuntimeEvent::PermissionResolved { call_id } => {
                 dismiss_acp_permission(app, thread_id, Some(permission_owner_id), Some(&call_id));
             }
+            AcpRuntimeEvent::ProtocolWarning { message }
+                if message == crate::agent::browser_off::UNAVAILABLE =>
+            {
+                crate::agent::browser_off::notify(app, thread_id);
+            }
             AcpRuntimeEvent::ProtocolWarning { message } => {
                 tracing::warn!("ACP protocol warning: {message}");
             }

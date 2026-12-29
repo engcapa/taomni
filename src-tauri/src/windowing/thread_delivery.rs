@@ -345,6 +345,29 @@ mod tests {
     }
 
     #[test]
+    fn browser_off_notice_has_no_request_body_or_fallback_to_another_window() {
+        use crate::agent::browser_off::notify_owner;
+        let bus = FakeBus::with_windows(&["main", "terminal-A"]);
+        let windows = ThreadWindows::new();
+        notify_owner(&bus, &windows, "unknown");
+        windows.record("private-thread", "terminal-A");
+        notify_owner(&bus, &windows, "private-thread");
+        bus.fail_targeted.store(true, Ordering::SeqCst);
+        notify_owner(&bus, &windows, "private-thread");
+        bus.fail_targeted.store(false, Ordering::SeqCst);
+        windows.forget_label("terminal-A");
+        notify_owner(&bus, &windows, "private-thread");
+        windows.record("private-thread", "gone");
+        notify_owner(&bus, &windows, "private-thread");
+        assert!(bus.broadcasts.borrow().is_empty());
+        let target = bus.targeted.borrow();
+        assert_eq!(target.len(), 1);
+        assert_eq!(target[0].0, "terminal-A");
+        assert_eq!(target[0].1, "agent-browser-unavailable");
+        assert_eq!(target[0].2, json!({"windowLabel": "terminal-A"}));
+    }
+
+    #[test]
     fn browser_off_approval_cannot_be_displayed_resolved_or_replayed_on_reattach() {
         use crate::windowing::pending_approvals::{ApprovalId, PendingApprovals};
         let approvals = PendingApprovals::default();

@@ -3480,8 +3480,8 @@
           "description": "TC-BV2-UPGRADE-001 and 002 only. Verify retained encrypted history and key, no replay and no browser plugin on the same profile written by the verified previous Windows QA build. The design baseline also requires the original identity directory and no private session."
         },
         "assert_browser_residue": {
-          "enum": ["startup", "restart"],
-          "description": "TC-BV2-001 only. Read the fixed candidate slug through plugin_list and compare the entire inert fixture tree with its original bytes."
+          "enum": ["startup", "restart", "before-agent", "after-agent"],
+          "description": "TC-BV2-001 uses startup and restart. Windows TC-BV2-AGENT-OFF-001 uses before-agent and after-agent. Read the fixed candidate through plugin_list and compare the inert tree. The Agent phases also check the owned Core process and window state."
         },
         "assert_vnc_key_helper": {
           "enum": [

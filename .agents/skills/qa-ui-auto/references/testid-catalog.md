@@ -67,6 +67,8 @@
 - `[data-testid="ai-chat-drawer-opacity"]` — interactive [optional] — F-AI-2.4.ai-chat-drawer-opacity
 - `[data-testid="ai-chat-drawer-opacity-menu"]` — display [optional] — F-AI-2.4.ai-chat-drawer-opacity-menu
 - `[data-testid="ai-chat-drawer-opacity-slider"]` — interactive [optional] — F-AI-2.4.ai-chat-drawer-opacity-slider
+- `[data-testid="agent-browser-unavailable"]` — display — F-AI-2.4.agent-browser-unavailable
+- `[data-testid="agent-browser-unavailable-close"]` — interactive — F-AI-2.4.agent-browser-unavailable-close
 - `[data-testid="ai-chat-safety-gate"]` — display [optional] — F-AI-2.4.ai-chat-safety-gate
 - `[data-testid="ai-chat-cc-permission-allow"]` — interactive [optional] — F-AI-2.4.ai-chat-cc-permission-allow
 - `[data-testid="ai-chat-cc-permission-allow-session"]` — interactive [optional] — F-AI-2.4.ai-chat-cc-permission-allow-session

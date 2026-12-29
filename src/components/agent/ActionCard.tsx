@@ -1,3 +1,5 @@
+import { isAgentBrowserTool } from "../../lib/agentBrowserGuard";
+import { AgentBrowserUnavailable } from "./AgentBrowserUnavailable";
 import { IconButton } from "../ui/IconButton";
 import { CheckCircle, Loader2, X, XCircle } from "lucide-react";
 import { useT, type TranslateFn } from "../../lib/i18n";
@@ -39,6 +41,7 @@ export function ActionCard({
   executing = false,
 }: ActionCardProps) {
   const t = useT();
+  if (isAgentBrowserTool(tool)) return <AgentBrowserUnavailable />;
   const label = toolLabel(tool, t);
   const isWrite = requiresConfirmation;
 

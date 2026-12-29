@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { AgentBrowserNotice } from "./AgentBrowserUnavailable";
 import { ActionCard, type ActionCardDecision } from "./ActionCard";
 import { getTerminal } from "../../lib/terminal/terminalRegistry";
 import { formatCcTerminalEcho, type CcTerminalEcho } from "../../lib/terminal/ccEcho";
@@ -245,6 +246,7 @@ export function CcAgentBridge() {
 
   return (
     <>
+      <AgentBrowserNotice />
       {captures.length > 0 && (
         <div className="fixed bottom-4 left-4 z-[var(--taomni-z-toast)] flex max-w-[360px] flex-col gap-2">
           {captures.map((c) => (

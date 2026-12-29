@@ -174,6 +174,7 @@ pub(crate) async fn decide_permission(
 ) -> CallToolResult {
     // Application or session trust never substitutes for browser authority.
     if let Err(reason) = crate::agent::browser_off::check(raw_tool_name) {
+        crate::agent::browser_off::notify(app, &scope.thread_id);
         return deny_result(reason);
     }
     let tool_name = normalize_tool_name(raw_tool_name).to_string();
@@ -227,8 +228,10 @@ pub(crate) async fn enforce_inline_permission(
     input: &serde_json::Value,
     is_readonly: bool,
 ) -> Result<(), ErrorData> {
-    crate::agent::browser_off::check(raw_tool_name)
-        .map_err(|reason| ErrorData::invalid_params(reason, None))?;
+    if let Err(reason) = crate::agent::browser_off::check(raw_tool_name) {
+        crate::agent::browser_off::notify(app, &scope.thread_id);
+        return Err(ErrorData::invalid_params(reason, None));
+    }
     if !scope.inline_permission {
         return Ok(());
     }

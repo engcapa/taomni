@@ -1,4 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
+import { AGENT_BROWSER_UNAVAILABLE } from "../../lib/agentBrowserGuard";
+import { t } from "../../lib/i18n";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { StoreApi } from "zustand";
 import type { ChatAttachment } from "../../lib/chat/attachments";
@@ -218,7 +220,10 @@ export function createChatSendingActions(set: StoreApi<ChatStore>["setState"], g
               const idx = list.findIndex((m) => m.id === e.id);
               if (idx >= 0) {
                 const next = [...list];
-                next[idx] = { ...next[idx], content: `[错误] ${e.message}` };
+                const content = e.message === AGENT_BROWSER_UNAVAILABLE
+                  ? t("agentBrowser.unavailable")
+                  : `[错误] ${e.message}`;
+                next[idx] = { ...next[idx], content };
                 set((s) => ({
                   messages: { ...s.messages, [threadId]: next },
                   streamingId: { ...s.streamingId, [threadId]: null },
