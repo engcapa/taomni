@@ -42,6 +42,7 @@ pub(super) enum Scope {
     PostgresColumns,
     PostgresIndexes,
     MysqlColumns,
+    MysqlIndexes,
     RedisKeys,
     RedisFlag,
     SshRevision,
@@ -118,6 +119,7 @@ impl Scope {
             super::ACTION => Some(Self::PostgresColumns),
             super::PG_INDEXES => Some(Self::PostgresIndexes),
             super::MYSQL => Some(Self::MysqlColumns),
+            super::MYSQL_INDEXES => Some(Self::MysqlIndexes),
             super::REVISION => Some(Self::SshRevision),
             super::SFTP_VERIFY => Some(Self::SftpVerify),
             super::REDIS_KEYS => Some(Self::RedisKeys),
@@ -146,6 +148,7 @@ impl Scope {
             Self::PostgresColumns => super::ACTION,
             Self::PostgresIndexes => super::PG_INDEXES,
             Self::MysqlColumns => super::MYSQL,
+            Self::MysqlIndexes => super::MYSQL_INDEXES,
             Self::RedisKeys => super::REDIS_KEYS,
             Self::SshRevision => super::REVISION,
             Self::SftpVerify => super::SFTP_VERIFY,
@@ -160,7 +163,7 @@ impl Scope {
             Self::Build | Self::Test | Self::ProjectBuild | Self::ProjectTest => "local:execution",
             Self::Definition | Self::References | Self::Rename => "local:language",
             Self::PostgresColumns | Self::PostgresIndexes => "session:postgresql",
-            Self::MysqlColumns => "session:mysql",
+            Self::MysqlColumns | Self::MysqlIndexes => "session:mysql",
             Self::RedisKeys | Self::RedisFlag => "session:redis",
             Self::SshRevision => "session:ssh",
             Self::SftpVerify => "session:sftp",
@@ -188,6 +191,7 @@ impl Scope {
             Self::PostgresColumns => "worker.session.postgres.v1",
             Self::PostgresIndexes => "worker.session.postgres.indexes.v1",
             Self::MysqlColumns => "worker.session.mysql.v1",
+            Self::MysqlIndexes => "worker.session.mysql.indexes.v1",
             Self::RedisKeys => "worker.session.redis.keys.v1",
             Self::RedisFlag => "worker.session.redis.flag.v1",
             Self::SshRevision => "worker.session.ssh.revision.v1",
@@ -229,9 +233,9 @@ pub(super) async fn read(
             super::postgres::read(review, stop).await
         }
         #[cfg(target_os = "linux")]
-        Scope::MysqlColumns => super::mysql::read(review, stop).await,
+        Scope::MysqlColumns | Scope::MysqlIndexes => super::mysql::read(review, stop).await,
         #[cfg(not(target_os = "linux"))]
-        Scope::MysqlColumns => Err(Failure::Revoked),
+        Scope::MysqlColumns | Scope::MysqlIndexes => Err(Failure::Revoked),
         Scope::RedisKeys | Scope::RedisFlag => super::redis::read(review, stop).await,
     }
 }

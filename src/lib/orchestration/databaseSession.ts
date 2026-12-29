@@ -4,6 +4,7 @@ import type { OrchestrationTask } from "./ipc";
 export const databaseAction = "db.postgres.describe";
 
 export const pgIndexesAction = "db.postgres.indexes";
+export const mysqlIndexesAction = "db.mysql.indexes";
 export const mysqlAction = "db.mysql.describe";
 export const redisKeysAction = "redis.list_keys";
 export const redisFlagAction = "redis.get";
@@ -45,6 +46,10 @@ export const databaseOptions = {
     setting: "mysqlMetadata", capability: "db.mysql", id: "mysql",
     plan: "orchestration.mysqlPlan", approve: "orchestration.mysqlPlanApprove", title: "orchestration.mysqlTitle",
   },
+  [mysqlIndexesAction]: {
+    setting: "mysqlIndexes", capability: "db.mysql.indexes", id: "mysql-indexes",
+    plan: "orchestration.mysqlIndexesPlan", approve: "orchestration.mysqlIndexesApprove", title: "orchestration.mysqlIndexesTitle",
+  },
   [redisKeysAction]: {
     setting: "redisKeys", capability: "redis.keys", id: "redis-keys",
     plan: "orchestration.redisKeysPlan", approve: "orchestration.redisKeysApprove", title: "orchestration.redisKeysTitle",
@@ -73,6 +78,7 @@ export function databaseCapabilities(capabilities: string[], window: string | un
   postgresMetadata?: boolean;
   postgresIndexes?: boolean;
   mysqlMetadata?: boolean;
+  mysqlIndexes?: boolean;
   redisKeys?: boolean;
   redisFlag?: boolean;
 }) {
@@ -136,6 +142,7 @@ interface SqlTarget extends DatabaseEndpoint {
   table: string;
   columns: string[];
   indexes?: string[];
+  mysqlIndexes?: Array<{ name: string; keyParts: number }>;
 }
 
 export type DatabaseTarget = SqlTarget | RedisTarget;
@@ -190,14 +197,27 @@ export function validDatabaseRoute(route: DatabaseRoute) {
     && (parts[3] ? port(Number(parts[3])) : parts[1] === "http");
 }
 
+function mysqlIndexSelection(t: SqlTarget) {
+  if (!("mysqlIndexes" in t)) return true;
+  const selected = t.mysqlIndexes;
+  const version = typeof t.mysql?.serverVersion === "string" && /^8\.([04])\.(\d+)(?:[-+_]|$)/.exec(t.mysql.serverVersion);
+  if (!version || Number(version[2]) > 65535 || (version[1] === "0" && Number(version[2]) < 13)
+    || !Array.isArray(selected) || !selected.length || selected.length > 16 || !Array.isArray(t.columns)) return false;
+  return selected.every((row) => fields(row, 2)
+    && (row.name === "PRIMARY" || (identifier(row.name) && row.name !== "primary"))
+    && Number.isInteger(row.keyParts) && row.keyParts > 0 && row.keyParts <= Math.min(16, t.columns.length))
+    && new Set(selected.map((row) => row.name)).size === selected.length;
+}
+
 function engineValid(t: SqlTarget) {
   if (t.engine === "postgresql") {
-    if ("mysql" in t || t.serverMajor < 14 || t.serverMajor > 18) return false;
+    if ("mysql" in t || "mysqlIndexes" in t || t.serverMajor < 14 || t.serverMajor > 18) return false;
     if (!("indexes" in t)) return fields(t, 12);
     return fields(t, 13) && Array.isArray(t.indexes) && t.indexes.length > 0 && t.indexes.length <= 16
       && t.indexes.every(identifier) && new Set(t.indexes).size === t.indexes.length;
   }
-  if (!fields(t, 13) || t.engine !== "mysql" || t.serverMajor !== 8 || t.database !== t.schema
+  if (!fields(t, "mysqlIndexes" in t ? 14 : 13) || "indexes" in t || !mysqlIndexSelection(t)
+    || t.engine !== "mysql" || t.serverMajor !== 8 || t.database !== t.schema
     || ["mysql", "sys", "performance_schema"].includes(t.database) || t.principal === "root"
     || typeof t.principal !== "string" || t.principal.length > 32 || !t.mysql) return false;
   const pin = t.mysql;
@@ -225,7 +245,7 @@ function redisValid(t: RedisTarget) {
 
 function actionOf(t: DatabaseTarget) {
   if (t.engine === "redis") return t.redis.projection === "keys" ? redisKeysAction : redisFlagAction;
-  if (t.engine === "mysql") return mysqlAction;
+  if (t.engine === "mysql") return t.mysqlIndexes ? mysqlIndexesAction : mysqlAction;
   return t.indexes ? pgIndexesAction : databaseAction;
 }
 

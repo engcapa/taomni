@@ -1,4 +1,4 @@
-//! MySQL 8.0/8.4 on Linux. Fixed column metadata only. All identifiers
+//! MySQL 8.0/8.4 on Linux. Fixed column and named index metadata only. All identifiers
 //! are bound parameters. Never accept SQL or a connection ID from a caller.
 use super::{Failure, Projection, Review, catalog::Target, metadata::Column};
 use Failure::*;
@@ -10,6 +10,7 @@ use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 
 mod identity;
+mod indexes;
 mod transport;
 use identity::{Identity, authorize};
 use transport::Channel;
@@ -211,8 +212,16 @@ pub(super) async fn read(review: Arc<Review>, stop: CancellationToken) -> Result
         request.fetch_all(&mut channel.conn),
     )
     .await;
+    let result = async {
+        let columns = project(rows?, target)?;
+        if review.access.scope != super::Scope::MysqlIndexes {
+            return Ok(columns);
+        }
+        indexes::inspect(&mut channel.conn, &review, &identity, target, &stop).await
+    }
+    .await;
     rollback(channel).await?;
-    let projected = project(rows?, target)?;
+    let projected = result?;
     if stop.is_cancelled() {
         return Err(Revoked);
     }

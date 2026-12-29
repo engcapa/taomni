@@ -694,3 +694,6 @@ mod web_flows;
 
 #[path = "index_flows.rs"]
 mod index_flows;
+
+#[path = "mysql_index_flows.rs"]
+mod mysql_index_flows;

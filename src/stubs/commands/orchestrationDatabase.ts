@@ -15,6 +15,11 @@ export const mysqlFixtureTarget = {
     serverUuid: "291bff18-0c46-45cc-b85e-807550d3560f", rootSha256: "f".repeat(64) },
 } as const;
 
+export const mysqlIndexesFixtureTarget = {
+  ...mysqlFixtureTarget, targetRef: "f".repeat(64),
+  mysqlIndexes: [{ name: "by_name", keyParts: 2 }, { name: "PRIMARY", keyParts: 1 }],
+} as const;
+
 export const redisFixtureTarget = (flag: boolean) => ({
   id: flag ? "flag" : "keys", targetRef: (flag ? "b" : "c").repeat(64), engine: "redis",
   environment: "test", host: "flags.invalid", port: 6379, serverMajor: 7, principal: "flag_reader",
@@ -30,9 +35,12 @@ export function databaseFixture(args: Record<string, unknown>, generation: strin
   const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
   const redis = fixture === "redis-session";
   const pgIndexes = fixture === "postgres-indexes";
-  if ((!redis && !pgIndexes && fixture !== "postgres-session" && fixture !== "mysql-session") || generation !== request.generation) throw new Error();
+  const mysqlIndexes = fixture === "mysql-indexes";
+  if ((!redis && !pgIndexes && !mysqlIndexes && fixture !== "postgres-session" && fixture !== "mysql-session")
+    || generation !== request.generation) throw new Error();
   const target = redis ? redisFixtureTarget(taskId === "T-142")
-    : fixture === "mysql-session" ? mysqlFixtureTarget : pgIndexes ? pgIndexesFixtureTarget : databaseFixtureTarget;
+    : mysqlIndexes ? mysqlIndexesFixtureTarget : fixture === "mysql-session" ? mysqlFixtureTarget
+    : pgIndexes ? pgIndexesFixtureTarget : databaseFixtureTarget;
   const binding = { generation, taskId, dispatchId };
   if (!redis && taskId === "T-142" && dispatchId === "disp-142") {
     const operationId = "56c313b9-99ba-4266-80ad-421c341c8cee";

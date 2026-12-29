@@ -74,6 +74,12 @@ def run_fixture(root, env):
             ALTER USER 'root'@'localhost' IDENTIFIED BY '{secrets.token_hex(32)}';
             CREATE DATABASE geometry;
             CREATE TABLE geometry.shapes (shape_id INT NOT NULL, name VARCHAR(24), hidden VARCHAR(24)) ENGINE=InnoDB;
+            ALTER TABLE geometry.shapes ADD PRIMARY KEY (shape_id);
+            CREATE UNIQUE INDEX by_name ON geometry.shapes (name,shape_id);
+            CREATE INDEX hidden_key ON geometry.shapes (shape_id,hidden);
+            CREATE INDEX short_name ON geometry.shapes (name(2));
+            CREATE INDEX invisible_by_name ON geometry.shapes (name) INVISIBLE;
+            CREATE INDEX with_expression ON geometry.shapes ((LOWER(name)));
             INSERT INTO geometry.shapes VALUES(1, 'unreleased-name', 'unreleased-hidden');
             CREATE USER 'shape_reader'@'127.0.0.1' IDENTIFIED BY '{password}' REQUIRE SSL;
             GRANT SELECT (shape_id,name) ON geometry.shapes TO 'shape_reader'@'127.0.0.1';
@@ -99,13 +105,26 @@ def run_fixture(root, env):
                       mysql=dict(serverVersion=version, serverUuid=server, accountHost="127.0.0.1",
                                  rootSha256=hashlib.sha256(ca).hexdigest()))
         # Keep all disposable server files and private configuration outside evidence/.
+        private = {**env, "TAOMNI_QA_MYSQL_PASSWORD": password, "TAOMNI_QA_MYSQL_PORT": port,
+                   "TAOMNI_ORCH_MYSQL_CA_PEM": ca.decode("ascii")}
         subprocess.run(["cargo", "test", "--locked", "--lib",
                         "orchestration_native_independent_mysql_tls_projection_cancel_and_reconnect",
                         "--", "--ignored", "--test-threads=1"], env={
-                            **env, "TAOMNI_QA_MYSQL_PASSWORD": password, "TAOMNI_QA_MYSQL_PORT": port,
-                            "TAOMNI_ORCH_MYSQL_CA_PEM": ca.decode("ascii"),
-                            "TAOMNI_ORCH_DATABASE_CATALOG": json.dumps([target]),
+                            **private, "TAOMNI_ORCH_DATABASE_CATALOG": json.dumps([target]),
                         }, check=True, timeout=240)
+        for case in ["by_name", "hidden_key", "short_name", "invisible_by_name", "with_expression",
+                     "missing_key", "changed_width"]:
+            name = "by_name" if case == "changed_width" else case
+            width = 2 if case in ("by_name", "hidden_key") else 1
+            indexes = [dict(name=name, keyParts=width), dict(name="PRIMARY", keyParts=1)]
+            scoped = {**target, "mysqlIndexes": indexes}
+            subprocess.run(["cargo", "test", "--locked", "--lib",
+                            "orchestration_native_mysql_indexes_check_visibility_ordinal_width_and_original_server",
+                            "--", "--ignored", "--test-threads=1"], env={
+                                **private, "TAOMNI_QA_MYSQL_INDEX_CASE": case,
+                                "TAOMNI_ORCH_DATABASE_CATALOG": json.dumps([scoped]),
+                            }, check=True, timeout=180)
+            print(f"Verified MySQL named index case {case}", flush=True)
 
 
 if __name__ == "__main__":

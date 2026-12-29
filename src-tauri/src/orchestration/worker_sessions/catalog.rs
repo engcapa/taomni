@@ -53,6 +53,12 @@ pub(super) struct Target {
         deserialize_with = "super::indexes::requested"
     )]
     pub indexes: Vec<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "super::indexes::mysql_requested"
+    )]
+    pub mysql_indexes: Vec<super::indexes::MysqlIndex>,
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Eq, Clone)]
@@ -170,6 +176,7 @@ impl Target {
         match self.engine {
             Engine::Postgresql if !self.indexes.is_empty() => Scope::PostgresIndexes,
             Engine::Postgresql => Scope::PostgresColumns,
+            Engine::Mysql if !self.mysql_indexes.is_empty() => Scope::MysqlIndexes,
             Engine::Mysql => Scope::MysqlColumns,
             Engine::Redis
                 if self
@@ -191,6 +198,8 @@ impl Target {
     }
     fn valid(&self) -> bool {
         if (!self.indexes.is_empty() && self.engine != Engine::Postgresql)
+            || (!self.mysql_indexes.is_empty()
+                && (self.engine != Engine::Mysql || !super::indexes::mysql_supported(self)))
             || self.engine.remote() != self.ssh.is_some()
             || self.engine.storage() != self.object.is_some()
         {
@@ -276,6 +285,7 @@ impl Target {
                 match self.engine {
                     Engine::Postgresql if !self.indexes.is_empty() => self.scope().policy(),
                     Engine::Postgresql => "worker.session.pg.v1",
+                    Engine::Mysql if !self.mysql_indexes.is_empty() => self.scope().policy(),
                     Engine::Mysql => "worker.session.mysql.v1",
                     Engine::Redis | Engine::Ssh | Engine::Sftp | Engine::S3 | Engine::Azure =>
                         self.scope().policy(),
@@ -304,6 +314,9 @@ impl Target {
             "principal":self.principal,"columns":self.columns});
         if !self.indexes.is_empty() {
             preview["indexes"] = json!(self.indexes);
+        }
+        if !self.mysql_indexes.is_empty() {
+            preview["mysqlIndexes"] = json!(self.mysql_indexes);
         }
         if let Some(pin) = &self.mysql {
             preview["mysql"] = json!(pin)

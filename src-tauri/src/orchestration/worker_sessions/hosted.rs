@@ -126,11 +126,12 @@ async fn orchestration_native_independent_postgres_tls_projection_cancel_and_rec
     assert!(!all.to_string().contains("shape_id"));
 }
 
-#[tokio::test(flavor = "current_thread")]
-#[ignore = "Hosted Linux temporary MySQL TLS cluster only, provisioned by the QA workflow"]
-async fn orchestration_native_independent_mysql_tls_projection_cancel_and_reconnect() {
+fn mysql_server(selection: Option<Value>) -> (Fixture, zeroize::Zeroizing<String>) {
     assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
     let mut target = mysql::entry();
+    if let Some(selection) = selection {
+        target["mysqlIndexes"] = selection;
+    }
     let port = std::env::var("TAOMNI_QA_MYSQL_PORT")
         .unwrap()
         .parse::<u16>()
@@ -147,7 +148,13 @@ async fn orchestration_native_independent_mysql_tls_projection_cancel_and_reconn
     assert_eq!(live, target);
     let secret = zeroize::Zeroizing::new(std::env::var("TAOMNI_QA_MYSQL_PASSWORD").unwrap());
     assert!(secret.len() >= 32);
-    let f = Fixture::setup(target, &secret);
+    (Fixture::setup(target, &secret), secret)
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "Hosted Linux temporary MySQL TLS cluster only, provisioned by the QA workflow"]
+async fn orchestration_native_independent_mysql_tls_projection_cancel_and_reconnect() {
+    let (f, secret) = mysql_server(None);
     let first = start(&f).await;
     wait(&f, &first, "ready").await;
     assert!(!f.invoke(json!({"action":ACTION,"operationId":first})).ok);
@@ -280,4 +287,50 @@ async fn orchestration_native_postgres_index_access_requires_every_named_key_and
         );
         assert!(!value.to_string().contains(secret.as_str()));
     }
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "Hosted MySQL TLS role with explicit index names and reviewed key counts"]
+async fn orchestration_native_mysql_indexes_check_visibility_ordinal_width_and_original_server() {
+    let case = std::env::var("TAOMNI_QA_MYSQL_INDEX_CASE").unwrap();
+    let (name, width) = match case.as_str() {
+        "by_name" | "hidden_key" => (case.as_str(), 2),
+        "changed_width" => ("by_name", 1),
+        "short_name" | "with_expression" | "invisible_by_name" | "missing_key" => {
+            (case.as_str(), 1)
+        }
+        _ => panic!("unknown hosted index case"),
+    };
+    let selected = json!([{"name":name,"keyParts":width},{"name":"PRIMARY","keyParts":1}]);
+    let (f, secret) = mysql_server(Some(selected));
+    let id = start(&f).await;
+    let read = json!({"action":MYSQL_INDEXES,"operationId":id});
+    if case != "by_name" {
+        wait(&f, &id, "permissions").await;
+        assert!(!f.invoke(read).ok);
+        assert_eq!(f.history()[0]["state"], "permissions");
+        return;
+    }
+    wait(&f, &id, "ready").await;
+    assert!(!f.invoke(json!({"action":MYSQL,"operationId":id})).ok);
+    assert!(!f.invoke(json!({"action":PG_INDEXES,"operationId":id})).ok);
+    let answer = f.invoke(read.clone()).result.unwrap();
+    assert_eq!(
+        answer,
+        json!({"operationId":id,"action":MYSQL_INDEXES,"schema":"geometry","table":"shapes","indexes":[
+            {"name":"by_name","columns":["name","shape_id"],"unique":true,"primary":false,"method":"btree"},
+            {"name":"PRIMARY","columns":["shape_id"],"unique":true,"primary":true,"method":"btree"}
+        ]})
+    );
+    assert!(!answer.to_string().contains(secret.as_str()));
+    assert!(!f.invoke(read).ok);
+    wait(&f, &id, "consumed").await;
+    let next = start(&f).await;
+    assert_ne!(next, id);
+    wait(&f, &next, "ready").await;
+    f.owner.on_vault_locked(now_ms()).unwrap();
+    assert!(
+        !f.invoke(json!({"action":MYSQL_INDEXES,"operationId":next}))
+            .ok
+    );
 }

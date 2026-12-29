@@ -170,6 +170,7 @@ export interface OrchestrationSubscriptionSnapshot {
     postgresMetadata?: boolean;
     postgresIndexes?: boolean;
     mysqlMetadata?: boolean;
+    mysqlIndexes?: boolean;
     redisKeys?: boolean;
     redisFlag?: boolean;
     ptyPresets?: import("./ptyReview").PtyPreset[];

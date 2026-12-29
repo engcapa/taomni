@@ -3,10 +3,14 @@
 use super::{Value, identifier, operation, size};
 use std::collections::HashSet;
 
-fn index(row: &Value) -> bool {
+fn index(row: &Value, mysql: bool) -> bool {
     let mut seen = HashSet::new();
     size(row, 5)
-        && identifier(&row["name"])
+        && (if mysql && row["primary"] == true {
+            row["name"] == "PRIMARY"
+        } else {
+            identifier(&row["name"]) && (!mysql || row["name"] != "primary")
+        })
         && row["method"] == "btree"
         && row["primary"].is_boolean()
         && row["unique"].is_boolean()
@@ -21,7 +25,13 @@ fn index(row: &Value) -> bool {
 
 pub(super) fn valid(expected: &Value, body: &Value) -> bool {
     let mut seen = HashSet::new();
+    let mysql = body["action"] == super::MYSQL_INDEXES;
     size(body, 5)
+        && (!mysql
+            || (!matches!(
+                body["schema"].as_str(),
+                Some("mysql" | "sys" | "performance_schema" | "information_schema")
+            )))
         && body["operationId"] == expected["operationId"]
         && body["operationId"].as_str().is_some_and(operation)
         && body["action"] == expected["action"]
@@ -32,7 +42,7 @@ pub(super) fn valid(expected: &Value, body: &Value) -> bool {
                 && items.iter().filter(|item| item["primary"] == true).count() <= 1
                 && items
                     .iter()
-                    .all(|item| index(item) && seen.insert(item["name"].as_str()))
+                    .all(|item| index(item, mysql) && seen.insert(item["name"].as_str()))
         })
 }
 
@@ -76,6 +86,44 @@ mod tests {
             assert!(!valid(&foreign, &reply(), "index"));
         }
     }
+    #[test]
+    fn r476_mysql_indexes_require_matching_protocol_and_exact_primary_sentinel() {
+        let query = json!({"operationId":ID,"action":MYSQL_INDEXES});
+        let mut answer = reply();
+        assert!(!valid(&query, &answer, "index"));
+        answer["result"]["action"] = json!(MYSQL_INDEXES);
+        assert!(!valid(&query, &answer, "index"));
+        answer["result"]["indexes"][1]["name"] = json!("PRIMARY");
+        assert!(valid(&query, &answer, "index"));
+        assert_eq!(expected(&query), Some(query.clone()));
+        assert!(!valid(&selection(), &answer, "index"));
+        assert!(status(
+            &json!({"state":"ready","operationId":ID,"action":MYSQL_INDEXES,"expiresAtMs":1})
+        ));
+        for patch in [
+            json!({"name":"primary"}),
+            json!({"name":"Primary"}),
+            json!({"unique":false}),
+            json!({"primary":false}),
+            json!({"column":"hidden"}),
+            json!({"columns":["PRIMARY"]}),
+        ] {
+            let mut malformed = answer.clone();
+            malformed["result"]["indexes"][1]
+                .as_object_mut()
+                .unwrap()
+                .extend(patch.as_object().unwrap().clone());
+            assert!(!valid(&query, &malformed, "index"));
+        }
+        for schema in ["mysql", "sys", "performance_schema", "information_schema"] {
+            let mut malformed = answer.clone();
+            malformed["result"]["schema"] = json!(schema);
+            assert!(!valid(&query, &malformed, "index"));
+        }
+        answer["result"]["action"] = json!(PG_INDEXES);
+        assert!(!valid(&selection(), &answer, "index"));
+    }
+
     #[test]
     fn r466_invalid_index_metadata_is_never_accepted_as_a_result() {
         for patch in [

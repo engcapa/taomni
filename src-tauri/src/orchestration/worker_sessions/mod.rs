@@ -75,6 +75,7 @@ pub(super) const REDIS_GET: &str = "redis.get";
 pub(super) fn restricted_action(name: &str) -> bool {
     Scope::from_action(name).is_some()
 }
+pub(super) const MYSQL_INDEXES: &str = "db.mysql.indexes";
 pub(super) const MYSQL: &str = "db.mysql.describe";
 pub(super) const PG_INDEXES: &str = "db.postgres.indexes";
 pub(super) const ACTION: &str = "db.postgres.describe";

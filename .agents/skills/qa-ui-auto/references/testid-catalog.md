@@ -4450,7 +4450,9 @@
 - `[data-testid="fleet-job-command"]` — display [optional] — F-WS-6.fleet-job-command
 - `[data-testid="fleet-job-path-error"]` — display [optional] — F-WS-6.fleet-job-path-error
 - `[data-testid="fleet-job-notice"]` — display [optional] — F-WS-6.fleet-job-notice
+- `[data-testid="fleet-request-mysql-indexes"]` — interactive [optional] — F-WS-6.fleet-request-mysql-indexes
 - `[data-testid="fleet-request-mysql"]` — interactive [optional] — F-WS-6.fleet-request-mysql
+- `[data-testid="fleet-approve-mysql-indexes"]` — interactive [optional] — F-WS-6.fleet-approve-mysql-indexes
 - `[data-testid="fleet-approve-mysql"]` — interactive [optional] — F-WS-6.fleet-approve-mysql
 - `[data-testid="fleet-request-postgres-indexes"]` — interactive [optional] — F-WS-6.fleet-request-postgres-indexes
 - `[data-testid="fleet-request-postgres"]` — interactive [optional] — F-WS-6.fleet-request-postgres

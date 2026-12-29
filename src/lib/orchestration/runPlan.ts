@@ -1,6 +1,6 @@
 import { canPlanLocal, chat, documentOutline, followChapter, canPlanNotes, type NoteAction } from "./localPlan";
 import { canPlanJob, type WorkspaceAction } from "./workspaceJob";
-import { canPlanDatabase, objectAction, sshRevisionAction, sftpVerifyAction, databaseAction, pgIndexesAction, mysqlAction, redisKeysAction, redisFlagAction } from "./databaseSession";
+import { canPlanDatabase, objectAction, sshRevisionAction, sftpVerifyAction, databaseAction, pgIndexesAction, mysqlAction, mysqlIndexesAction, redisKeysAction, redisFlagAction } from "./databaseSession";
 import { canDelegate, validDelegateBudget, type DelegateBudget } from "./delegatePlan";
 import { canPlanPeer, type AcpPeer } from "./acpPeer";
 import { canReviewModel } from "./modelReview";
@@ -20,7 +20,7 @@ export interface RunPlan {
   noteAction?: NoteAction;
   remoteCheck?: "terminal.run" | "sftp.verify_file" | "storage.object_size" | "storage.verify_object" | "storage.list_prefix";
   requestPostgres?: boolean;
-  indexAction?: typeof pgIndexesAction;
+  indexAction?: typeof pgIndexesAction | typeof mysqlIndexesAction;
   requestMysql?: boolean;
   redisProjection?: "keys" | "boolean";
   requestRedisVersion?: boolean;
@@ -93,7 +93,7 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
     return [...requested, input.workspaceAction];
   }
   if (database) {
-    if (input.indexAction !== undefined && input.indexAction !== pgIndexesAction) return null;
+    if (input.indexAction !== undefined && input.indexAction !== pgIndexesAction && input.indexAction !== mysqlIndexesAction) return null;
     if (input.redisProjection !== undefined && !["keys", "boolean"].includes(input.redisProjection)) return null;
     const action = input.redisProjection === "keys" ? redisKeysAction : input.redisProjection === "boolean"
       ? redisFlagAction : input.indexAction ?? (input.requestMysql ? mysqlAction : databaseAction);

@@ -3,7 +3,7 @@ import { confirmAppDialog } from "../../lib/appDialogs";
 import { useLocale, useT } from "../../lib/i18n";
 import {
   cancelDatabase, databaseStates, databaseTask, decideDatabase, liveRecord, readDatabaseCatalog, readDatabaseHistory,
-  reviewDatabase, validDatabaseRoute, pgIndexesAction, databaseOptions, redisAction, selectedDatabase, objectAction, objectListAction, remoteAction, type DatabaseRecord, type DatabaseRoute, type DatabaseTarget,
+  reviewDatabase, validDatabaseRoute, pgIndexesAction, mysqlIndexesAction, databaseOptions, redisAction, selectedDatabase, objectAction, objectListAction, remoteAction, type DatabaseRecord, type DatabaseRoute, type DatabaseTarget,
 } from "../../lib/orchestration/databaseSession";
 import {
   cancelRemote, decideRemote, readRemoteCatalog, readRemoteHistory, remoteStatus, reviewRemote, type RemoteTarget,
@@ -105,6 +105,9 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
   const binding = { generation, taskId: task.id, dispatchId: task.activeDispatchId ?? null };
   const runnable = !readOnly && task.state === "running" && !!binding.dispatchId && task.dispatchState === "active";
   const target = targets.find((row) => row.targetRef === selected);
+  const indexes = target && !("object" in target) && !("ssh" in target) && !target.redis
+    ? target.mysqlIndexes?.map(({ name, keyParts }) => t("orchestration.mysqlIndexWidth", { name, keyParts }))
+      ?? target.indexes : undefined;
   const active = history?.find((row) => row.dispatchId === binding.dispatchId && liveRecord(row));
   const mode = route.mode === "custom" ? "manual" : route.mode === "settings" ? "app" : "direct";
   const live = (write = false) => {
@@ -192,9 +195,9 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
           : "ssh" in target
           ? target.engine === "ssh" ? t("orchestration.sshRevisionConsent", { ...common, oid: target.ssh.expectedRevision })
             : t("orchestration.sftpVerifyConsent", { ...common, bytes: target.ssh.bytes, digest: target.ssh.fileSha256 })
-          : !target.redis && target.indexes
+          : !target.redis && indexes
           ? t("orchestration.dbIndexesConsent", {
-            ...common, indexes: target.indexes.join(", "), columns: target.columns.join(", "),
+            ...common, indexes: indexes.join(", "), columns: target.columns.join(", "),
           })
           : t(target.redis ? (target.redis.projection === "keys" ? "orchestration.redisKeyConsent"
             : "orchestration.redisFlagConsent") : "orchestration.dbConsent", {
@@ -260,6 +263,7 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
     <p className="text-[var(--taomni-text-muted)]">{t(!runnable ? "orchestration.dbReadOnly"
       : listing ? "orchestration.objectListHint" : storage ? "orchestration.objectTaskHint"
       : remote ? "orchestration.remoteSessionHint" : redis ? "orchestration.redisHint"
+      : action === mysqlIndexesAction ? "orchestration.mysqlIndexesHint"
       : action === pgIndexesAction ? "orchestration.dbIndexesHint" : "orchestration.dbSafety")}</p>
     <div className="flex flex-wrap items-center gap-2">
       <Button ref={refresh} data-testid="fleet-db-refresh" disabled={!!busy} busy={busy === "refresh"}
@@ -294,9 +298,9 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
             <dd data-testid="fleet-remote-pin" className="font-mono">{target.engine === "ssh" ? target.ssh.expectedRevision
               : t("orchestration.remoteFilePin", { bytes: target.ssh.bytes, digest: target.ssh.fileSha256 })}</dd>
           </> : <>
-            {!target.redis && target.indexes && <>
+            {indexes && <>
               <dt>{t("orchestration.dbIndexes")}</dt>
-              <dd data-testid="fleet-db-indexes" className="font-mono">{target.indexes.join(", ")}</dd>
+              <dd data-testid="fleet-db-indexes" className="font-mono">{indexes.join(", ")}</dd>
             </>}
             <dt>{t(redis ? "orchestration.redisKeys" : "orchestration.dbColumns")}</dt>
             <dd className="font-mono">{(target.redis ? target.redis.keys : target.columns).join(", ")}</dd>
@@ -319,6 +323,7 @@ export function FleetDatabaseSession({ generation, task, epoch, readOnly }: Prop
       {history?.map((item) => <li key={item.operationId} className="break-words">
         <span className="text-[var(--taomni-text-muted)]">{new Date(item.updatedAtMs).toLocaleString(locale)}</span>
         <p role={item === active ? "status" : undefined}>{t(storage ? storageStatus(item.state, listing) : remote ? remoteStatus(item.state) : redis && item.state === "reading" ? "orchestration.redisReading" : redis && item.state === "failed" ? "orchestration.redisFailed"
+          : action === mysqlIndexesAction && item.state === "permissions" ? "orchestration.mysqlIndexPermissions"
           : action === pgIndexesAction && item.state === "permissions" ? "orchestration.dbIndexPermissions"
           : databaseStates[item.state])}</p>
         {item.state === "ready" && <p>{t("orchestration.dbUntil", { time: new Date(item.expiresAtMs).toLocaleTimeString(locale) })}</p>}

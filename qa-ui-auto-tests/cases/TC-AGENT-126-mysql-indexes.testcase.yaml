@@ -1,0 +1,421 @@
+id: TC-AGENT-126
+title: Review named MySQL indexes separately from column metadata
+description: The renderer displays only approved targets and unconfirmed receipts. The disposable Linux cluster is a separate verification.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 140
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=mysql-indexes
+- vault_first_run: qa-agent-126
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-session"]'
+    contains: MySQL index metadata
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: Check the MySQL grants, exact names and key counts
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: No alternate route was used
+- assert_enabled: '[data-testid="fleet-db-list"]'
+- click: '[data-testid="fleet-db-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- assert_not_visible: '[data-testid="fleet-db-indexes"]'
+- assert_not_visible: '[data-testid="fleet-db-review"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+- assert_text:
+    selector: '[data-testid="fleet-db-selection"]'
+    contains: metadata.invalid:3306/geometry.shapes
+- assert_text:
+    selector: '[data-testid="fleet-db-selection"]'
+    contains: shape_id, name
+- assert_text:
+    selector: '[data-testid="fleet-db-indexes"]'
+    contains: by_name · Key columns 2, PRIMARY · Key columns 1
+- click: '[data-testid="fleet-db-route-manual"]'
+- fill:
+    selector: '[data-testid="fleet-db-route-manual-url"]'
+    value: http://127.0.0.1:17900/invalid
+- assert_disabled: '[data-testid="fleet-db-review"]'
+- fill:
+    selector: '[data-testid="fleet-db-route-manual-url"]'
+    value: socks5h://localhost:1080
+- assert_enabled: '[data-testid="fleet-db-review"]'
+- click: '[data-testid="fleet-db-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: by_name · Key columns 2, PRIMARY · Key columns 1
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: shape_reader@127.0.0.1
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 291bff18-0c46-45cc-b85e-807550d3560f
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: CA SHA-256 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: shape_id, name
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: socks5h://localhost:1080
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: T-141
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 90 seconds
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: No rows or index definitions
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-db-notice"]'
+    contains: Review dismissed
+- assert_focus_on: '[data-testid="fleet-db-review"]'
+- click: '[data-testid="fleet-db-route-direct"]'
+- click: '[data-testid="fleet-db-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: metadata.invalid:3306/geometry.shapes
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: by_name · Key columns 2, PRIMARY · Key columns 1
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-notice"]'
+    contains: Could not verify
+- assert_not_visible: '[data-testid="fleet-db-indexes"]'
+- assert_disabled: '[data-testid="fleet-db-list"]'
+- click: '[data-testid="fleet-db-refresh"]'
+- assert_enabled: '[data-testid="fleet-db-list"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: Reading metadata
+- click: '[data-testid="fleet-db-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: did not confirm
+- assert_not_visible: '[data-testid="fleet-db-cancel"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_not_visible: '[data-testid="fleet-db-selection"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: did not confirm
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: repo
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Review test indexes
+- click: '[data-testid="fleet-request-mysql"]'
+- assert_disabled: '[data-testid="fleet-request-mysql-indexes"]'
+- click: '[data-testid="fleet-request-mysql"]'
+- click: '[data-testid="fleet-request-mysql-indexes"]'
+- assert_disabled: '[data-testid="fleet-request-mysql"]'
+- assert_disabled: '[data-testid="fleet-request-postgres-indexes"]'
+- assert_disabled: '[data-testid="fleet-request-sqlite-description"]'
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- assert_text:
+    selector: '[data-testid="fleet-new-run-modal"]'
+    contains: up to 16 visible B-tree indexes
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: db.mysql.indexes
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-mysql-indexes"]'
+- assert_not_visible: '[data-testid="fleet-approve-mysql"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-mysql-indexes"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-mysql-indexes"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-approve-mysql-indexes"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Select an exact MySQL index set. Review the selected route, role, target, columns, index names and disclosure
+      boundary together.
+    ui_standard:
+    - UI-SEL-01
+    - UI-CHK-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-KEY-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-I18N-01
+    - UI-PAT-06
+    - UI-A11Y-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 11
+    - 15
+    - 19
+    - 20
+    - 22
+    - 24
+    - 35
+    checkpoints:
+    - step: 3
+      expectation: The isolated workspace has loaded.
+    - step: 5
+      expectation: The original test task is reachable.
+    - step: 7
+      expectation: The task has the index-specific read permission.
+    - step: 8
+      expectation: The user can distinguish missing index permission from route failure.
+    - step: 9
+      expectation: An unavailable proxy cannot silently open a direct connection.
+    - step: 10
+      expectation: Only an authorized task offers the private catalog.
+    - step: 12
+      expectation: The available targets are selectable for the assigned account.
+    - step: 13
+      expectation: No target is selected by default.
+    - step: 14
+      expectation: No query can be reviewed before selection.
+    - step: 16
+      expectation: The endpoint and schema belong to this job.
+    - step: 17
+      expectation: The allowed key columns are explicit.
+    - step: 18
+      expectation: Names and exact key counts are presented in the reviewed order.
+    - step: 21
+      expectation: A route with an unsupported path is rejected.
+    - step: 23
+      expectation: A valid manual proxy allows review.
+    - step: 25
+      expectation: Both names must appear in the decision.
+    - step: 26
+      expectation: The exact account is part of the decision.
+    - step: 27
+      expectation: The pinned server is visible.
+    - step: 28
+      expectation: The selected certificate root is explicit.
+    - step: 29
+      expectation: The same decision includes the approved columns.
+    - step: 30
+      expectation: The route cannot change silently.
+    - step: 31
+      expectation: The approval stays on the original task.
+    - step: 32
+      expectation: The collection lifetime is visible.
+    - step: 33
+      expectation: The user sees which data is withheld.
+    - step: 34
+      expectation: Start with the safe choice.
+    - step: 36
+      expectation: Keyboard cancellation releases the review without starting a read.
+    - step: 37
+      expectation: Focus returns to the initiating window control.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 10
+    - 12
+    - 13
+    - 14
+    - 16
+    - 17
+    - 18
+    - 21
+    - 23
+    - 25
+    - 26
+    - 27
+    - 28
+    - 29
+    - 30
+    - 31
+    - 32
+    - 33
+    - 34
+    - 36
+    - 37
+  - id: R2
+    requirement: A missing native receipt triggers recovery. Cancellation and navigation must retain uncertainty and disclose no
+      result.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-DLG-06
+    - UI-I18N-01
+    - UI-PAT-06
+    - UI-A11Y-02
+    actions:
+    - 38
+    - 39
+    - 42
+    - 46
+    - 48
+    - 50
+    - 53
+    - 55
+    checkpoints:
+    - step: 40
+      expectation: The second review still identifies the original target.
+    - step: 41
+      expectation: Changing the route does not widen the index set.
+    - step: 43
+      expectation: No native receipt can be inferred from the renderer fixture.
+    - step: 44
+      expectation: A failed decision clears the private index list.
+    - step: 45
+      expectation: Refresh history before a new attempt.
+    - step: 47
+      expectation: The existing request can be reviewed again after refresh.
+    - step: 49
+      expectation: Another operation has a separate active receipt.
+    - step: 51
+      expectation: A missing cancellation response remains uncertain.
+    - step: 52
+      expectation: The original stop cannot be submitted twice.
+    - step: 54
+      expectation: Task switching clears the previous selection.
+    - step: 56
+      expectation: Unconfirmed cancellation survives navigation.
+    results:
+    - 40
+    - 41
+    - 43
+    - 44
+    - 45
+    - 47
+    - 49
+    - 51
+    - 52
+    - 54
+    - 56
+  - id: R3
+    requirement: Request a dedicated index scope for one read-only worker. Require and allow withdrawal of owner consent before
+      launch.
+    ui_standard:
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-CHK-04
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-INP-01
+    - UI-DLG-06
+    - UI-I18N-01
+    - UI-PAT-06
+    actions:
+    - 57
+    - 59
+    - 60
+    - 61
+    - 63
+    - 64
+    - 71
+    - 75
+    - 77
+    - 79
+    checkpoints:
+    - step: 58
+      expectation: The main window can plan a read-only worker.
+    - step: 62
+      expectation: Ordinary MySQL column reads have a different scope.
+    - step: 65
+      expectation: The index plan cannot add column metadata.
+    - step: 66
+      expectation: PostgreSQL indexes cannot be combined with this MySQL decision.
+    - step: 67
+      expectation: The index plan cannot add another database.
+    - step: 68
+      expectation: The worker is read-only.
+    - step: 69
+      expectation: The maximum selection and supported method are visible.
+    - step: 70
+      expectation: The exact scope is visible before submission.
+    - step: 72
+      expectation: The task approval is separate from creating a plan.
+    - step: 73
+      expectation: The owner cannot replace the planned action.
+    - step: 74
+      expectation: Consent is not preselected.
+    - step: 76
+      expectation: Explicit index consent enables approval.
+    - step: 78
+      expectation: Withdrawal closes the decision.
+    - step: 80
+      expectation: A cancelled plan cannot start a worker.
+    - step: 81
+      expectation: All affected content and controls complete without renderer errors.
+    results:
+    - 58
+    - 62
+    - 65
+    - 66
+    - 67
+    - 68
+    - 69
+    - 70
+    - 72
+    - 73
+    - 74
+    - 76
+    - 78
+    - 80
+    - 81
+  visual:
+  - check: Desktop approval, keyboard and route ownership
+    method: manual
+    reason: Check the longest 16 index names and 128 column names with both font endpoints, both themes, English, Chinese, AppKit,
+      IME cancellation, screen reader labels, focus and revocation.
+  native:
+  - check: Independent MySQL metadata transaction
+    method: external
+    reason: Run the isolated Linux MySQL 8 TLS fixture on the same source. Verify all seven index and key width combinations, partial
+      and hidden keys withheld, exact host and role, SELECT grants, one-time release, paired CLI receipt, lock, proxy failure,
+      cancellation, reconnect and confirmed rollback. Retain only redacted evidence. Record version and capability gaps separately.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-CHK-04
+- UI-DLG-04
+- UI-DLG-06
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

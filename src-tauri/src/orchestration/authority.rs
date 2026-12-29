@@ -346,7 +346,7 @@ pub(super) fn mint_dispatch_grant(
                   AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='worktree:read')
                   THEN '["local:workspace","session:postgresql"]'
                 WHEN json_array_length(t.requested_scope_json)=2
-                  AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='db.mysql.describe')
+                  AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value IN ('db.mysql.describe','db.mysql.indexes'))
                   AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='worktree:read')
                   THEN '["local:workspace","session:mysql"]'
                 WHEN json_array_length(t.requested_scope_json)=2

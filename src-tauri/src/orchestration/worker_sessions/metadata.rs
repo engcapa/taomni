@@ -43,7 +43,9 @@ impl Projection {
     pub(super) fn response(&self, t: &Target, id: &str) -> super::Result<Value> {
         let action = t.scope().action();
         match (self, t.scope()) {
-            (Self::Indexes(rows), Scope::PostgresIndexes) => super::indexes::response(rows, t, id),
+            (Self::Indexes(rows), Scope::PostgresIndexes | Scope::MysqlIndexes) => {
+                super::indexes::response(rows, t, id)
+            }
             (Self::Columns(columns), Scope::PostgresColumns | Scope::MysqlColumns)
                 if columns.iter().map(|c| &c.name).eq(t.columns.iter()) =>
             {

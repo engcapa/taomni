@@ -6,6 +6,7 @@ pub(crate) fn supports(command: &str) -> bool {
             | "session-get"
             | "postgres-describe"
             | "postgres-indexes"
+            | "mysql-indexes"
             | "mysql-describe"
             | "browser-follow"
             | "browser-snapshot"

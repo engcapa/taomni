@@ -16,6 +16,7 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                     | ACTION
                     | PG_INDEXES
                     | MYSQL
+                    | MYSQL_INDEXES
                     | REDIS_KEYS
                     | REDIS_GET
                     | REVISION
