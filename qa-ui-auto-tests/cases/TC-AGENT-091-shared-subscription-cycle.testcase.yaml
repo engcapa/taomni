@@ -1,0 +1,370 @@
+id: TC-AGENT-091
+title: Review aligned subscription cycles across every billed account before renewing a Run or a schedule
+description: A browser fixture exercises account review and independent budget consent. Each native invoice, issuer, final
+  receipt and ledger mutation requires separate evidence.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=group&pendingTurns=1
+- vault_first_run: qa-agent-091
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-target"]'
+- assert_focus_on: '[data-testid="fleet-limit"]'
+- assert_not_visible: '[data-testid="fleet-period-lookup"]'
+- click: '[data-testid="fleet-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-period-turns"]'
+    contains: Each account keeps its own balance
+- assert_text:
+    selector: '[data-testid="fleet-budget-hold-review"]'
+    contains: $1.25 reserved and $0.5 unresolved
+- click: '[data-testid="fleet-period-lookup"]'
+- assert_text:
+    selector: '[data-testid="fleet-period-offer"]'
+    contains: '2019-01-01T00:00:00.000Z'
+- assert_text:
+    selector: '[data-testid="fleet-period-offer"]'
+    contains: '2099-01-01T00:00:00.987Z'
+- assert_text:
+    selector: '[data-testid="fleet-period-accounts"]'
+    contains: 1111111111111111 · monthly · USD · Turns · 1 · Previous report v3 · Current report v5
+- assert_text:
+    selector: '[data-testid="fleet-period-accounts"]'
+    contains: eeeeeeeeeeeeeeee · studio · EUR · Turns · 2 · Previous report v7 · Current report v11
+- assert_enabled: '[data-testid="fleet-budget-reset-date"]'
+- press:
+    selector: '[data-testid="fleet-period-select"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-budget-reset-date"]'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- fill:
+    selector: '[data-testid="fleet-limit"]'
+    value: '4'
+- press:
+    selector: '[data-testid="fleet-budget-renew-confirm"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-period-select"]'
+- assert_enabled: '[data-testid="fleet-budget-reset-date"]'
+- assert_disabled: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-period-select"]'
+- assert_disabled: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-budget-renew-confirm"]'
+- click: '[data-testid="fleet-budget-renew"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-result"]'
+    contains: Dispatch and resume remain blocked
+- assert_text:
+    selector: '[data-testid="fleet-budget-history"]'
+    contains: $2.5
+- assert_not_visible: '[data-testid="fleet-period-accounts"]'
+- assert_not_visible: '[data-testid="fleet-budget-renew"]'
+- press:
+    selector: '[data-testid="fleet-tools-close"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-tools-modal"]'
+- assert_focus_on: '[data-testid="fleet-run-tools"]'
+- click: '[data-testid="fleet-automation-open"]'
+- wait_for: '[data-testid="fleet-automation-select"]'
+- assert_focus_on: '[data-testid="fleet-automation-close"]'
+- select_option:
+    selector: '[data-testid="fleet-automation-select"]'
+    value: cron-run-billing-1
+- assert_not_visible: '[data-testid="fleet-period-accounts"]'
+- click: '[data-testid="fleet-automation-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-automation-budget"]'
+    contains: Carry $1.25 reserved
+- click: '[data-testid="fleet-period-lookup"]'
+- assert_text:
+    selector: '[data-testid="fleet-period-accounts"]'
+    contains: monthly · USD
+- assert_text:
+    selector: '[data-testid="fleet-period-accounts"]'
+    contains: studio · EUR
+- press:
+    selector: '[data-testid="fleet-period-select"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-automation-renew-confirm"]'
+- fill:
+    selector: '[data-testid="fleet-automation-limit"]'
+    value: '5'
+- press:
+    selector: '[data-testid="fleet-automation-renew-confirm"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-automation-renew"]'
+- click: '[data-testid="fleet-period-lookup"]'
+- assert_text:
+    selector: '[data-testid="fleet-period-accounts"]'
+    contains: Current report v11
+- assert_disabled: '[data-testid="fleet-automation-renew"]'
+- click: '[data-testid="fleet-period-select"]'
+- assert_disabled: '[data-testid="fleet-automation-renew"]'
+- click: '[data-testid="fleet-automation-renew-confirm"]'
+- click: '[data-testid="fleet-automation-renew"]'
+- assert_text:
+    selector: '[data-testid="fleet-automation-budget"]'
+    contains: Dispatch and resume remain blocked
+- assert_text:
+    selector: '[data-testid="fleet-automation-toggle"]'
+    contains: Disable schedule
+- assert_not_visible: '[data-testid="fleet-period-accounts"]'
+- assert_not_visible: '[data-testid="fleet-automation-renew"]'
+- press:
+    selector: '[data-testid="fleet-automation-close"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-automation-modal"]'
+- assert_focus_on: '[data-testid="fleet-automation-open"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Review both account plans, invoice counts, currencies and report versions. Cancel and reselect the common
+      UTC date before renewing the Run with an explicit USD limit and retained holds.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-KEY-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 11
+    - 14
+    - 20
+    - 23
+    - 24
+    - 26
+    - 29
+    - 31
+    - 32
+    - 37
+    checkpoints:
+    - step: 3
+      expectation: The isolated profile is ready.
+    - step: 5
+      expectation: The task belongs to an active Run.
+    - step: 8
+      expectation: The budget editor opens in the Run tools modal.
+    - step: 9
+      expectation: The USD field has initial focus.
+    - step: 10
+      expectation: Read the closing ledger before checking for dates.
+    - step: 12
+      expectation: The UI explains the scope of this review.
+    - step: 13
+      expectation: Review outstanding amounts separately.
+    - step: 15
+      expectation: The prior start matches the closing ledger.
+    - step: 16
+      expectation: The common end includes the signed milliseconds.
+    - step: 17
+      expectation: Check the first account and its reports.
+    - step: 18
+      expectation: The second account keeps its own currency and report versions.
+    - step: 19
+      expectation: A lookup alone does not select the proposed dates.
+    - step: 21
+      expectation: Choosing the shared date disables manual editing.
+    - step: 22
+      expectation: The USD limit still needs to be specified.
+    - step: 25
+      expectation: The explicit limit and carry decision allow renewal.
+    - step: 27
+      expectation: Clearing the selection restores manual entry.
+    - step: 28
+      expectation: Changing the source cancels approval.
+    - step: 30
+      expectation: Reselecting the same source also requires new consent.
+    - step: 33
+      expectation: Renewal preserves the unresolved and reserved charges.
+    - step: 34
+      expectation: The prior settled total includes the closed Run period once.
+    - step: 35
+      expectation: The previous account proof is retired.
+    - step: 36
+      expectation: The closed ledger cannot be renewed twice.
+    - step: 38
+      expectation: Escape closes the Run tools modal.
+    - step: 39
+      expectation: Focus returns to the Run tools button.
+    results:
+    - 3
+    - 5
+    - 8
+    - 9
+    - 10
+    - 12
+    - 13
+    - 15
+    - 16
+    - 17
+    - 18
+    - 19
+    - 21
+    - 22
+    - 25
+    - 27
+    - 28
+    - 30
+    - 33
+    - 34
+    - 35
+    - 36
+    - 38
+    - 39
+  - id: R2
+    requirement: Check the schedule independently. Rechecking accounts must clear consent and preserve the schedule state
+      and its pending charges.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-KEY-01
+    - UI-SEL-01
+    actions:
+    - 40
+    - 43
+    - 45
+    - 47
+    - 50
+    - 52
+    - 53
+    - 55
+    - 58
+    - 60
+    - 61
+    - 66
+    checkpoints:
+    - step: 41
+      expectation: The owner can select a schedule.
+    - step: 42
+      expectation: The schedule manager starts on its close button.
+    - step: 44
+      expectation: No Run account review carries into this schedule.
+    - step: 46
+      expectation: The independent schedule budget has its own pending amounts.
+    - step: 48
+      expectation: Check the first plan for the selected schedule.
+    - step: 49
+      expectation: Check the other signed plan independently.
+    - step: 51
+      expectation: The earlier Run limit does not transfer.
+    - step: 54
+      expectation: A separate schedule decision is ready.
+    - step: 56
+      expectation: The refreshed offer still shows the full account list.
+    - step: 57
+      expectation: A fresh lookup clears schedule approval.
+    - step: 59
+      expectation: Date selection alone cannot approve the budget.
+    - step: 62
+      expectation: The closing holds remain in effect.
+    - step: 63
+      expectation: The schedule remains enabled.
+    - step: 64
+      expectation: A successful receipt clears the schedule account list.
+    - step: 65
+      expectation: The previous schedule decision cannot be replayed.
+    - step: 67
+      expectation: The schedule manager dismisses safely.
+    - step: 68
+      expectation: The schedule opener receives focus again.
+    - step: 69
+      expectation: No runtime error occurred while switching views and reviewing account groups.
+    results:
+    - 41
+    - 42
+    - 44
+    - 46
+    - 48
+    - 49
+    - 51
+    - 54
+    - 56
+    - 57
+    - 59
+    - 62
+    - 63
+    - 64
+    - 65
+    - 67
+    - 68
+    - 69
+  visual:
+  - check: Inspect the ordered list in both views
+    method: manual
+    reason: Check English and Simplified Chinese, light and dark themes, both font-size endpoints, narrow windows, a long
+      plan ID and eight rows. Inspect all dates including signed milliseconds. Check busy states and the reason for each disabled
+      action.
+  native:
+  - check: Validate signed closing charges and both reports for every account
+    method: external
+    reason: Use a matching disposable primary writer with two authorized accounts under one issuer and provider. Verify two
+      adjacent signed reports per account, matching native sessions, final receipts and a separate USD limit. Repeat on a
+      Run and on distinct occurrences of its own cron budget. Compare the exact closed amounts, retained holds, current date
+      and the redacted account proofs with the audit. Check that balances and the schedule stay unchanged.
+  - check: Reject stale or ambiguous coverage without changing either budget
+    method: external
+    reason: Retry a single-account approval after another account is billed. Change an invoice at equal net cost, correct
+      one report, duplicate a receipt, remove one final receipt, mix issuers and shift just one date by one millisecond. Lock
+      the Vault between review and confirmation, try a detached window and replay a successful approval. Verify that each
+      refusal leaves the target and other scopes unchanged. Test manual renewal separately.
+  - check: Verify keyboard ownership and platform input
+    method: external
+    reason: On macOS, Windows and Linux use OS input with the limit field focused and with IME composition active. Verify
+      that Escape dismisses composition first and only the top modal next. Check Space, focus return and absence of duplicate
+      activation, including AppKit menu accelerators.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-I18N-01
+- UI-I18N-04
+- UI-INP-01
+- UI-INP-02
+- UI-KEY-01
+- UI-SEL-01

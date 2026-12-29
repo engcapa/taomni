@@ -55,6 +55,24 @@ export function budgetRenewalFixtureActive() {
 const sampleEnd = Date.UTC(2099, 0, 1) + 987;
 const sampleReview = "f".repeat(64);
 const signedCycle = () => new URLSearchParams(window.location.search).get("signedCycle");
+const sharedReview = (scope: string) => (scope === scopeKey ? "d" : "e").repeat(64);
+const accounts = [
+  { accountAlias: "1111111111111111", planId: "monthly", currency: "USD", turns: 1, previousRevision: "3", revision: "5" },
+  { accountAlias: "eeeeeeeeeeeeeeee", planId: "studio", currency: "EUR", turns: 2, previousRevision: "7", revision: "11" },
+];
+
+function cycleFor(action: Record<string, unknown>) {
+  const dates = { provider: "codex", previousStartMs: Date.UTC(2019, 0, 1), startMs: expiredAt, endMs: sampleEnd };
+  if (signedCycle() === "group") {
+    if (action.includeAccounts !== true || (action.scopeKey !== scopeKey && action.scopeKey !== triggerScopeKey)) return null;
+    return { ...dates, accounts: structuredClone(accounts), review: sharedReview(action.scopeKey) };
+  }
+  return signedCycle() === "absent" ? null : {
+    ...dates, accountAlias: "1234567890abcdef", planId: "example-plan",
+    previousRevision: "2", revision: "1", review: sampleReview,
+  };
+}
+
 export function cycleExample(action: Record<string, unknown>) {
   const index = action.scopeKey === scopeKey ? "1" : action.scopeKey === compositeKey ? "2"
     : action.scopeKey === triggerScopeKey ? "3" : undefined;
@@ -62,11 +80,7 @@ export function cycleExample(action: Record<string, unknown>) {
     || action.renewalReview !== index.repeat(64)) throw new Error();
   return {
     status: "boundary", runId: action.runId, scopeKey: action.scopeKey, renewalReview: action.renewalReview,
-    boundary: signedCycle() === "absent" ? null : {
-      provider: "codex", accountAlias: "1234567890abcdef", planId: "example-plan",
-      previousStartMs: Date.UTC(2019, 0, 1), startMs: expiredAt, endMs: sampleEnd,
-      previousRevision: "2", revision: "1", review: sampleReview,
-    },
+    boundary: cycleFor(action),
   };
 }
 
@@ -125,9 +139,13 @@ export function handleBudgetRenewalFixture(command: string, params: Record<strin
   if (params.renewalReview !== budget.renewalReview) return rejected("orch.error.budgetClosingChanged");
   const carry = !!budget.carryReview;
   if (params.carryReview !== budget.carryReview) return rejected("orch.error.budgetClosingChanged");
-  const signed = params.subscriptionBoundary as { runId: string; review: string; confirmed: boolean } | undefined;
-  if (signed && ((!composite && params.scopeKey !== scopeKey && params.scopeKey !== triggerScopeKey) || signedCycle() !== "1" || signed.runId !== "run-billing-1"
-    || signed.review !== sampleReview || signed.confirmed !== true || resetAtMs !== sampleEnd)) {
+  const signed = params.subscriptionBoundary as { runId: string; review: string; confirmed: boolean; accounts?: unknown } | undefined;
+  const grouped = signedCycle() === "group";
+  const review = grouped ? sharedReview(params.scopeKey) : sampleReview;
+  if (signed && ((!composite && params.scopeKey !== scopeKey && params.scopeKey !== triggerScopeKey)
+    || (grouped ? composite || JSON.stringify(signed.accounts) !== JSON.stringify(accounts) : signedCycle() !== "1")
+    || Object.keys(signed).length !== (grouped ? 4 : 3) || signed.runId !== "run-billing-1"
+    || signed.review !== review || signed.confirmed !== true || resetAtMs !== sampleEnd)) {
     return rejected("orch.error.budgetClosingChanged");
   }
   if (Object.keys(params).length !== (composite ? 6 : 5) + Number(carry) + Number(!!signed) || (composite && params.inheritComposite !== true)
@@ -154,6 +172,6 @@ export function handleBudgetRenewalFixture(command: string, params: Record<strin
     } };
   budgets.set(params.scopeKey, renewed);
   return { ok: true, requestId, result: {
-    ...projectBudgetHistory(structuredClone(renewed)), ...(signed ? { subscriptionBoundaryReview: sampleReview } : {}),
+    ...projectBudgetHistory(structuredClone(renewed)), ...(signed ? { subscriptionBoundaryReview: review } : {}),
   } };
 }

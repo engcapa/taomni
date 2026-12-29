@@ -295,6 +295,7 @@ impl OrchestrationStore {
                 "billing.inbox".into(),
                 "billing.boundary".into(),
                 "billing.turnBoundary".into(),
+                "billing.sharedBoundary".into(),
                 "p3.controls".into(),
                 "run.tools".into(),
                 #[cfg(unix)]

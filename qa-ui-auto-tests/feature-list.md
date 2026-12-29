@@ -16399,6 +16399,10 @@ controls:
   selector: '[data-testid="fleet-period-lookup"]'
   kind: interactive
   optional: true
+- id: fleet-period-accounts
+  selector: '[data-testid="fleet-period-accounts"]'
+  kind: display
+  optional: true
 - id: fleet-period-offer
   selector: '[data-testid="fleet-period-offer"]'
   kind: display
@@ -18236,6 +18240,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R301–R305 的 TC-AGENT-091 覆盖多账户签名账期复核、取消、重新选择、独立美元限额及 Run 和定时预算分开结转。逐笔签名账单、唯一终账回执与 Vault 重验需托管取证。
 
 R296–R300 的 TC-AGENT-090 覆盖 WSL 注册名称的单次确认、取消重试、清理和焦点返回。真实注册信息、未启动发行版、Vault 撤权和 IPC 需在隔离的 Windows 账户取证。
 

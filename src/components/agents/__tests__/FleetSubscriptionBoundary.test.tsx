@@ -266,3 +266,101 @@ it.each([false, true])("requires fresh consent for the restored manual date afte
   expect(el(renewal)).toBeDisabled();
   expect(writes()).toEqual([]);
 });
+
+const members = [
+  { accountAlias: "1111111111111111", planId: "monthly", currency: "USD", turns: 1, previousRevision: "3", revision: "5" },
+  { accountAlias: "eeeeeeeeeeeeeeee", planId: "studio", currency: "EUR", turns: 2, previousRevision: "7", revision: "11" },
+];
+
+it.each([false, true])("requires review of every account and a separate limit for the owned target (automation=%s)", async (automation) => {
+  await plain(automation, automation ? "group&pendingTurns=1" : "group");
+  expect(el("period-turns")).toHaveTextContent("Each account keeps its own balance");
+  await choose();
+  expect(el("period-offer")).toHaveTextContent("2019-01-01T00:00:00.000Z");
+  expect(el("period-accounts")).toHaveTextContent("1111111111111111 · monthly · USD · Turns · 1 · Previous report v3 · Current report v5");
+  expect(el("period-accounts")).toHaveTextContent("eeeeeeeeeeeeeeee · studio · EUR · Turns · 2 · Previous report v7 · Current report v11");
+  expect(el("period-accounts").querySelectorAll("li")).toHaveLength(2);
+  const [limit, renew] = automation ? ["automation-limit", "automation-renew"] : ["limit", "budget-renew"];
+  expect(el(limit)).toHaveValue("");
+  expect(el(renew + "-confirm")).toBeDisabled();
+  expect(writes()).toEqual([]);
+  change(limit, "4");
+  click(renew + "-confirm");
+  expect(el(renew)).toBeEnabled();
+  click("period-select");
+  click("period-select");
+  expect(el(renew + "-confirm")).not.toBeChecked();
+  expect(el(renew)).toBeDisabled();
+  click(renew + "-confirm");
+  click(renew);
+  if (automation) {
+    await screen.findByText(/Dispatch and resume remain blocked/);
+    expect(el("automation-toggle")).toHaveTextContent("Disable schedule");
+  } else await waitFor(() => expect(el("budget-history")).toHaveTextContent("$2.5"));
+  expect(screen.queryByTestId("fleet-period-accounts")).toBeNull();
+  expect(writes()).toEqual([{
+    scopeKey: automation ? "trigger:cron-run-billing-1" : "run:run-billing-1",
+    limitNano: "4000000000", renewalReview: (automation ? "3" : "1").repeat(64),
+    renewExpectedResetAtMs: Date.UTC(2020, 0, 1), resetAtMs: Date.UTC(2099, 0, 1) + 987,
+    ...(automation ? { carryReview: "b".repeat(64) } : {}),
+    subscriptionBoundary: { runId: "run-billing-1", review: (automation ? "e" : "d").repeat(64), confirmed: true, accounts: members },
+  }]);
+  expect(invoke.mock.calls.some(([, args]) => args?.request?.command === "trigger.register")).toBe(false);
+  expect(invoke.mock.calls.find(([cmd]) => cmd === endpoint)?.[1].request.action.includeAccounts).toBe(true);
+});
+
+it("rejects partial, excessive, duplicated, unsorted and unrelated account evidence", async () => {
+  await plain(false, "group");
+  const response = await invokeOrchestration<{ generation: string; result: { boundary: Record<string, unknown> } }>(
+    endpoint, { request: { generation: fleet.getState().generation,
+      action: { type: "boundary", runId: "run-billing-1", scopeKey: "run:run-billing-1",
+        renewalReview: "1".repeat(64), includeAccounts: true } } });
+  const [a, b] = members;
+  const many = Array.from({ length: 9 }, (_, i) => ({ ...a, accountAlias: String(i).repeat(16) }));
+  for (const accounts of [
+    null, [], [a], [b, a], [a, a], [a, null], many, [a, { ...b, turns: 0 }], [a, { ...b, turns: 128 }],
+    [a, { ...b, turns: 1.5 }], [a, { ...b, accountAlias: "raw-login" }], [a, { ...b, currency: "BAD" }],
+    [a, { ...b, revision: "9223372036854775808" }], [a, { ...b, planId: "" }], [a, { ...b, instance: "private" }],
+  ]) {
+    invoke.mockResolvedValueOnce({ ...response, result: { ...response.result, boundary: { ...response.result.boundary, accounts } } });
+    await act(async () => { click("period-lookup"); });
+    expect(el("period-error")).toHaveTextContent("could not be verified");
+    expect(screen.queryByTestId("fleet-period-accounts")).toBeNull();
+    expect(screen.queryByTestId("fleet-period-select")).toBeNull();
+  }
+  await choose();
+  act(() => setLocale("zh-CN"));
+  expect(el("period-accounts")).toHaveTextContent("2 个回合 · 上期报告 v7 · 本期报告 v11");
+  expect(el("period-turns")).toHaveTextContent("账户余额各自独立");
+  expect(writes()).toEqual([]);
+});
+
+it("withdraws a shared selection on capability loss and rejects a late group on a legacy request", async () => {
+  await plain(false, "group");
+  change("budget-reset-date", "2098-03-02T11:10");
+  await choose();
+  change("limit", "4");
+  click("budget-renew-confirm");
+  expect(el("budget-renew")).toBeEnabled();
+  const response = await invokeOrchestration(endpoint, invoke.mock.calls.find(([cmd]) => cmd === endpoint)?.[1]);
+  act(() => fleet.setState({ capabilities: fleet.getState().capabilities.filter((c) => c !== "billing.sharedBoundary") }));
+  expect(screen.queryByTestId("fleet-period-accounts")).toBeNull();
+  expect(el("budget-renew-confirm")).not.toBeChecked();
+  expect(el("budget-renew")).toBeDisabled();
+  expect(el("budget-reset-date")).toHaveValue("2098-03-02T11:10");
+  invoke.mockResolvedValueOnce(response);
+  click("period-lookup");
+  await screen.findByTestId("fleet-period-error");
+  expect(invoke.mock.calls.filter(([cmd]) => cmd === endpoint).at(-1)?.[1].request.action).not.toHaveProperty("includeAccounts");
+  expect(screen.queryByTestId("fleet-period-select")).toBeNull();
+  expect(writes()).toEqual([]);
+});
+
+it("keeps explicit composite policies account-specific even on a shared-capable host", async () => {
+  await open("group");
+  click("period-lookup");
+  await screen.findByTestId("fleet-period-none");
+  expect(invoke.mock.calls.find(([cmd]) => cmd === endpoint)?.[1].request.action).not.toHaveProperty("includeAccounts");
+  expect(screen.queryByTestId("fleet-period-select")).toBeNull();
+  expect(writes()).toEqual([]);
+});

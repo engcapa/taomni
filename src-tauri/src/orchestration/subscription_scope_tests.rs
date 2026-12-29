@@ -1,6 +1,9 @@
 use super::*;
 use crate::orchestration::{automation_budget, store::snapshot::Directory};
 
+#[path = "subscription_group_tests.rs"]
+mod group_tests;
+
 fn direct(trigger: bool, settle: bool) -> (Data, String) {
     let f = Fixture::new();
     let folder = tempfile::tempdir().unwrap();

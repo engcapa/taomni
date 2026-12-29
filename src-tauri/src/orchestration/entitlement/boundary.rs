@@ -8,12 +8,13 @@ use crate::orchestration::{
     service::OrchestrationService,
 };
 use rusqlite::{OptionalExtension, params};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 #[path = "scope_evidence.rs"]
 mod scope_evidence;
+use scope_evidence::Account;
 
 struct Context<'a> {
     instance: &'a str,
@@ -22,12 +23,96 @@ struct Context<'a> {
     scope: &'a str,
     renewal: &'a str,
     now: i64,
+    include_accounts: bool,
+}
+
+#[derive(Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Member {
+    account_alias: String,
+    plan_id: String,
+    currency: String,
+    previous_revision: String,
+    revision: String,
+    turns: usize,
 }
 
 struct Selection {
-    previous: Balance,
-    next: Balance,
+    accounts: Vec<Account>,
     digest: String,
+}
+
+impl Selection {
+    fn primary(&self) -> Result<&Account> {
+        self.accounts.first().ok_or_else(changed)
+    }
+
+    fn members(&self) -> Option<Vec<Member>> {
+        (self.accounts.len() > 1).then(|| {
+            self.accounts
+                .iter()
+                .map(|a| Member {
+                    account_alias: a
+                        .current
+                        .identity
+                        .account_alias(&a.current.profile_generation),
+                    plan_id: a.current.plan_id.clone(),
+                    currency: a.current.currency.clone(),
+                    previous_revision: a.previous.revision.to_string(),
+                    revision: a.current.revision.to_string(),
+                    turns: a.turns,
+                })
+                .collect()
+        })
+    }
+
+    fn view(&self) -> Result<Value> {
+        let account = self.primary()?;
+        let before = &account.previous;
+        let next = &account.current;
+        let mut value = json!({
+            "provider":next.identity.provider,"previousStartMs":before.cycle_start_ms,
+            "startMs":next.cycle_start_ms,"endMs":next.cycle_end_ms,
+            "review":self.digest
+        });
+        if let Some(members) = self.members() {
+            value["accounts"] = json!(members);
+        } else {
+            value["accountAlias"] = json!(next.identity.account_alias(&next.profile_generation));
+            value["planId"] = json!(next.plan_id);
+            value["previousRevision"] = json!(before.revision.to_string());
+            value["revision"] = json!(next.revision.to_string());
+        }
+        Ok(value)
+    }
+
+    fn audit(&self, scope: &str, reset: i64, next: i64) -> Result<String> {
+        let evidence = |a: &Account| {
+            json!({
+                "previous":a.previous.cycle(),"previousRevision":a.previous.revision.to_string(),
+                "current":a.current.cycle(),"revision":a.current.revision.to_string()
+            })
+        };
+        let mut audit = if self.accounts.len() == 1 {
+            evidence(self.primary()?)
+        } else {
+            let records: Vec<_> = self
+                .accounts
+                .iter()
+                .map(|a| {
+                    let mut record = evidence(a);
+                    record["turns"] = json!(a.turns);
+                    record
+                })
+                .collect();
+            json!({"accounts":records})
+        };
+        audit["scopeSha256"] = json!(hex::encode(Sha256::digest(scope.as_bytes())));
+        audit["fromMs"] = json!(reset);
+        audit["untilMs"] = json!(next);
+        audit["review"] = json!(self.digest);
+        Ok(audit.to_string())
+    }
 }
 
 fn outdated() -> OrchestrationError {
@@ -109,6 +194,9 @@ fn pair(
 impl Context<'_> {
     fn select(&self, s: &OrchestrationStore) -> Result<Option<Selection>> {
         let selected = if self.scope.starts_with("acct:") {
+            if self.include_accounts {
+                return Err(invalid());
+            }
             Some(account(self.scope, self.run)?)
         } else if self.scope == format!("run:{}", self.run)
             || self.scope == format!("trigger:cron-{}", self.run)
@@ -131,18 +219,35 @@ impl Context<'_> {
         if self.renewal != run_budget::renewal_review(s, &budget)? {
             return Err(changed());
         }
-        let (previous, next, attribution) = if let Some((account, provider)) = selected {
+        let (accounts, attribution) = if let Some((account, provider)) = selected {
             let Some((previous, next)) = pair(s, account, provider, reset, self.now)? else {
                 return Ok(None);
             };
-            (previous, next, None)
+            (
+                vec![Account {
+                    previous,
+                    current: next,
+                    turns: 0,
+                }],
+                None,
+            )
         } else {
-            let Some(evidence) = scope_evidence::signed(s, self.run, self.scope, reset, self.now)?
+            let Some(evidence) = scope_evidence::signed(
+                s,
+                self.run,
+                self.scope,
+                reset,
+                self.now,
+                self.include_accounts,
+            )?
             else {
                 return Ok(None);
             };
-            (evidence.previous, evidence.current, Some(evidence.digest))
+            (evidence.accounts, Some(evidence.digest))
         };
+        let first = accounts.first().ok_or_else(invalid)?;
+        let previous = &first.previous;
+        let next = &first.current;
         let start = s
             .conn
             .query_row(
@@ -156,9 +261,12 @@ impl Context<'_> {
         if start.is_some_and(|v| v != previous.cycle_start_ms) {
             return Ok(None);
         }
-        // The same opaque account string can occur at different issuers.
-        // Stop if even one current-period turn has no exact session binding.
-        let mismatch:bool=s.conn.query_row(
+        // A composite scope selects one exact account. Run and cron scopes
+        // additionally verified each individual binding inside signed().
+        if accounts.len() == 1 {
+            // The same opaque account string can occur at different issuers.
+            // Stop if even one current-period turn has no exact session binding.
+            let mismatch:bool=s.conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM budget_reservations r LEFT JOIN billing_identities i ON i.dispatch_id=r.dispatch_id
              WHERE r.scope_key=?1 AND r.dispatch_id!='__policy__' AND r.reset_at_ms=?2 AND (
                i.profile_generation IS NOT ?3 OR json_extract(i.identity_json,'$.account') IS NOT ?4
@@ -168,25 +276,47 @@ impl Context<'_> {
                   AND v.provider=?5 AND v.native_session_ref=i.native_session_ref)))",
             params![self.scope,reset,s.generation(),next.identity.account,next.identity.provider,next.identity.issuer],|r|r.get(0)
         ).map_err(|_|invalid())?;
-        if mismatch {
-            return Ok(None);
+            if mismatch {
+                return Ok(None);
+            }
         }
-        let digest = hex::encode(fingerprint(&json!([
-            "taomni.subscription.boundary.v2",
-            attribution,
-            self.instance,
-            self.epoch,
-            s.generation(),
-            self.run,
-            self.scope,
-            self.renewal,
-            previous.view(),
-            next.view()
-        ])));
+        // Preserve the old receipt for one verified source. A multi-account
+        // review commits to every authenticated pair and its coverage, never
+        // just the first account or an aggregate turn count.
+        let snapshot = if accounts.len() == 1 {
+            json!([
+                "taomni.subscription.boundary.v2",
+                attribution,
+                self.instance,
+                self.epoch,
+                s.generation(),
+                self.run,
+                self.scope,
+                self.renewal,
+                previous.view(),
+                next.view()
+            ])
+        } else {
+            let source = |r: &Balance| json!([r.view(), r.report_id, r.dispatch_id, r.identity]);
+            let sources: Vec<_> = accounts
+                .iter()
+                .map(|a| json!([source(&a.previous), source(&a.current), a.turns]))
+                .collect();
+            json!([
+                "taomni.subscription.boundary.v3",
+                attribution,
+                self.instance,
+                self.epoch,
+                s.generation(),
+                self.run,
+                self.scope,
+                self.renewal,
+                sources
+            ])
+        };
         Ok(Some(Selection {
-            previous,
-            next,
-            digest,
+            accounts,
+            digest: hex::encode(fingerprint(&snapshot)),
         }))
     }
 }
@@ -199,6 +329,7 @@ pub(super) fn offer(
     run: &str,
     scope: &str,
     renewal: &str,
+    include_accounts: bool,
 ) -> Result<Value> {
     let context = Context {
         instance: owner.instance_id(),
@@ -207,16 +338,12 @@ pub(super) fn offer(
         run,
         scope,
         renewal,
+        include_accounts,
     };
-    let boundary=context.select(s)?.map(|selection|{
-        let before=selection.previous;
-        let next=selection.next;
-        json!({"provider":next.identity.provider,"accountAlias":next.identity.account_alias(s.generation()),
-            "planId":next.plan_id,"previousStartMs":before.cycle_start_ms,
-            "startMs":next.cycle_start_ms,"endMs":next.cycle_end_ms,
-            "previousRevision":before.revision.to_string(),"revision":next.revision.to_string(),
-            "review":selection.digest})
-    });
+    let boundary = context
+        .select(s)?
+        .map(|selection| selection.view())
+        .transpose()?;
     Ok(
         json!({"status":"boundary","runId":run,"scopeKey":scope,"renewalReview":renewal,"boundary":boundary}),
     )
@@ -228,6 +355,7 @@ struct Decision {
     run_id: String,
     review: String,
     confirmed: bool,
+    accounts: Option<Vec<Member>>,
 }
 
 pub(in crate::orchestration) struct Accepted {
@@ -247,6 +375,12 @@ pub(in crate::orchestration) fn check(
     let Some(raw) = params.get("subscriptionBoundary") else {
         return Ok(None);
     };
+    if raw.get("accounts").is_some_and(|rows| {
+        rows.as_array()
+            .is_none_or(|a| !(2..=scope_evidence::MAX_ACCOUNTS).contains(&a.len()))
+    }) {
+        return Err(outdated());
+    }
     let choice: Decision = serde_json::from_value(raw.clone()).map_err(|_| outdated())?;
     if !choice.confirmed
         || host.vault_locked
@@ -264,20 +398,22 @@ pub(in crate::orchestration) fn check(
         scope,
         renewal: params["renewalReview"].as_str().ok_or_else(outdated)?,
         now,
+        include_accounts: choice.accounts.is_some(),
     }
     .select(s)
     .map_err(|_| outdated())?
     .ok_or_else(outdated)?;
+    let current = &selection.primary().map_err(|_| outdated())?.current;
     if selection.digest != choice.review
-        || selection.next.cycle_start_ms != reset
-        || selection.next.cycle_end_ms != next
+        || selection.members() != choice.accounts
+        || current.cycle_start_ms != reset
+        || current.cycle_end_ms != next
     {
         return Err(outdated());
     }
-    let audit=json!({"scopeSha256":hex::encode(Sha256::digest(scope.as_bytes())),
-        "previous":selection.previous.cycle(),"previousRevision":selection.previous.revision.to_string(),
-        "current":selection.next.cycle(),"revision":selection.next.revision.to_string(),
-        "fromMs":reset,"untilMs":next,"review":choice.review}).to_string();
+    let audit = selection
+        .audit(scope, reset, next)
+        .map_err(|_| outdated())?;
     Ok(Some(Accepted {
         review: choice.review,
         audit,

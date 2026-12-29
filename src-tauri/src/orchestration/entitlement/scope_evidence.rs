@@ -8,12 +8,45 @@ use crate::orchestration::{
 };
 use rusqlite::OptionalExtension;
 use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, BTreeSet};
 
 const MAX_TURNS: usize = 128;
 
-pub(super) struct Evidence {
+pub(super) const MAX_ACCOUNTS: usize = 8;
+
+pub(super) struct Account {
     pub previous: Balance,
     pub current: Balance,
+    pub turns: usize,
+}
+
+impl Account {
+    fn matches(&self, bill: &Statement) -> bool {
+        let previous = &self.previous;
+        previous.identity.account == bill.identity.account
+            && previous.identity.provider == bill.identity.provider
+            && previous.identity.issuer == bill.identity.issuer
+            && previous.currency == bill.currency
+            && previous.cycle_start_ms == bill.cycle_start_ms
+            && previous.cycle_end_ms == bill.cycle_end_ms
+            && bill
+                .subscription
+                .as_ref()
+                .is_some_and(|v| v.plan_id == previous.plan_id)
+    }
+
+    fn aligned(&self, prior: &Account) -> bool {
+        self.previous.identity.issuer == prior.previous.identity.issuer
+            && self.previous.identity.provider == prior.previous.identity.provider
+            && self.previous.cycle_start_ms == prior.previous.cycle_start_ms
+            && self.previous.cycle_end_ms == prior.previous.cycle_end_ms
+            && self.current.cycle_start_ms == prior.current.cycle_start_ms
+            && self.current.cycle_end_ms == prior.current.cycle_end_ms
+    }
+}
+
+pub(super) struct Evidence {
+    pub accounts: Vec<Account>,
     pub digest: String,
 }
 
@@ -138,19 +171,47 @@ impl Origin {
     }
 }
 
+// A valid envelope alone does not establish that this is the one
+// accepted charge for this provider receipt and native turn. The writer
+// binds both unique keys on import even if the exit is still unknown.
+fn accepted_charge(s: &OrchestrationStore, bill: &Statement, amount: u128) -> Result<bool> {
+    s.conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM fenced_turn_final_costs
+          WHERE dispatch_id=?1 AND reservation_turn_id=?2 AND provider_instance=?3
+            AND native_session_ref=?4 AND native_turn_id=?5 AND receipt_id=?6
+            AND revision=?7 AND amount_nano=?8)",
+            params![
+                bill.dispatch_id,
+                bill.reservation_turn_id,
+                bill.identity.provider,
+                bill.native_session,
+                bill.native_turn,
+                bill.receipt_id,
+                bill.revision,
+                amount.to_string()
+            ],
+            |row| row.get(0),
+        )
+        .map_err(|_| invalid())
+}
+
 pub(super) fn signed(
     s: &OrchestrationStore,
     run: &str,
     scope: &str,
     reset: i64,
     now: i64,
+    include_accounts: bool,
 ) -> Result<Option<Evidence>> {
     let origin = origin(s, run, scope)?;
     let rows = turns(s, scope, reset, &origin)?;
     if rows.is_empty() || rows.len() > MAX_TURNS {
         return Ok(None);
     }
-    let mut accepted: Option<(Balance, Balance)> = None;
+    // Keep the ordering independent of row order. The alias is for display
+    // and ordering only. Every hit must match the full signed identity.
+    let mut accounts: BTreeMap<String, Account> = BTreeMap::new();
     let mut digest = Sha256::new();
     digest.update(b"taomni.subscription.signed-turns.v1\0");
     digest.update(serde_json::json!([origin.lead, origin.project, origin.binding]).to_string());
@@ -180,31 +241,44 @@ pub(super) fn signed(
         {
             return Ok(None);
         }
-        bill.validate(s, received)?;
-        if accepted.is_none() {
-            accepted = pair(
+        let (_, amount) = bill.validate(s, received)?;
+        if !accepted_charge(s, &bill, amount)? {
+            return Ok(None);
+        }
+        let alias = bill.identity.account_alias(s.generation());
+        if !accounts.contains_key(&alias) {
+            if accounts.len() >= MAX_ACCOUNTS || (!include_accounts && !accounts.is_empty()) {
+                return Ok(None);
+            }
+            let Some((previous, current)) = pair(
                 s,
                 &bill.identity.account,
                 &bill.identity.provider,
                 reset,
                 now,
-            )?;
+            )?
+            else {
+                return Ok(None);
+            };
+            let incoming = Account {
+                previous,
+                current,
+                turns: 0,
+            };
+            if accounts
+                .values()
+                .next()
+                .is_some_and(|base| !incoming.aligned(base))
+            {
+                return Ok(None);
+            }
+            accounts.insert(alias.clone(), incoming);
         }
-        let Some((previous, _)) = &accepted else {
-            return Ok(None);
-        };
-        if previous.identity.account != bill.identity.account
-            || previous.identity.provider != bill.identity.provider
-            || previous.identity.issuer != bill.identity.issuer
-            || previous.currency != bill.currency
-            || previous.cycle_start_ms != bill.cycle_start_ms
-            || bill
-                .subscription
-                .as_ref()
-                .is_none_or(|v| v.plan_id != previous.plan_id)
-        {
+        let account = accounts.get_mut(&alias).ok_or_else(invalid)?;
+        if !account.matches(&bill) {
             return Ok(None);
         }
+        account.turns += 1;
         digest.update(
             serde_json::json!([
                 turn.run,
@@ -216,9 +290,20 @@ pub(super) fn signed(
             .to_string(),
         );
     }
-    Ok(accepted.map(|(previous, current)| Evidence {
-        previous,
-        current,
+    if accounts.len() > 1 {
+        // Within one issuer, duplicate report IDs would make the sources
+        // indistinguishable even when their displayed dates coincide.
+        let mut reports = BTreeSet::new();
+        for account in accounts.values() {
+            if !reports.insert(&account.previous.report_id)
+                || !reports.insert(&account.current.report_id)
+            {
+                return Ok(None);
+            }
+        }
+    }
+    Ok(Some(Evidence {
+        accounts: accounts.into_values().collect(),
         digest: hex::encode(digest.finalize()),
     }))
 }
