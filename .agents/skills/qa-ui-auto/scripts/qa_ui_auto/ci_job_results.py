@@ -14,6 +14,8 @@ def main():
         required.add("execute-linux-native-overlap")
     if outputs.get("linux_after_browser"):
         required.add("execute-linux-native-after-browser")
+    if outputs.get("macos_batch"):
+        required.update({"macos-exports", "macos-hosts"})
     if outputs.get("macos_native_browser") == "true":
         required.update({"execute-macos-native", "execute-macos-native-extra"})
     if outputs.get("macos_peer_matrix"):
@@ -24,12 +26,15 @@ def main():
                 required.add(f"packages-{platform}-{phase}")
     failures = {name for name, status in jobs.items() if status not in ("success", "skipped")}
     failures.update(name for name in required if jobs.get(name) != "success")
-    missing = []
-    if "macos-hosts" in required:
-        exports = needs.get("macos-hosts", {}).get("outputs") or {}
-        missing = [key for key in ("runtime_ready", "hosts_built") if exports.get(key) != "true"]
-        if missing:
-            failures.add("macos-hosts")
+    missing = {}
+    for name, keys in (("macos-hosts", ("runtime_ready", "hosts_built")),
+                       ("macos-exports", ("runtime_ready", "hosts_ready"))):
+        if name in required:
+            exports = needs.get(name, {}).get("outputs") or {}
+            absent = [key for key in keys if exports.get(key) != "true"]
+            if absent:
+                missing[name] = absent
+                failures.add(name)
     root = Path("qa-ui-auto-report")
     path = root / "ci-summary.json"
     if path.is_file():
@@ -38,8 +43,8 @@ def main():
         for name in sorted(failures):
             result["passed"] = result["report_ok"] = False
             message = f"Workflow job failed: {name} ({jobs.get(name, 'missing')})"
-            if name == "macos-hosts" and missing:
-                message += f". Missing successful exports: {', '.join(missing)}"
+            if name in missing:
+                message += f". Missing successful exports: {', '.join(missing[name])}"
             result["infrastructure_errors"].append({"entry": name, "message": message})
             result["failures"].append({"entry": name, "group_id": name,
                                        "case": "infrastructure", "message": message})

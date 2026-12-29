@@ -226,18 +226,17 @@ artifacts, including after a producer fails. If there is no intersection, the
 original bounded matrix runs without an unrelated barrier. Failures stay in
 the strict infrastructure gate. Native execution is serial inside each VM.
 
-On same-commit `all` runs with one ARM64 core and multiple module hosts,
-the core producer exports the runtime and checks its helpers before calling
-the `qa-macos-hosts` action on the same machine. The core and modules have
-separate Cargo target directories. Each host
-uses the same unsigned build action as standalone packaging, with its own
-current/previous/roster files and immutable upload. The job has no signing
-secrets. Per-module jobs verify that exact input before their original
-isolated signer runs. Frontend-only modules keep their Linux builders.
-The batch and every nonempty signing matrix across the three platforms
-must report success. Previous lifecycle versions require distinct host
-bytes, including hello-plugin. The handshake fixture uses the current host. A failed
-module does not prevent unrelated uploads or macOS browser evidence.
+On same-commit `all` runs with one ARM64 core and multiple hosts, one
+unprivileged producer checks the runtime helpers and compiles unsigned hosts
+in separate Cargo targets. Each module uses its standalone build action and
+uploads its current, previous and roster variants. On pinned manual full
+runs the producer can then run the first unsigned native and browser pair
+from clean checkouts. A bounded Linux check verifies the runtime and candidate
+uploads for this invocation, releasing consumers before those tests finish.
+Each signer still verifies its own input in isolation. Frontend-only modules
+keep Linux builders. The producer, both export checks and every nonempty
+signing matrix must succeed. Previous lifecycle hosts require distinct bytes,
+including hello-plugin. The handshake fixture uses the current host.
 An unassigned runner can fail even with one pending request. Queue duration
 alone cannot identify a capacity failure. Check the job annotations.
 The other browser platforms do not wait. Frontend checkouts use one commit for

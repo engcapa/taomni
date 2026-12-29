@@ -12,6 +12,9 @@ ARM64_CAPABILITIES = {"display", "release", "secret-service", "ssh", "mysql", "r
                       "audio", "java", "java-bundles", "legacy-mail-imap"}
 ARM64_SERIAL_SECONDS = 30 * 60
 ARM64_PEER_SECONDS = 20 * 60
+MATRIX_FIELDS = ("id", "build_id", "runner", "arch", "mode", "platform_key",
+                 "capabilities", "linux_profile", "linux_wrapper", "cache_key",
+                 "rdp_unit_contracts", "workers")
 
 COSTS = Path('qa-ui-auto-tests/ci/durations.json')
 SHARED = {'ssh', 'ssh_posix', 'vnc', 'ard'}

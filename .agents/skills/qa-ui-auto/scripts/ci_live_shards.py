@@ -152,7 +152,12 @@ def blocked_entries(entries: dict[str, dict], jobs: list[dict]) -> set[str]:
                 execution = [j for j in execution if j.get("conclusion") != "skipped"]
             for job in jobs:
                 lane, _, pair = job["name"].partition(" / ")
-                if (lane in {"execute-macos-browser", "execute-macos-native", "execute-macos-native-extra"}
+                # A producer lost before exporting its runtime can still be
+                # followed by an independent browser matrix on fresh Macs.
+                if (lane == "macos-hosts" and group == "execute-macos-browser"
+                        and job.get("conclusion") in {"cancelled", "abandoned", "failure"}):
+                    continue
+                if (lane in {"macos-hosts", "execute-macos-browser", "execute-macos-native", "execute-macos-native-extra"}
                         and " + " in pair and identifier in pair.split(" + ")):
                     execution.append(job)
         if not execution and group == "execute-macos-browser":

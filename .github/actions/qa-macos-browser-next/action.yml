@@ -49,7 +49,7 @@ runs:
         install_node_deps: 'false'
     - name: Provide pnpm on native runners without a frontend install
       if: >-
-        fromJSON(inputs.pair).mode == 'native' &&
+        fromJSON(inputs.pair).mode == 'native' && !fromJSON(inputs.pair).build_capabilities &&
         !contains(fromJSON(inputs.pair).capabilities, 'mobile') &&
         !contains(fromJSON(inputs.pair).capabilities, 'updater')
       uses: pnpm/action-setup@v4

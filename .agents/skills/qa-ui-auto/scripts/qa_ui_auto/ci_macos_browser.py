@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 
 from ci_live_shards import GitHubArtifacts
-from .ci_macos_host import MATRIX_FIELDS
+from .ci_sharding import MATRIX_FIELDS, validate_partition
 from .ci_wait_exports import wait_for_exports
 
 _PREVIEWS = {f"taoffice-{slug}" for slug in (
@@ -101,8 +101,41 @@ def pair_native_browser(plan, workflow_sha):
     return result
 
 
+# Only the first unsigned shard has no mobile/updater installation, signed
+# package or legacy installer to preserve across the producer's clean checkout.
+_PRODUCER_CAPS = {"clickhouse", "display", "java", "java-bundles", "java-real-project",
+                  "legacy-mail-imap", "mysql", "rdp", "release", "secret-service", "ssh",
+                  "ssh_features", "ssh_posix", "vnc", "x11_session"}
+
+
+def producer_pair(plan, sha):
+    """Select an existing pair for the unprivileged producer without reallocating cases."""
+    pairs = pair_native_browser(plan, sha)
+    primary = next((row for row in pairs if row["id"] == "macos-native-shard-1"), None)
+    if (not primary or not set(primary["capabilities"]) <= _PRODUCER_CAPS
+            or primary["followup"]["workers"] != 2 or not plan.get("groups")):
+        return None
+    try:
+        validate_partition(plan["groups"], plan["entries"])
+    except ValueError:
+        return None
+    native = [e for e in plan["entries"] if e["platform_key"] == "macos" and e["mode"] == "native"]
+    caps = sorted({cap for e in native for cap in e["capabilities"]})
+    build = next(b for b in plan["builds"] if b["platform_key"] == "macos")
+    if build["capabilities"] != caps or any(e["build_id"] != build["id"] for e in native):
+        return None
+    for row in native:
+        if (set(row["case_digests"]) != set(row["selected_ids"])
+                or not all(re.fullmatch(r"[a-f0-9]{64}", v) for v in row["case_digests"].values())):
+            return None
+    return dict(primary, profile=build["profile"], build_capabilities=caps)
+
+
 def verify_pair(plan, pair, sha, run, attempt):
-    expected = pair_native_browser(plan, sha) if pair.get("mode") == "native" else pair_browser(plan, sha)
+    if "build_capabilities" in pair:
+        expected = [producer_pair(plan, sha)]
+    else:
+        expected = pair_native_browser(plan, sha) if pair.get("mode") == "native" else pair_browser(plan, sha)
     if (plan["run_id"], plan["attempt"]) != (run, attempt) or pair not in expected:
         raise ValueError("macOS browser pair differs from the original selection or workflow invocation")
 

@@ -10,7 +10,7 @@ from ci_live_shards import GitHubArtifacts, observation_error
 
 
 def wait_for_exports(client: GitHubArtifacts, plan: dict, producers: dict[str, str], *,
-                     timeout: int, sleep=time.sleep, clock=time.monotonic) -> None:
+                     timeout: int, interval=20, sleep=time.sleep, clock=time.monotonic) -> None:
     if client.run_id != plan["run_id"]:
         raise ValueError("artifact lookup requires this invocation's run")
     deadline = clock() + timeout
@@ -52,6 +52,6 @@ def wait_for_exports(client: GitHubArtifacts, plan: dict, producers: dict[str, s
             print(f"Artifact listing unavailable: {observation_error(error)}", flush=True)
             if errors >= 5:
                 raise RuntimeError("could not observe the required artifact producers") from None
-        sleep(20)
+        sleep(interval)
     if pending:
         raise TimeoutError(f"Missing artifacts after {timeout} seconds: {', '.join(sorted(pending))}")

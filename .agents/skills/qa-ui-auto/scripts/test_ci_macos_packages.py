@@ -129,8 +129,14 @@ class MacOSPackageTests(unittest.TestCase):
         self.assertIn("macos-hosts", main["summarize"]["needs"])
         self.assertNotIn("secrets", combined)
         self.assertEqual(combined["uses"], "./.github/workflows/qa-ui-auto-entry.yml")
-        self.assertEqual(combined["with"], {**main["build-macos"]["with"],
-                                            "macos_hosts": "${{ needs.plan.outputs.macos_batch }}"})
+        self.assertEqual(combined["with"], {
+            **main["build-macos"]["with"],
+            "matrix": "${{ needs.plan.outputs.macos_host_matrix || needs.plan.outputs.macos_build_matrix }}",
+            "operation": "${{ needs.plan.outputs.macos_host_matrix != '' && 'run' || 'build' }}",
+            "inline_macos_build": "${{ needs.plan.outputs.macos_host_matrix != '' }}",
+            "workspace_stage_trace": "${{ inputs.workspace_stage_trace || false }}",
+            "macos_hosts": "${{ needs.plan.outputs.macos_batch }}",
+        })
         self.assertIn("needs.plan.outputs.macos_batch != ''", combined["if"])
         self.assertIn("needs.plan.outputs.macos_batch == ''", main["build-macos"]["if"])
         self.assertEqual(entry["runs-on"], "${{ matrix.runner }}")
@@ -155,8 +161,8 @@ class MacOSPackageTests(unittest.TestCase):
             if "run" in action:
                 self.assertEqual(action["shell"], "bash")
         for phase in ("execute-macos-native", "execute-macos-native-extra"):
-            self.assertIn("macos-hosts", main[phase]["needs"])
-            self.assertIn("needs.macos-hosts.outputs.runtime_ready == 'true'", main[phase]["if"])
+            self.assertIn("macos-exports", main[phase]["needs"])
+            self.assertIn("needs.macos-exports.outputs.runtime_ready == 'true'", main[phase]["if"])
         action = "./.github/actions/qa-unsigned-module"
         build_steps = [s for s in batch["steps"] if s.get("uses") == action]
         self.assertCountEqual([step["env"]["QA_MODULE"] for step in build_steps],

@@ -7,8 +7,8 @@ import os
 from pathlib import Path
 import re
 
-from .ci_macos_browser import pair_browser, pair_native_browser
-from .ci_macos_host import MATRIX_FIELDS
+from .ci_macos_browser import pair_browser, pair_native_browser, producer_pair
+from .ci_sharding import MATRIX_FIELDS
 
 # capability -> (artifact/directory suffix, module slug, reusable workflow caller)
 MODULES = {
@@ -157,6 +157,17 @@ def attach_browsers(plan, sha, groups):
     return True
 
 
+def reserve_producer(plan, sha, groups):
+    """Remove exactly the two entries already bound to the build runner."""
+    primary = producer_pair(plan, sha)
+    if primary and len(groups["early"]) == 2:
+        expected = {k: primary[k] for k in (*MATRIX_FIELDS, "followup")}
+        if expected in groups["early"]:
+            groups["early"].remove(expected)
+            return primary
+    return None
+
+
 def main():
     plan = json.loads(Path("qa-ui-auto-report/selection.json").read_text(encoding="utf-8"))
     batch = macos_batch(plan, os.environ["QA_ARTIFACT_KEY"], os.environ.get("GITHUB_SHA", ""))
@@ -173,6 +184,12 @@ def main():
                            os.environ["QA_PINNED_MAIL"] == "true")
             if platform == "macos":
                 attached = bool(batch) and attach_browsers(plan, os.environ["GITHUB_SHA"], groups)
+                primary = None
+                if attached and os.environ.get("QA_INLINE_HOSTS") == "true":
+                    primary = reserve_producer(plan, os.environ["GITHUB_SHA"], groups)
+                producer = json.dumps({"include": [primary]}, separators=(",", ":")) if primary else ""
+                print(f"macos_host_matrix={producer}", file=out)
+                print(f"macos native shard on build host: {primary['id'] if primary else 'none'}")
                 print(f"macos_native_browser={str(attached).lower()}", file=out)
                 print(f"macos native allocations with browser followups: {4 if attached else 0}")
             for name, rows in groups.items():

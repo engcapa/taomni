@@ -1,4 +1,4 @@
-"""Reuse the producer's allocation for eligible exact macOS selections."""
+"""Reuse the producer's allocation for verified macOS selections."""
 import json
 import os
 from pathlib import Path
@@ -6,11 +6,8 @@ import re
 import sys
 
 from .ci_sharding import ARM64_CAPABILITIES as ARM64_CAPABILITIES
-from .ci_sharding import fits_arm64, use_arm64_peer, validate_partition
+from .ci_sharding import MATRIX_FIELDS, fits_arm64, use_arm64_peer, validate_partition
 
-MATRIX_FIELDS = ("id", "build_id", "runner", "arch", "mode", "platform_key",
-                 "capabilities", "linux_profile", "linux_wrapper", "cache_key",
-                 "rdp_unit_contracts", "workers")
 MATCH = ("runner", "arch", "mode", "platform_key", "capabilities", "selected_ids",
          "case_digests", "linux_profile", "linux_wrapper", "cache_key", "workers")
 CAPABILITIES = {"display", "release", "secret-service", "signed-mail"}
@@ -103,6 +100,11 @@ def main():
     if pair:
         job = pair[0]
     if sys.argv[1] == "verify":
+        if requested and plan.get("scope") == "all":
+            from .ci_macos_browser import producer_pair
+            if (sha == os.environ["GITHUB_SHA"] and plan["run_id"] == os.environ["GITHUB_RUN_ID"]
+                    and plan["attempt"] == os.environ["GITHUB_RUN_ATTEMPT"]):
+                job = producer_pair(plan, sha)
         if job is None or job != json.loads(os.environ["QA_SERIAL_MATRIX"]):
             raise SystemExit("serial macOS producer or execution identity disagrees with the original selection")
         return

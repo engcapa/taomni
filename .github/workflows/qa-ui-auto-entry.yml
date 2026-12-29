@@ -722,7 +722,7 @@ jobs:
           retention-days: 14
       - name: Build selected ARM64 hosts in a separate Cargo directory
         id: macos-hosts
-        if: ${{ !cancelled() && inputs.macos_hosts != '' && runner.os == 'macOS' && inputs.operation == 'build' }}
+        if: ${{ !cancelled() && inputs.macos_hosts != '' && runner.os == 'macOS' && (inputs.operation == 'build' || inputs.inline_macos_build) }}
         uses: ./.github/actions/qa-macos-hosts
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/src-tauri/target/qa-arm64-hosts
@@ -974,7 +974,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
       - name: Run the next independent macOS browser shard
-        if: ${{ !cancelled() && runner.os == 'macOS' && (matrix.mode == 'browser' || matrix.mode == 'native') && matrix.followup.mode == 'browser' && matrix.followup.id != '' && inputs.operation == 'run' }}
+        if: ${{ !cancelled() && runner.os == 'macOS' && (matrix.mode == 'browser' || matrix.mode == 'native') && matrix.followup.mode == 'browser' && matrix.followup.id != '' && inputs.operation == 'run' && (!inputs.inline_macos_build || steps.runtime-upload.outcome == 'success') }}
         uses: ./.github/actions/qa-macos-browser-next
         with:
           head: ${{ inputs.head }}

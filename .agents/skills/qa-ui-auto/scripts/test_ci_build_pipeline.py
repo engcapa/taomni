@@ -128,7 +128,7 @@ class BuildPipelineTests(unittest.TestCase):
                 if platform == "macos":
                     cap = "${{ needs.plan.outputs.macos_batch != '' && 3 || 2 }}" if lane == "shared" else 2
                     self.assertEqual(jobs[producer]["strategy"]["max-parallel"], cap)
-                    self.assertIn("macos-hosts", jobs[producer]["needs"])
+                    self.assertIn("macos-exports", jobs[producer]["needs"])
                     self.assertEqual(jobs[producer]["with"]["staged_macos_host"], "${{ matrix.staged }}")
                 self.assertEqual(jobs[producer]["with"]["native_builds"],
                                  "${{ needs.plan.outputs." + platform + "_build_matrix }}")
@@ -139,7 +139,7 @@ class BuildPipelineTests(unittest.TestCase):
             self.assertIn(extra, jobs["summarize"]["needs"])
             expected_needs = ["plan", f"build-{platform}", f"packages-{platform}-shared"]
             if platform == "macos":
-                expected_needs.insert(2, "macos-hosts")
+                expected_needs.insert(2, "macos-exports")
                 expected_needs.append("packages-macos-independent")
             self.assertEqual(jobs[extra]["needs"], expected_needs)
             self.assertIn("!cancelled()", jobs[extra]["if"])
@@ -149,7 +149,7 @@ class BuildPipelineTests(unittest.TestCase):
             # cancelled macOS module can no longer skip Linux/Windows native QA.
             producers = ['plan', f'build-{platform}']
             if platform == 'macos':
-                producers.append('macos-hosts')
+                producers.append('macos-exports')
             self.assertEqual(jobs[f'execute-{platform}-native']['needs'], producers)
             self.assertNotIn('signed-', jobs[f'execute-{platform}-native']['if'])
             self.assertIn(f'execute-{platform}-native', jobs['summarize']['needs'])
@@ -391,7 +391,7 @@ class NightlyAndCachePipelineTests(unittest.TestCase):
             self.assertIn("needs.taoffice-image-browser-frontend.result == 'success'", browser_job['if'])
         self.assertIn('execute-macos-browser', jobs['summarize']['needs'])
         independent = jobs['packages-macos-independent']
-        self.assertEqual(independent['needs'], ['plan', 'macos-hosts', 'packages-macos-shared'])
+        self.assertEqual(independent['needs'], ['plan', 'macos-exports', 'packages-macos-shared'])
         self.assertIn('!cancelled()', independent['if'])
         self.assertNotIn('needs.packages-macos-shared.result', independent['if'])
         self.assertIn('macos-hosts', macos['needs'])
