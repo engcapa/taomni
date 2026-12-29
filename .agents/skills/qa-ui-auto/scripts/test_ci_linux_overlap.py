@@ -87,6 +87,8 @@ class LinuxOverlapTests(unittest.TestCase):
         name = "execute-linux-native-after-browser"
         job = jobs[name]
         self.assertIn(name, jobs["summarize"]["needs"])
+        self.assertEqual(jobs["execute-browser"]["with"]["max_parallel"],
+                         "${{ needs.plan.outputs.linux_after_browser != '' && 5 || 8 }}")
         self.assertEqual(job["needs"], ["plan", "build-linux", "packages-linux-shared", "execute-browser"])
         self.assertIn("needs.build-linux.result == 'success'", job["if"])
         self.assertIn("!cancelled()", job["if"])

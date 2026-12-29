@@ -329,7 +329,9 @@ the four frontend contract jobs have finished. When at least three non-Mac
 browser shards each have less than half the estimated wall time of the
 shortest long shard, their completion frees three slots for the longest
 signed shards after shared signing. This caps Linux native at 11 and leaves
-nine slots for Windows and macOS. The remaining signed shards and four small
+nine slots for Windows and macOS. Before that expansion, up to five non-Mac
+browser jobs run concurrently to leave room for signing and the ARM64 builder.
+The remaining signed shards and four small
 dual-display jobs follow the long shards. Each runner verifies all its inputs.
 Browser and frontend failures still reach the aggregate. Other layouts keep
 the original queues.

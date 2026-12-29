@@ -618,6 +618,7 @@ jobs:
       && (!contains(needs.plan.outputs.browser_matrix, 'taoffice-excel') || needs.taoffice-excel-browser-frontend.result == 'success') }}
     uses: ./.github/workflows/qa-ui-auto-entry.yml
     with:
+      max_parallel: ${{ needs.plan.outputs.linux_after_browser != '' && 5 || 8 }}
       matrix: ${{ needs.plan.outputs.browser_matrix }}
       head: ${{ needs.plan.outputs.head }}
       artifact_key: ${{ needs.plan.outputs.artifact_key }}
@@ -833,11 +834,11 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-        with:
+        with: &qa-planned-source
           ref: ${{ needs.plan.outputs.head }}
           persist-credentials: false
       - uses: ./.github/actions/qa-runtime
-        with:
+        with: &qa-contract-tools
           mode: contracts
       - run: pnpm exec tsc -b && pnpm check:refactor
 
@@ -852,12 +853,9 @@ jobs:
         shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.plan.outputs.head }}
-          persist-credentials: false
+        with: *qa-planned-source
       - uses: ./.github/actions/qa-runtime
-        with:
-          mode: contracts
+        with: *qa-contract-tools
       - name: Frontend refactor and QA script unit contracts
         if: matrix.shard == 1
         run: |
