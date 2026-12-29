@@ -316,7 +316,8 @@ async fn dispatch(
     let rest = parts.next().unwrap_or("").trim();
     match action {
         "help" => return Ok(Reply::Text(commands::HELP.into())),
-        "screen" | "windows" | "wininput" | "winsend" | "winkey" | "browser" => {
+        "browser" => return Ok(Reply::Text("已停止支持远程打开网页。".into())),
+        "screen" | "windows" | "wininput" | "winsend" | "winkey" => {
             return desktop_actions::execute(core, config, action, target, rest, p2p_chat, request)
                 .await;
         }

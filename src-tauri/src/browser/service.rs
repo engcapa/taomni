@@ -288,8 +288,6 @@ pub(crate) struct TestControl {
 pub(in crate::browser) mod scopes;
 pub(crate) use scopes::remote::LABEL as REMOTE_HOST_LABEL;
 pub(super) mod history_queue;
-mod remote_open_stage;
-pub(crate) use remote_open_stage::RemoteOpenStage;
 mod settings;
 pub(crate) use scopes::{BrowserRuntime, IdentityImpact, RouteChoice};
 

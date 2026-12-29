@@ -50,7 +50,7 @@
 | [导航状态](../src/stores/app/tabSurface.ts)、[侧栏](../src/components/sidebar/Sidebar.tsx)、[分离路由](../src/lib/detachedSession.ts) | 当前有独立 Explorer、文档工作区及会话视图。沿用导航与本地分离窗机制，新增浏览器路由，窗口间仅交接标识。 |
 | [文件打开](../src/lib/openFile/index.ts)、[工作区](../src/components/editor/workspace/documents/workspaceOpenService.ts)、[ViewerShell](../src/components/viewer/ViewerShell.tsx) | 工作区在通用查看器分支前有独立路由，Explorer 还有独立缩略图。只改 ViewerShell 会漏掉直接打开和旧状态恢复。 |
 | [Tauri 配置](../src-tauri/tauri.conf.json)、[权限](../src-tauri/capabilities/default.json)、[环境配置](../src-tauri/src/webview_environment.rs) | 壳启用全局 Tauri，受信任窗包含 `main` 和 `plugin-*`，现有环境接入模块资源和 QA 目录。远程页不复用壳的环境、初始化脚本、协议或能力。 |
-| [手机远控](../src-tauri/src/mobile/desktop/browser.rs) 的 `open_browser` | `mobile-remote-browser` 是远控单窗，固定标识与加载序号供远控流程使用。可参考 HTTP(S) 与凭据校验，不共享实例、会话、远控 API 或历史。 |
+| 历史手机远控 `open_browser` | 原独立远控窗口与加载协调已按 [Browser V2 §3.2](tao-browser-v2-design.md) 退役。兼容路由保留认证并返回不支持。屏幕与普通窗口输入沿用独立授权。 |
 | [HtmlPreview](../src/components/viewer/HtmlPreview.tsx)、[本地预览隔离修补](../src-tauri/vendor/wry/VENDORED.md)、[系统打开](../src-tauri/src/filebrowser/local.rs) | 本地预览有独立资源与安全边界。现有工作区、Markdown 和设置使用 `openExternalUrl`，终端、便笺、邮件等还有直接调用系统的分支。普通网页统一按 §3.4 分派，保留显式系统打开。 |
 | [代理](../src-tauri/src/plugin/network.rs)、[模块下载命令](../src-tauri/src/commands/plugin.rs)、[完整性检查](../src-tauri/src/plugin/download/integrity.rs) | 可复用严格路由解析、Range 判断和校验思路。模块包只能写入专用暂存根且上限 4 GiB，不给该命令新增任意写路径。 |
 | [Core 备份](../src-tauri/src/backup/engine.rs)、[资料库](../src-tauri/src/session/db.rs) | 主库已有一致性快照。可迁移的收藏和偏好与仅保存在本机的 Cookie、历史、下载恢复数据分开，见 §8。 |

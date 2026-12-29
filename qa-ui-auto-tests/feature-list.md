@@ -16652,18 +16652,6 @@ controls:
   - id: mobile-screen-meta
     selector: '[data-testid="mobile-screen-meta"]'
     kind: display
-  - id: mobile-browser-url
-    selector: '[data-testid="mobile-browser-url"]'
-    kind: interactive
-  - id: mobile-browser-open
-    selector: '[data-testid="mobile-browser-open"]'
-    kind: interactive
-  - id: mobile-browser-storage
-    selector: '[data-testid="mobile-browser-storage"]'
-    kind: display
-  - id: mobile-browser-status
-    selector: '[data-testid="mobile-browser-status"]'
-    kind: display
   - id: mobile-windows-refresh
     selector: '[data-testid="mobile-windows-refresh"]'
     kind: interactive
@@ -16681,6 +16669,12 @@ controls:
     kind: interactive
   - id: mobile-window-send
     selector: '[data-testid="mobile-window-send"]'
+    kind: interactive
+  - id: mobile-window-key-enter
+    selector: '[data-testid="mobile-window-key-enter"]'
+    kind: interactive
+  - id: mobile-window-key-backspace
+    selector: '[data-testid="mobile-window-key-backspace"]'
     kind: interactive
   - id: mobile-window-key-f5
     selector: '[data-testid="mobile-window-key-f5"]'
@@ -23435,9 +23429,9 @@ TC-BROWSER-061 exercises the real browser proxy editor using only a synthetic us
 
 TC-BROWSER-032 covers actual native folder-picker cancellation and current-identity readback. TC-BROWSER-060 confirms browser preview never simulates folder access; TC-BROWSER-008 retains editing, console, scripts and independent network coverage.
 
-TC-MOBILE-020/021 cover the remote browser status contract with legacy and real peers. Separate physical partition, stale-window and no-shell-IPC assertions also have Rust component tests.
+TC-MOBILE-020 filters the retired browser and its duplicate on an older peer. TC-MOBILE-021 covers screen opt-in, ordinary window input and the embedded Mobile Web client after retirement.
 
-TC-BROWSER-033 reuses the existing native desktop browser entry; its anonymous run-owned fixture and manual distinct-account persistence checks do not access personal credentials.
+TC-BROWSER-033 verifies authenticated HTTP 410, anonymous HTTP 401, a disabled screen gate and zero navigation to the controlled listener. Legacy clients receive no window or site-storage capability.
 
 TC-BROWSER-069 retains explicit development addresses while rejecting reserved drafts before navigation and preserving the actual prior origin. Native source/egress observation is separate.
 

@@ -120,6 +120,29 @@ class RetentionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "requirement R1"):
             compare(old, new)
 
+    def test_legacy_remote_browser_preserves_the_peer_and_requires_exact_refusal(self):
+        old, new = self.candidate("033")
+        mapped = compare(old, new)
+        self.assertEqual([i["original"] for i in mapped["steps"]
+                          if i["change"] == "retired-and-replaced"], [12, 13])
+        self.assertEqual(mapped["added_steps"], [16, 17, 18])
+        self.assertEqual([c["current"] for c in mapped["requirements"][0]["checkpoints"]],
+                         [6, 9, 13, 14, 15])
+        for index in range(18):
+            changed = deepcopy(new)
+            changed["steps"][index] = {"wait": 0.01}
+            with self.subTest(step=index+1), self.assertRaisesRegex(ValueError, "TC-BROWSER-033"):
+                compare(old, changed)
+        for field in ("native", "visual", "requirements"):
+            changed = deepcopy(new)
+            changed["verification"][field] = []
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "retirement"):
+                compare(old, changed)
+        changed = deepcopy(new)
+        changed["steps"][15]["assert_json_file"]["expect"]["target_requests"] = 1
+        with self.assertRaisesRegex(ValueError, "no-contact"):
+            compare(old, changed)
+
     def test_restore_additions_cannot_lose_an_archive_assertion(self):
         old, new = self.candidate("049")
         new["steps"][21] = {"wait": 0.1}

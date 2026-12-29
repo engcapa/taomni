@@ -1,5 +1,4 @@
 import type {
-  BrowserOpenResponse,
   DesktopWindow,
   DesktopWindowsResponse,
   Instance,
@@ -65,16 +64,6 @@ export function isDesktopWindows(value: unknown): value is DesktopWindowsRespons
 
 export function isWindowInputResponse(value: unknown): value is WindowInputResponse {
   return record(value) && value.ok === true && nonempty(value.window_id) && typeof value.title === "string";
-}
-
-export function isBrowserOpenResponse(value: unknown): value is BrowserOpenResponse {
-  return record(value)
-    && value.ok === true
-    && (value.persistent_sites === undefined || typeof value.persistent_sites === "boolean")
-    && nonempty(value.url)
-    && nonempty(value.window_id)
-    && typeof value.title === "string"
-    && typeof value.screen_capture_enabled === "boolean";
 }
 
 export function isStoredInstance(value: unknown): value is Instance {

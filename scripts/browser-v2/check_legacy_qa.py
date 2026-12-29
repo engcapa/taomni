@@ -100,8 +100,65 @@ def compare_mail_reviews(case_id: str, previous: dict, current: dict) -> list[di
     return rows
 
 
+# Design §3.2 step 5 retires the managed remote browser. Pin both sides of
+# the replacement including the old manual persistence review. The original
+# ID, peer, platforms, setup, authentication, result handoff and error checks
+# remain mandatory. See legacy-qa-retention.md for the per-checkpoint mapping.
+REMOTE_REPLACEMENTS = {
+    12: ("4d3e66ef628df88f50027ba6197aea814c82a7a359c0ccc172e9488844ea1074",
+         "f0b365b4e9df17d1aacc675a12e711b287174c7d1e1daa6e56013eb33866371d"),
+    13: ("362a350fa0ae968b634e3314e68142752779489cad39613d43b5394de09c95a6",
+         "180229dece495e48052c69a2f2b769feb92d7c4c5794a67bef6aa5dff87a78d8"),
+}
+REMOTE_REVIEW = (
+    "5a4f3f2f0a27f357273513ac05124c38ce79d4e96c4c241add9093b43d950c65",
+    "7d910e6db196fb336d76246a60168af95c5841bed5502d13e026089b9322631f",
+)
+REMOTE_ADDITIONS = "4a9f12ff5123988f4c7dce5b57e50bf18fb8b2ede26e4276a785e3c36819136c"
+
+
+def compare_retired_browser(original: dict, candidate: dict) -> dict:
+    key = "TC-BROWSER-033"
+    for field in set(original) | set(candidate):
+        if field not in {"steps", "title", "description", "verification"}:
+            require(original.get(field) == candidate.get(field), f"{key}: changed {field}")
+    review = tuple(digest([item["title"], item.get("description"), item["verification"]])
+                   for item in (original, candidate))
+    require(review == REMOTE_REVIEW, f"{key}: unreviewed retirement requirements or boundary")
+    steps, actual = original["steps"], candidate["steps"]
+    require(len(steps) == 15 and len(actual) == 18 and digest(actual[15:]) == REMOTE_ADDITIONS,
+            f"{key}: changed refusal, screen or no-contact checks")
+    details = []
+    for number, step in enumerate(steps, 1):
+        before, after = digest(step), digest(actual[number - 1])
+        replacement = REMOTE_REPLACEMENTS.get(number)
+        require((before, after) == replacement if replacement else before == after,
+                f"{key}: unreviewed step {number}")
+        details.append({
+            "original": number, "current": number, "verb": next(iter(step)),
+            "change": "retired-and-replaced" if replacement else "preserved",
+            "original_sha256": before, "current_sha256": after,
+        })
+    old = original["verification"]["requirements"][0]
+    now = candidate["verification"]["requirements"][0]
+    assertions = {check["step"]: check["expectation"] for check in now["checkpoints"]}
+    mapped = []
+    for check in old["checkpoints"]:
+        step = check["step"]
+        mapped.append({
+            "original": step, "current": step,
+            "expectation_sha256": digest(check["expectation"]),
+            "current_expectation_sha256": digest(assertions[step]),
+            "also_verified_by": [16, 17] if step in (6, 13, 14) else [],
+        })
+    return {"id": key, "steps": details, "requirements": [{"id": old["id"], "checkpoints": mapped}],
+            "added_steps": [16, 17, 18]}
+
+
 def compare(original: dict, candidate: dict) -> dict:
     case_id = original["id"]
+    if case_id == "TC-BROWSER-033":
+        return compare_retired_browser(original, candidate)
     for field in set(original) | set(candidate):
         if field not in {"steps", "verification", "description"}:
             require(original.get(field) == candidate.get(field), f"{case_id}: changed {field}")
@@ -186,6 +243,8 @@ def audit(full: bool = False) -> dict:
         "original": counts(baseline), "current": counts(current),
         "identical_steps": sum(step["change"] == "preserved" for c in mappings for step in c["steps"]),
         "strengthened_steps": sum(step["change"] == "strengthened" for c in mappings for step in c["steps"]),
+        "retired_and_replaced_steps": sum(step["change"] == "retired-and-replaced"
+                                          for c in mappings for step in c["steps"]),
     }
     if full:
         report["mappings"] = mappings

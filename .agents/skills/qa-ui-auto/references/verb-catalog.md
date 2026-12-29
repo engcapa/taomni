@@ -802,13 +802,19 @@ Native only (Linux/Windows/macOS): `{folder?: INBOX, size_delta?: 0, empty_newes
 
 ### `mobile_service_probe` (native)
 
-`mobile_service_probe: desktop-remote` (TC-MOBILE-021, Linux/Windows) pairs
-against the real isolated listener, confirms screen capture returns 403 until
-enabled via Settings, opens a local HTTP target page in the managed Tauri
-browser window (`tauri:mobile-remote-browser`), clicks the Settings screen
-capture opt-in, verifies PNG captures, delivers OS text/Enter/Backspace input
-into the target window DOM, and drives the embedded Mobile Web `#/desktop` view
-at phone dimensions.
+`mobile_service_probe: desktop-browser-retired` (TC-BROWSER-033) uses the isolated
+listener with screen capture still off. An anonymous request must return 401.
+The paired POST returns the exact HTTP 410 error without a window or storage
+capability. A stale input ID returns 404, the screen stays blocked, and the
+controlled target must see zero requests throughout the observation.
+
+`mobile_service_probe: desktop-remote` (TC-MOBILE-021) also checks the retired
+endpoint after opt-in. Before opt-in it verifies OS text, Enter and Backspace
+in the isolated Settings draft without saving. After opt-in it decodes two
+PNGs in memory and drives the embedded Mobile Web phone view. A passive
+listener checks trusted input events and exact edits at the same destination.
+The receipt stores counts only. Phone screenshots mask desktop contents,
+pairing data and window names.
 
 `mobile_service_probe: terminal-query` (TC-MOBILE-018, Linux/Windows/macOS)
 starts a harmless raw Node TUI through normal desktop terminal input. Its resize

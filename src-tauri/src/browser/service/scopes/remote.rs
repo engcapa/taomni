@@ -1,14 +1,16 @@
-//! Fixed native-only remote browser actor. Its identifier cannot be an
-//! ordinary identity, a renderer mount, a module grant target or a backup row.
-use super::*;
-use crate::browser::{
-    model::{BrowserAction, BrowserRect, LayoutAction},
-    session_ops::ensure_not_vault_locked,
-};
-use tauri::Manager;
+//! The reserved label remains a rejected shell identity until 01G.
+//! Keep the old actor and stale-navigation isolation tests available without
+//! compiling a desktop remote entry or navigation path into the application.
 pub(crate) const LABEL: &str = "mobile-remote-browser";
+
+#[cfg(test)]
+use super::*;
+#[cfg(all(test, any(target_os = "linux", windows)))]
+use crate::browser::session_ops::ensure_not_vault_locked;
+
+#[cfg(test)]
 const ID: &str = "remote:desktop";
-#[cfg(any(target_os = "linux", windows))]
+#[cfg(all(test, any(target_os = "linux", windows)))]
 pub(crate) struct RemoteInputTarget {
     actor: Arc<BrowserService>,
     driver: Arc<Driver>,
@@ -17,7 +19,7 @@ pub(crate) struct RemoteInputTarget {
     nav_id: u64,
 }
 
-#[cfg(any(target_os = "linux", windows))]
+#[cfg(all(test, any(target_os = "linux", windows)))]
 impl RemoteInputTarget {
     fn matches(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.actor, &other.actor)
@@ -28,9 +30,10 @@ impl RemoteInputTarget {
     }
 }
 
+#[cfg(test)]
 impl BrowserRuntime {
     /// Input must never create a new actor or follow a reused window label.
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(all(test, any(target_os = "linux", windows)))]
     pub(crate) fn remote_input_target(&self) -> Result<RemoteInputTarget, BrowserError> {
         use crate::browser::model::{TabKind, TabPhase};
         let missing = || BrowserError::stale_owner("remote-input");
@@ -63,7 +66,7 @@ impl BrowserRuntime {
         })
     }
 
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(all(test, any(target_os = "linux", windows)))]
     pub(crate) fn focus_remote_input(&self, target: RemoteInputTarget) -> Result<(), BrowserError> {
         let verify = || {
             if !target.matches(&self.remote_input_target()?) {
@@ -130,133 +133,7 @@ impl BrowserRuntime {
         }
     }
 }
-impl BrowserService {
-    pub(crate) fn remote_navigate(
-        self: &Arc<Self>,
-        app: &AppHandle,
-        w: &tauri::WebviewWindow,
-        url: &str,
-    ) -> Result<bool, BrowserError> {
-        if w.label() != LABEL || self.scoped_id() != Some(ID) || !self.owns_event_window(LABEL) {
-            return Err(BrowserError::stale_owner("remote-window"));
-        }
-        let validated = crate::browser::policy::validate_web_url(url)?;
-        RemoteOpenStage::MeasuringHost.record(app);
-        let (width, height) = remote_size(w)?;
-        RemoteOpenStage::AcquiringApplicationDatabase.record(app);
-        let state = app.state::<crate::AppState>();
-        let db = state
-            .core
-            .db
-            .lock()
-            .map_err(|_| BrowserError::storage("db-unavailable"))?;
-        // The bound shell is inert. Neither the remote client nor the website ever
-        // receives the mount, a desktop confirmation ticket, or general browser IPC.
-        RemoteOpenStage::MountingIsolatedActor.record(app);
-        let mount = self.browser_open(
-            Some(app),
-            &db,
-            &state.core.vault,
-            LABEL,
-            &new_id("remote-mount"),
-            None,
-            None,
-            None,
-        )?;
-        RemoteOpenStage::ActorMounted.record(app);
-        if !mount.caps.isolated {
-            return Err(BrowserError::unavailable("remote-isolation-unavailable"));
-        }
-        let tab = mount
-            .snapshot
-            .group
-            .active_tab_id
-            .ok_or_else(|| BrowserError::stale_owner("remote-tab"))?;
-        let rect = BrowserRect {
-            x: 0.0,
-            y: 0.0,
-            width,
-            height,
-        };
-        let ts = crate::browser::store::now_ms();
-        RemoteOpenStage::ApplyingLayout.record(app);
-        let layout = self.apply_action(
-            Some(app),
-            &db,
-            &state.core.vault,
-            LABEL,
-            &mount.lease_id,
-            mount.epoch,
-            &new_id("remote-layout"),
-            mount.snapshot.revision,
-            BrowserAction::Layout(LayoutAction {
-                rect,
-                visible: true,
-                layout_seq: ts,
-            }),
-        )?;
-        if !layout.accepted {
-            return Err(BrowserError::stale_owner("remote-layout"));
-        }
-        RemoteOpenStage::NavigatingControlledContent.record(app);
-        let response = self.apply_action(
-            Some(app),
-            &db,
-            &state.core.vault,
-            LABEL,
-            &mount.lease_id,
-            mount.epoch,
-            &new_id("remote-nav"),
-            layout.revision,
-            BrowserAction::Navigate {
-                tab_id: tab,
-                url: validated.to_string(),
-            },
-        )?;
-        if !response.accepted {
-            return Err(BrowserError::stale_owner("remote-navigation"));
-        }
-        RemoteOpenStage::CoreAcceptedNavigation.record(app);
-        Ok(self.caps().persistent_sites)
-    }
-    pub(crate) fn remote_resize(&self, w: &tauri::WebviewWindow) -> Result<(), BrowserError> {
-        if w.label() != LABEL || !self.owns_event_window(LABEL) || self.scoped_id() != Some(ID) {
-            return Err(BrowserError::stale_owner("remote-window"));
-        }
-        let (width, height) = remote_size(w)?;
-        let mut i = self.lock();
-        Self::ensure_accepting_locked(&i)?;
-        ensure_not_vault_locked(&i)?;
-        let layout = i.session.group_for_window(LABEL).map(|g| g.id.clone());
-        if let Some(id) = layout
-            && let Some(l) = i.session.group_mut(&id).and_then(|g| g.layout.as_mut())
-        {
-            l.rect = BrowserRect {
-                x: 0.0,
-                y: 0.0,
-                width,
-                height,
-            };
-            let rect = l.rect.clone();
-            if let Some(d) = &i.driver {
-                d.set_window_layout(LABEL, rect, true)?
-            }
-        }
-        Ok(())
-    }
-}
-fn remote_size(w: &tauri::WebviewWindow) -> Result<(f64, f64), BrowserError> {
-    let fail = || BrowserError::unavailable("remote-window-size");
-    let scale = w.scale_factor().map_err(|_| fail())?;
-    if !scale.is_finite() || scale <= 0. {
-        return Err(fail());
-    }
-    let sz = w.inner_size().map_err(|_| fail())?.to_logical::<f64>(scale);
-    if sz.width <= 0. || sz.height <= 0. {
-        return Err(fail());
-    }
-    Ok((sz.width, sz.height))
-}
+
 #[cfg(test)]
 mod tests {
     use super::*;

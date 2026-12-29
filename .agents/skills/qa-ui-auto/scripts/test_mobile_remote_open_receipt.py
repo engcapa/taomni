@@ -9,29 +9,63 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from qa_ui_auto import mobile_desktop_remote as remote
+from qa_ui_auto import mobile_desktop_checks as checks
 
 
 class MobileOpenReceipt(unittest.TestCase):
-    def test_success_and_uncertain_delivery_are_distinct_without_private_payloads(self):
+    def test_fixed_refusal_and_uncertain_delivery_are_distinct_without_private_payloads(self):
         token, address = 'unit-only-device-marker', 'https://controlled.invalid/qa-target'
         endpoint = 'http://127.0.0.1:9876'
         saved = {}
-        answer = {'ok': True, 'persistent_sites': False}
-        with patch.object(remote.mobile_wire, 'http', return_value=(200, {}, answer)) as http:
-            self.assertIs(remote._open_controlled_window(endpoint, token, address, saved), answer)
-            http.assert_called_once_with(endpoint, '/desktop/browser', token, {'url': address}, origin=endpoint)
-        self.assertEqual(saved, {'last_started_operation': 'open-managed-browser',
-                                 'last_completed_operation': 'open-managed-browser'})
-        for failure in (TimeoutError(token + address), (503, {}, {'token': token, 'url': address})):
+        answer = {'error': 'desktop_browser_unsupported'}
+        for enabled in (False, True):
+            with patch.object(remote.mobile_wire, 'http', return_value=(410, {}, answer)) as http:
+                checks.refuse(endpoint, token, address, saved, enabled=enabled)
+                http.assert_called_once_with(endpoint, '/desktop/browser', token, {'url': address}, origin=endpoint)
+            self.assertEqual(saved['last_started_operation'], saved['last_completed_operation'])
+            self.assertTrue(saved['browser_unsupported'] and saved['storage_capability_absent'])
+        self.assertEqual([saved['disabled_status'], saved['enabled_status']], [410, 410])
+        for failure in (TimeoutError(token + address), (503, {}, {'token': token, 'url': address}),
+                        (200, {}, {'ok': True}), (410, {}, {**answer, 'persistent_sites': False}),
+                        (410, {}, {**answer, 'url': address}), (404, {}, answer), (410, {}, {})):
             with self.subTest(failure=type(failure).__name__):
                 saved = {}
                 opts = {'side_effect': failure} if isinstance(failure, Exception) else {'return_value': failure}
                 with patch.object(remote.mobile_wire, 'http', **opts) as http, self.assertRaises((TimeoutError, AssertionError)) as raised:
-                    remote._open_controlled_window(endpoint, token, address, saved)
+                    checks.refuse(endpoint, token, address, saved, enabled=False)
                 http.assert_called_once()
-                self.assertEqual(saved, {'last_started_operation': 'open-managed-browser'})
+                self.assertEqual(saved, {'last_started_operation': 'retired-open-without-screen'})
                 for private in (endpoint, token, address):
                     self.assertNotIn(private, str(raised.exception) + json.dumps(saved))
+
+    def test_window_listing_must_match_consent_and_omit_the_old_id_and_kind(self):
+        main = {'id': 'tauri:main', 'kind': 'tauri'}
+        for enabled, windows in ((True, [main]), (False, []), (False, [main, main]),
+                                 (False, [main, {'id': checks.RETIRED, 'kind': 'tauri'}]),
+                                 (False, [main, {'id': 'other', 'kind': 'tauri_browser'}])):
+            wire = {'screen_capture_enabled': enabled, 'windows': windows}
+            with patch.object(remote.mobile_wire, 'http', return_value=(200, {}, wire)), self.assertRaises(AssertionError):
+                checks.window_checks('unused', 'unused', {}, enabled=False)
+        with patch.object(remote.mobile_wire, 'http', return_value=(200, {}, {'ok': True})), self.assertRaises(AssertionError):
+            checks.check_retired_input('unused', 'unused', {})
+
+    def test_delivery_requires_the_exact_owner_text_and_real_trusted_events(self):
+        session = Mock()
+        session.execute.side_effect = [
+            None, {'input': 1, 'enter': 0, 'backspace': 0}, {'input': 2, 'enter': 1, 'backspace': 0},
+        ]
+        with patch.object(checks.time, "sleep"):
+            self.assertEqual(checks.observed_input(session, "sample", enters=1, backspaces=0, after=1), 2)
+        self.assertEqual(session.execute.call_count, 3)
+        session.execute.side_effect = [True]
+        checks.watch_draft(session)
+        script = session.execute.call_args.args[0]
+        self.assertIn("e.isTrusted", script)
+        self.assertIn("e.target !== target", script)
+        self.assertIn("target.value === expected", script)
+        self.assertNotIn("dispatchEvent", script)
+        self.assertNotIn("setAttribute", script)
+        self.assertNotIn("clipboard", script.lower())
 
 
 class OwnedWindowsTargetFixture(unittest.TestCase):
@@ -77,35 +111,26 @@ class OwnedWindowsTargetFixture(unittest.TestCase):
 
 
 class IndependentDocumentReceipt(unittest.TestCase):
-    def test_requires_both_the_real_loopback_target_response_and_the_original_client_load_post(self):
-        server, lock, state = remote._start_target_server()
-        def request(method, path, data=None):
-            client = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=2)
+    def test_any_contact_including_a_single_request_without_a_load_post_fails(self):
+        for method, uri in (('GET', '/favicon.ico'), ('GET', '/'), ('POST', '/loaded'), ('POST', '/event')):
+            server, lock, state = remote._start_target_server()
             try:
-                client.request(method, path, body=json.dumps(data) if data is not None else None)
-                response = client.getresponse()
-                self.assertEqual(response.status, 200)
-                return response.read()
+                receipt = {}
+                checks.no_navigation(lock, state, receipt, quiet_seconds=0)
+                self.assertTrue(all(v == 0 for v in receipt.values()))
+                client = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=2)
+                try:
+                    payload = {"private": "do not retain"} if method == 'POST' else None
+                    client.request(method, uri, body=json.dumps(payload) if payload else None)
+                    response = client.getresponse()
+                    self.assertEqual(response.status, 200)
+                    response.read()
+                finally:
+                    client.close()
+                with self.subTest(uri=uri), self.assertRaisesRegex(AssertionError, "contacted") as failure:
+                    checks.no_navigation(lock, state, receipt, quiet_seconds=0)
+                self.assertEqual(receipt['target_requests'], 1)
+                self.assertNotIn("do not retain", str(failure.exception) + json.dumps(receipt) + json.dumps(state))
             finally:
-                client.close()
-        try:
-            request("GET", "/favicon.ico")
-            request("POST", "/event", {"type": "input", "value": "private-unit-only-marker"})
-            with self.assertRaises(AssertionError) as failure:
-                remote._observe_document(lock, state, timeout=.01)
-            self.assertNotIn("private-unit-only-marker", str(failure.exception))
-            self.assertEqual(remote._target_counts(remote._snapshot(lock, state)),
-                             {"target_document_gets": 0, "target_loaded_posts": 0, "target_event_posts": 1})
-            self.assertIn(b"QA Desktop Remote Target", request("GET", "/"))
-            with self.assertRaisesRegex(AssertionError, "'target_loaded_posts': 0"):
-                remote._observe_document(lock, state, timeout=.01)
-            request("POST", "/loaded", {})
-            self.assertEqual(remote._target_counts(remote._observe_document(lock, state)),
-                             {"target_document_gets": 1, "target_loaded_posts": 1, "target_event_posts": 1})
-            with lock:
-                state["document_gets"] = 0  # A previous load callback alone cannot stand in for the document.
-            with self.assertRaisesRegex(AssertionError, "'target_document_gets': 0"):
-                remote._observe_document(lock, state, timeout=.01)
-        finally:
-            server.shutdown()
-            server.server_close()
+                server.shutdown()
+                server.server_close()

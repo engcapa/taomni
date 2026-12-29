@@ -3118,7 +3118,8 @@
             "cookie-gateway",
             "host-policy",
             "terminal-query",
-            "desktop-remote"
+            "desktop-remote",
+            "desktop-browser-retired"
           ]
         },
         "mobile_browser_probe": {

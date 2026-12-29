@@ -4269,16 +4269,14 @@
 - `[data-testid="mobile-screen-disabled"]` — display — F-MOBILE-1.mobile-screen-disabled
 - `[data-testid="mobile-screen-image"]` — display — F-MOBILE-1.mobile-screen-image
 - `[data-testid="mobile-screen-meta"]` — display — F-MOBILE-1.mobile-screen-meta
-- `[data-testid="mobile-browser-url"]` — interactive — F-MOBILE-1.mobile-browser-url
-- `[data-testid="mobile-browser-open"]` — interactive — F-MOBILE-1.mobile-browser-open
-- `[data-testid="mobile-browser-storage"]` — display — F-MOBILE-1.mobile-browser-storage
-- `[data-testid="mobile-browser-status"]` — display — F-MOBILE-1.mobile-browser-status
 - `[data-testid="mobile-windows-refresh"]` — interactive — F-MOBILE-1.mobile-windows-refresh
 - `[data-testid="mobile-window-select"]` — interactive — F-MOBILE-1.mobile-window-select
 - `[data-testid="mobile-window-item"]` — interactive — F-MOBILE-1.mobile-window-item
 - `[data-testid="mobile-window-input"]` — interactive — F-MOBILE-1.mobile-window-input
 - `[data-testid="mobile-window-submit"]` — interactive — F-MOBILE-1.mobile-window-submit
 - `[data-testid="mobile-window-send"]` — interactive — F-MOBILE-1.mobile-window-send
+- `[data-testid="mobile-window-key-enter"]` — interactive — F-MOBILE-1.mobile-window-key-enter
+- `[data-testid="mobile-window-key-backspace"]` — interactive — F-MOBILE-1.mobile-window-key-backspace
 - `[data-testid="mobile-window-key-f5"]` — interactive — F-MOBILE-1.mobile-window-key-f5
 - `[data-testid="mobile-window-result"]` — display — F-MOBILE-1.mobile-window-result
 

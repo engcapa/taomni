@@ -254,7 +254,7 @@ def _touches_for_case(case) -> list[Touch]:  # case: TestCase
             continue
         if verb == "mobile_service_probe" and args == "desktop-remote":
             interacted = (
-                "mobile-settings-screen-capture", "mobile-settings-pair",
+                "mobile-settings-screen-capture", "mobile-settings-pair", "mobile-settings-allowed-hosts",
                 "mobile-first-instance", "mobile-endpoint", "mobile-label",
                 "mobile-pair-code", "mobile-pair-submit", "mobile-open-desktop",
                 "mobile-desktop-refresh", "mobile-window-select",
