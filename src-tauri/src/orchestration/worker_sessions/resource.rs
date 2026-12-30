@@ -7,7 +7,7 @@ pub(super) struct Remote {
     pub route: Route,
     pub trust: Option<ssh::Trust>,
     pub tunnel: Option<Box<tunnel::Grant>>,
-    pub selection_grant: Option<redis::hash_approval::Grant>,
+    pub selection_grant: Option<selection_approval::Grant>,
 }
 
 pub(super) enum Resource {
@@ -40,7 +40,7 @@ impl Resource {
             None
         };
         let selection_grant =
-            redis::hash_approval::Grant::new(owner, &source.target, selection_owner)?;
+            selection_approval::Grant::new(owner, &source.target, selection_owner)?;
         Ok(Self::Connection(Box::new(Remote {
             selection_grant,
             tunnel: None,
@@ -263,7 +263,7 @@ impl Review {
         if self.access.scope == Scope::TunnelHealth {
             self.tunnel()?.verify(owner)?;
         }
-        if self.access.scope.reviewed_redis() {
+        if self.access.scope.bound_selection() {
             self.remote()
                 .map_err(|_| denied())?
                 .selection_grant
@@ -352,10 +352,11 @@ impl Review {
                     view["status"] = json!("readerTokenRequired");
                 }
                 if let Some(grant) = &remote.selection_grant {
-                    let key = if self.access.scope == Scope::RedisSetMembers {
-                        "setOwner"
-                    } else {
-                        "hashOwner"
+                    let key = match self.access.scope {
+                        Scope::RedisSetMembers => "setOwner",
+                        Scope::RedisHashFlags => "hashOwner",
+                        Scope::PostgresForeignKey => "foreignKeyOwner",
+                        _ => return Value::Null,
                     };
                     view[key] = json!(grant.subscriber());
                 }

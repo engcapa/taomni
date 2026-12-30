@@ -17,6 +17,7 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                     | PUBLIC_PROFILES
                     | ACTION
                     | PG_INDEXES
+                    | PG_FOREIGN_KEY
                     | MYSQL
                     | MYSQL_INDEXES
                     | REDIS_KEYS
@@ -153,6 +154,10 @@ impl OrchestrationService {
                 }
                 if access.scope==Scope::TunnelHealth &&
                     !matches!(output, Projection::Health(value) if value.belongs_to(&op)) {
+                    return Err(denied());
+                }
+                if access.scope==Scope::PostgresForeignKey &&
+                    !matches!(output,Projection::ForeignKey(value) if value.belongs_to(approval)) {
                     return Err(denied());
                 }
                 if access.scope==Scope::RedisSetMembers &&

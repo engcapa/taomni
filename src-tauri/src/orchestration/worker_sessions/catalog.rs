@@ -61,6 +61,12 @@ pub(super) struct Target {
         deserialize_with = "super::indexes::mysql_requested"
     )]
     pub mysql_indexes: Vec<super::indexes::MysqlIndex>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "super::foreign_key::requested"
+    )]
+    pub foreign_key: Option<super::foreign_key::Pin>,
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Eq, Clone)]
@@ -195,6 +201,7 @@ fn uuid(s: &str) -> bool {
 impl Target {
     pub(super) fn scope(&self) -> Scope {
         match self.engine {
+            Engine::Postgresql if self.foreign_key.is_some() => Scope::PostgresForeignKey,
             Engine::Postgresql if !self.indexes.is_empty() => Scope::PostgresIndexes,
             Engine::Postgresql => Scope::PostgresColumns,
             Engine::Mysql if !self.mysql_indexes.is_empty() => Scope::MysqlIndexes,
@@ -231,7 +238,11 @@ impl Target {
         }
     }
     fn valid(&self) -> bool {
-        if (!self.indexes.is_empty() && self.engine != Engine::Postgresql)
+        if self
+            .foreign_key
+            .as_ref()
+            .is_some_and(|pin| !pin.matches(self))
+            || (!self.indexes.is_empty() && self.engine != Engine::Postgresql)
             || (!self.mysql_indexes.is_empty()
                 && (self.engine != Engine::Mysql || !super::indexes::mysql_supported(self)))
             || self.engine.remote() != self.ssh.is_some()
@@ -339,7 +350,9 @@ impl Target {
         hex::encode(Sha256::digest(
             json!([
                 match self.engine {
-                    Engine::Postgresql if !self.indexes.is_empty() => self.scope().policy(),
+                    Engine::Postgresql
+                        if self.foreign_key.is_some() || !self.indexes.is_empty() =>
+                        self.scope().policy(),
                     Engine::Postgresql => "worker.session.pg.v1",
                     Engine::Mysql if !self.mysql_indexes.is_empty() => self.scope().policy(),
                     Engine::Mysql => "worker.session.mysql.v1",
@@ -402,6 +415,9 @@ impl Target {
             "environment":self.environment,"host":self.host,"port":self.port,"serverMajor":self.server_major,
             "database":self.database,"schema":self.schema,"table":self.table,
             "principal":self.principal,"columns":self.columns});
+        if let Some(key) = &self.foreign_key {
+            preview["foreignKey"] = json!(key);
+        }
         if !self.indexes.is_empty() {
             preview["indexes"] = json!(self.indexes);
         }
@@ -508,7 +524,7 @@ pub(super) fn parse(raw: &str) -> Result<Vec<Target>> {
         if !target.valid() || !ids.insert(&target.id) {
             return Err(unavailable());
         }
-        if target.scope().reviewed_redis()
+        if target.scope().bound_selection()
             && rows.iter().any(|other| {
                 other.id != target.id
                     && ([&other.session_id, &other.credential_id]

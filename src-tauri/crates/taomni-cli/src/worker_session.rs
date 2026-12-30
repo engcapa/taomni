@@ -14,6 +14,7 @@ mod workspace;
 use chat::CHAT;
 pub(super) use routing::supports;
 use web::{FOLLOW, SNAPSHOT};
+mod foreign_key;
 mod indexes;
 mod language;
 mod listing;
@@ -204,6 +205,13 @@ pub(super) fn parse(
         ("mysql-describe", Some(id)) => json!({"action":MYSQL,"operationId":id}),
         ("mysql-indexes", Some(id)) => json!({"action":MYSQL_INDEXES,"operationId":id}),
         ("postgres-indexes", Some(id)) => json!({"action":PG_INDEXES,"operationId":id}),
+        ("postgres-foreign-key", Some(id))
+            if seen.contains("--json")
+                && !seen.contains("--retry-request")
+                && foreign_key::id(id) =>
+        {
+            json!({"action":foreign_key::ACTION,"operationId":id})
+        }
         ("postgres-describe", Some(id)) => json!({"action":DESCRIBE,"operationId":id}),
         _ => return Err(invalid()),
     };
@@ -218,6 +226,7 @@ pub(super) fn expected(params: &Value) -> Option<Value> {
                 | "session.get"
                 | DESCRIBE
                 | PG_INDEXES
+                | foreign_key::ACTION
                 | MYSQL_INDEXES
                 | MYSQL
                 | KEYS
@@ -284,6 +293,7 @@ fn status(item: &Value) -> bool {
             Some(
                 DESCRIBE
                     | PG_INDEXES
+                    | foreign_key::ACTION
                     | MYSQL_INDEXES
                     | MYSQL
                     | KEYS
@@ -413,6 +423,7 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
                 && key(&body["key"])
                 && body["value"].is_boolean()
         }
+        Some(foreign_key::ACTION) => foreign_key::valid(expected, body),
         Some(PG_INDEXES | MYSQL_INDEXES) => indexes::valid(expected, body),
         Some(DESCRIBE | MYSQL) => {
             let mut names = std::collections::HashSet::new();

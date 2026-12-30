@@ -7,11 +7,12 @@ import shutil
 import socket
 import subprocess
 import tempfile
+import sys
 
 from hosted_tls import issue_certificate
 
 
-def pg_fixture(root, pg, env):
+def pg_fixture(root, pg, env, *, foreign_key=False):
     def tool(command, *args, **kwargs):
         return subprocess.run([pg / command, *args], check=True, env=env, **kwargs)
 
@@ -65,6 +66,10 @@ def pg_fixture(root, pg, env):
                       schema="public", table="shapes", columns=["shape_id", "name"])
         test_env = {**env, "SSL_CERT_FILE": str(root / "ca.crt"), "TAOMNI_QA_PG_PASSWORD": password,
                     "TAOMNI_QA_PG_PORT": port, "TAOMNI_ORCH_DATABASE_CATALOG": json.dumps([target])}
+        if foreign_key:
+            import postgres_foreign_key
+            postgres_foreign_key.check(tool, root, port, client, target, test_env, command)
+            return
         subprocess.run(["cargo", "test", "--locked", "--lib",
                         "orchestration_native_independent_postgres_tls_projection_cancel_and_reconnect",
                         "--", "--ignored", "--test-threads=1"], env=test_env, check=True, timeout=240)
@@ -114,6 +119,9 @@ if __name__ == "__main__":
     tools = Path("/usr/lib/postgresql/16/bin")
     if not (tools / "initdb").is_file() or not shutil.which("openssl"):
         raise SystemExit("missing PostgreSQL 16 or OpenSSL")
+    if sys.argv[1:] not in ([], ["--foreign-key"]):
+        raise SystemExit("unknown PostgreSQL suite")
     os.umask(0o077)
     with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"], prefix="taomni-pg-") as directory:
-        pg_fixture(Path(directory), tools, {k: v for k, v in os.environ.items() if not k.startswith("PG")})
+        pg_fixture(Path(directory), tools, {k: v for k, v in os.environ.items() if not k.startswith("PG")},
+                   foreign_key=sys.argv[1:] == ["--foreign-key"])

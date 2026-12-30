@@ -5025,6 +5025,9 @@
 - `[data-testid="fleet-db-notice"]` — display [optional] — F-WS-6.fleet-db-notice
 - `[data-testid="fleet-db-list"]` — interactive [optional] — F-WS-6.fleet-db-list
 - `[data-testid="fleet-db-target"]` — interactive [optional] — F-WS-6.fleet-db-target
+- `[data-testid="fleet-pg-fk-objects"]` — display [optional] — F-WS-6.fleet-pg-fk-objects
+- `[data-testid="fleet-pg-fk-pairs"]` — display [optional] — F-WS-6.fleet-pg-fk-pairs
+- `[data-testid="fleet-pg-fk-consent"]` — interactive [optional] — F-WS-6.fleet-pg-fk-consent
 - `[data-testid="fleet-db-indexes"]` — display [optional] — F-WS-6.fleet-db-indexes
 - `[data-testid="fleet-redis-hash-hint"]` — display [optional] — F-WS-6.fleet-redis-hash-hint
 - `[data-testid="fleet-redis-hash-fields"]` — display [optional] — F-WS-6.fleet-redis-hash-fields
@@ -5259,8 +5262,10 @@
 - `[data-testid="fleet-request-mysql"]` — interactive [optional] — F-WS-6.fleet-request-mysql
 - `[data-testid="fleet-approve-mysql-indexes"]` — interactive [optional] — F-WS-6.fleet-approve-mysql-indexes
 - `[data-testid="fleet-approve-mysql"]` — interactive [optional] — F-WS-6.fleet-approve-mysql
+- `[data-testid="fleet-request-postgres-foreign-key"]` — interactive [optional] — F-WS-6.fleet-request-postgres-foreign-key
 - `[data-testid="fleet-request-postgres-indexes"]` — interactive [optional] — F-WS-6.fleet-request-postgres-indexes
 - `[data-testid="fleet-request-postgres"]` — interactive [optional] — F-WS-6.fleet-request-postgres
+- `[data-testid="fleet-approve-postgres-foreign-key"]` — interactive [optional] — F-WS-6.fleet-approve-postgres-foreign-key
 - `[data-testid="fleet-approve-postgres-indexes"]` — interactive [optional] — F-WS-6.fleet-approve-postgres-indexes
 - `[data-testid="fleet-approve-postgres"]` — interactive [optional] — F-WS-6.fleet-approve-postgres
 - `[data-testid="fleet-request-child-status"]` — interactive [optional] — F-WS-6.fleet-request-child-status

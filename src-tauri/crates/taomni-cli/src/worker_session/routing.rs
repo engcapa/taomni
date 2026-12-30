@@ -8,6 +8,7 @@ pub(crate) fn supports(command: &str) -> bool {
             | "session-public-names"
             | "postgres-describe"
             | "postgres-indexes"
+            | "postgres-foreign-key"
             | "mysql-indexes"
             | "mysql-describe"
             | "browser-follow"

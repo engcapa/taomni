@@ -502,6 +502,8 @@ impl OrchestrationStore {
                     && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::ACTION),
                 "postgresIndexes":allow_main_private && window_label=="main"
                     && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::PG_INDEXES),
+                "postgresForeignKey":allow_main_private && window_label=="main"
+                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::PG_FOREIGN_KEY),
                 "mysqlMetadata":allow_main_private && window_label=="main"
                     && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::MYSQL),
                 "mysqlIndexes":allow_main_private && window_label=="main"

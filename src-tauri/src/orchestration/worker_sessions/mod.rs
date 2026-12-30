@@ -26,6 +26,7 @@ mod companion;
 #[cfg(unix)]
 pub(crate) mod dev_profiles;
 mod engine;
+mod foreign_key;
 mod hbase;
 #[cfg(target_os = "linux")]
 mod header_handoff;
@@ -36,6 +37,7 @@ mod mysql;
 mod notes;
 #[cfg(unix)]
 mod owner_db;
+mod selection_approval;
 #[cfg(target_os = "linux")]
 pub(crate) use notes::write as note_owner;
 mod objects;
@@ -106,6 +108,7 @@ pub(super) fn restricted_action(name: &str) -> bool {
 }
 pub(super) const MYSQL_INDEXES: &str = "db.mysql.indexes";
 pub(super) const MYSQL: &str = "db.mysql.describe";
+pub(super) const PG_FOREIGN_KEY: &str = "db.postgres.foreign_key";
 pub(super) const PG_INDEXES: &str = "db.postgres.indexes";
 pub(super) const ACTION: &str = "db.postgres.describe";
 type Result<T> = std::result::Result<T, OrchestrationError>;
@@ -410,7 +413,7 @@ impl Operation {
                             owner.worker_sessions.reserve(self.clone())
                         });
                     }
-                    if review.access.scope.reviewed_redis() {
+                    if review.access.scope.bound_selection() {
                         let grant = review
                             .remote()
                             .map_err(|_| denied())?
@@ -443,10 +446,8 @@ impl Operation {
             return Err(denied());
         }
         self.approval.check()?;
-        if matches!(
-            self.approval.access.scope,
-            Scope::RedisHashFlags | Scope::RedisSetMembers | Scope::TunnelHealth | Scope::Debug
-        ) {
+        let scope = self.approval.access.scope;
+        if scope.bound_selection() || matches!(scope, Scope::TunnelHealth | Scope::Debug) {
             let owner = self.approval.owner.upgrade().ok_or_else(denied)?;
             let store = owner.store_guard()?;
             let ready = self.data.lock().map_err(|_| denied())?.is_some();
@@ -484,6 +485,10 @@ impl Operation {
                     return Err(denied());
                 }
                 if let Projection::HbaseFlag(value)=&projection && !value.belongs_to(review) {
+                    return Err(denied());
+                }
+                if review.access.scope==Scope::PostgresForeignKey &&
+                    !matches!(&projection,Projection::ForeignKey(value) if value.belongs_to(review)) {
                     return Err(denied());
                 }
                 if review.access.scope==Scope::RedisSetMembers &&

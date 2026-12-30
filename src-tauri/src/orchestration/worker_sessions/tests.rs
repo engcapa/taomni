@@ -214,6 +214,9 @@ impl Fixture {
         if target["engine"] == "redis" && target["redis"]["projection"] == "setMembers" {
             command["setOwner"] = json!(self.owner.subscribe("main")?.subscription_id);
         }
+        if target.get("foreignKey").is_some() {
+            command["foreignKeyOwner"] = json!(self.owner.subscribe("main")?.subscription_id);
+        }
         self.command(command)
     }
 
@@ -237,6 +240,10 @@ impl Fixture {
             }))
             .unwrap();
             redis::hash_approval::confirm(&self.owner, &cached, Some(&decision)).unwrap();
+        }
+        if cached.access.scope == Scope::PostgresForeignKey {
+            let decision = serde_json::from_value(foreign_key_flows::consent(&review)).unwrap();
+            foreign_key::confirm(&self.owner, &cached, Some(&decision)).unwrap();
         }
         if cached.access.scope == Scope::RedisSetMembers {
             let decision = serde_json::from_value(redis_set_flows::decision(&review)).unwrap();
@@ -759,6 +766,9 @@ mod web_flows;
 
 #[path = "index_flows.rs"]
 mod index_flows;
+
+#[path = "foreign_key_flows.rs"]
+mod foreign_key_flows;
 
 #[path = "mysql_index_flows.rs"]
 mod mysql_index_flows;

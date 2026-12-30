@@ -23,7 +23,7 @@ impl Operation {
             }
             return self.verify_receipt_pair(store, ready);
         }
-        if !access.scope.reviewed_redis() {
+        if !access.scope.bound_selection() {
             return Ok(());
         }
         if !review

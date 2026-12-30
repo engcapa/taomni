@@ -2,6 +2,9 @@
 //! Do not reuse a developer's database or a saved production credential.
 use super::*;
 
+#[path = "foreign_key_hosted.rs"]
+mod foreign_key_cases;
+
 async fn wait(f: &Fixture, id: &str, outcome: &str) {
     tokio::time::timeout(Duration::from_secs(18), async {
         loop {

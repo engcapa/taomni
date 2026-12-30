@@ -9,7 +9,11 @@ import re
 REQUIRED = Path(__file__).with_name("orchestration-required-tests.txt")
 # Enumerate mandatory parts explicitly. A deleted or renamed inventory
 # must fail the hosted gate even if the other parts are still present.
-PARTS = (REQUIRED, REQUIRED.with_name("orchestration-required-tests-2.txt"))
+PARTS = (
+    REQUIRED,
+    REQUIRED.with_name("orchestration-required-tests-2.txt"),
+    REQUIRED.with_name("orchestration-required-tests-3.txt"),
+)
 LINUX_CLI = (REQUIRED.with_name("orchestration-required-cli-tests.txt"),)
 NAME = r"[a-zA-Z_0-9]+(?:::[a-zA-Z_0-9]+)+"
 RECORD = re.compile(rf"test ({NAME}) \.\.\. (.*)")

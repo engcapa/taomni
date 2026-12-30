@@ -1,3 +1,4 @@
+import { foreignKeyFixture } from "./orchestrationForeignKey";
 import { healthFixture } from "./orchestrationHealth";
 import { redisSetFixture } from "./orchestrationRedisSet";
 import { redisHashFixture } from "./orchestrationRedisHash";
@@ -52,6 +53,7 @@ export function databaseFixture(args: Record<string, unknown>, generation: strin
     command: { type: string; operationId?: string; review?: string; route?: unknown; targetRef?: string; confirmed?: boolean } };
   const { taskId, dispatchId, command } = request;
   const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
+  if (fixture === "postgres-foreign-key") return foreignKeyFixture(args, generation, lifecycle);
   if (fixture === "redis-set-members") return redisSetFixture(args, generation, lifecycle);
   if (fixture === "redis-hash-flags") return redisHashFixture(args, generation, lifecycle);
   const redis = fixture === "redis-session";

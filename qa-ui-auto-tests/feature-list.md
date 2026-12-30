@@ -21112,6 +21112,18 @@ controls:
   selector: '[data-testid="fleet-db-target"]'
   kind: interactive
   optional: true
+- id: fleet-pg-fk-objects
+  selector: '[data-testid="fleet-pg-fk-objects"]'
+  kind: display
+  optional: true
+- id: fleet-pg-fk-pairs
+  selector: '[data-testid="fleet-pg-fk-pairs"]'
+  kind: display
+  optional: true
+- id: fleet-pg-fk-consent
+  selector: '[data-testid="fleet-pg-fk-consent"]'
+  kind: interactive
+  optional: true
 - id: fleet-db-indexes
   selector: '[data-testid="fleet-db-indexes"]'
   kind: display
@@ -22048,12 +22060,20 @@ controls:
   selector: '[data-testid="fleet-approve-mysql"]'
   kind: interactive
   optional: true
+- id: fleet-request-postgres-foreign-key
+  selector: '[data-testid="fleet-request-postgres-foreign-key"]'
+  kind: interactive
+  optional: true
 - id: fleet-request-postgres-indexes
   selector: '[data-testid="fleet-request-postgres-indexes"]'
   kind: interactive
   optional: true
 - id: fleet-request-postgres
   selector: '[data-testid="fleet-request-postgres"]'
+  kind: interactive
+  optional: true
+- id: fleet-approve-postgres-foreign-key
+  selector: '[data-testid="fleet-approve-postgres-foreign-key"]'
   kind: interactive
   optional: true
 - id: fleet-approve-postgres-indexes
@@ -23102,6 +23122,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R946–R950 的 TC-AGENT-220 覆盖 Linux 独立只读 Worker 发起 PostgreSQL 外键复核。主窗口逐对核对两张普通表、对象身份、授权和路由，单次确认后仅原 Worker 可领取列映射及有限规则。含原单表权限隔离、换序、未知回执、取消与撤回。真实 PG16 临时 TLS 集群、配对 CLI 和其他版本仍待托管取证。
 
 R941–R945 的 TC-AGENT-219 核对 Linux 离线 ACP v2 的主窗口配对标识、只读审批、公开文本与后续追问，覆盖撤销、错配和回执不明。真实命名空间、文件选择、配套 CLI、输入和退出证明须托管。
 

@@ -1,6 +1,7 @@
 //! No GUI pool, connection string, arbitrary SQL, table data or diagnostics.
 //! Both the statement and protocol-level cancellation use the same selected
 //! proxy route, hostname-verified TLS and the original private connection.
+mod foreign_key;
 mod indexes;
 use super::{Review, catalog::Target, route::Route};
 use postgres_native_tls::TlsConnector;
@@ -46,14 +47,14 @@ SELECT current_user::text=$1 AND session_user::text=$1 AND current_database()::t
       WHEN c.relkind IN ('r','p','v','m','f') THEN (
         has_table_privilege(c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
         OR has_any_column_privilege(c.oid,'INSERT,UPDATE,REFERENCES,SELECT WITH GRANT OPTION')
-        OR ((n.nspname::text<>$4 OR c.relname::text<>$5)
+        OR ((n.nspname::text<>$4 OR (c.relname::text<>$5 AND c.relname::text<>$6))
             AND has_any_column_privilege(c.oid,'SELECT'))
       ) ELSE false END
   ),
   (SELECT count(*) FROM pg_catalog.pg_attribute a
      JOIN pg_catalog.pg_class c ON a.attrelid=c.oid
      JOIN pg_catalog.pg_namespace n ON c.relnamespace=n.oid
-     WHERE n.nspname::text=$4 AND c.relname::text=$5
+     WHERE n.nspname::text=$4 AND c.relname::text IN ($5,$6)
        AND c.relkind='r' AND c.relpersistence='p' AND NOT c.relispartition
        AND a.attnum>0 AND NOT a.attisdropped AND has_column_privilege(c.oid,a.attnum,'SELECT'))
 "#;
@@ -98,12 +99,15 @@ impl Column {
 }
 
 fn project(rows: Vec<Row>, target: &Target) -> Result<Projection> {
-    if rows.len() != target.columns.len() || rows.is_empty() || rows.len() > 128 {
+    verify_columns(rows, &target.columns).map(Projection::Columns)
+}
+
+fn verify_columns(rows: Vec<Row>, names: &[String]) -> Result<Vec<Column>> {
+    if rows.len() != names.len() || rows.is_empty() || rows.len() > 128 {
         return Err(Failed);
     }
-    let columns = rows
-        .into_iter()
-        .zip(&target.columns)
+    rows.into_iter()
+        .zip(names)
         .map(|(row, name)| {
             if row.len() != 3 {
                 return Err(Failed);
@@ -115,8 +119,7 @@ fn project(rows: Vec<Row>, target: &Target) -> Result<Projection> {
                 row.try_get(2).map_err(|_| Failed)?,
             )
         })
-        .collect::<Result<_>>()?;
-    Ok(Projection::Columns(columns))
+        .collect::<Result<_>>()
 }
 
 fn tls(target: &Target) -> Result<TlsConnector> {
@@ -147,7 +150,31 @@ impl Drop for Driver {
     }
 }
 
+// For a reviewed two-table read, check the original durable decision
+// before connecting, using the credential or issuing any catalog statement.
+// Cancellation itself must still be allowed after a revocation.
+fn current(review: &Review) -> Result<()> {
+    review.check().map_err(|_| Revoked)?;
+    if review.access.scope != super::Scope::PostgresForeignKey {
+        return Ok(());
+    }
+    let owner = review.owner.upgrade().ok_or(Revoked)?;
+    let active = owner
+        .worker_sessions
+        .find(&review.access.dispatch)
+        .map_err(|_| Revoked)?
+        .ok_or(Revoked)?;
+    if !std::ptr::eq(review, active.approval.as_ref()) {
+        return Err(Revoked);
+    }
+    let store = owner.store_guard().map_err(|_| Revoked)?;
+    active
+        .verify_bound_receipt(&store, false)
+        .map_err(|_| Revoked)
+}
+
 async fn connect(review: &Review) -> Result<(Client, Driver)> {
+    current(review)?;
     let target = &review.remote()?.source.target;
     let tls = tls(target)?;
     let socket = review
@@ -156,13 +183,13 @@ async fn connect(review: &Review) -> Result<(Client, Driver)> {
         .connect(target)
         .await
         .map_err(|_| Failure::Route)?;
-    review.check().map_err(|_| Revoked)?;
+    current(review)?;
     let config = {
         let _reader = review.gate.lock().map_err(|_| Revoked)?;
         let password = review.remote()?.source.credential().map_err(|_| Revoked)?;
         settings(target, &password)
     };
-    review.check().map_err(|_| Revoked)?;
+    current(review)?;
     let (client, mut connection) = config.connect_raw(socket, tls).await.map_err(|_| Failed)?;
     drop(config);
     // Do not forward server notices, errors, or notification contents.
@@ -194,7 +221,7 @@ async fn query(
     params: &[&(dyn ToSql + Sync)],
     stop: &CancellationToken,
 ) -> Result<Vec<Row>> {
-    review.check().map_err(|_| Revoked)?;
+    current(review)?;
     if stop.is_cancelled() {
         return Err(Revoked);
     }
@@ -268,6 +295,18 @@ async fn inspect(
     .map_err(|_| Failed)?;
     let target = &review.remote()?.source.target;
     let result = async {
+        let relationship = review.access.scope == super::Scope::PostgresForeignKey;
+        // The old scopes bind the same approved table in both positions,
+        // preserving their exact single-table privilege ceiling.
+        let (second, expected) = if relationship {
+            let key = super::foreign_key::approved(target)?;
+            (&key.table, target.columns.len() + key.columns.len())
+        } else {
+            if target.foreign_key.is_some() {
+                return Err(Revoked);
+            }
+            (&target.table, target.columns.len())
+        };
         let proof = query(
             &tx,
             review,
@@ -278,6 +317,7 @@ async fn inspect(
                 &i32::from(target.server_major),
                 &target.schema,
                 &target.table,
+                second,
             ],
             stop,
         )
@@ -290,7 +330,7 @@ async fn inspect(
             row.try_get(1).map_err(|_| Failed)?,
             row.try_get(2).map_err(|_| Failed)?,
             row.try_get(3).map_err(|_| Failed)?,
-            target.columns.len(),
+            expected,
         )?;
         let rows = query(
             &tx,
@@ -300,6 +340,10 @@ async fn inspect(
             stop,
         )
         .await?;
+        if relationship {
+            verify_columns(rows, &target.columns).map_err(|_| Permissions)?;
+            return foreign_key::read(&tx, review, target, stop).await;
+        }
         let columns = project(rows, target)?;
         if review.access.scope == super::Scope::PostgresIndexes {
             return indexes::read(&tx, review, target, stop).await;

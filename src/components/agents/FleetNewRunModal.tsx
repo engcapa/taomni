@@ -1,7 +1,7 @@
 import { peerDescription, workspacePeer } from "../../lib/orchestration/acpPeer";
 import { canPlanLocal, debugStep, chat, workbookDifferences, publicCells, publicProfile, publicProfiles, documentOutline, followChapter, isNote, localTitles, localActions, type LocalAction } from "../../lib/orchestration/localPlan";
 import {
-  healthAction, canPlanDatabase, databaseAction, databaseActions, databaseOptions, pgIndexesAction, mysqlIndexesAction, mysqlAction, objectAction, sftpReleaseAction, sftpTextAction, objectFieldsAction, objectListAction, redisAction, remoteAction,
+  healthAction, canPlanDatabase, databaseAction, databaseActions, databaseOptions, pgForeignKeyAction, pgIndexesAction, mysqlIndexesAction, mysqlAction, objectAction, sftpReleaseAction, sftpTextAction, objectFieldsAction, objectListAction, redisAction, remoteAction,
   redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction, redisSetAction, hbaseAction, type DatabaseAction,
 } from "../../lib/orchestration/databaseSession";
 import { useDelegateDraft } from "./FleetDelegatePlan";
@@ -143,6 +143,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
         ...(job ? isNote(job) ? { noteAction: job } : { workspaceAction: job } : {}),
         ...(database && dbDraft && (remoteAction(dbDraft.action) || objectAction(dbDraft.action)) ? { remoteCheck: dbDraft.action } : {}),
         ...(database && dbDraft?.action === databaseAction ? { requestPostgres: true } : {}),
+        ...(database && dbDraft?.action === pgForeignKeyAction ? { requestPostgresForeignKey: true } : {}),
         ...(database && (dbDraft?.action === pgIndexesAction || dbDraft?.action === mysqlIndexesAction)
           ? { indexAction: dbDraft.action } : {}),
         ...(database && dbDraft?.action === hbaseAction ? { requestHbaseFlag: true } : {}),
@@ -338,6 +339,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
             : objectAction(dbDraft.action) ? "orchestration.objectTaskHint" : remoteAction(dbDraft.action) ? "orchestration.remoteSessionHint"
             : dbDraft.action === hbaseAction ? "orchestration.hbaseHint"
             : dbDraft.action === mysqlIndexesAction ? "orchestration.mysqlIndexesHint"
+            : dbDraft.action === pgForeignKeyAction ? "orchestration.pgForeignKeyHint"
             : dbDraft.action === pgIndexesAction ? "orchestration.dbIndexesHint"
             : dbDraft.action === redisSetAction ? "orchestration.redisSetHint"
             : dbDraft.action === redisHashAction ? "orchestration.redisHashHint"

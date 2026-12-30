@@ -192,6 +192,7 @@ export interface OrchestrationSubscriptionSnapshot {
     sftpRelease?: boolean;
     postgresMetadata?: boolean;
     postgresIndexes?: boolean;
+    postgresForeignKey?: boolean;
     mysqlMetadata?: boolean;
     mysqlIndexes?: boolean;
     hbaseFlag?: boolean;

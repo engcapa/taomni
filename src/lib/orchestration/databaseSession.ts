@@ -8,6 +8,7 @@ export { isPublicHash, type PublicHashTarget, type PublicSetTarget };
 
 export const databaseAction = "db.postgres.describe";
 
+export const pgForeignKeyAction = "db.postgres.foreign_key";
 export const pgIndexesAction = "db.postgres.indexes";
 export const mysqlIndexesAction = "db.mysql.indexes";
 export const mysqlAction = "db.mysql.describe";
@@ -66,6 +67,10 @@ export const databaseOptions = {
   [databaseAction]: {
     setting: "postgresMetadata", capability: "db.postgres", id: "postgres",
     plan: "orchestration.dbPlan", approve: "orchestration.dbPlanApprove", title: "orchestration.dbTitle",
+  },
+  [pgForeignKeyAction]: {
+    setting: "postgresForeignKey", capability: pgForeignKeyAction, id: "postgres-foreign-key",
+    plan: "orchestration.pgForeignKeyPlan", approve: "orchestration.pgForeignKeyApprove", title: "orchestration.pgForeignKeyTitle",
   },
   [pgIndexesAction]: {
     setting: "postgresIndexes", capability: "db.postgres.indexes", id: "postgres-indexes",
@@ -126,6 +131,7 @@ export function databaseCapabilities(capabilities: string[], window: string | un
   sftpRelease?: boolean;
   postgresMetadata?: boolean;
   postgresIndexes?: boolean;
+  postgresForeignKey?: boolean;
   mysqlMetadata?: boolean;
   mysqlIndexes?: boolean;
   hbaseFlag?: boolean;
@@ -172,8 +178,21 @@ interface SqlTarget extends DatabaseEndpoint {
   table: string;
   columns: string[];
   indexes?: string[];
+  foreignKey?: {
+    name: string;
+    table: string;
+    columns: string[];
+    sourceOid: number;
+    targetOid: number;
+    constraintOid: number;
+  };
   mysqlIndexes?: Array<{ name: string; keyParts: number }>;
 }
+
+export type ForeignKeyTarget = SqlTarget & {
+  engine: "postgresql";
+  foreignKey: NonNullable<SqlTarget["foreignKey"]>;
+};
 
 interface HbaseTarget extends Omit<DatabaseEndpoint, "serverMajor"> {
   engine: "hbase";
@@ -257,14 +276,27 @@ function mysqlIndexSelection(t: SqlTarget) {
     && new Set(selected.map((row) => row.name)).size === selected.length;
 }
 
+function relation(t: SqlTarget) {
+  const pin = t.foreignKey;
+  if (!fields(t, 13) || !pin || !fields(pin, 6) || "indexes" in t || t.serverMajor > 16
+    || !identifier(pin.name) || !identifier(pin.table) || t.table === pin.table
+    || !Array.isArray(pin.columns) || !Array.isArray(t.columns) || pin.columns.length !== t.columns.length
+    || pin.columns.length < 1 || pin.columns.length > 16 || !Array.from(pin.columns).every(identifier)
+    || !Array.from(t.columns).every(identifier) || new Set(pin.columns).size !== pin.columns.length
+    || t.targetRef === "0".repeat(64)) return false;
+  const oids = [pin.sourceOid, pin.targetOid, pin.constraintOid];
+  return new Set(oids).size === oids.length && oids.every((v) => Number.isInteger(v) && v >= 16384 && v <= 4294967295);
+}
+
 function engineValid(t: SqlTarget) {
   if (t.engine === "postgresql") {
     if ("mysql" in t || "mysqlIndexes" in t || t.serverMajor < 14 || t.serverMajor > 18) return false;
+    if ("foreignKey" in t) return relation(t);
     if (!("indexes" in t)) return fields(t, 12);
     return fields(t, 13) && Array.isArray(t.indexes) && t.indexes.length > 0 && t.indexes.length <= 16
       && t.indexes.every(identifier) && new Set(t.indexes).size === t.indexes.length;
   }
-  if (!fields(t, "mysqlIndexes" in t ? 14 : 13) || "indexes" in t || !mysqlIndexSelection(t)
+  if (!fields(t, "mysqlIndexes" in t ? 14 : 13) || "indexes" in t || "foreignKey" in t || !mysqlIndexSelection(t)
     || t.engine !== "mysql" || t.serverMajor !== 8 || t.database !== t.schema
     || ["mysql", "sys", "performance_schema"].includes(t.database) || t.principal === "root"
     || typeof t.principal !== "string" || t.principal.length > 32 || !t.mysql) return false;
@@ -307,7 +339,7 @@ function actionOf(t: DatabaseTarget) {
     return t.redis.projection === "keys" ? redisKeysAction : redisFlagAction;
   }
   if (t.engine === "mysql") return t.mysqlIndexes ? mysqlIndexesAction : mysqlAction;
-  return t.indexes ? pgIndexesAction : databaseAction;
+  return t.foreignKey ? pgForeignKeyAction : t.indexes ? pgIndexesAction : databaseAction;
 }
 
 function targetValid(t: DatabaseTarget) {
@@ -322,6 +354,10 @@ function targetValid(t: DatabaseTarget) {
     && !t.schema.startsWith("pg_") && t.schema !== "information_schema"
     && Array.isArray(t.columns) && t.columns.length > 0 && t.columns.length <= 128
     && t.columns.every(identifier) && new Set(t.columns).size === t.columns.length;
+}
+
+export function validForeignKey(target: DatabaseTarget): target is ForeignKeyTarget {
+  return targetValid(target) && target.engine === "postgresql" && !!target.foreignKey;
 }
 
 export function validSetTarget(target: DatabaseTarget): target is PublicSetTarget {
@@ -379,6 +415,14 @@ export async function readDatabaseCatalog(binding: DatabaseBinding, action: Data
     || !targets.every((item) => targetValid(item) && actionOf(item) === action)
     || new Set(targets.map((t) => t.targetRef)).size !== targets.length
     || new Set(targets.map((t) => t.id)).size !== targets.length || !validDatabaseRoute(route)) throw new Error();
+  if (action === pgForeignKeyAction) {
+    const readers = new Set<string>();
+    for (const target of targets) {
+      const reader = JSON.stringify([target.principal, target.host.toLowerCase(), target.port]);
+      if (!validForeignKey(target) || readers.has(reader)) throw new Error();
+      readers.add(reader);
+    }
+  }
   if (action === redisSetAction) {
     const endpoints = new Set<string>();
     const instances = new Set<string>();
@@ -397,7 +441,7 @@ export async function readDatabaseCatalog(binding: DatabaseBinding, action: Data
 
 export async function reviewDatabase(binding: DatabaseBinding, selected: DatabaseTarget, route: DatabaseRoute, hashOwner?: string) {
   if (!targetValid(selected) || !validDatabaseRoute(route)) throw new Error();
-  if (actionOf(selected) === redisSetAction) throw new Error();
+  if (actionOf(selected) === redisSetAction || actionOf(selected) === pgForeignKeyAction) throw new Error();
   const hash = actionOf(selected) === redisHashAction;
   if (hash ? (!hashOwner || hashOwner.length > 128 || !binding.dispatchId) : hashOwner !== undefined) throw new Error();
   if (selected.engine === "hbase") await checkStatusCell(selected);

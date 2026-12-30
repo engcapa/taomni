@@ -16,6 +16,10 @@ export function table(target: Target) {
     return p.namespace + ":" + p.table + "/" + p.row + "/" + p.family + ":" + p.qualifier;
   }
   if (target.redis) return target.redis.keys.join(", ");
+  if (target.engine === "postgresql" && target.foreignKey) {
+    return [target.database, target.schema, target.table].join(".") + " → "
+      + [target.schema, target.foreignKey.table].join(".") + " · " + target.foreignKey.name;
+  }
   return (target.mysql ? [target.database, target.table] : [target.database, target.schema, target.table]).join(".");
 }
 

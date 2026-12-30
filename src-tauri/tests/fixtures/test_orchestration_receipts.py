@@ -19,6 +19,17 @@ class ReceiptTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify(paths, records[:-1])
 
+    def test_third_inventory_is_mandatory_and_cannot_reuse_prior_receipts(self):
+        third = Path(__file__).with_name("orchestration-required-tests-3.txt")
+        self.assertIn(third, PARTS)
+        new = required_paths((third,))
+        earlier = required_paths(tuple(p for p in PARTS if p != third))
+        self.assertTrue(new)
+        self.assertTrue(set(new).isdisjoint(earlier))
+        self.assertEqual(required_paths(), sorted([*earlier, *new]))
+        with self.assertRaises(ValueError):
+            verify(required_paths(), [f"test {name} ... ok" for name in earlier])
+
     def test_companion_results_cannot_replace_core_or_vice_versa(self):
         names = required_paths(LINUX_CLI)
         self.assertGreaterEqual(len(names), 73)
