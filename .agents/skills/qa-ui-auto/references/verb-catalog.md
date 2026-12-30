@@ -741,6 +741,15 @@ logs request payloads or replays input. Native language observations also retain
 file-read callback times in `fileReads`, separate from SDK/LSP invocation counts;
 file contents are excluded. These passive diagnostics do not change any budget.
 
+`linux_workspace_html_read: hold|pending|release|settled` is Linux Native only, with
+`workspace_html_lease` and the existing forwarding observer. It accepts no file name.
+A private helper takes a temporary kernel lease on the single report-owned
+`Documents/page.html`. After a real open attempt, `pending` requires both a
+kernel notification and a pending Tauri read. `release` requires that the next
+read succeeded while the first was still held. `settled` requires both original
+callbacks, no duplicate read and the unchanged original file. Teardown closes
+the helper on failure. Missing leases or transport evidence fail the case.
+
 `observe_language_startup: null` installs a forwarding-only observer. Browser
 observation wraps the stub registry's invoke method. Native observation keeps
 Tauri's read-only invoke unchanged, forwards the original custom-protocol fetch

@@ -50,7 +50,8 @@ export interface WorkspaceOpenRequest {
   readOnlyReason?: string;
   source?: "local" | "remote-temp" | "mail-attachment";
   signal?: AbortSignal;
-  isCurrent?: () => boolean;
+  /** After first display, a changed selection need not cancel an owned disk read. */
+  isCurrent?: (phase?: "published") => boolean;
 }
 
 export type OpenOutcome =
@@ -358,7 +359,7 @@ export function resolveEditor(input: EditorResolutionInput): EditorResolution {
 // ---------------------------------------------------------------------------
 
 const workspaceOpeners = new Map<string, WorkspaceDocumentOpener>();
-const groupSequences = new Map<string, number>();
+const groupSequences = new Map<string, { latest: number }>();
 // Clearing a workspace must never make an earlier in-flight open current
 // again, even if the replacement uses the same instance and group IDs.
 let nextOpenSequence = 0;
@@ -372,7 +373,9 @@ function groupSeqKey(workspaceInstanceId: string, groupId: string): string {
 export function nextGroupOpenSequence(workspaceInstanceId: string, groupId: string): number {
   const key = groupSeqKey(workspaceInstanceId, groupId);
   const next = ++nextOpenSequence;
-  groupSequences.set(key, next);
+  const scope = groupSequences.get(key);
+  if (scope) scope.latest = next;
+  else groupSequences.set(key, { latest: next });
   return next;
 }
 
@@ -381,7 +384,14 @@ export function isGroupOpenSequenceCurrent(
   groupId: string,
   sequence: number,
 ): boolean {
-  return groupSequences.get(groupSeqKey(workspaceInstanceId, groupId)) === sequence;
+  return groupSequences.get(groupSeqKey(workspaceInstanceId, groupId))?.latest === sequence;
+}
+
+/** Keep supersession distinct from closing and rebuilding the same workspace. */
+export function captureGroupOpenScope(workspaceInstanceId: string, groupId: string): () => boolean {
+  const key = groupSeqKey(workspaceInstanceId, groupId);
+  const scope = groupSequences.get(key);
+  return () => !!scope && groupSequences.get(key) === scope;
 }
 
 export function clearWorkspaceOpenSequences(workspaceInstanceId: string): void {

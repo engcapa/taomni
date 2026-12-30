@@ -77,7 +77,7 @@ from . import workspace_drop_import, workspace_file_clipboard, explorer_files, f
 from .. import mobile_desktop_remote
 from . import markdown_native, file_open_entries, html_network_test, raster_files, browser_site, browser_system_proxy, browser_proxy_auth
 from . import mailto_association, html_system_handoff
-from . import workspace_language_files, workspace_slow_sdk
+from . import workspace_html_lease, workspace_language_files, workspace_slow_sdk
 from . import workspace_watch
 from . import workspace_large_directory, workspace_home_documents
 from . import workspace_home_git_documents
@@ -279,6 +279,7 @@ REGISTRY: dict[str, Fixture] = {
     "workspace_compact_tree": Fixture("workspace_compact_tree", workspace_compact_tree.setup),
     "workspace_hidden_entries": Fixture("workspace_hidden_entries", workspace_hidden_entries.setup),
     "workspace_slow_lsp": Fixture("workspace_slow_lsp", workspace_slow_lsp.setup),
+    "workspace_html_lease": Fixture("workspace_html_lease", workspace_html_lease.setup, workspace_html_lease.teardown),
     "workspace_language_files": Fixture("workspace_language_files", workspace_language_files.setup),
     "workspace_watch": Fixture("workspace_watch", workspace_watch.setup),
     "workspace_large_directory": Fixture("workspace_large_directory", workspace_large_directory.setup),

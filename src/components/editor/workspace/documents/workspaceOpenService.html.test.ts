@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { explorerCanonicalPath } from "../../../../lib/explorer";
 import { useFileOpenPreferences } from "../../../../lib/openFile/preferences";
 import { workspaceDocumentSessions } from "../../../../lib/openFile/documentSessions";
-import { clearWorkspaceOpenSequences } from "../../../../lib/openFile/editorRouting";
+import { clearWorkspaceOpenSequences, nextGroupOpenSequence } from "../../../../lib/openFile/editorRouting";
 import { workspaceEditorInstanceId } from "../../../../lib/workspaceRuntimeIdentity";
 import { useAppStore } from "../../../../stores/appStore";
 import { selectCodeWorkspaceUi, useCodeWorkspaceStore } from "../../../../stores/codeWorkspaceStore";
@@ -250,4 +250,44 @@ describe("workspace direct-open HTML → offline document", () => {
     expect(mocks.openOfflineHtml).not.toHaveBeenCalled();
     expect(useCodeWorkspaceStore.getState().byInstanceId[instanceId]).toBeUndefined();
   });
+
+  it.each(["select", "abort", "rebuild", "different view", "different owner"] as const)(
+    "separates the visible loading tab from selection after %s", async (change) => {
+      const key = `root:${rootId}:page.html`;
+      const controller = new AbortController();
+      const open = createWorkspaceDocumentOpener({
+        getRoots: () => [{ id: rootId, kind: "folder", path: "/atlas", name: "atlas" }],
+        openCodeFile: async (_file, options) => {
+          options.beforeGroupPublish?.();
+          const store = useCodeWorkspaceStore.getState();
+          store.updateEditorGroup(instanceId, "primary", (group) => ({
+            ...group, activeKey: key, openOrder: [key],
+          }));
+          expect(options.isCurrent?.()).toBe(true);
+          expect(options.canFinishPublishedRead?.()).toBe(true);
+          if (change === "abort") controller.abort();
+          if (change === "rebuild") clearWorkspaceOpenSequences(instanceId);
+          if (change === "different view") {
+            const tab = selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), instanceId).workspaceEntries[key]!;
+            store.upsertWorkspaceEntry(instanceId, { ...tab, viewIdByGroup: { primary: "new-view" } });
+          }
+          if (change === "different owner") {
+            workspaceDocumentSessions.clear();
+            workspaceDocumentSessions.claim({
+              docKey: "/atlas/page.html", path: "/atlas/page.html", editor: "code",
+            });
+          }
+          nextGroupOpenSequence(instanceId, "primary");
+          expect(options.isCurrent?.()).toBe(false);
+          expect(options.canFinishPublishedRead?.()).toBe(change === "select");
+          return null;
+        },
+      });
+      const outcome = await open({
+        workspaceId, workspaceInstanceId: instanceId, origin: "tree", editor: "code",
+        target: { kind: "root", rootId, path: "page.html" }, signal: controller.signal,
+      });
+      expect(outcome.kind).toBe(change === "abort" ? "cancelled" : "stale");
+    },
+  );
 });

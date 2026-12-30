@@ -58,6 +58,7 @@ export function createOpenFile(controllerContext: OpenFileContext) {
         restoring?: boolean;
         isCurrent?: () => boolean;
         beforeGroupPublish?: () => void;
+        canFinishPublishedRead?: () => boolean;
       } = {},
     ): Promise<OpenFileResult | null> => {
       const isCurrent = options.isCurrent ?? (() => true);
@@ -228,25 +229,38 @@ export function createOpenFile(controllerContext: OpenFileContext) {
           return result(key, message);
         }
       }
+      // Each read owns one buffer identity from the first placeholder through
+      // final content. A later open, close or draft must retire this read.
+      const previous = controllerContext.openFilesRef.current[key];
+      const slot = makeLoadingFile(ref, controllerContext.rootsRef.current, controllerContext.looseFilesRef.current);
+      let shown = false;
+      const ownsRead = () => {
+        const current = controllerContext.openFilesRef.current[key];
+        if (!shown) return isCurrent() && current === previous && !current?.dirty && !current?.saving;
+        const live = useCodeWorkspaceStore.getState().byInstanceId[controllerContext.workspaceInstanceId];
+        return current === slot && live?.openFiles[key] === slot && !slot.dirty && !slot.saving
+          && live.editorGroups[groupId]?.openOrder.includes(key)
+          && (options.canFinishPublishedRead?.() ?? isCurrent());
+      };
       try {
         const read = await readAheadForDisplay(ref.kind === "root"
           ? workspaceReadFile(controllerContext.findRoot(ref.rootId)?.path ?? "", ref.path)
           : workspaceReadLooseFile(ref.path));
-        if (!isCurrent()) return null;
+        if (!ownsRead()) return null;
         if (!read.ready) {
-          controllerContext.setOpenFiles((current) => ({
-            ...current,
-            [key]: current[key] ?? makeLoadingFile(ref, controllerContext.rootsRef.current, controllerContext.looseFilesRef.current),
-          }));
+          controllerContext.setOpenFiles((current) => ({ ...current, [key]: slot }));
+          shown = true;
           publishGroup(key);
         }
         const outcome = read.ready ?? await read.pending;
         if (!outcome.ok) throw outcome.error;
         const file = outcome.value;
-        if (!isCurrent()) {
-          return null;
-        }
+        if (!ownsRead()) return null;
         const nextRef = ref.kind === "root" ? { ...ref, path: file.path } : { ...ref, path: file.path };
+        const canonicalKey = fileKey(nextRef);
+        if (canonicalKey !== key && controllerContext.openFilesRef.current[canonicalKey]) {
+          throw new Error("File already open at its resolved path");
+        }
         const meta = fileMeta(nextRef, controllerContext.rootsRef.current, controllerContext.looseFilesRef.current);
         // CodeMirror normalizes to LF; keep buffer + dirty compare on LF and
         // remember original EOL so save restores CRLF/CR on Windows files.
@@ -256,7 +270,8 @@ export function createOpenFile(controllerContext: OpenFileContext) {
           if (fileKey(nextRef) !== key) delete next[key];
           next[fileKey(nextRef)] = {
             ref: nextRef,
-            key: fileKey(nextRef),
+            key: canonicalKey,
+            openInstanceId: slot.openInstanceId,
             path: meta.path,
             title: meta.title,
             subtitle: meta.subtitle,
@@ -286,23 +301,23 @@ export function createOpenFile(controllerContext: OpenFileContext) {
           previewKey: group.previewKey === key ? fileKey(nextRef) : group.previewKey,
           pinnedKeys: group.pinnedKeys.map((item) => (item === key ? fileKey(nextRef) : item)),
         }));
+        if (!isCurrent()) return null;
         if (!options.restoring) controllerContext.setStatusMessage(`Opened ${meta.subtitle}`);
         return result(fileKey(nextRef), null);
       } catch (err) {
-        if (!isCurrent()) {
-          return null;
-        }
+        if (!ownsRead()) return null;
         const message = errorMessage(err);
         controllerContext.setOpenFiles((current) => ({
           ...current,
           [key]: {
-            ...(current[key] ?? makeLoadingFile(ref, controllerContext.rootsRef.current, controllerContext.looseFilesRef.current)),
+            ...slot,
             loading: false,
             saving: false,
             error: message,
           },
         }));
         publishGroup(key);
+        if (!isCurrent()) return null;
         controllerContext.setStatusMessage(message);
         return result(key, message);
       }

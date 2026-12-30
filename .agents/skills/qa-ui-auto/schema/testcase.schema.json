@@ -194,6 +194,7 @@
           "workspace_hidden_entries",
           "workspace_slow_lsp",
           "workspace_language_files",
+          "workspace_html_lease",
           "workspace_watch",
           "workspace_large_directory",
           "workspace_home_documents",
@@ -3210,6 +3211,11 @@
         },
         "assert_visible": {
           "$ref": "#/$defs/selector"
+        },
+        "linux_workspace_html_read": {
+          "type": "string",
+          "enum": ["hold", "pending", "release", "settled"],
+          "description": "Linux native workspace_html_lease fixture only. Hold the original HTML file, prove another disk read completes first, then release and verify both real replies without a third read."
         },
         "observe_language_startup": {
           "type": "null",

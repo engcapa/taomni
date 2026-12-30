@@ -55,7 +55,7 @@
 | 卡 | 标题 | 前置 | 验证 | 风险 | 状态 |
 |---|---|---|---|---|---|
 | [00A](#task-00a) | 入口、数据与兼容基线 | — | V-00 | R-01、R-02 | BLOCKED（已核对八版签名目录。Windows Core-only 同名残留、v0.6.13 与改造前普通及临时身份升级已验证，Linux 六份发行包已核验，Deb、AppImage 与 RPM 已验证。v0.6.13 普通身份和[改造前普通与临时身份](linux-core-checkpoints.md#linux-release-3)本地迁移通过，最终候选数据回放和托管证据仍缺） |
-| [00B](#task-00b) | 保留行为与旧断言台账 | 00A | V-01 | R-18 | IN_PROGRESS（`feat/browser-v2`，逐步映射已核对，已修复 HTML 源码往返时串用的标记并保留全文覆盖，[首次读取取消和重开](linux-core-checkpoints.md#linux-html-first-source)待验证，[移除前的地址草稿](linux-core-checkpoints.md#linux-retained-before-removal)在 Linux Browser 通过，[Linux 多桌面实测](linux-core-checkpoints.md#linux-release-2-compositors)仍有 Native 性能失败，00A 待验收） |
+| [00B](#task-00b) | 保留行为与旧断言台账 | 00A | V-01 | R-18 | IN_PROGRESS（`feat/browser-v2`，逐步映射已核对，已修复 HTML 源码往返时串用的标记并保留全文覆盖，已补[首次读取取消和重开](linux-core-checkpoints.md#linux-html-first-source)与[慢读完成时的标签归属](linux-core-checkpoints.md#linux-html-read-ownership)，Linux Native 待验证，[移除前的地址草稿](linux-core-checkpoints.md#linux-retained-before-removal)在 Linux Browser 通过，[Linux 多桌面实测](linux-core-checkpoints.md#linux-release-2-compositors)仍有 Native 性能失败，00A 待验收） |
 | [01A](#task-01a) | Core 授权、退出和锁定 | 00A | V-03 | R-01 | IN_PROGRESS（`feat/browser-v2`，Core 校验主窗、文档回执与重启前的二次清理。Linux 主窗及分离窗权限拒绝、两次退出与冷启动通过。已复核 MFA 无效包拒绝和真实 Vault 与 MFA 宿主握手，脏文档重启取消修复后 Linux Native 通过，前置与托管待验收） |
 | [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | IN_PROGRESS（`feat/browser-v2`，Core 独立授权应用代理，已移除旧页面复核，Windows 应用与模块代理联测通过。Linux 修正用户名逐字覆盖，Browser 键盘与 Native 重启、锁定通过，[语音设置误点](linux-core-checkpoints.md#linux-voice-scroll)已定位并修复，完整 Native 复测待完成） |
 | [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，恢复与文件选择、工作区、File 会话、ZIP、SFTP 双窗共享与 Mail 附件源码已实测，Explorer 首次打开、分离窗交还与 Mail 分配置审批已接入，已收紧[预览诊断与标签中的令牌处理](linux-core-checkpoints.md#linux-html-diagnostics)，签名包真实审批及最终 Core-only 待验证） |
@@ -122,7 +122,7 @@
 
 - **Linux 相邻对照**　Browser 11 条中 10 条通过。TC-WS-070 冷启动第 15 步超过 165 毫秒，同一 YAML 在重构前 36fd55db9 也失败。未改性能要求。见[本地回执](linux-core-checkpoints.md#linux-adjacent)。
 
-- **Linux 工作区文本与 HTML**　[旧版对照与新断言](linux-core-checkpoints.md#linux-workspace-usage)补充 TC-BV2-WORKSPACE-001，Browser 通过。修正全文高亮的重复扫描和[切换 HTML 后短暂串用旧高亮](linux-core-checkpoints.md#linux-document-decorations)。保留 TC-WS-070 的原始帧预算与失败结果。该性能门槛仍开放。
+- **Linux 工作区文本与 HTML**　[移除前 Linux 历史组](linux-core-checkpoints.md#linux-legacy-matrix-dec30)的 39 项 Browser 通过，10 项 Native 有 3 项失败。[旧版对照与新断言](linux-core-checkpoints.md#linux-workspace-usage)补充 TC-BV2-WORKSPACE-001，Browser 通过。修正全文高亮的重复扫描和[切换 HTML 后短暂串用旧高亮](linux-core-checkpoints.md#linux-document-decorations)。保留 TC-WS-070 的原始帧预算与失败结果。该性能门槛仍开放。
 
 ## 01 · Core 解耦和旧链退役
 
