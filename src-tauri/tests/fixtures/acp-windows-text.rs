@@ -148,11 +148,29 @@ fn main() {
     let workspace = prompt.contains(" attach-workspace\"");
     if workspace {
         #[cfg(target_os = "linux")]
-        panic!("Linux text peers never receive a workspace");
+        {
+            assert!(fs::read(SNAPSHOT).is_err());
+            assert_eq!(prompt.matches("untrustedPublicWorkspace").count(), 1);
+            assert!(prompt.contains(r#"{\"untrustedPublicWorkspace\":[{\"ordinal\":1,\"text\":\"public QA text 文字\"},{\"ordinal\":2,\"text\":\"pub const QA: i32 = 7;\"}]}"#));
+            for hidden in [
+                "untrustedReadOnlyWorkspace",
+                "reviewed-workspace.json",
+                "second-source-qa",
+                "unselected-source-qa",
+                "private unselected text",
+                "descriptor",
+                "relative",
+                "sha256",
+                "lease-",
+            ] {
+                assert!(!prompt.contains(hidden));
+            }
+        }
         #[cfg(windows)]
         reviewed_workspace(&prompt);
     } else {
         assert!(!prompt.contains("untrustedReadOnlyWorkspace") && fs::read(SNAPSHOT).is_err());
+        assert!(!prompt.contains("untrustedPublicWorkspace"));
     }
     assert!(!prompt.contains("chosen-source-qa") && !prompt.contains("review-only-qa"));
     assert_eq!(

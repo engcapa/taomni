@@ -1,7 +1,7 @@
 import { FleetWorktreeRecovery } from "./FleetWorktreeRecovery";
 import { useWorktreeInput } from "./FleetWorktreeInput";
 import { useAcpDocument } from "./FleetAcpDocument";
-import { peerDescription, textApproval, workspacePeer } from "../../lib/orchestration/acpPeer";
+import { peerDescription, textApproval, workspaceAvailable, workspacePeer } from "../../lib/orchestration/acpPeer";
 import { canApproveLocal, debugSeries, debugStep, localAction, localApprovals } from "../../lib/orchestration/localPlan";
 import { FleetLocalAction } from "./FleetLocalAction";
 import { databaseTask, databaseOptions, selectedDatabase, objectAction, remoteAction } from "../../lib/orchestration/databaseSession";
@@ -140,7 +140,8 @@ export function FleetTaskDetail({
     ? JSON.stringify([generation, task.runId, task.id, task.revision]) : null;
   const epoch = useVaultStore((s) => s.securityEpoch);
   const locked = useVaultStore((s) => s.state === "locked" || s.requiresUnlock || s.transitionPending);
-  const textPeer = useOrchestrationStore((s) => textApproval(task, s.acpV2Peer));
+  const textPeer = useOrchestrationStore((s) =>
+    textApproval(task, workspaceAvailable(s.acpV2Peer, s.capabilities) ? s.acpV2Peer : null));
   const textInvalid = useOrchestrationStore((s) => s.error === "orch.error.acpUnsynchronized");
   const textPending = textPeer !== undefined && (!textPeer || textInvalid || locked || label !== "main");
   const sample = useWorktreeInput(task?.id, editTask === task?.id, !!busyAction);
@@ -448,7 +449,7 @@ export function FleetTaskDetail({
             {textPending || !textPeer ? t("orchestration.acpPeerChanged") : <>
               {t(peerDescription(textPeer), { name: textPeer.name, version: textPeer.version })}{" "}
               {t(workspacePeer(textPeer) ? "orchestration.acpWorkspaceScope" : "orchestration.acpTextScope")}
-              {textPeer.isolation === "linux-bwrap-text-v1" && <span className="block" data-testid="fleet-acp-linux-boundary">
+              {(textPeer.isolation === "linux-bwrap-text-v1" || textPeer.inlineWorkspace) && <span className="block" data-testid="fleet-acp-linux-boundary">
                 {t("orchestration.acpLinuxPair")} <bdi className="select-text break-all font-mono">{textPeer.peerRef}</bdi>
               </span>}
             </>}

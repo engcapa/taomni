@@ -5,6 +5,7 @@ import { useT, type TranslateFn } from "../../lib/i18n";
 import {
   knownFiles, outputReceipt, outputTarget, queuedFollowUp, sameOutput, validFollowUp, validOutput, type OfflineAnswer, type OutputTarget,
 } from "../../lib/orchestration/acpOutput";
+import { workspaceAvailable } from "../../lib/orchestration/acpPeer";
 import { canAttach, canExtend, canSelectWorkspace, turnAction, type Selection } from "../../lib/orchestration/acpTurnFile";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
@@ -36,7 +37,8 @@ function followMode(capabilities: string[], isolation?: string) {
     return hasContext ? "document" : "plain";
   }
   if (hasContext && capabilities.includes("acp.workspaceSnapshot") && (isolation === "windows-lpac-workspace-v1"
-    || isolation === "macos-wasi-workspace-v1")) return "snapshot";
+    || isolation === "macos-wasi-workspace-v1"
+    || (isolation === "linux-bwrap-workspace-v1" && capabilities.includes("acp.linuxWorkspace")))) return "snapshot";
 }
 
 function describe(t: TranslateFn, file?: Selection) {
@@ -66,6 +68,7 @@ export function FleetAcpOutput({ generation, task, epoch }: Owner) {
   const series = useOrchestrationStore((s) => canExtend(s.capabilities));
   const follow = useOrchestrationStore((s) => followMode(s.capabilities, s.acpV2Peer?.isolation));
   const allowed = useOrchestrationStore((s) => s.connected && s.windowLabel === "main"
+    && workspaceAvailable(s.acpV2Peer, s.capabilities)
     && s.generation === generation && s.capabilities.includes("acp.textOutput")
     && s.runs.some((run) => run.id === task.runId && run.state === "active"));
   const unlocked = useVaultStore((s) => s.securityEpoch === epoch
@@ -111,6 +114,7 @@ function OutputReview({ target, epoch, name, version, follow, allowFile, series,
     const actual = outputTarget(fleet.generation, selected, fleet.acpV2Peer);
     return active.current && id === sequence.current && !vault.requiresUnlock && !vault.transitionPending
       && vault.state !== "locked" && vault.securityEpoch === epoch && fleet.connected && fleet.windowLabel === "main"
+      && workspaceAvailable(fleet.acpV2Peer, fleet.capabilities)
       && workspace === canSelectWorkspace(fleet.capabilities)
       && allowFile === canAttach(fleet.capabilities) && series === canExtend(fleet.capabilities)
       && follow === followMode(fleet.capabilities, fleet.acpV2Peer?.isolation)

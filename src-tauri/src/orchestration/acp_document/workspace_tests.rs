@@ -3,6 +3,9 @@
 use super::*;
 use std::sync::atomic::AtomicBool;
 
+#[path = "linux_workspace_tests.rs"]
+mod linux;
+
 const MODE: &str = "windows-lpac-workspace-v1";
 const OTHER: &str = "source.rs";
 const CODE: &str = "fn greet() {}\n";

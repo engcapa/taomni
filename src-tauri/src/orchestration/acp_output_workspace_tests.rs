@@ -76,7 +76,7 @@ fn check_queued(r: &Ready, receipt: &Value, draft: &Value) {
 #[tokio::test]
 async fn r801_only_numbered_excerpts_reach_the_original_workspace_after_all_approvals_and_lease_rotation()
  {
-    for mode in [WIN_SNAPSHOT, MAC_SNAPSHOT] {
+    for mode in [WIN_SNAPSHOT, MAC_SNAPSHOT, "linux-bwrap-workspace-v1"] {
         let (mut r, path) = pinned(mode, 2);
         let v = r.preview().unwrap();
         let draft = select(&r, &path, &v, answer()).unwrap();

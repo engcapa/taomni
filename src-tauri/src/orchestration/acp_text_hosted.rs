@@ -58,7 +58,8 @@ async fn orchestration_native_macos_signed_wasi_workspace_review_and_teardown() 
 #[tokio::test]
 #[ignore = "Hosted Linux with the paired offline peer, CLI and unprivileged user namespaces"]
 async fn orchestration_native_linux_offline_text_release_and_cleanup() {
-    assert!(Pin::configured().unwrap().linux_text());
+    let pin = Pin::configured().unwrap();
+    assert!(pin.linux_text() && !pin.workspace_snapshot());
     hosted("offline.qa").await;
 }
 
@@ -98,7 +99,15 @@ async fn orchestration_native_offline_document_context_preserves_the_original_tu
     trial(&pin.name, true, false, Some(true), true, false).await;
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "linux")]
+#[tokio::test]
+#[ignore = "Hosted Linux with real isolated Linux workspace approval and Vault lock"]
+async fn orchestration_native_linux_offline_workspace_locks_the_original_process() {
+    let pin = Pin::configured().unwrap();
+    assert!(pin.linux_workspace());
+    exercise(&pin.name, true, true).await;
+}
+
 #[tokio::test]
 #[ignore = "requires the original physical snapshot and real rotated worker lease"]
 async fn orchestration_native_offline_snapshot_context_preserves_the_original_turn() {
@@ -398,7 +407,7 @@ async fn trial(
                 if let Some(code) = exit {
                     #[cfg(windows)]
                     assert_eq!(code, 254);
-                    #[cfg(target_os = "macos")]
+                    #[cfg(any(target_os = "macos", target_os = "linux"))]
                     assert!(!code.success());
                     break;
                 }

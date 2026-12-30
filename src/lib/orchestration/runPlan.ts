@@ -3,7 +3,7 @@ import { canPlanLocal, debugStep, chat, workbookDifferences, publicCells, public
 import { canPlanJob, type WorkspaceAction } from "./workspaceJob";
 import { canPlanDatabase, objectAction, remoteAction, databaseAction, pgForeignKeyAction, pgIndexesAction, mysqlAction, mysqlIndexesAction, redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction, redisSetAction, hbaseAction } from "./databaseSession";
 import { canDelegate, validDelegateBudget, type DelegateBudget } from "./delegatePlan";
-import { canPlanPeer, type AcpPeer } from "./acpPeer";
+import { canPlanPeer, workspaceAvailable, type AcpPeer } from "./acpPeer";
 import { canReviewModel } from "./modelReview";
 import { validPrompt, type PtyPreset } from "./ptyReview";
 
@@ -47,7 +47,8 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
   const { leadAgent, acpPeerRef, ptyPeerRef, allowWrite, requestModel } = input;
   const { windowLabel, capabilities, ptyPresets, acpV2Peer } = context;
   const atomic = capabilities.includes("run.plan");
-  if (!canPlanPeer(leadAgent, acpPeerRef, atomic, windowLabel, acpV2Peer)) return null;
+  if (!canPlanPeer(leadAgent, acpPeerRef, atomic, windowLabel, acpV2Peer)
+    || (acpPeerRef && !workspaceAvailable(acpV2Peer, capabilities))) return null;
   const optional = [
     input.requestRedisVersion && "redis.info_readonly",
     input.requestSqliteDescription && "db.describe_table",

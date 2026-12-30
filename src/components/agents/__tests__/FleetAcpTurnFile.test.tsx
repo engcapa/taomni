@@ -362,8 +362,8 @@ async function decideGroup(prior = false) {
   }
 }
 
-it("separates earlier versions, the first snapshot, two new texts and the question in the same window", async () => {
-  await open(groupPreset.replace("turnFile=pick", "turnFile=known") + "prior");
+it.each(["acp-macos", "acp-linux-workspace"])("separates earlier versions, the first snapshot, two new texts and the question on %s", async (fixture) => {
+  await open(groupPreset.replace("acp-macos", fixture).replace("turnFile=pick", "turnFile=known") + "prior");
   expect(el(file + "prior")).toHaveTextContent("group of 2 files (51 bytes)");
   await decideGroup(true);
   expect(calls("pickTurnWorkspace")[0].action.known).toEqual([{ ...added, files: 2 }]);
@@ -376,6 +376,7 @@ it("separates earlier versions, the first snapshot, two new texts and the questi
   click(submit);
   expect(await screen.findByTestId(status)).toHaveTextContent("could not be verified");
   const [request] = calls("followTurnWorkspace");
+  expect(request.peerRef).toBe((fixture === "acp-macos" ? "8" : "4").repeat(64));
   expect(calls("followTurnWorkspace")).toHaveLength(1);
   expect(calls("followTurnFile")).toHaveLength(0);
   expect(request.action.approval).toEqual({
@@ -450,4 +451,15 @@ it.each(["acp-text&workspace=1&original=1&turnSeries=1&turnFile=pick", "acp-maco
   await open(mode);
   expect(el(pick)).toBeEnabled();
   missing(groupPick);
+});
+
+it("cancels a Linux follow-up confirmation when the original process loses its inline authority", async () => {
+  await open(groupPreset.replace("acp-macos", "acp-linux-workspace") + "choose");
+  await decideGroup();
+  const former = el(submit);
+  act(() => fleet.setState({ capabilities: fleet.getState().capabilities.filter((cap) => cap !== "acp.linuxWorkspace") }));
+  await waitFor(() => missing(submit));
+  fireEvent.click(former);
+  missing(groupContents);
+  expect(calls("followTurnWorkspace")).toHaveLength(0);
 });

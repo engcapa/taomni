@@ -1,4 +1,4 @@
-import { peerDescription, workspacePeer } from "../../lib/orchestration/acpPeer";
+import { peerDescription, workspaceAvailable, workspacePeer } from "../../lib/orchestration/acpPeer";
 import { canPlanLocal, debugSeries, debugStep, chat, workbookDifferences, publicCells, publicProfile, publicProfiles, documentOutline, followChapter, isNote, localTitles, localActions, type LocalAction } from "../../lib/orchestration/localPlan";
 import {
   healthAction, canPlanDatabase, databaseAction, databaseActions, databaseOptions, pgForeignKeyAction, pgIndexesAction, mysqlIndexesAction, mysqlAction, objectAction, sftpReleaseAction, sftpTextAction, objectFieldsAction, objectListAction, redisAction, remoteAction,
@@ -51,7 +51,8 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   const [branchSelection, setBranchSelection] = useState<string>();
   const builtIn = leadAgent === "Taomni Built-in";
   const { connected, capabilities, error, generation, windowLabel, acpV2Peer, ptyPresets } = useOrchestrationStore();
-  const peer = windowLabel === "main" && !locked && connected && capabilities.includes("run.plan") ? acpV2Peer : null;
+  const peer = windowLabel === "main" && !locked && connected && capabilities.includes("run.plan")
+    && workspaceAvailable(acpV2Peer, capabilities) ? acpV2Peer : null;
   const presets = !locked && connected && restoredObjective === undefined && capabilities.includes("run.plan")
     && windowLabel === "main" ? ptyPresets : [];
   const terminal = leadAgent.startsWith("pty:");

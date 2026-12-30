@@ -40,8 +40,9 @@ afterEach(() => {
   window.history.replaceState({}, "", url);
 });
 
-async function open(project = root, options = "") {
-  window.history.replaceState({}, "", "/?document=1&fleetFixture=acp-text&workspace=1" + options);
+async function open(project = root, options = "", linux = false) {
+  const fixture = linux ? "acp-linux-workspace" : "acp-text";
+  window.history.replaceState({}, "", `/?document=1&fleetFixture=${fixture}&workspace=1` + options);
   render(<AgentsPlatformView />);
   await screen.findByTestId("fleet-task-item-T-141");
   fireEvent.click(screen.getByTestId("agents-dispatch-open"));
@@ -49,7 +50,7 @@ async function open(project = root, options = "") {
   for (const [id, value] of [["objective", "Check a public example"], ["project", project], ["agent", "acp-v2"]]) {
     fireEvent.change(screen.getByTestId("fleet-new-run-" + id), { target: { value } });
   }
-  expect(screen.getByTestId("fleet-acp-peer")).toHaveTextContent("one temporary copy");
+  expect(screen.getByTestId("fleet-acp-peer")).toHaveTextContent(linux ? "numbered text you approve" : "one temporary copy");
   expect(screen.getByTestId("fleet-plan-scope")).toHaveTextContent("No credentials, network, tools or original file access");
   fireEvent.click(screen.getByTestId("fleet-new-run-submit"));
   await screen.findByTestId("fleet-acp-text-approval");
@@ -238,4 +239,59 @@ it("recomputes each UTF-8 digest and its ordered file commitment before showing 
     await expect(chooseWorkspace(target)).rejects.toThrow();
   }
   expect(absent()).toBeNull();
+});
+
+it("requires explicit Linux inline delivery and a fresh confirmation for each numbered public text", async () => {
+  const { target } = await open("/work/approved", "", true);
+  const peer = fleet.getState().acpV2Peer!;
+  expect(peer.inlineWorkspace).toBe(true);
+  expect(peer.isolation).toBe("linux-bwrap-workspace-v1");
+  expect(readAcpPeer(peer)).toEqual(peer);
+  const { inlineWorkspace: _, ...legacy } = peer;
+  expect(readAcpPeer(legacy)).toBeNull();
+  expect(readAcpPeer({ ...peer, inlineWorkspace: false })).toBeNull();
+  expect(readAcpPeer({ ...peer, activeResume: true })).toBeNull();
+  expect(readAcpPeer({ ...peer, isolation: "linux-bwrap-text-v1" })).toBeNull();
+  expect(target.peerRef).toBe("4".repeat(64));
+  expect(ws("inline")).toHaveTextContent("without paths or original names");
+  expect(screen.getByTestId("fleet-acp-linux-boundary")).toHaveTextContent(target.peerRef);
+  expect(screen.queryByTestId("fleet-acp-workspace-memory")).toBeNull();
+  await choose();
+  check("row-1");
+  expect(ws("confirm")).toBeDisabled();
+  check("row-2");
+  check("confirm");
+  expect(button()).toBeEnabled();
+  check("row-2");
+  expect(button()).toBeDisabled();
+  expect(ws("confirm")).not.toBeChecked();
+  check("row-2");
+  check("confirm");
+  act(() => setLocale("zh-CN"));
+  expect(ws("inline")).toHaveTextContent("不含路径或原文件名");
+  await act(async () => { fireEvent.click(button()); });
+  expect(calls()).toHaveLength(1);
+  const decision = calls()[0];
+  expect(decision.acpPeerRef).toBe(target.peerRef);
+  expect(decision.acpDocumentReview.entries).toHaveLength(2);
+  expect(decision.approvedScope).toEqual(["worktree:read"]);
+  for (const hidden of ["public.txt", "demo.rs", "fn greet", "你好", "relative", "text"]) {
+    expect(JSON.stringify(decision.acpDocumentReview)).not.toContain(hidden);
+  }
+  await waitFor(() => expect(absent()).toBeNull());
+});
+
+it.each(["acp.linuxWorkspace", "acp.workspaceSnapshot", "acp.document"])("losing %s clears the Linux text and forbids approval", async (cap) => {
+  const { task } = await open("/work/approved", "", true);
+  await choose();
+  check("row-1");
+  check("row-2");
+  check("confirm");
+  expect(button()).toBeEnabled();
+  act(() => fleet.setState({ capabilities: fleet.getState().capabilities.filter((c) => c !== cap) }));
+  expect(absent()).toBeNull();
+  expect(button()).toBeDisabled();
+  expect(screen.queryByTestId("fleet-acp-file-choose")).toBeNull();
+  expect(await fleet.getState().approvePlan(task.runId, "approve", "/work/approved", "main", ["worktree:read"])).toBe(false);
+  expect(calls()).toEqual([]);
 });

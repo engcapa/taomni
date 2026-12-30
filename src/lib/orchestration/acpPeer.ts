@@ -11,20 +11,23 @@ export interface AcpPeer {
   backgroundHistoryResume?: true;
   backgroundTreeResume?: true;
   backgroundTreeHistoryResume?: true;
-  isolation?: "linux-bwrap-text-v1" | "windows-lpac-text-v1" | "windows-lpac-workspace-v1" | "macos-wasi-text-v1" | "macos-wasi-workspace-v1";
+  inlineWorkspace?: true;
+  isolation?: "linux-bwrap-workspace-v1" | "linux-bwrap-text-v1" | "windows-lpac-text-v1" | "windows-lpac-workspace-v1" | "macos-wasi-text-v1" | "macos-wasi-workspace-v1";
 }
 
 export function readAcpPeer(value: unknown): AcpPeer | null {
   if (!value || typeof value !== "object") return null;
   const {
-    name, version, peerRef, isolation, activeResume, residentResume, backgroundResume,
+    name, version, peerRef, isolation, inlineWorkspace, activeResume, residentResume, backgroundResume,
     backgroundHistoryResume, backgroundTreeResume, backgroundTreeHistoryResume,
   } = value as Partial<AcpPeer>;
   const valid = (label: unknown): label is string => typeof label === "string"
     && /^[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,95}$/.test(label);
-  const offline = isolation === "linux-bwrap-text-v1" || isolation === "windows-lpac-text-v1" || isolation === "windows-lpac-workspace-v1"
+  const inline = isolation === "linux-bwrap-workspace-v1";
+  if (inline ? inlineWorkspace !== true : inlineWorkspace !== undefined) return null;
+  const offline = inline || isolation === "linux-bwrap-text-v1" || isolation === "windows-lpac-text-v1" || isolation === "windows-lpac-workspace-v1"
     || isolation === "macos-wasi-text-v1" || isolation === "macos-wasi-workspace-v1";
-  const expected = 3 + Number(offline) + Number(!!activeResume) + Number(!!residentResume)
+  const expected = 3 + Number(inline) + Number(offline) + Number(!!activeResume) + Number(!!residentResume)
     + Number(!!backgroundResume) + Number(!!backgroundHistoryResume) + Number(!!backgroundTreeResume)
     + Number(!!backgroundTreeHistoryResume);
   if ((backgroundTreeHistoryResume !== undefined && (backgroundTreeHistoryResume !== true || backgroundTreeResume !== true))
@@ -43,14 +46,22 @@ export function readAcpPeer(value: unknown): AcpPeer | null {
     ...(backgroundTreeResume ? { backgroundTreeResume } : {}),
     ...(backgroundTreeHistoryResume ? { backgroundTreeHistoryResume } : {}),
   };
+  if (inline) return { name, version, peerRef, isolation, inlineWorkspace: true };
   return offline ? { name, version, peerRef, isolation } : { name, version, peerRef };
 }
 
 export function workspacePeer(peer: AcpPeer | null | undefined) {
-  return peer?.isolation === "windows-lpac-workspace-v1" || peer?.isolation === "macos-wasi-workspace-v1";
+  return peer?.isolation === "linux-bwrap-workspace-v1"
+    || peer?.isolation === "windows-lpac-workspace-v1" || peer?.isolation === "macos-wasi-workspace-v1";
+}
+
+export function workspaceAvailable(peer: AcpPeer | null | undefined, caps: readonly string[]) {
+  return peer?.isolation !== "linux-bwrap-workspace-v1"
+    || (peer.inlineWorkspace === true && ["acp.linuxWorkspace", "acp.document", "acp.workspaceSnapshot"].every((c) => caps.includes(c)));
 }
 
 export function peerDescription(peer: AcpPeer) {
+  if (peer.isolation === "linux-bwrap-workspace-v1") return "orchestration.acpLinuxWorkspacePeer";
   if (peer.backgroundTreeHistoryResume) {
     return peer.residentResume ? "orchestration.acpTreeHistoryResident" : "orchestration.acpTreeHistoryFirst";
   }

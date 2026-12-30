@@ -321,7 +321,8 @@ pub(crate) fn choose(
     }
     let pin = Pin::configured()?;
     if pin.workspace_snapshot() {
-        if pin.mac_workspace() && !cfg!(target_os = "macos")
+        if pin.linux_workspace() && !cfg!(target_os = "linux")
+            || pin.mac_workspace() && !cfg!(target_os = "macos")
             || pin.windows_workspace() && !cfg!(all(windows, target_arch = "x86_64"))
         {
             return Err(denied());

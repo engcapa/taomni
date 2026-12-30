@@ -60,3 +60,44 @@ async fn r646_only_a_current_decision_writes_the_complete_single_line_to_the_ori
         }
     }
 }
+
+#[tokio::test]
+async fn r1001_inline_workspace_blocks_a_stale_prompt_at_both_the_text_and_final_boundary() {
+    use std::future::Future;
+    let entries = serde_json::json!({"untrustedPublicWorkspace":[
+        {"ordinal":1,"text":"first public line\nsecond line"},
+        {"ordinal":2,"text":"next public excerpt"}
+    ]});
+    let body = serde_json::json!({"jsonrpc":"2.0","id":3,"method":"session/prompt",
+        "params":{"sessionId":"original","prompt":[{"type":"text","text":"read"},
+            {"type":"text","text":entries.to_string()}]}})
+    .to_string();
+    let locate = body.find("first public line").unwrap();
+    assert!(!body.contains('\n'));
+    for cap in [locate, locate + 10, body.len() - 1] {
+        let (mut sender, mut receiver) = duplex(cap);
+        let authorized = AtomicBool::new(true);
+        let stopped = AtomicBool::new(false);
+        let check = || authorized.load(Ordering::Acquire);
+        let mut writing = Box::pin(write_reviewed(
+            &mut sender,
+            body.as_bytes(),
+            &stopped,
+            &check,
+        ));
+        std::future::poll_fn(|cx| {
+            assert!(writing.as_mut().poll(cx).is_pending());
+            std::task::Poll::Ready(())
+        })
+        .await;
+        authorized.store(false, Ordering::Release);
+        let mut received = vec![0; cap];
+        receiver.read_exact(&mut received).await.unwrap();
+        assert!(!writing.await);
+        drop(sender);
+        receiver.read_to_end(&mut received).await.unwrap();
+        assert_eq!(received, &body.as_bytes()[..cap]);
+        assert!(!received.contains(&b'\n'));
+        assert!(serde_json::from_slice::<serde_json::Value>(&received).is_err());
+    }
+}

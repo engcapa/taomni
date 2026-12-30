@@ -304,15 +304,17 @@ impl AcpActor {
             })?;
         let mut prompt = vec![json!({"type":"text","text":text})];
         let prelude = attachment.as_mut().and_then(|a| a.prelude.take());
+        let check = attachment.as_mut().and_then(|a| a.write_check.take());
         let admitted = attachment.map(|attachment| {
             prompt.push(json!({"type":"text","text":attachment.block}));
             attachment.admitted
         });
-        self.begin_packet(
+        self.begin_checked(
             "session/prompt",
             json!({"sessionId":sid,"prompt":prompt}),
             admitted,
             prelude,
+            check,
         )
         .await
     }

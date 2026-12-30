@@ -17,7 +17,7 @@ import { databaseCapabilities, databaseTask, selectedDatabase } from "../lib/orc
 import { canDelegate, delegateReceipt, delegateScope, delegationReview, invalidDelegateReview } from "../lib/orchestration/delegatePlan";
 import { planScope, type RunPlan } from "../lib/orchestration/runPlan";
 import { readPtyPresets, type PtyPreset } from "../lib/orchestration/ptyReview";
-import { readAcpPeer, textApproval, workspacePeer, type AcpPeer } from "../lib/orchestration/acpPeer";
+import { readAcpPeer, textApproval, workspaceAvailable, workspacePeer, type AcpPeer } from "../lib/orchestration/acpPeer";
 import {
   orchestrationRequest,
   orchestrationSubscribe,
@@ -418,7 +418,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     const text = decision === "approve" ? planned.map((item) => textApproval(item, state.acpV2Peer))
       .find((peer) => peer !== undefined) : undefined;
     if (text !== undefined) {
-      if (!text || state.windowLabel !== "main" || state.loading || planned.length !== 1 || delegateReview
+      if (!text || !workspaceAvailable(text, state.capabilities) || state.windowLabel !== "main" || state.loading || planned.length !== 1 || delegateReview
         || state.error === "orch.error.acpUnsynchronized"
         || approvedScope?.length !== 1 || approvedScope[0] !== "worktree:read") return false;
       params.acpPeerRef = text.peerRef;

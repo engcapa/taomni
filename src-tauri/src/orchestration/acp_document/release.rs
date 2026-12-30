@@ -28,6 +28,7 @@ pub(in crate::orchestration) struct WorkspacePrelude {
 pub(in crate::orchestration) struct Attachment {
     pub block: String,
     pub prelude: Option<WorkspacePrelude>,
+    pub write_check: Option<Box<dyn Fn() -> bool + Send + Sync>>,
     pub admitted: Box<dyn FnOnce() -> bool + Send>,
 }
 
@@ -145,7 +146,27 @@ impl Release {
             return Err(stale());
         }
         release.snapshot = frame.snapshot;
-        Ok(Some((release, frame.block)))
+        // The Linux transport has no attached file or WASI descriptor. It
+        // accepts just the canonical numbered text in the initial prompt.
+        let block = if pin.linux_workspace() {
+            let bytes = release.snapshot.as_deref().ok_or_else(stale)?;
+            #[derive(serde::Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Inline<'a> {
+                version: u8,
+                #[serde(borrow)]
+                entries: &'a serde_json::value::RawValue,
+            }
+            let inline: Inline<'_> =
+                serde_json::from_slice(bytes.as_slice()).map_err(|_| stale())?;
+            if inline.version != 1 || !inline.entries.get().starts_with('[') {
+                return Err(stale());
+            }
+            format!("{{\"untrustedPublicWorkspace\":{}}}", inline.entries.get())
+        } else {
+            frame.block
+        };
+        Ok(Some((release, block)))
     }
 
     #[cfg(test)]
@@ -292,6 +313,8 @@ pub(in crate::orchestration) fn prepare(
         let Some((release, block)) = Release::build(&owner, epoch, pin, claim, objective)? else {
             return Ok(None);
         };
+        let release = Arc::new(release);
+        let write_check = release.delivery_check(&owner, peer, &live)?;
         let weak = Arc::downgrade(&owner);
         let prelude = if pin.mac_workspace() {
             release.snapshot.clone().map(|bytes| WorkspacePrelude {
@@ -320,7 +343,7 @@ pub(in crate::orchestration) fn prepare(
                     .commit_recorded(&owner, &live, grant)
                     .is_ok_and(|record| peer.initial_material.set(Arc::new(record)).is_ok())
             };
-            #[cfg(any(windows, target_os = "macos"))]
+            #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
             if let Some(bytes) = &release.snapshot {
                 return peer.publish_snapshot(
                     &owner,
@@ -335,9 +358,101 @@ pub(in crate::orchestration) fn prepare(
         Ok(Some(Attachment {
             block,
             prelude,
+            write_check,
             admitted,
         }))
     }
     #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     Err(denied())
+}
+
+impl Release {
+    // Every blocked Linux write, including the last JSON delimiter, rechecks
+    // the exact committed origin, grant, lease, peer, files and dispatch.
+    // This callback retains no desktop window or running process.
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+    fn delivery_check(
+        self: &Arc<Self>,
+        owner: &Arc<OrchestrationService>,
+        peer: &Arc<AcpActor>,
+        live: &Arc<AtomicBool>,
+    ) -> Result<Option<Box<dyn Fn() -> bool + Send + Sync>>> {
+        if !self.pin.linux_workspace() {
+            return Ok(None);
+        }
+        #[cfg(target_os = "linux")]
+        {
+            let review = owner.acp_documents.lookup(&self.id, self.epoch, now_ms())?;
+            let release = self.clone();
+            let actor = Arc::downgrade(peer);
+            let owner = Arc::downgrade(owner);
+            let live = live.clone();
+            Ok(Some(Box::new(move || {
+                let (Some(owner), Some(actor)) = (owner.upgrade(), actor.upgrade()) else {
+                    return false;
+                };
+                let Some(origin) = actor.initial_material.get() else {
+                    return false;
+                };
+                live.load(Ordering::Acquire)
+                    && actor.linux_snapshot_writable(&owner, &release.pin, &release.claim)
+                    && release
+                        .verify_committed(&owner, &review, origin, &live)
+                        .is_ok()
+            })))
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = (owner, peer, live);
+            Err(denied())
+        }
+    }
+
+    #[cfg(any(target_os = "linux", test))]
+    pub(super) fn verify_committed(
+        &self,
+        owner: &OrchestrationService,
+        review: &Review,
+        original: &super::Original,
+        live: &AtomicBool,
+    ) -> Result<()> {
+        if !self.pin.linux_workspace()
+            || !live.load(Ordering::Acquire)
+            || Instant::now() >= self.deadline
+            || owner.capture_request_epoch(COMMAND)? != self.epoch
+            || !review.current(now_ms(), self.epoch)
+        {
+            return Err(stale());
+        }
+        let fresh = review.source.frame(
+            &review.plan.root,
+            owner.data_dir().ok_or_else(stale)?,
+            self.epoch,
+            false,
+        )?;
+        if fresh.snapshot.is_none() || fresh.snapshot.as_deref() != self.snapshot.as_deref() {
+            return Err(stale());
+        }
+        let s = owner.store_guard()?;
+        let (grant, lease) = authority(&s, owner, &self.claim, now_ms())?;
+        if grant != self.grant
+            || lease != self.lease
+            || review.plan
+                != Plan::read(
+                    &s,
+                    &self.pin,
+                    &self.claim.run_id,
+                    &self.claim.task_id,
+                    false,
+                )?
+            || !original.current(&s, owner, &self.claim, &self.pin)
+            || !live.load(Ordering::Acquire)
+            || Instant::now() >= self.deadline
+            || owner.capture_request_epoch(COMMAND)? != self.epoch
+            || !review.current(now_ms(), self.epoch)
+        {
+            return Err(stale());
+        }
+        Ok(())
+    }
 }

@@ -72,10 +72,11 @@ export function subscriptionFixture(
   const approvalDelivery = claudeResident || codexResident || fixture === "acp-resident";
   const mac = fixture === "acp-macos";
   const linuxText = fixture === "acp-linux" && !new URLSearchParams(location.search).has("workspace");
-  const textOnly = fixture === "acp-text" || mac || linuxText;
+  const linuxWorkspace = fixture === "acp-linux-workspace" && new URLSearchParams(location.search).get("workspace") === "1";
+  const textOnly = fixture === "acp-text" || mac || linuxText || linuxWorkspace;
   const output = textOnly && new URLSearchParams(location.search).get("output") === "1";
   const workspace = textOnly && new URLSearchParams(location.search).get("workspace") === "1";
-  const textPeer = (workspace ? (mac ? "8" : "9") : mac ? "e" : linuxText ? "3" : "d").repeat(64);
+  const textPeer = (linuxWorkspace ? "4" : workspace ? (mac ? "8" : "9") : mac ? "e" : linuxText ? "3" : "d").repeat(64);
   const ptyReview = fixture === "pty-review" || fixture === "pty-follow";
   const ptyExit = fixture === "pty-interrupted-exit";
   const multiLine = fixture === "pty-follow" && ptyViewportFixture() ? {
@@ -155,6 +156,7 @@ export function subscriptionFixture(
     ...((recovery || job || databaseReview || fixture === "history-index" || fixture === "checkpoint-quota" || fixture === "run-tools" || fixture === "frozen-run" || fixture === "acp-peer" || textOnly || ptyReview)
       ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "document.proposals", ...(directory ? ["fs.list"] : []), ...(branches ? ["git.list_branches"] : []),
         ...(output ? ["acp.textOutput"] : []),
+        ...(linuxWorkspace ? ["acp.linuxWorkspace"] : []),
         ...(output && new URLSearchParams(location.search).has("follow") ? ["acp.textFollowup"] : []),
         ...(output && (new URLSearchParams(location.search).has("original") || new URLSearchParams(location.search).has("turnFile"))
           ? ["acp.contextFollowup", "acp.document", ...(workspace ? ["acp.workspaceSnapshot"] : [])] : []),
@@ -202,7 +204,8 @@ export function subscriptionFixture(
       ...(new URLSearchParams(location.search).has("generator") ? ["worktree.setup"] : [])] } : {}),
     ...(fixture === "delegate-plan" ? { windowLabel: "main", capabilities: ["delegate.plan", "delegate.status", "run.plan", "run.tools", "model.review"] } : {}),
     ...(textOnly && new URLSearchParams(window.location.search).get("document") === "1"
-      ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "acp.document", ...(workspace ? ["acp.workspaceSnapshot"] : [])] } : {}),
+      ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "acp.document",
+        ...(linuxWorkspace ? ["acp.linuxWorkspace"] : []), ...(workspace ? ["acp.workspaceSnapshot"] : [])] } : {}),
     ...(recovery ? { windowLabel: "main", capabilities: ["run.plan", "run.tools", "acp.interrupt",
       ...(mixed || tree ? ["acp.cancel"] : [])] } : {}),
     ...(fixture === "acp-interrupt" ? { windowLabel: "main", capabilities: ["acp.interrupt"] } : {}),
@@ -389,8 +392,9 @@ export function subscriptionFixture(
         mysqlMetadata: mysql || mysqlIndexes, mysqlIndexes, redisKeys: redis || counters || hbase, redisFlag: redis || counters || hbase, redisCounters: counters || hbase } : {}),
       ...(ptyReview ? { ptyPresets: [fixture === "pty-follow" ? multiLine : ptyPreset] } : {}),
       ...(textOnly ? { acpV2Peer: {
-        name: linuxText ? "linux-example" : mac ? "wasi-example" : "offline-example", version: "1.0", peerRef: textPeer,
-        isolation: linuxText ? "linux-bwrap-text-v1" : workspace ? (mac ? "macos-wasi-workspace-v1" : "windows-lpac-workspace-v1")
+        name: linuxWorkspace || linuxText ? "linux-example" : mac ? "wasi-example" : "offline-example", version: "1.0", peerRef: textPeer,
+        ...(linuxWorkspace ? { inlineWorkspace: true as const } : {}),
+        isolation: linuxWorkspace ? "linux-bwrap-workspace-v1" : linuxText ? "linux-bwrap-text-v1" : workspace ? (mac ? "macos-wasi-workspace-v1" : "windows-lpac-workspace-v1")
           : mac ? "macos-wasi-text-v1" : "windows-lpac-text-v1",
       } } : {}),
       ...(recovery ? { acpV2Peer: { name: "review-example", version: "2.1.0", peerRef: treeHistory

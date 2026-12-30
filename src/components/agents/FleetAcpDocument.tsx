@@ -3,7 +3,7 @@ import { useT } from "../../lib/i18n";
 import {
   chooseDocument, chooseWorkspace, removeDocument, type DocumentDecision, type DocumentPreview, type WorkspacePreview,
 } from "../../lib/orchestration/acpDocument";
-import { workspacePeer } from "../../lib/orchestration/acpPeer";
+import { workspaceAvailable, workspacePeer } from "../../lib/orchestration/acpPeer";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
@@ -43,8 +43,9 @@ export function useAcpDocument(
   const peer = fleet((s) => s.acpV2Peer);
   const workspace = workspacePeer(peer);
   const memory = peer?.isolation === "macos-wasi-workspace-v1";
+  const inline = peer?.isolation === "linux-bwrap-workspace-v1";
   const capability = fleet((s) => s.connected && s.windowLabel === "main" && s.capabilities.includes("acp.document")
-    && (!workspace || s.capabilities.includes("acp.workspaceSnapshot")));
+    && workspaceAvailable(s.acpV2Peer, s.capabilities) && (!workspace || s.capabilities.includes("acp.workspaceSnapshot")));
   const loading = fleet((s) => s.loading);
   const epoch = vault((s) => s.securityEpoch);
   const locked = vault((s) => s.state === "locked" || s.transitionPending || s.requiresUnlock);
@@ -139,7 +140,8 @@ export function useAcpDocument(
 
   const control = target ? <section className="space-y-2"
     aria-label={t(workspace ? "orchestration.acpWorkspaceSection" : "orchestration.acpFileSection")}>
-    {memory ? <p data-testid="fleet-acp-workspace-memory">{t("orchestration.acpMacWorkspaceHint")}</p>
+    {inline ? <p data-testid="fleet-acp-workspace-inline">{t("orchestration.acpLinuxWorkspaceHint")}</p>
+      : memory ? <p data-testid="fleet-acp-workspace-memory">{t("orchestration.acpMacWorkspaceHint")}</p>
       : <p>{t(workspace ? "orchestration.acpWorkspaceHint" : "orchestration.acpFileHint")}</p>}
     <div className="flex flex-wrap items-center gap-2">
       <Button ref={chooseButton} busy={picking} disabled={disabled || !!receipt || picking}
@@ -177,7 +179,8 @@ export function useAcpDocument(
         <input type="checkbox" className="taomni-checkbox" data-testid="fleet-acp-workspace-confirm"
           checked={complete && review.confirmed} disabled={disabled || !complete}
           onChange={(e) => setSelection({ ...review, confirmed: e.target.checked })} />
-        {t(memory ? "orchestration.acpMacWorkspaceConfirm" : "orchestration.acpWorkspaceConfirm")}
+        {t(inline ? "orchestration.acpLinuxWorkspaceConfirm"
+          : memory ? "orchestration.acpMacWorkspaceConfirm" : "orchestration.acpWorkspaceConfirm")}
       </label>
     </div>}
     {receipt && "relative" in receipt && review && <>

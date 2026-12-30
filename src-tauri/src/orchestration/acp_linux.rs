@@ -21,6 +21,8 @@ use tokio::process::Command;
 
 #[path = "acp_linux_executable.rs"]
 mod executable;
+#[path = "acp_linux_workspace.rs"]
+mod workspace;
 use executable::{Copy, Identity, capture};
 
 type Result<T> = std::result::Result<T, OrchestrationError>;
@@ -52,6 +54,7 @@ pub(in crate::orchestration::acp_actor) struct Text {
     pub session: ActorProcess,
     pub(in crate::orchestration::acp_actor) binding: Binding,
     original: Original,
+    published: Option<std::sync::Arc<crate::orchestration::acp_document::SnapshotRevocation>>,
 }
 
 impl Pair {
@@ -186,6 +189,7 @@ pub(super) async fn open(plan: &AcpLaunchPlan, pin: &Pin) -> Result<Transport> {
             session,
             binding,
             original,
+            published: None,
         }),
         stdin,
         stdout,

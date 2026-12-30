@@ -54,6 +54,7 @@ fn background_opt_in<'de, D: serde::Deserializer<'de>>(value: D) -> Result<Optio
 pub(super) mod text_plan;
 
 const LINUX_TEXT: &str = "linux-bwrap-text-v1";
+const LINUX_WORKSPACE: &str = "linux-bwrap-workspace-v1";
 const MAC_TEXT: &str = "macos-wasi-text-v1";
 const MAC_WORKSPACE: &str = "macos-wasi-workspace-v1";
 const WINDOWS_TEXT: &str = "windows-lpac-text-v1";
@@ -81,7 +82,9 @@ fn digest(s: &str) -> bool {
 }
 
 pub(super) fn offline_capabilities(peer: Option<&Value>) -> impl Iterator<Item = String> {
-    (cfg!(target_os = "linux") && peer.is_some_and(|p| p["isolation"] == LINUX_TEXT))
+    let workspace = cfg!(target_os = "linux")
+        && peer.is_some_and(|p| p["isolation"] == LINUX_WORKSPACE && p["inlineWorkspace"] == true);
+    (workspace || cfg!(target_os = "linux") && peer.is_some_and(|p| p["isolation"] == LINUX_TEXT))
         .then_some([
             "acp.document",
             "acp.textOutput",
@@ -92,6 +95,16 @@ pub(super) fn offline_capabilities(peer: Option<&Value>) -> impl Iterator<Item =
         ])
         .into_iter()
         .flatten()
+        .chain(
+            workspace
+                .then_some([
+                    "acp.workspaceSnapshot",
+                    "acp.turnWorkspace",
+                    "acp.linuxWorkspace",
+                ])
+                .into_iter()
+                .flatten(),
+        )
         .map(str::to_owned)
 }
 
@@ -177,7 +190,11 @@ impl Pin {
     }
 
     pub(super) fn linux_text(&self) -> bool {
-        self.isolation.as_deref() == Some(LINUX_TEXT)
+        self.isolation.as_deref() == Some(LINUX_TEXT) || self.linux_workspace()
+    }
+
+    pub(super) fn linux_workspace(&self) -> bool {
+        self.isolation.as_deref() == Some(LINUX_WORKSPACE)
     }
 
     pub(super) fn windows_workspace(&self) -> bool {
@@ -193,7 +210,7 @@ impl Pin {
     }
 
     pub(super) fn workspace_snapshot(&self) -> bool {
-        self.windows_workspace() || self.mac_workspace()
+        self.windows_workspace() || self.mac_workspace() || self.linux_workspace()
     }
 
     pub(super) fn preview(&self) -> Value {
@@ -219,6 +236,9 @@ impl Pin {
         }
         if self.text_only() {
             result["isolation"] = serde_json::json!(self.isolation);
+            if self.linux_workspace() {
+                result["inlineWorkspace"] = serde_json::json!(true);
+            }
         }
         result
     }
@@ -425,6 +445,46 @@ mod tests {
     use serde_json::json;
     fn pin() -> Value {
         json!({"name":"demo.agent","version":"1.0.2-beta+3","workerSha256":"a".repeat(64),"cliSha256":"b".repeat(64)})
+    }
+
+    #[test]
+    fn r1001_linux_workspace_requires_the_exact_separate_pin_and_private_capabilities() {
+        let mut data = pin();
+        data["isolation"] = json!(LINUX_WORKSPACE);
+        let grouped = Pin::parse(&data.to_string()).unwrap();
+        assert!(grouped.linux_text() && grouped.linux_workspace() && grouped.workspace_snapshot());
+        assert!(!grouped.windows_workspace() && !grouped.mac_text());
+        assert_eq!(grouped.preview()["inlineWorkspace"], true);
+        let mut implicit = grouped.preview();
+        implicit.as_object_mut().unwrap().remove("inlineWorkspace");
+        assert_eq!(offline_capabilities(Some(&implicit)).count(), 0);
+        let private: Vec<_> = offline_capabilities(Some(&grouped.preview())).collect();
+        assert_eq!(private.len(), if cfg!(target_os = "linux") { 9 } else { 0 });
+        for cap in [
+            "acp.linuxWorkspace",
+            "acp.workspaceSnapshot",
+            "acp.turnWorkspace",
+            "acp.turnDocumentSeries",
+        ] {
+            assert_eq!(
+                private.iter().filter(|v| **v == cap).count(),
+                usize::from(cfg!(target_os = "linux"))
+            );
+        }
+        for prior in [LINUX_TEXT, WINDOWS_WORKSPACE, MAC_WORKSPACE] {
+            data["isolation"] = json!(prior);
+            let other = Pin::parse(&data.to_string()).unwrap();
+            assert!(!other.linux_workspace());
+            assert_ne!(grouped.binding(), other.binding());
+        }
+        data["isolation"] = json!(LINUX_WORKSPACE);
+        data["activeResume"] = json!(true);
+        assert!(Pin::parse(&data.to_string()).is_err());
+        assert!(
+            grouped
+                .check_options("acp-v2", &["--directory".into()])
+                .is_err()
+        );
     }
 
     #[test]

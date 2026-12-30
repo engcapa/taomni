@@ -19728,6 +19728,10 @@ controls:
   aliases:
   - '[data-testid="fleet-acp-workspace-row-1"]'
   - '[data-testid="fleet-acp-workspace-row-2"]'
+- id: fleet-acp-workspace-inline
+  selector: '[data-testid="fleet-acp-workspace-inline"]'
+  kind: display
+  optional: true
 - id: fleet-acp-workspace-memory
   selector: '[data-testid="fleet-acp-workspace-memory"]'
   kind: display
@@ -23434,6 +23438,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1001–R1005 的 TC-AGENT-231 覆盖 Linux 离线 ACP v2 编号工作区文字。逐一核对原始配对、两份文件及首轮披露，后续追问另选文字并撤回。需托管验证系统选择器、原进程身份、无目录挂载、写入中断、租约轮换与真实退出。
 
 R996–R1000 的 TC-AGENT-230 核对 Linux 独立 GDB DAP 从原断点连续执行 2–4 条赋值，逐次重取栈帧并核验同一整数。本人复核全部停点、接收方和整组领取，覆盖放弃、停止、撤回、未知回执与不完整结果拒绝。原单步权限保持独立。真实隔离、GCC、GDB、进程退出及 CLI 需另取托管证据。
 

@@ -16,6 +16,13 @@ CASES = (
 )
 
 
+WORKSPACE_CASES = (
+    "orchestration_native_linux_offline_workspace_locks_the_original_process",
+    "orchestration_native_offline_snapshot_context_preserves_the_original_turn",
+    "turn_file::orchestration_native_offline_turn_file_keeps_the_original_snapshot_unchanged",
+)
+
+
 def digest(path):
     with path.open("rb") as source:
         return hashlib.file_digest(source, "sha256").hexdigest()
@@ -69,23 +76,25 @@ def main():
         }
         if pin["cliSha256"] != digest(original):
             raise RuntimeError("CLI changed during pairing")
-        print("Linux ACP offline pair", json.dumps(pin), flush=True)
-        env = dict(os.environ, TAOMNI_ORCH_ACP_BIN=str(worker), TAOMNI_ORCH_ACP_V2_PIN=json.dumps(pin))
-        for entry in CASES:
-            name = "orchestration::acp_actor::text_hosted::" + entry
-            result = subprocess.run(
-                [suite, "--exact", name, "--ignored", "--test-threads=1", "--show-output"],
-                check=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, timeout=300, text=True,
-            )
-            print(result.stdout, flush=True)
-            result.check_returncode()
-            if (
-                result.stdout.splitlines().count("test " + name + " ... ok") != 1
-                or "test result: ok. 1 passed; 0 failed; 0 ignored" not in result.stdout
-            ):
-                raise RuntimeError("Missing native receipt for " + name)
-            if digest(cli) != pin["cliSha256"] or digest(worker) != pin["workerSha256"]:
-                raise RuntimeError("The offline pair changed")
+        for mode, cases in (("linux-bwrap-text-v1", CASES), ("linux-bwrap-workspace-v1", WORKSPACE_CASES)):
+            pin["isolation"] = mode
+            print("Linux ACP offline pair", json.dumps(pin), flush=True)
+            env = dict(os.environ, TAOMNI_ORCH_ACP_BIN=str(worker), TAOMNI_ORCH_ACP_V2_PIN=json.dumps(pin))
+            for entry in cases:
+                name = "orchestration::acp_actor::text_hosted::" + entry
+                result = subprocess.run(
+                    [suite, "--exact", name, "--ignored", "--test-threads=1", "--show-output"],
+                    check=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, timeout=300, text=True,
+                )
+                print(result.stdout, flush=True)
+                result.check_returncode()
+                if (
+                    result.stdout.splitlines().count("test " + name + " ... ok") != 1
+                    or "test result: ok. 1 passed; 0 failed; 0 ignored" not in result.stdout
+                ):
+                    raise RuntimeError("Missing native receipt for " + name)
+                if digest(cli) != pin["cliSha256"] or digest(worker) != pin["workerSha256"]:
+                    raise RuntimeError("The offline pair changed")
 
 
 if __name__ == "__main__":
