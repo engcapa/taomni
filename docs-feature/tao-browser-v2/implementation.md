@@ -197,7 +197,7 @@
 
 - **只读临时副本**　`remote-temp` 已切到单文件离线预览，ZIP 的 HTML / HTM 成员复用已有预览操作，关闭或取消回收未使用的副本。同一 WebView 内有其他查看器使用时推迟清理。新增 TC-BV2-OFFLINE-TEMP-001，Windows Browser 10/10、Native 12/12 通过，见[验证记录](development-checkpoints.md#cp-01c--single-file-temporary-html-previews-2026-12-29)。真实 SFTP 下载、多窗共享与签名 Mail HTML 审批另验。
 
-- **文件会话与恢复页**　`42793aa5c` 接入 File 会话、最近文件、终端链接、Markdown 导出和普通全局打开。`aa7cabd64` 整合同分支的恢复首页、显式文件选择、菜单缩放和中英文资源。选择与恢复互相取消过期请求，保留原工作面及草稿。TC-BV2-OFFLINE-FILE-001 在 Windows Browser 和 Native 各通过一次，TC-BV2-OFFLINE-PICK-001 在 Browser 通过。系统另存为用例 TC-FILE-OPEN-023 已更新但未执行。详见[合并和验证记录](development-checkpoints.md#cp-01c--file-sessions-and-the-integrated-recovery-picker-2026-12-29)。
+- **文件会话与恢复页**　`42793aa5c` 接入 File 会话、最近文件、终端链接、Markdown 导出和普通全局打开。`aa7cabd64` 整合同分支的恢复首页、显式文件选择、菜单缩放和中英文资源。选择与恢复互相取消过期请求，保留原工作面及草稿。TC-BV2-OFFLINE-FILE-001 在 Windows Browser 和 Native 各通过一次，TC-BV2-OFFLINE-PICK-001 在 Browser 通过。[Linux 恢复、导出与图片路由契约](linux-core-checkpoints.md#linux-picker-contracts)已复核。TC-BV2-OFFLINE-PICK-001/002、TC-FILE-OPEN-023/038 需按新版本重跑。详见[合并和验证记录](development-checkpoints.md#cp-01c--file-sessions-and-the-integrated-recovery-picker-2026-12-29)。
 
 - **跨窗临时文件清理**　Core 在临时 HTML 正式打开后按文档 ID 持有注册，子窗销毁、锁定和关闭均可回收。普通源码查看器另持窗口资源，移交后原窗只释放内存文本。TC-BV2-OFFLINE-TEMP-002 扩展到待打开子窗锁定，Windows Browser 14/14、Native 18/18 通过，见[记录](development-checkpoints.md#cp-01c--native-lifetime-of-read-only-html-copies-2026-12-29)。SFTP 实际下载和两种共享关闭顺序继续单独核验。
 

@@ -23596,7 +23596,11 @@ TC-BV2-OFFLINE-FILE-001 saves a local File session without opening it, then chec
 
 TC-BV2-OFFLINE-PASTE-001 uses the ordinary Explorer text editor and the independent HTML source editor with the same clipboard method. Assert complete Unicode text, trailing line break, the unmodified HTML file before saving and the exact bytes and source after save and reopen. Windows and Linux X11 use OS input on the isolated QA application. On X11 without stacking information, verify the managed foreground window, exact executable, unchanged PID and keyboard focus before sending the chord.
 
-TC-BV2-OFFLINE-PICK-001 (Browser) and TC-BV2-OFFLINE-PICK-002 (Native) check cancellation, a rejected text file and an explicit HTML selection on the recovery home. A keyboard close must leave the unrelated recovery reference intact. Both file digests must remain unchanged.
+TC-FILE-OPEN-038 verifies the Markdown image route on the isolated origin, including the application proxy, custom proxy and direct requests. Reject a direct origin request while proxies are selected. Check the saved HTML and the blocked-image warning and placeholder.
+
+TC-FILE-OPEN-023 exercises the Native Markdown export and Open in Tao actions. Verify the saved HTML, the offline frame and network banner, return to the editor, both exported rows in the active Explorer tab, and the exact Markdown source digest after each export.
+
+TC-BV2-OFFLINE-PICK-001 (Browser) and TC-BV2-OFFLINE-PICK-002 (Native) check cancellation, a rejected text file and an explicit HTML selection on the recovery home. Check the single pending card and its exact path at entry, after cancellation and rejection, and after keyboard close. Cancellation and close must leave no stale error. Verify the digests of both HTML files and the rejected text file.
 
 TC-BV2-OFFLINE-NAV-001 checks the temporary `side-tab-html-preview` entry and the separate `html-preview-surface`. Recovery requires an explicit open. Switching to Home preserves the draft. The main Close Active Tab command must target the foreground report, preserve it on Escape and return to the one selected Home panel after discard. The online rail item stays absent.
 
