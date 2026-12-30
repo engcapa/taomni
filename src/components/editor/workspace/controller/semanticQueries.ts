@@ -1,3 +1,4 @@
+import { currentDecorationSource, publishDecorations, type SetGroupDecorations } from "../documentDecorations";
 import { lspDocumentHighlights, lspDeclaration, lspCancelReferenceRequest, lspHover, lspPrepareRename, lspSignatureHelp, lspWorkspaceSymbols, nextLspRequestSequence, type LspDocumentDescriptor, type LspDocumentHighlight, type LspLocation, type LspPosition } from "../../../../lib/editor/lsp";
 import { WorkspaceSemanticQueryHost, type SemanticQueryIdentity, type SemanticQueryKind, type SemanticQueryLiveGuards } from "../workspaceSemanticQueryHost";
 import { writeText } from "../../../../lib/clipboard";
@@ -288,7 +289,7 @@ export interface HighlightUsagesInFileContext {
   setStatusMessage: (message: string) => void;
   setOccurrenceSession: import("react").Dispatch<import("react").SetStateAction<OccurrenceHighlightSession | null>>;
   occurrenceSessionRef: import("react").RefObject<OccurrenceHighlightSession | null>;
-  setHighlightsByGroupNow: import("react").Dispatch<import("react").SetStateAction<Record<string, LspDocumentHighlight[]>>>;
+  setHighlightsByGroupNow: SetGroupDecorations<LspDocumentHighlight>;
 }
 
 
@@ -312,7 +313,7 @@ export function createHighlightUsagesInFile(controllerContext: HighlightUsagesIn
       controllerContext.occurrenceRequestGenerationRef.current === requestGeneration
       && controllerContext.occurrenceActiveFileKeyRef.current === file.key
       && controllerContext.occurrenceActiveGroupIdRef.current === controllerContext.activeEditorGroupId
-      && controllerContext.openFilesRef.current[file.key]?.text === file.text
+      && currentDecorationSource(file, controllerContext.openFilesRef.current[file.key])
       && (!needsLiveLspCheck || controllerContext.isCurrentLspDocumentRequest(file, rev))
     );
     const lines = file.text.split("\n");
@@ -349,10 +350,7 @@ export function createHighlightUsagesInFile(controllerContext: HighlightUsagesIn
     controllerContext.occurrenceSessionRef.current = session;
     // An explicit action paints with its status message; only caret-driven
     // highlighting renders as a transition.
-    controllerContext.setHighlightsByGroupNow((current) => ({
-      ...current,
-      [controllerContext.activeEditorGroupId]: highlights,
-    }));
+    controllerContext.setHighlightsByGroupNow(publishDecorations(controllerContext.activeEditorGroupId, file, highlights));
     controllerContext.setStatusMessage(formatOccurrenceStatus(session));
   };
 }

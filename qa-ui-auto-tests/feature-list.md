@@ -11123,7 +11123,7 @@ controls:
   - id: error-stripe-mark
     selector: '[data-testid="code-workspace-error-stripe-mark"]'
     kind: interactive
-    optional: true       # stripe mark (data-kind/data-line); click moves the caret
+    optional: true       # Line and kind persist across layout changes. The accessible name follows the mark. Clicking moves the caret and restores editor focus.
   - id: run-gutter
     selector: '[data-testid="code-workspace-run-gutter"]'
     kind: interactive
@@ -14918,7 +14918,7 @@ TC-WS-068 measures cold tree activation of txt/log/csv and an unclassified text 
 
 TC-WS-070 reproduces the all-types report with a five-line HTML file, 704-line text and tiny text: three cold tree opens followed by six tab activations. Exact canonical contents, HTML syntax highlighting, all frame samples and zero automatic SDK/LSP commands remain required in browser/native. The native run reads real files in the matching QA release. Current-source hosted evidence remains pending.
 
-TC-BV2-WORKSPACE-001 checks all 704 fallback usage marks before and after visiting local HTML source in the code workspace. The report must retain its first word, first and final marks and text. HTML must use the selected editor with no inherited report marker, preview or online surface. Both modes also check for unsolicited SDK or language server discovery. TC-WS-070 retains its independent timing checks.
+TC-BV2-WORKSPACE-001 checks all 704 fallback usage marks before and after visiting local HTML source in the code workspace. The report must retain its first word, first and final marks, their accessible labels, the last tooltip and text. TC-IDE-PARITY-022-01 opens same.txt in Code Editor from Tao Notepad, exercises VCS, rollback and undo, then checks TODO mark navigation and editor focus. HTML must use the selected editor. It must have zero inline usage highlights and zero usage markers on every line, including the lines shared with the report. No preview or online surface may appear. Both modes also check for unsolicited SDK or language server discovery. TC-WS-070 retains its independent timing checks.
 
 TC-WS-072 covers the coalesced workspace metadata writer through immediate browser/native window reload. Two file tabs and a terminal are opened, one file is closed, and the surviving file is activated immediately before reload. The folder, mixed tabs, selected file and final dirty text must restore, while the closed file stays closed. No persistence wait or direct store/storage injection is used.
 

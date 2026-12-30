@@ -3,7 +3,7 @@ title: Keep all plain text usage marks when switching to local HTML source and b
 description: >-
   TASK-00B. Explicitly associate HTML and plain text with the code workspace.
   Check the same 704-line report used by TC-WS-070 without changing its frame
-  limits. Require all usage marks in the report, no stale report markers in
+  limits. Require all usage marks in the report, no stale text or stripe highlights in
   the five-line HTML source, and the complete set after returning to text.
 modes: [browser, native]
 covers: [F-WS-2, F25.1, F25.3, F11.2, F-BROWSER-1]
@@ -60,6 +60,8 @@ steps:
 - wait_for: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$="/page.html"][data-active="true"]'
 - wait_for: '[data-testid="code-workspace-editor"] .cm-content > .cm-line:nth-child(5)'
 - assert_text: {selector: '[data-testid="code-workspace-editor"] .cm-content', contains: Ordinary HTML document}
+- assert_count: {selector: '[data-testid="code-workspace-editor"] .cm-content .cm-lsp-usage', equal: 0}
+- assert_count: {selector: '[data-testid="code-workspace-error-stripe-mark"][data-kind="usage"]', equal: 0}
 - assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-preview"], [data-testid="browser-workspace"]', equal: 0}
 - assert_count: {selector: '[data-testid="code-workspace-error-stripe-mark"][data-line="704"]', equal: 0}
 - screenshot: local-html-source.png
@@ -89,6 +91,9 @@ steps:
       lsp_document_status:
         equal: 0
     quiet_ms: 500
+- assert_attribute: {selector: '[data-testid="code-workspace-error-stripe-mark"][data-kind="usage"][data-line="1"]', name: aria-label, equals: 'Line 1: Usage'}
+- assert_attribute: {selector: '[data-testid="code-workspace-error-stripe-mark"][data-kind="usage"][data-line="704"]', name: aria-label, equals: 'Line 704: Usage'}
+- assert_attribute: {selector: '[data-testid="code-workspace-error-stripe-mark"][data-kind="usage"][data-line="704"]', name: title, equals: '704: Usage'}
 - assert_no_runtime_errors: null
 - screenshot: report-usage-after.png
 verification:
@@ -114,23 +119,28 @@ verification:
     checkpoints:
     - {step: 26, expectation: 'The selected tab identifies page.html.'}
     - {step: 28, expectation: 'The ordinary HTML document is shown in the code editor.'}
-    - {step: 29, expectation: 'Neither preview frames nor online Browser surfaces appear.'}
-    - {step: 30, expectation: 'The report marker for row 704 is absent.'}
-    results: [26, 28, 29, 30]
+    - {step: 29, expectation: 'No text usage from the report decorates the HTML source.'}
+    - {step: 30, expectation: 'The HTML stripe has no inherited usage marks, including its first lines.'}
+    - {step: 31, expectation: 'Neither preview frames nor online Browser surfaces appear.'}
+    - {step: 32, expectation: 'The report marker for row 704 is absent.'}
+    results: [26, 28, 29, 30, 31, 32]
   - id: V-01-RETURN
     requirement: Switching back restores the exact active word and all usage markers without external providers.
     ui_standard: [UI-SRF-01, UI-TAB-01]
-    actions: [32]
+    actions: [34]
     checkpoints:
-    - {step: 33, expectation: 'The report tab is active again.'}
-    - {step: 35, expectation: 'The initial word is highlighted on return.'}
-    - {step: 36, expectation: 'The first report row has not changed.'}
-    - {step: 38, expectation: 'Exactly 704 usage marks are restored without duplicates.'}
-    - {step: 39, expectation: 'The first mark is still attached to line 1.'}
-    - {step: 40, expectation: 'The last mark is still attached to line 704.'}
-    - {step: 41, expectation: 'No language server or SDK discovery started.'}
-    - {step: 42, expectation: 'No runtime errors occurred.'}
-    results: [33, 35, 36, 38, 39, 40, 41, 42]
+    - {step: 35, expectation: 'The report tab is active again.'}
+    - {step: 37, expectation: 'The initial word is highlighted on return.'}
+    - {step: 38, expectation: 'The first report row has not changed.'}
+    - {step: 40, expectation: 'Exactly 704 usage marks are restored without duplicates.'}
+    - {step: 41, expectation: 'The first mark is still attached to line 1.'}
+    - {step: 42, expectation: 'The last mark is still attached to line 704.'}
+    - {step: 43, expectation: 'No language server or SDK discovery started.'}
+    - {step: 44, expectation: 'The accessible name identifies the first line and the usage kind.'}
+    - {step: 45, expectation: 'The last accessible name identifies line 704 and the usage kind.'}
+    - {step: 46, expectation: 'The final mark has a current tooltip for line 704.'}
+    - {step: 47, expectation: 'No runtime errors occurred.'}
+    results: [35, 37, 38, 40, 41, 42, 43, 44, 45, 46, 47]
   native:
   - {check: Native reads and WebView usage markers, method: automated, reason: Only the packaged desktop can read the actual workspace files.}
   visual:
