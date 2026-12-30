@@ -64,7 +64,7 @@ struct Prompt {
     session_id: String,
 }
 
-fn plain(s: &str, limit: usize) -> bool {
+pub(super) fn plain(s: &str, limit: usize) -> bool {
     !s.trim().is_empty()
         && s.len() <= limit
         && !restricted(s, &EphemeralSecretFilter::new(0, vec![]))
@@ -74,7 +74,7 @@ fn plain(s: &str, limit: usize) -> bool {
         && !s.contains("AIza")
 }
 
-fn canonical(manifest: &Manifest, text: &str) -> Result<String> {
+pub(super) fn canonical(manifest: &Manifest, text: &str) -> Result<String> {
     if !manifest.gemini() || !plain(text, 16 * 1024) {
         return Err(denied());
     }
@@ -113,6 +113,7 @@ pub(super) struct Input {
     pub(super) digest: String,
     pub(super) session: String,
     pub(super) revision: i64,
+    pub(super) context: Option<super::review::dialog::Binding>,
 }
 
 pub(super) fn in_foreground(s: &OrchestrationStore, bound: &Bound) -> Result<bool> {
@@ -159,6 +160,7 @@ pub(super) fn objective(bound: &Bound, s: &OrchestrationStore, epoch: i64) -> Re
         digest: digest(canonical(&bound.manifest, &text)?.as_bytes()),
         session,
         revision,
+        context: super::review::dialog::binding(s, bound)?,
     })
 }
 

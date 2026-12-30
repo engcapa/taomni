@@ -4306,6 +4306,16 @@
 - `[data-testid="fleet-model-progress"]` — display [optional] — F-WS-6.fleet-model-progress
 - `[data-testid="fleet-model-stale"]` — display [optional] — F-WS-6.fleet-model-stale
 - `[data-testid="fleet-gemini-help"]` — display [optional] — F-WS-6.fleet-gemini-help
+- `[data-testid="fleet-gemini-followup"]` — display [optional] — F-WS-6.fleet-gemini-followup
+- `[data-testid="fleet-gemini-prompt"]` — display [optional] — F-WS-6.fleet-gemini-prompt
+- `[data-testid="fleet-gemini-question"]` — interactive [optional] — F-WS-6.fleet-gemini-question
+- `[data-testid="fleet-gemini-invalid"]` — display [optional] — F-WS-6.fleet-gemini-invalid
+- `[data-testid="fleet-gemini-price"]` — interactive [optional] — F-WS-6.fleet-gemini-price
+- `[data-testid="fleet-gemini-share"]` — interactive [optional] — F-WS-6.fleet-gemini-share
+- `[data-testid="fleet-gemini-prepare"]` — interactive [optional] — F-WS-6.fleet-gemini-prepare
+- `[data-testid="fleet-gemini-clear"]` — interactive [optional] — F-WS-6.fleet-gemini-clear
+- `[data-testid="fleet-gemini-planned"]` — display [optional] — F-WS-6.fleet-gemini-planned
+- `[data-testid="fleet-gemini-context"]` — display [optional] — F-WS-6.fleet-gemini-context
 - `[data-testid="fleet-gemini-answer"]` — display [optional] — F-WS-6.fleet-gemini-answer
 - `[data-testid="fleet-gemini-accept"]` — interactive [optional] — F-WS-6.fleet-gemini-accept
 - `[data-testid="fleet-gemini-fail"]` — interactive [optional] — F-WS-6.fleet-gemini-fail

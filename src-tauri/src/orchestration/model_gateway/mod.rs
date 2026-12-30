@@ -29,6 +29,7 @@ mod route;
 mod streamed;
 pub(super) use contract::{Manifest, fingerprint};
 pub(super) use review::Reviews;
+pub(super) use review::dialog::{Context as GeminiContext, check_plan as check_gemini_plan};
 pub(crate) use review::{Decision, execute};
 
 pub(crate) const COMMAND: &str = "orchestration_model_review";

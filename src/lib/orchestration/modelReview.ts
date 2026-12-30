@@ -10,6 +10,7 @@ type Identified = Base & { operationId: string };
 export type ModelTicket = Identified & {
   review: string;
   ceiling?: ChargeCeiling | null;
+  contextReview?: string;
   taskId: string;
   provider?: BillingProvider;
   model: string;
@@ -58,6 +59,7 @@ export function canReviewModel(agent: string | undefined, capabilities: readonly
 function matchesProvider(report: ModelTicket, target: ModelTarget) {
   if (typeof report.model !== "string") return false;
   if (target.agentId === geminiAgent) return geminiTicket(report);
+  if ("contextReview" in report) return false;
   if (target.agentId === "Codex") {
     return report.provider === "codex" && report.endpoint === "https://api.openai.com/v1/responses"
       && /^gpt-[a-z0-9.-]{1,92}$/.test(report.model);
@@ -112,9 +114,9 @@ export function validReport(report: ModelReport, target: ModelTarget): boolean {
     || (report.exercise !== undefined && typeof report.exercise !== "boolean")
     || (report.exercise && !report.previewOnly)
     || (report.previewOnly !== undefined && typeof report.previewOnly !== "boolean")) return false;
-  if (target.agentId === geminiAgent && report.responseStream) {
+  if (target.agentId === geminiAgent && (report.responseStream || report.contextReview)) {
     const allowed = ["taskId", "dispatchId", "generation", "status", "review", "operationId", "provider", "model",
-      "endpoint", "ceiling", "accountAlias", "expiresAtMs", "responseStream", "verifiedBytes", "availabilityCheck", "previewOnly"];
+      "endpoint", "ceiling", "accountAlias", "expiresAtMs", "responseStream", "verifiedBytes", "availabilityCheck", "previewOnly", "contextReview"];
     if (report.status === "pending") allowed.push("body", "beta", "route");
     if (!Object.keys(report).every((k) => allowed.includes(k))) return false;
   }
@@ -125,7 +127,7 @@ export function validReport(report: ModelReport, target: ModelTarget): boolean {
   try {
     const body = JSON.parse(report.body);
     if (target.agentId === geminiAgent) {
-      return report.beta === null && !("key" in report) && !("text" in report) && geminiBody(report.body, body);
+      return report.beta === null && !("key" in report) && !("text" in report) && geminiBody(report.body, body, !!report.contextReview);
     }
     if (body?.model !== report.model || (report.responseStream !== undefined && report.responseStream !== (body.stream === true))) return false;
     if (target.agentId === "Codex") return report.beta === null && responsesBody(body);
@@ -156,7 +158,7 @@ export function streamUpdate(previous: ModelTicket, next: ModelReport, target: M
   if (next.status !== "sending") return ["confirmed", "unknown", "failed"].includes(next.status)
     && !("body" in next || "key" in next || "verifiedBytes" in next);
   return next.responseStream === true && next.review === previous.review && next.accountAlias === previous.accountAlias
-    && next.provider === previous.provider && next.model === previous.model && next.endpoint === previous.endpoint
+    && next.contextReview === previous.contextReview && next.provider === previous.provider && next.model === previous.model && next.endpoint === previous.endpoint
     && next.expiresAtMs === previous.expiresAtMs && next.availabilityCheck === previous.availabilityCheck
     && next.ceiling?.totalNanoUsd === previous.ceiling?.totalNanoUsd
     && next.ceiling?.requestNanoUsd === previous.ceiling?.requestNanoUsd

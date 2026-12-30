@@ -293,7 +293,8 @@ impl OrchestrationStore {
 }
 
 /// Every approved model has a read-only task and a distinct destination.
-/// Gemini also signs off on the literal objective as its sole prompt.
+/// The Gemini CLI sees only the literal objective. A reviewed dialog
+/// pair can be added by Core only after a separate personal decision.
 pub(super) fn model_selection(
     input: &super::CreateRunParams,
     optional_scope: &[String],

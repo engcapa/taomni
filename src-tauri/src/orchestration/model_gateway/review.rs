@@ -19,6 +19,8 @@ use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
+#[path = "gemini/dialog.rs"]
+pub(super) mod dialog;
 #[path = "gemini/owner.rs"]
 mod owner;
 pub(super) use owner::save_gemini;
@@ -67,6 +69,13 @@ pub(super) struct Challenge {
     pub expires: i64,
     pub default_route: Choice,
     pub abort: CancellationToken,
+}
+
+impl Drop for Challenge {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        self.request.body.zeroize();
+    }
 }
 
 struct Entry {
@@ -120,7 +129,7 @@ impl Drop for Registration {
 
 pub(super) fn request(
     state: Arc<Bound>,
-    request: Projection,
+    mut request: Projection,
 ) -> Result<(Registration, oneshot::Receiver<Permit>)> {
     let owner = state.owner()?;
     let operation = uuid::Uuid::new_v4().to_string();
@@ -136,6 +145,12 @@ pub(super) fn request(
     if !super::gemini::matches_request(&state.manifest, &request, access.gemini_input.as_ref()) {
         return Err(denied());
     }
+    dialog::attach(&state, &access, &mut request)?;
+    let expires = access
+        .gemini_input
+        .as_ref()
+        .and_then(|input| input.context.as_ref())
+        .map_or(expires, |pair| pair.expires.min(expires));
     let review = digest(
         json!([
             "taomni.model.onetime.v1",
@@ -350,6 +365,14 @@ pub(crate) fn execute(
             "responseStream":challenge.request.stream,
             "verifiedBytes":challenge.stream_bytes.load(std::sync::atomic::Ordering::Acquire)
         });
+        if let Some(binding) = challenge
+            .access
+            .gemini_input
+            .as_ref()
+            .and_then(|input| input.context.as_ref())
+        {
+            view["contextReview"] = json!(binding.review);
+        }
         if waiting {
             view["body"] = json!(challenge.request.body);
             view["beta"] = json!(challenge.request.beta);

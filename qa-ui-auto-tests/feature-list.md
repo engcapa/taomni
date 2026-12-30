@@ -18167,6 +18167,46 @@ controls:
   selector: '[data-testid="fleet-gemini-help"]'
   kind: display
   optional: true
+- id: fleet-gemini-followup
+  selector: '[data-testid="fleet-gemini-followup"]'
+  kind: display
+  optional: true
+- id: fleet-gemini-prompt
+  selector: '[data-testid="fleet-gemini-prompt"]'
+  kind: display
+  optional: true
+- id: fleet-gemini-question
+  selector: '[data-testid="fleet-gemini-question"]'
+  kind: interactive
+  optional: true
+- id: fleet-gemini-invalid
+  selector: '[data-testid="fleet-gemini-invalid"]'
+  kind: display
+  optional: true
+- id: fleet-gemini-price
+  selector: '[data-testid="fleet-gemini-price"]'
+  kind: interactive
+  optional: true
+- id: fleet-gemini-share
+  selector: '[data-testid="fleet-gemini-share"]'
+  kind: interactive
+  optional: true
+- id: fleet-gemini-prepare
+  selector: '[data-testid="fleet-gemini-prepare"]'
+  kind: interactive
+  optional: true
+- id: fleet-gemini-clear
+  selector: '[data-testid="fleet-gemini-clear"]'
+  kind: interactive
+  optional: true
+- id: fleet-gemini-planned
+  selector: '[data-testid="fleet-gemini-planned"]'
+  kind: display
+  optional: true
+- id: fleet-gemini-context
+  selector: '[data-testid="fleet-gemini-context"]'
+  kind: display
+  optional: true
 - id: fleet-gemini-answer
   selector: '[data-testid="fleet-gemini-answer"]'
   kind: display
@@ -22678,6 +22718,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R901–R905 的 TC-AGENT-211 核对 Gemini 一次追问的原问答、独立额度、另行批准、拒绝和回执不明。真实 CLI 及签名账户、模型调用、两份计量、网络及撤权另需托管证据。
 
 R896–R900 的 TC-AGENT-210 覆盖 Linux 主窗口本人跨页选择 2 至 8 个先前批准的公开开发会话名称，逐个同意并允许原 Worker 一次领取整组。复核接收者、数量、顺序、单项变化阻止全部、未知回执和领取前撤回。浏览器只测界面，真实库、CLI、原始租约和撤权等待托管证据。TC-AGENT-NAMES-01 逐个点击八个移除按钮，核对每次剩余顺序、选择数量与焦点，清空后重新按不同顺序添加并取消。
 

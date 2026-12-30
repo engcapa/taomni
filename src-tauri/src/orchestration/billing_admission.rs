@@ -500,6 +500,15 @@ impl OrchestrationStore {
             super::pty_catalog::check(self, task, agent)?;
             return Ok(());
         }
+        #[cfg(target_os = "linux")]
+        if agent == "ACP · Gemini" {
+            super::model_gateway::check_gemini_plan(
+                self,
+                task,
+                managed && needs_broker && !resumed,
+                now,
+            )?;
+        }
         if !managed && (required.is_some() || needs_broker) {
             return Err(invalid());
         }

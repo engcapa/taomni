@@ -4,6 +4,8 @@ use super::*;
 use crate::orchestration::model_gateway::gemini as api;
 use rusqlite::params;
 
+#[path = "dialog_tests.rs"]
+pub(super) mod dialog_tests;
 #[path = "stream_tests.rs"]
 mod stream_tests;
 

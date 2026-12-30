@@ -23,6 +23,8 @@ pub(super) struct Report {
     revision: String,
     accepted: bool,
     confirmed: bool,
+    #[serde(default, deserialize_with = "super::dialog::present")]
+    next: Option<super::dialog::Next>,
 }
 
 pub(super) struct Reply {
@@ -102,6 +104,10 @@ pub(in crate::orchestration::model_gateway) fn save_gemini(
         return Err(denied());
     }
     let expires = now_ms().checked_add(RESULT_MS).ok_or_else(denied)?;
+    let expires = input
+        .context
+        .as_ref()
+        .map_or(expires, |pair| pair.expires.min(expires));
     let review = digest(
         json!([
             "taomni.gemini.owner.v1",
@@ -192,12 +198,22 @@ pub(super) fn read(
             json!({"status":"awaitingGeminiIdle","operationId":reply.operation}),
         ));
     }
-    Ok(Some(json!({
+    let mut result = json!({
         "status":"geminiResult","operationId":reply.operation,"review":reply.review,
         "taskId":reply.state.task,"revision":reply.revision()?,
         "provider":"google-gemini","model":reply.state.manifest.model,
         "accountAlias":reply.access.account,"text":reply.text.as_str(),"expiresAtMs":reply.expires
-    })))
+    });
+    if let Some(offer) = super::dialog::offer(
+        &store,
+        &reply.state,
+        &reply.access,
+        &reply.review,
+        reply.text.as_str(),
+    )? {
+        result["dialog"] = offer;
+    }
+    Ok(Some(result))
 }
 
 pub(super) fn finish(
@@ -208,6 +224,7 @@ pub(super) fn finish(
 ) -> Result<Value> {
     let reply = find(owner, dispatch)?.ok_or_else(denied)?;
     if !report.confirmed
+        || (report.next.is_some() && !report.accepted)
         || report.operation_id != reply.operation
         || report.review != reply.review
         || report.task_id != reply.state.task
@@ -215,6 +232,7 @@ pub(super) fn finish(
     {
         return Err(denied());
     }
+    let mut retained = None;
     let result = owner.commit_admitted(COMMAND, epoch, |s| {
         if !reply.check(s, epoch)?
             || !find(owner, dispatch)?.is_some_and(|r| Arc::ptr_eq(&r, &reply))
@@ -224,6 +242,22 @@ pub(super) fn finish(
             return Err(denied());
         }
         let now = now_ms();
+        let draft = if let Some(next) = &report.next {
+            let (context, draft) = super::dialog::prepare(
+                s,
+                &reply.state,
+                &reply.access,
+                &reply.review,
+                &reply.operation,
+                reply.text.as_str(),
+                reply.expires,
+                next,
+            )?;
+            retained = Some(context);
+            Some(draft)
+        } else {
+            None
+        };
         let (mut receipt, _) = s.worker_done(
             &WorkerDoneParams {
                 task_id: reply.state.task.clone(),
@@ -247,11 +281,21 @@ pub(super) fn finish(
             now,
         )
         .map_err(|e| store_msg_err(&e))?;
+        if let Some(plan) = draft {
+            retained.as_ref().ok_or_else(denied)?.valid(s, now_ms())?;
+            if reply.state.stop.is_cancelled() {
+                return Err(denied());
+            }
+            receipt["next"] = plan;
+        }
         receipt["operationId"] = json!(reply.operation);
         receipt["generation"] = json!(owner.generation());
         receipt["review"] = json!(reply.review);
         Ok(receipt)
     })?;
+    if let Some(context) = retained {
+        context.keep_until_expiry();
+    }
     remove(owner, dispatch, &reply.review);
     let _auth = owner.authority_guard(COMMAND, epoch)?;
     Ok(result)

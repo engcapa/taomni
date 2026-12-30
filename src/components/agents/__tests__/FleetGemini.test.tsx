@@ -266,3 +266,143 @@ it("confirms only the reviewed Google request and clears the field before the re
   expect(JSON.stringify(fleet.getState())).not.toContain("disposable-example-credential");
   absent("fleet-gemini-answer");
 });
+
+const next = (name: string) => "fleet-gemini-" + name;
+const question = "Explain the public example";
+const changeQuestion = (value: string) => fireEvent.change(el(next("question")), { target: { value } });
+async function followup() {
+  await open("gemini-result&geminiDialog=1");
+  refresh();
+  await screen.findByTestId(next("followup"));
+}
+
+async function plan() {
+  await followup();
+  changeQuestion(question);
+  click(next("share"));
+  expect(el(next("prepare"))).toBeDisabled();
+  click(next("price"));
+  el(next("prepare")).focus();
+  click(next("prepare"));
+  await screen.findByTestId(confirm);
+}
+
+it("presents the original pair and a new cost and clears both choices after any edit", async () => {
+  await followup();
+  expect(el(next("prompt"))).toHaveTextContent("Disposable Gemini objective");
+  expect(el(next("followup"))).toHaveTextContent("USD 0.02");
+  expect(el(next("share"))).toBeDisabled();
+  changeQuestion("token=example");
+  expect(el(next("invalid"))).toHaveTextContent("4096");
+  expect(el(next("prepare"))).toBeDisabled();
+  changeQuestion(question);
+  click(next("share"));
+  click(next("price"));
+  expect(el(next("prepare"))).toBeEnabled();
+  changeQuestion(question + " again");
+  expect(el(next("share"))).not.toBeChecked();
+  expect(el(next("price"))).not.toBeChecked();
+  act(() => setLocale("zh-CN"));
+  expect(el(next("followup"))).toHaveTextContent("单独设定运行上限");
+  click(next("clear"));
+  expect(el(next("question"))).toHaveValue("");
+  expect(el(next("question"))).toHaveFocus();
+  expect(submit()).toHaveLength(0);
+});
+
+it("cancels an owner confirmation, then sends only a new public question, identity and consent once", async () => {
+  await plan();
+  const message = el("confirm-dialog-message");
+  for (const part of [question, "T-141", "USD 0.02", "b".repeat(16), "gemini-test-model", "sends nothing"]) {
+    expect(message).toHaveTextContent(part);
+  }
+  expect(message).not.toHaveTextContent(answer);
+  await act(async () => { click("confirm-dialog-cancel"); });
+  await waitFor(() => expect(el(next("prepare"))).toHaveFocus());
+  expect(submit()).toHaveLength(0);
+  click(next("prepare"));
+  const button = await screen.findByTestId(confirm);
+  await act(async () => { fireEvent.click(button); fireEvent.click(button); });
+  await waitFor(() => expect(el("fleet-model-status")).toHaveTextContent("could not be verified"));
+  expect(submit()).toHaveLength(1);
+  expect(submit()[0][1].request.report.next).toEqual({
+    review: "9".repeat(64), limitNano: "20000000", question, approveLimit: true, sharePair: true, createPlan: true,
+  });
+  expect(JSON.stringify(submit())).not.toContain(answer);
+  absent(next("answer"));
+  absent(next("planned"));
+});
+
+it.each(["vault", "role", "task", "permission"])("does not plan from a stale decision after a %s change", async (change) => {
+  await plan();
+  const confirmButton = el(confirm);
+  act(() => {
+    if (change === "permission") fleet.setState({ capabilities: fleet.getState().capabilities.filter((c) => c !== "model.geminiDialog") });
+    if (change === "role") fleet.setState({ windowLabel: "other" });
+    if (change === "vault") vault.setState({ state: "locked", requiresUnlock: true, securityEpoch: 10 });
+    if (change === "task") fleet.setState({ tasks: fleet.getState().tasks.map((row) => ({ ...row, revision: "10" })) });
+  });
+  await waitFor(() => absent(confirm));
+  fireEvent.click(confirmButton);
+  expect(submit()).toHaveLength(0);
+  absent(next("question"));
+});
+
+it("shows all three messages in order only under the distinct owner capability", async () => {
+  await open("gemini-review&geminiDialog=1");
+  refresh();
+  const content = await screen.findByTestId("fleet-model-body");
+  expect(el(next("context"))).toHaveTextContent("Check all three entries");
+  expect(JSON.parse(content.textContent!).contents).toEqual([
+    { role: "user", parts: [{ text: "Disposable Gemini objective" }] },
+    { role: "model", parts: [{ text: answer }] },
+    { role: "user", parts: [{ text: question }] },
+  ]);
+  absent("fleet-model-allow");
+  act(() => fleet.setState({ capabilities: fleet.getState().capabilities.filter((c) => c !== "model.geminiDialog") }));
+  absent("fleet-model-body");
+  absent(next("context"));
+  expect(submit()).toHaveLength(0);
+});
+
+it("displays only the two new identifiers after matching both the original decision and the separate plan", async () => {
+  let expires = 0;
+  const taskId = "task-" + "b".repeat(32);
+  const runId = "run-" + "d".repeat(32);
+  invoke.mockImplementation(async (name, args) => {
+    if (name !== command) return invokeOrchestration(name, args);
+    if (!args.request.report) {
+      const result = await invokeOrchestration(name, args) as { expiresAtMs: number };
+      expires = result.expiresAtMs;
+      return result;
+    }
+    return {
+      ...request, taskId: "T-141", review: "f".repeat(64), operationId: fixture().operationId,
+      status: "reportAccepted", outcome: "succeeded", next: {
+        taskId, runId, review: "9".repeat(64), expiresAtMs: expires, contextReview: "1".repeat(64),
+        limitNano: "20000000", question, status: "planned",
+      },
+    };
+  });
+  await plan();
+  const pull = vi.spyOn(fleet.getState(), "refresh").mockResolvedValue();
+  await act(async () => { click(confirm); });
+  expect(await screen.findByTestId(next("planned"))).toHaveTextContent(runId);
+  expect(el(next("planned"))).toHaveTextContent(taskId);
+  expect(el(next("planned"))).not.toHaveTextContent(question);
+  expect(el(next("planned"))).not.toHaveTextContent(answer);
+  expect(pull).toHaveBeenCalledOnce();
+  expect(submit()).toHaveLength(1);
+  absent("fleet-model-key");
+  absent("fleet-model-allow");
+  absent(next("answer"));
+});
+
+it("does not offer a second question when the signed one-call protocol is used", async () => {
+  await result();
+  absent(next("question"));
+  absent(next("share"));
+  absent(next("followup"));
+  expect(el(next("accept"))).toBeEnabled();
+  expect(el(next("fail"))).toBeEnabled();
+});

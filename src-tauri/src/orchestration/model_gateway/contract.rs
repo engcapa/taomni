@@ -23,6 +23,10 @@ enum Protocol {
     Gemini,
     #[serde(rename = "taomni.gemini.stream.v1")]
     GeminiStream,
+    #[serde(rename = "taomni.gemini.dialog.v1")]
+    GeminiDialog,
+    #[serde(rename = "taomni.gemini.dialog.stream.v1")]
+    GeminiDialogStream,
 }
 const MAX_TOOL_COUNT: usize = 128;
 
@@ -97,9 +101,22 @@ impl Manifest {
         let prefix = match value.protocol {
             Protocol::Messages => "claude-",
             Protocol::Responses => "gpt-",
-            Protocol::Gemini | Protocol::GeminiStream => "gemini-",
+            Protocol::Gemini
+            | Protocol::GeminiStream
+            | Protocol::GeminiDialog
+            | Protocol::GeminiDialogStream => "gemini-",
         };
         if provider != value.provider()
+            || (value.dialog()
+                && !value
+                    .all_in_request_nano_usd
+                    .as_deref()
+                    .is_some_and(|price| {
+                        price.len() <= 18
+                            && !price.starts_with('0')
+                            && !price.is_empty()
+                            && price.bytes().all(|b| b.is_ascii_digit())
+                    }))
             || (value.gemini()
                 && (value.max_requests != 1
                     || value.max_output_tokens > 8192
@@ -128,11 +145,27 @@ impl Manifest {
     }
 
     pub(super) fn gemini(&self) -> bool {
-        matches!(self.protocol, Protocol::Gemini | Protocol::GeminiStream)
+        matches!(
+            self.protocol,
+            Protocol::Gemini
+                | Protocol::GeminiStream
+                | Protocol::GeminiDialog
+                | Protocol::GeminiDialogStream
+        )
+    }
+
+    pub(super) fn dialog(&self) -> bool {
+        matches!(
+            self.protocol,
+            Protocol::GeminiDialog | Protocol::GeminiDialogStream
+        )
     }
 
     pub(super) fn gemini_stream(&self) -> bool {
-        self.protocol == Protocol::GeminiStream
+        matches!(
+            self.protocol,
+            Protocol::GeminiStream | Protocol::GeminiDialogStream
+        )
     }
 
     pub(super) fn responses(&self) -> bool {
@@ -143,7 +176,10 @@ impl Manifest {
         match self.protocol {
             Protocol::Messages => "claude-code",
             Protocol::Responses => "codex",
-            Protocol::Gemini | Protocol::GeminiStream => "google-gemini",
+            Protocol::Gemini
+            | Protocol::GeminiStream
+            | Protocol::GeminiDialog
+            | Protocol::GeminiDialogStream => "google-gemini",
         }
     }
 
@@ -151,7 +187,10 @@ impl Manifest {
         match self.protocol {
             Protocol::Messages => "Claude Code",
             Protocol::Responses => "Codex",
-            Protocol::Gemini | Protocol::GeminiStream => "ACP · Gemini",
+            Protocol::Gemini
+            | Protocol::GeminiStream
+            | Protocol::GeminiDialog
+            | Protocol::GeminiDialogStream => "ACP · Gemini",
         }
     }
 
@@ -159,11 +198,11 @@ impl Manifest {
         match self.protocol {
             Protocol::Messages => "https://api.anthropic.com/v1/messages".into(),
             Protocol::Responses => "https://api.openai.com/v1/responses".into(),
-            Protocol::GeminiStream => format!(
+            Protocol::GeminiStream | Protocol::GeminiDialogStream => format!(
                 "https://generativelanguage.googleapis.com/v1beta/models/{}:streamGenerateContent?alt=sse",
                 self.model
             ),
-            Protocol::Gemini => format!(
+            Protocol::Gemini | Protocol::GeminiDialog => format!(
                 "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent",
                 self.model
             ),
@@ -174,7 +213,10 @@ impl Manifest {
         match self.protocol {
             Protocol::Messages => "model:anthropic",
             Protocol::Responses => "model:openai",
-            Protocol::Gemini | Protocol::GeminiStream => "model:google-gemini",
+            Protocol::Gemini
+            | Protocol::GeminiStream
+            | Protocol::GeminiDialog
+            | Protocol::GeminiDialogStream => "model:google-gemini",
         }
     }
 
@@ -183,7 +225,11 @@ impl Manifest {
     pub(in crate::orchestration) fn rotation_scope(&self) -> String {
         digest(
             serde_json::json!([
-                "taomni.model.rotation.v1",
+                if self.dialog() {
+                    "taomni.model.dialog-rotation.v1"
+                } else {
+                    "taomni.model.rotation.v1"
+                },
                 self.endpoint(),
                 self.model,
                 self.cli_sha256,

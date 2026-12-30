@@ -1,0 +1,743 @@
+id: TC-AGENT-211
+title: Review an earlier Gemini exchange for one separately funded follow-up
+description: Check the signed option, original pair, new question, price, permission changes, keyboard handling and uncertain delivery.
+  The browser cannot send to Google or supply an approval receipt.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 220
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=gemini-result&geminiDialog=1
+- vault_first_run: qa-agent-211
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-model-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-gemini-help"]'
+    contains: within five minutes
+- press:
+    selector: '[data-testid="fleet-model-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-gemini-followup"]'
+- assert_text:
+    selector: '[data-testid="fleet-gemini-answer"]'
+    contains: <b>Plain text</b>
+- assert_text:
+    selector: '[data-testid="fleet-gemini-prompt"]'
+    contains: Disposable Gemini objective
+- assert_text:
+    selector: '[data-testid="fleet-gemini-followup"]'
+    contains: USD 0.02
+- assert_text:
+    selector: '[data-testid="fleet-gemini-followup"]'
+    contains: saved as a task objective
+- assert_text:
+    selector: '[data-testid="fleet-gemini-followup"]'
+    contains: Locking the Vault
+- assert_disabled: '[data-testid="fleet-gemini-share"]'
+- assert_disabled: '[data-testid="fleet-gemini-price"]'
+- assert_disabled: '[data-testid="fleet-gemini-prepare"]'
+- assert_disabled: '[data-testid="fleet-gemini-clear"]'
+- fill:
+    selector: '[data-testid="fleet-gemini-question"]'
+    value: token=example
+- assert_text:
+    selector: '[data-testid="fleet-gemini-invalid"]'
+    contains: '4096'
+- assert_disabled: '[data-testid="fleet-gemini-share"]'
+- fill:
+    selector: '[data-testid="fleet-gemini-question"]'
+    value: Explain the public example
+- press:
+    selector: '[data-testid="fleet-gemini-share"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-gemini-prepare"]'
+- press:
+    selector: '[data-testid="fleet-gemini-price"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-gemini-prepare"]'
+- fill:
+    selector: '[data-testid="fleet-gemini-question"]'
+    value: A different question
+- assert_disabled: '[data-testid="fleet-gemini-prepare"]'
+- press:
+    selector: '[data-testid="fleet-gemini-clear"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-gemini-question"]'
+- assert_disabled: '[data-testid="fleet-gemini-share"]'
+- assert_disabled: '[data-testid="fleet-gemini-price"]'
+- fill:
+    selector: '[data-testid="fleet-gemini-question"]'
+    value: Explain the public example
+- press:
+    selector: '[data-testid="fleet-gemini-share"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-gemini-prepare"]'
+- press:
+    selector: '[data-testid="fleet-gemini-price"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-gemini-prepare"]'
+- press:
+    selector: '[data-testid="fleet-gemini-prepare"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: T-141
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: gemini-test-model
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: bbbbbbbbbbbbbbbb
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: USD 0.02
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Explain the public example
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: sends nothing
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-gemini-prepare"]'
+- assert_not_visible: '[data-testid="fleet-gemini-planned"]'
+- assert_text:
+    selector: '[data-testid="fleet-gemini-answer"]'
+    contains: Disposable Gemini answer
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=gemini-review&geminiDialog=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-model-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-gemini-help"]'
+    contains: within five minutes
+- press:
+    selector: '[data-testid="fleet-model-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-model-body"]'
+- assert_text:
+    selector: '[data-testid="fleet-gemini-context"]'
+    contains: Check all three entries
+- assert_text:
+    selector: '[data-testid="fleet-model-target"]'
+    contains: https://generativelanguage.googleapis.com/v1beta/models/gemini-test-model:generateContent
+- assert_text:
+    selector: '[data-testid="fleet-model-target"]'
+    contains: USD 0.02
+- assert_text:
+    selector: '[data-testid="fleet-model-body"]'
+    contains: Disposable Gemini objective
+- assert_text:
+    selector: '[data-testid="fleet-model-body"]'
+    contains: '"role":"model"'
+- assert_text:
+    selector: '[data-testid="fleet-model-body"]'
+    contains: Disposable Gemini answer
+- assert_text:
+    selector: '[data-testid="fleet-model-body"]'
+    contains: Explain the public example
+- assert_text:
+    selector: '[data-testid="fleet-model-body"]'
+    contains: '"candidateCount":1'
+- assert_not_visible: '[data-testid="fleet-model-key"]'
+- assert_not_visible: '[data-testid="fleet-model-allow"]'
+- click: '[data-testid="fleet-model-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-model-status"]'
+    contains: No verified receipt
+- assert_not_visible: '[data-testid="fleet-model-body"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=gemini-result&geminiDialog=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-model-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-gemini-help"]'
+    contains: within five minutes
+- press:
+    selector: '[data-testid="fleet-model-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-gemini-followup"]'
+- fill:
+    selector: '[data-testid="fleet-gemini-question"]'
+    value: Explain the public example
+- press:
+    selector: '[data-testid="fleet-gemini-share"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-gemini-prepare"]'
+- press:
+    selector: '[data-testid="fleet-gemini-price"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-gemini-prepare"]'
+- press:
+    selector: '[data-testid="fleet-gemini-prepare"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: T-141
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: gemini-test-model
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: bbbbbbbbbbbbbbbb
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: USD 0.02
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Explain the public example
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: sends nothing
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-model-status"]'
+- assert_text:
+    selector: '[data-testid="fleet-model-status"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-gemini-answer"]'
+- assert_not_visible: '[data-testid="fleet-gemini-prepare"]'
+- assert_not_visible: '[data-testid="fleet-gemini-prompt"]'
+- assert_not_visible: '[data-testid="fleet-gemini-planned"]'
+- assert_not_visible: '[data-testid="fleet-gemini-question"]'
+- assert_enabled: '[data-testid="fleet-model-read"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=gemini-result
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-model-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-gemini-help"]'
+    contains: within five minutes
+- press:
+    selector: '[data-testid="fleet-model-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-gemini-answer"]'
+- assert_enabled: '[data-testid="fleet-gemini-accept"]'
+- assert_enabled: '[data-testid="fleet-gemini-fail"]'
+- assert_not_visible: '[data-testid="fleet-gemini-followup"]'
+- assert_not_visible: '[data-testid="fleet-gemini-prepare"]'
+- assert_not_visible: '[data-testid="fleet-gemini-question"]'
+- assert_not_visible: '[data-testid="fleet-gemini-price"]'
+- assert_not_visible: '[data-testid="fleet-gemini-context"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=gemini-review&geminiDialog=old
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-model-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-gemini-help"]'
+    contains: within five minutes
+- press:
+    selector: '[data-testid="fleet-model-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-model-status"]'
+- assert_not_visible: '[data-testid="fleet-model-body"]'
+- assert_not_visible: '[data-testid="fleet-gemini-context"]'
+- assert_not_visible: '[data-testid="fleet-model-key"]'
+- assert_not_visible: '[data-testid="fleet-model-allow"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Keep the earlier exchange local until two explicit decisions and a separate owner confirmation.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-FOC-02
+    - UI-BTN-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 9
+    - 20
+    - 23
+    - 24
+    - 26
+    - 28
+    - 30
+    - 34
+    - 35
+    - 37
+    - 39
+    - 47
+    checkpoints:
+    - step: 3
+      expectation: Open the isolated owner profile.
+    - step: 5
+      expectation: The signed plan is ready to inspect.
+    - step: 7
+      expectation: Inspect the original task in the main window.
+    - step: 8
+      expectation: Explain the short lifetime of the answer.
+    - step: 10
+      expectation: Show this option only for a signed conversation.
+    - step: 11
+      expectation: Do not interpret an answer as HTML.
+    - step: 12
+      expectation: Check the exact source prompt.
+    - step: 13
+      expectation: Show the separate cap for a single new request.
+    - step: 14
+      expectation: Distinguish the saved question from the ephemeral pair.
+    - step: 15
+      expectation: Explain how temporary access ends.
+    - step: 16
+      expectation: No draft or prior decision.
+    - step: 17
+      expectation: No draft or prior decision.
+    - step: 18
+      expectation: No draft or prior decision.
+    - step: 19
+      expectation: No draft or prior decision.
+    - step: 21
+      expectation: Reject secrets and show the UTF-8 size rule.
+    - step: 22
+      expectation: Prevent approval of a private question.
+    - step: 25
+      expectation: Disclosure alone cannot create a new run.
+    - step: 27
+      expectation: Both decisions were made on this draft.
+    - step: 29
+      expectation: Editing the question withdraws the previous approvals.
+    - step: 31
+      expectation: Return to the original question input.
+    - step: 32
+      expectation: Discard both confirmations on clear.
+    - step: 33
+      expectation: The limit requires a new decision.
+    - step: 36
+      expectation: Disclosure alone cannot create a new run.
+    - step: 38
+      expectation: Both decisions were made on this draft.
+    - step: 40
+      expectation: No changes before the final owner decision.
+    - step: 41
+      expectation: Check the original identity, question and separate new limit.
+    - step: 42
+      expectation: Check the original identity, question and separate new limit.
+    - step: 43
+      expectation: Check the original identity, question and separate new limit.
+    - step: 44
+      expectation: Check the original identity, question and separate new limit.
+    - step: 45
+      expectation: Check the original identity, question and separate new limit.
+    - step: 46
+      expectation: Check the original identity, question and separate new limit.
+    - step: 48
+      expectation: Return to the owner control after keyboard cancellation.
+    - step: 49
+      expectation: No plan from cancellation.
+    - step: 50
+      expectation: The original answer remains available.
+    - step: 51
+      expectation: Keep the owner window responsive.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 10
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 17
+    - 18
+    - 19
+    - 21
+    - 22
+    - 25
+    - 27
+    - 29
+    - 31
+    - 32
+    - 33
+    - 36
+    - 38
+    - 40
+    - 41
+    - 42
+    - 43
+    - 44
+    - 45
+    - 46
+    - 48
+    - 49
+    - 50
+    - 51
+  - id: R2
+    requirement: Show all the exact outbound text together and check the original price and endpoint.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-FOC-02
+    - UI-BTN-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 52
+    - 54
+    - 56
+    - 59
+    - 71
+    checkpoints:
+    - step: 53
+      expectation: Open the isolated owner profile.
+    - step: 55
+      expectation: The signed plan is ready to inspect.
+    - step: 57
+      expectation: Inspect the original task in the main window.
+    - step: 58
+      expectation: Explain the short lifetime of the answer.
+    - step: 60
+      expectation: The approval targets the new plan only.
+    - step: 61
+      expectation: Explain the extra disclosure.
+    - step: 62
+      expectation: Use only the signed endpoint.
+    - step: 63
+      expectation: Confirm one new strict limit.
+    - step: 64
+      expectation: Review the exact serialized pair and new question.
+    - step: 65
+      expectation: Review the exact serialized pair and new question.
+    - step: 66
+      expectation: Review the exact serialized pair and new question.
+    - step: 67
+      expectation: Review the exact serialized pair and new question.
+    - step: 68
+      expectation: Review the exact serialized pair and new question.
+    - step: 69
+      expectation: The browser cannot collect a credential.
+    - step: 70
+      expectation: No external request can be approved in the browser.
+    - step: 72
+      expectation: Require another read after an uncertain response.
+    - step: 73
+      expectation: Discard private request material on withdrawal.
+    - step: 74
+      expectation: Keep the owner window responsive.
+    results:
+    - 53
+    - 55
+    - 57
+    - 58
+    - 60
+    - 61
+    - 62
+    - 63
+    - 64
+    - 65
+    - 66
+    - 67
+    - 68
+    - 69
+    - 70
+    - 72
+    - 73
+    - 74
+  - id: R3
+    requirement: An uncertain acknowledgement cannot queue a second plan or report the previous task as successful.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-FOC-02
+    - UI-BTN-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 75
+    - 77
+    - 79
+    - 82
+    - 84
+    - 85
+    - 87
+    - 89
+    - 97
+    checkpoints:
+    - step: 76
+      expectation: Open the isolated owner profile.
+    - step: 78
+      expectation: The signed plan is ready to inspect.
+    - step: 80
+      expectation: Inspect the original task in the main window.
+    - step: 81
+      expectation: Explain the short lifetime of the answer.
+    - step: 83
+      expectation: Start from another fresh decision.
+    - step: 86
+      expectation: Disclosure alone cannot create a new run.
+    - step: 88
+      expectation: Both decisions were made on this draft.
+    - step: 90
+      expectation: No changes before the final owner decision.
+    - step: 91
+      expectation: Check the original identity, question and separate new limit.
+    - step: 92
+      expectation: Check the original identity, question and separate new limit.
+    - step: 93
+      expectation: Check the original identity, question and separate new limit.
+    - step: 94
+      expectation: Check the original identity, question and separate new limit.
+    - step: 95
+      expectation: Check the original identity, question and separate new limit.
+    - step: 96
+      expectation: Check the original identity, question and separate new limit.
+    - step: 98
+      expectation: Check the owner report result.
+    - step: 99
+      expectation: Refuse to infer a new run identifier.
+    - step: 100
+      expectation: Nothing can be repeated from the uncertain decision.
+    - step: 101
+      expectation: Nothing can be repeated from the uncertain decision.
+    - step: 102
+      expectation: Nothing can be repeated from the uncertain decision.
+    - step: 103
+      expectation: Nothing can be repeated from the uncertain decision.
+    - step: 104
+      expectation: Nothing can be repeated from the uncertain decision.
+    - step: 105
+      expectation: Require an explicit refresh.
+    - step: 106
+      expectation: Keep the owner window responsive.
+    results:
+    - 76
+    - 78
+    - 80
+    - 81
+    - 83
+    - 86
+    - 88
+    - 90
+    - 91
+    - 92
+    - 93
+    - 94
+    - 95
+    - 96
+    - 98
+    - 99
+    - 100
+    - 101
+    - 102
+    - 103
+    - 104
+    - 105
+    - 106
+  - id: R4
+    requirement: Keep a conventional signed response fully independent.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-FOC-02
+    - UI-BTN-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 107
+    - 109
+    - 111
+    - 114
+    checkpoints:
+    - step: 108
+      expectation: Open the isolated owner profile.
+    - step: 110
+      expectation: The signed plan is ready to inspect.
+    - step: 112
+      expectation: Inspect the original task in the main window.
+    - step: 113
+      expectation: Explain the short lifetime of the answer.
+    - step: 115
+      expectation: An ordinary answer can be reviewed.
+    - step: 116
+      expectation: The original success report remains available.
+    - step: 117
+      expectation: The original failure report remains available.
+    - step: 118
+      expectation: Existing one-call approvals do not support a context transfer.
+    - step: 119
+      expectation: Existing one-call approvals do not support a context transfer.
+    - step: 120
+      expectation: Existing one-call approvals do not support a context transfer.
+    - step: 121
+      expectation: Existing one-call approvals do not support a context transfer.
+    - step: 122
+      expectation: Existing one-call approvals do not support a context transfer.
+    - step: 123
+      expectation: Keep the owner window responsive.
+    results:
+    - 108
+    - 110
+    - 112
+    - 113
+    - 115
+    - 116
+    - 117
+    - 118
+    - 119
+    - 120
+    - 121
+    - 122
+    - 123
+  - id: R5
+    requirement: Withhold the earlier pair and all approval actions if the additional capability is missing.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-FOC-02
+    - UI-BTN-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 124
+    - 126
+    - 128
+    - 131
+    checkpoints:
+    - step: 125
+      expectation: Open the isolated owner profile.
+    - step: 127
+      expectation: The signed plan is ready to inspect.
+    - step: 129
+      expectation: Inspect the original task in the main window.
+    - step: 130
+      expectation: Explain the short lifetime of the answer.
+    - step: 132
+      expectation: The stale offer does not expose private information.
+    - step: 133
+      expectation: An obsolete host has no right to present this exchange.
+    - step: 134
+      expectation: An obsolete host has no right to present this exchange.
+    - step: 135
+      expectation: An obsolete host has no right to present this exchange.
+    - step: 136
+      expectation: An obsolete host has no right to present this exchange.
+    - step: 137
+      expectation: Keep the owner window responsive.
+    results:
+    - 125
+    - 127
+    - 129
+    - 130
+    - 132
+    - 133
+    - 134
+    - 135
+    - 136
+    - 137
+  visual:
+  - check: Inspect both approvals, focus and untrusted text
+    method: manual
+    reason: Check both languages, themes, font-size endpoints, a narrow window and both byte limits. Verify keyboard, native IME,
+      focus return and no extra menu dispatch.
+  native:
+  - check: Verify isolated Gemini successor plans and withdrawal
+    method: external
+    reason: Use the paired Linux CLI and signed dialog manifest. Require orchestration_native_reviewed_gemini_context_denial and
+      separate real provider evidence for two different approved dispatches. Check no previous answer reaches the CLI, audit, portable
+      backup or persistent task.
+  - check: Verify isolated Gemini successor plans and withdrawal
+    method: external
+    reason: Verify original user, generation, account, price ceiling, approval and expiry before and after a login rotation, Vault
+      lock, process termination, untrusted route, restart and lost report. Check the separate usage and invoice pairs.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-KEY-01
+- UI-PAT-06

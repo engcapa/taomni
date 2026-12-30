@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useT } from "../../lib/i18n";
 import {
@@ -7,13 +7,14 @@ import {
   type ModelReport, type ModelRoute, type ModelTarget,
 } from "../../lib/orchestration/modelReview";
 import {
-  geminiAgent, geminiDecision, geminiReceipt, sameGeminiResult,
+  geminiAgent, geminiDecision, geminiReceipt, nextPlan, nextReceipt, sameGeminiResult,
 } from "../../lib/orchestration/geminiReview";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { AcpProxyFields } from "../settings/AcpProxyFields";
 import { Button } from "../ui/Button";
 import { usd } from "./budgetPeriod";
+import { FleetGeminiFollowup, type Followup } from "./FleetGeminiFollowup";
 import { useDeadline } from "./FleetApproval";
 
 const command = "orchestration_model_review";
@@ -58,6 +59,8 @@ function Review({ epoch, revision, ...target }: ModelTarget & { epoch: number; r
   const [hasKey, setHasKey] = useState(false);
   const [staleStream, setStaleStream] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [planned, setPlanned] = useState<{ runId: string; taskId: string }>();
+  const dialogEnabled = useOrchestrationStore((s) => s.capabilities.includes("model.geminiDialog"));
   const secret = useRef<HTMLInputElement>(null);
   const read = useRef<HTMLButtonElement>(null);
   const pending = useRef(false);
@@ -87,7 +90,18 @@ function Review({ epoch, revision, ...target }: ModelTarget & { epoch: number; r
         && task.dispatchState === "active" && task.requestedScope?.includes("model.request"));
   };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (dialogEnabled) return;
+    if (answer?.dialog || ticket?.contextReview) {
+      dialog.current?.abort();
+      setReport(undefined);
+      setResult("invalid");
+      if (secret.current) secret.current.value = "";
+      setHasKey(false);
+    }
+  }, [dialogEnabled, answer, ticket]);
+
+  useLayoutEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; dialog.current?.abort(); };
   }, []);
@@ -149,6 +163,7 @@ function Review({ epoch, revision, ...target }: ModelTarget & { epoch: number; r
     setHasKey(false);
     setReport(undefined);
     setResult(undefined);
+    setPlanned(undefined);
   }
 
   async function refresh() {
@@ -159,7 +174,9 @@ function Review({ epoch, revision, ...target }: ModelTarget & { epoch: number; r
     try {
       const reply = await invoke<ModelReport>(command, { request });
       if (!live()) return;
-      if (!validReport(reply, target) || (reply.status === "geminiResult" && reply.revision !== revision)) throw new Error();
+      if (!validReport(reply, target) || (reply.status === "geminiResult" && reply.revision !== revision)
+        || (("contextReview" in reply || (reply.status === "geminiResult" && reply.dialog))
+          && !useOrchestrationStore.getState().capabilities.includes("model.geminiDialog"))) throw new Error();
       setReport(reply);
       if (reply.status === "pending") setRoute(reply.route);
     } catch {
@@ -183,7 +200,8 @@ function Review({ epoch, revision, ...target }: ModelTarget & { epoch: number; r
         const confirmed = await confirmAppDialog({
           title: t("orchestration.modelSend"),
           signal: target.agentId === geminiAgent ? controller.signal : undefined,
-          message: (ticket.responseStream ? streamReview + "\n" : "")
+          message: (ticket.contextReview ? t("orchestration.geminiContext") + "\n" : "")
+            + (ticket.responseStream ? streamReview + "\n" : "")
             + (ticket.availabilityCheck ? t("orchestration.limitTrial") + "\n" : "") + t("orchestration.modelConsent", {
             model: ticket.model, endpoint: ticket.endpoint, account: ticket.accountAlias, via,
             pricing, bytes: new TextEncoder().encode(preview.body).length,
@@ -191,7 +209,8 @@ function Review({ epoch, revision, ...target }: ModelTarget & { epoch: number; r
           confirmLabel: t("orchestration.modelSend"),
           danger: true,
         });
-        if (!confirmed || controller.signal.aborted || !live()) return;
+        if (!confirmed || controller.signal.aborted || !live()
+          || (ticket.contextReview && !useOrchestrationStore.getState().capabilities.includes("model.geminiDialog"))) return;
         if (!secret.current?.value || Date.now() >= ticket.expiresAtMs) return;
         if (exercise && secret.current.value !== exerciseText) return;
       }
@@ -216,6 +235,46 @@ function Review({ epoch, revision, ...target }: ModelTarget & { epoch: number; r
     } catch {
       if (live()) { clear(); setResult("invalid"); }
     } finally {
+      pending.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  }
+
+  async function planNext(next: Followup) {
+    const current = () => next.current() && live() && useOrchestrationStore.getState().capabilities.includes("model.geminiDialog");
+    if (!answer?.dialog || expired || pending.current || !current()) return;
+    pending.current = true;
+    const controller = new AbortController();
+    dialog.current = controller;
+    let submitted = false;
+    const label = t("orchestration.geminiPrepare");
+    try {
+      const confirmed = await confirmAppDialog({
+        title: label, confirmLabel: label, danger: true, signal: controller.signal,
+        message: t("orchestration.geminiPrepareConfirm", {
+          task: answer.taskId, question: next.question, model: answer.model, account: answer.accountAlias,
+          amount: usd(answer.dialog.limitNano),
+        }),
+      });
+      if (!confirmed || controller.signal.aborted || !current() || Date.now() >= answer.expiresAtMs) return;
+      const report = nextPlan(answer, next.question);
+      submitted = true;
+      setBusy(true);
+      setReport(undefined);
+      const reply = await invoke(command, { request: { ...request, report } });
+      if (!live()) return;
+      const saved = nextReceipt(reply, answer, next.question);
+      if (!saved || !useOrchestrationStore.getState().capabilities.includes("model.geminiDialog")) {
+        setResult("uncertain");
+        return;
+      }
+      setPlanned(saved);
+      setResult("accepted");
+      void useOrchestrationStore.getState().refresh();
+    } catch {
+      if (submitted && live()) setResult("uncertain");
+    } finally {
+      if (dialog.current === controller) dialog.current = null;
       pending.current = false;
       if (mounted.current) setBusy(false);
     }
@@ -257,6 +316,9 @@ function Review({ epoch, revision, ...target }: ModelTarget & { epoch: number; r
     {status && <p role={["invalid", "unknown", "uncertain", "expired"].includes(status) ? "alert" : "status"}
       data-testid="fleet-model-status">{t(status === "confirmed" && target.agentId === geminiAgent
         ? "orchestration.geminiUnavailable" : states[status])}</p>}
+    {planned && <p role="status" className="break-all" data-testid="fleet-gemini-planned">
+      {t("orchestration.geminiPrepared", { run: planned.runId, task: planned.taskId })}
+    </p>}
     {expired && !answer && <p role="alert">{t("orchestration.modelExpired")}</p>}
     {answer && !expired && <>
       <p className="break-all">{answer.model} · {answer.accountAlias}</p>
@@ -273,8 +335,12 @@ function Review({ epoch, revision, ...target }: ModelTarget & { epoch: number; r
           {t("orchestration.geminiAccept")}
         </Button>
       </div>
+      {answer.dialog && dialogEnabled && <FleetGeminiFollowup key={answer.review} answer={answer} decide={planNext} />}
     </>}
     {ticket && !expired && <>
+      {ticket.contextReview && <p data-testid="fleet-gemini-context" role="status">
+        {t("orchestration.geminiContext")}
+      </p>}
       <p className="break-all" data-testid="fleet-model-target">
         {ticket.model} · {ticket.accountAlias} · {ticket.endpoint} · {pricing}
       </p>

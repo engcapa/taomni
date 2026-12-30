@@ -242,11 +242,15 @@ export function streamFixture(args: Record<string, unknown>, generation: string,
     if (request?.generation !== generation || request.dispatchId !== "disp-141" || Object.keys(request).length !== 2) {
       throw new Error("Native owner review required");
     }
+    const dialog = new URLSearchParams(location.search).has("geminiDialog");
+    const pair = [{ role: "user", parts: [{ text: "Disposable Gemini objective" }] },
+      { role: "model", parts: [{ text: "Disposable Gemini answer. <b>Plain text</b>" }] }];
     const ticket = { generation, dispatchId: "disp-141", taskId: "T-141", provider: "google-gemini",
       operationId: "10000000-0000-4000-8000-000000000000", model: "gemini-test-model", accountAlias: "b".repeat(16) };
     if (mode === "gemini-result") {
       state.geminiExpires ??= Date.now() + 300_000;
       return { ...ticket, status: "geminiResult", review: "f".repeat(64), revision: "4",
+        ...(dialog ? { dialog: { review: "9".repeat(64), prompt: "Disposable Gemini objective", limitNano: "20000000" } } : {}),
         expiresAtMs: state.geminiExpires, text: "Disposable Gemini answer. <b>Plain text</b>" };
     }
     const streamMode = new URLSearchParams(window.location.search).get("geminiStream");
@@ -263,7 +267,8 @@ export function streamFixture(args: Record<string, unknown>, generation: string,
       ceiling: { requestNanoUsd: "20000000", requests: 1, totalNanoUsd: "20000000" },
       endpoint: streamMode === "preview" ? streamEndpoint : "https://generativelanguage.googleapis.com/v1beta/models/gemini-test-model:generateContent",
       expiresAtMs: Date.now() + 120000, route: { mode: "settings" }, beta: null,
-      body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Disposable Gemini objective" }] }],
+      ...(dialog ? { contextReview: "c".repeat(64) } : {}),
+      body: JSON.stringify({ contents: dialog ? [...pair, { role: "user", parts: [{ text: "Explain the public example" }] }] : [pair[0]],
         generationConfig: { candidateCount: 1, responseMimeType: "text/plain", maxOutputTokens: 256 } }) };
   }
   if (mode === "model-stream" && request?.generation === generation

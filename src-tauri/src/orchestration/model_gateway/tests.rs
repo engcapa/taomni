@@ -177,7 +177,12 @@ async fn fixture_for(
     let profile = root.path();
     let provider = if matches!(
         document["protocol"].as_str(),
-        Some("taomni.gemini.generate.v1" | "taomni.gemini.stream.v1")
+        Some(
+            "taomni.gemini.generate.v1"
+                | "taomni.gemini.stream.v1"
+                | "taomni.gemini.dialog.v1"
+                | "taomni.gemini.dialog.stream.v1"
+        )
     ) {
         "google-gemini"
     } else if document["protocol"] == "taomni.responses.v1" {

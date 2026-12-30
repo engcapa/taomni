@@ -414,6 +414,8 @@ impl OrchestrationStore {
                     [
                         #[cfg(target_os = "linux")]
                         "delegate.alternateCoordinator".to_owned(),
+                        #[cfg(target_os = "linux")]
+                        "model.geminiDialog".to_owned(),
                         "billing.deliveryPickup".to_owned(),
                         "usage.dispatchAttribution".to_owned(),
                         #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]

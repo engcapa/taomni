@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { parseBillingBatch } from "./billingBatch";
-import { geminiAgent, geminiReceipt, type GeminiResult } from "./geminiReview";
+import { geminiAgent, geminiReceipt, nextPlan, nextReceipt, validNextQuestion, type GeminiResult } from "./geminiReview";
 import { accepted, canReviewModel, validReport, type ModelPreview, type ModelReport } from "./modelReview";
 import { accountProvider } from "./periodRollover";
 import { readAccountEvidence } from "./providerAccountEvidence";
@@ -141,4 +141,57 @@ it("accepts only the signed provider name in draft charge groups and exact compo
     expect(scope(value)).toBeUndefined();
     expect(batch(value, value)).toBeUndefined();
   }
+});
+
+const pair = { review: "b".repeat(64), prompt: "review", limitNano: "3000" };
+const follow: GeminiResult = {
+  ...ids, operationId, model, accountAlias, provider, status: "geminiResult", dialog: pair,
+  text: "First public answer", revision: "4", review, expiresAtMs: Date.now() + 300_000,
+};
+
+it("accepts only a bounded three-entry exchange with a distinct context reference and strict price", () => {
+  const contents = [...body.contents, { role: "model", parts: [{ text: follow.text }] },
+    { role: "user", parts: [{ text: "New question" }] }];
+  const report = { ...preview, body: JSON.stringify({ ...body, contents }), contextReview: "f".repeat(64) };
+  expect(validReport(report, target)).toBe(true);
+  for (const changed of [
+    { contextReview: undefined }, { contextReview: review }, { contextReview: "0" }, { ceiling: null },
+    { body: preview.body }, { text: "unexpected" },
+    ...[contents.slice(0, 2), [...contents, contents[0]], [contents[1], contents[0], contents[2]],
+      [contents[0], { ...contents[1], thought: true }, contents[2]],
+      [contents[0], { ...contents[1], parts: [{ text: "ghp_example" }] }, contents[2]],
+      [contents[0], contents[1], { role: "user", parts: [{ text: "字".repeat(1400) }] }],
+    ].map((items) => ({ body: JSON.stringify({ ...body, contents: items }) })),
+  ]) expect(validReport({ ...report, ...changed } as ModelReport, target)).toBe(false);
+});
+
+it("never echoes the former prompt, answer or credentials when creating a separate plan", () => {
+  expect(validReport(follow, target)).toBe(true);
+  for (const change of [
+    { review }, { review: "short" }, { prompt: "" }, { text: follow.text }, { prompt: "a\u202eb" },
+    { limitNano: "0" }, { limitNano: 2 }, { limitNano: "1".repeat(19) },
+  ]) expect(validReport({ ...follow, dialog: { ...pair, ...change } } as GeminiResult, target)).toBe(false);
+  const question = "海".repeat(1365) + "?";
+  expect(validNextQuestion(question, follow)).toBe(true);
+  for (const text of [question + "!", follow.text, " blank", "x\u202ey", "api_key=example", "token=hidden", "\udfff"]) {
+    expect(() => nextPlan(follow, text)).toThrow();
+  }
+  expect(nextPlan(follow, question)).toEqual({ taskId: follow.taskId, revision: "4", operationId, review,
+    confirmed: true, accepted: true, next: {
+      review: pair.review, limitNano: pair.limitNano, question, approveLimit: true, createPlan: true, sharePair: true,
+    } });
+});
+
+it("does not turn an ordinary acceptance or another plan into a follow-up receipt", () => {
+  const question = "Explain the public example";
+  const record = { ...ids, operationId, review, status: "reportAccepted", outcome: "succeeded" };
+  const next = { status: "planned", question, expiresAtMs: follow.expiresAtMs, review: pair.review, contextReview: "e".repeat(64),
+    limitNano: "3000", taskId: "task-" + "d".repeat(32), runId: "run-" + "f".repeat(32) };
+  expect(nextReceipt({ ...record, next }, follow, question)).toEqual({ taskId: next.taskId, runId: next.runId });
+  expect(nextReceipt(record, follow, question)).toBeNull();
+  expect(geminiReceipt({ ...record, next }, follow, true)).toBe(false);
+  for (const change of [
+    { question: "Different" }, { expiresAtMs: 1 }, { review }, { contextReview: review }, { limitNano: "3100" },
+    { taskId: target.taskId }, { runId: "run" }, { status: "started" }, { answer: follow.text },
+  ]) expect(nextReceipt({ ...record, next: { ...next, ...change } }, follow, question)).toBeNull();
 });

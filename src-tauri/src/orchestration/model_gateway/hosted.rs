@@ -191,29 +191,35 @@ async fn run(codex: bool) {
 #[test]
 #[ignore = "hosted Linux only, requires the paired CLI and unprivileged namespaces"]
 fn orchestration_native_reviewed_gemini_denial() {
-    reject_gemini(false);
+    reject_gemini(false, false);
 }
 
 #[test]
 #[ignore = "hosted Linux only, requires the paired CLI and unprivileged namespaces"]
 fn orchestration_native_reviewed_gemini_stream_denial() {
-    reject_gemini(true);
+    reject_gemini(true, false);
 }
 
-fn reject_gemini(stream: bool) {
+#[test]
+#[ignore = "hosted Linux only, requires the paired CLI and unprivileged namespaces"]
+fn orchestration_native_reviewed_gemini_context_denial() {
+    reject_gemini(false, true);
+}
+
+fn reject_gemini(stream: bool, dialog: bool) {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .on_thread_start(install_test_authority)
         .build()
         .unwrap()
         .block_on(async {
-            tokio::time::timeout(Duration::from_secs(60), deny_gemini(stream))
+            tokio::time::timeout(Duration::from_secs(60), deny_gemini(stream, dialog))
                 .await
                 .unwrap()
         });
 }
 
-async fn deny_gemini(stream: bool) {
+async fn deny_gemini(stream: bool, dialog: bool) {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     let cli = PathBuf::from(std::env::var_os("TAOMNI_QA_CLI").unwrap())
         .canonicalize()
@@ -222,10 +228,19 @@ async fn deny_gemini(stream: bool) {
     if stream {
         spec["protocol"] = json!("taomni.gemini.stream.v1");
     }
+    if dialog {
+        spec["protocol"] = json!("taomni.gemini.dialog.v1");
+    }
     let hash = contract::fingerprint(&cli).unwrap();
     spec["cliSha256"] = json!(hash);
     spec["workerSha256"] = json!(hash);
-    let (f, plan) = fixture_for(&cli, Some(&cli), spec).await;
+    let (mut f, initial) = fixture_for(&cli, Some(&cli), spec).await;
+    let (plan, prompt, prior) = if dialog {
+        let (next, question, text) = super::gemini::dialog_tests::hosted(&mut f, &cli).await;
+        (Some(next), question, Some(text))
+    } else {
+        (initial, "review", None)
+    };
     let state = &f.state;
     let guard = launch_admission::scope(f.owner.clone(), state.epoch, async {
         plan.as_ref()
@@ -309,7 +324,7 @@ async fn deny_gemini(stream: bool) {
             frame(
                 3,
                 "session/prompt",
-                json!({"sessionId":sid,"prompt":[{"type":"text","text":"review"}]}),
+                json!({"sessionId":sid,"prompt":[{"type":"text","text":prompt}]}),
             )
             .as_bytes(),
         )
@@ -337,11 +352,23 @@ async fn deny_gemini(stream: bool) {
     );
     assert!(!view.to_string().contains(sid));
     let body: Value = serde_json::from_str(view["body"].as_str().unwrap()).unwrap();
-    assert_eq!(
-        body,
-        json!({"contents":[{"role":"user","parts":[{"text":"review"}]}],
+    if let Some(text) = prior {
+        assert!(view["contextReview"].is_string());
+        assert_eq!(
+            body,
+            json!({"contents":[
+            {"role":"user","parts":[{"text":"review"}]},
+            {"role":"model","parts":[{"text":text}]},
+            {"role":"user","parts":[{"text":prompt}]}
+        ],"generationConfig":{"candidateCount":1,"maxOutputTokens":256,"responseMimeType":"text/plain"}})
+        );
+    } else {
+        assert_eq!(
+            body,
+            json!({"contents":[{"role":"user","parts":[{"text":"review"}]}],
         "generationConfig":{"candidateCount":1,"maxOutputTokens":256,"responseMimeType":"text/plain"}})
-    );
+        );
+    }
     let deny = json!({"operationId":view["operationId"],"review":view["review"],"allow":false});
     assert!(f.call("detached", deny.clone()).is_err());
     assert_eq!(f.call("main", deny).unwrap()["status"], "cancelRequested");
@@ -363,6 +390,16 @@ async fn deny_gemini(stream: bool) {
             s.conn
                 .query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r
                     .get::<_, u32>(0))
+                .unwrap(),
+            u32::from(dialog)
+        );
+        assert_eq!(
+            s.conn
+                .query_row(
+                    &format!("SELECT count(*) FROM {table} WHERE dispatch_id=?1"),
+                    [&state.dispatch],
+                    |r| r.get::<_, u32>(0)
+                )
                 .unwrap(),
             0
         );

@@ -40,6 +40,11 @@ pub struct OrchestrationStore {
     pub(crate) generation: String,
     pub(crate) max_concurrent_slots: usize,
     live_authorization_clock: bool,
+    // A private Gemini answer may only accompany its explicitly approved
+    // follow-up while the original unlocked instance still holds the text.
+    #[cfg(target_os = "linux")]
+    pub(super) gemini_contexts:
+        std::collections::BTreeMap<String, std::sync::Weak<super::model_gateway::GeminiContext>>,
 }
 
 impl OrchestrationStore {
@@ -69,6 +74,8 @@ impl OrchestrationStore {
             generation: generation.into(),
             max_concurrent_slots: slots as usize,
             live_authorization_clock: false,
+            #[cfg(target_os = "linux")]
+            gemini_contexts: Default::default(),
         };
         store
             .atomic(|store| {
@@ -194,6 +201,8 @@ impl OrchestrationStore {
             generation: generation.into(),
             max_concurrent_slots: slots as usize,
             live_authorization_clock: false,
+            #[cfg(target_os = "linux")]
+            gemini_contexts: Default::default(),
         })
     }
 
@@ -208,6 +217,8 @@ impl OrchestrationStore {
             generation: generation.into(),
             max_concurrent_slots: 3,
             live_authorization_clock: false,
+            #[cfg(target_os = "linux")]
+            gemini_contexts: Default::default(),
         })
     }
 
