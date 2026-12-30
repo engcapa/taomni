@@ -78,6 +78,7 @@ export function subscriptionFixture(
   const prefixList = storage && new URLSearchParams(window.location.search).get("prefixList") === "1";
   const remote = fixture === "ssh-session";
   const sftpRelease = remote && new URLSearchParams(window.location.search).has("publicRelease");
+  const sftpText = remote && !sftpRelease && new URLSearchParams(window.location.search).has("publicText");
   const databaseReview = hbase || fixture === "postgres-session" || pgIndexes || mysqlIndexes || mysql || redis || counters || remote || storage;
   const gemini = fixture === "gemini-review" || fixture === "gemini-result";
   const responsesReview = fixture === "responses-review";
@@ -211,7 +212,8 @@ export function subscriptionFixture(
       ...(databaseReview && ["T-141", "T-142"].includes(task.id) ? {
         state: "running" as const, uiKind: "work" as const,
         dispatchState: "active" as const, requestedScope: ["worktree:read",
-          sftpRelease && task.id === "T-142" ? "sftp.read_release"
+          sftpText && task.id === "T-142" ? "sftp.read_public_text"
+          : sftpRelease && task.id === "T-142" ? "sftp.read_release"
           : objectFields && task.id === "T-141" ? "storage.read_fields" : prefixList && task.id === "T-141" ? "storage.list_prefix" : storage ? (task.id === "T-141" ? "storage.object_size" : "storage.verify_object") : remote ? (task.id === "T-141" ? "terminal.run" : "sftp.verify_file") : hbase ? "hbase.get" : counters ? "redis.get_counters"
             : redis ? (task.id === "T-141" ? "redis.list_keys" : "redis.get") : mysqlIndexes ? "db.mysql.indexes"
             : mysql ? "db.mysql.describe" : pgIndexes ? "db.postgres.indexes" : "db.postgres.describe"],
@@ -313,7 +315,7 @@ export function subscriptionFixture(
         : publicBook ? { publicWorkbook: true }
         : localChat ? { localChat: true } : notes ? { publicNotes: true } : job ? { workspaceActions: projectJob
           ? ["workspace.build_project", "workspace.test_project"] : ["workspace.build", "workspace.test"] } : {}),
-      ...(databaseReview ? { objectFields, objectList: storage, objectSize: storage, objectVerify: storage, sshRevision: remote, sftpVerify: remote, sftpRelease, hbaseFlag: hbase, postgresMetadata: !hbase && !redis && !counters && !remote && !storage, postgresIndexes: pgIndexes || mysqlIndexes,
+      ...(databaseReview ? { objectFields, objectList: storage, objectSize: storage, objectVerify: storage, sshRevision: remote, sftpVerify: remote, sftpText, sftpRelease, hbaseFlag: hbase, postgresMetadata: !hbase && !redis && !counters && !remote && !storage, postgresIndexes: pgIndexes || mysqlIndexes,
         mysqlMetadata: mysql || mysqlIndexes, mysqlIndexes, redisKeys: redis || counters || hbase, redisFlag: redis || counters || hbase, redisCounters: counters || hbase } : {}),
       ...(ptyReview ? { ptyPresets: [fixture === "pty-follow" ? multiLine : ptyPreset] } : {}),
       ...(textOnly ? { acpV2Peer: {

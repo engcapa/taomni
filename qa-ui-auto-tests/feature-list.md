@@ -19680,6 +19680,46 @@ controls:
   selector: '[data-testid="fleet-sftp-release-times"]'
   kind: display
   optional: true
+- id: fleet-sftp-text-consent
+  selector: '[data-testid="fleet-sftp-text-consent"]'
+  kind: interactive
+  optional: true
+- id: fleet-sftp-text-times
+  selector: '[data-testid="fleet-sftp-text-times"]'
+  kind: display
+  optional: true
+- id: fleet-sftp-text-review
+  selector: '[data-testid="fleet-sftp-text-review"]'
+  kind: display
+  optional: true
+- id: fleet-sftp-text-open
+  selector: '[data-testid="fleet-sftp-text-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-sftp-text-notice
+  selector: '[data-testid="fleet-sftp-text-notice"]'
+  kind: display
+  optional: true
+- id: fleet-sftp-text-identity
+  selector: '[data-testid="fleet-sftp-text-identity"]'
+  kind: display
+  optional: true
+- id: fleet-sftp-text-body
+  selector: '[data-testid="fleet-sftp-text-body"]'
+  kind: display
+  optional: true
+- id: fleet-sftp-text-share
+  selector: '[data-testid="fleet-sftp-text-share"]'
+  kind: interactive
+  optional: true
+- id: fleet-sftp-text-hide
+  selector: '[data-testid="fleet-sftp-text-hide"]'
+  kind: interactive
+  optional: true
+- id: fleet-sftp-text-send
+  selector: '[data-testid="fleet-sftp-text-send"]'
+  kind: interactive
+  optional: true
 - id: fleet-sftp-release-consent
   selector: '[data-testid="fleet-sftp-release-consent"]'
   kind: interactive
@@ -19687,6 +19727,14 @@ controls:
 - id: fleet-remote-pin
   selector: '[data-testid="fleet-remote-pin"]'
   kind: display
+  optional: true
+- id: fleet-request-sftp-text
+  selector: '[data-testid="fleet-request-sftp-text"]'
+  kind: interactive
+  optional: true
+- id: fleet-approve-sftp-text
+  selector: '[data-testid="fleet-approve-sftp-text"]'
+  kind: interactive
   optional: true
 - id: fleet-request-sftp-release
   selector: '[data-testid="fleet-request-sftp-release"]'
@@ -21260,6 +21308,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R731–R735 的 TC-AGENT-177 覆盖主窗口单独申请 SFTP 公开文本权限，审批首读、核对整份纯文本、重新读取前单次确认和撤回。浏览器仅有受控预览，Linux 独立 OpenSSH 两次读取及原 CLI 领取另需托管证据。
 
 R726–R730 的 TC-AGENT-176 核对原出资人中退出与继续出资的逐户同意、受限总额、截止时间、撤销及回执缺失。必须另验原受管登录、实际账单、账户与运行的同回合预留和持久重开。
 

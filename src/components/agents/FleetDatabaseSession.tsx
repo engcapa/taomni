@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from "react";
+import { FleetSftpTextReview } from "./FleetSftpTextReview";
+import { startPublicText, textStatus } from "../../lib/orchestration/sftpPublicText";
 import { useHbaseReader } from "./useHbaseReader";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useLocale, useT } from "../../lib/i18n";
 import {
   bindHbaseReader, cancelDatabase, databaseStates, databaseTask, decideDatabase, liveRecord, readDatabaseCatalog, readDatabaseHistory,
-  reviewDatabase, validDatabaseRoute, pgIndexesAction, mysqlIndexesAction, databaseOptions, hbaseAction, redisAction, selectedDatabase, objectAction, objectFieldsAction, objectListAction, remoteAction, sftpReleaseAction, type DatabaseRecord, type DatabaseRoute, type DatabaseTarget,
+  reviewDatabase, validDatabaseRoute, pgIndexesAction, mysqlIndexesAction, databaseOptions, hbaseAction, redisAction, selectedDatabase, objectAction, objectFieldsAction, objectListAction, remoteAction, sftpReleaseAction, sftpTextAction, type DatabaseRecord, type DatabaseRoute, type DatabaseTarget,
 } from "../../lib/orchestration/databaseSession";
 import {
   cancelRemote, decideRemote, isPublicRelease, readRemoteCatalog, readRemoteHistory, remoteStatus, reviewRemote,
-  startRelease, type RemoteTarget,
+  startRelease, isPublicText, readPublicTextHistory, type RemoteTarget,
 } from "../../lib/orchestration/remoteSession";
 import {
   cancelStorage, decideStorage, readStorageCatalog, readStorageHistory, reviewStorage, storageStatus, type ObjectField, type ObjectTarget,
@@ -93,7 +95,8 @@ function Picker({ targets, selected, onChange }: {
 }
 
 export function FleetDatabaseSession(props: Props) {
-  const release = selectedDatabase(props.task.requestedScope) === sftpReleaseAction;
+  const action = selectedDatabase(props.task.requestedScope);
+  const release = action === sftpReleaseAction || action === sftpTextAction;
   const owner = useOrchestrationStore((s) => release ? s.subscriptionId : null);
   const unlocked = useVaultStore((s) => !release || (s.state === "unlocked" && !s.transitionPending && !s.requiresUnlock));
   if (release && (!owner || !unlocked)) return null;
@@ -124,21 +127,26 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
   const hbase = action === hbaseAction;
   const remote = remoteAction(action);
   const release = action === sftpReleaseAction;
+  const text = action === sftpTextAction;
+  const publication = release || text;
   const storage = objectAction(action);
   const listing = action === objectListAction;
   const readingFields = action === objectFieldsAction;
   const describeFields = (fields: ObjectField[]) => fields.map((col) =>
     col.name + " · " + t(col.kind === "boolean" ? "orchestration.objectFieldBoolean" : "orchestration.objectFieldInteger")).join("\n");
-  const readHistory = storage ? readStorageHistory : remote ? readRemoteHistory : readDatabaseHistory;
+  const readHistory = text ? readPublicTextHistory : storage ? readStorageHistory : remote ? readRemoteHistory : readDatabaseHistory;
   const binding = { generation, taskId: task.id, dispatchId: task.activeDispatchId ?? null };
   const runnable = !readOnly && task.state === "running" && !!binding.dispatchId && task.dispatchState === "active";
   const target = targets.find((row) => row.targetRef === selected);
   const published = release && target && "ssh" in target && isPublicRelease(target) ? target : undefined;
-  const publicTimes = published && {
-    root: new Date(published.ssh.publicRelease.rootModifiedSeconds * 1000).toISOString(),
-    file: new Date(published.ssh.publicRelease.fileModifiedSeconds * 1000).toISOString(),
+  const bulletin = text && target && "ssh" in target && isPublicText(target) ? target : undefined;
+  const publicTarget = published ?? bulletin;
+  const stamp = published?.ssh.publicRelease ?? bulletin?.ssh.publicText;
+  const publicTimes = stamp && {
+    root: new Date(stamp.rootModifiedSeconds * 1000).toISOString(),
+    file: new Date(stamp.fileModifiedSeconds * 1000).toISOString(),
   };
-  const canDisclose = !release || (!!published && published.targetRef === publicConsent);
+  const canDisclose = !publication || (!!publicTarget && publicTarget.targetRef === publicConsent);
   const indexes = target && !("object" in target) && !("ssh" in target) && target.engine !== "hbase" && !target.redis
     ? target.mysqlIndexes?.map(({ name, keyParts }) => t("orchestration.mysqlIndexWidth", { name, keyParts }))
       ?? target.indexes : undefined;
@@ -147,7 +155,7 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
   const live = (write = false) => {
     const fleet = useOrchestrationStore.getState();
     const vault = useVaultStore.getState();
-    if (release && (!releaseOwner || releaseOwner !== fleet.subscriptionId || vault.state !== "unlocked")) return false;
+    if (publication && (!releaseOwner || releaseOwner !== fleet.subscriptionId || vault.state !== "unlocked")) return false;
     const now = fleet.tasks.find((item) => item.id === task.id);
     return mounted.current && fleet.connected && fleet.windowLabel === "main" && fleet.generation === generation
       && epoch === vault.securityEpoch && !vault.transitionPending && !vault.requiresUnlock && vault.state !== "locked"
@@ -196,7 +204,7 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
   async function act(kind: NonNullable<typeof busy>) {
     if (pending.current || !live(kind === "list" || kind === "read")) return;
     if (kind === "read" && !canDisclose) return;
-    if (release) setPublicConsent(undefined);
+    if (publication) setPublicConsent(undefined);
     pending.current = true;
     setBusy(kind);
     setNotice(undefined);
@@ -259,6 +267,9 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
             : t("orchestration.objectSizeConsent", common)
           : "ssh" in target
           ? target.engine === "ssh" ? t("orchestration.sshRevisionConsent", { ...common, oid: target.ssh.expectedRevision })
+            : bulletin && publicTimes ? t("orchestration.sftpTextConsent", {
+              ...common, ...publicTimes, bytes: bulletin.ssh.bytes, digest: bulletin.ssh.fileSha256,
+            })
             : published && publicTimes ? t("orchestration.sftpReleaseConsent", {
               ...common, ...publicTimes, bytes: published.ssh.bytes, digest: published.ssh.fileSha256,
             })
@@ -284,7 +295,7 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
           if (acknowledged && live(true) && Date.now() < ticket.expiresAtMs) {
             ok = await confirmAppDialog({
               signal: controller.signal, title: t("orchestration.dbReview"), message,
-              confirmLabel: t(release ? "orchestration.sftpReleaseConfirm" : remote || storage ? "orchestration.remoteConfirm" : "orchestration.dbConfirm"), danger: true,
+              confirmLabel: t(text ? "orchestration.sftpTextConfirm" : release ? "orchestration.sftpReleaseConfirm" : remote || storage ? "orchestration.remoteConfirm" : "orchestration.dbConfirm"), danger: true,
             });
           }
         } finally {
@@ -294,6 +305,7 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
         if (!live(true)) return;
         if (Date.now() >= ticket.expiresAtMs) throw new Error();
         started = storage ? await decideStorage(binding, ticket.review, ok)
+          : ok && bulletin ? await startPublicText(binding, ticket.review, bulletin, ticket.hostChanged)
           : ok && published ? await startRelease(binding, ticket.review, published, ticket.hostChanged)
           : remote ? await decideRemote(binding, ticket.review, ok, ok && ticket.hostChanged)
           : await decideDatabase(binding, ticket.review, ok);
@@ -325,16 +337,16 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
 
   useEffect(() => {
     if (busy || !revision) return;
-    const previous = release && notice === "dismissed" ? consentInput.current
+    const previous = publication && notice === "dismissed" ? consentInput.current
       : notice === "dismissed" || notice === "readerBound" ? reviewButton.current : null;
     // A nested discard confirmation can restore the history fallback
     // while the original review button is still disabled by the request.
     if (document.activeElement !== document.body
-      && !((hbase || release) && previous && document.activeElement === refresh.current)
-      && !(release && previous && document.activeElement === reviewButton.current)) return;
+      && !((hbase || publication) && previous && document.activeElement === refresh.current)
+      && !(publication && previous && document.activeElement === reviewButton.current)) return;
     const button = previous && !previous.disabled ? previous : refresh.current;
     button?.focus({ preventScroll: true });
-  }, [busy, hbase, release, notice, revision]);
+  }, [busy, hbase, publication, notice, revision]);
 
   const uncertain = notice === "invalid" || notice === "readerUnknown";
   return <section data-testid="fleet-db-session" className="space-y-2 rounded border border-[var(--taomni-card-border)] p-3 text-xs">
@@ -342,6 +354,7 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
     <h4 className="font-semibold">{t(action ? databaseOptions[action].title : "orchestration.dbTitle")}</h4>
     <p className="text-[var(--taomni-text-muted)]">{t(!runnable ? "orchestration.dbReadOnly"
       : readingFields ? "orchestration.objectFieldsHint" : listing ? "orchestration.objectListHint" : storage ? "orchestration.objectTaskHint"
+      : text ? "orchestration.sftpTextHint"
       : release ? "orchestration.sftpReleaseHint"
       : remote ? "orchestration.remoteSessionHint" : redis ? "orchestration.redisHint"
       : hbase ? "orchestration.hbaseHint"
@@ -354,11 +367,12 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
         onClick={() => void act("list")}>{t(listing ? "orchestration.objectListChoose" : storage ? "orchestration.objectChoose" : remote ? "orchestration.remoteList" : hbase ? "orchestration.hbaseList" : redis ? "orchestration.redisList" : "orchestration.dbList")}</Button>}
       {active && active.state !== "cancelling" &&
         <Button variant="danger" data-testid="fleet-db-cancel" disabled={!!busy} busy={busy === "cancel"}
-          onClick={() => void act("cancel")}>{t(active.state === "ready" ? "orchestration.dbWithdraw" : "orchestration.dbStop")}</Button>}
+          onClick={() => void act("cancel")}>{t(active.state === "ready" || active.textPhase ? "orchestration.dbWithdraw" : "orchestration.dbStop")}</Button>}
     </div>
     {notice && <p role={uncertain ? "alert" : "status"} data-testid="fleet-db-notice">
       {t(notice === "readerBound" ? "orchestration.hbaseBound" : notice === "readerUnknown"
-        ? "orchestration.hbaseUnknown" : release && notice === "dismissed" ? "orchestration.sftpReleaseDismissed"
+        ? "orchestration.hbaseUnknown" : publication && notice === "dismissed" ? "orchestration.sftpReleaseDismissed"
+        : text && notice === "invalid" ? "orchestration.sftpTextUnknown"
         : notice === "invalid" ? "orchestration.dbInvalid" : "orchestration.dbDismissed")}
     </p>}
     {runnable && !active && targets.length > 0 && <fieldset disabled={!!busy} className="min-w-0 space-y-2">
@@ -392,7 +406,7 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
               : t("orchestration.remoteFilePin", { bytes: target.ssh.bytes, digest: target.ssh.fileSha256 })}</dd>
             {publicTimes && <>
               <dt>{t("orchestration.sftpReleaseSnapshot")}</dt>
-              <dd data-testid="fleet-sftp-release-times">{t("orchestration.sftpReleaseTimes", publicTimes)}</dd>
+              <dd data-testid={text ? "fleet-sftp-text-times" : "fleet-sftp-release-times"}>{t("orchestration.sftpReleaseTimes", publicTimes)}</dd>
             </>}
           </> : target.engine === "hbase" ? <>
             <dt>{t("orchestration.hbaseCell")}</dt>
@@ -416,22 +430,34 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
             else setRoute({ mode: "custom", url: patch.proxy_url ?? "" });
           }} />
         {!validDatabaseRoute(route) && <p role="alert">{t("orchestration.dbRouteInvalid")}</p>}
-        {published && <label className="flex min-h-6 items-start gap-2">
-          <input ref={consentInput} type="checkbox" className="taomni-checkbox" data-testid="fleet-sftp-release-consent"
+        {publicTarget && <label className="flex min-h-6 items-start gap-2">
+          <input ref={consentInput} type="checkbox" className="taomni-checkbox" data-testid={text ? "fleet-sftp-text-consent" : "fleet-sftp-release-consent"}
             checked={canDisclose} disabled={!!busy || !validDatabaseRoute(route)}
-            onChange={(e) => setPublicConsent(e.target.checked ? published.targetRef : undefined)} />
-          {t("orchestration.sftpReleasePublic", { task: task.id, agent: task.agentId })}
+            onChange={(e) => setPublicConsent(e.target.checked ? publicTarget.targetRef : undefined)} />
+          {t(text ? "orchestration.sftpTextPublic" : "orchestration.sftpReleasePublic", { task: task.id, agent: task.agentId })}
         </label>}
         <Button ref={reviewButton} data-testid="fleet-db-review" variant="primary" disabled={!!busy || !validDatabaseRoute(route) || !canDisclose}
           busy={busy === "read"} onClick={() => void act("read")}>{t("orchestration.dbReview")}</Button>
       </>}
     </fieldset>}
+    {text && runnable && active?.textPhase === "awaitingText" && !busy &&
+      <FleetSftpTextReview key={JSON.stringify([active.operationId, active.dispatchId, active.expiresAtMs])}
+        record={active} binding={binding} agent={task.agentId} current={() => live(true) && !pending.current}
+        withdraw={() => void act("cancel")} refresh={(lost) => {
+          operation.current++;
+          clear();
+          setHistory(undefined);
+          setNotice(lost ? "invalid" : undefined);
+          setRevision((n) => n + 1);
+          refresh.current?.focus();
+        }} />}
     <h5 className="font-medium">{t("orchestration.dbHistory")}</h5>
     {history && !history.length && <p>{t("orchestration.dbEmpty")}</p>}
     <ol className="space-y-2" data-testid="fleet-db-history">
       {history?.map((item) => <li key={item.operationId} className="break-words">
         <span className="text-[var(--taomni-text-muted)]">{new Date(item.updatedAtMs).toLocaleString(locale)}</span>
-        <p role={item === active ? "status" : undefined}>{t(storage ? storageStatus(item.state, listing, readingFields) : remote ? remoteStatus(item.state, release) : redis && item.state === "reading" ? "orchestration.redisReading" : redis && item.state === "failed" ? "orchestration.redisFailed"
+        <p role={item === active ? "status" : undefined}>{t(storage ? storageStatus(item.state, listing, readingFields) : text ? textStatus(item) ?? remoteStatus(item.state)
+          : remote ? remoteStatus(item.state, release) : redis && item.state === "reading" ? "orchestration.redisReading" : redis && item.state === "failed" ? "orchestration.redisFailed"
           : hbase && item.state === "permissions" ? "orchestration.hbasePermissions"
           : hbase && item.state === "reading" ? "orchestration.hbaseReading"
           : hbase && item.state === "failed" ? "orchestration.hbaseFailed"

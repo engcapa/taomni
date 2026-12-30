@@ -15,6 +15,7 @@ mod indexes;
 mod language;
 mod listing;
 mod object_fields;
+mod public_text;
 mod release;
 use language::{DEFINITION, REFERENCES, RENAME};
 mod workbook;
@@ -28,6 +29,7 @@ const OBJECT_FIELDS: &str = "storage.read_fields";
 const OBJECT_VERIFY: &str = "storage.verify_object";
 const REVISION: &str = "terminal.run";
 const VERIFY: &str = "sftp.verify_file";
+const PUBLIC_TEXT: &str = "sftp.read_public_text";
 const RELEASE: &str = "sftp.read_release";
 const KEYS: &str = "redis.list_keys";
 const BUILD: &str = "workspace.build";
@@ -105,6 +107,11 @@ pub(super) fn parse(
         ("object-size", Some(id)) => json!({"action":OBJECT_SIZE,"operationId":id}),
         ("object-fields", Some(id)) => json!({"action":OBJECT_FIELDS,"operationId":id}),
         ("object-verify", Some(id)) => json!({"action":OBJECT_VERIFY,"operationId":id}),
+        ("sftp-read-text", Some(id))
+            if seen.contains("--json") && !seen.contains("--retry-request") =>
+        {
+            json!({"action":PUBLIC_TEXT,"operationId":id})
+        }
         ("sftp-read-release", Some(id))
             if seen.contains("--json") && !seen.contains("--retry-request") =>
         {
@@ -148,6 +155,7 @@ pub(super) fn expected(params: &Value) -> Option<Value> {
                 | REVISION
                 | VERIFY
                 | RELEASE
+                | PUBLIC_TEXT
                 | OBJECT_SIZE
                 | OBJECT_VERIFY
                 | OBJECT_FIELDS
@@ -202,6 +210,7 @@ fn status(item: &Value) -> bool {
                     | REVISION
                     | VERIFY
                     | RELEASE
+                    | PUBLIC_TEXT
                     | OBJECT_SIZE
                     | OBJECT_VERIFY
                     | OBJECT_FIELDS
@@ -245,6 +254,7 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
         Some(NOTE_READ | NOTE_SEARCH) => notes::valid(expected, body),
         Some(DEFINITION | REFERENCES | RENAME) => language::valid(expected, body),
         Some(RELEASE) => release::valid(expected, body),
+        Some(PUBLIC_TEXT) => public_text::valid(expected, body),
         Some(OBJECT_FIELDS) => object_fields::valid(expected, body),
         Some(OBJECT_LIST) => listing::valid(expected, body),
         Some(OBJECT_SIZE) => {

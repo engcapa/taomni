@@ -196,6 +196,9 @@ impl Target {
             {
                 Scope::SftpRelease
             }
+            Engine::Sftp if self.ssh.as_ref().is_some_and(|p| p.public_text.is_some()) => {
+                Scope::SftpPublicText
+            }
             Engine::Sftp => Scope::SftpVerify,
             Engine::S3 | Engine::Azure => self
                 .object
@@ -266,7 +269,7 @@ impl Target {
         qualified
             && matches!(self.environment.as_str(), "development" | "test")
             && self.classification
-                == if self.scope() == Scope::SftpRelease {
+                == if matches!(self.scope(), Scope::SftpRelease | Scope::SftpPublicText) {
                     "public"
                 } else {
                     "internal"
@@ -320,7 +323,7 @@ impl Target {
             return pin.preview(self);
         }
         if let Some(pin) = &self.ssh {
-            if self.scope() == Scope::SftpRelease {
+            if matches!(self.scope(), Scope::SftpRelease | Scope::SftpPublicText) {
                 return json!({"id":self.id,"targetRef":self.digest(),"engine":self.engine,"environment":self.environment,
                     "host":self.host,"port":self.port,"principal":self.principal,"ssh":pin,"classification":self.classification});
             }
@@ -442,6 +445,20 @@ pub(super) fn parse(raw: &str) -> Result<Vec<Target>> {
     }
     for target in &rows {
         if !target.valid() || !ids.insert(&target.id) {
+            return Err(unavailable());
+        }
+        // An ordinary public text needs a dedicated session, account
+        // and credential even if other SFTP entries only return equality.
+        if target.scope() == Scope::SftpPublicText
+            && rows.iter().any(|other| {
+                other.id != target.id
+                    && (other.session_id == target.session_id
+                        || other.credential_id == target.credential_id
+                        || (other.host.eq_ignore_ascii_case(&target.host)
+                            && other.port == target.port
+                            && other.principal.eq_ignore_ascii_case(&target.principal)))
+            })
+        {
             return Err(unavailable());
         }
         // Only one exact release.txt may be published by this account.
@@ -606,6 +623,33 @@ impl Source {
             .ok_or_else(denied)?;
         self.check()?;
         Ok(value)
+    }
+
+    // Public classification and a matching hash cannot authorize a
+    // reflection of our own login, even if it resembles ordinary text.
+    // Run outside store / Vault guards and never return the matching field.
+    #[cfg(target_os = "linux")]
+    pub(super) fn contains_login(&self, text: &str) -> Result<bool> {
+        let target = &self.target;
+        if target.scope() != Scope::SftpPublicText {
+            return Err(denied());
+        }
+        let pin = target.ssh.as_ref().ok_or_else(denied)?;
+        let secret = self.credential()?;
+        let folded = Zeroizing::new(text.to_ascii_lowercase());
+        Ok([
+            &target.credential_id,
+            &target.session_id,
+            &target.principal,
+            &target.host,
+            &pin.host_key_sha256,
+            &*secret,
+        ]
+        .into_iter()
+        .any(|part| {
+            let value = Zeroizing::new(part.to_ascii_lowercase());
+            folded.contains(value.as_str())
+        }))
     }
 
     pub(super) fn while_current<T>(&self, release: impl FnOnce() -> Result<T>) -> Result<T> {

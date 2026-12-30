@@ -17,6 +17,7 @@ pub(crate) fn supports(command: &str) -> bool {
             | "ssh-revision"
             | "sftp-verify"
             | "sftp-read-release"
+            | "sftp-read-text"
             | "object-size"
             | "object-verify"
             | "object-fields"

@@ -1,7 +1,7 @@
 import { peerDescription, workspacePeer } from "../../lib/orchestration/acpPeer";
 import { canPlanLocal, chat, publicCells, documentOutline, followChapter, isNote, localTitles, localActions, type LocalAction } from "../../lib/orchestration/localPlan";
 import {
-  canPlanDatabase, databaseAction, databaseActions, databaseOptions, pgIndexesAction, mysqlIndexesAction, mysqlAction, objectAction, sftpReleaseAction, objectFieldsAction, objectListAction, redisAction, remoteAction,
+  canPlanDatabase, databaseAction, databaseActions, databaseOptions, pgIndexesAction, mysqlIndexesAction, mysqlAction, objectAction, sftpReleaseAction, sftpTextAction, objectFieldsAction, objectListAction, redisAction, remoteAction,
   redisKeysAction, redisFlagAction, redisCountersAction, hbaseAction, type DatabaseAction,
 } from "../../lib/orchestration/databaseSession";
 import { useDelegateDraft } from "./FleetDelegatePlan";
@@ -321,6 +321,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
         {dbDraft && <p role={database ? "status" : "alert"}>{t(database
           ? dbDraft.action === objectFieldsAction ? "orchestration.objectFieldsHint"
             : dbDraft.action === objectListAction ? "orchestration.objectListHint"
+            : dbDraft.action === sftpTextAction ? "orchestration.sftpTextHint"
             : dbDraft.action === sftpReleaseAction ? "orchestration.sftpReleaseHint"
             : objectAction(dbDraft.action) ? "orchestration.objectTaskHint" : remoteAction(dbDraft.action) ? "orchestration.remoteSessionHint"
             : dbDraft.action === hbaseAction ? "orchestration.hbaseHint"

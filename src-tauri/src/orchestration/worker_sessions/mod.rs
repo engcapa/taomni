@@ -42,6 +42,8 @@ mod resource;
 mod route;
 mod ssh;
 #[cfg(target_os = "linux")]
+mod text_handoff;
+#[cfg(target_os = "linux")]
 mod web;
 pub(crate) mod workbook;
 mod worker;
@@ -79,6 +81,7 @@ pub(super) const OBJECT_FIELDS: &str = "storage.read_fields";
 pub(super) const OBJECT_VERIFY: &str = "storage.verify_object";
 pub(crate) const REMOTE: &str = "orchestration_remote_session";
 pub(super) const REVISION: &str = "terminal.run";
+pub(super) const SFTP_TEXT: &str = "sftp.read_public_text";
 pub(super) const SFTP_RELEASE: &str = "sftp.read_release";
 pub(super) const SFTP_VERIFY: &str = "sftp.verify_file";
 pub(crate) const COMMAND: &str = "orchestration_database_session";
@@ -365,7 +368,8 @@ impl Operation {
             owner.commit_admitted(review.access.scope.command(), review.access.vault, |s| {
                 review.verify(&owner, s)?;
                 let mut data = self.data.lock().map_err(|_| denied())?;
-                if data.is_some() || self.stop.is_cancelled() {
+                if data.is_some() || self.stop.is_cancelled()
+                    || (review.access.scope==Scope::SftpPublicText&&review.resource.trust().is_none()) {
                     return Err(denied());
                 }
                 #[cfg(target_os="linux")]
@@ -394,7 +398,14 @@ impl Operation {
                 }
                 if let Some(trust)=review.resource.trust(){
                     // Verify the exact projection before clearing any prior identity hold.
-                    review.resource.response(&self.id,&projection)?;
+                    if review.access.scope==Scope::SftpPublicText {
+                        #[cfg(target_os = "linux")]
+                        self.public_text_current(s,&projection,false)?;
+                        #[cfg(not(target_os = "linux"))]
+                        return Err(denied());
+                    }else {
+                        review.resource.response(&self.id,&projection)?;
+                    }
                     trust.success(s)?;
                 }
                 self.transition(s, "ready")?;
@@ -436,18 +447,35 @@ impl Operation {
             .unwrap_or(false)
     }
 
-    async fn run(self: Arc<Self>) {
+    async fn read_live(self: &Arc<Self>) -> std::result::Result<Projection, Failure> {
         let read = engine::read(self.approval.clone(), self.stop.clone());
         tokio::pin!(read);
-        let outcome = loop {
+        loop {
             tokio::select! {
                 result=&mut read=>break result,
                 _=tokio::time::sleep(Duration::from_millis(200)), if !self.stop.is_cancelled()=>{
                     if !self.live().await{self.cancel();}
                 }
             }
+        }
+    }
+
+    async fn run(self: Arc<Self>) {
+        let outcome = self.read_live().await;
+        #[cfg(target_os = "linux")]
+        let outcome = match outcome {
+            Ok(first) if self.approval.access.scope == Scope::SftpPublicText => {
+                self.second_read(first).await
+            }
+            other => other,
         };
         let state = match outcome {
+            Err(Failure::Revoked)
+                if self.approval.access.scope == Scope::SftpPublicText
+                    && now_ms() >= self.expires =>
+            {
+                "expired"
+            }
             Err(Failure::Cancelled) => "cancelled",
             Err(Failure::Unconfirmed) => "unconfirmed",
             Err(Failure::Revoked) => "revoked",

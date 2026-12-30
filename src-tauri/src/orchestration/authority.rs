@@ -371,6 +371,10 @@ pub(super) fn mint_dispatch_grant(
                   AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='worktree:read')
                   THEN '["local:workspace","session:sftp-release"]'
                 WHEN json_array_length(t.requested_scope_json)=2
+                  AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='sftp.read_public_text')
+                  AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='worktree:read')
+                  THEN '["local:workspace","session:sftp-public-text"]'
+                WHEN json_array_length(t.requested_scope_json)=2
                   AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value IN ('storage.object_size','storage.verify_object','storage.read_fields','storage.list_prefix'))
                   AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='worktree:read')
                   THEN '["local:workspace","session:object"]'

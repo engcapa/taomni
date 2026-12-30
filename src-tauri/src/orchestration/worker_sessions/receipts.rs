@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 pub(in crate::orchestration) fn recover(conn: &rusqlite::Connection, now: i64) -> Result<()> {
     conn.execute(
         "UPDATE audit_log SET result=CASE WHEN result='ready' THEN 'revoked' ELSE 'interrupted' END
-         WHERE policy IN ('worker.session.postgres.v1','worker.session.postgres.indexes.v1','worker.session.mysql.v1','worker.session.mysql.indexes.v1','worker.session.redis.keys.v1','worker.session.redis.flag.v1','worker.session.redis.counters.v1','worker.session.hbase.flag.v1','worker.workbook.cells.v1','worker.notes.read.v1','worker.notes.search.v1','worker.workspace.build.v1','worker.workspace.test.v1','worker.workspace.project.build.v1','worker.workspace.project.test.v1','worker.language.definition.v1','worker.language.references.v1','worker.language.rename.v1','worker.session.ssh.revision.v1','worker.session.sftp.verify.v1','worker.session.sftp.release.v1','worker.session.object.size.v1','worker.session.object.verify.v1','worker.session.object.fields.v1','worker.session.object.list.v1','worker.local.chat.v1','worker.browser.document.v1','worker.browser.link.v1') AND operation_id IN (
+         WHERE policy IN ('worker.session.postgres.v1','worker.session.postgres.indexes.v1','worker.session.mysql.v1','worker.session.mysql.indexes.v1','worker.session.redis.keys.v1','worker.session.redis.flag.v1','worker.session.redis.counters.v1','worker.session.hbase.flag.v1','worker.workbook.cells.v1','worker.notes.read.v1','worker.notes.search.v1','worker.workspace.build.v1','worker.workspace.test.v1','worker.workspace.project.build.v1','worker.workspace.project.test.v1','worker.language.definition.v1','worker.language.references.v1','worker.language.rename.v1','worker.session.ssh.revision.v1','worker.session.sftp.verify.v1','worker.session.sftp.release.v1','worker.session.sftp.public-text.v1','worker.session.object.size.v1','worker.session.object.verify.v1','worker.session.object.fields.v1','worker.session.object.list.v1','worker.local.chat.v1','worker.browser.document.v1','worker.browser.link.v1') AND operation_id IN (
             SELECT operation_id FROM worker_session_receipts WHERE state IN ('reading','cancelling','ready'))", []
     ).map_err(|e|store_err("close interrupted session audit records",e))?;
     conn.execute(
@@ -47,7 +47,7 @@ impl Operation {
         Ok(())
     }
 
-    fn event(&self, s: &OrchestrationStore, state: &str, now: i64) -> Result<u64> {
+    pub(super) fn event(&self, s: &OrchestrationStore, state: &str, now: i64) -> Result<u64> {
         let access = &self.approval.access;
         s.append_event(
             Some(&access.run),
@@ -147,7 +147,12 @@ pub(super) fn remote_history(s: &OrchestrationStore, task: &str) -> Result<Vec<V
     matching_history(
         s,
         task,
-        [super::REVISION, super::SFTP_VERIFY, super::SFTP_RELEASE],
+        [
+            super::REVISION,
+            super::SFTP_VERIFY,
+            super::SFTP_RELEASE,
+            super::SFTP_TEXT,
+        ],
     )
 }
 pub(super) fn matching_history<const N: usize>(
@@ -158,7 +163,14 @@ pub(super) fn matching_history<const N: usize>(
     let mut stmt = s
         .conn
         .prepare(
-            "SELECT r.operation_id,r.dispatch_id,CASE WHEN r.state='failed' THEN COALESCE(f.reason,'failed') ELSE r.state END,
+            "SELECT r.operation_id,r.dispatch_id,CASE
+                WHEN r.state='failed' THEN COALESCE(f.reason,'failed')
+                WHEN r.state='reading' AND r.action='sftp.read_public_text' THEN COALESCE((
+                    SELECT MAX(a.result) FROM audit_log a WHERE a.operation_id=r.operation_id
+                     AND a.actor='desktop:main' AND a.policy='worker.session.sftp.public-text.v1'
+                     AND a.decision='confirmed' AND a.created_at=r.started_at
+                     AND a.result IN ('awaitingText','checkingText') HAVING COUNT(*)=1
+                ),r.state) ELSE r.state END,
                 r.started_at,r.updated_at,r.expires_at
          FROM worker_session_receipts r LEFT JOIN worker_session_failures f ON f.operation_id=r.operation_id
          WHERE generation=?1 AND task_id=?2 AND action IN (SELECT value FROM json_each(?3))

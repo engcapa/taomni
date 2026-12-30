@@ -18,15 +18,19 @@ type Result<T> = std::result::Result<T, Failure>;
 const PATH: &str = "/release.txt";
 
 #[derive(PartialEq, Eq, Debug)]
-struct Stamp {
+pub(super) struct Stamp {
     root_size: u64,
-    file_size: u64,
+    pub(super) file_size: u64,
     root_time: u32,
-    file_time: u32,
+    pub(super) file_time: u32,
 }
 
-fn file(meta: &Metadata, pin: &Pin) -> Result<(u64, u32)> {
-    let expected = pin.public_release.as_ref().ok_or(Revoked)?;
+pub(super) fn file(meta: &Metadata, pin: &Pin) -> Result<(u64, u32)> {
+    let expected = pin
+        .public_release
+        .as_ref()
+        .or(pin.public_text.as_ref())
+        .ok_or(Revoked)?;
     if !meta.is_regular()
         || meta.is_symlink()
         || meta.permissions != Some(0o100444)
@@ -46,11 +50,15 @@ fn file(meta: &Metadata, pin: &Pin) -> Result<(u64, u32)> {
     Ok((size, modified))
 }
 
-fn stamp(root: &Metadata, entry: &Metadata, pin: &Pin) -> Result<Stamp> {
+pub(super) fn stamp(root: &Metadata, entry: &Metadata, pin: &Pin) -> Result<Stamp> {
     if !pin.valid(Engine::Sftp) {
         return Err(Revoked);
     }
-    let expected = pin.public_release.as_ref().ok_or(Revoked)?;
+    let expected = pin
+        .public_release
+        .as_ref()
+        .or(pin.public_text.as_ref())
+        .ok_or(Revoked)?;
     if !root.is_dir()
         || root.is_symlink()
         || root.uid != Some(0)
@@ -72,8 +80,13 @@ fn stamp(root: &Metadata, entry: &Metadata, pin: &Pin) -> Result<Stamp> {
     })
 }
 
-async fn inspect(session: &SftpSession, pin: &Pin) -> Result<Stamp> {
-    for path in ["/", PATH] {
+pub(super) async fn inspect(session: &SftpSession, pin: &Pin) -> Result<Stamp> {
+    let expected = match (&pin.public_release, &pin.public_text) {
+        (Some(_), None) => PATH,
+        (None, Some(_)) => super::public_text::PATH,
+        _ => return Err(Revoked),
+    };
+    for path in ["/", expected] {
         let resolved = session.canonicalize(path).await.map_err(|_| Permissions)?;
         if resolved.as_bytes() != path.as_bytes() {
             return Err(Permissions);
@@ -84,7 +97,7 @@ async fn inspect(session: &SftpSession, pin: &Pin) -> Result<Stamp> {
         .await
         .map_err(|_| Permissions)?;
     let entry = session
-        .symlink_metadata(PATH)
+        .symlink_metadata(expected)
         .await
         .map_err(|_| Permissions)?;
     stamp(&root, &entry, pin)

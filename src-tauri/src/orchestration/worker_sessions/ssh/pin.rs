@@ -23,6 +23,12 @@ pub(in crate::orchestration::worker_sessions) struct Pin {
         deserialize_with = "publication"
     )]
     pub public_release: Option<Publication>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "publication"
+    )]
+    pub public_text: Option<Publication>,
 }
 
 fn component(name: &str) -> bool {
@@ -60,7 +66,7 @@ impl Pin {
             return false;
         }
         match engine {
-            Engine::Ssh if self.public_release.is_some() => false,
+            Engine::Ssh if self.public_release.is_some() || self.public_text.is_some() => false,
             Engine::Ssh => {
                 self.root.len() <= 512
                     && self.root.strip_prefix("/srv/taomni/").is_some_and(|path| {
@@ -76,6 +82,8 @@ impl Pin {
             }
             Engine::Sftp => {
                 self.root == "/"
+                    && !(self.public_release.is_some() && self.public_text.is_some())
+                    && self.public_text.as_ref().is_none_or(|p| p.text(self))
                     && self
                         .public_release
                         .as_ref()
@@ -104,6 +112,17 @@ pub(in crate::orchestration::worker_sessions) struct Publication {
 }
 
 impl Publication {
+    fn text(&self, pin: &Pin) -> bool {
+        let now = crate::orchestration::store::now_ms() / 1000;
+        cfg!(target_os = "linux")
+            && self.format == "public-text-v1"
+            && pin.file_name.as_deref() == Some("public.txt")
+            && pin.bytes.is_some_and(|n| (1..=4096).contains(&n))
+            && [self.root_modified_seconds, self.file_modified_seconds]
+                .iter()
+                .all(|&v| v > 0 && i64::from(v) <= now)
+    }
+
     fn accepts(&self, pin: &Pin) -> bool {
         let now = crate::orchestration::store::now_ms() / 1000;
         cfg!(target_os = "linux")

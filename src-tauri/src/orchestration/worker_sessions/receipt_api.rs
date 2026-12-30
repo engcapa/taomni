@@ -53,6 +53,15 @@ enum Command {
         token: zeroize::Zeroizing<String>,
         confirmed: bool,
     },
+    #[cfg(target_os = "linux")]
+    PreviewPublicText {
+        operation_id: String,
+    },
+    #[cfg(target_os = "linux")]
+    AuthorizePublicText {
+        operation_id: String,
+        consent: text_handoff::Consent,
+    },
     Review {
         target_ref: String,
         route: route::Choice,
@@ -67,6 +76,8 @@ enum Command {
         acknowledge_public_link: Option<bool>,
         #[serde(default, deserialize_with = "release_consent")]
         acknowledge_public_release: Option<ReleaseConsent>,
+        #[serde(default, deserialize_with = "release_consent")]
+        acknowledge_public_text: Option<ReleaseConsent>,
         project_digest: Option<String>,
     },
     Cancel {
@@ -278,6 +289,15 @@ impl Request {
                 hbase::bind(owner, &pending, &target_ref, &token)?;
                 json!({"status":"readerBound","review":review,"targetRef":target_ref})
             }
+            #[cfg(target_os = "linux")]
+            Command::PreviewPublicText { operation_id } => {
+                text_handoff::decision(owner, access()?, &operation_id, None)?
+            }
+            #[cfg(target_os = "linux")]
+            Command::AuthorizePublicText {
+                operation_id,
+                consent,
+            } => text_handoff::decision(owner, access()?, &operation_id, Some(consent))?,
             Command::Review { target_ref, route } => {
                 if !matches!(endpoint, COMMAND | REMOTE | STORAGE) {
                     return Err(denied());
@@ -317,16 +337,23 @@ impl Request {
                 acknowledge_public_document,
                 acknowledge_public_link,
                 acknowledge_public_release,
+                acknowledge_public_text,
                 project_digest,
             } => {
                 let approved = take(&review)?;
                 let needs_ack = approved.resource.trust().is_some_and(ssh::Trust::blocked);
                 let target = (approved.access.scope == Scope::SftpRelease)
                     .then(|| approved.resource.digest());
-                if acknowledge_public_release
+                let text_target = (approved.access.scope == Scope::SftpPublicText)
+                    .then(|| approved.resource.digest());
+                if acknowledge_public_text
                     .as_ref()
                     .map(|c| (c.confirmed, &c.target_ref))
-                    != target.as_ref().map(|id| (true, id))
+                    != text_target.as_ref().map(|id| (true, id))
+                    || acknowledge_public_release
+                        .as_ref()
+                        .map(|c| (c.confirmed, &c.target_ref))
+                        != target.as_ref().map(|id| (true, id))
                     || project_digest.as_deref() != approved.resource.project_digest()
                     || acknowledge_host_change != needs_ack.then_some(true)
                     || acknowledge_public_chat != (endpoint == LOCAL_CHAT).then_some(true)
@@ -341,6 +368,9 @@ impl Request {
                 let op = Operation::new(approved)?;
                 op.start(owner)?;
                 let mut view = json!({"status":"started","operationId":op.id,"review":review,"expiresAtMs":op.expires});
+                if let Some(reference) = text_target {
+                    view["publicTextTarget"] = json!(reference);
+                }
                 if let Some(reference) = target {
                     view["publicReleaseTarget"] = json!(reference);
                 }

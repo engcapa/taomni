@@ -11,6 +11,7 @@ export const redisKeysAction = "redis.list_keys";
 export const redisFlagAction = "redis.get";
 export const redisCountersAction = "redis.get_counters";
 export const sshRevisionAction = "terminal.run";
+export const sftpTextAction = "sftp.read_public_text";
 export const sftpReleaseAction = "sftp.read_release";
 export const sftpVerifyAction = "sftp.verify_file";
 export const objectListAction = "storage.list_prefix";
@@ -37,6 +38,10 @@ export const databaseOptions = {
   [sshRevisionAction]: {
     setting: "sshRevision", capability: "ssh.revision", id: "ssh-revision", plan: "orchestration.sshRevisionPlan",
     approve: "orchestration.sshRevisionApprove", title: "orchestration.sshRevisionTitle",
+  },
+  [sftpTextAction]: {
+    setting: "sftpText", capability: "sftp.publicText", id: "sftp-text", plan: "orchestration.sftpTextPlan",
+    approve: "orchestration.sftpTextApprove", title: "orchestration.sftpTextTitle",
   },
   [sftpReleaseAction]: {
     setting: "sftpRelease", capability: "sftp.release", id: "sftp-release", plan: "orchestration.sftpReleasePlan",
@@ -82,7 +87,7 @@ export const databaseOptions = {
 export type DatabaseAction = keyof typeof databaseOptions;
 export const databaseActions = Object.keys(databaseOptions) as DatabaseAction[];
 export const objectAction = (v: DatabaseAction | undefined) => v === objectListAction || v === objectSizeAction || v === objectVerifyAction || v === objectFieldsAction;
-export const remoteAction = (v: DatabaseAction | undefined) => v === sshRevisionAction || v === sftpVerifyAction || v === sftpReleaseAction;
+export const remoteAction = (v: DatabaseAction | undefined) => v === sshRevisionAction || v === sftpVerifyAction || v === sftpReleaseAction || v === sftpTextAction;
 export const redisAction = (v: DatabaseAction | undefined) => v === redisKeysAction || v === redisFlagAction || v === redisCountersAction;
 
 export function selectedDatabase(scope?: string[]): DatabaseAction | undefined {
@@ -96,6 +101,7 @@ export function databaseCapabilities(capabilities: string[], window: string | un
   objectVerify?: boolean;
   sshRevision?: boolean;
   sftpVerify?: boolean;
+  sftpText?: boolean;
   sftpRelease?: boolean;
   postgresMetadata?: boolean;
   postgresIndexes?: boolean;
@@ -212,6 +218,7 @@ export interface DatabaseRecord {
   operationId: string;
   dispatchId: string;
   state: keyof typeof databaseStates;
+  textPhase?: "awaitingText" | "checkingText";
   startedAtMs: number;
   updatedAtMs: number;
   expiresAtMs: number;
@@ -339,11 +346,28 @@ function recordValid(r: DatabaseRecord) {
 const { request, decide: decideDatabase, cancel: cancelDatabase } = operationApi("orchestration_database_session");
 export { decideDatabase, cancelDatabase };
 
-export async function readDatabaseHistory(binding: DatabaseBinding, endpoint = request) {
-  const reply = await endpoint<{ status: string; items: DatabaseRecord[] }>(binding, { type: "history" }, 2);
-  const items = reply.items;
-  if (reply.status !== "history" || !Array.isArray(items) || items.length > 20 || !items.every(recordValid)
-    || new Set(items.map((r) => r.operationId)).size !== items.length
+type RawRecord = Omit<DatabaseRecord, "state" | "textPhase"> & {
+  state: DatabaseRecord["state"] | NonNullable<DatabaseRecord["textPhase"]>;
+};
+
+function parseRecord(row: RawRecord, allowText: boolean): DatabaseRecord {
+  if (!fields(row, 6)) throw new Error();
+  const state = row.state;
+  if (state === "awaitingText" || state === "checkingText") {
+    const record: DatabaseRecord = { ...row, state: "reading" };
+    if (!allowText || !recordValid(record)) throw new Error();
+    return { ...record, textPhase: state };
+  }
+  const record = { ...row, state };
+  if (!recordValid(record)) throw new Error();
+  return record;
+}
+
+export async function readDatabaseHistory(binding: DatabaseBinding, endpoint = request, allowText = false) {
+  const reply = await endpoint<{ status: string; items: RawRecord[] }>(binding, { type: "history" }, 2);
+  if (reply.status !== "history" || !Array.isArray(reply.items) || reply.items.length > 20) throw new Error();
+  const items = reply.items.map((row) => parseRecord(row, allowText));
+  if (new Set(items.map((r) => r.operationId)).size !== items.length
     || items.filter((r) => r.dispatchId === binding.dispatchId && liveRecord(r)).length > 1) throw new Error();
   return items;
 }

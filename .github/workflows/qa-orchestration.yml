@@ -455,6 +455,12 @@ jobs:
           for outcome in match withdraw different extra size modified host interrupt file-mode root-mode link; do
             grep -Fx "Checked public release $outcome" ../evidence/sftp-release.log
           done
+          python tests/fixtures/ssh-session.py --public-text 2>&1 | tee ../evidence/sftp-text.log
+          test "$(grep -Fc 'orchestration_native_sftp_public_text_requires_two_reads_and_owner_consent ... ok' ../evidence/sftp-text.log)" -eq 15
+          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/sftp-text.log)" -eq 15
+          for outcome in match withdraw withdraw-ready different control size modified host root-mode file-mode change-second permission-second time-second interrupt-second link; do
+            grep -Fx "Checked isolated public text $outcome" ../evidence/sftp-text.log
+          done
           python tests/fixtures/postgres-session.py 2>&1 | tee ../evidence/postgres-session.log
           test "$(grep -Fc 'orchestration_native_independent_postgres_tls_projection_cancel_and_reconnect ... ok' ../evidence/postgres-session.log)" -eq 2
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/postgres-session.log

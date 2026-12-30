@@ -134,11 +134,107 @@ def check_publication(name, target, fingerprint, password):
         print("Checked public release", mode, flush=True)
 
 
-def check_runner(root, image, name, publication):
+def public_text_runner(name, mode, env, replacement, mtime):
+    """Force the change only after the first independent read is complete."""
+    case = "orchestration_native_sftp_public_text_requires_two_reads_and_owner_consent"
+    args = ["cargo", "test", "--locked", "--lib", case, "--", "--ignored", "--test-threads=1"]
+    if not mode.endswith("-second"):
+        subprocess.run(args, env=env, check=True, timeout=240)
+        return
+    with tempfile.TemporaryDirectory(prefix="taomni-qa-text-") as directory:
+        gate = Path(directory).resolve()
+        env["TAOMNI_QA_TEXT_GATE"] = str(gate)
+        process = subprocess.Popen(args, env=env)
+        paused = False
+        try:
+            deadline = time.monotonic() + 210
+            while not (gate / "reviewed").is_file():
+                if time.monotonic() > deadline or process.poll() is not None:
+                    raise RuntimeError("first public text review unavailable")
+                time.sleep(0.05)
+            member = "/srv/transfer/public.txt"
+            if mode == "change-second":
+                # Hold name, length, mode and mtime fixed. Require a fresh
+                # byte comparison even when all listed metadata matches.
+                docker("exec", "--interactive", name, "sh", "-ec",
+                       "cat > /srv/transfer/public.txt", input=replacement)
+                docker("exec", name, "touch", "-d", f"@{mtime}", member)
+            elif mode == "permission-second":
+                docker("exec", name, "chmod", "644", member)
+            elif mode == "time-second":
+                docker("exec", name, "touch", "-d", f"@{mtime - 1}", member)
+            elif mode == "interrupt-second":
+                docker("pause", name)
+                paused = True
+            else:
+                raise RuntimeError("unrecognized second-read mode")
+            (gate / "continue").touch(exist_ok=False)
+            if process.wait(timeout=60):
+                raise RuntimeError("second-read contract failed")
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=10)
+            if paused:
+                docker("unpause", name)
+
+
+def check_public_text(name, target, fingerprint, password):
+    cli = Path(os.environ["TAOMNI_QA_CLI"])
+    if not cli.is_absolute() or cli.name != "taomni-cli" or not os.access(cli, os.X_OK):
+        raise RuntimeError("matching Linux CLI required")
+    public = "Bulletin for QA <b>read only</b>\n公开说明一\n"
+    replacement = public.replace("一", "二")
+    assert len(public.encode()) == len(replacement.encode())
+    root = "/srv/transfer"
+    path = root + "/public.txt"
+    effective = docker("exec", name, "/usr/sbin/sshd", "-T", "-f", "/etc/ssh/taomni_config",
+                       "-C", "user=release_reader,host=localhost,addr=127.0.0.1")
+    required = {"chrootdirectory /srv/transfer", "forcecommand internal-sftp -R -d /",
+                "disableforwarding yes", "permittty no", "pubkeyauthentication no"}
+    if not required.issubset(set(effective.splitlines())) or docker("exec", name, "ls", "-A", root):
+        raise RuntimeError("expected an empty, dedicated read-only chroot")
+    for mode in ("match", "withdraw", "withdraw-ready", "different", "control", "size",
+                 "modified", "host", "root-mode", "file-mode", "change-second",
+                 "permission-second", "time-second", "interrupt-second", "link"):
+        text = public + ("\x1b[2J" if mode == "control" else "")
+        docker("exec", "--interactive", name, "sh", "-ec",
+               "cat > /srv/transfer/public.txt", input=text)
+        docker("exec", name, "chmod", "644" if mode == "file-mode" else "444", path)
+        docker("exec", name, "chmod", "755" if mode == "root-mode" else "555", root)
+        if mode == "link":
+            docker("exec", name, "mv", path, root + "/other.txt")
+            docker("exec", name, "ln", "-s", "other.txt", path)
+        if mode not in ("link", "file-mode", "root-mode"):
+            if docker("exec", name, "stat", "-c", "%u:%g:%a:%h", path) != "0:0:444:1":
+                raise RuntimeError("unexpected published file")
+            if docker("exec", name, "stat", "-c", "%u:%g:%a", root) != "0:0:555":
+                raise RuntimeError("unexpected published root")
+            if docker("exec", name, "ls", "-A", root) != "public.txt":
+                raise RuntimeError("unexpected second member")
+            docker("exec", "--user", "release_reader", name, "sh", "-ec",
+                   "test -r /srv/transfer/public.txt && test ! -w /srv/transfer/public.txt && test ! -w /srv/transfer")
+        root_time = int(docker("exec", name, "stat", "-c", "%Y", root))
+        file_time = int(docker("exec", name, "stat", "-c", "%Y", path))
+        record = dict(format="public-text-v1", rootModifiedSeconds=root_time,
+                      fileModifiedSeconds=file_time - int(mode == "modified"))
+        pin = dict(root="/", fileName="public.txt", bytes=len(text.encode()) + int(mode == "size"),
+                   fileSha256=hashlib.sha256((replacement if mode == "different" else text).encode()).hexdigest(),
+                   hostKeySha256="SHA256:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE" if mode == "host" else fingerprint,
+                   publicText=record)
+        catalog = [{**target, "engine": "sftp", "principal": "release_reader",
+                    "classification": "public", "ssh": pin}]
+        env = dict(os.environ, TAOMNI_ORCH_SSH_CATALOG=json.dumps(catalog),
+                   TAOMNI_QA_TEXT_MODE=mode, TAOMNI_QA_SSH_PASSWORD=password)
+        public_text_runner(name, mode, env, replacement, file_time)
+        print("Checked isolated public text", mode, flush=True)
+
+
+def check_runner(root, image, name, publication, public_text):
     for filename, data in [("Dockerfile", IMAGE), ("start", START), ("sshd_config", CONFIG), ("check", CHECK)]:
         (root / filename).write_text(data, encoding="utf-8")
     docker("build", "--tag", image, str(root))
-    docker("run", "--detach", "--name", name, "--env", f"TAOMNI_QA_SFTP_PUBLIC={int(publication)}",
+    docker("run", "--detach", "--name", name, "--env", f"TAOMNI_QA_SFTP_PUBLIC={int(publication or public_text)}",
            "--publish", "127.0.0.1::2222", image)
     # A one-time password travels only over standard input. Do not bake it
     # into an image or pass it as a command argument.
@@ -163,6 +259,8 @@ def check_runner(root, image, name, publication):
         credentialId="9cb3e4a7-a9f4-4400-88c8-0adb1ec84786", environment="test",
         classification="internal", host=host, port=int(port),
     )
+    if public_text:
+        return check_public_text(name, target, fingerprint, password)
     if publication:
         return check_publication(name, target, fingerprint, password)
     sample = b"public release sample"
@@ -191,13 +289,14 @@ def check_runner(root, image, name, publication):
 def main():
     if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("RUNNER_OS") != "Linux":
         raise RuntimeError("Only the hosted Linux QA job may provision the disposable service")
-    if sys.argv[1:] not in ([], ["--public-release"]):
+    if sys.argv[1:] not in ([], ["--public-release"], ["--public-text"]):
         raise RuntimeError("unrecognized fixture mode")
     name = "taomni-qa-ssh-" + secrets.token_hex(8)
     image = name + ":temporary"
     try:
         with tempfile.TemporaryDirectory() as root:
-            check_runner(Path(root), image, name, sys.argv[1:] == ["--public-release"])
+            check_runner(Path(root), image, name, sys.argv[1:] == ["--public-release"],
+                         sys.argv[1:] == ["--public-text"])
     finally:
         for args in [["rm", "--force", name], ["image", "rm", image]]:
             subprocess.run(["docker", *args], check=False, capture_output=True, timeout=30)

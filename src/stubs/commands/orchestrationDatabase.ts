@@ -123,6 +123,45 @@ export function publicReleaseTarget() {
   };
 }
 
+// An inert owner-only display sample. This renderer fixture never starts a
+// connection, acknowledges a handoff or supplies any worker result.
+export const sampleText = "Bulletin for QA <b>read only</b>\n公开说明一\n";
+export function publicTextTarget() {
+  return {
+    id: "bulletin", engine: "sftp", host: "bulletin.invalid", port: 22, principal: "bulletin_reader",
+    environment: "test", classification: "public", targetRef: "f".repeat(64),
+    ssh: {
+      root: "/", fileName: "public.txt", hostKeySha256: "SHA256:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+      bytes: 49, fileSha256: "29c5072e2b8a6763906bfc72e410b8cad8abf4831130fe62a1a8c2c857b5892d",
+      publicText: { format: "public-text-v1", rootModifiedSeconds: 1704067200, fileModifiedSeconds: 1704153600 },
+    },
+  } as const;
+}
+
+let sampleDeadline = 0;
+let textScenario = "";
+function publicTextExample(mode: string, binding: { generation: string; taskId: string; dispatchId: string },
+  command: { type: string; operationId?: string }) {
+  if (mode !== textScenario || sampleDeadline < Date.now()) {
+    textScenario = mode;
+    sampleDeadline = Date.now() + 85000;
+  }
+  const operationId = "75297fda-5fdc-4f39-9cd9-03e839d3d028";
+  const target = publicTextTarget();
+  if (command.type === "history") return { ...binding, status: "history", items: [{
+    operationId, dispatchId: binding.dispatchId, state: mode === "checking" ? "checkingText" : "awaitingText",
+    startedAtMs: sampleDeadline - 90000, updatedAtMs: sampleDeadline - 85000, expiresAtMs: sampleDeadline,
+  }] };
+  if (mode !== "checking" && command.type === "previewPublicText" && command.operationId === operationId) {
+    return {
+      ...binding, status: "publicTextReview", operationId, agentId: "Codex", target, route: { mode: "direct" },
+      expiresAtMs: sampleDeadline, view: crypto.randomUUID(), bytes: target.ssh.bytes, sha256: target.ssh.fileSha256,
+      text: mode === "mismatch" ? sampleText.replace("一", "二") : sampleText,
+    };
+  }
+  throw new Error("Use the original native owner session");
+}
+
 export function remoteFixture(args: Record<string, unknown>, generation: string) {
   const request = args.request as { taskId: string; dispatchId: string; generation: string;
     command: { type: string; review?: string; route?: unknown; targetRef?: string } };
@@ -131,8 +170,12 @@ export function remoteFixture(args: Record<string, unknown>, generation: string)
   if (new URLSearchParams(window.location.search).get("fleetFixture") !== "ssh-session"
     || (!sftp && (taskId !== "T-141" || dispatchId !== "disp-141")) || generation !== request.generation) throw new Error();
   const selection = new URLSearchParams(window.location.search).get("publicRelease");
-  const target = sftp && selection !== null ? publicReleaseTarget() : remoteTarget(sftp);
+  const text = sftp && selection === null ? new URLSearchParams(window.location.search).get("publicText") : null;
+  const target = text !== null ? publicTextTarget() : sftp && selection !== null ? publicReleaseTarget() : remoteTarget(sftp);
   const binding = { generation, taskId, dispatchId };
+  if (text && ["sample", "mismatch", "checking"].includes(text) && command.type !== "list") {
+    return publicTextExample(text, binding, command);
+  }
   const review = "430bd130-fa2f-4561-8e1f-a4bdc35f1252";
   const time = Date.now() - 300000;
   if (command.type === "history") return { ...binding, status: "history", items: [{
@@ -141,7 +184,7 @@ export function remoteFixture(args: Record<string, unknown>, generation: string)
   }] };
   if (command.type === "list") return { ...binding, status: "catalog", targets: [target], route: { mode: "settings" } };
   if (command.type === "review" && command.targetRef === target.targetRef) return {
-    ...binding, status: "review", target, review, route: command.route, hostChanged: !sftp || selection === "host", expiresAtMs: Date.now() + 60000,
+    ...binding, status: "review", target, review, route: command.route, hostChanged: !sftp || selection === "host" || text === "host", expiresAtMs: Date.now() + 60000,
   };
   if (command.type === "dismiss" && command.review === review) return { ...binding, status: "dismissed", review };
   throw new Error("A real SSH session is required");

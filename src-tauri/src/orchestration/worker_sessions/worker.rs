@@ -24,6 +24,7 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                     | REVISION
                     | SFTP_VERIFY
                     | SFTP_RELEASE
+                    | SFTP_TEXT
                     | OBJECT_SIZE
                     | OBJECT_FIELDS
                     | OBJECT_VERIFY
@@ -103,12 +104,27 @@ impl OrchestrationService {
                 let mut data=op.data.lock().map_err(|_|denied())?;
                 if op.stop.is_cancelled()||op.expires<=now_ms(){return Err(denied());}
                 if list || get {
-                    let state=if data.is_some(){"ready"}else{"reading"};
+                    let ready=match data.as_ref(){
+                        #[cfg(target_os="linux")]
+                        Some(value@Projection::PublicText(body))=>{
+                            if body.authorization(&op.id,true).is_some(){
+                                op.public_text_current(s,value,true)?;
+                                true
+                            }else{false}
+                        }
+                        Some(_)=>access.scope!=Scope::SftpPublicText,
+                        None=>false
+                    };
+                    let state=if ready{"ready"}else{"reading"};
                     let item=json!({"operationId":op.id,"action":approval.access.scope.action(),"state":state,"expiresAtMs":op.expires});
                     let body=if list{json!({"items":[item]})}else{item};
                     return Ok((s.watermark_seq().map_err(|_|denied())?,body));
                 }
                 let output=data.as_ref().ok_or_else(denied)?;
+                #[cfg(target_os="linux")]
+                if access.scope==Scope::SftpPublicText {
+                    op.public_text_current(s,output,true)?;
+                }
                 if let Projection::Counters(values)=output && !values.belongs_to(approval) {
                     return Err(denied());
                 }

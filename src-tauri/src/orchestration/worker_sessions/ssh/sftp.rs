@@ -108,7 +108,10 @@ pub(super) async fn open(mut channel: SessionChannel) -> Result<SftpSession> {
 }
 
 pub(super) async fn compare(channel: SessionChannel, pin: &Pin) -> Result<Projection> {
-    if pin.public_release.is_some() || !pin.valid(super::super::Engine::Sftp) {
+    if pin.public_release.is_some()
+        || pin.public_text.is_some()
+        || !pin.valid(super::super::Engine::Sftp)
+    {
         return Err(Revoked);
     }
     let expected = pin.file_sha256.as_deref().ok_or(Revoked)?;

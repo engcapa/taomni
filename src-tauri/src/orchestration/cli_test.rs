@@ -29,6 +29,10 @@ pub(super) fn invoke_cli(
     }
     cmd.arg("--json")
         .env_remove("TAOMNI_PROFILE_DIR")
+        .env_remove("TAOMNI_QA_SSH_PASSWORD")
+        .env_remove("TAOMNI_ORCH_SSH_CATALOG")
+        .env_remove("TAOMNI_QA_TEXT_GATE")
+        .env_remove("TAOMNI_QA_TEXT_MODE")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());

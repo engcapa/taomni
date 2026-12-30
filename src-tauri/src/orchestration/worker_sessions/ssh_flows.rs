@@ -206,3 +206,10 @@ mod release;
 #[cfg(target_os = "linux")]
 #[path = "ssh_release_hosted.rs"]
 mod public_hosted;
+
+#[cfg(target_os = "linux")]
+#[path = "ssh_text_flows.rs"]
+mod text;
+#[cfg(target_os = "linux")]
+#[path = "ssh_text_hosted.rs"]
+mod text_hosted;

@@ -19,6 +19,8 @@ use tokio_util::sync::CancellationToken;
 
 mod pin;
 #[cfg(target_os = "linux")]
+pub(super) mod public_text;
+#[cfg(target_os = "linux")]
 mod release;
 #[cfg(target_os = "linux")]
 pub(super) use release::Release;
@@ -176,6 +178,8 @@ async fn exchange(review: &Arc<Review>) -> Result<Projection> {
         Scope::SftpVerify => sftp::compare(channel, pin).await?,
         #[cfg(target_os = "linux")]
         Scope::SftpRelease => release::read(channel, pin, review).await?,
+        #[cfg(target_os = "linux")]
+        Scope::SftpPublicText => public_text::read(channel, pin, review).await?,
         _ => return Err(Revoked),
     };
     if !checked.load(Ordering::Acquire) {
