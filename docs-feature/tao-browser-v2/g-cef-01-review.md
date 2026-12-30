@@ -87,6 +87,8 @@ The [signed update controls](cef-linux-signed-runs.md#linux-faults-1) rejected a
 
 [Signed Linux run 16](cef-linux-signed-runs.md#linux-signed-16) verified installation, rollback, all 26 interruption controls and the independent replacement comparison. All six CEF sessions lost the connection after one or two authenticated responses. No GPU survived the required samples. The dynamic dependency audit rejected the incomplete record. The two direct GPU termination signals observed by the kernel do not identify the cause of all reported exits. The [separate GPU order comparison](cef-linux-signed-runs.md#linux-gpu-order) uses a blank-only handshake, the stock Linux startup order and the same GPU sandbox requirement. It cannot release the fixture or count towards any of the six sessions.
 
+[All three stock-order blank comparisons](cef-linux-signed-runs.md#linux-gpu-order-1) closed cleanly. Each logged a fatal error. None of the eight GPU samples showed another filter beyond the outer baseline. X11 also lost a GPU between samples. The separate verifier rejects mixed scopes and returns no launch authority. The older count of eight GPU threads per sample alone cannot attribute a failure to sandbox initialization.
+
 [Replaying the signed failure matrix](cef-linux-signed-runs.md#linux-faults-2) confirmed ten refusals and a healthy retry with the CPU driver. [Live Weston calibration](cef-linux-signed-runs.md#linux-live-seat) verified a white surface and distinguished both single-pixel changes. The controller checks fresh observations over a one-way socket before shutdown. CEF still lacks verified Wayland fixture presentation and its remaining role checks are mandatory.
 
 ## Process and surface contracts under test

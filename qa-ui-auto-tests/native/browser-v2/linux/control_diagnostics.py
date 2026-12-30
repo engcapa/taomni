@@ -32,6 +32,13 @@ ERRORS = {
     "no-sandbox": b"No usable sandbox",
     "namespace-failure": b"Failed to move to new namespace",
     "fatal": b"FATAL:",
+    # Chromium 5ff9b21a sandbox/policy/linux/sandbox_linux.cc and
+    # sandbox/linux/services/thread_helpers.cc. These also apply if a
+    # process logs before the fatal line or the browser's exit summary.
+    "gpu-sandbox-threads": b"InitializeSandbox() called with multiple threads in process gpu-process.",
+    "sandbox-still-threaded": b"Current process is not mono-threaded!",
+    "sandbox-thread-missing": b"Started thread does not appear in /proc",
+    "sandbox-thread-persisted": b"Stopped thread does not disappear in /proc",
 }
 # Chromium ui/gl/gl_display.cc and its pinned ANGLE 5325970247c1.
 # One backend can fail before the same process selects another display.
@@ -45,6 +52,16 @@ DETAILS = {
     **DISPLAY_ERRORS,
     "egl": b"eglInitialize",
     "angle-platform": b"ANGLE Platform initialization failed.",
+    # Fixed diagnostics from the pinned ANGLE ICD and XCB display setup.
+    # Never emit a driver name, return string or path from the log itself.
+    "angle-swiftshader-env": b"Error setting environment for SwiftShader.",
+    "angle-icd-cwd-read": b"Error getting CWD for Vulkan layers init.",
+    "angle-icd-cwd-set": b"Error setting CWD for Vulkan layers init.",
+    "angle-other-device": b"Preferred device ICD not found. Using default physicalDevice instead.",
+    "angle-xcb-connection": b"xcb_connect() failed, error ",
+    "vulkan-no-driver": b"Found no drivers!",
+    "vulkan-incompatible": b"VK_ERROR_INCOMPATIBLE_DRIVER",
+    "vulkan-initialization": b"VK_ERROR_INITIALIZATION_FAILED",
     "egl-exhausted": b") EGL display types failed.",
     "egl-library": b"Could not dlopen native EGL:",
     "egl-symbol": b"Could not find eglGetProcAddress",

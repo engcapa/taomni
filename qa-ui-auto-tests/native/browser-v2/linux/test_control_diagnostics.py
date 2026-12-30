@@ -42,6 +42,23 @@ class Diagnostics(unittest.TestCase):
         result["samples"][0]["gaps"].append({"stage": "status"})
         self.assertFalse(admit(result))
 
+    def test_sandbox_thread_failure_and_icd_setup_are_distinct_and_bounded(self):
+        message = (b"InitializeSandbox() called with multiple threads in process gpu-process. "
+                   b"Try waiting for /proc to be updated.\nThreadId=99999 name:sample-thread\n"
+                   b"Current process is not mono-threaded! (iterations: 40)\n"
+                   b"xcb_connect() failed, error 77\n"
+                   b"Error setting CWD for Vulkan layers init. /private/profile\n"
+                   b"vkCreateInstance: VK_ERROR_INCOMPATIBLE_DRIVER\n")
+        summary = diag.summarize(message)
+        self.assertEqual(summary["events"], dict.fromkeys((
+            "gpu-sandbox-threads", "sandbox-still-threaded", "angle-xcb-connection",
+            "angle-icd-cwd-set", "vulkan-incompatible"), 1))
+        self.assertTrue(diag.valid_summary(summary))
+        for token in ("99999", "sample-thread", "77", "40", "private", "profile"):
+            self.assertNotIn(token, str(summary))
+        self.assertNotIn("gpu-sandbox-threads", diag.summarize(
+            message.replace(b"process gpu-process", b"process utility"))["events"])
+
     def test_egl_backend_counts_are_disjoint_and_keep_paths_and_errors_private(self):
         messages = [token + b"EGL_NOT_INITIALIZED, trying next display type" for token in diag.DISPLAY_ERRORS.values()]
         messages += [b"eglInitialize other-backend failed with error secret",

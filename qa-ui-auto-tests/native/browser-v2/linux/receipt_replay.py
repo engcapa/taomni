@@ -126,14 +126,12 @@ def check_installer(directory: Archive, record: dict):
     directory.read("compile.log", installer["compileSha256"])
 
 
-def installation(directory: Archive, record: dict):
-    require(record["schema"] == "linux-cef-qa-v2" and record["platform"] == "x86_64"
+def verify_packages(directory: Archive, record: dict):
+    """Shared installation checks. This function does not establish launch coverage."""
+    require(record["platform"] == "x86_64"
             and record["stage"] == "complete" and record["sandboxGatePassed"] is False
             and all(record[field] is True for field in ("cleanup", "installationPassed", "restored")),
             "incomplete Linux run")
-    requested = ("matrix", "loss", "x11", "nested")
-    require(set(record["requested"]) == set(requested)
-            and all(record["requested"][key] is True for key in requested), "partial Linux selection")
     check_installer(directory, record)
     build = record["candidate"]
     require(build["inventorySha256"] == REVIEWED and build["files"] == 234
@@ -150,6 +148,15 @@ def installation(directory: Archive, record: dict):
         check_log(data.decode("utf8"), name, BASE_SHA, NEXT_SHA)
     require(record["upgrade"]["rejected"] == ["missing", "changed", "link"]
             and record["upgrade"]["rolledBack"] == NEXT_SHA, "unverified rollback")
+
+
+def installation(directory: Archive, record: dict):
+    require(record["schema"] == "linux-cef-qa-v2"
+            and not {"gpuOrderControl", "blankOnly"}.intersection(record), "incomplete Linux run")
+    requested = ("matrix", "loss", "x11", "nested")
+    require(set(record["requested"]) == set(requested)
+            and all(record["requested"][key] is True for key in requested), "partial Linux selection")
+    verify_packages(directory, record)
     faults = [["missing", HOST], ["missing", CLIENT], ["machine", HOST], ["machine", CLIENT],
               ["machine", "libcef.so"], ["changed", "libcef.so"], ["symlink", "icudtl.dat"],
               ["hardlink", "resources.pak"], ["missing", "CREDITS.html"],
@@ -211,6 +218,38 @@ def case(directory: Archive, stem: str, item: dict, pointers: set[str], backend:
     return row
 
 
+def verify_display(archive: Archive, data: dict, item: dict, raw: dict, stem: str) -> list[str]:
+    backend = item["backend"]
+    check_control(item, raw)
+    reasons = review(raw)
+    require(raw["refusals"] == item["blockers"] == reasons
+            and raw["fixtureReleased"] is item["fixtureReleased"]
+            and raw["launchCounts"] == item["launchCounts"]
+            and raw["requestGuards"] == item["requestGuards"]
+            and raw["events"] == item["events"] and raw["frames"] == item["frames"]
+            and raw["controlMs"] == item["controlMs"] and raw["exitCode"] == item["exit"]
+            and tokens(raw["finalDiagnostics"]) == raw["diagnostics"] == item["diagnostics"]
+            and raw["history"]["continuousObservation"] is False, "summary mismatch")
+    if raw["fixtureReleased"]:
+        require(backend != "wayland" and authorized_release(raw),
+                "unauthorized fixture")
+    if backend != "Xvfb":
+        peers = {"Xvfb", "weston"} | ({"Xwayland"} if backend == "xwayland" else set())
+        require(raw["display"]["backend"] == backend and set(raw["display"]["peers"]) == peers,
+                "missing compositor evidence")
+    if backend == "wayland" and data["westonTools"] is not None:
+        check_observation(raw)
+        require(raw["weston"]["tool"] == data["westonTools"], "changed compositor observer")
+    else:
+        require("weston" not in raw and "seatProof" not in raw, "unexpected observer")
+    for phase, frame in raw["frames"].items():
+        require(phase in ("blank", "fixture"), "wrong frame name")
+        if frame["observed"]:
+            image = archive.read(stem + "-" + phase + ".png", frame["sha256"])
+            check_frame(image, frame, phase)
+    return reasons
+
+
 def reconcile(directory: Path, expected: str) -> dict:
     archive = Archive(directory)
     data = parse(archive.read("receipt.json", expected))
@@ -227,33 +266,9 @@ def reconcile(directory: Path, expected: str) -> dict:
         for item in entries:
             stem = ("" if backend == "Xvfb" else backend + "-") + item["topology"]
             raw = case(archive, stem, item, pointers, backend)
-            check_control(item, raw)
-            reasons = review(raw)
-            require(raw["refusals"] == item["blockers"] == reasons
-                    and raw["fixtureReleased"] is item["fixtureReleased"]
-                    and raw["launchCounts"] == item["launchCounts"]
-                    and raw["requestGuards"] == item["requestGuards"]
-                    and raw["events"] == item["events"] and raw["frames"] == item["frames"]
-                    and raw["controlMs"] == item["controlMs"] and raw["exitCode"] == item["exit"]
-                    and tokens(raw["finalDiagnostics"]) == raw["diagnostics"] == item["diagnostics"]
-                    and raw["history"]["continuousObservation"] is False, "summary mismatch")
-            if raw["fixtureReleased"]:
-                require(backend != "wayland" and authorized_release(raw),
-                        "unauthorized fixture")
-            if backend != "Xvfb":
-                peers = {"Xvfb", "weston"} | ({"Xwayland"} if backend == "xwayland" else set())
-                require(raw["display"]["backend"] == backend and set(raw["display"]["peers"]) == peers,
-                        "missing compositor evidence")
-            if backend == "wayland" and data["westonTools"] is not None:
-                check_observation(raw)
-                require(raw["weston"]["tool"] == data["westonTools"], "changed compositor observer")
-            else:
-                require("weston" not in raw and "seatProof" not in raw, "unexpected observer")
-            for phase, frame in raw["frames"].items():
-                require(phase in ("blank", "fixture"), "wrong frame name")
-                if frame["observed"]:
-                    image = archive.read(stem + "-" + phase + ".png", frame["sha256"])
-                    check_frame(image, frame, phase)
+            require("gpuOrderControl" not in raw and "gpuOrderControl" not in item
+                    and "gpu-order-blank" not in raw["events"], "mixed blank comparison")
+            reasons = verify_display(archive, data, item, raw, stem)
             decisions[stem] = reasons
     for key, prefix in (("standalonePassed", ("host", "direct")), ("compositorsPassed", ("wayland-", "xwayland-"))):
         clean = all(not issues for name, issues in decisions.items() if name.startswith(prefix))

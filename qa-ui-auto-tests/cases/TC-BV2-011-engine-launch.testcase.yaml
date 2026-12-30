@@ -23,7 +23,11 @@ description: >-
   Vulkan images in its mappings. Require exactly one fatal sandbox failure
   option set to yes in each live GPU process. Reject missing options and
   aliases. The independent stock-order blank session can never authorize
-  the document or stand in for any of the six signed runs.
+  the document or stand in for any of the six signed runs. Reject mixed
+  envelopes, mismatched handshakes and a single diagnostic among the six.
+  Distinguish a GPU sandbox start with existing threads from a display
+  or driver initialization error. Any observed sandbox thread failure
+  vetoes the document even without a subsequent process exit message.
   Reject unsafe fallback, sandbox exceptions,
   WebGL and WebGPU overrides, and any GPU initialization exit even if the
   parent never logged its exit code.
