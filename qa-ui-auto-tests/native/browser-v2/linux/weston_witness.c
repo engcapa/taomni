@@ -16,6 +16,8 @@
 #endif
 
 enum { width = 800, height = 500, bytes = width * height * 4 };
+#include "weston_output.h"
+
 static const char observer_path[] = "/run/observer";
 static struct wl_event_source *timer;
 static int monitor = -1;
@@ -51,9 +53,10 @@ fail:
     return -1;
 }
 
-static int send_record(struct weston_surface *surface, unsigned int roots, int main) {
+static int send_record(struct weston_view *view, unsigned int roots, int main) {
+    struct weston_surface *surface = view->surface;
     struct wl_client *client = wl_resource_get_client(surface->resource);
-    int fds[2] = {-1, -1};
+    int fds[3] = {-1, -1, -1};
     socklen_t length = sizeof(fds[0]);
     if (getsockopt(wl_client_get_fd(client), SOL_SOCKET, SO_PEERPIDFD, &fds[0], &length) != 0)
         return -1;
@@ -61,9 +64,12 @@ static int send_record(struct weston_surface *surface, unsigned int roots, int m
     weston_surface_get_content_size(surface, &w, &h);
     if (roots == 1 && w == width && h == height)
         fds[1] = capture(surface);
-    uint32_t row[] = {1, sequence, roots, main, wl_resource_get_id(surface->resource),
-                      surface->width, surface->height, w, h, surface->output_mask};
-    size_t n = sizeof(int) * (fds[1] < 0 ? 1 : 2);
+    uint32_t row[] = {2, sequence, roots, main, wl_resource_get_id(surface->resource),
+                      surface->width, surface->height, w, h, surface->output_mask, SHAPE, 0, 0, 0};
+    if (main && fds[1] >= 0 && surface->width == width && surface->height == height &&
+        surface->output_mask == 1)
+        row[10] = read_seat(view, &row[11], &fds[2]);
+    size_t n = sizeof(int) * (fds[2] >= 0 ? 3 : fds[1] >= 0 ? 2 : 1);
     struct iovec body = {row, sizeof(row)};
     union {
         uint8_t bytes[CMSG_SPACE(sizeof(fds))];
@@ -82,6 +88,8 @@ static int send_record(struct weston_surface *surface, unsigned int roots, int m
     close(fds[0]);
     if (fds[1] >= 0)
         close(fds[1]);
+    if (fds[2] >= 0)
+        close(fds[2]);
     return sent == sizeof(row) ? 0 : -1;
 }
 
@@ -92,11 +100,47 @@ static bool is_top(struct weston_surface *surface) {
     return role && !strcmp(role, "xdg_toplevel");
 }
 
+// A socket can accept clients before the desktop shell removes its black
+// startup layer. Notify the external observer only when a background is
+// present and the fade has actually finished on this private display.
+static bool settled(struct weston_compositor *compositor) {
+    struct weston_layer *layer;
+    if (compositor->state != WESTON_COMPOSITOR_ACTIVE ||
+        !wl_list_empty(&compositor->fade_layer.view_list.link))
+        return false;
+    wl_list_for_each(layer, &compositor->layer_list, link) {
+        if (layer->position == WESTON_LAYER_POSITION_BACKGROUND &&
+            !wl_list_empty(&layer->view_list.link))
+            return true;
+    }
+    return false;
+}
+
 static int sample(void *data) {
     struct weston_compositor *compositor = data;
     struct weston_view *view;
     unsigned int roots = 0, mapped = 0;
+    static bool ready;
+    static unsigned int stable;
     ++sequence;
+    if (!ready) {
+        stable = settled(compositor) ? stable + 1 : 0;
+        if (stable == 2 && read_seat(NULL, NULL, NULL) != CAPTURED) {
+            discard();
+            return 0;
+        }
+        if (stable >= 3) {
+            uint32_t notice[] = {0x42563201, sequence};
+            if (send(monitor, notice, sizeof(notice), MSG_NOSIGNAL | MSG_DONTWAIT) != sizeof(notice)) {
+                discard();
+                return 0;
+            }
+            ready = true;
+        }
+        if (sequence > 600 || wl_event_source_timer_update(timer, 100) != 0)
+            discard();
+        return 0;
+    }
     wl_list_for_each(view, &compositor->view_list, link) {
         if (weston_view_is_mapped(view) && is_top(view->surface))
             ++roots;
@@ -108,7 +152,7 @@ static int sample(void *data) {
         struct weston_surface *top = weston_surface_get_main_surface(surface);
         if (!is_top(top))
             continue;
-        if (++mapped > 12 || send_record(surface, roots, surface == top) != 0) {
+        if (++mapped > 12 || send_record(view, roots, surface == top) != 0) {
             discard();
             return 0;
         }

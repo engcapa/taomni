@@ -1,7 +1,7 @@
 """Correlate compositor buffers with the three independent Linux role samples.
 
-This optional observation concerns a mapped buffer. It cannot establish the
-final desktop composition or grant permission to load the fixed document.
+Compare each mapped buffer with its rectangle on the private software
+desktop. These post-run facts never grant permission to load the document.
 """
 from __future__ import annotations
 
@@ -48,6 +48,50 @@ def is_digest(value) -> bool:
     return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
 
 
+def matching_output(rows: list[dict], reference: str) -> bool:
+    if len(rows) < 3:
+        return False
+    first = rows[0]["output"]
+    for index, row in enumerate(rows):
+        output = row["output"]
+        if (row["seq"] != rows[0]["seq"] + index or row["sha256"] != reference
+                or output["status"] != 0 or output["sha256"] != reference
+                or row["difference"] != output["difference"]
+                or any(output[k] != first[k] for k in ("window", "x", "y"))):
+            return False
+    return True
+
+
+def settled_from(rows: list[dict], reference: str) -> int:
+    """Bound the startup fade in calibration only. Never discard a later mismatch."""
+    require(all(r["output"]["status"] == 0 for r in rows), "missing calibration frame")
+    for index, row in enumerate(rows):
+        if row["output"]["sha256"] == reference:
+            require(matching_output(rows[index:], reference), "unstable calibration output")
+            return index
+    raise ValueError("unverified calibration output")
+
+
+def output_blank(report: dict) -> bool:
+    return assess(report) and matching_output(report["weston"]["frames"], WHITE)
+
+
+def check_output(row: dict) -> None:
+    output = row["output"]
+    fields = {"status", "window", "x", "y"}
+    require(isinstance(output, dict) and set(output) == fields | {"sha256", "difference"}
+            and all(type(output[k]) is int and output[k] >= 0 for k in fields)
+            and output["status"] <= 6, "invalid output record")
+    if output["status"] == 0:
+        require(0 < output["window"] < 2**32 and output["x"] <= 640 and output["y"] <= 400
+                and is_digest(output["sha256"]) and is_digest(row["sha256"])
+                and all(row[k] == v for k, v in SHAPE.items()), "unbound output pixels")
+    else:
+        require(output["sha256"] is None and output["window"] == output["x"] == output["y"] == 0,
+                "spurious output pixels")
+    check_differences(output, WHITE)
+
+
 def check_observation(report: dict) -> None:
     require(report["backend"] == report["display"]["backend"] == "wayland"
             and report["fixtureReleased"] is False and not report.get("frames")
@@ -57,8 +101,9 @@ def check_observation(report: dict) -> None:
     meta = report["weston"]
     compositor = report["display"]["peers"]["weston"]
     require(set(meta) == {"version", "tool", "compositorPid", "compositorStart", "error", "frames",
-                          "consistentBlank"}
-            and type(meta["version"]) is int and meta["version"] == 2
+                          "consistentBlank", "outputBlank", "readySeq"}
+            and type(meta["version"]) is int and meta["version"] == 3
+            and type(meta["readySeq"]) is int and 3 <= meta["readySeq"] <= 600
             and type(meta["compositorPid"]) is int and meta["compositorPid"] == compositor["pid"] > 1
             and type(meta["compositorStart"]) is int and meta["compositorStart"] == compositor["start"] > 0
             and meta["error"] in (None, "lost", "rejected", "overflow")
@@ -67,9 +112,12 @@ def check_observation(report: dict) -> None:
     require(set(meta["tool"]) == {"header", "module", "client"}
             and all(is_digest(v) for v in meta["tool"].values()), "invalid observer inputs")
     for row in meta["frames"]:
-        require(set(row) == INTEGER_FIELDS | {"sha256", "difference"}
+        require(set(row) == INTEGER_FIELDS | {"sha256", "difference", "output"}
                 and all(type(row[k]) is int and row[k] >= 0 for k in INTEGER_FIELDS)
+                and row["seq"] > meta["readySeq"]
                 and (row["sha256"] is None or is_digest(row["sha256"])),
                 "invalid buffer record")
         check_differences(row, WHITE)
+        check_output(row)
+    require(meta["outputBlank"] is output_blank(report), "inconsistent desktop observation")
     require(meta["consistentBlank"] is assess(report), "inconsistent compositor observation")

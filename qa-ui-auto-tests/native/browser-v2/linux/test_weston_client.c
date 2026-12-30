@@ -49,7 +49,8 @@ static const struct xdg_wm_base_listener wm = {.ping = ping};
 static const struct xdg_surface_listener xdg = {.configure = configure};
 
 int main(int argc, char **argv) {
-    if (argc != 2 || (strcmp(argv[1], "white") && strcmp(argv[1], "marked")) ||
+    if (argc != 2 || (strcmp(argv[1], "white") && strcmp(argv[1], "marked") &&
+                      strcmp(argv[1], "color")) ||
         !getuid() || getenv("DISPLAY") || getenv("XAUTHORITY") || getenv("WAYLAND_SOCKET") ||
         !getenv("WAYLAND_DISPLAY") || strcmp(getenv("WAYLAND_DISPLAY"), "/run/bv2-wayland"))
         return 2;
@@ -78,6 +79,8 @@ int main(int argc, char **argv) {
     memset(pixels, 0xff, bytes);
     if (!strcmp(argv[1], "marked"))
         pixels[width * height / 2 + width / 2] = 0xff000000;
+    if (!strcmp(argv[1], "color"))
+        pixels[width * height / 2 + width / 2] = 0xff1357ae;
     munmap(pixels, bytes);
     struct wl_shm_pool *pool = wl_shm_create_pool(shm, fd, bytes);
     struct wl_buffer *buffer = wl_shm_pool_create_buffer(

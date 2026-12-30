@@ -146,7 +146,9 @@ def isolated_display(mode: str, monitor=None):
                 require(process.poll() is None and (unit / "ready").is_file(), "compositor not ready")
                 first = inspect(work, mode, process.pid)
                 if monitor is not None:
-                    monitor.attach(first["peers"]["weston"])
+                    monitor.attach(first["peers"]["weston"], deadline - time.monotonic())
+                    require(time.monotonic() < deadline and process.poll() is None,
+                            "compositor readiness deadline")
                 yield bindings(work, mode), first
                 require(process.poll() is None and inspect(work, mode, process.pid) == first,
                         "changed compositor")

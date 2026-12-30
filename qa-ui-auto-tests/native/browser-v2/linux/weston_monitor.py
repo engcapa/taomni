@@ -13,10 +13,10 @@ import threading
 
 from distribution import require
 from sandbox_observer import identity
-from weston_evidence import assess, check_observation
+from weston_evidence import assess, check_observation, matching_output, output_blank
 from weston_pixels import SIZE, differences
 
-PACKET = struct.Struct("=10I")
+PACKET = struct.Struct("=14I")
 FIELDS = ("seq", "roots", "main", "object", "width", "height",
           "bufferWidth", "bufferHeight", "outputs")
 CREDENTIAL = struct.Struct("=iII")
@@ -62,8 +62,26 @@ def check_process(pidfd: int, launcher: int, image: Path) -> dict:
     return {"pid": pid, "local": int(nested[-1]), "start": started}
 
 
+def seat_ready(connection: socket.socket, sender: int) -> int:
+    room = socket.CMSG_SPACE(CREDENTIAL.size)
+    body, ancillary, flags, _ = connection.recvmsg(8, room, socket.MSG_CMSG_CLOEXEC)
+    for level, kind, raw in ancillary:
+        if (level, kind) == (socket.SOL_SOCKET, socket.SCM_RIGHTS):
+            rights = array.array("i")
+            rights.frombytes(raw[:len(raw) - len(raw) % rights.itemsize])
+            for fd in rights:
+                os.close(fd)
+    expected = CREDENTIAL.pack(sender, os.getuid(), os.getgid())
+    require(len(body) == 8 and not flags & (socket.MSG_TRUNC | socket.MSG_CTRUNC)
+            and ancillary == [(socket.SOL_SOCKET, socket.SCM_CREDENTIALS, expected)],
+            "invalid compositor readiness sender")
+    magic, sequence = struct.unpack("=2I", body)
+    require(magic == 0x42563201 and 3 <= sequence <= 600, "invalid compositor readiness")
+    return sequence
+
+
 def receive(connection: socket.socket, sender: int, launcher: int, image: Path) -> dict:
-    room = socket.CMSG_SPACE(8) + socket.CMSG_SPACE(CREDENTIAL.size)
+    room = socket.CMSG_SPACE(12) + socket.CMSG_SPACE(CREDENTIAL.size)
     body, ancillary, flags, _ = connection.recvmsg(PACKET.size, room, socket.MSG_CMSG_CLOEXEC)
     rights = array.array("i")
     try:
@@ -71,16 +89,21 @@ def receive(connection: socket.socket, sender: int, launcher: int, image: Path) 
             if (layer, key) == (socket.SOL_SOCKET, socket.SCM_RIGHTS):
                 rights.frombytes(data[:len(data) - len(data) % rights.itemsize])
         require(len(body) == PACKET.size and not flags & (socket.MSG_TRUNC | socket.MSG_CTRUNC)
-                and len(ancillary) == 2 and len(rights) in (1, 2), "unexpected buffer packet")
+                and len(ancillary) == 2 and len(rights) in (1, 2, 3), "unexpected buffer packet")
         credentials = [data for layer, key, data in ancillary
                        if (layer, key) == (socket.SOL_SOCKET, socket.SCM_CREDENTIALS)]
         require(credentials == [CREDENTIAL.pack(sender, os.getuid(), os.getgid())], "foreign compositor")
-        version, *values = PACKET.unpack(body)
-        require(version == 1, "bad observation version")
+        version, *values, status, window, x, y = PACKET.unpack(body)
+        require(version == 2 and (len(rights) == 3) == (status == 0), "bad observation version or rights")
         row = dict(zip(FIELDS, values, strict=True))
         row.update(check_process(rights[0], launcher, image))
         row["difference"] = None
-        row["sha256"] = frame_digest(rights[1], row) if len(rights) == 2 else None
+        row["sha256"] = frame_digest(rights[1], row) if len(rights) >= 2 else None
+        output = {"status": status, "window": window, "x": x, "y": y, "sha256": None, "difference": None}
+        if len(rights) == 3:
+            require(not os.path.samestat(os.fstat(rights[1]), os.fstat(rights[2])), "aliased frame")
+            output["sha256"] = frame_digest(rights[2], output)
+        row["output"] = output
         return row
     finally:
         for fd in rights:
@@ -94,12 +117,13 @@ class Monitor:
         self.work = work
         self.module = module
         self.image = image
-        self.record = {"version": 2, "tool": tool, "error": None, "frames": []}
+        self.record = {"version": 3, "tool": tool, "error": None, "frames": []}
         self.endpoint = work / "pixels.sock"
         self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
         self.connection = None
         try:
             self.listener.bind(str(self.endpoint))
+            self.listener.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)
             self.listener.listen(1)
             self.listener.settimeout(3)
         except BaseException:
@@ -110,11 +134,14 @@ class Monitor:
         return ["--ro-bind", str(self.module), "/opt/watch.so",
                 "--ro-bind", str(self.endpoint), "/run/observer"]
 
-    def attach(self, peer: dict):
+    def attach(self, peer: dict, timeout: float):
         self.connection, _ = self.listener.accept()
         cred = self.connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, CREDENTIAL.size)
         require(cred == CREDENTIAL.pack(peer["pid"], os.getuid(), os.getgid()), "wrong compositor peer")
         self.connection.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)
+        require(timeout > 0, "compositor deadline")
+        self.connection.settimeout(timeout)
+        self.record["readySeq"] = seat_ready(self.connection, peer["pid"])
         self.connection.settimeout(.1)
         self.record.update(compositorPid=peer["pid"], compositorStart=peer["start"])
 
@@ -136,7 +163,7 @@ class Monitor:
                 self.record["error"] = "lost"
                 return
 
-    def run(self, command: list[str], environment: dict, timeout=100, *, client=False):
+    def run(self, command: list[str], environment: dict, timeout=100, *, client=False, reference=None):
         require(self.connection is not None, "no compositor")
         with subprocess.Popen(command, env=environment, stdin=subprocess.PIPE if client else subprocess.DEVNULL,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
@@ -152,8 +179,12 @@ class Monitor:
             try:
                 if client:
                     for _ in range(120):
-                        if (len(self.record["frames"]) >= 4 or self.record["error"]
-                                or child.poll() is not None):
+                        frames = self.record["frames"]
+                        # Weston may still be fading in while the separate
+                        # calibration client is already submitting its pixels.
+                        stable = len(frames) >= 4 and (
+                            reference is None or matching_output(frames[-3:], reference))
+                        if stable or self.record["error"] or child.poll() is not None:
                             break
                         done.wait(.05)
                     # Keep the synthetic owner alive while the last PID and
@@ -173,6 +204,7 @@ class Monitor:
     def finish(self, report: dict):
         report["weston"] = self.record
         self.record["consistentBlank"] = assess(report)
+        self.record["outputBlank"] = output_blank(report)
         check_observation(report)
 
     def close(self):

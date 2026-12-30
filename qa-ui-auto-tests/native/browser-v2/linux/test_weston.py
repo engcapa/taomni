@@ -7,13 +7,14 @@ import hashlib
 import os
 from pathlib import Path
 import socket
+import struct
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from weston_evidence import assess, check_observation
-from weston_monitor import Monitor, frame_digest, receive, check_process
+from weston_evidence import assess, check_observation, settled_from
+from weston_monitor import Monitor, frame_digest, receive, check_process, seat_ready
 
 
 def white_digest():
@@ -33,17 +34,18 @@ def blank():
             ]} for _ in range(3)
         ],
         "weston": {
-            "version": 2, "compositorPid": 582, "compositorStart": 33,
+            "version": 3, "readySeq": 3, "compositorPid": 582, "compositorStart": 33,
             "tool": {"module": "1" * 64, "client": "2" * 64, "header": "3" * 64},
             "error": None,
             "frames": [
                 {"seq": n, "roots": 1, "main": 1, "object": 6,
                  "width": 800, "height": 500, "bufferWidth": 800, "bufferHeight": 500, "outputs": 1,
+                 "output": {"status": 2, "x": 0, "y": 0, "window": 0, "sha256": None, "difference": None},
                  "pid": 601, "local": 5, "start": 44, "sha256": white_digest(),
                  "difference": {"changed": 0, "fourth": 0, "inner": 0, "bounds": None}}
-                for n in (3, 4, 5)
+                for n in (4, 5, 6)
             ],
-            "consistentBlank": True,
+            "consistentBlank": True, "outputBlank": False,
         },
     }
 
@@ -84,6 +86,50 @@ class Record(unittest.TestCase):
                     check_observation(record)
                 record["weston"]["consistentBlank"] = False
                 check_observation(record)
+
+    def test_fade_rule_only_accepts_uninterrupted_matched_calibration(self):
+        rows = blank()["weston"]["frames"]
+        for row in rows:
+            row["output"] = {"status": 0, "window": 45, "x": 15, "y": 10,
+                             "sha256": white_digest(), "difference": dict(row["difference"])}
+        initial = copy.deepcopy(rows[0])
+        initial["seq"] -= 1
+        initial["output"].update(sha256="b" * 64, difference={
+            "changed": 3, "fourth": 0, "inner": 3, "bounds": [400, 250, 401, 251],
+        })
+        self.assertEqual(settled_from([initial, *rows], white_digest()), 1)
+        for bad in ([], [initial], rows[:2], [*rows, initial], [*rows, initial, *rows]):
+            with self.assertRaises(ValueError):
+                settled_from(bad, white_digest())
+        initial["output"]["status"] = 3
+        with self.assertRaises(ValueError):
+            settled_from([initial, *rows], white_digest())
+
+    def test_desktop_must_independently_agree_for_every_sample(self):
+        report = blank()
+        observation = report["weston"]
+        for row in observation["frames"]:
+            row["output"] = {"status": 0, "window": 45, "x": 640, "y": 400,
+                             "sha256": white_digest(), "difference": dict(row["difference"])}
+        observation["outputBlank"] = True
+        check_observation(report)
+        for field, value in (("window", 0), ("window", 46), ("x", 641), ("y", 401), ("x", True),
+                             ("x", 639), ("status", 3), ("status", 7), ("sha256", None),
+                             ("difference", None), ("sha256", "b" * 64)):
+            with self.subTest(field=field, value=value):
+                changed = copy.deepcopy(report)
+                changed["weston"]["frames"][1]["output"][field] = value
+                with self.assertRaises(ValueError):
+                    check_observation(changed)
+        mismatch = observation["frames"][0]["output"]
+        mismatch.update(sha256="b" * 64, difference={
+            "changed": 3, "fourth": 0, "inner": 3, "bounds": [400, 250, 401, 251],
+        })
+        with self.assertRaises(ValueError):
+            check_observation(report)
+        observation["outputBlank"] = False
+        check_observation(report)
+        self.assertTrue(observation["consistentBlank"])
 
     def test_no_stale_or_incomplete_owner(self):
         for change in ("no-browser", "extra-browser", "no-blank", "unknown-image", "missing", "error"):
@@ -130,7 +176,7 @@ class Transport(unittest.TestCase):
 
             def collect(launcher, done):
                 self.assertEqual(launcher, child.pid)
-                monitor.record["frames"] = [{}] * 4
+                monitor.record["frames"] = [{}] * 9
                 if done.wait(timeout=2):
                     stopped.append(True)
 
@@ -142,6 +188,26 @@ class Transport(unittest.TestCase):
             monitor.collect = collect
             child.communicate.side_effect = communicate
             self.assertEqual(monitor.run(["/opt/test-client"], {}, client=True).returncode, 0)
+
+    def test_only_authenticated_seat_readiness_precedes_capture(self):
+        a, b = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        with a, b, tempfile.TemporaryFile() as extra:
+            b.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)
+            ok = struct.pack("=2I", 0x42563201, 3)
+            a.sendall(ok)
+            self.assertEqual(seat_ready(b, os.getpid()), 3)
+            for data, peer in ((ok, os.getpid() + 1), (ok + b"x", os.getpid()),
+                               (b"invalid!", os.getpid()),
+                               (struct.pack("=2I", 0x42563201, 2), os.getpid()),
+                               (struct.pack("=2I", 0x42563201, 601), os.getpid())):
+                a.sendall(data)
+                with self.assertRaises(ValueError):
+                    seat_ready(b, peer)
+            before = set(os.listdir("/proc/self/fd"))
+            socket.send_fds(a, [ok], [extra.fileno()])
+            with self.assertRaises(ValueError):
+                seat_ready(b, os.getpid())
+            self.assertEqual(set(os.listdir("/proc/self/fd")), before)
 
     def test_only_fixed_sealed_frame_is_accepted(self):
         import fcntl
@@ -166,7 +232,7 @@ class Transport(unittest.TestCase):
             resources.enter_context(b)
             fd = resources.enter_context(tempfile.TemporaryFile())
             before = set(os.listdir("/proc/self/fd"))
-            for count in (0, 1, 2, 6):
+            for count in (0, 1, 2, 3, 6):
                 socket.send_fds(a, [b"invalid"], [fd.fileno()] * count)
                 with self.assertRaises(ValueError):
                     receive(b, os.getpid(), 0, Path("/unused"))
