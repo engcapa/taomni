@@ -4339,6 +4339,7 @@
 - `[data-testid="fleet-question-submit"]` — interactive — F-WS-6.fleet-question-submit
 - `[data-testid="fleet-model-review"]` — display [optional] — F-WS-6.fleet-model-review
 - `[data-testid="fleet-model-body"]` — display [optional] — F-WS-6.fleet-model-body
+- `[data-testid="fleet-model-json"]` — display [optional] — F-WS-6.fleet-model-json
 - `[data-testid="fleet-model-target"]` — display [optional] — F-WS-6.fleet-model-target
 - `[data-testid="fleet-model-status"]` — display [optional] — F-WS-6.fleet-model-status
 - `[data-testid="fleet-model-availability"]` — display [optional] — F-WS-6.fleet-model-availability

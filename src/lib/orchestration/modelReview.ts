@@ -18,6 +18,7 @@ export type ModelTicket = Identified & {
   accountAlias: string;
   expiresAtMs: number;
   responseStream?: boolean;
+  codexTransport?: "bufferedJson";
   verifiedBytes?: number;
   availabilityCheck?: boolean;
   previewOnly?: boolean;
@@ -69,7 +70,7 @@ function matchesProvider(report: ModelTicket, target: ModelTarget) {
     && /^claude-[a-z0-9.-]{1,89}$/.test(report.model);
 }
 
-function responsesBody(body: Record<string, unknown>): boolean {
+function responsesBody(body: Record<string, unknown>, buffered: boolean): boolean {
   if (!Object.keys(body).every((k) => ["model", "stream", "store", "max_output_tokens", "input", "tools",
     "tool_choice", "parallel_tool_calls", "reasoning", "instructions"].includes(k))) return false;
   const limit = body.max_output_tokens;
@@ -78,9 +79,9 @@ function responsesBody(body: Record<string, unknown>): boolean {
     || Object.keys(body.reasoning).join() !== "effort" || !("effort" in body.reasoning)
     || typeof body.reasoning.effort !== "string"
     || !["none", "minimal", "low", "medium", "high", "xhigh"].includes(body.reasoning.effort))) return false;
-  return body.stream === true && body.store === false && body.parallel_tool_calls === false
+  return body.stream === !buffered && body.store === false && body.parallel_tool_calls === false
     && body.tool_choice === "none" && Array.isArray(body.tools) && !body.tools.length
-    && typeof limit === "number" && Number.isSafeInteger(limit) && limit > 0 && limit <= 65536
+    && typeof limit === "number" && Number.isSafeInteger(limit) && limit > 0 && limit <= (buffered ? 8192 : 65536)
     && Array.isArray(body.input) && body.input.length > 0 && body.input.length <= 1024
     && body.input.every((item) => item?.type === "message" && Object.keys(item).length === 3
       && ["user", "system", "developer", "assistant"].includes(item.role)
@@ -94,6 +95,9 @@ const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 
 export function validReport(report: ModelReport, target: ModelTarget): boolean {
   if (!report || report.generation !== target.generation || report.dispatchId !== target.dispatchId) return false;
+  if ("codexTransport" in report && (target.agentId !== "Codex"
+    || (report.status !== "pending" && report.status !== "sending")
+    || report.codexTransport !== "bufferedJson")) return false;
   if (report.status === "idle") return true;
   if (typeof report.operationId !== "string" || !uuid.test(report.operationId)) return false;
   if (report.status === "geminiResult") return validGeminiResult(report, target);
@@ -114,9 +118,17 @@ export function validReport(report: ModelReport, target: ModelTarget): boolean {
     || (report.exercise !== undefined && typeof report.exercise !== "boolean")
     || (report.exercise && !report.previewOnly)
     || (report.previewOnly !== undefined && typeof report.previewOnly !== "boolean")) return false;
-  if (target.agentId === geminiAgent && (report.responseStream || report.contextReview)) {
+  const buffered = report.codexTransport === "bufferedJson";
+  if (buffered) {
+    if (report.responseStream !== false || report.verifiedBytes !== 0 || report.ceiling?.requests !== 1
+      || Object.keys(report.ceiling).length !== 3 || typeof report.availabilityCheck !== "boolean"
+      || ("exercise" in report && (report.status !== "pending" || report.previewOnly !== true || report.exercise !== true))) return false;
+  } else if (target.agentId === "Codex" && report.responseStream === false) return false;
+  if (buffered || (target.agentId === geminiAgent && (report.responseStream || report.contextReview))) {
     const allowed = ["taskId", "dispatchId", "generation", "status", "review", "operationId", "provider", "model",
-      "endpoint", "ceiling", "accountAlias", "expiresAtMs", "responseStream", "verifiedBytes", "availabilityCheck", "previewOnly", "contextReview"];
+      "endpoint", "ceiling", "accountAlias", "expiresAtMs", "responseStream", "verifiedBytes", "availabilityCheck", "previewOnly"];
+    if (buffered) allowed.push("codexTransport", "exercise");
+    else allowed.push("contextReview");
     if (report.status === "pending") allowed.push("body", "beta", "route");
     if (!Object.keys(report).every((k) => allowed.includes(k))) return false;
   }
@@ -130,7 +142,11 @@ export function validReport(report: ModelReport, target: ModelTarget): boolean {
       return report.beta === null && !("key" in report) && !("text" in report) && geminiBody(report.body, body, !!report.contextReview);
     }
     if (body?.model !== report.model || (report.responseStream !== undefined && report.responseStream !== (body.stream === true))) return false;
-    if (target.agentId === "Codex") return report.beta === null && responsesBody(body);
+    if (target.agentId === "Codex") {
+      if (buffered && (JSON.stringify(body) !== report.body
+        || Object.keys(report.route).length !== (report.route.mode === "custom" ? 2 : 1))) return false;
+      return report.beta === null && responsesBody(body, buffered);
+    }
     return Array.isArray(body.messages) && body.messages.length > 0
       && Number.isSafeInteger(body.max_tokens) && body.max_tokens > 0 && body.max_tokens <= 65536;
   } catch {

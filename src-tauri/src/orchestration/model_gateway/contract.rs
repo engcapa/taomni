@@ -19,6 +19,8 @@ enum Protocol {
     Messages,
     #[serde(rename = "taomni.responses.v1")]
     Responses,
+    #[serde(rename = "taomni.responses.json.v1")]
+    ResponsesJson,
     #[serde(rename = "taomni.gemini.generate.v1")]
     Gemini,
     #[serde(rename = "taomni.gemini.stream.v1")]
@@ -100,14 +102,15 @@ impl Manifest {
         let value: Self = serde_json::from_slice(bytes).map_err(|_| denied())?;
         let prefix = match value.protocol {
             Protocol::Messages => "claude-",
-            Protocol::Responses => "gpt-",
+            Protocol::Responses | Protocol::ResponsesJson => "gpt-",
             Protocol::Gemini
             | Protocol::GeminiStream
             | Protocol::GeminiDialog
             | Protocol::GeminiDialogStream => "gemini-",
         };
         if provider != value.provider()
-            || (value.dialog()
+            || (value.buffered() && (value.max_requests != 1 || value.max_output_tokens > 8192))
+            || ((value.dialog() || value.buffered())
                 && !value
                     .all_in_request_nano_usd
                     .as_deref()
@@ -169,13 +172,17 @@ impl Manifest {
     }
 
     pub(super) fn responses(&self) -> bool {
-        self.protocol == Protocol::Responses
+        matches!(self.protocol, Protocol::Responses | Protocol::ResponsesJson)
+    }
+
+    pub(super) fn buffered(&self) -> bool {
+        self.protocol == Protocol::ResponsesJson
     }
 
     pub(super) fn provider(&self) -> &'static str {
         match self.protocol {
             Protocol::Messages => "claude-code",
-            Protocol::Responses => "codex",
+            Protocol::Responses | Protocol::ResponsesJson => "codex",
             Protocol::Gemini
             | Protocol::GeminiStream
             | Protocol::GeminiDialog
@@ -186,7 +193,7 @@ impl Manifest {
     pub(super) fn agent(&self) -> &'static str {
         match self.protocol {
             Protocol::Messages => "Claude Code",
-            Protocol::Responses => "Codex",
+            Protocol::Responses | Protocol::ResponsesJson => "Codex",
             Protocol::Gemini
             | Protocol::GeminiStream
             | Protocol::GeminiDialog
@@ -197,7 +204,9 @@ impl Manifest {
     pub(super) fn endpoint(&self) -> String {
         match self.protocol {
             Protocol::Messages => "https://api.anthropic.com/v1/messages".into(),
-            Protocol::Responses => "https://api.openai.com/v1/responses".into(),
+            Protocol::Responses | Protocol::ResponsesJson => {
+                "https://api.openai.com/v1/responses".into()
+            }
             Protocol::GeminiStream | Protocol::GeminiDialogStream => format!(
                 "https://generativelanguage.googleapis.com/v1beta/models/{}:streamGenerateContent?alt=sse",
                 self.model
@@ -212,7 +221,7 @@ impl Manifest {
     pub(super) fn destination(&self) -> &'static str {
         match self.protocol {
             Protocol::Messages => "model:anthropic",
-            Protocol::Responses => "model:openai",
+            Protocol::Responses | Protocol::ResponsesJson => "model:openai",
             Protocol::Gemini
             | Protocol::GeminiStream
             | Protocol::GeminiDialog
@@ -225,7 +234,9 @@ impl Manifest {
     pub(in crate::orchestration) fn rotation_scope(&self) -> String {
         digest(
             serde_json::json!([
-                if self.dialog() {
+                if self.buffered() {
+                    "taomni.model.responses-json-rotation.v1"
+                } else if self.dialog() {
                     "taomni.model.dialog-rotation.v1"
                 } else {
                     "taomni.model.rotation.v1"

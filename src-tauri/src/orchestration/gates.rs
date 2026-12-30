@@ -400,6 +400,7 @@ impl OrchestrationStore {
                 "model.review".into(),
                 #[cfg(target_os = "linux")]
                 "model.responses".into(),
+                "model.responsesJson".into(),
                 #[cfg(target_os = "linux")]
                 "model.gemini".into(),
                 #[cfg(target_os = "linux")]

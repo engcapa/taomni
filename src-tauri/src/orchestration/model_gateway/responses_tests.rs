@@ -9,7 +9,7 @@ pub(super) fn config() -> Value {
 fn responses_manifest() -> Manifest {
     Manifest::parse("codex", config().to_string().as_bytes()).unwrap()
 }
-fn packet() -> Value {
+pub(super) fn packet() -> Value {
     json!({"model":GPT,"stream":true,"store":false,"input":[
         {"type":"message","role":"developer","content":[{"type":"input_text","text":"text only"}]},
         {"type":"reasoning","id":"local-only","encrypted_content":"local-only"},

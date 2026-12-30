@@ -18435,6 +18435,10 @@ controls:
   selector: '[data-testid="fleet-model-body"]'
   kind: display
   optional: true
+- id: fleet-model-json
+  selector: '[data-testid="fleet-model-json"]'
+  kind: display
+  optional: true
 - id: fleet-model-target
   selector: '[data-testid="fleet-model-target"]'
   kind: display
@@ -23410,6 +23414,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R991–R995 的 TC-AGENT-229 核对 Codex 完整答复披露、单次价格、只读外发正文、取消与焦点、示例模式的无回执清除和原流式登录。真实密钥、模型请求、代理与 CLI 边界需外部授权另验。
 
 R986–R990 的 TC-AGENT-228 和 TC-AGENT-DIRECTORY-01 核对本人收窄 Unix 工作树列目录权限。仅允许原任务的一份完整清单，原 Worker 和主窗口重新核验。撤回不影响文件权限与其他任务。覆盖分页拒绝、空目录、单独确认、失联后回读、撤回与重开。真实 CLI、Unix 文件身份及原生主窗口需另取证。
 

@@ -31,7 +31,7 @@ struct Decoder {
     buffered: bool,
 }
 
-fn contains_key_material(value: &Value, key: &str) -> bool {
+pub(super) fn contains_key_material(value: &Value, key: &str) -> bool {
     match value {
         Value::Object(map) => map
             .iter()
@@ -196,6 +196,21 @@ impl Decoder {
         }
         Ok((self.pending, self.measurement.finish()?))
     }
+}
+
+// A non-streaming upstream can serve the local streaming client only
+// after the complete projected event sequence has passed the normal
+// framing, credential, identity, usage and terminal checks.
+pub(super) fn buffered(
+    bytes: &[u8],
+    model: &str,
+    secret: &str,
+) -> Result<(Vec<u8>, super::measurement::Reading)> {
+    let mut parser = Decoder::new(true, "{}")?;
+    let mut out = parser.push(bytes, model, secret)?;
+    let (last, reading) = parser.finish_with_usage()?;
+    out.extend_from_slice(&last);
+    Ok((out, reading))
 }
 
 #[cfg(test)]

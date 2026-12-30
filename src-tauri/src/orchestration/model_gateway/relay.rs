@@ -157,15 +157,18 @@ pub(super) fn upstream(
             },
         );
     } else if manifest.responses() {
-        if projection.beta.is_some() || !projection.stream {
-            return Err(denied());
-        }
+        super::responses::buffered::request_limit(manifest, projection)?;
         let auth = zeroize::Zeroizing::new(format!("Bearer {secret}"));
         let mut key = HeaderValue::from_str(&auth).map_err(|_| denied())?;
         key.set_sensitive(true);
-        builder = builder
-            .header("authorization", key)
-            .header("accept", "text/event-stream");
+        builder = builder.header("authorization", key).header(
+            "accept",
+            if manifest.buffered() {
+                "application/json"
+            } else {
+                "text/event-stream"
+            },
+        );
     } else {
         let mut key = HeaderValue::from_str(secret).map_err(|_| denied())?;
         key.set_sensitive(true);
@@ -241,6 +244,11 @@ async fn forward(registration: Registration, permit: Arc<Permit>) -> Result<Resp
         }
         return Err(denied());
     }
+    let max_body = if manifest.buffered() {
+        super::responses::buffered::MAX_BYTES as u64
+    } else {
+        MAX_RESPONSE
+    };
     let stream = challenge.request.stream;
     let mime = if stream {
         "text/event-stream"
@@ -255,7 +263,7 @@ async fn forward(registration: Registration, permit: Arc<Permit>) -> Result<Resp
             .get("content-type")
             .and_then(|v| v.to_str().ok())
             .is_some_and(|v| v.split(';').next() == Some(mime))
-        || response.content_length().is_some_and(|n| n > MAX_RESPONSE)
+        || response.content_length().is_some_and(|n| n > max_body)
     {
         return Err(denied());
     }
@@ -282,10 +290,13 @@ async fn forward(registration: Registration, permit: Arc<Permit>) -> Result<Resp
     }
     let mut body = zeroize::Zeroizing::new(Vec::new());
     while let Some(chunk) = response.chunk().await.map_err(|_| denied())? {
-        if body.len().saturating_add(chunk.len()) > MAX_RESPONSE as usize {
+        if body.len().saturating_add(chunk.len()) > max_body as usize {
             return Err(denied());
         }
         body.extend_from_slice(&chunk);
+    }
+    if manifest.buffered() {
+        return complete_buffered(challenge, &permit, receipt, &body);
     }
     if manifest.responses() {
         return Err(denied());
@@ -304,6 +315,26 @@ async fn forward(registration: Registration, permit: Arc<Permit>) -> Result<Resp
     receipt.finalize("confirmed")?;
     current(challenge, Some(&permit))?;
     Ok(output(Body::from(checked), mime))
+}
+
+pub(super) fn complete_buffered(
+    challenge: &Challenge,
+    permit: &Permit,
+    mut receipt: Receipt,
+    bytes: &[u8],
+) -> Result<Response<Body>> {
+    current(challenge, Some(permit))?;
+    let (frames, usage) = super::responses::buffered::complete(
+        &challenge.state.manifest,
+        &challenge.request,
+        bytes,
+        &permit.key,
+    )?;
+    current(challenge, Some(permit))?;
+    receipt.attach(usage)?;
+    receipt.finalize("confirmed")?;
+    current(challenge, Some(permit))?;
+    Ok(output(Body::from(frames), "text/event-stream"))
 }
 
 pub(super) fn complete_gemini(

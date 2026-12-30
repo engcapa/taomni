@@ -42,9 +42,18 @@ struct Answer {
     operation_id: String,
     review: String,
     allow: bool,
+    #[serde(default, deserialize_with = "accept_json")]
+    approve_buffered_response: Option<bool>,
     route: Option<Choice>,
     #[serde(default, deserialize_with = "secret")]
     key: Option<Zeroizing<String>>,
+}
+
+fn accept_json<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<Option<bool>, D::Error> {
+    if !bool::deserialize(d)? {
+        return Err(serde::de::Error::custom("explicit approval required"));
+    }
+    Ok(Some(true))
 }
 
 fn secret<'de, D: Deserializer<'de>>(
@@ -131,6 +140,9 @@ pub(super) fn request(
     state: Arc<Bound>,
     mut request: Projection,
 ) -> Result<(Registration, oneshot::Receiver<Permit>)> {
+    if state.manifest.responses() {
+        super::responses::buffered::request_limit(&state.manifest, &request)?;
+    }
     let owner = state.owner()?;
     let operation = uuid::Uuid::new_v4().to_string();
     let now = now_ms();
@@ -282,6 +294,11 @@ pub(crate) fn execute(
             return Err(denied());
         }
         checked(&challenge, epoch)?;
+        if answer.approve_buffered_response
+            != (answer.allow && challenge.state.manifest.buffered()).then_some(true)
+        {
+            return Err(denied());
+        }
         if !answer.allow {
             if answer.key.is_some() || answer.route.is_some() {
                 return Err(denied());
@@ -365,6 +382,9 @@ pub(crate) fn execute(
             "responseStream":challenge.request.stream,
             "verifiedBytes":challenge.stream_bytes.load(std::sync::atomic::Ordering::Acquire)
         });
+        if challenge.state.manifest.buffered() {
+            view["codexTransport"] = json!("bufferedJson");
+        }
         if let Some(binding) = challenge
             .access
             .gemini_input

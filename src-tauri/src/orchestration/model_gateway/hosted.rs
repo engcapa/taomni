@@ -39,7 +39,7 @@ fn orchestration_native_reviewed_model_denial() {
         .on_thread_start(install_test_authority)
         .build()
         .unwrap();
-    runtime.block_on(run(false));
+    runtime.block_on(run(false, false));
 }
 
 const RESPONSES_WORKER: &str = r#"#!/usr/bin/python3
@@ -79,10 +79,21 @@ fn orchestration_native_reviewed_responses_denial() {
         .on_thread_start(install_test_authority)
         .build()
         .unwrap();
-    runtime.block_on(run(true));
+    runtime.block_on(run(true, false));
 }
 
-async fn run(codex: bool) {
+#[test]
+#[ignore = "hosted Linux only, requires matching CLI, Python and unprivileged namespaces"]
+fn orchestration_native_reviewed_responses_json_denial() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .on_thread_start(install_test_authority)
+        .build()
+        .unwrap();
+    runtime.block_on(run(true, true));
+}
+
+async fn run(codex: bool, buffered: bool) {
     let script = if codex { RESPONSES_WORKER } else { WORKER };
     let cli = PathBuf::from(std::env::var_os("TAOMNI_QA_CLI").unwrap())
         .canonicalize()
@@ -91,7 +102,9 @@ async fn run(codex: bool) {
     let worker = temp.path().canonicalize().unwrap().join("worker");
     fs::write(&worker, script).unwrap();
     fs::set_permissions(&worker, fs::Permissions::from_mode(0o700)).unwrap();
-    let mut config = if codex {
+    let mut config = if buffered {
+        buffered_tests::config()
+    } else if codex {
         responses_tests::config()
     } else {
         document()
@@ -158,6 +171,16 @@ async fn run(codex: bool) {
     assert!(!request.to_string().contains("local-only"));
     if codex {
         assert_eq!(request["provider"], "codex");
+        assert_eq!(request["responseStream"], !buffered);
+        let body: Value = serde_json::from_str(request["body"].as_str().unwrap()).unwrap();
+        assert_eq!(body["stream"], !buffered);
+        assert_eq!(body["store"], false);
+        if buffered {
+            assert_eq!(request["codexTransport"], "bufferedJson");
+            assert_eq!(request["ceiling"]["requests"], 1);
+        } else {
+            assert!(request.get("codexTransport").is_none());
+        }
         assert_eq!(request["endpoint"], "https://api.openai.com/v1/responses");
     }
     let decline =

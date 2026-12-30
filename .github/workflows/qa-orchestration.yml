@@ -490,6 +490,9 @@ jobs:
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/gemini-context-denial.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/model-denial.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/responses-denial.log
+          timeout 5m cargo test --locked --lib orchestration_native_reviewed_responses_json_denial -- --ignored --test-threads=1 2>&1 | tee ../evidence/responses-json-denial.log
+          grep -F 'orchestration_native_reviewed_responses_json_denial ... ok' ../evidence/responses-json-denial.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/responses-json-denial.log
           timeout 5m cargo test --locked --lib orchestration_native_pinned_worker_verifies_actual_acp_mount -- --ignored --test-threads=1 2>&1 | tee ../evidence/acp-mount.log
           grep -F 'orchestration_native_pinned_worker_verifies_actual_acp_mount ... ok' ../evidence/acp-mount.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/acp-mount.log

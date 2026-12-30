@@ -8,6 +8,9 @@ use super::{
 };
 use serde_json::{Value, json};
 
+#[path = "responses_buffered.rs"]
+pub(super) mod buffered;
+
 fn message(item: &Value) -> Result<Value> {
     if item.get("type").is_some_and(|t| t != "message")
         || !matches!(
@@ -100,7 +103,7 @@ pub(super) fn project(manifest: &Manifest, bytes: &[u8]) -> Result<Projection> {
         return Err(denied());
     }
     let mut body = json!({
-        "model":manifest.model,"stream":true,"store":false,"max_output_tokens":max,
+        "model":manifest.model,"stream":!manifest.buffered(),"store":false,"max_output_tokens":max,
         "input":input,"tools":[],"tool_choice":"none","parallel_tool_calls":false
     });
     if let Some(value) = original.get("instructions") {
@@ -125,7 +128,7 @@ pub(super) fn project(manifest: &Manifest, bytes: &[u8]) -> Result<Projection> {
     Ok(Projection {
         body,
         beta: None,
-        stream: true,
+        stream: !manifest.buffered(),
         local_session: None,
     })
 }

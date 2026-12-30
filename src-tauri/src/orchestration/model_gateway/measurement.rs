@@ -119,6 +119,36 @@ impl Reading {
     }
 }
 
+// Do not relay unrecognized API metadata alongside the measured
+// totals. The original usage field is parsed before JSON projection.
+pub(super) fn responses_usage(raw: &str, max_output: u64) -> Result<Value> {
+    let report: Report = serde_json::from_str(raw).map_err(|_| denied())?;
+    let lifetimes = report
+        .input_tokens_details
+        .as_ref()
+        .and_then(|i| i.cache_write_tokens_details);
+    let counts = report.responses()?;
+    if counts.output == 0 || u64::from(counts.output) > max_output {
+        return Err(denied());
+    }
+    let mut view = json!({"input_tokens":counts.input,"output_tokens":counts.output,
+        "total_tokens":counts.input.checked_add(counts.output).ok_or_else(denied)?});
+    if let Some(n) = counts.cache_read {
+        view["input_tokens_details"]["cached_tokens"] = json!(n);
+    }
+    if let Some(n) = counts.cache_write {
+        view["input_tokens_details"]["cache_write_tokens"] = json!(n);
+    }
+    if let Some(w) = lifetimes {
+        view["input_tokens_details"]["cache_write_tokens_details"] = json!({
+            "ttl_30m_tokens":w.ttl_30m_tokens,"ttl_12h_tokens":w.ttl_12h_tokens});
+    }
+    if let Some(n) = counts.reasoning {
+        view["output_tokens_details"]["reasoning_tokens"] = json!(n);
+    }
+    Ok(view)
+}
+
 impl Report {
     fn messages(self) -> Result<Counts> {
         if self.input_tokens_details.is_some()

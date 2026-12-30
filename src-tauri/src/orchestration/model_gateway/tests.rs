@@ -185,7 +185,9 @@ async fn fixture_for(
         )
     ) {
         "google-gemini"
-    } else if document["protocol"] == "taomni.responses.v1" {
+    } else if document["protocol"] == "taomni.responses.v1"
+        || document["protocol"] == "taomni.responses.json.v1"
+    {
         "codex"
     } else {
         PROVIDER
@@ -207,7 +209,7 @@ async fn fixture_for(
     if bounded {
         assert_eq!(
             list["items"][0]["ceiling"],
-            if manifest.gemini() {
+            if manifest.gemini() || manifest.buffered() {
                 json!({"requestNanoUsd":"20","requests":1,"totalNanoUsd":"20"})
             } else {
                 json!({"requestNanoUsd":"10","requests":2,"totalNanoUsd":"20"})
@@ -522,6 +524,9 @@ async fn r101_strict_turn_requires_the_issuer_bound_and_every_live_reservation()
 
 #[path = "responses_tests.rs"]
 mod responses_tests;
+
+#[path = "responses_buffered_tests.rs"]
+mod buffered_tests;
 
 #[path = "limit_tests.rs"]
 mod limit_tests;

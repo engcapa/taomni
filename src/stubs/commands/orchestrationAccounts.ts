@@ -77,19 +77,25 @@ export function modelFixture(args: Record<string, unknown>, generation: string) 
   const request = args.request as Record<string, unknown> | undefined;
   const mode = new URLSearchParams(window.location.search).get("fleetFixture");
   const codex = mode === "responses-review";
+  const buffered = codex && new URLSearchParams(location.search).get("responsesJson") === "1";
   if ((!codex && mode !== "account-limits" && mode !== "model-review" && mode !== "model-exercise")
     || request?.generation !== generation || request.dispatchId !== "disp-141" || request.answer !== undefined) {
     throw new Error("Native model approval required");
   }
   const model = codex ? "gpt-example" : "claude-example";
   return {
-    availabilityCheck: mode === "account-limits", previewOnly: true, exercise: mode === "model-exercise", generation, dispatchId: "disp-141", taskId: "T-141",
+    availabilityCheck: mode === "account-limits", previewOnly: true,
+    ...(buffered ? { codexTransport: "bufferedJson", responseStream: false, verifiedBytes: 0,
+      ...(new URLSearchParams(location.search).get("practice") === "1" ? { exercise: true } : {}) }
+      : { exercise: mode === "model-exercise" }),
+    generation, dispatchId: "disp-141", taskId: "T-141",
     status: "pending", operationId: "10000000-0000-4000-8000-000000000000", review: "a".repeat(64),
-    ceiling: { requestNanoUsd: "250000000", requests: 3, totalNanoUsd: "750000000" },
+    ceiling: buffered ? { requestNanoUsd: "250000000", requests: 1, totalNanoUsd: "250000000" }
+      : { requestNanoUsd: "250000000", requests: 3, totalNanoUsd: "750000000" },
     model, accountAlias: "b".repeat(16), provider: codex ? "codex" : "claude-code",
     endpoint: codex ? "https://api.openai.com/v1/responses" : "https://api.anthropic.com/v1/messages",
     expiresAtMs: Date.now() + 120000, route: { mode: "settings" }, beta: null,
-    body: JSON.stringify(codex ? { model, stream: true, store: false, max_output_tokens: 256,
+    body: JSON.stringify(codex ? { model, stream: !buffered, store: false, max_output_tokens: 256,
       input: [{ type: "message", role: "user", content: [{ type: "input_text", text: "Disposable Codex request" }] }],
       tools: [], tool_choice: "none", parallel_tool_calls: false } : { model, max_tokens: 128, messages: [{ role: "user", content: "Disposable QA request" }] }),
   };

@@ -41,17 +41,23 @@ export function FleetModelReview(target: ModelTarget) {
   const locked = useVaultStore((s) => s.state === "locked" || s.requiresUnlock || s.transitionPending);
   const enabled = useOrchestrationStore((s) => s.connected && s.windowLabel === "main"
     && s.generation === target.generation && canReviewModel(target.agentId, s.capabilities));
-  const revision = useOrchestrationStore((s) => target.agentId !== geminiAgent ? undefined
+  const jsonEnabled = useOrchestrationStore((s) => target.agentId === "Codex"
+    && s.capabilities.includes("model.responsesJson"));
+  const revision = useOrchestrationStore((s) => target.agentId !== geminiAgent && !jsonEnabled ? undefined
     : s.tasks.find((task) => task.id === target.taskId && task.agentId === target.agentId
       && task.activeDispatchId === target.dispatchId && task.dispatchState === "active"
       && task.requestedScope?.includes("model.request"))?.revision);
-  if (target.agentId === geminiAgent && !revision) return null;
+  if ((target.agentId === geminiAgent || jsonEnabled) && !revision) return null;
   if (locked || !enabled) return null;
-  return <Review key={JSON.stringify([target.generation, target.taskId, target.dispatchId, target.agentId, epoch, revision])}
-    {...target} epoch={epoch} revision={revision} />;
+  return <Review key={JSON.stringify([target.generation, target.taskId, target.dispatchId, target.agentId, epoch, revision, jsonEnabled])}
+    {...target} epoch={epoch} revision={revision} jsonEnabled={jsonEnabled} />;
 }
 
-function Review({ epoch, revision, ...target }: ModelTarget & { epoch: number; revision?: string }) {
+function Review({ epoch, revision, jsonEnabled, ...target }: ModelTarget & {
+  epoch: number;
+  revision?: string;
+  jsonEnabled: boolean;
+}) {
   const t = useT();
   const [report, setReport] = useState<ModelReport>();
   const [result, setResult] = useState<"invalid" | "cancelled" | "accepted" | "rejected" | "expired" | "uncertain">();
@@ -68,10 +74,12 @@ function Review({ epoch, revision, ...target }: ModelTarget & { epoch: number; r
   const dialog = useRef<AbortController | null>(null);
   const request = { generation: target.generation, dispatchId: target.dispatchId };
   const ticket = report?.status === "pending" || report?.status === "sending" ? report : undefined;
+  const buffered = ticket?.codexTransport === "bufferedJson";
   const streamingGemini = target.agentId === geminiAgent && ticket?.responseStream === true;
   const streamReview = t(streamingGemini ? "orchestration.geminiStreamReview" : "orchestration.streamReview");
   const cap = ticket?.ceiling;
-  const pricing = cap ? t("orchestration.chargeCap", { per: usd(cap.requestNanoUsd), count: cap.requests,
+  const pricing = buffered && cap ? t("orchestration.responsesJsonPrice", { total: usd(cap.totalNanoUsd) })
+    : cap ? t("orchestration.chargeCap", { per: usd(cap.requestNanoUsd), count: cap.requests,
     total: usd(cap.totalNanoUsd) }) : t("orchestration.chargeUnbounded");
   const preview = ticket?.status === "pending" ? ticket : undefined;
   const exercise = preview?.previewOnly && preview.exercise;
@@ -84,9 +92,10 @@ function Review({ epoch, revision, ...target }: ModelTarget & { epoch: number; r
     return mounted.current && !vault.transitionPending && vault.state !== "locked" && !vault.requiresUnlock
       && vault.securityEpoch === epoch && fleet.connected && fleet.generation === target.generation
       && fleet.windowLabel === "main" && canReviewModel(target.agentId, fleet.capabilities)
+      && (target.agentId !== "Codex" || fleet.capabilities.includes("model.responsesJson") === jsonEnabled)
       && fleet.tasks.some((task) => task.id === target.taskId && task.agentId === target.agentId
         && task.activeDispatchId === target.dispatchId
-        && (target.agentId !== geminiAgent || task.revision === revision)
+        && (revision === undefined || task.revision === revision)
         && task.dispatchState === "active" && task.requestedScope?.includes("model.request"));
   };
 
@@ -174,7 +183,8 @@ function Review({ epoch, revision, ...target }: ModelTarget & { epoch: number; r
     try {
       const reply = await invoke<ModelReport>(command, { request });
       if (!live()) return;
-      if (!validReport(reply, target) || (reply.status === "geminiResult" && reply.revision !== revision)
+      if (!validReport(reply, target) || ("codexTransport" in reply && !jsonEnabled)
+        || (reply.status === "geminiResult" && reply.revision !== revision)
         || (("contextReview" in reply || (reply.status === "geminiResult" && reply.dialog))
           && !useOrchestrationStore.getState().capabilities.includes("model.geminiDialog"))) throw new Error();
       setReport(reply);
@@ -199,8 +209,9 @@ function Review({ epoch, revision, ...target }: ModelTarget & { epoch: number; r
         dialog.current = controller;
         const confirmed = await confirmAppDialog({
           title: t("orchestration.modelSend"),
-          signal: target.agentId === geminiAgent ? controller.signal : undefined,
+          signal: target.agentId === geminiAgent || buffered ? controller.signal : undefined,
           message: (ticket.contextReview ? t("orchestration.geminiContext") + "\n" : "")
+            + (buffered ? t("orchestration.responsesJsonReview") + "\n" : "")
             + (ticket.responseStream ? streamReview + "\n" : "")
             + (ticket.availabilityCheck ? t("orchestration.limitTrial") + "\n" : "") + t("orchestration.modelConsent", {
             model: ticket.model, endpoint: ticket.endpoint, account: ticket.accountAlias, via,
@@ -214,7 +225,8 @@ function Review({ epoch, revision, ...target }: ModelTarget & { epoch: number; r
         if (!secret.current?.value || Date.now() >= ticket.expiresAtMs) return;
         if (exercise && secret.current.value !== exerciseText) return;
       }
-      const answer = { operationId: ticket.operationId, review: ticket.review, allow };
+      const answer = { operationId: ticket.operationId, review: ticket.review, allow,
+        ...(buffered && allow ? { approveBufferedResponse: true } : {}) };
       setBusy(true);
       const sending = invoke(command, { request: { ...request,
         // Exercise mode never reads a credential into IPC. The extra field also
@@ -230,6 +242,7 @@ function Review({ epoch, revision, ...target }: ModelTarget & { epoch: number; r
         setReport({ status: "sending", ...request, taskId: target.taskId, operationId: ticket.operationId,
           provider: ticket.provider, review: ticket.review, model: ticket.model, endpoint: ticket.endpoint, accountAlias: ticket.accountAlias,
           responseStream: ticket.responseStream, verifiedBytes: ticket.verifiedBytes,
+          ...(buffered ? { codexTransport: ticket.codexTransport } : {}),
           availabilityCheck: ticket.availabilityCheck, ceiling: ticket.ceiling, expiresAtMs: ticket.expiresAtMs });
       } else setResult("cancelled");
     } catch {
@@ -344,6 +357,9 @@ function Review({ epoch, revision, ...target }: ModelTarget & { epoch: number; r
       <p className="break-all" data-testid="fleet-model-target">
         {ticket.model} · {ticket.accountAlias} · {ticket.endpoint} · {pricing}
       </p>
+      {buffered && <p data-testid="fleet-model-json" role="status">
+        {t(preview ? "orchestration.responsesJsonReview" : "orchestration.responsesJsonPending")}
+      </p>}
       {ticket.responseStream && <p role="status" data-testid="fleet-model-progress">{preview
         ? streamReview : t(streamingGemini ? "orchestration.geminiStreamProgress" : "orchestration.streamProgress",
           { bytes: ticket.verifiedBytes ?? 0 })}</p>}
@@ -383,7 +399,12 @@ function Review({ epoch, revision, ...target }: ModelTarget & { epoch: number; r
           {t(preview ? "orchestration.modelDeny" : "orchestration.modelCancel")}
         </Button>
         {preview && (!preview.previewOnly || exercise) && <Button data-testid="fleet-model-allow" variant="danger"
-          disabled={!hasKey || !validModelRoute(route)} onClick={() => void decide(true)}>
+          disabled={!hasKey || !validModelRoute(route)} onClick={(event) => {
+            // Some WebViews leave focus on the document for pointer clicks.
+            // Let the window's modal remember the actual initiating control.
+            if (buffered) event.currentTarget.focus({ preventScroll: true });
+            void decide(true);
+          }}>
           {t("orchestration.modelSend")}
         </Button>}
       </div>
