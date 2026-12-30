@@ -450,6 +450,8 @@ impl OrchestrationStore {
                     && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::SNAPSHOT),
                 "localChat":allow_main_private && window_label=="main"
                     && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::CHAT),
+                "publicProfiles":allow_main_private && window_label=="main"
+                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::PUBLIC_PROFILES),
                 "publicProfile":allow_main_private && window_label=="main"
                     && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::PUBLIC_PROFILE),
                 "publicWorkbook":allow_main_private && window_label=="main"

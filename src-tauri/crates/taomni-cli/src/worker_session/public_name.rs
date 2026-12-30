@@ -7,7 +7,7 @@ pub(super) fn id(value: &str) -> bool {
         .is_ok_and(|id| id.get_version_num() == 4 && id.to_string() == value)
 }
 
-fn name(raw: &str) -> bool {
+pub(super) fn name(raw: &str) -> bool {
     let Some(text) = raw.strip_prefix("Dev · ") else {
         return false;
     };

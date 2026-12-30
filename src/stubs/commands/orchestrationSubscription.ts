@@ -90,12 +90,13 @@ export function subscriptionFixture(
   const link = fixture === "public-link";
   const document = link || fixture === "public-document";
   const localChat = fixture === "local-chat";
+  const profileNames = fixture === "public-profiles";
   const profileName = fixture === "public-profile";
   const publicBook = fixture === "public-workbook";
   const notes = fixture === "note-session";
   const language = fixture === "language-job";
   const projectJob = fixture === "workspace-job" && !!new URLSearchParams(location.search).get("projectInputs");
-  const job = fixture === "workspace-job" || profileName || publicBook || notes || localChat || document || language;
+  const job = fixture === "workspace-job" || profileNames || profileName || publicBook || notes || localChat || document || language;
   const pgIndexes = fixture === "postgres-indexes";
   const mysqlIndexes = fixture === "mysql-indexes";
   const mysql = fixture === "mysql-session";
@@ -251,6 +252,7 @@ export function subscriptionFixture(
           : link ? "browser.click"
           : document ? "browser.snapshot"
           : localChat ? "llm.chat"
+          : profileNames ? "session.read_public_profiles"
           : profileName ? "session.read_public_profile"
           : publicBook ? "viewer.read_public_xlsx"
           : notes ? (task.id === "T-141" ? "notes.search" : "notes.read")
@@ -363,6 +365,7 @@ export function subscriptionFixture(
         publicHeaders: new URLSearchParams(window.location.search).get("headers") === "1",
         workspaceActions: ["lsp.definition", "lsp.references", "lsp.rename"] }
         : document ? { publicDocuments: true, publicLinks: link }
+        : profileNames ? { publicProfile: true, publicProfiles: true }
         : profileName ? { publicProfile: true }
         : publicBook ? { publicWorkbook: true }
         : localChat ? { localChat: true } : notes ? { publicNotes: true } : job ? { workspaceActions: projectJob

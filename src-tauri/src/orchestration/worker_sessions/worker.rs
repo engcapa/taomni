@@ -14,6 +14,7 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                 "session.list"
                     | "session.get"
                     | PUBLIC_PROFILE
+                    | PUBLIC_PROFILES
                     | ACTION
                     | PG_INDEXES
                     | MYSQL
@@ -80,6 +81,8 @@ impl OrchestrationService {
             // explicit projection can consume this dispatch's one decision.
             let mut claim = if access.scope == Scope::PublicProfile {
                 json!({"action":"session.get","operationId":op_id,"view":"publicDevelopment"})
+            } else if access.scope == Scope::PublicProfiles {
+                json!({"action":"session.get","operationId":op_id,"view":"publicDevelopmentNames"})
             } else {
                 json!({"action":access.scope.action(),"operationId":op_id})
             };

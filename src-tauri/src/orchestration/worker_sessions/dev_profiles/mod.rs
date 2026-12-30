@@ -64,6 +64,10 @@ enum Action {
     Share {
         request: disclosure::Request,
     },
+    #[cfg(target_os = "linux")]
+    ShareNames {
+        request: disclosure::Request,
+    },
     #[serde(rename = "session.list")]
     List {
         after: Option<String>,
@@ -360,6 +364,8 @@ impl Request {
         let mut response = match self.profile {
             #[cfg(target_os = "linux")]
             Action::Share { request } => request.execute(&ctx, slot)?,
+            #[cfg(target_os = "linux")]
+            Action::ShareNames { request } => request.execute_names(&ctx, slot)?,
             Action::Confirm {
                 review,
                 operation_id,

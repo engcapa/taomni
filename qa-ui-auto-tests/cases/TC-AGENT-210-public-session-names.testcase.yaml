@@ -1,0 +1,795 @@
+id: TC-AGENT-210
+title: Review and release an ordered group of public development session names
+description: Select only previously authorized local development names across pages. Require individual decisions and a separate
+  read-only plan. A changed source blocks every name. Recover an uncertain release by reading history. Browser examples exercise
+  the renderer only.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 260
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=public-profiles
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-agent-210
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-profiles-open"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-profiles-group"]'
+    contains: model provider
+- assert_text:
+    selector: '[data-testid="fleet-profiles-history"]'
+    contains: No decisions for this task
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: example
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Read approved development names
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: edit
+- assert_disabled: '[data-testid="fleet-request-job"]'
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: read
+- select_option:
+    selector: '[data-testid="fleet-request-job"]'
+    value: session.read_public_profiles
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: session.read_public_profiles
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-job"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-job"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-approve-job"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-profiles-open"]:enabled'
+- assert_no_runtime_errors: null
+- press:
+    selector: '[data-testid="fleet-profiles-open"]'
+    key: Space
+- wait_for: '[data-testid="fleet-profiles-choice"]'
+- assert_focus_on: '[data-testid="fleet-profiles-choice"]'
+- assert_disabled: '[data-testid="fleet-profiles-add"]'
+- assert_count:
+    selector: '[data-testid="fleet-profiles-choice"] option'
+    equal: 11
+- assert_text:
+    selector: '[data-testid="fleet-profiles-choice"]'
+    contains: Original session missing
+- assert_text:
+    selector: '[data-testid="fleet-profiles-choice"]'
+    contains: Changed, used or unavailable
+- assert_count:
+    selector: '[data-testid="fleet-profiles-choice"] option:disabled'
+    equal: 2
+- select_option:
+    selector: '[data-testid="fleet-profiles-choice"]'
+    value: fd0507ec-a7db-45f2-96d7-000000002000
+- click: '[data-testid="fleet-profiles-add"]'
+- assert_disabled: '[data-testid="fleet-profiles-preview"]'
+- click: '[data-testid="fleet-profiles-older"]'
+- wait_for: '[data-testid="fleet-profiles-newest"]'
+- assert_count:
+    selector: '[data-testid="fleet-profiles-choice"] option'
+    equal: 3
+- select_option:
+    selector: '[data-testid="fleet-profiles-choice"]'
+    value: fd0507ec-a7db-45f2-96d7-000000001990
+- click: '[data-testid="fleet-profiles-add"]'
+- assert_text:
+    selector: '[data-testid="fleet-profiles-count"]'
+    contains: 2 of 8 selected
+- click: '[data-testid="fleet-profiles-newest"]'
+- wait_for: '[data-testid="fleet-profiles-older"]'
+- assert_text:
+    selector: '[data-testid="fleet-profiles-selected"]'
+    contains: 2. Dev · Beacon build
+- click: '[data-testid="fleet-profiles-preview"]'
+- wait_for: '[data-testid="fleet-profiles-projection"]'
+- assert_focus_on: '[data-testid="fleet-profiles-dismiss"]'
+- assert_text:
+    selector: '[data-testid="fleet-profiles-recipient"]'
+    contains: Claude Code
+- assert_text:
+    selector: '[data-testid="fleet-profiles-recipient"]'
+    contains: Task T-141
+- assert_text:
+    selector: '[data-testid="fleet-profiles-recipient"]'
+    contains: Dispatch disp-141
+- assert_text:
+    selector: '[data-testid="fleet-profiles-projection"]'
+    contains: fd0507ec-a7db-45f2-96d7-000000001990
+- assert_text:
+    selector: '[data-testid="fleet-profiles-projection"]'
+    contains: Browser · Development only · No credentials
+- press:
+    selector: '[data-testid="fleet-profiles-public-1"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-profiles-allow"]'
+- press:
+    selector: '[data-testid="fleet-profiles-public-2"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-profiles-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-profiles-notice"]'
+    contains: No name was released
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-profiles-open"]'
+- select_option:
+    selector: '[data-testid="fleet-profiles-choice"]'
+    value: fd0507ec-a7db-45f2-96d7-000000002000
+- click: '[data-testid="fleet-profiles-add"]'
+- select_option:
+    selector: '[data-testid="fleet-profiles-choice"]'
+    value: fd0507ec-a7db-45f2-96d7-000000001997
+- click: '[data-testid="fleet-profiles-add"]'
+- select_option:
+    selector: '[data-testid="fleet-profiles-choice"]'
+    value: fd0507ec-a7db-45f2-96d7-000000001996
+- click: '[data-testid="fleet-profiles-add"]'
+- select_option:
+    selector: '[data-testid="fleet-profiles-choice"]'
+    value: fd0507ec-a7db-45f2-96d7-000000001995
+- click: '[data-testid="fleet-profiles-add"]'
+- select_option:
+    selector: '[data-testid="fleet-profiles-choice"]'
+    value: fd0507ec-a7db-45f2-96d7-000000001994
+- click: '[data-testid="fleet-profiles-add"]'
+- select_option:
+    selector: '[data-testid="fleet-profiles-choice"]'
+    value: fd0507ec-a7db-45f2-96d7-000000001993
+- click: '[data-testid="fleet-profiles-add"]'
+- select_option:
+    selector: '[data-testid="fleet-profiles-choice"]'
+    value: fd0507ec-a7db-45f2-96d7-000000001992
+- click: '[data-testid="fleet-profiles-add"]'
+- select_option:
+    selector: '[data-testid="fleet-profiles-choice"]'
+    value: fd0507ec-a7db-45f2-96d7-000000001991
+- click: '[data-testid="fleet-profiles-add"]'
+- assert_disabled: '[data-testid="fleet-profiles-choice"]'
+- assert_focus_on: '[data-testid="fleet-profiles-preview"]'
+- assert_enabled: '[data-testid="fleet-profiles-remove-1"]'
+- assert_enabled: '[data-testid="fleet-profiles-remove-2"]'
+- assert_enabled: '[data-testid="fleet-profiles-remove-3"]'
+- assert_enabled: '[data-testid="fleet-profiles-remove-4"]'
+- assert_enabled: '[data-testid="fleet-profiles-remove-5"]'
+- assert_enabled: '[data-testid="fleet-profiles-remove-6"]'
+- assert_enabled: '[data-testid="fleet-profiles-remove-7"]'
+- assert_enabled: '[data-testid="fleet-profiles-remove-8"]'
+- click: '[data-testid="fleet-profiles-remove-8"]'
+- assert_focus_on: '[data-testid="fleet-profiles-choice"]'
+- select_option:
+    selector: '[data-testid="fleet-profiles-choice"]'
+    value: fd0507ec-a7db-45f2-96d7-000000001991
+- click: '[data-testid="fleet-profiles-add"]'
+- click: '[data-testid="fleet-profiles-preview"]'
+- wait_for: '[data-testid="fleet-profiles-projection"]'
+- click: '[data-testid="fleet-profiles-public-1"]'
+- click: '[data-testid="fleet-profiles-public-2"]'
+- click: '[data-testid="fleet-profiles-public-3"]'
+- click: '[data-testid="fleet-profiles-public-4"]'
+- click: '[data-testid="fleet-profiles-public-5"]'
+- click: '[data-testid="fleet-profiles-public-6"]'
+- click: '[data-testid="fleet-profiles-public-7"]'
+- assert_disabled: '[data-testid="fleet-profiles-allow"]'
+- click: '[data-testid="fleet-profiles-public-8"]'
+- assert_enabled: '[data-testid="fleet-profiles-allow"]'
+- click: '[data-testid="fleet-profiles-public-4"]'
+- assert_disabled: '[data-testid="fleet-profiles-allow"]'
+- click: '[data-testid="fleet-profiles-dismiss"]'
+- wait_for: '[data-testid="fleet-profiles-open"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=public-profiles&namesLost=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-profiles-open"]:enabled'
+- click: '[data-testid="fleet-profiles-open"]'
+- select_option:
+    selector: '[data-testid="fleet-profiles-choice"]'
+    value: fd0507ec-a7db-45f2-96d7-000000002000
+- click: '[data-testid="fleet-profiles-add"]'
+- select_option:
+    selector: '[data-testid="fleet-profiles-choice"]'
+    value: fd0507ec-a7db-45f2-96d7-000000001997
+- click: '[data-testid="fleet-profiles-add"]'
+- click: '[data-testid="fleet-profiles-preview"]'
+- wait_for: '[data-testid="fleet-profiles-projection"]'
+- click: '[data-testid="fleet-profiles-public-2"]'
+- click: '[data-testid="fleet-profiles-public-1"]'
+- click: '[data-testid="fleet-profiles-allow"]'
+- wait_for: '[data-testid="fleet-profiles-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-profiles-notice"]'
+    contains: Never repeat the approval
+- assert_disabled: '[data-testid="fleet-profiles-open"]'
+- assert_focus_on: '[data-testid="fleet-profiles-refresh"]'
+- click: '[data-testid="fleet-profiles-refresh"]'
+- wait_for: '[data-testid="fleet-profiles-withdraw"]'
+- assert_text:
+    selector: '[data-testid="fleet-profiles-history"]'
+    contains: Ready for this Worker to collect once
+- click: '[data-testid="fleet-profiles-withdraw"]'
+- wait_for: '[data-testid="fleet-profiles-open"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-profiles-history"]'
+    contains: Access withdrawn
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=public-profiles&namesChanged=1&namesSlow=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-profiles-open"]:enabled'
+- click: '[data-testid="fleet-profiles-open"]'
+- select_option:
+    selector: '[data-testid="fleet-profiles-choice"]'
+    value: fd0507ec-a7db-45f2-96d7-000000002000
+- click: '[data-testid="fleet-profiles-add"]'
+- select_option:
+    selector: '[data-testid="fleet-profiles-choice"]'
+    value: fd0507ec-a7db-45f2-96d7-000000001997
+- click: '[data-testid="fleet-profiles-add"]'
+- click: '[data-testid="fleet-profiles-preview"]'
+- wait_for: '[data-testid="fleet-profiles-progress"]'
+- wait_for: '[data-testid="fleet-profiles-projection"]'
+- click: '[data-testid="fleet-profiles-public-2"]'
+- click: '[data-testid="fleet-profiles-public-1"]'
+- click: '[data-testid="fleet-profiles-allow"]'
+- wait_for: '[data-testid="fleet-profiles-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-profiles-notice"]'
+    contains: A session or its approval changed
+- assert_not_visible: '[data-testid="fleet-profiles-projection"]'
+- assert_not_visible: '[data-testid="fleet-profiles-withdraw"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=public-profiles&namesEmpty=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-profiles-open"]:enabled'
+- click: '[data-testid="fleet-profiles-open"]'
+- wait_for: '[data-testid="fleet-profiles-empty"]'
+- assert_disabled: '[data-testid="fleet-profiles-preview"]'
+- assert_focus_on: '[data-testid="fleet-profiles-dismiss"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Offer a separate read-only group plan without broadening single-name approval or opening sessions.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    - UI-FRM-01
+    - UI-FRM-02
+    - UI-FRM-03
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-07
+    - UI-INP-09
+    - UI-DLG-06
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 13
+    - 15
+    - 19
+    - 21
+    - 22
+    - 23
+    - 25
+    - 26
+    - 29
+    - 32
+    - 34
+    - 36
+    checkpoints:
+    - step: 2
+      expectation: The isolated workspace is ready.
+    - step: 7
+      expectation: Set up an isolated Vault.
+    - step: 9
+      expectation: The ordinary Vault setup is open.
+    - step: 11
+      expectation: The current owner has unlocked the Vault.
+    - step: 14
+      expectation: Open the active task with the explicit grouped name grant.
+    - step: 16
+      expectation: History is available and no active delivery exists.
+    - step: 17
+      expectation: Disclose the recipient before choosing any name.
+    - step: 18
+      expectation: No approval is assumed.
+    - step: 20
+      expectation: Use the normal planning dialog.
+    - step: 24
+      expectation: The Worker cannot mix this read with write scope.
+    - step: 27
+      expectation: Require exactly the group permission.
+    - step: 28
+      expectation: Scope cannot silently widen.
+    - step: 30
+      expectation: Plan approval is distinct from approval of names.
+    - step: 31
+      expectation: The plan requires an explicit decision.
+    - step: 33
+      expectation: A live owner can authorize this read plan.
+    - step: 35
+      expectation: Closing the plan does not disclose names.
+    - step: 37
+      expectation: Return to the current grouped task.
+    - step: 38
+      expectation: No renderer errors during the owner workflow.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 14
+    - 16
+    - 17
+    - 18
+    - 20
+    - 24
+    - 27
+    - 28
+    - 30
+    - 31
+    - 33
+    - 35
+    - 37
+    - 38
+  - id: R2
+    requirement: Show unavailable decisions without names and allow explicit selection across pages in click order.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    actions:
+    - 39
+    - 47
+    - 48
+    - 50
+    - 53
+    - 54
+    - 56
+    - 59
+    - 67
+    - 69
+    checkpoints:
+    - step: 40
+      expectation: Choose from the current user decisions.
+    - step: 41
+      expectation: Focus starts at the blank selector.
+    - step: 42
+      expectation: Nothing is selected by default.
+    - step: 43
+      expectation: The page has the exact number of decisions and one blank choice.
+    - step: 44
+      expectation: Missing sources are distinct.
+    - step: 45
+      expectation: Unavailable sources hide all details.
+    - step: 46
+      expectation: Two unavailable decisions are disabled.
+    - step: 49
+      expectation: A group must contain at least two names.
+    - step: 51
+      expectation: Reach the older cursor page.
+    - step: 52
+      expectation: The page has the exact number of decisions and one blank choice.
+    - step: 55
+      expectation: Keep only entries the owner explicitly added.
+    - step: 57
+      expectation: Return to the latest page.
+    - step: 58
+      expectation: The older row is still second.
+    - step: 60
+      expectation: Review the ordered names before any decision.
+    - step: 61
+      expectation: Focus the safe exit first.
+    - step: 62
+      expectation: Identify the original Worker.
+    - step: 63
+      expectation: Bind the original task.
+    - step: 64
+      expectation: Bind the current dispatch.
+    - step: 65
+      expectation: Show original decision IDs only to the owner.
+    - step: 66
+      expectation: Show the fixed projection.
+    - step: 68
+      expectation: One approved row cannot release two names.
+    - step: 70
+      expectation: Discarding the review restores focus.
+    - step: 71
+      expectation: No delivery when dismissed.
+    - step: 72
+      expectation: No renderer errors during the owner workflow.
+    results:
+    - 40
+    - 41
+    - 42
+    - 43
+    - 44
+    - 45
+    - 46
+    - 49
+    - 51
+    - 52
+    - 55
+    - 57
+    - 58
+    - 60
+    - 61
+    - 62
+    - 63
+    - 64
+    - 65
+    - 66
+    - 68
+    - 70
+    - 71
+    - 72
+  - id: R3
+    requirement: Enforce the upper bound and allow users to revise every decision without sharing prematurely.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    actions:
+    - 73
+    - 74
+    - 75
+    - 76
+    - 77
+    - 78
+    - 79
+    - 80
+    - 81
+    - 82
+    - 83
+    - 84
+    - 85
+    - 86
+    - 87
+    - 88
+    - 89
+    - 100
+    - 102
+    - 103
+    - 104
+    - 106
+    - 107
+    - 108
+    - 109
+    - 110
+    - 111
+    - 112
+    - 114
+    - 116
+    - 118
+    checkpoints:
+    - step: 90
+      expectation: Cannot choose a ninth row.
+    - step: 91
+      expectation: The completed selection can be reviewed.
+    - step: 92
+      expectation: Remove the selected name at position 1 before approval.
+    - step: 93
+      expectation: Remove the selected name at position 2 before approval.
+    - step: 94
+      expectation: Remove the selected name at position 3 before approval.
+    - step: 95
+      expectation: Remove the selected name at position 4 before approval.
+    - step: 96
+      expectation: Remove the selected name at position 5 before approval.
+    - step: 97
+      expectation: Remove the selected name at position 6 before approval.
+    - step: 98
+      expectation: Remove the selected name at position 7 before approval.
+    - step: 99
+      expectation: Remove the selected name at position 8 before approval.
+    - step: 101
+      expectation: After removal choose a replacement explicitly.
+    - step: 105
+      expectation: Show all eight entries.
+    - step: 113
+      expectation: The final row remains unapproved.
+    - step: 115
+      expectation: Every row was separately accepted.
+    - step: 117
+      expectation: Revoke one decision before sharing.
+    - step: 119
+      expectation: Cleared decisions cannot carry forward.
+    - step: 120
+      expectation: No renderer errors during the owner workflow.
+    results:
+    - 90
+    - 91
+    - 92
+    - 93
+    - 94
+    - 95
+    - 96
+    - 97
+    - 98
+    - 99
+    - 101
+    - 105
+    - 113
+    - 115
+    - 117
+    - 119
+    - 120
+  - id: R4
+    requirement: Read back the uncertain release and withdraw it before collection without replay.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    actions:
+    - 121
+    - 122
+    - 123
+    - 125
+    - 126
+    - 127
+    - 128
+    - 129
+    - 130
+    - 132
+    - 133
+    - 134
+    - 139
+    - 142
+    checkpoints:
+    - step: 124
+      expectation: History is available and no active delivery exists.
+    - step: 131
+      expectation: Show both selected names.
+    - step: 135
+      expectation: No success may be inferred from a missing reply.
+    - step: 136
+      expectation: Do not retry submission or collection.
+    - step: 137
+      expectation: Check history before returning to the list.
+    - step: 138
+      expectation: Focus the read-only recovery action.
+    - step: 140
+      expectation: The confirmed unclaimed operation can be withdrawn.
+    - step: 141
+      expectation: Readiness does not imply delivery.
+    - step: 143
+      expectation: Only start fresh after withdrawal.
+    - step: 144
+      expectation: The original operation has a terminal result.
+    - step: 145
+      expectation: No renderer errors during the owner workflow.
+    results:
+    - 124
+    - 131
+    - 135
+    - 136
+    - 137
+    - 138
+    - 140
+    - 141
+    - 143
+    - 144
+    - 145
+  - id: R5
+    requirement: Recheck all sources before submission and block the group if any source changed.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    actions:
+    - 146
+    - 147
+    - 148
+    - 150
+    - 151
+    - 152
+    - 153
+    - 154
+    - 155
+    - 158
+    - 159
+    - 160
+    checkpoints:
+    - step: 149
+      expectation: History is available and no active delivery exists.
+    - step: 156
+      expectation: A slow source check keeps its own visible busy state.
+    - step: 157
+      expectation: Show both selected names.
+    - step: 161
+      expectation: Source changes block the entire group.
+    - step: 162
+      expectation: Require a new selection and review.
+    - step: 163
+      expectation: Clear stale names and decisions.
+    - step: 164
+      expectation: There is no new release.
+    - step: 165
+      expectation: No renderer errors during the owner workflow.
+    results:
+    - 149
+    - 156
+    - 157
+    - 161
+    - 162
+    - 163
+    - 164
+    - 165
+  - id: R6
+    requirement: An empty approved catalog grants no fallback to the normal session library.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    actions:
+    - 166
+    - 167
+    - 168
+    - 170
+    checkpoints:
+    - step: 169
+      expectation: History is available and no active delivery exists.
+    - step: 171
+      expectation: Explain how to obtain a valid development decision.
+    - step: 172
+      expectation: No usable group exists.
+    - step: 173
+      expectation: Leave an empty list by keyboard.
+    - step: 174
+      expectation: No renderer errors during the owner workflow.
+    results:
+    - 169
+    - 171
+    - 172
+    - 173
+    - 174
+  visual:
+  - check: Review the main window in both languages, themes and font-size endpoints
+    method: manual
+    reason: Check English and Chinese, light and dark theme, 10 and 18 point sizes, 40 percent expansion, narrow width and
+      eight choices. Verify wrapped IDs, Tab, Space, IME, Escape, focus return, disabled, busy and alert states. Check native
+      keyboard delivery independently.
+  native:
+  - check: Use an isolated Linux profile, a matching CLI and a real WAL editor
+    method: external
+    reason: Run orchestration_native_public_session_names_cli_rechecks_every_editor_row_and_collects_once on the matching
+      hosted source. Verify ordered and reversed names, stale source, ABA, opened session, removed source approval, wrong
+      lease, withdrawal, abandoned result and no replay. Record source SHA, build, runner, case digest and sanitized results.
+      Do not launch a browser or connect to any endpoint.
+  - check: Verify owner IPC, one-use release, withdrawal, expiry, lock and restart on matching native builds
+    method: external
+    reason: Use com.taomni.app.qa with synthetic development decisions. Test empty or unavailable lists, 10-row cursor, changed
+      final row, stale task, expired approval, concurrent writer and another main subscription. Require the original dispatch
+      and lease. Inspect status, backup and event redaction. Test interrupted output separately. Check ordinary single-name
+      operation and no group capability on macOS or Windows.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CHK-05
+- UI-CTL-01
+- UI-DLG-06
+- UI-FOC-02
+- UI-FRM-01
+- UI-FRM-02
+- UI-FRM-03
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-INP-09
+- UI-KEY-01
+- UI-SEL-01

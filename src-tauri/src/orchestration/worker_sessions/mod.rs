@@ -77,6 +77,7 @@ pub(crate) const LOCAL_CHAT: &str = "orchestration_local_chat";
 pub(super) const CHAT: &str = "llm.chat";
 pub(crate) const WORKBOOK: &str = "orchestration_workbook_session";
 pub(super) const PUBLIC_PROFILE: &str = "session.read_public_profile";
+pub(super) const PUBLIC_PROFILES: &str = "session.read_public_profiles";
 pub(super) const CELLS: &str = "viewer.read_public_xlsx";
 pub(crate) const NOTES: &str = "orchestration_note_session";
 pub(super) const NOTE_READ: &str = "notes.read";
@@ -149,7 +150,12 @@ pub(super) fn configured(action: &str) -> bool {
         #[cfg(not(target_os = "linux"))]
         return false;
     }
-    if scope.notes() || matches!(scope, Scope::Workbook | Scope::PublicProfile) {
+    if scope.notes()
+        || matches!(
+            scope,
+            Scope::Workbook | Scope::PublicProfile | Scope::PublicProfiles
+        )
+    {
         return cfg!(target_os = "linux");
     }
     if scope.workspace() {
@@ -285,7 +291,12 @@ impl Manager {
             || active.contains_key(key)
             || (matches!(
                 op.approval.access.scope,
-                Scope::Chat | Scope::Web | Scope::Link | Scope::Workbook | Scope::PublicProfile
+                Scope::Chat
+                    | Scope::Web
+                    | Scope::Link
+                    | Scope::Workbook
+                    | Scope::PublicProfile
+                    | Scope::PublicProfiles
             ) && active.values().any(|other| {
                 other.approval.access.scope.command() == op.approval.access.scope.command()
             }))
@@ -328,7 +339,10 @@ impl Operation {
         let expires = review.access.deadline.min(now.saturating_add(90_000));
         let expires = if review.access.scope == Scope::TunnelHealth {
             expires.min(now.saturating_add(tunnel::TTL_MS))
-        } else if review.access.scope == Scope::PublicProfile {
+        } else if matches!(
+            review.access.scope,
+            Scope::PublicProfile | Scope::PublicProfiles
+        ) {
             expires.min(review.expires)
         } else if let Resource::Workbook(book) = &review.resource {
             expires.min(book.deadline())
@@ -358,6 +372,15 @@ impl Operation {
             .while_current(|| {
                 owner.commit_admitted(review.access.scope.command(), review.access.vault, |s| {
                     review.verify(owner, s)?;
+                    #[cfg(target_os = "linux")]
+                    if let Resource::PublicProfile(input) = &review.resource {
+                        // A local refresh must not replace the original
+                        // owner before reservation has actually committed.
+                        return owner.with_owner_subscription(input.subscriber(), || {
+                            self.open(s)?;
+                            owner.worker_sessions.reserve(self.clone())
+                        });
+                    }
                     if review.access.scope == Scope::TunnelHealth {
                         let grant = review.tunnel()?;
                         return owner.with_owner_subscription(grant.subscriber(), || {

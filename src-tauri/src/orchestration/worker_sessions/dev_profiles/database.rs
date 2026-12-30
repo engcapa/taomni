@@ -199,6 +199,14 @@ impl Database {
         Ok(())
     }
 
+    // Selecting several names must not silently identify two different
+    // library rows by the same display label. Never materialize the other row.
+    #[cfg(target_os = "linux")]
+    pub(super) fn unique_display(&self, entry: &Entry) -> Result<bool> {
+        self.conn.query_row("SELECT count(*)=1 FROM (SELECT 1 FROM main.sessions WHERE name=?1 COLLATE NOCASE LIMIT 2)",
+            [entry.name()],|r|r.get(0)).map_err(|_|denied())
+    }
+
     pub(super) fn available(&self, entry: &Entry) -> Result<()> {
         let exists: bool = self
             .conn

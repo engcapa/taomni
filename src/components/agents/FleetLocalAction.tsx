@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
 import {
-  canApproveLocal, chat, publicCells, publicProfile, documentOutline, followChapter, isNote, localAction, localTitles, noteRead, type LocalAction, type NoteAction,
+  canApproveLocal, chat, publicCells, publicProfile, publicProfiles, documentOutline, followChapter, isNote, localAction, localTitles, noteRead, type LocalAction, type NoteAction,
 } from "../../lib/orchestration/localPlan";
 import {
   decideNote, liveNote, noteHistory, noteStates, previewNotes, revokeNote, validNoteQuery,
@@ -12,6 +12,7 @@ import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore"
 import { useVaultStore as vault } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
 import { useDeadline } from "./FleetApproval";
+import { FleetPublicProfiles } from "./FleetPublicProfiles";
 import { FleetPublicProfile } from "./FleetPublicProfile";
 import { FleetPublicWorkbook } from "./FleetPublicWorkbook";
 import { FleetPublicDocument } from "./FleetPublicDocument";
@@ -27,6 +28,7 @@ interface Props {
 
 export function FleetLocalAction({ action, ...props }: Props & { action: LocalAction }) {
   if (action === documentOutline || action === followChapter) return <FleetPublicDocument {...props} action={action} />;
+  if (action === publicProfiles) return <FleetPublicProfiles {...props} />;
   if (action === publicProfile) return <FleetPublicProfile {...props} />;
   if (action === publicCells) return <FleetPublicWorkbook {...props} />;
   if (action === chat) return <FleetLocalChat {...props} />;

@@ -1,12 +1,14 @@
-//! A separate owner decision can disclose one eligible display name to
+//! Separate owner decisions can disclose one eligible name or one exact group to
 //! one active Worker. No list of saved session IDs, addresses, credentials
 //! or connection capability is ever sent to that Worker.
 use super::*;
 use crate::orchestration::worker_sessions::{
-    Access, Failure, Operation, PUBLIC_PROFILE, Projection, Resource, Review, Scope, receipts,
+    Access, Failure, Operation, PUBLIC_PROFILE, PUBLIC_PROFILES, Projection, Resource, Review,
+    Scope, receipts,
 };
 use tokio_util::sync::CancellationToken;
 
+mod group;
 mod input;
 pub(in crate::orchestration::worker_sessions) use input::Input;
 
@@ -32,6 +34,17 @@ enum Command {
     },
     Review {
         profile_operation_id: String,
+    },
+    ReviewNames {
+        #[serde(deserialize_with = "group::bounded")]
+        profile_operation_ids: Vec<String>,
+    },
+    StartNames {
+        review: String,
+        confirmed: bool,
+        #[serde(deserialize_with = "group::bounded")]
+        approved: Vec<group::Choice>,
+        preview_digest: String,
     },
     Check {
         review: String,
@@ -78,11 +91,11 @@ fn subject(review: &Review) -> Result<&Input> {
 }
 
 impl Request {
-    fn live(&self, ctx: &Owner<'_>) -> Result<Access> {
+    fn live(&self, ctx: &Owner<'_>, scope: Scope) -> Result<Access> {
         let dispatch = self.dispatch_id.as_deref().ok_or_else(denied)?;
         let store = ctx.service.store_guard()?;
         let access = Access::load(ctx.service, &store, &self.task_id, dispatch, ctx.vault)?;
-        if access.scope != Scope::PublicProfile {
+        if access.scope != scope {
             return Err(denied());
         }
         Ok(access)
@@ -92,12 +105,13 @@ impl Request {
         &self,
         ctx: &Owner<'_>,
         slot: &Slot,
+        scope: Scope,
         ticket: &str,
         take: bool,
     ) -> Result<Arc<Review>> {
         let mut guard = slot.public_name.lock().map_err(|_| denied())?;
         let review = guard.as_ref().ok_or_else(denied)?;
-        if !subject(review)?.same(ctx, self, ticket) {
+        if review.access.scope != scope || !subject(review)?.same(ctx, self, ticket) {
             return Err(denied());
         }
         if take {
@@ -107,10 +121,18 @@ impl Request {
         }
     }
 
-    fn dismiss(&self, ctx: &Owner<'_>, slot: &Slot, ticket: Option<&str>) -> Result<Value> {
+    fn dismiss(
+        &self,
+        ctx: &Owner<'_>,
+        slot: &Slot,
+        scope: Scope,
+        ticket: Option<&str>,
+    ) -> Result<Value> {
         let mut guard = slot.public_name.lock().map_err(|_| denied())?;
         if let Some(row) = guard.as_ref() {
-            if subject(row)?.same(ctx, self, ticket.unwrap_or(&row.token)) {
+            if row.access.scope == scope
+                && subject(row)?.same(ctx, self, ticket.unwrap_or(&row.token))
+            {
                 guard.take();
             } else if ticket.is_some() {
                 return Err(denied());
@@ -119,8 +141,8 @@ impl Request {
         Ok(json!({"status":"dismissed","review":ticket}))
     }
 
-    fn preview(&self, ctx: &Owner<'_>, slot: &Slot, id: &str) -> Result<Value> {
-        if !uuid(id)
+    fn preview(&self, ctx: &Owner<'_>, slot: &Slot, scope: Scope, ids: &[String]) -> Result<Value> {
+        if !group::valid_ids(scope, ids)
             || ctx
                 .service
                 .worker_sessions
@@ -129,9 +151,9 @@ impl Request {
         {
             return Err(denied());
         }
-        let access = self.live(ctx)?;
-        self.dismiss(ctx, slot, None)?;
-        let input = Input::capture(ctx, access, self.context.clone(), id)?;
+        let access = self.live(ctx, scope)?;
+        self.dismiss(ctx, slot, scope, None)?;
+        let input = Input::capture(ctx, access, self.context.clone(), ids)?;
         let answer = input.preview(ctx)?;
         let approval = input.review(ctx);
         approval.check()?;
@@ -153,7 +175,7 @@ impl Request {
         Ok(answer)
     }
 
-    fn history(&self, ctx: &Owner<'_>) -> Result<Value> {
+    fn history(&self, ctx: &Owner<'_>, scope: Scope) -> Result<Value> {
         let s = ctx.service.store_guard()?;
         let bound:bool=s.conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM tasks t JOIN settings p ON p.key='worker.session.plan.v1.' || t.id
@@ -162,17 +184,17 @@ impl Request {
                AND json_extract(p.value_json,'$.run')=t.run_id
                AND json_extract(p.value_json,'$.agent')=t.agent_id
                AND json_extract(p.value_json,'$.action')=?3)",
-            rusqlite::params![self.task_id,ctx.service.generation(),PUBLIC_PROFILE],|r|r.get(0)
+            rusqlite::params![self.task_id,ctx.service.generation(),scope.action()],|r|r.get(0)
         ).map_err(|_|denied())?;
         if !bound {
             return Err(denied());
         }
         Ok(
-            json!({"status":"history","items":receipts::matching_history(&s,&self.task_id,[PUBLIC_PROFILE])?}),
+            json!({"status":"history","items":receipts::matching_history(&s,&self.task_id,[scope.action()])?}),
         )
     }
 
-    fn cancel(&self, ctx: &Owner<'_>, id: &str) -> Result<Value> {
+    fn cancel(&self, ctx: &Owner<'_>, scope: Scope, id: &str) -> Result<Value> {
         let dispatch = self.dispatch_id.as_deref().ok_or_else(denied)?;
         let op = ctx
             .service
@@ -182,7 +204,7 @@ impl Request {
         let a = &op.approval.access;
         if !uuid(id)
             || op.id != id
-            || a.scope != Scope::PublicProfile
+            || a.scope != scope
             || a.vault != ctx.vault
             || a.generation != ctx.service.generation()
             || a.dispatch != dispatch
@@ -207,6 +229,21 @@ impl Request {
     }
 
     pub(super) fn execute(&self, ctx: &Owner<'_>, slot: &Slot) -> Result<Value> {
+        self.scoped(ctx, slot, Scope::PublicProfile)
+    }
+    pub(super) fn execute_names(&self, ctx: &Owner<'_>, slot: &Slot) -> Result<Value> {
+        self.scoped(ctx, slot, Scope::PublicProfiles)
+    }
+
+    fn launch(ctx: &Owner<'_>, approval: Arc<Review>, review: &str) -> Result<Value> {
+        let op = Operation::new(approval)?;
+        op.start(ctx.service)?;
+        let result = json!({"status":"started","operationId":op.id,"review":review,"expiresAtMs":op.expires});
+        tokio::spawn(op.run());
+        Ok(result)
+    }
+
+    fn scoped(&self, ctx: &Owner<'_>, slot: &Slot, scope: Scope) -> Result<Value> {
         if !uuid(&self.context)
             || self.task_id.is_empty()
             || self.task_id.len() > 128
@@ -219,19 +256,40 @@ impl Request {
         }
         let mut response = match &self.command {
             Command::List { after } => {
-                let access = self.live(ctx)?;
-                self.dismiss(ctx, slot, None)?;
+                let access = self.live(ctx, scope)?;
+                self.dismiss(ctx, slot, scope, None)?;
                 let db = Database::read_only(ctx)?;
-                let result = ledger::candidates(ctx, &db, after.as_deref())?;
-                access.verify_current(self.live(ctx)?)?;
+                let result =
+                    ledger::candidates(ctx, &db, after.as_deref(), scope == Scope::PublicProfiles)?;
+                access.verify_current(self.live(ctx, scope)?)?;
                 db.current(ctx)?;
                 result
             }
             Command::Review {
                 profile_operation_id,
-            } => self.preview(ctx, slot, profile_operation_id)?,
+            } if scope == Scope::PublicProfile => {
+                self.preview(ctx, slot, scope, std::slice::from_ref(profile_operation_id))?
+            }
+            Command::ReviewNames {
+                profile_operation_ids,
+            } if scope == Scope::PublicProfiles => {
+                self.preview(ctx, slot, scope, profile_operation_ids)?
+            }
+            Command::StartNames {
+                review,
+                confirmed,
+                approved,
+                preview_digest,
+            } if scope == Scope::PublicProfiles => {
+                let approval = self.pending(ctx, slot, scope, review, true)?;
+                if !*confirmed {
+                    return Err(denied());
+                }
+                subject(&approval)?.approve_names(ctx, approved, preview_digest)?;
+                Self::launch(ctx, approval, review)?
+            }
             Command::Check { review } => {
-                let approval = self.pending(ctx, slot, review, false)?;
+                let approval = self.pending(ctx, slot, scope, review, false)?;
                 approval.check()?;
                 subject(&approval)?.preview(ctx)?
             }
@@ -241,21 +299,21 @@ impl Request {
                 confirmed,
                 public_name_only,
                 preview_digest,
-            } => {
-                let approval = self.pending(ctx, slot, review, true)?;
+            } if scope == Scope::PublicProfile => {
+                let approval = self.pending(ctx, slot, scope, review, true)?;
                 if !*confirmed || !*public_name_only {
                     return Err(denied());
                 }
                 subject(&approval)?.approve(ctx, profile_operation_id, preview_digest)?;
-                let op = Operation::new(approval)?;
-                op.start(ctx.service)?;
-                let result = json!({"status":"started","operationId":op.id,"review":review,"expiresAtMs":op.expires});
-                tokio::spawn(op.run());
-                result
+                Self::launch(ctx, approval, review)?
             }
-            Command::Dismiss { review } => self.dismiss(ctx, slot, review.as_deref())?,
-            Command::History {} => self.history(ctx)?,
-            Command::Cancel { operation_id } => self.cancel(ctx, operation_id)?,
+            Command::Review { .. }
+            | Command::ReviewNames { .. }
+            | Command::Start { .. }
+            | Command::StartNames { .. } => return Err(denied()),
+            Command::Dismiss { review } => self.dismiss(ctx, slot, scope, review.as_deref())?,
+            Command::History {} => self.history(ctx, scope)?,
+            Command::Cancel { operation_id } => self.cancel(ctx, scope, operation_id)?,
         };
         response["context"] = json!(self.context);
         response["taskId"] = json!(self.task_id);

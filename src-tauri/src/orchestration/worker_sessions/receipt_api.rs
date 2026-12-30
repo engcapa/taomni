@@ -464,7 +464,7 @@ impl Request {
                 if op.approval.access.scope.command() != endpoint
                     || matches!(
                         op.approval.access.scope,
-                        Scope::PublicProfile | Scope::TunnelHealth
+                        Scope::PublicProfile | Scope::PublicProfiles | Scope::TunnelHealth
                     )
                     || op.id != operation_id
                     || op.approval.access.task != *task

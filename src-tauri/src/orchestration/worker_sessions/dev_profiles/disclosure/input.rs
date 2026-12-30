@@ -16,7 +16,7 @@ pub(in crate::orchestration::worker_sessions) struct Input {
     observer: SqliteRevision,
     path: PathBuf,
     scope: String,
-    grant: Grant,
+    grants: Vec<Grant>,
     subscription: String,
     context: String,
     ticket: String,
@@ -29,7 +29,7 @@ pub(in crate::orchestration::worker_sessions) struct Input {
     receipt: OnceLock<Receipt>,
 }
 
-fn commitment(
+pub(super) fn commitment(
     access: &Access,
     source: &Grant,
     entry: &Entry,
@@ -66,30 +66,36 @@ impl Input {
         ctx: &Owner<'_>,
         access: Access,
         context: String,
-        id: &str,
+        ids: &[String],
     ) -> Result<Self> {
+        if !group::valid_ids(access.scope, ids) {
+            return Err(denied());
+        }
         let db = Database::read_only(ctx)?;
         let path = ctx.service.data_dir().ok_or_else(denied)?.join("taomni.db");
         let observer = SqliteRevision::observe(&path).map_err(|_| denied())?;
-        let (grant, entry) = ledger::read(ctx, &db, id)?;
-        if access.scope != Scope::PublicProfile
-            || db.never_opened(&grant)? != Some(true)
-            || !eligible(&entry)
-        {
-            return Err(denied());
+        let mut grants = Vec::with_capacity(ids.len());
+        let mut entries = Vec::with_capacity(ids.len());
+        for id in ids {
+            let (grant, entry) = ledger::read(ctx, &db, id)?;
+            if db.never_opened(&grant)? != Some(true) {
+                return Err(denied());
+            }
+            grants.push(grant);
+            entries.push(entry);
         }
         let started = Instant::now();
         let opened = now_ms();
         let expires = access.deadline.min(opened.saturating_add(TTL));
         let ticket = Uuid::new_v4().to_string();
         let salt = *Uuid::new_v4().as_bytes();
-        let proof = commitment(&access, &grant, &entry, &ticket, &context, &salt)?;
+        let proof = group::proof(&db, &access, &grants, &entries, &ticket, &context, &salt)?;
         let input = Self {
             scope: db.scope.clone(),
             db: Mutex::new(db),
             observer,
             path,
-            grant,
+            grants,
             subscription: ctx.subscription.into(),
             context,
             ticket,
@@ -114,37 +120,67 @@ impl Input {
         Ok(())
     }
 
-    fn name(&self) -> Result<String> {
+    pub(in crate::orchestration::worker_sessions) fn scope(&self) -> Scope {
+        self.access.scope
+    }
+    pub(in crate::orchestration::worker_sessions) fn subscriber(&self) -> &str {
+        &self.subscription
+    }
+    fn names(&self) -> Result<Vec<String>> {
         self.live()?;
         let db = self.db.try_lock().map_err(|_| denied())?;
         db.restart_budget()?;
         db.observed(&self.access.generation)?;
-        let entry = db.exact(&self.grant, self.access.vault)?;
-        if !eligible(&entry)
-            || db.never_opened(&self.grant)? != Some(true)
-            || commitment(
-                &self.access,
-                &self.grant,
-                &entry,
-                &self.ticket,
-                &self.context,
-                &self.salt,
-            )? != self.proof
+        let mut entries = Vec::with_capacity(self.grants.len());
+        for grant in &self.grants {
+            let entry = db.exact(grant, self.access.vault)?;
+            if db.never_opened(grant)? != Some(true) {
+                return Err(denied());
+            }
+            entries.push(entry);
+        }
+        if group::proof(
+            &db,
+            &self.access,
+            &self.grants,
+            &entries,
+            &self.ticket,
+            &self.context,
+            &self.salt,
+        )? != self.proof
         {
             return Err(denied());
         }
         db.observed(&self.access.generation)?;
         self.live()?;
-        Ok(entry.name())
+        Ok(entries.iter().map(Entry::name).collect())
     }
 
     pub(super) fn preview(&self, ctx: &Owner<'_>) -> Result<Value> {
-        let name = self.name()?;
+        let names = self.names()?;
         self.db.try_lock().map_err(|_| denied())?.current(ctx)?;
-        Ok(
-            json!({"status":"review","review":self.ticket,"profileOperationId":self.grant.operation,
-            "runId":self.access.run,"agentId":self.access.agent,"expiresAtMs":self.expires,"projection":projection(name)}),
-        )
+        let mut response = json!({"status":"review","review":self.ticket,
+            "runId":self.access.run,"agentId":self.access.agent,"expiresAtMs":self.expires});
+        if self.access.scope == Scope::PublicProfiles {
+            let rows = self
+                .grants
+                .iter()
+                .zip(names)
+                .map(|(source, name)| {
+                    let mut row = projection(name);
+                    row["profileOperationId"] = json!(source.operation);
+                    row
+                })
+                .collect::<Vec<_>>();
+            response["profiles"] = Value::Array(rows);
+        } else {
+            let [grant] = self.grants.as_slice() else {
+                return Err(denied());
+            };
+            response["profileOperationId"] = json!(grant.operation);
+            response["projection"] = projection(names.into_iter().next().ok_or_else(denied)?);
+        }
+        Ok(response)
     }
 
     pub(super) fn review(self, ctx: &Owner<'_>) -> Arc<Review> {
@@ -170,7 +206,13 @@ impl Input {
 
     pub(super) fn approve(&self, ctx: &Owner<'_>, id: &str, preview_digest: &str) -> Result<()> {
         let a = &self.access;
-        let name = self.name()?;
+        if a.scope != Scope::PublicProfile {
+            return Err(denied());
+        }
+        let [grant] = self.grants.as_slice() else {
+            return Err(denied());
+        };
+        let name = self.names()?.into_iter().next().ok_or_else(denied)?;
         let visible = digest(&(
             "public-development-name-v1",
             &a.generation,
@@ -180,14 +222,46 @@ impl Input {
             &a.agent,
             &self.context,
             &self.ticket,
-            &self.grant.operation,
+            &grant.operation,
             self.expires,
             name,
             "Browser",
             true,
             false,
         ))?;
-        if self.grant.operation != id || self.receipt.get().is_some() || visible != preview_digest {
+        if grant.operation != id || self.receipt.get().is_some() || visible != preview_digest {
+            return Err(denied());
+        }
+        self.check()?;
+        self.db.try_lock().map_err(|_| denied())?.current(ctx)?;
+        ctx.live()
+    }
+
+    pub(super) fn approve_names(
+        &self,
+        ctx: &Owner<'_>,
+        approved: &[group::Choice],
+        preview_digest: &str,
+    ) -> Result<()> {
+        if self.access.scope != Scope::PublicProfiles
+            || self.receipt.get().is_some()
+            || self.grants.len() != approved.len()
+            || self.grants.iter().zip(approved).any(|(grant, row)| {
+                !row.public_name_only || grant.operation != row.profile_operation_id
+            })
+        {
+            return Err(denied());
+        }
+        let names = self.names()?;
+        if group::visible(
+            &self.access,
+            &self.context,
+            &self.ticket,
+            self.expires,
+            &self.grants,
+            &names,
+        )? != preview_digest
+        {
             return Err(denied());
         }
         self.check()?;
@@ -197,7 +271,7 @@ impl Input {
 
     pub(in crate::orchestration::worker_sessions) fn check(&self) -> Result<()> {
         self.observer.check_current().map_err(|_| denied())?;
-        self.name()?;
+        drop(self.names()?);
         self.observer.check_current().map_err(|_| denied())
     }
 
@@ -209,7 +283,7 @@ impl Input {
         // The observer never issues DML. Its non-waiting reservation
         // prevents an editor commit between validation and delivery.
         let _guard = self.observer.lock_current().map_err(|_| denied())?;
-        self.name()?;
+        drop(self.names()?);
         action()
     }
 
@@ -230,7 +304,7 @@ impl Input {
                 "SELECT expires_at FROM worker_session_receipts
              WHERE operation_id=?1 AND action=?2 AND target_digest=?3
              AND started_at=?4 AND state='reading'",
-                rusqlite::params![id, PUBLIC_PROFILE, self.digest(), at],
+                rusqlite::params![id, self.access.scope.action(), self.digest(), at],
                 |r| r.get(0),
             )
             .map_err(|_| denied())?;
@@ -254,12 +328,14 @@ impl Input {
     ) -> Result<()> {
         self.live()?;
         if access != &self.access
-            || access.scope != Scope::PublicProfile
+            || !matches!(access.scope, Scope::PublicProfile | Scope::PublicProfiles)
             || owner.data_dir().ok_or_else(denied)?.join("taomni.db") != self.path
         {
             return Err(denied());
         }
-        self.grant.require(s, &self.scope)?;
+        for source in &self.grants {
+            source.require(s, &self.scope)?;
+        }
         let Some(receipt) = self.receipt.get() else {
             // A normal dashboard refresh after authorization may rotate its
             // subscription. Before authorization, the original is mandatory.
@@ -277,8 +353,8 @@ impl Input {
                 AND r.started_at=?3 AND r.expires_at=?10 AND r.updated_at>=?3
                 AND r.updated_at<=?11 THEN 1 END)=1
              FROM audit_log a JOIN worker_session_receipts r USING(operation_id) WHERE a.operation_id=?1",
-            rusqlite::params![receipt.operation,Scope::PublicProfile.policy(),receipt.created,access.generation,
-                access.task,access.dispatch,access.epoch,PUBLIC_PROFILE,self.digest(),receipt.expires,now],
+            rusqlite::params![receipt.operation,access.scope.policy(),receipt.created,access.generation,
+                access.task,access.dispatch,access.epoch,access.scope.action(),self.digest(),receipt.expires,now],
             |row|row.get(0)
         ).map_err(|_|denied())?;
         if !exact {
@@ -293,13 +369,24 @@ impl Input {
         result: &Projection,
     ) -> Result<Value> {
         let receipt = self.receipt.get().ok_or_else(denied)?;
-        if receipt.operation != id
-            || now_ms() >= receipt.expires
-            || !matches!(result,Projection::PublicProfile(proof) if proof==&self.proof)
-        {
+        if receipt.operation != id || now_ms() >= receipt.expires {
             return Err(denied());
         }
-        Ok(json!({"action":PUBLIC_PROFILE,"operationId":id,"profile":projection(self.name()?)}))
+        match (self.access.scope, result) {
+            (Scope::PublicProfile, Projection::PublicProfile(proof)) if proof == &self.proof => {
+                let name = self.names()?.into_iter().next().ok_or_else(denied)?;
+                Ok(json!({"action":PUBLIC_PROFILE,"operationId":id,"profile":projection(name)}))
+            }
+            (Scope::PublicProfiles, Projection::PublicProfiles(proof)) if proof == &self.proof => {
+                let profiles = self
+                    .names()?
+                    .into_iter()
+                    .map(projection)
+                    .collect::<Vec<_>>();
+                Ok(json!({"action":PUBLIC_PROFILES,"operationId":id,"profiles":profiles}))
+            }
+            _ => Err(denied()),
+        }
     }
 
     pub(super) fn read(&self, ticket: &str) -> Result<Projection> {
@@ -310,7 +397,11 @@ impl Input {
         if self.ticket != ticket || self.receipt.get().is_none() {
             return Err(denied());
         }
-        Ok(Projection::PublicProfile(self.proof))
+        match self.access.scope {
+            Scope::PublicProfile => Ok(Projection::PublicProfile(self.proof)),
+            Scope::PublicProfiles => Ok(Projection::PublicProfiles(self.proof)),
+            _ => Err(denied()),
+        }
     }
 }
 

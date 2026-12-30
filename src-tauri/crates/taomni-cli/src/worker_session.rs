@@ -18,6 +18,7 @@ mod language;
 mod listing;
 mod object_fields;
 mod public_name;
+mod public_names;
 mod public_text;
 mod release;
 use language::{DEFINITION, REFERENCES, RENAME};
@@ -98,6 +99,13 @@ pub(super) fn parse(
         ("local-chat-result", Some(id)) => json!({"action":CHAT,"operationId":id}),
         ("session-list", None) => json!({"action":"session.list"}),
         ("session-get", Some(id)) => json!({"action":"session.get","operationId":id}),
+        ("session-public-names", Some(id))
+            if seen.contains("--json")
+                && !seen.contains("--retry-request")
+                && public_names::id(id) =>
+        {
+            json!({"action":"session.get","operationId":id,"view":"publicDevelopmentNames"})
+        }
         ("session-public-name", Some(id))
             if seen.contains("--json")
                 && !seen.contains("--retry-request")
@@ -281,6 +289,7 @@ fn status(item: &Value) -> bool {
                     | RELEASE
                     | PUBLIC_TEXT
                     | public_name::ACTION
+                    | public_names::ACTION
                     | OBJECT_SIZE
                     | OBJECT_VERIFY
                     | OBJECT_FIELDS
@@ -316,6 +325,9 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
                 && body["items"]
                     .as_array()
                     .is_some_and(|v| v.len() <= 1 && v.iter().all(status))
+        }
+        Some("session.get") if expected["view"] == "publicDevelopmentNames" => {
+            public_names::valid(expected, body)
         }
         Some("session.get") if expected.get("view").is_some() => public_name::valid(expected, body),
         Some("session.get") => status(body) && expected["operationId"] == body["operationId"],

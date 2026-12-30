@@ -21136,6 +21136,146 @@ controls:
   selector: '[data-testid="fleet-profile-notice"]'
   kind: display
   optional: true
+- id: fleet-profiles-group
+  selector: '[data-testid="fleet-profiles-group"]'
+  kind: display
+  optional: true
+- id: fleet-profiles-open
+  selector: '[data-testid="fleet-profiles-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-profiles-refresh
+  selector: '[data-testid="fleet-profiles-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-profiles-withdraw
+  selector: '[data-testid="fleet-profiles-withdraw"]'
+  kind: interactive
+  optional: true
+- id: fleet-profiles-empty
+  selector: '[data-testid="fleet-profiles-empty"]'
+  kind: display
+  optional: true
+- id: fleet-profiles-choice
+  selector: '[data-testid="fleet-profiles-choice"]'
+  kind: interactive
+  optional: true
+- id: fleet-profiles-add
+  selector: '[data-testid="fleet-profiles-add"]'
+  kind: interactive
+  optional: true
+- id: fleet-profiles-count
+  selector: '[data-testid="fleet-profiles-count"]'
+  kind: display
+  optional: true
+- id: fleet-profiles-selected
+  selector: '[data-testid="fleet-profiles-selected"]'
+  kind: display
+  optional: true
+- id: fleet-profiles-remove-1
+  selector: '[data-testid="fleet-profiles-remove-1"]'
+  kind: interactive
+  optional: true
+- id: fleet-profiles-remove-2
+  selector: '[data-testid="fleet-profiles-remove-2"]'
+  kind: interactive
+  optional: true
+- id: fleet-profiles-remove-3
+  selector: '[data-testid="fleet-profiles-remove-3"]'
+  kind: interactive
+  optional: true
+- id: fleet-profiles-remove-4
+  selector: '[data-testid="fleet-profiles-remove-4"]'
+  kind: interactive
+  optional: true
+- id: fleet-profiles-remove-5
+  selector: '[data-testid="fleet-profiles-remove-5"]'
+  kind: interactive
+  optional: true
+- id: fleet-profiles-remove-6
+  selector: '[data-testid="fleet-profiles-remove-6"]'
+  kind: interactive
+  optional: true
+- id: fleet-profiles-remove-7
+  selector: '[data-testid="fleet-profiles-remove-7"]'
+  kind: interactive
+  optional: true
+- id: fleet-profiles-remove-8
+  selector: '[data-testid="fleet-profiles-remove-8"]'
+  kind: interactive
+  optional: true
+- id: fleet-profiles-older
+  selector: '[data-testid="fleet-profiles-older"]'
+  kind: interactive
+  optional: true
+- id: fleet-profiles-newest
+  selector: '[data-testid="fleet-profiles-newest"]'
+  kind: interactive
+  optional: true
+- id: fleet-profiles-preview
+  selector: '[data-testid="fleet-profiles-preview"]'
+  kind: interactive
+  optional: true
+- id: fleet-profiles-recipient
+  selector: '[data-testid="fleet-profiles-recipient"]'
+  kind: display
+  optional: true
+- id: fleet-profiles-projection
+  selector: '[data-testid="fleet-profiles-projection"]'
+  kind: display
+  optional: true
+- id: fleet-profiles-public-1
+  selector: '[data-testid="fleet-profiles-public-1"]'
+  kind: interactive
+  optional: true
+- id: fleet-profiles-public-2
+  selector: '[data-testid="fleet-profiles-public-2"]'
+  kind: interactive
+  optional: true
+- id: fleet-profiles-public-3
+  selector: '[data-testid="fleet-profiles-public-3"]'
+  kind: interactive
+  optional: true
+- id: fleet-profiles-public-4
+  selector: '[data-testid="fleet-profiles-public-4"]'
+  kind: interactive
+  optional: true
+- id: fleet-profiles-public-5
+  selector: '[data-testid="fleet-profiles-public-5"]'
+  kind: interactive
+  optional: true
+- id: fleet-profiles-public-6
+  selector: '[data-testid="fleet-profiles-public-6"]'
+  kind: interactive
+  optional: true
+- id: fleet-profiles-public-7
+  selector: '[data-testid="fleet-profiles-public-7"]'
+  kind: interactive
+  optional: true
+- id: fleet-profiles-public-8
+  selector: '[data-testid="fleet-profiles-public-8"]'
+  kind: interactive
+  optional: true
+- id: fleet-profiles-dismiss
+  selector: '[data-testid="fleet-profiles-dismiss"]'
+  kind: interactive
+  optional: true
+- id: fleet-profiles-allow
+  selector: '[data-testid="fleet-profiles-allow"]'
+  kind: interactive
+  optional: true
+- id: fleet-profiles-progress
+  selector: '[data-testid="fleet-profiles-progress"]'
+  kind: display
+  optional: true
+- id: fleet-profiles-notice
+  selector: '[data-testid="fleet-profiles-notice"]'
+  kind: display
+  optional: true
+- id: fleet-profiles-history
+  selector: '[data-testid="fleet-profiles-history"]'
+  kind: display
+  optional: true
 - id: fleet-profile-history
   selector: '[data-testid="fleet-profile-history"]'
   kind: display
@@ -22538,6 +22678,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R896–R900 的 TC-AGENT-210 覆盖 Linux 主窗口本人跨页选择 2 至 8 个先前批准的公开开发会话名称，逐个同意并允许原 Worker 一次领取整组。复核接收者、数量、顺序、单项变化阻止全部、未知回执和领取前撤回。浏览器只测界面，真实库、CLI、原始租约和撤权等待托管证据。TC-AGENT-NAMES-01 逐个点击八个移除按钮，核对每次剩余顺序、选择数量与焦点，清空后重新按不同顺序添加并取消。
 
 R891–R895 的 TC-AGENT-209 核对历史付款与本期无出资的原组成员。本人逐个复核历史和原额度，本期出资者单独决定总额上界。真实账单、登录、退出、并发与撤权另需托管。
 

@@ -172,11 +172,18 @@ pub(super) fn page(ctx: &Owner<'_>, db: &Database, after: Option<&str>) -> Resul
 }
 
 #[cfg(target_os = "linux")]
-pub(super) fn candidates(ctx: &Owner<'_>, db: &Database, after: Option<&str>) -> Result<Value> {
+pub(super) fn candidates(
+    ctx: &Owner<'_>,
+    db: &Database,
+    after: Option<&str>,
+    grouped: bool,
+) -> Result<Value> {
     select(ctx, db, after, |g, entry| {
         Ok(match (db.never_opened(g)?, entry) {
             (None, _) => Display::Missing,
-            (Some(true), Some(entry)) if disclosure::eligible(&entry) => {
+            (Some(true), Some(entry))
+                if disclosure::eligible(&entry) && (!grouped || db.unique_display(&entry)?) =>
+            {
                 Display::Available(entry.name())
             }
             _ => Display::Unavailable,
