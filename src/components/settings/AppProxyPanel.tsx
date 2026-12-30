@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { browserAppProxyPreflight } from "../../lib/ipc/browser";
 import { requestLeaveConfirmation } from "../../lib/browser/closeCoordinator";
 import { Network, Loader2 } from "lucide-react";
@@ -74,7 +74,16 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
   const [password, setPassword] = useState("");
   const [testing, setTesting] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string; tested?: true } | null>(null);
+  const endpoint = useRef(0);
+  // A connection result describes the exact draft at the time of the
+  // request. Reverting a field does not make an older response current.
+  useLayoutEffect(() => {
+    endpoint.current++;
+    setMsg((prior) => prior?.tested ? null : prior);
+    return () => { endpoint.current++; };
+  }, [testHost, cfg?.enabled, cfg?.mode, cfg?.session_id, cfg?.kind, cfg?.host, cfg?.port,
+    cfg?.username, cfg?.password_ref, password]);
   const cfgRef = useRef<AppProxyConfig | null>(cfg);
   cfgRef.current = cfg;
   const committedRef = useRef<AppProxyConfig | null>(value ?? null);
@@ -120,7 +129,7 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
     const nextUi = { ...previousUi, ...patch };
     const seq = ++persistSeq.current;
     if (onDraft) {
-      // Browser settings owns the draft. Submit and Cancel must see edits
+      // The enclosing editor owns the draft. Submit and Cancel must see edits
       // synchronously, including a click in the same event turn.
       committedRef.current = nextUi;
       cfgRef.current = nextUi;
@@ -296,18 +305,21 @@ export function AppProxyPanel({ value, onDraft, onSave, testHost = "www.google.c
   };
 
   const handleTest = async () => {
+    const revision = endpoint.current;
+    const current = () => endpoint.current === revision;
     setTesting(true);
     setMsg(null);
     try {
       const p = await resolveTestParams();
+      if (!current()) return;
       if (!p || !p.host) {
-        setMsg({ ok: false, text: t("settings.appProxyHostRequired") });
+        setMsg({ ok: false, text: t("settings.appProxyHostRequired"), tested: true });
         return;
       }
       const text = await testProxyConnection(p.kind, p.host, p.port, p.user, p.pass, testHost, 443);
-      setMsg({ ok: true, text });
+      if (current()) setMsg({ ok: true, text, tested: true });
     } catch (e) {
-      setMsg({ ok: false, text: String(e) });
+      if (current()) setMsg({ ok: false, text: String(e), tested: true });
     } finally {
       setTesting(false);
     }

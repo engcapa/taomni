@@ -142,3 +142,6 @@ verification:
       delayed fixture.}
   - {check: System browser and clipboard, method: manual, reason: UI tests check exact IPC URL and existing shared helpers; Win11 OS opening and clipboard need a real
       desktop check.}
+  - check: Fresh private model staging and safe restart
+    method: external
+    reason: On matching hosted systems verify private creation under a permissive launcher mask, interrupted Range and full restart, changed partial rejection, a legacy shared prefix, and rejection of a bad offline import without changing either the paused network bytes or a valid installed model. Verify independently on Unix and Windows.

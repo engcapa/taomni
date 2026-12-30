@@ -603,10 +603,19 @@ jobs:
           cargo test --locked --lib native_agent_restore_completes_the_reviewed_tree_after_losing_only_the_intent -- --ignored --test-threads=1 2>&1 | tee ../evidence/agent-resume-restore.log
           grep -F 'native_agent_restore_completes_the_reviewed_tree_after_losing_only_the_intent ... ok' ../evidence/agent-resume-restore.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/agent-resume-restore.log
-          cargo test --locked --lib -- orchestration r291_ r306_ r391_ r396_ r491_ r516_ r546_ r566_ r576_ r596_ r661_ r626_ r651_ r681_ r691_ --test-threads=1 --show-output \
+          cargo test --locked --lib -- orchestration r291_ r306_ r391_ r396_ r491_ r516_ r546_ r566_ r576_ r596_ r661_ r626_ r651_ r681_ r691_ r706_ --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           python tests/fixtures/test_orchestration_receipts.py
           python tests/fixtures/orchestration_receipts.py ../evidence/unit-regressions.log
+          (
+            umask 0002
+            timeout 5m cargo test --locked --lib asr::models::staging::tests::orchestration_native_voice_cache_publication_keeps_new_weights_private -- --exact --ignored --test-threads=1
+          ) 2>&1 | tee ../evidence/voice-private-cache.log
+          grep -Fx 'test asr::models::staging::tests::orchestration_native_voice_cache_publication_keeps_new_weights_private ... ok' ../evidence/voice-private-cache.log
+          timeout 5m cargo test --locked --lib -- asr::models::tests::download_range_resume_restart_and_invalid_range \
+            asr::models::tests::cancelling_download_preserves_partial_and_allows_resume --test-threads=1 2>&1 | tee ../evidence/voice-download.log
+          grep -Fx 'test asr::models::tests::download_range_resume_restart_and_invalid_range ... ok' ../evidence/voice-download.log
+          grep -Fx 'test asr::models::tests::cancelling_download_preserves_partial_and_allows_resume ... ok' ../evidence/voice-download.log
           grep -E 'test result: ok\. [1-9][0-9]* passed; 0 failed;' ../evidence/unit-regressions.log
       - name: Exercise the matching CLI and real UDS with disposable protocol fixtures
         working-directory: src-tauri

@@ -1,6 +1,6 @@
 // Explicit browser examples only. No audio, native picker, speech engine
 // or account is accessed by this fixture.
-import type { VoiceChoice, VoiceCommand, VoiceOwner } from "../../lib/orchestration/localVoice";
+import { voiceWeights, type VoiceChoice, type VoiceCommand, type VoiceOwner } from "../../lib/orchestration/localVoice";
 
 interface Demo {
   item: VoiceChoice;
@@ -25,6 +25,16 @@ export async function voiceFixture(args: Record<string, unknown>, owner: { gener
     }
     return { context, cleared: true };
   }
+  if (command.type === "inspectModel" && command.confirmed) {
+    const model = query.has("smallBase") ? "whisper-base-q8" : "whisper-base";
+    const [expectedBytes, expectedSha256] = voiceWeights[model];
+    if (query.has("waitModel")) await new Promise((resolve) => window.setTimeout(resolve, 2000));
+    if (query.has("modelLost")) throw new Error();
+    return { context, model, language: "en", moduleVersion: "0.1.0", checkedAtMs: Date.now(),
+      expectedBytes, expectedSha256: query.has("wrongModel") ? "e".repeat(64) : expectedSha256,
+      status: query.has("modelMissing") ? "access" : query.has("badModel") ? "mismatch" : "verified" };
+  }
+  if (command.type === "inspectModel") throw new Error();
   if (command.type === "choose") {
     if (query.has("cancelPicker")) return { context, cancelled: true };
     if (query.has("modelMissing")) throw new Error();

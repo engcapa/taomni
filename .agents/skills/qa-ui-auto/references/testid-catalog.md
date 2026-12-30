@@ -4509,6 +4509,12 @@
 - `[data-testid="fleet-workbook-notice"]` — display [optional] — F-WS-6.fleet-workbook-notice
 - `[data-testid="fleet-workbook-result"]` — display [optional] — F-WS-6.fleet-workbook-result
 - `[data-testid="fleet-workbook-cells"]` — display [optional] — F-WS-6.fleet-workbook-cells
+- `[data-testid="fleet-voice-inspect"]` — interactive [optional] — F-WS-6.fleet-voice-inspect
+- `[data-testid="fleet-voice-dismiss"]` — interactive [optional] — F-WS-6.fleet-voice-dismiss
+- `[data-testid="fleet-voice-inspecting"]` — display [optional] — F-WS-6.fleet-voice-inspecting
+- `[data-testid="fleet-voice-outcome"]` — display [optional] — F-WS-6.fleet-voice-outcome
+- `[data-testid="fleet-voice-model"]` — display [optional] — F-WS-6.fleet-voice-model
+- `[data-testid="fleet-voice-expected"]` — display [optional] — F-WS-6.fleet-voice-expected
 - `[data-testid="fleet-voice-choose"]` — interactive [optional] — F-WS-6.fleet-voice-choose
 - `[data-testid="fleet-voice-stop"]` — interactive [optional] — F-WS-6.fleet-voice-stop
 - `[data-testid="fleet-voice-clear"]` — interactive [optional] — F-WS-6.fleet-voice-clear

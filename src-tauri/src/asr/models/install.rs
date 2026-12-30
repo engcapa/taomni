@@ -33,11 +33,7 @@ pub async fn voice_install_model(
     };
     let target = catalog::path(m);
     let offline = source_path.is_some();
-    let part = target.with_extension(if offline {
-        "bin.import.part"
-    } else {
-        "bin.part"
-    });
+    let part = target.with_extension("bin.part");
     let cancel = CancellationToken::new();
     let job_id = uuid::Uuid::new_v4().to_string();
     *CANCELLATION.lock().unwrap() = Some((job_id.clone(), cancel.clone()));
@@ -58,6 +54,7 @@ pub async fn voice_install_model(
         0,
         None,
     );
+    let mut paused = None;
     let result: Result<(), String> = async {
         std::fs::create_dir_all(target.parent().ok_or("Invalid model directory")?)
             .map_err(|e| e.to_string())?;
@@ -102,6 +99,7 @@ pub async fn voice_install_model(
             }
             reporter.offset = token_model.bytes;
         }
+        let mut imported = None;
         if let Some(source) = source_path {
             if tokio::fs::metadata(&source)
                 .await
@@ -116,9 +114,10 @@ pub async fn voice_install_model(
             let mut input = tokio::fs::File::open(source)
                 .await
                 .map_err(|e| e.to_string())?;
-            let mut output = tokio::fs::File::create(&part)
-                .await
-                .map_err(|e| e.to_string())?;
+            paused = super::staging::Snapshot::distinct_partial(&part, &input).await;
+            let (mut output, scratch) =
+                super::staging::import(target.parent().ok_or("Invalid model directory")?)?;
+            imported = Some(scratch);
             let mut buffer = vec![0; 1024 * 1024];
             let mut bytes = 0;
             loop {
@@ -140,6 +139,7 @@ pub async fn voice_install_model(
                     .map_err(|e| e.to_string())?;
                 reporter.report("importing", bytes, None);
             }
+            output.flush().await.map_err(|e| e.to_string())?;
             output.sync_all().await.map_err(|e| e.to_string())?;
         } else {
             let settings = state
@@ -173,7 +173,7 @@ pub async fn voice_install_model(
         tokio::task::spawn_blocking(move || {
             publish_verified_cancellable(
                 m,
-                &install_part,
+                imported.as_deref().unwrap_or(&install_part),
                 &install_target,
                 Some(&verification_cancel),
             )
@@ -203,10 +203,16 @@ pub async fn voice_install_model(
     .await;
     if let Err(error) = &result {
         // Interrupted network transfers remain resumable; rejected weights do not.
-        if offline || error.starts_with("MODEL_CORRUPT") {
+        // Offline scratch belongs to its TempPath. Never remove a paused
+        // network transfer on rejected, cancelled or incomplete imports.
+        if !offline && error.starts_with("MODEL_CORRUPT") {
             let _ = std::fs::remove_file(&part);
         }
-        let bytes = std::fs::metadata(&part).map(|v| v.len()).unwrap_or(0);
+        let bytes = if offline {
+            reporter.bytes
+        } else {
+            std::fs::metadata(&part).map(|v| v.len()).unwrap_or(0)
+        };
         reporter.report(
             if error == "CANCELLED" {
                 "cancelled"
@@ -217,8 +223,8 @@ pub async fn voice_install_model(
             (error != "CANCELLED").then(|| error.clone()),
         );
     } else {
-        if offline {
-            let _ = std::fs::remove_file(target.with_extension("bin.part"));
+        if let Some(transfer) = paused {
+            transfer.retire_partial(&part).await;
         }
         reporter.report("complete", m.bytes, None);
     }

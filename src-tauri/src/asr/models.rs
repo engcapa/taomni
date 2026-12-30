@@ -12,6 +12,8 @@ mod sherpa_install;
 
 mod download;
 
+mod staging;
+
 mod install;
 
 #[cfg(test)]

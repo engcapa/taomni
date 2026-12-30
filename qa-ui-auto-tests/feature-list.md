@@ -18792,6 +18792,30 @@ controls:
   selector: '[data-testid="fleet-workbook-cells"]'
   kind: display
   optional: true
+- id: fleet-voice-inspect
+  selector: '[data-testid="fleet-voice-inspect"]'
+  kind: interactive
+  optional: true
+- id: fleet-voice-dismiss
+  selector: '[data-testid="fleet-voice-dismiss"]'
+  kind: interactive
+  optional: true
+- id: fleet-voice-inspecting
+  selector: '[data-testid="fleet-voice-inspecting"]'
+  kind: display
+  optional: true
+- id: fleet-voice-outcome
+  selector: '[data-testid="fleet-voice-outcome"]'
+  kind: display
+  optional: true
+- id: fleet-voice-model
+  selector: '[data-testid="fleet-voice-model"]'
+  kind: display
+  optional: true
+- id: fleet-voice-expected
+  selector: '[data-testid="fleet-voice-expected"]'
+  kind: display
+  optional: true
 - id: fleet-voice-choose
   selector: '[data-testid="fleet-voice-choose"]'
   kind: interactive
@@ -21072,6 +21096,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R706–R710 的 TC-AGENT-172 核对本人独立检查已安装语音模型、取消、过期及回执异常。TC-MODULES-067 另核对已签名模块和实际启用模型，真实下载、导入、重启与访问权限需托管取证。
 
 R701–R705 的 TC-AGENT-171 覆盖公开工作簿独立计划和本人逐格审核、拒绝、撤销及回执不确定时的恢复。仅 Linux 受限 Worker 可凭原租约领取一次，真实 CLI 和系统选择器另验。
 

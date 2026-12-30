@@ -27,6 +27,7 @@ export interface VoiceChoice extends VoiceBinding {
 
 export type VoiceCommand =
   | { type: "choose" }
+  | { type: "inspectModel"; confirmed: true }
   | { type: "transcribe"; review: string; confirmed: true; acknowledgeLocal: true }
   | { type: "check" | "reveal"; review: string }
   | { type: "clear"; review?: string };
@@ -52,6 +53,33 @@ function valid(owner: VoiceOwner, item: VoiceChoice) {
     && ["auto", "zh", "en", "ja", "ko", "fr", "de", "es", "it"].includes(item.language)
     && Number.isSafeInteger(item.samples) && item.samples >= 4_000 && item.samples <= 480_000
     && item.bytes === 44 + 2 * item.samples && typeof item.digest === "string" && /^[0-9a-f]{64}$/.test(item.digest);
+}
+
+// Match the two permitted catalog rows before displaying a result.
+export const voiceWeights = {
+  "whisper-base": [147951465, "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe"],
+  "whisper-base-q8": [81768585, "c577b9a86e7e048a0b7eada054f4dd79a56bbfa911fbdacf900ac5b567cbb7d9"],
+} as const;
+
+export interface VoiceModelReport extends Pick<VoiceChoice, "model" | "moduleVersion" | "language" | "context"> {
+  checkedAtMs: number;
+  expectedBytes: number;
+  expectedSha256: string;
+  status: "access" | "mismatch" | "verified";
+}
+
+export async function inspectVoiceModel(owner: VoiceOwner) {
+  const start = Date.now();
+  const report = await request<VoiceModelReport>(owner, { type: "inspectModel", confirmed: true });
+  if (!fields(report, 8) || report.context !== owner.context || report.moduleVersion !== "0.1.0"
+    || !time(report.checkedAtMs) || report.checkedAtMs < start || report.checkedAtMs > Date.now()
+    || Date.now() - report.checkedAtMs >= 30000 || Date.now() - start >= 120000
+    || !["access", "mismatch", "verified"].includes(report.status)
+    || !["auto", "zh", "en", "ja", "ko", "fr", "de", "es", "it"].includes(report.language)
+    || !["whisper-base", "whisper-base-q8"].includes(report.model)) throw new Error();
+  const [bytes, sha256] = voiceWeights[report.model];
+  if (report.expectedBytes !== bytes || report.expectedSha256 !== sha256) throw new Error();
+  return report;
 }
 
 export async function chooseWave(owner: VoiceOwner) {

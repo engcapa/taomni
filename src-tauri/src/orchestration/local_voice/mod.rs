@@ -31,6 +31,7 @@ use zeroize::Zeroizing;
 
 mod authority;
 mod input;
+mod model_check;
 #[cfg(test)]
 mod tests;
 mod transport;
@@ -94,6 +95,9 @@ pub(crate) struct Request {
 )]
 enum Command {
     Choose {},
+    InspectModel {
+        confirmed: bool,
+    },
     Transcribe {
         review: String,
         confirmed: bool,
@@ -397,6 +401,18 @@ pub(crate) async fn execute(
         ai,
         renderer,
     });
+    if let Command::InspectModel { confirmed } = &command {
+        if !confirmed {
+            return Err(denied());
+        }
+        return tokio::task::spawn_blocking(move || {
+            let job = Job::begin(client, epoch, subscription_id, context)?;
+            let _withdraw = scopeguard::guard(job.clone(), |job| job.discard());
+            job.inspect_model()
+        })
+        .await
+        .map_err(|_| denied())?;
+    }
     if matches!(&command, Command::Choose {}) {
         return tokio::task::spawn_blocking(move || {
             use tauri_plugin_dialog::DialogExt;

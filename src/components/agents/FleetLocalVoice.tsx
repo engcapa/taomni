@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useT } from "../../lib/i18n";
 import {
-  chooseWave, clearVoice, transcribeWave, verifyVoice, type VoiceOwner, type VoiceChoice,
+  chooseWave, clearVoice, transcribeWave, verifyVoice, inspectVoiceModel,
+  type VoiceOwner, type VoiceChoice, type VoiceModelReport,
 } from "../../lib/orchestration/localVoice";
 import { useAiStore as ai } from "../../stores/aiStore";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
@@ -11,7 +12,7 @@ import { Button } from "../ui/Button";
 import { usePrivateRegistry } from "./usePrivateRegistry";
 
 interface Props { generation: string; disabled: boolean }
-type Stage = "choose" | "review" | "running" | "visible";
+type Stage = "model" | "checked" | "choose" | "review" | "running" | "visible";
 interface Job extends VoiceOwner {
   controller: AbortController;
   expires?: number;
@@ -23,6 +24,7 @@ interface Job extends VoiceOwner {
 const messages = {
   expired: "orchestration.localVoiceExpired",
   stopped: "orchestration.localVoiceStopped",
+  modelFailed: "orchestration.localModelFailed",
   failed: "orchestration.localVoiceFailed",
 } as const;
 type Notice = keyof typeof messages;
@@ -48,6 +50,9 @@ function PrivateVoice({ generation, disabled, epoch, subscriptionId }: Props & {
   const t = useT();
   const [stage, setStage] = useState<Stage>();
   const [result, setResult] = useState("");
+  const [report, setReport] = useState<VoiceModelReport>();
+  const check = useRef<HTMLButtonElement>(null);
+  const backToCheck = useRef(false);
   const [notice, setNotice] = useState<Notice>();
   const active = useRef<Job | undefined>(undefined);
   const open = useRef<HTMLButtonElement>(null);
@@ -76,21 +81,23 @@ function PrivateVoice({ generation, disabled, epoch, subscriptionId }: Props & {
   }
 
   function reset(reason?: Notice) {
-    restore.current = !reason || reason === "stopped" || document.activeElement === stop.current
+    restore.current = (!reason && !backToCheck.current) || reason === "stopped" || document.activeElement === stop.current
       || document.activeElement === clear.current;
     cancel();
     setStage(undefined);
     setResult("");
+    setReport(undefined);
     setNotice(reason);
   }
 
   useLayoutEffect(() => cancel, []);
   useLayoutEffect(() => {
-    if (stage === "visible") clear.current?.focus();
-    else if (stage === "running") stop.current?.focus();
+    if (stage === "visible" || stage === "checked") clear.current?.focus();
+    else if (stage === "running" || stage === "model") stop.current?.focus();
     else if (!stage && restore.current) {
       restore.current = false;
-      open.current?.focus();
+      (backToCheck.current ? check : open).current?.focus();
+      backToCheck.current = false;
     }
   }, [stage, notice]);
 
@@ -110,8 +117,36 @@ function PrivateVoice({ generation, disabled, epoch, subscriptionId }: Props & {
     }, 1000);
   }
 
+  async function inspect() {
+    if (active.current || disabled) return;
+    backToCheck.current = true;
+    const job: Job = { generation, subscriptionId, context: crypto.randomUUID(), controller: new AbortController(), stage: "model" };
+    active.current = job;
+    setNotice(undefined);
+    setStage("model");
+    job.expires = window.setTimeout(() => { if (live(job)) reset("modelFailed"); }, 120000);
+    try {
+      const value = await inspectVoiceModel(job);
+      if (!live(job)) return;
+      const settings = ai.getState().config?.asr;
+      if (settings && (settings.mode !== "local" || settings.active !== value.model || settings.language !== value.language)) {
+        return reset("modelFailed");
+      }
+      const remaining = value.checkedAtMs + 30000 - Date.now();
+      if (remaining <= 0) return reset("modelFailed");
+      window.clearTimeout(job.expires);
+      job.expires = window.setTimeout(() => { if (live(job)) reset(); }, remaining);
+      job.stage = "checked";
+      setReport(value);
+      setStage("checked");
+    } catch {
+      if (live(job)) reset("modelFailed");
+    }
+  }
+
   async function choose() {
     if (active.current || disabled) return;
+    backToCheck.current = false;
     const job: Job = { generation, subscriptionId, context: crypto.randomUUID(), controller: new AbortController(), stage: "choose" };
     active.current = job;
     setNotice(undefined);
@@ -169,7 +204,15 @@ function PrivateVoice({ generation, disabled, epoch, subscriptionId }: Props & {
         <Button data-testid="fleet-voice-choose" ref={open} disabled={disabled || !!stage} onClick={() => void choose()}>
           {t("orchestration.localVoiceChoose")}
         </Button>
-        {(stage === "running" || stage === "choose") && (
+        <Button data-testid="fleet-voice-inspect" ref={check} disabled={disabled || !!stage} onClick={() => void inspect()}>
+          {t("orchestration.localModelInspect")}
+        </Button>
+        {stage === "checked" && (
+          <Button data-testid="fleet-voice-dismiss" ref={clear} onClick={() => reset()}>
+            {t("orchestration.localModelClose")}
+          </Button>
+        )}
+        {(stage === "running" || stage === "choose" || stage === "model") && (
           <Button data-testid="fleet-voice-stop" ref={stop} onClick={() => reset("stopped")}>
             {t("orchestration.localVoiceStop")}
           </Button>
@@ -180,12 +223,22 @@ function PrivateVoice({ generation, disabled, epoch, subscriptionId }: Props & {
           </Button>
         )}
       </div>
+      {stage === "model" && <p role="status" data-testid="fleet-voice-inspecting">{t("orchestration.localModelChecking")}</p>}
+      {stage === "checked" && report && <div data-testid="fleet-voice-model" className="select-text space-y-1 break-words">
+        <p data-testid="fleet-voice-outcome" role={report.status === "verified" ? "status" : "alert"}>
+          {t(report.status === "verified" ? "orchestration.localModelVerified"
+            : report.status === "mismatch" ? "orchestration.localModelMismatch" : "orchestration.localModelAccess")}
+        </p>
+        <p>{t("orchestration.localModelInfo", { model: report.model, language: report.language,
+          version: report.moduleVersion, bytes: report.expectedBytes, time: new Date(report.checkedAtMs).toISOString() })}</p>
+        <p className="font-mono break-all" data-testid="fleet-voice-expected">{t("orchestration.localModelDigest")} {report.expectedSha256}</p>
+      </div>}
       {(stage === "choose" || stage === "running") && (
         <p role="status" data-testid="fleet-voice-progress">
           {t(stage === "choose" ? "orchestration.localVoiceChoosing" : "orchestration.localVoiceWorking")}
         </p>
       )}
-      {notice && <p role={notice === "failed" ? "alert" : "status"} data-testid="fleet-voice-notice">{t(messages[notice])}</p>}
+      {notice && <p role={notice === "failed" || notice === "modelFailed" ? "alert" : "status"} data-testid="fleet-voice-notice">{t(messages[notice])}</p>}
       {result && stage === "visible" && (
         <div data-testid="fleet-voice-result" className="space-y-1 break-words">
           <p role="status">{t("orchestration.localVoiceWarn")}</p>

@@ -286,3 +286,48 @@ it("discloses online audio upload when a cloud provider is selected", async () =
   expect(await screen.findByText(/Audio is sent to the selected online provider/)).toBeVisible();
   expect(screen.queryByText(/Audio is not uploaded/)).not.toBeInTheDocument();
 });
+
+it("keeps the last model proxy field when Save immediately follows a multi-field edit", async () => {
+  ipc.mockImplementation(async (command) => {
+    if (command === "voice_models") return [baseModel];
+    if (command === "voice_capture_supported") return true;
+    return command === "list_sessions" ? [] : null;
+  });
+  render(<AsrPanel />);
+  fireEvent.change(await screen.findByTestId("asr-download-proxy-mode"), { target: { value: "custom" } });
+  fireEvent.change(screen.getByPlaceholderText("Proxy host"), { target: { value: "localhost" } });
+  fireEvent.change(screen.getByPlaceholderText("Port"), { target: { value: "4321" } });
+  fireEvent.click(screen.getByLabelText("SOCKS 5"));
+  fireEvent.click(screen.getByTestId("asr-download-proxy-save"));
+  await waitFor(() => expect(useAiStore.getState().config?.asr.download_proxy).toMatchObject({
+    mode: "custom", custom: { host: "localhost", port: 4321, kind: "socks5" },
+  }));
+  expect(ipc.mock.calls.filter(([cmd]) => cmd === "save_ai_config")).toHaveLength(1);
+  expect(ipc.mock.calls.some(([cmd]) => cmd === "save_app_proxy_config")).toBe(false);
+});
+
+it.each(["success", "failure"])("discards proxy test %s after a different model endpoint is entered", async (outcome) => {
+  let settle!: () => void;
+  const test = vi.fn(() => new Promise<string>((resolve, reject) => {
+    settle = () => outcome === "success" ? resolve("Old endpoint connected") : reject(new Error("Old endpoint failed"));
+  }));
+  ipc.mockImplementation(async (command) => {
+    if (command === "list_sessions") return [];
+    if (command === "voice_models") return [baseModel];
+    if (command === "voice_capture_supported") return true;
+    if (command === "test_proxy_connection") return test();
+    return null;
+  });
+  render(<AsrPanel />);
+  fireEvent.change(await screen.findByTestId("asr-download-proxy-mode"), { target: { value: "custom" } });
+  const host = screen.getByPlaceholderText("Proxy host");
+  await act(async () => { fireEvent.change(host, { target: { value: "first.invalid" } }); });
+  fireEvent.click(screen.getByText("Test", { exact: true }));
+  await waitFor(() => expect(test).toHaveBeenCalledOnce());
+  await act(async () => { fireEvent.change(host, { target: { value: "second.invalid" } }); });
+  await act(async () => { settle(); });
+  expect(screen.queryByText(/Old endpoint/)).toBeNull();
+  expect(host).toHaveValue("second.invalid");
+  expect(screen.getByTestId("asr-download-proxy-save")).toBeEnabled();
+  expect(ipc.mock.calls.some(([cmd]) => cmd === "save_ai_config" || cmd === "save_app_proxy_config")).toBe(false);
+});

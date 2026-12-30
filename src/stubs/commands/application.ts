@@ -1,3 +1,4 @@
+import { DEFAULT_CONFIG } from "../../stores/ai/defaults";
 import { goStubCatalog } from "../opencodeGoStub";
 import { inspectorStub, inspectorCheckStub } from "../modelInspectorStub";
 import { type InvokeArgs } from "./runtime";
@@ -172,6 +173,11 @@ export async function invokeApplication<T>(cmd: string, args?: any): Promise<T> 
     }
 
     case "get_ai_config": {
+      const params = new URLSearchParams(location.search);
+      if (params.get("fleetFixture") === "private-voice" && params.has("inspectSpeech")) {
+        const active = params.has("smallBase") ? "whisper-base-q8" : "whisper-base";
+        return { ...DEFAULT_CONFIG, asr: { ...DEFAULT_CONFIG.asr, active, language: "en", mode: "local" } } as T;
+      }
       try {
         const raw = localStorage.getItem("taomni.ai.config.v1");
         if (raw) {

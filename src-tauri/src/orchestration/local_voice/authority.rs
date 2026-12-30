@@ -282,12 +282,18 @@ impl Job {
     // Keep this region free of payload reads, asynchronous dispatch and DB
     // access. A late result never crosses a changed owner or a new host.
     pub(super) fn publish<T>(&self, f: impl FnOnce() -> Result<T>) -> Result<T> {
+        self.publish_for(&self.ticket.choice()?.plugin, f)
+    }
+
+    pub(super) fn publish_for<T>(
+        &self,
+        plugin: &agent_voice::Reader,
+        f: impl FnOnce() -> Result<T>,
+    ) -> Result<T> {
         let permit = self.permit(Instant::now() + Duration::from_secs(3))?;
         let registry = self.registry()?;
         let owner = &self.client.owner;
-        self.ticket
-            .choice()?
-            .plugin
+        plugin
             .with_current(&registry, || {
                 let _gate = owner.authority_guard(COMMAND, self.ticket.epoch)?;
                 self.admitted(|| permit.with_current(f).map_err(|_| denied())?)

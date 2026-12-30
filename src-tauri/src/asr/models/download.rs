@@ -1,3 +1,4 @@
+use super::staging::Snapshot;
 use crate::asr::catalog;
 use futures::StreamExt;
 use tokio_util::sync::CancellationToken;
@@ -34,10 +35,8 @@ pub(super) async fn download_to_part(
     if cancel.is_cancelled() {
         return Err("CANCELLED".into());
     }
-    let mut offset = tokio::fs::metadata(part)
-        .await
-        .map(|v| v.len())
-        .unwrap_or(0);
+    let before = Snapshot::read(part).await?;
+    let mut offset = before.as_ref().map(Snapshot::len).unwrap_or(0);
     if offset > total {
         offset = 0;
     }
@@ -78,14 +77,7 @@ pub(super) async fn download_to_part(
     } else {
         return Err("Unexpected model download response".into());
     }
-    let mut file = tokio::fs::OpenOptions::new()
-        .create(true)
-        .write(true)
-        .append(offset > 0)
-        .truncate(offset == 0)
-        .open(part)
-        .await
-        .map_err(|e| e.to_string())?;
+    let mut file = Snapshot::writer(part, before, offset, cancel).await?;
     progress("downloading", offset);
     let mut stream = response.bytes_stream();
     let mut last = std::time::Instant::now();
@@ -136,7 +128,7 @@ pub(super) fn publish_verified_cancellable(
     target: &std::path::Path,
     cancel: Option<&CancellationToken>,
 ) -> Result<(), String> {
-    catalog::verify(m, part)?;
+    super::staging::verify(m, part, cancel)?;
     if cancel.is_some_and(CancellationToken::is_cancelled) {
         return Err("CANCELLED".into());
     }

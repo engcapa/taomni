@@ -173,24 +173,58 @@ pub(super) fn model_id(id: &str) -> bool {
     matches!(id, "whisper-base" | "whisper-base-q8")
 }
 
+use super::model_check::Issue;
+
 fn model(
     profile: &Path,
     selected: &ModelSelection,
     live: &impl Fn() -> bool,
 ) -> Result<(Witness, picker_input::Input)> {
+    verified_model(profile, selected, live).map_err(|_| denied())
+}
+
+pub(super) fn inspect_model(
+    profile: &Path,
+    selected: &ModelSelection,
+    live: &impl Fn() -> bool,
+) -> std::result::Result<(), Issue> {
+    verified_model(profile, selected, live).map(drop)
+}
+
+fn verified_model(
+    profile: &Path,
+    selected: &ModelSelection,
+    live: &impl Fn() -> bool,
+) -> std::result::Result<(Witness, picker_input::Input), Issue> {
     let cache = crate::models::store::models_root();
     if !model_id(&selected.model_id)
         || cache != selected.models_root
         || !cache.is_absolute()
         || !live()
     {
-        return Err(denied());
+        return Err(Issue::Changed);
     }
-    let definition = taomni_asr_models::model(&selected.model_id).map_err(|_| denied())?;
-    let path = taomni_asr_models::version_path(&cache, definition);
-    let (entry, input) = Witness::open(&path, profile)?;
-    if entry.identity.bytes != definition.bytes {
-        return Err(denied());
+    let def = taomni_asr_models::model(&selected.model_id).map_err(|_| Issue::Changed)?;
+    verify_weight(
+        profile,
+        &taomni_asr_models::version_path(&cache, def),
+        def,
+        live,
+    )
+}
+
+fn verify_weight(
+    profile: &Path,
+    path: &Path,
+    definition: &taomni_asr_models::Model,
+    live: &impl Fn() -> bool,
+) -> std::result::Result<(Witness, picker_input::Input), Issue> {
+    if !live() {
+        return Err(Issue::Changed);
+    }
+    let (entry, input) = Witness::open(path, profile).map_err(|_| Issue::Access)?;
+    if entry.identity.bytes != definition.bytes || definition.bytes == 0 {
+        return Err(Issue::Mismatch);
     }
     let mut reader = &input.file;
     let mut block = Zeroizing::new(vec![0u8; 64 * 1024]);
@@ -198,24 +232,28 @@ fn model(
     let mut remaining = definition.bytes;
     while remaining > 0 {
         if !live() {
-            return Err(denied());
+            return Err(Issue::Changed);
         }
-        let n = reader.read(&mut block).map_err(|_| denied())?;
+        let n = reader.read(&mut block).map_err(|_| Issue::Access)?;
         remaining = remaining
             .checked_sub(n as u64)
             .filter(|_| n != 0)
-            .ok_or_else(denied)?;
+            .ok_or(Issue::Changed)?;
         hash.update(&block[..n]);
     }
-    if hex::encode(hash.finalize()) != definition.sha256
-        || stamp(&input.file)? != entry.identity
-        || !live()
-    {
-        return Err(denied());
+    if !live() || stamp(&input.file).map_err(|_| Issue::Changed)? != entry.identity {
+        return Err(Issue::Changed);
     }
-    entry.check(profile)?;
+    entry.check(profile).map_err(|_| Issue::Changed)?;
+    if hex::encode(hash.finalize()) != definition.sha256 {
+        return Err(Issue::Mismatch);
+    }
     Ok((entry, input))
 }
+
+#[cfg(test)]
+#[path = "model_tests.rs"]
+mod model_tests;
 
 impl Choice {
     pub fn capture(
