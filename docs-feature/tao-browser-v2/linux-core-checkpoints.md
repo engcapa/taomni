@@ -324,3 +324,10 @@ GNOME Shell 48.7 的独立 Wayland 会话核对了进程、总线和合成器 so
 - 保留帧间隔 165 ms 与首次内容 1500 ms 上限、原始夹具及全部测量。Browser 运行器 `841b26bf5c48` 的 `linux-ws-low-b1/run-20261229-220727-414856991`（`b5d8ff441653`，11 份）第 15 步 HTML 首次内容 1824.9 ms，失败。另一份前端 `dadd9f17b0ab` 的 `linux-ws-low-b2/run-20261229-232159-431887056`（32 份）11 次测量均通过。冷开 HTML 首次内容 163.5 ms、首次高亮 247.6 ms、最大帧间隔 80.2 ms，所有样本最大 87.3 ms。两次均未跳过，不能归因于选择器实现，也不能替代同一构建的 Native。
 - 上表同一 Native 构建和运行器的以下四次均在第 15 步失败，无跳过。X11 的 `linux-qa2-ws-1/run-20261229-232237-422007301` 与 `linux-qa2-ws-2/run-20261229-232322-699963737` 各 35 份，冷开 HTML 首次内容、首次高亮、最大帧间隔依次为 598/793/277 ms 与 616/787/309 ms。Weston 的 `linux-qa2-ws-wayland-1/run-20261229-232644-317253755`（34 份）记录到 pointerdown，10.557 s、524 帧仍无内容。XWayland 的 `linux-qa2-ws-xwayland-1/run-20261229-233103-832920013`（35 份）为 1788/2661/764 ms。
 - 独立诊断 `qa2-ws-diag-1` 的双击、编辑器外层、内容容器、首次内容和高亮分别约在 58、261、793、877 和 1104 ms，最大帧间隔 371 ms。诊断增加了观测点，不能作为验收重跑。后续仍须分开复查事件交付、编辑器冷启动及机器负载。
+
+### 01A、01B · Vault、MFA 与应用代理的本地进程验证
+
+- Linux x86-64，Rust 1.94。前一次 `linux-vault-real-1` 真实服务 2/2，MFA 进程 0/3，均收到 `-32004 Plugin permission denied`。测试握手仍写死 0.1.0 并遗漏可选权限。改用同源的 0.1.3 清单，明确断言插件 ID、slug、唯一固定密钥和两项声明权限。实际服务授权仍限 `vault.fixed-key` 的 MFA 专用键，明确断言不提供截图服务。未修改生产授权或启动流程。
+- `linux-01a-rs-2` 以 `cargo test --offline --locked --lib --no-run` 重新构建，SHA-256 `c6aeb7125bb48662c3e8b99819886be228e53c8c6bc1fecd130e7b4487a6cbd7`。`linux-01a-ux-rust-2` 的定向检查 390 通过、0 失败、6 个标为 ignored 的进程检查另行执行，未选 2008 项。按路径筛选本地预览、退出与升级、备份、链接、代理解析、插件和 Vault 等，非全量。
+- `linux-vault-real-2` 在独立网络、临时配置和只读宿主挂载中按组核对实际测试数和前后摘要。服务 2/2、MFA 3/3，验证固定键保留、缺失拒绝、独占初始化、显式重置损坏项、重启换钥后 HOTP 连续性。服务 SHA-256 `f999cb7ce576e8148823f2c1697819a67b0f47a612f134c154a9ad75d1364c03`，MFA `85cf7a6f1a20fd33b230ce314a1ba1ebe743655d4c24aafb194e0c0ba7f6c3f3`。
+- `linux-linuxproxy-3` 使用同一测试二进制及 [Linux 专项](../../qa-ui-auto-tests/native/browser-v2/lifecycle/linux-proxy.sh)，仅回环接收器，2/2。补足上述 6 项中剩余的应用代理认证与失败不直连，并覆盖独立代理与直连。这里只修复测试握手，未改变 UI 操作，保留 TC-BV2-APP-PROXY-002/003、TC-BV2-RESTART-MFA-001、TC-MODULES-036 的 Native 验收要求。

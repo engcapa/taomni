@@ -56,7 +56,7 @@
 |---|---|---|---|---|---|
 | [00A](#task-00a) | 入口、数据与兼容基线 | — | V-00 | R-01、R-02 | BLOCKED（已核对八版签名目录。Windows Core-only 同名残留、v0.6.13 与改造前普通及临时身份升级已验证，Linux 六份发行包已核验，Deb、AppImage 与 RPM 已验证。v0.6.13 普通身份本地迁移通过，最终候选数据回放和托管证据仍缺） |
 | [00B](#task-00b) | 保留行为与旧断言台账 | 00A | V-01 | R-18 | IN_PROGRESS（`feat/browser-v2`，逐步映射已核对，补充 HTML 源码往返和全文标记断言，[Linux 多桌面实测](linux-core-checkpoints.md#linux-release-2-compositors)仍有 Native 性能失败，00A 待验收） |
-| [01A](#task-01a) | Core 授权、退出和锁定 | 00A | V-03 | R-01 | IN_PROGRESS（`feat/browser-v2`，Core 校验主窗、文档回执与重启前的二次清理。Linux 主窗及分离窗权限拒绝、两次退出与冷启动通过。已实测 MFA 无效包拒绝，脏文档重启取消修复后 Native 与前置待验收） |
+| [01A](#task-01a) | Core 授权、退出和锁定 | 00A | V-03 | R-01 | IN_PROGRESS（`feat/browser-v2`，Core 校验主窗、文档回执与重启前的二次清理。Linux 主窗及分离窗权限拒绝、两次退出与冷启动通过。已复核 MFA 无效包拒绝和真实 Vault 与 MFA 宿主握手，脏文档重启取消修复后 Native 与前置待验收） |
 | [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | IN_PROGRESS（`feat/browser-v2`，Core 独立授权应用代理，已移除旧页面复核，Windows 应用与模块代理联测通过。Linux 修正用户名逐字覆盖，Browser 键盘与语音设置 Native 已复核，重启与锁定待复验） |
 | [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，恢复与文件选择、工作区、File 会话、ZIP、SFTP 双窗共享与 Mail 附件源码已实测，Explorer 首次打开、分离窗交还与 Mail 分配置审批已接入，签名包真实审批及最终 Core-only 待验证） |
 | [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，旧写入者已停用。Windows 两版真实升级、一次性提交、热备过滤、独立校验和混合恢复通过。Linux v0.6.13 已验证迁移和两次重启，完整验收待完成） |
