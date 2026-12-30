@@ -24,6 +24,7 @@ pub(super) fn status(item: &Value) -> bool {
                     | MYSQL_INDEXES
                     | mariadb::ACTION
                     | panwei::ACTION
+                    | clickhouse::ACTION
                     | MYSQL
                     | KEYS
                     | FLAG

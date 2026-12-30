@@ -1,10 +1,22 @@
 // SQL catalog shapes stay disjoint even when the same provider is used.
 // The enclosing database session validates shared identity and route fields.
 import { identifier, type DatabaseEndpoint } from "./redisTargets";
-import { fields } from "./workerOperation";
+import { fields, uuid } from "./workerOperation";
 
 export interface SqlTarget extends DatabaseEndpoint {
-  engine: "postgresql" | "mysql" | "mariadb" | "panweidb";
+  engine: "postgresql" | "mysql" | "mariadb" | "panweidb" | "clickhouse";
+  clickhouse?: {
+    release: string;
+    sessionPort: number;
+    rootSha256: string;
+    certificateSha256: string;
+    serverUuid: string;
+    databaseUuid: string;
+    tableUuid: string;
+    metadataVersion: number;
+    readerProfile: string;
+    columnTypes: string[];
+  };
   panwei?: {
     release: "V3.0-S3.5.0" | "V3.0-S3.5.0_B02";
     versionFunction: "pw_version" | "version";
@@ -60,6 +72,43 @@ export type ForeignKeyTarget = SqlTarget & {
   engine: "postgresql";
   foreignKey: NonNullable<SqlTarget["foreignKey"]>;
 };
+
+export type ClickhouseTarget = SqlTarget & {
+  engine: "clickhouse";
+  clickhouse: NonNullable<SqlTarget["clickhouse"]>;
+};
+
+function columnType(value: string) {
+  if (typeof value !== "string" || value.length > 24) return false;
+  const raw = /^Nullable\(([a-zA-Z0-9]+)\)$/.exec(value)?.[1] ?? value;
+  return /^(?:String|UUID|Bool|U?Int(?:8|16|32|64)|Float(?:32|64)|Date(?:32|Time)?)$/.test(raw);
+}
+
+function clickhouseTarget(t: SqlTarget) {
+  const p = t.clickhouse;
+  if (t.engine !== "clickhouse" || !fields(t, 13) || !p || !fields(p, 10)
+    || "mysql" in t || "mariadb" in t || "panwei" in t || "mysqlIndexes" in t
+    || "foreignKey" in t || "indexes" in t || "relationStats" in t || "redis" in t
+    || t.targetRef === "0".repeat(64) || t.serverMajor !== 26
+    || t.port < 1024 || [8123, 9000, 9440].includes(t.port) || ![9000, 9440].includes(p.sessionPort)
+    || typeof t.host !== "string" || !t.host.includes(".") || t.host.includes(":") || t.host !== t.host.toLowerCase()
+    || !/[a-z]/.test(t.host.slice(t.host.lastIndexOf(".") + 1))
+    || ![t.principal, t.database, t.table].every((v) => identifier(v) && !v.startsWith("pg_"))
+    || !t.principal.startsWith("ch_") || t.principal.length < 4 || t.principal.length > 32
+    || t.database !== t.schema || ["system", "mysql", "default", "information_schema"].includes(t.database)
+    || !Array.isArray(t.columns) || !Array.isArray(p.columnTypes) || !Array.from(t.columns).every(identifier)
+    || t.columns.length !== p.columnTypes.length || t.columns.length < 1 || t.columns.length > 32
+    || typeof p.release !== "string" || typeof p.readerProfile !== "string") return false;
+  const release = /^26\.3\.([1-9]\d{0,4})\.([1-9]\d{0,4})$/.exec(p.release);
+  const objects = [p.serverUuid, p.databaseUuid, p.tableUuid];
+  return !!release && +release[1] <= 65535 && +release[2] <= 65535
+    && objects.every(uuid) && new Set(objects).size === 3
+    && /^taomni_ro_[a-f0-9]{32}$/.test(p.readerProfile) && !p.readerProfile.endsWith("0".repeat(32))
+    && p.rootSha256 !== p.certificateSha256
+    && [p.rootSha256, p.certificateSha256].every((v) => typeof v === "string" && /^[a-f0-9]{64}$/.test(v) && v !== "0".repeat(64))
+    && Number.isInteger(p.metadataVersion) && p.metadataVersion >= 1500000000 && p.metadataVersion <= 4102444800
+    && Array.from(p.columnTypes).every(columnType);
+}
 
 export type PanweiTarget = SqlTarget & {
   engine: "panweidb";
@@ -161,6 +210,7 @@ function relation(t: SqlTarget) {
 }
 
 export function engineValid(t: SqlTarget, hostname: (value: string) => boolean) {
+  if (t.engine === "clickhouse" || "clickhouse" in t) return clickhouseTarget(t);
   if (t.engine === "panweidb" || "panwei" in t) return panweiTarget(t);
   if (t.engine === "mariadb" || "mariadb" in t) return mariaTarget(t);
   if (t.engine === "postgresql") {

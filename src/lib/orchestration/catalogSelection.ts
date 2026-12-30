@@ -3,8 +3,8 @@
 import { fields, operationApi, time, uuid } from "./workerOperation";
 import {
   readDatabaseCatalog, readDatabaseHistory, validDatabaseRoute,
-  type DatabaseBinding, type DatabaseRoute, type DatabaseTarget, type MariaTarget, type PanweiTarget, type PgStatsTarget,
-  type mariaAction, type panweiAction, type pgStatsAction,
+  type DatabaseBinding, type DatabaseRoute, type DatabaseTarget, type MariaTarget, type PanweiTarget, type ClickhouseTarget, type PgStatsTarget,
+  type mariaAction, type panweiAction, type clickhouseAction, type pgStatsAction,
 } from "./databaseSession";
 
 const { request, decide } = operationApi("orchestration_database_session");
@@ -21,11 +21,11 @@ export interface SelectionTicket {
   readonly expiresAtMs: number;
 }
 
-type Owner = "mariadbOwner" | "panweiOwner" | "statsOwner";
-type Reference = "mariadbTarget" | "panweiTarget" | "statsTarget";
-type Evidence = "acknowledgeMariadb" | "acknowledgePanwei" | "acknowledgeRelationStats";
-interface Contract<T extends MariaTarget | PanweiTarget | PgStatsTarget, Consent> {
-  action: typeof mariaAction | typeof panweiAction | typeof pgStatsAction;
+type Owner = "mariadbOwner" | "panweiOwner" | "clickhouseOwner" | "statsOwner";
+type Reference = "mariadbTarget" | "panweiTarget" | "clickhouseTarget" | "statsTarget";
+type Evidence = "acknowledgeMariadb" | "acknowledgePanwei" | "acknowledgeClickhouse" | "acknowledgeRelationStats";
+interface Contract<T extends MariaTarget | PanweiTarget | ClickhouseTarget | PgStatsTarget, Consent> {
+  action: typeof mariaAction | typeof panweiAction | typeof clickhouseAction | typeof pgStatsAction;
   subscriber: Owner;
   reference: Reference;
   evidence: Evidence;
@@ -41,7 +41,7 @@ export async function selectionHistory(binding: DatabaseBinding) {
   return result;
 }
 
-export function catalogSelection<T extends MariaTarget | PanweiTarget | PgStatsTarget, Consent>(policy: Contract<T, Consent>) {
+export function catalogSelection<T extends MariaTarget | PanweiTarget | ClickhouseTarget | PgStatsTarget, Consent>(policy: Contract<T, Consent>) {
   type Preview = SelectionTicket & Partial<Record<Owner, string>> & {
     status: string;
     target: DatabaseTarget;

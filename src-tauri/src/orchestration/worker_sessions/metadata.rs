@@ -46,6 +46,7 @@ pub(super) enum Projection {
     RelationStats(super::relation_stats::Observation),
     MariaColumns(super::mariadb::Observation),
     PanweiColumns(super::panwei::Observation),
+    ClickhouseColumns(super::clickhouse::Observation),
     Keys(Vec<usize>),
     Flag(bool),
     HbaseFlag(super::hbase::Flag),
@@ -72,6 +73,7 @@ impl Projection {
             (Self::RelationStats(values), Scope::PostgresStats) => values.response(t, id),
             (Self::MariaColumns(value), Scope::MariaColumns) => value.response(t, id),
             (Self::PanweiColumns(value), Scope::PanweiColumns) => value.response(t, id),
+            (Self::ClickhouseColumns(value), Scope::ClickhouseColumns) => value.response(t, id),
             (Self::Indexes(rows), Scope::PostgresIndexes | Scope::MysqlIndexes) => {
                 super::indexes::response(rows, t, id)
             }

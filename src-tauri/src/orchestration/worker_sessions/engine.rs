@@ -12,6 +12,7 @@ pub(super) enum Engine {
     Mysql,
     Mariadb,
     Panweidb,
+    Clickhouse,
     Redis,
     Hbase,
     Ssh,
@@ -35,6 +36,7 @@ impl Engine {
             // Only a separate registration and MariaDB probe qualify it.
             Self::Mariadb => "MySQL",
             Self::Panweidb => "PanWeiDB",
+            Self::Clickhouse => "ClickHouse",
             Self::Redis => "Redis",
             Self::Hbase => "HBaseShell",
             Self::Ssh => "SSH",
@@ -54,6 +56,7 @@ pub(super) enum Scope {
     MysqlColumns,
     MariaColumns,
     PanweiColumns,
+    ClickhouseColumns,
     MysqlIndexes,
     RedisKeys,
     RedisFlag,
@@ -100,6 +103,7 @@ impl Scope {
                     | Self::PostgresStats
                     | Self::MariaColumns
                     | Self::PanweiColumns
+                    | Self::ClickhouseColumns
             )
     }
     pub(super) fn reviewed_redis(self) -> bool {
@@ -190,6 +194,7 @@ impl Scope {
             super::MYSQL => Some(Self::MysqlColumns),
             super::MARIADB => Some(Self::MariaColumns),
             super::PANWEI => Some(Self::PanweiColumns),
+            super::CLICKHOUSE => Some(Self::ClickhouseColumns),
             super::MYSQL_INDEXES => Some(Self::MysqlIndexes),
             super::TUNNEL_HEALTH => Some(Self::TunnelHealth),
             super::REVISION => Some(Self::SshRevision),
@@ -238,6 +243,7 @@ impl Scope {
             Self::MysqlColumns => super::MYSQL,
             Self::MariaColumns => super::MARIADB,
             Self::PanweiColumns => super::PANWEI,
+            Self::ClickhouseColumns => super::CLICKHOUSE,
             Self::MysqlIndexes => super::MYSQL_INDEXES,
             Self::RedisKeys => super::REDIS_KEYS,
             Self::SshRevision => super::REVISION,
@@ -273,6 +279,7 @@ impl Scope {
             Self::MysqlColumns | Self::MysqlIndexes => "session:mysql",
             Self::MariaColumns => "session:mariadb",
             Self::PanweiColumns => "session:panweidb",
+            Self::ClickhouseColumns => "session:clickhouse",
             Self::RedisKeys
             | Self::RedisFlag
             | Self::RedisCounters
@@ -322,6 +329,7 @@ impl Scope {
             Self::MysqlColumns => "worker.session.mysql.v1",
             Self::MariaColumns => "worker.session.mariadb.columns.v1",
             Self::PanweiColumns => "worker.session.panweidb.columns.v1",
+            Self::ClickhouseColumns => "worker.session.clickhouse.columns.v1",
             Self::MysqlIndexes => "worker.session.mysql.indexes.v1",
             Self::RedisKeys => "worker.session.redis.keys.v1",
             Self::RedisFlag => "worker.session.redis.flag.v1",
@@ -411,6 +419,10 @@ pub(super) async fn read(
         Scope::PanweiColumns => super::panwei::read(review, stop).await,
         #[cfg(not(target_os = "linux"))]
         Scope::PanweiColumns => Err(Failure::Revoked),
+        #[cfg(target_os = "linux")]
+        Scope::ClickhouseColumns => super::clickhouse::read(review, stop).await,
+        #[cfg(not(target_os = "linux"))]
+        Scope::ClickhouseColumns => Err(Failure::Revoked),
         #[cfg(target_os = "linux")]
         Scope::RedisHashFlags | Scope::RedisSetMembers => super::redis::read(review, stop).await,
         #[cfg(not(target_os = "linux"))]

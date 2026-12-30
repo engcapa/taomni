@@ -2,6 +2,8 @@
 //! Do not reuse a developer's database or a saved production credential.
 use super::*;
 
+#[path = "clickhouse_hosted.rs"]
+mod clickhouse_cases;
 #[path = "foreign_key_hosted.rs"]
 mod foreign_key_cases;
 #[path = "maria_hosted.rs"]

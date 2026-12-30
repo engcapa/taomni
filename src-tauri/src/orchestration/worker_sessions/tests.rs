@@ -112,6 +112,13 @@ impl Fixture {
             params![SESSION,target["host"].as_str(),target["port"].as_i64(),target["principal"].as_str(),
                 json!({"dbSsl":true,"dbDatabase":source.database,"dbRedisIndex":"0","passwordRef":format!("vault:{CREDENTIAL}"),
                     "networkSettings":{"proxyKind":"none","localForwards":[],"jumpSessionId":""}}).to_string(),source.engine.session_type()]).unwrap();
+        if let Some(pin) = &source.clickhouse {
+            db.execute(
+                "UPDATE sessions SET port=?1,options_json=json_set(options_json,'$.dbChProtocol','HTTP','$.dbHttpPort',?2) WHERE id=?3",
+                params![pin.session_port(),source.port.to_string(),SESSION],
+            )
+            .unwrap();
+        }
         if let Some(pin) = &source.hbase {
             let options = json!({"dbSsl":true,"hbaseConnectionMode":"rest","hbaseRestPath":"/taomni/hbase/v1/flag",
                 "hbaseNamespace":pin.namespace,"hbaseAuthMethod":"simple",
@@ -719,6 +726,8 @@ mod web_flows;
 #[path = "index_flows.rs"]
 mod index_flows;
 
+#[path = "clickhouse_flows.rs"]
+mod clickhouse_flows;
 #[path = "foreign_key_flows.rs"]
 mod foreign_key_flows;
 #[path = "maria_flows.rs"]

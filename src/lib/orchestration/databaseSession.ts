@@ -1,11 +1,11 @@
-import { engineValid, type ForeignKeyTarget, type MariaTarget, type PanweiTarget, type PgStatsTarget, type SqlTarget } from "./sqlTargets";
+import { engineValid, type ForeignKeyTarget, type MariaTarget, type ClickhouseTarget, type PanweiTarget, type PgStatsTarget, type SqlTarget } from "./sqlTargets";
 import { fields, operationApi, time, uuid, type OperationBinding } from "./workerOperation";
 import type { OrchestrationTask } from "./ipc";
 import {
   identifier, isPublicHash, isPublicSet, redisValid,
   type DatabaseEndpoint, type PublicHashTarget, type PublicSetTarget, type RedisTarget,
 } from "./redisTargets";
-export { type ForeignKeyTarget, type MariaTarget, type PanweiTarget, type PgStatsTarget, isPublicHash, type PublicHashTarget, type PublicSetTarget };
+export { type ForeignKeyTarget, type MariaTarget, type ClickhouseTarget, type PanweiTarget, type PgStatsTarget, isPublicHash, type PublicHashTarget, type PublicSetTarget };
 
 export const databaseAction = "db.postgres.describe";
 
@@ -15,6 +15,7 @@ export const pgIndexesAction = "db.postgres.indexes";
 export const mysqlIndexesAction = "db.mysql.indexes";
 export const mariaAction = "db.mariadb.describe";
 export const panweiAction = "db.panweidb.describe";
+export const clickhouseAction = "db.clickhouse.describe";
 export const mysqlAction = "db.mysql.describe";
 export const hbaseAction = "hbase.get";
 export const redisKeysAction = "redis.list_keys";
@@ -88,6 +89,10 @@ export const databaseOptions = {
     setting: "panweiMetadata", capability: panweiAction, id: "panweidb",
     plan: "orchestration.panweiPlan", approve: "orchestration.panweiApprove", title: "orchestration.panweiTitle",
   },
+  [clickhouseAction]: {
+    setting: "clickhouseMetadata", capability: clickhouseAction, id: "clickhouse",
+    plan: "orchestration.clickhousePlan", approve: "orchestration.clickhouseApprove", title: "orchestration.clickhouseTitle",
+  },
   [mariaAction]: {
     setting: "mariadbMetadata", capability: mariaAction, id: "mariadb",
     plan: "orchestration.mariaPlan", approve: "orchestration.mariaApprove", title: "orchestration.mariaTitle",
@@ -151,6 +156,7 @@ export function databaseCapabilities(capabilities: string[], window: string | un
   postgresStats?: boolean;
   mariadbMetadata?: boolean;
   panweiMetadata?: boolean;
+  clickhouseMetadata?: boolean;
   mysqlMetadata?: boolean;
   mysqlIndexes?: boolean;
   hbaseFlag?: boolean;
@@ -284,6 +290,7 @@ function actionOf(t: DatabaseTarget) {
   }
   if (t.engine === "mariadb") return mariaAction;
   if (t.engine === "panweidb") return panweiAction;
+  if (t.engine === "clickhouse") return clickhouseAction;
   if (t.engine === "mysql") return t.mysqlIndexes ? mysqlIndexesAction : mysqlAction;
   if (t.relationStats) return pgStatsAction;
   return t.foreignKey ? pgForeignKeyAction : t.indexes ? pgIndexesAction : databaseAction;
@@ -305,6 +312,10 @@ function targetValid(t: DatabaseTarget) {
 
 export function validPanwei(target: DatabaseTarget): target is PanweiTarget {
   return targetValid(target) && target.engine === "panweidb" && !!target.panwei;
+}
+
+export function validClickhouse(target: DatabaseTarget): target is ClickhouseTarget {
+  return targetValid(target) && target.engine === "clickhouse" && !!target.clickhouse;
 }
 
 export function validMaria(target: DatabaseTarget): target is MariaTarget {
@@ -383,6 +394,22 @@ export async function readDatabaseCatalog(binding: DatabaseBinding, action: Data
       readers.add(reader);
     }
   }
+  if (action === clickhouseAction) {
+    const used = new Set<string>();
+    for (const target of targets) {
+      if (!validClickhouse(target)) throw new Error();
+      const { clickhouse, host, principal } = target;
+      const keys = [
+        ["profile", clickhouse.readerProfile], ["host", principal.toLowerCase(), host.toLowerCase()],
+        ["instance", principal, clickhouse.serverUuid], ["certificate", principal, clickhouse.certificateSha256],
+      ];
+      for (const key of keys) {
+        const identity = JSON.stringify(key);
+        if (used.has(identity)) throw new Error();
+        used.add(identity);
+      }
+    }
+  }
   if (action === redisSetAction || action === mariaAction || action === panweiAction) {
     const endpoints = new Set<string>();
     const instances = new Set<string>();
@@ -407,7 +434,7 @@ export async function readDatabaseCatalog(binding: DatabaseBinding, action: Data
 export async function reviewDatabase(binding: DatabaseBinding, selected: DatabaseTarget, route: DatabaseRoute, hashOwner?: string) {
   if (!targetValid(selected) || !validDatabaseRoute(route)) throw new Error();
   const action = actionOf(selected);
-  if (action === panweiAction || action === mariaAction || action === pgStatsAction
+  if (action === clickhouseAction || action === panweiAction || action === mariaAction || action === pgStatsAction
     || action === redisSetAction || action === pgForeignKeyAction) throw new Error();
   const hash = actionOf(selected) === redisHashAction;
   if (hash ? (!hashOwner || hashOwner.length > 128 || !binding.dispatchId) : hashOwner !== undefined) throw new Error();

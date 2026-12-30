@@ -1,8 +1,8 @@
 //! Both authentication and CancelRequest use a hostname-verified connection
 //! to the registered endpoint, under one CA and one exact leaf certificate.
 //! Never inherit the desktop driver's TLS policy or the machine root store.
+use super::super::verified_tls;
 use super::{Failure, Review, Target, approved, transport};
-use base64::{Engine as _, engine::general_purpose::STANDARD};
 use sha2::{Digest, Sha256};
 use std::{
     future::Future,
@@ -16,35 +16,8 @@ use tokio::{
     net::TcpStream,
 };
 use tokio_opengauss::tls::{ChannelBinding, TlsConnect, TlsStream};
-
-fn trust_anchor(pem: &str, digest: &str) -> Result<Vec<u8>, Failure> {
-    if pem.len() > 32 * 1024 || hex::encode(Sha256::digest(pem.as_bytes())) != digest {
-        return Err(Failure::Permissions);
-    }
-    let mut lines = pem.lines();
-    if lines.next() != Some("-----BEGIN CERTIFICATE-----")
-        || lines.next_back() != Some("-----END CERTIFICATE-----")
-    {
-        return Err(Failure::Permissions);
-    }
-    let mut data = String::new();
-    for line in lines {
-        if line.is_empty()
-            || line.len() > 128
-            || !line
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(&b))
-        {
-            return Err(Failure::Permissions);
-        }
-        data.push_str(line);
-    }
-    let der = STANDARD.decode(&data).map_err(|_| Failure::Permissions)?;
-    if der.is_empty() || STANDARD.encode(&der) != data {
-        return Err(Failure::Permissions);
-    }
-    Ok(der)
-}
+#[cfg(test)]
+use verified_tls::trust_anchor;
 
 #[derive(Clone)]
 pub(super) struct Trust {
@@ -56,21 +29,9 @@ impl Trust {
     pub(super) fn load(target: &Target) -> Result<Self, Failure> {
         let pin = approved(target)?;
         let pem = std::env::var("TAOMNI_ORCH_PANWEI_CA_PEM").map_err(|_| Failure::Permissions)?;
-        let der = trust_anchor(&pem, &pin.root_sha256)?;
-        let cert = native_tls::Certificate::from_der(&der).map_err(|_| Failure::Permissions)?;
-        if cert.to_der().map_err(|_| Failure::Permissions)? != der
-            || hex::encode(Sha256::digest(&der)) == pin.certificate_sha256
-        {
-            return Err(Failure::Permissions);
-        }
-        let tls = native_tls::TlsConnector::builder()
-            .disable_built_in_roots(true)
-            .min_protocol_version(Some(native_tls::Protocol::Tlsv12))
-            .add_root_certificate(cert)
-            .build()
-            .map_err(|_| Failure::Failed)?;
+        let tls = verified_tls::connector(&pem, &pin.root_sha256, &pin.certificate_sha256)?;
         Ok(Self {
-            tls: tls.into(),
+            tls,
             hostname: target.host.clone(),
             leaf: pin.certificate_sha256.clone(),
         })

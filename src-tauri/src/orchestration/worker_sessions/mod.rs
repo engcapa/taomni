@@ -21,6 +21,7 @@ mod bound_receipt;
 mod catalog;
 #[cfg(target_os = "linux")]
 mod chat;
+mod clickhouse;
 #[cfg(target_os = "linux")]
 mod companion;
 #[cfg(unix)]
@@ -45,6 +46,8 @@ mod owner_db;
 mod panwei;
 mod relation_stats;
 mod selection_approval;
+#[cfg(target_os = "linux")]
+mod verified_tls;
 #[cfg(target_os = "linux")]
 pub(crate) use notes::write as note_owner;
 mod objects;
@@ -119,6 +122,7 @@ pub(super) const MYSQL_INDEXES: &str = "db.mysql.indexes";
 pub(super) const MYSQL: &str = "db.mysql.describe";
 pub(super) const MARIADB: &str = "db.mariadb.describe";
 pub(super) const PANWEI: &str = "db.panweidb.describe";
+pub(super) const CLICKHOUSE: &str = "db.clickhouse.describe";
 pub(super) const PG_FOREIGN_KEY: &str = "db.postgres.foreign_key";
 pub(super) const PG_STATS: &str = "db.postgres.relation_stats";
 pub(super) const PG_INDEXES: &str = "db.postgres.indexes";
@@ -530,7 +534,8 @@ impl Operation {
                     return Err(denied());
                 }
                 if !relation_stats::bound(review,&projection) || !mariadb::bound(review,&projection)
-                    || !panwei::bound(review,&projection) {
+                    || !panwei::bound(review,&projection)
+                    || !clickhouse::bound(review,&projection) {
                     return Err(denied());
                 }
                 if review.access.scope==Scope::PostgresForeignKey &&

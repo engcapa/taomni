@@ -44,17 +44,39 @@ impl Operation {
     // These operations require the original local row and audit decision at
     // each execution or network boundary. Their own grants remain strictly disjoint.
     fn verify_receipt_pair(&self, store: &OrchestrationStore, ready: bool) -> Result<()> {
+        self.exact_receipt(store, if ready { "ready" } else { "reading" })
+    }
+
+    // A separate credential exchange for an in-flight HTTP cancellation
+    // requires an explicit durable owner instruction. Token cancellation
+    // alone (lock, expiry, task stop) never authorizes another login.
+    #[cfg(target_os = "linux")]
+    pub(super) fn verify_clickhouse_stop(&self, store: &OrchestrationStore) -> Result<()> {
+        let review = &self.approval;
+        if review.access.scope != Scope::ClickhouseColumns
+            || !review
+                .remote()
+                .map_err(|_| denied())?
+                .selection_grant
+                .as_ref()
+                .is_some_and(|g| g.belongs_to(Scope::ClickhouseColumns, &self.id))
+        {
+            return Err(denied());
+        }
+        self.exact_receipt(store, "cancelling")
+    }
+
+    fn exact_receipt(&self, store: &OrchestrationStore, state: &str) -> Result<()> {
         let review = &self.approval;
         let access = &review.access;
         let now = now_ms();
-        if self.stop.is_cancelled()
+        if self.stop.is_cancelled() != (state == "cancelling")
             || now >= self.expires
             || review.token.is_empty()
             || review.resource.scope() != access.scope
         {
             return Err(denied());
         }
-        let state = if ready { "ready" } else { "reading" };
         let exact:bool=store.conn.query_row(
             "SELECT count(*)=1 AND count(CASE WHEN a.actor='desktop:main' AND a.policy=?2
              AND a.decision='confirmed' AND a.result=?3 AND a.created_at=r.started_at

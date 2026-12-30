@@ -21568,6 +21568,62 @@ controls:
   selector: '[data-testid="fleet-pg-stats-start"]'
   kind: interactive
   optional: true
+- id: fleet-clickhouse
+  selector: '[data-testid="fleet-clickhouse"]'
+  kind: display
+  optional: true
+- id: fleet-clickhouse-identity
+  selector: '[data-testid="fleet-clickhouse-identity"]'
+  kind: display
+  optional: true
+- id: fleet-clickhouse-order
+  selector: '[data-testid="fleet-clickhouse-order"]'
+  kind: display
+  optional: true
+- id: fleet-clickhouse-history
+  selector: '[data-testid="fleet-clickhouse-history"]'
+  kind: display
+  optional: true
+- id: fleet-clickhouse-refresh
+  selector: '[data-testid="fleet-clickhouse-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-clickhouse-list
+  selector: '[data-testid="fleet-clickhouse-list"]'
+  kind: interactive
+  optional: true
+- id: fleet-clickhouse-cancel
+  selector: '[data-testid="fleet-clickhouse-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-clickhouse-notice
+  selector: '[data-testid="fleet-clickhouse-notice"]'
+  kind: display
+  optional: true
+- id: fleet-clickhouse-recipient
+  selector: '[data-testid="fleet-clickhouse-recipient"]'
+  kind: display
+  optional: true
+- id: fleet-clickhouse-role
+  selector: '[data-testid="fleet-clickhouse-role"]'
+  kind: interactive
+  optional: true
+- id: fleet-clickhouse-columns
+  selector: '[data-testid="fleet-clickhouse-columns"]'
+  kind: interactive
+  optional: true
+- id: fleet-clickhouse-dismiss
+  selector: '[data-testid="fleet-clickhouse-dismiss"]'
+  kind: interactive
+  optional: true
+- id: fleet-clickhouse-start
+  selector: '[data-testid="fleet-clickhouse-start"]'
+  kind: interactive
+  optional: true
+- id: fleet-clickhouse-review
+  selector: '[data-testid="fleet-clickhouse-review"]'
+  kind: interactive
+  optional: true
 - id: fleet-panwei
   selector: '[data-testid="fleet-panwei"]'
   kind: display
@@ -23016,6 +23072,10 @@ controls:
   selector: '[data-testid="fleet-request-mysql-indexes"]'
   kind: interactive
   optional: true
+- id: fleet-request-clickhouse
+  selector: '[data-testid="fleet-request-clickhouse"]'
+  kind: interactive
+  optional: true
 - id: fleet-request-panweidb
   selector: '[data-testid="fleet-request-panweidb"]'
   kind: interactive
@@ -23030,6 +23090,10 @@ controls:
   optional: true
 - id: fleet-approve-mysql-indexes
   selector: '[data-testid="fleet-approve-mysql-indexes"]'
+  kind: interactive
+  optional: true
+- id: fleet-approve-clickhouse
+  selector: '[data-testid="fleet-approve-clickhouse"]'
   kind: interactive
   optional: true
 - id: fleet-approve-panweidb
@@ -24114,6 +24178,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1086–R1090 的 TC-AGENT-248 覆盖 Linux 原主窗口独立申请 ClickHouse 26.3 HTTPS 元数据，逐项核对两个端口、只读配置、证书、对象和列，分别同意后查看拒绝或撤回待领结果。TC-AGENT-CLICKHOUSE-01 覆盖端口、证书、表 UUID、列顺序及类型替换、失效、晚到、回执丢失和取消。真实服务端权限、原始查询取消、代理与 Worker 领取另验。
 
 R1081–R1085 的 TC-AGENT-247 覆盖逐段核准连续签名登录、缩短或撤销剩余预约、单次选择切换、原始日期与权限、缺失文件及错误回执。真实定时切换、凭据、重启和撤权另验。
 

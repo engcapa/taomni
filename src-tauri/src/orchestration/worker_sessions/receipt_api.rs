@@ -104,6 +104,8 @@ enum Command {
         mariadb_owner: Option<String>,
         #[serde(default, deserialize_with = "selection_approval::subscriber")]
         panwei_owner: Option<String>,
+        #[serde(default, deserialize_with = "selection_approval::subscriber")]
+        clickhouse_owner: Option<String>,
         target_ref: String,
         route: route::Choice,
     },
@@ -131,6 +133,8 @@ enum Command {
         acknowledge_mariadb: Option<mariadb::Consent>,
         #[serde(default, deserialize_with = "panwei::consent")]
         acknowledge_panwei: Option<panwei::Consent>,
+        #[serde(default, deserialize_with = "clickhouse::consent")]
+        acknowledge_clickhouse: Option<clickhouse::Consent>,
         project_digest: Option<String>,
     },
     Cancel {
@@ -381,6 +385,7 @@ impl Request {
                 stats_owner,
                 mariadb_owner,
                 panwei_owner,
+                clickhouse_owner,
             } => {
                 if !matches!(endpoint, COMMAND | REMOTE | STORAGE) {
                     return Err(denied());
@@ -395,6 +400,7 @@ impl Request {
                     || (access.scope == Scope::PostgresStats) != stats_owner.is_some()
                     || (access.scope == Scope::MariaColumns) != mariadb_owner.is_some()
                     || (access.scope == Scope::PanweiColumns) != panwei_owner.is_some()
+                    || (access.scope == Scope::ClickhouseColumns) != clickhouse_owner.is_some()
                 {
                     return Err(denied());
                 }
@@ -410,7 +416,8 @@ impl Request {
                             .or(foreign_key_owner)
                             .or(stats_owner)
                             .or(mariadb_owner)
-                            .or(panwei_owner),
+                            .or(panwei_owner)
+                            .or(clickhouse_owner),
                     )?,
                 )?
             }
@@ -497,6 +504,7 @@ impl Request {
                 acknowledge_relation_stats,
                 acknowledge_mariadb,
                 acknowledge_panwei,
+                acknowledge_clickhouse,
                 project_digest,
             } => {
                 let approved = take(&review)?;
@@ -535,6 +543,8 @@ impl Request {
                     relation_stats::confirm(owner, &approved, acknowledge_relation_stats.as_ref())?;
                 let maria = mariadb::confirm(owner, &approved, acknowledge_mariadb.as_ref())?;
                 let panwei = panwei::confirm(owner, &approved, acknowledge_panwei.as_ref())?;
+                let clickhouse =
+                    clickhouse::confirm(owner, &approved, acknowledge_clickhouse.as_ref())?;
                 let hash_target = redis::hash_approval::confirm(
                     owner,
                     &approved,
@@ -559,6 +569,9 @@ impl Request {
                 }
                 if let Some(reference) = panwei {
                     view["panweiTarget"] = json!(reference);
+                }
+                if let Some(reference) = clickhouse {
+                    view["clickhouseTarget"] = json!(reference);
                 }
                 if let Some(reference) = set_target {
                     view["publicSetTarget"] = json!(reference);

@@ -38,6 +38,12 @@ pub(super) struct Target {
         deserialize_with = "super::panwei::requested"
     )]
     pub panwei: Option<super::panwei::Pin>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "super::clickhouse::requested"
+    )]
+    pub clickhouse: Option<super::clickhouse::Pin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub redis: Option<RedisPin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -89,6 +95,8 @@ pub(super) struct Target {
 
 #[path = "mysql_pin.rs"]
 mod mysql_pin;
+#[path = "catalog_session.rs"]
+mod session;
 use mysql_pin::MysqlPin;
 
 #[derive(Serialize, Deserialize, PartialEq, Eq, Clone, Copy)]
@@ -198,6 +206,7 @@ impl Target {
             Engine::Mysql => Scope::MysqlColumns,
             Engine::Mariadb => Scope::MariaColumns,
             Engine::Panweidb => Scope::PanweiColumns,
+            Engine::Clickhouse => Scope::ClickhouseColumns,
             Engine::Redis => match self.redis.as_ref().map(|pin| pin.projection) {
                 Some(RedisProjection::Counters) => Scope::RedisCounters,
                 Some(RedisProjection::HashFlags) => Scope::RedisHashFlags,
@@ -246,6 +255,7 @@ impl Target {
             || (self.engine == Engine::Hbase) != self.hbase.is_some()
             || (self.engine == Engine::Mariadb) != self.mariadb.is_some()
             || (self.engine == Engine::Panweidb) != self.panwei.is_some()
+            || (self.engine == Engine::Clickhouse) != self.clickhouse.is_some()
         {
             return false;
         }
@@ -296,6 +306,7 @@ impl Target {
             Engine::Postgresql => self.mysql.is_none() && (14..=18).contains(&self.server_major),
             Engine::Mariadb => super::mariadb::approved(self).is_ok(),
             Engine::Panweidb => super::panwei::approved(self).is_ok(),
+            Engine::Clickhouse => super::clickhouse::approved(self).is_ok(),
             Engine::Mysql => {
                 self.server_major == 8
                     && self.schema == self.database
@@ -358,7 +369,8 @@ impl Target {
                     Engine::Postgresql => "worker.session.pg.v1",
                     Engine::Mysql if !self.mysql_indexes.is_empty() => self.scope().policy(),
                     Engine::Mysql => "worker.session.mysql.v1",
-                    Engine::Mariadb | Engine::Panweidb => self.scope().policy(),
+                    Engine::Mariadb | Engine::Panweidb | Engine::Clickhouse =>
+                        self.scope().policy(),
                     Engine::Hbase
                     | Engine::Redis
                     | Engine::Ssh
@@ -439,84 +451,14 @@ impl Target {
         if let Some(pin) = &self.panwei {
             preview["panwei"] = json!(pin)
         }
+        if let Some(pin) = &self.clickhouse {
+            preview["clickhouse"] = json!(pin)
+        }
         preview
     }
 
     fn reference(&self) -> String {
         format!("vault:{}", self.credential_id)
-    }
-
-    fn session(&self, db: &rusqlite::Connection) -> std::result::Result<(), String> {
-        if let Some(pin) = &self.object {
-            return pin.session(db, self, &self.session_id, &self.reference());
-        }
-        // Do not inherit default auth methods on unknown or invalid entries.
-        let raw: String = db
-            .query_row(
-                r#"SELECT options_json FROM sessions
-               WHERE id=?1 AND session_type=?5 AND host=?2 AND port=?3 AND username=?4
-                AND auth_method='"Password"' AND length(CAST(options_json AS BLOB))<=65536"#,
-                rusqlite::params![
-                    self.session_id,
-                    self.host,
-                    self.port,
-                    self.principal,
-                    self.engine.session_type()
-                ],
-                |row| row.get(0),
-            )
-            .map_err(|_| "unavailable")?;
-        let options: Value = serde_json::from_str(&raw).map_err(|_| "unavailable")?;
-        let network = &options["networkSettings"];
-        let valid_options = if self.engine.remote() {
-            [
-                "password",
-                "privateKey",
-                "privateKeyRef",
-                "keyPassphrase",
-                "passphraseRef",
-                "proxyCommand",
-                "jumpSessionId",
-            ]
-            .iter()
-            .all(|key| {
-                options
-                    .get(key)
-                    .is_none_or(|value| value.is_null() || value == "")
-            }) && ["remoteForwards", "dynamicForwards"].iter().all(|key| {
-                network
-                    .get(key)
-                    .is_none_or(|v| v.as_array().is_some_and(Vec::is_empty))
-            })
-        } else if let Some(pin) = &self.hbase {
-            pin.session(&options)
-        } else if self.engine == Engine::Redis {
-            options["dbSsl"] == true
-                && options["dbRedisIndex"] == "0"
-                && options.get("dbDatabase").is_none_or(|v| v == "")
-        } else {
-            options["dbSsl"] == true && options["dbDatabase"] == self.database
-        };
-        if !valid_options
-            || if self.engine == Engine::Hbase {
-                options
-                    .get("passwordRef")
-                    .is_some_and(|v| v != "" && !v.is_null())
-            } else {
-                options["passwordRef"] != self.reference()
-            }
-            || options.get("password").is_some()
-            || (!network.is_null()
-                && (!network.is_object()
-                    || !matches!(network["proxyKind"].as_str(), Some("" | "none"))
-                    || network.get("jumpSessionId").is_some_and(|s| s != "")
-                    || network
-                        .get("localForwards")
-                        .is_some_and(|v| !v.as_array().is_some_and(Vec::is_empty))))
-        {
-            return Err("unavailable".into());
-        }
-        Ok(())
     }
 }
 
@@ -542,11 +484,13 @@ pub(super) fn parse(raw: &str) -> Result<Vec<Target>> {
                     && ([&other.session_id, &other.credential_id]
                         .into_iter()
                         .any(|id| id == &target.session_id || id == &target.credential_id)
+                        || super::clickhouse::reused_profile(target, other)
                         || (other.principal.eq_ignore_ascii_case(&target.principal)
                             && ((other.host.eq_ignore_ascii_case(&target.host)
                                 && other.port == target.port)
                                 || super::mariadb::same_instance(target, other)
                                 || super::panwei::same_instance(target, other)
+                                || super::clickhouse::same_instance(target, other)
                                 || other
                                     .redis
                                     .as_ref()

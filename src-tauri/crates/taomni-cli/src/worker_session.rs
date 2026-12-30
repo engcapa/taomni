@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 mod chat;
+mod clickhouse;
 mod counters;
 mod debug;
 mod debug_steps;
@@ -233,6 +234,7 @@ pub(super) fn parse(
         ("mysql-describe", Some(id)) => json!({"action":MYSQL,"operationId":id}),
         ("mariadb-describe", Some(id)) => mariadb::request(id, &seen).ok_or_else(invalid)?,
         ("panweidb-describe", Some(id)) => panwei::request(id, &seen).ok_or_else(invalid)?,
+        ("clickhouse-describe", Some(id)) => clickhouse::request(id, &seen).ok_or_else(invalid)?,
         ("mysql-indexes", Some(id)) => json!({"action":MYSQL_INDEXES,"operationId":id}),
         ("postgres-indexes", Some(id)) => json!({"action":PG_INDEXES,"operationId":id}),
         ("postgres-stats", Some(id)) => relation_stats::request(id, &seen).ok_or_else(invalid)?,
@@ -262,6 +264,7 @@ pub(super) fn expected(params: &Value) -> Option<Value> {
                 | MYSQL_INDEXES
                 | mariadb::ACTION
                 | panwei::ACTION
+                | clickhouse::ACTION
                 | MYSQL
                 | KEYS
                 | FLAG
@@ -410,6 +413,7 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
         Some(relation_stats::ACTION) => relation_stats::valid(expected, body),
         Some(mariadb::ACTION) => mariadb::valid(expected, body),
         Some(panwei::ACTION) => panwei::valid(expected, body),
+        Some(clickhouse::ACTION) => clickhouse::valid(expected, body),
         Some(PG_INDEXES | MYSQL_INDEXES) => indexes::valid(expected, body),
         Some(DESCRIBE | MYSQL) => {
             let mut names = std::collections::HashSet::new();
