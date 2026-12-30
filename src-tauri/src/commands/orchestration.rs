@@ -9,6 +9,7 @@ use crate::state::AppState;
 use tauri::{Emitter, State, WebviewWindow};
 
 mod sessions;
+mod workbook;
 
 #[tauri::command]
 pub async fn orchestration_request(
@@ -723,6 +724,7 @@ pub(super) fn handles(command: &str) -> bool {
             | "orchestration_personal_mail"
             | "orchestration_local_ocr"
             | "orchestration_local_voice"
+            | "orchestration_local_workbook"
             | "orchestration_private_availability"
             | "orchestration_note_session"
             | "orchestration_workspace_job"
@@ -761,6 +763,7 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::commands::orchestration::orchestration_personal_mail,
         crate::commands::orchestration::orchestration_local_ocr,
         crate::commands::orchestration::orchestration_local_voice,
+        crate::commands::orchestration::workbook::orchestration_local_workbook,
         crate::commands::orchestration::orchestration_private_availability,
         crate::commands::orchestration::sessions::orchestration_note_session,
         crate::commands::orchestration::sessions::orchestration_workspace_job,

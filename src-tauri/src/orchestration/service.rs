@@ -48,6 +48,7 @@ pub struct OrchestrationService {
     pub(super) model_artifacts: super::model_artifacts::Manager,
     pub(super) local_ocr: super::local_ocr::Manager,
     pub(super) local_voice: super::local_voice::Manager,
+    pub(super) local_workbook: super::local_workbook::Manager,
     pub(super) wsl_inventory: super::wsl_inventory::Manager,
     pub(super) subscription_review: Mutex<Option<super::billing_receipts::entitlement::Ticket>>,
     pub(super) period_scans: super::billing_receipts::entitlement::boundary::period_scan::Manager,
@@ -113,6 +114,7 @@ impl OrchestrationService {
             model_artifacts: Default::default(),
             local_ocr: Default::default(),
             local_voice: Default::default(),
+            local_workbook: Default::default(),
             wsl_inventory: Default::default(),
             leases: Default::default(),
             store: Mutex::new(store),
@@ -173,6 +175,7 @@ impl OrchestrationService {
             model_artifacts: Default::default(),
             local_ocr: Default::default(),
             local_voice: Default::default(),
+            local_workbook: Default::default(),
             wsl_inventory: Default::default(),
             leases: Default::default(),
             store: Mutex::new(store),
@@ -230,6 +233,7 @@ impl OrchestrationService {
             model_artifacts: Default::default(),
             local_ocr: Default::default(),
             local_voice: Default::default(),
+            local_workbook: Default::default(),
             wsl_inventory: Default::default(),
             leases: Default::default(),
             store: Mutex::new(store),
@@ -478,6 +482,7 @@ impl OrchestrationService {
         self.wsl_inventory.revoke();
         self.local_ocr.revoke();
         self.local_voice.revoke();
+        self.local_workbook.revoke();
         if let Ok(mut review) = self.subscription_review.lock() {
             *review = None;
         }
@@ -626,6 +631,7 @@ impl OrchestrationService {
         self.wsl_inventory.revoke();
         self.local_ocr.revoke();
         self.local_voice.revoke();
+        self.local_workbook.revoke();
         if let Ok(mut review) = self.subscription_review.lock() {
             *review = None;
         }

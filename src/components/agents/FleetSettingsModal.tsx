@@ -1,6 +1,7 @@
 import { FleetModelArtifacts } from "./FleetModelArtifacts";
 import { FleetLocalOcr } from "./FleetLocalOcr";
 import { FleetLocalVoice } from "./FleetLocalVoice";
+import { FleetWorkbook } from "./FleetWorkbook";
 import { FleetWslInventory } from "./FleetWslInventory";
 import { FleetUsageImport } from "./FleetUsageImport";
 import { useState } from "react";
@@ -201,6 +202,7 @@ export function FleetSettingsModal({ maxConcurrentSlots, onClose, onSave }: Flee
 
         {connected && main && generation && <FleetLocalOcr key={"ocr-" + generation} generation={generation} disabled={saving} />}
         {connected && main && generation && <FleetLocalVoice key={"speech-" + generation} generation={generation} disabled={saving} />}
+        {connected && main && generation && <FleetWorkbook key={"sheet-" + generation} generation={generation} disabled={saving} />}
         {connected && main && generation && <FleetWslInventory key={"wsl-" + generation} generation={generation} disabled={saving} />}
         <FleetProviderAccounts disabled={saving} />
         {connected && main && generation && <FleetCliSection key={generation} generation={generation} disabled={saving} />}

@@ -93,6 +93,7 @@ impl OrchestrationService {
         let personal_calendar = personal_mail && personal_mail::device_available(self);
         let ocr = label == "main" && local_ocr::advertised(self);
         let voice = label == "main" && crate::orchestration::local_voice::advertised(self);
+        let workbook = label == "main" && crate::orchestration::local_workbook::advertised(self);
         let wsl = label == "main"
             && self.is_primary_writer()
             && !self.is_vault_locked()
@@ -128,6 +129,7 @@ impl OrchestrationService {
                 snapshot.capabilities.push("notes.ownerVersion".into());
             }
         }
+        snapshot.settings["ownerWorkbook"] = json!(workbook && !self.is_vault_locked());
         snapshot.settings["personalVoice"] = json!(voice && !self.is_vault_locked());
         snapshot.settings["personalMail"] = json!(personal_mail && !self.is_vault_locked());
         snapshot.settings["personalDraft"] = json!(personal_draft && !self.is_vault_locked());

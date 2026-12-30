@@ -669,7 +669,7 @@ jobs:
           cargo test --locked --lib native_agent_restore_completes_the_reviewed_tree_after_losing_only_the_intent -- --ignored --test-threads=1 2>&1 | tee ../evidence/agent-resume-restore.log
           grep -F 'native_agent_restore_completes_the_reviewed_tree_after_losing_only_the_intent ... ok' ../evidence/agent-resume-restore.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/agent-resume-restore.log
-          cargo test --locked --lib -- orchestration r291_ r306_ r391_ r396_ r491_ r516_ r546_ r566_ r576_ r596_ r661_ r626_ r651_ r681_ --test-threads=1 --show-output \
+          cargo test --locked --lib -- orchestration r291_ r306_ r391_ r396_ r491_ r516_ r546_ r566_ r576_ r596_ r661_ r626_ r651_ r681_ r691_ --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           python tests/fixtures/test_orchestration_receipts.py
           python tests/fixtures/orchestration_receipts.py ../evidence/unit-regressions.log

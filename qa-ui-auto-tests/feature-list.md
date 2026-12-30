@@ -18740,6 +18740,58 @@ controls:
   selector: '[data-testid="fleet-voice-scope"]'
   kind: display
   optional: true
+- id: fleet-workbook-scope
+  selector: '[data-testid="fleet-workbook-scope"]'
+  kind: display
+  optional: true
+- id: fleet-workbook-choose
+  selector: '[data-testid="fleet-workbook-choose"]'
+  kind: interactive
+  optional: true
+- id: fleet-workbook-source
+  selector: '[data-testid="fleet-workbook-source"]'
+  kind: display
+  optional: true
+- id: fleet-workbook-sheet
+  selector: '[data-testid="fleet-workbook-sheet"]'
+  kind: interactive
+  optional: true
+- id: fleet-workbook-range
+  selector: '[data-testid="fleet-workbook-range"]'
+  kind: interactive
+  optional: true
+- id: fleet-workbook-invalid
+  selector: '[data-testid="fleet-workbook-invalid"]'
+  kind: display
+  optional: true
+- id: fleet-workbook-review
+  selector: '[data-testid="fleet-workbook-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-workbook-stop
+  selector: '[data-testid="fleet-workbook-stop"]'
+  kind: interactive
+  optional: true
+- id: fleet-workbook-clear
+  selector: '[data-testid="fleet-workbook-clear"]'
+  kind: interactive
+  optional: true
+- id: fleet-workbook-progress
+  selector: '[data-testid="fleet-workbook-progress"]'
+  kind: display
+  optional: true
+- id: fleet-workbook-notice
+  selector: '[data-testid="fleet-workbook-notice"]'
+  kind: display
+  optional: true
+- id: fleet-workbook-result
+  selector: '[data-testid="fleet-workbook-result"]'
+  kind: display
+  optional: true
+- id: fleet-workbook-cells
+  selector: '[data-testid="fleet-workbook-cells"]'
+  kind: display
+  optional: true
 - id: fleet-voice-choose
   selector: '[data-testid="fleet-voice-choose"]'
   kind: interactive
@@ -20912,6 +20964,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R691–R695 的 TC-AGENT-169 覆盖本人在主窗口独立核对可见 XLSX 范围、拒绝公式、逐次同意、稀疏位置和取消清除。原生仅替换选择器，系统选择器另验。
 
 R686–R690 的 TC-AGENT-168 逐轮核实原公开文档或已交付的只读快照，区分沿用原内容和发送新提示，验证撤回、草稿失效、未证实投递及最后一轮。真实 LPAC、WASI、受管进程与退出需托管验证。
 

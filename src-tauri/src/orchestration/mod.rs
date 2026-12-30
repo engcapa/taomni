@@ -103,6 +103,7 @@ mod local_archive;
 mod local_document;
 pub(crate) mod local_ocr;
 pub(crate) mod local_voice;
+pub(crate) mod local_workbook;
 pub mod mailbox;
 #[cfg(target_os = "linux")]
 pub(crate) mod managed_pty;

@@ -126,6 +126,7 @@
           "taoffice_signed_image",
           "calculator_signed",
           "module_signed_voice_archive",
+          "agent_owner_workbook",
           "local_servers_http",
           "local_servers_ssh",
           "module_execution",
@@ -344,71 +345,46 @@
           }
         },
         "visual": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "check",
-              "method",
-              "reason"
-            ],
-            "properties": {
-              "check": {
-                "type": "string",
-                "minLength": 1
-              },
-              "method": {
-                "enum": [
-                  "automated",
-                  "manual",
-                  "external",
-                  "not-applicable"
-                ]
-              },
-              "reason": {
-                "type": "string",
-                "minLength": 1
-              }
-            }
-          }
+          "$ref": "#/$defs/evidenceChecks"
         },
         "native": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "check",
-              "method",
-              "reason"
-            ],
-            "properties": {
-              "check": {
-                "type": "string",
-                "minLength": 1
-              },
-              "method": {
-                "enum": [
-                  "automated",
-                  "manual",
-                  "external",
-                  "not-applicable"
-                ]
-              },
-              "reason": {
-                "type": "string",
-                "minLength": 1
-              }
-            }
-          }
+          "$ref": "#/$defs/evidenceChecks"
         }
       }
     }
   },
   "$defs": {
+    "evidenceChecks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "check",
+          "method",
+          "reason"
+        ],
+        "properties": {
+          "check": {
+            "type": "string",
+            "minLength": 1
+          },
+          "method": {
+            "enum": [
+              "automated",
+              "manual",
+              "external",
+              "not-applicable"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
     "ui_standard": {
       "type": "array",
       "minItems": 1,

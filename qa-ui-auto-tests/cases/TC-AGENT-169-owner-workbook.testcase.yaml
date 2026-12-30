@@ -1,0 +1,720 @@
+id: TC-AGENT-169
+title: Read one visible XLSX rectangle privately after a separate owner decision
+description: Use the ordinary main-window Vault and Agent settings. Browser uses the owner-workbook fixture. Native uses the
+  isolated QA chooser with the pinned quarterly workbook, live IPC, Core, policy and original source checks. Test the system
+  chooser separately.
+modes:
+- browser
+- native
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+- agent_owner_workbook
+tags:
+- p0
+- agents
+- regression
+- native-boundary
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=owner-workbook
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-agent-169
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-settings-btn"]:enabled'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- wait_for: '[data-testid="fleet-workbook-choose"]'
+- assert_text:
+    selector: '[data-testid="fleet-workbook-scope"]'
+    contains: No plugin, agent, model or remote service
+- press:
+    selector: '[data-testid="fleet-workbook-choose"]'
+    key: Space
+- wait_for: '[data-testid="fleet-workbook-source"]'
+- assert_focus_on: '[data-testid="fleet-workbook-sheet"]'
+- assert_text:
+    selector: '[data-testid="fleet-workbook-source"]'
+    contains: quarterly.xlsx
+- assert_text:
+    selector: '[data-testid="fleet-workbook-source"]'
+    contains: 7115 bytes
+- assert_text:
+    selector: '[data-testid="fleet-workbook-source"]'
+    contains: ${fixture.agent_workbook_digest}
+- assert_count:
+    selector: '[data-testid="fleet-workbook-sheet"] option'
+    equal: 3
+- assert_count:
+    selector: '[data-testid="fleet-workbook-sheet"] option[value="3"]'
+    equal: 0
+- assert_disabled: '[data-testid="fleet-workbook-range"]'
+- assert_disabled: '[data-testid="fleet-workbook-review"]'
+- assert_disabled: '[data-testid="fleet-workbook-choose"]'
+- assert_not_visible: '[data-testid="fleet-workbook-cells"]'
+- select_option:
+    selector: '[data-testid="fleet-workbook-sheet"]'
+    value: '2'
+- fill:
+    selector: '[data-testid="fleet-workbook-range"]'
+    value: A1:I3
+- press:
+    selector: '[data-testid="fleet-workbook-range"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-workbook-invalid"]'
+    contains: one valid uppercase area
+- assert_focus_on: '[data-testid="fleet-workbook-range"]'
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- fill:
+    selector: '[data-testid="fleet-workbook-range"]'
+    value: A1:B2
+- press:
+    selector: '[data-testid="fleet-workbook-range"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: quarterly.xlsx
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: ${fixture.agent_workbook_digest}
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Inventory · A1:B2 · 4 cells
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: No evaluation or formatting
+- assert_text:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    contains: Read these cells once
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_not_visible: '[data-testid="fleet-workbook-result"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-workbook-notice"]'
+    contains: Review cancelled
+- assert_not_visible: '[data-testid="fleet-workbook-cells"]'
+- assert_not_visible: '[data-testid="fleet-workbook-source"]'
+- assert_focus_on: '[data-testid="fleet-workbook-choose"]'
+- press:
+    selector: '[data-testid="fleet-workbook-choose"]'
+    key: Space
+- wait_for: '[data-testid="fleet-workbook-source"]'
+- assert_focus_on: '[data-testid="fleet-workbook-sheet"]'
+- select_option:
+    selector: '[data-testid="fleet-workbook-sheet"]'
+    value: '1'
+- fill:
+    selector: '[data-testid="fleet-workbook-range"]'
+    value: A1:C2
+- click: '[data-testid="fleet-workbook-review"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Totals · A1:C2 · 6 cells
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-workbook-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-workbook-notice"]'
+    contains: Private workbook unavailable
+- assert_not_visible: '[data-testid="fleet-workbook-progress"]'
+- assert_not_visible: '[data-testid="fleet-workbook-cells"]'
+- assert_not_visible: '[data-testid="fleet-workbook-source"]'
+- assert_focus_on: '[data-testid="fleet-workbook-choose"]'
+- press:
+    selector: '[data-testid="fleet-workbook-choose"]'
+    key: Space
+- wait_for: '[data-testid="fleet-workbook-source"]'
+- assert_focus_on: '[data-testid="fleet-workbook-sheet"]'
+- select_option:
+    selector: '[data-testid="fleet-workbook-sheet"]'
+    value: '2'
+- fill:
+    selector: '[data-testid="fleet-workbook-range"]'
+    value: A1:B2
+- click: '[data-testid="fleet-workbook-review"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Inventory · A1:B2 · 4 cells
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-workbook-cells"]'
+- assert_text:
+    selector: '[data-testid="fleet-workbook-result"]'
+    contains: Cells clear on expiry
+- assert_text:
+    selector: '[data-testid="fleet-workbook-cells"]'
+    contains: Inventory · A1:B2
+- assert_count:
+    selector: '[data-testid="fleet-workbook-cells"] tbody tr'
+    equal: 4
+- assert_text:
+    selector: '[data-testid="fleet-workbook-cells"] tbody tr:nth-child(1) th'
+    contains: A1
+- assert_text:
+    selector: '[data-testid="fleet-workbook-cells"] tbody tr:nth-child(1) td:last-child'
+    contains: Region
+- assert_text:
+    selector: '[data-testid="fleet-workbook-cells"] tbody tr:nth-child(2) th'
+    contains: B1
+- assert_text:
+    selector: '[data-testid="fleet-workbook-cells"] tbody tr:nth-child(2) td:last-child'
+    contains: Available
+- assert_text:
+    selector: '[data-testid="fleet-workbook-cells"] tbody tr:nth-child(3) th'
+    contains: A2
+- assert_text:
+    selector: '[data-testid="fleet-workbook-cells"] tbody tr:nth-child(3) td:last-child'
+    contains: 上海
+- assert_text:
+    selector: '[data-testid="fleet-workbook-cells"] tbody tr:nth-child(4) th'
+    contains: B2
+- assert_text:
+    selector: '[data-testid="fleet-workbook-cells"] tbody tr:nth-child(4) td:last-child'
+    contains: 'true'
+- assert_text:
+    selector: '[data-testid="fleet-workbook-cells"]'
+    contains: Boolean
+- assert_focus_on: '[data-testid="fleet-workbook-clear"]'
+- press:
+    selector: '[data-testid="fleet-workbook-clear"]'
+    key: Space
+- assert_not_visible: '[data-testid="fleet-workbook-cells"]'
+- assert_not_visible: '[data-testid="fleet-workbook-source"]'
+- assert_focus_on: '[data-testid="fleet-workbook-choose"]'
+- press:
+    selector: '[data-testid="fleet-workbook-choose"]'
+    key: Space
+- wait_for: '[data-testid="fleet-workbook-source"]'
+- assert_focus_on: '[data-testid="fleet-workbook-sheet"]'
+- select_option:
+    selector: '[data-testid="fleet-workbook-sheet"]'
+    value: '1'
+- fill:
+    selector: '[data-testid="fleet-workbook-range"]'
+    value: A35:C35
+- click: '[data-testid="fleet-workbook-review"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Totals · A35:C35 · 3 cells
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-workbook-cells"]'
+- assert_count:
+    selector: '[data-testid="fleet-workbook-cells"] tbody tr'
+    equal: 3
+- assert_text:
+    selector: '[data-testid="fleet-workbook-cells"]'
+    contains: Next page
+- assert_text:
+    selector: '[data-testid="fleet-workbook-cells"] tbody tr:nth-child(1) th'
+    contains: A35
+- assert_text:
+    selector: '[data-testid="fleet-workbook-cells"] tbody tr:nth-child(1) td:last-child'
+    contains: Blank
+- assert_text:
+    selector: '[data-testid="fleet-workbook-cells"] tbody tr:nth-child(3) th'
+    contains: C35
+- assert_text:
+    selector: '[data-testid="fleet-workbook-cells"] tbody tr:nth-child(3) td:last-child'
+    contains: Blank
+- click: '[data-testid="fleet-workbook-clear"]'
+- assert_not_visible: '[data-testid="fleet-workbook-cells"]'
+- assert_not_visible: '[data-testid="fleet-workbook-source"]'
+- assert_focus_on: '[data-testid="fleet-workbook-choose"]'
+- press:
+    selector: '[data-testid="fleet-workbook-choose"]'
+    key: Space
+- wait_for: '[data-testid="fleet-workbook-source"]'
+- assert_focus_on: '[data-testid="fleet-workbook-sheet"]'
+- select_option:
+    selector: '[data-testid="fleet-workbook-sheet"]'
+    value: '1'
+- fill:
+    selector: '[data-testid="fleet-workbook-range"]'
+    value: A1
+- click: '[data-testid="fleet-workbook-stop"]'
+- assert_text:
+    selector: '[data-testid="fleet-workbook-notice"]'
+    contains: Review cancelled
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- assert_not_visible: '[data-testid="fleet-workbook-cells"]'
+- assert_not_visible: '[data-testid="fleet-workbook-source"]'
+- assert_focus_on: '[data-testid="fleet-workbook-choose"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Open the main owner workspace with a fresh local Vault and inspect only the public sample details.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-INP-09
+    - UI-FRM-01
+    - UI-FRM-02
+    - UI-FRM-03
+    actions:
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    - 7
+    - 9
+    - 11
+    - 12
+    - 14
+    - 18
+    checkpoints:
+    - step: 6
+      expectation: This disposable profile has no existing credentials.
+    - step: 8
+      expectation: The original owner can initialize Vault explicitly.
+    - step: 10
+      expectation: The owner Vault is now available.
+    - step: 13
+      expectation: The owner subscription is connected.
+    - step: 15
+      expectation: Agent settings belong to this window.
+    - step: 16
+      expectation: The independent local workbook action is available.
+    - step: 17
+      expectation: Show the local-only scope before selection.
+    - step: 19
+      expectation: The owner gets only file details and visible sheets.
+    - step: 20
+      expectation: Select the intended tab explicitly.
+    - step: 21
+      expectation: Display the reviewed basename.
+    - step: 22
+      expectation: Display the exact file length.
+    - step: 23
+      expectation: Compare the entire selected file digest.
+    - step: 24
+      expectation: Only a placeholder and the two visible sheets are offered.
+    - step: 25
+      expectation: Do not expose the hidden sheet as an option.
+    - step: 26
+      expectation: There is no implicit worksheet.
+    - step: 27
+      expectation: A choice is required before review.
+    - step: 28
+      expectation: A second chooser cannot replace the original.
+    - step: 29
+      expectation: No cell data appears before consent.
+    results:
+    - 6
+    - 8
+    - 10
+    - 13
+    - 15
+    - 16
+    - 17
+    - 19
+    - 20
+    - 21
+    - 22
+    - 23
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 29
+  - id: R2
+    requirement: Validate the rectangle and allow the owner to decline the complete target before reading.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-INP-09
+    - UI-FRM-01
+    - UI-FRM-02
+    - UI-FRM-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 30
+    - 31
+    - 32
+    - 36
+    - 37
+    - 46
+    checkpoints:
+    - step: 33
+      expectation: Reject a ninth column with inline guidance.
+    - step: 34
+      expectation: The user can correct the range immediately.
+    - step: 35
+      expectation: Invalid input does not issue a decision.
+    - step: 38
+      expectation: Enter opens review only.
+    - step: 39
+      expectation: The dialog identifies the selected sample.
+    - step: 40
+      expectation: The original digest is still present.
+    - step: 41
+      expectation: Include every selected position in this review.
+    - step: 42
+      expectation: Explain what the owner will receive.
+    - step: 43
+      expectation: Consent is for a single projection.
+    - step: 44
+      expectation: Cancellation receives initial focus.
+    - step: 45
+      expectation: The confirmation itself cannot disclose values.
+    - step: 47
+      expectation: Declining the decision ends the review.
+    - step: 48
+      expectation: No cells remain in this window.
+    - step: 49
+      expectation: Clear the selected file too.
+    - step: 50
+      expectation: Focus returns to the original chooser.
+    results:
+    - 33
+    - 34
+    - 35
+    - 38
+    - 39
+    - 40
+    - 41
+    - 42
+    - 43
+    - 44
+    - 45
+    - 47
+    - 48
+    - 49
+    - 50
+  - id: R3
+    requirement: Do not disclose cached formulas or neighboring plain literals on a rejected selection.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 51
+    - 54
+    - 55
+    - 56
+    - 59
+    checkpoints:
+    - step: 52
+      expectation: The owner gets only file details and visible sheets.
+    - step: 53
+      expectation: Select the intended tab explicitly.
+    - step: 57
+      expectation: Require a new decision for this exact range.
+    - step: 58
+      expectation: Bind sheet, address and full count.
+    - step: 60
+      expectation: The formula range is withheld in full.
+    - step: 61
+      expectation: A safe retry requires a new file selection.
+    - step: 62
+      expectation: The rejected operation no longer reports busy.
+    - step: 63
+      expectation: No cells remain in this window.
+    - step: 64
+      expectation: Clear the selected file too.
+    - step: 65
+      expectation: Focus returns to the original chooser.
+    results:
+    - 52
+    - 53
+    - 57
+    - 58
+    - 60
+    - 61
+    - 62
+    - 63
+    - 64
+    - 65
+  - id: R4
+    requirement: Approve one Inventory rectangle and check typed values, coordinates and explicit disposal.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 66
+    - 69
+    - 70
+    - 71
+    - 74
+    - 89
+    checkpoints:
+    - step: 67
+      expectation: The owner gets only file details and visible sheets.
+    - step: 68
+      expectation: Select the intended tab explicitly.
+    - step: 72
+      expectation: Require a new decision for this exact range.
+    - step: 73
+      expectation: Bind sheet, address and full count.
+    - step: 75
+      expectation: Display the authorized result in the same window.
+    - step: 76
+      expectation: Explain the transient result.
+    - step: 77
+      expectation: Show the exact sheet and range as the caption.
+    - step: 78
+      expectation: Only the four selected positions are rendered.
+    - step: 79
+      expectation: The row is bound to A1.
+    - step: 80
+      expectation: Check the literal value stored at A1.
+    - step: 81
+      expectation: The row is bound to B1.
+    - step: 82
+      expectation: Check the literal value stored at B1.
+    - step: 83
+      expectation: The row is bound to A2.
+    - step: 84
+      expectation: Check the literal value stored at A2.
+    - step: 85
+      expectation: The row is bound to B2.
+    - step: 86
+      expectation: Check the literal value stored at B2.
+    - step: 87
+      expectation: The type is visible separately from the stored value.
+    - step: 88
+      expectation: Keyboard focus reaches the immediate clear action.
+    - step: 90
+      expectation: No cells remain in this window.
+    - step: 91
+      expectation: Clear the selected file too.
+    - step: 92
+      expectation: Focus returns to the original chooser.
+    results:
+    - 67
+    - 68
+    - 72
+    - 73
+    - 75
+    - 76
+    - 77
+    - 78
+    - 79
+    - 80
+    - 81
+    - 82
+    - 83
+    - 84
+    - 85
+    - 86
+    - 87
+    - 88
+    - 90
+    - 91
+    - 92
+  - id: R5
+    requirement: A sparse row keeps both blank positions without releasing adjacent data. The user can also cancel at the
+      form.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-INP-09
+    - UI-FRM-01
+    - UI-FRM-02
+    - UI-FRM-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 93
+    - 96
+    - 97
+    - 98
+    - 101
+    - 109
+    - 113
+    - 116
+    - 117
+    - 118
+    checkpoints:
+    - step: 94
+      expectation: The owner gets only file details and visible sheets.
+    - step: 95
+      expectation: Select the intended tab explicitly.
+    - step: 99
+      expectation: Require a new decision for this exact range.
+    - step: 100
+      expectation: Bind sheet, address and full count.
+    - step: 102
+      expectation: The independent sparse range can now be read.
+    - step: 103
+      expectation: No values outside this row and rectangle are included.
+    - step: 104
+      expectation: The interior literal survives.
+    - step: 105
+      expectation: Verify the edge at A35.
+    - step: 106
+      expectation: Preserve the blank at A35.
+    - step: 107
+      expectation: Verify the edge at C35.
+    - step: 108
+      expectation: Preserve the blank at C35.
+    - step: 110
+      expectation: No cells remain in this window.
+    - step: 111
+      expectation: Clear the selected file too.
+    - step: 112
+      expectation: Focus returns to the original chooser.
+    - step: 114
+      expectation: The owner gets only file details and visible sheets.
+    - step: 115
+      expectation: Select the intended tab explicitly.
+    - step: 119
+      expectation: Stop discards the unsubmitted range.
+    - step: 120
+      expectation: The cancelled target is never approved.
+    - step: 121
+      expectation: No cells remain in this window.
+    - step: 122
+      expectation: Clear the selected file too.
+    - step: 123
+      expectation: Focus returns to the original chooser.
+    - step: 124
+      expectation: No unhandled error escaped the owner flow.
+    results:
+    - 94
+    - 95
+    - 99
+    - 100
+    - 102
+    - 103
+    - 104
+    - 105
+    - 106
+    - 107
+    - 108
+    - 110
+    - 111
+    - 112
+    - 114
+    - 115
+    - 119
+    - 120
+    - 121
+    - 122
+    - 123
+    - 124
+  visual:
+  - check: Inspect the range form, limited result and same-window confirmation
+    method: manual
+    reason: Check English and Chinese, both themes, font-size endpoints, narrow windows and label expansion. Verify all labels,
+      inline errors, full digest, blank boundaries, long wrapped values, the scroll region, focus recovery and temporary status
+      remain legible.
+  native:
+  - check: Retain matching source, isolated app ID, runner receipts, workbook identity, decisions and unchanged file evidence
+      on each desktop platform
+    method: automated
+    reason: The dedicated fixture places only the pinned public sample in the QA cache. The original main window uses a real
+      Vault and invokes the desktop broker. Check the consent, withheld formula range, repeat selection, two independent results,
+      clearing and teardown.
+  - check: Separately use the original OS picker in an empty isolated QA profile without the staged sample
+    method: external
+    reason: Verify Space on Choose opens the system dialog, Escape in the dialog cancels without selecting a file, and Escape
+      in the range field cancels only this review. Exercise Enter, held keys, IME composition, Tab and focus restoration through
+      the OS without a menu accelerator or duplicate dispatch. Reject linked, replaced, malformed, remote and private profile
+      sources. Check a second window, Vault lock, subscription loss, renderer replacement, a two-minute expiration and recovery
+      through a fresh selection.
+  - check: Inspect approval scope and non-disclosure independently
+    method: external
+    reason: Require no file metadata or cells in audit, logs, chat, worker input, clipboard writes, backups or module and
+      model traffic. Revoke or change the decision before release, cancel during projection, and confirm no stale display
+      or reusable access. Reject hidden blank rows and columns, merged cells, styled date caches, external links and repeated
+      relationship targets. Retain no real user data.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CTL-01
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-FRM-01
+- UI-FRM-02
+- UI-FRM-03
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-INP-09
+- UI-KEY-01
+- UI-SEL-01

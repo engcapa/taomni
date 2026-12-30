@@ -318,9 +318,12 @@ pub(super) fn dispatch_has_public_code_egress(
             )
         })
         || grant.actions.iter().any(|action| {
-            // An exact owner media review has no dispatch, worktree,
+            // An exact owner file review has no dispatch, worktree,
             // other action, secondary label or shared destination.
-            if matches!(action.as_str(), "ocr.recognize" | "voice.transcribe") {
+            if matches!(
+                action.as_str(),
+                "ocr.recognize" | "voice.transcribe" | "viewer.read_xlsx"
+            ) {
                 let owner =
                     AuthenticatedPrincipal::desktop_human("main", principal.authenticated_at_ms);
                 return principal != &owner
