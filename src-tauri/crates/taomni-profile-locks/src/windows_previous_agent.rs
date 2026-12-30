@@ -9,6 +9,7 @@ use crate::restore_parent::PREVIOUS;
 
 #[path = "windows_restore_parent.rs"]
 mod parent;
+pub use parent::pending_agent_restore;
 pub use parent::{
     inspect_restore_parents, list_restore_parents_offline, review_closed_agent_member,
     review_committed_agent_member, review_published_agent_member, review_replaced_agent_member,

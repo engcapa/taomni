@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 #[path = "windows_staged_archive.rs"]
 mod staged_archive;
+pub use staged_archive::pending_agent_restore;
 pub use staged_archive::{
     inspect_previous_agents, inspect_restore_parents, list_previous_agents_offline,
     list_restore_parents_offline, review_closed_agent_member, review_committed_agent_member,

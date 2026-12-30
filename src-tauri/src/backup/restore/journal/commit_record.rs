@@ -94,18 +94,21 @@ fn save(record: Option<Record>, persist: impl FnOnce(&Record) -> bool) {
 }
 
 #[cfg(windows)]
-pub(super) fn preserve(root: &Path, intent: &RestoreIntent, journal: &RestoreJournal) {
+pub(super) fn preserve(root: &Path, intent: &RestoreIntent, journal: &RestoreJournal) -> bool {
     use taomni_profile_locks::windows_private_files::write_private_atomic;
     let backups = root.join("backups");
+    let mut saved = false;
     save(record(root, intent, journal), |record| {
         let Ok(folder) = super::Directory::open(&backups) else {
             return false;
         };
         let path = backups.join(&record.name);
-        matches!(folder.member(&path), Ok(false))
+        saved = matches!(folder.member(&path), Ok(false))
             && write_private_atomic(&path, record.value.as_bytes(), false).is_ok()
-            && matches!(folder.member(&path), Ok(true))
+            && matches!(folder.member(&path), Ok(true));
+        saved
     });
+    saved
 }
 
 #[cfg(test)]

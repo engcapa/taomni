@@ -16,8 +16,8 @@ pub(super) fn save_commit_record(
     root: &Path,
     intent: &super::RestoreIntent,
     journal: &RestoreJournal,
-) {
-    commit_record::preserve(root, intent, journal);
+) -> bool {
+    commit_record::preserve(root, intent, journal)
 }
 
 const ERROR: &str = "Agent recovery set changed. Recovery files retained.";
@@ -118,6 +118,8 @@ const BLOCKED: &str = concat!(
     "use --agent-published-members. If either control is missing, stop using these commands. ",
     "Only if the original committed journal remains and both the intent and staging are absent, ",
     "preserve independent evidence and use --agent-closed-members --commit-sha256 <trusted-digest>. ",
+    "If the instruction is gone but the entire staged set remains, --agent-staged-remainder ",
+    "can check only the staged Agent file, and only after all numbered files are private. ",
     "Never use the surviving journal itself as its own witness. ",
     "Never approve unknown or writable history."
 );
@@ -203,6 +205,7 @@ std::thread_local! {
     pub(super) static INTERRUPT_ONCE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     pub(super) static INTERRUPT_AFTER_MOVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     pub(super) static INTERRUPT_AFTER_PUBLISH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub(super) static INTERRUPT_AFTER_INTENT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     pub(super) static INTERRUPT_AFTER_CLEANUP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     pub(super) static INTERRUPT_AFTER_COMPATIBILITY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }

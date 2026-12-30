@@ -49,6 +49,7 @@ enum Stage {
     Partial,
     Published,
     Closed([u8; 32]),
+    Remaining([u8; 32]),
 }
 
 impl Stage {
@@ -75,8 +76,10 @@ impl Journal {
     fn open(path: &Path, phase: Stage) -> io::Result<Self> {
         let (base, plan) = PinnedProfile::open(path, phase)?;
         let volume = base.volume;
-        let staging = if matches!(phase, Stage::Closed(_)) {
-            if !plan.stage.is_empty() || present(&path.join(STAGED))? {
+        let staging = if matches!(phase, Stage::Closed(_) | Stage::Remaining(_)) {
+            if !plan.stage.is_empty()
+                || present(&path.join(STAGED))? != matches!(phase, Stage::Remaining(_))
+            {
                 return Err(unsafe_object());
             }
             None
@@ -117,7 +120,10 @@ impl Journal {
                 Region::open(folder, names, volume)
             })
             .transpose()?;
-        let progress = if matches!(phase, Stage::Partial | Stage::Published | Stage::Closed(_)) {
+        let progress = if matches!(
+            phase,
+            Stage::Partial | Stage::Published | Stage::Closed(_) | Stage::Remaining(_)
+        ) {
             // Both post-move scopes require the original private folder,
             // even when the previous family was empty.
             let archive = previous.as_ref().ok_or_else(unsafe_object)?;
@@ -125,14 +131,16 @@ impl Journal {
             let visible = MEMBERS.map(|name| rolling.entries[name].is_some());
             let current = match phase {
                 Stage::Partial => plan.partial_rotation(moved, visible),
-                Stage::Published | Stage::Closed(_) => plan.published_rotation(moved, visible),
+                Stage::Published | Stage::Closed(_) | Stage::Remaining(_) => {
+                    plan.published_rotation(moved, visible)
+                }
                 Stage::Uncommitted | Stage::Replaced | Stage::Original => None,
             };
             Some(current.ok_or_else(unsafe_object)?)
         } else {
             None
         };
-        let published_companions = if matches!(phase, Stage::Closed(_)) {
+        let published_companions = if matches!(phase, Stage::Closed(_) | Stage::Remaining(_)) {
             Some(
                 plan.closed_companions(|name| rolling.entries[name].is_some())
                     .ok_or_else(unsafe_object)?,
@@ -154,6 +162,9 @@ impl Journal {
                 permitted(record.name),
                 false,
             )?;
+            if matches!(phase, Stage::Remaining(_)) && entry.proof.change {
+                return Err(unsafe_object());
+            }
             entries.insert(ordinal, entry);
         }
         Ok(Self {
@@ -172,7 +183,10 @@ impl Journal {
     }
 
     fn verify_bytes(&self) -> io::Result<Option<ReplacementProgress>> {
-        let mut left = LIMIT;
+        self.verify_budget(LIMIT)
+    }
+
+    fn verify_budget(&self, mut left: u64) -> io::Result<Option<ReplacementProgress>> {
         let replacement = self.base.verify_active(&self.plan, &mut left)?;
         for (name, (expected, bytes)) in &self.plan.stage {
             let (_, databases) = self.staging.as_ref().ok_or_else(unsafe_object)?;
@@ -426,6 +440,9 @@ impl Journal {
     }
 }
 
+#[path = "windows_pending_agent_restore.rs"]
+pub mod pending_agent_restore;
+
 #[path = "windows_replaced_member.rs"]
 mod replaced;
 pub use replaced::review_replaced_agent_member;
@@ -523,9 +540,11 @@ fn complete(
     selected: Option<(&str, u32, usize, usize)>,
     confirm: impl FnOnce(&JournalReview, &RotationProgress, usize, &[u8]) -> bool,
 ) -> io::Result<Option<(JournalReview, RotationProgress, usize)>> {
-    if selected.is_some_and(|(id, n, moved, published)| {
-        !valid_id(id) || n >= 12 || moved > 4 || !(1..=4).contains(&published)
-    }) {
+    if matches!(stage, Stage::Remaining(_))
+        || selected.is_some_and(|(id, n, moved, published)| {
+            !valid_id(id) || n >= 12 || moved > 4 || !(1..=4).contains(&published)
+        })
+    {
         return Err(unsafe_object());
     }
     let (journal, proof, review) = Journal::inspected(path, stage)?;

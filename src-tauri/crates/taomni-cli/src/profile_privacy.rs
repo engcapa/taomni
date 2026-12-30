@@ -17,6 +17,8 @@ mod replaced_member;
 mod restore_parent;
 #[path = "profile_rotating_member.rs"]
 mod rotating_member;
+#[path = "profile_staged_remainder.rs"]
+mod staged_remainder;
 #[path = "profile_staging.rs"]
 mod staging;
 #[path = "profile_uncommitted_member.rs"]
@@ -49,6 +51,14 @@ fn failure(code: &str, status: u8) -> ExitCode {
 }
 
 pub(super) fn run(args: &[String]) -> ExitCode {
+    if args.first().is_some_and(|v| {
+        matches!(
+            v.as_str(),
+            "--agent-staged-remainder" | "--agent-protect-staged-remainder"
+        )
+    }) {
+        return staged_remainder::run(args);
+    }
     if args.first().is_some_and(|v| {
         matches!(
             v.as_str(),

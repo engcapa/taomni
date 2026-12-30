@@ -293,3 +293,6 @@ mod uncommitted;
 
 #[path = "closed_journal_tests.rs"]
 mod closed;
+
+#[path = "pending_journal_tests.rs"]
+mod pending;

@@ -2,6 +2,8 @@
 mod agent_copies;
 #[cfg(test)]
 mod agent_tests;
+#[cfg(any(windows, test))]
+mod pending_stage;
 
 use super::super::{manifest::file_sha256, plugins};
 use super::agent;
@@ -155,6 +157,8 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
         // before independent offline verification of its original journal.
         #[cfg(windows)]
         agent_copies::check_numbered_permissions(app_data, &journal)?;
+        #[cfg(windows)]
+        pending_stage::preflight(app_data, &journal)?;
         journal.profile_generation = Some(crate::runtime::generation::recover_restore(
             app_data,
             journal.profile_generation.as_ref(),
@@ -197,6 +201,12 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
         let root = Directory::open(app_data)?;
         root.family(true)?;
         Some(root)
+    } else {
+        None
+    };
+    #[cfg(windows)]
+    let original_stage = if agent_root.is_some() {
+        pending_stage::prepare(app_data, &intent)
     } else {
         None
     };
@@ -440,10 +450,17 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
     // Only the initial, fully authorized path can issue this separate
     // receipt. A restart must never vouch for a surviving journal.
     #[cfg(windows)]
-    if agent_directories.is_some() {
-        agent_copies::save_commit_record(app_data, &intent, &journal);
+    if agent_directories.is_some()
+        && agent_copies::save_commit_record(app_data, &intent, &journal)
+        && let Some(prepared) = original_stage
+    {
+        pending_stage::preserve(app_data, &journal, prepared);
     }
     std::fs::remove_file(&intent_path).map_err(|e| e.to_string())?;
+    #[cfg(all(windows, test))]
+    if agent_copies::INTERRUPT_AFTER_INTENT.with(|stop| stop.replace(false)) {
+        return Err("Hosted interruption after intent removal".into());
+    }
     std::fs::remove_dir_all(&pending).map_err(|e| e.to_string())?;
     #[cfg(all(windows, test))]
     if agent_copies::INTERRUPT_AFTER_CLEANUP.with(|stop| stop.replace(false)) {

@@ -6,6 +6,7 @@
 //! not the trusted SID itself, SYSTEM or a machine administrator.
 #[path = "windows_private_sqlite.rs"]
 mod sqlite;
+pub use sqlite::pending_agent_restore;
 pub use sqlite::{
     JournalMember, JournalReview, LeaseBatch, LeaseReview, PreviousCopies, PreviousCopy,
     PrivateSqlite, PrivateSqliteDirectory, PrivateWriter, ReplacementProgress, RestoreParent,

@@ -298,6 +298,7 @@ pub use crate::previous_agent::{PreviousCopies, PreviousCopy};
 pub use crate::restore_parent::{RestoreParent, RestoreParents};
 pub use crate::safety_copy::SafetyCopyReview;
 pub use crate::staged_archive::StagedArchiveReview;
+pub use safety_copy::pending_agent_restore;
 pub use safety_copy::{
     inspect_previous_agents, inspect_restore_parents, list_previous_agents_offline,
     list_restore_parents_offline, review_closed_agent_member, review_committed_agent_member,

@@ -13945,6 +13945,54 @@ controls:
   selector: '[data-testid="backup-journal-phase"]'
   kind: interactive
   optional: true
+- id: backup-remainder-guide
+  selector: '[data-testid="backup-remainder-guide"]'
+  kind: display
+  optional: true
+- id: backup-remainder-source
+  selector: '[data-testid="backup-remainder-source"]'
+  kind: interactive
+  optional: true
+- id: backup-remainder-stop
+  selector: '[data-testid="backup-remainder-stop"]'
+  kind: display
+  optional: true
+- id: backup-remainder-command
+  selector: '[data-testid="backup-remainder-command"]'
+  kind: display
+  optional: true
+- id: backup-remainder-result
+  selector: '[data-testid="backup-remainder-result"]'
+  kind: interactive
+  optional: true
+- id: backup-remainder-staged
+  selector: '[data-testid="backup-remainder-staged"]'
+  kind: interactive
+  optional: true
+- id: backup-remainder-numbered
+  selector: '[data-testid="backup-remainder-numbered"]'
+  kind: interactive
+  optional: true
+- id: backup-remainder-previous
+  selector: '[data-testid="backup-remainder-previous"]'
+  kind: interactive
+  optional: true
+- id: backup-remainder-mismatch
+  selector: '[data-testid="backup-remainder-mismatch"]'
+  kind: display
+  optional: true
+- id: backup-remainder-original
+  selector: '[data-testid="backup-remainder-original"]'
+  kind: interactive
+  optional: true
+- id: backup-remainder-history
+  selector: '[data-testid="backup-remainder-history"]'
+  kind: interactive
+  optional: true
+- id: backup-remainder-next
+  selector: '[data-testid="backup-remainder-next"]'
+  kind: display
+  optional: true
 - id: backup-closed-guide
   selector: '[data-testid="backup-closed-guide"]'
   kind: display
@@ -21404,6 +21452,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R756–R760 的 TC-AGENT-182 仅对应已清除原指令、原提交日志和完整暂存组仍在的 Windows 独立核验。两个原始摘要、各组数量及只读历史均须独立核实，撤回、来源变化和丢失回执后清除示例。原生另以隔离 Windows 原还原、真实 NTFS 及离线 CLI 和连续启动证据核验。
 
 R751–R755 的 TC-AGENT-181 核对受限续期时原限额、已付回合数、已结算额和剩余额度，验证多一纳美元、撤销、收不到回执与待决冻结。实际逐笔结算、入账更正、划转事务及后续预留须另取原生证据。
 

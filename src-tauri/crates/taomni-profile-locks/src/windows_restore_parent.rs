@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[path = "windows_journal_member.rs"]
 mod journal;
+pub use journal::pending_agent_restore;
 pub use journal::{
     review_closed_agent_member, review_committed_agent_member, review_published_agent_member,
     review_replaced_agent_member, review_rotating_agent_member, review_uncommitted_agent_member,

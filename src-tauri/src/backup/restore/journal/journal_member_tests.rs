@@ -430,3 +430,6 @@ mod replaced;
 
 #[path = "closed_member_tests.rs"]
 mod closed;
+
+#[path = "pending_member_tests.rs"]
+mod pending;

@@ -223,6 +223,45 @@ fn staged(intent: Intent) -> Option<(Staged, Vec<&'static str>)> {
     stage.contains_key(MEMBERS[0]).then_some((stage, order))
 }
 
+// Only the authorized, direct restore path can bind an intact residue.
+// Existing partially cleaned or resumed trees do not qualify.
+pub(crate) const REMAINDER_LIMIT: u64 = 64 * 1024 * 1024;
+
+pub(crate) fn pending_manifest(intent: &[u8]) -> Option<Staged> {
+    if intent.len() > CONTROL_LIMIT {
+        return None;
+    }
+    let (stage, _) = staged(serde_json::from_slice(intent).ok()?)?;
+    if (stage.contains_key(NOTES[0]) && !stage.contains_key(SESSION[0]))
+        || stage
+            .values()
+            .any(|(sha, _)| sha.bytes().all(|x| x == b'0'))
+        || stage.values().map(|v| v.1).sum::<u64>() > REMAINDER_LIMIT
+    {
+        return None;
+    }
+    Some(stage)
+}
+
+pub(crate) fn pending_primaries(plan: &Plan) -> Option<Vec<&'static str>> {
+    if !plan.stage.is_empty() || !plan.replacement_order.is_empty() {
+        return None;
+    }
+    let mut names = vec![];
+    for primary in [MEMBERS[0], SESSION[0], NOTES[0]] {
+        if plan.numbered.values().any(|v| v.name == primary) {
+            names.push(primary);
+        }
+    }
+    if names.first() != Some(&MEMBERS[0])
+        || (names.contains(&NOTES[0]) && !names.contains(&SESSION[0]))
+    {
+        return None;
+    }
+    names.sort_unstable();
+    Some(names)
+}
+
 pub(crate) fn parse(profile: &Path, state: &[u8], intent: &[u8], journal: &[u8]) -> Option<Plan> {
     parse_phase(profile, state, intent, journal, true)
 }

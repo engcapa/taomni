@@ -311,3 +311,6 @@ mod replaced;
 
 #[path = "windows_closed_member_tests.rs"]
 mod closed;
+
+#[path = "windows_pending_member_tests.rs"]
+mod pending;

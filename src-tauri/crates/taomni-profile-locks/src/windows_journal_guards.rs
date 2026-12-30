@@ -9,7 +9,7 @@ use crate::committed_journal::{
 use std::io::{Read, Seek};
 use zeroize::Zeroizing;
 
-const PROFILE_STATE: &str = ".profile-state.json";
+pub(super) const PROFILE_STATE: &str = ".profile-state.json";
 const STATE_LOCK: &str = "profile-state.lock";
 const LOCKS: &str = ".profile-locks";
 const MODE: &str = ".mobile-mode.lock";
@@ -21,7 +21,7 @@ pub(super) fn size(file: &File) -> io::Result<u64> {
     Ok(u64::from(info.file_size_high) << 32 | u64::from(info.file_size_low))
 }
 
-fn document(file: &File, limit: usize) -> io::Result<Zeroizing<Vec<u8>>> {
+pub(super) fn document(file: &File, limit: usize) -> io::Result<Zeroizing<Vec<u8>>> {
     let bytes = size(file)?;
     if bytes == 0 || bytes > limit as u64 {
         return Err(unsafe_object());
@@ -50,7 +50,7 @@ pub(super) fn verify_hash(
     Ok(())
 }
 
-fn hash_file(file: &File, left: &mut u64, primary: bool) -> io::Result<String> {
+pub(super) fn hash_file(file: &File, left: &mut u64, primary: bool) -> io::Result<String> {
     let bytes = size(file)?;
     if primary && bytes == 0 {
         return Err(unsafe_object());
@@ -116,7 +116,12 @@ pub(super) fn note(
     stamp(out, &target.pin.dir.handle)
 }
 
-fn records(root: &Root, files: &Entries, volume: u32, out: &mut Vec<u8>) -> io::Result<()> {
+pub(super) fn records(
+    root: &Root,
+    files: &Entries,
+    volume: u32,
+    out: &mut Vec<u8>,
+) -> io::Result<()> {
     check_entries(root, files, Role::Private)?;
     for (name, saved) in files {
         append_entry(out, name, saved.as_ref().map(|e| &e.proof));
@@ -173,7 +178,7 @@ pub(super) struct Profile {
     path: PathBuf,
     locks: Region,
     migration: Option<Region>,
-    controls: Entries,
+    pub(super) controls: Entries,
     stage: Stage,
     documents: [Option<[u8; 32]>; 3],
 }
@@ -239,32 +244,33 @@ impl Profile {
         let state = document(item(&controls, PROFILE_STATE)?, STATE_LIMIT)?;
         let journal = document(item(&controls, JOURNAL)?, CONTROL_LIMIT)?;
         let exact_journal: [u8; 32] = Sha256::digest(journal.as_slice()).into();
-        let (plan, intent_digest) = if let Stage::Closed(expected) = stage {
-            if expected != exact_journal
-                || controls[INTENT].is_some()
-                || present(&path.join(STAGED))?
-            {
-                return Err(unsafe_object());
-            }
-            let plan = parse_closed(path, &state, &journal).ok_or_else(unsafe_object)?;
-            for primary in [MEMBERS[0], SESSION[0], NOTES[0]] {
-                if plan.numbered.values().any(|v| v.name == primary)
-                    && size(item(&controls, primary)?)? == 0
+        let (plan, intent_digest) =
+            if let Stage::Closed(expected) | Stage::Remaining(expected) = stage {
+                if expected != exact_journal
+                    || controls[INTENT].is_some()
+                    || present(&path.join(STAGED))? != matches!(stage, Stage::Remaining(_))
                 {
                     return Err(unsafe_object());
                 }
-            }
-            (plan, None)
-        } else {
-            let intent = document(item(&controls, INTENT)?, CONTROL_LIMIT)?;
-            let plan = if stage.before_commit() {
-                parse_uncommitted(path, &state, &intent, &journal)
+                let plan = parse_closed(path, &state, &journal).ok_or_else(unsafe_object)?;
+                for primary in [MEMBERS[0], SESSION[0], NOTES[0]] {
+                    if plan.numbered.values().any(|v| v.name == primary)
+                        && size(item(&controls, primary)?)? == 0
+                    {
+                        return Err(unsafe_object());
+                    }
+                }
+                (plan, None)
             } else {
-                parse(path, &state, &intent, &journal)
-            }
-            .ok_or_else(unsafe_object)?;
-            (plan, Some(Sha256::digest(intent.as_slice()).into()))
-        };
+                let intent = document(item(&controls, INTENT)?, CONTROL_LIMIT)?;
+                let plan = if stage.before_commit() {
+                    parse_uncommitted(path, &state, &intent, &journal)
+                } else {
+                    parse(path, &state, &intent, &journal)
+                }
+                .ok_or_else(unsafe_object)?;
+                (plan, Some(Sha256::digest(intent.as_slice()).into()))
+            };
         let mut fresh = Vec::new();
         records(root, &controls, volume, &mut fresh)?;
         if fresh != initial {
@@ -326,7 +332,12 @@ impl Profile {
 
     pub(super) fn check(&self) -> io::Result<Vec<u8>> {
         self.owner.check()?;
-        let mut out = if matches!(self.stage, Stage::Closed(_)) {
+        let mut out = if matches!(self.stage, Stage::Remaining(_)) {
+            if self.controls[INTENT].is_some() || !present(&self.path.join(STAGED))? {
+                return Err(unsafe_object());
+            }
+            b"taomni.agent.staged-remainder-journal.v1\0".to_vec()
+        } else if matches!(self.stage, Stage::Closed(_)) {
             if self.controls[INTENT].is_some() || present(&self.path.join(STAGED))? {
                 return Err(unsafe_object());
             }
@@ -367,7 +378,7 @@ impl Profile {
         {
             let Some(digest) = digest else {
                 if key != INTENT
-                    || !matches!(self.stage, Stage::Closed(_))
+                    || !matches!(self.stage, Stage::Closed(_) | Stage::Remaining(_))
                     || self.controls[INTENT].is_some()
                 {
                     return Err(unsafe_object());
