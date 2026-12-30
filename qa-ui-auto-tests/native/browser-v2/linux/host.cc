@@ -71,17 +71,19 @@ class Child {
   pid_t pid_ = -1;
 };
 
-void run() {
+void run(qa::roles::DisplayScope scope) {
+  const bool blank_only = scope == qa::roles::DisplayScope::HostedBlank;
   int control = qa::inherited_socket(qa::kHost);
   qa::Channel owner(control, getppid());
-  qa::check(!owner.connect_to_owner("host"));
-  qa::check(qa::roles::installed_images(qa::kHost) && !qa::roles::display_probe_mount());
+  if (blank_only) owner.connect_hosted_display("host");
+  else qa::check(!owner.connect_to_owner("host"));
+  qa::check(qa::roles::installed_images(qa::kHost) && qa::roles::display_scope() == scope);
   Child child;
   auto client = child.connect();
-  client.accept_client();
+  client.accept_client(blank_only);
   owner.send("engine");
   auto until = Clock::now() + std::chrono::milliseconds(qa::kIdleMs);
-  qa::ControlOrder order;
+  qa::ControlOrder order(blank_only);
   while (Clock::now() < until) {
     if (!order.closing() && owner.readable(10)) {
       auto command = owner.receive(0);
@@ -105,8 +107,10 @@ void run() {
 
 int main(int argc, char**) {
   try {
-    qa::check(argc == 1 && qa::roles::installed_images(qa::kHost) && !qa::roles::display_probe_mount());
-    run();
+    qa::check(argc == 1 && qa::roles::installed_images(qa::kHost));
+    auto scope = qa::roles::display_scope();
+    qa::check(scope != qa::roles::DisplayScope::DirectBlank);
+    run(scope);
     return 0;
   } catch (...) {
     std::fputs("CEF QA supervisor refused the session\n", stderr);

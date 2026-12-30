@@ -8,7 +8,11 @@ int main() {
   const bool host = qa::roles::installed_images(qa::kHost);
   if ((client && host) || qa::roles::installed_images("unknown")) return 1;
   try {
-    if (qa::roles::display_probe_mount()) return std::puts(client ? "display" : "denied") < 0;
+    auto scope = qa::roles::display_scope();
+    if (scope == qa::roles::DisplayScope::DirectBlank)
+      return std::puts(client ? "display" : "denied") < 0;
+    if (scope == qa::roles::DisplayScope::HostedBlank)
+      return std::puts((client || host) ? "hosted" : "denied") < 0;
   } catch (const std::runtime_error&) {
     return std::puts("denied") < 0;
   }

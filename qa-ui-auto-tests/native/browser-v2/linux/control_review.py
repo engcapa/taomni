@@ -65,6 +65,8 @@ def admission_evidence(result: dict) -> list[str]:
         reasons.add("blank-only-gpu-order")
     if "displayBlankControl" in result:
         reasons.add("blank-only-display")
+    if "hostDisplayBlankControl" in result:
+        reasons.add("blank-only-host-display")
     reasons.update(refusals(result.get("startupDiagnostics")))
     reasons.update(launch_evidence.refusals(result))
     if not offline_profile.valid(result.get("offlineProfile")):

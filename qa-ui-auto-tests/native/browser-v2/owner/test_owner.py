@@ -20,13 +20,16 @@ from run_owner import bound, check
 def blank():
     events = ["display-blank", "initialized", "blank"]
     app = dict(pid=3, parent=2, role="browser", inheritedControl=True,
-               imageKnown=True, mappedExpectedCef=True, loaderOverride=False)
-    return dict(schema="taomni-linux-qa-blank-owner-v1", mode="display-blank", topology="direct",
+               imageKnown=True, mappedExpectedCef=True, loaderOverride=False,
+               desktopHold={"threads": 7, "durationNs": 1000})
+    return dict(schema="taomni-linux-qa-blank-owner-v2", mode="display-blank", topology="direct",
                 controller=2, owner=3, events=events, fixtureReleased=False, sandboxGatePassed=False,
                 forcedOwnerCleanup=False, offlineProfile={"hosts": "files", "readOnlyFiles": 2,
                                                          "desktopModules": 0},
                 displayBlankControl=True, pongs=3, requestGuards=[True] * 3,
-                heartbeatMs=[1, 2, 3], samples=[{"ms": i, "roles": [app.copy()]} for i in range(4, 7)],
+                heartbeatMs=[1, 2, 3], samples=[
+                    {"ms": i, "roles": [app.copy()], "blockers": ["desktop-ownership-only"]} for i in range(4, 7)
+                ],
                 timeline=[{"event": name, "ms": i} for i, name in enumerate(events)],
                 startTraffic=dict.fromkeys(offline_traffic.FIELDS, 0),
                 decisionTraffic=dict.fromkeys(offline_traffic.FIELDS, 0))
@@ -62,6 +65,7 @@ class DesktopOwnerTests(unittest.TestCase):
         check(blank(), "display-blank", "blank")
         for name, value in (("pongs", 4), ("fixtureReleased", True), ("frames", {}),
                             ("topology", "host"), ("sandboxGatePassed", True),
+                            ("hostDisplayBlankControl", False), ("hostDisplayBlankControl", True),
                             ("requestGuards", [True, 1, True]), ("heartbeatMs", [1, 3000, 2]),
                             ("controller", 1), ("owner", 4), ("mode", "direct"),
                             ("forcedOwnerCleanup", True), ("gpuOrderControl", True)):
@@ -72,6 +76,17 @@ class DesktopOwnerTests(unittest.TestCase):
             data["samples"][i]["roles"][0]["parent"] = 9
             with self.assertRaises(ValueError):
                 check(data, "display-blank", "blank")
+
+    def test_reject_late_or_unaudited_descriptor_snapshot(self):
+        for field, value in (("threads", 0), ("durationNs", -1), ("durationNs", 500_000_000)):
+            row = blank()
+            row["samples"][1]["roles"][0]["desktopHold"][field] = value
+            with self.assertRaises(ValueError):
+                check(row, "display-blank", "blank")
+        row = blank()
+        row["samples"][1]["blockers"].clear()
+        with self.assertRaises(ValueError):
+            check(row, "display-blank", "blank")
 
     def test_host_must_terminate_the_external_channel(self):
         host = dict(role="supervisor", pid=3, parent=2, inheritedControl=True)
@@ -90,10 +105,11 @@ class DesktopOwnerTests(unittest.TestCase):
         closed["samples"][0]["ms"] += 1
         with self.assertRaises(ValueError):
             pair(data, closed)
-        capture = {"schema": "taomni-linux-owner-v1", "displayOnly": True,
+        capture = {"schema": "taomni-linux-owner-v2", "displayOnly": True,
                    "complete": True, "cleanup": True, "fixtureReleased": False,
                    "sandboxGatePassed": False,
-                   "runs": [{"mode": "display-blank", "action": action} for action in ("close", "kill")]}
+                   "runs": [{"mode": m, "action": a} for m in ("host-display-blank", "display-blank")
+                            for a in ("close", "kill")]}
         selection(capture)
         for change in ({"controls": []}, {"displayOnly": False}, {"runs": capture["runs"][::-1]},
                        {"runs": capture["runs"][:1]}, {"sandboxGatePassed": True}, {"cleanup": False}):

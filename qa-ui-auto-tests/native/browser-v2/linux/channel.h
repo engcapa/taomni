@@ -94,6 +94,13 @@ inline bool blank_order_challenge(std::string_view role, std::string_view packet
   return true;
 }
 
+// Never reuse a direct challenge under a supervisor. The two links of
+// this blank-only comparison have distinct, role-specific challenges.
+inline std::string_view hosted_prefix(std::string_view role) {
+  check(role == "host" || role == "client");
+  return role == "host" ? "QA2/host-display/" : "QA2/host-client-display/";
+}
+
 class Channel {
  public:
   Channel(int fd, pid_t peer) : fd_(fd), peer_(peer) {
@@ -119,13 +126,23 @@ class Channel {
     return blank_only;
   }
 
-  void accept_client() {
+  void connect_hosted_display(const char* role) {
+    const auto prefix = hosted_prefix(role);
+    auto mine = challenge();
+    write_packet(std::string("QA2/") + role + "/" + mine);
+    auto theirs = parse_challenge(read_packet(kStartupMs), prefix);
+    check(theirs != mine);
+    session_ = mine + theirs + "/";
+    send("host-display-blank");
+  }
+
+  void accept_client(bool hosted_display = false) {
     auto theirs = parse_challenge(read_packet(kStartupMs), "QA2/client/");
     auto mine = challenge();
     check(theirs != mine);
-    write_packet("QA2/owner/" + mine);
+    write_packet((hosted_display ? std::string(hosted_prefix("client")) : "QA2/owner/") + mine);
     session_ = theirs + mine + "/";
-    check(receive(kStartupMs) == "accepted");
+    check(receive(kStartupMs) == (hosted_display ? "host-display-blank" : "accepted"));
   }
 
   bool readable(int timeout_ms) const {

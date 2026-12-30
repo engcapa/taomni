@@ -43,6 +43,52 @@ def stopped_group(entry: Path, expected: tuple[int, int]) -> int | None:
     return len(snapshots[0]) if snapshots[0] == snapshots[1] else None
 
 
+def desktop_descriptors(entry: Path, expected: tuple[int, int], channels: dict) -> dict:
+    """Snapshot a known blank-only browser between heartbeats.
+
+    A concurrent close between readdir and readlink is a real observation
+    gap. Do not skip that entry or replace a failed sample by a later one.
+    Group-stop this exact process only while walking its fd table. These
+    samples are permanently ineligible for launch or performance evidence.
+    """
+    from control_channels import collect
+    from sandbox_observer import CLIENT
+
+    pid = int(entry.name)
+    require(pid > 1 and expected[1] > 1 and pid != os.getpid(), "not a desktop target")
+    descriptor = os.pidfd_open(pid)
+    try:
+        before = identity(entry)
+        require(before[:2] == expected and before[2] in ("R", "S", "D")
+                and os.readlink(entry / "exe") == CLIENT
+                and (entry / "exe").samefile(CLIENT)
+                and identity(entry)[:2] == expected, "wrong desktop target")
+        start = time.monotonic_ns()
+        deadline = start + 500_000_000
+        signal.pidfd_send_signal(descriptor, signal.SIGSTOP)
+        try:
+            count = stopped_group(entry, expected)
+            while count is None and time.monotonic_ns() < deadline:
+                time.sleep(0.001)
+                count = stopped_group(entry, expected)
+            require(count is not None and time.monotonic_ns() < deadline, "incomplete group stop")
+            result = collect(entry, channels)
+            require(stopped_group(entry, expected) == count, "changed stopped threads")
+        finally:
+            signal.pidfd_send_signal(descriptor, signal.SIGCONT)
+        while time.monotonic_ns() < deadline:
+            launched, parent, state = identity(entry)
+            require((launched, parent) == expected, "changed resumed browser")
+            if state in ("R", "S", "D"):
+                elapsed = time.monotonic_ns() - start
+                require(0 < elapsed < 500_000_000, "desktop observation timeout")
+                return dict(result, desktopHold={"threads": count, "durationNs": elapsed})
+            time.sleep(0.001)
+        raise ValueError("desktop browser did not resume")
+    finally:
+        os.close(descriptor)
+
+
 def pause_entry(pid: int, expected: tuple[int, int], *, group: bool = False) -> int:
     descriptor = os.pidfd_open(pid)
     try:

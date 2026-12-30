@@ -50,12 +50,14 @@ class Link:
         self.endpoint.settimeout(1)
         require(self.endpoint.send(packet.encode("ascii")) == len(packet), "short-write")
 
-    def accept(self, role: str, *, clock=None, gpu_order=False, display_blank=False):
-        require(type(gpu_order) is bool and type(display_blank) is bool
-                and not (gpu_order and display_blank)
+    def accept(self, role: str, *, clock=None, gpu_order=False, display_blank=False,
+               hosted_display=False):
+        flags = (gpu_order, display_blank, hosted_display)
+        require(all(type(flag) is bool for flag in flags) and sum(flags) <= 1
                 and (role == "client" or not (gpu_order or display_blank))
+                and (role == "host" or not hosted_display)
                 and not self.session, "invalid-handshake")
-        self.blank_only = gpu_order or display_blank
+        self.blank_only = any(flags)
         if clock is None:
             clock = Clock({})
         hello = self.read(clock.remaining())
@@ -65,11 +67,17 @@ class Link:
         mine = secrets.token_hex(16)
         require(mine != peer, "duplicate-challenge")
         clock.check()
-        prefix = "QA2/display-blank/" if display_blank else "QA2/gpu-order/" if gpu_order else "QA2/owner/"
+        if hosted_display:
+            prefix, expected = "QA2/host-display/", "host-display-blank"
+        elif display_blank:
+            prefix, expected = "QA2/display-blank/", "display-blank"
+        elif gpu_order:
+            prefix, expected = "QA2/gpu-order/", "gpu-order-blank"
+        else:
+            prefix, expected = "QA2/owner/", "accepted"
         self.write(prefix + mine)
         clock.check(written="challenge")
         self.session = peer + mine + "/"
-        expected = "display-blank" if display_blank else "gpu-order-blank" if gpu_order else "accepted"
         require(self.receive(clock.remaining()) == expected, "unacknowledged-session")
 
     def receive(self, timeout: float) -> str:
@@ -139,7 +147,12 @@ def check_owners(rows: list, topology: str, pid: int) -> bool:
 def startup(report, link: Link, history: History, clock: Clock, pid: int):
     """Do not queue pings while the CEF UI thread is still initializing."""
     hosted = report["topology"] == "host"
-    if "displayBlankControl" in report:
+    if "hostDisplayBlankControl" in report:
+        require(hosted and report["hostDisplayBlankControl"] is True
+                and not {"displayBlankControl", "gpuOrderControl"}.intersection(report), "invalid-comparison")
+        link.accept("host", clock=clock, hosted_display=True)
+        clock.mark("host-display-blank")
+    elif "displayBlankControl" in report:
         require(not hosted and report["displayBlankControl"] is True
                 and "gpuOrderControl" not in report, "invalid-comparison")
         link.accept("client", clock=clock, display_blank=True)
@@ -165,10 +178,11 @@ def startup(report, link: Link, history: History, clock: Clock, pid: int):
             history.bind_control(report["topology"], pid)
 
 
-def take_sample(report: dict, history: History, pid: int, clock: Clock):
+def take_sample(report: dict, history: History, pid: int, clock: Clock, *, desktop_target=None):
     history.sample()
     topology = report["topology"]
-    sample = observe(report["baseline"], history.channels, topology, history.namespaces)
+    sample = observe(report["baseline"], history.channels, topology, history.namespaces,
+                     desktop_target=desktop_target)
     rows = sample["roles"]
     if not check_owners(rows, topology, pid):
         sample["blockers"].append("control-owner-mismatch")

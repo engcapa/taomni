@@ -13,6 +13,10 @@ description: >-
   children created in new PID namespaces against a late unshare. Require
   the outer observer to verify actual parents, credentials and distinct
   namespaces. Check owner exit, forced loss and death before registration.
+  The supplemental filter on the generic zygote must restrict administrative
+  operations and creation of non-Unix sockets. Verify inheritance and local
+  IPC in an inert control. Exclude it from Chromium's independent filter
+  count for the zygote, renderer and storage. Keep the capability veto.
   This calibration never authorizes a CEF process.
   In a separate offline desktop run, link the verified QA desktop library
   with the Linux plugin containment adapter. Match the visible application's
@@ -21,7 +25,12 @@ description: >-
   heartbeats. On normal close require the main window to remain available.
   Forcibly terminate the desktop in a second run. Require all tracked
   descendants to exit and an unrelated process to survive. Do not count
-  either blank-only control as a fixture launch or a workbench surface.
+  any blank-only control as a fixture launch or a workbench surface.
+  Bind the small host and client to distinct software-compositor challenges.
+  Refuse an ordinary acknowledgement and mixed scopes. In desktop controls
+  only, verify the exact browser's group stop and resumption around each
+  descriptor snapshot. Reject paused observations for page admission and
+  performance measurements. Keep the original heartbeat and session limits.
   Reject all retained capabilities
   and any premature exit, including
   a zombie whose termination signal or exit status cannot be read.

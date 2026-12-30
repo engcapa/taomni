@@ -29,7 +29,8 @@ def run() -> dict:
             shutil.copy(library, path)
         denied = []
 
-        def observe(target, *, writable=False, marker=None, mutable_marker=False, overlay=None):
+        def observe(target, *, writable=False, marker=None, mutable_marker=False, overlay=None,
+                    host_marker=None, mutable_host=False):
             command = [
                 "/usr/bin/bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--clearenv",
                 "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
@@ -42,6 +43,9 @@ def run() -> dict:
             if marker is not None:
                 command[-1:-1] = ["--bind" if mutable_marker else "--ro-bind", str(marker),
                                   "/opt/taomni-display-blank"]
+            if host_marker is not None:
+                command[-1:-1] = ["--bind" if mutable_host else "--ro-bind", str(host_marker),
+                                  "/opt/taomni-host-display-blank"]
             return subprocess.check_output(command, env=ENV, timeout=10)
 
         def reject(reason, target=client, **options):
@@ -58,6 +62,11 @@ def run() -> dict:
         reject("wrong-display-inode", marker=library)
         reject("mutable-display-mount", marker=manifest, mutable_marker=True)
         reject("host-display-scope", supervisor, marker=manifest)
+        for entry in (client, supervisor):
+            require(observe(entry, host_marker=manifest) == b"hosted\n", "no hosted display scope")
+            reject("mixed-markers-" + entry.name, entry, marker=manifest, host_marker=manifest)
+            reject("mutable-host-marker-" + entry.name, entry, host_marker=manifest, mutable_host=True)
+            reject("wrong-host-marker-" + entry.name, entry, host_marker=library)
         for path in (client, supervisor, library, *graphics):
             reject("overmount-" + path.name, overlay=path)
             reject("sibling-overmount-" + path.name, supervisor, overlay=path)

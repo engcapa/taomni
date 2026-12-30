@@ -78,7 +78,22 @@ void messages() {
     return entry(int(args.size()), args.begin(), true);
   };
   constexpr auto display = "--use-gl=disabled";
-  assert(!display_probe_mount());
+  assert(display_scope() == DisplayScope::Ordinary);
+  assert(!parent_is_host());
+  assert(qa::hosted_prefix("host") == "QA2/host-display/");
+  assert(qa::hosted_prefix("client") == "QA2/host-client-display/");
+  for (auto role : {"host", "client"}) {
+    auto prefix = qa::hosted_prefix(role);
+    auto other = qa::hosted_prefix(std::string_view(role) == "host" ? "client" : "host");
+    const std::string nonce = "0123456789abcdef0123456789abcdef";
+    assert(qa::parse_challenge(std::string(prefix) + nonce, prefix) == nonce);
+    for (auto mode : {other, std::string_view("QA2/display-blank/"), std::string_view("QA2/owner/")}) {
+      try {
+        qa::parse_challenge(std::string(mode) + nonce, prefix);
+        assert(false);
+      } catch (const std::runtime_error&) {}
+    }
+  }
   assert(!allowed_argument(display));
   assert(probe({"client", gpu, display, fatal}) == Entry::DisplayProbe);
   assert(parse({"client", gpu, display, fatal}) == Entry::Denied);

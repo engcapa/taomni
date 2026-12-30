@@ -101,8 +101,9 @@ inline bool installed_images(std::string_view entry = kClient) {
 // read-only, in the private blank-only display test. Contents are never read.
 // This is only a scope restriction. A separate authenticated challenge is
 // required in the browser. A normal session must never see this mount.
-inline bool display_probe_mount() {
-  constexpr char marker[] = "/opt/taomni-display-blank";
+enum class DisplayScope { Ordinary, DirectBlank, HostedBlank };
+
+inline bool display_marker(const char* marker) {
   constexpr char origin[] = "/opt/taomni-cef-qa/vk_swiftshader_icd.json";
   int fd = open(marker, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
   if (fd < 0) {
@@ -123,5 +124,23 @@ inline bool display_probe_mount() {
   const bool closed = source >= 0 && close(source) == 0;
   check(close(fd) == 0 && closed && valid);
   return true;
+}
+
+inline DisplayScope display_scope() {
+  const bool direct = display_marker("/opt/taomni-display-blank");
+  const bool hosted = display_marker("/opt/taomni-host-display-blank");
+  check(!direct || !hosted);
+  return hosted ? DisplayScope::HostedBlank :
+         direct ? DisplayScope::DirectBlank : DisplayScope::Ordinary;
+}
+
+inline bool parent_is_host() {
+  const auto parent = getppid();
+  if (parent <= 1) return false;
+  const auto entry = "/proc/" + std::to_string(parent) + "/exe";
+  struct stat running{}, expected{};
+  return stat(entry.c_str(), &running) == 0 && stat(kHost, &expected) == 0 &&
+         running.st_dev == expected.st_dev && running.st_ino == expected.st_ino &&
+         getppid() == parent;
 }
 }  // namespace qa::roles

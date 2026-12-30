@@ -18,7 +18,7 @@ def check_selection(data: dict, *, display=False):
     flags = data["requested"]
     key = "displayBlankControl" if display else "gpuOrderControl"
     require(type(display) is bool and data["schema"] == (DISPLAY if display else SCHEMA)
-            and {"gpuOrderControl", "displayBlankControl"}.intersection(data) == {key} and data[key] is True
+            and {"gpuOrderControl", "displayBlankControl", "hostDisplayBlankControl"}.intersection(data) == {key} and data[key] is True
             and data["sandboxGatePassed"] is False
             and not {"controls", "compositors", "materialization", "loss", "lossPassed",
                      "standalonePassed", "compositorsPassed"}.intersection(data)
@@ -43,7 +43,7 @@ def check_blank(raw: dict, reasons: list[str], *, display=False):
     key = "displayBlankControl" if display else "gpuOrderControl"
     expected = ["display-blank", *EVENTS[1:]] if display else EVENTS
     veto = "blank-only-display" if display else "blank-only-gpu-order"
-    require({"gpuOrderControl", "displayBlankControl"}.intersection(raw) == {key}
+    require({"gpuOrderControl", "displayBlankControl", "hostDisplayBlankControl"}.intersection(raw) == {key}
             and raw[key] is True and veto in reasons
             and raw["topology"] == "direct" and raw["fixtureReleased"] is False
             and set(raw["frames"]) <= {"blank"}

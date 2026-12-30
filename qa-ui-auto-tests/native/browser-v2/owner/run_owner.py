@@ -57,8 +57,10 @@ def bound(rows: list, data: dict) -> bool:
 
 
 def check(data: dict, mode: str, phase: str):
-    expected = ["accepted", "engine"] if mode == "host" else [
-        "display-blank" if mode == "display-blank" else "accepted"]
+    hosted = mode in ("host", "host-display-blank")
+    expected = [mode if mode in ("display-blank", "host-display-blank") else "accepted"]
+    if hosted:
+        expected.append("engine")
     expected.extend(["initialized", "blank"])
     require(offline_profile.valid(data["offlineProfile"]), "unexpected resolver")
     times = [entry["ms"] for entry in data["timeline"]]
@@ -70,7 +72,14 @@ def check(data: dict, mode: str, phase: str):
     for sample in data["samples"]:
         require(bound(sample["roles"], data)
                 and milliseconds(sample["ms"], CONTROL_MS), "changed control owner")
+        require("desktop-ownership-only" in sample["blockers"], "missing ownership veto")
         for row in sample["roles"]:
+            require(("desktopHold" in row) == (row["role"] == "browser"), "wrong paused role")
+            if row["role"] == "browser":
+                hold = row["desktopHold"]
+                require(type(hold["threads"]) is type(hold["durationNs"]) is int
+                        and 1 <= hold["threads"] <= 4096 and 0 < hold["durationNs"] < 500_000_000,
+                        "invalid paused snapshot")
             if row["role"] in ("supervisor", "browser"):
                 require(row["imageKnown"] is True and row["mappedExpectedCef"] is True
                         and row["loaderOverride"] is False, "unverified entry image")
@@ -80,11 +89,14 @@ def check(data: dict, mode: str, phase: str):
         require(data["exitCode"] == 0 and not data["residueBeforeCleanup"]
                 and not data["residueAfterCleanup"] and offline_traffic.silent(data["endTraffic"]),
                 "missing clean shutdown")
-    require(mode in ("host", "direct", "display-blank") and phase in ("blank", "closed")
-            and data["schema"] == "taomni-linux-qa-blank-owner-v1"
+    require(mode in ("host", "direct", "display-blank", "host-display-blank") and phase in ("blank", "closed")
+            and data["schema"] == "taomni-linux-qa-blank-owner-v2"
             and data["mode"] == mode and data["events"] == expected
-            and data["topology"] == ("host" if mode == "host" else "direct")
+            and data["topology"] == ("host" if hosted else "direct")
+            and data.get("displayBlankControl", False) is (mode == "display-blank")
+            and data.get("hostDisplayBlankControl", False) is (mode == "host-display-blank")
             and ("displayBlankControl" in data) == (mode == "display-blank")
+            and ("hostDisplayBlankControl" in data) == (mode == "host-display-blank")
             and data["sandboxGatePassed"] is False and data["fixtureReleased"] is False
             and data["forcedOwnerCleanup"] is False and data["pongs"] == 3
             and type(data["pongs"]) is int and len(data["samples"]) == 3
@@ -170,7 +182,7 @@ def exercise(app_root: Path, cache: Path, output: Path, *, display_only=False):
     check_root(output, executable=False)
     sources = source_digests()
     files = build_owner.sources(app_root)
-    info = {"schema": "taomni-linux-owner-v1", "inventory": REVIEWED, "sources": sources,
+    info = {"schema": "taomni-linux-owner-v2", "inventory": REVIEWED, "sources": sources,
             "runs": [], "sandboxGatePassed": False, "fixtureReleased": False,
             "displayOnly": display_only, "cleanup": False, "complete": False}
     root = None
@@ -192,7 +204,7 @@ def exercise(app_root: Path, cache: Path, output: Path, *, display_only=False):
                 info["install"] = installer(package, output, "install", runner)
                 try:
                     with materialized(package, updated=False) as runtime:
-                        modes = ["display-blank"] if display_only else ["host", "direct", "display-blank"]
+                        modes = ([] if display_only else ["host", "direct"]) + ["host-display-blank", "display-blank"]
                         for mode in modes:
                             for forced in (False, True):
                                 require(digest(target) == info["desktop"]["owner"]

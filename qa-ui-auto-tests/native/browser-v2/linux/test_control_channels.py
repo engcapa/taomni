@@ -98,6 +98,21 @@ class ChannelBindings(unittest.TestCase):
             result["history"]["additionalSockets"] = 3 if host else 1
             self.assertFalse(admit(result))
 
+    def test_desktop_observations_are_never_admission_evidence(self):
+        for host in (True, False):
+            for make in (pending, complete):
+                result = make(host)
+                for index in range(3):
+                    row = next(r for r in result["samples"][index]["roles"] if r["role"] == "browser")
+                    row["desktopHold"] = {"durationNs": 100, "threads": 1}
+                    self.assertFalse(admit(result))
+                    self.assertIn("desktop-ownership-only", review(result) if make is complete
+                                  else observer.blockers(result["samples"][index]["roles"],
+                                                         result["baseline"], result["topology"]))
+                    del row["desktopHold"]
+                result["hostDisplayBlankControl"] = False
+                self.assertFalse(admit(result))
+
     def test_descriptor_race_is_redacted_and_incomplete(self):
         table = {71: (101, 21, "S")}
         with patch.object(observer, "processes", return_value=table), \

@@ -17,13 +17,13 @@ def sha(value: str):
 
 
 def selection(data: dict) -> list:
-    require(data["schema"] == "taomni-linux-owner-v1" and type(data["displayOnly"]) is bool
+    require(data["schema"] == "taomni-linux-owner-v2" and type(data["displayOnly"]) is bool
             and data["complete"] is True and data["cleanup"] is True
             and data["fixtureReleased"] is False and data["sandboxGatePassed"] is False
             and not {"refused", "controls", "blankOnly", "loss", "compositors", "installationPassed",
-                     "standalonePassed", "gpuOrderControl", "displayBlankControl"}.intersection(data),
+                     "standalonePassed", "gpuOrderControl", "hostDisplayBlankControl", "displayBlankControl"}.intersection(data),
             "mixed or incomplete desktop experiment")
-    modes = ["display-blank"] if data["displayOnly"] else ["host", "direct", "display-blank"]
+    modes = ([] if data["displayOnly"] else ["host", "direct"]) + ["host-display-blank", "display-blank"]
     expected = [(mode, action) for mode in modes for action in ("close", "kill")]
     require([(row["mode"], row["action"]) for row in data["runs"]] == expected,
             "incomplete desktop observation matrix")

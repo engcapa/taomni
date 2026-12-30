@@ -36,6 +36,29 @@ class Credentials(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "credential-count"):
             self.link.read(1)
 
+    def test_host_display_link_is_blank_only_and_cannot_be_a_direct_probe(self):
+        for role, flags in (("client", {}), ("host", {"gpu_order": True}), ("host", {"display_blank": True})):
+            with self.assertRaisesRegex(ValueError, "invalid-handshake"):
+                self.link.accept(role, hosted_display=True, **flags)
+        child, parent = "a" * 32, "b" * 32
+        prefix = (child + parent + "/").encode()
+        self.client.send(b"QA2/host/" + child.encode())
+        self.client.send(prefix + b"1/host-display-blank")
+        with patch("control.secrets.token_hex", return_value=parent):
+            self.link.accept("host", hosted_display=True)
+        self.assertEqual(self.client.recv(100), b"QA2/host-display/" + parent.encode())
+        with self.assertRaisesRegex(ValueError, "unsupported-command"):
+            self.link.send("fixture")
+        self.link.send("close")
+        self.assertEqual(self.client.recv(100), prefix + b"1/close")
+
+    def test_ordinary_acknowledgement_does_not_authenticate_host_display(self):
+        self.client.send(b"QA2/host/" + b"a" * 32)
+        self.client.send(b"a" * 32 + b"b" * 32 + b"/1/accepted")
+        with patch("control.secrets.token_hex", return_value="b" * 32):
+            with self.assertRaisesRegex(ValueError, "unacknowledged-session"):
+                self.link.accept("host", hosted_display=True)
+
     def test_nonce_binding_and_replays(self):
         child, parent = "a" * 32, "b" * 32
         prefix = (child + parent + "/").encode()
@@ -67,15 +90,16 @@ class Credentials(unittest.TestCase):
 
 def sample(role: str, pid: int, parent: int) -> dict:
     group = 0 if role in ("browser", "supervisor") else pid
+    filters = 3 if role in ("zygote", "renderer", "storage") else 2
     libraries = ["ld-linux-x86-64.so.2", "libc.so.6"]
     if role != "supervisor":
         libraries.extend(GRAPHICS)
     return {
         "role": role, "pid": pid, "parent": parent, "start": 4000 + pid,
         "serviceSandbox": "network" if role == "network" else "",
-        "noNewPrivileges": True, "seccomp": 2, "filters": 2,
+        "noNewPrivileges": True, "seccomp": 2, "filters": filters,
         "threads": dict(total=1, observed=1, stable=True, matchedLeader=True,
-                        differentNamespaces=0, privileged=0, filters=[[2, 2, 1]]),
+                        differentNamespaces=0, privileged=0, filters=[[2, filters, 1]]),
         "uidMatches": True, "gidMatches": True, "capable": False, "unsafeOption": False,
         "imageKnown": True, "mappedExpectedCef": True, "loaderOverride": False,
         "systemImages": sorted(libraries), "otherExecutableFiles": 0,
@@ -136,6 +160,13 @@ class Sandbox(unittest.TestCase):
             if role == "zygote":
                 row["filters"] = 1
             self.assertTrue(observer.blockers(self.rows + [row], self.baseline, "host"))
+
+    def test_zygote_entry_filter_never_substitutes_for_chromium(self):
+        for role in ("zygote", "renderer", "storage"):
+            child = sample(role, 90, 42)
+            child["filters"] = 2
+            child["threads"]["filters"] = [[2, 2, 1]]
+            self.assertIn(role + ":seccomp", observer.blockers(self.rows + [child], self.baseline, "host"))
 
     def test_duplicate_process_options_and_arbitrary_labels_do_not_become_roles(self):
         args = ["--type=utility", "--utility-sub-type=network.mojom.NetworkService",

@@ -9,9 +9,9 @@ from test_control_admission import pending
 from test_control_review import complete
 
 
-def group(**changes):
+def group(filters_per_task=2, **changes):
     return dict(total=4, observed=4, stable=True, matchedLeader=True,
-                differentNamespaces=0, privileged=0, filters=[[2, 2, 4]]) | changes
+                differentNamespaces=0, privileged=0, filters=[[2, filters_per_task, 4]]) | changes
 
 
 class ThreadPolicy(unittest.TestCase):
@@ -30,22 +30,26 @@ class ThreadPolicy(unittest.TestCase):
 
     def test_incomplete_thread_census_is_not_authority(self):
         for host in (False, True):
-            for evidence in (None, {}, group(total=1025), group(observed=3), group(stable=False),
-                             group(matchedLeader=False), group(total=True, observed=1, filters=[[2, 2, 1]]),
-                             group(filters=[]), group(filters=[[2, 2, 3]]), group(filters=[[2, 2, True]]),
-                             group(filters=[[2, 2, 1], [2, 2, 3]]), group(filters=[[2, 2, 5], [2, 3, -1]]),
-                             group(filters=[[2, 2, 4, 0]]), group(filters=[[2, 3, 4]])):
+            # The renderer now inherits an additional filter from the signed zygote entry.
+            for evidence in (None, {}, group(3, total=1025), group(3, observed=3), group(3, stable=False),
+                             group(3, matchedLeader=False), group(total=True, observed=1, filters=[[2, 3, 1]]),
+                             group(filters=[]), group(filters=[[2, 3, 3]]), group(filters=[[2, 3, True]]),
+                             group(filters=[[2, 3, 1], [2, 3, 3]]), group(filters=[[2, 3, 5], [2, 4, -1]]),
+                             group(filters=[[2, 3, 4, 0]]), group(filters=[[2, 4, 4]]),
+                             group(filters=[[2, 2, 4]]), group(filters=[[2, 3, 3], [2, 2, 1]])):
                 with self.subTest(host=host, evidence=evidence):
                     self.decision(host, "renderer", evidence, False)
 
     def test_worker_without_leader_protection_blocks_each_role(self):
         for role in ("browser", "supervisor", "renderer", "network", "gpu-process"):
-            for evidence in (group(privileged=1), group(differentNamespaces=1),
-                             group(filters=[[2, 1, 1], [2, 2, 3]]),
-                             group(filters=[[0, 0, 1], [2, 2, 3]])):
+            floor = 3 if role == "renderer" else 2
+            for evidence in (group(floor, privileged=1), group(floor, differentNamespaces=1),
+                             group(filters=[[2, floor-1, 1], [2, floor, 3]]),
+                             group(filters=[[0, 0, 1], [2, floor, 3]])):
                 with self.subTest(role=role, evidence=evidence):
                     self.decision(True, role, evidence, False)
 
     def test_complete_census_can_include_additional_filters(self):
         for host in (False, True):
             self.decision(host, "network", group(filters=[[2, 2, 2], [2, 3, 2]]), True)
+            self.decision(host, "renderer", group(3), True)

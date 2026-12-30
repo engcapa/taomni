@@ -12,6 +12,7 @@ enum Entry {
     Host,
     Direct,
     Display,
+    HostedDisplay,
 }
 
 impl Entry {
@@ -20,6 +21,7 @@ impl Entry {
             b"open/host" => Ok(Self::Host),
             b"open/direct" => Ok(Self::Direct),
             b"open/display-blank" => Ok(Self::Display),
+            b"open/host-display-blank" => Ok(Self::HostedDisplay),
             _ => Err(io::Error::other("unknown launch mode")),
         }
     }
@@ -127,11 +129,16 @@ fn command(entry: Entry) -> io::Result<Command> {
             &format!("/etc/{name}"),
         ]);
     }
-    if matches!(entry, Entry::Display) {
+    if matches!(entry, Entry::Display | Entry::HostedDisplay) {
+        let scope = if matches!(entry, Entry::HostedDisplay) {
+            "/opt/taomni-host-display-blank"
+        } else {
+            "/opt/taomni-display-blank"
+        };
         cmd.args([
             "--ro-bind",
             "/opt/input/images/vk_swiftshader_icd.json",
-            "/opt/taomni-display-blank",
+            scope,
         ]);
     }
     cmd.args([
@@ -143,6 +150,7 @@ fn command(entry: Entry) -> io::Result<Command> {
             Entry::Host => "host",
             Entry::Direct => "direct",
             Entry::Display => "display-blank",
+            Entry::HostedDisplay => "host-display-blank",
         },
     ]);
     Ok(cmd)

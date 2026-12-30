@@ -3,6 +3,7 @@
 #include "control_order.h"
 #include "browser_options.h"
 #include "offline_requests.h"
+#include "zygote_guard.h"
 #include "direct_service.h"
 #include "wayland_window.h"
 
@@ -381,7 +382,8 @@ int main(int argc, char** argv) {
   try {
     qa::check(qa::roles::installed_images());
     using qa::roles::Entry;
-    const bool display_probe = qa::roles::display_probe_mount();
+    const auto scope = qa::roles::display_scope();
+    const bool display_probe = scope != qa::roles::DisplayScope::Ordinary;
     const auto role = qa::roles::entry(argc, argv, display_probe);
     if (role == Entry::Denied) {
       std::fputs("CEF QA client refused the session (direct entry arguments denied)\n", stderr);
@@ -394,6 +396,10 @@ int main(int argc, char** argv) {
         _exit(119);
       }
     }
+    if (role == Entry::Zygote && !qa::zygote::install()) {
+      std::fputs("CEF QA additional zygote filter failed\n", stderr);
+      _exit(119);
+    }
     verify_abi();
     cef_main_args_t args{argc, argv};
     if (role != Entry::Browser) {
@@ -403,7 +409,15 @@ int main(int argc, char** argv) {
     qa::check(argc == 1);
     int fd = qa::inherited_socket(qa::kClient);
     qa::Channel channel(fd, getppid());
-    state.blankOrderControl = channel.connect_to_owner("client", display_probe);
+    if (scope == qa::roles::DisplayScope::HostedBlank) {
+      qa::check(qa::roles::parent_is_host());
+      channel.connect_hosted_display("client");
+      qa::check(qa::roles::parent_is_host());
+      state.blankOrderControl = true;
+    } else {
+      state.blankOrderControl = channel.connect_to_owner("client", display_probe);
+    }
+    qa::check(scope == qa::roles::display_scope());
     qa::check(!display_probe || state.blankOrderControl);
     state.displayProbe = display_probe;
     qa::check(cef_execute_process(&args, nullptr, nullptr) < 0);

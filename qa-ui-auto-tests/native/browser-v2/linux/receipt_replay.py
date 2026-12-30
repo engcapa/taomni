@@ -31,10 +31,10 @@ from signed_package import NEXT, PREVIOUS, REVIEWED, VERSION
 from x11_surface import HEIGHT, WIDTH, marker, png
 
 
-BASE_SHA = "b2c66987f56517cf1283403bcc6d17f550fab10d1cfa68aef58a02b7ac4e3dbc"
-NEXT_SHA = "643aadd267af9fa437f5349cd1f63eafe183fcbcdc613e0adb3d1bdc9223182e"
-PAYLOAD = 1_607_088_193
-ARCHIVE = 1_607_174_283
+BASE_SHA = "2177f8be601708ebf65ccd66662a485c5bd944f9622a6024f8fd34cef2363df5"
+NEXT_SHA = "87dc5622bd2e90bd2e125a483880162298b89cd7b623f77f9e70f91985421634"
+PAYLOAD = 1_607_100_953
+ARCHIVE = 1_607_187_127
 LAYOUTS = ("host", "direct")
 MODES = ("Xvfb", "xwayland", "wayland")
 
@@ -153,7 +153,7 @@ def verify_packages(directory: Archive, record: dict):
 
 def installation(directory: Archive, record: dict):
     require(record["schema"] == "linux-cef-qa-v2"
-            and not {"gpuOrderControl", "displayBlankControl", "blankOnly"}.intersection(record), "incomplete Linux run")
+            and not {"gpuOrderControl", "displayBlankControl", "hostDisplayBlankControl", "blankOnly"}.intersection(record), "incomplete Linux run")
     requested = ("matrix", "loss", "x11", "nested")
     require(set(record["requested"]) == set(requested)
             and all(record["requested"][key] is True for key in requested), "partial Linux selection")
@@ -272,7 +272,7 @@ def reconcile(directory: Path, expected: str) -> dict:
         for item in entries:
             stem = ("" if backend == "Xvfb" else backend + "-") + item["topology"]
             raw = case(archive, stem, item, pointers, backend)
-            require(not {"gpuOrderControl", "displayBlankControl"}.intersection(raw.keys() | item.keys())
+            require(not {"gpuOrderControl", "displayBlankControl", "hostDisplayBlankControl"}.intersection(raw.keys() | item.keys())
                     and not {"gpu-order-blank", "display-blank"}.intersection(raw["events"]),
                     "mixed blank comparison")
             reasons = verify_display(archive, data, item, raw, stem)

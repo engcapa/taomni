@@ -188,7 +188,7 @@ def mapped_images(entries: list[str], executable: str, role: str, audit: Invento
 
 
 def inspect(pid: int, baseline: dict, channels: dict[str, str], audit: Inventory,
-            progress: dict, membership: role_namespaces.Membership) -> dict:
+            progress: dict, membership: role_namespaces.Membership, *, desktop_target=None) -> dict:
     entry = PROC / str(pid)
     start, parent, phase = identity(entry)
     require(phase not in ("Z", "X"), "exited-child")
@@ -201,7 +201,12 @@ def inspect(pid: int, baseline: dict, channels: dict[str, str], audit: Inventory
     variables = (entry / "environ").read_bytes().split(b"\0")
     names = {item.split(b"=", 1)[0] for item in variables}
     progress["stage"] = "descriptors"
-    handles = control_channels.collect(entry, channels)
+    if desktop_target == (pid, start, parent):
+        from control_targets import desktop_descriptors
+        require(role == "browser" and executable == CLIENT, "not a desktop browser")
+        handles = desktop_descriptors(entry, (start, parent), channels)
+    else:
+        handles = control_channels.collect(entry, channels)
     progress["stage"] = "mappings"
     require(executable in (CLIENT, HOST), "unknown-image")
     images = mapped_images((entry / "maps").read_text().splitlines(), executable, role, audit)
@@ -239,6 +244,8 @@ def blockers(records: list[dict], baseline: dict, topology: str) -> list[str]:
         reasons.add(f"{item}:absent")
     for row in records:
         role = row["role"]
+        if "desktopHold" in row:
+            reasons.add("desktop-ownership-only")
         reasons.update(role + ":" + reason for reason in thread_evidence.validate(row))
         if not offline_traffic.silent(row.get("traffic")):
             reasons.add(role + ":traffic-or-gap")
@@ -273,7 +280,10 @@ def blockers(records: list[dict], baseline: dict, topology: str) -> list[str]:
             reasons.add("network:unverified-policy")
         if not (row["privatePid"] and row["privateUser"] and row["privateNet"]):
             reasons.add(role + ":namespace")
-        if row["seccomp"] != 2 or row["filters"] <= baseline["filters"]:
+        # The signed zygote entry adds its own restrictive layer. It and
+        # its descendants need independent evidence beyond that floor.
+        inherited = int(role in ("zygote", "renderer", "storage"))
+        if row["seccomp"] != 2 or row["filters"] <= baseline["filters"] + inherited:
             reasons.add(role + ":seccomp")
     return sorted(reasons)
 
@@ -320,7 +330,7 @@ def incomplete(pid: int, start: int, error: Exception) -> dict:
 
 
 def observe(baseline: dict, channels: dict[str, str], topology: str,
-            membership: role_namespaces.Membership | None = None) -> dict:
+            membership: role_namespaces.Membership | None = None, *, desktop_target=None) -> dict:
     membership = membership or role_namespaces.Membership()
     table = processes()
     evidence, missing = [], []
@@ -328,7 +338,7 @@ def observe(baseline: dict, channels: dict[str, str], topology: str,
     for pid in sorted(table):
         progress = {"stage": "identity"}
         try:
-            row = inspect(pid, baseline, channels, audit, progress, membership)
+            row = inspect(pid, baseline, channels, audit, progress, membership, desktop_target=desktop_target)
             require((row["start"], row["parent"]) == table[pid][:2], "replaced-during-observation")
             evidence.append(row)
         except (OSError, KeyError, ValueError, IndexError) as error:

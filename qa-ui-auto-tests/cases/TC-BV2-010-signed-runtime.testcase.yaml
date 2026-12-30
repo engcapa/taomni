@@ -11,10 +11,12 @@ description: >-
   and hard link. Omit the Vulkan loader, CPU driver and driver manifest
   individually for each entry. For the display-only comparison, require a
   read-only second mount of the same manifest inode on the direct client.
-  Reject a different inode, a writable marker or any marker on the host.
+  Reject a different inode, a writable marker or a direct-only marker
+  on the host. Keep the hosted software control on a separate mount and
+  reject both markers together on either executable.
   Cover every executable and required library with a second read-only
   mount of its own inode, one at a time, on both entry paths. Refuse
-  all thirty-one invalid placements, then restore and repeat the valid pair.
+  all thirty-seven invalid placements, then restore and repeat the valid pair.
   Separately exercise the two-entry Rust ZIP writer and check that the
   release packaging path refuses the disposable payload. Require a distinct
   receipt for the compressed installation, rollback and removal.

@@ -37,9 +37,18 @@ def blank(link, process, history, clock, report, log):
     # Even if an ordinary-launch sample would pass, this experiment has
     # no navigation step. Refuse it at the transport as well.
     link.blank_only = True
+    table = processes()
+    if report["topology"] == "host":
+        entries = [pid for pid, row in table.items() if row[1] == process.pid]
+        require(len(entries) == 1, "ambiguous hosted browser")
+        browser = entries[0]
+    else:
+        browser = process.pid
+        require(table[browser][1] == os.getpid(), "unknown browser parent")
+    target = (browser, *table[browser][:2])
     for index in range(3):
         clock.heartbeat(link)
-        control.take_sample(report, history, process.pid, clock)
+        control.take_sample(report, history, process.pid, clock, desktop_target=target)
         if index < 2:
             for _ in range(5):
                 history.sample()
@@ -52,7 +61,8 @@ def blank(link, process, history, clock, report, log):
     require(loopback_only() and offline_traffic.silent(report["decisionTraffic"]),
             "unexpected network activity")
     for i, sample in enumerate(report["samples"]):
-        if not control.check_owners(sample["roles"], report["topology"], process.pid):
+        if ("desktop-ownership-only" not in sample["blockers"] or not control.check_owners(
+                sample["roles"], report["topology"], process.pid)):
             stages = sorted(set(g.get("stage", "unattributed") for g in sample["gaps"]))
             print("Missing owner", i, "incomplete stages", stages, file=sys.stderr)
             raise ValueError("unverified engine owner")
@@ -64,7 +74,7 @@ def blank(link, process, history, clock, report, log):
 
 
 def run(mode: str) -> None:
-    require(mode in ("host", "direct", "display-blank") and not processes() and loopback_only(),
+    require(mode in ("host", "direct", "display-blank", "host-display-blank") and not processes() and loopback_only(),
             "unknown owner scope")
     require(os.getuid() > 0 and stat.S_ISFIFO(os.fstat(0).st_mode)
             and stat.S_ISFIFO(os.fstat(1).st_mode) and not Path("/workspace").exists()
@@ -77,13 +87,15 @@ def run(mode: str) -> None:
             and ctypes.CDLL(None).prctl(36, 1, 0, 0, 0) == 0, "unsafe controller")
     for name in ("home", "config", "cache", "data", "xdg", "profile"):
         (STATE / name).mkdir(mode=0o700)
-    topology = "host" if mode == "host" else "direct"
-    report = {"schema": "taomni-linux-qa-blank-owner-v1", "mode": mode, "topology": topology,
+    topology = "host" if mode in ("host", "host-display-blank") else "direct"
+    report = {"schema": "taomni-linux-qa-blank-owner-v2", "mode": mode, "topology": topology,
               "events": [], "samples": [], "baseline": baseline, "forcedOwnerCleanup": False,
               "offlineProfile": offline_profile.observe(), "startTraffic": offline_traffic.sample(),
               "sandboxGatePassed": False}
     require(offline_traffic.silent(report["startTraffic"]), "unexpected initial traffic")
-    if mode == "display-blank":
+    if mode == "host-display-blank":
+        report["hostDisplayBlankControl"] = True
+    elif mode == "display-blank":
         report["displayBlankControl"] = True
     clock = Clock(report)
     with tempfile.TemporaryFile(dir=STATE) as log:
