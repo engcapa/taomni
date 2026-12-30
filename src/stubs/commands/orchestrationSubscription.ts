@@ -1,4 +1,5 @@
 import { sampleTask } from "./orchestrationSampleInput";
+import { prepareComparisonFixture, subscribeComparisonFixture } from "./orchestrationComparison";
 import { ptyMultiple, ptyPreset, ptyViewportFixture } from "./orchestrationAccounts";
 import type {
   OrchestrationApproval,
@@ -140,6 +141,7 @@ export function subscriptionFixture(
       : task);
   }
   if (fixture === "approval-queue") addDocumentReview(state.approvals);
+  if (fixture === "history-index") prepareComparisonFixture(state);
   const activeSlots = state.tasks.filter((t) => !(ptyExit && ["T-141", "T-142", "T-143"].includes(t.id))
     && !(output && t.id === "T-141")
     && (t.state === "running" || (approvalDelivery && t.id === "T-142"))).length;
@@ -401,6 +403,7 @@ export function subscriptionFixture(
       activeSlots,
     },
   };
+  if (fixture === "history-index") subscribeComparisonFixture(state, snapshot);
   return snapshot;
 }
 

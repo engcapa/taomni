@@ -119,6 +119,10 @@ impl OrchestrationService {
             &label,
             !self.read_only && !self.is_vault_locked(),
         )?;
+        if label == "main" && self.is_primary_writer() && !self.read_only && !self.is_vault_locked()
+        {
+            snapshot.capabilities.push("history.compare".into());
+        }
         #[cfg(unix)]
         if label == "main" && self.is_primary_writer() && !self.read_only && !self.is_vault_locked()
         {

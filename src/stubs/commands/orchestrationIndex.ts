@@ -3,6 +3,8 @@ import {
   historyBinding, sameHistoryIndex, searchable,
   type HistoryCommand, type HistoryContext, type HistoryIndex, type HistorySource,
 } from "../../lib/orchestration/historySearch";
+import type { ComparisonCommand } from "../../lib/orchestration/historyComparison";
+import { comparisonFixture, sampleComparisonIndexes } from "./orchestrationComparison";
 
 interface State {
   generation: string;
@@ -16,13 +18,14 @@ let sequence = 0;
 
 export async function indexFixture(args: Record<string, unknown>, state: State) {
   const params = new URLSearchParams(window.location.search);
-  const { generation, runId, command } = args.request as HistoryContext & { command: HistoryCommand };
+  const { generation, runId, command } = args.request as HistoryContext & { command: HistoryCommand | ComparisonCommand };
   const run = state.runs.find((entry) => entry.id === runId);
   if (params.get("fleetFixture") !== "history-index" || !run || generation !== state.generation) {
     throw new Error("orch.error.historyNotGranted");
   }
-  const rows = views.get(state) ?? new Map<string, HistoryIndex[]>();
+  const rows = views.get(state) ?? sampleComparisonIndexes(state);
   views.set(state, rows);
+  if (command.type === "cross") return comparisonFixture(state, run, rows, command);
   const indexes = rows.get(runId) ?? [];
   rows.set(runId, indexes);
   const docs: Record<HistorySource, [string, string][]> = {

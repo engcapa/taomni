@@ -7,28 +7,36 @@ const MAX_TERMS: i64 = 65536;
 const MAX_PER_ROW: usize = 192;
 
 impl Source {
+    // Batch and release must use the same projection. Only the comparison
+    // changes. No caller text participates in building these SQL literals.
+    fn statement(self, exact: bool) -> String {
+        let (projection,key,bind) =match self{
+            Self::Objective=>("SELECT id,CASE WHEN length(CAST(objective AS BLOB))<=4096 THEN objective END
+                FROM runs WHERE id=?1", "id", "?2"),
+            Self::Tasks=>("SELECT id,CASE WHEN length(CAST(title AS BLOB))<=1024 AND length(CAST(state AS BLOB))<=64
+                THEN title||' '||state END FROM tasks WHERE run_id=?1", "id", "?2"),
+            Self::Events=>("SELECT CAST(seq AS TEXT),CASE WHEN length(CAST(event_type AS BLOB))<=256 THEN event_type END
+                FROM events WHERE run_id=?1", "seq", "CAST(?2 AS INTEGER)"),
+            Self::Sessions=>("SELECT v.id,CASE WHEN length(CAST(v.provider AS BLOB))<=128 AND length(CAST(v.version AS BLOB))<=128
+                THEN v.provider||' '||v.version END FROM sessions v JOIN dispatches d ON d.id=v.dispatch_id
+                JOIN tasks t ON t.id=d.task_id WHERE t.run_id=?1", "v.id", "?2"),
+        };
+        let operator = if exact { "=" } else { ">" };
+        format!("{projection} AND {key}{operator}{bind} ORDER BY {key} LIMIT ?3")
+    }
+
+    // The sort keys also serve as stable, private resume cursors.
+    // Oversized labels are omitted entirely instead of cutting through
+    // a security marker or indexing a misleading partial title.
     fn batch(
         self,
         s: &OrchestrationStore,
         run: &str,
         position: &str,
     ) -> Result<Vec<(String, Option<String>)>> {
-        // The sort keys also serve as stable, private resume cursors.
-        // Oversized labels are omitted entirely instead of cutting through
-        // a security marker or indexing a misleading partial title.
-        let sql=match self{
-            Self::Objective=>"SELECT id,CASE WHEN length(CAST(objective AS BLOB))<=4096 THEN objective END
-                FROM runs WHERE id=?1 AND id>?2 LIMIT ?3",
-            Self::Tasks=>"SELECT id,CASE WHEN length(CAST(title AS BLOB))<=1024 AND length(CAST(state AS BLOB))<=64
-                THEN title||' '||state END FROM tasks WHERE run_id=?1 AND id>?2 ORDER BY id LIMIT ?3",
-            Self::Events=>"SELECT CAST(seq AS TEXT),CASE WHEN length(CAST(event_type AS BLOB))<=256 THEN event_type END
-                FROM events WHERE run_id=?1 AND seq>CAST(?2 AS INTEGER) ORDER BY seq LIMIT ?3",
-            Self::Sessions=>"SELECT v.id,CASE WHEN length(CAST(v.provider AS BLOB))<=128 AND length(CAST(v.version AS BLOB))<=128
-                THEN v.provider||' '||v.version END FROM sessions v JOIN dispatches d ON d.id=v.dispatch_id
-                JOIN tasks t ON t.id=d.task_id WHERE t.run_id=?1 AND v.id>?2 ORDER BY v.id LIMIT ?3",
-        };
+        let sql = self.statement(false);
         s.conn
-            .prepare(sql)
+            .prepare(&sql)
             .and_then(|mut stmt| {
                 stmt.query_map(params![run, position, (BATCH + 1) as i64], |r| {
                     Ok((r.get(0)?, r.get(1)?))
@@ -80,7 +88,16 @@ fn encode(index: &str, input: &str, limit: usize) -> Option<Vec<String>> {
     (!out.is_empty() && out.len() <= limit).then_some(out)
 }
 
-fn eligible_id(id: &str) -> bool {
+// Cross-run display accepts only core-generated public references. Keep
+// legacy single-run identifiers and their indexing rules unchanged.
+pub(super) fn generated(id: &str, prefix: &str) -> bool {
+    id.strip_prefix(prefix).is_some_and(|tail| {
+        Uuid::parse_str(tail)
+            .is_ok_and(|v| v.get_version_num() == 4 && v.simple().to_string() == tail)
+    })
+}
+
+pub(super) fn eligible_id(id: &str) -> bool {
     (1..=128).contains(&id.len())
         && id
             .bytes()
@@ -160,12 +177,7 @@ impl Index {
         Ok(())
     }
 
-    pub(super) fn query(
-        &self,
-        s: &OrchestrationStore,
-        query: &str,
-        filter: &EphemeralSecretFilter,
-    ) -> Result<Value> {
+    pub(super) fn expression(&self, query: &str, filter: &EphemeralSecretFilter) -> Result<String> {
         if !matches!(self.state.as_str(), "ready" | "limited") {
             return Err(changed());
         }
@@ -190,8 +202,28 @@ impl Index {
         if clauses.is_empty() {
             return Err(invalid());
         }
-        let expression = clauses.join(" AND ");
-        let mut hits: Vec<String> = s
+        Ok(clauses.join(" AND "))
+    }
+
+    pub(super) fn query(
+        &self,
+        s: &OrchestrationStore,
+        query: &str,
+        filter: &EphemeralSecretFilter,
+    ) -> Result<Value> {
+        let rows = self.references(s, query, filter)?;
+        Ok(self.project(rows))
+    }
+
+    fn references(
+        &self,
+        s: &OrchestrationStore,
+        query: &str,
+        filter: &EphemeralSecretFilter,
+    ) -> Result<Vec<String>> {
+        let id = &self.binding.index_ref;
+        let expression = self.expression(query, filter)?;
+        let hits: Vec<String> = s
             .conn
             .prepare(
                 "SELECT d.entity FROM history_postings f JOIN history_documents d ON d.id=f.rowid
@@ -208,11 +240,77 @@ impl Index {
         {
             return Err(unavailable());
         }
+        Ok(hits)
+    }
+
+    // Cross-run results require a second proof of membership, including
+    // the hidden row which justifies "more". A reference from a different
+    // run or a posting substituted after indexing invalidates the group.
+    pub(super) fn verified_query(
+        &self,
+        s: &OrchestrationStore,
+        run: &str,
+        query: &str,
+        filter: &EphemeralSecretFilter,
+    ) -> Result<Value> {
+        let hits = self.references(s, query, filter)?;
+        if hits.len() as i64 > self.indexed {
+            return Err(changed());
+        }
+        let id = &self.binding.index_ref;
+        let mut origin = s
+            .conn
+            .prepare(&self.binding.source.statement(true))
+            .map_err(|_| unavailable())?;
+        let mut posting = s
+            .conn
+            .prepare(
+                "SELECT f.terms FROM history_documents d JOIN history_postings f ON f.rowid=d.id
+             WHERE d.index_ref=?1 AND d.entity=?2 AND length(CAST(f.terms AS BLOB))<=?3",
+            )
+            .map_err(|_| unavailable())?;
+        for entity in &hits {
+            let public = match self.binding.source {
+                Source::Objective => entity == run,
+                Source::Tasks => generated(entity, "task-"),
+                Source::Events => entity
+                    .parse::<i64>()
+                    .is_ok_and(|n| n > 0 && n.to_string() == *entity),
+                Source::Sessions => {
+                    let clause = "SELECT EXISTS(SELECT 1 FROM sessions
+                                  WHERE id=?1 AND id='sess-'||dispatch_id)";
+                    generated(entity, "sess-disp-")
+                        && s.conn
+                            .query_row(clause, [entity], |r| r.get::<_, bool>(0))
+                            .map_err(|_| unavailable())?
+                }
+            };
+            if !public {
+                return Err(changed());
+            }
+            let (actual, body): (String, Option<String>) = origin
+                .query_row(params![run, entity, 1], |r| Ok((r.get(0)?, r.get(1)?)))
+                .map_err(|_| changed())?;
+            let terms = body
+                .as_deref()
+                .filter(|v| !restricted(v, filter))
+                .and_then(|v| encode(id, v, MAX_PER_ROW))
+                .ok_or_else(changed)?;
+            let stored: String = posting
+                .query_row(params![id, entity, (MAX_PER_ROW * 65) as i64], |r| r.get(0))
+                .map_err(|_| changed())?;
+            if &actual != entity || terms.join(" ") != stored {
+                return Err(changed());
+            }
+        }
+        Ok(self.project(hits))
+    }
+
+    fn project(&self, mut hits: Vec<String>) -> Value {
+        let id = &self.binding.index_ref;
         let more = hits.len() > 20;
         hits.truncate(20);
-        Ok(
-            json!({"source":self.binding.source,"indexRef":id,"revision":self.binding.revision,
-            "entities":hits,"more":more}),
-        )
+        json!({"source":self.binding.source,"indexRef":id,"revision":self.binding.revision,
+            "entities":hits,"more":more})
     }
 }

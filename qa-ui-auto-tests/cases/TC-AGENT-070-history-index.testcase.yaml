@@ -507,7 +507,8 @@ verification:
   - check: Search and progress in the primary modal
     method: manual
     reason: Use both themes, both languages, smallest and largest fonts, long identifiers and the keyboard. Check focus on cancellation
-      and pause, contrast, native search clear, Escape twice and IME composition. Verify no duplicate Enter action or menu interception
+      and pause, contrast, native search clear and Escape twice. While composing, press Escape to dismiss the IME candidate.
+      Keep the search text and Run Tools open even if the WebView clears isComposing early. Verify no duplicate Enter action or menu interception
       on macOS.
   native:
   - check: Scoped SQLite upgrade, revocation and cleanup

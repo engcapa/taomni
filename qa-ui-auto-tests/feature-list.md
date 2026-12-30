@@ -17792,6 +17792,50 @@ controls:
   selector: '[data-testid="fleet-budget-history-latest"]'
   kind: interactive
   optional: true
+- id: fleet-history-compare
+  selector: '[data-testid="fleet-history-compare"]'
+  kind: display
+  optional: true
+- id: fleet-history-peer
+  selector: '[data-testid="fleet-history-peer"]'
+  kind: interactive
+  optional: true
+- id: fleet-history-add
+  selector: '[data-testid="fleet-history-add"]'
+  kind: interactive
+  optional: true
+- id: fleet-history-remove
+  selector: '[data-testid="fleet-history-remove"]'
+  kind: interactive
+  optional: true
+- id: fleet-history-query
+  selector: '[data-testid="fleet-history-query"]'
+  kind: interactive
+  optional: true
+- id: fleet-history-review-open
+  selector: '[data-testid="fleet-history-review-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-history-review
+  selector: '[data-testid="fleet-history-review"]'
+  kind: display
+  optional: true
+- id: fleet-history-approve
+  selector: '[data-testid="fleet-history-approve"]'
+  kind: interactive
+  optional: true
+- id: fleet-history-clear
+  selector: '[data-testid="fleet-history-clear"]'
+  kind: interactive
+  optional: true
+- id: fleet-history-error
+  selector: '[data-testid="fleet-history-error"]'
+  kind: display
+  optional: true
+- id: fleet-history-results
+  selector: '[data-testid="fleet-history-results"]'
+  kind: display
+  optional: true
 - id: fleet-index-open
   selector: '[data-testid="fleet-index-open"]'
   kind: interactive
@@ -23130,6 +23174,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R956–R960 的 TC-AGENT-222 从本人主窗口检索已单独授权的同项目 2–4 次运行。核对来源、版本、覆盖和顺序后一次确认，按运行展示有限引用。覆盖取消、缺少单次授权、回执换序和撤权。无 Worker 授权，真实主窗口、磁盘与重启证据另验。
 
 R951–R955 的 TC-AGENT-221 核对个人限额到期、本期没有出资的原成员。逐项确认原限额、往期付款及过期余额。只能续期仍在出资且获准继续的成员。真实账单、登录、退出、并发与撤权另需托管。
 

@@ -14,8 +14,10 @@ use serde_json::{Value, json};
 use std::{collections::BTreeSet, sync::Arc};
 use uuid::Uuid;
 
+mod cross;
 mod schema;
 mod terms;
+pub(super) use cross::Groups;
 pub(super) use schema::{forget_run, migrate, recover, scrub};
 #[cfg(test)]
 mod tests;
@@ -98,6 +100,11 @@ pub(crate) struct Request {
 )]
 enum Command {
     Status {},
+    Cross {
+        subscription_id: String,
+        context: String,
+        action: cross::Action,
+    },
     Start {
         source: Source,
         previous: Option<Binding>,
@@ -284,6 +291,21 @@ pub(crate) async fn execute(
         return Err(denied());
     }
     let epoch = owner.capture_request_epoch(COMMAND)?;
+    if let Command::Cross {
+        subscription_id,
+        context,
+        action,
+    } = request.command
+    {
+        let caller = cross::Caller {
+            subscription_id,
+            context,
+            run_id: request.run_id,
+            generation: request.generation,
+            epoch,
+        };
+        return cross::execute(owner, caller, action).await;
+    }
     let host = owner.clone();
     let view = tokio::task::spawn_blocking(move || {
         host.commit_admitted(COMMAND, epoch, |s| request.apply(s, epoch))

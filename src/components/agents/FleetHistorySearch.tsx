@@ -9,6 +9,7 @@ import {
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
+import { FleetHistoryCompare } from "./FleetHistoryCompare";
 
 type Props = HistoryContext & { epoch: number };
 type Action = "status" | "start" | "continue" | "forget" | "query";
@@ -253,7 +254,12 @@ export function FleetHistorySearch({ runId, generation, epoch }: Props) {
           onCompositionStart={() => setEditing(true)} onCompositionEnd={() => setEditing(false)}
           onChange={(e) => changeQuery(e.target.value)}
           onKeyDown={(e) => {
-            if (editing || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+            if (editing || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) {
+              // Some WebViews clear isComposing before compositionend.
+              // Keep the IME default without dismissing the parent dialog.
+              if (e.key === "Escape" || e.key === "Enter") e.stopPropagation();
+              return;
+            }
             if (e.key === "Escape" && query) {
               e.preventDefault();
               changeQuery("");
@@ -270,6 +276,8 @@ export function FleetHistorySearch({ runId, generation, epoch }: Props) {
         onClick={(e) => void operate("query", e.currentTarget)}>{t("orchestration.indexSubmit")}</Button>
       {results && <Matches results={results} />}
     </fieldset>}
+    {index && searchable(index) && !busy && <FleetHistoryCompare
+      generation={generation} epoch={epoch} runId={runId} anchor={index} sourceLabel={t(labels[index.source])} />}
     {error && error !== "orchestration.indexInvalid"
       && <p data-testid="fleet-index-error" role="alert" className="text-[var(--taomni-danger)]">{t(error)}</p>}
   </section>;

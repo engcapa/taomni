@@ -76,8 +76,13 @@ it("requires source-specific consent and searches only selected bindings on deli
   fireEvent.keyDown(id("query"), { key: "Enter", keyCode: 229 });
   fireEvent.keyDown(id("query"), { key: "Escape", isComposing: true });
   fireEvent.compositionStart(id("query"));
-  fireEvent.keyDown(id("query"), { key: "Enter" });
+  for (const key of ["Enter", "Escape"]) {
+    expect(fireEvent.keyDown(id("query"), { key })).toBe(true);
+    expect(id("query")).toHaveValue("payment");
+  }
   fireEvent.compositionEnd(id("query"));
+  fireEvent.keyDown(id("query"), { key: "Escape", keyCode: 229 });
+  expect(id("query")).toHaveValue("payment");
   expect(id("query")).toHaveValue("payment");
   expect(commands()).toHaveLength(3);
   fireEvent.keyDown(id("query"), { key: "Enter" });

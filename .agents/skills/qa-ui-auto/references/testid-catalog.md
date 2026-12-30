@@ -4180,6 +4180,17 @@
 - `[data-testid="fleet-budget-history-remainder"]` — display [optional] — F-WS-6.fleet-budget-history-remainder
 - `[data-testid="fleet-budget-history-older"]` — interactive [optional] — F-WS-6.fleet-budget-history-older
 - `[data-testid="fleet-budget-history-latest"]` — interactive [optional] — F-WS-6.fleet-budget-history-latest
+- `[data-testid="fleet-history-compare"]` — display [optional] — F-WS-6.fleet-history-compare
+- `[data-testid="fleet-history-peer"]` — interactive [optional] — F-WS-6.fleet-history-peer
+- `[data-testid="fleet-history-add"]` — interactive [optional] — F-WS-6.fleet-history-add
+- `[data-testid="fleet-history-remove"]` — interactive [optional] — F-WS-6.fleet-history-remove
+- `[data-testid="fleet-history-query"]` — interactive [optional] — F-WS-6.fleet-history-query
+- `[data-testid="fleet-history-review-open"]` — interactive [optional] — F-WS-6.fleet-history-review-open
+- `[data-testid="fleet-history-review"]` — display [optional] — F-WS-6.fleet-history-review
+- `[data-testid="fleet-history-approve"]` — interactive [optional] — F-WS-6.fleet-history-approve
+- `[data-testid="fleet-history-clear"]` — interactive [optional] — F-WS-6.fleet-history-clear
+- `[data-testid="fleet-history-error"]` — display [optional] — F-WS-6.fleet-history-error
+- `[data-testid="fleet-history-results"]` — display [optional] — F-WS-6.fleet-history-results
 - `[data-testid="fleet-index-open"]` — interactive [optional] — F-WS-6.fleet-index-open
 - `[data-testid="fleet-index-source"]` — interactive [optional] — F-WS-6.fleet-index-source
 - `[data-testid="fleet-index-build"]` — interactive [optional] — F-WS-6.fleet-index-build
