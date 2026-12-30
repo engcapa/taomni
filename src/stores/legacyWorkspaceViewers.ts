@@ -22,6 +22,31 @@ export function hasLegacyWorkspaceViewer(workspace: PlatformWorkspace): boolean 
   return workspace.openTabs.some((tab) => (tab.kind === "viewer" && tab.fileViewer) || migratedDraft(tab));
 }
 
+function retirePreview(tab: WorkspaceIsolatedTab, references: PendingLocalHtmlRef[]): boolean {
+  const viewer = tab.kind === "viewer" ? tab.fileViewer : undefined;
+  if (!viewer || !isRetiredPreviewViewer(viewer)) return false;
+  if (typeof viewer.path === "string") {
+    const item = workspacePendingRef(viewer.path, "workspace-tabs", {
+      source: viewer.source ?? "local", readOnlyReason: viewer.readOnlyReason,
+    });
+    if (item) references.push(item);
+  }
+  return true;
+}
+
+/** A failed backup or pending-list write leaves the original on disk. Never
+ * mount its retired previews in the ordinary source reader while waiting. */
+export function hideDeferredWorkspacePreviews(
+  workspace: PlatformWorkspace,
+  references: PendingLocalHtmlRef[],
+): PlatformWorkspace {
+  const openTabs = workspace.openTabs.filter((tab) => !retirePreview(tab, references));
+  if (openTabs.length === workspace.openTabs.length) return workspace;
+  const activeTabId = openTabs.some((tab) => tab.id === workspace.activeTabId)
+    ? workspace.activeTabId : openTabs[0]?.id ?? null;
+  return { ...workspace, openTabs, activeTabId };
+}
+
 /**
  * Convert durable local viewer records only. Never turn a temporary attachment
  * or a protected viewer into a writable project path during upgrade.
@@ -49,15 +74,7 @@ export function migrateLocalViewerTabs(workspace: PlatformWorkspace): PlatformWo
     }
     const viewer = tab.kind === "viewer" ? tab.fileViewer : undefined;
     let item = tab;
-    if (viewer && isRetiredPreviewViewer(viewer)) {
-      const source = viewer.source ?? "local";
-      if (source === "local" && viewer.path) {
-        const pending = workspacePendingRef(viewer.path, "workspace-tabs", {
-          source,
-          readOnlyReason: viewer.readOnlyReason,
-        });
-        if (pending) references.push(pending);
-      }
+    if (retirePreview(tab, references)) {
       if (tab.id === workspace.activeTabId) removedActive = true;
       continue;
     }

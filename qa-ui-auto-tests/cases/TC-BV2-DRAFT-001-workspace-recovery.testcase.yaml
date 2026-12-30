@@ -113,6 +113,42 @@ steps:
 - assert_items: {selector: '[data-testid="viewer-editor"] .cm-line', equals: ['修改后 <h1>still local</h1>']}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
 - assert_no_runtime_errors: null
+- seed_storage: {key: taomni.browser.localHtmlPending.v1, value: '{"version":"unsupported-workspace-list"}'}
+- seed_storage:
+    key: taomni.platformWorkspaces.v1
+    value: >-
+      {"version":1,"activeWorkspaceId":"second-workspace","createdNodes":[],"workspaces":[
+      {"id":"default-workspace","name":"Foreground","rootFolders":[],"openTabs":[],"activeTabId":""},
+      {"id":"second-workspace","name":"Original","rootFolders":[],"openTabs":[
+      {"id":"original-draft","workspaceId":"second-workspace","kind":"viewer","title":"Workspace draft","closable":true,"createdAt":1,
+       "fileViewer":{"path":"untitled:bv2-owner","title":"Workspace draft","kind":"text","mode":"notepad","source":"local","untitled":true}},
+      {"id":"retired-preview","workspaceId":"second-workspace","kind":"viewer","title":"report.html","closable":true,"createdAt":2,
+       "fileViewer":{"path":"${fixture.file_open_root}/report.html","kind":"html","mode":"taomni","source":"local"}}],
+       "activeTabId":"retired-preview"}]}
+- reload_window: {ready_selector: '[data-testid="sidebar-rail"]'}
+- wait_for: '[data-testid="workspace-canvas-pane"][data-tab-id="original-draft"] [data-testid="file-viewer"][data-dirty="true"]'
+- assert_count: {selector: '[data-testid="workspace-tab"][data-tab-id="retired-preview"]', equal: 0}
+- assert_count: {selector: '[data-testid="file-viewer"][data-path$="report.html"]', equal: 0}
+- assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
+- assert_localstorage: {key: taomni.platformWorkspaces.v1, contains: retired-preview}
+- assert_localstorage: {key: taomni.browser.localHtmlPending.v1, contains: unsupported-workspace-list}
+- assert_items: {selector: '[data-testid="viewer-editor"] .cm-line', equals: ['修改后 <h1>still local</h1>']}
+- assert_no_runtime_errors: null
+- seed_storage: {key: taomni.browser.localHtmlPending.v1, value: '[]'}
+- reload_window: {ready_selector: '[data-testid="sidebar-rail"]'}
+- wait_for: '[data-testid="workspace-canvas-pane"][data-tab-id="original-draft"] [data-testid="file-viewer"][data-dirty="true"]'
+- eval_readonly:
+    expression: >-
+      JSON.parse(localStorage.getItem("taomni.browser.localHtmlPending.v1") || "[]").length === 1
+      && JSON.parse(localStorage.getItem("taomni.browser.localHtmlPending.v1") || "[]")[0].origin === "workspace-tabs"
+      && JSON.parse(localStorage.getItem("taomni.browser.localHtmlPending.v1") || "[]")[0].name === "report.html"
+    expect_truthy: true
+    timeout_sec: 15
+- assert_count: {selector: '[data-testid="file-viewer"][data-path$="report.html"]', equal: 0}
+- assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
+- assert_items: {selector: '[data-testid="viewer-editor"] .cm-line', equals: ['修改后 <h1>still local</h1>']}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -168,6 +204,27 @@ verification:
     - {step: 54, expectation: Disk bytes are unchanged.}
     - {step: 55, expectation: Retry produced no runtime errors.}
     results: [40, 41, 42, 43, 44, 45, 46, 49, 50, 51, 52, 53, 54, 55]
+  - id: V-02-WORKSPACE-RETRY
+    ui_standard: [UI-TAB-03, UI-DST-05]
+    requirement: A deferred workspace preview may neither read the source through a regular viewer nor become a mounted document before explicit reopening.
+    actions: [56, 57, 58, 67, 68]
+    checkpoints:
+    - {step: 59, expectation: Selection moves to the original edited source.}
+    - {step: 60, expectation: The retired tab is absent in memory.}
+    - {step: 61, expectation: No regular source viewer mounted the retired report.}
+    - {step: 62, expectation: No preview frame mounted the report.}
+    - {step: 63, expectation: The workspace input survives on disk for retry.}
+    - {step: 64, expectation: The unrecognized list remains unchanged.}
+    - {step: 65, expectation: The edited original stays readable.}
+    - {step: 66, expectation: Deferred migration produced no runtime errors.}
+    - {step: 69, expectation: The original owner retains the edited source.}
+    - {step: 70, expectation: Retry queues the report once with its workspace origin.}
+    - {step: 71, expectation: No regular viewer opened the report during retry.}
+    - {step: 72, expectation: No HTML frame opened during retry.}
+    - {step: 73, expectation: The edited source survives.}
+    - {step: 74, expectation: Disk bytes are unchanged.}
+    - {step: 75, expectation: Recovery produced no runtime errors.}
+    results: [59, 60, 61, 62, 63, 64, 65, 66, 69, 70, 71, 72, 73, 74, 75]
   visual:
   - {check: Original workspace editor, method: manual, reason: Inspect bv2-workspace-preserved.png for the selected tab and draft.}
   native:
