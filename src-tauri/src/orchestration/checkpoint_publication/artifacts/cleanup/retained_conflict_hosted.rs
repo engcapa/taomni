@@ -7,6 +7,10 @@ use crate::orchestration::{
 };
 
 fn publish(version: u8, merge: bool) {
+    exercise(version, merge, false);
+}
+
+fn exercise(version: u8, merge: bool, public: bool) {
     assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
     assert_eq!(std::env::var("RUNNER_OS").as_deref(), Ok("Linux"));
     let tmp = tempfile::tempdir().unwrap();
@@ -32,19 +36,29 @@ fn publish(version: u8, merge: bool) {
         git(&["commit", "-qm", title]);
         git(&["rev-parse", "HEAD"])
     };
-    for name in ["guide.txt", "left.txt", "ordinary.txt", "right.txt"] {
-        fs::write(root.join(name), format!("original {name}\n")).unwrap();
+    let guide = if public {
+        "guide.public.txt"
+    } else {
+        "guide.txt"
+    };
+    for name in [guide, "left.txt", "ordinary.txt", "right.txt"] {
+        let original = if public && name == guide {
+            "original guidance\n".to_owned()
+        } else {
+            format!("original {name}\n")
+        };
+        fs::write(root.join(name), original).unwrap();
     }
     let start = commit("common");
     git(&["checkout", "-qb", "other"]);
     fs::write(root.join("add.txt"), "other addition\n").unwrap();
-    fs::write(root.join("guide.txt"), "other guide\n").unwrap();
+    fs::write(root.join(guide), "other guide\n").unwrap();
     fs::write(root.join("left.txt"), "other retained\n").unwrap();
     fs::remove_file(root.join("right.txt")).unwrap();
     let other = commit("other");
     git(&["checkout", "-q", "main"]);
     fs::write(root.join("add.txt"), "local addition\n").unwrap();
-    fs::write(root.join("guide.txt"), "local guide\n").unwrap();
+    fs::write(root.join(guide), "local guide\n").unwrap();
     fs::remove_file(root.join("left.txt")).unwrap();
     fs::write(root.join("right.txt"), "local retained\n").unwrap();
     let head = commit("main side");
@@ -96,7 +110,7 @@ fn publish(version: u8, merge: bool) {
     // Keep the published disk file distinct from each unresolved stage.
     // A Git implementation that refreshes an existing loose object's
     // timestamps during publication cannot supply unchanged evidence.
-    for name in ["add.txt", "guide.txt"] {
+    for name in ["add.txt", guide] {
         fs::write(checkout.join(name), format!("independent disk {name}\n")).unwrap();
     }
     for name in ["left.txt", "right.txt"] {
@@ -116,7 +130,12 @@ fn publish(version: u8, merge: bool) {
         &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
     )
     .unwrap();
-    for expected in ["AA add.txt", "UU guide.txt", "DU left.txt", "UD right.txt"] {
+    for expected in [
+        "AA add.txt",
+        &format!("UU {guide}"),
+        "DU left.txt",
+        "UD right.txt",
+    ] {
         assert!(
             status
                 .split(|b| *b == 0)
@@ -124,7 +143,7 @@ fn publish(version: u8, merge: bool) {
             "{expected}"
         );
     }
-    let immutable = linked(&["rev-parse", ":3:guide.txt"]);
+    let immutable = linked(&["rev-parse", &format!(":3:{guide}")]);
     let object = common
         .join("objects")
         .join(&immutable[..2])
@@ -153,7 +172,7 @@ fn publish(version: u8, merge: bool) {
             private(&file, 0o400);
         }
     }
-    for name in ["guide.txt", "add.txt", "ordinary.txt"] {
+    for name in [guide, "add.txt", "ordinary.txt"] {
         private(&checkout.join(name), 0o600);
     }
     for name in [
@@ -220,6 +239,11 @@ fn publish(version: u8, merge: bool) {
         origin,
         raw,
     };
+    let f = if public {
+        copies::hosted_recovery(f)
+    } else {
+        f
+    };
     let sub = subscriber(&f);
     let view = report(&f, &sub);
     let scope = &view["indexScope"]["conflicts"];
@@ -252,8 +276,8 @@ fn publish(version: u8, merge: bool) {
     assert_eq!(git(&["count-objects", "-v"]), inventory);
     assert_eq!(git(&["rev-parse", REFERENCE]), published.tree_oid);
     assert_eq!(
-        fs::read(checkout.join("guide.txt")).unwrap(),
-        b"independent disk guide.txt\n"
+        fs::read(checkout.join(guide)).unwrap(),
+        format!("independent disk {guide}\n").as_bytes()
     );
     assert!(manager.safe_cleanup(&f.owner, ID, &exit).is_err());
     active(&f);
@@ -272,7 +296,12 @@ fn publish(version: u8, merge: bool) {
     assert_eq!(fs::read(&index).unwrap(), before);
     assert_eq!(fs::read(common.join("index")).unwrap(), remote);
     active(&f);
-    println!("Verified Git v{version} unmerged stages merge={merge} without mutation");
+    if public {
+        copies::hosted_replaced(&f, &sub);
+        println!("Verified Git v{version} conflict copies merge={merge} without mutation");
+    } else {
+        println!("Verified Git v{version} unmerged stages merge={merge} without mutation");
+    }
 }
 
 #[test]
@@ -286,4 +315,17 @@ fn orchestration_native_conflict_index_handles_real_read_tree_and_deleted_sides_
 #[ignore = "Hosted Linux only with real local merge conflict and compressed stage paths"]
 fn orchestration_native_conflict_index_checks_a_single_merge_head_and_v4_stage_name_reuse() {
     publish(4, true);
+}
+
+#[test]
+#[ignore = "Hosted Linux only with real read-tree conflicts and isolated private recovery"]
+fn orchestration_native_conflict_copy_preserves_the_three_original_sides_in_git_v2_and_v3() {
+    exercise(2, false, true);
+    exercise(3, false, true);
+}
+
+#[test]
+#[ignore = "Hosted Linux only with a real Git single-head merge conflict and private recovery"]
+fn orchestration_native_conflict_copy_rechecks_the_exact_v4_merge_and_refuses_replaced_markers() {
+    exercise(4, true, true);
 }

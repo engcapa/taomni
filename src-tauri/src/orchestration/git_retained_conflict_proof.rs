@@ -16,14 +16,42 @@ pub(super) struct Origin {
     blobs: usize,
     mode: Mode,
     publication: Option<String>,
+    // Keep the original 512-byte canonical settings limit. The two numbers
+    // are the redacted path position and the presence mask for stages 1..3.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sides: Option<(u16, u8)>,
+    #[serde(skip)]
+    pending: Option<public::Group>,
+}
+
+fn digest_value(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|v| v.is_ascii_hexdigit() && !v.is_ascii_uppercase())
+        && value.bytes().any(|v| v != b'0')
 }
 
 impl Origin {
-    pub(super) fn attach(&mut self, value: Option<String>) -> bool {
-        if self.publication.is_some() {
+    fn attach(&mut self, value: Option<String>) -> bool {
+        let Some(raw) = value.filter(|v| digest_value(v)) else {
+            return false;
+        };
+        if self.publication.is_some() || self.sides.is_some() {
             return false;
         }
-        self.publication = value;
+        self.publication = if let Some(group) = self.pending.take() {
+            self.sides = Some((group.position, group.mask));
+            hash(&(
+                "retained.conflict.public.v1",
+                raw,
+                self.sides,
+                group.compressed,
+            ))
+            .ok()
+        } else {
+            Some(raw)
+        };
         self.valid()
     }
 
@@ -32,16 +60,54 @@ impl Origin {
             && (1..=self.records / 2).contains(&self.groups)
             && (1..=self.records).contains(&self.blobs)
             && self.blobs <= 3 * self.groups
-            && self.publication.as_ref().is_some_and(|d| {
-                d.len() == 64
-                    && d.bytes()
-                        .all(|v| v.is_ascii_hexdigit() && !v.is_ascii_uppercase())
-                    && d.bytes().any(|v| v != b'0')
+            && self.pending.is_none()
+            && self.sides.is_none_or(|(position, mask)| {
+                matches!(mask, 3 | 5 | 6 | 7)
+                    && usize::from(position) > 0
+                    && usize::from(position) <= self.records - self.groups
+                    && mask.count_ones() as usize <= self.blobs
             })
+            && self.publication.as_deref().is_some_and(digest_value)
     }
 }
 
 impl IndexWitness {
+    pub(super) fn pair_conflicts(&mut self, after: &Self, publication: Option<String>) -> bool {
+        if self.recovery.is_some() || after.recovery.is_some() {
+            return false;
+        }
+        let mut other = after.clone();
+        let (Some(left), Some(right)) = (self.conflicts.as_mut(), other.conflicts.as_mut()) else {
+            return false;
+        };
+        let old = left.pending.take();
+        let new = right.pending.take();
+        if *self != other {
+            return false;
+        }
+        let Some(origin) = self.conflicts.as_mut() else {
+            return false;
+        };
+        // A missing or unpaired optional witness can only keep the older
+        // read-only comparison. Never synthesize it from a later checkout.
+        origin.pending = old.filter(|value| Some(value) == new.as_ref());
+        origin.attach(publication)
+    }
+
+    pub fn conflict_slot(&self, side: ConflictSide) -> Option<(u8, u16)> {
+        let origin = self.conflicts.as_ref()?;
+        let (position, mask) = origin.sides?;
+        if !origin.valid() || self.recovery.is_some() || mask & side.bit() == 0 {
+            return None;
+        }
+        let format = match self.format {
+            None => 2,
+            Some(Format::Dirc3) => 3,
+            Some(Format::Dirc4) => 4,
+        };
+        Some((format, position))
+    }
+
     pub fn conflicted(&self) -> bool {
         self.conflicts.is_some()
     }
@@ -105,6 +171,8 @@ impl Image {
                 blobs: ids.len(),
                 mode: markers.mode,
                 publication: None,
+                sides: None,
+                pending: None,
             }),
         };
         let result = Self {
@@ -128,25 +196,52 @@ impl Image {
         self.markers.recheck(probe)
     }
 
-    fn bound(&self, prior: &IndexWitness, published: String) -> Result<()> {
+    fn bound(
+        &self,
+        probe: &Probe,
+        prior: &IndexWitness,
+        published: String,
+        selected: Option<ConflictSide>,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<Option<public::Encoded>> {
+        let mut expected = prior.clone();
+        let prior_origin = expected.conflicts.as_mut().ok_or(Issue::Identity)?;
+        let extended = prior_origin.sides.take().is_some();
+        prior_origin.publication = None;
+        if expected != self.proof || (!extended && selected.is_some()) {
+            return Err(Issue::Identity);
+        }
         let mut current = self.proof.clone();
         let origin = current.conflicts.as_mut().ok_or(Issue::Identity)?;
+        let mut bytes = None;
+        if extended {
+            let (group, chosen) = public::read_sides(&self.files, probe, selected, check)?;
+            origin.pending = Some(group);
+            bytes = chosen;
+        }
         if !origin.attach(Some(published)) || current != *prior {
             return Err(Issue::Identity);
         }
-        Ok(())
+        Ok(bytes)
     }
 }
 
-// The before and after images contain only the stamps of named loose
-// objects. They never inflate object data or read checkout file payloads.
+// A single eligible *.public.txt conflict may add compressed-byte evidence.
+// Neither publication boundary inflates a blob or reads checkout file text.
 pub(super) fn capture(
     anchor: &Anchor<'_>,
     probe: &Probe,
     check: &mut impl FnMut() -> bool,
     publication: Option<(&str, &str)>,
 ) -> Result<(IndexWitness, Option<String>)> {
-    let image = Image::read(probe, anchor, check)?;
+    let mut image = Image::read(probe, anchor, check)?;
+    if let Some(origin) = &mut image.proof.conflicts {
+        origin.pending = match public::read_sides(&image.files, probe, None, check) {
+            Ok((group, None)) => Some(group),
+            Err(Issue::Interrupted) => return Err(Issue::Interrupted),
+            _ => None,
+        };
+    }
     let published = publication
         .map(|(name, tree)| probe.artifact(name, tree))
         .transpose()?;
@@ -168,6 +263,34 @@ pub(in crate::orchestration) struct Verified {
 }
 
 impl Verified {
+    pub fn recover_side(
+        &self,
+        probe: &Probe,
+        prior: &IndexWitness,
+        publication: &str,
+        side: ConflictSide,
+        epoch: u64,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<RecoveryBlob> {
+        if probe.locked || prior.conflict_slot(side).is_none() || !check() {
+            return Err(Issue::Identity);
+        }
+        self.recheck(probe)?;
+        // Seal and decode the very same buffer. The other, unselected
+        // stages must still match both publication boundaries too.
+        let encoded = self
+            .image
+            .bound(probe, prior, publication.to_owned(), Some(side), check)?
+            .ok_or(Issue::Identity)?;
+        let value =
+            public::recover_side(&self.image.files, probe, &self.sample, side, encoded, epoch)?;
+        if !check() {
+            return Err(Issue::Interrupted);
+        }
+        self.recheck(probe)?;
+        Ok(value)
+    }
+
     pub fn recheck(&self, probe: &Probe) -> Result<()> {
         self.sample.recheck(probe)?;
         self.image.stable(probe)
@@ -187,9 +310,9 @@ impl Probe {
             return Err(Issue::Identity);
         }
         let first = Image::read(self, anchor, check)?;
-        first.bound(prior, self.artifact(reference, tree)?)?;
+        drop(first.bound(self, prior, self.artifact(reference, tree)?, None, check)?);
         // Only after the complete original publication and both capture
-        // boundaries agree can we inspect a single compressed payload.
+        // boundaries agree can we inflate even one object.
         first.objects.verify(self, check)?;
         let sample = self.sample_tree(anchor.head, check)?;
         if sample.metadata != first.inventory
@@ -204,7 +327,13 @@ impl Probe {
             return Err(Issue::Identity);
         }
         let last = Image::read(&current, anchor, check)?;
-        last.bound(prior, current.artifact(reference, tree)?)?;
+        drop(last.bound(
+            &current,
+            prior,
+            current.artifact(reference, tree)?,
+            None,
+            check,
+        )?);
         first.stable(&current)?;
         sample.stable_check(&current, check)?;
         let details = last.files.details(&sample.blobs)?;

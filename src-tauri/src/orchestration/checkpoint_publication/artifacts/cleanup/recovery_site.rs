@@ -1,7 +1,7 @@
 //! Re-establish the original published tree, index, private profile and
 //! loose object. File and decompression work stays outside the writer.
 use super::*;
-use crate::orchestration::git_branch_read::retained::RecoveryBlob;
+use crate::orchestration::git_branch_read::retained::{RecoveryBlob, VerifiedConflicts};
 
 pub(super) struct Site {
     candidate: Candidate,
@@ -9,19 +9,35 @@ pub(super) struct Site {
     publication: String,
     stamp: String,
     archived: i64,
+    side: Option<ConflictSide>,
     pub source: String,
     pub home: files::Home,
     pub format: u8,
     pub position: u16,
 }
 
+enum Observation {
+    Stage(Observed),
+    Conflict(VerifiedConflicts),
+}
 pub(super) struct Checked {
-    observed: Observed,
+    observed: Observation,
     pub blob: RecoveryBlob,
 }
 
 impl Site {
-    pub(super) fn open(claim: &Claim<'_, '_>, key: &str) -> Result<Self> {
+    pub(super) fn slot(&self) -> ledger::Slot<'_> {
+        ledger::Slot {
+            tree: &self.candidate.item.key,
+            side: self.side,
+        }
+    }
+
+    pub(super) fn open(
+        claim: &Claim<'_, '_>,
+        key: &str,
+        side: Option<ConflictSide>,
+    ) -> Result<Self> {
         let ctx = claim.context;
         let (candidate, archived, format, position) = {
             let s = ctx.service.store_guard()?;
@@ -32,21 +48,24 @@ impl Site {
                 return Err(changed());
             }
             let proof = staging::load(&s, &artifact)?.ok_or_else(changed)?;
-            let (format, position) = proof.recovery_slot().ok_or_else(changed)?;
-            let basis = match format {
-                2 => Basis::Index,
-                3 => Basis::IndexV3,
-                4 => Basis::IndexV4,
-                _ => return Err(changed()),
+            let (format, position, basis, hold) = if let Some(part) = side {
+                let (format, position) = proof.conflict_slot(part).ok_or_else(changed)?;
+                (format, position, Basis::Conflicts, "unresolved")
+            } else {
+                let (format, position) = proof.recovery_slot().ok_or_else(changed)?;
+                let basis = match format {
+                    2 => Basis::Index,
+                    3 => Basis::IndexV3,
+                    4 => Basis::IndexV4,
+                    _ => return Err(changed()),
+                };
+                (format, position, basis, "overlap")
             };
             let c = Candidate::load(&s, ctx.run, key, now, basis)?;
             let evidence = c.index.as_ref().ok_or_else(changed)?;
-            // Only an original audited, overlapping independent version
-            // qualifies. Never turn "unresolved" or a current observation
-            // into an assertion about the original staged contents.
-            if evidence.hold.as_deref() != Some("overlap")
-                || evidence.prior.as_ref() != Some(&proof)
-            {
+            // An unresolved hold may only enter through the separate
+            // conflict route with its own original compressed witness.
+            if evidence.hold.as_deref() != Some(hold) || evidence.prior.as_ref() != Some(&proof) {
                 return Err(changed());
             }
             (c, archived, format, position)
@@ -76,8 +95,13 @@ impl Site {
             &publication,
             &home.binding,
         ))?;
+        let source = match side {
+            Some(part) => digest(&("conflict.public.owner.v1", source, part, position))?,
+            None => source,
+        };
         Ok(Self {
             candidate,
+            side,
             probe,
             publication,
             stamp,
@@ -132,6 +156,32 @@ impl Site {
         let c = &self.candidate;
         let a = c.artifact.as_ref().ok_or_else(changed)?;
         let proof = c.index.as_ref().ok_or_else(changed)?;
+        if let Some(part) = self.side {
+            let prior = proof.prior.as_ref().ok_or_else(changed)?;
+            let observed = self
+                .probe
+                .verify_conflicts(&c.anchor(), prior, &a.reference, &a.tree, &mut || {
+                    claim.live()
+                })
+                .map_err(|_| changed())?;
+            let blob = observed
+                .recover_side(
+                    &self.probe,
+                    prior,
+                    &self.publication,
+                    part,
+                    claim.context.epoch,
+                    &mut || claim.live(),
+                )
+                .map_err(|_| changed())?;
+            if !claim.live() {
+                return Err(changed());
+            }
+            return Ok(Checked {
+                observed: Observation::Conflict(observed),
+                blob,
+            });
+        }
         let observed = observe(&c.anchor(), &self.probe, proof, a, claim).map_err(|_| changed())?;
         if observed.report["original"] != "exact"
             || observed.report["diskMatchesPublished"] != true
@@ -154,7 +204,10 @@ impl Site {
         if !claim.live() {
             return Err(changed());
         }
-        Ok(Checked { observed, blob })
+        Ok(Checked {
+            observed: Observation::Stage(observed),
+            blob,
+        })
     }
 }
 
@@ -163,7 +216,11 @@ impl Checked {
         if !valid_token(operation) {
             return Err(changed());
         }
-        let sample = &self.observed.sample;
+        let (sample, report) = match (&self.observed, site.side) {
+            (Observation::Stage(observed), None) => (&observed.sample, &observed.report),
+            (Observation::Conflict(observed), Some(_)) => (&observed.sample, &observed.details),
+            _ => return Err(changed()),
+        };
         let content = digest(&(
             "staged.public.content.v1",
             &site.source,
@@ -171,7 +228,7 @@ impl Checked {
             &sample.content,
             sample.files,
             sample.bytes,
-            &self.observed.report,
+            report,
             self.blob.only_staged,
             hex::encode(Sha256::digest(self.blob.text.as_bytes())),
         ))?;
@@ -195,14 +252,19 @@ impl Checked {
         {
             return Err(changed());
         }
-        self.observed
-            .index
-            .recheck(&site.probe)
-            .map_err(|_| changed())?;
-        self.observed
-            .sample
-            .recheck(&site.probe)
-            .map_err(|_| changed())?;
+        match (&self.observed, site.side) {
+            (Observation::Stage(observed), None) => {
+                observed.index.recheck(&site.probe).map_err(|_| changed())?;
+                observed
+                    .sample
+                    .recheck(&site.probe)
+                    .map_err(|_| changed())?;
+            }
+            (Observation::Conflict(observed), Some(_)) => {
+                observed.recheck(&site.probe).map_err(|_| changed())?
+            }
+            _ => return Err(changed()),
+        }
         self.blob.recheck(&site.probe).map_err(|_| changed())
     }
 }

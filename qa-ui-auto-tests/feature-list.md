@@ -18914,6 +18914,18 @@ controls:
   selector: '[data-testid="fleet-stage-copy-source"]'
   kind: display
   optional: true
+- id: fleet-stage-copy-version
+  selector: '[data-testid="fleet-stage-copy-version"]'
+  kind: interactive
+  optional: true
+- id: fleet-stage-copy-selected
+  selector: '[data-testid="fleet-stage-copy-selected"]'
+  kind: display
+  optional: true
+- id: fleet-stage-copy-disclosure
+  selector: '[data-testid="fleet-stage-copy-disclosure"]'
+  kind: display
+  optional: true
 - id: fleet-stage-copy-text
   selector: '[data-testid="fleet-stage-copy-text"]'
   kind: display
@@ -22718,6 +22730,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R906–R910 的 TC-AGENT-212 覆盖 Unix 受保护工作树中的公开冲突版本。本人在原恢复窗口中单独选择阶段，复核正文并另批一个全新私有副本。包括基线、当前侧、传入侧、缺失版本、撤回、变更、重启后重新核对的界面及未知回执处理，实际 Git、权限、重启和 Worker 退出另需托管证据。
 
 R901–R905 的 TC-AGENT-211 核对 Gemini 一次追问的原问答、独立额度、另行批准、拒绝和回执不明。真实 CLI 及签名账户、模型调用、两份计量、网络及撤权另需托管证据。
 

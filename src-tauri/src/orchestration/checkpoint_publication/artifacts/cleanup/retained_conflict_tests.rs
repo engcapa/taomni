@@ -419,6 +419,9 @@ fn r866_only_an_active_primary_owner_may_confirm_and_receipts_do_not_survive_res
     active(&f);
 }
 
+#[path = "conflict_copy_tests.rs"]
+mod copies;
+
 #[path = "retained_conflict_hosted.rs"]
 mod hosted;
 

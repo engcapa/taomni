@@ -91,7 +91,7 @@ fn encoded(format: u8, name: &str, bytes: &[u8], change: &str) -> Vec<u8> {
 fn profile(f: &Fixture) -> PathBuf {
     f._temp.path().canonicalize().unwrap().join("profile")
 }
-fn destination(f: &Fixture, v: &Value) -> PathBuf {
+pub(super) fn destination(f: &Fixture, v: &Value) -> PathBuf {
     let op = v["operationId"].as_str().unwrap();
     assert!(valid_token(op));
     profile(f)
@@ -119,7 +119,7 @@ pub(super) fn create(path: &Path, body: &[u8], mode: u32) {
         .unwrap();
     file.write_all(body).unwrap();
 }
-fn build(
+pub(super) fn build(
     format: u8,
     name: &str,
     bytes: &[u8],
@@ -192,7 +192,7 @@ fn publish(mut f: Fixture) -> Fixture {
     bind(&mut f, before);
     f
 }
-fn source(format: u8, disk: Option<&[u8]>) -> Fixture {
+pub(super) fn source(format: u8, disk: Option<&[u8]>) -> Fixture {
     let bytes = TEXT.as_bytes();
     publish(build(format, NOTE, bytes, "", disk, &wrap(bytes)))
 }
@@ -202,16 +202,16 @@ fn account(f: &Fixture) -> String {
 fn command(sub: &str, action: Value) -> Value {
     json!({"type":"stageRecovery","subscriptionId":sub,"action":action})
 }
-fn send(f: &Fixture, sub: &str, action: Value) -> Result<Value> {
+pub(super) fn send(f: &Fixture, sub: &str, action: Value) -> Result<Value> {
     f.call("main", command(sub, action))
 }
 fn inspect_copy(f: &Fixture, sub: &str) -> Value {
     send(f, sub, json!({"type":"inspect","worktreeId":ID})).unwrap()
 }
-fn read_copy(offer: &Value) -> Value {
+pub(super) fn read_copy(offer: &Value) -> Value {
     json!({"type":"review","worktreeId":ID,"review":offer["review"],"position":offer["position"],"confirmed":true})
 }
-fn save_copy(view: &Value) -> Value {
+pub(super) fn save_copy(view: &Value) -> Value {
     json!({"type":"save","worktreeId":ID,"operationId":view["operationId"],"review":view["review"],
            "position":view["position"],"confirmed":true,"acknowledgePublic":true,"acknowledgePrivateCopy":true})
 }
@@ -234,7 +234,7 @@ fn preview(f: &Fixture, sub: &str) -> Value {
 fn record(f: &Fixture) -> Option<Value> {
     read(&f.owner.store_guard().unwrap(), RECEIPT).unwrap()
 }
-fn reopen(mut f: Fixture) -> Fixture {
+pub(super) fn reopen(mut f: Fixture) -> Fixture {
     let home = profile(&f);
     drop(f.owner);
     f.owner = OrchestrationService::open_persistent(&home, "g").unwrap();

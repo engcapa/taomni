@@ -31,6 +31,7 @@ export function FleetWorktreeRecovery({ epoch, ...target }: ArchiveTarget & { ep
   const allowConflicts = fleet((s) => s.connected && s.windowLabel === "main" && s.generation === target.generation
     && s.runs.some((run) => run.id === target.runId && run.state === "archived")
     && s.capabilities.includes("worktree.recovery") && s.capabilities.includes("worktree.retainedConflicts"));
+  const conflictCopy = fleet((s) => s.capabilities.includes("worktree.conflictRecovery")) && allowConflicts;
   const copyUnlocked = vault((s) => s.securityEpoch === epoch && s.state === "unlocked" && !s.requiresUnlock && !s.transitionPending);
   const allowCompressed = fleet((s) => s.capabilities.includes("worktree.retainedIndexV4"));
   const allowExtended = fleet((s) => s.capabilities.includes("worktree.retainedIndexV3"));
@@ -163,7 +164,8 @@ export function FleetWorktreeRecovery({ epoch, ...target }: ArchiveTarget & { ep
         {...target} epoch={epoch} begin={() => begin("conflicts")} subscription={subscription}
         disabled={!!busy || !!page || (!!reviewing && reviewing !== "conflicts")} />}
     {subscription && allowTree && allowIndex && allowStageCopy && copyUnlocked &&
-      <FleetStageRecovery key={JSON.stringify([target.runId, target.generation, subscription, epoch])} {...target} epoch={epoch}
+      <FleetStageRecovery key={JSON.stringify([target.runId, target.generation, subscription, epoch, conflictCopy])}
+        {...target} epoch={epoch} conflictCopy={conflictCopy}
         begin={() => begin("copy")} subscription={subscription}
         disabled={!!busy || !!page || (!!reviewing && reviewing !== "copy")} />}
     {subscription && allowTree && allowIndex && allowExtended &&

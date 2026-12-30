@@ -189,6 +189,46 @@ impl Unmerged {
             .collect()
     }
 
+    // This returns index positions and identities only. Selection of a
+    // particular stage is a separate operation on an original publication.
+    pub(in super::super) fn public_sides(&self) -> Result<(&str, [Option<tree::Oid>; 3], u16)> {
+        let mut root = self.files.iter().enumerate().filter(|(_, (name, _))| {
+            !name.contains('/') && name.to_ascii_lowercase().ends_with(".public.txt")
+        });
+        let (offset, (name, slots)) = root.next().ok_or(Issue::Unsupported)?;
+        if root.next().is_some()
+            || !name.ends_with(".public.txt")
+            || slots[0].is_some()
+            || !crate::orchestration::worktree_mgr::inputs::public::candidate(name)
+        {
+            return Err(Issue::Unsupported);
+        }
+        let mut ids = [None; 3];
+        let mut selected = BTreeSet::new();
+        for (index, item) in slots[1..].iter().enumerate() {
+            if let Some((mode, object)) = item {
+                if *mode != 0o100644 || !selected.insert(*object) {
+                    return Err(Issue::Unsupported);
+                }
+                ids[index] = Some(*object);
+            }
+        }
+        // A repeated object under another role or path makes the intended
+        // label ambiguous. Do not export even one of these occurrences.
+        if selected.len() < 2
+            || self.files.iter().any(|(other, rows)| {
+                other != name && rows.iter().flatten().any(|(_, id)| selected.contains(id))
+            })
+        {
+            return Err(Issue::Conflict);
+        }
+        Ok((
+            name,
+            ids,
+            u16::try_from(offset + 1).map_err(|_| Issue::Limit)?,
+        ))
+    }
+
     pub(in super::super) fn details(&self, disk: &Rows) -> Result<Value> {
         names(disk.keys(), MAX_ENTRIES)?;
         let union: BTreeSet<_> = self.files.keys().chain(disk.keys()).collect();

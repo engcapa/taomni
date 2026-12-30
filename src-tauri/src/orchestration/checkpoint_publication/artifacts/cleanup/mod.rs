@@ -24,6 +24,12 @@ use observation::registered;
 )]
 pub(in crate::orchestration) enum Operation {
     #[cfg(unix)]
+    ConflictRecovery {
+        subscription_id: String,
+        side: crate::orchestration::git_branch_read::retained::ConflictSide,
+        action: retained::recovery::Action,
+    },
+    #[cfg(unix)]
     StageRecovery {
         subscription_id: String,
         action: retained::recovery::Action,
@@ -484,6 +490,10 @@ fn apply(
 
 pub(super) fn execute(context: &Context<'_>, op: Operation) -> Result<Value> {
     match op {
+        #[cfg(unix)]
+        Operation::ConflictRecovery { side, action, .. } => {
+            retained::recovery::for_conflict(context, side, action)
+        }
         #[cfg(unix)]
         Operation::StageRecovery { action, .. } => retained::recovery::execute(context, action),
         #[cfg(unix)]

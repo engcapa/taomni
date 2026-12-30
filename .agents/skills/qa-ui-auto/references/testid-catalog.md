@@ -4493,6 +4493,9 @@
 - `[data-testid="fleet-stage-copy-review"]` — interactive [optional] — F-WS-6.fleet-stage-copy-review
 - `[data-testid="fleet-stage-copy-save"]` — interactive [optional] — F-WS-6.fleet-stage-copy-save
 - `[data-testid="fleet-stage-copy-source"]` — display [optional] — F-WS-6.fleet-stage-copy-source
+- `[data-testid="fleet-stage-copy-version"]` — interactive [optional] — F-WS-6.fleet-stage-copy-version
+- `[data-testid="fleet-stage-copy-selected"]` — display [optional] — F-WS-6.fleet-stage-copy-selected
+- `[data-testid="fleet-stage-copy-disclosure"]` — display [optional] — F-WS-6.fleet-stage-copy-disclosure
 - `[data-testid="fleet-stage-copy-text"]` — display [optional] — F-WS-6.fleet-stage-copy-text
 - `[data-testid="fleet-index-v4-open"]` — interactive [optional] — F-WS-6.fleet-index-v4-open
 - `[data-testid="fleet-index-v4-ordinary"]` — display [optional] — F-WS-6.fleet-index-v4-ordinary

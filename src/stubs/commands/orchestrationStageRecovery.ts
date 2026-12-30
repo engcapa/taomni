@@ -1,6 +1,6 @@
 // Disposable renderer fixture only. Native Git, identity and private
 // destination evidence come exclusively from the hosted Core scenario.
-import type { RecoveryAction, RecoveryOwner } from "../../lib/orchestration/stageRecovery";
+import { isConflictSide, type ConflictSide, type RecoveryAction, type RecoveryOwner } from "../../lib/orchestration/stageRecovery";
 
 interface Ticket extends RecoveryOwner {
   review: string;
@@ -9,6 +9,7 @@ interface Ticket extends RecoveryOwner {
   format: number;
   expiresAtMs: number;
   operationId?: string;
+  side?: ConflictSide;
 }
 
 const completed = new Map<string, { operationId: string; storedAtMs: number }>();
@@ -19,33 +20,45 @@ export function resetStageRecovery() {
 }
 export function interruptStageRecovery() { pending = undefined; }
 
-export function stageFixture(owner: RecoveryOwner, action: RecoveryAction) {
+const stageTexts = {
+  base: "Public common paragraph.\nThe original base version.",
+  ours: "Public working paragraph.\nThe current side of the index.",
+  theirs: "Public alternative paragraph.\nThe incoming side of the index.",
+} as const;
+
+export function stageFixture(owner: RecoveryOwner, action: RecoveryAction, side?: ConflictSide) {
   const params = new URLSearchParams(location.search);
   if (!owner.subscriptionId || params.get("stageRecovery") !== "1") throw new Error();
+  const conflicts = params.get("conflictRecovery") === "1" && params.get("retainedConflicts") === "1";
+  if (side !== undefined && (!conflicts || !isConflictSide(side))) throw new Error();
+  const entry = (id: string) => JSON.stringify([owner.generation, owner.runId, id, side ?? "ordinary"]);
   const now = Date.now();
   if (action.type === "inspect") {
     pending = undefined;
     const { worktreeId } = action;
     const n = Number(worktreeId.slice(-2));
-    if (![5, 7, 8].includes(n)) return { ...owner, worktreeId, status: "unavailable" };
-    const stored = completed.get(owner.generation + worktreeId)?.operationId ?? null;
+    const available = side ? [5, 9, 11].includes(n) && !(n === 9 && side === "ours") && !(n === 11 && side === "base")
+      : [5, 7, 8].includes(n) && !(conflicts && n === 5);
+    if (!available) return { ...owner, worktreeId, status: "unavailable" };
+    const stored = completed.get(entry(worktreeId))?.operationId ?? null;
     if (params.get("stagePending") === "1") return { ...owner, worktreeId, status: "uncertain",
       operationId: "d662e58d-0467-4bb5-bf7d-20a490669dcc" };
     pending = { ...owner, worktreeId, review: crypto.randomUUID(), expiresAtMs: now + 60000,
-      position: n === 7 ? 2 : 1, format: n === 5 ? 4 : n === 7 ? 3 : 2 };
+      ...(side ? { side, position: n === 9 ? 3 : n === 11 ? 2 : 1, format: n === 5 ? 4 : n === 9 ? 3 : 2 }
+        : { position: n === 7 ? 2 : 1, format: n === 5 ? 4 : n === 7 ? 3 : 2 }) };
     return { ...pending, taskId: "T-" + (140 + n), dispatchId: worktreeId.slice(3),
-      status: "scope", limitBytes: 8192, quarantined: true, preservedAtMs: 1700000004000, stored };
+      status: "scope", limitBytes: 8192, quarantined: true, preservedAtMs: side ? 1699999990000 : 1700000004000, stored };
   }
   const previous = pending;
-  if (!previous || action.review !== previous.review || previous.generation !== owner.generation
+  if (!previous || previous.side !== side || action.review !== previous.review || previous.generation !== owner.generation
     || previous.runId !== owner.runId || previous.subscriptionId !== owner.subscriptionId) throw new Error();
   pending = undefined;
   if (action.type === "dismiss") return { ...owner, status: "dismissed", review: previous.review };
   if (!action.confirmed || previous.worktreeId !== action.worktreeId || previous.position !== action.position
     || previous.expiresAtMs <= now) throw new Error();
   const { format, position, worktreeId, expiresAtMs } = previous;
-  const key = owner.generation + worktreeId;
-  const text = "Public paragraph in the staged version.\nPreserve the separate draft.";
+  const key = entry(worktreeId);
+  const text = side ? stageTexts[side] : "Public paragraph in the staged version.\nPreserve the separate draft.";
   const source = { ...owner, position, format, worktreeId, onlyStaged: format === 3,
     quarantined: true, bytes: new TextEncoder().encode(text).length };
   if (action.type === "review") {

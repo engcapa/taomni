@@ -362,6 +362,8 @@ impl OrchestrationStore {
                 #[cfg(unix)]
                 "worktree.stageRecovery".into(),
                 #[cfg(unix)]
+                "worktree.conflictRecovery".into(),
+                #[cfg(unix)]
                 "worktree.retainedConflicts".into(),
                 #[cfg(unix)]
                 "worktree.registration".into(),

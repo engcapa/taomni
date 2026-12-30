@@ -1,0 +1,796 @@
+id: TC-AGENT-212
+title: Recover a separately authorized public base, current or incoming conflict version
+description: Use the archived owner recovery dialog. Pick an actual index side and checkout separately, check the verified
+  public text, withdraw a review or approve a private copy. Missing, ambiguous and stale stages remain protected. Never replay
+  an uncertain result.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 260
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&retained=1&retainedTree=1&retainedIndex=1&stageRecovery=1&retainedConflicts=1&conflictRecovery=1
+- vault_first_run: qa-agent-212
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- wait_for: '[data-testid="fleet-stage-copy-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-open"]'
+    contains: or a conflict version
+- click: '[data-testid="fleet-stage-copy-open"]'
+- assert_focus_on: '[data-testid="fleet-stage-copy-cancel"]'
+- assert_disabled: '[data-testid="fleet-conflict-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-version"]'
+    contains: Ordinary staged text
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-choice"]'
+    value: wt-d-05
+- assert_enabled: '[data-testid="fleet-stage-copy-inspect"]'
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-version"]'
+    value: ours
+- assert_disabled: '[data-testid="fleet-stage-copy-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-selected"]'
+    contains: Current side (ours, stage 2)
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-limits"]'
+    contains: 8 KiB
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-disclosure"]'
+    contains: do not prove who wrote the text
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-version"]'
+    value: ordinary
+- assert_not_visible: '[data-testid="fleet-stage-copy-selected"]'
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-version"]'
+    value: base
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-stage-copy-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-source"]'
+    contains: Git index v4 · Entry 1
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-selected"]'
+    contains: Base (stage 1)
+- assert_not_visible: '[data-testid="fleet-stage-copy-text"]'
+- assert_disabled: '[data-testid="fleet-stage-copy-review"]'
+- press:
+    selector: '[data-testid="fleet-stage-copy-read"]'
+    key: Space
+- click: '[data-testid="fleet-stage-copy-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-text"]'
+    contains: The original base version
+- assert_focus_on: '[data-testid="fleet-stage-copy-cancel"]'
+- press:
+    selector: '[data-testid="fleet-stage-copy-public"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-stage-copy-save"]'
+- click: '[data-testid="fleet-stage-copy-back"]'
+- assert_not_visible: '[data-testid="fleet-stage-copy-text"]'
+- assert_disabled: '[data-testid="fleet-stage-copy-inspect"]'
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-version"]'
+    value: theirs
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-stage-copy-inspect"]'
+- assert_disabled: '[data-testid="fleet-stage-copy-review"]'
+- press:
+    selector: '[data-testid="fleet-stage-copy-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-stage-copy-modal"]'
+- assert_focus_on: '[data-testid="fleet-stage-copy-open"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-stage-copy-open"]'
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-version"]'
+    value: ours
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-stage-copy-inspect"]'
+- press:
+    selector: '[data-testid="fleet-stage-copy-read"]'
+    key: Space
+- click: '[data-testid="fleet-stage-copy-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-selected"]'
+    contains: Current side (ours, stage 2)
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-text"]'
+    contains: The current side of the index
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-outcome"]'
+    contains: differs from the current file
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-proposal"]'
+    contains: recovered-stage-
+- assert_disabled: '[data-testid="fleet-stage-copy-save"]'
+- press:
+    selector: '[data-testid="fleet-stage-copy-private"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-stage-copy-save"]'
+- press:
+    selector: '[data-testid="fleet-stage-copy-public"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-stage-copy-save"]'
+- click: '[data-testid="fleet-stage-copy-save"]'
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-receipt"]'
+    contains: Saved and verified
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-receipt"]'
+    contains: still quarantined
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-location"]'
+    contains: public.txt
+- assert_not_visible: '[data-testid="fleet-stage-copy-text"]'
+- press:
+    selector: '[data-testid="fleet-stage-copy-cancel"]'
+    key: Escape
+- click: '[data-testid="fleet-stage-copy-open"]'
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-version"]'
+    value: theirs
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-stage-copy-inspect"]'
+- press:
+    selector: '[data-testid="fleet-stage-copy-read"]'
+    key: Space
+- click: '[data-testid="fleet-stage-copy-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-text"]'
+    contains: The incoming side of the index
+- assert_disabled: '[data-testid="fleet-stage-copy-save"]'
+- press:
+    selector: '[data-testid="fleet-stage-copy-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-stage-copy-private"]'
+    key: Space
+- click: '[data-testid="fleet-stage-copy-save"]'
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-selected"]'
+    contains: Incoming side (theirs, stage 3)
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-receipt"]'
+    contains: still quarantined
+- press:
+    selector: '[data-testid="fleet-stage-copy-cancel"]'
+    key: Escape
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-stage-copy-open"]'
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-version"]'
+    value: ours
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-choice"]'
+    value: wt-d-09
+- click: '[data-testid="fleet-stage-copy-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-alert"]'
+    contains: This side may be missing
+- assert_not_visible: '[data-testid="fleet-stage-copy-review"]'
+- press:
+    selector: '[data-testid="fleet-stage-copy-cancel"]'
+    key: Escape
+- click: '[data-testid="fleet-stage-copy-open"]'
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-version"]'
+    value: theirs
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-choice"]'
+    value: wt-d-09
+- click: '[data-testid="fleet-stage-copy-inspect"]'
+- press:
+    selector: '[data-testid="fleet-stage-copy-read"]'
+    key: Space
+- click: '[data-testid="fleet-stage-copy-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-source"]'
+    contains: Git index v3 · Entry 3
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-outcome"]'
+    contains: has no working file
+- press:
+    selector: '[data-testid="fleet-stage-copy-cancel"]'
+    key: Escape
+- click: '[data-testid="fleet-stage-copy-open"]'
+- click: '[data-testid="fleet-stage-copy-next"]'
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-version"]'
+    value: base
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-choice"]'
+    value: wt-d-11
+- click: '[data-testid="fleet-stage-copy-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-alert"]'
+    contains: A comparison alone cannot authorize recovery
+- assert_not_visible: '[data-testid="fleet-stage-copy-save"]'
+- press:
+    selector: '[data-testid="fleet-stage-copy-cancel"]'
+    key: Escape
+- click: '[data-testid="fleet-stage-copy-open"]'
+- click: '[data-testid="fleet-stage-copy-next"]'
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-version"]'
+    value: ours
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-choice"]'
+    value: wt-d-11
+- click: '[data-testid="fleet-stage-copy-inspect"]'
+- press:
+    selector: '[data-testid="fleet-stage-copy-read"]'
+    key: Space
+- click: '[data-testid="fleet-stage-copy-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-source"]'
+    contains: Git index v2 · Entry 2
+- press:
+    selector: '[data-testid="fleet-stage-copy-cancel"]'
+    key: Escape
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&retained=1&retainedTree=1&retainedIndex=1&stageRecovery=1&retainedConflicts=1&conflictRecovery=1&stageLost=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-stage-copy-open"]'
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-version"]'
+    value: base
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-stage-copy-inspect"]'
+- press:
+    selector: '[data-testid="fleet-stage-copy-read"]'
+    key: Space
+- click: '[data-testid="fleet-stage-copy-review"]'
+- press:
+    selector: '[data-testid="fleet-stage-copy-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-stage-copy-private"]'
+    key: Space
+- click: '[data-testid="fleet-stage-copy-save"]'
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-alert"]'
+    contains: Result unknown
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-location"]'
+    contains: recovered-stage-
+- assert_not_visible: '[data-testid="fleet-stage-copy-save"]'
+- click: '[data-testid="fleet-stage-copy-cancel"]'
+- click: '[data-testid="fleet-stage-copy-open"]'
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-version"]'
+    value: base
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-stage-copy-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-existing"]'
+    contains: cannot create a second copy
+- assert_disabled: '[data-testid="fleet-stage-copy-review"]'
+- press:
+    selector: '[data-testid="fleet-stage-copy-read"]'
+    key: Space
+- click: '[data-testid="fleet-stage-copy-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-opened"]'
+    contains: No new file was created
+- assert_not_visible: '[data-testid="fleet-stage-copy-save"]'
+- press:
+    selector: '[data-testid="fleet-stage-copy-cancel"]'
+    key: Escape
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&retained=1&retainedTree=1&retainedIndex=1&stageRecovery=1&retainedConflicts=1&conflictRecovery=1&stagePending=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-stage-copy-open"]'
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-version"]'
+    value: theirs
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-stage-copy-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-alert"]'
+    contains: absent or incomplete
+- assert_not_visible: '[data-testid="fleet-stage-copy-review"]'
+- click: '[data-testid="fleet-stage-copy-cancel"]'
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&retained=1&retainedTree=1&retainedIndex=1&stageRecovery=1&retainedConflicts=1&conflictRecovery=1&stageChanged=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-stage-copy-open"]'
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-version"]'
+    value: ours
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-stage-copy-inspect"]'
+- press:
+    selector: '[data-testid="fleet-stage-copy-read"]'
+    key: Space
+- click: '[data-testid="fleet-stage-copy-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-alert"]'
+    contains: Could not verify
+- assert_not_visible: '[data-testid="fleet-stage-copy-text"]'
+- assert_not_visible: '[data-testid="fleet-stage-copy-save"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&retained=1&retainedTree=1&retainedIndex=1&stageRecovery=1&retainedConflicts=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- assert_enabled: '[data-testid="fleet-conflict-open"]'
+- click: '[data-testid="fleet-stage-copy-open"]'
+- assert_not_visible: '[data-testid="fleet-stage-copy-version"]'
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-stage-copy-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-source"]'
+    contains: Entry 1
+- press:
+    selector: '[data-testid="fleet-stage-copy-cancel"]'
+    key: Escape
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Require the new owner capability and a distinct choice of stage and protected checkout.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 5
+    - 6
+    - 8
+    - 11
+    - 15
+    - 17
+    - 22
+    - 24
+    - 25
+    - 26
+    - 31
+    - 32
+    - 35
+    - 37
+    - 40
+    - 41
+    - 42
+    - 44
+    checkpoints:
+    - step: 3
+      expectation: The disposable workspace is ready.
+    - step: 7
+      expectation: The archived task is visible.
+    - step: 9
+      expectation: Recovery is offered for this archived run.
+    - step: 10
+      expectation: The supported owner sees the separate recovery option.
+    - step: 12
+      expectation: Begin with focus on the safe action.
+    - step: 13
+      expectation: The read-only comparison cannot take over the active decision.
+    - step: 14
+      expectation: Retain the original staged text operation.
+    - step: 16
+      expectation: A current protected checkout has been selected.
+    - step: 18
+      expectation: Changing the side clears any previous checkout.
+    - step: 19
+      expectation: Show the exact conflict role.
+    - step: 20
+      expectation: Disclose the strict text and evidence limits.
+    - step: 21
+      expectation: Do not infer authorship from an index role.
+    - step: 23
+      expectation: The ordinary action cannot inherit a side.
+    - step: 27
+      expectation: Check the original ordinal.
+    - step: 28
+      expectation: Keep the original base side visible.
+    - step: 29
+      expectation: Require independent permission to display any text.
+    - step: 30
+      expectation: Reading requires affirmative consent.
+    - step: 33
+      expectation: Read only the verified base as plain text.
+    - step: 34
+      expectation: Default to declining the new private copy.
+    - step: 36
+      expectation: A public classification alone cannot write a file.
+    - step: 38
+      expectation: Discard the base body and review.
+    - step: 39
+      expectation: A return requires a new checkout.
+    - step: 43
+      expectation: Never reuse consent across sides.
+    - step: 45
+      expectation: Closing the review releases any displayed text.
+    - step: 46
+      expectation: Restore focus to the original owner action.
+    - step: 47
+      expectation: No unhandled late work or runtime error.
+    results:
+    - 3
+    - 7
+    - 9
+    - 10
+    - 12
+    - 13
+    - 14
+    - 16
+    - 18
+    - 19
+    - 20
+    - 21
+    - 23
+    - 27
+    - 28
+    - 29
+    - 30
+    - 33
+    - 34
+    - 36
+    - 38
+    - 39
+    - 43
+    - 45
+    - 46
+    - 47
+  - id: R2
+    requirement: Require separate public and private declarations for each selected stage and verify its destination.
+    ui_standard:
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-DLG-04
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 48
+    - 49
+    - 50
+    - 51
+    - 52
+    - 53
+    - 59
+    - 61
+    - 63
+    - 68
+    - 69
+    - 70
+    - 71
+    - 72
+    - 73
+    - 74
+    - 77
+    - 78
+    - 79
+    - 82
+    checkpoints:
+    - step: 54
+      expectation: Keep the original stage at confirmation.
+    - step: 55
+      expectation: Only the chosen plain text is shown.
+    - step: 56
+      expectation: Keep both independent versions.
+    - step: 57
+      expectation: Only a fixed new private destination is offered.
+    - step: 58
+      expectation: No default authorization.
+    - step: 60
+      expectation: The selected text also needs a public classification.
+    - step: 62
+      expectation: Both decisions concern this exact version.
+    - step: 64
+      expectation: The result is confirmed only after readback.
+    - step: 65
+      expectation: Recovery cannot clear quarantine.
+    - step: 66
+      expectation: Record the fixed private output.
+    - step: 67
+      expectation: No lingering body after the write.
+    - step: 75
+      expectation: This is a different position in the same conflict.
+    - step: 76
+      expectation: Current-side approval does not authorize this version.
+    - step: 80
+      expectation: Completion remains bound to stage 3.
+    - step: 81
+      expectation: Save a separate file without changing Git state.
+    - step: 83
+      expectation: No unhandled late work or runtime error.
+    results:
+    - 54
+    - 55
+    - 56
+    - 57
+    - 58
+    - 60
+    - 62
+    - 64
+    - 65
+    - 66
+    - 67
+    - 75
+    - 76
+    - 80
+    - 81
+    - 83
+  - id: R3
+    requirement: Refuse missing stages. Never substitute an available peer or the disk file.
+    ui_standard:
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-DLG-04
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 84
+    - 85
+    - 86
+    - 87
+    - 90
+    - 91
+    - 92
+    - 93
+    - 94
+    - 95
+    - 96
+    - 99
+    - 100
+    - 101
+    - 102
+    - 103
+    - 104
+    - 107
+    - 108
+    - 109
+    - 110
+    - 111
+    - 112
+    - 113
+    - 114
+    - 116
+    checkpoints:
+    - step: 88
+      expectation: The deleted current stage cannot be recovered.
+    - step: 89
+      expectation: A missing version has no read approval.
+    - step: 97
+      expectation: An independent side can still qualify.
+    - step: 98
+      expectation: The absent disk version remains absent.
+    - step: 105
+      expectation: A missing base cannot be manufactured.
+    - step: 106
+      expectation: No approval or write follows.
+    - step: 115
+      expectation: Read a different verified side from a later page.
+    - step: 117
+      expectation: No unhandled late work or runtime error.
+    results:
+    - 88
+    - 89
+    - 97
+    - 98
+    - 105
+    - 106
+    - 115
+    - 117
+  - id: R4
+    requirement: Recover a missing acknowledgment only through the exact recorded side without repeating a write.
+    ui_standard:
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-DLG-04
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 118
+    - 119
+    - 120
+    - 121
+    - 122
+    - 123
+    - 124
+    - 125
+    - 126
+    - 127
+    - 128
+    - 129
+    - 133
+    - 134
+    - 135
+    - 136
+    - 137
+    - 140
+    - 141
+    - 144
+    checkpoints:
+    - step: 130
+      expectation: Do not infer successful creation.
+    - step: 131
+      expectation: Keep the expected destination for owner verification.
+    - step: 132
+      expectation: No automatic retry.
+    - step: 138
+      expectation: Match the original receipt.
+    - step: 139
+      expectation: Re-open only after a new decision.
+    - step: 142
+      expectation: Confirm the original receipt after fresh review.
+    - step: 143
+      expectation: Opening the saved copy is read only.
+    - step: 145
+      expectation: No unhandled late work or runtime error.
+    results:
+    - 130
+    - 131
+    - 132
+    - 138
+    - 139
+    - 142
+    - 143
+    - 145
+  - id: R5
+    requirement: Handle an interrupted reservation or changed source without disclosing content or granting a write.
+    ui_standard:
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-DLG-04
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 146
+    - 147
+    - 148
+    - 149
+    - 150
+    - 151
+    - 152
+    - 155
+    - 156
+    - 157
+    - 158
+    - 159
+    - 160
+    - 161
+    - 162
+    - 163
+    - 164
+    checkpoints:
+    - step: 153
+      expectation: Inspect an uncertain output independently.
+    - step: 154
+      expectation: An unpaired effect stays blocked.
+    - step: 165
+      expectation: One source change invalidates the whole witness.
+    - step: 166
+      expectation: Never show an unverified body.
+    - step: 167
+      expectation: Never save a stale version.
+    - step: 168
+      expectation: No unhandled late work or runtime error.
+    results:
+    - 153
+    - 154
+    - 165
+    - 166
+    - 167
+    - 168
+  - id: R6
+    requirement: Preserve the ordinary operation and read-only comparison when conflict recovery is not granted.
+    ui_standard:
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-DLG-04
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 169
+    - 170
+    - 171
+    - 173
+    - 175
+    - 176
+    - 178
+    checkpoints:
+    - step: 172
+      expectation: The original comparison remains available.
+    - step: 174
+      expectation: Ordinary and comparison privileges do not imply conflict recovery.
+    - step: 177
+      expectation: Ordinary staged content keeps the original path.
+    - step: 179
+      expectation: No unhandled late work or runtime error.
+    results:
+    - 172
+    - 174
+    - 177
+    - 179
+  visual:
+  - check: Verify the side, source, complete preview, owner decisions and private destination at both font-size endpoints
+    method: manual
+    reason: Check English, Chinese, both themes, 40 percent expansion, long plain text, narrow width, tab order, IME, Space,
+      Escape, loaded and busy states, disabled controls and focus return. Keep the selected side visible at confirmation.
+      Record native OS key and menu behavior separately.
+  native:
+  - check: Exercise actual Git v2, v3 and v4 at the original publication boundaries and re-open each exact private copy
+    method: external
+    reason: On authorized Linux runners run orchestration_native_conflict_copy_preserves_the_three_original_sides_in_git_v2_and_v3
+      and orchestration_native_conflict_copy_rechecks_the_exact_v4_merge_and_refuses_replaced_markers. Confirm three independent
+      0700 folders and 0600 public.txt files, source, disk, markers and index unchanged, no cleanup, replacement refusal and
+      restart. The fixtures provide settlement and termination data.
+  - check: Verify personal owner IPC, real authorization and unexpected interruption on supported platforms
+    method: external
+    reason: Use disposable com.taomni.app.qa Linux and macOS builds. Check a real Worker exit, archived run, original unresolved
+      quarantine, subscription, lock, deadline, target replacement, unknown commit, interrupted reservation, redacted logs
+      and backup exclusion. Preserve a Windows refusal. No real user files or endpoints. Record source SHA, matching build,
+      case digest, runner and redacted evidence.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CHK-05
+- UI-DLG-04
+- UI-DLG-06
+- UI-FOC-02
+- UI-I18N-01
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

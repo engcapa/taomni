@@ -1,5 +1,5 @@
 import type { ConflictAction, ConflictEntry, ConflictScope } from "../../lib/orchestration/retainedConflicts";
-import type { RecoveryAction } from "../../lib/orchestration/stageRecovery";
+import type { ConflictSide, RecoveryAction } from "../../lib/orchestration/stageRecovery";
 import { interruptStageRecovery, resetStageRecovery, stageFixture } from "./orchestrationStageRecovery";
 import type { IndexAction } from "../../lib/orchestration/retainedIndex";
 import type { ArchiveTarget } from "../../lib/orchestration/artifactRetirement";
@@ -10,6 +10,7 @@ import type { Operation } from "../../lib/orchestration/worktreeRecovery";
 // Browser preview data only. No filesystem, real Git or native evidence.
 type Command = Operation | { type: "retained"; action: RetainedAction }
   | { type: "retainedTree"; action: RetainedAction }
+  | { type: "conflictRecovery"; action: RecoveryAction; subscriptionId: string; side: ConflictSide }
   | { type: "stageRecovery"; action: RecoveryAction; subscriptionId: string }
   | { type: "retainedIndex"; action: IndexAction }
   | { type: "retainedConflicts"; action: ConflictAction; subscriptionId: string }
@@ -328,6 +329,12 @@ export function checkoutFixture(request: ArchiveTarget & { command: { operation:
   const unregistered = retained && new URLSearchParams(location.search).get("unregistered") === "1";
   const staging = retained && new URLSearchParams(location.search).get("retainedIndex") === "1"
     && new URLSearchParams(location.search).get("retainedTree") === "1";
+  if (operation.type === "conflictRecovery") {
+    if (!staging || !operation.side) throw new Error();
+    if (operation.action.type === "inspect") bound = undefined;
+    const owner = { ...target, subscriptionId: operation.subscriptionId };
+    return { ...stageFixture(owner, operation.action, operation.side), side: operation.side };
+  }
   if (operation.type === "stageRecovery") {
     if (!staging) throw new Error();
     if (operation.action.type === "inspect") bound = undefined;
@@ -427,10 +434,15 @@ function conflictFixture(target: ArchiveTarget & { subscriptionId: string }, act
     { position: 7, role: format === 2 ? "ordinary" : "intent", state: format === 2 ? "unchanged" : "present" },
     { position: 8, role: "disk", state: "diskOnly" },
   ];
+  const recoverable = [5, 9, 11].includes(n) && new URLSearchParams(location.search).get("conflictRecovery") === "1";
+  if (recoverable) {
+    entries[0] = { position: 1, role: "unmerged", base: "contentOnly", ours: "contentOnly", theirs: "contentOnly" };
+    entries[1] = { position: 2, role: "unmerged", base: "absent", ours: "contentOnly", theirs: "contentOnly" };
+  }
   const indexScope: ConflictScope = { recorded: true, limitBytes: 131072, hold: "unresolved", conflicts: {
     format, records: 12, groups: 4, blobs: 7, mode: n === 11 ? "index" : n === 9 ? "merge" : "autoMerge",
   } };
-  const shared = { ...target, worktreeId, gitLocked: true, quarantined: true, checkpointAtMs: 1699999990000,
+  const shared = { ...target, worktreeId, gitLocked: !recoverable, quarantined: true, checkpointAtMs: 1699999990000,
     gitStatusChecked: false, previousAtMs: null, indexScope };
   if (action.type === "inspect") {
     bound = undefined;

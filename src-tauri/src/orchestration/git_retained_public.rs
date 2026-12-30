@@ -9,6 +9,10 @@ const WIRE: u64 = 16 * 1024;
 #[path = "git_retained_conflict_objects.rs"]
 mod conflicts;
 pub(super) use conflicts::Objects;
+#[path = "git_retained_public_sides.rs"]
+mod sides;
+pub(in crate::orchestration) use sides::ConflictSide;
+pub(super) use sides::{Group, read_sides, recover_side};
 
 #[derive(Serialize, Deserialize, PartialEq, Eq, Clone)]
 #[serde(deny_unknown_fields)]
@@ -49,13 +53,11 @@ impl IndexWitness {
     // Never trade a valid v2/v3/v4 index witness for a changed object.
     // The additional opt-in recovery scope is all that can be lost.
     pub fn pair(&mut self, after: &Self, publication: Option<String>) -> bool {
+        if self.conflicts.is_some() || after.conflicts.is_some() {
+            return self.pair_conflicts(after, publication);
+        }
         if !self.same_index(after) {
             return false;
-        }
-        if let Some(evidence) = &mut self.conflicts {
-            return self.recovery.is_none()
-                && after.recovery.is_none()
-                && evidence.attach(publication);
         }
         self.recovery = self.recovery.as_ref().and_then(|prior| {
             if after.recovery.as_ref() != Some(prior) {
@@ -153,7 +155,7 @@ fn locate(probe: &Probe, oid: &tree::Oid) -> Result<(Location, File)> {
     ))
 }
 
-struct Encoded {
+pub(super) struct Encoded {
     object: tree::Oid,
     position: u16,
     bytes: Zeroizing<Vec<u8>>,
@@ -163,6 +165,15 @@ struct Encoded {
 impl Encoded {
     fn read(index: &Index, probe: &Probe, check: &mut impl FnMut() -> bool) -> Result<Self> {
         let (_, object, position) = index.parsed.public_slot()?;
+        Self::read_at(probe, object, position, check)
+    }
+
+    fn read_at(
+        probe: &Probe,
+        object: tree::Oid,
+        position: u16,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<Self> {
         if !check() {
             return Err(Issue::Interrupted);
         }

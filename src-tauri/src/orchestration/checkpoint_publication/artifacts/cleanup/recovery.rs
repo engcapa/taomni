@@ -8,6 +8,7 @@ mod files;
 mod ledger;
 #[path = "recovery_site.rs"]
 mod site;
+use crate::orchestration::git_branch_read::retained::ConflictSide;
 use ledger::Record;
 use site::{Checked, Site};
 
@@ -64,10 +65,13 @@ struct Approval {
     copy: Option<Plan>,
 }
 
-fn target(ctx: &Context<'_>) -> Result<String> {
+fn target(ctx: &Context<'_>, side: Option<ConflictSide>) -> Result<String> {
     let sub = ctx.index_owner.ok_or_else(changed)?;
     ctx.service.with_owner_subscription(sub, || Ok(()))?;
-    digest(&("staged.private.review.v1", ctx.target()?, sub))
+    match side {
+        Some(part) => digest(&("conflict.private.review.v1", ctx.target()?, sub, part)),
+        None => digest(&("staged.private.review.v1", ctx.target()?, sub)),
+    }
 }
 
 fn marker(id: &str, target: &str) -> Value {
@@ -80,9 +84,9 @@ fn guard<T>(ctx: &Context<'_>, f: impl FnOnce() -> Result<T>) -> Result<T> {
         .with_owner_subscription(ctx.index_owner.ok_or_else(changed)?, f)
 }
 
-fn inspect(ctx: &Context<'_>, key: &str) -> Result<Value> {
+fn inspect(ctx: &Context<'_>, key: &str, side: Option<ConflictSide>) -> Result<Value> {
     let id = Uuid::new_v4().to_string();
-    let target = target(ctx)?;
+    let target = target(ctx, side)?;
     let claim = Claim {
         context: ctx,
         marker: marker(&id, &target),
@@ -94,7 +98,7 @@ fn inspect(ctx: &Context<'_>, key: &str) -> Result<Value> {
         owned(s, ctx.run, claim.start)?;
         guard(ctx, || write(s, TICKET, &claim.marker, claim.start))
     })?;
-    let site = match Site::open(&claim, key) {
+    let site = match Site::open(&claim, key, side) {
         Ok(site) => site,
         Err(_) => {
             return ctx.service.commit_admitted(COMMAND, ctx.epoch, |s| {
@@ -107,7 +111,7 @@ fn inspect(ctx: &Context<'_>, key: &str) -> Result<Value> {
     ctx.service.commit_admitted(COMMAND, ctx.epoch, |s| {
         let now = claim.check(s)?;
         site.current(s, &claim, now)?;
-        let prior = Record::load(s, key, &site.source, now)?;
+        let prior = Record::load(s, site.slot(), &site.source, now)?;
         if let Some(saved) = &prior
             && saved.stored.is_none()
         {
@@ -138,8 +142,9 @@ fn consume<'a, 'b>(
     key: &str,
     position: u16,
     save: bool,
+    side: Option<ConflictSide>,
 ) -> Result<(Claim<'a, 'b>, Approval)> {
-    let target = target(ctx)?;
+    let target = target(ctx, side)?;
     let busy = marker(id, &target);
     let ticket = ctx.service.commit_admitted(COMMAND, ctx.epoch, |s| {
         let raw = read(s, TICKET)?.ok_or_else(changed)?;
@@ -182,7 +187,7 @@ fn validate(
     if site.position != ticket.position {
         return Err(changed());
     }
-    let prior = Record::load(s, &ticket.worktree, &site.source, now)?;
+    let prior = Record::load(s, site.slot(), &site.source, now)?;
     let current = if let Some(saved) = reserved {
         if prior.as_ref() != Some(saved) || saved.stored.is_some() || ticket.stored.is_some() {
             return Err(changed());
@@ -200,9 +205,15 @@ fn validate(
     Ok((claim.check(s)?, prior))
 }
 
-fn review(ctx: &Context<'_>, key: &str, id: &str, position: u16) -> Result<Value> {
-    let (claim, mut ticket) = consume(ctx, id, key, position, false)?;
-    let site = Site::open(&claim, key)?;
+fn review(
+    ctx: &Context<'_>,
+    key: &str,
+    id: &str,
+    position: u16,
+    side: Option<ConflictSide>,
+) -> Result<Value> {
+    let (claim, mut ticket) = consume(ctx, id, key, position, false, side)?;
+    let site = Site::open(&claim, key, side)?;
     let observed = site.read(&claim)?;
     let operation = ticket
         .stored
@@ -235,13 +246,20 @@ fn review(ctx: &Context<'_>, key: &str, id: &str, position: u16) -> Result<Value
     })
 }
 
-fn save(ctx: &Context<'_>, key: &str, id: &str, operation: &str, position: u16) -> Result<Value> {
-    let (claim, ticket) = consume(ctx, id, key, position, true)?;
+fn save(
+    ctx: &Context<'_>,
+    key: &str,
+    id: &str,
+    operation: &str,
+    position: u16,
+    side: Option<ConflictSide>,
+) -> Result<Value> {
+    let (claim, ticket) = consume(ctx, id, key, position, true, side)?;
     let expected = ticket.copy.as_ref().ok_or_else(changed)?;
     if expected.operation != operation || !valid_token(operation) {
         return Err(changed());
     }
-    let site = Site::open(&claim, key)?;
+    let site = Site::open(&claim, key, side)?;
     let observed = site.read(&claim)?;
     let plan = observed.plan(&site, operation)?;
     if &plan != expected {
@@ -255,7 +273,7 @@ fn save(ctx: &Context<'_>, key: &str, id: &str, operation: &str, position: u16) 
         if prior.is_some() {
             return Err(changed());
         }
-        guard(ctx, || Record::reserve(s, key, &site, &plan, now))
+        guard(ctx, || Record::reserve(s, site.slot(), &site, &plan, now))
     })?;
     let body = observed.blob.text.as_bytes();
     let created = {
@@ -276,7 +294,7 @@ fn save(ctx: &Context<'_>, key: &str, id: &str, operation: &str, position: u16) 
         site.home.verify(operation,body,&seal)?;
         let now=claim.check(s)?;
         guard(ctx,||{
-            reserved.finish(s,key,seal.clone(),now)?;
+            reserved.finish(s,site.slot(),seal.clone(),now)?;
             site.home.verify(operation,body,&seal)?;
             observed.recheck(&site)?;
             clear(s)
@@ -289,8 +307,8 @@ fn save(ctx: &Context<'_>, key: &str, id: &str, operation: &str, position: u16) 
     })
 }
 
-fn dismiss(ctx: &Context<'_>, id: &str) -> Result<Value> {
-    let expected = target(ctx)?;
+fn dismiss(ctx: &Context<'_>, id: &str, side: Option<ConflictSide>) -> Result<Value> {
+    let expected = target(ctx, side)?;
     ctx.service.commit_admitted(COMMAND, ctx.epoch, |s| {
         let current = read(s, TICKET)?.ok_or_else(changed)?;
         if current != marker(id, &expected) {
@@ -305,14 +323,28 @@ fn dismiss(ctx: &Context<'_>, id: &str) -> Result<Value> {
 }
 
 pub(in super::super::super) fn execute(ctx: &Context<'_>, action: Action) -> Result<Value> {
+    run(ctx, action, None)
+}
+
+pub(in super::super::super) fn for_conflict(
+    ctx: &Context<'_>,
+    side: ConflictSide,
+    action: Action,
+) -> Result<Value> {
+    let mut response = run(ctx, action, Some(side))?;
+    response["side"] = json!(side);
+    Ok(response)
+}
+
+fn run(ctx: &Context<'_>, action: Action, side: Option<ConflictSide>) -> Result<Value> {
     match action {
-        Action::Inspect { worktree_id: key } if refs::segment(&key) => inspect(ctx, &key),
+        Action::Inspect { worktree_id: key } if refs::segment(&key) => inspect(ctx, &key, side),
         Action::Review {
             worktree_id: key,
             review: id,
             position,
             confirmed: true,
-        } if refs::segment(&key) && valid_token(&id) => review(ctx, &key, &id, position),
+        } if refs::segment(&key) && valid_token(&id) => review(ctx, &key, &id, position, side),
         Action::Save {
             worktree_id: key,
             review: id,
@@ -322,9 +354,9 @@ pub(in super::super::super) fn execute(ctx: &Context<'_>, action: Action) -> Res
             acknowledge_public: true,
             acknowledge_private_copy: true,
         } if refs::segment(&key) && valid_token(&id) => {
-            save(ctx, &key, &id, &operation_id, position)
+            save(ctx, &key, &id, &operation_id, position, side)
         }
-        Action::Dismiss { review: id } if valid_token(&id) => dismiss(ctx, &id),
+        Action::Dismiss { review: id } if valid_token(&id) => dismiss(ctx, &id, side),
         _ => Err(invalid()),
     }
 }

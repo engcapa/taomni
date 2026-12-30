@@ -23,8 +23,38 @@ pub(super) struct Stored {
     pub seal: String,
 }
 
-fn audit_id(s: &OrchestrationStore, tree: &str) -> Result<String> {
-    digest(&(POLICY, s.generation(), tree))
+// Keep ordinary staged records byte-compatible. Each conflict side has
+// a separate local slot, audit identity and source binding. No ledger key
+// is ever used as a directory or as evidence for another side.
+#[derive(Clone, Copy)]
+pub(super) struct Slot<'a> {
+    pub(super) tree: &'a str,
+    pub(super) side: Option<ConflictSide>,
+}
+impl Slot<'_> {
+    fn key(self) -> String {
+        match self.side {
+            Some(side) => format!(
+                "artifact.retire.v1.conflict-copy.{}.{}",
+                side.name(),
+                self.tree
+            ),
+            None => format!("{PREFIX}{}", self.tree),
+        }
+    }
+    fn policy(self) -> &'static str {
+        if self.side.is_some() {
+            "worktree.conflict.private.v1"
+        } else {
+            POLICY
+        }
+    }
+    fn audit_id(self, s: &OrchestrationStore) -> Result<String> {
+        match self.side {
+            Some(side) => digest(&(self.policy(), s.generation(), self.tree, side)),
+            None => digest(&(POLICY, s.generation(), self.tree)),
+        }
+    }
 }
 
 fn valid(s: &str) -> bool {
@@ -35,9 +65,9 @@ fn valid(s: &str) -> bool {
 }
 
 impl Record {
-    fn approval(&self) -> Result<String> {
+    fn approval(&self, slot: Slot<'_>) -> Result<String> {
         digest(&(
-            POLICY,
+            slot.policy(),
             "authorized",
             &self.operation,
             &self.source,
@@ -45,23 +75,23 @@ impl Record {
             self.created,
         ))
     }
-    fn completion(&self) -> Result<String> {
-        digest(&(POLICY, "stored", self))
+    fn completion(&self, slot: Slot<'_>) -> Result<String> {
+        digest(&(slot.policy(), "stored", self))
     }
 
     pub(super) fn load(
         s: &OrchestrationStore,
-        tree: &str,
+        slot: Slot<'_>,
         source: &str,
         now: i64,
     ) -> Result<Option<Self>> {
-        let token = audit_id(s, tree)?;
+        let token = slot.audit_id(s)?;
         let saved: Option<(Option<String>, i64)> = s
             .conn
             .query_row(
                 "SELECT CASE WHEN length(value_json)<=1024 THEN value_json END,updated_at
              FROM settings WHERE key=?1",
-                [format!("{PREFIX}{tree}")],
+                [slot.key()],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()
@@ -92,7 +122,7 @@ impl Record {
                 .query_row(
                     "SELECT COUNT(*)=1 FROM audit_log WHERE operation_id=?1 AND policy=?2
                  AND actor='desktop:main' AND decision=?3 AND result=?4 AND created_at=?5",
-                    params![token, POLICY, kind, seal, at],
+                    params![token, slot.policy(), kind, seal, at],
                     |r| r.get(0),
                 )
                 .map_err(|_| changed())
@@ -103,11 +133,11 @@ impl Record {
                     && receipt.at == updated
                     && (row.created..=now).contains(&receipt.at)
                     && valid(&receipt.seal)
-                    && paired("stored", &row.completion()?, receipt.at)?
+                    && paired("stored", &row.completion(slot)?, receipt.at)?
             }
             None => count == 1 && row.created == updated,
         };
-        if !matched || !paired("authorized", &row.approval()?, row.created)? {
+        if !matched || !paired("authorized", &row.approval(slot)?, row.created)? {
             return Err(changed());
         }
         Ok(Some(row))
@@ -116,14 +146,14 @@ impl Record {
     fn persist(
         &self,
         s: &OrchestrationStore,
-        tree: &str,
+        slot: Slot<'_>,
         before: Option<&Record>,
         now: i64,
     ) -> Result<()> {
-        if s.conn.is_autocommit() || Self::load(s, tree, &self.source, now)?.as_ref() != before {
+        if s.conn.is_autocommit() || Self::load(s, slot, &self.source, now)?.as_ref() != before {
             return Err(changed());
         }
-        let key = format!("{PREFIX}{tree}");
+        let key = slot.key();
         let raw = json!(self).to_string();
         let (decision, content, writes) = if let Some(prior) = before {
             let writes = s
@@ -134,7 +164,7 @@ impl Record {
                     params![raw, now, key, json!(prior).to_string(), prior.created],
                 )
                 .map_err(|_| changed())?;
-            ("stored", self.completion()?, writes)
+            ("stored", self.completion(slot)?, writes)
         } else {
             let writes = s
                 .conn
@@ -143,17 +173,17 @@ impl Record {
                     params![key, raw, now],
                 )
                 .map_err(|_| changed())?;
-            ("authorized", self.approval()?, writes)
+            ("authorized", self.approval(slot)?, writes)
         };
         let log = s
             .conn
             .execute(
                 "INSERT INTO audit_log(operation_id,actor,policy,decision,result,created_at)
              VALUES(?1,'desktop:main',?2,?3,?4,?5)",
-                params![audit_id(s, tree)?, POLICY, decision, content, now],
+                params![slot.audit_id(s)?, slot.policy(), decision, content, now],
             )
             .map_err(|_| changed())?;
-        if (writes, log) != (1, 1) || Self::load(s, tree, &self.source, now)?.as_ref() != Some(self)
+        if (writes, log) != (1, 1) || Self::load(s, slot, &self.source, now)?.as_ref() != Some(self)
         {
             return Err(changed());
         }
@@ -162,7 +192,7 @@ impl Record {
 
     pub(super) fn reserve(
         s: &OrchestrationStore,
-        tree: &str,
+        slot: Slot<'_>,
         site: &Site,
         plan: &Plan,
         now: i64,
@@ -174,14 +204,14 @@ impl Record {
             content: plan.content.clone(),
             stored: None,
         };
-        row.persist(s, tree, None, now)?;
+        row.persist(s, slot, None, now)?;
         Ok(row)
     }
 
     pub(super) fn finish(
         &self,
         s: &OrchestrationStore,
-        tree: &str,
+        slot: Slot<'_>,
         seal: String,
         now: i64,
     ) -> Result<()> {
@@ -190,7 +220,7 @@ impl Record {
         }
         let mut next = self.clone();
         next.stored = Some(Stored { at: now, seal });
-        next.persist(s, tree, Some(self), now)
+        next.persist(s, slot, Some(self), now)
     }
 
     pub(super) fn seal<'a>(&'a self, plan: &Plan) -> Result<&'a str> {

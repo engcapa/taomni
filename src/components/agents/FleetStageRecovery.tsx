@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { getLocale, useT } from "../../lib/i18n";
 import {
-  dismissStage, inspectStage, reviewStage, saveStage, type RecoveryOwner,
+  conflictSides, dismissStage, inspectStage, isConflictSide, reviewStage, saveStage, type ConflictSide, type RecoveryOwner,
   type StagePreview, type StageReceipt, type StageScope,
 } from "../../lib/orchestration/stageRecovery";
 import { listCheckouts, type Inventory } from "../../lib/orchestration/worktreeRecovery";
@@ -13,6 +13,11 @@ import { useDeadline } from "./FleetApproval";
 import type { CheckoutReviewProps } from "./useCheckoutReview";
 
 const needed = ["worktree.recovery", "worktree.retained", "worktree.retainedTree", "worktree.retainedIndex", "worktree.stageRecovery"];
+const stageLabels = {
+  base: "orchestration.conflictCopyBase",
+  ours: "orchestration.conflictCopyOurs",
+  theirs: "orchestration.conflictCopyTheirs",
+} as const;
 const date = (ms: number) => new Date(ms).toLocaleString(getLocale());
 type Step = "open" | "next" | "inspect" | "review" | "save";
 type Failure = "changed" | "expired" | "blocked" | "unknown";
@@ -21,22 +26,27 @@ const messages = {
   blocked: "orchestration.stageCopyBlocked", unknown: "orchestration.stageCopyUnknown",
 } as const;
 
-function live({ generation, runId, subscription, epoch }: CheckoutReviewProps) {
+function live({ generation, runId, subscription, epoch }: CheckoutReviewProps, side?: ConflictSide) {
   const state = fleet.getState();
   const auth = vault.getState();
   return state.connected && state.windowLabel === "main" && !state.loading
     && state.generation === generation && state.subscriptionId === subscription
     && needed.every((s) => state.capabilities.includes(s))
+    && (!side || (state.capabilities.includes("worktree.retainedConflicts")
+      && state.capabilities.includes("worktree.conflictRecovery")))
     && state.runs.some((r) => r.id === runId && r.state === "archived")
     && auth.securityEpoch === epoch && auth.state === "unlocked" && !auth.requiresUnlock && !auth.transitionPending;
 }
 
-export function FleetStageRecovery(props: CheckoutReviewProps) {
+export function FleetStageRecovery(props: CheckoutReviewProps & { conflictCopy?: boolean }) {
   const { generation, runId, subscription, disabled, begin } = props;
   const t = useT();
+  const title = t(props.conflictCopy ? "orchestration.conflictCopyOpen" : "orchestration.stageCopyOpen");
   const owner: RecoveryOwner = { generation, runId, subscriptionId: subscription };
   const [page, setPage] = useState<Inventory>();
   const [choice, setChoice] = useState("");
+  const [side, setSide] = useState<ConflictSide>();
+  const heldSide = useRef<ConflictSide | undefined>(undefined);
   const [scope, setScope] = useState<StageScope>();
   const [view, setView] = useState<StagePreview>();
   const [saved, setSaved] = useState<StageReceipt>();
@@ -56,12 +66,12 @@ export function FleetStageRecovery(props: CheckoutReviewProps) {
   const expired = useDeadline(scope?.expiresAtMs);
   const selected = page?.items.find((row) => row.worktreeId === choice && row.quarantined && row.state === "protected");
   const canLeave = busy !== "save";
-  const display = !expired && !!scope && !!view && live(props);
+  const display = !expired && !!scope && !!view && live(props, side);
   const completed = !!saved || !!failure;
   const location = saved?.operationId ?? uncertain ?? (view?.status === "opened" ? view.operationId : undefined);
 
-  function discard(id?: string | null) {
-    if (id) void dismissStage(owner, id).catch(() => {});
+  function discard(id?: string | null, target?: ConflictSide) {
+    if (id) void dismissStage(owner, id, target).catch(() => {});
   }
 
   function release() {
@@ -72,6 +82,7 @@ export function FleetStageRecovery(props: CheckoutReviewProps) {
 
   function clear() {
     token.current = undefined;
+    heldSide.current = undefined;
     setChoice("");
     setScope(undefined);
     setView(undefined);
@@ -86,10 +97,11 @@ export function FleetStageRecovery(props: CheckoutReviewProps) {
   function leave(back: boolean) {
     if (active.current === "save") return;
     ++serial.current;
-    discard(token.current);
+    discard(token.current, heldSide.current);
     active.current = undefined;
     setBusy(undefined);
     clear();
+    setSide(undefined);
     if (!back) {
       setPage(undefined);
       restore.current = true;
@@ -99,14 +111,14 @@ export function FleetStageRecovery(props: CheckoutReviewProps) {
 
   useLayoutEffect(() => () => {
     ++serial.current;
-    if (active.current !== "save") discard(token.current);
+    if (active.current !== "save") discard(token.current, heldSide.current);
     release();
   }, [generation, runId, subscription, props.epoch]);
 
   useLayoutEffect(() => {
     if (!expired || active.current === "save") return;
     ++serial.current;
-    discard(token.current);
+    discard(token.current, heldSide.current);
     active.current = undefined;
     setBusy(undefined);
     clear();
@@ -123,7 +135,7 @@ export function FleetStageRecovery(props: CheckoutReviewProps) {
   }, [busy, page, scope, view, failure, saved]);
 
   async function act(step: Step) {
-    if (active.current || disabled || !live(props)) return;
+    if (active.current || disabled || !live(props, side)) return;
     if (scope && (step === "review" || step === "save") && scope.expiresAtMs <= Date.now()) {
       leave(true);
       setFailure("expired");
@@ -135,7 +147,7 @@ export function FleetStageRecovery(props: CheckoutReviewProps) {
       finish.current = done;
     }
     const request = ++serial.current;
-    const current = () => request === serial.current && live(props);
+    const current = () => request === serial.current && live(props, side);
     active.current = step;
     setBusy(step);
     try {
@@ -146,23 +158,24 @@ export function FleetStageRecovery(props: CheckoutReviewProps) {
           setPage(result);
         }
       } else if (step === "inspect" && selected && page && !scope) {
-        const result = await inspectStage(owner, selected, page.archivedAtMs);
+        const result = await inspectStage(owner, selected, page.archivedAtMs, side);
         if (!current()) {
-          if (result.status === "scope") discard(result.review);
+          if (result.status === "scope") discard(result.review, side);
           return;
         }
         clear();
         if (result.status === "scope") {
           token.current = result.review;
+          heldSide.current = side;
           setScope(result);
         } else if (result.status === "uncertain") {
           setUncertain(result.operationId);
           setFailure("unknown");
         } else setFailure("blocked");
       } else if (step === "review" && scope && !view && read && !expired && token.current === scope.review) {
-        const result = await reviewStage(owner, scope);
+        const result = await reviewStage(owner, scope, side);
         if (!current()) {
-          discard(result.review);
+          discard(result.review, side);
           return;
         }
         token.current = result.review ?? undefined;
@@ -172,7 +185,7 @@ export function FleetStageRecovery(props: CheckoutReviewProps) {
         setView(result);
       } else if (step === "save" && view?.status === "preview" && view.review && scope && !expired
         && approved && privateCopy && token.current === view.review) {
-        const result = await saveStage(owner, scope, view);
+        const result = await saveStage(owner, scope, view, side);
         if (current()) {
           clear();
           setSaved(result);
@@ -180,7 +193,7 @@ export function FleetStageRecovery(props: CheckoutReviewProps) {
       }
     } catch {
       if (!current()) return;
-      if (step !== "save") discard(token.current);
+      if (step !== "save") discard(token.current, heldSide.current);
       clear();
       if (step === "save") {
         setUncertain(view?.operationId);
@@ -199,9 +212,9 @@ export function FleetStageRecovery(props: CheckoutReviewProps) {
 
   return <>
     <Button data-testid="fleet-stage-copy-open" ref={opener} busy={busy === "open"}
-      disabled={disabled || !!busy || !!page} onClick={() => void act("open")}>{t("orchestration.stageCopyOpen")}</Button>
+      disabled={disabled || !!busy || !!page} onClick={() => void act("open")}>{title}</Button>
     {!page && failure && <p role="alert" data-testid="fleet-stage-copy-error">{t(messages[failure])}</p>}
-    {page && <Modal testId="fleet-stage-copy-modal" title={t("orchestration.stageCopyOpen")}
+    {page && <Modal testId="fleet-stage-copy-modal" title={title}
       initialFocus='[data-testid="fleet-stage-copy-cancel"]' closeLabel={t("orchestration.settingsClose")}
       onCancel={() => leave(false)} footer={<div className="flex flex-wrap gap-2">
         <Button data-testid="fleet-stage-copy-cancel" ref={cancel} disabled={!canLeave}
@@ -220,7 +233,26 @@ export function FleetStageRecovery(props: CheckoutReviewProps) {
       </div>}>
       <div className="space-y-3 break-words text-xs leading-relaxed">
         <p data-testid="fleet-stage-copy-boundary">{t("orchestration.stageCopyBoundary", { run: runId })}</p>
-        <p data-testid="fleet-stage-copy-limits">{t("orchestration.stageCopyLimits")}</p>
+        <p data-testid="fleet-stage-copy-limits">{t(side ? "orchestration.conflictCopyLimits" : "orchestration.stageCopyLimits")}</p>
+        {props.conflictCopy && !scope && !completed && <label className="block">
+          {t("orchestration.conflictCopyChoose")}
+          <select className="taomni-input w-full" data-testid="fleet-stage-copy-version" disabled={!!busy}
+            value={side ?? "ordinary"} onChange={(event) => {
+              const version = event.target.value;
+              if (active.current) return;
+              if (version === "ordinary") setSide(undefined);
+              else if (isConflictSide(version)) setSide(version);
+              else return;
+              setChoice("");
+            }}>
+            <option value="ordinary">{t("orchestration.conflictCopyOrdinary")}</option>
+            {conflictSides.map((entry) => <option key={entry} value={entry}>{t(stageLabels[entry])}</option>)}
+          </select>
+        </label>}
+        {side && <p data-testid="fleet-stage-copy-selected" className="font-medium">
+          {t("orchestration.conflictCopySelected", { stage: t(stageLabels[side]) })}
+        </p>}
+        {side && !completed && <p data-testid="fleet-stage-copy-disclosure">{t("orchestration.conflictCopyDisclosure")}</p>}
         {!scope && !completed && <>
           <label className="block">{t("orchestration.recoveryChoice")}
             <select data-testid="fleet-stage-copy-choice" className="taomni-input w-full" value={choice}
@@ -243,7 +275,7 @@ export function FleetStageRecovery(props: CheckoutReviewProps) {
           <label className="flex min-h-6 items-start gap-2">
             <input data-testid="fleet-stage-copy-read" className="taomni-checkbox" type="checkbox" checked={read}
               disabled={!!busy} onChange={(e) => setRead(e.target.checked)} />
-            {t("orchestration.stageCopyRead")}
+            {side ? t("orchestration.conflictCopyRead", { stage: t(stageLabels[side]) }) : t("orchestration.stageCopyRead")}
           </label>
         </>}
         {display && view && <>
@@ -258,7 +290,7 @@ export function FleetStageRecovery(props: CheckoutReviewProps) {
             <label className="flex min-h-6 items-start gap-2">
               <input data-testid="fleet-stage-copy-public" className="taomni-checkbox" type="checkbox" checked={approved}
                 disabled={!!busy} onChange={(e) => setApproved(e.target.checked)} />
-              {t("orchestration.stageCopyPublic")}
+              {side ? t("orchestration.conflictCopyPublic", { stage: t(stageLabels[side]) }) : t("orchestration.stageCopyPublic")}
             </label>
             <label className="flex min-h-6 items-start gap-2">
               <input data-testid="fleet-stage-copy-private" className="taomni-checkbox" type="checkbox" checked={privateCopy}
@@ -270,7 +302,9 @@ export function FleetStageRecovery(props: CheckoutReviewProps) {
         {saved && <p data-testid="fleet-stage-copy-receipt" role="status">{t("orchestration.stageCopySaved", {
           time: date(saved.storedAtMs), bytes: saved.bytes, position: saved.position,
         })}</p>}
-        {failure && <p data-testid="fleet-stage-copy-alert" role="alert">{t(messages[failure])}</p>}
+        {failure && <p data-testid="fleet-stage-copy-alert" role="alert">
+          {t(side && failure === "blocked" ? "orchestration.conflictCopyBlocked" : messages[failure])}
+        </p>}
         {location && <p data-testid="fleet-stage-copy-location" className="select-text break-all">
           {t("orchestration.stageCopyWhere", { id: location })}</p>}
       </div>
