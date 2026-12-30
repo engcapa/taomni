@@ -3,6 +3,7 @@
 Pass --lease-stdin and supply the scoped lease on an inherited private pipe. Never place credentials on the command line.
 
 Commands:
+- `taomni-cli orchestration compatibility --json` prints this build’s public protocol, pairing key, architecture, OS and local model support. Offline only. No lease, profile, stdin or connection. This cannot authenticate an executable.
 - `taomni-cli orchestration status --lease-stdin --json`
 - `taomni-cli orchestration session-list --lease-stdin --json` lists only the current desktop-approved database, remote check or workspace operation for this worker.
 - `taomni-cli orchestration session-get --operation-id <uuid> --lease-stdin --json` reads the current state. Wait for ready before consuming.

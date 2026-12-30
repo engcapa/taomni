@@ -11,6 +11,7 @@ use std::process::ExitCode;
 
 mod billing_delivery;
 mod billing_pickup;
+mod compatibility;
 #[cfg(target_os = "linux")]
 mod delegate_stdio;
 mod document_undo;
@@ -493,6 +494,9 @@ fn run_cli(args: &[String]) -> ExitCode {
         );
     }
     let subcmd = args[1].as_str();
+    if subcmd == "compatibility" {
+        return compatibility::run(&args[2..]);
+    }
     if subcmd == "billing-pickup" {
         return billing_pickup::run(&args[2..]);
     }

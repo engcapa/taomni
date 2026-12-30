@@ -89,6 +89,7 @@ jobs:
           cargo build --locked -p taomni-cli --bin taomni-cli
           export TAOMNI_QA_CLI="$(cargo metadata --format-version 1 --locked --no-deps | python -c 'import json,sys;print(json.load(sys.stdin)["target_directory"])')/debug/taomni-cli.exe"
           python -c 'import hashlib,os; print(hashlib.sha256(open(os.environ["TAOMNI_QA_CLI"], "rb").read()).hexdigest())' > ../evidence/windows-delivery-cli.sha256
+          bash tests/fixtures/orchestration-cli-build.sh windows
           cargo test --locked --lib native_agent_signed_delivery_cli_rejects_replay_and_confirms_only_in_the_main_window -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-issuer-delivery.log
           grep -F 'native_agent_signed_delivery_cli_rejects_replay_and_confirms_only_in_the_main_window ... ok' ../evidence/windows-issuer-delivery.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-issuer-delivery.log
@@ -186,6 +187,7 @@ jobs:
           cargo build --locked -p taomni-cli --bin taomni-cli
           export TAOMNI_QA_CLI="$(cargo metadata --format-version 1 --locked --no-deps | python -c 'import json,sys;print(json.load(sys.stdin)["target_directory"])')/debug/taomni-cli"
           python -c 'import hashlib,os; print(hashlib.sha256(open(os.environ["TAOMNI_QA_CLI"], "rb").read()).hexdigest())' > ../evidence/macos-delivery-cli.sha256
+          bash tests/fixtures/orchestration-cli-build.sh macos
           cargo test --locked --lib native_agent_signed_delivery_cli_rejects_replay_and_confirms_only_in_the_main_window -- --ignored --test-threads=1 2>&1 | tee ../evidence/macos-issuer-delivery.log
           grep -F 'native_agent_signed_delivery_cli_rejects_replay_and_confirms_only_in_the_main_window ... ok' ../evidence/macos-issuer-delivery.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/macos-issuer-delivery.log
@@ -601,6 +603,7 @@ jobs:
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/linux-account-shared-cycle.log
           export TAOMNI_QA_CLI="$CARGO_TARGET_DIR/debug/taomni-cli"
           python -c 'import hashlib,os; print(hashlib.sha256(open(os.environ["TAOMNI_QA_CLI"], "rb").read()).hexdigest())' > ../evidence/linux-delivery-cli.sha256
+          bash tests/fixtures/orchestration-cli-build.sh linux
           cargo test --locked --lib native_agent_signed_delivery_cli_rejects_replay_and_confirms_only_in_the_main_window -- --ignored --test-threads=1 2>&1 | tee ../evidence/linux-issuer-delivery.log
           grep -F 'native_agent_signed_delivery_cli_rejects_replay_and_confirms_only_in_the_main_window ... ok' ../evidence/linux-issuer-delivery.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/linux-issuer-delivery.log

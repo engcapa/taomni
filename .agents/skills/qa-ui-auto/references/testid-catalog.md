@@ -4438,6 +4438,12 @@
 - `[data-testid="fleet-approval-prev"]` — interactive [optional] — F-WS-6.fleet-approval-prev
 - `[data-testid="fleet-approval-next"]` — interactive [optional] — F-WS-6.fleet-approval-next
 - `[data-testid="fleet-approval-position"]` — display [optional] — F-WS-6.fleet-approval-position
+- `[data-testid="fleet-cli-pair-target"]` — display [optional] — F-WS-6.fleet-cli-pair-target
+- `[data-testid="fleet-cli-pair-command"]` — display [optional] — F-WS-6.fleet-cli-pair-command
+- `[data-testid="fleet-cli-pair-input"]` — interactive [optional] — F-WS-6.fleet-cli-pair-input
+- `[data-testid="fleet-cli-pair-check"]` — interactive [optional] — F-WS-6.fleet-cli-pair-check
+- `[data-testid="fleet-cli-pair-status"]` — display [optional] — F-WS-6.fleet-cli-pair-status
+- `[data-testid="fleet-cli-pair-error"]` — display [optional] — F-WS-6.fleet-cli-pair-error
 - `[data-testid="fleet-cli-inspect"]` — interactive [optional] — F-WS-6.fleet-cli-inspect
 - `[data-testid="fleet-cli-path"]` — display [optional] — F-WS-6.fleet-cli-path
 - `[data-testid="fleet-cli-copy"]` — interactive [optional] — F-WS-6.fleet-cli-copy

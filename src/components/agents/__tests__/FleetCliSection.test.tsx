@@ -135,3 +135,134 @@ it("rejects a receipt for another ID, a changed generation or a missing Vault", 
   expect(screen.getByTestId("fleet-cli-receipt-status")).toHaveTextContent("last 24 hours");
   expect(screen.getByTestId("fleet-cli-receipt-id")).toHaveValue("");
 });
+
+const cliRelease = {
+  ok: true, protocol: "taomni.orchestration.contract.v1", cliPairing: "pair:0.0.1:" + "b".repeat(64),
+  os: "linux", architecture: "x86_64", agentLlm: true,
+};
+const line = JSON.stringify(cliRelease);
+const pairStatus = () => screen.getByTestId("fleet-cli-pair-status");
+const pairInput = () => screen.getByTestId("fleet-cli-pair-input");
+const pairCheck = () => screen.getByTestId("fleet-cli-pair-check");
+const typeReport = (value: string) => fireEvent.change(pairInput(), { target: { value } });
+
+async function openComparison() {
+  show();
+  inspect();
+  await screen.findByTestId("fleet-cli-pair-input");
+}
+
+it("compares the exact public build locally without conferring any shortcut authority", async () => {
+  await openComparison();
+  expect(screen.getByTestId("fleet-cli-pair-command")).toHaveTextContent("orchestration compatibility --json");
+  expect(screen.getByTestId("fleet-cli-pair-target")).toHaveTextContent("0.0.1 · linux · x86_64");
+  expect(screen.getByLabelText("Single line of public JSON from the CLI")).toBe(pairInput());
+  expect(pairCheck()).toBeDisabled();
+  const calls = invoke.mock.calls.length;
+  for (const value of [line, line + "\n", line + "\r\n"]) {
+    typeReport(value);
+    expect(pairCheck()).toBeEnabled();
+    fireEvent.click(pairCheck());
+    expect(pairStatus()).toHaveTextContent("reported build matches");
+    expect(pairStatus()).toHaveTextContent("cannot verify signatures");
+    expect(pairCheck()).toBeDisabled();
+    expect(pairInput()).toHaveValue("");
+    expect(pairInput()).toHaveFocus();
+    expect(change()).toBeDisabled();
+  }
+  expect(invoke.mock.calls).toHaveLength(calls);
+  expect(document.body).not.toHaveTextContent(cliRelease.cliPairing);
+});
+
+it.each([
+  { cliPairing: "pair:0.0.2:" + "b".repeat(64) },
+  { cliPairing: "pair:0.0.1:" + "c".repeat(64) },
+  { architecture: "aarch64" },
+  { os: "windows", agentLlm: false },
+  { agentLlm: false },
+])("reports a different release %o without changing the installed shortcut", async (other) => {
+  await openComparison();
+  typeReport(JSON.stringify({ ...cliRelease, ...other }));
+  fireEvent.keyDown(pairInput(), { key: "Enter", metaKey: true });
+  expect(pairStatus()).toHaveTextContent("local model support differs");
+  expect(pairStatus()).toHaveAttribute("role", "alert");
+  expect(change()).toBeDisabled();
+  expect(pairInput()).toHaveValue("");
+  typeReport(line);
+  expect(pairStatus()).toHaveTextContent("Paste only");
+});
+
+it("rejects malformed, duplicate, overlong or additional data and clears the field", async () => {
+  await openComparison();
+  const calls = invoke.mock.calls.length;
+  for (const value of [
+    "not-json", "{}", " " + line, line + "\n\n", line + line,
+    line.replace("{", '{"ok":true,'), line.replace('"ok":true', '"ok":1'),
+    JSON.stringify({ ...cliRelease, token: "do-not-display" }),
+    JSON.stringify({ ...cliRelease, protocol: "v2" }),
+    line + " ".repeat(513),
+  ]) {
+    typeReport(value);
+    if (value.length <= 512) fireEvent.click(pairCheck());
+    expect(pairStatus()).toHaveTextContent("complete, unchanged JSON line");
+    expect(pairInput()).toHaveAttribute("aria-invalid", "true");
+    expect(pairInput()).toHaveValue("");
+    expect(pairInput()).toHaveFocus();
+    expect(document.body).not.toHaveTextContent("do-not-display");
+  }
+  expect(invoke.mock.calls).toHaveLength(calls);
+  typeReport(line);
+  fireEvent.keyDown(pairInput(), { key: "Enter", ctrlKey: true });
+  expect(pairStatus()).toHaveTextContent("reported build matches");
+});
+
+it("retains local edits during IME and clears stale content on Escape, recheck and generation change", async () => {
+  await openComparison();
+  typeReport(line);
+  for (const key of ["Escape", "Enter"]) {
+    for (const flags of [{ isComposing: true }, { keyCode: 229 }, { repeat: true }]) {
+      fireEvent.keyDown(pairInput(), { key, ctrlKey: true, ...flags });
+      expect(pairInput()).toHaveValue(line);
+    }
+  }
+  fireEvent.keyDown(pairInput(), { key: "Enter" });
+  expect(pairInput()).toHaveValue(line);
+  fireEvent.keyDown(pairInput(), { key: "Escape" });
+  expect(pairInput()).toHaveValue("");
+  typeReport(line);
+  fireEvent.click(pairCheck());
+  expect(pairStatus()).toHaveTextContent("reported build matches");
+  inspect();
+  await screen.findByTestId("fleet-cli-pair-input");
+  expect(pairStatus()).toHaveTextContent("Paste only");
+  typeReport(line);
+  act(() => fleet.setState({ generation: "other" }));
+  expect(screen.queryByTestId("fleet-cli-pair-input")).toBeNull();
+  inspect();
+  expect(await screen.findByTestId("fleet-cli-pair-input")).toHaveValue("");
+});
+
+it.each([
+  null, { ...cliRelease, ok: false }, { ...cliRelease, agentLlm: false },
+  { ...cliRelease, cliPairing: "pair:0.0.1:secret" }, { ...cliRelease, leaked: "secret" },
+  { ...cliRelease, architecture: "amd64" }, { ...cliRelease, os: "freebsd" },
+])("does not compare against an unsupported desktop expectation %o", async (compatibility) => {
+  show();
+  invoke.mockResolvedValueOnce({ ...reply, state: "available", compatibility });
+  inspect();
+  await screen.findByTestId("fleet-cli-pair-error");
+  expect(screen.queryByTestId("fleet-cli-pair-input")).toBeNull();
+  expect(document.body).not.toHaveTextContent("secret");
+});
+
+it.each(["windows", "macos"])("accepts the platform-specific build on %s", async (os) => {
+  const compatibility = { ...cliRelease, os, agentLlm: false, architecture: os === "windows" ? "x86_64" : "aarch64" };
+  show();
+  invoke.mockResolvedValueOnce({ ...reply, state: "installed", compatibility });
+  inspect();
+  await screen.findByTestId("fleet-cli-pair-input");
+  typeReport(JSON.stringify(compatibility));
+  fireEvent.click(pairCheck());
+  expect(pairStatus()).toHaveTextContent("reported build matches");
+  expect(change()).toBeDisabled();
+});

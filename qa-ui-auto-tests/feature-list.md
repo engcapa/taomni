@@ -18882,6 +18882,30 @@ controls:
   selector: '[data-testid="fleet-approval-position"]'
   kind: display
   optional: true
+- id: fleet-cli-pair-target
+  selector: '[data-testid="fleet-cli-pair-target"]'
+  kind: display
+  optional: true
+- id: fleet-cli-pair-command
+  selector: '[data-testid="fleet-cli-pair-command"]'
+  kind: display
+  optional: true
+- id: fleet-cli-pair-input
+  selector: '[data-testid="fleet-cli-pair-input"]'
+  kind: interactive
+  optional: true
+- id: fleet-cli-pair-check
+  selector: '[data-testid="fleet-cli-pair-check"]'
+  kind: interactive
+  optional: true
+- id: fleet-cli-pair-status
+  selector: '[data-testid="fleet-cli-pair-status"]'
+  kind: display
+  optional: true
+- id: fleet-cli-pair-error
+  selector: '[data-testid="fleet-cli-pair-error"]'
+  kind: display
+  optional: true
 - id: fleet-cli-inspect
   selector: '[data-testid="fleet-cli-inspect"]'
   kind: interactive
@@ -24746,6 +24770,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1161–R1165 的 TC-AGENT-263 覆盖主窗口比较随包 CLI 的公开单行输出、版本差异、结构拒绝、去除旧结果与焦点恢复。真实 CLI、安装与签名按平台另验。
 
 R1151–R1155 的 TC-AGENT-261 覆盖主窗口显示器选择、坐标变动、区域捕获与本地识别的单独确认、取消、失败恢复和清除。TC-MODULES-061 另核对原生选区和签名模块回执。
 

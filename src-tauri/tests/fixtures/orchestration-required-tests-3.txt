@@ -46,6 +46,8 @@ orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests
 orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::conflicts::replay::r1131_no_rebase_sequence_merge_or_mixed_operation_can_borrow_a_single_marker
 orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::conflicts::replay::r1131_original_publication_cannot_pair_identical_objects_under_opposite_replay_markers
 orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::conflicts::replay::r1131_replacing_any_operation_component_after_inspection_never_returns_partial_rows
+orchestration::cli_install::tests::r1161_expected_release_uses_the_current_schema_version_and_line_order
+orchestration::cli_install::tests::r1161_review_exposes_only_the_expected_public_release_fields_for_a_sibling
 orchestration::file_stat::tests::listing::limit_tests::edges::r986_duplicate_confirms_serialize_and_partial_delivery_rechecks_after_commit
 orchestration::file_stat::tests::listing::limit_tests::edges::r986_no_plain_names_or_reusable_lease_in_history_and_no_grant_restored_from_backup
 orchestration::file_stat::tests::listing::limit_tests::edges::r986_only_original_main_owner_revision_and_live_subscription_can_commit

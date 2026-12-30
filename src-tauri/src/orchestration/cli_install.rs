@@ -201,9 +201,40 @@ pub fn uninstall_user_shim(path: &Path) -> Result<bool, OrchestrationError> {
     Ok(true)
 }
 
+// Describes the matching release. No executable is started or trusted by
+// inspecting it. Authentication still requires the private IPC handshake.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ExpectedCli {
+    ok: bool,
+    protocol: &'static str,
+    cli_pairing: String,
+    os: &'static str,
+    architecture: &'static str,
+    agent_llm: bool,
+}
+
+impl ExpectedCli {
+    fn release() -> Self {
+        Self {
+            ok: true,
+            protocol: super::contract::ORCHESTRATION_PROTOCOL_V1,
+            cli_pairing: super::ipc::cli_pairing(),
+            os: std::env::consts::OS,
+            architecture: std::env::consts::ARCH,
+            agent_llm: cfg!(all(
+                target_os = "linux",
+                target_env = "gnu",
+                any(target_arch = "x86_64", target_arch = "aarch64")
+            )),
+        }
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CliReview {
+    compatibility: Option<ExpectedCli>,
     path: Option<PathBuf>,
     shim: PathBuf,
     state: &'static str,
@@ -232,6 +263,7 @@ fn review(
         "{generation:?}/{epoch}/{path:?}/{shim:?}/{id:?}/{state}"
     )));
     CliReview {
+        compatibility: path.as_ref().map(|_| ExpectedCli::release()),
         path,
         shim,
         state,
@@ -279,6 +311,106 @@ pub(crate) fn manage(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn r1161_review_exposes_only_the_expected_public_release_fields_for_a_sibling() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = tmp.path().canonicalize().unwrap();
+        let dir = app.join("private-profile");
+        let cli = CliBinaryResolution {
+            path: app.join("companion"),
+            core_version: "untrusted".into(),
+            is_bundled_sibling: true,
+            appimage_ephemeral_mount: false,
+        };
+        let show = |cli| serde_json::to_value(review(&dir, cli, "secret-generation", 33)).unwrap();
+        assert!(show(None)["compatibility"].is_null());
+        let result = show(Some(&cli));
+        assert_eq!(result["state"], "available");
+        assert_eq!(
+            result["compatibility"],
+            serde_json::json!({
+                "ok": true,
+                "protocol": "taomni.orchestration.contract.v1",
+                "cliPairing": super::super::ipc::cli_pairing(),
+                "os": std::env::consts::OS,
+                "architecture": std::env::consts::ARCH,
+                "agentLlm": cfg!(all(target_os="linux", target_env="gnu", any(target_arch="aarch64", target_arch="x86_64"))),
+            })
+        );
+        assert!(!dir.exists());
+    }
+
+    #[test]
+    fn r1161_expected_release_uses_the_current_schema_version_and_line_order() {
+        let wire =
+            include_str!("../../../contracts/orchestration.v1.schema.json").replace("\r\n", "\n");
+        let schema: serde_json::Value = serde_json::from_str(&wire).unwrap();
+        let digest = hex::encode(Sha256::digest(wire.as_bytes()));
+        let expected = ExpectedCli::release();
+        let report = serde_json::to_string(&expected).unwrap();
+        assert_eq!(expected.protocol, schema["protocol"].as_str().unwrap());
+        assert_eq!(
+            expected.cli_pairing,
+            format!("pair:{}:{}", env!("CARGO_PKG_VERSION"), digest)
+        );
+        assert!(report.starts_with(
+            r#"{"ok":true,"protocol":"taomni.orchestration.contract.v1","cliPairing":"pair:"#
+        ));
+        assert!(report.ends_with(if expected.agent_llm {
+            r#""agentLlm":true}"#
+        } else {
+            r#""agentLlm":false}"#
+        }));
+        assert!(report.len() < 512 && report.is_ascii());
+    }
+
+    #[test]
+    #[ignore = "Hosted only. Requires the matching compiled companion for this target."]
+    fn hosted_cli_release_line_matches_core_without_a_profile_or_stdin() {
+        let cli = PathBuf::from(std::env::var_os("TAOMNI_QA_CLI").expect("hosted CLI"));
+        assert!(cli.is_absolute() && cli.symlink_metadata().unwrap().is_file());
+        let temp = tempfile::tempdir().unwrap();
+        let call = |args: &[&str]| {
+            std::process::Command::new(&cli)
+                .arg("orchestration")
+                .arg("compatibility")
+                .args(args)
+                .current_dir(temp.path())
+                .env("HOME", temp.path())
+                .env("XDG_CONFIG_HOME", temp.path())
+                .env("XDG_DATA_HOME", temp.path())
+                .env("XDG_RUNTIME_DIR", temp.path())
+                .env("APPDATA", temp.path())
+                .env("LOCALAPPDATA", temp.path())
+                .stdin(std::process::Stdio::null())
+                .output()
+                .unwrap()
+        };
+        let result = call(&["--json"]);
+        assert!(result.status.success() && result.stderr.is_empty());
+        let mut expected = serde_json::to_vec(&ExpectedCli::release()).unwrap();
+        expected.push(b'\n');
+        assert_eq!(result.stdout, expected);
+        for args in [
+            &["--json", "--lease-stdin"][..],
+            &["--json", "--profile-dir", "private-profile"],
+            &["--json", "--json"],
+            &[],
+        ] {
+            let result = call(args);
+            assert_eq!(result.status.code(), Some(2));
+            let response: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+            assert_eq!(
+                response,
+                serde_json::json!({
+                    "ok":false, "error":{"code":"INVALID_INPUT","messageKey":"cli.usage"}
+                })
+            );
+            assert!(result.stderr.is_empty());
+        }
+        assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 0);
+    }
 
     #[test]
     #[cfg(unix)]

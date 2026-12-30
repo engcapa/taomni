@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
+import { FleetCliCompatibility } from "./FleetCliCompatibility";
 import { FleetCliHistory } from "./FleetCliHistory";
 import { Button } from "../ui/Button";
 
@@ -9,7 +10,7 @@ const labels = {
   installed: "cliInstalled", stale: "cliStale", available: "cliAvailable",
   missing: "cliMissing", foreign: "cliForeign", temporary: "cliTemporary",
 } as const;
-type Review = { path: string | null; shim: string; state: keyof typeof labels; revision: string };
+type Review = { compatibility?: unknown; path: string | null; shim: string; state: keyof typeof labels; revision: string };
 type Action = "inspect" | "install" | "remove" | "copy";
 
 function valid(value: Review, action: Action): boolean {
@@ -80,6 +81,9 @@ export function FleetCliSection({ generation, disabled }: { generation: string; 
         <Button data-testid="fleet-cli-copy" busy={busy === "copy"} disabled={disabled || !!busy}
           onClick={() => void execute("copy")}>{t("orchestration.cliCopy")}</Button>
       </div>}
+      {review.path && review.compatibility !== undefined && !busy && !disabled && (
+        <FleetCliCompatibility key={review.revision} expected={review.compatibility} />
+      )}
       <p role="status" data-testid="fleet-cli-state">{t(`orchestration.${labels[review.state]}`)}</p>
       {change && <>
         <p className="select-text" data-testid="fleet-cli-shim">{review.shim}</p>
