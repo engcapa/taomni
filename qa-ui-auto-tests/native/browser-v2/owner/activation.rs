@@ -180,7 +180,64 @@ fn validate(m: &ModuleManifest, version: &str) -> io::Result<()> {
     )
 }
 
+// A clean installation and a switch have different build-time contracts.
+// Never learn a predecessor or a rollback deadline from the live pointer.
+struct History {
+    previous: Option<&'static str>,
+    until: Option<u64>,
+}
+
+impl History {
+    fn pinned(pins: &Pins, version: &str) -> io::Result<Self> {
+        ensure(pins.get("version")? == version)?;
+        #[cfg(qa_sdk_switch)]
+        {
+            let previous = match version {
+                "0.0.5-qa.1" => "0.0.3-qa.1",
+                "0.0.3-qa.1" => "0.0.5-qa.1",
+                _ => return Err(rejected()),
+            };
+            ensure(pins.get("previous")? == previous)?;
+            let until = pins.0["until"].as_u64().ok_or_else(rejected)?;
+            Ok(Self {
+                previous: Some(previous),
+                until: Some(until),
+            })
+        }
+        #[cfg(not(qa_sdk_switch))]
+        {
+            ensure(pins.0.get("previous").is_none() && pins.0.get("until").is_none())?;
+            Ok(Self {
+                previous: None,
+                until: None,
+            })
+        }
+    }
+
+    fn agrees(&self, previous: Option<&str>, until: Option<u64>) -> bool {
+        if previous != self.previous || until != self.until {
+            return false;
+        }
+        match until {
+            None => previous.is_none(),
+            Some(deadline) => std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .is_ok_and(|now| (1..=604800).contains(&deadline.saturating_sub(now.as_secs()))),
+        }
+    }
+
+    fn expected(&self, version: &str) -> serde_json::Value {
+        let mut data =
+            serde_json::json!({"activeVersion": version, "previousVersion": self.previous});
+        if let Some(until) = self.until {
+            data["rollbackUntil"] = serde_json::json!(until);
+        }
+        data
+    }
+}
+
 pub struct Active {
+    history: History,
     pointer: Input,
     installer: ModuleInstaller,
     pub manifest: ModuleManifest,
@@ -189,17 +246,19 @@ pub struct Active {
 impl Active {
     pub fn read(version: &str) -> io::Result<Self> {
         let pins = Pins(serde_json::from_slice(RECEIPT)?);
-        ensure(pins.get("version")? == version)?;
+        let history = History::pinned(&pins, version)?;
         let installer = ModuleInstaller::new(MOUNT);
         let mut pointer = Input::open(installer.root().join(SLUG).join("active.json"), 4096)?;
         let json: serde_json::Value =
             serde_json::from_slice(&pointer.contents(pins.get("pointer")?)?)?;
-        ensure(json == serde_json::json!({"activeVersion": version, "previousVersion": null}))?;
+        ensure(json == history.expected(version))?;
         let selected = installer.active_pointer(SLUG).map_err(|_| rejected())?;
         ensure(
             selected.active_version.as_deref() == Some(version)
-                && selected.previous_version.is_none()
-                && selected.rollback_until.is_none(),
+                && history.agrees(
+                    selected.previous_version.as_deref(),
+                    selected.rollback_until,
+                ),
         )?;
         let directory = installer
             .version_dir(SLUG, version)
@@ -213,6 +272,7 @@ impl Active {
         module.consistent()?;
         inventory.consistent()?;
         let active = Self {
+            history,
             pointer,
             installer,
             manifest,
@@ -229,8 +289,9 @@ impl Active {
             .map_err(|_| rejected())?;
         ensure(
             current.active_version.as_ref() == Some(&self.manifest.version)
-                && current.previous_version.is_none()
-                && current.rollback_until.is_none(),
+                && self
+                    .history
+                    .agrees(current.previous_version.as_deref(), current.rollback_until),
         )?;
         self.pointer.consistent()
     }

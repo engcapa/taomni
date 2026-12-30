@@ -41,13 +41,13 @@ DISPLAY = Pin(SDK,
               "571d2c150a0b877045849a3be2bf938ce82adfd0fea0a6bea97f306d0a6bbe14",
               1608996245, "display-blank")
 OFFSCREEN = Pin(WINDOWLESS,
-                "6a41f69e422f9028d1de39b5012c129da70e908e63383357ff984ecd9fe1687c",
-                "fac77c179c1e8f08b1cb87b5c764e2cdb5b1021779a1eacce38fa634da612e70",
-                1608988135, "windowless")
+                "ad61a1be41205deb9a73c428fa018754fa7755810a6e65e85b87f386271c9fcb",
+                "a91b50b657ac677efcd338c17beac67be4ed9c33ea5a28b6b2e91288315de0df",
+                1608988487, "windowless")
 CPU = Pin(CPU_VIEW,
-          "a57d3ca74d8c60acfeb72c99de5c9fe86f046ce12f92658e85d1d95c1d73480f",
-          "9bfe0d27a163ef718b3831479f8ffff49fb938da07c46739342862848f1a6544",
-          1608988119, "cpu-view")
+          "ed5a886b96b924a59f7e6be4df3cd2df3d85920bddd9aac0ee7c25ecad7141e4",
+          "993c1db7e97515b77a38ecff59845a9208eb02b684553415998d44749a61363e",
+          1608988471, "cpu-view")
 
 
 def pinned(inventory: str) -> Pin:
@@ -71,6 +71,7 @@ class Package:
     candidate: Candidate
     base: dict
     public: str
+    rollback_until: int | None = None
 
     @property
     def pin(self) -> Pin:
@@ -85,17 +86,33 @@ class Package:
         return self.module / "versions" / self.pin.version
 
 
-def initial_pointer(pin: Pin) -> str:
+def activation(pin: Pin, until: int | None = None) -> dict:
+    require(pinned(pin.inventory) == pin, "unreviewed activation")
     data = {"activeVersion": pin.version, "previousVersion": None}
-    return hashlib.sha256(json.dumps(data, indent=2).encode("ascii")).hexdigest()
+    if until is not None:
+        require(pin in (DISPLAY, CPU) and type(until) is int and 0 < until < 2**63,
+                "unexpected SDK replacement")
+        data.update(previousVersion=(CPU if pin == DISPLAY else DISPLAY).version, rollbackUntil=until)
+    return data
 
 
-def identity(pin: Pin, envelope: str) -> dict:
+def pointer(pin: Pin, until: int | None = None) -> str:
+    return hashlib.sha256(json.dumps(activation(pin, until), indent=2).encode("ascii")).hexdigest()
+
+
+def initial_pointer(pin: Pin) -> str:
+    return pointer(pin)
+
+
+def identity(pin: Pin, envelope: str, until: int | None = None) -> dict:
     require(pinned(pin.inventory) == pin and re.fullmatch("[a-f0-9]{64}", envelope),
             "unexpected signed SDK identity")
-    return dict(version=pin.version, archive=pin.archive, bytes=pin.size, envelope=envelope,
+    info = dict(version=pin.version, archive=pin.archive, bytes=pin.size, envelope=envelope,
                 inventory=pin.inventory, manifest=index_hash(manifest(pin.version)),
-                pointer=initial_pointer(pin))
+                pointer=pointer(pin, until))
+    if until is not None:
+        info.update(previous=activation(pin, until)["previousVersion"], until=until)
+    return info
 
 
 def binding(package: Package) -> bytes:
@@ -104,7 +121,8 @@ def binding(package: Package) -> bytes:
             and package.base["sha256"] == pin.archive and package.base["bytes"] == pin.size
             and 68 <= len(package.public) <= 512 and re.fullmatch(r"[A-Za-z0-9+/]+={0,2}", package.public),
             "unbound SDK desktop")
-    return canonical({**identity(pin, package.base["envelopeSha256"]), "public": package.public})
+    return canonical({**identity(pin, package.base["envelopeSha256"], package.rollback_until),
+                      "public": package.public})
 
 
 def variant(original: Candidate, host: Path) -> dict:
@@ -191,6 +209,8 @@ def install(package: Package, output: Path, action: str, runner: Installer) -> d
     case, marker = {
         "install": ("install_sdk_candidate", "ACTIVATED " + pin.archive),
         "remove": ("uninstall_sdk_candidate", "REMOVED " + pin.version),
+        "upgrade": ("replacement::activate_sdk_upgrade", "REPLACED " + CPU.archive),
+        "rollback": ("replacement::rollback_sdk_upgrade", "RESTORED " + DISPLAY.inventory),
     }[action]
     check_root(package.root, executable=True)
     require(package.base["version"] == pin.version and package.base["sha256"] == pin.archive
@@ -198,6 +218,9 @@ def install(package: Package, output: Path, action: str, runner: Installer) -> d
     env = {**os.environ, "TAOMNI_CEF_QA_RUN": package.root.name.removeprefix(PREFIX),
            "TAOMNI_CEF_QA_PUBLIC": package.public, "TAOMNI_CEF_QA_INVENTORY": pin.inventory,
            "TAOMNI_CEF_QA_SDK_VERSION": pin.version, "TAOMNI_CEF_QA_SDK_SHA256": pin.archive}
+    if action in ("upgrade", "rollback"):
+        require(pin == CPU and package.rollback_until is None, "wrong SDK upgrade pair")
+        env["TAOMNI_CEF_QA_SDK_PRIOR"] = DISPLAY.inventory
     log = output / (action + ".log")
     start = time.monotonic()
     with log.open("xb") as stream:
@@ -213,14 +236,18 @@ def install(package: Package, output: Path, action: str, runner: Installer) -> d
 def check_install(package: Package) -> str:
     path = package.module / "active.json"
     require(regular(path).st_size < 1024**2, "oversized SDK activation")
-    pointer = json.loads(path.read_bytes())
     pin = package.pin
-    require(pointer.get("activeVersion") == pin.version and pointer.get("previousVersion") is None
+    until = package.rollback_until
+    if until is not None:
+        require(type(until) is int and 0 < until - int(time.time()) <= 7 * 86400,
+                "SDK rollback deadline invalid or expired")
+    expected = pointer(pin, until)
+    require(digest(path) == expected and json.loads(path.read_bytes()) == activation(pin, until)
             and package.base["version"] == pin.version and package.base["sha256"] == pin.archive
             and version(package.candidate.record) == pin.version, "invalid SDK activation")
     check_version(package.module, package.candidate, package.base)
-    require(digest(path) == initial_pointer(pin), "noncanonical SDK pointer")
-    return initial_pointer(pin)
+    require(digest(path) == expected, "SDK pointer changed")
+    return expected
 
 
 @contextmanager

@@ -3,6 +3,7 @@
 #pragma once
 
 #include "paint.h"
+#include <cstdio>
 #include "../linux/browser_options.h"
 #include "../linux/offline_requests.h"
 #include "include/capi/cef_render_handler_capi.h"
@@ -14,8 +15,7 @@ constexpr char kCache[] = "/run/taomni-cef-qa/profile/Default";
 struct View {
   int id = 0;
   bool loaded = false;
-  bool invalidated = false;
-  bool observed = false;
+  PaintOrder paint;
   bool closing = false;
   bool closed = false;
 
@@ -55,11 +55,11 @@ inline cef_render_handler_t* rendering() {
   api->on_paint = [](auto*, cef_browser_t* browser, cef_paint_element_type_t type, size_t count,
                      const cef_rect_t* rects, const void* buffer, int width, int height) {
     verify(view.owns(browser) && type == PET_VIEW && buffer && layout(width, height, count, rects));
-    // Disregard constructor frames. Bind the retained paint to the main
-    // document load and to the explicit invalidation requested afterwards.
-    if (view.loaded && view.invalidated && !view.closing) {
-      verify(view.observed ? white(buffer) : record(buffer));
-      view.observed = true;
+    // Do not create the output file until the first verified compositor
+    // paint, main document completion and an explicit redraw request.
+    if (!view.closing && !view.paint.on_paint(buffer, record)) {
+      std::fputs("CEF QA windowless invalid replay\n", stderr);
+      _exit(119);
     }
     drop(browser);
   };

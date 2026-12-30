@@ -160,6 +160,8 @@ def build(root: Path, cache: Path, target: Path, *, sdk_package=None) -> tuple[P
                 command.extend(("--cfg", "qa_windowless"))
             if control_pin == sdk_bundle.CPU:
                 command.extend(("--cfg", "qa_cpu_view"))
+            if sdk_package.rollback_until is not None:
+                command.extend(("--cfg", "qa_sdk_switch"))
             identity = Path(temp) / "signed-module.json"
             identity.write_bytes(sdk_bundle.binding(sdk_package))
             env["OWNER_SIGNED_MODULE"] = str(identity)

@@ -11,6 +11,9 @@ runner="$here/run_owner.py"
 if [[ "${1-}" == --sdk ]]; then
   shift
   runner="$here/../sdk/run_sdk.py"
+elif [[ "${1-}" == --sdk-upgrade ]]; then
+  shift
+  runner="$here/../sdk/run_upgrade.py"
 fi
 exec xvfb-run -a -s '-screen 0 1440x900x24 -nolisten tcp -noreset' bash -c '
 export QA_DESKTOP_SCREEN="$DISPLAY" QA_DESKTOP_AUTH="$XAUTHORITY"

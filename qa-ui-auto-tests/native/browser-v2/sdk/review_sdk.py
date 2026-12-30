@@ -35,7 +35,9 @@ def selection(data: dict) -> list:
 
 def install_log(text: str, action: str, pin: bundle.Pin) -> None:
     case, marker = {"install": ("install_sdk_candidate", "ACTIVATED " + pin.archive),
-                    "remove": ("uninstall_sdk_candidate", "REMOVED " + pin.version)}[action]
+                    "remove": ("uninstall_sdk_candidate", "REMOVED " + pin.version),
+                    "upgrade": ("replacement::activate_sdk_upgrade", "REPLACED " + bundle.CPU.archive),
+                    "rollback": ("replacement::rollback_sdk_upgrade", "RESTORED " + bundle.DISPLAY.inventory)}[action]
     require(text.count("running 1 test") == text.count("test result:") == text.count(PREFIX) == 1
             and f"test {PREFIX}{case} ... " in text
             and "test result: ok. 1 passed; 0 failed; 0 ignored;" in text
@@ -57,7 +59,10 @@ def installation(archive: Archive, data: dict) -> None:
         step = data[field]
         require(step["action"] == action, "wrong SDK installer step")
         install_log(archive.read(action + ".log", step["logSha256"]).decode("utf8"), action, pin)
-    desktop = data["desktop"]
+    check_desktop(data["desktop"], pin)
+
+
+def check_desktop(desktop: dict, pin: bundle.Pin) -> None:
     native = desktop["qaDesktop"]
     require(desktop["inventory"] == pin.inventory and desktop["harness"] == build_owner.harness()
             and desktop["sources"] == build_owner.sources(build_owner.ROOT)
@@ -69,9 +74,9 @@ def installation(archive: Archive, data: dict) -> None:
             and all(sha(v) for v in desktop["archives"].values()), "unexpected SDK desktop")
 
 
-def evidence(row: dict, pin: bundle.Pin) -> None:
+def evidence(row: dict, pin: bundle.Pin, *, until: int | None = None) -> None:
     view = row["view"]
-    require(row["action"] in run_sdk.ACTIONS and row["activation"] == bundle.initial_pointer(pin)
+    require(row["action"] in run_sdk.ACTIONS and row["activation"] == bundle.pointer(pin, until)
             and row["desktopReadPixels"] is (pin in (bundle.OFFSCREEN, bundle.CPU))
             and row["cefInDesktop"] is False and row["fixtureReleased"] is False
             and type(row["tracked"]) is type(row["exited"]) is int

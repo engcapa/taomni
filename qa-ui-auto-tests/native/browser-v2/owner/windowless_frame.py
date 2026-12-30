@@ -22,6 +22,7 @@ REFUSALS = {
     "view-created": b"CEF QA windowless view established",
     "invalidated": b"CEF QA windowless invalidation requested",
     "painted": b"CEF QA windowless paint acknowledged",
+    "invalid-replay": b"CEF QA windowless invalid replay",
     "command-policy": b"CEF windowless policy refused",
     "session": b"CEF windowless session refused",
     "invalid-ozone": b"Invalid ozone platform",

@@ -62,4 +62,31 @@ inline bool record(const void* buffer) {
   const bool ok = write_view(fd, buffer);
   return close(fd) == 0 && ok;
 }
+
+// In the software path CEF InvalidateInternal can synchronously replay the
+// display buffer. Wait for a real compositor callback *before* requesting
+// that replay. Neither the early callback nor a load event can publish it.
+struct PaintOrder {
+  bool primed = false;
+  bool invalidated = false;
+  bool observed = false;
+
+  bool request(bool loaded) {
+    if (!primed || !loaded || invalidated) return false;
+    invalidated = true;
+    return true;
+  }
+
+  template <typename Writer>
+  bool on_paint(const void* pixels, Writer write) {
+    if (!invalidated) {
+      primed = white(pixels);
+      return true;
+    }
+    if (!primed || !white(pixels)) return false;
+    if (observed) return true;
+    observed = write(pixels);
+    return observed;
+  }
+};
 }  // namespace qa::windowless

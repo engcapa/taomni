@@ -103,9 +103,10 @@ def retire(state: Path, retired: Path, blank: str) -> None:
                 "incomplete SDK rotation")
 
 
-def take(package, runtime, pointer, target, resources, output, action: str) -> dict:
-    require(action in ACTIONS, "unexpected SDK comparison")
-    label = "sdk-" + action
+def take(package, runtime, pointer, target, resources, output, action: str, *, stage=None) -> dict:
+    require(action in ACTIONS and (stage is None or (
+        action == "close" and stage in ("original", "upgraded", "restored"))), "unexpected SDK comparison")
+    label = "sdk-" + (stage or action)
     mode = package.pin.mode
     osr = mode in ("windowless", "cpu-view")
     print("Taomni SDK", action, flush=True)

@@ -160,15 +160,14 @@ void observe(Channel& channel) {
       usleep(5000);
       continue;
     }
-    if (view.loaded && !view.invalidated) {
+    if (view.paint.request(view.loaded)) {
       auto* host = browser->get_host(browser);
       check(host && view.owns(browser));
-      view.invalidated = true;
       std::fputs("CEF QA windowless invalidation requested\n", stderr);
       host->invalidate(host, PET_VIEW);
       drop(host);
     }
-    if (view.observed && !notified) {
+    if (view.paint.observed && !notified) {
       check(offline::policy.ready());
       std::fputs("CEF QA windowless paint acknowledged\n", stderr);
       send("blank");

@@ -22,6 +22,10 @@ description: >-
   receipt for the compressed installation, rollback and removal.
   Require a separate signed version for the CPU-only OSR comparison.
   Refuse crossed archives and unrecognized versions before activation.
+  Independently verify cold desktop startup across signed SDK versions.
+  Recheck both installed entries, the canonical pointer and the original
+  rollback deadline. Require a fresh observer and complete host shutdown
+  before switching. Verify reuse of the original sealed runtime on rollback.
   Raw prototype observations are a pinned prerequisite. Replaying them does not
   start a new CEF process or qualify a platform for release.
 modes: [native]
