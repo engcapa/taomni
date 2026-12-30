@@ -63,7 +63,8 @@ class Titles(unittest.TestCase):
             self.assertNotIn("redact-this", str(fields))
             row = (101, 3, "S")
             history = History(Clock({}))
-            with patch("control_history.identity", return_value=row), patch(
+            with patch("control_history.child_usage", return_value={
+                    "minorFaults": 0, "majorFaults": 0, "userTicks": 0, "systemTicks": 0}), patch(
                     "control_history.read_arguments", side_effect=[
                         fields, observer.describe_arguments(CLIENT + b" --type=renderer")]):
                 history.sample({10: row})

@@ -158,6 +158,9 @@ def take_sample(report: dict, history: History, pid: int, clock: Clock):
     rows = sample["roles"]
     if not check_owners(rows, topology, pid):
         sample["blockers"].append("control-owner-mismatch")
+    # Mapping and thread checks take time. Repeat the cheap census afterwards
+    # so a process that died during inspection cannot pass on the earlier one.
+    history.sample()
     sample["blockers"].extend(history.check_final(rows))
     sample["ms"] = clock.elapsed()
     report["samples"].append(sample)

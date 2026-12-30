@@ -45,7 +45,8 @@ def complete(host=True):
         "history": {"additionalSockets": 2 if host else 0, "blockers": [], "snapshots": 14,
                     "continuousObservation": False, "maxObservedGapMs": 125,
                     "processes": [{"pid": row["pid"], "start": row["start"], "parent": row["parent"],
-                                   "firstMs": 105, "lastMs": 352, "roleHint": row["role"],
+                                   "firstMs": 105, "lastMs": 352, "lastSample": 14, "roleHint": row["role"],
+                                   "childUsage": {"minorFaults": 0, "majorFaults": 0, "userTicks": 0, "systemTicks": 0},
                                    "serviceHint": row["serviceSandbox"]} for row in roles]},
         "samples": [{"roles": copy.deepcopy(roles), "ms": 310 + 25*i, "processCount": len(roles),
                      "systemFiles": {

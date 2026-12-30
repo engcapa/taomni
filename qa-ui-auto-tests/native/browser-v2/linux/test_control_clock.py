@@ -106,12 +106,13 @@ class TransientEvidence(unittest.TestCase):
         history = History(Clock({}))
         args = (CLIENT + "\0--type=utility\0--utility-sub-type=network.mojom.NetworkService"
                 "\0--service-sandbox-type=none\0--no-sandbox").encode()
-        with patch("control_history.identity", return_value=row), \
+        with patch("control_history.child_usage", return_value={
+                "minorFaults": 0, "majorFaults": 0, "userTicks": 0, "systemTicks": 0}), \
              patch("control_history.read_arguments", return_value=describe_arguments(args)):
             history.sample({51: row})
         later = [{"role": "network", "pid": 51, "start": 502, "parent": 5}]
         self.assertEqual(set(history.check_final(later)),
-                         {"unsafe-option", "unsafe-service", "absent-startup-identity"})
+                         {"unsafe-option", "unsafe-service", "absent-startup-identity", "missing-final-identity"})
         self.assertIn("role-churn", history.check_final([]))
         self.assertFalse(history.receipt()["continuousObservation"])
 

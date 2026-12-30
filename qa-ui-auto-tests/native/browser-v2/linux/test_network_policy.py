@@ -48,7 +48,8 @@ class NetworkService(unittest.TestCase):
         denied = observer.describe_arguments(b" ".join([*NETWORK, b"--disable-features=NetworkServiceSandbox"]))
         later = observer.describe_arguments(b"\0".join(NETWORK))
         with patch("control_history.processes", return_value={8: (31, 4, "S")}), \
-                patch("control_history.identity", return_value=(31, 4, "S")), \
+                patch("control_history.child_usage", return_value={
+                    "minorFaults": 0, "majorFaults": 0, "userTicks": 0, "systemTicks": 0}), \
                 patch("control_history.read_arguments", side_effect=[denied, later]):
             history = History(Clock({}))
             history.sample()

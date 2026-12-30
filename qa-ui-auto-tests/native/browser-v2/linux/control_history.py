@@ -29,6 +29,31 @@ def termination(pid: int, row: tuple[int, int, str]) -> dict | None:
         return None
 
 
+# /proc/pid/stat fields 11, 13, 16 and 17. A process born for this run
+# starts with no waited-for children. Linux retains their cumulative
+# accounting even if their entire lifetimes fell between procfs polls.
+CHILD_USAGE = {"minorFaults": 8, "majorFaults": 10, "userTicks": 13, "systemTicks": 14}
+
+
+def child_usage(entry: Path, started: int, parent: int) -> dict[str, int]:
+    raw = (entry / "stat").read_bytes()
+    require(raw.startswith(entry.name.encode("ascii") + b" ("), "unexpected-stat-owner")
+    # comm may contain whitespace, newlines and closing parentheses.
+    fields = raw.rsplit(b")", 1)[1].split()
+    require((int(fields[19]), int(fields[1])) == (started, parent)
+            and fields[0] not in (b"Z", b"X"), "changed-stat-owner")
+    usage = {name: int(fields[index]) for name, index in CHILD_USAGE.items()}
+    require(all(value >= 0 for value in usage.values()), "invalid-child-usage")
+    return usage
+
+
+def no_child_usage(usage) -> bool:
+    # Zero is not positive coverage. A very short-lived child may accrue no
+    # ticks or faults. The launch counts and full OS samples still apply.
+    return (type(usage) is dict and usage.keys() == CHILD_USAGE.keys()
+            and all(type(v) is int and v == 0 for v in usage.values()))
+
+
 class History:
     """Supplement final role samples with a bounded, redacted Linux process census.
 
@@ -60,6 +85,7 @@ class History:
                 self.observed[key] = dict(pid=pid, start=started, firstMs=now, parent=parent)
             item = self.observed[key]
             item["lastMs"] = now
+            item["lastSample"] = self.snapshots
             if parent != item["parent"]:
                 self.failures.add("reparented")
             if state in ("Z", "X"):
@@ -73,7 +99,13 @@ class History:
             entry = Path("/proc") / str(pid)
             try:
                 arguments = read_arguments(entry)
-                require(identity(entry)[:2] == (started, parent), "pid-replaced")
+                usage = child_usage(entry, started, parent)
+                if not no_child_usage(usage):
+                    self.failures.add("reaped-before-release")
+                previous = item.get("childUsage")
+                if previous and any(usage[k] < previous[k] for k in CHILD_USAGE):
+                    self.failures.add("child-accounting-regressed")
+                item["childUsage"] = usage
                 role = arguments["role"]
                 service = arguments["serviceSandbox"]
                 # argv is a hint. It never replaces executable or maps checks.
@@ -118,6 +150,8 @@ class History:
         present = {(item["pid"], item["start"]) for item in rows}
         if self.observed.keys() - present:
             self.failures.add("absent-startup-identity")
+        if any(self.observed.get(key, {}).get("lastSample") != self.snapshots for key in present):
+            self.failures.add("missing-final-identity")
         current = sorted((r["pid"], r["start"], r["parent"], r["role"]) for r in rows)
         if self.last_roles is not None and current != self.last_roles:
             self.failures.add("role-churn")

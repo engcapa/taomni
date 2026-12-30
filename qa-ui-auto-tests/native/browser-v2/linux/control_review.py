@@ -8,6 +8,7 @@ from pathlib import Path
 import struct
 
 from control_diagnostics import refusals
+from control_history import no_child_usage
 from control_clock import CONTROL_MS, HEARTBEAT_MS
 import launch_evidence
 from mapped_system import consistent
@@ -31,7 +32,9 @@ def recorded_history(history: dict, rows: list[dict], last_ms: float) -> bool:
         return False
     for row in rows:
         item = index.get((row["pid"], row["start"]))
-        if not item or "exit" in item or item.get("unsafeSwitches"):
+        if (not item or "exit" in item or item.get("unsafeSwitches")
+                or type(item.get("lastSample")) is not int or item["lastSample"] != history["snapshots"]
+                or not no_child_usage(item.get("childUsage"))):
             return False
         first, last = item.get("firstMs"), item.get("lastMs")
         if (not milliseconds(first, CONTROL_MS) or not milliseconds(last, CONTROL_MS)
