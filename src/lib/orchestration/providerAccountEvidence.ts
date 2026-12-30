@@ -19,6 +19,7 @@ type GatewayUsage = {
   outputTokens: number | null;
   cacheRead: number | null;
   cacheWrite: number | null;
+  responsesCache?: { tokens: number; ttl30mTokens: number | null; ttl12hTokens: number | null };
   reasoning: number | null;
 };
 
@@ -66,7 +67,10 @@ function charge(bill: Invoice, row: AccountTurn) {
 }
 
 function validUsage(value: GatewayUsage, provider: Provider) {
-  if (!fields(value, 7) || !count(value.requests) || value.requests < 1 || value.requests > 16
+  if (!value) return false;
+  const written = Object.hasOwn(value, "responsesCache");
+  if (written && (provider !== "codex" || value.measured !== value.requests || value.cacheWrite !== null)) return false;
+  if (!fields(value, written ? 8 : 7) || !count(value.requests) || value.requests < 1 || value.requests > 16
     || !count(value.measured) || value.measured > value.requests) return false;
   const { requests, measured, inputTokens: input, outputTokens: output, cacheRead, cacheWrite, reasoning } = value;
   if (provider === "google-gemini" && (requests !== 1 || measured !== 1)) return false;
@@ -81,6 +85,13 @@ function validUsage(value: GatewayUsage, provider: Provider) {
   }
   if (provider === "claude-code") {
     return reasoning === null && (cacheWrite === null || within(cacheWrite, input - (cacheRead ?? 0)));
+  }
+  if (written) {
+    const writes = value.responsesCache;
+    if (!writes || !fields(writes, 3) || !within(writes.tokens, input - (cacheRead ?? 0))) return false;
+    const { ttl30mTokens: short, ttl12hTokens: long } = writes;
+    if ((short !== null || long !== null)
+      && (!within(short, writes.tokens) || !within(long, writes.tokens) || short + long !== writes.tokens)) return false;
   }
   return provider === "codex" && cacheWrite === null && (reasoning === null || within(reasoning, output));
 }

@@ -302,3 +302,88 @@ it("R406 cannot substitute cache writes or more reasoning than output in a Respo
   click("evidence-active");
   expect(await ready("meter-note")).toBeVisible();
 });
+
+async function cacheEvidence(example = "split") {
+  await open("account-limits", "1&responseUsage=1&responsesCache=" + example);
+  fireEvent.change(item("provider"), { target: { value: "codex" } });
+  click("read");
+  await ready("evidence-active");
+}
+
+it("R981 presents Responses writes only as a subset of input and clears them with the account", async () => {
+  await cacheEvidence();
+  click("evidence-active");
+  const details = await ready("response-cache");
+  expect(details).toHaveTextContent("23 tokens written to cache");
+  expect(details).toHaveTextContent("30 minutes 18 · 12 hours 5");
+  expect(details).toHaveTextContent("Already included in the input total");
+  expect(item("evidence-list")).toHaveTextContent("Input tokens · 83 · Output tokens · 11");
+  expect(item("evidence-list")).toHaveTextContent("60 tokens read from cache");
+  expect(item("evidence-list")).toHaveTextContent("Output includes 4 reasoning tokens");
+  act(() => setLocale("zh-CN"));
+  expect(details).toHaveTextContent("30 分钟 18 · 12 小时 5");
+  expect(details).toHaveTextContent("写入量已包含在输入总量中");
+  act(() => setLocale("en"));
+  fireEvent.change(item("provider"), { target: { value: "claude-code" } });
+  expect(absent("response-cache")).toBeNull();
+  click("read");
+  await ready("evidence-active");
+  click("evidence-active");
+  expect(await ready("evidence-list")).toHaveTextContent("12 tokens written to cache");
+  expect(absent("response-cache")).toBeNull();
+  expect(queries().every((row) => !row.activate && !row.rotate && !row.recheck)).toBe(true);
+});
+
+it("R981 distinguishes missing lifetime evidence from an explicit zero on a complete measurement", async () => {
+  await cacheEvidence("unknown");
+  click("evidence-active");
+  expect(await ready("response-cache")).toHaveTextContent("23 tokens written to cache");
+  expect(item("response-cache")).toHaveTextContent("Only the total writes are available");
+  expect(item("response-cache")).not.toHaveTextContent("30 minutes");
+  invoke.mockImplementationOnce(async (cmd, args) => {
+    const page = await invokeOrchestration<AccountPage>(cmd, args);
+    page.items[0].gatewayUsage!.responsesCache = { tokens: 0, ttl30mTokens: 0, ttl12hTokens: 0 };
+    return page;
+  });
+  click("evidence-active");
+  await waitFor(() => expect(item("response-cache")).toHaveTextContent("30 minutes 0 · 12 hours 0"));
+  act(() => vault.setState({ state: "locked", securityEpoch: 19 }));
+  expect(absent("response-cache")).toBeNull();
+  expect(absent("evidence-list")).toBeNull();
+});
+
+it("R981 rejects incomplete counts, mismatched subtotals, overflow and foreign cache evidence", async () => {
+  await cacheEvidence();
+  const split = { tokens: 23, ttl30mTokens: 18, ttl12hTokens: 5 };
+  for (const change of [
+    { responsesCache: null }, { responsesCache: { ...split, ttl12hTokens: null } },
+    { responsesCache: { ...split, ttl30mTokens: 0 } }, { responsesCache: { ...split, scope: "other" } },
+    { responsesCache: { tokens: 24, ttl30mTokens: 18, ttl12hTokens: 6 } },
+    { responsesCache: { tokens: 23, ttl30mTokens: -1, ttl12hTokens: 24 } },
+    { responsesCache: { tokens: 1.5, ttl30mTokens: null, ttl12hTokens: null } },
+    { cacheWrite: 0 }, { measured: 1, inputTokens: null, outputTokens: null, cacheRead: null, reasoning: null },
+  ]) {
+    invoke.mockImplementationOnce(async (cmd, args) => {
+      const page = await invokeOrchestration<AccountPage>(cmd, args);
+      Object.assign(page.items[0].gatewayUsage!, change);
+      return page;
+    });
+    click("evidence-active");
+    await ready("evidence-error");
+    expect(absent("response-cache")).toBeNull();
+    expect(absent("evidence-list")).toBeNull();
+  }
+  click("evidence-active");
+  expect(await ready("response-cache")).toHaveTextContent("30 minutes 18");
+  fireEvent.change(item("provider"), { target: { value: "claude-code" } });
+  click("read");
+  await ready("evidence-active");
+  invoke.mockImplementationOnce(async (cmd, args) => {
+    const page = await invokeOrchestration<AccountPage>(cmd, args);
+    Object.assign(page.items[0].gatewayUsage!, { responsesCache: { tokens: 0, ttl30mTokens: 0, ttl12hTokens: 0 } });
+    return page;
+  });
+  click("evidence-active");
+  await ready("evidence-error");
+  expect(absent("evidence-list")).toBeNull();
+});

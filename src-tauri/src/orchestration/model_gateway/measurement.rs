@@ -7,8 +7,25 @@ use rusqlite::params;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+struct WriteDetails {
+    ttl_30m_tokens: u32,
+    ttl_12h_tokens: u32,
+}
+
+fn provided<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    d: D,
+) -> std::result::Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
+}
+
 #[derive(Deserialize, Default)]
 struct Detail {
+    #[serde(default, deserialize_with = "provided")]
+    cache_write_tokens: Option<u32>,
+    #[serde(default, deserialize_with = "provided")]
+    cache_write_tokens_details: Option<WriteDetails>,
     cached_tokens: Option<u32>,
     reasoning_tokens: Option<u32>,
 }
@@ -52,6 +69,7 @@ pub(super) struct Reading {
     response: String,
     provider: &'static str,
     counts: Option<Counts>,
+    writes: Option<WriteDetails>,
 }
 
 fn response(provider: &str, id: &str) -> Result<String> {
@@ -73,6 +91,7 @@ impl Reading {
             provider: "claude-code",
             response: response("claude-code", &msg.id)?,
             counts,
+            writes: None,
         })
     }
 
@@ -81,15 +100,21 @@ impl Reading {
             provider: "google-gemini",
             response: response("google-gemini", id)?,
             counts: Some(counts),
+            writes: None,
         })
     }
 
     fn responses(msg: Message) -> Result<Self> {
+        let writes = msg
+            .usage
+            .as_ref()
+            .and_then(|r| r.input_tokens_details.as_ref()?.cache_write_tokens_details);
         let counts = msg.usage.map(Report::responses).transpose()?;
         Ok(Self {
             provider: "codex",
             response: response("codex", &msg.id)?,
             counts,
+            writes,
         })
     }
 }
@@ -128,7 +153,16 @@ impl Report {
             || self.cache_creation_input_tokens.is_some()
             || i.reasoning_tokens.is_some()
             || o.cached_tokens.is_some()
-            || i.cached_tokens.is_some_and(|n| n > input)
+            || o.cache_write_tokens.is_some()
+            || o.cache_write_tokens_details.is_some()
+            || i.cached_tokens
+                .unwrap_or(0)
+                .checked_add(i.cache_write_tokens.unwrap_or(0))
+                .is_none_or(|n| n > input)
+            || i.cache_write_tokens_details.is_some_and(|w| {
+                i.cache_write_tokens.is_none()
+                    || w.ttl_30m_tokens.checked_add(w.ttl_12h_tokens) != i.cache_write_tokens
+            })
             || o.reasoning_tokens.is_some_and(|n| n > output)
         {
             return Err(denied());
@@ -137,7 +171,7 @@ impl Report {
             input,
             output,
             cache_read: i.cached_tokens,
-            cache_write: None,
+            cache_write: i.cache_write_tokens,
             reasoning: o.reasoning_tokens,
         })
     }
@@ -228,6 +262,7 @@ impl Capture {
                     provider: "claude-code",
                     response: response("claude-code", &msg.id)?,
                     counts,
+                    writes: None,
                 })
             }
             (None, Some(reading)) => Ok(reading),
@@ -292,14 +327,27 @@ impl Binding {
         } else {
             "model_response_usage"
         };
-        let changed=store.conn.execute(
+        // The v31 cache_write column belongs to Messages only. A
+        // Responses write and its optional lifetime split are part of the
+        // same insert as the response identity and input measurement.
+        let changed=if self.provider=="codex" {
+            store.conn.execute(
+                "INSERT INTO model_response_usage(operation_id,dispatch_id,epoch,profile_generation,provider,response_ref,
+                  input_tokens,output_tokens,cache_read,reasoning,codex_writes,codex_writes_30m,codex_writes_12h)
+                  VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)",
+                params![operation,self.dispatch,self.epoch,store.generation(),self.provider,value.response,
+                    counts.map(|v|v.input),counts.map(|v|v.output),counts.and_then(|v|v.cache_read),
+                    counts.and_then(|v|v.reasoning),counts.and_then(|v|v.cache_write),
+                    value.writes.map(|w|w.ttl_30m_tokens),value.writes.map(|w|w.ttl_12h_tokens)]
+            )
+        } else {store.conn.execute(
             &format!("INSERT INTO {table}(operation_id,dispatch_id,epoch,profile_generation,provider,response_ref,
                 input_tokens,output_tokens,cache_read,cache_write,reasoning)
              VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)"),
             params![operation,self.dispatch,self.epoch,store.generation(),self.provider,value.response,
               counts.map(|v|v.input),counts.map(|v|v.output),counts.and_then(|v|v.cache_read),
               counts.and_then(|v|v.cache_write),counts.and_then(|v|v.reasoning)]
-        ).map_err(|_|denied())?;
+        )}.map_err(|_|denied())?;
         if changed != 1 {
             return Err(denied());
         }

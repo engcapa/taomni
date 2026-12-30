@@ -366,3 +366,6 @@ fn r406_responses_finish_the_same_gateway_proof_without_adding_reasoning_twice()
         assert_eq!(page["items"][0]["records"],0);
     });
 }
+
+#[path = "responses_cache_tests.rs"]
+mod writes;

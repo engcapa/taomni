@@ -2,6 +2,8 @@
 //! cannot advertise a schema newer than the last successful commit.
 #[path = "limited_cycle.rs"]
 mod limited_cycle;
+#[path = "responses_cache.rs"]
+mod responses_cache;
 use super::model_usage;
 use rusqlite::Connection;
 
@@ -26,6 +28,9 @@ pub(super) fn migrate(conn: &Connection, version: i32) -> Result<(), String> {
     }
     if version < 34 {
         limited_cycle::migrate(conn)?;
+    }
+    if version < 35 {
+        responses_cache::migrate(conn)?;
     }
     Ok(())
 }

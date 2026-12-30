@@ -18571,6 +18571,10 @@ controls:
   selector: '[data-testid="fleet-login-select"]'
   kind: interactive
   optional: true
+- id: fleet-login-response-cache
+  selector: '[data-testid="fleet-login-response-cache"]'
+  kind: display
+  optional: true
 - id: fleet-login-meter-note
   selector: '[data-testid="fleet-login-meter-note"]'
   kind: display
@@ -23374,6 +23378,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R981–R985 的 TC-AGENT-227 检查 Responses 完整写入、缺失时长与错误总计的三种原始计量回执。写入量只解释输入构成，换账户或翻页即清除。真实签名账户、迁移和账单另需托管。
 
 R976–R980 的 TC-AGENT-226 核对 Unix 主窗口 SQLite 单表授权。本人逐项选择待用和已终结的授权，保留原审批入口，确认撤回一张仍待领取的票据。分开核对已消耗、送达未知、撤回、原权限失效和过期，覆盖取消、分页、缺失回执与并发竞争。Linux CLI、真实 IPC 和还原需独立托管证据。
 

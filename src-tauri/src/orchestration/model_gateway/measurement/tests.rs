@@ -118,3 +118,81 @@ fn r406_responses_only_count_cache_and_reasoning_inside_their_original_totals() 
         assert!(codex(sample).is_err(), "{field}");
     }
 }
+
+#[test]
+fn r981_responses_keep_cache_lifetimes_inside_the_measured_input_without_imputing_zeros() {
+    for (input, writes, split) in [
+        (json!({"cached_tokens":40}), None, None),
+        (
+            json!({"cached_tokens":40,"cache_write_tokens":0}),
+            Some(0),
+            None,
+        ),
+        (
+            json!({"cached_tokens":40,"cache_write_tokens":60}),
+            Some(60),
+            None,
+        ),
+        (
+            json!({"cached_tokens":40,"cache_write_tokens":60,
+            "cache_write_tokens_details":{"ttl_30m_tokens":50,"ttl_12h_tokens":10}}),
+            Some(60),
+            Some((50, 10)),
+        ),
+        (
+            json!({"cached_tokens":40,"cache_write_tokens":0,
+            "cache_write_tokens_details":{"ttl_30m_tokens":0,"ttl_12h_tokens":0}}),
+            Some(0),
+            Some((0, 0)),
+        ),
+    ] {
+        let reading = codex(json!({"input_tokens":100,"input_tokens_details":input,
+            "output_tokens":5,"total_tokens":105,"output_tokens_details":{"reasoning_tokens":4}}))
+        .unwrap();
+        let measured = reading.counts.unwrap();
+        assert_eq!(measured.input, 100);
+        assert_eq!(measured.output, 5);
+        assert_eq!(measured.cache_read, Some(40));
+        assert_eq!(measured.cache_write, writes);
+        assert_eq!(measured.reasoning, Some(4));
+        assert_eq!(
+            reading.writes.map(|v| (v.ttl_30m_tokens, v.ttl_12h_tokens)),
+            split
+        );
+    }
+}
+
+#[test]
+fn r981_responses_reject_cache_overflow_misplaced_detail_and_ambiguous_lifetimes() {
+    for input in [
+        json!({"cache_write_tokens":null}),
+        json!({"cache_write_tokens":-1}),
+        json!({"cache_write_tokens":"90"}),
+        json!({"cache_write_tokens":6.2}),
+        json!({"cached_tokens":80,"cache_write_tokens":21}),
+        json!({"cached_tokens":4294967295u32,"cache_write_tokens":1}),
+        json!({"cache_write_tokens_details":{"ttl_30m_tokens":0,"ttl_12h_tokens":0}}),
+        json!({"cache_write_tokens":0,"cache_write_tokens_details":null}),
+        json!({"cache_write_tokens":10,"cache_write_tokens_details":{"ttl_30m_tokens":10}}),
+        json!({"cache_write_tokens":10,"cache_write_tokens_details":{"ttl_30m_tokens":10,"ttl_12h_tokens":1}}),
+        json!({"cache_write_tokens":10,"cache_write_tokens_details":{"ttl_30m_tokens":4294967295u32,"ttl_12h_tokens":11}}),
+        json!({"cache_write_tokens":10,"cache_write_tokens_details":{"ttl_30m_tokens":10,"ttl_12h_tokens":0,"other":1}}),
+    ] {
+        for side in ["input_tokens_details", "output_tokens_details"] {
+            let mut report = json!({"input_tokens":100,"output_tokens":5,"total_tokens":105});
+            report[side] = input.clone();
+            assert!(codex(report).is_err(), "{side} {input}");
+        }
+    }
+    for duplicate in [
+        r#"{"cache_write_tokens":1,"cache_write_tokens":2}"#,
+        r#"{"cache_write_tokens":2,"cache_write_tokens_details":{"ttl_30m_tokens":1,"ttl_30m_tokens":2,"ttl_12h_tokens":0}}"#,
+    ] {
+        let frame = r#"{"type":"response.completed","response":{"id":"resp_1","usage":{"input_tokens":12,"input_tokens_details":EVIDENCE,"output_tokens":2,"total_tokens":14}}}"#;
+        assert!(
+            Capture::default()
+                .observe("response.completed", &frame.replace("EVIDENCE", duplicate))
+                .is_err()
+        );
+    }
+}

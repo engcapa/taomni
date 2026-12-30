@@ -42,8 +42,12 @@ pub(super) fn read(
            COALESCE(m.profile_generation=?3 AND m.provider=?4 AND p.profile_generation=?3 AND p.identity_json=?5
                AND e.state='confirmed' AND e.kind='model.request' AND e.dispatch_id=m.dispatch_id
                AND d.task_id=e.task_id AND d.environment_id='local' AND p.verified_at_ms BETWEEN 0 AND e.created_at
-               AND length(m.response_ref)=64 AND m.response_ref NOT GLOB '*[^0-9a-f]*',0)
-         FROM all_model_response_usage m LEFT JOIN effects e ON e.operation_id=m.operation_id
+               AND length(m.response_ref)=64 AND m.response_ref NOT GLOB '*[^0-9a-f]*'
+               AND (m.provider='google-gemini' OR cm.operation_id IS NOT NULL),0),
+           cm.codex_writes, cm.codex_writes_30m, cm.codex_writes_12h
+         FROM all_model_response_usage m LEFT JOIN model_response_usage cm
+            ON cm.operation_id=m.operation_id AND cm.provider=m.provider AND cm.seq=m.seq
+         LEFT JOIN effects e ON e.operation_id=m.operation_id
          LEFT JOIN dispatch_billing_pins p ON p.dispatch_id=m.dispatch_id AND p.epoch=m.epoch
          LEFT JOIN dispatches d ON d.id=m.dispatch_id
          WHERE m.dispatch_id=?1 AND m.epoch=?2 ORDER BY m.seq LIMIT 17"
@@ -62,6 +66,9 @@ pub(super) fn read(
     let mut cache_read = Total::default();
     let mut cache_write = Total::default();
     let mut reasoning = Total::default();
+    let mut writes = Total::default();
+    let mut short = Total::default();
+    let mut long = Total::default();
     let mut requests = 0;
     while let Some(row) = results.next().map_err(|_| invalid())? {
         if requests >= 16 || !row.get::<_, bool>(5).map_err(|_| invalid())? {
@@ -70,7 +77,17 @@ pub(super) fn read(
         requests += 1;
         let field = |n: usize| row.get::<_, Option<u32>>(n).map_err(|_| invalid());
         let (i, o, read, write, reason) = (field(0)?, field(1)?, field(2)?, field(3)?, field(4)?);
-        if i.is_some() != o.is_some()
+        let (new, minutes, hours) = (field(6)?, field(7)?, field(8)?);
+        if new.is_some() && (identity.provider != "codex" || i.is_none())
+            || minutes.is_some() != hours.is_some()
+            || minutes
+                .zip(hours)
+                .is_some_and(|(a, b)| new.is_none() || a.checked_add(b) != new)
+            || read
+                .unwrap_or(0)
+                .checked_add(new.unwrap_or(0))
+                .is_none_or(|n| n > i.unwrap_or(0))
+            || i.is_some() != o.is_some()
             || i.is_none() && (read.is_some() || write.is_some() || reason.is_some())
             || u64::from(read.unwrap_or_default()) + u64::from(write.unwrap_or_default())
                 > u64::from(i.unwrap_or_default())
@@ -87,16 +104,24 @@ pub(super) fn read(
         cache_read.add(read);
         cache_write.add(write);
         reasoning.add(reason);
+        writes.add(new);
+        short.add(minutes);
+        long.add(hours);
     }
     if requests == 0 {
         return Ok(None);
     }
     // Omitted category counts are unknown. Showing a partial sum would
     // silently turn missing evidence into a zero-valued response.
-    Ok(Some(json!({
+    let mut evidence = json!({
         "requests":requests,"measured":input.provided,
         "inputTokens":input.complete(requests),"outputTokens":output.complete(requests),
         "cacheRead":cache_read.complete(requests),"cacheWrite":cache_write.complete(requests),
         "reasoning":reasoning.complete(requests),
-    })))
+    });
+    if let Some(tokens) = writes.complete(requests) {
+        evidence["responsesCache"] = json!({"tokens":tokens, "ttl30mTokens":short.complete(requests),
+            "ttl12hTokens":long.complete(requests)});
+    }
+    Ok(Some(evidence))
 }

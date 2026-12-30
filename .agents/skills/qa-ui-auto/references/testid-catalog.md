@@ -4373,6 +4373,7 @@
 - `[data-testid="fleet-login-next-terms"]` — display [optional] — F-WS-6.fleet-login-next-terms
 - `[data-testid="fleet-login-choice"]` — interactive [optional] — F-WS-6.fleet-login-choice
 - `[data-testid="fleet-login-select"]` — interactive [optional] — F-WS-6.fleet-login-select
+- `[data-testid="fleet-login-response-cache"]` — display [optional] — F-WS-6.fleet-login-response-cache
 - `[data-testid="fleet-login-meter-note"]` — display [optional] — F-WS-6.fleet-login-meter-note
 - `[data-testid="fleet-login-evidence"]` — display [optional] — F-WS-6.fleet-login-evidence
 - `[data-testid="fleet-login-evidence-active"]` — interactive [optional] — F-WS-6.fleet-login-evidence-active
