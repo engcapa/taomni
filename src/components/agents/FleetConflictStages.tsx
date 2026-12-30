@@ -15,6 +15,10 @@ const modeNames = {
   index: "orchestration.conflictIndex",
   merge: "orchestration.conflictMerge",
   autoMerge: "orchestration.conflictAuto",
+  cherryPick: "orchestration.conflictPick",
+  cherryPickAuto: "orchestration.conflictPickAuto",
+  revert: "orchestration.conflictUndo",
+  revertAuto: "orchestration.conflictUndoAuto",
 } as const satisfies Record<ConflictScope["conflicts"]["mode"], string>;
 const ordinary = {
   ordinary: "orchestration.indexCompressedOrdinary",

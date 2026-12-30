@@ -156,3 +156,18 @@ it("validates physical record and unique object bounds independently of per-path
     await expect(compareConflicts(target, forged, subscriptionId)).rejects.toThrow();
   }
 });
+
+it.each(["cherryPick", "cherryPickAuto", "revert", "revertAuto"])(
+  "does not substitute the target operation, optional tree or stage-only evidence for a %s review", async (mode) => {
+    window.history.replaceState({}, "", query + "&replayMarker=" + mode);
+    const report = await sample();
+    expect(report.indexScope.conflicts.mode).toBe(mode);
+    for (const changed of ["index", "autoMerge", "merge", "rebase", "cherryPick", "cherryPickAuto",
+      "revert", "revertAuto", null, { mode }]) {
+      if (changed === mode) continue;
+      await refused(report, { indexScope: {
+        ...report.indexScope, conflicts: { ...report.indexScope.conflicts, mode: changed },
+      } });
+    }
+  },
+);

@@ -45,6 +45,11 @@ grep -F 'test result: ok. 2 passed; 0 failed; 0 ignored' ../evidence/checkout-co
 for result in 'v2 unmerged stages merge=false' 'v3 unmerged stages merge=false' 'v4 unmerged stages merge=true'; do
   test "$(grep -Fc "Verified Git $result without mutation" ../evidence/checkout-conflicts.log)" -eq 1
 done
+timeout 8m cargo test --locked --lib orchestration_native_git_replay_ -- --ignored --show-output --test-threads=1 2>&1 | tee ../evidence/checkout-replay.log
+grep -F 'test result: ok. 2 passed; 0 failed; 0 ignored' ../evidence/checkout-replay.log
+for op in 'v2 CHERRY_PICK_HEAD' 'v4 REVERT_HEAD'; do
+  test "$(grep -Fc "Verified Git $op conflict comparison, three private sides and replacement refusal" ../evidence/checkout-replay.log)" -eq 1
+done
 timeout 8m cargo test --locked --lib orchestration_native_conflict_copy_ -- --ignored --show-output --test-threads=1 2>&1 | tee ../evidence/checkout-conflict-copies.log
 grep -F 'test result: ok. 2 passed; 0 failed; 0 ignored' ../evidence/checkout-conflict-copies.log
 for result in 'v2 conflict copies merge=false' 'v3 conflict copies merge=false' 'v4 conflict copies merge=true'; do

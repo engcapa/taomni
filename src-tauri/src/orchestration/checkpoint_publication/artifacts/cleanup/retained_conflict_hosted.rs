@@ -15,6 +15,33 @@ fn exercise(version: u8, merge: bool, public: bool) {
 }
 
 fn exercise_mode(version: u8, merge: bool, public: bool, reconcile: bool) {
+    fixture(version, merge, public, reconcile, None);
+}
+
+#[derive(Clone, Copy)]
+enum Replay {
+    Pick,
+    Undo,
+}
+impl Replay {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Pick => "CHERRY_PICK_HEAD",
+            Self::Undo => "REVERT_HEAD",
+        }
+    }
+    fn mode(self, auto: bool) -> &'static str {
+        match (self, auto) {
+            (Self::Pick, false) => "cherryPick",
+            (Self::Pick, true) => "cherryPickAuto",
+            (Self::Undo, false) => "revert",
+            (Self::Undo, true) => "revertAuto",
+        }
+    }
+}
+
+fn fixture(version: u8, merge: bool, public: bool, reconcile: bool, replay: Option<Replay>) {
+    assert!(!merge || replay.is_none());
     assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
     assert_eq!(std::env::var("RUNNER_OS").as_deref(), Ok("Linux"));
     let tmp = tempfile::tempdir().unwrap();
@@ -60,6 +87,14 @@ fn exercise_mode(version: u8, merge: bool, public: bool, reconcile: bool) {
     fs::write(root.join("left.txt"), "other retained\n").unwrap();
     fs::remove_file(root.join("right.txt")).unwrap();
     let other = commit("other");
+    let other = if matches!(replay, Some(Replay::Undo)) {
+        // Undoing the inverse commit has the same base and input tree as
+        // the cherry-pick. Both must preserve all four conflict groups.
+        git(&["read-tree", "--reset", "-u", &start]);
+        commit("undo the other side")
+    } else {
+        other
+    };
     git(&["checkout", "-q", "main"]);
     fs::write(root.join("add.txt"), "local addition\n").unwrap();
     fs::write(root.join(guide), "local guide\n").unwrap();
@@ -88,7 +123,23 @@ fn exercise_mode(version: u8, merge: bool, public: bool, reconcile: bool) {
     let common = root.join(".git");
     let admin = common.join("worktrees/d-1");
     let index = admin.join("index");
-    if merge {
+    if let Some(kind) = replay {
+        let outcome = match kind {
+            Replay::Pick => WorktreeManager::run_safe_git(&checkout, &["cherry-pick", &other]),
+            Replay::Undo => {
+                WorktreeManager::run_safe_git(&checkout, &["revert", "--no-edit", &other])
+            }
+        };
+        assert!(outcome.is_err());
+        assert_eq!(
+            fs::read_to_string(admin.join(kind.name())).unwrap(),
+            format!("{other}\n")
+        );
+        assert_eq!(linked(&["rev-parse", "HEAD"]), head);
+        assert!(admin.join("MERGE_MSG").is_file());
+        assert!(!admin.join("sequencer").exists());
+        assert!(!admin.join("MERGE_HEAD").exists());
+    } else if merge {
         assert!(
             WorktreeManager::run_safe_git(&checkout, &["merge", "--no-commit", "--no-ff", "other"])
                 .is_err()
@@ -182,6 +233,8 @@ fn exercise_mode(version: u8, merge: bool, public: bool, reconcile: bool) {
     for name in [
         "index",
         "MERGE_HEAD",
+        "CHERRY_PICK_HEAD",
+        "REVERT_HEAD",
         "ORIG_HEAD",
         "MERGE_MSG",
         "MERGE_MODE",
@@ -258,7 +311,9 @@ fn exercise_mode(version: u8, merge: bool, public: bool, reconcile: bool) {
     assert_eq!(scope["records"], 10);
     assert_eq!(
         scope["mode"],
-        if !merge {
+        if let Some(kind) = replay {
+            kind.mode(admin.join("AUTO_MERGE").exists())
+        } else if !merge {
             "index"
         } else if admin.join("AUTO_MERGE").exists() {
             "autoMerge"
@@ -289,14 +344,27 @@ fn exercise_mode(version: u8, merge: bool, public: bool, reconcile: bool) {
     active(&f);
 
     let request = begin(&f, &sub);
-    let replace = if merge {
+    let replace = if let Some(kind) = replay {
+        let marker = admin.join(kind.name());
+        assert_eq!(fs::read_to_string(&marker).unwrap(), format!("{other}\n"));
+        assert_eq!(linked(&["rev-parse", "HEAD"]), wt.base_commit);
+        marker
+    } else if merge {
         admin.join("MERGE_HEAD")
     } else {
         object
     };
     let bytes = fs::read(&replace).unwrap();
     fs::rename(&replace, base.join("prior-object")).unwrap();
-    create(&replace, &bytes, if merge { 0o600 } else { 0o400 });
+    create(
+        &replace,
+        &bytes,
+        if merge || replay.is_some() {
+            0o600
+        } else {
+            0o400
+        },
+    );
     let stale = run(&f, &sub, confirm("compare", &request));
     assert!(stale.is_err() || stale.unwrap()["status"] == "protected");
     assert_eq!(fs::read(&index).unwrap(), before);
@@ -304,7 +372,14 @@ fn exercise_mode(version: u8, merge: bool, public: bool, reconcile: bool) {
     active(&f);
     if public {
         copies::hosted_replaced(&f, &sub);
-        println!("Verified Git v{version} conflict copies merge={merge} without mutation");
+        if let Some(kind) = replay {
+            println!(
+                "Verified Git v{version} {} conflict comparison, three private sides and replacement refusal",
+                kind.name()
+            );
+        } else {
+            println!("Verified Git v{version} conflict copies merge={merge} without mutation");
+        }
     } else {
         println!("Verified Git v{version} unmerged stages merge={merge} without mutation");
     }
@@ -342,4 +417,16 @@ fn orchestration_native_private_receipt_registers_each_v4_conflict_side_of_the_o
  {
     exercise_mode(4, true, true, true);
     println!("Reconciled all three Git v4 conflict receipts without rewriting any file");
+}
+
+#[test]
+#[ignore = "Hosted Linux only with an actual single cherry-pick and isolated worktree"]
+fn orchestration_native_git_replay_checks_a_single_cherry_pick_and_preserves_every_stage() {
+    fixture(2, false, true, false, Some(Replay::Pick));
+}
+
+#[test]
+#[ignore = "Hosted Linux only with an actual single revert and isolated worktree"]
+fn orchestration_native_git_replay_checks_a_single_revert_and_preserves_every_stage() {
+    fixture(4, false, true, false, Some(Replay::Undo));
 }

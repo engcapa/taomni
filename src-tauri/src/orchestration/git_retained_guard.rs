@@ -8,11 +8,12 @@ use std::io::Read;
 pub(in crate::orchestration) struct IndexGuard {
     identity: String,
     version: u32,
+    pending: bool,
 }
 
 impl IndexGuard {
     pub fn hold(&self) -> bool {
-        self.version != 2
+        self.pending || self.version != 2
     }
 
     // Read only the fixed header through a linked worktree's own validated
@@ -75,6 +76,51 @@ impl IndexGuard {
             initial,
             header,
         ))?;
-        Ok(Self { identity, version })
+        Ok(Self {
+            identity,
+            version,
+            pending: pending_operation(&local)?,
+        })
     }
+}
+
+// A resolved or deliberately reset index can look clean while Git still
+// owns operation-specific metadata. Include this in every guard read,
+// including the final check immediately before removal. Do not open files.
+fn pending_operation(local: &File) -> Result<bool> {
+    let before = stamp(local, true)?;
+    for (n, item) in Dir::read_from(local)
+        .map_err(|_| Issue::Linkage)?
+        .enumerate()
+    {
+        if n >= 514 {
+            return Err(Issue::Limit);
+        }
+        let item = item.map_err(|_| Issue::Linkage)?;
+        let name = item
+            .file_name()
+            .to_str()
+            .map_err(|_| Issue::Unsupported)?
+            .to_ascii_uppercase();
+        if name.ends_with(".LOCK")
+            || name == "SEQUENCER"
+            || name == "AUTO_MERGE"
+            || [
+                "CHERRY_PICK_",
+                "REVERT_",
+                "REBASE_",
+                "REBASE-",
+                "MERGE_",
+                "BISECT_",
+            ]
+            .iter()
+            .any(|prefix| name.starts_with(*prefix))
+        {
+            return Ok(true);
+        }
+    }
+    if stamp(local, true)? != before {
+        return Err(Issue::Identity);
+    }
+    Ok(false)
 }

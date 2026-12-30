@@ -1,0 +1,721 @@
+id: TC-AGENT-257
+title: Verify one original cherry-pick or revert marker before reading retained conflict stages
+description: Review an archived unresolved checkout with one operation marker. Keep the original stage groups for a matching receipt,
+  reject a changed operation and preserve quarantine.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 250
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&retained=1&retainedTree=1&retainedIndex=1&retainedIndexV3=1&retainedIndexV4=1&retainedConflicts=1&stageRecovery=1&replayMarker=cherryPick
+- vault_first_run: qa-agent-257
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- press:
+    selector: '[data-testid="fleet-conflict-open"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-conflict-dialog-cancel"]'
+- assert_disabled: '[data-testid="fleet-conflict-inspect"]'
+- assert_disabled: '[data-testid="fleet-stage-copy-open"]'
+- select_option:
+    selector: '[data-testid="fleet-conflict-choice"]'
+    value: wt-d-05
+- press:
+    selector: '[data-testid="fleet-conflict-inspect"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-conflict-dialog-cancel"]'
+- assert_disabled: '[data-testid="fleet-conflict-dialog-confirm"]'
+- assert_not_visible: '[data-testid="fleet-conflict-entries"]'
+- assert_text:
+    selector: '[data-testid="fleet-conflict-source"]'
+    contains: T-145
+- assert_text:
+    selector: '[data-testid="fleet-conflict-origin"]'
+    contains: single cherry-pick marker was recorded
+- assert_text:
+    selector: '[data-testid="fleet-conflict-origin"]'
+    contains: cannot continue or abort
+- press:
+    selector: '[data-testid="fleet-conflict-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-conflict-dialog-confirm"]'
+- press:
+    selector: '[data-testid="fleet-conflict-dialog-confirm"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: All three stages
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: Ours is absent
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: Theirs is absent
+- assert_text:
+    selector: '[data-testid="fleet-conflict-preserve"]'
+    contains: no resolution or permission to clean up
+- assert_not_visible: '[data-testid="fleet-conflict-dialog-confirm"]'
+- assert_focus_on: '[data-testid="fleet-conflict-dialog-cancel"]'
+- press:
+    selector: '[data-testid="fleet-conflict-dialog-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-conflict-open"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&retained=1&retainedTree=1&retainedIndex=1&retainedIndexV3=1&retainedIndexV4=1&retainedConflicts=1&stageRecovery=1&replayMarker=revertAuto
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- press:
+    selector: '[data-testid="fleet-conflict-open"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-conflict-dialog-cancel"]'
+- assert_disabled: '[data-testid="fleet-conflict-inspect"]'
+- assert_disabled: '[data-testid="fleet-stage-copy-open"]'
+- select_option:
+    selector: '[data-testid="fleet-conflict-choice"]'
+    value: wt-d-05
+- press:
+    selector: '[data-testid="fleet-conflict-inspect"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-conflict-dialog-cancel"]'
+- assert_disabled: '[data-testid="fleet-conflict-dialog-confirm"]'
+- assert_not_visible: '[data-testid="fleet-conflict-entries"]'
+- assert_text:
+    selector: '[data-testid="fleet-conflict-source"]'
+    contains: T-145
+- assert_text:
+    selector: '[data-testid="fleet-conflict-origin"]'
+    contains: single revert marker and the AUTO_MERGE tree
+- assert_text:
+    selector: '[data-testid="fleet-conflict-origin"]'
+    contains: cannot continue or abort
+- assert_text:
+    selector: '[data-testid="fleet-conflict-origin"]'
+    contains: reverse change
+- press:
+    selector: '[data-testid="fleet-conflict-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-conflict-dialog-confirm"]'
+- press:
+    selector: '[data-testid="fleet-conflict-dialog-confirm"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: All three stages
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: Ours is absent
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: Theirs is absent
+- assert_text:
+    selector: '[data-testid="fleet-conflict-preserve"]'
+    contains: no resolution or permission to clean up
+- assert_not_visible: '[data-testid="fleet-conflict-dialog-confirm"]'
+- assert_focus_on: '[data-testid="fleet-conflict-dialog-cancel"]'
+- press:
+    selector: '[data-testid="fleet-conflict-dialog-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-conflict-open"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&retained=1&retainedTree=1&retainedIndex=1&retainedIndexV3=1&retainedIndexV4=1&retainedConflicts=1&stageRecovery=1&replayMarker=cherryPickAuto
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- press:
+    selector: '[data-testid="fleet-conflict-open"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-conflict-dialog-cancel"]'
+- assert_disabled: '[data-testid="fleet-conflict-inspect"]'
+- assert_disabled: '[data-testid="fleet-stage-copy-open"]'
+- select_option:
+    selector: '[data-testid="fleet-conflict-choice"]'
+    value: wt-d-05
+- press:
+    selector: '[data-testid="fleet-conflict-inspect"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-conflict-dialog-cancel"]'
+- assert_disabled: '[data-testid="fleet-conflict-dialog-confirm"]'
+- assert_not_visible: '[data-testid="fleet-conflict-entries"]'
+- assert_text:
+    selector: '[data-testid="fleet-conflict-source"]'
+    contains: T-145
+- assert_text:
+    selector: '[data-testid="fleet-conflict-origin"]'
+    contains: single cherry-pick marker and the AUTO_MERGE tree
+- assert_text:
+    selector: '[data-testid="fleet-conflict-origin"]'
+    contains: cannot continue or abort
+- press:
+    selector: '[data-testid="fleet-conflict-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-conflict-dialog-confirm"]'
+- press:
+    selector: '[data-testid="fleet-conflict-dialog-confirm"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: All three stages
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: Ours is absent
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: Theirs is absent
+- assert_text:
+    selector: '[data-testid="fleet-conflict-preserve"]'
+    contains: no resolution or permission to clean up
+- assert_not_visible: '[data-testid="fleet-conflict-dialog-confirm"]'
+- assert_focus_on: '[data-testid="fleet-conflict-dialog-cancel"]'
+- press:
+    selector: '[data-testid="fleet-conflict-dialog-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-conflict-open"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&retained=1&retainedTree=1&retainedIndex=1&retainedIndexV3=1&retainedIndexV4=1&retainedConflicts=1&stageRecovery=1&replayMarker=revert
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- press:
+    selector: '[data-testid="fleet-conflict-open"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-conflict-dialog-cancel"]'
+- assert_disabled: '[data-testid="fleet-conflict-inspect"]'
+- assert_disabled: '[data-testid="fleet-stage-copy-open"]'
+- select_option:
+    selector: '[data-testid="fleet-conflict-choice"]'
+    value: wt-d-05
+- press:
+    selector: '[data-testid="fleet-conflict-inspect"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-conflict-dialog-cancel"]'
+- assert_disabled: '[data-testid="fleet-conflict-dialog-confirm"]'
+- assert_not_visible: '[data-testid="fleet-conflict-entries"]'
+- assert_text:
+    selector: '[data-testid="fleet-conflict-source"]'
+    contains: T-145
+- assert_text:
+    selector: '[data-testid="fleet-conflict-origin"]'
+    contains: single revert marker was recorded
+- assert_text:
+    selector: '[data-testid="fleet-conflict-origin"]'
+    contains: cannot continue or abort
+- assert_text:
+    selector: '[data-testid="fleet-conflict-origin"]'
+    contains: reverse change
+- press:
+    selector: '[data-testid="fleet-conflict-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-conflict-dialog-confirm"]'
+- press:
+    selector: '[data-testid="fleet-conflict-dialog-confirm"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: All three stages
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: Ours is absent
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: Theirs is absent
+- assert_text:
+    selector: '[data-testid="fleet-conflict-preserve"]'
+    contains: no resolution or permission to clean up
+- assert_not_visible: '[data-testid="fleet-conflict-dialog-confirm"]'
+- assert_focus_on: '[data-testid="fleet-conflict-dialog-cancel"]'
+- press:
+    selector: '[data-testid="fleet-conflict-dialog-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-conflict-open"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&retained=1&retainedTree=1&retainedIndex=1&retainedIndexV3=1&retainedIndexV4=1&retainedConflicts=1&stageRecovery=1&replayMarker=cherryPick&replayChanged=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- press:
+    selector: '[data-testid="fleet-conflict-open"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-conflict-dialog-cancel"]'
+- assert_disabled: '[data-testid="fleet-conflict-inspect"]'
+- assert_disabled: '[data-testid="fleet-stage-copy-open"]'
+- select_option:
+    selector: '[data-testid="fleet-conflict-choice"]'
+    value: wt-d-05
+- press:
+    selector: '[data-testid="fleet-conflict-inspect"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-conflict-dialog-cancel"]'
+- assert_disabled: '[data-testid="fleet-conflict-dialog-confirm"]'
+- assert_not_visible: '[data-testid="fleet-conflict-entries"]'
+- assert_text:
+    selector: '[data-testid="fleet-conflict-source"]'
+    contains: T-145
+- assert_text:
+    selector: '[data-testid="fleet-conflict-origin"]'
+    contains: single cherry-pick marker was recorded
+- assert_text:
+    selector: '[data-testid="fleet-conflict-origin"]'
+    contains: cannot continue or abort
+- press:
+    selector: '[data-testid="fleet-conflict-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-conflict-dialog-confirm"]'
+- press:
+    selector: '[data-testid="fleet-conflict-dialog-confirm"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-conflict-error"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-conflict-entries"]'
+- assert_not_visible: '[data-testid="fleet-conflict-dialog"]'
+- press:
+    selector: '[data-testid="fleet-conflict-open"]'
+    key: Enter
+- assert_disabled: '[data-testid="fleet-conflict-inspect"]'
+- press:
+    selector: '[data-testid="fleet-conflict-dialog-cancel"]'
+    key: Enter
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Review the original cherry-pick and revert with and without the optional AUTO_MERGE tree.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    - UI-DLG-01
+    - UI-DLG-02
+    - UI-DLG-03
+    - UI-DLG-04
+    - UI-DLG-05
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 5
+    - 6
+    - 8
+    - 9
+    - 13
+    - 14
+    - 21
+    - 23
+    - 30
+    - 33
+    - 34
+    - 36
+    - 37
+    - 41
+    - 42
+    - 50
+    - 52
+    - 59
+    - 62
+    - 63
+    - 65
+    - 66
+    - 70
+    - 71
+    - 78
+    - 80
+    - 87
+    - 90
+    - 91
+    - 93
+    - 94
+    - 98
+    - 99
+    - 107
+    - 109
+    - 116
+    checkpoints:
+    - step: 3
+      expectation: Open the isolated profile.
+    - step: 7
+      expectation: Select the archived task.
+    - step: 10
+      expectation: Keep keyboard focus on the expected control in the original window.
+    - step: 11
+      expectation: Select a checkout explicitly.
+    - step: 12
+      expectation: Do not share comparison consent with copying.
+    - step: 15
+      expectation: Keep keyboard focus on the expected control in the original window.
+    - step: 16
+      expectation: No previous approval applies.
+    - step: 17
+      expectation: No entries are shown before approval.
+    - step: 18
+      expectation: Verify the chosen checkout.
+    - step: 19
+      expectation: Identify the operation and the exact tree evidence.
+    - step: 20
+      expectation: This inspection can only compare.
+    - step: 22
+      expectation: Consent allows one comparison.
+    - step: 24
+      expectation: The three-stage group is available.
+    - step: 25
+      expectation: Preserve the missing stage.
+    - step: 26
+      expectation: Do not reconstruct a deleted side.
+    - step: 27
+      expectation: Keep the checkout quarantined.
+    - step: 28
+      expectation: No write or second approval is available.
+    - step: 29
+      expectation: Keep keyboard focus on the expected control in the original window.
+    - step: 31
+      expectation: Keep keyboard focus on the expected control in the original window.
+    - step: 32
+      expectation: No renderer exceptions.
+    - step: 35
+      expectation: Select the archived task.
+    - step: 38
+      expectation: Keep keyboard focus on the expected control in the original window.
+    - step: 39
+      expectation: Select a checkout explicitly.
+    - step: 40
+      expectation: Do not share comparison consent with copying.
+    - step: 43
+      expectation: Keep keyboard focus on the expected control in the original window.
+    - step: 44
+      expectation: No previous approval applies.
+    - step: 45
+      expectation: No entries are shown before approval.
+    - step: 46
+      expectation: Verify the chosen checkout.
+    - step: 47
+      expectation: Identify the operation and the exact tree evidence.
+    - step: 48
+      expectation: This inspection can only compare.
+    - step: 49
+      expectation: Explain the incoming side of a revert.
+    - step: 51
+      expectation: Consent allows one comparison.
+    - step: 53
+      expectation: The three-stage group is available.
+    - step: 54
+      expectation: Preserve the missing stage.
+    - step: 55
+      expectation: Do not reconstruct a deleted side.
+    - step: 56
+      expectation: Keep the checkout quarantined.
+    - step: 57
+      expectation: No write or second approval is available.
+    - step: 58
+      expectation: Keep keyboard focus on the expected control in the original window.
+    - step: 60
+      expectation: Keep keyboard focus on the expected control in the original window.
+    - step: 61
+      expectation: No renderer exceptions.
+    - step: 64
+      expectation: Select the archived task.
+    - step: 67
+      expectation: Keep keyboard focus on the expected control in the original window.
+    - step: 68
+      expectation: Select a checkout explicitly.
+    - step: 69
+      expectation: Do not share comparison consent with copying.
+    - step: 72
+      expectation: Keep keyboard focus on the expected control in the original window.
+    - step: 73
+      expectation: No previous approval applies.
+    - step: 74
+      expectation: No entries are shown before approval.
+    - step: 75
+      expectation: Verify the chosen checkout.
+    - step: 76
+      expectation: Identify the operation and the exact tree evidence.
+    - step: 77
+      expectation: This inspection can only compare.
+    - step: 79
+      expectation: Consent allows one comparison.
+    - step: 81
+      expectation: The three-stage group is available.
+    - step: 82
+      expectation: Preserve the missing stage.
+    - step: 83
+      expectation: Do not reconstruct a deleted side.
+    - step: 84
+      expectation: Keep the checkout quarantined.
+    - step: 85
+      expectation: No write or second approval is available.
+    - step: 86
+      expectation: Keep keyboard focus on the expected control in the original window.
+    - step: 88
+      expectation: Keep keyboard focus on the expected control in the original window.
+    - step: 89
+      expectation: No renderer exceptions.
+    - step: 92
+      expectation: Select the archived task.
+    - step: 95
+      expectation: Keep keyboard focus on the expected control in the original window.
+    - step: 96
+      expectation: Select a checkout explicitly.
+    - step: 97
+      expectation: Do not share comparison consent with copying.
+    - step: 100
+      expectation: Keep keyboard focus on the expected control in the original window.
+    - step: 101
+      expectation: No previous approval applies.
+    - step: 102
+      expectation: No entries are shown before approval.
+    - step: 103
+      expectation: Verify the chosen checkout.
+    - step: 104
+      expectation: Identify the operation and the exact tree evidence.
+    - step: 105
+      expectation: This inspection can only compare.
+    - step: 106
+      expectation: Explain the incoming side of a revert.
+    - step: 108
+      expectation: Consent allows one comparison.
+    - step: 110
+      expectation: The three-stage group is available.
+    - step: 111
+      expectation: Preserve the missing stage.
+    - step: 112
+      expectation: Do not reconstruct a deleted side.
+    - step: 113
+      expectation: Keep the checkout quarantined.
+    - step: 114
+      expectation: No write or second approval is available.
+    - step: 115
+      expectation: Keep keyboard focus on the expected control in the original window.
+    - step: 117
+      expectation: Keep keyboard focus on the expected control in the original window.
+    - step: 118
+      expectation: No renderer exceptions.
+    results:
+    - 3
+    - 7
+    - 10
+    - 11
+    - 12
+    - 15
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+    - 22
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 29
+    - 31
+    - 32
+    - 35
+    - 38
+    - 39
+    - 40
+    - 43
+    - 44
+    - 45
+    - 46
+    - 47
+    - 48
+    - 49
+    - 51
+    - 53
+    - 54
+    - 55
+    - 56
+    - 57
+    - 58
+    - 60
+    - 61
+    - 64
+    - 67
+    - 68
+    - 69
+    - 72
+    - 73
+    - 74
+    - 75
+    - 76
+    - 77
+    - 79
+    - 81
+    - 82
+    - 83
+    - 84
+    - 85
+    - 86
+    - 88
+    - 89
+    - 92
+    - 95
+    - 96
+    - 97
+    - 100
+    - 101
+    - 102
+    - 103
+    - 104
+    - 105
+    - 106
+    - 108
+    - 110
+    - 111
+    - 112
+    - 113
+    - 114
+    - 115
+    - 117
+    - 118
+  - id: R2
+    requirement: An operation change must discard the whole result and allow a fresh selection.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    - UI-DLG-01
+    - UI-DLG-02
+    - UI-DLG-03
+    - UI-DLG-04
+    - UI-DLG-05
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 119
+    - 120
+    - 122
+    - 123
+    - 127
+    - 128
+    - 135
+    - 137
+    - 141
+    - 143
+    checkpoints:
+    - step: 121
+      expectation: Select the archived task.
+    - step: 124
+      expectation: Keep keyboard focus on the expected control in the original window.
+    - step: 125
+      expectation: Select a checkout explicitly.
+    - step: 126
+      expectation: Do not share comparison consent with copying.
+    - step: 129
+      expectation: Keep keyboard focus on the expected control in the original window.
+    - step: 130
+      expectation: No previous approval applies.
+    - step: 131
+      expectation: No entries are shown before approval.
+    - step: 132
+      expectation: Verify the chosen checkout.
+    - step: 133
+      expectation: Identify the operation and the exact tree evidence.
+    - step: 134
+      expectation: This inspection can only compare.
+    - step: 136
+      expectation: Consent allows one comparison.
+    - step: 138
+      expectation: A different operation cannot finish the original request.
+    - step: 139
+      expectation: No partial stage data survives.
+    - step: 140
+      expectation: The obsolete decision has ended.
+    - step: 142
+      expectation: A fresh selection and consent are required.
+    - step: 144
+      expectation: No renderer exceptions.
+    results:
+    - 121
+    - 124
+    - 125
+    - 126
+    - 129
+    - 130
+    - 131
+    - 132
+    - 133
+    - 134
+    - 136
+    - 138
+    - 139
+    - 140
+    - 142
+    - 144
+  visual:
+  - check: Operation names, checked status and group labels
+    method: manual
+    reason: Verify English and Chinese, both themes, both font endpoints, IME, keyboard traversal, original window and focus restoration.
+  native:
+  - check: Real single cherry-pick and revert in separate Git worktrees
+    method: external
+    reason: Verify CHERRY_PICK_HEAD and REVERT_HEAD against the original publication on Linux. Preserve all four groups and three
+      independent side copies. Reject replaced markers, simultaneous operations, active sequences, missing loose objects, wrong
+      window, lost subscription and Vault lock. Check an otherwise clean v2 index while metadata survives. Verify no continue,
+      abort, rewrite, reset, removal or clearance. Capture redacted source-bound evidence only.
+  - check: Confirm authority and bounded read-only behavior in the actual desktop
+    method: external
+    reason: Use disposable com.taomni.app.qa profiles on Linux and macOS. Require an actual supervised Worker exit, Vault epoch,
+      same original main subscription, archive ownership, local-only tickets and unchanged index, markers, objects and files. Reject
+      links, unverified originals, lock races, partial stages, unknown extensions, wrong owners and changed approvals. Cancel in
+      progress, test expiry, another window, detached backup and restart. On Windows confirm absence. Bind evidence to source SHA,
+      case digest, build identity and runner. Keep paths, object IDs and contents out of saved evidence.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CHK-05
+- UI-DLG-01
+- UI-DLG-02
+- UI-DLG-03
+- UI-DLG-04
+- UI-DLG-05
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

@@ -19,7 +19,7 @@ export interface ConflictScope {
     records: number;
     groups: number;
     blobs: number;
-    mode: "index" | "merge" | "autoMerge";
+    mode: "index" | "merge" | "autoMerge" | "cherryPick" | "cherryPickAuto" | "revert" | "revertAuto";
   };
 }
 
@@ -70,7 +70,8 @@ function validScope(scope: ConflictScope) {
   const { format, records, groups, blobs, mode } = scope.conflicts;
   return (format === 2 || format === 3 || format === 4) && range(records, 2, 128)
     && range(groups, 1, Math.floor(records / 2)) && range(blobs, 1, Math.min(records, 3 * groups))
-    && (mode === "index" || mode === "merge" || mode === "autoMerge");
+    && (mode === "index" || mode === "merge" || mode === "autoMerge"
+      || mode === "cherryPick" || mode === "cherryPickAuto" || mode === "revert" || mode === "revertAuto");
 }
 
 function sameScope(scope: ConflictScope, original: ConflictScope) {

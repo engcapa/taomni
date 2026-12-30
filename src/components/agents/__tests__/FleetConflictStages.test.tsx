@@ -258,3 +258,41 @@ it("requires a fresh disclosure after a lost response without replaying the comp
   expect(id("consent")).not.toBeChecked();
   expect(actions().filter((v) => v.type === "compare")).toHaveLength(1);
 });
+
+it.each([
+  ["cherryPick", "single cherry-pick marker", "单次拣选标记"],
+  ["cherryPickAuto", "single cherry-pick marker", "单次拣选标记"],
+  ["revert", "single revert marker", "单次还原标记"],
+  ["revertAuto", "single revert marker", "单次还原标记"],
+])("requires separate consent for the original %s and never continues Git", async (marker, english, chinese) => {
+  await open("&retainedConflicts=1&replayMarker=" + marker);
+  await inspect();
+  expect(id("origin")).toHaveTextContent(english);
+  expect(id("origin")).toHaveTextContent("cannot continue or abort");
+  expect(id("origin").textContent?.includes("AUTO_MERGE")).toBe(marker.endsWith("Auto"));
+  if (marker.startsWith("revert")) expect(id("origin")).toHaveTextContent("reverse change");
+  act(() => setLocale("zh-CN"));
+  expect(id("origin")).toHaveTextContent(chinese);
+  expect(id("dialog-confirm")).toBeDisabled();
+  await click("consent");
+  await click("dialog-confirm");
+  expect(id("entries")).toHaveTextContent("阶段存在，工作文件缺失");
+  expect(query("dialog-confirm")).toBeNull();
+  await click("dialog-cancel");
+  expect(id("open")).toHaveFocus();
+  expect(actions().map((a) => a.type)).toEqual(["inspect", "compare"]);
+});
+
+it("refuses an operation change before exposing any staged entry or reusing the first consent", async () => {
+  await open("&retainedConflicts=1&replayMarker=cherryPick&replayChanged=1");
+  await compare();
+  expect(id("error")).toHaveTextContent("could not be verified");
+  expect(query("entries")).toBeNull();
+  expect(query("dialog")).toBeNull();
+  await click("open");
+  await inspect();
+  expect(id("origin")).toHaveTextContent("single cherry-pick");
+  expect(id("consent")).not.toBeChecked();
+  expect(actions().map((a) => a.type)).toEqual(["inspect", "compare", "dismiss", "inspect"]);
+  expect(actions()[2]).toEqual({ type: "dismiss", review: actions()[1].review });
+});

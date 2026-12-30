@@ -1,5 +1,5 @@
-//! Only a stationary index or the fixed single-head merge marker family
-//! can be reviewed. No merge message, user path or arbitrary ref is read.
+//! Retained evidence for a stationary index, a single merge, or one
+//! cherry-pick/revert marker. Never read messages, follow refs or resume Git.
 use super::*;
 use std::collections::BTreeSet;
 
@@ -9,18 +9,24 @@ pub(super) enum Mode {
     Index,
     Merge,
     AutoMerge,
+    CherryPick,
+    CherryPickAuto,
+    Revert,
+    RevertAuto,
 }
 
-const KNOWN: [&str; 5] = [
+const ORIGINAL_MARKERS: usize = 5;
+const KNOWN: [&str; 7] = [
     "MERGE_HEAD",
     "ORIG_HEAD",
     "AUTO_MERGE",
     "MERGE_MODE",
     "MERGE_MSG",
-];
-const STOP: [&str; 10] = [
     "CHERRY_PICK_HEAD",
     "REVERT_HEAD",
+];
+const STOP: [&str; 9] = [
+    "BISECT_HEAD",
     "REBASE_HEAD",
     "rebase-apply",
     "rebase-merge",
@@ -87,12 +93,20 @@ fn files(probe: &Probe) -> Result<Vec<Option<Stamp>>> {
         }
         out.push(value);
     }
+    // Marker stamps participate in the original canonical image digest.
+    // Absent replay markers must not change an existing five-item proof.
+    if out[ORIGINAL_MARKERS..].iter().all(Option::is_none) {
+        out.truncate(ORIGINAL_MARKERS);
+    }
     Ok(out)
 }
 
 fn read_id(probe: &Probe, name: &str) -> Result<tree::Oid> {
     let bytes = read(&probe.local, Path::new(name), 41).map_err(|_| Issue::Linkage)?;
-    let text = bytes.strip_suffix('\n').ok_or(Issue::Unsupported)?;
+    parse_id(bytes.strip_suffix('\n').ok_or(Issue::Unsupported)?)
+}
+
+fn parse_id(text: &str) -> Result<tree::Oid> {
     if !oid(text) {
         return Err(Issue::Unsupported);
     }
@@ -132,15 +146,25 @@ impl State {
                 if name != *canonical || !seen.insert(*canonical) {
                     return Err(Issue::Identity);
                 }
-            } else if name.to_ascii_uppercase().starts_with("MERGE_") {
+            } else if [
+                "MERGE_",
+                "CHERRY_PICK_",
+                "REVERT_",
+                "REBASE_",
+                "REBASE-",
+                "BISECT_",
+            ]
+            .iter()
+            .any(|prefix| name.to_ascii_uppercase().starts_with(*prefix))
+            {
                 return Err(Issue::Unsupported);
             }
         }
         let files = files(probe)?;
         if KNOWN
             .iter()
-            .zip(&files)
-            .any(|(name, mark)| seen.contains(*name) != mark.is_some())
+            .enumerate()
+            .any(|(i, name)| seen.contains(*name) != files.get(i).is_some_and(Option::is_some))
         {
             return Err(Issue::Identity);
         }
@@ -152,7 +176,41 @@ impl State {
             local,
             directories,
         };
-        if seen.contains("MERGE_HEAD") {
+        let pick = seen.contains("CHERRY_PICK_HEAD");
+        let revert = seen.contains("REVERT_HEAD");
+        if pick || revert {
+            if pick == revert
+                || seen.contains("MERGE_HEAD")
+                || seen.contains("MERGE_MODE")
+                || !seen.contains("MERGE_MSG")
+                || state.files[4].is_none_or(|m| m.2 == 0)
+            {
+                return Err(Issue::Partial);
+            }
+            let marker = if pick {
+                "CHERRY_PICK_HEAD"
+            } else {
+                "REVERT_HEAD"
+            };
+            let original = parse_id(anchor.head)?;
+            let changed = read_id(probe, marker)?;
+            if changed == original
+                || (seen.contains("ORIG_HEAD") && read_id(probe, "ORIG_HEAD")? != original)
+            {
+                return Err(Issue::Identity);
+            }
+            state.commits = vec![original, changed];
+            state.auto = seen
+                .contains("AUTO_MERGE")
+                .then(|| read_id(probe, "AUTO_MERGE"))
+                .transpose()?;
+            state.mode = match (pick, state.auto.is_some()) {
+                (true, false) => Mode::CherryPick,
+                (true, true) => Mode::CherryPickAuto,
+                (false, false) => Mode::Revert,
+                (false, true) => Mode::RevertAuto,
+            };
+        } else if seen.contains("MERGE_HEAD") {
             if !seen.contains("ORIG_HEAD")
                 || !seen.contains("MERGE_MODE")
                 || !seen.contains("MERGE_MSG")
