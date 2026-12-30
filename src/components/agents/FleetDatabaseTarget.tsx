@@ -49,6 +49,9 @@ export function endpoint(target: Target) {
   if (target.engine === "starrocks" && target.starrocks) {
     return ["StarRocks " + target.starrocks.release, target.principal + "@" + host + ":" + target.port, table(target)].join(" · ");
   }
+  if (target.engine === "trino" && target.trino) {
+    return ["Trino " + target.trino.release, target.principal + "@" + host + ":" + target.port, table(target)].join(" · ");
+  }
   if (target.engine === "panweidb" && target.panwei) {
     return ["PanWeiDB " + target.panwei.release, target.principal + "@" + host + ":" + target.port, table(target)].join(" · ");
   }

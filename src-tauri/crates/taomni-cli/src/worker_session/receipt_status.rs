@@ -26,6 +26,7 @@ pub(super) fn status(item: &Value) -> bool {
                     | panwei::ACTION
                     | clickhouse::ACTION
                     | starrocks::ACTION
+                    | trino::ACTION
                     | MYSQL
                     | KEYS
                     | FLAG

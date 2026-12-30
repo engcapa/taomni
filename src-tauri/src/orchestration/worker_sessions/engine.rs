@@ -14,6 +14,7 @@ pub(super) enum Engine {
     Panweidb,
     Clickhouse,
     Starrocks,
+    Trino,
     Redis,
     Hbase,
     Ssh,
@@ -39,6 +40,7 @@ impl Engine {
             Self::Panweidb => "PanWeiDB",
             Self::Clickhouse => "ClickHouse",
             Self::Starrocks => "StarRocks",
+            Self::Trino => "Presto",
             Self::Redis => "Redis",
             Self::Hbase => "HBaseShell",
             Self::Ssh => "SSH",
@@ -60,6 +62,7 @@ pub(super) enum Scope {
     PanweiColumns,
     ClickhouseColumns,
     StarrocksColumns,
+    TrinoColumns,
     MysqlIndexes,
     RedisKeys,
     RedisFlag,
@@ -108,6 +111,7 @@ impl Scope {
                     | Self::PanweiColumns
                     | Self::ClickhouseColumns
                     | Self::StarrocksColumns
+                    | Self::TrinoColumns
             )
     }
     pub(super) fn reviewed_redis(self) -> bool {
@@ -200,6 +204,7 @@ impl Scope {
             super::PANWEI => Some(Self::PanweiColumns),
             super::CLICKHOUSE => Some(Self::ClickhouseColumns),
             super::STARROCKS => Some(Self::StarrocksColumns),
+            super::TRINO => Some(Self::TrinoColumns),
             super::MYSQL_INDEXES => Some(Self::MysqlIndexes),
             super::TUNNEL_HEALTH => Some(Self::TunnelHealth),
             super::REVISION => Some(Self::SshRevision),
@@ -250,6 +255,7 @@ impl Scope {
             Self::PanweiColumns => super::PANWEI,
             Self::ClickhouseColumns => super::CLICKHOUSE,
             Self::StarrocksColumns => super::STARROCKS,
+            Self::TrinoColumns => super::TRINO,
             Self::MysqlIndexes => super::MYSQL_INDEXES,
             Self::RedisKeys => super::REDIS_KEYS,
             Self::SshRevision => super::REVISION,
@@ -287,6 +293,7 @@ impl Scope {
             Self::PanweiColumns => "session:panweidb",
             Self::ClickhouseColumns => "session:clickhouse",
             Self::StarrocksColumns => "session:starrocks",
+            Self::TrinoColumns => "session:trino",
             Self::RedisKeys
             | Self::RedisFlag
             | Self::RedisCounters
@@ -338,6 +345,7 @@ impl Scope {
             Self::PanweiColumns => "worker.session.panweidb.columns.v1",
             Self::ClickhouseColumns => "worker.session.clickhouse.columns.v1",
             Self::StarrocksColumns => "worker.session.starrocks.columns.v1",
+            Self::TrinoColumns => "worker.session.trino.columns.v1",
             Self::MysqlIndexes => "worker.session.mysql.indexes.v1",
             Self::RedisKeys => "worker.session.redis.keys.v1",
             Self::RedisFlag => "worker.session.redis.flag.v1",
@@ -435,6 +443,10 @@ pub(super) async fn read(
         Scope::StarrocksColumns => super::starrocks::read(review, stop).await,
         #[cfg(not(target_os = "linux"))]
         Scope::StarrocksColumns => Err(Failure::Revoked),
+        #[cfg(target_os = "linux")]
+        Scope::TrinoColumns => super::trino::read(review, stop).await,
+        #[cfg(not(target_os = "linux"))]
+        Scope::TrinoColumns => Err(Failure::Revoked),
         #[cfg(target_os = "linux")]
         Scope::RedisHashFlags | Scope::RedisSetMembers => super::redis::read(review, stop).await,
         #[cfg(not(target_os = "linux"))]

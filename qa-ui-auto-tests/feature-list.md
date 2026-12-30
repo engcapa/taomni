@@ -21580,6 +21580,62 @@ controls:
   selector: '[data-testid="fleet-pg-stats-start"]'
   kind: interactive
   optional: true
+- id: fleet-trino
+  selector: '[data-testid="fleet-trino"]'
+  kind: display
+  optional: true
+- id: fleet-trino-identity
+  selector: '[data-testid="fleet-trino-identity"]'
+  kind: display
+  optional: true
+- id: fleet-trino-order
+  selector: '[data-testid="fleet-trino-order"]'
+  kind: display
+  optional: true
+- id: fleet-trino-history
+  selector: '[data-testid="fleet-trino-history"]'
+  kind: display
+  optional: true
+- id: fleet-trino-refresh
+  selector: '[data-testid="fleet-trino-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-trino-list
+  selector: '[data-testid="fleet-trino-list"]'
+  kind: interactive
+  optional: true
+- id: fleet-trino-cancel
+  selector: '[data-testid="fleet-trino-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-trino-notice
+  selector: '[data-testid="fleet-trino-notice"]'
+  kind: display
+  optional: true
+- id: fleet-trino-recipient
+  selector: '[data-testid="fleet-trino-recipient"]'
+  kind: display
+  optional: true
+- id: fleet-trino-role
+  selector: '[data-testid="fleet-trino-role"]'
+  kind: interactive
+  optional: true
+- id: fleet-trino-columns
+  selector: '[data-testid="fleet-trino-columns"]'
+  kind: interactive
+  optional: true
+- id: fleet-trino-dismiss
+  selector: '[data-testid="fleet-trino-dismiss"]'
+  kind: interactive
+  optional: true
+- id: fleet-trino-start
+  selector: '[data-testid="fleet-trino-start"]'
+  kind: interactive
+  optional: true
+- id: fleet-trino-review
+  selector: '[data-testid="fleet-trino-review"]'
+  kind: interactive
+  optional: true
 - id: fleet-starrocks
   selector: '[data-testid="fleet-starrocks"]'
   kind: display
@@ -23140,6 +23196,10 @@ controls:
   selector: '[data-testid="fleet-request-mysql-indexes"]'
   kind: interactive
   optional: true
+- id: fleet-request-trino
+  selector: '[data-testid="fleet-request-trino"]'
+  kind: interactive
+  optional: true
 - id: fleet-request-starrocks
   selector: '[data-testid="fleet-request-starrocks"]'
   kind: interactive
@@ -23162,6 +23222,10 @@ controls:
   optional: true
 - id: fleet-approve-mysql-indexes
   selector: '[data-testid="fleet-approve-mysql-indexes"]'
+  kind: interactive
+  optional: true
+- id: fleet-approve-trino
+  selector: '[data-testid="fleet-approve-trino"]'
   kind: interactive
   optional: true
 - id: fleet-approve-starrocks
@@ -24254,6 +24318,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1106–R1110 的 TC-AGENT-252 覆盖主窗口发起 Trino 484 Hive 列目录复核，核对协调节点、连接器、证书、目录、模式和列定义，分别批准专用账号的只读事务与元数据披露，查看拒绝并撤回未领取结果。TC-AGENT-TRINO-01 覆盖连接器或策略变化、目标替换、过期、晚到、回执丢失和未确认中断。实际 TLS、事务、分页、权限、回滚、取消和原 Worker 单次领取另验。
 
 R1101–R1105 的 TC-AGENT-251 分开核对到期退出、本期已付款后主动退出及此前有付款但本期未付款的成员。要求保留有效出资户并逐一核实原始余额、撤回、金额上限和失效回执。真实签发、跨期与并发写入另验。
 

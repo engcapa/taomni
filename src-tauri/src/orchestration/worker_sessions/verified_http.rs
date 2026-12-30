@@ -71,6 +71,33 @@ pub(super) async fn exchange<R>(
     request: impl FnOnce(&str) -> Result<Request<Body>>,
     headers: impl FnOnce(StatusCode, Version, &HeaderMap) -> Result<R>,
 ) -> Result<(R, Zeroizing<Vec<u8>>)> {
+    exchange_impl(review, endpoint, sent, current, request, headers, false).await
+}
+
+// A coordinator cancellation can only acknowledge receipt with 204 and no body.
+// This never permits a bodyless response on the ordinary metadata path.
+pub(super) async fn cancel(
+    review: &Review,
+    endpoint: Endpoint<'_>,
+    sent: &AtomicBool,
+    current: impl Fn() -> Result<()>,
+    request: impl FnOnce(&str) -> Result<Request<Body>>,
+    headers: impl FnOnce(StatusCode, Version, &HeaderMap) -> Result<()>,
+) -> Result<()> {
+    exchange_impl(review, endpoint, sent, current, request, headers, true)
+        .await
+        .map(|_| ())
+}
+
+async fn exchange_impl<R>(
+    review: &Review,
+    endpoint: Endpoint<'_>,
+    sent: &AtomicBool,
+    current: impl Fn() -> Result<()>,
+    request: impl FnOnce(&str) -> Result<Request<Body>>,
+    headers: impl FnOnce(StatusCode, Version, &HeaderMap) -> Result<R>,
+    acknowledgement: bool,
+) -> Result<(R, Zeroizing<Vec<u8>>)> {
     current()?;
     let remote = review.remote()?;
     let t = &remote.source.target;
@@ -111,6 +138,14 @@ pub(super) async fn exchange<R>(
             .map_err(|_| Unconfirmed)?;
 
         let details = headers(response.status(), response.version(), response.headers())?;
+        if acknowledgement {
+            if response.status() != StatusCode::NO_CONTENT
+                || !hyper::body::Body::is_end_stream(response.body())
+            {
+                return Err(Unconfirmed);
+            }
+            return Ok((details, Zeroizing::new(Vec::new())));
+        }
         Ok((details, collect(response.into_body()).await?))
     };
     tokio::pin!(work);

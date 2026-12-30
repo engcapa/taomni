@@ -26,6 +26,7 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                     | PANWEI
                     | CLICKHOUSE
                     | STARROCKS
+                    | TRINO
                     | REDIS_KEYS
                     | REDIS_GET
                     | REDIS_COUNTERS
@@ -204,7 +205,8 @@ impl OrchestrationService {
                 if !relation_stats::bound(approval,output) || !mariadb::bound(approval,output)
                     || !panwei::bound(approval,output)
                     || !clickhouse::bound(approval,output)
-                    || !starrocks::bound(approval,output) {
+                    || !starrocks::bound(approval,output)
+                    || !trino::bound(approval,output) {
                     return Err(denied());
                 }
                 if access.scope==Scope::PostgresForeignKey &&

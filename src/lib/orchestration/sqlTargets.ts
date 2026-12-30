@@ -4,7 +4,15 @@ import { identifier, type DatabaseEndpoint } from "./redisTargets";
 import { fields, uuid } from "./workerOperation";
 
 export interface SqlTarget extends DatabaseEndpoint {
-  engine: "postgresql" | "mysql" | "mariadb" | "panweidb" | "clickhouse" | "starrocks";
+  engine: "postgresql" | "mysql" | "mariadb" | "panweidb" | "clickhouse" | "starrocks" | "trino";
+  trino?: {
+    release: string;
+    connector: string;
+    accessControl: string;
+    rootSha256: string;
+    certificateSha256: string;
+    columns: Array<{ dataType: string; nullable: boolean }>;
+  };
   starrocks?: {
     release: string;
     sessionPort: number;
@@ -81,6 +89,32 @@ export type ForeignKeyTarget = SqlTarget & {
   engine: "postgresql";
   foreignKey: NonNullable<SqlTarget["foreignKey"]>;
 };
+
+export type TrinoTarget = SqlTarget & {
+  engine: "trino";
+  trino: NonNullable<SqlTarget["trino"]>;
+};
+
+function trinoTarget(t: SqlTarget) {
+  const p = t.trino;
+  const reserved = ["system", "sys", "mysql", "jmx", "default", "tpch", "tpcds", "information_schema"];
+  if (t.engine !== "trino" || !fields(t, 13) || !p || !fields(p, 6)
+    || "mysql" in t || "mariadb" in t || "panwei" in t || "clickhouse" in t || "starrocks" in t
+    || "foreignKey" in t || "indexes" in t || "relationStats" in t || "redis" in t || "mysqlIndexes" in t
+    || t.targetRef === "0".repeat(64) || t.serverMajor !== 484 || t.port !== 8443
+    || typeof t.host !== "string" || !t.host.includes(".") || t.host.includes(":") || t.host !== t.host.toLowerCase()
+    || !/[a-z]/.test(t.host.slice(t.host.lastIndexOf(".") + 1))
+    || ![t.principal, t.database, t.schema, t.table].every((v) => identifier(v) && !v.startsWith("pg_"))
+    || !t.principal.startsWith("tr_") || t.principal.length < 4 || t.principal.length > 32
+    || reserved.includes(t.database) || reserved.includes(t.schema)
+    || !Array.isArray(t.columns) || !Array.isArray(p.columns) || !Array.from(t.columns).every(identifier)
+    || t.columns.length !== p.columns.length || t.columns.length < 1 || t.columns.length > 32
+    || p.release !== "484" || p.connector !== "hive" || p.accessControl !== "read-only+sql-standard") return false;
+  const allowed = ["tinyint", "smallint", "integer", "bigint", "double", "real", "boolean", "date", "varchar"];
+  return p.rootSha256 !== p.certificateSha256
+    && [p.rootSha256, p.certificateSha256].every((v) => typeof v === "string" && /^[a-f0-9]{64}$/.test(v) && v !== "0".repeat(64))
+    && Array.from(p.columns).every((c) => fields(c, 2) && typeof c.nullable === "boolean" && allowed.includes(c.dataType));
+}
 
 export type StarrocksTarget = SqlTarget & {
   engine: "starrocks";
@@ -253,6 +287,7 @@ function relation(t: SqlTarget) {
 }
 
 export function engineValid(t: SqlTarget, hostname: (value: string) => boolean) {
+  if (t.engine === "trino" || "trino" in t) return trinoTarget(t);
   if (t.engine === "starrocks" || "starrocks" in t) return starrocksTarget(t);
   if (t.engine === "clickhouse" || "clickhouse" in t) return clickhouseTarget(t);
   if (t.engine === "panweidb" || "panwei" in t) return panweiTarget(t);

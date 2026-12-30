@@ -50,6 +50,12 @@ pub(super) struct Target {
         deserialize_with = "super::starrocks::requested"
     )]
     pub starrocks: Option<super::starrocks::Pin>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "super::trino::requested"
+    )]
+    pub trino: Option<super::trino::Pin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub redis: Option<RedisPin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -214,6 +220,7 @@ impl Target {
             Engine::Panweidb => Scope::PanweiColumns,
             Engine::Clickhouse => Scope::ClickhouseColumns,
             Engine::Starrocks => Scope::StarrocksColumns,
+            Engine::Trino => Scope::TrinoColumns,
             Engine::Redis => match self.redis.as_ref().map(|pin| pin.projection) {
                 Some(RedisProjection::Counters) => Scope::RedisCounters,
                 Some(RedisProjection::HashFlags) => Scope::RedisHashFlags,
@@ -264,6 +271,7 @@ impl Target {
             || (self.engine == Engine::Panweidb) != self.panwei.is_some()
             || (self.engine == Engine::Clickhouse) != self.clickhouse.is_some()
             || (self.engine == Engine::Starrocks) != self.starrocks.is_some()
+            || (self.engine == Engine::Trino) != self.trino.is_some()
         {
             return false;
         }
@@ -316,6 +324,7 @@ impl Target {
             Engine::Panweidb => super::panwei::approved(self).is_ok(),
             Engine::Clickhouse => super::clickhouse::approved(self).is_ok(),
             Engine::Starrocks => super::starrocks::approved(self).is_ok(),
+            Engine::Trino => super::trino::approved(self).is_ok(),
             Engine::Mysql => {
                 self.server_major == 8
                     && self.schema == self.database
@@ -378,8 +387,11 @@ impl Target {
                     Engine::Postgresql => "worker.session.pg.v1",
                     Engine::Mysql if !self.mysql_indexes.is_empty() => self.scope().policy(),
                     Engine::Mysql => "worker.session.mysql.v1",
-                    Engine::Mariadb | Engine::Panweidb | Engine::Clickhouse | Engine::Starrocks =>
-                        self.scope().policy(),
+                    Engine::Mariadb
+                    | Engine::Panweidb
+                    | Engine::Clickhouse
+                    | Engine::Starrocks
+                    | Engine::Trino => self.scope().policy(),
                     Engine::Hbase
                     | Engine::Redis
                     | Engine::Ssh
@@ -466,6 +478,9 @@ impl Target {
         if let Some(pin) = &self.starrocks {
             preview["starrocks"] = json!(pin)
         }
+        if let Some(pin) = &self.trino {
+            preview["trino"] = json!(pin)
+        }
         preview
     }
 
@@ -498,6 +513,7 @@ pub(super) fn parse(raw: &str) -> Result<Vec<Target>> {
                         .any(|id| id == &target.session_id || id == &target.credential_id)
                         || super::clickhouse::reused_profile(target, other)
                         || super::starrocks::overlaps(target, other)
+                        || super::trino::overlaps(target, other)
                         || (other.principal.eq_ignore_ascii_case(&target.principal)
                             && ((other.host.eq_ignore_ascii_case(&target.host)
                                 && other.port == target.port)

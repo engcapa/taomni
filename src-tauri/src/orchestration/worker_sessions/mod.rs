@@ -47,6 +47,7 @@ mod panwei;
 mod relation_stats;
 mod selection_approval;
 mod starrocks;
+mod trino;
 #[cfg(target_os = "linux")]
 mod verified_http;
 #[cfg(target_os = "linux")]
@@ -127,6 +128,7 @@ pub(super) const MARIADB: &str = "db.mariadb.describe";
 pub(super) const PANWEI: &str = "db.panweidb.describe";
 pub(super) const CLICKHOUSE: &str = "db.clickhouse.describe";
 pub(super) const STARROCKS: &str = "db.starrocks.describe";
+pub(super) const TRINO: &str = "db.trino.describe";
 pub(super) const PG_FOREIGN_KEY: &str = "db.postgres.foreign_key";
 pub(super) const PG_STATS: &str = "db.postgres.relation_stats";
 pub(super) const PG_INDEXES: &str = "db.postgres.indexes";
@@ -540,7 +542,8 @@ impl Operation {
                 if !relation_stats::bound(review,&projection) || !mariadb::bound(review,&projection)
                     || !panwei::bound(review,&projection)
                     || !clickhouse::bound(review,&projection)
-                    || !starrocks::bound(review,&projection) {
+                    || !starrocks::bound(review,&projection)
+                    || !trino::bound(review,&projection) {
                     return Err(denied());
                 }
                 if review.access.scope==Scope::PostgresForeignKey &&

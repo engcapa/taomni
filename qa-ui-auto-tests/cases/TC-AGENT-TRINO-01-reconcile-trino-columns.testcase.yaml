@@ -1,0 +1,716 @@
+id: TC-AGENT-TRINO-01
+title: Reconcile Trino column approvals and releases after replacement, expiry and interruption
+description: Check the certificate, exact types, identity, saved endpoint, name order, approval expiry, stale replies, missed
+  receipts and withheld delivery status. The isolated browser fixture supplies no column values or real database connection.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=trino-session&trinoChanged=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-agent-252
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-trino-list"]:enabled'
+- click: '[data-testid="fleet-trino-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-trino-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-trino-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-trino-start"]'
+- open: ${cfg.app.base_url}/?fleetFixture=trino-session&trinoOrder=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-trino-list"]:enabled'
+- click: '[data-testid="fleet-trino-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-trino-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-trino-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-trino-recipient"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=trino-session&trinoPort=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-trino-list"]:enabled'
+- click: '[data-testid="fleet-trino-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-trino-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-trino-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-trino-start"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=trino-session&trinoReplaced=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-trino-list"]:enabled'
+- click: '[data-testid="fleet-trino-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-trino-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-trino-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-trino-recipient"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=trino-session&trinoNames=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-trino-list"]:enabled'
+- click: '[data-testid="fleet-trino-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-trino-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-trino-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-trino-recipient"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=trino-session&trinoCatalog=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-trino-list"]:enabled'
+- click: '[data-testid="fleet-trino-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-trino-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-trino-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-trino-start"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=trino-session&trinoConnector=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-trino-list"]:enabled'
+- click: '[data-testid="fleet-trino-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-trino-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-trino-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-trino-recipient"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=trino-session&trinoAccess=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-trino-list"]:enabled'
+- click: '[data-testid="fleet-trino-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-trino-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-trino-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-trino-start"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=trino-session&trinoNull=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-trino-list"]:enabled'
+- click: '[data-testid="fleet-trino-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-trino-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-trino-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-trino-recipient"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=trino-session&trinoShort=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-trino-list"]:enabled'
+- click: '[data-testid="fleet-trino-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-trino-review"]'
+- wait_for: '[data-testid="fleet-trino-recipient"]'
+- wait_for: '[data-testid="fleet-trino-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-trino-notice"]'
+    contains: review expired
+- assert_not_visible: '[data-testid="fleet-trino-start"]'
+- open: ${cfg.app.base_url}/?fleetFixture=trino-session&trinoDelay=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-trino-list"]:enabled'
+- click: '[data-testid="fleet-trino-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-trino-review"]'
+- assert_disabled: '[data-testid="fleet-trino-review"]'
+- click: '[data-testid="fleet-trino-dismiss"]'
+- assert_text:
+    selector: '[data-testid="fleet-trino-notice"]'
+    contains: No connection was opened
+- assert_not_visible: '[data-testid="fleet-trino-start"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=trino-session&trinoLost=1&trinoReading=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-trino-list"]:enabled'
+- click: '[data-testid="fleet-trino-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-trino-review"]'
+- wait_for: '[data-testid="fleet-trino-recipient"]'
+- press:
+    selector: '[data-testid="fleet-trino-role"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-trino-columns"]'
+    key: Space
+- click: '[data-testid="fleet-trino-start"]'
+- assert_text:
+    selector: '[data-testid="fleet-trino-notice"]'
+    contains: There is no automatic retry
+- assert_disabled: '[data-testid="fleet-trino-list"]'
+- click: '[data-testid="fleet-trino-refresh"]'
+- wait_for: '[data-testid="fleet-trino-list"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-trino-history"]'
+    contains: did not confirm
+- click: '[data-testid="fleet-task-item-T-142"]'
+- wait_for: '[data-testid="fleet-trino-cancel"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-trino-cancel"]'
+    contains: Cancel read
+- click: '[data-testid="fleet-trino-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-trino-history"]'
+    contains: No result is available
+- assert_not_visible: '[data-testid="fleet-trino-cancel"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=trino-session&trinoHistory=1&trinoCancelLost=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-trino-notice"]'
+    contains: Could not verify history
+- assert_disabled: '[data-testid="fleet-trino-list"]'
+- click: '[data-testid="fleet-trino-refresh"]'
+- wait_for: '[data-testid="fleet-trino-list"]:enabled'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-trino-notice"]'
+    contains: Could not verify history
+- click: '[data-testid="fleet-trino-refresh"]'
+- wait_for: '[data-testid="fleet-trino-cancel"]:enabled'
+- click: '[data-testid="fleet-trino-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-trino-notice"]'
+    contains: There is no automatic retry
+- assert_not_visible: '[data-testid="fleet-trino-cancel"]'
+- click: '[data-testid="fleet-trino-refresh"]'
+- assert_text:
+    selector: '[data-testid="fleet-trino-history"]'
+    contains: Access ended before release
+- open: ${cfg.app.base_url}/?fleetFixture=trino-session&trinoConsumed=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-trino-history"]'
+    contains: cannot be confirmed or repeated
+- assert_not_visible: '[data-testid="fleet-trino-cancel"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Discard a changed, expired or delayed review. Never reissue its grant.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-PAT-06
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 13
+    - 15
+    - 17
+    - 19
+    - 20
+    - 23
+    - 24
+    - 25
+    - 27
+    - 29
+    - 30
+    - 34
+    - 35
+    - 36
+    - 38
+    - 40
+    - 41
+    - 45
+    - 46
+    - 47
+    - 49
+    - 51
+    - 52
+    - 56
+    - 57
+    - 58
+    - 60
+    - 62
+    - 63
+    - 67
+    - 68
+    - 69
+    - 71
+    - 73
+    - 74
+    - 78
+    - 79
+    - 80
+    - 82
+    - 84
+    - 85
+    - 89
+    - 90
+    - 91
+    - 93
+    - 95
+    - 96
+    - 100
+    - 101
+    - 102
+    - 104
+    - 106
+    - 107
+    - 111
+    - 112
+    - 113
+    - 115
+    - 117
+    - 118
+    - 123
+    - 124
+    - 125
+    - 127
+    - 129
+    - 130
+    - 132
+    checkpoints:
+    - step: 2
+      expectation: The isolated workspace is ready.
+    - step: 7
+      expectation: Set up the disposable Vault.
+    - step: 9
+      expectation: Complete the ordinary setup.
+    - step: 11
+      expectation: The main owner has unlocked this Vault.
+    - step: 14
+      expectation: The Trino inspection task is present.
+    - step: 16
+      expectation: Only the original task may choose a table after history loads.
+    - step: 18
+      expectation: Choose an explicitly registered table.
+    - step: 21
+      expectation: A different certificate must force a fresh selection.
+    - step: 22
+      expectation: No approval is offered for a changed source.
+    - step: 26
+      expectation: Only the original task may choose a table after history loads.
+    - step: 28
+      expectation: Choose an explicitly registered table.
+    - step: 31
+      expectation: Reject a changed type order even when names and digest match.
+    - step: 32
+      expectation: Do not offer consent for the reordered reply.
+    - step: 33
+      expectation: No runtime error or unhandled late result.
+    - step: 37
+      expectation: Only the original task may choose a table after history loads.
+    - step: 39
+      expectation: Choose an explicitly registered table.
+    - step: 42
+      expectation: A different TLS port invalidates approval.
+    - step: 43
+      expectation: A changed endpoint must not inherit the login.
+    - step: 44
+      expectation: No runtime error or unhandled late result.
+    - step: 48
+      expectation: Only the original task may choose a table after history loads.
+    - step: 50
+      expectation: Choose an explicitly registered table.
+    - step: 53
+      expectation: Reject a different logical table even with the same columns.
+    - step: 54
+      expectation: No authority survives replacement.
+    - step: 55
+      expectation: No runtime error or unhandled late result.
+    - step: 59
+      expectation: Only the original task may choose a table after history loads.
+    - step: 61
+      expectation: Choose an explicitly registered table.
+    - step: 64
+      expectation: Reject an altered column order even with the original target reference.
+    - step: 65
+      expectation: Never transfer the previous consent.
+    - step: 66
+      expectation: No runtime error or unhandled late result.
+    - step: 70
+      expectation: Only the original task may choose a table after history loads.
+    - step: 72
+      expectation: Choose an explicitly registered table.
+    - step: 75
+      expectation: Reject a different catalog even under the same role.
+    - step: 76
+      expectation: Do not transfer approval to a new catalog.
+    - step: 77
+      expectation: No runtime error or unhandled late result.
+    - step: 81
+      expectation: Only the original task may choose a table after history loads.
+    - step: 83
+      expectation: Choose an explicitly registered table.
+    - step: 86
+      expectation: Reject an alternate connector before opening a transaction.
+    - step: 87
+      expectation: The previous grant cannot authorize a different connector.
+    - step: 88
+      expectation: No runtime error or unhandled late result.
+    - step: 92
+      expectation: Only the original task may choose a table after history loads.
+    - step: 94
+      expectation: Choose an explicitly registered table.
+    - step: 97
+      expectation: Reject a more permissive access policy.
+    - step: 98
+      expectation: Discard the earlier approval.
+    - step: 99
+      expectation: No runtime error or unhandled late result.
+    - step: 103
+      expectation: Only the original task may choose a table after history loads.
+    - step: 105
+      expectation: Choose an explicitly registered table.
+    - step: 108
+      expectation: Bind nullability separately from names and broad types.
+    - step: 109
+      expectation: A single changed constraint invalidates the entire decision.
+    - step: 110
+      expectation: No runtime error or unhandled late result.
+    - step: 114
+      expectation: Only the original task may choose a table after history loads.
+    - step: 116
+      expectation: Choose an explicitly registered table.
+    - step: 119
+      expectation: Review the exact recipient without opening a connection.
+    - step: 120
+      expectation: Expiry clears the review automatically.
+    - step: 121
+      expectation: Report the expired consent.
+    - step: 122
+      expectation: No obsolete authorization remains.
+    - step: 126
+      expectation: Only the original task may choose a table after history loads.
+    - step: 128
+      expectation: Choose an explicitly registered table.
+    - step: 131
+      expectation: Suppress overlapping requests.
+    - step: 133
+      expectation: Discard the pending choice.
+    - step: 134
+      expectation: A late response cannot enable a release.
+    - step: 135
+      expectation: No runtime error or unhandled late result.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 14
+    - 16
+    - 18
+    - 21
+    - 22
+    - 26
+    - 28
+    - 31
+    - 32
+    - 33
+    - 37
+    - 39
+    - 42
+    - 43
+    - 44
+    - 48
+    - 50
+    - 53
+    - 54
+    - 55
+    - 59
+    - 61
+    - 64
+    - 65
+    - 66
+    - 70
+    - 72
+    - 75
+    - 76
+    - 77
+    - 81
+    - 83
+    - 86
+    - 87
+    - 88
+    - 92
+    - 94
+    - 97
+    - 98
+    - 99
+    - 103
+    - 105
+    - 108
+    - 109
+    - 110
+    - 114
+    - 116
+    - 119
+    - 120
+    - 121
+    - 122
+    - 126
+    - 128
+    - 131
+    - 133
+    - 134
+    - 135
+  - id: R2
+    requirement: Reconcile a missing start receipt before any further action. Keep stopped reads distinct from withdrawals.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    actions:
+    - 136
+    - 137
+    - 138
+    - 140
+    - 142
+    - 143
+    - 145
+    - 146
+    - 147
+    - 150
+    - 153
+    - 156
+    checkpoints:
+    - step: 139
+      expectation: Only the original task may choose a table after history loads.
+    - step: 141
+      expectation: Choose an explicitly registered table.
+    - step: 144
+      expectation: Review the exact recipient without opening a connection.
+    - step: 148
+      expectation: The outcome is unknown.
+    - step: 149
+      expectation: Read back history before acting.
+    - step: 151
+      expectation: Only an explicit refresh can reconcile the missing receipt.
+    - step: 152
+      expectation: The outcome remains distinct from delivery.
+    - step: 154
+      expectation: Locate the other live request.
+    - step: 155
+      expectation: Cancel only the in-flight request.
+    - step: 157
+      expectation: Do not claim that database cancellation was confirmed.
+    - step: 158
+      expectation: Do not repeat an uncertain cancellation.
+    - step: 159
+      expectation: No runtime error or unhandled late result.
+    results:
+    - 139
+    - 141
+    - 144
+    - 148
+    - 149
+    - 151
+    - 152
+    - 154
+    - 155
+    - 157
+    - 158
+    - 159
+  - id: R3
+    requirement: Handle missing history and a lost withdrawal response. A spent grant cannot be replayed.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-A11Y-03
+    actions:
+    - 160
+    - 161
+    - 162
+    - 165
+    - 167
+    - 169
+    - 171
+    - 174
+    - 176
+    - 177
+    - 178
+    checkpoints:
+    - step: 163
+      expectation: Readback failure is visible.
+    - step: 164
+      expectation: No new read while status is unknown.
+    - step: 166
+      expectation: Authoritative status recovered.
+    - step: 168
+      expectation: Another task has a separate status history.
+    - step: 170
+      expectation: Recheck the active receipt.
+    - step: 172
+      expectation: The withdrawal may have completed.
+    - step: 173
+      expectation: Suppress unverified repetition.
+    - step: 175
+      expectation: Only a fresh status proves revocation.
+    - step: 179
+      expectation: A spent result is not proof of delivery.
+    - step: 180
+      expectation: Never withdraw or collect a consumed result.
+    - step: 181
+      expectation: No runtime error or unhandled late result.
+    results:
+    - 163
+    - 164
+    - 166
+    - 168
+    - 170
+    - 172
+    - 173
+    - 175
+    - 179
+    - 180
+    - 181
+  visual:
+  - check: Review the inline column catalog and the existing plan dialog under both themes and font-size endpoints
+    method: manual
+    reason: Check English and Chinese at 10 and 18 px, long endpoints, full SHA-256 wrapping and narrow detail widths. Check
+      24 px targets, disabled and busy reasons, focus after readback, Tab and Shift+Tab, Escape and IME. Verify keyboard access
+      to the searchable selector with 12 or more registered targets. No new dialog or global shortcut.
+  native:
+  - check: Verify the 14 HTTPS scenarios on a trusted disposable Linux runner
+    method: external
+    reason: Run trino-session.py with orchestration_native_trino_transaction_cancel_rollback_and_hive_metadata on Trino 484.
+      Verify the signed-off Hive sql-standard reader, sole visible base table, one direct non-grantable SELECT, no extra roles
+      and read-only system policy. Inspect TLS proof before login, all seven statements over direct and proxy routes, original
+      transaction headers, permitted same-origin cursor sequence, two metadata observations, rollback and release. Observe
+      an owner-requested DELETE and check server cleanup separately. Reject broken routes, changed evidence, renewed leases,
+      other dialects and stale releases. Browser cases provide no vendor execution evidence.
+  - check: Confirm main ownership, routes, OS keyboard input and one original Worker pickup independently
+    method: external
+    reason: Use a disposable com.taomni.app.qa package, controlled credentials and the paired companion. Check Settings and
+      custom proxies, direct mode, no downgrade on failure, changed route, role, schema and grant, host refusal, session and
+      Vault revisions, original task, lease mismatch, one pickup, dropped acknowledgement, restart and backup. Verify gate
+      refusal on macOS and Windows, keyboard and IME separately. Keep source, runner, product version, case and binary digests
+      without login data, private identifiers or business rows.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CHK-05
+- UI-CTL-01
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-06
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

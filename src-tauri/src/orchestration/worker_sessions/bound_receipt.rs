@@ -52,14 +52,24 @@ impl Operation {
     // alone (lock, expiry, task stop) never authorizes another login.
     #[cfg(target_os = "linux")]
     pub(super) fn verify_clickhouse_stop(&self, store: &OrchestrationStore) -> Result<()> {
+        self.verify_http_stop(store, Scope::ClickhouseColumns)
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn verify_trino_stop(&self, store: &OrchestrationStore) -> Result<()> {
+        self.verify_http_stop(store, Scope::TrinoColumns)
+    }
+
+    #[cfg(target_os = "linux")]
+    fn verify_http_stop(&self, store: &OrchestrationStore, scope: Scope) -> Result<()> {
         let review = &self.approval;
-        if review.access.scope != Scope::ClickhouseColumns
+        if review.access.scope != scope
             || !review
                 .remote()
                 .map_err(|_| denied())?
                 .selection_grant
                 .as_ref()
-                .is_some_and(|g| g.belongs_to(Scope::ClickhouseColumns, &self.id))
+                .is_some_and(|g| g.belongs_to(scope, &self.id))
         {
             return Err(denied());
         }

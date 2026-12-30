@@ -14,6 +14,8 @@ mod panwei_cases;
 mod starrocks_cases;
 #[path = "relation_stats_hosted.rs"]
 mod stats_cases;
+#[path = "trino_hosted.rs"]
+mod trino_cases;
 
 async fn wait(f: &Fixture, id: &str, outcome: &str) {
     tokio::time::timeout(Duration::from_secs(18), async {

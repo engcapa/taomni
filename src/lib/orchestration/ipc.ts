@@ -205,6 +205,7 @@ export interface OrchestrationSubscriptionSnapshot {
     panweiMetadata?: boolean;
     clickhouseMetadata?: boolean;
     starrocksMetadata?: boolean;
+    trinoMetadata?: boolean;
     mysqlIndexes?: boolean;
     hbaseFlag?: boolean;
     redisKeys?: boolean;

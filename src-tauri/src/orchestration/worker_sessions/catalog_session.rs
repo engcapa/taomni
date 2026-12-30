@@ -51,6 +51,8 @@ impl Target {
             pin.session(self, &options)
         } else if let Some(pin) = &self.starrocks {
             pin.session(self, &options)
+        } else if let Some(pin) = &self.trino {
+            pin.session(self, &options)
         } else if let Some(pin) = &self.hbase {
             pin.session(&options)
         } else if self.engine == Engine::Redis {

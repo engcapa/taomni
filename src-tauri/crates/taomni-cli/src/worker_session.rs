@@ -12,6 +12,7 @@ mod hash_flags;
 mod routing;
 mod set_members;
 mod starrocks;
+mod trino;
 pub(crate) mod web;
 mod workspace;
 use chat::CHAT;
@@ -237,6 +238,7 @@ pub(super) fn parse(
         ("panweidb-describe", Some(id)) => panwei::request(id, &seen).ok_or_else(invalid)?,
         ("clickhouse-describe", Some(id)) => clickhouse::request(id, &seen).ok_or_else(invalid)?,
         ("starrocks-describe", Some(id)) => starrocks::request(id, &seen).ok_or_else(invalid)?,
+        ("trino-describe", Some(id)) => trino::request(id, &seen).ok_or_else(invalid)?,
         ("mysql-indexes", Some(id)) => json!({"action":MYSQL_INDEXES,"operationId":id}),
         ("postgres-indexes", Some(id)) => json!({"action":PG_INDEXES,"operationId":id}),
         ("postgres-stats", Some(id)) => relation_stats::request(id, &seen).ok_or_else(invalid)?,
@@ -268,6 +270,7 @@ pub(super) fn expected(params: &Value) -> Option<Value> {
                 | panwei::ACTION
                 | clickhouse::ACTION
                 | starrocks::ACTION
+                | trino::ACTION
                 | MYSQL
                 | KEYS
                 | FLAG
@@ -418,6 +421,7 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
         Some(panwei::ACTION) => panwei::valid(expected, body),
         Some(clickhouse::ACTION) => clickhouse::valid(expected, body),
         Some(starrocks::ACTION) => starrocks::valid(expected, body),
+        Some(trino::ACTION) => trino::valid(expected, body),
         Some(PG_INDEXES | MYSQL_INDEXES) => indexes::valid(expected, body),
         Some(DESCRIBE | MYSQL) => {
             let mut names = std::collections::HashSet::new();

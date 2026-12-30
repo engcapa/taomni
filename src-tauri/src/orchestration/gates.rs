@@ -74,6 +74,7 @@ fn project_worker_availability(settings: &mut Value, private_main: bool) {
         ("panweiMetadata", workers::PANWEI),
         ("clickhouseMetadata", workers::CLICKHOUSE),
         ("starrocksMetadata", workers::STARROCKS),
+        ("trinoMetadata", workers::TRINO),
         ("mysqlIndexes", workers::MYSQL_INDEXES),
         ("hbaseFlag", workers::HBASE_GET),
         ("redisKeys", workers::REDIS_KEYS),

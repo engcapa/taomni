@@ -126,6 +126,12 @@ impl Fixture {
             )
             .unwrap();
         }
+        if source.engine == Engine::Trino {
+            db.execute(
+                "UPDATE sessions SET options_json=json_set(json_remove(options_json,'$.dbRedisIndex'),'$.dbCatalog',?1,'$.dbDatabase',?2,'$.dbPrestoDialect','trino') WHERE id=?3",
+                params![source.database,source.schema,SESSION],
+            ).unwrap();
+        }
         if let Some(pin) = &source.hbase {
             let options = json!({"dbSsl":true,"hbaseConnectionMode":"rest","hbaseRestPath":"/taomni/hbase/v1/flag",
                 "hbaseNamespace":pin.namespace,"hbaseAuthMethod":"simple",
@@ -743,6 +749,8 @@ mod maria_flows;
 mod panwei_flows;
 #[path = "starrocks_flows.rs"]
 mod starrocks_flows;
+#[path = "trino_flows.rs"]
+mod trino_flows;
 
 #[path = "relation_stats_flows.rs"]
 mod stats_flows;

@@ -48,6 +48,7 @@ pub(super) enum Projection {
     PanweiColumns(super::panwei::Observation),
     ClickhouseColumns(super::clickhouse::Observation),
     StarrocksColumns(super::starrocks::Observation),
+    TrinoColumns(super::trino::Observation),
     Keys(Vec<usize>),
     Flag(bool),
     HbaseFlag(super::hbase::Flag),
@@ -76,6 +77,7 @@ impl Projection {
             (Self::PanweiColumns(value), Scope::PanweiColumns) => value.response(t, id),
             (Self::ClickhouseColumns(value), Scope::ClickhouseColumns) => value.response(t, id),
             (Self::StarrocksColumns(value), Scope::StarrocksColumns) => value.response(t, id),
+            (Self::TrinoColumns(value), Scope::TrinoColumns) => value.response(t, id),
             (Self::Indexes(rows), Scope::PostgresIndexes | Scope::MysqlIndexes) => {
                 super::indexes::response(rows, t, id)
             }
