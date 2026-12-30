@@ -12,11 +12,16 @@ from x11_surface import HEIGHT, WIDTH, png
 
 BYTES = WIDTH * HEIGHT * 4
 FORMAT = "BGRA8"
+MARKERS = {"windowless": "/opt/taomni-windowless-blank", "cpu-view": "/opt/taomni-cpu-view-blank"}
+SCHEMAS = {"windowless": "taomni-linux-qa-windowless-v1", "cpu-view": "taomni-linux-qa-cpu-view-v1"}
 
 
 # These fixed tags locate startup failures. No log text, option values
 # or names supplied by a child may leave the isolated controller.
 REFUSALS = {
+    "view-created": b"CEF QA windowless view established",
+    "invalidated": b"CEF QA windowless invalidation requested",
+    "painted": b"CEF QA windowless paint acknowledged",
     "command-policy": b"CEF windowless policy refused",
     "session": b"CEF windowless session refused",
     "invalid-ozone": b"Invalid ozone platform",
@@ -42,13 +47,15 @@ def failure_kinds(stream) -> list[str]:
         return ["unavailable"]
 
 
-def isolated() -> None:
+def isolated(mode: str | None = None) -> None:
+    active = [key for key, path in MARKERS.items() if os.path.lexists(path)]
+    require(len(active) == 1 and (mode is None or mode == active[0]), "ambiguous screenless marker")
     require(not any(key in os.environ for key in ("DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY",
                                                  "WAYLAND_SOCKET", "DBUS_SESSION_BUS_ADDRESS"))
             and not any(os.path.lexists(path) for path in ("/tmp/.X11-unix", "/etc/qa-xauth",
                                                          "/opt/taomni-display-blank",
                                                          "/opt/taomni-host-display-blank"))
-            and (os.statvfs("/opt/taomni-windowless-blank").f_flag & os.ST_RDONLY) != 0,
+            and (os.statvfs(MARKERS[active[0]]).f_flag & os.ST_RDONLY) != 0,
             "unexpected windowless display scope")
 
 
@@ -76,8 +83,8 @@ def proof(data: bytes, owner: int, image: bytes) -> dict:
             "bytes": len(image), "sha256": hashlib.sha256(image).hexdigest()}
 
 
-def capture(state: Path, owner: int) -> dict:
-    isolated()
+def capture(state: Path, owner: int, mode: str) -> dict:
+    isolated(mode)
     raw = read_frame(state / "windowless.bgra")
     rgb = bytearray(WIDTH * HEIGHT * 3)
     for channel in range(3):

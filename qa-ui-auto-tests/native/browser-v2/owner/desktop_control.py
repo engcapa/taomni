@@ -84,7 +84,8 @@ def blank(link, process, history, clock, report, log):
         browser = process.pid
         require(table[browser][1] == os.getpid(), "unknown browser parent")
     target = (browser, *table[browser][:2])
-    windowless = report["mode"] == "windowless"
+    windowless = report["mode"] in windowless_frame.MARKERS
+    angle = report["mode"] == "windowless"
     if windowless or report["mode"] in ("host-display-blank", "display-blank"):
         report["serviceStart"] = service_view.await_start(history, clock, browser)
     sockets = broker_scope.Session()
@@ -95,9 +96,9 @@ def blank(link, process, history, clock, report, log):
         sample = report["samples"][-1]
         floor = report["baseline"]["filters"]
         if windowless or report["mode"] in ("host-display-blank", "display-blank"):
-            sample["pidGuards"] = service_view.observe(sample, browser, floor, windowless=windowless)
+            sample["pidGuards"] = service_view.observe(sample, browser, floor, angle=angle)
         sample["zygoteScope"] = zygote_scope.observe(sample, browser, floor)
-        sockets.sample(sample, browser, floor, windowless=windowless)
+        sockets.sample(sample, browser, floor, angle=angle)
         clock.check()
         if index < 2:
             for _ in range(5):
@@ -105,7 +106,7 @@ def blank(link, process, history, clock, report, log):
                 time.sleep(min(0.05, clock.remaining()))
     # OSR has no display and can only supply a bounded BGRA receipt. It
     # cannot stand in for a window observed via the engine-only X server.
-    report["desktopBlank"] = (windowless_frame.capture(STATE, browser) if windowless
+    report["desktopBlank"] = (windowless_frame.capture(STATE, browser, report["mode"]) if windowless
                               else control.capture("blank", browser))
     report["history"] = history.receipt()
     report["decisionTraffic"] = offline_traffic.sample()
@@ -133,7 +134,7 @@ def blank(link, process, history, clock, report, log):
 
 
 def run(mode: str) -> None:
-    require(mode in ("host", "direct", "display-blank", "host-display-blank", "windowless") and not processes() and loopback_only(),
+    require(mode in ("host", "direct", "display-blank", "host-display-blank", *windowless_frame.MARKERS) and not processes() and loopback_only(),
             "unknown owner scope")
     require(not any(k.startswith(("TAOMNI_PLUGIN_", "NEWMOB_")) for k in os.environ),
             "desktop configuration inherited by engine")
@@ -157,15 +158,15 @@ def run(mode: str) -> None:
     require(offline_traffic.silent(report["startTraffic"]), "unexpected initial traffic")
     if mode == "host-display-blank":
         report["hostDisplayBlankControl"] = True
-    elif mode in ("display-blank", "windowless"):
+    elif mode in ("display-blank", *windowless_frame.MARKERS):
         # Same authenticated, blank-only, PID-guard challenge on this link.
         report["displayBlankControl"] = True
-        if mode == "windowless":
-            windowless_frame.isolated()
-            report["schema"] = "taomni-linux-qa-windowless-v1"
+        if mode in windowless_frame.MARKERS:
+            windowless_frame.isolated(mode)
+            report["schema"] = windowless_frame.SCHEMAS[mode]
     clock = Clock(report)
     with tempfile.TemporaryFile(dir=STATE) as log:
-        process, link, sockets = control.launch(topology, log, windowless=mode == "windowless")
+        process, link, sockets = control.launch(topology, log, windowless=mode in windowless_frame.MARKERS)
         history = History(clock, sockets)
         report.update(controller=os.getpid(), owner=process.pid)
         try:
@@ -187,7 +188,7 @@ def run(mode: str) -> None:
         except (ValueError, OSError, TimeoutError, subprocess.TimeoutExpired):
             # Preserve all observed samples on refusal. This file can never be
             # used to satisfy an open or close receipt.
-            if mode == "windowless":
+            if mode in windowless_frame.MARKERS:
                 report["windowlessFailures"] = windowless_frame.failure_kinds(log)
                 report["bufferPresent"] = os.path.lexists(STATE / "windowless.bgra")
             report.update(refused=True, failedTraffic=offline_traffic.sample(),

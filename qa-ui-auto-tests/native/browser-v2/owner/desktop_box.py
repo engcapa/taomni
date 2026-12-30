@@ -56,7 +56,7 @@ def system(command: list[str]):
 def signed_mounts(runtime: Path, version: str) -> list[str]:
     """Expose only the installed metadata, pointer and proof, never profile data."""
     root = runtime.parent.parent
-    require(version in ("0.0.3-qa.1", "0.0.4-qa.1") and root.name == "tao-browser"
+    require(version in ("0.0.3-qa.1", "0.0.4-qa.1", "0.0.5-qa.1") and root.name == "tao-browser"
             and runtime.parent.name == "runtime" and root.parent.name == "plugins",
             "unexpected signed SDK runtime")
     version_dir = "versions/" + version + "/"

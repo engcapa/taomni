@@ -22,6 +22,14 @@ namespace qa::windowless {
 static_assert(std::string_view(CEF_VERSION) == "158.0.7+g8900448+chromium-158.0.8127.108");
 static_assert(std::string_view(CEF_COMMIT_HASH) == "89004482e7003e635a6178275ac8c294c1512103");
 static_assert(std::string_view(CEF_SANDBOX_COMPAT_HASH).empty());
+// Two disjoint signed clients. There is no runtime choice or automatic
+// fallback. Both must start a separate sandboxed GPU process.
+#if defined(TAOMNI_QA_CPU_VIEW)
+static_assert(TAOMNI_QA_CPU_VIEW == 1);
+constexpr bool kCpuView = true;
+#else
+constexpr bool kCpuView = false;
+#endif
 LaunchCounts launches;
 bool configured = false;
 
@@ -100,8 +108,8 @@ cef_app_t* policy() {
       append(args, roles::kOnlySandboxedZygote);
       append(args, "ozone-platform", "headless");
       options::request_network_sandbox(args);
-      options::request_gpu_sandbox(args, false);
-      options::software_compositor(args, false);
+      options::request_gpu_sandbox(args, kCpuView);
+      options::software_compositor(args, kCpuView);
       options::gpu_diagnostics(args);
       safe(args);
       drop(args);
@@ -142,6 +150,7 @@ void observe(Channel& channel) {
   };
   send("initialized");
   auto* browser = open_view();
+  std::fputs("CEF QA windowless view established\n", stderr);
   auto limit = Clock::now() + std::chrono::milliseconds(kIdleMs);
   bool notified = false;
   while (!view.closed && Clock::now() < limit) {
@@ -155,11 +164,13 @@ void observe(Channel& channel) {
       auto* host = browser->get_host(browser);
       check(host && view.owns(browser));
       view.invalidated = true;
+      std::fputs("CEF QA windowless invalidation requested\n", stderr);
       host->invalidate(host, PET_VIEW);
       drop(host);
     }
     if (view.observed && !notified) {
       check(offline::policy.ready());
+      std::fputs("CEF QA windowless paint acknowledged\n", stderr);
       send("blank");
       notified = true;
     }
@@ -187,11 +198,14 @@ void observe(Channel& channel) {
 int run(int argc, char** argv) {
   using roles::Entry;
   check(roles::installed_images() && roles::display_scope() == roles::DisplayScope::Ordinary &&
-        roles::display_marker("/opt/taomni-windowless-blank"));
-  auto role = roles::entry(argc, argv);
-  check(role != Entry::Denied && role != Entry::DisplayProbe);
+        roles::display_marker("/opt/taomni-windowless-blank") == !kCpuView &&
+        roles::display_marker("/opt/taomni-cpu-view-blank") == kCpuView);
+  const auto role = roles::entry(argc, argv, kCpuView);
+  check(role != Entry::Denied && role != (kCpuView ? Entry::Gpu : Entry::DisplayProbe));
   if (role != Entry::Browser) check(!getenv(kControl));
-  if (role == Entry::Gpu || role == Entry::Network) check(scope::service());
+  if (role == Entry::Gpu || role == Entry::DisplayProbe || role == Entry::Network) {
+    check(scope::service());
+  }
   if (role == Entry::Zygote) check(zygote::install());
   verify_abi();
   cef_main_args_t args{argc, argv};

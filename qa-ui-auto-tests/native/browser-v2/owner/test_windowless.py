@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from unittest.mock import patch
 import tempfile
 import unittest
 
@@ -63,18 +64,51 @@ class Windowless(unittest.TestCase):
             with self.assertRaises(ValueError):
                 run_owner.require_surface({**data, "desktopBlank": {**frame, **mutation}})
 
+    def test_exactly_one_matching_readonly_marker_for_each_mode(self):
+        for mode, marker in windowless_frame.MARKERS.items():
+            with patch.dict(os.environ, {}, clear=True), \
+                    patch("os.path.lexists", side_effect=lambda p: p == marker), \
+                    patch("os.statvfs") as info:
+                info.return_value.f_flag = os.ST_RDONLY
+                windowless_frame.isolated(mode)
+                windowless_frame.isolated()
+                for other in set(windowless_frame.MARKERS) - {mode}:
+                    with self.assertRaises(ValueError):
+                        windowless_frame.isolated(other)
+                info.return_value.f_flag = 0
+                with self.assertRaises(ValueError):
+                    windowless_frame.isolated(mode)
+        for paths in ([], list(windowless_frame.MARKERS.values())):
+            with patch("os.path.lexists", side_effect=paths.__contains__), self.assertRaises(ValueError):
+                windowless_frame.isolated()
+
+    def test_cpu_rendering_keeps_the_display_process_checks_but_requires_osr_pixels(self):
+        data = dict(samples=[sample() for _ in range(3)], mode="cpu-view", baseline={"filters": 1})
+        self.assertTrue(service_view.checked(data, 3))
+        with self.assertRaises(ValueError):
+            service_view.checked(data | {"mode": "windowless"}, 3)
+        data["samples"][1]["roles"][1]["displayProbeCommand"] = False
+        with self.assertRaises(ValueError):
+            service_view.checked(data, 3)
+        frame = windowless_frame.proof(b"\xff" * windowless_frame.BYTES, 11, run_owner.blank_image())
+        rows = [dict(roles=[dict(role="browser", pid=11, start=4)]) for _ in range(3)]
+        view = dict(mode="cpu-view", desktopBlank=frame, samples=rows)
+        run_owner.require_surface(view)
+        with self.assertRaises(ValueError):
+            run_owner.require_surface(view | {"desktopBlank": frame | {"xid": 4}})
+
     def test_guardian_requires_driver_and_matching_mode(self):
         rows = sample()["roles"]
         for role in service_view.SERVICES:
             with self.assertRaises(ValueError):
-                service_view.chain(rows, role, 3, 1, windowless=True)
+                service_view.chain(rows, role, 3, 1, angle=True)
         for row in (rows[0], rows[1], rows[3], rows[4]):
             row.update(unsafeSwitches=[], displayProbeCommand=False, displayNetworkCommand=False)
         gpu = rows[1]
         gpu.update(gpuFailureFatal=True, softwareDriverRequested=True,
                    runtimeImages=["libcef.so", "libvk_swiftshader.so", "libvulkan.so.1", "taomni_cef_qa"])
         for role in service_view.SERVICES:
-            broker_scope.pair(rows, role, 3, 1, guarded=True, windowless=True)
+            broker_scope.pair(rows, role, 3, 1, guarded=True, angle=True)
             with self.assertRaises(ValueError):
                 service_view.chain(rows, role, 3, 1)
         history = [dict(pid=r["pid"], start=r["start"], parent=r["parent"],
@@ -95,7 +129,7 @@ class Windowless(unittest.TestCase):
                 service_view.check_start(info | {"samples": [dict(sample(), roles=bad, ms=25)]}, 3)
             with self.assertRaises(ValueError):
                 service_view.chain([rows[0], {**gpu, **change}, *rows[2:]],
-                                   "gpu-process", 3, 1, windowless=True)
+                                   "gpu-process", 3, 1, angle=True)
 
 
 if __name__ == "__main__":

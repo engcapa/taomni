@@ -23,7 +23,7 @@ from distribution import canonical, digest, index_hash, regular, require, verify
 from installer_binary import Installer
 from runtime_image import CLIENT, HOST, check_root, inspect_image, inspect_runtime
 import runtime_tree
-from signed_package import (PREFIX, PROFILE, REVIEWED, ROOT, SDK, WINDOWLESS, Signer, _archive,
+from signed_package import (CPU_VIEW, PREFIX, PROFILE, REVIEWED, ROOT, SDK, WINDOWLESS, Signer, _archive,
                             check_version, manifest, private_directory, reviewed_candidate)
 
 
@@ -37,24 +37,32 @@ class Pin:
 
 
 DISPLAY = Pin(SDK,
-              "f662d775915c123350d886ef1788f58ce4e7c84038f192cc6be785f2d89459ea",
-              "9c8624e96e516573b6068f86d3604b8c1a3221dc9b382456e98ffefbd544147d",
-              1608996229, "display-blank")
+              "8ee47494ed7db3893fb1636ff69dcba8a0a0246aa2c304cf84f4babd958432db",
+              "571d2c150a0b877045849a3be2bf938ce82adfd0fea0a6bea97f306d0a6bbe14",
+              1608996245, "display-blank")
 OFFSCREEN = Pin(WINDOWLESS,
-                "b9b147ae4934c5cb2e299febcb15b54c1437fc3248dd05ef1a86e70d164feb7a",
-                "834f655892d9124fbea1983355079390c64b80139310e592394b8f54cdc491e6",
-                1608988151, "windowless")
+                "6a41f69e422f9028d1de39b5012c129da70e908e63383357ff984ecd9fe1687c",
+                "fac77c179c1e8f08b1cb87b5c764e2cdb5b1021779a1eacce38fa634da612e70",
+                1608988135, "windowless")
+CPU = Pin(CPU_VIEW,
+          "a57d3ca74d8c60acfeb72c99de5c9fe86f046ce12f92658e85d1d95c1d73480f",
+          "9bfe0d27a163ef718b3831479f8ffff49fb938da07c46739342862848f1a6544",
+          1608988119, "cpu-view")
 
 
 def pinned(inventory: str) -> Pin:
-    matches = [row for row in (DISPLAY, OFFSCREEN) if row.inventory == inventory]
+    matches = [row for row in (DISPLAY, OFFSCREEN, CPU) if row.inventory == inventory]
     require(len(matches) == 1 and len(inventory) == 64 and len(matches[0].archive) == 64
             and matches[0].size > 0, "unreviewed SDK package")
     return matches[0]
 
 
 def version(record: dict) -> str:
-    return WINDOWLESS if "windowless" in record["sdkHost"] else SDK
+    producer = record["sdkHost"]
+    offscreen = "windowless" in producer
+    cpu = "qa_cpu_view" in producer["flags"]
+    require(not cpu or offscreen, "CPU renderer missing OSR")
+    return (CPU_VIEW if cpu else WINDOWLESS) if offscreen else SDK
 
 
 @dataclass(frozen=True)
@@ -113,11 +121,13 @@ def variant(original: Candidate, host: Path) -> dict:
     require(index_hash(original.record) == REVIEWED and data["sha256"] != original.files[HOST]["sha256"],
             "unexpected SDK source package")
     windowless = "windowless" in data
+    cpu = version({"sdkHost": data}) == CPU_VIEW
     names = {host / HOST, manifest}
     if windowless:
         names.add(host / CLIENT)
     require(set(host.iterdir()) == names
-            and data["flags"].count("qa_windowless") == int(windowless), "unexpected SDK build files")
+            and data["flags"].count("qa_windowless") == int(windowless)
+            and data["flags"].count("qa_cpu_view") == int(cpu), "unexpected SDK build files")
     changed = {HOST: file_record(path)}
     images = {HOST: data["image"]}
     commands = {k: v for k, v in original.record["commands"].items() if k != HOST}
@@ -128,7 +138,7 @@ def variant(original: Candidate, host: Path) -> dict:
         require(stat.S_IMODE(regular(entry).st_mode) == 0o500
                 and proof["sources"] == windowless_build.sources()
                 and proof["image"] == inspect_image(entry)
-                and proof["command"] == windowless_build.command(Path("$CACHE"), Path("$STAGE"))
+                and proof["command"] == windowless_build.command(Path("$CACHE"), Path("$STAGE"), cpu_view=cpu)
                 and file_record(entry) == {k: proof[k] for k in ("bytes", "sha256")}
                 and proof["sha256"] != original.files[CLIENT]["sha256"], "wrong windowless image")
         changed[CLIENT] = file_record(entry)

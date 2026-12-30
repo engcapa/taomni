@@ -12,7 +12,7 @@ import review_sdk as review
 import run_sdk
 import sdk_bundle
 from installer_binary import PREFIX
-from signed_package import NEXT, SDK, VERSION, WINDOWLESS, manifest
+from signed_package import CPU_VIEW, NEXT, SDK, VERSION, WINDOWLESS, manifest
 
 
 def observed(action):
@@ -34,6 +34,7 @@ def observed(action):
 
 class Desktop(unittest.TestCase):
     def test_sdk_manifest_commands_are_version_local(self):
+        self.assertEqual(manifest(CPU_VIEW)["commands"], manifest(SDK)["commands"])
         self.assertEqual(manifest(WINDOWLESS)["commands"], manifest(SDK)["commands"])
         self.assertEqual(manifest(SDK)["commands"], ["cefqa/open", "cefqa/close"])
         for key in ("permissions", "tabs", "backupPaths", "legacyTables", "vaultFixedKeys"):
@@ -42,6 +43,25 @@ class Desktop(unittest.TestCase):
             self.assertEqual(manifest(old)["commands"], [])
         with self.assertRaises(ValueError):
             manifest("0.0.3")
+
+    def test_software_compositor_is_bound_to_its_signed_osr_build(self):
+        angle = {"sdkHost": {"windowless": {}, "flags": ["qa_windowless"]}}
+        cpu = {"sdkHost": {"windowless": {}, "flags": ["qa_windowless", "qa_cpu_view"]}}
+        self.assertEqual(sdk_bundle.version(angle), WINDOWLESS)
+        self.assertEqual(sdk_bundle.version(cpu), CPU_VIEW)
+        with self.assertRaises(ValueError):
+            sdk_bundle.version({"sdkHost": {"flags": ["qa_cpu_view"]}})
+        pins = (sdk_bundle.DISPLAY, sdk_bundle.OFFSCREEN, sdk_bundle.CPU)
+        for name in ("inventory", "archive", "version", "mode"):
+            self.assertEqual(len({getattr(p, name) for p in pins}), 3)
+        for pin in pins:
+            row = dict(observed("close"), desktopReadPixels=pin != sdk_bundle.DISPLAY,
+                       activation=sdk_bundle.initial_pointer(pin))
+            review.evidence(row, pin)
+            for other in pins:
+                if other != pin:
+                    with self.assertRaises(ValueError):
+                        review.evidence(row, other)
 
     def test_three_distinct_actions_required(self):
         rows = [observed(k) for k in run_sdk.ACTIONS]

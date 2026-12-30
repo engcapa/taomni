@@ -10,7 +10,7 @@ import tempfile
 import sdk_bundle
 from distribution import digest, index_hash, regular, require
 from runtime_image import CLIENT, HOST, check_root
-from signed_package import WINDOWLESS, reviewed_candidate, unsigned_archive
+from signed_package import CPU_VIEW, WINDOWLESS, reviewed_candidate, unsigned_archive
 
 
 def review(cache: Path, first: Path, second: Path) -> dict:
@@ -22,7 +22,7 @@ def review(cache: Path, first: Path, second: Path) -> dict:
     require(record == other, "SDK builds differ")
     files = record["files"]
     version = sdk_bundle.version(record)
-    changed = {HOST, CLIENT} if version == WINDOWLESS else {HOST}
+    changed = {HOST, CLIENT} if version in (WINDOWLESS, CPU_VIEW) else {HOST}
     require(set(original.files) == set(files) and len(files) == 234
             and {name for name in files if files[name] != original.files[name]} == changed,
             "unexpected change to an engine dependency")

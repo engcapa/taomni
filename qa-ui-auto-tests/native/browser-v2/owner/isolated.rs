@@ -83,7 +83,11 @@ pub(crate) fn command(entry: Entry, reopened: bool) -> io::Result<Command> {
         cmd.args([
             "--ro-bind",
             "/opt/input/images/vk_swiftshader_icd.json",
-            "/opt/taomni-windowless-blank",
+            if cfg!(qa_cpu_view) {
+                "/opt/taomni-cpu-view-blank"
+            } else {
+                "/opt/taomni-windowless-blank"
+            },
         ]);
     } else {
         cmd.args([
@@ -150,6 +154,8 @@ pub(crate) fn command(entry: Entry, reopened: bool) -> io::Result<Command> {
             Entry::Direct => "direct",
             Entry::Display => "display-blank",
             Entry::HostedDisplay => "host-display-blank",
+            #[cfg(qa_windowless)]
+            Entry::Windowless if cfg!(qa_cpu_view) => "cpu-view",
             #[cfg(qa_windowless)]
             Entry::Windowless => "windowless",
         },

@@ -107,7 +107,7 @@ def take(package, runtime, pointer, target, resources, output, action: str) -> d
     require(action in ACTIONS, "unexpected SDK comparison")
     label = "sdk-" + action
     mode = package.pin.mode
-    osr = mode == "windowless"
+    osr = mode in ("windowless", "cpu-view")
     print("Taomni SDK", action, flush=True)
     runtime_tree.check_files(runtime, package.candidate)
     with tempfile.TemporaryDirectory(dir=package.root, prefix="sdk-") as temp, ExitStack() as stack:

@@ -156,8 +156,10 @@ def build(root: Path, cache: Path, target: Path, *, sdk_package=None) -> tuple[P
                    "-Ldependency=" + str(binary.parent / "deps")]
         if sdk_package is not None:
             command.extend(("--cfg", "sdk_compare"))
-            if control_pin == sdk_bundle.OFFSCREEN:
+            if control_pin in (sdk_bundle.OFFSCREEN, sdk_bundle.CPU):
                 command.extend(("--cfg", "qa_windowless"))
+            if control_pin == sdk_bundle.CPU:
+                command.extend(("--cfg", "qa_cpu_view"))
             identity = Path(temp) / "signed-module.json"
             identity.write_bytes(sdk_bundle.binding(sdk_package))
             env["OWNER_SIGNED_MODULE"] = str(identity)

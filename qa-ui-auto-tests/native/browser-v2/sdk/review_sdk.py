@@ -72,7 +72,7 @@ def installation(archive: Archive, data: dict) -> None:
 def evidence(row: dict, pin: bundle.Pin) -> None:
     view = row["view"]
     require(row["action"] in run_sdk.ACTIONS and row["activation"] == bundle.initial_pointer(pin)
-            and row["desktopReadPixels"] is (pin == bundle.OFFSCREEN)
+            and row["desktopReadPixels"] is (pin in (bundle.OFFSCREEN, bundle.CPU))
             and row["cefInDesktop"] is False and row["fixtureReleased"] is False
             and type(row["tracked"]) is type(row["exited"]) is int
             and 4 <= row["tracked"] == row["exited"] <= 128
@@ -142,7 +142,7 @@ def review(directory: Path, expected: str) -> dict:
             and starts == sorted(set(starts)), "reused or changed SDK activation")
     archive.finish()
     return {"files": len(archive.names), "guards": guards, "version": pin.version, "archive": pin.archive,
-            "desktopReadPixels": pin == bundle.OFFSCREEN, "reopened": 1, "tracked": tracked, "nestedZygoteSamples": nested,
+            "desktopReadPixels": pin in (bundle.OFFSCREEN, bundle.CPU), "reopened": 1, "tracked": tracked, "nestedZygoteSamples": nested,
             "fixtureReleased": False, "sandboxGatePassed": False}
 
 

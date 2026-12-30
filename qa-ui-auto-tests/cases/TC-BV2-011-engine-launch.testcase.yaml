@@ -96,6 +96,8 @@ description: >-
   successful host handshake for the ordinary matrix or desktop receipt.
   Keep windowless OnPaint and the observed X window as distinct evidence.
   A white BGRA buffer cannot prove a visible protected document.
+  Bind the CPU compositor and ANGLE to separate builds and mutually
+  exclusive mounts. Reject crossed service arguments and rendering modes.
   Keep activation and signature rechecks in the isolated SDK comparison.
   The production verifier must still reject its disposable signing key.
   After SDK loss, require every tracked process to exit and the data lock to

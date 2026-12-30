@@ -105,7 +105,9 @@ def source_inputs() -> dict:
     return {str(file.relative_to(ROOT)): digest(file) for file in sorted(files)}
 
 
-def build(target: Path, out: Path, tests: bool, *, windowless: Path | None = None) -> None:
+def build(target: Path, out: Path, tests: bool, *, windowless: Path | None = None,
+          cpu_view: bool = False) -> None:
+    require(not cpu_view or windowless is not None, "the CPU compositor requires its own windowless entry")
     check_root(target, executable=True)
     out.mkdir(mode=0o700)
     check_root(out, executable=True)
@@ -121,6 +123,8 @@ def build(target: Path, out: Path, tests: bool, *, windowless: Path | None = Non
              "-Cstrip=debuginfo", "-Crelro-level=full", "-Coverflow-checks=yes", "-Dwarnings"]
     if windowless is not None:
         flags.extend(["--cfg", "qa_windowless"])
+        if cpu_view:
+            flags.extend(["--cfg", "qa_cpu_view"])
     args = [tool("rustc"), *flags, *env["CARGO_ENCODED_RUSTFLAGS"].split("\x1f"),
             "-Ldependency=" + str(target / "release/deps")]
     for name, file in libs.items():
@@ -139,7 +143,7 @@ def build(target: Path, out: Path, tests: bool, *, windowless: Path | None = Non
               "image": inspect_image(result), "bytes": regular(result).st_size, "sha256": digest(result)}
     if windowless is not None:
         import windowless_build
-        record["windowless"] = windowless_build.build(windowless, out)
+        record["windowless"] = windowless_build.build(windowless, out, cpu_view=cpu_view)
     with (out / "host.json").open("xb") as stream:
         stream.write(canonical(record))
     print(record["sha256"], record["bytes"])
@@ -152,5 +156,6 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--test", action="store_true")
     parser.add_argument("--windowless", type=Path, help="Separate CEF cache for the OSR comparison")
+    parser.add_argument("--cpu-view", action="store_true", help="Isolated OSR software compositor control")
     args = parser.parse_args()
-    build(args.target, args.output, args.test, windowless=args.windowless)
+    build(args.target, args.output, args.test, windowless=args.windowless, cpu_view=args.cpu_view)

@@ -60,9 +60,9 @@ def split(known: frozenset[str], parent: Path, child: Path) -> tuple[str, str]:
     return tuple(handles)
 
 
-def pair(rows: list[dict], role: str, browser: int, floor: int, *, guarded=False, windowless=False) -> tuple[dict, dict]:
+def pair(rows: list[dict], role: str, browser: int, floor: int, *, guarded=False, angle=False) -> tuple[dict, dict]:
     if guarded:
-        guard, service = service_view.chain(rows, role, browser, floor, windowless=windowless)
+        guard, service = service_view.chain(rows, role, browser, floor, angle=angle)
         rows = [r for r in rows if r is not guard]
         browser = guard["pid"]
     services = [r for r in rows if r["role"] == role]
@@ -135,14 +135,14 @@ class Session:
         self.observed = {role: [] for role in SERVICES}
         self.first = {}
 
-    def sample(self, sample: dict, browser: int, floor: int, *, windowless=False):
+    def sample(self, sample: dict, browser: int, floor: int, *, angle=False):
         for role in SERVICES:
             result = "incomplete"
             try:
                 if not sample["gaps"] and len(sample["roles"]) == sample["processCount"]:
                     guarded = "pidGuards" in sample
                     require(not guarded or sample["pidGuards"][role], "missing guardian")
-                    family = pair(sample["roles"], role, browser, floor, guarded=guarded, windowless=windowless)
+                    family = pair(sample["roles"], role, browser, floor, guarded=guarded, angle=angle)
                     result = "different"
                     current = measure(*family)
                     result = "split" if self.first.setdefault(role, current) == current else "unstable"
@@ -167,7 +167,7 @@ def check(data: dict, browser: int) -> bool:
             guarded = "pidGuards" in sample
             require(not guarded or sample["pidGuards"][role], "no live guardian")
             family = pair(sample["roles"], role, browser, data["baseline"]["filters"], guarded=guarded,
-                          windowless=data.get("mode") == "windowless")
+                          angle=data.get("mode") == "windowless")
             current = [identity(r) + (r["namespaceGroups"],) for r in family]
             require(previous is None or previous == current, "changed service family")
             previous = current

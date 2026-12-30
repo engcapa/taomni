@@ -39,7 +39,7 @@ def blank_image() -> bytes:
 def require_surface(data: dict):
     frame = data["desktopBlank"]
     expected = blank_image()
-    if data.get("mode") == "windowless":
+    if data.get("mode") in windowless_frame.MARKERS:
         windowless_frame.check(frame, expected)
     else:
         require(valid_frame(frame, False) and frame["sha256"] == hashlib.sha256(expected).hexdigest()
@@ -98,7 +98,7 @@ def bound(rows: list, data: dict) -> bool:
 def check(data: dict, mode: str, phase: str):
     hosted = mode in ("host", "host-display-blank")
     expected = [mode if mode in ("display-blank", "host-display-blank") else "accepted"]
-    if mode == "windowless":
+    if mode in windowless_frame.MARKERS:
         expected = ["display-blank"]
     if hosted:
         expected.append("engine")
@@ -138,9 +138,9 @@ def check(data: dict, mode: str, phase: str):
                 and data["residueBeforeCleanup"] == [] and data["residueAfterCleanup"] == []
                 and offline_traffic.silent(data["endTraffic"]),
                 "missing clean shutdown")
-    schema = "taomni-linux-qa-windowless-v1" if mode == "windowless" else "taomni-linux-qa-blank-owner-v6"
-    direct_blank = mode in ("display-blank", "windowless")
-    require(mode in ("host", "direct", "display-blank", "host-display-blank", "windowless") and phase in ("blank", "closed", "lost")
+    schema = windowless_frame.SCHEMAS.get(mode, "taomni-linux-qa-blank-owner-v6")
+    direct_blank = mode in ("display-blank", *windowless_frame.MARKERS)
+    require(mode in ("host", "direct", "display-blank", "host-display-blank", *windowless_frame.MARKERS) and phase in ("blank", "closed", "lost")
             and data["schema"] == schema
             and data["mode"] == mode and data["events"] == expected
             and data["topology"] == ("host" if hosted else "direct")

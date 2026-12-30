@@ -16,8 +16,12 @@ use taomni_plugin_sdk::{HostConfig, Operation, PluginHandler};
 const ID: &str = "taomni-plugin-tao-browser";
 #[cfg(not(qa_windowless))]
 const VERSION: &str = "0.0.3-qa.1";
-#[cfg(qa_windowless)]
+#[cfg(all(qa_windowless, not(qa_cpu_view)))]
 const VERSION: &str = "0.0.4-qa.1";
+#[cfg(all(qa_windowless, qa_cpu_view))]
+const VERSION: &str = "0.0.5-qa.1";
+#[cfg(all(qa_cpu_view, not(qa_windowless)))]
+compile_error!("CPU view requires the separate OSR build");
 const OPEN: &str = "cefqa/open";
 const CLOSE: &str = "cefqa/close";
 
