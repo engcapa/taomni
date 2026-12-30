@@ -24,8 +24,10 @@ def observed(action):
         row["desktopGone"] = True
     else:
         row.update(profileReleased=True, desktopAvailable=True)
-        if action == "kill-host":
+        if action in run_sdk.LOSSES:
             row["lossDetected"] = True
+            if action == "kill-engine":
+                row["died"] = "d" * 64
         else:
             row["closed"] = "b" * 64
     row["desktopReadPixels"] = False
@@ -90,11 +92,22 @@ class Desktop(unittest.TestCase):
                           dict(unrelatedSurvived=False), dict(entryMatched=False), dict(activation=""),
                           dict(fixtureReleased=True), dict(desktopGone=action != "kill-desktop"),
                           dict(profileReleased=action == "kill-desktop"), dict(lost="x"),
-                          dict(lossDetected=action != "kill-host"), dict(tracked=3, exited=3)):
+                          dict(lossDetected=action not in run_sdk.LOSSES), dict(tracked=3, exited=3)):
                 with self.assertRaises(ValueError):
                     review.evidence({**row, **patch}, sdk_bundle.DISPLAY)
 
-    def test_only_host_loss_requires_one_fresh_close_on_the_same_desktop(self):
+    def test_engine_loss_has_a_distinct_lifetime_and_terminal_record(self):
+        lost = dict(observed("kill-engine"), blank="a" * 64)
+        terminal = dict(observed("close"), blank="b" * 64)
+        both = dict(lost, reopened=terminal)
+        self.assertEqual(review.attempts(both, sdk_bundle.DISPLAY), (both, terminal))
+        for record in (lost, dict(both, action="kill-host"), dict(both, died="wrong"),
+                       dict(both, closed="c" * 64), dict(both, reopened=dict(terminal, died=lost["died"])),
+                       {k: v for k, v in both.items() if k != "died"}):
+            with self.assertRaises(ValueError):
+                review.attempts(record, sdk_bundle.DISPLAY)
+
+    def test_host_loss_requires_one_fresh_close_on_the_same_desktop(self):
         first = dict(observed("kill-host"), blank="a" * 64)
         second = dict(observed("close"), blank="c" * 64)
         both = dict(first, reopened=second)
@@ -120,7 +133,7 @@ class Desktop(unittest.TestCase):
             for name in ("blank.png", "blank.json", "cef.log", "windowless.bgra"):
                 (state / name).write_bytes(b"test")
             expected = run_sdk.digest(state / "blank.json")
-            for name in ("closed.json", "lost.json", "extra", "refused.json"):
+            for name in ("closed.json", "lost.json", "died.json", "extra", "refused.json"):
                 with tempfile.TemporaryDirectory(dir=root) as rejected:
                     other = Path(rejected) / "input/state"
                     import shutil
@@ -129,6 +142,16 @@ class Desktop(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         run_sdk.retire(other, Path(rejected) / "retired", expected)
                     self.assertTrue((other / "blank.json").is_file())
+            with tempfile.TemporaryDirectory(dir=root) as copy:
+                other = Path(copy) / "input/state"
+                backup = Path(copy) / "retired"
+                shutil.copytree(state, other)
+                terminal = other / "died.json"
+                terminal.write_bytes(b"terminal")
+                sha = run_sdk.digest(terminal)
+                run_sdk.retire(other, backup, expected, died=sha)
+                self.assertEqual(run_sdk.digest(backup / "died.json"), sha)
+                self.assertFalse(any(other.iterdir()))
             with self.assertRaises(ValueError):
                 run_sdk.retire(state, dest, "0" * 64)
             with self.assertRaises(ValueError):

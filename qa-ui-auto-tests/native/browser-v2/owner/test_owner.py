@@ -15,7 +15,7 @@ import build_owner
 import offline_traffic
 import owner_tree
 from review_owner import order, selection
-from run_owner import blank_image, bound, check, pair, save_blank, start_time
+from run_owner import blank_image, bound, check, input_bytes, pair, save_blank, start_time
 
 
 def startup_rows():
@@ -96,6 +96,28 @@ class DesktopOwnerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             check(row, "display-blank", "blank")
 
+    def test_checkpoint_is_a_bounded_unchanged_private_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder).resolve()
+            path = base / "died.json"
+            path.write_bytes(b"test")
+            path.chmod(0o600)
+            self.assertEqual(input_bytes(path, 4), b"test")
+            with self.assertRaises(ValueError):
+                input_bytes(path, 3)
+            path.chmod(0o620)
+            with self.assertRaises(ValueError):
+                input_bytes(path)
+            path.chmod(0o600)
+            os.mkfifo(base / "pipe")
+            (base / "link").symlink_to(path)
+            for bad in (base / "pipe", base / "link"):
+                with self.assertRaises(ValueError):
+                    input_bytes(bad)
+            os.link(path, base / "alias")
+            with self.assertRaises(ValueError):
+                input_bytes(path)
+
     def test_captured_surface_file_is_rechecked_before_copy(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -118,6 +140,18 @@ class DesktopOwnerTests(unittest.TestCase):
                      endTraffic=data["startTraffic"], endProfile=data["offlineProfile"])
         check(after, "display-blank", "lost")
         pair(data, after, "lost")
+        died = deepcopy(after)
+        died["events"][-3] = "entry-dead"
+        died["timeline"][-3]["event"] = "entry-dead"
+        check(died, "display-blank", "died")
+        pair(data, died, "died")
+        for proof, wrong in ((died, "lost"), (after, "died")):
+            with self.assertRaises(ValueError):
+                pair(data, proof, wrong)
+            with self.assertRaises(ValueError):
+                check(proof, "display-blank", wrong)
+        with self.assertRaises(ValueError):
+            check(died | {"exitCode": 0}, "display-blank", "died")
         with self.assertRaises(ValueError):
             pair(data, after, "closed")
         with self.assertRaises(ValueError):

@@ -88,17 +88,19 @@ def evidence(row: dict, pin: bundle.Pin, *, until: int | None = None) -> None:
             and 800 <= view["width"] <= 1440 and 500 <= view["height"] <= 900,
             "unconfirmed SDK lifecycle")
     for key, expected in (("desktopGone", row["action"] == "kill-desktop"),
-                          ("lossDetected", row["action"] == "kill-host"),
+                          ("lossDetected", row["action"] in run_sdk.LOSSES),
                           ("desktopAvailable", row["action"] != "kill-desktop"),
                           ("profileReleased", row["action"] != "kill-desktop")):
         require((row.get(key) is True) if expected else (key not in row), "contradictory SDK loss")
-    require(("closed" in row) == (row["action"] == "close") and "lost" not in row,
+    require(("died" in row) == (row["action"] == "kill-engine")
+            and ("died" not in row or sha(row["died"]))
+            and ("closed" in row) == (row["action"] == "close") and "lost" not in row,
             "unexpected terminal receipt")
 
 
 def attempts(row: dict, pin: bundle.Pin) -> tuple[dict, ...]:
     evidence(row, pin)
-    if row["action"] != "kill-host":
+    if row["action"] not in run_sdk.LOSSES:
         require("reopened" not in row, "unexpected SDK replay")
         return (row,)
     next_run = row.get("reopened")
@@ -143,11 +145,15 @@ def review(directory: Path, expected: str) -> dict:
                 closed = parse(archive.read(label + "-closed.json", launch["closed"]))
                 check(closed, pin.mode, "closed")
                 pair(blank, closed)
-    require(len(pointers) == 1 and len(blanks) == len(starts) == 4
+            if launch["action"] == "kill-engine":
+                dead = parse(archive.read(label + "-died.json", launch["died"]))
+                check(dead, pin.mode, "died")
+                pair(blank, dead, "died")
+    require(len(pointers) == 1 and len(blanks) == len(starts) == 6
             and starts == sorted(set(starts)), "reused or changed SDK activation")
     archive.finish()
     return {"files": len(archive.names), "guards": guards, "version": pin.version, "archive": pin.archive,
-            "desktopReadPixels": pin in (bundle.OFFSCREEN, bundle.CPU), "reopened": 1, "tracked": tracked, "nestedZygoteSamples": nested,
+            "desktopReadPixels": pin in (bundle.OFFSCREEN, bundle.CPU), "reopened": 2, "tracked": tracked, "nestedZygoteSamples": nested,
             "fixtureReleased": False, "sandboxGatePassed": False}
 
 

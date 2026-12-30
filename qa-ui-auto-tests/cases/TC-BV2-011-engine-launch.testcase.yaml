@@ -105,6 +105,10 @@ description: >-
   After SDK loss, require every tracked process to exit and the data lock to
   be released before one explicit reopen on the same profile and desktop.
   Reject an old frame receipt, a repeated host or any unrequested restart.
+  In a separate operation stop only the pinned CEF process. Require its
+  signalled exit and closed control socket, loss of SDK heartbeats, full
+  group cleanup and one new same-window launch. Do not substitute host loss.
+  Require four operations and six launches for the SDK v5 observation.
   Recheck the original driver mode at service startup. Even a confirmed
   nested zygote namespace must preserve the capability and filter vetoes.
   Raw prototype observations are a pinned prerequisite. Replaying them does not

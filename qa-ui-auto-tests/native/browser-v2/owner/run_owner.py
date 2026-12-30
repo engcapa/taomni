@@ -25,6 +25,7 @@ from signed_package import REVIEWED, ROOT, check_install, installer, signed_run
 import installer_binary
 import installer_inputs
 from probe import source_digests
+from receipt_replay import parse
 import offline_traffic
 import offline_profile
 from control_clock import CONTROL_MS, HEARTBEAT_MS
@@ -52,27 +53,35 @@ def require_surface(data: dict):
             and identities[0][1] > 0, "missing window owner or changed browser")
 
 
+def input_bytes(path: Path, limit: int = 1024**2 - 1) -> bytes:
+    """Read a bounded, unchanged file belonging to this private observation."""
+    def stamp(info):
+        require(info.st_uid == os.getuid() and info.st_nlink == 1 and not info.st_mode & 0o6022
+                and 0 < info.st_size <= limit, "wrong QA artifact")
+        return info.st_dev, info.st_ino, info.st_ctime_ns, info.st_size
+
+    original = stamp(regular(path))
+    flags = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK
+    with os.fdopen(os.open(path, flags), "rb") as stream:
+        require(stamp(os.fstat(stream.fileno())) == original, "replaced artifact")
+        data = stream.read(original[-1] + 1)
+        require(len(data) == original[-1] and stamp(os.fstat(stream.fileno())) == original
+                and stamp(regular(path)) == original, "changed QA artifact")
+    return data
+
+
 def save_blank(state: Path, output: Path, label: str):
-    image = state / "blank.png"
     expected = blank_image()
-    info = regular(image)
-    require(image.resolve() == image and info.st_uid == os.getuid() and info.st_size == len(expected),
-            "unexpected QA surface file")
-    with image.open("rb") as file:
-        captured = file.read(len(expected) + 1)
-        require(os.path.samestat(info, os.fstat(file.fileno())) and captured == expected
-                and os.path.samestat(info, regular(image)), "changed desktop QA surface")
+    captured = input_bytes(state / "blank.png", len(expected))
+    require(captured == expected, "changed desktop QA surface")
     with (output / f"{label}-blank.png").open("xb") as file:
         file.write(captured)
 
 
 def observation(state: Path, output: Path, label: str, phase: str, mode: str) -> tuple[dict, str]:
     name = state / (phase + ".json")
-    info = regular(name)
-    require(info.st_uid == os.getuid() and 0 < info.st_size < 1024**2, "invalid control result")
-    raw = name.read_bytes()
-    require(len(raw) == info.st_size and regular(name).st_ino == info.st_ino, "changed result")
-    data = json.loads(raw)
+    raw = input_bytes(name)
+    data = parse(raw)
     check(data, mode, phase)
     with (output / f"{label}-{phase}.json").open("xb") as file:
         file.write(raw)
@@ -93,6 +102,13 @@ def bound(rows: list, data: dict) -> bool:
                 and clients[0]["inheritedInternal"] is True and clients[0]["inheritedControl"] is False)
     return (not hosts and clients[0]["pid"] == entry and clients[0]["parent"] == controller
             and clients[0]["inheritedControl"] is True)
+
+
+TERMINAL = {
+    "closed": ["close-sent", "stopped", "exited"],
+    "lost": ["entry-killed", "exited", "channel-lost"],
+    "died": ["entry-dead", "exited", "channel-lost"],
+}
 
 
 def check(data: dict, mode: str, phase: str):
@@ -128,19 +144,20 @@ def check(data: dict, mode: str, phase: str):
     service_view.checked(data, data["desktopBlank"]["owner"])
     service_view.check_start(data, data["desktopBlank"]["owner"])
     broker_scope.check(data, data["desktopBlank"]["owner"])
-    if phase in ("closed", "lost"):
+    if phase in TERMINAL:
+        require(phase != "died" or mode in ("display-blank", *windowless_frame.MARKERS),
+                "unexpected engine death")
         require(phase != "lost" or mode in ("host-display-blank", "display-blank"),
                 "wrong loss experiment")
         require(offline_profile.valid(data["endProfile"]), "unexpected final resolver")
-        expected.extend(["close-sent", "stopped", "exited"] if phase == "closed"
-                        else ["entry-killed", "exited", "channel-lost"])
+        expected.extend(TERMINAL[phase])
         require(type(data["exitCode"]) is int and data["exitCode"] == (0 if phase == "closed" else -9)
                 and data["residueBeforeCleanup"] == [] and data["residueAfterCleanup"] == []
                 and offline_traffic.silent(data["endTraffic"]),
                 "missing clean shutdown")
     schema = windowless_frame.SCHEMAS.get(mode, "taomni-linux-qa-blank-owner-v6")
     direct_blank = mode in ("display-blank", *windowless_frame.MARKERS)
-    require(mode in ("host", "direct", "display-blank", "host-display-blank", *windowless_frame.MARKERS) and phase in ("blank", "closed", "lost")
+    require(mode in ("host", "direct", "display-blank", "host-display-blank", *windowless_frame.MARKERS) and phase in ("blank", *TERMINAL)
             and data["schema"] == schema
             and data["mode"] == mode and data["events"] == expected
             and data["topology"] == ("host" if hosted else "direct")
@@ -170,9 +187,8 @@ def phases(mode: str, action: str) -> tuple[str, ...]:
 
 
 def pair(before: dict, after: dict, phase: str = "closed") -> None:
-    require(phase in ("closed", "lost"), "unrecognized terminal state")
-    events = (["close-sent", "stopped", "exited"] if phase == "closed"
-              else ["entry-killed", "exited", "channel-lost"])
+    require(phase in TERMINAL, "unrecognized terminal state")
+    events = TERMINAL[phase]
     require(after["events"] == before["events"] + events
             and after["timeline"][:-3] == before["timeline"]
             and all(after[k] == v for k, v in before.items() if k not in ("events", "timeline")),
@@ -190,9 +206,9 @@ def start_time(data: dict) -> int:
 def refusal(state: Path, output: Path, stem: str):
     refused = state / "refused.json"
     if os.path.lexists(refused):
-        require(0 < regular(refused).st_size <= 1024**2, "oversized failure")
+        raw = input_bytes(refused, 1024**2)
         with (output / (stem + "-refused.json")).open("xb") as artifact:
-            artifact.write(refused.read_bytes())
+            artifact.write(raw)
         raise ValueError("engine controller refused desktop run")
 
 

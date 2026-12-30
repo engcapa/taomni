@@ -32,7 +32,7 @@ STATE = control.STATE
 
 
 def checkpoint(report: dict, phase: str) -> None:
-    require(phase in ("blank", "closed", "lost") and report["fixtureReleased"] is False,
+    require(phase in ("blank", "closed", "lost", "died") and report["fixtureReleased"] is False,
             "invalid owner control")
     data = json.dumps(report, sort_keys=True).encode("ascii")
     require(0 < len(data) < 1024**2, "oversized owner observation")
@@ -58,6 +58,10 @@ def lose_entry(process, link, clock, report):
     clock.check()
     terminate(process.pid, (started, parent))
     clock.mark("entry-killed")
+    confirm_exit(process, link, clock)
+
+
+def confirm_exit(process, link, clock):
     require(process.wait(timeout=clock.remaining()) == -signal.SIGKILL, "entry did not exit by signal")
     clock.mark("exited")
     # An unrelated consumer must not keep a copy of the control link.
@@ -123,7 +127,23 @@ def blank(link, process, history, clock, report, log):
             raise ValueError("unverified engine owner")
     clock.check()
     checkpoint(report, "blank")
-    require(select.select([0], [], [], min(clock.remaining(), 8))[0], "no desktop action")
+    # The CEF client may die while the SDK host is still answering RPC
+    # heartbeats. Observe its actual exit without waiting for a close RPC.
+    # No PID or fault injection request is accepted over this input.
+    handle = os.pidfd_open(process.pid)
+    try:
+        waiting = select.select([0, handle], [], [], min(clock.remaining(), 8))[0]
+        require(len(waiting) == 1, "missing or conflicting desktop action")
+        if waiting == [handle]:
+            require(report["mode"] in ("display-blank", *windowless_frame.MARKERS)
+                    and link.blank_only and process.pid == link.peer == report["owner"]
+                    and report["topology"] == "direct", "unexpected engine exit")
+            clock.mark("entry-dead")
+            confirm_exit(process, link, clock)
+            return "died"
+        require(waiting == [0] and process.poll() is None, "engine exited before request")
+    finally:
+        os.close(handle)
     action = os.read(0, 64)
     if action == b"entry-loss\n":
         lose_entry(process, link, clock, report)

@@ -28,21 +28,22 @@ from desktop_box import desktop_command
 from distribution import digest, regular, require
 from owner_tree import (contained, desktop, inner, read_packet, shutdown_fd, stopped, track, window)
 from probe import source_digests
-from run_owner import observation, pair, refusal, save_blank, start_time
+from run_owner import input_bytes, observation, pair, refusal, save_blank, start_time
 from runtime_image import CLIENT, HOST, check_root
 
 
-ACTIONS = ("close", "kill-desktop", "kill-host")
-SCHEMA = "taomni-linux-cef-sdk-owner-v4"
+LOSSES = ("kill-host", "kill-engine")
+ACTIONS = ("close", "kill-desktop", *LOSSES)
+SCHEMA = "taomni-linux-cef-sdk-owner-v5"
 
 
 def sdk_sources() -> dict:
     return {p.name: digest(p) for p in HERE.iterdir() if p.suffix in (".py", ".rs")}
 
 
-def check_group(host: int, app: int, runtime: Path, blank: dict) -> None:
+def check_group(stack: ExitStack, host: int, app: int, runtime: Path, blank: dict) -> int:
     """The installed SDK binary owns the sandbox. Only its child maps libcef."""
-    from owner_tree import PROC, descendants, identity, namespace
+    from owner_tree import PROC, descendants, identity, namespace, pinned
     supervisor = PROC / str(host)
     core = PROC / str(app)
     tree = descendants(host)
@@ -70,9 +71,24 @@ def check_group(host: int, app: int, runtime: Path, blank: dict) -> None:
         require(not any(k.startswith((b"TAOMNI_PLUGIN_", b"NEWMOB_")) for k in names),
                 "leaked SDK environment")
     require(len(matches) == 1 and tree == descendants(host), "ambiguous SDK service tree")
+    # Only this private, authenticated direct engine is eligible for the
+    # observer's loss control. Pin before a final check of its generation.
+    browser_pid, = matches
+    handle = pinned(stack, browser_pid)
+    entry = PROC / str(browser_pid)
+    require(blank["topology"] == "direct" and browser == blank["owner"]
+            and identity(entry)[:2] == tree[browser_pid]
+            and tree[browser_pid][0] == start_time(blank)
+            and (entry / "exe").samefile(runtime / CLIENT)
+            and tree == descendants(host) and not stopped(handle, 0), "changed SDK browser")
+    return handle
 
 
-def retire(state: Path, retired: Path, blank: str) -> None:
+def checkpoint_sha(path: Path) -> str:
+    return hashlib.sha256(input_bytes(path)).hexdigest()
+
+
+def retire(state: Path, retired: Path, blank: str, *, died: str | None = None) -> None:
     """Rotate only our private, stopped QA engine's disposable files.
 
     The SDK always starts the same command with the same directories.
@@ -82,7 +98,7 @@ def retire(state: Path, retired: Path, blank: str) -> None:
     check_root(state, executable=False)
     require(state.name == "state" and state.parent.name == "input"
             and retired == state.parent.parent / "retired" and not os.path.lexists(retired)
-            and digest(state / "blank.json") == blank, "stale recovery input")
+            and checkpoint_sha(state / "blank.json") == blank, "stale recovery input")
     retired.mkdir(mode=0o700)
     flags = os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_RDONLY
     with ExitStack() as stack:
@@ -91,6 +107,9 @@ def retire(state: Path, retired: Path, blank: str) -> None:
         dest = os.open(retired, flags)
         stack.callback(os.close, dest)
         required = {"home", "config", "cache", "data", "xdg", "profile", "blank.json", "blank.png"}
+        if died is not None:
+            require(checkpoint_sha(state / "died.json") == died, "changed engine exit")
+            required.add("died.json")
         names = set(os.listdir(old))
         require(required <= names <= required | {"cef.log", "windowless.bgra"}
                 and not os.listdir(dest), "unexpected QA state after host loss")
@@ -99,7 +118,8 @@ def retire(state: Path, retired: Path, blank: str) -> None:
         require(not os.listdir(old) and set(os.listdir(dest)) == names
                 and os.path.samestat(os.fstat(old), state.lstat())
                 and os.path.samestat(os.fstat(dest), retired.lstat())
-                and digest(retired / "blank.json") == blank,
+                and checkpoint_sha(retired / "blank.json") == blank
+                and (died is None or checkpoint_sha(retired / "died.json") == died),
                 "incomplete SDK rotation")
 
 
@@ -129,9 +149,9 @@ def take(package, runtime, pointer, target, resources, output, action: str, *, s
         try:
             pid, owner_fd, view = desktop(stack, primary, proc.pid, target, work / "profile")
             previous = 0
-            for index, phase in enumerate((action, "close") if action == "kill-host" else (action,)):
+            for index, phase in enumerate((action, "close") if action in LOSSES else (action,)):
                 if index:
-                    retire(state, work / "retired", row["blank"])
+                    retire(state, work / "retired", row["blank"], died=row.get("died"))
                     stem += "-again"
                 require(not any(state.iterdir()) and not stopped(owner_fd, 0)
                         and digest(package.module / "active.json") == pointer, "stale SDK activation")
@@ -155,7 +175,7 @@ def take(package, runtime, pointer, target, resources, output, action: str, *, s
                 else:
                     require(not os.path.lexists(state / "windowless.bgra"), "unexpected windowless output")
                 handles, process = track(stack, pid, target, runtime, blank, host, lease)
-                check_group(host, pid, runtime, blank)
+                browser_fd = check_group(stack, host, pid, runtime, blank)
                 require(window(inner(pid)[-1]) == view, "desktop window changed")
                 launch = {"action": phase, **process, "view": view, "activation": pointer,
                           "blank": sha, "profileLocked": True, "rpcOpen": True, "desktopReadPixels": osr,
@@ -169,12 +189,18 @@ def take(package, runtime, pointer, target, resources, output, action: str, *, s
                     proc.wait(timeout=10)
                     launch["desktopGone"] = True
                 else:
-                    if phase == "kill-host":
+                    if phase in LOSSES:
                         require(primary.send(b"arm-loss") == 8 and read_packet(primary, pid, 3) == "sdk-armed",
                                 "unarmed host loss")
-                        shutdown_fd(lease)
+                        require(not stopped(lease, 0) and not stopped(browser_fd, 0),
+                                "unexpected early termination")
+                        shutdown_fd(browser_fd if phase == "kill-engine" else lease)
                         require(read_packet(primary, pid, 13) == "sdk-lost", "unexpected restart or missing loss")
                         launch["lossDetected"] = True
+                        if phase == "kill-engine":
+                            require(stopped(lease, 0), "SDK host outlived failed controller")
+                            died, launch["died"] = observation(state, output, stem, "died", mode)
+                            pair(blank, died, "died")
                     else:
                         require(primary.send(b"close") == 5 and read_packet(primary, pid, 18) == "sdk-reaped",
                                 "missing SDK close")
@@ -183,6 +209,7 @@ def take(package, runtime, pointer, target, resources, output, action: str, *, s
                     require(not stopped(owner_fd, 0) and window(inner(pid)[-1]) == view, "desktop unavailable")
                     launch.update(desktopAvailable=True, profileReleased=True)
                 require(os.path.lexists(state / "closed.json") == (phase == "close")
+                        and os.path.lexists(state / "died.json") == (phase == "kill-engine")
                         and not os.path.lexists(state / "lost.json"), "contradictory stop result")
                 end = time.monotonic() + 8
                 require(all(stopped(fd, end) for fd in handles) and sibling.poll() is None,

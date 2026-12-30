@@ -3,6 +3,7 @@
 #[allow(dead_code)]
 #[path = "../owner/isolated.rs"]
 mod isolated;
+mod monitor;
 mod scope;
 mod session;
 

@@ -1,5 +1,6 @@
 //! One SDK business worker owns the entire offline controller lifetime.
 use super::isolated::{self, Entry};
+use super::monitor::Monitor;
 use std::io::{Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::process::CommandExt;
@@ -14,6 +15,7 @@ fn failed() -> RpcError {
 
 pub struct Engine {
     child: Child,
+    monitor: Option<Monitor>,
     reaped: bool,
 }
 
@@ -46,8 +48,13 @@ impl Engine {
         let mut session = Engine {
             child: command.spawn().map_err(|_| failed())?,
             reaped: false,
+            monitor: None,
         };
         session.expect(operation, b"blank\n", end)?;
+        session.monitor = Some(Monitor::arm(&session.child).map_err(|_| failed())?);
+        if session.child.try_wait().map_err(|_| failed())?.is_some() {
+            return Err(failed());
+        }
         Ok(session)
     }
 
@@ -88,6 +95,9 @@ impl Engine {
     pub fn close(mut self, operation: &Operation) -> Result<(), RpcError> {
         let end = Instant::now() + Duration::from_secs(12);
         operation.check_current()?;
+        // After this point the close transaction itself must prove the
+        // terminal frame, EOF and normal exit within the original deadline.
+        drop(self.monitor.take().ok_or_else(failed)?);
         self.child
             .stdin
             .take()
@@ -123,6 +133,7 @@ impl Engine {
 
 impl Drop for Engine {
     fn drop(&mut self) {
+        drop(self.monitor.take());
         if !self.reaped {
             let _ = self.child.kill();
             let _ = self.child.wait();
