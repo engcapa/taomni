@@ -471,7 +471,7 @@ In both cases the subreaper must collect that client's own signal 9 status. Afte
 <a id="linux-signed-refusals"></a>
 ### 02A · Reject correctly signed but inadmissible Linux updates
 
-The three existing staging faults modify an already extracted host. The 11 materialization controls operate later still. A separate installer run now covers ten faults in the submitted archive or its signed metadata. Each full-size ZIP has one known change. Local construction from inventory `fa8836221727218f63d0e79355bf75cca1f2a9fe752bc257baf66ef0d8c93b07` produced ten different ZIP digests. The signed run is pending.
+The three existing staging faults modify an already extracted host. The 11 materialization controls operate later still. A separate installer run now covers ten faults in the submitted archive or its signed metadata. Each full-size ZIP has one known change. Local construction from inventory `fa8836221727218f63d0e79355bf75cca1f2a9fe752bc257baf66ef0d8c93b07` produced ten different ZIP digests. The [first signed run](cef-linux-signed-runs.md#linux-faults-1) used a later inventory and verified all ten refusals.
 
 | Verifier | Fault and required refusal |
 |---|---|

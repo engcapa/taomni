@@ -1,6 +1,6 @@
 # G-CEF-01 · Isolated prototype review
 
-2026-12-28–29 · [Decision rules](../tao-browser-v2-design.md#41-gate-g-cef-01进入完整产品开发前) · [Implementation](implementation.md#task-02e)
+2026-12-28–30 · [Decision rules](../tao-browser-v2-design.md#41-gate-g-cef-01进入完整产品开发前) · [Implementation](implementation.md#task-02e)
 
 **BLOCKED.** This is a working review of the isolated QA prototype. TASK-03A and dependent product work remain closed. No release, platform declaration, performance limit or final presentation choice has been approved.
 
@@ -80,6 +80,8 @@ A [separate read-only QA comparison](cef-linux-observations.md#linux-protected-l
 [Signed Linux run 13](cef-linux-observations.md#linux-signed-13) recorded zero loopback traffic and reconciled mapped libraries after sealing name resolution and desktop extensions. All 26 disruption controls passed. All six launch controls withheld the document. GPU initialization, PID isolation, process identification and zygote confinement remain open. Two reproducible QA builds now share explicit client graphics dependencies and differ only in their entry binaries. The next signed comparison covered both generations.
 
 [Signed Linux run 15](cef-linux-observations.md#linux-signed-15) verified the system graphics mappings, measured zero traffic and passed all 26 interruption controls. A separate signed replacement activated the new executables, refused the stale copy and restored the prior installation. Three guarded handshakes on each path still withheld every document. Two GPU exits were independently observed as traps. The other exit codes alone cannot establish the cause. Native Wayland still lacks a verified window. PID isolation, broker identity, capabilities and filters remain blocking.
+
+The [signed update controls](cef-linux-signed-runs.md#linux-faults-1) rejected all ten faulty full-size archives at their designated verification stages. The healthy package of the same version could still activate and roll back. No CEF process ran in this comparison. This contributes to installation evidence only.
 
 [The next offline graphics control](cef-linux-observations.md#linux-cpu-renderer) uses Chromium's ANGLE SwiftShader driver only for two fixed QA documents. It keeps the GPU sandbox, refuses unsafe fallback and disables web 3D APIs. GPU process JIT risk rules out extrapolation to untrusted sites. Product graphics selection remains open. [The Linux observer](cef-linux-observations.md#linux-user-map) also verifies the actual UID and GID maps and setgroups policy inside each private user namespace. This check does not excuse a retained capability.
 
