@@ -179,6 +179,7 @@
         "browser_module_grant",
         "browser_core_only",
         "browser_residue",
+        "browser_cef_linux",
         "browser_v0613",
         "browser_pre_v2",
           "file_open_entries",
@@ -3520,6 +3521,10 @@
         "assert_browser_core_only": {
           "enum": ["startup", "after-hash", "after-query", "after-clean", "finished"],
           "description": "TC-BV2-009 only. Check the real Home selection and absence of online controls, 48 retired plus 2 transitional route rejections, and Windows or Linux Native QA process ownership and package observations."
+        },
+        "assert_linux_cef_prototype": {
+          "enum": ["startup", "package", "engine", "restart"],
+          "description": "Linux x86_64 Native TC-BV2-010 and TC-BV2-011 only. Check the real Core separately from the pinned, isolated signed CEF experiments. A refused launch fails the engine case."
         },
         "assert_browser_residue": {
           "enum": ["startup", "restart", "before-agent", "after-agent"],

@@ -247,6 +247,9 @@ requires_plugin:
 # the strict report would count as failures. Export the variables locally (or
 # in a dedicated job) to select and execute these cases.
 opt_in:
+  browser_cef_linux:
+    env: [TAOMNI_QA_CEF_LINUX]
+    reason: Requires pinned Linux x86_64 signed CEF QA runs matching the current sources, an isolated X11 QA release and private Linux mounts.
   browser_pre_v2:
     env: [TAOMNI_QA_BROWSER_PRE_V2]
     reason: Requires a clean 36fd55db9 checkout with its verified QA release and private windows on Windows or Linux X11. Linux needs bwrap and an isolated loopback-only network.
@@ -1678,6 +1681,8 @@ cases:
 - TC-BV2-007
 - TC-BV2-008
 - TC-BV2-009
+- TC-BV2-010
+- TC-BV2-011
 - TC-BV2-SETTINGS-STATE-001
 - TC-BV2-027
 - TC-BV2-AGENT-OFF-001

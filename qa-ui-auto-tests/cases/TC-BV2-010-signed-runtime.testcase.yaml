@@ -1,0 +1,44 @@
+id: TC-BV2-010
+title: Verify the signed Linux CEF lifecycle and preserve the standalone Core across restart
+description: >-
+  TASK-02A / V-04. Start the real isolated Core twice without a browser module.
+  Match the current installer and observer inputs against separate signed QA
+  experiments. Check an empty install, actual client and libcef mappings, rejected updates, executable replacement, rollback, uninstall and retained data. Exercise independent ENOSPC, noexec and read-only mounts in this run.
+  Raw prototype observations are a pinned prerequisite. Replaying them does not
+  start a new CEF process or qualify a platform for release.
+modes: [native]
+native_platforms: [Linux]
+covers: [F-BROWSER-1, F-Modules-1]
+fixtures: [reset_db, browser_cef_linux]
+tags: [p0, modules, browser, lifecycle]
+timeout_sec: 600
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: '[data-testid="status-bar"]'
+- assert_linux_cef_prototype: startup
+- assert_no_runtime_errors: null
+- native_restart_app: null
+- wait_for: '[data-testid="status-bar"]'
+- assert_linux_cef_prototype: restart
+- assert_no_runtime_errors: null
+- assert_linux_cef_prototype: package
+verification:
+  review: reviewed
+  requirements:
+  - id: V-04-PACKAGE
+    requirement: Core remains independent through signed installation, refused updates, rollback and removal in a separate QA profile.
+    actions: [1, 5]
+    checkpoints:
+    - {step: 2, expectation: 'The Core-only QA application starts.'}
+    - {step: 3, expectation: 'The verified process maps WebKitGTK and has its live children. No CEF or plugin directory is present and the opaque legacy marker is intact.'}
+    - {step: 4, expectation: 'Initial launch has no runtime errors.'}
+    - {step: 6, expectation: 'Core reaches its normal shell after an actual restart.'}
+    - {step: 7, expectation: 'A new owner runs the same verified image. The module is absent and the retained bytes remain unchanged.'}
+    - {step: 8, expectation: 'The restarted renderer has no runtime errors.'}
+    - {step: 9, expectation: 'The same Core is still independent. Three matching installer runs prove signed rollback and refusal with no leaked installation. The isolated volume failures recover.'}
+    results: [2, 3, 4, 6, 7, 8, 9]
+  native:
+  - {check: Live Core independence, method: automated, reason: Check the exact Linux image and children across a real application restart.}
+  - {check: Signed prototype, method: external, reason: Matching raw Linux prototype run receipts are required. This case verifies their digests and decisions.}
+  visual:
+  - {check: Core-only process and prototype evidence, method: not-applicable, reason: No renderer control changes. Prototype imagery is verified from the independent run.}

@@ -123,6 +123,8 @@ def register(register_verb: RegisterVerb, verbs: dict[str, NativeVerb]) -> None:
     from .browser_core_only import observe as core_only, prepare_route
     register_verb("prepare_browser_core_route")(prepare_route)
     register_verb("assert_browser_core_only")(core_only)
+    from .browser_cef_observation import run as assert_linux_cef_prototype
+    register_verb("assert_linux_cef_prototype")(assert_linux_cef_prototype)
     from .browser_residue_observation import run as assert_browser_residue
     register_verb("assert_browser_residue")(assert_browser_residue)
     from .browser_upgrade_observation import run as assert_browser_profile_upgrade
