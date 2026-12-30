@@ -17,6 +17,7 @@ import zlib
 
 from control_diagnostics import tokens
 from control_review import authorized_release, review
+from offline_traffic import calibrated
 from control_scenarios import accepted, actions
 from distribution import regular, require
 from installer_binary import PREFIX, PROFILE, TESTS
@@ -211,6 +212,7 @@ def reconcile(directory: Path, expected: str) -> dict:
     archive = Archive(directory)
     data = parse(archive.read("receipt.json", expected))
     installation(archive, data)
+    require(calibrated(data.get("loopbackControl")), "missing traffic control")
     pointers = set()
     decisions = {}
     for backend in MODES:

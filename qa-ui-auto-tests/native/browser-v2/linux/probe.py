@@ -46,7 +46,7 @@ def run(cache: Path, output: Path, *, matrix: bool, x11: bool, loss: bool = Fals
     try:
         if x11:
             from offline import check_harness, check_nested, run_control, run_loss
-            check_harness()
+            report["loopbackControl"] = check_harness()
             if nested:
                 check_nested()
         report["stage"] = "compile"

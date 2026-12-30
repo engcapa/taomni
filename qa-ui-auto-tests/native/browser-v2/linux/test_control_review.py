@@ -11,7 +11,7 @@ from control_diagnostics import summarize
 import launch_evidence
 from control_clock import CONTROL_MS, HEARTBEAT_MS
 from control_review import review, save_frames
-from test_control import sample
+from test_control import no_traffic, sample
 from x11_surface import FRAME, png
 
 
@@ -38,6 +38,7 @@ def complete(host=True):
         "baseline": {"filters": 1, "capable": False, "noNewPrivileges": True,
                      "uidMatches": True, "gidMatches": True},
         "controlLimitMs": CONTROL_MS, "heartbeatLimitMs": HEARTBEAT_MS, "phase": "closed",
+        "startTraffic": no_traffic(), "decisionTraffic": no_traffic(), "endTraffic": no_traffic(),
         "blankWindow": True, "onlyLoopback": True, "fixtureReleased": True, "exitCode": 0,
         "residueAfterCleanup": [], "residueBeforeCleanup": [], "forcedOwnerCleanup": False,
         "launchCounts": [launch_evidence.parse("pong/010101000000010000") for _ in range(4)],

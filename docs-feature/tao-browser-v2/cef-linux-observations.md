@@ -618,3 +618,12 @@ Wayland 直接入口有 27 次合成器观测，未能把完整画面归属到�
 每次心跳必须只有一次通用 zygote 启动和一次网络服务启动。三次进程清单分别检查父子关系与角色计数。[观察器](../../qa-ui-auto-tests/native/browser-v2/linux/role_namespaces.py)按同轮、本类型的命名空间记录相等关系，0 表示仍与控制器共用。缺项、别名、期间变更、计数不符和任何原有拒绝项都阻止测试页。服务在原进程中建立用户和网络命名空间无法改变自身 PID 命名空间。[上游 zygote](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/sandbox/policy/linux/sandbox_linux.cc#646)为创建子 PID 命名空间会保留局部能力，仍按现有标准拒绝非空能力。不能从显示名称放行 broker，也不以外层 QA 容器替代 CEF 的限制。
 
 两次独立构建的 234 个文件共 1,607,062,129 字节，清单 SHA-256 `ab656fe77c782bc4ea52f7ddfe81a6d9525129c0a2e95a2e940121d99a5f26a2`。两版 QA 归档均为 1,607,147,520 字节，摘要分别为 `c4812923867b094414cd60fa09dd49b008cb46eb403af4e1d5884dfa2fe1cf45` 和 `1c22d411ca22410be173fe87e57eb8b836bf49b455bf25caa1324fc329817dbd`。替换对照另用前一版清单 `6e95f2fcf6a96cce1e0ccdd8b28f15b2691ce0e97b3080bae4403dcac794a787` 作起点。仅更新测试安装器和原型，未加入 Core 或正式插件。此次构建未证明安装、内核隔离、脚本、画面、停机或平台资格。
+
+<a id="linux-traffic-proof"></a>
+### 02B · 离线运行的内核流量观测
+
+仅检查网络命名空间只有 lo 接口不能判断有无传输。[流量观测器](../../qa-ui-auto-tests/native/browser-v2/linux/offline_traffic.py)在不挂载引擎的独立 bwrap 命名空间中要求初始为零，向同一进程自己的 127.0.0.1 UDP 端点发送一个字节并收回。接收和发送均须恰好一个包，字节数非零且相等，其余计数为零。该命名空间在运行签名包前销毁。校准结果随主收据保存，独立复核也要检查。
+
+六条签名启动通路分别核对启动前、决定放行前、清理后的控制端命名空间，并在每个角色的三次进程采样中读取其自身的 `net/dev`。另 26 个启动、超时与中断对照要求独立的控制端首尾计数。多出接口、不可读、格式改变、任意非零计数均拒绝。没有记录地址、端口、应用请求内容或数据包。已收发的数据与发起后未送达内核接口的尝试仍须区分。不能据此证明应用层从未发起请求、未观测的短命进程无收发、真实出口或代理路由。实测留待统一验证。
+
+[Linux 子进程创建路径](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/content/browser/child_process_launcher_helper_linux.cc#52)在 Chromium 内部决定直接创建进程时的 LaunchOptions。固定版 `cef_browser_process_handler_t.on_before_child_process_launch` 仅接收命令行，不提供创建 PID 命名空间的接口。通过已启动角色的 `unshare(CLONE_NEWPID)` 只能改变后代归属。未注入加载器、替换内核检查、伪装中间进程或更改预期进程树。若实测仍共享 PID 命名空间，需要评审支持进程创建时隔离的上游方案。

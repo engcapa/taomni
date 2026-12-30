@@ -9,6 +9,7 @@ from mapped_system import Inventory
 from thread_evidence import identity, namespace, status
 import thread_evidence
 import role_namespaces
+import offline_traffic
 
 
 RUNTIME = "/opt/taomni-cef-qa"
@@ -183,6 +184,7 @@ def inspect(pid: int, baseline: dict, channels: dict[str, str], audit: Inventory
         **handles,
         "controlVariable": b"TAOMNI_CEF_QA_CHANNEL" in names,
         **membership.describe(current, baseline),
+        "traffic": offline_traffic.sample(entry),
         **status(entry),
     }
     progress["stage"] = "threads"
@@ -204,6 +206,8 @@ def blockers(records: list[dict], baseline: dict, topology: str) -> list[str]:
     for row in records:
         role = row["role"]
         reasons.update(role + ":" + reason for reason in thread_evidence.validate(row))
+        if not offline_traffic.silent(row.get("traffic")):
+            reasons.add(role + ":traffic-or-gap")
         if not control_channels.consistent(row, topology):
             reasons.add(role + ":control-descriptors")
         if role in ("unknown", "crashpad-handler"):

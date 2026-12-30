@@ -7,6 +7,7 @@ import time
 
 from control_clock import Clock, CONTROL_MS, HEARTBEAT_MS
 from sandbox_observer import require
+import offline_traffic
 
 
 STOPPED_LOSSES = ("stopped-owner-loss", "blank-stopped-owner-loss")
@@ -90,6 +91,8 @@ def accepted(data: dict, layout: str, case: str) -> bool:
         return False
     if (data.get("topology") != layout or data.get("action") != case or "failure" in data
             or "failureObservation" in data
+            or not offline_traffic.silent(data.get("startTraffic"))
+            or not offline_traffic.silent(data.get("endTraffic"))
             or data.get("authenticated") is not True or data.get("onlyLoopback") is not True
             or data.get("unrelatedSurvived") is not True or data.get("fixtureReleased") is not False
             or data.get("residueBeforeCleanup") != [] or data.get("residue") != []):

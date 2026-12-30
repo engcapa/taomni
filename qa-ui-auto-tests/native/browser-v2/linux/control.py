@@ -15,6 +15,7 @@ import tempfile
 import time
 
 import control_diagnostics as diagnostics
+import offline_traffic
 from control_channels import pair, read_packet
 from control_clock import Clock
 from control_spawn import entry_guard
@@ -192,6 +193,7 @@ def session(report, process, link: Link, clock: Clock, history: History, log):
     report["history"] = history.receipt()
     report["onlyLoopback"] = loopback_only()
     report["startupDiagnostics"] = diagnostics.snapshot(log, STATE / "cef.log")
+    report["decisionTraffic"] = offline_traffic.sample()
     if admit(report):
         report["phase"] = "loading"
         # The client accepts exactly one built-in document. There is no URL argument.
@@ -261,6 +263,8 @@ def main(topology: str):
         (STATE / name).mkdir(mode=0o700)
     report = {"topology": topology, "events": [], "baseline": baseline, "samples": [],
               "frames": {}, "blankWindow": False, "forcedOwnerCleanup": False, "onlyLoopback": True}
+    report["startTraffic"] = offline_traffic.sample()
+    require(offline_traffic.silent(report["startTraffic"]), "nonempty-network")
     clock = Clock(report)
     with tempfile.TemporaryFile(dir=STATE) as log:
         process, link, sockets = launch(topology, log)
@@ -276,6 +280,7 @@ def main(topology: str):
             link.endpoint.close()
             cleanup(process, report)
             report["onlyLoopback"] = loopback_only()
+            report["endTraffic"] = offline_traffic.sample()
             report["includingCleanupMs"] = clock.elapsed()
         report["finalDiagnostics"] = diagnostics.snapshot(log, STATE / "cef.log")
         report["diagnostics"] = diagnostics.tokens(report["finalDiagnostics"])

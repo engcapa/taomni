@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 
 from build_candidate import HERE
+from offline_traffic import calibrated
 from control_review import authorized_release, review, save_frames
 from control_scenarios import accepted, actions
 from distribution import digest, regular, require
@@ -56,7 +57,7 @@ def private_mounts(root: Path) -> list[str]:
     harness.mkdir(mode=0o700)
     state = root / "state"
     state.mkdir(mode=0o700)
-    for name in ("control.py", "control_channels.py", "control_clock.py", "control_history.py",
+    for name in ("control.py", "offline_traffic.py", "control_channels.py", "control_clock.py", "control_history.py",
                  "control_loss.py", "control_outcomes.py", "control_spawn.py", "control_spawn_check.py",
                  "control_targets.py", "control_diagnostics.py", "launch_evidence.py",
                  "control_scenarios.py", "control_review.py", "thread_evidence.py",
@@ -75,7 +76,7 @@ def private_mounts(root: Path) -> list[str]:
     return args
 
 
-def check_harness() -> None:
+def check_harness() -> dict:
     """Exercise namespace and display setup without mounting or loading any QA image."""
     with tempfile.TemporaryDirectory(prefix="taomni-x11-") as temp:
         cmd = [*CLIENT_BASE, *x11(), *private_mounts(Path(temp)), "/usr/bin/python3", "-B", "-S", "-c", """
@@ -131,9 +132,18 @@ with subprocess.Popen([image], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as
 print('Verified live system mappings', len(snapshot['systemFiles']))
 x11_selfcheck.run()
 control_loss.check_harness()
+import offline_traffic
+import json
+with Path("/run/taomni-cef-qa/loopback.json").open("x") as stream:
+    json.dump(offline_traffic.check_harness(), stream)
 print('X11 accessible without network or SDK', observer.environment())
 """]
         subprocess.run(cmd, env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"}, check=True, timeout=60)
+        output = Path(temp) / "state/loopback.json"
+        require(output.resolve() == output and 0 < regular(output).st_size <= 512, "missing loopback proof")
+        counters = json.loads(output.read_bytes())
+        require(calibrated(counters), "wrong loopback calibration")
+        return counters
 
 
 def check_nested() -> None:

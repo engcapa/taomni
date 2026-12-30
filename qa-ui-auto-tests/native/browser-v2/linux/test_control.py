@@ -10,6 +10,10 @@ from control import Link, check_owners
 import sandbox_observer as observer
 
 
+def no_traffic():
+    return dict(rxBytes=0, rxPackets=0, txBytes=0, txPackets=0, other=0)
+
+
 class Credentials(unittest.TestCase):
     def setUp(self):
         self.owner, self.client = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
@@ -77,6 +81,7 @@ def sample(role: str, pid: int, parent: int) -> dict:
         "channelEnds": {"supervisor": ["entry", "host"], "browser": ["client"]}.get(role, []),
         "privatePid": bool(group), "privateNet": bool(group), "privateUser": bool(group),
         "namespaceGroups": {"pid": group, "net": group, "user": group},
+        "traffic": no_traffic(),
     }
 
 

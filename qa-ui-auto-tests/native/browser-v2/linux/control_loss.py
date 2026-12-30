@@ -17,6 +17,7 @@ import tempfile
 import time
 
 import control_outcomes as outcomes
+import offline_traffic
 from control_channels import read_packet
 from control import launch, STATE, stop
 from control_clock import Clock
@@ -253,6 +254,8 @@ def main(topology: str, action: str):
     report = dict(topology=topology, action=action, baseline=baseline, authenticated=False,
                   unrelatedSurvived=False, fixtureReleased=False,
                   scope="blank-and-heartbeat" if needs_blank(action) else "authenticated-startup")
+    report["startTraffic"] = offline_traffic.sample()
+    require(offline_traffic.silent(report["startTraffic"]), "nonempty-network")
     sentinel, release, started = sibling()
     try:
         exercise(report, sentinel, started)
@@ -270,6 +273,7 @@ def main(topology: str, action: str):
     finally:
         os.close(release)
     report["onlyLoopback"] = loopback_only()
+    report["endTraffic"] = offline_traffic.sample()
     print(json.dumps(report, sort_keys=True))
 
 

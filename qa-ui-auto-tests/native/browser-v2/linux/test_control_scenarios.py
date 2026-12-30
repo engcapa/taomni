@@ -2,6 +2,8 @@
 import copy
 import signal
 import unittest
+
+from test_control import no_traffic
 from unittest.mock import Mock, patch
 
 from control_clock import Clock, CONTROL_MS, HEARTBEAT_MS
@@ -16,6 +18,7 @@ def result(layout, action):
     killed = -signal.SIGKILL
     observed = 0 if action.startswith("blank-close") else 120 if target == "client" else killed
     data = dict(action=action, topology=layout, scope=stage, onlyLoopback=True,
+                startTraffic=no_traffic(), endTraffic=no_traffic(),
                 controller=4, entry=5, client=engine, target={"controller": 4, "client": engine,
                 "entry": 5}[target], authenticated=True, processCount=12,
                 unrelatedSurvived=True, fixtureReleased=False, residueBeforeCleanup=[], residue=[],
@@ -44,6 +47,7 @@ class DisruptionProofs(unittest.TestCase):
                 with self.subTest(topology=topology, scenario=scenario):
                     self.assertTrue(accepted(data, topology, scenario))
                     for key, variant in [
+                        ("startTraffic", None), ("endTraffic", dict(no_traffic(), rxPackets=1)),
                         ("unrelatedSurvived", False), ("onlyLoopback", False), ("fixtureReleased", True),
                         ("residueBeforeCleanup", [7]), ("residue", [7]), ("authenticated", False),
                         ("exitStatuses", {}), ("target", -1), ("action", "unknown"),
