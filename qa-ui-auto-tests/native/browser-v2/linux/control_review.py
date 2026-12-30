@@ -8,6 +8,7 @@ from pathlib import Path
 import struct
 
 from control_clock import CONTROL_MS, HEARTBEAT_MS
+from mapped_system import consistent
 from sandbox_observer import blockers, require
 from x11_surface import HEIGHT, WIDTH
 
@@ -136,6 +137,8 @@ def process_evidence(result: dict) -> list[str]:
         reasons.add("second-channel")
     if len(result["samples"]) != 3 or history["snapshots"] < 3:
         reasons.add("missing-sample")
+    if not consistent(result["samples"]):
+        reasons.add("system-images")
     previous = None
     last_ms = 0
     for snapshot in result["samples"]:

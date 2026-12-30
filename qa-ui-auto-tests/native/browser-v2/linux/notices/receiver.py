@@ -169,7 +169,10 @@ def requirements(document: dict) -> tuple[list[str], list[dict]]:
 def audit(cache: Path) -> dict:
     # Reuse the review pin, complete tree check and original ELF tables. Never
     # run a candidate, invoke ldd or infer dynamic loads from DT_NEEDED.
-    document = bom.audit(cache.absolute())
+    return inventory(bom.audit(cache.absolute()))
+
+
+def inventory(document: dict) -> dict:
     required, links = requirements(document)
     require(Path(LOADER).resolve(strict=True) == SYSTEM / Path(LOADER).name
             and Path(LOADER).name in required, "unexpected ELF interpreter")

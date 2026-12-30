@@ -381,6 +381,8 @@
 
 - **Linux 构建输入和启动授权**　[同步实际 Rust 测试编译输入、采样历史及发送先后](cef-linux-observations.md#linux-compiled-inputs)。旧副本与当前 Core 有差异，旧回执仅证明原安装器。构建前后及卸载后核对源码，拒绝其他检出的绝对依赖。放行前与离线复核使用同一组归属和时限条件。合并后的签名矩阵待最后统一验证。
 
+- **Linux 库映射及线程**　[按角色核对系统库及每条线程的保护状态](cef-linux-observations.md#linux-task-observer)，保留未知映射和线程缺口。实测包清单与 Debian 接收端清单分别核对。已补相应拒绝用例，最终签名包实测待执行。
+
 <a id="task-02c"></a>
 ### TASK-02C　画面呈现与真实输入
 

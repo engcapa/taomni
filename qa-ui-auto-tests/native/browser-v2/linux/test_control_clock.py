@@ -11,6 +11,7 @@ from control import admit, startup, stop
 from control_clock import Clock, CONTROL_MS, HEARTBEAT_MS
 from control_history import History
 from test_control_review import complete
+from mapped_system import Inventory
 from sandbox_observer import CLIENT, RUNTIME, describe_arguments, mapped_images
 from x11_surface import FRAME, GREEN, WIDTH, WHITE, marker, png
 
@@ -131,13 +132,13 @@ class TransientEvidence(unittest.TestCase):
             prefix = f"0-1 r-xp 0 {dev} {original.st_ino} "
             rows = [prefix + path for path in (CLIENT, RUNTIME + "/libcef.so")]
             with patch.object(Path, "lstat", return_value=original):
-                self.assertTrue(mapped_images(rows, CLIENT, "browser")["mappedExpectedCef"])
-                self.assertFalse(mapped_images(rows[:1], CLIENT, "browser")["mappedExpectedCef"])
+                self.assertTrue(mapped_images(rows, CLIENT, "browser", Inventory())["mappedExpectedCef"])
+                self.assertFalse(mapped_images(rows[:1], CLIENT, "browser", Inventory())["mappedExpectedCef"])
                 for bad, reason in [(prefix + "/tmp/libcef.so", "unexpected-library"),
                                     (prefix + RUNTIME + "/extra.so", "extra-image"),
                                     (f"0-1 r-xp 0 {dev} 0 " + CLIENT, "stale-mapped-image")]:
                     with self.assertRaisesRegex(ValueError, reason):
-                        mapped_images(rows + [bad], CLIENT, "browser")
+                        mapped_images(rows + [bad], CLIENT, "browser", Inventory())
 
     def test_frame_needs_both_background_and_visible_text(self):
         raw = GREEN * (FRAME // 3)

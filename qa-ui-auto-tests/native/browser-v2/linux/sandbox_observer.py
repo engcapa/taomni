@@ -4,6 +4,10 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from mapped_system import Inventory
+from thread_evidence import identity, namespace, status
+import thread_evidence
+
 
 RUNTIME = "/opt/taomni-cef-qa"
 CLIENT = RUNTIME + "/taomni_cef_qa"
@@ -25,29 +29,6 @@ SERVICE_LABELS = {"network", "none", "utility", "audio", "service", "on-device-m
 def require(ok, reason: str):
     if not ok:
         raise ValueError(reason)
-
-
-def namespace(entry: Path, name: str) -> int:
-    return (entry / "ns" / name).stat().st_ino
-
-
-def status(entry: Path) -> dict:
-    info = {}
-    for line in (entry / "status").read_text().splitlines():
-        key, _, value = line.partition(":")
-        info[key] = value.strip()
-    return {
-        "uidMatches": all(int(v) == os.getuid() for v in info["Uid"].split()),
-        "gidMatches": all(int(v) == os.getgid() for v in info["Gid"].split()),
-        "capable": any(int(info[key], 16) != 0 for key in ("CapInh", "CapPrm", "CapEff", "CapAmb")),
-        "noNewPrivileges": int(info["NoNewPrivs"]) == 1,
-        "seccomp": int(info["Seccomp"]), "filters": int(info["Seccomp_filters"]),
-    }
-
-
-def identity(entry: Path) -> tuple[int, int, str]:
-    fields = (entry / "stat").read_text().rsplit(")", 1)[1].split()
-    return int(fields[19]), int(fields[1]), fields[0]
 
 
 def classify(argv: list[str], executable: str) -> tuple[str, str]:
@@ -140,7 +121,7 @@ def read_arguments(entry: Path, executable: str | None = None) -> dict:
         return describe_arguments(stream.read(MAX_COMMAND_BYTES + 1), executable)
 
 
-def mapped_images(entries: list[str], executable: str, role: str) -> dict:
+def mapped_images(entries: list[str], executable: str, role: str, audit: Inventory) -> dict:
     """Match the actual mapped objects by device and inode as well as path."""
     expected = {executable}
     if role != "supervisor":
@@ -165,10 +146,12 @@ def mapped_images(entries: list[str], executable: str, role: str) -> dict:
         mapped.add(path)
     return {"mappedExpectedCef": expected <= mapped and
             (role != "supervisor" or mapped == expected),
-            "runtimeImages": sorted(Path(name).name for name in mapped & allowed)}
+            "runtimeImages": sorted(Path(name).name for name in mapped & allowed),
+            **audit.inspect(entries, allowed)}
 
 
-def inspect(pid: int, baseline: dict, protected_sockets: set[str], internal: set[str]) -> dict:
+def inspect(pid: int, baseline: dict, protected_sockets: set[str], internal: set[str],
+            audit: Inventory) -> dict:
     entry = PROC / str(pid)
     start, parent, phase = identity(entry)
     require(phase not in ("Z", "X"), "exited-child")
@@ -179,7 +162,7 @@ def inspect(pid: int, baseline: dict, protected_sockets: set[str], internal: set
     names = {item.split(b"=", 1)[0] for item in variables}
     links = {os.readlink(fd) for fd in (entry / "fd").iterdir()}
     require(executable in (CLIENT, HOST), "unknown-image")
-    images = mapped_images((entry / "maps").read_text().splitlines(), executable, role)
+    images = mapped_images((entry / "maps").read_text().splitlines(), executable, role, audit)
     require(os.path.samestat((entry / "exe").stat(), Path(executable).lstat()), "wrong-image")
     data = {
         "pid": pid, "start": start, "parent": parent, **arguments,
@@ -194,6 +177,7 @@ def inspect(pid: int, baseline: dict, protected_sockets: set[str], internal: set
         "privateUser": namespace(entry, "user") != baseline["user"],
         "fdCount": len(links), **status(entry),
     }
+    data["threads"] = thread_evidence.collect(entry, data)
     require(identity(entry)[:2] == (start, parent), "changed-child")
     return data
 
@@ -208,6 +192,7 @@ def blockers(records: list[dict], baseline: dict, topology: str) -> list[str]:
         reasons.add(f"{item}:absent")
     for row in records:
         role = row["role"]
+        reasons.update(role + ":" + reason for reason in thread_evidence.validate(row))
         if role in ("unknown", "crashpad-handler"):
             reasons.add("unclassified-role")
         if not (row["uidMatches"] and row["gidMatches"] and row["imageKnown"]
@@ -280,9 +265,10 @@ def incomplete(pid: int, start: int, error: Exception) -> dict:
 def observe(baseline: dict, sockets: set[str], topology: str, internal=frozenset()) -> dict:
     table = processes()
     evidence, missing = [], []
+    audit = Inventory()
     for pid in sorted(table):
         try:
-            row = inspect(pid, baseline, sockets, internal)
+            row = inspect(pid, baseline, sockets, internal, audit)
             require((row["start"], row["parent"]) == table[pid][:2], "replaced-during-observation")
             evidence.append(row)
         except (OSError, KeyError, ValueError, IndexError) as error:
@@ -295,4 +281,5 @@ def observe(baseline: dict, sockets: set[str], topology: str, internal=frozenset
         failures.append("incomplete-observation")
     if not loopback_only():
         failures.append("network-isolation")
-    return {"roles": evidence, "gaps": missing, "blockers": failures, "processCount": len(table)}
+    return {"roles": evidence, "gaps": missing, "blockers": failures, "processCount": len(table),
+            "systemFiles": audit.used(evidence)}

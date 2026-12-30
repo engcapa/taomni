@@ -43,6 +43,10 @@ def complete(host=True):
                                    "firstMs": 105, "lastMs": 352, "roleHint": row["role"],
                                    "serviceHint": row["serviceSandbox"]} for row in roles]},
         "samples": [{"roles": copy.deepcopy(roles), "ms": 310 + 25*i, "processCount": len(roles),
+                     "systemFiles": {
+                         name: {"major": 0, "minor": 82, "inode": index, "bytes": 1000, "sha256": "a" * 64}
+                         for index, name in enumerate(("ld-linux-x86-64.so.2", "libc.so.6"), 1)
+                     },
                      "gaps": [], "blockers": []} for i in range(3)],
         "frames": {"blank": {"observed": True, "owner": 41, "marker": False, "xid": 71,
                              "x": 19, "y": 30, "bytes": 1200, "sha256": "b" * 64},

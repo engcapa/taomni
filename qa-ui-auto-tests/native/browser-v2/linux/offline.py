@@ -57,8 +57,8 @@ def private_mounts(root: Path) -> list[str]:
     state = root / "state"
     state.mkdir(mode=0o700)
     for name in ("control.py", "control_clock.py", "control_history.py", "control_loss.py",
-                 "control_scenarios.py", "control_review.py",
-                 "sandbox_observer.py", "x11_surface.py", "x11_selfcheck.py"):
+                 "control_scenarios.py", "control_review.py", "thread_evidence.py",
+                 "sandbox_observer.py", "mapped_system.py", "x11_surface.py", "x11_selfcheck.py"):
         source = HERE / name
         regular(source)
         shutil.copyfile(source, harness / name)
@@ -85,6 +85,48 @@ import x11_selfcheck
 import control_loss
 observer.require(observer.loopback_only() and not observer.processes(), 'unexpected namespace')
 observer.require(not os.path.exists('/workspace') and not os.path.exists('/opt/taomni-cef-qa'), 'mount')
+import mapped_system
+import subprocess
+from pathlib import Path
+import threading
+import thread_evidence
+root = Path("/proc") / str(os.getpid())
+started = threading.Event()
+finish = threading.Event()
+def live_worker():
+    started.set()
+    finish.wait(15)
+worker = threading.Thread(target=live_worker)
+worker.start()
+try:
+    observer.require(started.wait(3), 'no control worker')
+    stamp = observer.identity(root)
+    leader = dict(pid=os.getpid(), start=stamp[0], parent=stamp[1], **observer.status(root))
+    leader["threads"] = thread_evidence.collect(root, leader)
+    observer.require(leader["threads"]["total"] == 2 and not thread_evidence.validate(leader),
+                     'incomplete worker observation')
+    leader["threads"]["observed"] -= 1
+    observer.require(thread_evidence.validate(leader) == {"thread-coverage"}, 'missing worker accepted')
+finally:
+    finish.set()
+    worker.join(timeout=3)
+observer.require(not worker.is_alive(), 'control worker failed to exit')
+print('Observed both threads of the isolated control and rejected incomplete coverage.')
+audit = mapped_system.Inventory()
+image = Path("/usr/bin/cat")
+with subprocess.Popen([image], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
+    child.stdin.write(b"ready")
+    child.stdin.flush()
+    observer.require(child.stdout.read(5) == b"ready", 'mapping control failed')
+    task = Path("/proc") / str(child.pid)
+    observer.require((task / "exe").samefile(image), 'unexpected control image')
+    record = audit.inspect((task / "maps").read_text().splitlines(), {str(image)})
+    snapshot = {"systemFiles": audit.used([record]), "roles": [record]}
+    observer.require(mapped_system.consistent([snapshot]), 'unexpected control mappings')
+    observer.require(child.poll() is None and (task / "exe").samefile(image), 'changed control')
+    child.stdin.close()
+    observer.require(child.wait(timeout=3) == 0, 'control exit')
+print('Verified live system mappings', len(snapshot['systemFiles']))
 x11_selfcheck.run()
 control_loss.check_harness()
 print('X11 accessible without network or SDK', observer.environment())
