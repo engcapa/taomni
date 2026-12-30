@@ -17,6 +17,7 @@ use uuid::Uuid;
 pub(super) enum Intent {
     Search(Search),
     Text(Search),
+    Attachments(Search),
     Calendar(super::calendar::Window),
     Draft(super::draft::Plan),
     Device(super::device::Decision),
@@ -25,6 +26,7 @@ impl Intent {
     pub fn action(&self) -> super::Action {
         match self {
             Self::Search(search) | Self::Text(search) => search.action,
+            Self::Attachments(_) => super::Action::AttachmentHeaders,
             Self::Calendar(_) => super::Action::Calendar,
             Self::Draft(_) => super::Action::Draft,
             Self::Device(decision) => decision.action(),
@@ -63,6 +65,8 @@ pub(super) enum Phase {
     Running,
     Device(Arc<Catalog>, Arc<super::device::Book>),
     TextSelection(Arc<Catalog>, Arc<super::message::text::List>),
+    AttachmentSelection(Arc<Catalog>, Arc<super::message::attachments::List>),
+    AttachmentResult(Arc<Catalog>, Arc<Plan>),
     Shown(
         Arc<Catalog>,
         Arc<Reader>,

@@ -19,6 +19,8 @@ import { FleetDeviceCalendar } from "./FleetDeviceCalendar";
 import { FleetPersonalDraft } from "./FleetPersonalDraft";
 import { FleetPersonalMessage } from "./FleetPersonalMessage";
 import { FleetMailTextSearch } from "./FleetMailTextSearch";
+import { FleetMailAttachments } from "./FleetMailAttachments";
+import { attachmentLabel } from "../../lib/orchestration/mailAttachments";
 
 interface Selection extends MailBinding {
   epoch: number;
@@ -115,6 +117,7 @@ function Lookup({ target, again, close, opener }: {
   const [draft, setDraft] = useState(false);
   const [device, setDevice] = useState(false);
   const [textSearch, setTextSearch] = useState(false);
+  const [attachments, setAttachments] = useState(false);
   const hasCalendar = fleet((s) => s.capabilities.includes("personal.calendar"));
   const deviceAllowed = hasCalendar && accounts?.version === deviceVersion;
   const [days, setDays] = useState<AgendaDays>(1);
@@ -321,28 +324,31 @@ function Lookup({ target, again, close, opener }: {
       current={() => current() && fleet.getState().capabilities.includes("personal.draft")}
       close={close} again={again} opener={opener} />;
   }
+  const partSource = attachments && accounts && ready && selected
+    ? { binding, accounts, account: selected } : undefined;
   return <Modal title={t("orchestration.personalTitle")} testId="fleet-personal-modal"
     initialFocus='[data-testid="fleet-personal-close"]' onCancel={close} returnFocus={opener}
     closeLabel={t("orchestration.personalClose")} footer={<>
       <Button data-testid="fleet-personal-close" onClick={close}>{t("orchestration.personalClose")}</Button>
-      {ready && selected && deviceAllowed && <Button data-testid="fleet-personal-device" disabled={!!working} onClick={() => {
+      {!partSource && ready && selected && deviceAllowed && <Button data-testid="fleet-personal-device" disabled={!!working} onClick={() => {
         setQuery("");
         setFolder("");
         setPrepareBody(false);
         setDevice(true);
       }}>{t("orchestration.deviceTitle")}</Button>}
-      {ready && selected && draftsAllowed && <Button data-testid="fleet-personal-draft" disabled={!!working} onClick={() => {
+      {!partSource && ready && selected && draftsAllowed && <Button data-testid="fleet-personal-draft" disabled={!!working} onClick={() => {
         setQuery("");
         setFolder("");
         setPrepareBody(false);
         setDraft(true);
       }}>{t("orchestration.draftTitle")}</Button>}
-      {ready && <Button data-testid="fleet-personal-confirm" variant="primary" disabled={!valid || !!working}
+      {!partSource && ready && <Button data-testid="fleet-personal-confirm" variant="primary" disabled={!valid || !!working}
         onClick={() => void review()}>{t("orchestration.personalReview")}</Button>}
       {(notice || results || body || agenda) && <Button disabled={!!working} data-testid="fleet-personal-again" ref={retry} variant="primary"
         onClick={again}>{t("orchestration.personalAgain")}</Button>}
     </>}>
-    <div ref={form} className="space-y-3 break-words text-xs text-[var(--taomni-text)]">
+    {partSource && <FleetMailAttachments source={partSource} current={current} initialFolder={folder} again={again} />}
+    {!partSource && <div ref={form} className="space-y-3 break-words text-xs text-[var(--taomni-text)]">
       <p data-testid="fleet-personal-scope">{t("orchestration.personalScope")}</p>
       {ready && <>
         <p className="text-[var(--taomni-text-muted)]">{t("orchestration.personalEligible")}</p>
@@ -388,6 +394,15 @@ function Lookup({ target, again, close, opener }: {
               setTextSearch(true);
             }}>{t("orchestration.mailTextTitle")}</Button>
             <p className="text-[var(--taomni-text-muted)]">{t("orchestration.mailTextSeparate")}</p>
+            <Button data-testid="fleet-mail-part-open" disabled={!!working || !attachmentLabel(selected.name)}
+              onClick={() => {
+                if (busy.current || !current() || !attachmentLabel(selected.name)) return;
+                setPrepareBody(false);
+                setQuery("");
+                setAttachments(true);
+              }}>{t("orchestration.partTitle")}</Button>
+            <p className="text-[var(--taomni-text-muted)]">{t(attachmentLabel(selected.name)
+              ? "orchestration.partSeparate" : "orchestration.partAlias")}</p>
           </div>}
         </>}
       </>}
@@ -404,6 +419,6 @@ function Lookup({ target, again, close, opener }: {
         <div className="whitespace-pre-wrap break-words" dir="auto">{body.text}</div>
         <p className="text-[var(--taomni-text-muted)]">{t("orchestration.personalTemporary")}</p>
       </section>}
-    </div>
+    </div>}
   </Modal>;
 }

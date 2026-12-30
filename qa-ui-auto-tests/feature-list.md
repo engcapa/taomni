@@ -20812,6 +20812,90 @@ controls:
   selector: '[data-testid="fleet-personal-notice"]'
   kind: display
   optional: true
+- id: fleet-mail-part-open
+  selector: '[data-testid="fleet-mail-part-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-mail-part-panel
+  selector: '[data-testid="fleet-mail-part-panel"]'
+  kind: display
+  optional: true
+- id: fleet-mail-part-folder
+  selector: '[data-testid="fleet-mail-part-folder"]'
+  kind: interactive
+  optional: true
+- id: fleet-mail-part-hint
+  selector: '[data-testid="fleet-mail-part-hint"]'
+  kind: display
+  optional: true
+- id: fleet-mail-part-selection
+  selector: '[data-testid="fleet-mail-part-selection"]'
+  kind: display
+  optional: true
+- id: fleet-mail-part-limit
+  selector: '[data-testid="fleet-mail-part-limit"]'
+  kind: display
+  optional: true
+- id: fleet-mail-part-item-1
+  selector: '[data-testid="fleet-mail-part-item-1"]'
+  kind: interactive
+  optional: true
+- id: fleet-mail-part-item-2
+  selector: '[data-testid="fleet-mail-part-item-2"]'
+  kind: interactive
+  optional: true
+- id: fleet-mail-part-item-3
+  selector: '[data-testid="fleet-mail-part-item-3"]'
+  kind: interactive
+  optional: true
+- id: fleet-mail-part-item-4
+  selector: '[data-testid="fleet-mail-part-item-4"]'
+  kind: interactive
+  optional: true
+- id: fleet-mail-part-item-5
+  selector: '[data-testid="fleet-mail-part-item-5"]'
+  kind: interactive
+  optional: true
+- id: fleet-mail-part-item-6
+  selector: '[data-testid="fleet-mail-part-item-6"]'
+  kind: interactive
+  optional: true
+- id: fleet-mail-part-item-7
+  selector: '[data-testid="fleet-mail-part-item-7"]'
+  kind: interactive
+  optional: true
+- id: fleet-mail-part-item-8
+  selector: '[data-testid="fleet-mail-part-item-8"]'
+  kind: interactive
+  optional: true
+- id: fleet-mail-part-empty
+  selector: '[data-testid="fleet-mail-part-empty"]'
+  kind: display
+  optional: true
+- id: fleet-mail-part-results
+  selector: '[data-testid="fleet-mail-part-results"]'
+  kind: display
+  optional: true
+- id: fleet-mail-part-working
+  selector: '[data-testid="fleet-mail-part-working"]'
+  kind: display
+  optional: true
+- id: fleet-mail-part-status
+  selector: '[data-testid="fleet-mail-part-status"]'
+  kind: display
+  optional: true
+- id: fleet-mail-part-cancel
+  selector: '[data-testid="fleet-mail-part-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-mail-part-again
+  selector: '[data-testid="fleet-mail-part-again"]'
+  kind: interactive
+  optional: true
+- id: fleet-mail-part-review
+  selector: '[data-testid="fleet-mail-part-review"]'
+  kind: interactive
+  optional: true
 - id: fleet-personal-text
   selector: '[data-testid="fleet-personal-text"]'
   kind: interactive
@@ -23234,6 +23318,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R966–R970 的 TC-AGENT-224 覆盖本人主窗口逐封复核签名 Mail 的已缓存附件信息。逐次批准文件夹和消息，按原顺序核对声明类型、记录大小和完整回执，覆盖八项选择、取消、空清单、末项缺失、撤权与重选。无正文或附件字节、下载、Worker 授权或发送。签名宿主及真实撤权另需托管证据。
 
 R961–R965 的 TC-AGENT-223 覆盖 Windows 提交后暂存未清空时的原编号 Agent 文件独立复核。六组原始记录与清理步骤分别核对，只读历史不明、同名替换或前置选择变动均停止。真实 ACL、CLI 与重启另需托管。
 

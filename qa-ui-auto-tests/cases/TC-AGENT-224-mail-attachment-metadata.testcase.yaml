@@ -1,0 +1,762 @@
+id: TC-AGENT-224
+title: Inspect declared types and recorded attachment sizes for explicitly selected cached messages
+description: Use the original main-window Mail panel. Approve a local header inventory, choose the exact messages and separately
+  approve a metadata check. Exercise cancellation, stale or incomplete receipts and return to the ordinary account picker.
+  Browser rows are synthetic.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 260
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=personal-mail&attachmentInfo=sample
+- vault_first_run: qa-agent-224
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-personal-open"]'
+- click: '[data-testid="fleet-personal-open"]'
+- wait_for: '[data-testid="fleet-personal-account"]'
+- assert_not_visible: '[data-testid="fleet-mail-part-open"]'
+- select_option:
+    selector: '[data-testid="fleet-personal-account"]'
+    label: Local sample
+- click: '[data-testid="fleet-mail-part-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-mail-part-panel"]'
+    contains: Local sample
+- assert_focus_on: '[data-testid="fleet-mail-part-folder"]'
+- assert_text:
+    selector: '[data-testid="fleet-mail-part-panel"]'
+    contains: Mail 0.1.61
+- assert_text:
+    selector: '[data-testid="fleet-mail-part-panel"]'
+    contains: Nothing is sent to a Worker
+- assert_not_visible: '[data-testid="fleet-personal-prepare"]'
+- assert_not_visible: '[data-testid="fleet-personal-confirm"]'
+- fill:
+    selector: '[data-testid="fleet-mail-part-folder"]'
+    value: ../INBOX
+- assert_disabled: '[data-testid="fleet-mail-part-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-mail-part-hint"]'
+    contains: Separate levels
+- fill:
+    selector: '[data-testid="fleet-mail-part-folder"]'
+    value: Evidence
+- press:
+    selector: '[data-testid="fleet-mail-part-folder"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Evidence
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: No body or attachment bytes
+- assert_text:
+    selector: '[data-testid="fleet-mail-part-working"]'
+    contains: Checking the current account
+- click: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-mail-part-status"]'
+    contains: review cancelled
+- assert_not_visible: '[data-testid="fleet-mail-part-selection"]'
+- assert_focus_on: '[data-testid="fleet-mail-part-again"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-mail-part-again"]'
+- wait_for: '[data-testid="fleet-personal-account"]'
+- select_option:
+    selector: '[data-testid="fleet-personal-account"]'
+    label: Local sample
+- click: '[data-testid="fleet-mail-part-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-mail-part-panel"]'
+    contains: Local sample
+- click: '[data-testid="fleet-mail-part-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 32 recent cached headers
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-mail-part-selection"]'
+- assert_focus_on: '[data-testid="fleet-mail-part-item-1"]'
+- assert_text:
+    selector: '[data-testid="fleet-mail-part-selection"]'
+    contains: 0 of 8 selected
+- assert_text:
+    selector: '[data-testid="fleet-mail-part-limit"]'
+    contains: Some messages were omitted
+- assert_disabled: '[data-testid="fleet-mail-part-review"]'
+- press:
+    selector: '[data-testid="fleet-mail-part-item-8"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-mail-part-item-7"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-mail-part-item-6"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-mail-part-item-5"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-mail-part-item-4"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-mail-part-item-3"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-mail-part-item-2"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-mail-part-item-1"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-mail-part-selection"]'
+    contains: 8 of 8 selected
+- assert_not_visible: '[data-testid="fleet-mail-part-results"]'
+- click: '[data-testid="fleet-mail-part-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Message 1 · 2026-04-01T10:00:00Z
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Message 31 · 2026-04-01T09:53:00Z
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-mail-part-status"]'
+    contains: review cancelled
+- assert_not_visible: '[data-testid="fleet-mail-part-results"]'
+- click: '[data-testid="fleet-mail-part-again"]'
+- wait_for: '[data-testid="fleet-personal-account"]'
+- select_option:
+    selector: '[data-testid="fleet-personal-account"]'
+    label: Local sample
+- click: '[data-testid="fleet-mail-part-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-mail-part-panel"]'
+    contains: Local sample
+- click: '[data-testid="fleet-mail-part-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 32 recent cached headers
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-mail-part-selection"]'
+- click: '[data-testid="fleet-mail-part-item-2"]'
+- click: '[data-testid="fleet-mail-part-item-1"]'
+- assert_text:
+    selector: '[data-testid="fleet-mail-part-selection"]'
+    contains: 2 of 8 selected
+- click: '[data-testid="fleet-mail-part-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: recorded byte count
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-mail-part-results"]'
+    contains: Checked messages 2
+- assert_text:
+    selector: '[data-testid="fleet-mail-part-results"]'
+    contains: Attachment 1 · PDF · 1240 bytes
+- assert_text:
+    selector: '[data-testid="fleet-mail-part-results"]'
+    contains: Attachment 2 · PNG · 68 bytes
+- assert_text:
+    selector: '[data-testid="fleet-mail-part-results"]'
+    contains: Attachment 1 · TXT · 1241 bytes
+- assert_text:
+    selector: '[data-testid="fleet-mail-part-results"]'
+    contains: snapshot of cached metadata
+- assert_not_visible: '[data-testid="fleet-mail-part-selection"]'
+- assert_not_visible: '[data-testid="fleet-personal-body"]'
+- assert_focus_on: '[data-testid="fleet-mail-part-again"]'
+- click: '[data-testid="fleet-personal-close"]'
+- assert_not_visible: '[data-testid="fleet-mail-part-results"]'
+- assert_focus_on: '[data-testid="fleet-personal-open"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=personal-mail&attachmentInfo=empty
+- vault_first_run: qa-agent-224
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-personal-open"]'
+- click: '[data-testid="fleet-personal-open"]'
+- wait_for: '[data-testid="fleet-personal-account"]'
+- select_option:
+    selector: '[data-testid="fleet-personal-account"]'
+    label: Local sample
+- click: '[data-testid="fleet-mail-part-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-mail-part-panel"]'
+    contains: Local sample
+- click: '[data-testid="fleet-mail-part-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 32 recent cached headers
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-mail-part-selection"]'
+- assert_text:
+    selector: '[data-testid="fleet-mail-part-empty"]'
+    contains: No eligible cached messages
+- assert_not_visible: '[data-testid="fleet-mail-part-review"]'
+- click: '[data-testid="fleet-mail-part-again"]'
+- wait_for: '[data-testid="fleet-personal-account"]'
+- select_option:
+    selector: '[data-testid="fleet-personal-account"]'
+    label: Local sample
+- click: '[data-testid="fleet-mail-part-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-mail-part-panel"]'
+    contains: Local sample
+- click: '[data-testid="fleet-mail-part-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-mail-part-status"]'
+    contains: review cancelled
+- assert_not_visible: '[data-testid="fleet-mail-part-results"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=personal-mail&attachmentInfo=incomplete
+- vault_first_run: qa-agent-224
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-personal-open"]'
+- click: '[data-testid="fleet-personal-open"]'
+- wait_for: '[data-testid="fleet-personal-account"]'
+- select_option:
+    selector: '[data-testid="fleet-personal-account"]'
+    label: Local sample
+- click: '[data-testid="fleet-mail-part-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-mail-part-panel"]'
+    contains: Local sample
+- click: '[data-testid="fleet-mail-part-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 32 recent cached headers
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-mail-part-selection"]'
+- click: '[data-testid="fleet-mail-part-item-1"]'
+- click: '[data-testid="fleet-mail-part-item-2"]'
+- click: '[data-testid="fleet-mail-part-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: recorded byte count
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-mail-part-status"]'
+    contains: No retry was sent
+- assert_not_visible: '[data-testid="fleet-mail-part-results"]'
+- assert_not_visible: '[data-testid="fleet-mail-part-item-1"]'
+- assert_enabled: '[data-testid="fleet-mail-part-again"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=personal-mail&attachmentInfo=lost
+- vault_first_run: qa-agent-224
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-personal-open"]'
+- click: '[data-testid="fleet-personal-open"]'
+- wait_for: '[data-testid="fleet-personal-account"]'
+- select_option:
+    selector: '[data-testid="fleet-personal-account"]'
+    label: Local sample
+- click: '[data-testid="fleet-mail-part-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-mail-part-panel"]'
+    contains: Local sample
+- click: '[data-testid="fleet-mail-part-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 32 recent cached headers
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-mail-part-selection"]'
+- click: '[data-testid="fleet-mail-part-item-1"]'
+- click: '[data-testid="fleet-mail-part-item-2"]'
+- click: '[data-testid="fleet-mail-part-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: recorded byte count
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-mail-part-status"]'
+    contains: No retry was sent
+- assert_not_visible: '[data-testid="fleet-mail-part-results"]'
+- assert_not_visible: '[data-testid="fleet-mail-part-item-1"]'
+- assert_enabled: '[data-testid="fleet-mail-part-again"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Enter only after selecting an account, validate the folder and withdraw the first request without offering
+      private headers.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-FRM-01
+    - UI-FRM-02
+    - UI-FRM-03
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-07
+    - UI-INP-09
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-12
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 9
+    - 10
+    - 17
+    - 20
+    - 21
+    - 25
+    checkpoints:
+    - step: 3
+      expectation: The disposable owner window is ready.
+    - step: 5
+      expectation: The signed-capability sample exposes personal lookup.
+    - step: 7
+      expectation: The local account selector is available.
+    - step: 8
+      expectation: Attachment details require an explicit account choice.
+    - step: 11
+      expectation: Only the selected account is in scope.
+    - step: 12
+      expectation: The folder is focused within the existing personal modal.
+    - step: 13
+      expectation: The account and installed version are visible.
+    - step: 14
+      expectation: The approval is a local owner operation.
+    - step: 15
+      expectation: The legacy body control cannot be used in this mode.
+    - step: 16
+      expectation: Ordinary search cannot consume this choice.
+    - step: 18
+      expectation: Traversal is rejected before IPC.
+    - step: 19
+      expectation: An invalid folder has usable, visible guidance.
+    - step: 22
+      expectation: The original folder appears in the header request.
+    - step: 23
+      expectation: The user can assess the release boundary.
+    - step: 24
+      expectation: The operation remains visibly pending before confirmation.
+    - step: 26
+      expectation: Declining the inventory retires this context.
+    - step: 27
+      expectation: No message choices have been released.
+    - step: 28
+      expectation: Return to an explicit route to a fresh account selection.
+    - step: 29
+      expectation: No runtime error or unhandled late result.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 18
+    - 19
+    - 22
+    - 23
+    - 24
+    - 26
+    - 27
+    - 28
+    - 29
+  - id: R2
+    requirement: Require every checked message and a second owner decision. Confirm time and count without raw headers or
+      filenames.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    - UI-DLG-04
+    - UI-DLG-05
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-PAT-06
+    actions:
+    - 30
+    - 32
+    - 33
+    - 35
+    - 37
+    - 43
+    - 44
+    - 45
+    - 46
+    - 47
+    - 48
+    - 49
+    - 50
+    - 53
+    - 57
+    - 60
+    - 62
+    - 63
+    - 65
+    - 67
+    - 69
+    - 70
+    - 72
+    - 74
+    - 83
+    checkpoints:
+    - step: 31
+      expectation: A new context has an unselected account.
+    - step: 34
+      expectation: Only the selected account is in scope.
+    - step: 36
+      expectation: The first decision is about cached headers only.
+    - step: 38
+      expectation: The account and folder now have an inventory.
+    - step: 39
+      expectation: The first eligible message is the keyboard target.
+    - step: 40
+      expectation: No message was silently included.
+    - step: 41
+      expectation: The covered set is limited.
+    - step: 42
+      expectation: A second decision needs a selected message.
+    - step: 51
+      expectation: All eight actual checkboxes can be selected by keyboard.
+    - step: 52
+      expectation: Headers alone cannot reveal attachment details.
+    - step: 54
+      expectation: The first checked message is identified by order and UTC time.
+    - step: 55
+      expectation: The last checked message is also bound to this decision.
+    - step: 56
+      expectation: The sensitive review starts on cancellation.
+    - step: 58
+      expectation: Declining the detail check invalidates all eight choices.
+    - step: 59
+      expectation: No partial projection was released.
+    - step: 61
+      expectation: The user can start a fresh review.
+    - step: 64
+      expectation: Only the selected account is in scope.
+    - step: 66
+      expectation: The first decision is about cached headers only.
+    - step: 68
+      expectation: The account and folder now have an inventory.
+    - step: 71
+      expectation: Selection order cannot reorder the reviewed messages.
+    - step: 73
+      expectation: Only metadata for the selected rows can be released.
+    - step: 75
+      expectation: The full selected group is visible.
+    - step: 76
+      expectation: The PDF metadata is identified by ordinal, type and bytes.
+    - step: 77
+      expectation: A second part of the same message has its own position.
+    - step: 78
+      expectation: The next selected message begins at the first attachment.
+    - step: 79
+      expectation: Actual content and file safety remain unverified.
+    - step: 80
+      expectation: The spent selection cannot be consumed again.
+    - step: 81
+      expectation: No ordinary body view is present.
+    - step: 82
+      expectation: Focus returns to the fresh-selection action.
+    - step: 84
+      expectation: Closing the personal modal clears the only visible result.
+    - step: 85
+      expectation: The initial launcher has focus.
+    - step: 86
+      expectation: No runtime error or unhandled late result.
+    results:
+    - 31
+    - 34
+    - 36
+    - 38
+    - 39
+    - 40
+    - 41
+    - 42
+    - 51
+    - 52
+    - 54
+    - 55
+    - 56
+    - 58
+    - 59
+    - 61
+    - 64
+    - 66
+    - 68
+    - 71
+    - 73
+    - 75
+    - 76
+    - 77
+    - 78
+    - 79
+    - 80
+    - 81
+    - 82
+    - 84
+    - 85
+    - 86
+  - id: R3
+    requirement: Distinguish empty inventory from an explicit withdrawal before sending a second decision.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-INP-01
+    - UI-SEL-01
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-PAT-06
+    actions:
+    - 87
+    - 88
+    - 90
+    - 92
+    - 94
+    - 95
+    - 97
+    - 99
+    - 103
+    - 105
+    - 106
+    - 108
+    checkpoints:
+    - step: 89
+      expectation: The disposable owner window is ready.
+    - step: 91
+      expectation: The signed-capability sample exposes personal lookup.
+    - step: 93
+      expectation: The local account selector is available.
+    - step: 96
+      expectation: Only the selected account is in scope.
+    - step: 98
+      expectation: The first decision is about cached headers only.
+    - step: 100
+      expectation: The account and folder now have an inventory.
+    - step: 101
+      expectation: An empty verified inventory is explained.
+    - step: 102
+      expectation: No second request is available for an empty selection.
+    - step: 104
+      expectation: Restart begins from an independent choice.
+    - step: 107
+      expectation: Only the selected account is in scope.
+    - step: 109
+      expectation: Explicit cancellation clears the active folder.
+    - step: 110
+      expectation: No stale result appears.
+    - step: 111
+      expectation: No runtime error or unhandled late result.
+    results:
+    - 89
+    - 91
+    - 93
+    - 96
+    - 98
+    - 100
+    - 101
+    - 102
+    - 104
+    - 107
+    - 109
+    - 110
+    - 111
+  - id: R4
+    requirement: Discard a complete group after a receipt loses its last member or the live host check fails.
+    ui_standard:
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-DLG-04
+    - UI-DLG-07
+    - UI-DLG-09
+    - UI-A11Y-02
+    actions:
+    - 112
+    - 113
+    - 115
+    - 117
+    - 119
+    - 120
+    - 122
+    - 124
+    - 126
+    - 127
+    - 128
+    - 130
+    - 136
+    - 137
+    - 139
+    - 141
+    - 143
+    - 144
+    - 146
+    - 148
+    - 150
+    - 151
+    - 152
+    - 154
+    checkpoints:
+    - step: 114
+      expectation: The disposable owner window is ready.
+    - step: 116
+      expectation: The signed-capability sample exposes personal lookup.
+    - step: 118
+      expectation: The local account selector is available.
+    - step: 121
+      expectation: Only the selected account is in scope.
+    - step: 123
+      expectation: The first decision is about cached headers only.
+    - step: 125
+      expectation: The account and folder now have an inventory.
+    - step: 129
+      expectation: Only metadata for the selected rows can be released.
+    - step: 131
+      expectation: A failed or incomplete receipt cannot be retried in place.
+    - step: 132
+      expectation: No partial group or late data survives.
+    - step: 133
+      expectation: Old choices are withdrawn.
+    - step: 134
+      expectation: The owner can choose a new context.
+    - step: 135
+      expectation: No runtime error or unhandled late result.
+    - step: 138
+      expectation: The disposable owner window is ready.
+    - step: 140
+      expectation: The signed-capability sample exposes personal lookup.
+    - step: 142
+      expectation: The local account selector is available.
+    - step: 145
+      expectation: Only the selected account is in scope.
+    - step: 147
+      expectation: The first decision is about cached headers only.
+    - step: 149
+      expectation: The account and folder now have an inventory.
+    - step: 153
+      expectation: Only metadata for the selected rows can be released.
+    - step: 155
+      expectation: A failed or incomplete receipt cannot be retried in place.
+    - step: 156
+      expectation: No partial group or late data survives.
+    - step: 157
+      expectation: Old choices are withdrawn.
+    - step: 158
+      expectation: The owner can choose a new context.
+    - step: 159
+      expectation: No runtime error or unhandled late result.
+    results:
+    - 114
+    - 116
+    - 118
+    - 121
+    - 123
+    - 125
+    - 129
+    - 131
+    - 132
+    - 133
+    - 134
+    - 135
+    - 138
+    - 140
+    - 142
+    - 145
+    - 147
+    - 149
+    - 153
+    - 155
+    - 156
+    - 157
+    - 158
+    - 159
+  visual:
+  - check: Inspect the existing personal modal in both themes and at the font-size endpoints
+    method: manual
+    reason: Use English and Chinese. Check long permitted aliases and folders at a narrow width, up to 8 checkboxes, clear
+      UTC timestamps, all 64 possible rows, error text, contrast and visible focus. Verify Tab, Shift+Tab, Space, Escape twice,
+      Enter and IME composition without duplicate requests or shortcuts.
+  native:
+  - check: Retain real Mail signature and cache evidence from the trusted migration gate
+    method: external
+    reason: Use signed_mail_upgrade_starts_the_installed_host_with_retained_migrated_data with a matching signed package and
+      disposable profile. Its Unix owner branch must verify two multipart rows in Evidence, recorded sizes and classes, refusal
+      of a consumed decision and exclusion from body search. The existing local interface returns complete headers to Core.
+      Inspect the messages across the trust boundary and verify that Core never requests a body, attachment, download, external
+      lookup or send.
+  - check: Check actual IPC, host and account identity changes, withdrawal, privacy and key delivery on all desktop targets
+    method: external
+    reason: Use isolated QA apps on Linux, Windows and macOS with disposable cached data and no external mail transport. Verify
+      UIDVALIDITY, changes to unresolved headers and excluded rows, profile or account replacement, host restart or disable,
+      window change, Vault relock, cancellation during a read, expiry, late replies and zero replay. No address, subject,
+      filename, snippet or part content from these messages may appear in the view, logs, error, events, audit, Agent storage,
+      Worker or model. Check real WebView focus, IME and operating system menu behavior separately.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CHK-05
+- UI-CTL-01
+- UI-DLG-04
+- UI-DLG-05
+- UI-DLG-06
+- UI-DLG-07
+- UI-DLG-09
+- UI-DLG-12
+- UI-FOC-02
+- UI-FRM-01
+- UI-FRM-02
+- UI-FRM-03
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-INP-09
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

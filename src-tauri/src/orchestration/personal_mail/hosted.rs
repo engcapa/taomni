@@ -25,6 +25,7 @@ pub(crate) fn seed_cached_message(db: &rusqlite::Connection) {
     upsert_folder(db, &folder).unwrap();
     upsert_message(db, &parsed).unwrap();
     seed_agenda(db);
+    attachment_info::seed(db);
 }
 
 pub(crate) fn seed_agenda(db: &rusqlite::Connection) {
@@ -260,6 +261,7 @@ async fn owner_lookup(registry: Arc<PluginRegistry>, profile: &Path) {
     assert_eq!(page["page"]["items"][0]["title"], "Sample event");
     assert!(!page.to_string().contains("private room"));
     assert!(call(run()).await.is_err());
+    attachment_info::exercise(owner.clone()).await;
     local_draft(owner.clone(), context.clone()).await;
     local_device::exercise(&owner, profile).await;
 }
@@ -340,6 +342,9 @@ async fn local_draft(owner: Arc<OrchestrationService>, context: String) {
     assert_eq!(prior["remoteDraftUid"], 9);
     assert_eq!(prior["replyContext"]["outbox"]["sendAt"], 4102444800_i64);
 }
+
+#[path = "hosted_attachments.rs"]
+pub(super) mod attachment_info;
 
 #[cfg(unix)]
 #[path = "hosted_device.rs"]

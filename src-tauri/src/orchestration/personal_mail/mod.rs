@@ -68,6 +68,9 @@ pub(crate) struct Request {
 )]
 enum Command {
     Accounts {},
+    AttachmentInfo {
+        request: message::attachments::Command,
+    },
     TextSearch {
         request: message::text::Command,
     },
@@ -246,6 +249,12 @@ impl<'a> Access<'a> {
             return Err(denied());
         }
         let record = authority::installed(&self.registry, action)?;
+        if matches!(intent, Intent::Attachments(_))
+            && (self.session.mail_version.get() != Some(&record.manifest.version)
+                || !message::attachments::label(&account.name, epoch))
+        {
+            return Err(denied());
+        }
         let reader = if action.device() {
             let reader = self.session.device_host.get().ok_or_else(denied)?.clone();
             reader.verify(&self.registry).map_err(|_| denied())?;
@@ -275,6 +284,11 @@ impl<'a> Access<'a> {
                 value["query"] = json!(search.query.as_str());
                 value["folder"] = json!(search.folder());
                 value["prepareBody"] = json!(search.action == Action::Candidates);
+            }
+            Intent::Attachments(search) => {
+                value["folder"] = json!(search.folder());
+                value["scope"] = json!("attachmentHeaders");
+                value["maxCandidates"] = json!(message::attachments::LIMIT);
             }
             Intent::Text(search) => {
                 value["folder"] = json!(search.folder());
@@ -321,6 +335,7 @@ impl<'a> Access<'a> {
         })
     }
     fn check(&self) -> Result<Value> {
+        let mut attachment = None;
         let (catalog, reader) = self.session.access(|phase| match phase {
             Phase::Accounts(catalog) => {
                 Ok((catalog.clone(), self.session.device_host.get().cloned()))
@@ -333,6 +348,22 @@ impl<'a> Access<'a> {
                 plan.check_time()?;
                 Ok((catalog.clone(), Some(plan.reader.clone())))
             }
+            Phase::AttachmentSelection(catalog, list) => {
+                list.plan.check_time()?;
+                attachment = Some((
+                    Action::AttachmentHeaders,
+                    list.plan.permission.grant.expires_at_ms,
+                ));
+                Ok((catalog.clone(), Some(list.plan.reader.clone())))
+            }
+            Phase::AttachmentResult(catalog, plan) => {
+                plan.check_time()?;
+                attachment = Some((
+                    Action::AttachmentMetadata,
+                    plan.permission.grant.expires_at_ms,
+                ));
+                Ok((catalog.clone(), Some(plan.reader.clone())))
+            }
             Phase::TextSelection(catalog, list) => {
                 list.plan.check_time()?;
                 Ok((catalog.clone(), Some(list.plan.reader.clone())))
@@ -340,6 +371,15 @@ impl<'a> Access<'a> {
             Phase::Shown(catalog, reader, _) => Ok((catalog.clone(), Some(reader.clone()))),
             _ => Err(denied()),
         })?;
+        if let Some((action, expires)) = attachment {
+            authority::installed(&self.registry, action)?;
+            let epoch = self.session.epoch;
+            Permission::new(action, epoch, expires).authorize(
+                &*self.owner.store_guard()?,
+                epoch,
+                now_ms(),
+            )?;
+        }
         authority::installed(&self.registry, Action::Contacts)?;
         catalog.verify()?;
         if let Some(reader) = reader {
@@ -365,6 +405,7 @@ fn apply(
     let access = Access::open(owner, session, kind)?;
     let mut value = match command {
         Command::Accounts {} => access.accounts(),
+        Command::AttachmentInfo { request } => access.attachment_info(request),
         Command::TextSearch { request } => access.text_search(request),
         Command::DeviceCalendar { request } => access.device_calendar(request),
         Command::DraftStatus { account_ref } => access.draft_status(&account_ref),
@@ -477,6 +518,9 @@ pub(crate) async fn execute(
         command,
         Command::Review { .. }
             | Command::ReviewAgenda { .. }
+            | Command::AttachmentInfo {
+                request: message::attachments::Command::Review { .. }
+            }
             | Command::TextSearch {
                 request: message::text::Command::Review { .. }
             }

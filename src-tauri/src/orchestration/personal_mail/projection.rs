@@ -35,6 +35,10 @@ pub(super) enum Action {
     #[serde(skip)]
     Message,
     #[serde(skip)]
+    AttachmentHeaders,
+    #[serde(skip)]
+    AttachmentMetadata,
+    #[serde(skip)]
     Calendar,
     #[serde(skip)]
     Draft,
@@ -56,8 +60,8 @@ impl Action {
     pub(super) fn name(self) -> &'static str {
         match self {
             Self::Contacts => "contacts.search",
-            Self::Subjects | Self::Candidates => "mail.search",
-            Self::Message => "mail.read",
+            Self::Subjects | Self::Candidates | Self::AttachmentHeaders => "mail.search",
+            Self::Message | Self::AttachmentMetadata => "mail.read",
             Self::Calendar => "calendar.list",
             Self::Draft => "mail.draft",
             Self::DeviceList => "calendar.list",
@@ -69,7 +73,9 @@ impl Action {
         match self {
             Self::Contacts => &["mail_search_contacts"],
             Self::Subjects => &["mail_list_cached_messages"],
-            Self::Candidates => &["mail_list_cached_messages", "mail_list_cached_folders"],
+            Self::Candidates | Self::AttachmentHeaders | Self::AttachmentMetadata => {
+                &["mail_list_cached_messages", "mail_list_cached_folders"]
+            }
             Self::Calendar => &[taomni_mail_api::CALDAV_AGENDA],
             Self::Draft => &[taomni_mail_api::LOCAL_DRAFTS],
             Self::DeviceCreate | Self::DeviceList | Self::DeviceRemove => {

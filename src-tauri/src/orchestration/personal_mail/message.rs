@@ -14,6 +14,8 @@ use taomni_mail_api::message::{MailFolder, MailMessageBody, MailMessageHeader};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
+#[path = "attachment_review.rs"]
+pub(in crate::orchestration::personal_mail) mod attachments;
 #[path = "text_search.rs"]
 pub(in crate::orchestration::personal_mail) mod text;
 
@@ -106,7 +108,9 @@ impl Protected<'_, '_> {
     }
     fn rpc(&self, read: Read<'_>) -> Result<Value> {
         let a = self.access;
-        if Instant::now() >= a.until {
+        if !attachments::permitted(&self.plan.intent, self.permission.action, &read)
+            || Instant::now() >= a.until
+        {
             return Err(denied());
         }
         self.plan

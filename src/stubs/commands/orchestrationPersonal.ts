@@ -1,4 +1,5 @@
 import { textExample, type TextExample } from "./orchestrationPersonalText";
+import { attachmentExample, type AttachmentSample } from "./orchestrationAttachments";
 import { deviceFixture } from "./orchestrationDevice";
 import { draftFixture } from "./orchestrationDraft";
 import type { DraftOffer } from "../../lib/orchestration/personalDraft";
@@ -9,6 +10,7 @@ interface Fixture {
   version: string;
   device?: boolean;
   text?: TextExample;
+  attachments?: AttachmentSample;
   context: string;
   accountRef: string;
   expiresAtMs: number;
@@ -41,7 +43,18 @@ export function personalFixture(args: Record<string, unknown>, owner: { generati
     return { context, version, accounts: [{ name, accountRef, calendar: !local }], expiresAtMs };
   }
   if (!current || context !== current.context || current.expiresAtMs <= Date.now()) throw new Error("Expired");
-  if (command.type === "check") return { context, current: true };
+  if (command.type === "check") {
+    if (current.attachments && (current.attachments.offer.expiresAtMs <= Date.now()
+      || (current.attachments.used && new URLSearchParams(location.search).get("attachmentInfo") === "lost"))) {
+      throw new Error("Unavailable");
+    }
+    return { context, current: true };
+  }
+  if (command.type === "attachmentInfo") {
+    if (current.device || current.draft || current.review || current.agenda || current.text) throw new Error("Unavailable");
+    return attachmentExample(current, name, command.request);
+  }
+  if (current.attachments) throw new Error("Unavailable");
   if (command.type === "textSearch" && !current.device && !current.draft && !current.review && !current.agenda) {
     return textExample(current, name, command.request);
   }

@@ -67,6 +67,7 @@ export type DeviceRequest =
   | { type: "dismiss"; review: string }
   | { type: "confirm"; review: string; confirmed: true; mode: DeviceMode };
 export type MailCommand =
+  | { type: "attachmentInfo"; request: import("./mailAttachments").AttachmentRequest }
   | { type: "textSearch"; request: import("./personalTextSearch").TextRequest }
   | { type: "deviceCalendar"; request: DeviceRequest }
   | { type: "draftStatus"; accountRef: string }

@@ -102,6 +102,13 @@ impl Permission {
         owner.commit_admitted(COMMAND, epoch, |store| {
             let now = now_ms();
             self.authorize(store, epoch, now)?;
+            let mut record =
+                json!({"action":self.action.name(),"status":"authorized","desktopOnly":true});
+            match self.action {
+                Action::AttachmentHeaders => record["scope"] = json!("attachmentHeaders"),
+                Action::AttachmentMetadata => record["scope"] = json!("attachmentMetadata"),
+                _ => {}
+            }
             store
                 .append_event(
                     None,
@@ -114,7 +121,7 @@ impl Permission {
                     } else {
                         "domain.personal.read"
                     },
-                    &json!({"action":self.action.name(),"status":"authorized","desktopOnly":true}),
+                    &record,
                     now,
                 )
                 .map_err(|_| unavailable())?;
