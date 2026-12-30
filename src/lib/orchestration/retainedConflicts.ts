@@ -1,0 +1,185 @@
+import { invoke } from "@tauri-apps/api/core";
+import { validId, type ArchiveTarget } from "./artifactRetirement";
+import type { Category, IndexDetail } from "./extendedIndex";
+import { protectedCheckout, validateCheckoutInspection, type Inspection, type Protected } from "./retainedCheckout";
+import { fields, time, uuid } from "./workerOperation";
+import type { Checkout } from "./worktreeRecovery";
+
+export type ConflictAction =
+  | { type: "inspect"; worktreeId: string }
+  | { type: "compare"; review: string; worktreeId: string; confirmed: true }
+  | { type: "dismiss"; review: string };
+
+export interface ConflictScope {
+  recorded: true;
+  hold: "unresolved";
+  limitBytes: 131072;
+  conflicts: {
+    format: 2 | 3 | 4;
+    records: number;
+    groups: number;
+    blobs: number;
+    mode: "index" | "merge" | "autoMerge";
+  };
+}
+
+export type Side = keyof Category | "absent";
+export interface Unmerged {
+  role: "unmerged";
+  position: number;
+  base: Side;
+  ours: Side;
+  theirs: Side;
+}
+export type ConflictEntry = IndexDetail | Unmerged;
+
+export interface ConflictInspection extends Inspection {
+  checkpointAtMs: number;
+  previousAtMs: null;
+  gitStatusChecked: false;
+  indexScope: ConflictScope;
+}
+
+export interface ConflictReport extends ArchiveTarget {
+  status: "conflictsReport";
+  worktreeId: string;
+  inspection: string;
+  review: null;
+  expiresAtMs: number;
+  comparedAtMs: number;
+  files: number;
+  bytes: number;
+  gitLocked: boolean;
+  previousAtMs: null;
+  quarantined: true;
+  checkpointAtMs: number;
+  omittedDirectories: 0;
+  gitStatusChecked: false;
+  indexScope: ConflictScope;
+  entries: ConflictEntry[];
+}
+
+const snapshots = new WeakMap<ConflictInspection, { owner: string; json: string }>();
+const range = (n: number, min: number, max: number) => Number.isSafeInteger(n) && n >= min && n <= max;
+const validDifference = (v: string) => v === "unchanged" || v === "contentOnly" || v === "modeOnly"
+  || v === "contentAndMode" || v === "indexOnly";
+
+function validScope(scope: ConflictScope) {
+  if (!fields(scope, 4) || !fields(scope.conflicts, 5)
+    || scope.hold !== "unresolved" || scope.recorded !== true || scope.limitBytes !== 131072) return false;
+  const { format, records, groups, blobs, mode } = scope.conflicts;
+  return (format === 2 || format === 3 || format === 4) && range(records, 2, 128)
+    && range(groups, 1, Math.floor(records / 2)) && range(blobs, 1, Math.min(records, 3 * groups))
+    && (mode === "index" || mode === "merge" || mode === "autoMerge");
+}
+
+function sameScope(scope: ConflictScope, original: ConflictScope) {
+  const next = scope?.conflicts;
+  const prior = original.conflicts;
+  return validScope(scope) && next.format === prior.format && next.records === prior.records
+    && next.groups === prior.groups && next.blobs === prior.blobs && next.mode === prior.mode;
+}
+
+function validateEntries(report: ConflictReport) {
+  const { entries, files, indexScope } = report;
+  const { format, groups, records, blobs } = indexScope.conflicts;
+  if (!Array.isArray(entries) || !range(entries.length, groups, 256)) throw new Error();
+  let listed = 0;
+  let staged = 0;
+  let repeated = 0;
+  let minimum = 1;
+  let conflicts = 0;
+  let disk = 0;
+  let outside = false;
+  for (const [i, item] of entries.entries()) {
+    if (!fields(item, item?.role === "unmerged" ? 5 : 3) || item.position !== i + 1) throw new Error();
+    if (item.role === "disk" && item.state === "diskOnly") {
+      outside = true;
+      disk++;
+    } else if (outside) {
+      throw new Error();
+    } else if (item.role === "unmerged") {
+      const sides = [item.base, item.ours, item.theirs].filter((v) => v !== "absent");
+      if (sides.length < 2 || !sides.every(validDifference)) throw new Error();
+      // Every supplied stage compares against the same physical file.
+      // An absent side and a missing working file have different meanings.
+      if (sides.includes("indexOnly")) {
+        if (!sides.every((v) => v === "indexOnly")) throw new Error();
+      } else {
+        disk++;
+      }
+      const matching = sides.filter((v) => v === "unchanged" || v === "modeOnly").length;
+      if (matching > 0) {
+        repeated += matching - 1;
+        if (matching < sides.length) minimum = 2;
+      }
+      listed += sides.length;
+      staged += sides.length;
+      conflicts++;
+    } else if (item.role === "intent" && format !== 2 && (item.state === "present" || item.state === "missing")) {
+      listed++;
+      if (item.state === "present") disk++;
+    } else if ((item.role === "ordinary" || (item.role === "skipped" && format !== 2)) && validDifference(item.state)) {
+      listed++;
+      if (item.state !== "indexOnly") disk++;
+    } else throw new Error();
+  }
+  if (listed !== records || conflicts !== groups || !range(blobs, minimum, staged - repeated) || disk !== files) throw new Error();
+}
+
+async function ask<T>(target: ArchiveTarget, subscriptionId: string, action: ConflictAction) {
+  if (!validId(target.runId) || !target.generation || !subscriptionId || typeof subscriptionId !== "string"
+    || new TextEncoder().encode(subscriptionId).length > 128) throw new Error();
+  const result = await invoke<ArchiveTarget & { subscriptionId: string }>("orchestration_artifact_retirement", {
+    request: { runId: target.runId, generation: target.generation, command: { type: "cleanup",
+      operation: { type: "retainedConflicts", subscriptionId, action } } },
+  });
+  if (!result || result.runId !== target.runId || result.generation !== target.generation
+    || result.subscriptionId !== subscriptionId) throw new Error();
+  const { subscriptionId: _, ...data } = result;
+  return data as T & ArchiveTarget;
+}
+
+function validate(target: ArchiveTarget, view: ConflictInspection) {
+  if (!fields(view, 21) || view.previousAtMs !== null || !validScope(view.indexScope)) throw new Error();
+  const { indexScope: _, ...identity } = view;
+  validateCheckoutInspection(target, identity, true);
+}
+
+export async function inspectConflicts(target: ArchiveTarget, item: Checkout, owner: string) {
+  if (!validId(item.worktreeId) || !validId(item.taskId)) throw new Error();
+  const view = await ask<ConflictInspection | Protected>(target, owner, { type: "inspect", worktreeId: item.worktreeId });
+  if (view.status === "protected") return protectedCheckout(view, item.worktreeId);
+  validate(target, view);
+  if (!item.quarantined || item.state !== "protected" || view.taskId !== item.taskId
+    || view.worktreeId !== item.worktreeId) throw new Error();
+  snapshots.set(view, { owner, json: JSON.stringify(view) });
+  return view;
+}
+
+export async function compareConflicts(target: ArchiveTarget, view: ConflictInspection, owner: string) {
+  const original = snapshots.get(view);
+  snapshots.delete(view);
+  validate(target, view);
+  if (!original || original.owner !== owner || original.json !== JSON.stringify(view)) throw new Error();
+  const answer = await ask<ConflictReport | Protected>(target, owner, {
+    type: "compare", review: view.review, worktreeId: view.worktreeId, confirmed: true,
+  });
+  if (answer.status === "protected") return protectedCheckout(answer, view.worktreeId);
+  if (!fields(answer, 18) || answer.status !== "conflictsReport" || answer.inspection !== view.review
+    || answer.worktreeId !== view.worktreeId || answer.review !== null || answer.gitLocked !== view.gitLocked
+    || answer.quarantined !== true || answer.previousAtMs !== null || answer.gitStatusChecked !== false
+    || answer.checkpointAtMs !== view.checkpointAtMs || answer.expiresAtMs !== view.expiresAtMs
+    || answer.expiresAtMs <= Date.now() || !time(answer.comparedAtMs) || answer.comparedAtMs > Date.now()
+    || answer.comparedAtMs < view.expiresAtMs - 60000 || answer.omittedDirectories !== 0
+    || !range(answer.files, 0, view.limitEntries) || !range(answer.bytes, 0, view.limitBytes)
+    || (!answer.files && answer.bytes !== 0) || !sameScope(answer.indexScope, view.indexScope)) throw new Error();
+  validateEntries(answer);
+  return answer;
+}
+
+export async function dismissConflicts(target: ArchiveTarget, review: string, owner: string) {
+  if (!uuid(review)) throw new Error();
+  const result = await ask<{ status: string; review: string }>(target, owner, { type: "dismiss", review });
+  if (!fields(result, 4) || result.status !== "dismissed" || result.review !== review) throw new Error();
+}

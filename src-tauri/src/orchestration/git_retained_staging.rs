@@ -4,6 +4,8 @@ use super::*;
 use serde::Deserialize;
 use std::io::Read;
 use zeroize::Zeroizing;
+#[path = "git_retained_conflict_proof.rs"]
+mod conflicts;
 #[path = "git_retained_public.rs"]
 mod public;
 pub(in crate::orchestration) use public::RecoveryBlob;
@@ -34,6 +36,8 @@ pub(in crate::orchestration) struct IndexWitness {
     format: Option<Format>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     recovery: Option<public::Original>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    conflicts: Option<conflicts::Origin>,
 }
 
 pub(in crate::orchestration) struct Index {
@@ -42,12 +46,17 @@ pub(in crate::orchestration) struct Index {
     parsed: index::Parsed,
 }
 
-fn check_directory(probe: &Probe) -> Result<()> {
+fn private_parents(probe: &Probe) -> Result<()> {
     for dir in [&probe.common, &probe.worktrees, &probe.local] {
         if stamp(dir, true)?.7 & 0o022 != 0 {
             return Err(Issue::UnsafeEntry);
         }
     }
+    Ok(())
+}
+
+fn check_directory(probe: &Probe) -> Result<()> {
+    private_parents(probe)?;
     // A conflicted merge can have a stage-0 index before completion.
     for marker in [
         "index.lock",
@@ -67,6 +76,10 @@ fn check_directory(probe: &Probe) -> Result<()> {
 
 fn get_stamp(probe: &Probe) -> Result<Stamp> {
     check_directory(probe)?;
+    index_stamp(probe)
+}
+
+fn index_stamp(probe: &Probe) -> Result<Stamp> {
     let mark = regular(&probe.local, "index")?.ok_or(Issue::Unsupported)?;
     if mark.0 != stamp(&probe.local, true)?.0 || mark.7 & 0o7022 != 0 {
         return Err(Issue::UnsafeEntry);
@@ -132,14 +145,12 @@ impl Probe {
         self.read_staging(anchor, check, Purpose::Compressed)
     }
 
-    fn read_staging(
+    fn image_bytes(
         &self,
-        anchor: &Anchor<'_>,
+        mark: Stamp,
         check: &mut impl FnMut() -> bool,
-        purpose: Purpose,
-    ) -> Result<Index> {
-        self.spelling(check)?;
-        let mark = get_stamp(self)?;
+        current: impl Fn(&Self) -> Result<Stamp>,
+    ) -> Result<Zeroizing<Vec<u8>>> {
         let mut file =
             open_path(&self.local, Path::new("index"), false).map_err(|_| Issue::Identity)?;
         if stamp(&file, false)? != mark {
@@ -155,10 +166,22 @@ impl Probe {
         }
         if file.read(&mut [0]).map_err(|_| Issue::Identity)? != 0
             || stamp(&file, false)? != mark
-            || get_stamp(self)? != mark
+            || current(self)? != mark
         {
             return Err(Issue::Identity);
         }
+        Ok(data)
+    }
+
+    fn read_staging(
+        &self,
+        anchor: &Anchor<'_>,
+        check: &mut impl FnMut() -> bool,
+        purpose: Purpose,
+    ) -> Result<Index> {
+        self.spelling(check)?;
+        let mark = get_stamp(self)?;
+        let data = self.image_bytes(mark, check, get_stamp)?;
         let format = match purpose {
             Purpose::Publication => match data.get(4..8) {
                 Some([0, 0, 0, 2]) => None,
@@ -178,6 +201,7 @@ impl Probe {
         let seen = IndexWitness {
             format,
             recovery: None,
+            conflicts: None,
             site: hash(&(site_domain(format), anchor))?,
             image: hash(&(image, mark, hex::encode(Sha256::digest(&*data))))?,
             semantic: parsed.semantic()?,
@@ -283,8 +307,16 @@ impl IndexWitness {
     }
 
     pub fn valid(&self, anchor: &Anchor<'_>) -> Result<bool> {
+        let domain = if let Some(evidence) = &self.conflicts {
+            if self.recovery.is_some() || !evidence.valid() {
+                return Ok(false);
+            }
+            conflicts::DOMAIN
+        } else {
+            site_domain(self.format)
+        };
         Ok(self.recovery.as_ref().is_none_or(public::Original::valid)
-            && self.site == hash(&(site_domain(self.format), anchor))?
+            && self.site == hash(&(domain, anchor))?
             && [&self.image, &self.semantic].iter().all(|v| {
                 v.len() == 64
                     && v.bytes()
@@ -353,7 +385,13 @@ impl IndexWitness {
             common_digest: &hash(&(&common_path, object(&common)?))?,
         };
         let probe = anchor.verify(check)?;
-        let stage = probe.read_staging(&anchor, check, Purpose::Publication)?;
+        let stage = match probe.read_staging(&anchor, check, Purpose::Publication) {
+            Ok(stage) => stage,
+            Err(Issue::Unsupported | Issue::Busy) => {
+                return conflicts::capture(&anchor, &probe, check, publication);
+            }
+            Err(reason) => return Err(reason),
+        };
         // A missing or ineligible public object cannot erase the
         // independent index proof needed by older preservation paths.
         let recovery = stage.capture_public(&probe, check).ok();

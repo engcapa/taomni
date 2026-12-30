@@ -9,7 +9,7 @@ const TEXT: &str = "Reviewed public result\nThe staged version.";
 const RECEIPT: &str = "artifact.retire.v1.staged-copy.wt-d-1";
 const POLICY: &str = "worktree.staged.private.v1";
 
-fn oid(data: &[u8]) -> [u8; 20] {
+pub(super) fn oid(data: &[u8]) -> [u8; 20] {
     let mut hash = Sha1::new();
     hash.update(format!("blob {}\0", data.len()));
     hash.update(data);
@@ -20,7 +20,7 @@ fn zlib(raw: &[u8]) -> Vec<u8> {
     zip.write_all(raw).unwrap();
     zip.finish().unwrap()
 }
-fn wrap(bytes: &[u8]) -> Vec<u8> {
+pub(super) fn wrap(bytes: &[u8]) -> Vec<u8> {
     let mut data = format!("blob {}\0", bytes.len()).into_bytes();
     data.extend_from_slice(bytes);
     zlib(&data)
@@ -98,7 +98,7 @@ fn destination(f: &Fixture, v: &Value) -> PathBuf {
         .join(format!("recovered-stage-{op}"))
         .join("public.txt")
 }
-fn object_path(f: &Fixture, bytes: &[u8]) -> PathBuf {
+pub(super) fn object_path(f: &Fixture, bytes: &[u8]) -> PathBuf {
     let id = hex::encode(oid(bytes));
     f.origin
         .repo
@@ -107,10 +107,10 @@ fn object_path(f: &Fixture, bytes: &[u8]) -> PathBuf {
         .join(&id[..2])
         .join(&id[2..])
 }
-fn private(path: &Path, mode: u32) {
+pub(super) fn private(path: &Path, mode: u32) {
     fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
 }
-fn create(path: &Path, body: &[u8], mode: u32) {
+pub(super) fn create(path: &Path, body: &[u8], mode: u32) {
     let mut file = fs::OpenOptions::new()
         .mode(mode)
         .write(true)
@@ -165,7 +165,7 @@ fn build(
     create(&object, wire, 0o400);
     f
 }
-fn boundary(f: &Fixture, after: bool) -> (IndexWitness, Option<String>) {
+pub(super) fn boundary(f: &Fixture, after: bool) -> (IndexWitness, Option<String>) {
     let tree = f
         .owner
         .with_store(|s| Ok::<_, String>(Entry::retained(s, ID).unwrap().tree))

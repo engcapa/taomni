@@ -62,8 +62,27 @@ impl Evidence {
     ) -> Result<Self> {
         let artifact = candidate.artifact.as_ref().ok_or_else(changed)?;
         let prior = staging::load(s, artifact)?;
+        if basis == Basis::Conflicts {
+            let proof = prior
+                .as_ref()
+                .filter(|p| p.conflicted())
+                .ok_or_else(changed)?;
+            if hold.as_deref() != Some("unresolved")
+                || candidate.prior.is_some()
+                || !proof.valid(&candidate.anchor()).map_err(|_| changed())?
+            {
+                return Err(changed());
+            }
+            return Ok(Self {
+                prior,
+                hold,
+                v3: None,
+                v4: None,
+            });
+        }
         if let Some(proof) = &prior
-            && (proof.v3() != (basis == Basis::IndexV3)
+            && (proof.conflicted()
+                || proof.v3() != (basis == Basis::IndexV3)
                 || proof.v4() != (basis == Basis::IndexV4)
                 || !proof.valid(&candidate.anchor()).map_err(|_| changed())?)
         {
@@ -85,7 +104,9 @@ impl Evidence {
     }
 
     pub(super) fn basis(&self) -> Basis {
-        if self.v4.is_some() {
+        if self.prior.as_ref().is_some_and(IndexWitness::conflicted) {
+            Basis::Conflicts
+        } else if self.v4.is_some() {
             Basis::IndexV4
         } else if self.v3.is_some() {
             Basis::IndexV3
@@ -112,6 +133,9 @@ impl Evidence {
     pub(super) fn scope(&self) -> Value {
         let mut scope =
             json!({"recorded":self.prior.is_some(),"hold":self.hold,"limitBytes":MAX_INDEX_BYTES});
+        if let Some(details) = self.prior.as_ref().and_then(IndexWitness::conflict_scope) {
+            scope["conflicts"] = details;
+        }
         if let Some(history) = self.v3.as_ref().or(self.v4.as_ref()) {
             scope["format"] = json!(if self.v4.is_some() { 4 } else { 3 });
             scope["observedAtMs"] = json!(history.time());
@@ -198,5 +222,58 @@ pub(super) fn compare(
             "gitLocked":probe.locked,"previousAtMs":candidate.prior.as_ref().map(|p|p.time),
             "quarantined":true,"staging":observed.report});
         Ok(candidate.project(view, Some(observed.sample.omitted)))
+    })
+}
+
+// Current comparison only. The independent capture is mandatory and
+// no observation, object lookup token or further decision is returned.
+pub(super) fn compare_conflicts(
+    candidate: &Candidate,
+    anchor: &Anchor<'_>,
+    probe: &Probe,
+    claim: &Claim<'_, '_>,
+    ticket: &Ticket,
+) -> Result<Value> {
+    let evidence = candidate.index.as_ref().ok_or_else(changed)?;
+    let artifact = candidate.artifact.as_ref().ok_or_else(changed)?;
+    let prior = evidence.prior.as_ref().ok_or_else(changed)?;
+    let ctx = claim.context;
+    if ticket.sample.is_some()
+        || ticket.worktree != candidate.item.key
+        || evidence.basis() != Basis::Conflicts
+        || ticket.target != Basis::Conflicts.target(ctx)?
+    {
+        return Err(changed());
+    }
+    let measured = match probe.verify_conflicts(
+        anchor,
+        prior,
+        &artifact.reference,
+        &artifact.tree,
+        &mut || claim.live(),
+    ) {
+        Ok(v) => v,
+        Err(issue) => return claim.reject(candidate, issue),
+    };
+    ctx.service.commit_admitted(COMMAND,ctx.epoch,|s|{
+        let now=claim.check(s)?;
+        candidate.current(s,ctx.run,now,probe,&ticket.stamp)?;
+        measured.recheck(probe).map_err(|_| changed())?;
+        let finished=claim.check(s)?;
+        let sub=ctx.index_owner.ok_or_else(changed)?;
+        let sample=&measured.sample;
+        let response=candidate.project(json!({
+            "status":"conflictsReport","worktreeId":ticket.worktree,
+            "inspection":ticket.id,"review":Value::Null,"expiresAtMs":ticket.created+TTL,
+            "comparedAtMs":finished,"files":sample.files,"bytes":sample.bytes,"gitLocked":probe.locked,
+            "previousAtMs":Value::Null,"quarantined":true,"entries":measured.details
+        }),Some(0));
+        ctx.service.with_owner_subscription(sub,||{
+            if !(ticket.created..ticket.created.saturating_add(TTL)).contains(&now_ms()) {
+                return Err(changed())
+            }
+            clear(s)?;
+            Ok(response)
+        })
     })
 }

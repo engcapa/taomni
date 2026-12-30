@@ -718,3 +718,34 @@ dialogs:
         key: Space
     - wait_for: '[data-testid="fleet-job-review"]:enabled'
     - click: '[data-testid="fleet-job-review"]'
+  - slug: agent-retained-conflicts-browser
+    title: Conflict stage review traps focus and returns to the original archived checkout entry
+    covers:
+    - F-WS-6
+    fixtures:
+    - reset_db
+    modes:
+    - browser
+    native_evidence: TC-AGENT-204 calls for real Unix main-owner and isolated Git evidence. TC-UIC-DLG-explorer-global-search
+      covers the packaged ModalSurface.
+    tags:
+    - agents
+    timeout_sec: 110
+    panel: fleet-conflict-dialog
+    heading: Read-only conflict review
+    initial: fleet-conflict-dialog-cancel
+    first: fleet-conflict-choice
+    to_first:
+    - Shift+Tab
+    last: fleet-conflict-next
+    return_to: fleet-conflict-open
+    open:
+    - open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&retained=1&retainedTree=1&retainedIndex=1&retainedIndexV3=1&retainedIndexV4=1&retainedConflicts=1&stageRecovery=1
+    - vault_first_run: qa-agent-204
+    - wait_for: '[data-testid="welcome-panel"]'
+    - click: '[data-testid="language-switcher"]'
+    - click: '[data-testid="language-option-en"]'
+    - click: '[data-testid="home-open-agents"]'
+    - wait_for: '[data-testid="fleet-task-item-T-143"]'
+    - click: '[data-testid="fleet-task-item-T-143"]'
+    - click: '[data-testid="fleet-conflict-open"]'

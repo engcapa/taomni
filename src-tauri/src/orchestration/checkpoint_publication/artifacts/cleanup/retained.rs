@@ -138,9 +138,11 @@ impl Candidate {
         }
         let artifact = match basis {
             Basis::Fingerprint => None,
-            Basis::Checkpoint | Basis::Index | Basis::IndexV3 | Basis::IndexV4 => {
-                Some(tree::original(s, run, &mut item, &raw.fingerprint)?)
-            }
+            Basis::Checkpoint
+            | Basis::Index
+            | Basis::IndexV3
+            | Basis::IndexV4
+            | Basis::Conflicts => Some(tree::original(s, run, &mut item, &raw.fingerprint)?),
         };
         let prior = record::load(s, &item, now, artifact.as_ref().map(|v| v.preserved))?;
         let mut candidate = Self {
@@ -427,6 +429,9 @@ fn sample(
     let measured = match basis {
         Basis::Fingerprint => probe.sample(source.head, &mut || claim.live()),
         Basis::Checkpoint => probe.sample_tree(source.head, &mut || claim.live()),
+        Basis::Conflicts => {
+            return index::compare_conflicts(&candidate, &source, &probe, &claim, &ticket);
+        }
         Basis::Index | Basis::IndexV3 | Basis::IndexV4 => {
             return index::compare(&candidate, &source, &probe, &claim, &ticket, reviewed);
         }
@@ -554,7 +559,7 @@ pub(super) fn execute(ctx: &Context<'_>, action: Action, basis: Basis) -> Result
             worktree_id,
             review,
             confirmed,
-        } if basis != Basis::Index && refs::segment(&worktree_id) => {
+        } if !matches!(basis, Basis::Index | Basis::Conflicts) && refs::segment(&worktree_id) => {
             sample(ctx, &review, &worktree_id, confirmed, true, basis, None)
         }
         Action::Dismiss { review } => dismiss(ctx, &review, basis),

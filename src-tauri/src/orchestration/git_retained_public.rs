@@ -6,6 +6,9 @@ use crate::orchestration::worktree_mgr::inputs::public::{LIMIT, public};
 use flate2::{Decompress, FlushDecompress, Status};
 
 const WIRE: u64 = 16 * 1024;
+#[path = "git_retained_conflict_objects.rs"]
+mod conflicts;
+pub(super) use conflicts::Objects;
 
 #[derive(Serialize, Deserialize, PartialEq, Eq, Clone)]
 #[serde(deny_unknown_fields)]
@@ -37,6 +40,7 @@ impl Original {
 impl IndexWitness {
     fn same_index(&self, other: &Self) -> bool {
         self.format == other.format
+            && self.conflicts == other.conflicts
             && self.site == other.site
             && self.image == other.image
             && self.semantic == other.semantic
@@ -48,6 +52,11 @@ impl IndexWitness {
         if !self.same_index(after) {
             return false;
         }
+        if let Some(evidence) = &mut self.conflicts {
+            return self.recovery.is_none()
+                && after.recovery.is_none()
+                && evidence.attach(publication);
+        }
         self.recovery = self.recovery.as_ref().and_then(|prior| {
             if after.recovery.as_ref() != Some(prior) {
                 return None;
@@ -58,6 +67,9 @@ impl IndexWitness {
     }
 
     pub fn recovery_slot(&self) -> Option<(u8, u16)> {
+        if self.conflicts.is_some() {
+            return None;
+        }
         let record = self.recovery.as_ref()?;
         if !record.valid() {
             return None;

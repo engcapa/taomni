@@ -1,0 +1,190 @@
+//! Only a stationary index or the fixed single-head merge marker family
+//! can be reviewed. No merge message, user path or arbitrary ref is read.
+use super::*;
+use std::collections::BTreeSet;
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(super) enum Mode {
+    Index,
+    Merge,
+    AutoMerge,
+}
+
+const KNOWN: [&str; 5] = [
+    "MERGE_HEAD",
+    "ORIG_HEAD",
+    "AUTO_MERGE",
+    "MERGE_MODE",
+    "MERGE_MSG",
+];
+const STOP: [&str; 10] = [
+    "CHERRY_PICK_HEAD",
+    "REVERT_HEAD",
+    "REBASE_HEAD",
+    "rebase-apply",
+    "rebase-merge",
+    "sequencer",
+    "BISECT_START",
+    "BISECT_LOG",
+    "MERGE_AUTOSTASH",
+    "SQUASH_MSG",
+];
+
+#[derive(Serialize)]
+pub(super) struct State {
+    pub(super) mode: Mode,
+    pub(super) commits: Vec<tree::Oid>,
+    pub(super) auto: Option<tree::Oid>,
+    files: Vec<Option<Stamp>>,
+    directories: Vec<(u64, u64, u32)>,
+    // A transient change within one observation must invalidate it.
+    // Later publications can update unrelated refs in the common root.
+    #[serde(skip)]
+    local: Stamp,
+}
+
+fn permissions(probe: &Probe) -> Result<Vec<(u64, u64, u32)>> {
+    let mut out = Vec::new();
+    let device = stamp(&probe.common, true)?.0;
+    for dir in [
+        &probe.common,
+        &probe.worktrees,
+        &probe.local,
+        &probe.checkout,
+    ] {
+        let m = stamp(dir, true)?;
+        if m.0 != device || m.7 & 0o7022 != 0 {
+            return Err(Issue::UnsafeEntry);
+        }
+        out.push((m.0, m.1, m.7));
+    }
+    Ok(out)
+}
+
+fn files(probe: &Probe) -> Result<Vec<Option<Stamp>>> {
+    for name in STOP {
+        idle(&probe.local, name)?;
+    }
+    idle(&probe.local, "index.lock")?;
+    let dev = stamp(&probe.local, true)?.0;
+    let mut out = Vec::new();
+    for name in KNOWN {
+        idle(&probe.local, &format!("{name}.lock"))?;
+        let value = regular(&probe.local, name)?;
+        if let Some(m) = value
+            && (m.0 != dev
+                || m.7 & 0o7133 != 0
+                || m.7 & 0o400 == 0
+                || m.2
+                    > match name {
+                        "MERGE_MSG" => 512 * 1024,
+                        "MERGE_MODE" => 64,
+                        _ => 41,
+                    })
+        {
+            return Err(Issue::UnsafeEntry);
+        }
+        out.push(value);
+    }
+    Ok(out)
+}
+
+fn read_id(probe: &Probe, name: &str) -> Result<tree::Oid> {
+    let bytes = read(&probe.local, Path::new(name), 41).map_err(|_| Issue::Linkage)?;
+    let text = bytes.strip_suffix('\n').ok_or(Issue::Unsupported)?;
+    if !oid(text) {
+        return Err(Issue::Unsupported);
+    }
+    let mut value = [0; 20];
+    hex::decode_to_slice(text, &mut value).map_err(|_| Issue::Unsupported)?;
+    Ok(value)
+}
+
+impl State {
+    pub(super) fn read(
+        probe: &Probe,
+        anchor: &Anchor<'_>,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<Self> {
+        let directories = permissions(probe)?;
+        let local = stamp(&probe.local, true)?;
+        let mut seen = BTreeSet::new();
+        probe.spelling(check)?;
+        for (i, item) in Dir::read_from(&probe.local)
+            .map_err(|_| Issue::Linkage)?
+            .enumerate()
+        {
+            if !check() {
+                return Err(Issue::Interrupted);
+            }
+            if i >= 514 {
+                return Err(Issue::Limit);
+            }
+            let raw = item.map_err(|_| Issue::Linkage)?;
+            let name = raw.file_name().to_str().map_err(|_| Issue::Unsupported)?;
+            if name.to_ascii_lowercase().ends_with(".lock")
+                || STOP.iter().any(|x| x.eq_ignore_ascii_case(name))
+            {
+                return Err(Issue::Busy);
+            }
+            if let Some(canonical) = KNOWN.iter().find(|key| key.eq_ignore_ascii_case(name)) {
+                if name != *canonical || !seen.insert(*canonical) {
+                    return Err(Issue::Identity);
+                }
+            } else if name.to_ascii_uppercase().starts_with("MERGE_") {
+                return Err(Issue::Unsupported);
+            }
+        }
+        let files = files(probe)?;
+        if KNOWN
+            .iter()
+            .zip(&files)
+            .any(|(name, mark)| seen.contains(*name) != mark.is_some())
+        {
+            return Err(Issue::Identity);
+        }
+        let mut state = Self {
+            mode: Mode::Index,
+            commits: Vec::new(),
+            auto: None,
+            files,
+            local,
+            directories,
+        };
+        if seen.contains("MERGE_HEAD") {
+            if !seen.contains("ORIG_HEAD")
+                || !seen.contains("MERGE_MODE")
+                || !seen.contains("MERGE_MSG")
+            {
+                return Err(Issue::Partial);
+            }
+            let from = read_id(probe, "ORIG_HEAD")?;
+            let other = read_id(probe, "MERGE_HEAD")?;
+            if hex::encode(from) != anchor.head || from == other {
+                return Err(Issue::Identity);
+            }
+            state.commits = vec![from, other];
+            state.mode = Mode::Merge;
+            if seen.contains("AUTO_MERGE") {
+                state.auto = Some(read_id(probe, "AUTO_MERGE")?);
+                state.mode = Mode::AutoMerge;
+            }
+        } else if seen.iter().any(|v| *v != "ORIG_HEAD") {
+            return Err(Issue::Partial);
+        }
+        state.recheck(probe)?;
+        Ok(state)
+    }
+
+    pub(super) fn recheck(&self, probe: &Probe) -> Result<()> {
+        if permissions(probe)? != self.directories
+            || stamp(&probe.local, true)? != self.local
+            || files(probe)? != self.files
+            || stamp(&probe.local, true)? != self.local
+        {
+            return Err(Issue::Identity);
+        }
+        Ok(())
+    }
+}

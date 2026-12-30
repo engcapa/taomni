@@ -287,7 +287,7 @@ pub(in crate::orchestration) fn requires_hold(s: &OrchestrationStore, id: &str) 
     }
     let row = Entry::read(s, id)?;
     let proof = load(s, &row)?.ok_or_else(changed)?;
-    Ok(proof.v3() || proof.v4())
+    Ok(proof.v3() || proof.v4() || proof.conflicted())
 }
 
 // Called only by the pre-existing, separately approved artifact retirement.

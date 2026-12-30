@@ -7,6 +7,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[path = "git_retained_compressed.rs"]
 mod compressed;
+#[path = "git_retained_conflict_rows.rs"]
+mod conflicts;
+pub(super) use conflicts::Unmerged;
 #[path = "git_retained_extended.rs"]
 mod extended;
 
@@ -25,7 +28,7 @@ fn number(raw: &[u8]) -> Result<usize> {
     usize::try_from(u32::from_be_bytes(b)).map_err(|_| Issue::Limit)
 }
 
-fn subpath(value: &str) -> bool {
+pub(super) fn subpath(value: &str) -> bool {
     (1..=255).contains(&value.len())
         && !matches!(value, "." | "..")
         && !value.eq_ignore_ascii_case(".git")

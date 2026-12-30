@@ -18738,6 +18738,82 @@ controls:
   selector: '[data-testid="fleet-stage-copy-next"]'
   kind: interactive
   optional: true
+- id: fleet-conflict-open
+  selector: '[data-testid="fleet-conflict-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-conflict-error
+  selector: '[data-testid="fleet-conflict-error"]'
+  kind: display
+  optional: true
+- id: fleet-conflict-dialog
+  selector: '[data-testid="fleet-conflict-dialog"]'
+  kind: display
+  optional: true
+- id: fleet-conflict-dialog-cancel
+  selector: '[data-testid="fleet-conflict-dialog-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-conflict-dialog-confirm
+  selector: '[data-testid="fleet-conflict-dialog-confirm"]'
+  kind: interactive
+  optional: true
+- id: fleet-conflict-back
+  selector: '[data-testid="fleet-conflict-back"]'
+  kind: interactive
+  optional: true
+- id: fleet-conflict-next
+  selector: '[data-testid="fleet-conflict-next"]'
+  kind: interactive
+  optional: true
+- id: fleet-conflict-inspect
+  selector: '[data-testid="fleet-conflict-inspect"]'
+  kind: interactive
+  optional: true
+- id: fleet-conflict-choice
+  selector: '[data-testid="fleet-conflict-choice"]'
+  kind: interactive
+  optional: true
+- id: fleet-conflict-block
+  selector: '[data-testid="fleet-conflict-block"]'
+  kind: display
+  optional: true
+- id: fleet-conflict-expired
+  selector: '[data-testid="fleet-conflict-expired"]'
+  kind: display
+  optional: true
+- id: fleet-conflict-source
+  selector: '[data-testid="fleet-conflict-source"]'
+  kind: display
+  optional: true
+- id: fleet-conflict-origin
+  selector: '[data-testid="fleet-conflict-origin"]'
+  kind: display
+  optional: true
+- id: fleet-conflict-limits
+  selector: '[data-testid="fleet-conflict-limits"]'
+  kind: display
+  optional: true
+- id: fleet-conflict-consent
+  selector: '[data-testid="fleet-conflict-consent"]'
+  kind: interactive
+  optional: true
+- id: fleet-conflict-report
+  selector: '[data-testid="fleet-conflict-report"]'
+  kind: display
+  optional: true
+- id: fleet-conflict-range
+  selector: '[data-testid="fleet-conflict-range"]'
+  kind: interactive
+  optional: true
+- id: fleet-conflict-entries
+  selector: '[data-testid="fleet-conflict-entries"]'
+  kind: display
+  optional: true
+- id: fleet-conflict-preserve
+  selector: '[data-testid="fleet-conflict-preserve"]'
+  kind: display
+  optional: true
 - id: fleet-stage-copy-open
   selector: '[data-testid="fleet-stage-copy-open"]'
   kind: interactive
@@ -22362,6 +22438,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R866–R870 的 TC-AGENT-204 核对原发布前后已有独立证据的 Unix Git 冲突阶段。本人确认后按匿名序号只读比较基线、本侧及对侧和工作文件，覆盖多文件、单侧缺失、磁盘删除、过期、撤回与错配拒绝，原隔离与清理限制保持不变。TC-UIC-DLG-agent-retained-conflicts-browser 复核本窗口对话框和焦点。真实 Git、进程退出和权限另需受控托管证据。
 
 R861–R865 的 TC-AGENT-203 只允许复核专用 SSH 开发服务的单次就绪查询。计划、主机密钥、代理、开启、查询、停止、回执与撤销分开，托管 OpenSSH、实际 TTL 和 CLI 需逐项取证。
 

@@ -364,6 +364,11 @@ jobs:
           for version in 2 3 4; do
             grep -F "Verified independent Git v$version public staged copy and restart" ../evidence/stage-copy.log
           done
+          timeout 8m cargo test --locked --lib orchestration_native_conflict_index_ -- --ignored --nocapture --test-threads=1 2>&1 | tee ../evidence/checkout-conflicts.log
+          grep -F 'test result: ok. 2 passed; 0 failed; 0 ignored' ../evidence/checkout-conflicts.log
+          for result in 'v2 unmerged stages merge=false' 'v3 unmerged stages merge=false' 'v4 unmerged stages merge=true'; do
+            test "$(grep -Fc "Verified Git $result without mutation" ../evidence/checkout-conflicts.log)" -eq 1
+          done
           timeout 5m cargo test --locked --lib orchestration_native_worktree_input_copies_only_the_selected_public_sample_after_approval -- --ignored --test-threads=1 2>&1 | tee ../evidence/worktree-input.log
           grep -F 'orchestration_native_worktree_input_copies_only_the_selected_public_sample_after_approval ... ok' ../evidence/worktree-input.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/worktree-input.log

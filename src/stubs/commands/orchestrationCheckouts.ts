@@ -1,3 +1,4 @@
+import type { ConflictAction, ConflictEntry, ConflictScope } from "../../lib/orchestration/retainedConflicts";
 import type { RecoveryAction } from "../../lib/orchestration/stageRecovery";
 import { interruptStageRecovery, resetStageRecovery, stageFixture } from "./orchestrationStageRecovery";
 import type { IndexAction } from "../../lib/orchestration/retainedIndex";
@@ -11,11 +12,12 @@ type Command = Operation | { type: "retained"; action: RetainedAction }
   | { type: "retainedTree"; action: RetainedAction }
   | { type: "stageRecovery"; action: RecoveryAction; subscriptionId: string }
   | { type: "retainedIndex"; action: IndexAction }
+  | { type: "retainedConflicts"; action: ConflictAction; subscriptionId: string }
   | { type: "retainedIndexV3"; action: RetainedAction; subscriptionId: string }
   | { type: "retainedIndexV4"; action: RetainedAction; subscriptionId: string; reviewedEntries?: unknown }
   | { type: "registration"; action: RegistrationAction }
   | { type: "unregistered"; action: RegistrationAction };
-type Ticket = { extended?: string; version?: 3 | 4; index?: boolean; tree: boolean; unregistered: boolean; generation: string; review: string; worktreeId: string; expiresAtMs: number;
+type Ticket = { conflictOwner?: string; extended?: string; version?: 3 | 4; index?: boolean; tree: boolean; unregistered: boolean; generation: string; review: string; worktreeId: string; expiresAtMs: number;
   purpose: "cleanup" | "compare" | "keep" | "verify" | "record" };
 
 let bound: Ticket | undefined;
@@ -39,9 +41,10 @@ function issue(generation: string, worktreeId: string, purpose: Ticket["purpose"
   return { review, expiresAtMs };
 }
 
-function claim(generation: string, review: string, kind: "cleanup" | "retained" | "retainedTree" | "retainedIndex" | "retainedIndexV3" | "retainedIndexV4" | "registration" | "unregistered") {
+function claim(generation: string, review: string, kind: "cleanup" | "retained" | "retainedTree" | "retainedIndex" | "retainedIndexV3" | "retainedIndexV4" | "retainedConflicts" | "registration" | "unregistered") {
   const ticket = bound;
-  const scope = ticket?.extended ? (ticket.version === 4 ? "retainedIndexV4" : "retainedIndexV3")
+  const scope = ticket?.conflictOwner ? "retainedConflicts"
+    : ticket?.extended ? (ticket.version === 4 ? "retainedIndexV4" : "retainedIndexV3")
     : ticket?.index ? "retainedIndex" : ticket?.tree ? "retainedTree" : ticket?.unregistered ? "unregistered" : ticket?.purpose === "cleanup" ? "cleanup"
     : ticket?.purpose === "verify" || ticket?.purpose === "record" ? "registration" : "retained";
   if (!ticket || ticket.review !== review || ticket.generation !== generation || scope !== kind) {
@@ -333,6 +336,11 @@ export function checkoutFixture(request: ArchiveTarget & { command: { operation:
   if (operation.type === "inspect" || ("action" in operation && operation.action.type === "inspect")) {
     interruptStageRecovery();
   }
+  const conflicts = staging && new URLSearchParams(location.search).get("retainedConflicts") === "1";
+  if (operation.type === "retainedConflicts") {
+    if (!conflicts || !operation.subscriptionId) throw new Error();
+    return conflictFixture({ ...target, subscriptionId: operation.subscriptionId }, operation.action);
+  }
   if (operation.type === "retainedIndexV3" || operation.type === "retainedIndexV4") {
     if (!staging || new URLSearchParams(location.search).get(operation.type) !== "1") throw new Error();
     if (operation.type === "retainedIndexV4" && (operation.action.type === "keep"
@@ -361,7 +369,7 @@ export function checkoutFixture(request: ArchiveTarget & { command: { operation:
   const row = (i: number) => ({
     worktreeId: "wt-d-" + String(i).padStart(2, "0"), taskId: "T-" + (140 + i),
     quarantined: i === 2 || ((retained || registration) && i >= 3),
-    state: i === 3 || (staging && [5, 7, 8].includes(i)) || (unregistered && i >= 12) || (retained && saved?.generation === generation && i === 5)
+    state: i === 3 || (conflicts && [6, 9, 10, 11].includes(i)) || (staging && [5, 7, 8].includes(i)) || (unregistered && i >= 12) || (retained && saved?.generation === generation && i === 5)
       || (registration && (i === 8 || i === 9 || i === 11))
       ? "protected" : i === 4 ? "observed" : "check",
   });
@@ -394,4 +402,59 @@ export function checkoutFixture(request: ArchiveTarget & { command: { operation:
   if (!operation.confirmed || ticket.worktreeId !== worktreeId || ticket.expiresAtMs <= Date.now()
     || decision !== operation.decision) throw new Error();
   return { ...selected, review: operation.review, filesChanged: false, status: known ? "receiptClosed" : "absenceRecorded" };
+}
+
+function conflictFixture(target: ArchiveTarget & { subscriptionId: string }, action: ConflictAction) {
+  const { generation, subscriptionId } = target;
+  if (action.type !== "inspect" && bound?.conflictOwner !== subscriptionId) throw new Error();
+  if (action.type === "dismiss") {
+    claim(generation, action.review, "retainedConflicts");
+    return { ...target, status: "dismissed", review: action.review };
+  }
+  const { worktreeId } = action;
+  const dispatchId = worktreeId.slice(3);
+  const n = Number(dispatchId.slice(-2));
+  const taskId = "T-" + (140 + n);
+  const protect = (reason: string) => ({ ...target, status: "protected", worktreeId, reason });
+  const format = n === 11 ? 2 : n === 9 ? 3 : 4;
+  const entries: ConflictEntry[] = [
+    { position: 1, role: "unmerged", base: "contentOnly", ours: "unchanged", theirs: "contentAndMode" },
+    { position: 2, role: "unmerged", base: "absent", ours: "modeOnly", theirs: "unchanged" },
+    { position: 3, role: "unmerged", base: "indexOnly", ours: "absent", theirs: "indexOnly" },
+    { position: 4, role: "unmerged", base: "unchanged", ours: "contentOnly", theirs: "absent" },
+    { position: 5, role: "ordinary", state: "indexOnly" },
+    { position: 6, role: format === 2 ? "ordinary" : "skipped", state: "contentOnly" },
+    { position: 7, role: format === 2 ? "ordinary" : "intent", state: format === 2 ? "unchanged" : "present" },
+    { position: 8, role: "disk", state: "diskOnly" },
+  ];
+  const indexScope: ConflictScope = { recorded: true, limitBytes: 131072, hold: "unresolved", conflicts: {
+    format, records: 12, groups: 4, blobs: 7, mode: n === 11 ? "index" : n === 9 ? "merge" : "autoMerge",
+  } };
+  const shared = { ...target, worktreeId, gitLocked: true, quarantined: true, checkpointAtMs: 1699999990000,
+    gitStatusChecked: false, previousAtMs: null, indexScope };
+  if (action.type === "inspect") {
+    bound = undefined;
+    if (n === 1) return protect("notQuarantined");
+    if (n === 3) return protect("noOrigin");
+    if (n === 6) return protect("unverified");
+    if (![5, 7, 8, 9, 10, 11].includes(n)) return protect("otherReceipt");
+    const review = crypto.randomUUID();
+    const expiresAtMs = Date.now() + (n === 10 ? 2200 : 60000);
+    bound = { generation, review, expiresAtMs, worktreeId, conflictOwner: subscriptionId,
+      purpose: "compare", tree: false, unregistered: false };
+    return { ...shared, status: "inspection", review, taskId, dispatchId, expiresAtMs, startedAtMs: 1700000000000,
+      limitEntries: 128, limitBytes: 16777216, repoRoot: "/disposable/source",
+      checkout: "/disposable/trees/" + target.runId + "/" + dispatchId, branch: "taomni/attempt/" + dispatchId, head: "b".repeat(40) };
+  }
+  const original = claim(generation, action.review, "retainedConflicts");
+  if (original.worktreeId !== worktreeId || original.purpose !== "compare" || !action.confirmed || original.expiresAtMs <= Date.now()) {
+    throw new Error();
+  }
+  if (n === 7) return protect("identity");
+  if (n === 8) return protect("unsupported");
+  const flags = new URLSearchParams(location.search);
+  if (flags.has("conflictsLost")) throw new Error();
+  if (flags.has("conflictsUnsafe")) Object.assign(entries[0], { path: "withheld.txt" });
+  return { ...shared, status: "conflictsReport", files: 6, bytes: 1024, comparedAtMs: Date.now(), omittedDirectories: 0,
+    expiresAtMs: original.expiresAtMs, review: null, inspection: action.review, entries };
 }

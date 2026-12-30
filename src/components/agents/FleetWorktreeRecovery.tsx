@@ -11,6 +11,7 @@ import { Modal } from "../ui/Modal";
 import { FleetUnregistered } from "./FleetUnregistered";
 import { FleetRegistration } from "./FleetRegistration";
 import { FleetExtendedIndex } from "./FleetExtendedIndex";
+import { FleetConflictStages } from "./FleetConflictStages";
 import { FleetStageRecovery } from "./FleetStageRecovery";
 import { FleetStagingReview } from "./FleetStagingReview";
 import { FleetRetainedCheckout } from "./FleetRetainedCheckout";
@@ -27,6 +28,9 @@ export function FleetWorktreeRecovery({ epoch, ...target }: ArchiveTarget & { ep
   const allowStageCopy = fleet((s) => s.connected && s.windowLabel === "main" && s.generation === target.generation
     && s.runs.some((run) => run.id === target.runId && run.state === "archived")
     && s.capabilities.includes("worktree.recovery") && s.capabilities.includes("worktree.stageRecovery"));
+  const allowConflicts = fleet((s) => s.connected && s.windowLabel === "main" && s.generation === target.generation
+    && s.runs.some((run) => run.id === target.runId && run.state === "archived")
+    && s.capabilities.includes("worktree.recovery") && s.capabilities.includes("worktree.retainedConflicts"));
   const copyUnlocked = vault((s) => s.securityEpoch === epoch && s.state === "unlocked" && !s.requiresUnlock && !s.transitionPending);
   const allowCompressed = fleet((s) => s.capabilities.includes("worktree.retainedIndexV4"));
   const allowExtended = fleet((s) => s.capabilities.includes("worktree.retainedIndexV3"));
@@ -35,7 +39,7 @@ export function FleetWorktreeRecovery({ epoch, ...target }: ArchiveTarget & { ep
   const registration = fleet((s) => !s.loading && s.capabilities.includes("worktree.registration") && s.subscriptionId);
   const unregistered = fleet((s) => !s.loading && s.capabilities.includes("worktree.unregistered")
     && s.capabilities.includes("worktree.retained") && s.subscriptionId);
-  const [reviewing, setReviewing] = useState<"copy" | "retained" | "index" | "extended" | "compressed" | "registration" | "unregistered">();
+  const [reviewing, setReviewing] = useState<"copy" | "conflicts" | "retained" | "index" | "extended" | "compressed" | "registration" | "unregistered">();
   const other = useRef<symbol | undefined>(undefined);
   const [page, setPage] = useState<Inventory>();
   const [selected, setSelected] = useState("");
@@ -154,6 +158,10 @@ export function FleetWorktreeRecovery({ epoch, ...target }: ArchiveTarget & { ep
       <FleetStagingReview key={"index-" + subscription} {...target} epoch={epoch}
         begin={() => begin("index")} subscription={subscription}
         disabled={!!busy || !!page || (!!reviewing && reviewing !== "index")} />}
+    {subscription && allowTree && allowIndex && allowConflicts && copyUnlocked &&
+      <FleetConflictStages key={JSON.stringify(["conflicts", target.runId, target.generation, subscription, epoch])}
+        {...target} epoch={epoch} begin={() => begin("conflicts")} subscription={subscription}
+        disabled={!!busy || !!page || (!!reviewing && reviewing !== "conflicts")} />}
     {subscription && allowTree && allowIndex && allowStageCopy && copyUnlocked &&
       <FleetStageRecovery key={JSON.stringify([target.runId, target.generation, subscription, epoch])} {...target} epoch={epoch}
         begin={() => begin("copy")} subscription={subscription}

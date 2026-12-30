@@ -176,6 +176,14 @@ orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests
 orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::r666_old_fingerprint_and_link_decisions_never_adopt_an_observation_or_its_confirmation
 orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::r666_only_the_complete_published_tree_can_match_originally_dirty_files_and_keep_a_private_receipt
 orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::r666_packed_original_is_recognized_but_retargeted_symbolic_ambiguous_busy_or_missing_refs_are_protected
+orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::conflicts::r866_a_single_original_merge_and_auto_tree_require_consistent_heads_and_marker_identities
+orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::conflicts::r866_an_invalid_or_changed_loose_object_never_returns_partial_positions
+orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::conflicts::r866_bound_multifile_conflicts_are_read_only_by_stage_and_never_issue_a_second_approval
+orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::conflicts::r866_merge_markers_require_an_exact_complete_single_head_and_no_in_progress_lock_or_interrupted_operation
+orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::conflicts::r866_neither_an_unverified_hold_nor_a_paired_stage_zero_witness_can_replace_the_conflict_origin
+orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::conflicts::r866_only_an_active_primary_owner_may_confirm_and_receipts_do_not_survive_restart_or_backup
+orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::conflicts::r866_prior_v2_conflicts_block_cleanup_after_an_apparent_rewrite_to_a_clean_index
+orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::conflicts::r866_unstable_capture_forbids_any_reissued_receipt_or_later_current_approval
 orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::extended::compressed::r826_compressed_commands_are_bound_to_the_one_current_main_owner_and_never_accept_v2_or_v3_tickets
 orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::extended::compressed::r826_compressed_cross_policy_damage_or_triggered_replacement_rolls_back_every_owner_write
 orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::extended::compressed::r826_compressed_differences_cannot_be_saved_after_original_index_or_disk_replacement
@@ -264,6 +272,12 @@ orchestration::git_branch_read::retained::index::compressed::tests::r826_v4_refu
 orchestration::git_branch_read::retained::index::compressed::tests::r826_v4_rejects_unordered_aliased_unsafe_and_unsupported_records_after_expansion
 orchestration::git_branch_read::retained::index::compressed::tests::r826_v4_tree_cache_and_hash_are_checked_independently_and_old_readers_stay_closed
 orchestration::git_branch_read::retained::index::compressed::tests::r826_v4_uses_git_offset_widths_and_full_path_lengths_without_padding
+orchestration::git_branch_read::retained::index::conflicts::tests::r866_all_three_index_versions_keep_stage_roles_missing_sides_and_disk_absence_separate
+orchestration::git_branch_read::retained::index::conflicts::tests::r866_bounds_every_index_and_cancels_before_returning_any_partial_groups
+orchestration::git_branch_read::retained::index::conflicts::tests::r866_compressed_duplicate_paths_require_the_exact_zero_strip_and_empty_suffix
+orchestration::git_branch_read::retained::index::conflicts::tests::r866_conflict_reader_rejects_partial_duplicate_unordered_and_non_regular_stages
+orchestration::git_branch_read::retained::index::conflicts::tests::r866_only_stage_zero_can_use_supported_extended_words_with_an_unmerged_sibling
+orchestration::git_branch_read::retained::index::conflicts::tests::r866_rejects_unproven_tree_caches_unsupported_extensions_and_trailing_payloads
 orchestration::git_branch_read::retained::index::extended::tests::r806_every_skip_worktree_disk_outcome_is_counted_independently_of_ordinary_rows
 orchestration::git_branch_read::retained::index::extended::tests::r806_extended_indices_reject_truncation_aliases_bad_padding_and_interrupted_reads
 orchestration::git_branch_read::retained::index::extended::tests::r806_invalid_v3_flags_modes_opaque_oids_or_nonempty_intents_never_gain_an_entry
@@ -275,6 +289,8 @@ orchestration::git_branch_read::retained::index::tests::r741_limits_index_bytes_
 orchestration::git_branch_read::retained::index::tests::r741_rebuilds_the_index_from_records_including_directory_order_and_executable_mode
 orchestration::git_branch_read::retained::index::tests::r741_rejects_unmerged_extended_sparse_aliased_and_unsupported_index_entries
 orchestration::git_branch_read::retained::index::tests::r741_verifies_format_trailer_entry_padding_lengths_and_only_supported_tree_cache
+orchestration::git_branch_read::retained::staging::public::conflicts::tests::r866_loose_stage_validation_rejects_different_objects_trailing_streams_and_decompression_excess
+orchestration::git_branch_read::retained::staging::public::conflicts::tests::r866_merge_marker_objects_must_have_their_exact_commit_and_tree_shape
 orchestration::git_branch_read::retained::tree::tests::r666_git_tree_serialization_orders_directory_suffixes_and_hashes_raw_bytes_and_owner_modes
 orchestration::git_branch_read::retained::tree::tests::r666_packed_references_require_one_unpeeled_original_spelling_and_object
 orchestration::local_voice::input::model_tests::r706_diagnostics_distinguish_a_missing_input_from_wrong_bytes_and_do_not_issue_an_audio_grant

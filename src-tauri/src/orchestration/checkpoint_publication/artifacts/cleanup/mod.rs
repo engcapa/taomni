@@ -37,6 +37,11 @@ pub(in crate::orchestration) enum Operation {
         action: retained::registration::Action,
     },
     #[cfg(unix)]
+    RetainedConflicts {
+        subscription_id: String,
+        action: retained::Action,
+    },
+    #[cfg(unix)]
     #[serde(rename = "retainedIndexV4")]
     RetainedIndexV4 {
         subscription_id: String,
@@ -492,6 +497,10 @@ pub(super) fn execute(context: &Context<'_>, op: Operation) -> Result<Value> {
         #[cfg(unix)]
         Operation::Retained { action } => {
             retained::execute(context, action, retained::Basis::Fingerprint)
+        }
+        #[cfg(unix)]
+        Operation::RetainedConflicts { action, .. } => {
+            retained::execute(context, action, retained::Basis::Conflicts)
         }
         #[cfg(unix)]
         Operation::RetainedIndexV4 {

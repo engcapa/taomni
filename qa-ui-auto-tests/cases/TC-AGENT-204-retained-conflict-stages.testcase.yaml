@@ -1,0 +1,749 @@
+id: TC-AGENT-204
+title: Compare the original Git conflict stages of one quarantined checkout
+description: Open the archived owner task, authorize only one read, review grouped stage differences and missing files, and
+  discard the result. Browser fixtures exercise the main renderer. They cannot certify Git metadata, process exit or actual
+  isolation.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 280
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&retained=1&retainedTree=1&retainedIndex=1&retainedIndexV3=1&retainedIndexV4=1&retainedConflicts=1&stageRecovery=1
+- vault_first_run: qa-agent-204
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-conflict-open"]'
+- assert_focus_on: '[data-testid="fleet-conflict-dialog-cancel"]'
+- assert_disabled: '[data-testid="fleet-conflict-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-conflict-dialog"]'
+    contains: cannot resolve conflicts
+- assert_disabled: '[data-testid="fleet-index-v3-open"]'
+- assert_disabled: '[data-testid="fleet-index-v4-open"]'
+- assert_disabled: '[data-testid="fleet-staging-open"]'
+- assert_disabled: '[data-testid="fleet-checkout-open"]'
+- assert_disabled: '[data-testid="fleet-stage-copy-open"]'
+- select_option:
+    selector: '[data-testid="fleet-conflict-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-conflict-inspect"]'
+- assert_disabled: '[data-testid="fleet-conflict-dialog-confirm"]'
+- assert_not_visible: '[data-testid="fleet-conflict-report"]'
+- assert_text:
+    selector: '[data-testid="fleet-conflict-source"]'
+    contains: T-145
+- assert_text:
+    selector: '[data-testid="fleet-conflict-source"]'
+    contains: /disposable/trees/run-billing-1/d-05
+- assert_text:
+    selector: '[data-testid="fleet-conflict-source"]'
+    contains: taomni/attempt/d-05
+- assert_text:
+    selector: '[data-testid="fleet-conflict-origin"]'
+    contains: Git v4 · 12 index entries · 4 conflicted paths · 7 distinct conflict blobs
+- assert_text:
+    selector: '[data-testid="fleet-conflict-origin"]'
+    contains: AUTO_MERGE
+- assert_text:
+    selector: '[data-testid="fleet-conflict-limits"]'
+    contains: 16 KiB compressed and 128 KiB decoded
+- press:
+    selector: '[data-testid="fleet-conflict-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-conflict-dialog-confirm"]'
+- click: '[data-testid="fleet-conflict-back"]'
+- assert_not_visible: '[data-testid="fleet-conflict-source"]'
+- select_option:
+    selector: '[data-testid="fleet-conflict-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-conflict-inspect"]'
+- assert_disabled: '[data-testid="fleet-conflict-dialog-confirm"]'
+- press:
+    selector: '[data-testid="fleet-conflict-dialog-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-conflict-dialog"]'
+- assert_focus_on: '[data-testid="fleet-conflict-open"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-conflict-open"]'
+- select_option:
+    selector: '[data-testid="fleet-conflict-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-conflict-inspect"]'
+- press:
+    selector: '[data-testid="fleet-conflict-consent"]'
+    key: Space
+- click: '[data-testid="fleet-conflict-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-conflict-report"]'
+- assert_focus_on: '[data-testid="fleet-conflict-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-conflict-report"]'
+    contains: 6 disk files · 1024 bytes · Missing working files at conflict paths · 1
+- assert_count:
+    selector: '[data-testid="fleet-conflict-entries"] li'
+    equal: 4
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: 1 · All three stages
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: 1 · Base
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: 2 · Ours
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: 3 · Theirs
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: 2 · Both sides added a file
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: 3 · Ours is absent
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: 4 · Theirs is absent
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: No entry at this stage
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: Stage present, working file missing
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: Content and mode differ
+- assert_text:
+    selector: '[data-testid="fleet-conflict-preserve"]'
+    contains: Keep the original index
+- assert_text:
+    selector: '[data-testid="fleet-conflict-preserve"]'
+    contains: no resolution or permission to clean up
+- assert_not_visible: '[data-testid="fleet-conflict-consent"]'
+- assert_not_visible: '[data-testid="fleet-conflict-dialog-confirm"]'
+- select_option:
+    selector: '[data-testid="fleet-conflict-range"]'
+    value: '4'
+- assert_count:
+    selector: '[data-testid="fleet-conflict-entries"] li'
+    equal: 4
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: 5 · Ordinary
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: 6 · Skip-worktree · Content differs
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: 7 · Intent to add · Present on disk, no staged content
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: 8 · Disk only · No index entry
+- select_option:
+    selector: '[data-testid="fleet-conflict-range"]'
+    value: '0'
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: 3 · Ours is absent
+- press:
+    selector: '[data-testid="fleet-conflict-dialog-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-conflict-dialog"]'
+- assert_focus_on: '[data-testid="fleet-conflict-open"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-conflict-open"]'
+- select_option:
+    selector: '[data-testid="fleet-conflict-choice"]'
+    value: wt-d-01
+- click: '[data-testid="fleet-conflict-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-conflict-block"]'
+    contains: no quarantine record
+- select_option:
+    selector: '[data-testid="fleet-conflict-choice"]'
+    value: wt-d-03
+- click: '[data-testid="fleet-conflict-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-conflict-block"]'
+    contains: original local cleanup record
+- select_option:
+    selector: '[data-testid="fleet-conflict-choice"]'
+    value: wt-d-06
+- click: '[data-testid="fleet-conflict-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-conflict-block"]'
+    contains: An unresolved flag alone is insufficient
+- assert_not_visible: '[data-testid="fleet-conflict-source"]'
+- select_option:
+    selector: '[data-testid="fleet-conflict-choice"]'
+    value: wt-d-07
+- click: '[data-testid="fleet-conflict-inspect"]'
+- press:
+    selector: '[data-testid="fleet-conflict-consent"]'
+    key: Space
+- click: '[data-testid="fleet-conflict-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-conflict-block"]'
+    contains: no longer matches the original evidence
+- assert_not_visible: '[data-testid="fleet-conflict-report"]'
+- select_option:
+    selector: '[data-testid="fleet-conflict-choice"]'
+    value: wt-d-08
+- click: '[data-testid="fleet-conflict-inspect"]'
+- press:
+    selector: '[data-testid="fleet-conflict-consent"]'
+    key: Space
+- click: '[data-testid="fleet-conflict-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-conflict-block"]'
+    contains: Do not rewrite the index
+- assert_not_visible: '[data-testid="fleet-conflict-source"]'
+- select_option:
+    selector: '[data-testid="fleet-conflict-choice"]'
+    value: wt-d-09
+- click: '[data-testid="fleet-conflict-inspect"]'
+- press:
+    selector: '[data-testid="fleet-conflict-consent"]'
+    key: Space
+- click: '[data-testid="fleet-conflict-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-conflict-origin"]'
+    contains: Git v3
+- assert_text:
+    selector: '[data-testid="fleet-conflict-origin"]'
+    contains: A single merge head
+- assert_visible: '[data-testid="fleet-conflict-report"]'
+- click: '[data-testid="fleet-conflict-back"]'
+- select_option:
+    selector: '[data-testid="fleet-conflict-choice"]'
+    value: wt-d-10
+- click: '[data-testid="fleet-conflict-inspect"]'
+- wait_for: '[data-testid="fleet-conflict-expired"]'
+- assert_disabled: '[data-testid="fleet-conflict-dialog-confirm"]'
+- assert_not_visible: '[data-testid="fleet-conflict-source"]'
+- click: '[data-testid="fleet-conflict-back"]'
+- click: '[data-testid="fleet-conflict-next"]'
+- assert_disabled: '[data-testid="fleet-conflict-inspect"]'
+- select_option:
+    selector: '[data-testid="fleet-conflict-choice"]'
+    value: wt-d-11
+- click: '[data-testid="fleet-conflict-inspect"]'
+- press:
+    selector: '[data-testid="fleet-conflict-consent"]'
+    key: Space
+- click: '[data-testid="fleet-conflict-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-conflict-origin"]'
+    contains: Git v2
+- assert_text:
+    selector: '[data-testid="fleet-conflict-origin"]'
+    contains: without a merge in progress
+- assert_visible: '[data-testid="fleet-conflict-report"]'
+- press:
+    selector: '[data-testid="fleet-conflict-dialog-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-conflict-dialog"]'
+- assert_focus_on: '[data-testid="fleet-conflict-open"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&retained=1&retainedTree=1&retainedIndex=1&retainedConflicts=1&conflictsUnsafe=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-conflict-open"]'
+- select_option:
+    selector: '[data-testid="fleet-conflict-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-conflict-inspect"]'
+- press:
+    selector: '[data-testid="fleet-conflict-consent"]'
+    key: Space
+- click: '[data-testid="fleet-conflict-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-conflict-error"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-conflict-report"]'
+- assert_focus_on: '[data-testid="fleet-conflict-open"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&retained=1&retainedTree=1&retainedIndex=1&retainedConflicts=1&conflictsLost=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-conflict-open"]'
+- select_option:
+    selector: '[data-testid="fleet-conflict-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-conflict-inspect"]'
+- press:
+    selector: '[data-testid="fleet-conflict-consent"]'
+    key: Space
+- click: '[data-testid="fleet-conflict-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-conflict-error"]'
+    contains: No changes were authorized
+- assert_not_visible: '[data-testid="fleet-conflict-report"]'
+- click: '[data-testid="fleet-conflict-open"]'
+- select_option:
+    selector: '[data-testid="fleet-conflict-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-conflict-inspect"]'
+- assert_disabled: '[data-testid="fleet-conflict-dialog-confirm"]'
+- press:
+    selector: '[data-testid="fleet-conflict-dialog-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-conflict-dialog"]'
+- assert_focus_on: '[data-testid="fleet-conflict-open"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Require the original owner, one isolated checkout and an independent read decision.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    - UI-DLG-01
+    - UI-DLG-02
+    - UI-DLG-03
+    - UI-DLG-05
+    - UI-DLG-07
+    actions:
+    - 1
+    - 2
+    - 4
+    - 5
+    - 6
+    - 8
+    - 9
+    - 18
+    - 19
+    - 28
+    - 30
+    - 32
+    - 33
+    - 35
+    checkpoints:
+    - step: 3
+      expectation: The disposable workspace is ready.
+    - step: 7
+      expectation: The archived task is visible.
+    - step: 10
+      expectation: Initial focus stays on cancellation.
+    - step: 11
+      expectation: Select a specific worktree.
+    - step: 12
+      expectation: Show the read-only boundary.
+    - step: 13
+      expectation: A different action cannot take this approval.
+    - step: 14
+      expectation: A different action cannot take this approval.
+    - step: 15
+      expectation: A different action cannot take this approval.
+    - step: 16
+      expectation: A different action cannot take this approval.
+    - step: 17
+      expectation: A different action cannot take this approval.
+    - step: 20
+      expectation: No file-content check before the owner consents.
+    - step: 21
+      expectation: Do not project the result yet.
+    - step: 22
+      expectation: Verify the exact selected task.
+    - step: 23
+      expectation: Verify the original checkout.
+    - step: 24
+      expectation: Verify the linked branch.
+    - step: 25
+      expectation: Show the exact version and evidence counts.
+    - step: 26
+      expectation: Identify the original single-head marker family.
+    - step: 27
+      expectation: Explain the per-object limits.
+    - step: 29
+      expectation: Enable exactly one comparison.
+    - step: 31
+      expectation: Discard this decision and the paths.
+    - step: 34
+      expectation: Never carry over a public decision.
+    - step: 36
+      expectation: Close only this review.
+    - step: 37
+      expectation: Return to the original entry.
+    - step: 38
+      expectation: No unhandled late work or runtime error.
+    results:
+    - 3
+    - 7
+    - 10
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 17
+    - 20
+    - 21
+    - 22
+    - 23
+    - 24
+    - 25
+    - 26
+    - 27
+    - 29
+    - 31
+    - 34
+    - 36
+    - 37
+    - 38
+  - id: R2
+    requirement: Distinguish a recorded missing side from a missing disk file and keep all comparison groups anonymous.
+    ui_standard:
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-DLG-04
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    - UI-DLG-07
+    - UI-A11Y-02
+    actions:
+    - 39
+    - 40
+    - 41
+    - 42
+    - 43
+    - 62
+    - 68
+    - 70
+    checkpoints:
+    - step: 44
+      expectation: Show the current authenticated report.
+    - step: 45
+      expectation: Leave focus on the safe exit.
+    - step: 46
+      expectation: Count each working file exactly once.
+    - step: 47
+      expectation: Each index path occupies one numbered row.
+    - step: 48
+      expectation: Keep the three stages together.
+    - step: 49
+      expectation: Identify stage one.
+    - step: 50
+      expectation: Identify stage two.
+    - step: 51
+      expectation: Identify stage three.
+    - step: 52
+      expectation: Identify the two-stage addition.
+    - step: 53
+      expectation: Identify a missing local stage.
+    - step: 54
+      expectation: Identify a missing remote stage.
+    - step: 55
+      expectation: Distinguish absent stage data.
+    - step: 56
+      expectation: Distinguish a missing working file.
+    - step: 57
+      expectation: Show mode and content independently.
+    - step: 58
+      expectation: Recommend preserving all versions.
+    - step: 59
+      expectation: The report does not grant an effect.
+    - step: 60
+      expectation: No implicit second decision.
+    - step: 61
+      expectation: No path to write or save.
+    - step: 63
+      expectation: Each index path occupies one numbered row.
+    - step: 64
+      expectation: Preserve non-conflict ordering.
+    - step: 65
+      expectation: Never treat a hidden change as clean.
+    - step: 66
+      expectation: Keep placeholders separate.
+    - step: 67
+      expectation: List remaining working files last.
+    - step: 69
+      expectation: Return to the same anonymous group.
+    - step: 71
+      expectation: Close only this review.
+    - step: 72
+      expectation: Return to the original entry.
+    - step: 73
+      expectation: No unhandled late work or runtime error.
+    results:
+    - 44
+    - 45
+    - 46
+    - 47
+    - 48
+    - 49
+    - 50
+    - 51
+    - 52
+    - 53
+    - 54
+    - 55
+    - 56
+    - 57
+    - 58
+    - 59
+    - 60
+    - 61
+    - 63
+    - 64
+    - 65
+    - 66
+    - 67
+    - 69
+    - 71
+    - 72
+    - 73
+  - id: R3
+    requirement: Reject original-evidence gaps, changed identities and unsupported stages without reopening an older result.
+    ui_standard:
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-DLG-04
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 74
+    - 75
+    - 76
+    - 78
+    - 79
+    - 81
+    - 82
+    - 85
+    - 86
+    - 87
+    - 88
+    - 91
+    - 92
+    - 93
+    - 94
+    - 97
+    - 98
+    - 99
+    - 100
+    - 104
+    - 105
+    - 106
+    - 110
+    - 111
+    - 113
+    - 114
+    - 115
+    - 116
+    - 120
+    checkpoints:
+    - step: 77
+      expectation: Do not inspect an ordinary active checkout.
+    - step: 80
+      expectation: Require the source profile.
+    - step: 83
+      expectation: Never infer the original index from a hold.
+    - step: 84
+      expectation: Withhold paths for unverified originals.
+    - step: 89
+      expectation: Withhold the changed object set.
+    - step: 90
+      expectation: No partial report.
+    - step: 95
+      expectation: Unsupported evidence remains quarantined.
+    - step: 96
+      expectation: Discard the earlier source selection.
+    - step: 101
+      expectation: Review extended words independently.
+    - step: 102
+      expectation: Identify the recorded merge marker.
+    - step: 103
+      expectation: The supported source is available after a new decision.
+    - step: 107
+      expectation: Expire this specific inspection at its original deadline.
+    - step: 108
+      expectation: An expired read cannot be approved.
+    - step: 109
+      expectation: Hide prior private identity after expiry.
+    - step: 112
+      expectation: Paging clears the selected checkout.
+    - step: 117
+      expectation: Review the selected second page.
+    - step: 118
+      expectation: Recognize the index-only family.
+    - step: 119
+      expectation: Review after independent consent.
+    - step: 121
+      expectation: Close only this review.
+    - step: 122
+      expectation: Return to the original entry.
+    - step: 123
+      expectation: No unhandled late work or runtime error.
+    results:
+    - 77
+    - 80
+    - 83
+    - 84
+    - 89
+    - 90
+    - 95
+    - 96
+    - 101
+    - 102
+    - 103
+    - 107
+    - 108
+    - 109
+    - 112
+    - 117
+    - 118
+    - 119
+    - 121
+    - 122
+    - 123
+  - id: R4
+    requirement: Refuse a response containing a filename, and require fresh consent after a lost reply.
+    ui_standard:
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-DLG-04
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    - UI-FOC-02
+    actions:
+    - 124
+    - 126
+    - 128
+    - 129
+    - 130
+    - 131
+    - 132
+    - 133
+    - 138
+    - 140
+    - 142
+    - 143
+    - 144
+    - 145
+    - 146
+    - 147
+    - 150
+    - 151
+    - 152
+    - 154
+    checkpoints:
+    - step: 125
+      expectation: The disposable workspace is ready.
+    - step: 127
+      expectation: The archived task is visible.
+    - step: 134
+      expectation: Do not display any injected file path.
+    - step: 135
+      expectation: No untrusted groups are rendered.
+    - step: 136
+      expectation: Restore the original action after verification failed.
+    - step: 137
+      expectation: No unhandled late work or runtime error.
+    - step: 139
+      expectation: The disposable workspace is ready.
+    - step: 141
+      expectation: The archived task is visible.
+    - step: 148
+      expectation: The read cannot report success and cannot launch recovery.
+    - step: 149
+      expectation: Never replay a lost result.
+    - step: 153
+      expectation: A new explicit choice is necessary.
+    - step: 155
+      expectation: Close only this review.
+    - step: 156
+      expectation: Return to the original entry.
+    - step: 157
+      expectation: No unhandled late work or runtime error.
+    results:
+    - 125
+    - 127
+    - 134
+    - 135
+    - 136
+    - 137
+    - 139
+    - 141
+    - 148
+    - 149
+    - 153
+    - 155
+    - 156
+    - 157
+  visual:
+  - check: Review the scope, stage roles and focus on the original owner surface
+    method: manual
+    reason: Use Chinese and English, both themes, font-size 10 and 18, narrow layouts, long branch and checkout values and
+      labels extended by 40 percent. Verify wrapping, reading order, disabled reasons, modal ownership and focus return. Exercise
+      Tab, Shift+Tab, Escape, Space, Enter and IME without duplicate operations or dismissal during composition. Check OS
+      keyboard and application menu delivery independently.
+  native:
+  - check: Require real unmerged local Git indexes and the original publication and cleanup chain
+    method: external
+    reason: On isolated hosted Linux run orchestration_native_conflict_index_handles_real_read_tree_and_deleted_sides_in_v2_and_v3
+      and orchestration_native_conflict_index_checks_a_single_merge_head_and_v4_stage_name_reuse. Require real v2 and v3 read-tree
+      conflict stages and a v4 local merge. Check the two-sided publication evidence, marker and loose object identities,
+      per-side disk comparison, blocked cleanup, original Git bytes, quarantine, unmodified project and restart. Ensure same-byte
+      substitution rejects the entire view. These cases supply the dispatch exit proof.
+  - check: Confirm authority and bounded read-only behavior in the actual desktop
+    method: external
+    reason: Use disposable com.taomni.app.qa profiles on Linux and macOS. Require an actual supervised Worker exit, Vault
+      epoch, same original main subscription, archive ownership, local-only tickets and unchanged index, markers, objects
+      and files. Reject links, unverified originals, lock races, partial stages, unknown extensions, wrong owners and changed
+      approvals. Cancel in progress, test expiry, another window, detached backup and restart. On Windows confirm absence.
+      Bind evidence to source SHA, case digest, build identity and runner. Keep paths, object IDs and contents out of saved
+      evidence.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CHK-05
+- UI-DLG-01
+- UI-DLG-02
+- UI-DLG-03
+- UI-DLG-04
+- UI-DLG-05
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

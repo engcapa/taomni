@@ -386,3 +386,6 @@ mod extended;
 
 #[path = "recovery_tests.rs"]
 mod recovery;
+
+#[path = "retained_conflict_tests.rs"]
+mod conflicts;

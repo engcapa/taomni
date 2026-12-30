@@ -10,21 +10,27 @@ pub(in super::super) enum Basis {
     Index,
     IndexV3,
     IndexV4,
+    Conflicts,
 }
 
 impl Basis {
     pub(super) fn staging(self) -> bool {
-        matches!(self, Self::Index | Self::IndexV3 | Self::IndexV4)
+        matches!(
+            self,
+            Self::Index | Self::IndexV3 | Self::IndexV4 | Self::Conflicts
+        )
     }
     pub(super) fn target(self, ctx: &Context<'_>) -> Result<String> {
         match self {
             Self::Fingerprint => ctx.target(),
             Self::Checkpoint => digest(&("retained.checkpoint.v1", ctx.target()?)),
             Self::Index => digest(&("retained.index.v1", ctx.target()?)),
-            Self::IndexV3 | Self::IndexV4 => {
+            Self::IndexV3 | Self::IndexV4 | Self::Conflicts => {
                 let sub = ctx.index_owner.ok_or_else(changed)?;
                 ctx.service.with_owner_subscription(sub, || Ok(()))?;
-                let scope = if self == Self::IndexV4 {
+                let scope = if self == Self::Conflicts {
+                    "retained.conflict.compare.v1"
+                } else if self == Self::IndexV4 {
                     "retained.index.v4"
                 } else {
                     "retained.index.v3"
