@@ -21,6 +21,9 @@ pub(in crate::orchestration::billing_receipts::entitlement) mod renewal;
 mod reports;
 pub(super) use funding::Funding;
 use reports::Snapshot;
+#[path = "joint_predecessor.rs"]
+mod joint;
+use joint::Previous;
 
 #[derive(Deserialize)]
 #[serde(
@@ -40,6 +43,13 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         scope_key: String,
         renewal_review: String,
         previous_funding: String,
+    },
+    RecheckGroup {
+        run_id: String,
+        scope_key: String,
+        renewal_review: String,
+        previous_funding: String,
+        previous_accounts: usize,
     },
     Advance {
         ticket: String,
@@ -70,7 +80,7 @@ pub(in super::super) struct Choices {
 pub(in super::super) struct Batch {
     job: Job,
     funding: Funding,
-    predecessor: Option<String>,
+    predecessor: Option<Previous>,
     direct: [u8; 32],
     selection: Option<(String, [u8; 32])>,
 }
@@ -104,19 +114,10 @@ impl Batch {
         owner: &OrchestrationService,
         lease: &Lease,
         intent: Intent,
-        predecessor: Option<&str>,
+        predecessor: Option<Previous>,
     ) -> Result<Box<Self>> {
         let mut batch = Self::start(owner, lease, intent, None)?;
-        if let Some(review) = predecessor {
-            if review.len() != 64
-                || !review
-                    .bytes()
-                    .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
-            {
-                return Err(invalid());
-            }
-            batch.predecessor = Some(review.to_owned());
-        }
+        batch.predecessor = predecessor;
         Ok(batch)
     }
 
@@ -144,14 +145,13 @@ impl Batch {
             self.direct,
             owner,
             lease,
-            self.predecessor.as_deref(),
+            self.predecessor.as_ref(),
         )?;
         for _ in 0..2 {
             if view.initial == view.version {
                 return Ok(view);
             }
-            let mut replay =
-                Self::review(owner, lease, intent.clone(), self.predecessor.as_deref())?;
+            let mut replay = Self::review(owner, lease, intent.clone(), self.predecessor.clone())?;
             if !replay.valid_total() || replay.job.initial.authorities != view.initial.authorities {
                 return Err(changed());
             }
@@ -166,7 +166,7 @@ impl Batch {
                 replay.direct,
                 owner,
                 lease,
-                replay.predecessor.as_deref(),
+                replay.predecessor.as_ref(),
             )?;
             if fresh.proof != view.proof {
                 return Err(changed());
@@ -283,11 +283,25 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
             scope_key,
             renewal_review,
             ..
+        }
+        | Operation::RecheckGroup {
+            run_id,
+            scope_key,
+            renewal_review,
+            ..
         } => {
             let previous = match operation {
                 Operation::Recheck {
                     previous_funding, ..
-                } => Some(previous_funding.as_str()),
+                } => Some(Previous::confirmed(previous_funding, None)?),
+                Operation::RecheckGroup {
+                    previous_funding,
+                    previous_accounts,
+                    ..
+                } => Some(Previous::confirmed(
+                    previous_funding,
+                    Some(*previous_accounts),
+                )?),
                 _ => None,
             };
             if scope_key != &format!("run:{run_id}") {

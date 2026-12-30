@@ -1,0 +1,736 @@
+id: TC-AGENT-193
+title: Renew with the remaining limits of the same group of original payers
+description: Review separate histories for two original paying accounts, confirm each payer and the combined ceiling, and require
+  a new budget read after an uncertain reply.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&periodWindows=1&localPeriod=1&accountPeriod=1&independentPeriods=restricted&paidLimit=1&continuation=group
+- vault_first_run: qa-agent-193
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-read"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-independent-read"]'
+- click: '[data-testid="fleet-independent-read"]'
+- wait_for: '[data-testid="fleet-independent-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-independent-result"]'
+    contains: The latest verified period has ended
+- assert_not_visible: '[data-testid="fleet-direct-open-1"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-recheck"]'
+    contains: all 2 original paying accounts
+- press:
+    selector: '[data-testid="fleet-limited-recheck"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-original-group"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-original-group"]'
+    contains: '6666666666666666666666666666666666666666666666666666666666666666'
+- assert_text:
+    selector: '[data-testid="fleet-independent-result"]'
+    contains: no earlier charges
+- assert_text:
+    selector: '[data-testid="fleet-independent-result"]'
+    contains: Earlier charges of USD 1
+- assert_not_visible: '[data-testid="fleet-limited-earlier"]'
+- assert_not_visible: '[data-testid="fleet-independent-open"]'
+- press:
+    selector: '[data-testid="fleet-limited-open"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-editor"]'
+- assert_focus_on: '[data-testid="fleet-limited-amount"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: Only the approved logins
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: Historical charges
+- assert_text:
+    selector: '[data-testid="fleet-limited-hint"]'
+    contains: nine decimal places
+- assert_disabled: '[data-testid="fleet-limited-review"]'
+- fill:
+    selector: '[data-testid="fleet-limited-amount"]'
+    value: '5.000000003'
+- fill:
+    selector: '[data-testid="fleet-limited-end"]'
+    value: 2098-01-01T12:00
+- assert_enabled: '[data-testid="fleet-limited-review"]'
+- press:
+    selector: '[data-testid="fleet-limited-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-error"]'
+- assert_not_visible: '[data-testid="fleet-limited-apply"]'
+- press:
+    selector: '[data-testid="fleet-limited-close"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-limited-recheck"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-recheck"]'
+    contains: all 2 original paying accounts
+- press:
+    selector: '[data-testid="fleet-limited-recheck"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-original-group"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-original-group"]'
+    contains: '6666666666666666666666666666666666666666666666666666666666666666'
+- assert_text:
+    selector: '[data-testid="fleet-independent-result"]'
+    contains: no earlier charges
+- assert_text:
+    selector: '[data-testid="fleet-independent-result"]'
+    contains: Earlier charges of USD 1
+- assert_not_visible: '[data-testid="fleet-limited-earlier"]'
+- assert_not_visible: '[data-testid="fleet-independent-open"]'
+- press:
+    selector: '[data-testid="fleet-limited-open"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-editor"]'
+- assert_focus_on: '[data-testid="fleet-limited-amount"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: Only the approved logins
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: Historical charges
+- assert_text:
+    selector: '[data-testid="fleet-limited-hint"]'
+    contains: nine decimal places
+- assert_disabled: '[data-testid="fleet-limited-review"]'
+- fill:
+    selector: '[data-testid="fleet-limited-amount"]'
+    value: '5.000000002'
+- fill:
+    selector: '[data-testid="fleet-limited-end"]'
+    value: 2098-01-01T12:00
+- assert_enabled: '[data-testid="fleet-limited-review"]'
+- press:
+    selector: '[data-testid="fleet-limited-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-summary"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-summary"]'
+    contains: USD 5.000000002
+- assert_focus_on: '[data-testid="fleet-limited-member-1"]'
+- assert_disabled: '[data-testid="fleet-limited-agree"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-2"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-agree"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-1"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-limited-agree"]'
+- assert_disabled: '[data-testid="fleet-limited-apply"]'
+- press:
+    selector: '[data-testid="fleet-limited-agree"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-limited-apply"]'
+- press:
+    selector: '[data-testid="fleet-limited-apply"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '6666666666666666666666666666666666666666666666666666666666666666'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: All 2 original accounts
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '1111111111111111'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: eeeeeeeeeeeeeeee
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Only USD 3.000000001 remains
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Only USD 2.000000001 remains
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Previously settled USD 1
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '5.000000002'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '2098'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: run-billing-1
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-limited-apply"]'
+- assert_not_visible: '[data-testid="fleet-limited-active"]'
+- press:
+    selector: '[data-testid="fleet-limited-close"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-limited-recheck"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-recheck"]'
+    contains: all 2 original paying accounts
+- press:
+    selector: '[data-testid="fleet-limited-recheck"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-original-group"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-original-group"]'
+    contains: '6666666666666666666666666666666666666666666666666666666666666666'
+- assert_text:
+    selector: '[data-testid="fleet-independent-result"]'
+    contains: no earlier charges
+- assert_text:
+    selector: '[data-testid="fleet-independent-result"]'
+    contains: Earlier charges of USD 1
+- assert_not_visible: '[data-testid="fleet-limited-earlier"]'
+- assert_not_visible: '[data-testid="fleet-independent-open"]'
+- press:
+    selector: '[data-testid="fleet-limited-open"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-editor"]'
+- assert_focus_on: '[data-testid="fleet-limited-amount"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: Only the approved logins
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: Historical charges
+- assert_text:
+    selector: '[data-testid="fleet-limited-hint"]'
+    contains: nine decimal places
+- assert_disabled: '[data-testid="fleet-limited-review"]'
+- fill:
+    selector: '[data-testid="fleet-limited-amount"]'
+    value: '5.000000002'
+- fill:
+    selector: '[data-testid="fleet-limited-end"]'
+    value: 2098-01-01T12:00
+- assert_enabled: '[data-testid="fleet-limited-review"]'
+- press:
+    selector: '[data-testid="fleet-limited-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-summary"]'
+- assert_disabled: '[data-testid="fleet-limited-apply"]'
+- assert_disabled: '[data-testid="fleet-limited-agree"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-2"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-agree"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-1"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-limited-agree"]'
+- assert_disabled: '[data-testid="fleet-limited-apply"]'
+- press:
+    selector: '[data-testid="fleet-limited-agree"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-limited-apply"]'
+- press:
+    selector: '[data-testid="fleet-limited-apply"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '6666666666666666666666666666666666666666666666666666666666666666'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: All 2 original accounts
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '1111111111111111'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: eeeeeeeeeeeeeeee
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Only USD 3.000000001 remains
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Only USD 2.000000001 remains
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Previously settled USD 1
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '5.000000002'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '2098'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: run-billing-1
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-tools-error"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-error"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-limited-apply"]'
+- assert_not_visible: '[data-testid="fleet-limited-original-group"]'
+- assert_not_visible: '[data-testid="fleet-limited-active"]'
+- assert_focus_on: '[data-testid="fleet-budget-read"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-limited-recheck"]'
+- assert_not_visible: '[data-testid="fleet-limited-active"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Reject one nanodollar above the remaining combined capacity and return to the same group.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 9
+    - 11
+    - 16
+    - 23
+    - 30
+    - 31
+    - 33
+    - 36
+    checkpoints:
+    - step: 3
+      expectation: The isolated profile has loaded.
+    - step: 5
+      expectation: The original task is available.
+    - step: 8
+      expectation: The original run has its own budget.
+    - step: 10
+      expectation: Disjoint periods may be inspected separately.
+    - step: 12
+      expectation: The comparison covers both participants.
+    - step: 13
+      expectation: The expired participant is separately labelled.
+    - step: 14
+      expectation: An expired participant cannot create or remove a new ceiling.
+    - step: 15
+      expectation: Keep the separate two-account approval explicit.
+    - step: 17
+      expectation: The original payer count and approval are confirmed before offering renewal.
+    - step: 18
+      expectation: Bind the group decision to the previous approval.
+    - step: 19
+      expectation: No prior debit for the first payer.
+    - step: 20
+      expectation: Only the other payer has prior spending.
+    - step: 21
+      expectation: The sole-payer summary cannot stand in for separate histories.
+    - step: 22
+      expectation: A group continuation cannot edit personal policies.
+    - step: 24
+      expectation: The new run form is separate from each original account.
+    - step: 25
+      expectation: Enter a new total without reusing a prior amount.
+    - step: 26
+      expectation: All other identities are excluded from new turns.
+    - step: 27
+      expectation: Original funding remains visible.
+    - step: 28
+      expectation: Give precise amount guidance.
+    - step: 29
+      expectation: Both total and date are initially missing.
+    - step: 32
+      expectation: A valid draft may be inspected. No authority has been issued.
+    - step: 34
+      expectation: The exact total is one nanodollar too high.
+    - step: 35
+      expectation: No funding authority.
+    - step: 37
+      expectation: Keep the original payer review selected.
+    results:
+    - 3
+    - 5
+    - 8
+    - 10
+    - 12
+    - 13
+    - 14
+    - 15
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 29
+    - 32
+    - 34
+    - 35
+    - 37
+  - id: R2
+    requirement: Keep both balances separate. Discard every approval when the owner leaves the editor.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 39
+    - 46
+    - 53
+    - 54
+    - 56
+    - 61
+    - 63
+    - 66
+    - 68
+    - 80
+    - 83
+    - 86
+    - 93
+    - 100
+    - 101
+    - 103
+    checkpoints:
+    - step: 38
+      expectation: Keep the separate two-account approval explicit.
+    - step: 40
+      expectation: The original payer count and approval are confirmed before offering renewal.
+    - step: 41
+      expectation: Bind the group decision to the previous approval.
+    - step: 42
+      expectation: No prior debit for the first payer.
+    - step: 43
+      expectation: Only the other payer has prior spending.
+    - step: 44
+      expectation: The sole-payer summary cannot stand in for separate histories.
+    - step: 45
+      expectation: A group continuation cannot edit personal policies.
+    - step: 47
+      expectation: The new run form is separate from each original account.
+    - step: 48
+      expectation: Enter a new total without reusing a prior amount.
+    - step: 49
+      expectation: All other identities are excluded from new turns.
+    - step: 50
+      expectation: Original funding remains visible.
+    - step: 51
+      expectation: Give precise amount guidance.
+    - step: 52
+      expectation: Both total and date are initially missing.
+    - step: 55
+      expectation: A valid draft may be inspected. No authority has been issued.
+    - step: 57
+      expectation: Complete review of two independently limited payers.
+    - step: 58
+      expectation: Preserve the last nanodollar.
+    - step: 59
+      expectation: Start with the first unapproved payer.
+    - step: 60
+      expectation: No default consent.
+    - step: 62
+      expectation: A single member cannot approve the request.
+    - step: 64
+      expectation: Both payers have been reviewed.
+    - step: 65
+      expectation: The new total needs separate consent.
+    - step: 67
+      expectation: All three decisions are present.
+    - step: 69
+      expectation: Keep the final decision in this window.
+    - step: 70
+      expectation: Identify each original account, the group approval and the proposed limit.
+    - step: 71
+      expectation: Identify each original account, the group approval and the proposed limit.
+    - step: 72
+      expectation: Identify each original account, the group approval and the proposed limit.
+    - step: 73
+      expectation: Identify each original account, the group approval and the proposed limit.
+    - step: 74
+      expectation: Identify each original account, the group approval and the proposed limit.
+    - step: 75
+      expectation: Identify each original account, the group approval and the proposed limit.
+    - step: 76
+      expectation: Identify each original account, the group approval and the proposed limit.
+    - step: 77
+      expectation: Identify each original account, the group approval and the proposed limit.
+    - step: 78
+      expectation: Identify each original account, the group approval and the proposed limit.
+    - step: 79
+      expectation: Identify each original account, the group approval and the proposed limit.
+    - step: 81
+      expectation: Restore focus after cancellation.
+    - step: 82
+      expectation: No period opened.
+    - step: 84
+      expectation: The original group remains the source.
+    - step: 85
+      expectation: Keep the separate two-account approval explicit.
+    - step: 87
+      expectation: The original payer count and approval are confirmed before offering renewal.
+    - step: 88
+      expectation: Bind the group decision to the previous approval.
+    - step: 89
+      expectation: No prior debit for the first payer.
+    - step: 90
+      expectation: Only the other payer has prior spending.
+    - step: 91
+      expectation: The sole-payer summary cannot stand in for separate histories.
+    - step: 92
+      expectation: A group continuation cannot edit personal policies.
+    - step: 94
+      expectation: The new run form is separate from each original account.
+    - step: 95
+      expectation: Enter a new total without reusing a prior amount.
+    - step: 96
+      expectation: All other identities are excluded from new turns.
+    - step: 97
+      expectation: Original funding remains visible.
+    - step: 98
+      expectation: Give precise amount guidance.
+    - step: 99
+      expectation: Both total and date are initially missing.
+    - step: 102
+      expectation: A valid draft may be inspected. No authority has been issued.
+    - step: 104
+      expectation: Require a fresh review.
+    - step: 105
+      expectation: No consent survives dismissal.
+    results:
+    - 38
+    - 40
+    - 41
+    - 42
+    - 43
+    - 44
+    - 45
+    - 47
+    - 48
+    - 49
+    - 50
+    - 51
+    - 52
+    - 55
+    - 57
+    - 58
+    - 59
+    - 60
+    - 62
+    - 64
+    - 65
+    - 67
+    - 69
+    - 70
+    - 71
+    - 72
+    - 73
+    - 74
+    - 75
+    - 76
+    - 77
+    - 78
+    - 79
+    - 81
+    - 82
+    - 84
+    - 85
+    - 87
+    - 88
+    - 89
+    - 90
+    - 91
+    - 92
+    - 94
+    - 95
+    - 96
+    - 97
+    - 98
+    - 99
+    - 102
+    - 104
+    - 105
+  - id: R3
+    requirement: Require all original accounts and the original approval on the receipt. An uncertain result cannot be retried.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 107
+    - 109
+    - 112
+    - 114
+    - 126
+    - 133
+    checkpoints:
+    - step: 106
+      expectation: No default consent.
+    - step: 108
+      expectation: A single member cannot approve the request.
+    - step: 110
+      expectation: Both payers have been reviewed.
+    - step: 111
+      expectation: The new total needs separate consent.
+    - step: 113
+      expectation: All three decisions are present.
+    - step: 115
+      expectation: Keep the final decision in this window.
+    - step: 116
+      expectation: Identify each original account, the group approval and the proposed limit.
+    - step: 117
+      expectation: Identify each original account, the group approval and the proposed limit.
+    - step: 118
+      expectation: Identify each original account, the group approval and the proposed limit.
+    - step: 119
+      expectation: Identify each original account, the group approval and the proposed limit.
+    - step: 120
+      expectation: Identify each original account, the group approval and the proposed limit.
+    - step: 121
+      expectation: Identify each original account, the group approval and the proposed limit.
+    - step: 122
+      expectation: Identify each original account, the group approval and the proposed limit.
+    - step: 123
+      expectation: Identify each original account, the group approval and the proposed limit.
+    - step: 124
+      expectation: Identify each original account, the group approval and the proposed limit.
+    - step: 125
+      expectation: Identify each original account, the group approval and the proposed limit.
+    - step: 127
+      expectation: A browser sample cannot approve a real period.
+    - step: 128
+      expectation: Require a new budget read.
+    - step: 129
+      expectation: No automatic resend.
+    - step: 130
+      expectation: Discard the old balances.
+    - step: 131
+      expectation: Never infer approval.
+    - step: 132
+      expectation: Restore the original reader.
+    - step: 134
+      expectation: The previous approval can be inspected again.
+    - step: 135
+      expectation: No successful renewal appeared.
+    - step: 136
+      expectation: Preserve the active view.
+    results:
+    - 106
+    - 108
+    - 110
+    - 111
+    - 113
+    - 115
+    - 116
+    - 117
+    - 118
+    - 119
+    - 120
+    - 121
+    - 122
+    - 123
+    - 124
+    - 125
+    - 127
+    - 128
+    - 129
+    - 130
+    - 131
+    - 132
+    - 134
+    - 135
+    - 136
+  visual:
+  - check: Inspect the account identifiers, separate balances and the final confirmation
+    method: manual
+    reason: Verify Chinese and English, both themes, keyboard focus, input composition and font-size endpoints. Keep each prior
+      payment adjacent to its original payer.
+  native:
+  - check: Verify separate original payments and atomic renewal
+    method: external
+    reason: Record signed reports, paired billing rows and the previous approval on the same profile. Exercise two and seven accounts.
+      Reopen after approval and verify later reservations consume only the selected payer's remaining capacity.
+  - check: Verify separate original payments and atomic renewal
+    method: external
+    reason: Change one original account, omit a payment or revoke the Vault before the transaction. Prove no rollover, new reservation
+      or authority survives failure. Collect the approval, rejection, original balances and restart evidence.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-KEY-01
+- UI-PAT-06

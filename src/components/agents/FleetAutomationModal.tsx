@@ -1,6 +1,6 @@
 import { useSubscriptionBoundary } from "./FleetSubscriptionBoundary";
 import { FleetBudgetHistory } from "./FleetBudgetHistory";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { orchestrationRequest, type AutomationTrigger } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
@@ -25,7 +25,7 @@ function IndependentBudget({ trigger, generation }: { trigger: AutomationTrigger
   const epoch = useVaultStore((s) => s.securityEpoch);
   const origin = trigger.kind === "cron" && trigger.id.startsWith("cron-") ? trigger.id.slice(5) : "";
   const owned = useOrchestrationStore((s) => s.runs.some((r) => r.id === origin && r.projectId === trigger.projectId && r.state === "active"));
-  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
+  useLayoutEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const current = () => {
     const owner = useOrchestrationStore.getState();
     const vault = useVaultStore.getState();

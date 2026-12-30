@@ -1,4 +1,8 @@
 export const directLimitEN = {
+  limitedGroupCheck: "Check all {count} original paying accounts",
+  limitedGroupVerified: "All {count} original accounts paid during this period. Each keeps its own limit. Confirm every balance and the new total. Previous approval {review}",
+  limitedGroupFirst: "This account had no earlier charges against this limit.",
+  limitedGroupNext: "Review another period for all original accounts",
   limitedRecheck: "Check the original paying account",
   limitedPriorVerified: "The same account funded the last restricted period. Only its unused balance can fund this run again. The account limit stays unchanged. Previous approval {review}",
   limitedNext: "Review another period for this account",
@@ -56,6 +60,10 @@ export const directLimitEN = {
 };
 
 export const directLimitZHCN: typeof directLimitEN = {
+  limitedGroupCheck: "核对上期全部 {count} 个原出资账户",
+  limitedGroupVerified: "原有的 {count} 个账户本期均有付款。每个账户保留自己的限额，请分别核对余额和新总额。上次批准记录 {review}",
+  limitedGroupFirst: "此前未从该账户的这份限额中扣费。",
+  limitedGroupNext: "用全部原账户的余额核对下一期",
   limitedRecheck: "核对上期原出资账户",
   limitedPriorVerified: "上期由该账户单独出资。本次只能用剩余额度继续为本运行出资，原账户限额不变。上次批准记录 {review}",
   limitedNext: "用本账户余额核对下一期",

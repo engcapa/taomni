@@ -5,7 +5,7 @@ use super::{
         Job, Lease, OrchestrationService, Result, Stamp, Subject, changed, fingerprint, invalid,
         ledger, local, now_ms, rows::Origin,
     },
-    Funding,
+    Funding, Previous,
     funding::{self, Source},
 };
 use crate::orchestration::{
@@ -126,6 +126,7 @@ impl Reports {
 }
 
 pub(super) struct Snapshot {
+    pub(super) predecessor: Option<Previous>,
     pub funds: Funding,
     pub identities: BTreeMap<String, billing_identity::Identity>,
     pub proof: [u8; 32],
@@ -143,7 +144,7 @@ impl Snapshot {
         direct: [u8; 32],
         owner: &OrchestrationService,
         lease: &Lease,
-        predecessor: Option<&str>,
+        predecessor: Option<&Previous>,
     ) -> Result<Self> {
         let previous = {
             let s = owner.store_guard()?;
@@ -152,7 +153,9 @@ impl Snapshot {
                 .last()
                 .copied()
         };
-        let (origins, holds) = job.table.origins(previous, predecessor.is_some())?;
+        let (origins, holds) = job
+            .table
+            .origins(previous, predecessor.is_some_and(|prior| prior.accepts(1)))?;
         let reset = job.reset;
         let verified = job.finish(owner, lease)?;
         let Subject::Run { run_id } = &verified.intent.subject else {
@@ -177,7 +180,7 @@ impl Snapshot {
         let mut identities = BTreeMap::new();
         let mut routes = BTreeMap::new();
         let mut accounts = Vec::with_capacity(lines.len());
-        let mut earlier = None;
+        let mut view = verified.view;
         let (frozen, version) = {
             let s = owner.store_guard()?;
             lease.check(owner)?;
@@ -211,23 +214,10 @@ impl Snapshot {
                 accounts.push(row);
             }
             if let Some(review) = predecessor {
-                let [row] = accounts.as_slice() else {
-                    return Err(changed());
-                };
-                if row["state"] != "current" || !routes.is_empty() {
+                if !routes.is_empty() {
                     return Err(changed());
                 }
-                let alias = row["accountAlias"].as_str().ok_or_else(changed)?;
-                let (member, _, _, _) = super::limits::current_member(
-                    &s,
-                    run_id,
-                    reset,
-                    funds.get(alias)?,
-                    row,
-                    now,
-                    Some(review),
-                )?;
-                earlier = member.prior_summary()?;
+                review.disclose(&s, run_id, reset, &funds, &accounts, now, &mut view)?;
             }
             if funding::direct(&s, run_id)? != direct {
                 return Err(changed());
@@ -251,13 +241,6 @@ impl Snapshot {
                 }
             }
         }
-        let mut view = verified.view;
-        if let Some(previous) = predecessor {
-            view["previousFunding"] = json!(previous);
-            if let Some((settled, turns, periods)) = earlier {
-                view["priorUsage"] = json!({"settledNano":settled,"turns":turns,"periods":periods});
-            }
-        }
         view["accounts"] = json!(accounts);
         view["gap"] = json!(reports.gap);
         view["ambiguous"] = json!(reports.ambiguous);
@@ -276,6 +259,7 @@ impl Snapshot {
         ]));
         view["asOfMs"] = json!(now);
         Ok(Self {
+            predecessor: predecessor.cloned(),
             funds,
             proof,
             routes,

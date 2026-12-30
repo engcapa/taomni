@@ -114,7 +114,8 @@ export function FleetRestrictedRenewal({ generation, source, prior, evidence, tu
 
   async function inspect(from?: PeriodProgress) {
     if (started.current || expired || !valid || !live() || document.hidden
-      || (evidence.previousFunding && prior.restrictedFunding?.review !== evidence.previousFunding)
+      || (evidence.previousFunding && (prior.restrictedFunding?.review !== evidence.previousFunding
+        || prior.restrictedFunding.accounts !== evidence.accounts.length))
       || (from ? stage.step !== "paused" || ticket.current !== from.ticket : !draft)) return;
     const selected = { ...source, terms: { limitNano, resetAtMs }, turns, evidence };
     const id = ++sequence.current;
@@ -169,8 +170,9 @@ export function FleetRestrictedRenewal({ generation, source, prior, evidence, tu
     });
   }
 
-  const earlier = evidence.previousFunding
-    ? t("orchestration.limitedPriorVerified", { review: evidence.previousFunding }) : "";
+  const earlier = evidence.payerHistory
+    ? t("orchestration.limitedGroupVerified", { review: evidence.previousFunding!, count: evidence.payerHistory.length })
+    : evidence.previousFunding ? t("orchestration.limitedPriorVerified", { review: evidence.previousFunding }) : "";
   const summary = offer ? t("orchestration.limitedTotal", {
     amount: usd(offer.terms.limitNano), end: time(offer.terms.resetAtMs), run: source.runId,
   }) : "";

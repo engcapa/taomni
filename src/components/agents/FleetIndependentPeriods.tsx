@@ -81,7 +81,11 @@ function History({ evidence, selected, onChoose, onLimit }: {
 }) {
   const t = useT();
   return <div className="space-y-2 tabular-nums" data-testid="fleet-independent-result">
-    {evidence.previousFunding ? <p role="status">{t("orchestration.limitedPriorVerified", {
+    {evidence.payerHistory ? <p role="status" data-testid="fleet-limited-original-group">
+      {t("orchestration.limitedGroupVerified", {
+        review: evidence.previousFunding!, count: evidence.payerHistory.length,
+      })}
+    </p> : evidence.previousFunding ? <p role="status">{t("orchestration.limitedPriorVerified", {
       review: evidence.previousFunding,
     })}</p> : <p role="status">{t(evidence.gap ? "orchestration.independentGap" : evidence.allCurrent
       ? "orchestration.independentTogether" : "orchestration.independentSeparate", { time: utc(evidence.asOfMs) })}</p>}
@@ -93,11 +97,15 @@ function History({ evidence, selected, onChoose, onLimit }: {
     {!evidence.previousFunding && <p>{t("orchestration.independentRunLimit")}</p>}
     <ol tabIndex={0} className="max-h-72 space-y-2 overflow-y-auto" aria-label={t("orchestration.independentRead")}>
       {evidence.accounts.map((row, index) => {
+        const earlier = evidence.payerHistory?.[index].earlier;
         const money = (n: string) => row.currency + " " + usd(n);
         return <li key={row.accountAlias} className="space-y-1 border-t border-[var(--taomni-card-border)] py-2">
           <p className="font-medium">{t("orchestration.periodSourcesIdentity", {
             provider: row.provider, issuer: row.issuerAlias, account: row.accountAlias,
           })}</p>
+          {evidence.payerHistory && <p>{earlier ? t("orchestration.limitedEarlier", {
+            amount: usd(earlier.settledNano), turns: earlier.turns, periods: earlier.periods,
+          }) : t("orchestration.limitedGroupFirst")}</p>}
           {row.reports.map((r, i) => {
             const billed = evidence.comparison.windows.find((w) => w.accountAlias === row.accountAlias && w.startMs === r.startMs);
             return <div key={r.startMs} className="space-y-1">
@@ -157,11 +165,16 @@ export function FleetIndependentPeriods(props: Props) {
   const permitsRebuild = fleet((s) => s.capabilities.includes("billing.restrictedRenewal"));
   const continues = fleet((s) => s.capabilities.includes("billing.restrictedContinuation"));
   const prior = props.budget.restrictedFunding;
-  const eligible = permitsRebuild && continues && prior?.accounts === 1
+  const groups = fleet((s) => s.capabilities.includes("billing.restrictedGroup"));
+  const count = groups && prior && Number.isSafeInteger(prior.accounts) && prior.accounts >= 2 && prior.accounts <= 7
+    ? prior.accounts : undefined;
+  const eligible = permitsRebuild && continues && prior && (prior.accounts === 1 || count !== undefined)
     && prior.resetAtMs === target.resetAtMs && !props.budget.carryReview
     && !props.budget.actorRecoveryRequired && !props.budget.previousPeriodUnresolved ? prior.review : undefined;
+  const origin = eligible && JSON.stringify([eligible, count]);
   const allowsRebuild = permitsRebuild && details && eligibleForRebuild(details.evidence)
-    && (!details.evidence.previousFunding || details.evidence.previousFunding === eligible);
+    && (!details.evidence.previousFunding || (details.evidence.previousFunding === eligible
+      && details.evidence.payerHistory?.length === count));
   const permitsLimit = fleet((s) => s.capabilities.includes("billing.independentLimit"));
   const personal = permitsLimit && details?.evidence.accounts.find((a) => a.accountAlias === details.limitAccount);
   const available = permitsLimit && details && !details.evidence.gap && !details.evidence.frozen
@@ -183,11 +196,11 @@ export function FleetIndependentPeriods(props: Props) {
 
   useLayoutEffect(() => release, [generation, epoch, subscription]);
   useLayoutEffect(() => {
-    if (previousRead.current && previousRead.current !== eligible) {
+    if (previousRead.current && previousRead.current !== origin) {
       previousRead.current = undefined;
       stop();
     }
-  }, [eligible]);
+  }, [origin]);
   useLayoutEffect(() => {
     if (expired) release();
     const node = busy ? dismiss.current : previousRead.current ? recheck.current : opener.current;
@@ -207,17 +220,18 @@ export function FleetIndependentPeriods(props: Props) {
     if (previous && (selecting || previous !== eligible)) return;
     if (!resume && !account) {
       release();
-      previousRead.current = previous;
+      previousRead.current = previous ? origin : undefined;
     }
     const stamp = ++version.current;
     const current = () => version.current === stamp && live(props)
-      && (!previous || fleet.getState().capabilities.includes("billing.restrictedContinuation"));
+      && (!previous || (fleet.getState().capabilities.includes("billing.restrictedContinuation")
+        && (!count || fleet.getState().capabilities.includes("billing.restrictedGroup"))));
     loading.current = true;
     let cursor = resume;
     setState({ phase: "busy", progress: resume, choice: selecting, previous });
     try {
       for (;;) {
-        const reply = await inspectIndependent(generation, target, cursor, selecting, previous);
+        const reply = await inspectIndependent(generation, target, cursor, selecting, previous, previous ? count : undefined);
         if (!current()) {
           if ("progress" in reply) void cancelIndependent(generation, reply.progress.ticket).catch(() => {});
           return;
@@ -266,7 +280,8 @@ export function FleetIndependentPeriods(props: Props) {
       <FleetRestrictedRenewal key={details.progress.ticket} generation={generation} source={target}
         prior={props.budget} turns={details.progress.turns} evidence={details.evidence}
         live={() => live(props) && fleet.getState().capabilities.includes("billing.restrictedRenewal")
-          && (!details.evidence.previousFunding || fleet.getState().capabilities.includes("billing.restrictedContinuation"))}
+          && (!details.evidence.previousFunding || fleet.getState().capabilities.includes("billing.restrictedContinuation"))
+          && (!details.evidence.payerHistory || fleet.getState().capabilities.includes("billing.restrictedGroup"))}
         close={() => { release(); restore.current = true; setState(undefined); }} onRenewed={props.onRenewed} />
     </div>;
   }
@@ -288,7 +303,9 @@ export function FleetIndependentPeriods(props: Props) {
       <Button ref={opener} data-testid="fleet-independent-read" disabled={busy} busy={busy && state.phase === "busy"}
         onClick={() => void check()}>{t("orchestration.independentRead")}</Button>
       {eligible && <Button ref={recheck} data-testid="fleet-limited-recheck" disabled={busy}
-        onClick={() => void check(undefined, undefined, eligible)}>{t("orchestration.limitedRecheck")}</Button>}
+        onClick={() => void check(undefined, undefined, eligible)}>
+        {count ? t("orchestration.limitedGroupCheck", { count }) : t("orchestration.limitedRecheck")}
+      </Button>}
       {(busy || details) && <Button ref={dismiss} data-testid="fleet-independent-dismiss" onClick={stop}>
         {t(busy ? "orchestration.periodScanStop" : "orchestration.windowsClose")}
       </Button>}
@@ -317,7 +334,8 @@ export function FleetIndependentPeriods(props: Props) {
         if (!live(props) || !fleet.getState().capabilities.includes("billing.restrictedRenewal")) return;
         release();
         setState({ ...details, selected: undefined, rebuild: true });
-      }}>{t(details.evidence.previousFunding ? "orchestration.limitedNext" : "orchestration.limitedStart")}</Button>}
+      }}>{t(details.evidence.payerHistory ? "orchestration.limitedGroupNext"
+          : details.evidence.previousFunding ? "orchestration.limitedNext" : "orchestration.limitedStart")}</Button>}
       {details.evidence.accounts.some((row) => row.reference) && <Button data-testid="fleet-independent-open"
         disabled={!choice} onClick={() => void check(undefined, choice)}>{t("orchestration.independentOpen")}</Button>}
     </>}

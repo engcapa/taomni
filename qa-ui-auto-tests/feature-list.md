@@ -16871,6 +16871,10 @@ controls:
   selector: '[data-testid="fleet-limited-earlier"]'
   kind: display
   optional: true
+- id: fleet-limited-original-group
+  selector: '[data-testid="fleet-limited-original-group"]'
+  kind: display
+  optional: true
 - id: fleet-limited-recheck
   selector: '[data-testid="fleet-limited-recheck"]'
   kind: interactive
@@ -21744,6 +21748,10 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R811–R815 的 TC-AGENT-193 核对两户原出资身份和各自历史、合计余额的最后一纳美元、逐户同意、取消与不确定回执。真实两至七户签发、付款配对、原子续期和重开需托管取证。
 
 R806–R810 的 TC-AGENT-192 在本人主窗口分开检查真实 Git v3 跳过工作区与意向添加标志，复核原发布和磁盘版本，逐次同意保存仅限本机的核对记录，保留隔离。实际 Git 生成索引、保护工作树与重启核对另需托管证据。
 

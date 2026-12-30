@@ -1,8 +1,8 @@
 //! Rebuild a single, local run cycle when a former contributor no longer
 //! has a current issuer report. No participant may be silently dropped.
 use super::{
-    AccountMode, Batch, COMMAND, Intent, Lease, OrchestrationService, Result, Snapshot, Stamp,
-    Subject, changed, fingerprint, invalid, limits, now_ms,
+    AccountMode, Batch, COMMAND, Intent, Lease, OrchestrationService, Previous, Result, Snapshot,
+    Stamp, Subject, changed, fingerprint, invalid, limits, now_ms,
 };
 use crate::orchestration::{
     budget_cycles::restricted::{Funding, Member},
@@ -90,6 +90,14 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         previous_funding: String,
         terms: Terms,
     },
+    RecheckGroup {
+        run_id: String,
+        scope_key: String,
+        renewal_review: String,
+        previous_funding: String,
+        previous_accounts: usize,
+        terms: Terms,
+    },
     Advance {
         ticket: String,
         checked: usize,
@@ -105,6 +113,8 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         terms: Terms,
         #[serde(default, deserialize_with = "present_review")]
         previous_funding: Option<String>,
+        #[serde(default, deserialize_with = "present_count")]
+        previous_accounts: Option<usize>,
         consents: Vec<Consent>,
         confirmed: bool,
         restrict_dispatch: bool,
@@ -118,6 +128,18 @@ fn present_review<'de, D: serde::Deserializer<'de>>(
     String::deserialize(d).map(Some)
 }
 
+fn present_count<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<usize>, D::Error> {
+    let number = usize::deserialize(d)?;
+    if !(2..=7).contains(&number) {
+        return Err(serde::de::Error::custom(
+            "expected two to seven original payers",
+        ));
+    }
+    Ok(Some(number))
+}
+
 pub(in super::super::super) enum Phase {
     Page(Box<Batch>, Terms),
     Review(Box<Offer>),
@@ -128,7 +150,7 @@ pub(in super::super::super) struct Offer {
     initial: Stamp,
     terms: Terms,
     previous: i64,
-    predecessor: Option<String>,
+    predecessor: Option<Previous>,
     until: i64,
     members: Vec<Member>,
     scopes: Vec<String>,
@@ -154,10 +176,7 @@ impl Offer {
             .as_i64()
             .filter(|t| *t > 0 && *t <= now)
             .ok_or_else(changed)?;
-        let predecessor = view
-            .get("previousFunding")
-            .map(|v| v.as_str().ok_or_else(changed))
-            .transpose()?;
+        let predecessor = snapshot.predecessor.clone();
         if snapshot.version != snapshot.initial
             || view["ambiguous"] != false
             || view["gap"] != false
@@ -170,8 +189,8 @@ impl Offer {
         let rows = view["accounts"]
             .as_array()
             .filter(|a| {
-                if predecessor.is_some() {
-                    a.len() == 1
+                if let Some(original) = &predecessor {
+                    original.accepts(a.len())
                 } else {
                     (2..=8).contains(&a.len())
                 }
@@ -182,6 +201,10 @@ impl Offer {
         if Stamp::current(&s)? != snapshot.initial {
             return Err(changed());
         }
+        let original = predecessor
+            .as_ref()
+            .map(|p| p.read(&s, &intent.scope, previous, now))
+            .transpose()?;
         let mut until = snapshot.live.ok_or_else(changed)?;
         let mut members = Vec::new();
         let mut scopes = Vec::new();
@@ -204,8 +227,15 @@ impl Offer {
                 });
                 continue;
             }
-            let (member, limit_nano, reset_at_ms, account_scope) =
-                limits::current_member(&s, run_id, previous, contribution, row, now, predecessor)?;
+            let (member, limit_nano, reset_at_ms, account_scope) = limits::current_member(
+                &s,
+                run_id,
+                previous,
+                contribution,
+                row,
+                now,
+                original.as_ref(),
+            )?;
             let available = member.capacity()?;
             total = total.checked_add(available).ok_or_else(invalid)?;
             until = until.min(reset_at_ms);
@@ -277,7 +307,7 @@ impl Offer {
             initial: snapshot.initial,
             terms,
             previous,
-            predecessor: predecessor.map(str::to_owned),
+            predecessor,
             until,
             members,
             scopes,
@@ -288,7 +318,10 @@ impl Offer {
 
     fn approved(&self, op: &Operation) -> bool {
         matches!(op,Operation::Confirm{scope_key,renewal_review,terms,consents,confirmed:true,
-              restrict_dispatch:true,review, previous_funding,..} if previous_funding==&self.predecessor && scope_key==&self.intent.scope && renewal_review==&self.intent.renewal
+              restrict_dispatch:true,review, previous_funding,previous_accounts,..}
+              if previous_funding.as_ref()==self.predecessor.as_ref().map(|p|&p.review)
+              && *previous_accounts==self.predecessor.as_ref().and_then(Previous::group)
+              && scope_key==&self.intent.scope && renewal_review==&self.intent.renewal
               && terms==&self.terms && consents==&self.consents && review==&self.review)
     }
 
@@ -301,12 +334,7 @@ impl Offer {
     }
 
     fn commit(self, owner: &OrchestrationService, lease: &Lease) -> Result<Value> {
-        let mut scan = Batch::review(
-            owner,
-            lease,
-            self.intent.clone(),
-            self.predecessor.as_deref(),
-        )?;
+        let mut scan = Batch::review(owner, lease, self.intent.clone(), self.predecessor.clone())?;
         if !scan.valid_total() {
             return Err(changed());
         }
@@ -350,11 +378,7 @@ impl Offer {
                 return Err(changed());
             }
             if let Some(review) = &fresh.predecessor {
-                let ([member], [account]) = (fresh.members.as_slice(), fresh.scopes.as_slice())
-                else {
-                    return Err(changed());
-                };
-                member.verify_predecessor(s, scope, account, fresh.previous, review, now)?;
+                review.read(s, scope, fresh.previous, now)?.verify_members(s, &fresh.scopes, &fresh.members)?;
             }
             let human = AuthenticatedPrincipal::desktop_human("main", now);
             let funding = Funding::new(
@@ -393,7 +417,10 @@ impl Offer {
                 "renewalReview":fresh.intent.renewal,"terms":fresh.terms,"consents":fresh.consents,
                 "operationId":operation,"budget":current});
             if let Some(previous) = fresh.predecessor {
-                receipt["previousFunding"] = json!(previous);
+                receipt["previousFunding"] = json!(previous.review);
+                if let Some(count) = previous.group() {
+                    receipt["previousAccounts"] = json!(count);
+                }
             }
             Ok(receipt)
         })
@@ -444,11 +471,26 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
             renewal_review,
             terms,
             ..
+        }
+        | Operation::RecheckGroup {
+            run_id,
+            scope_key,
+            renewal_review,
+            terms,
+            ..
         } => {
             let previous = match operation {
                 Operation::Recheck {
                     previous_funding, ..
-                } => Some(previous_funding.as_str()),
+                } => Some(Previous::confirmed(previous_funding, None)?),
+                Operation::RecheckGroup {
+                    previous_funding,
+                    previous_accounts,
+                    ..
+                } => Some(Previous::confirmed(
+                    previous_funding,
+                    Some(*previous_accounts),
+                )?),
                 _ => None,
             };
             if scope_key != &format!("run:{run_id}") || run_id.contains('|') || run_id == "*" {

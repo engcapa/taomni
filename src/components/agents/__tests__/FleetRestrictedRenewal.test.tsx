@@ -480,3 +480,120 @@ it.each(["missing", "old", "periods", "swapped", "downgrade", "turns"])("blocks 
   absent("limited-summary");
   expect(writes()).toHaveLength(0);
 });
+
+const joint = paid + "&continuation=group";
+
+async function openGroup(amount = "5.000000002") {
+  await entry(joint);
+  expect(el("limited-recheck")).toHaveTextContent("all 2 original paying accounts");
+  click("limited-recheck");
+  expect(await ready("limited-original-group")).toHaveTextContent(previousReview);
+  expect(el("independent-result")).toHaveTextContent("no earlier charges");
+  expect(el("independent-result")).toHaveTextContent("Earlier charges of USD 1");
+  absent("limited-earlier");
+  absent("independent-open");
+  click("limited-open");
+  edit("limited-amount", amount);
+  edit("limited-end", deadline);
+}
+
+async function approveGroup() {
+  await openGroup();
+  click("limited-review");
+  await ready("limited-summary");
+  expect(el("limited-member-1").parentElement).toHaveTextContent("Only USD 3.000000001 remains");
+  expect(el("limited-member-2").parentElement).toHaveTextContent("Only USD 2.000000001 remains");
+  expect(el("limited-member-2").parentElement).toHaveTextContent("Previously settled USD 1");
+  click("limited-member-2");
+  expect(el("limited-agree")).toBeDisabled();
+  expect(el("limited-apply")).toBeDisabled();
+  click("limited-member-1");
+  expect(el("limited-agree")).toBeEnabled();
+  expect(el("limited-agree")).not.toBeChecked();
+  expect(el("limited-apply")).toBeDisabled();
+  click("limited-agree");
+  expect(el("limited-apply")).toBeEnabled();
+  click("limited-apply");
+  const dialog = await screen.findByTestId("confirm-dialog-message");
+  for (const fact of [previousReview, "All 2 original accounts", "5.000000002", "3.000000001", "2.000000001",
+    "1".repeat(16), "e".repeat(16), "Previously settled USD 1"]) expect(dialog).toHaveTextContent(fact);
+}
+
+it("binds the prior group and each paid remainder on both reads and the one final confirmation", async () => {
+  await approveGroup();
+  const reads = invoke.mock.calls.flatMap(([, args]) =>
+    args?.request?.action?.operation?.type === "recheckGroup" ? [args.request.action] : []);
+  expect(reads.map((a) => a.type)).toEqual(["independentPeriods", "restrictedRenewal"]);
+  for (const item of reads) expect(item.operation).toMatchObject({ previousAccounts: 2, previousFunding: previousReview });
+  invoke.mockImplementationOnce(async (_, { request }) => {
+    const result = acknowledgement(request.action.operation);
+    result.budget.limitNano = "5000000002";
+    result.budget.restrictedFunding.accounts = 2;
+    return { generation: request.generation, result: { ...result, previousFunding: previousReview, previousAccounts: 2 } };
+  });
+  await act(async () => { fireEvent.click(confirm()); });
+  expect(await ready("limited-active")).toHaveTextContent("2 approved");
+  expect(writes()).toHaveLength(1);
+  expect(writes()[0]).toMatchObject({ previousFunding: previousReview, previousAccounts: 2, consents: [
+    { type: "continue", remainingNano: "3000000001" },
+    { type: "carry", earlierPeriods: 1, earlierTurns: 2, remainingNano: "2000000001" },
+  ] });
+});
+
+it("cannot exceed the two remaining limits by one nanodollar", async () => {
+  await openGroup("5.000000003");
+  click("limited-review");
+  await ready("limited-error");
+  absent("limited-apply");
+  expect(writes()).toHaveLength(0);
+});
+
+it("withdraws every group approval after loss of the separate capability", async () => {
+  await approveGroup();
+  const old = confirm();
+  act(() => fleet.setState({ capabilities: fleet.getState().capabilities.filter((cap) => cap !== "billing.restrictedGroup") }));
+  await waitFor(() => expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull());
+  fireEvent.click(old);
+  absent("limited-original-group");
+  absent("limited-recheck");
+  absent("limited-apply");
+  expect(writes()).toHaveLength(0);
+});
+
+it.each(["history", "missing", "swapped", "single", "alias", "turns"])("rejects a %s mismatch between the two group reads", async (mode) => {
+  await openGroup("1");
+  invoke.mockImplementation(async (cmd, args) => {
+    const result = await invokeOrchestration(cmd, args) as { result?: { status: string;
+      payerHistory?: { accountAlias: string; earlier: { turns: number } | null }[];
+      consents: Record<string, unknown>[] } };
+    if (result.result?.status === "review") {
+      const data = result.result;
+      if (mode === "history") data.payerHistory!.reverse();
+      if (mode === "missing") delete data.payerHistory;
+      if (mode === "swapped") data.consents.reverse();
+      if (mode === "single") data.payerHistory!.pop();
+      if (mode === "alias") data.payerHistory![0].accountAlias = "e".repeat(16);
+      if (mode === "turns") data.payerHistory![1].earlier!.turns = 1024;
+    }
+    return result;
+  });
+  click("limited-review");
+  await ready("limited-error");
+  absent("limited-summary");
+  expect(writes()).toHaveLength(0);
+});
+
+it.each(["missing", "wrong", "reduced"])("blocks a %s group receipt even with the right review", async (kind) => {
+  await approveGroup();
+  invoke.mockImplementationOnce(async (_, { request }) => {
+    const result = acknowledgement(request.action.operation);
+    result.budget.limitNano = "5000000002";
+    result.budget.restrictedFunding.accounts = kind === "reduced" ? 1 : 2;
+    return { generation: request.generation, result: { ...result, previousFunding: previousReview,
+      ...(kind === "missing" ? {} : { previousAccounts: kind === "wrong" ? 3 : 2 }) } };
+  });
+  await act(async () => { fireEvent.click(confirm()); });
+  expect(await ready("tools-error")).toHaveTextContent("could not be verified");
+  absent("limited-active");
+  expect(writes()).toHaveLength(1);
+});

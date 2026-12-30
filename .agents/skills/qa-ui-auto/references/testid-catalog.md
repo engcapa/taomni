@@ -3981,6 +3981,7 @@
 - `[data-testid="fleet-direct-switch"]` — interactive [optional] — F-WS-6.fleet-direct-switch
 - `[data-testid="fleet-limited-active"]` — display [optional] — F-WS-6.fleet-limited-active
 - `[data-testid="fleet-limited-earlier"]` — display [optional] — F-WS-6.fleet-limited-earlier
+- `[data-testid="fleet-limited-original-group"]` — display [optional] — F-WS-6.fleet-limited-original-group
 - `[data-testid="fleet-limited-recheck"]` — interactive [optional] — F-WS-6.fleet-limited-recheck
 - `[data-testid="fleet-limited-open"]` — interactive [optional] — F-WS-6.fleet-limited-open
 - `[data-testid="fleet-limited-editor"]` — display [optional] — F-WS-6.fleet-limited-editor

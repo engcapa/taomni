@@ -1,3 +1,4 @@
+import { Profiler } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getLocale, setLocale } from "../../../lib/i18n";
@@ -386,6 +387,29 @@ describe("Fleet explicit budget period renewal", () => {
     expect(screen.queryByTestId("fleet-budget-history")).toBeNull();
     expect(screen.queryByTestId("fleet-budget-renew")).toBeNull();
   });
+});
+
+it("accepts the first budget read as soon as the paused schedule appears", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=budget-renewal");
+  let clicked = false;
+  const firstRead = () => {
+    if (clicked || screen.queryByTestId("fleet-automation-toggle")?.textContent !== "Resume schedule") return;
+    const button = screen.queryByTestId("fleet-automation-budget-read");
+    if (!button) return;
+    clicked = true;
+    button.click();
+  };
+  render(<Profiler id="archived" onRender={firstRead}><AgentsPlatformView /></Profiler>);
+  fireEvent.click(await screen.findByTestId("fleet-automation-open"));
+  fireEvent.change(await screen.findByTestId("fleet-automation-select"), { target: { value: "cron-archived-history" } });
+  expect(screen.getByTestId("fleet-automation-toggle")).toHaveTextContent("Disable schedule");
+  fireEvent.click(screen.getByTestId("fleet-automation-toggle"));
+  await waitFor(() => expect(clicked).toBe(true));
+  const reads = invoke.mock.calls.map(([, args]) => args?.request as Request | undefined)
+    .filter((req) => req?.command === "budget.status");
+  expect(reads.map((req) => req?.params)).toEqual([{ scopeKey: "trigger:cron-archived-history" }]);
+  await waitFor(() => expect(screen.getByTestId("fleet-automation-budget"))
+    .toHaveTextContent("Limit 2 · Settled 1 · Reserved 0 · Unknown 0 (USD)"));
 });
 
 it("manages an archived-origin schedule and its budget independently of Run task selection", async () => {

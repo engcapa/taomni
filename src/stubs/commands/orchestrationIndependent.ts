@@ -3,12 +3,12 @@
 import type { IndependentAccount, IndependentEvidence } from "../../lib/orchestration/independentPeriods";
 import { localExample } from "./orchestrationLocalPeriod";
 
-type Budget = { renewalReview: string; scopeKey: string; resetAtMs: number; carryReview?: string; restrictedFunding?: { review: string } };
+type Budget = { renewalReview: string; scopeKey: string; resetAtMs: number; carryReview?: string; restrictedFunding?: { review: string; accounts?: number } };
 type Header = Pick<Budget, "scopeKey" | "resetAtMs" | "renewalReview"> & {
   target: { runId: string }; checked: number; turns: number; ticket: string; expiresAtMs: number; limit: number;
 };
 
-let pending: { phase: "reading" | "ready" | "checking"; header: Header; account: string } | undefined;
+let pending: { group: boolean; phase: "reading" | "ready" | "checking"; header: Header; account: string } | undefined;
 
 export function resetIndependentExample() {
   edit = undefined;
@@ -20,7 +20,7 @@ export function independentMode() {
   return typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("independentPeriods") : null;
 }
 
-function evidence(header: Header, account: Budget, mode: string): IndependentEvidence {
+function evidence(header: Header, account: Budget, mode: string, group = false): IndependentEvidence {
   const { comparison, accounts } = localExample(header, {
     expectedResetAtMs: header.resetAtMs, resetAtMs: Date.UTC(2098, 0, 1), limitNano: "4000000000",
   });
@@ -47,6 +47,18 @@ function evidence(header: Header, account: Budget, mode: string): IndependentEvi
     ? { ...rest, reports: history, gap, current: false, state: "ended" }
     : { ...rest, current: true, gap: false, state,
       ...(state === "eligible" ? { reference: header.ticket.replaceAll("-", "").repeat(2) } : {}) });
+  if (group && !frozen && mode === "restricted" && header.turns === 2) {
+    const endMs = Date.UTC(2099, 0, 1);
+    const payers = rows.map<IndependentAccount>((row, i) => {
+      Object.assign(comparison.windows[i], { endMs });
+      return { ...row, current: true, state: "current", reports: [{ ...row.reports[0], endMs }] };
+    });
+    const payerHistory = payers.map(({ accountAlias }, i) => ({ accountAlias,
+      earlier: i === 0 ? null : { settledNano: "1000000000", turns: 2, periods: 1 },
+    }));
+    return { accounts: payers, gap, ambiguous, frozen, allCurrent: true, previousFunding: "6".repeat(64),
+      payerHistory, asOfMs: Date.now(), comparison };
+  }
   if (header.turns === 1 && mode === "restricted" && !frozen) {
     const row: IndependentAccount = { ...rows[1], state: "current" };
     const earlier = new URLSearchParams(window.location.search).has("earlierPaid");
@@ -61,7 +73,10 @@ function evidence(header: Header, account: Budget, mode: string): IndependentEvi
 export function independentFixture(operation: Record<string, unknown>, run: Budget, account: Budget) {
   const mode = independentMode();
   if (!mode || run.resetAtMs > Date.now()) throw new Error();
-  if (operation.type === "begin" || operation.type === "recheck") {
+  const group = operation.type === "recheckGroup";
+  if (operation.type === "begin" || operation.type === "recheck" || group) {
+    if (group && (!run.restrictedFunding || operation.previousFunding !== run.restrictedFunding.review
+      || operation.previousAccounts !== 2 || run.restrictedFunding.accounts !== 2)) throw new Error();
     const single = operation.type === "recheck";
     if (single && (mode !== "restricted" || run.carryReview || !run.restrictedFunding
       || run.restrictedFunding.review !== operation.previousFunding)) throw new Error();
@@ -74,7 +89,7 @@ export function independentFixture(operation: Record<string, unknown>, run: Budg
     if (mode === "absent") return { ...common, status: "absent", turns: 1 };
     const header = { ...common, turns: single ? 1 : mode === "bulk" ? 131 : account.carryReview ? 4 : 2,
       ticket: crypto.randomUUID(), checked: 0, expiresAtMs: Date.now() + 300000 };
-    pending = { phase: "reading", header, account: account.renewalReview };
+    pending = { group, phase: "reading", header, account: account.renewalReview };
     return { ...header, status: "scanning", selecting: false };
   }
   const current = pending;
@@ -97,7 +112,7 @@ export function independentFixture(operation: Record<string, unknown>, run: Budg
   header.checked = Math.min(header.checked + 16, header.turns);
   const selecting = current.phase === "checking";
   if (header.checked < header.turns) return { ...header, status: "scanning", selecting };
-  const view = evidence(header, account, mode);
+  const view = evidence(header, account, mode, current.group);
   const row = view.accounts[1];
   if (!selecting) {
     current.phase = "ready";
@@ -155,13 +170,15 @@ export function personalLimitFixture(op: Record<string, unknown>) {
     validUntilMs: Date.UTC(2099, 0, 1), review: "9".repeat(64) };
 }
 
-let limited: { header: Header; terms: { limitNano: string; resetAtMs: number } } | undefined;
+let limited: { group: boolean; header: Header; terms: { limitNano: string; resetAtMs: number } } | undefined;
 
 // Model the review only. A signed rollover or managed dispatch requires
 // the real writer and is deliberately unavailable to a browser example.
 export function restrictedFixture(op: Record<string, unknown>, run: Budget, account: Budget) {
   if (independentMode() !== "restricted" || run.resetAtMs > Date.now()) throw new Error();
-  if (op.type === "begin" || op.type === "recheck") {
+  if (op.type === "begin" || op.type === "recheck" || op.type === "recheckGroup") {
+    if (op.type === "recheckGroup" && (!run.restrictedFunding || op.previousFunding !== run.restrictedFunding.review
+      || op.previousAccounts !== 2 || run.restrictedFunding.accounts !== 2)) throw new Error();
     if (op.type === "recheck" && (!run.restrictedFunding || op.previousFunding !== run.restrictedFunding.review)) throw new Error();
     if (op.scopeKey !== run.scopeKey || op.runId !== "run-billing-1" || op.renewalReview !== run.renewalReview
       || run.carryReview || account.carryReview) throw new Error();
@@ -169,25 +186,25 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
     const header = { scopeKey: run.scopeKey, target: { runId: op.runId }, renewalReview: run.renewalReview,
       resetAtMs: run.resetAtMs, checked: 0, turns: op.type === "recheck" ? 1 : 2, limit: 1024, ticket: crypto.randomUUID(),
       expiresAtMs: Date.now() + 299_000 };
-    limited = { header, terms };
+    limited = { group: op.type === "recheckGroup", header, terms };
     return { ...header, terms, status: "scanning" };
   }
   if (!limited || op.ticket !== limited.header.ticket) throw new Error();
-  const { header, terms } = limited;
+  const { header, terms, group } = limited;
   limited = undefined;
   if (op.type === "cancel") return { status: "cancelled", ticket: header.ticket };
   const end = Date.UTC(2098, 6, 1);
   const paid = new URLSearchParams(window.location.search).has("paidLimit");
   const earlier = paid && header.turns === 1 && new URLSearchParams(window.location.search).has("earlierPaid");
   if (op.type !== "advance" || op.checked !== 0 || header.checked !== 0
-    || !/^[1-9]\d{0,17}$/.test(terms.limitNano) || BigInt(terms.limitNano) > (earlier ? 2000000001n : paid ? 3000000001n : 4000000001n)
+    || !/^[1-9]\d{0,17}$/.test(terms.limitNano) || BigInt(terms.limitNano) > (group ? 5000000002n : earlier ? 2000000001n : paid ? 3000000001n : 4000000001n)
     || terms.resetAtMs > end) throw new Error("Native approval required");
   header.checked = header.turns;
-  limited = { header, terms };
-  const view = evidence(header, account, "restricted");
+  limited = { group, header, terms };
+  const view = evidence(header, account, "restricted", group);
   return { ...header, terms, ...view, status: "review", review: "8".repeat(64), validUntilMs: end,
     consents: view.accounts.map((a, i) => ({ accountAlias: a.accountAlias, reference: String(i).repeat(64),
-      ...(!a.current ? { type: "exclude" } : earlier ? { type: "carry", limitNano: "4000000001",
+      ...(!a.current ? { type: "exclude" } : earlier || (group && i === 1) ? { type: "carry", limitNano: "4000000001",
         settledNano: "1000000000", earlierNano: "1000000000", earlierPeriods: 1, earlierTurns: 2,
         remainingNano: "2000000001", turns: 1, resetAtMs: end } : paid ? { type: "continue", limitNano: "4000000001",
         settledNano: "1000000000", remainingNano: "3000000001", turns: 1, resetAtMs: end }

@@ -30,7 +30,10 @@ fn history() -> (Data, String) {
                 ).unwrap()
             };
             let first = posted(s, "turn-1");
-            let previous = Member::predecessor(s, &d.scope, 200, PREVIOUS, 201)?;
+            let approved = crate::orchestration::budget_cycles::restricted::OriginalFunding::load(
+                s, &d.scope, 200, PREVIOUS, 1, 201,
+            )?;
+            let previous = approved.payer(&account(&d))?;
             let mut member = previous.0.clone();
             member.attach_paid(
                 s,
@@ -44,7 +47,7 @@ fn history() -> (Data, String) {
                 101,
                 201,
             )?;
-            member.verify_predecessor(s, &d.scope, &cap, 200, PREVIOUS, 201)?;
+            approved.verify_member(s, &cap, &member)?;
             let owner = AuthenticatedPrincipal::desktop_human("main", 201);
             let grant = Funding::new(
                 s,

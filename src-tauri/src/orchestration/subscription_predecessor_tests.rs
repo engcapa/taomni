@@ -274,3 +274,6 @@ fn r771_cancelled_continuation_keeps_the_expired_run_and_cannot_be_replayed_as_a
 
 #[path = "subscription_repeated_funding_tests.rs"]
 mod repeated;
+
+#[path = "subscription_group_continuation_tests.rs"]
+mod joint;

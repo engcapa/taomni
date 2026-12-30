@@ -28,7 +28,8 @@ function seedBudget(target = scopeKey) {
       : target === retiredScope ? "7" : target === webhookScope ? "8" : "4").repeat(64),
     resetAtMs: expiredAt,
     ...(typeof window !== "undefined" && target === scopeKey && new URLSearchParams(window.location.search).has("continuation")
-      ? { restrictedFunding: { accounts: 1, resetAtMs: expiredAt, review: "6".repeat(64) } } : {}),
+      ? { restrictedFunding: { accounts: new URLSearchParams(location.search).get("continuation") === "group" ? 2 : 1,
+        resetAtMs: expiredAt, review: "6".repeat(64) } } : {}),
     limitNano: "2000000000",
     warned80: true,
     settledNano: "1000000000",

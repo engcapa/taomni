@@ -182,7 +182,7 @@ pub(super) fn current_member(
     contribution: &super::funding::Contributions,
     row: &Value,
     now: i64,
-    predecessor: Option<&str>,
+    predecessor: Option<&crate::orchestration::budget_cycles::restricted::OriginalFunding>,
 ) -> Result<(
     crate::orchestration::budget_cycles::restricted::Member,
     String,
@@ -201,15 +201,7 @@ pub(super) fn current_member(
         return Err(changed());
     }
     let baseline = predecessor
-        .map(|review| {
-            crate::orchestration::budget_cycles::restricted::Member::predecessor(
-                s,
-                &format!("run:{run}"),
-                closing,
-                review,
-                now,
-            )
-        })
+        .map(|original| original.payer(identity))
         .transpose()?;
     let earlier = baseline.as_ref().map_or(Ok(0), |(m, _)| m.billed_turns())?;
     let count = contribution
@@ -254,15 +246,8 @@ pub(super) fn current_member(
             now,
         )?;
     }
-    if let Some(review) = predecessor {
-        member.verify_predecessor(
-            s,
-            &format!("run:{run}"),
-            entry.scope(),
-            closing,
-            review,
-            now,
-        )?;
+    if let Some(original) = predecessor {
+        original.verify_member(s, entry.scope(), &member)?;
     }
     let scope = entry.scope().to_owned();
     Ok((member, entry.amount, entry.reset, scope))
