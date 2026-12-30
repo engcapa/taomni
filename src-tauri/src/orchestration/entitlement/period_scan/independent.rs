@@ -15,6 +15,8 @@ use std::collections::BTreeMap;
 mod funding;
 #[path = "independent_limits.rs"]
 pub(in crate::orchestration::billing_receipts::entitlement) mod limits;
+#[path = "restricted_renewal.rs"]
+pub(in crate::orchestration::billing_receipts::entitlement) mod renewal;
 #[path = "independent_reports.rs"]
 mod reports;
 pub(super) use funding::Funding;

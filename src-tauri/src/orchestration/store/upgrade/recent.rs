@@ -1,5 +1,7 @@
 //! Each upgrade keeps its original transaction, so a failed later step
 //! cannot advertise a schema newer than the last successful commit.
+#[path = "limited_cycle.rs"]
+mod limited_cycle;
 use super::model_usage;
 use rusqlite::Connection;
 
@@ -21,6 +23,9 @@ pub(super) fn migrate(conn: &Connection, version: i32) -> Result<(), String> {
     }
     if version < 33 {
         super::model_usage::gemini(conn)?;
+    }
+    if version < 34 {
+        limited_cycle::migrate(conn)?;
     }
     Ok(())
 }

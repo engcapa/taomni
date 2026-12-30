@@ -200,6 +200,9 @@ enum Action {
     PeriodScan {
         operation: boundary::period_scan::Operation,
     },
+    RestrictedRenewal {
+        operation: boundary::period_scan::windows::independent::renewal::Operation,
+    },
     IndependentLimit {
         operation: boundary::period_scan::windows::independent::limits::Operation,
     },
@@ -300,6 +303,11 @@ pub(crate) fn execute(
         let result = comparison_scan::execute(owner, epoch, operation)?;
         return Ok(json!({"generation":generation,"result":result}));
     }
+    if let Action::RestrictedRenewal { operation } = &request.action {
+        let result =
+            boundary::period_scan::windows::independent::renewal::execute(owner, epoch, operation)?;
+        return Ok(json!({"generation":generation,"result":result}));
+    }
     if let Action::IndependentLimit { operation } = &request.action {
         let result =
             boundary::period_scan::windows::independent::limits::execute(owner, epoch, operation)?;
@@ -326,6 +334,7 @@ pub(crate) fn execute(
         let now=now_ms();
         match request.action {
             Action::Inbox { .. }
+            | Action::RestrictedRenewal { .. }
             | Action::IndependentLimit { .. }
             | Action::IndependentPeriods { .. }
             | Action::PeriodWindows { .. }

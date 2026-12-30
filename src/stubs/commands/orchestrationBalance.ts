@@ -1,7 +1,7 @@
 // Browser-only sample data. The all-zero example signature cannot authorize
 // an import through the native command. No credentials or file reads.
 import { personalLimitFixture } from "./orchestrationIndependent";
-import { cycleExample, periodExample, periodWindowExample, independentExample } from "./orchestrationBudget";
+import { cycleExample, periodExample, periodWindowExample, independentExample, restrictedExample } from "./orchestrationBudget";
 import type { Balance, Detail, ReportReview, ReportSource, Review } from "../../lib/orchestration/subscriptionBalance";
 
 const initial: Balance = {
@@ -120,6 +120,9 @@ function comparisonFixture(state: object, current: Balance, operation: Record<st
 
 export function balanceFixture(args: Record<string, unknown>, state: { generation: string }) {
   const { generation, action } = args.request as { generation: string; action: Record<string, unknown> };
+  if (action.type === "restrictedRenewal" && generation === state.generation) {
+    return { generation, result: restrictedExample(action.operation as Record<string, unknown>) };
+  }
   if (action.type === "independentLimit" && generation === state.generation) {
     return { generation, result: personalLimitFixture(action.operation as Record<string, unknown>) };
   }

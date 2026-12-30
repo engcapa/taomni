@@ -107,7 +107,7 @@ pub(in super::super::super) struct Offer {
     until: i64,
 }
 
-fn canonical_limit(amount: &str) -> Result<u128> {
+pub(super) fn canonical_limit(amount: &str) -> Result<u128> {
     if amount.len() > 18 || amount.starts_with('0') {
         return Err(invalid());
     }
@@ -170,6 +170,35 @@ pub(super) fn untouched_at(
     Entry::inspect(s, run, identity.clone(), &who, &Change::Withdraw {}, now)
         .ok()?
         .issued_at()
+}
+
+// An active amount alone is insufficient. Only the same unused personal
+// receipt and its single original approval can fund a restricted run.
+pub(super) fn current_member(
+    s: &OrchestrationStore,
+    run: &str,
+    identity: &Identity,
+    row: &Value,
+    now: i64,
+) -> Result<(
+    crate::orchestration::budget_cycles::restricted::Member,
+    String,
+    i64,
+)> {
+    let who = Participant::active(row)?;
+    let entry = Entry::inspect(s, run, identity.clone(), &who, &Change::Withdraw {}, now)?;
+    if entry.reset <= now || row["state"] != "running" {
+        return Err(changed());
+    }
+    let member = crate::orchestration::budget_cycles::restricted::Member::bind(
+        s,
+        identity,
+        run,
+        entry.reset,
+        &entry.amount,
+        entry.original_operation()?,
+    )?;
+    Ok((member, entry.amount, entry.reset))
 }
 
 impl Offer {

@@ -8,6 +8,9 @@ use rusqlite::{OptionalExtension, params};
 use serde_json::json;
 use std::collections::BTreeSet;
 
+#[path = "restricted_cycle.rs"]
+pub(super) mod restricted;
+
 fn reset_required() -> OrchestrationError {
     OrchestrationError::new(
         ErrorCode::ScopeDenied,
@@ -41,6 +44,7 @@ impl OrchestrationStore {
         requested: Option<i64>,
         now: i64,
     ) -> Result<Option<i64>, OrchestrationError> {
+        restricted::protect(self, scope, now)?;
         let previous: Option<Option<i64>> = self.conn.query_row(
             "SELECT reset_at_ms FROM budget_reservations WHERE scope_key=?1 AND state='policy' AND dispatch_id='__policy__' AND turn_id='__policy__'", [scope], |r|r.get(0)
         ).optional().map_err(|e|store_err("read existing budget period",e))?;
@@ -160,6 +164,29 @@ impl OrchestrationStore {
         now: i64,
         carry_review: Option<&str>,
     ) -> Result<BudgetScopeStatus, OrchestrationError> {
+        self.renew_funded_cycle(
+            principal,
+            scope,
+            expected,
+            next,
+            limit,
+            now,
+            carry_review,
+            None,
+        )
+    }
+
+    pub(super) fn renew_funded_cycle(
+        &mut self,
+        principal: &AuthenticatedPrincipal,
+        scope: &str,
+        expected: i64,
+        next: i64,
+        limit: u128,
+        now: i64,
+        carry_review: Option<&str>,
+        funding: Option<&restricted::Funding>,
+    ) -> Result<BudgetScopeStatus, OrchestrationError> {
         if !super::domain_auth::is_desktop_human(principal)
             || principal.channel != "desktop:main"
             || principal.audience != "taomni.orchestration.desktop"
@@ -172,10 +199,22 @@ impl OrchestrationStore {
         }
         if self.conn.is_autocommit() {
             return self.atomic(|s| {
-                s.renew_cycle(principal, scope, expected, next, limit, now, carry_review)
+                s.renew_funded_cycle(
+                    principal,
+                    scope,
+                    expected,
+                    next,
+                    limit,
+                    now,
+                    carry_review,
+                    funding,
+                )
             });
         }
         let now = self.authorization_now(now);
+        let funding_json = funding
+            .map(|f| f.validate(self, scope, expected, next, limit, now, carry_review))
+            .transpose()?;
         if expected <= 0
             || expected > now
             || next <= now
@@ -267,9 +306,9 @@ impl OrchestrationStore {
                 .credit_nano;
             self.conn.execute("INSERT INTO budget_cycle_rollovers(scope_key,previous_reset_at_ms,next_reset_at_ms,
                 previous_limit_nano,previous_warned_80,closing_settled_nano,closing_late_carry_nano,
-                renewed_at_ms,renewed_by,closing_credit_nano) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
+                renewed_at_ms,renewed_by,closing_credit_nano,restricted_funding_json) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
                 params![scope,expected,next,old.limit_nano,i64::from(old.warned_80),old.settled_nano,
-                    old.late_settled_carry_nano,now,principal.subject,credit])
+                    old.late_settled_carry_nano,now,principal.subject,credit,funding_json])
                 .map_err(|e|store_err("archive closed budget cycle",e))?;
             if let Some(plan) = &plan {
                 plan.record(self, scope, next)?;

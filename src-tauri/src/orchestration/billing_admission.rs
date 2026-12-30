@@ -58,6 +58,36 @@ tokio::task_local! {
     static EXPECTED: Option<Pin>;
 }
 
+#[cfg(test)]
+pub(super) fn with_test_claim<T>(
+    dispatch: &str,
+    identity: Identity,
+    witness: String,
+    execute: impl FnOnce() -> T,
+) -> T {
+    let pin = Pin {
+        dispatch: dispatch.to_owned(),
+        identity,
+        witness,
+        slot: None,
+        ceiling: None,
+    };
+    MANAGED_CLAIM.sync_scope(RefCell::new(Some(pin)), execute)
+}
+
+pub(super) fn reserved_login(dispatch: &str) -> Option<(Identity, String)> {
+    MANAGED_CLAIM
+        .try_with(|current| {
+            let current = current.borrow();
+            current
+                .as_ref()
+                .filter(|p| p.dispatch == dispatch)
+                .map(|p| (p.identity.clone(), p.witness.clone()))
+        })
+        .ok()
+        .flatten()
+}
+
 pub(super) fn renewal_pin() -> Result<Option<Pin>> {
     EXPECTED.try_with(Clone::clone).map_err(|_| invalid())
 }
@@ -410,6 +440,9 @@ impl OrchestrationStore {
         let resumed = turn.id() != "turn-1";
         let managed = MANAGED_CLAIM.try_with(|slot| slot.replace(None)).is_ok();
         super::delegate_plan::check(self, task, managed)?;
+        super::budget_cycles::restricted::check_source(
+            self, task, dispatch, scopes, origins, automation, explicit, managed, now,
+        )?;
         let account_limit = scopes
             .iter()
             .any(|s| super::budget_scope::requires_account_attestation(s));

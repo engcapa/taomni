@@ -4,6 +4,8 @@ use super::*;
 use crate::orchestration::budget_scope::personal_limit;
 #[path = "subscription_expired_limit_tests.rs"]
 mod expired;
+#[path = "subscription_restricted_renewal_tests.rs"]
+mod restricted;
 type Response = Result<Value, OrchestrationError>;
 const POLICY: &str = "budget.direct.limit.v1";
 

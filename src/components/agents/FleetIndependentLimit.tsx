@@ -8,7 +8,8 @@ import {
 import { nanoUsd } from "../../lib/orchestration/nanoUsd";
 import type { PeriodProgress } from "../../lib/orchestration/periodScan";
 import { Button } from "../ui/Button";
-import { usd } from "./budgetPeriod";
+import { localReset, usd } from "./budgetPeriod";
+export { localReset };
 import { useDeadline } from "./FleetApproval";
 
 type Props = {
@@ -21,22 +22,6 @@ type State = { step: "input" | "failed" | "expired" | "sending" | "uncertain" }
   | { step: "applied"; offer: LimitOffer; id: string };
 
 const time = (ms: number) => new Date(ms).toISOString();
-
-export function localReset(text: string) {
-  if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$/.test(text)) return NaN;
-  const parsed = new Date(text);
-  if (!Number.isSafeInteger(parsed.getTime())) return NaN;
-  const offset = parsed.getTimezoneOffset() * 60000;
-  const wall = new Date(parsed.getTime() - offset).toISOString().slice(0, 16);
-  // Do not normalize a nonexistent spring-forward minute or silently choose
-  // one of two occurrences of a repeated wall time.
-  if (wall !== text) return NaN;
-  for (const delta of [-86400000, 86400000]) {
-    const alternative = new Date(parsed.getTime() + delta).getTimezoneOffset() * 60000;
-    if (alternative !== offset && new Date(parsed.getTime() + alternative - offset).getTimezoneOffset() * 60000 === alternative) return NaN;
-  }
-  return parsed.getTime();
-}
 
 export function FleetIndependentLimit({ generation, account, source, turns, live, close }: Props) {
   const t = useT();

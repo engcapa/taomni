@@ -16803,6 +16803,70 @@ controls:
   selector: '[data-testid="fleet-direct-switch"]'
   kind: interactive
   optional: true
+- id: fleet-limited-active
+  selector: '[data-testid="fleet-limited-active"]'
+  kind: display
+  optional: true
+- id: fleet-limited-open
+  selector: '[data-testid="fleet-limited-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-limited-editor
+  selector: '[data-testid="fleet-limited-editor"]'
+  kind: display
+  optional: true
+- id: fleet-limited-amount
+  selector: '[data-testid="fleet-limited-amount"]'
+  kind: interactive
+  optional: true
+- id: fleet-limited-end
+  selector: '[data-testid="fleet-limited-end"]'
+  kind: interactive
+  optional: true
+- id: fleet-limited-hint
+  selector: '[data-testid="fleet-limited-hint"]'
+  kind: display
+  optional: true
+- id: fleet-limited-review
+  selector: '[data-testid="fleet-limited-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-limited-progress
+  selector: '[data-testid="fleet-limited-progress"]'
+  kind: display
+  optional: true
+- id: fleet-limited-continue
+  selector: '[data-testid="fleet-limited-continue"]'
+  kind: interactive
+  optional: true
+- id: fleet-limited-summary
+  selector: '[data-testid="fleet-limited-summary"]'
+  kind: display
+  optional: true
+- id: fleet-limited-member-1
+  selector: '[data-testid="fleet-limited-member-1"]'
+  kind: interactive
+  optional: true
+- id: fleet-limited-member-2
+  selector: '[data-testid="fleet-limited-member-2"]'
+  kind: interactive
+  optional: true
+- id: fleet-limited-agree
+  selector: '[data-testid="fleet-limited-agree"]'
+  kind: interactive
+  optional: true
+- id: fleet-limited-apply
+  selector: '[data-testid="fleet-limited-apply"]'
+  kind: interactive
+  optional: true
+- id: fleet-limited-error
+  selector: '[data-testid="fleet-limited-error"]'
+  kind: display
+  optional: true
+- id: fleet-limited-close
+  selector: '[data-testid="fleet-limited-close"]'
+  kind: interactive
+  optional: true
 - id: fleet-direct-amount
   selector: '[data-testid="fleet-direct-amount"]'
   kind: interactive
@@ -21196,6 +21260,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R726–R730 的 TC-AGENT-176 核对原出资人中退出与继续出资的逐户同意、受限总额、截止时间、撤销及回执缺失。必须另验原受管登录、实际账单、账户与运行的同回合预留和持久重开。
 
 R721–R725 的 TC-AGENT-175 覆盖本人为原 Windows LPAC 或 macOS WASI 离线会话从原项目另选一份公开文本，核对全文、独立同意、取消、未确认交付和后续已知材料。真实系统选择器、同进程第二轮、租约及物理退出单列托管。
 

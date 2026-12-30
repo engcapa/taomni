@@ -12,6 +12,7 @@ let pending: { phase: "reading" | "ready" | "checking"; header: Header; account:
 
 export function resetIndependentExample() {
   edit = undefined;
+  limited = undefined;
   pending = undefined;
 }
 
@@ -27,7 +28,7 @@ function evidence(header: Header, account: Budget, mode: string): IndependentEvi
   const ambiguous = mode === "identity" || mode === "duplicate";
   const frozen = !!account.carryReview;
   const state: IndependentAccount["state"] = gap ? "gap" : ambiguous ? "ambiguous" : frozen ? "frozen"
-    : mode === "replace" ? "expiredUnused" : mode === "personal" ? "missing" : mode === "withdraw" ? "running"
+    : mode === "replace" ? "expiredUnused" : mode === "personal" ? "missing" : mode === "withdraw" || mode === "restricted" ? "running"
     : account.resetAtMs > Date.now() ? "running" : "eligible";
   const [expired, active] = accounts;
   const history = expired.reports.slice(0, 1);
@@ -136,4 +137,36 @@ export function personalLimitFixture(op: Record<string, unknown>) {
     ...(mode === "replace" ? { previous: { startMs: Date.UTC(2019, 11, 9), endMs: Date.UTC(2020, 0, 9),
       revision: "7", issuedAtMs: Date.UTC(2020, 0, 3), resetAtMs: Date.UTC(2020, 0, 8), limitNano: "2500000000" } } : {}),
     validUntilMs: Date.UTC(2099, 0, 1), review: "9".repeat(64) };
+}
+
+let limited: { header: Header; terms: { limitNano: string; resetAtMs: number } } | undefined;
+
+// Model the review only. A signed rollover or managed dispatch requires
+// the real writer and is deliberately unavailable to a browser example.
+export function restrictedFixture(op: Record<string, unknown>, run: Budget, account: Budget) {
+  if (independentMode() !== "restricted" || run.resetAtMs > Date.now()) throw new Error();
+  if (op.type === "begin") {
+    if (op.scopeKey !== run.scopeKey || op.runId !== "run-billing-1" || op.renewalReview !== run.renewalReview
+      || run.carryReview || account.carryReview) throw new Error();
+    const terms = op.terms as { limitNano: string; resetAtMs: number };
+    const header = { scopeKey: run.scopeKey, target: { runId: op.runId }, renewalReview: run.renewalReview,
+      resetAtMs: run.resetAtMs, checked: 0, turns: 2, limit: 1024, ticket: crypto.randomUUID(),
+      expiresAtMs: Date.now() + 299_000 };
+    limited = { header, terms };
+    return { ...header, terms, status: "scanning" };
+  }
+  if (!limited || op.ticket !== limited.header.ticket) throw new Error();
+  const { header, terms } = limited;
+  limited = undefined;
+  if (op.type === "cancel") return { status: "cancelled", ticket: header.ticket };
+  const end = Date.UTC(2098, 6, 1);
+  if (op.type !== "advance" || op.checked !== 0 || header.checked !== 0
+    || !/^[1-9]\d{0,17}$/.test(terms.limitNano) || BigInt(terms.limitNano) > 4000000001n
+    || terms.resetAtMs > end) throw new Error("Native approval required");
+  header.checked = 2;
+  limited = { header, terms };
+  const view = evidence(header, account, "restricted");
+  return { ...header, terms, ...view, status: "review", review: "8".repeat(64), validUntilMs: end,
+    consents: view.accounts.map((a, i) => ({ accountAlias: a.accountAlias, reference: String(i).repeat(64),
+      ...(a.current ? { type: "include", limitNano: "4000000001", resetAtMs: end } : { type: "exclude" }) })) };
 }

@@ -1,0 +1,402 @@
+//! Rebuild a single, local run cycle when a former contributor no longer
+//! has a current issuer report. No participant may be silently dropped.
+use super::{
+    AccountMode, Batch, COMMAND, Intent, Lease, MAX, OrchestrationService, Result, Snapshot, Stamp,
+    Subject, changed, fingerprint, invalid, limits, now_ms,
+};
+use crate::orchestration::{
+    budget_cycles::restricted::{Funding, Member},
+    contract::AuthenticatedPrincipal,
+    run_budget,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+#[derive(Deserialize, Serialize, PartialEq, Eq, Clone)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(in crate::orchestration::billing_receipts::entitlement) struct Terms {
+    limit_nano: String,
+    reset_at_ms: i64,
+}
+
+impl Terms {
+    fn check(&self, now: i64) -> Result<u128> {
+        if self.reset_at_ms <= now || self.reset_at_ms > 8_640_000_000_000_000 {
+            return Err(invalid());
+        }
+        limits::canonical_limit(&self.limit_nano)
+    }
+}
+
+#[derive(Deserialize, Serialize, PartialEq, Eq)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub(in crate::orchestration::billing_receipts::entitlement) enum Consent {
+    Include {
+        account_alias: String,
+        limit_nano: String,
+        reset_at_ms: i64,
+        reference: String,
+    },
+    Exclude {
+        account_alias: String,
+        reference: String,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
+    Begin {
+        run_id: String,
+        scope_key: String,
+        renewal_review: String,
+        terms: Terms,
+    },
+    Advance {
+        ticket: String,
+        checked: usize,
+    },
+    Cancel {
+        ticket: String,
+    },
+    Confirm {
+        ticket: String,
+        review: String,
+        scope_key: String,
+        renewal_review: String,
+        terms: Terms,
+        consents: Vec<Consent>,
+        confirmed: bool,
+        restrict_dispatch: bool,
+    },
+}
+
+pub(in super::super::super) enum Phase {
+    Page(Box<Batch>, Terms),
+    Review(Box<Offer>),
+}
+
+pub(in super::super::super) struct Offer {
+    intent: Intent,
+    initial: Stamp,
+    terms: Terms,
+    previous: i64,
+    until: i64,
+    members: Vec<Member>,
+    consents: Vec<Consent>,
+    review: String,
+}
+
+impl Offer {
+    fn prepare(
+        owner: &OrchestrationService,
+        lease: &Lease,
+        intent: Intent,
+        terms: Terms,
+        snapshot: &Snapshot,
+    ) -> Result<Self> {
+        let now = now_ms();
+        let limit = terms.check(now)?;
+        let Subject::Run { ref run_id } = intent.subject else {
+            return Err(changed());
+        };
+        let view = &snapshot.view;
+        let previous = view["resetAtMs"]
+            .as_i64()
+            .filter(|t| *t > 0 && *t <= now)
+            .ok_or_else(changed)?;
+        if snapshot.version != snapshot.initial
+            || view["ambiguous"] != false
+            || view["gap"] != false
+            || view["frozen"] != false
+            || view["allCurrent"] != false
+            || view["asOfMs"].as_i64().is_none_or(|at| at > now)
+        {
+            return Err(changed());
+        }
+        let rows = view["accounts"]
+            .as_array()
+            .filter(|a| (2..=8).contains(&a.len()))
+            .ok_or_else(changed)?;
+        let s = owner.store_guard()?;
+        lease.check(owner)?;
+        if Stamp::current(&s)? != snapshot.initial {
+            return Err(changed());
+        }
+        let mut until = snapshot.live.ok_or_else(changed)?;
+        let mut members = Vec::new();
+        let mut consents = Vec::new();
+        let mut total = 0u128;
+        for row in rows {
+            let account_alias = row["accountAlias"].as_str().ok_or_else(changed)?.to_owned();
+            let identity = snapshot
+                .identities
+                .get(&account_alias)
+                .ok_or_else(changed)?;
+            let reference = hex::encode(fingerprint(&json!([
+                "taomni.renewal.participant.v1",
+                lease.id,
+                snapshot.proof,
+                row,
+                terms
+            ])));
+            if row["current"] == false && row["state"] == "ended" {
+                consents.push(Consent::Exclude {
+                    account_alias,
+                    reference,
+                });
+                continue;
+            }
+            let (member, limit_nano, reset_at_ms) =
+                limits::current_member(&s, run_id, identity, row, now)?;
+            total = total
+                .checked_add(limits::canonical_limit(&limit_nano)?)
+                .ok_or_else(invalid)?;
+            until = until.min(reset_at_ms);
+            members.push(member);
+            consents.push(Consent::Include {
+                account_alias,
+                limit_nano,
+                reset_at_ms,
+                reference,
+            });
+        }
+        if members.is_empty()
+            || members.len() == rows.len()
+            || limit > total
+            || terms.reset_at_ms > until
+        {
+            return Err(changed());
+        }
+        let review = hex::encode(fingerprint(&json!([
+            "taomni.restricted.renewal.v1",
+            owner.instance_id(),
+            s.generation(),
+            lease.epoch,
+            lease.id,
+            intent.scope,
+            intent.renewal,
+            previous,
+            terms,
+            consents,
+            members,
+            snapshot.proof
+        ])));
+        Ok(Self {
+            intent,
+            initial: snapshot.initial,
+            terms,
+            previous,
+            until,
+            members,
+            consents,
+            review,
+        })
+    }
+
+    fn approved(&self, op: &Operation) -> bool {
+        matches!(op,Operation::Confirm{scope_key,renewal_review,terms,consents,confirmed:true,
+              restrict_dispatch:true,review,..} if scope_key==&self.intent.scope && renewal_review==&self.intent.renewal
+              && terms==&self.terms && consents==&self.consents && review==&self.review)
+    }
+
+    fn publish(&self, view: &mut Value) {
+        view["status"] = json!("review");
+        view["review"] = json!(self.review);
+        view["terms"] = json!(self.terms);
+        view["consents"] = json!(self.consents);
+        view["validUntilMs"] = json!(self.until);
+    }
+
+    fn commit(self, owner: &OrchestrationService, lease: &Lease) -> Result<Value> {
+        let mut scan = Batch::start(owner, lease, self.intent.clone(), None)?;
+        if !(2..=MAX).contains(&scan.job.total) {
+            return Err(changed());
+        }
+        while scan.job.checked < scan.job.total {
+            if !scan.advance(owner, lease)? {
+                return Err(changed());
+            }
+        }
+        let snapshot = scan.verify(owner, lease, &self.intent)?;
+        let fresh = Self::prepare(
+            owner,
+            lease,
+            self.intent.clone(),
+            self.terms.clone(),
+            &snapshot,
+        )?;
+        if fresh.review != self.review
+            || self.members != fresh.members
+            || self.consents != fresh.consents
+        {
+            return Err(changed());
+        }
+        owner.commit_admitted(COMMAND, lease.epoch, |s| {
+            lease.check(owner)?;
+            let now = now_ms();
+            let limit = fresh.terms.check(now)?;
+            if s.conn.is_autocommit() || now >= fresh.until || Stamp::current(s)? != fresh.initial {
+                return Err(changed());
+            }
+            let scope = &fresh.intent.scope;
+            // Re-read the ledger inside the same transaction as the close.
+            // Signature verification and file access stay outside the writer.
+            let prior = s.query_budget_status(scope)?;
+            if run_budget::renewal_review(s, &prior)? != fresh.intent.renewal
+                || prior.reset_at_ms != Some(fresh.previous)
+                || super::funding::held(s, scope)?
+                || fresh.intent.context(owner, lease).resolve(s)?.0 != fresh.previous
+            {
+                return Err(changed());
+            }
+            let human = AuthenticatedPrincipal::desktop_human("main", now);
+            let funding = Funding::new(
+                s,
+                fresh.review.clone(),
+                scope,
+                fresh.previous,
+                fresh.terms.reset_at_ms,
+                fresh.terms.limit_nano.clone(),
+                fresh.members,
+            );
+            s.renew_funded_cycle(
+                &human,
+                scope,
+                fresh.previous,
+                fresh.terms.reset_at_ms,
+                limit,
+                now,
+                None,
+                Some(&funding),
+            )?;
+            let operation = funding.record(s, scope, now)?;
+            let current = run_budget::status(s, scope)?;
+            lease.check(owner)?;
+            if now_ms() >= fresh.terms.reset_at_ms
+                || current["restrictedFunding"]["review"] != fresh.review
+                || current["resetAtMs"] != fresh.terms.reset_at_ms
+                || current["limitNano"] != fresh.terms.limit_nano
+                || !owner.period_scans.restricted.remove(&lease.id, lease.epoch)
+            {
+                return Err(changed());
+            }
+            Ok(
+                json!({"status":"applied","ticket":lease.id,"review":fresh.review,"scopeKey":scope,
+                "renewalReview":fresh.intent.renewal,"terms":fresh.terms,"consents":fresh.consents,
+                "operationId":operation,"budget":current}),
+            )
+        })
+    }
+}
+
+pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
+    owner: &OrchestrationService,
+    epoch: u64,
+    operation: &Operation,
+) -> Result<Value> {
+    if owner.data_dir().is_none() {
+        return Err(invalid());
+    }
+    let queue = &owner.period_scans.restricted;
+    let (lease, result) = match operation {
+        Operation::Cancel { ticket } => {
+            let _guard = owner.authority_guard(COMMAND, epoch)?;
+            if !queue.remove(ticket, epoch) {
+                return Err(changed());
+            }
+            return Ok(json!({"status":"cancelled","ticket":ticket}));
+        }
+        Operation::Confirm { ticket, .. } => {
+            let (lease, Phase::Review(offer)) = queue.take(
+                ticket,
+                epoch,
+                |phase| matches!(phase,Phase::Review(o) if o.approved(operation)),
+            )?
+            else {
+                return Err(changed());
+            };
+            let result = offer.commit(owner, &lease);
+            if result.is_err() {
+                queue.remove(ticket, epoch);
+            }
+            return result;
+        }
+        Operation::Begin {
+            run_id,
+            scope_key,
+            renewal_review,
+            terms,
+        } => {
+            if scope_key != &format!("run:{run_id}") || run_id.contains('|') || run_id == "*" {
+                return Err(invalid());
+            }
+            terms.check(now_ms())?;
+            let intent = Intent {
+                account_mode: AccountMode::Unbound,
+                separate: false,
+                subject: Subject::Run {
+                    run_id: run_id.clone(),
+                },
+                scope: scope_key.clone(),
+                renewal: renewal_review.clone(),
+            };
+            let lease = {
+                let _guard = owner.authority_guard(COMMAND, epoch)?;
+                queue.begin(epoch)?
+            };
+            let batch = Batch::start(owner, &lease, intent, None).map(|b| (b, terms.clone()));
+            (lease, batch)
+        }
+        Operation::Advance { ticket, checked } => {
+            let (lease, Phase::Page(mut batch, terms)) = queue.take(
+                ticket,
+                epoch,
+                |phase| matches!(phase,Phase::Page(b,_) if b.job.checked==*checked),
+            )?
+            else {
+                return Err(changed());
+            };
+            let next = batch
+                .advance(owner, &lease)
+                .and_then(|ok| ok.then_some((batch, terms)).ok_or_else(changed));
+            (lease, next)
+        }
+    };
+    let result = (|| {
+        let (batch, terms) = result?;
+        lease.check(owner)?;
+        terms.check(now_ms())?;
+        if !(2..=MAX).contains(&batch.job.total) {
+            return Err(changed());
+        }
+        if batch.job.checked < batch.job.total {
+            let mut view = batch.job.response("scanning", Some(&lease));
+            view["terms"] = json!(terms);
+            let _guard = owner.authority_guard(COMMAND, epoch)?;
+            queue.publish(&lease, Phase::Page(batch, terms))?;
+            return Ok(view);
+        }
+        let intent = batch.job.intent.clone();
+        let mut snapshot = batch.verify(owner, &lease, &intent)?;
+        let offer = Offer::prepare(owner, &lease, intent, terms, &snapshot)?;
+        offer.publish(&mut snapshot.view);
+        let _guard = owner.authority_guard(COMMAND, epoch)?;
+        queue.publish(&lease, Phase::Review(Box::new(offer)))?;
+        Ok(snapshot.view)
+    })();
+    if result.is_err() {
+        queue.remove(&lease.id, epoch);
+    }
+    result
+}

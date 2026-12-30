@@ -9,6 +9,8 @@ import { PERIOD_LIMIT, type PeriodProgress } from "../../lib/orchestration/perio
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
+import { eligibleForRebuild } from "../../lib/orchestration/restrictedRenewal";
+import { FleetRestrictedRenewal } from "./FleetRestrictedRenewal";
 import { FleetIndependentLimit } from "./FleetIndependentLimit";
 import { useDeadline } from "./FleetApproval";
 import { completeBudgetPeriod, usd, type Budget } from "./budgetPeriod";
@@ -26,10 +28,12 @@ type Props = {
   generation: string;
   subscription: string;
   onOpen: (next: IndependentDestination) => void;
+  budget: Budget;
+  onRenewed: (result?: { budget: Budget; id: string }) => void;
 };
 
 type State = { phase: "busy" | "paused"; progress?: PeriodProgress; choice?: IndependentChoice }
-  | { phase: "compared"; progress: PeriodProgress; evidence: IndependentEvidence; selected?: string; limitAccount?: string }
+  | { phase: "compared"; progress: PeriodProgress; evidence: IndependentEvidence; selected?: string; limitAccount?: string; rebuild?: boolean }
   | { phase: "absent" | "limit"; turns: number }
   | { phase: "error" | "stopped" };
 
@@ -143,6 +147,8 @@ export function FleetIndependentPeriods(props: Props) {
   const details = !expired && state?.phase === "compared" ? state : undefined;
   const choice = details?.evidence.accounts.find((row) => row.reference && row.reference === details.selected);
   const progress = busy ? state.progress : undefined;
+  const permitsRebuild = fleet((s) => s.capabilities.includes("billing.restrictedRenewal"));
+  const allowsRebuild = permitsRebuild && details && eligibleForRebuild(details.evidence);
   const permitsLimit = fleet((s) => s.capabilities.includes("billing.independentLimit"));
   const personal = permitsLimit && details?.evidence.accounts.find((a) => a.accountAlias === details.limitAccount);
   const available = permitsLimit && details && !details.evidence.gap && !details.evidence.frozen
@@ -229,6 +235,15 @@ export function FleetIndependentPeriods(props: Props) {
     }
   }
 
+  if (details?.rebuild && allowsRebuild) {
+    return <div className="space-y-2 break-words">
+      <History evidence={details.evidence} onChoose={() => {}} />
+      <FleetRestrictedRenewal key={details.progress.ticket} generation={generation} source={target}
+        prior={props.budget} turns={details.progress.turns} evidence={details.evidence}
+        live={() => live(props) && fleet.getState().capabilities.includes("billing.restrictedRenewal")}
+        close={() => { release(); restore.current = true; setState(undefined); }} onRenewed={props.onRenewed} />
+    </div>;
+  }
   if (details && personal) {
     return <FleetIndependentLimit key={details.progress.ticket + personal.accountAlias}
       live={() => live(props) && fleet.getState().capabilities.includes("billing.independentLimit")}
@@ -270,6 +285,11 @@ export function FleetIndependentPeriods(props: Props) {
           setState({ ...details, selected: undefined, limitAccount: row.accountAlias });
         } : undefined}
         onChoose={(selected) => setState({ ...details, selected })} />
+      {allowsRebuild && <Button data-testid="fleet-limited-open" onClick={() => {
+        if (!live(props) || !fleet.getState().capabilities.includes("billing.restrictedRenewal")) return;
+        release();
+        setState({ ...details, selected: undefined, rebuild: true });
+      }}>{t("orchestration.limitedStart")}</Button>}
       {details.evidence.accounts.some((row) => row.reference) && <Button data-testid="fleet-independent-open"
         disabled={!choice} onClick={() => void check(undefined, choice)}>{t("orchestration.independentOpen")}</Button>}
     </>}

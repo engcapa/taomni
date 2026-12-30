@@ -1,0 +1,239 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { AppDialogProvider } from "../../../lib/appDialogs";
+import { getLocale, setLocale } from "../../../lib/i18n";
+import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
+import { useVaultStore as vault } from "../../../stores/vaultStore";
+import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
+import { AgentsPlatformView } from "../AgentsPlatformView";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+const url = window.location.href;
+const language = getLocale();
+const el = (suffix: string) => screen.getByTestId("fleet-" + suffix);
+const ready = (suffix: string) => screen.findByTestId("fleet-" + suffix);
+const absent = (suffix: string) => expect(screen.queryByTestId("fleet-" + suffix)).toBeNull();
+const click = (suffix: string) => fireEvent.click(el(suffix));
+const edit = (suffix: string, value: string) => fireEvent.change(el(suffix), { target: { value } });
+const calls = () => invoke.mock.calls.flatMap(([, args]) =>
+  args?.request?.action?.type === "restrictedRenewal" ? [args.request.action.operation] : []);
+const writes = () => calls().filter((op) => op.type === "confirm");
+const confirm = () => screen.getByTestId("confirm-dialog-confirm");
+const deadline = "2098-01-01T12:00";
+beforeEach(() => {
+  setLocale("en");
+  fleet.setState(fleet.getInitialState(), true);
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
+  invoke.mockReset().mockImplementation(invokeOrchestration);
+});
+
+afterEach(() => {
+  cleanup();
+  window.history.replaceState({}, "", url);
+  setLocale(language);
+  vault.setState(vault.getInitialState(), true);
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+async function entry(mode = "restricted", held = false) {
+  window.history.replaceState({}, "", "/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&periodWindows=1"
+    + "&localPeriod=1&accountPeriod=1&independentPeriods=" + mode + (held ? "&pendingTurns=1" : ""));
+  resetOrchestrationStub();
+  render(<AppDialogProvider><AgentsPlatformView /></AppDialogProvider>);
+  fireEvent.click(await ready("run-tools"));
+  click("budget-read");
+  fireEvent.click(await ready("independent-read"));
+  await ready("independent-result");
+  absent("direct-open-1");
+  expect(calls()).toHaveLength(0);
+}
+
+
+async function prepare() {
+  await entry();
+  click("limited-open");
+  edit("limited-amount", "3.000000001");
+  edit("limited-end", deadline);
+  click("limited-review");
+  await ready("limited-summary");
+  expect(el("limited-member-1")).toHaveFocus();
+  expect(el("limited-agree")).toBeDisabled();
+  expect(el("limited-apply")).toBeDisabled();
+}
+
+async function approve() {
+  await prepare();
+  click("limited-member-1");
+  click("limited-member-2");
+  click("limited-agree");
+  el("limited-apply").focus();
+  click("limited-apply");
+  await screen.findByTestId("confirm-dialog-confirm");
+}
+
+// Both historical periods and exact amounts must survive a positive receipt.
+function acknowledgement(operation: Record<string, unknown>) {
+  const previous = Date.UTC(2020, 0, 1);
+  const next = Date.parse(deadline);
+  const amount = (settledNano: string) => ({ settledNano, reservedNano: "0", increaseNano: "0", creditNano: "0", unknownNano: "0" });
+  const closing = { previousWarned80: true, previousLimitNano: "2000000000", closingSettledNano: "1000000000" };
+  const { ticket, scopeKey, terms, review, consents, renewalReview } = operation;
+  return { status: "applied", ticket, scopeKey, terms, review, consents: structuredClone(consents),
+    operationId: crypto.randomUUID(), renewalReview, budget: {
+      scopeKey, renewalReview: "5".repeat(64), resetAtMs: next, limitNano: "3000000001",
+      settledNano: "0", reservedNano: "0", unknownNano: "0", warned80: false,
+      actorRecoveryRequired: false, previousPeriodUnresolved: false, blocked: false,
+      historicalSettledNano: "2500000000", lateSettledCarryNano: "0",
+      restrictedFunding: { review, accounts: 1, resetAtMs: next },
+      periodAdjustments: { [Date.UTC(2019, 0, 1)]: amount("1500000000"), [previous]: amount("1000000000") },
+      closedPeriods: [
+        { ...closing, previousResetAtMs: Date.UTC(2019, 0, 1), nextResetAtMs: previous, closingLateCarryNano: "0" },
+        { ...closing, previousResetAtMs: previous, nextResetAtMs: next, closingLateCarryNano: "500000000" },
+      ],
+    } };
+}
+
+it("keeps initial amount and clock checks separate from any open or manual review", async () => {
+  await entry();
+  click("limited-open");
+  expect(el("limited-amount")).toHaveFocus();
+  edit("limited-end", deadline);
+  for (const invalid of ["0.0000000001", "1e3", "0", "-10", "1000000000"]) {
+    edit("limited-amount", invalid);
+    expect(el("limited-review")).toBeDisabled();
+  }
+  edit("limited-amount", "0.000000001");
+  for (const text of ["2019-01-01T00:00", "2100-01-01T00:00", ""]) {
+    edit("limited-end", text);
+    expect(el("limited-review")).toBeDisabled();
+  }
+  edit("limited-end", deadline);
+  expect(el("limited-review")).toBeEnabled();
+  fireEvent.keyDown(el("limited-end"), { key: "Escape", isComposing: true });
+  fireEvent.keyDown(el("limited-end"), { key: "Escape", repeat: true });
+  expect(el("limited-end")).toBeInTheDocument();
+  fireEvent.keyDown(el("limited-end"), { key: "Escape" });
+  await waitFor(() => expect(el("independent-read")).toHaveFocus());
+  absent("limited-editor");
+  fireEvent.keyDown(el("independent-read"), { key: "Escape", repeat: true });
+  expect(el("independent-read")).toHaveFocus();
+  fireEvent.keyDown(el("independent-read"), { key: "Escape" });
+  absent("tools-modal");
+  expect(calls()).toHaveLength(0);
+});
+
+it("collects exclusion and inclusion separately and discards the total consent after any change", async () => {
+  await prepare();
+  expect(el("limited-summary")).toHaveTextContent("USD 3.000000001");
+  expect(el("limited-member-1").parentElement).toHaveTextContent("Exclude");
+  expect(el("limited-member-2").parentElement).toHaveTextContent("USD 4.000000001");
+  click("limited-member-2");
+  expect(el("limited-agree")).toBeDisabled();
+  click("limited-member-1");
+  expect(el("limited-apply")).toBeDisabled();
+  click("limited-agree");
+  expect(el("limited-apply")).toBeEnabled();
+  click("limited-member-1");
+  expect(el("limited-agree")).not.toBeChecked();
+  expect(el("limited-apply")).toBeDisabled();
+  click("limited-close");
+  await waitFor(() => expect(el("independent-read")).toHaveFocus());
+  expect(calls().map((op) => op.type)).toEqual(["begin", "advance", "cancel"]);
+});
+
+it("keeps the final review bound to both accounts and treats an unconfirmed write as unknown", async () => {
+  await approve();
+  const message = screen.getByTestId("confirm-dialog-message");
+  for (const expected of ["3.000000001", "4.000000001", "run-billing-1", "Exclude", "Allow", "e".repeat(16), new Date(deadline).toISOString()]) {
+    expect(message).toHaveTextContent(expected);
+  }
+  await act(async () => { fireEvent.click(screen.getByTestId("confirm-dialog-cancel")); });
+  await waitFor(() => expect(el("limited-apply")).toHaveFocus());
+  expect(writes()).toHaveLength(0);
+  click("limited-apply");
+  await screen.findByTestId("confirm-dialog-confirm");
+  const btn = confirm();
+  await act(async () => { fireEvent.click(btn); fireEvent.click(btn); });
+  expect(await ready("tools-error")).toHaveTextContent("could not be verified");
+  expect(writes()).toHaveLength(1);
+  expect(writes()[0]).toMatchObject({ restrictDispatch: true, confirmed: true, scopeKey: "run:run-billing-1",
+    terms: { limitNano: "3000000001", resetAtMs: Date.parse(deadline) } });
+  expect(writes()[0].consents.map((row: { type: string }) => row.type)).toEqual(["exclude", "include"]);
+  expect(invoke.mock.calls.some(([, args]) => args?.request?.command === "budget.set")).toBe(false);
+  absent("limited-active");
+  absent("limited-apply");
+  absent("independent-read");
+  expect(el("budget-read")).toHaveFocus();
+});
+
+it("only renders a complete renewed ledger, fixed limit and participant count", async () => {
+  await approve();
+  invoke.mockImplementationOnce(async (_, { request }) =>
+    ({ generation: request.generation, result: acknowledgement(request.action.operation) }));
+  await act(async () => { fireEvent.click(confirm()); });
+  expect(await ready("tools-result")).toHaveTextContent("approved accounts only");
+  expect(el("limited-active")).toHaveTextContent("1 approved");
+  expect(el("budget-read")).toHaveFocus();
+  expect(el("limit")).toBeDisabled();
+  expect(el("turn-mode")).toBeDisabled();
+  expect(el("turn-limit")).toBeDisabled();
+  expect(el("budget-set")).toBeDisabled();
+  act(() => setLocale("zh-CN"));
+  expect(el("limited-active")).toHaveTextContent("本期受限出资");
+  expect(writes()).toHaveLength(1);
+});
+
+it.each(["count", "funding", "receipt", "scope", "consents", "history"])("rejects a mismatched %s after confirmation", async (key) => {
+  await approve();
+  invoke.mockImplementationOnce(async (_, { request }) => {
+    const r = acknowledgement(request.action.operation);
+    if (key === "count") r.budget.restrictedFunding.accounts = 2;
+    if (key === "funding") r.budget.restrictedFunding.review = "c".repeat(64);
+    if (key === "receipt") r.operationId = r.ticket as typeof r.operationId;
+    if (key === "scope") r.scopeKey = "run:other";
+    if (key === "consents") (r.consents as unknown[]).reverse();
+    if (key === "history") r.budget.closedPeriods[1].closingSettledNano = "1";
+    return { generation: request.generation, result: r };
+  });
+  await act(async () => { fireEvent.click(confirm()); });
+  expect(await ready("tools-error")).toHaveTextContent("could not be verified");
+  absent("limited-active");
+  expect(writes()).toHaveLength(1);
+});
+
+it.each(["window", "subscription", "lock", "capability", "hidden"])("withdraws the active decision on %s", async (reason) => {
+  await approve();
+  const old = confirm();
+  await act(async () => {
+    if (reason === "window") fleet.setState({ windowLabel: "other" });
+    if (reason === "lock") vault.setState({ securityEpoch: vault.getState().securityEpoch + 1 });
+    if (reason === "subscription") fleet.setState({ subscriptionId: "another" });
+    if (reason === "capability") fleet.setState({ capabilities: fleet.getState().capabilities.filter((c) => c !== "billing.restrictedRenewal") });
+    if (reason === "hidden") {
+      vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+      document.dispatchEvent(new Event("visibilitychange"));
+    }
+  });
+  fireEvent.click(old);
+  await waitFor(() => expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull());
+  expect(writes()).toHaveLength(0);
+  expect(calls().at(-1)?.type).toBe("cancel");
+});
+
+it("does not offer a restricted renewal for an unresolved charge", async () => {
+  await entry("restricted", true);
+  absent("limited-open");
+});
+
+it("will not assume every running limit is eligible or increase it automatically", async () => {
+  await entry();
+  click("limited-open");
+  edit("limited-amount", "4.000000002");
+  edit("limited-end", deadline);
+  click("limited-review");
+  expect(await ready("limited-error")).toHaveTextContent("could not be verified");
+  expect(writes()).toHaveLength(0);
+});

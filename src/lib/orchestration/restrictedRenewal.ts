@@ -1,0 +1,115 @@
+import { invoke } from "@tauri-apps/api/core";
+import { billingIdentifier } from "./billingTerms";
+import { validIndependentEvidence, type IndependentEvidence, type IndependentTarget } from "./independentPeriods";
+import { checkedProgress, PERIOD_LIMIT, samePeriodTarget, type PeriodProgress } from "./periodScan";
+import { fields, uuid } from "./workerOperation";
+
+type Terms = { limitNano: string; resetAtMs: number };
+type Consent = { accountAlias: string; reference: string } & ({ type: "exclude" } | ({ type: "include" } & Terms));
+export type Rebuild = IndependentTarget & { terms: Terms; evidence: IndependentEvidence; turns: number };
+export type RestrictedReview = PeriodProgress & {
+  review: string; terms: Terms; validUntilMs: number; consents: Consent[];
+};
+type Page = PeriodProgress & Omit<IndependentTarget, "runId"> & {
+  status: string; target: { runId: string }; terms: Terms; limit: number;
+};
+type Receipt<T> = Pick<RestrictedReview, "review" | "terms" | "ticket" | "consents"> & {
+  status: "applied"; operationId: string; scopeKey: string; renewalReview: string; budget: T;
+};
+type Outcome = { progress: PeriodProgress; offer?: RestrictedReview };
+
+const nano = (v: unknown): v is string => typeof v === "string" && /^[1-9][0-9]{0,17}$/.test(v);
+const digest = (v: unknown) => typeof v === "string" && /^[a-f0-9]{64}$/.test(v);
+const future = (n: number) => Number.isSafeInteger(n) && Date.now() < n && n <= 8.64e15;
+const same = (a: Terms, b: Terms) => fields(a, 2) && a.limitNano === b.limitNano && a.resetAtMs === b.resetAtMs;
+
+export function eligibleForRebuild(e: IndependentEvidence) {
+  return !e.gap && !e.frozen && !e.ambiguous && !e.allCurrent && e.accounts.some((a) => !a.current)
+    && e.accounts.some((a) => a.current) && e.accounts.every((a) => a.state === (a.current ? "running" : "ended"));
+}
+
+function validSource(s: Rebuild) {
+  return billingIdentifier(s.runId) && s.scopeKey === "run:" + s.runId && digest(s.renewalReview)
+    && Number.isSafeInteger(s.resetAtMs) && s.resetAtMs > 0 && s.resetAtMs <= Date.now()
+    && nano(s.terms.limitNano) && future(s.terms.resetAtMs) && eligibleForRebuild(s.evidence)
+    && validIndependentEvidence(s.evidence, s.resetAtMs, s.turns);
+}
+
+// Compare the reviewed, bounded JSON projections without assuming the IPC
+// transport preserves property order. Arrays retain their issuer ordering.
+function identical(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object"
+    || Array.isArray(a) !== Array.isArray(b) || Object.keys(a).length !== Object.keys(b).length) return false;
+  return Object.entries(a).every(([key, value]) =>
+    Object.hasOwn(b, key) && identical(value, (b as Record<string, unknown>)[key]));
+}
+
+function permitted(source: Rebuild, value: RestrictedReview) {
+  if (!uuid(value.ticket) || !digest(value.review) || !same(value.terms, source.terms)
+    || !future(value.validUntilMs) || !future(value.expiresAtMs)
+    || !Array.isArray(value.consents) || value.consents.length !== source.evidence.accounts.length) return false;
+  let total = 0n;
+  let earliest = Infinity;
+  const references = new Set<string>();
+  for (const [i, account] of source.evidence.accounts.entries()) {
+    const row = value.consents[i];
+    if (!row || row.accountAlias !== account.accountAlias || !digest(row.reference)
+      || references.has(row.reference)) return false;
+    references.add(row.reference);
+    if (!account.current) {
+      if (row.type !== "exclude" || !fields(row, 3)) return false;
+      continue;
+    }
+    if (row.type !== "include" || !fields(row, 5) || !nano(row.limitNano) || !future(row.resetAtMs)
+      || row.resetAtMs > account.reports.at(-1)!.endMs || row.resetAtMs < source.terms.resetAtMs) return false;
+    earliest = Math.min(earliest, row.resetAtMs);
+    total += BigInt(row.limitNano);
+  }
+  return value.validUntilMs === earliest && total >= BigInt(source.terms.limitNano);
+}
+
+async function request<T>(generation: string, operation: Record<string, unknown>) {
+  const reply = await invoke<{ generation: string; result: T }>("orchestration_subscription_balance", {
+    request: { generation, action: { type: "restrictedRenewal", operation } },
+  });
+  if (!fields(reply, 2) || !generation || reply.generation !== generation) throw new Error();
+  return reply.result;
+}
+
+export async function cancelRestricted(generation: string, ticket: string) {
+  if (!uuid(ticket)) throw new Error();
+  const r = await request<{ status: string; ticket: string }>(generation, { type: "cancel", ticket });
+  if (!fields(r, 2) || r.status !== "cancelled" || r.ticket !== ticket) throw new Error();
+}
+
+export async function inspectRestricted(generation: string, source: Rebuild, previous?: PeriodProgress): Promise<Outcome> {
+  if (!generation || !validSource(source)) throw new Error();
+  const { runId, scopeKey, renewalReview, terms, evidence } = source;
+  const r = await request<Page & IndependentEvidence & RestrictedReview>(generation, previous
+    ? { type: "advance", ticket: previous.ticket, checked: previous.checked }
+    : { type: "begin", runId, scopeKey, renewalReview, terms });
+  if (!r || !samePeriodTarget(r.target, source) || r.scopeKey !== scopeKey || r.renewalReview !== renewalReview
+    || r.resetAtMs !== source.resetAtMs || r.limit !== PERIOD_LIMIT || r.turns !== source.turns
+    || r.turns < 2 || !same(r.terms, terms)) throw new Error();
+  const progress = checkedProgress(r, previous);
+  if (r.status === "scanning" && r.checked < r.turns && fields(r, 11)) return { progress };
+  if (!previous || r.status !== "review" || !fields(r, 21) || r.checked !== r.turns || r.asOfMs < evidence.asOfMs
+    || !validIndependentEvidence(r, source.resetAtMs, r.turns) || !eligibleForRebuild(r)
+    || !identical(evidence.comparison, r.comparison) || !identical(evidence.accounts, r.accounts)
+    || !permitted(source, r)) throw new Error();
+  return { progress, offer: { ...progress, review: r.review, terms, validUntilMs: r.validUntilMs, consents: r.consents } };
+}
+
+export async function confirmRestricted<T>(generation: string, source: Rebuild, offer: RestrictedReview) {
+  if (!generation || !validSource(source) || !permitted(source, offer)) throw new Error();
+  const { ticket, terms, review, consents } = offer;
+  const { scopeKey, renewalReview } = source;
+  const r = await request<Receipt<T>>(generation, {
+    type: "confirm", ticket, terms, review, consents, scopeKey, renewalReview, confirmed: true, restrictDispatch: true,
+  });
+  if (!fields(r, 9) || r.status !== "applied" || !uuid(r.operationId) || r.operationId === ticket || r.ticket !== ticket
+    || r.review !== review || r.scopeKey !== scopeKey || r.renewalReview !== renewalReview
+    || !same(r.terms, terms) || !identical(consents, r.consents) || !future(terms.resetAtMs)) throw new Error();
+  return { id: r.operationId, budget: r.budget };
+}

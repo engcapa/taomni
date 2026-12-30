@@ -1,0 +1,264 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import { confirmAppDialog } from "../../lib/appDialogs";
+import { useT } from "../../lib/i18n";
+import type { IndependentEvidence, IndependentTarget } from "../../lib/orchestration/independentPeriods";
+import { nanoUsd } from "../../lib/orchestration/nanoUsd";
+import type { PeriodProgress } from "../../lib/orchestration/periodScan";
+import {
+  cancelRestricted, confirmRestricted, inspectRestricted, type Rebuild, type RestrictedReview,
+} from "../../lib/orchestration/restrictedRenewal";
+import { Button } from "../ui/Button";
+import { localReset, matchingRenewal, usd, type Budget } from "./budgetPeriod";
+import { useDeadline } from "./FleetApproval";
+
+type Props = {
+  generation: string;
+  source: IndependentTarget;
+  prior: Budget;
+  turns: number;
+  evidence: IndependentEvidence;
+  live: () => boolean;
+  close: () => void;
+  onRenewed: (result?: { id: string; budget: Budget }) => void;
+};
+
+type Stage = { step: "input" | "failed" | "sending" | "expired" }
+  | { step: "scanning" | "paused"; progress?: PeriodProgress }
+  | { step: "review"; selected: Rebuild; offer: RestrictedReview };
+
+const time = (n: number) => new Date(n).toISOString();
+
+export function FleetRestrictedRenewal({ generation, source, prior, evidence, turns, live, close, onRenewed }: Props) {
+  const t = useT();
+  const [amount, setAmount] = useState("");
+  const [date, setDate] = useState("");
+  const [stage, setStage] = useState<Stage>({ step: "input" });
+  const [checked, setChecked] = useState<string[]>([]);
+  const [agree, setAgree] = useState(false);
+  const first = useRef<HTMLInputElement>(null);
+  const back = useRef<HTMLButtonElement>(null);
+  const anchor = useRef<HTMLInputElement>(null);
+  const sequence = useRef(0);
+  const active = useRef(false);
+  const dialog = useRef<AbortController | null>(null);
+  const writing = useRef(false);
+  const ticket = useRef<string | undefined>(undefined);
+  const started = useRef(false);
+  const resetAtMs = localReset(date);
+  const limitNano = nanoUsd(amount);
+  const draft = stage.step === "input";
+  const review = stage.step === "review" ? stage : undefined;
+  const offer = review?.offer;
+  const progress = "progress" in stage ? stage.progress : undefined;
+  const pending = stage.step === "scanning" || stage.step === "sending";
+  const until = Math.min(...evidence.accounts.filter((a) => a.current).map((a) => a.reports.at(-1)!.endMs));
+  const valid = !!limitNano && resetAtMs > Date.now() && resetAtMs <= until;
+  const deadline = Math.min(until, offer?.expiresAtMs ?? progress?.expiresAtMs ?? Infinity,
+    offer?.validUntilMs ?? Infinity, !draft && Number.isSafeInteger(resetAtMs) ? resetAtMs : Infinity);
+  const expired = useDeadline(deadline);
+  const approved = agree && offer && offer.consents.every((row) => checked.includes(row.reference));
+
+  function current(id: number) {
+    return active.current && sequence.current === id && live();
+  }
+
+  function revoke() {
+    sequence.current++;
+    dialog.current?.abort();
+    dialog.current = null;
+    started.current = false;
+    const previous = ticket.current;
+    ticket.current = undefined;
+    if (previous && !writing.current) void cancelRestricted(generation, previous).catch(() => {});
+  }
+
+  function leave() {
+    if (writing.current) return;
+    revoke();
+    close();
+  }
+
+  useLayoutEffect(() => {
+    active.current = true;
+    const hide = () => { if (document.hidden) leave(); };
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      document.removeEventListener("visibilitychange", hide);
+      active.current = false;
+      revoke();
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (expired && !writing.current && stage.step !== "expired") {
+      revoke();
+      setStage({ step: "expired" });
+      return;
+    }
+    (draft ? first : offer ? anchor : back).current?.focus({ preventScroll: true });
+  }, [stage.step, expired]);
+
+  useLayoutEffect(() => {
+    if (!pending) return;
+    const id = sequence.current;
+    const timeout = window.setTimeout(() => {
+      if (!current(id)) return;
+      const submitted = writing.current;
+      revoke();
+      writing.current = false;
+      if (submitted) onRenewed();
+      else setStage({ step: "failed" });
+    }, 60_000);
+    return () => window.clearTimeout(timeout);
+  }, [pending]);
+
+  async function inspect(from?: PeriodProgress) {
+    if (started.current || expired || !valid || !live() || document.hidden
+      || (from ? stage.step !== "paused" || ticket.current !== from.ticket : !draft)) return;
+    const selected = { ...source, terms: { limitNano, resetAtMs }, turns, evidence };
+    const id = ++sequence.current;
+    started.current = true;
+    let cursor = from;
+    setStage({ step: "scanning", progress: cursor });
+    try {
+      for (;;) {
+        const page = await inspectRestricted(generation, selected, cursor);
+        if (!current(id)) {
+          void cancelRestricted(generation, page.progress.ticket).catch(() => {});
+          return;
+        }
+        ticket.current = page.progress.ticket;
+        if (page.offer) {
+          setStage({ step: "review", offer: page.offer, selected });
+          return;
+        }
+        if (!cursor && page.progress.turns > 128) {
+          setStage({ step: "paused", progress: page.progress });
+          return;
+        }
+        cursor = page.progress;
+        setStage({ step: "scanning", progress: cursor });
+      }
+    } catch {
+      if (current(id)) {
+        revoke();
+        setStage({ step: "failed" });
+      }
+    } finally {
+      if (current(id)) started.current = false;
+    }
+  }
+
+  function decision(proposal: RestrictedReview) {
+    return proposal.consents.map((item, i) => {
+      const a = evidence.accounts[i];
+      const who = { account: a.accountAlias, issuer: a.issuerAlias, provider: a.provider };
+      return item.type === "include" ? t("orchestration.limitedInclude", {
+        ...who, amount: usd(item.limitNano), end: time(item.resetAtMs),
+      }) : t("orchestration.limitedExclude", { ...who, end: time(a.reports.at(-1)!.endMs) });
+    });
+  }
+
+  const summary = offer ? t("orchestration.limitedTotal", {
+    amount: usd(offer.terms.limitNano), end: time(offer.terms.resetAtMs), run: source.runId,
+  }) : "";
+
+  async function apply() {
+    if (!review || !offer || !approved || dialog.current || writing.current || expired || !valid
+      || !live() || document.hidden || ticket.current !== offer.ticket) return;
+    const id = sequence.current;
+    const control = new AbortController();
+    dialog.current = control;
+    try {
+      const yes = await confirmAppDialog({
+        title: t("orchestration.limitedApply"), confirmLabel: t("orchestration.limitedApply"), danger: true,
+        signal: control.signal, message: [summary, ...decision(offer), t("orchestration.limitedWarning")].join("\n\n"),
+      });
+      if (!yes || !current(id) || document.hidden || control.signal.aborted || Date.now() >= deadline) return;
+      writing.current = true;
+      setStage({ step: "sending" });
+      const result = await confirmRestricted<Budget>(generation, review.selected, offer);
+      const restricted = result.budget?.restrictedFunding;
+      if (!restricted || restricted.review !== offer.review || restricted.accounts !== offer.consents.filter((c) => c.type === "include").length
+        || !matchingRenewal(result.budget, source.scopeKey, prior, resetAtMs, limitNano)) throw new Error();
+      if (current(id)) onRenewed(result);
+    } catch {
+      if (!current(id)) return;
+      if (writing.current) onRenewed();
+      else {
+        revoke();
+        setStage({ step: "failed" });
+      }
+    } finally {
+      if (dialog.current === control) dialog.current = null;
+      if (current(id) && writing.current) {
+        ticket.current = undefined;
+        writing.current = false;
+      }
+    }
+  }
+
+  return <div className="space-y-2 break-words" aria-busy={pending} data-testid="fleet-limited-editor"
+    onKeyDown={(e) => {
+      if (e.key !== "Escape" || e.repeat || e.nativeEvent.isComposing || e.keyCode === 229) return;
+      e.preventDefault();
+      e.stopPropagation();
+      leave();
+    }}>
+    <p>{t("orchestration.limitedWarning")}</p>
+    {draft && <>
+      <label className="block">{t("orchestration.limitedAmount")}
+        <input ref={first} data-testid="fleet-limited-amount" className="taomni-input w-full" value={amount}
+          inputMode="decimal" onChange={(e) => setAmount(e.target.value)} />
+      </label>
+      <label className="block">{t("orchestration.directDate")}
+        <input data-testid="fleet-limited-end" type="datetime-local" className="taomni-input w-full"
+          value={date} onChange={(e) => setDate(e.target.value)} />
+      </label>
+      <p data-testid="fleet-limited-hint">{t("orchestration.limitedHint", { time: time(until) })}</p>
+      <Button disabled={!valid || expired} data-testid="fleet-limited-review"
+        onClick={() => void inspect()}>{t("orchestration.limitedReview")}</Button>
+    </>}
+    {pending && <p role="status">{t("orchestration.directChecking")}</p>}
+    {progress && <p role="progressbar" aria-label={t("orchestration.limitedReview")}
+      aria-valuemin={0} aria-valuenow={progress.checked} aria-valuemax={turns} data-testid="fleet-limited-progress">
+      {t("orchestration.directProgress", { count: progress.checked, total: turns })}
+    </p>}
+    {stage.step === "paused" && <Button data-testid="fleet-limited-continue"
+      onClick={() => void inspect(progress)}>{t("orchestration.periodScanStart")}</Button>}
+    {offer && <>
+      <p role="status" data-testid="fleet-limited-summary">{summary}</p>
+      {decision(offer).map((text, i) => {
+        const key = offer.consents[i].reference;
+        return <label className="flex min-h-6 items-start gap-2" key={key}>
+          <input type="checkbox" ref={i === 0 ? anchor : undefined} className="taomni-checkbox"
+            data-testid={`fleet-limited-member-${i + 1}`} checked={checked.includes(key)} onChange={(e) => {
+              const include = e.target.checked;
+              revokeDialog();
+              setAgree(false);
+              setChecked((rows) => include ? [...rows, key] : rows.filter((v) => v !== key));
+            }} />
+          {text}
+        </label>;
+      })}
+      <label className="flex min-h-6 items-start gap-2">
+        <input type="checkbox" className="taomni-checkbox" data-testid="fleet-limited-agree"
+          disabled={checked.length !== offer.consents.length} checked={agree}
+          onChange={(e) => { revokeDialog(); setAgree(e.target.checked); }} />
+        {t("orchestration.limitedAgree")}
+      </label>
+      <Button data-testid="fleet-limited-apply" disabled={!approved || expired} onClick={() => void apply()}>
+        {t("orchestration.limitedApply")}
+      </Button>
+    </>}
+    {stage.step === "failed" && <p role="alert" data-testid="fleet-limited-error">{t("orchestration.limitedFailed")}</p>}
+    {stage.step === "expired" && <p role="alert">{t("orchestration.directExpired")}</p>}
+    <Button ref={back} data-testid="fleet-limited-close" disabled={writing.current}
+      onClick={leave}>{t("orchestration.directReturn")}</Button>
+  </div>;
+
+  function revokeDialog() {
+    dialog.current?.abort();
+    dialog.current = null;
+  }
+}

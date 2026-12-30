@@ -1,4 +1,4 @@
-import { independentFixture, independentMode, resetIndependentExample } from "./orchestrationIndependent";
+import { independentFixture, independentMode, resetIndependentExample, restrictedFixture } from "./orchestrationIndependent";
 import type { LocalTerms } from "../../lib/orchestration/periodRollover";
 import { confirmLocal, localExample, localMode, localScopes, localWindows } from "./orchestrationLocalPeriod";
 import { projectBudgetHistory } from "./orchestrationBudgetHistory";
@@ -150,6 +150,11 @@ function windowRows(state: Scan) {
     comparison: "scopeHigher", differenceNano: "1",
   };
   return { accounts: 2, occurrences: trigger ? 21 : null, windows: aligned ? [one, other] : [one, later, other] };
+}
+
+export function restrictedExample(operation: Record<string, unknown>) {
+  if (!budgetRenewalFixtureActive() || !sources() || !accountPeriod() || !localMode()) throw new Error();
+  return restrictedFixture(operation, budgets.get(scopeKey)!, budgets.get(accountKey)!);
 }
 
 export function independentExample(operation: Record<string, unknown>) {

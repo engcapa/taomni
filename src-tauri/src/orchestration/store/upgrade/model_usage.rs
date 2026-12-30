@@ -208,7 +208,7 @@ fn r601_usage_upgrade_preserves_the_original_ledger_and_refuses_impostor_objects
         assert_eq!(
             db.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
                 .unwrap(),
-            33
+            i64::from(super::super::schema::ORCHESTRATION_SCHEMA_VERSION)
         );
         assert_eq!(
             db.query_row(

@@ -102,6 +102,10 @@ pub(super) fn status(store: &OrchestrationStore, scope: &str) -> Result<Value, O
         .is_some_and(|deadline| deadline <= super::store::now_ms());
     let actor_recovery = expired && store.budget_cycle_actor_recovery_required(scope)?;
     let mut result = json!(budget);
+    if let Some(info) = super::budget_cycles::restricted::status(store, scope, budget.reset_at_ms)?
+    {
+        result["restrictedFunding"] = info;
+    }
     let rows = store.review_budget_rows(scope)?;
     result["renewalReview"] = json!(review_digest(store, &budget, &rows));
     result["actorRecoveryRequired"] = json!(actor_recovery);

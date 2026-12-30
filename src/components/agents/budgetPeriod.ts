@@ -32,6 +32,7 @@ export type HistoryRequest = { scopeKey: string; historyBeforeMs: number; histor
 export type EarlierHistory = HistoryPage & HistoryRequest;
 
 export type Budget = HistoryPage & {
+  restrictedFunding?: { accounts: number; resetAtMs: number; review: string };
   subscriptionBoundaryReview?: string;
   subscriptionRollover?: RolloverReceipt;
   scopeKey?: string;
@@ -58,7 +59,13 @@ function validReset(value: unknown): value is number {
 export function readableBudget(budget: Budget, scopeKey: string): boolean {
   return !!budget && (budget.scopeKey === undefined || budget.scopeKey === scopeKey)
     && [budget.limitNano, budget.settledNano, budget.reservedNano, budget.unknownNano].every(validNano)
-    && (budget.resetAtMs == null || validReset(budget.resetAtMs));
+    && (budget.resetAtMs == null || validReset(budget.resetAtMs))
+    && (budget.restrictedFunding === undefined || (!!budget.restrictedFunding
+      && scopeKey.startsWith("run:") && Object.keys(budget.restrictedFunding).length === 3
+      && Number.isSafeInteger(budget.restrictedFunding.accounts) && budget.restrictedFunding.accounts > 0
+      && budget.restrictedFunding.accounts <= 7 && validReset(budget.restrictedFunding.resetAtMs)
+      && budget.restrictedFunding.resetAtMs === budget.resetAtMs
+      && typeof budget.restrictedFunding.review === "string" && /^[a-f0-9]{64}$/.test(budget.restrictedFunding.review)));
 }
 
 // Old Core status has no historical-ledger evidence. It is displayable but
@@ -201,4 +208,20 @@ export function matchingRenewal(budget: Budget, scopeKey: string, previous: Budg
 export function usd(nano: string) {
   const digits = nano.padStart(10, "0");
   return (digits.slice(0, -9) + "." + digits.slice(-9)).replace(/\.?0+$/, "");
+}
+
+export function localReset(text: string) {
+  if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$/.test(text)) return NaN;
+  const parsed = new Date(text);
+  if (!Number.isSafeInteger(parsed.getTime())) return NaN;
+  const offset = parsed.getTimezoneOffset() * 60000;
+  const wall = new Date(parsed.getTime() - offset).toISOString().slice(0, 16);
+  // Do not normalize a nonexistent spring-forward minute or silently choose
+  // one of two occurrences of a repeated wall time.
+  if (wall !== text) return NaN;
+  for (const delta of [-86400000, 86400000]) {
+    const alternative = new Date(parsed.getTime() + delta).getTimezoneOffset() * 60000;
+    if (alternative !== offset && new Date(parsed.getTime() + alternative - offset).getTimezoneOffset() * 60000 === alternative) return NaN;
+  }
+  return parsed.getTime();
 }

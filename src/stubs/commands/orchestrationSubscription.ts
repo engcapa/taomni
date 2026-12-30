@@ -175,6 +175,8 @@ export function subscriptionFixture(
           ...(new URLSearchParams(window.location.search).get("independentPeriods") ? ["billing.independentPeriods"] : []),
           ...(["personal", "withdraw", "replace"].includes(new URLSearchParams(location.search).get("independentPeriods") ?? "")
             ? ["billing.independentLimit"] : []),
+          ...(new URLSearchParams(location.search).get("independentPeriods") === "restricted"
+            ? ["billing.independentLimit", "billing.restrictedRenewal"] : []),
           ...(new URLSearchParams(window.location.search).get("localPeriod") ? ["billing.periodRollover"] : []),
           ...(new URLSearchParams(window.location.search).get("accountPeriod")?.startsWith("runs") ? ["billing.accountRunsRollover"] : []),
           ...(new URLSearchParams(window.location.search).get("accountPeriod")?.startsWith("runs-projects")
