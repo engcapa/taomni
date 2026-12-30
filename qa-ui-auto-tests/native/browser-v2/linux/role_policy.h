@@ -13,7 +13,8 @@ constexpr char kOnlySandboxedZygote[] = "no-unsandboxed-zygote";
 // Never forward an explicit sandbox exclusion to cef_execute_process.
 // --no-unsandboxed-zygote only suppresses the additional unprotected
 // process. --no-zygote would also remove Chromium's namespace sandbox.
-constexpr std::array<std::string_view, 25> kForbidden = {
+constexpr std::array<std::string_view, 28> kForbidden = {
+    "allow-sandbox-debugging", "gpu-sandbox-allow-sysv-shm", "disable-landlock-sandbox",
     "no-sandbox", "no-zygote", "no-zygote-sandbox", "disable-gpu-sandbox",
     "disable-namespace-sandbox", "disable-seccomp-filter-sandbox", "disable-setuid-sandbox",
     "single-process", "disable-web-security", "remote-debugging-port", "remote-debugging-pipe",

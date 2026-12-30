@@ -9,6 +9,9 @@ class ProcessLabels(unittest.TestCase):
     def test_conflicting_gpu_flags_and_fallbacks_are_sticky_refusals(self):
         for separator in (b" ", b"\0"):
             for arg in (
+                b"--allow-sandbox-debugging",
+                b"--disable-landlock-sandbox",
+                b"--gpu-sandbox-allow-sysv-shm",
                 b"--no-zygote",
                 b"--no-zygote-sandbox",
                 b"--no-unsandboxed-zygote=no",
@@ -84,6 +87,41 @@ class ProcessLabels(unittest.TestCase):
                     with self.subTest(host=host, index=index, edit=edit):
                         self.assertFalse(admit(live))
                         self.assertIn("gpu-process:driver-unverified", review(past))
+
+    def test_gpu_fatal_must_be_explicit_and_unique(self):
+        gpu = [observer.CLIENT, "--type=gpu-process"]
+        fatal = "--gpu-sandbox-failures-fatal=yes"
+        for separator in (b" ", b"\0"):
+            def describe(*flags):
+                raw = separator.join(s.encode() for s in gpu + list(flags))
+                return observer.describe_arguments(raw, observer.CLIENT)
+            self.assertTrue(describe(fatal)["gpuFailureFatal"])
+            self.assertFalse(describe()["gpuFailureFatal"])
+            for flag in (fatal, fatal[1:], "-allow-sandbox-debugging", "--gpu-sandbox-allow-sysv-shm",
+                         "-disable-landlock-sandbox", "--gpu-sandbox-failures-fatal=secret"):
+                self.assertFalse(describe(fatal, flag)["gpuFailureFatal"])
+                self.assertTrue(describe(fatal, flag)["unsafeOption"])
+                self.assertNotIn("secret", repr(describe(fatal, flag)))
+
+    def test_each_observed_gpu_must_retain_the_fatal_option(self):
+        from control import admit
+        from control_review import review
+        from test_control_admission import pending
+        from test_control_review import complete
+
+        for host in (True, False):
+            for index in range(3):
+                for value in (None, False, 1):
+                    live, past = pending(host), complete(host)
+                    for result in (live, past):
+                        rows = result["samples"][index]["roles"]
+                        gpu = next(item for item in rows if item["role"] == "gpu-process")
+                        if value is None:
+                            del gpu["gpuFailureFatal"]
+                        else:
+                            gpu["gpuFailureFatal"] = value
+                    self.assertFalse(admit(live))
+                    self.assertIn("gpu-process:fatal-unverified", review(past))
 
     def test_broker_titles_are_diagnostic_only(self):
         for separator in (b" ", b"\0"):

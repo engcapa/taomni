@@ -7,8 +7,8 @@
 namespace {
 constexpr char kPong[] = "pong/010101000000010000g";
 
-qa::ControlOrder ready(int replies) {
-  qa::ControlOrder order;
+qa::ControlOrder ready(int replies, bool blank_only = false) {
+  qa::ControlOrder order(blank_only);
   assert(order.event("initialized"));
   assert(order.event("blank"));
   for (int i = 0; i < replies; ++i) {
@@ -73,14 +73,19 @@ void messages() {
   constexpr auto gpu = "--type=gpu-process";
   constexpr auto gl = "--use-gl=angle";
   constexpr auto angle = "--use-angle=swiftshader";
-  assert(parse({"client", gpu, gl, angle, "--gpu-sandbox-start-early"}) == Entry::Gpu);
-  for (auto invalid : {gl, angle, "-use-gl=angle", "-use-angle=swiftshader",
+  constexpr auto fatal = "--gpu-sandbox-failures-fatal=yes";
+  assert(parse({"client", gpu, gl, angle, fatal, "--gpu-sandbox-start-early"}) == Entry::Gpu);
+  assert(parse({"client", gpu, gl, angle, fatal}) == Entry::Gpu);
+  assert(parse({"client", gpu, gl, angle}) == Entry::Denied);
+  assert(parse({"client", gpu, gl, angle, "-gpu-sandbox-failures-fatal=yes"}) == Entry::Denied);
+  for (auto invalid : {gl, angle, fatal, "-gpu-sandbox-failures-fatal=yes",
+                       "-use-gl=angle", "-use-angle=swiftshader",
                        "--use-angle=swiftshader-webgl", "--use-gl=disabled", "--use-gl",
                        "--enable-features=WebGPUService", "--enable-unsafe-swiftshader"}) {
-    assert(parse({"client", gpu, gl, angle, invalid}) == Entry::Denied);
+    assert(parse({"client", gpu, gl, angle, fatal, invalid}) == Entry::Denied);
   }
-  assert(parse({"client", gpu, gl}) == Entry::Denied);
-  assert(parse({"client", gpu, angle}) == Entry::Denied);
+  assert(parse({"client", gpu, gl, fatal}) == Entry::Denied);
+  assert(parse({"client", gpu, angle, fatal}) == Entry::Denied);
   assert(parse({"client", "--type=gpu-process", "--type=zygote"}) == Entry::Denied);
   assert(parse({"client", "--type=gpu-process", "-type=utility"}) == Entry::Denied);
   assert(parse({"client", "--type=renderer"}) == Entry::Denied);
@@ -165,6 +170,25 @@ void messages() {
 }  // namespace
 
 int main() {
+  constexpr auto order = "QA2/gpu-order/0123456789abcdef0123456789abcdef";
+  assert(qa::blank_order_challenge("client", order));
+  assert(!qa::blank_order_challenge("client", "QA2/owner/0123456789abcdef0123456789abcdef"));
+  auto refuses = [](const auto& role, const auto& packet) {
+    try {
+      qa::blank_order_challenge(role, packet);
+      return false;
+    } catch (const std::runtime_error&) {
+      return true;
+    }
+  };
+  assert(refuses("host", order));
+  assert(refuses("client", "QA2/gpu-order/short"));
+  assert(refuses("client", std::string(order) + "0"));
+  assert(refuses("client", "QA2/gpu-order/0123456789abcdef0123456789abcdeg"));
+  auto study = ready(3, true);
+  assert(!study.command("fixture"));
+  invalid(study);
+  close(ready(3, true));
   messages();
   for (int replies = 0; replies <= 3; ++replies) {
     close(ready(replies));

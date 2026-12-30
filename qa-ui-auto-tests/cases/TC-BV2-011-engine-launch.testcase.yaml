@@ -20,7 +20,11 @@ description: >-
   process and neither in the small host. Reconcile size, hash and file identity.
   Restrict CPU rendering to the two offline QA documents. Require exactly
   one ANGLE and SwiftShader selection on each GPU process and both packaged
-  Vulkan images in its mappings. Reject unsafe fallback, sandbox exceptions,
+  Vulkan images in its mappings. Require exactly one fatal sandbox failure
+  option set to yes in each live GPU process. Reject missing options and
+  aliases. The independent stock-order blank session can never authorize
+  the document or stand in for any of the six signed runs.
+  Reject unsafe fallback, sandbox exceptions,
   WebGL and WebGPU overrides, and any GPU initialization exit even if the
   parent never logged its exit code.
   Verify the Alloy request context binding and the refusal state in every

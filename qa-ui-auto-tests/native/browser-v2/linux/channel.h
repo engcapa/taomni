@@ -82,6 +82,17 @@ inline int inherited_socket(const char* expected) {
   return fd;
 }
 
+// The diagnostic has a distinct, authenticated handshake and acknowledgement.
+// Only the directly controlled client can enter it. No ambient switch or file
+// can downgrade a session that was opened with the normal challenge.
+inline bool blank_order_challenge(std::string_view role, std::string_view packet) {
+  constexpr auto prefix = "QA2/gpu-order/";
+  if (!packet.starts_with(prefix)) return false;
+  check(role == "client");
+  parse_challenge(packet, prefix);
+  return true;
+}
+
 class Channel {
  public:
   Channel(int fd, pid_t peer) : fd_(fd), peer_(peer) {
@@ -94,13 +105,16 @@ class Channel {
   Channel& operator=(const Channel&) = delete;
   ~Channel() { close(fd_); }
 
-  void connect_to_owner(const char* role) {
+  [[nodiscard]] bool connect_to_owner(const char* role) {
     auto mine = challenge();
     write_packet(std::string("QA2/") + role + "/" + mine);
-    auto theirs = parse_challenge(read_packet(kStartupMs), "QA2/owner/");
+    auto packet = read_packet(kStartupMs);
+    const bool blank_only = blank_order_challenge(role, packet);
+    auto theirs = parse_challenge(packet, blank_only ? "QA2/gpu-order/" : "QA2/owner/");
     check(theirs != mine);
     session_ = mine + theirs + "/";
-    send("accepted");
+    send(blank_only ? "gpu-order-blank" : "accepted");
+    return blank_only;
   }
 
   void accept_client() {

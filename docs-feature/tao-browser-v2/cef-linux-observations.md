@@ -739,7 +739,7 @@ Linux x86_64，`ee73da7e2`，234 项清单 `fad6e6bfba027453d52f20aff83fd424c417
 
 按[固定 Chromium 版本的说明](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/docs/gpu/swiftshader.md)选择 ANGLE 的 SwiftShader 驱动，仅供隔离环境中的两个固定 QA 文档。该驱动会在 GPU 进程中产生 JIT 代码，不能据此为产品或非可信网页选择驱动。保留独立 GPU 进程、提前沙箱和初始化失败即拒绝，禁用 WebGL、WebGL2 和 WebGPU 服务，拒绝不安全的回退、强制开启或冲突配置。每个 GPU 样本都要核对唯一驱动参数、已签名的 Vulkan 加载器和 CPU 驱动映射。缺少证据仍不能请求夹具。
 
-两个入口启动前从同一个只读目录核对执行文件、libcef、Vulkan 加载器、驱动和描述文件。TC-BV2-010 对两种入口分别移去三个 Vulkan 文件，连同原有对照共实测 16 种拒绝及有效恢复。两次构建得到同一个 234 项清单 `838ce7ccbb64f125b832e4fbe25318e80d904de2d91c5350968b4cba0bba3d04`，共 1,607,087,881 字节。与前版仅两个入口不同。重新固定 QA 签名和故障包，待独立实测。
+两个入口启动前从同一个只读目录核对执行文件、libcef、Vulkan 加载器、驱动和描述文件。TC-BV2-010 对两种入口分别移去三个 Vulkan 文件，连同原有对照共实测 16 种拒绝及有效恢复。两次构建得到同一个 234 项清单 `838ce7ccbb64f125b832e4fbe25318e80d904de2d91c5350968b4cba0bba3d04`，共 1,607,087,881 字节。与前版仅两个入口不同。重新固定 QA 签名和故障包，见[实测及未通过的启动检查](cef-linux-signed-runs.md#linux-signed-16)。
 
 <a id="linux-user-map"></a>
 ### 02B · 校验子进程的用户与组映射 · 2026-12-30

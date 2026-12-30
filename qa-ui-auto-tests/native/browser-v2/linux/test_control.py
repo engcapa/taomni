@@ -85,6 +85,7 @@ def sample(role: str, pid: int, parent: int) -> dict:
         "channelEnds": {"supervisor": ["entry", "host"], "browser": ["client"]}.get(role, []),
         "identityScope": "single" if group else "controller",
         "pidDepth": 2 if group else 1, "pidInit": False, "capabilitySet": "none",
+        "gpuFailureFatal": role == "gpu-process",
         "softwareDriverRequested": role == "gpu-process",
         "runtimeImages": (["libcef.so", "libvk_swiftshader.so", "libvulkan.so.1", "taomni_cef_qa"]
                           if role == "gpu-process" else ["taomni_cef_host_qa"] if role == "supervisor"

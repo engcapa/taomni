@@ -38,6 +38,7 @@ class Link:
         self.endpoint = endpoint
         self.peer = peer
         self.session = ""
+        self.blank_only = False
         self.outgoing = 0
         self.incoming = 0
 
@@ -48,7 +49,10 @@ class Link:
         self.endpoint.settimeout(1)
         require(self.endpoint.send(packet.encode("ascii")) == len(packet), "short-write")
 
-    def accept(self, role: str, *, clock=None):
+    def accept(self, role: str, *, clock=None, gpu_order=False):
+        require(type(gpu_order) is bool and (role == "client" or not gpu_order)
+                and not self.session, "invalid-handshake")
+        self.blank_only = gpu_order
         if clock is None:
             clock = Clock({})
         hello = self.read(clock.remaining())
@@ -58,10 +62,11 @@ class Link:
         mine = secrets.token_hex(16)
         require(mine != peer, "duplicate-challenge")
         clock.check()
-        self.write("QA2/owner/" + mine)
+        self.write(("QA2/gpu-order/" if gpu_order else "QA2/owner/") + mine)
         clock.check(written="challenge")
         self.session = peer + mine + "/"
-        require(self.receive(clock.remaining()) == "accepted", "unacknowledged-session")
+        expected = "gpu-order-blank" if gpu_order else "accepted"
+        require(self.receive(clock.remaining()) == expected, "unacknowledged-session")
 
     def receive(self, timeout: float) -> str:
         packet = self.read(timeout)
@@ -71,7 +76,8 @@ class Link:
         return packet[len(header):]
 
     def send(self, event: str):
-        require(self.session and event in ("ping", "close", "fixture"), "unsupported-command")
+        require(self.session and event in ("ping", "close", "fixture")
+                and not (self.blank_only and event == "fixture"), "unsupported-command")
         self.outgoing += 1
         self.write(self.session + str(self.outgoing) + "/" + event)
 
@@ -129,8 +135,13 @@ def check_owners(rows: list, topology: str, pid: int) -> bool:
 def startup(report, link: Link, history: History, clock: Clock, pid: int):
     """Do not queue pings while the CEF UI thread is still initializing."""
     hosted = report["topology"] == "host"
-    link.accept("host" if hosted else "client", clock=clock)
-    clock.mark("accepted")
+    if "gpuOrderControl" in report:
+        require(not hosted and report["gpuOrderControl"] is True, "invalid-comparison")
+        link.accept("client", clock=clock, gpu_order=True)
+        clock.mark("gpu-order-blank")
+    else:
+        link.accept("host" if hosted else "client", clock=clock)
+        clock.mark("accepted")
     expected = (["engine"] if hosted else []) + ["initialized", "blank"]
     while expected:
         history.sample()
@@ -198,7 +209,7 @@ def session(report, process, link: Link, clock: Clock, history: History, log):
     report["onlyLoopback"] = loopback_only()
     report["startupDiagnostics"] = diagnostics.snapshot(log, STATE / "cef.log")
     report["decisionTraffic"] = offline_traffic.sample()
-    if admit(report):
+    if "gpuOrderControl" not in report and admit(report):
         report["phase"] = "loading"
         # The client accepts exactly one built-in document. There is no URL argument.
         clock.send(link, "fixture")
@@ -256,7 +267,8 @@ def cleanup(process, report):
     report["residueAfterCleanup"] = reap(4)
 
 
-def main(topology: str):
+def main(topology: str, *extra: str):
+    require(not extra or (topology == "direct" and extra == ("gpu-order-blank",)), "invalid-control")
     require(topology in ("host", "direct") and not processes() and loopback_only(), "invalid-harness")
     require(os.getuid() != 0 and not Path("/workspace").exists() and not Path("/sdk").exists()
             and os.statvfs(RUNTIME).f_flag & os.ST_RDONLY, "unexpected-filesystem")
@@ -267,6 +279,8 @@ def main(topology: str):
         (STATE / name).mkdir(mode=0o700)
     report = {"topology": topology, "events": [], "baseline": baseline, "samples": [],
               "frames": {}, "blankWindow": False, "forcedOwnerCleanup": False, "onlyLoopback": True}
+    if extra:
+        report["gpuOrderControl"] = True
     report["offlineProfile"] = offline_profile.observe()
     report["startTraffic"] = offline_traffic.sample()
     require(offline_traffic.silent(report["startTraffic"]), "nonempty-network")
@@ -294,4 +308,4 @@ def main(topology: str):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(*sys.argv[1:])

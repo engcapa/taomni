@@ -3,8 +3,8 @@
 
 use super::*;
 
-const PRIOR: &str = "fad6e6bfba027453d52f20aff83fd424c417dad422f3cb475547df9e4ef253c6";
-const CURRENT: &str = "838ce7ccbb64f125b832e4fbe25318e80d904de2d91c5350968b4cba0bba3d04";
+const PRIOR: &str = "838ce7ccbb64f125b832e4fbe25318e80d904de2d91c5350968b4cba0bba3d04";
+const CURRENT: &str = "7926b60be6ba371e6cb49d4f6c0221292df19bc824e1f7d10708fdcb3ee58102";
 
 fn reread(run: &Run, version: &str, inventory: &str) -> TreeDigests {
     let path = run.installer.version_dir(SLUG, version).unwrap();

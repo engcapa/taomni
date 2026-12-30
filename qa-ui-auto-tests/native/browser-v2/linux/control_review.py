@@ -61,6 +61,8 @@ def ready_events(result: dict) -> list[str]:
 def admission_evidence(result: dict) -> list[str]:
     """Recompute authority from the same pre-navigation facts in both reviewers."""
     reasons = set(process_evidence(result))
+    if "gpuOrderControl" in result:
+        reasons.add("blank-only-gpu-order")
     reasons.update(refusals(result.get("startupDiagnostics")))
     reasons.update(launch_evidence.refusals(result))
     if not offline_profile.valid(result.get("offlineProfile")):

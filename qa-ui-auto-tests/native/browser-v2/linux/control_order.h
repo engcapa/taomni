@@ -10,6 +10,8 @@
 namespace qa {
 class ControlOrder {
  public:
+  explicit ControlOrder(bool blank_only = false) : blank_only_(blank_only) {}
+
   bool command(std::string_view value) {
     if (waiting_) return reject();
     if (value == "ping") {
@@ -19,7 +21,8 @@ class ControlOrder {
       waiting_ = true;
       return true;
     }
-    if (value == "fixture" && stage_ == Stage::Blank && replies_ == 3 && !launches_.refused()) {
+    if (!blank_only_ && value == "fixture" && stage_ == Stage::Blank && replies_ == 3 &&
+        !launches_.refused()) {
       stage_ = Stage::Loading;
       return true;
     }
@@ -54,6 +57,7 @@ class ControlOrder {
  private:
   enum class Stage { Connected, Initialized, Blank, Loading, Script, Observed, Closing, Stopped, Rejected };
   Stage stage_ = Stage::Connected;
+  const bool blank_only_;
   bool waiting_ = false;
   unsigned replies_ = 0;
   ReportedLaunches launches_;

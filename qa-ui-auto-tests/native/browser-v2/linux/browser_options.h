@@ -67,7 +67,7 @@ inline void request_network_sandbox(cef_command_line_t* args) {
 // Request early startup before Ozone/GL may create worker threads. Refuse
 // existing controls instead of overriding an ambiguous browser command line.
 // Only the independent observer can establish the effective GPU policy.
-inline void request_gpu_sandbox(cef_command_line_t* args) {
+inline void request_gpu_sandbox(cef_command_line_t* args, bool blank_order_control) {
   cef_string_t name{}, value{};
   for (const auto* option : {"disable-gpu", "disable-gpu-sandbox", "in-process-gpu",
                              "gpu-launcher", "gpu-sandbox-failures-fatal",
@@ -76,10 +76,15 @@ inline void request_gpu_sandbox(cef_command_line_t* args) {
     qa::check(!args->has_switch(args, &name));
     cef_string_clear(&name);
   }
-  assign(&name, "gpu-sandbox-start-early");
-  args->append_switch(args, &name);
-  qa::check(args->has_switch(args, &name));
-  cef_string_clear(&name);
+  // Chromium 5ff9b21a, OzonePlatformX11::InitializeGPU requires the display
+  // connection before sandbox startup. Isolate its stock order behind the
+  // blank-only handshake. Neither mode may opt out of the GPU sandbox.
+  if (!blank_order_control) {
+    assign(&name, "gpu-sandbox-start-early");
+    args->append_switch(args, &name);
+    qa::check(args->has_switch(args, &name));
+    cef_string_clear(&name);
+  }
   assign(&name, "gpu-sandbox-failures-fatal");
   assign(&value, "yes");
   args->append_switch_with_value(args, &name, &value);

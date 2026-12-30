@@ -74,7 +74,7 @@ class Child {
 void run() {
   int control = qa::inherited_socket(qa::kHost);
   qa::Channel owner(control, getppid());
-  owner.connect_to_owner("host");
+  qa::check(!owner.connect_to_owner("host"));
   qa::check(qa::roles::installed_images(qa::kHost));
   Child child;
   auto client = child.connect();

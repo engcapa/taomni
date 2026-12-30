@@ -14,12 +14,12 @@ from signed_package import NEXT, PREVIOUS, REVIEWED, VERSION
 
 
 PRIOR = {
-    HOST: "07111aac5f77828b0d4631bf667b5732d58c7090c3bff1ffe6b8198e63605b04",
-    CLIENT: "a804f221c38b5561bc724cef7a498a92a5b7043ebfe992318d845585e5a0a614",
-}
-CURRENT = {
     HOST: "8d21a0f65d1ed8ceb5884f76ffa25d6d29291db0b07b461abc41445fda0af21e",
     CLIENT: "002f39818d0ad1ae5a915390c5a2c16e99ab83dea843abf54fffc1f8b2b83975",
+}
+CURRENT = {
+    HOST: "55c4d450efcfdea5a4cb843f97f4cd7754c69f18457f528a78aa99efff755ed6",
+    CLIENT: "e81806cf566be0b784b1ea2606ef087bf3ee58501acabac401582b11e81af2ce",
 }
 VENDOR = {
     "libcef.so": ("bb53fd6cb222177012dd6ef41186ccb6abe6f19d2beabea22a2c8606bec353a3", "2.25"),
@@ -36,8 +36,8 @@ def verify_pair(row: dict):
     require(row["changes"] == sorted(EXECUTABLES) and is_digest(row["qaPublicKeySha256"]),
             "unrecognized replacement set")
     for build, key, pin, total, size, version, sha, binaries in (
-            ("original", "base", PREVIOUS, 1_607_079_145, 1_607_165_235, VERSION, OLD_ARCHIVE, PRIOR),
-            ("replacement", "update", REVIEWED, 1_607_087_881, 1_607_173_971, NEXT, NEW_ARCHIVE, CURRENT)):
+            ("original", "base", PREVIOUS, 1_607_087_881, 1_607_173_971, VERSION, OLD_ARCHIVE, PRIOR),
+            ("replacement", "update", REVIEWED, 1_607_087_985, 1_607_174_075, NEXT, NEW_ARCHIVE, CURRENT)):
         metadata = row[build]
         package = row[key]
         images = {name: {"sha256": value, "glibc": "2.34"} for name, value in binaries.items()}

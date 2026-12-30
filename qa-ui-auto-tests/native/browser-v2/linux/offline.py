@@ -191,7 +191,9 @@ else:
 
 
 def execute(package: Package, runtime: Path, output: Path, topology: str, action: str,
-            backend: str = "Xvfb", *, tools=None):
+            backend: str = "Xvfb", *, tools=None, gpu_order=False):
+    require(type(gpu_order) is bool and (not gpu_order or (topology, action) == ("direct", "control")),
+            "invalid graphics comparison")
     require(action == "control" or action in actions(topology), "unrecognized action")
     stem = topology if action == "control" else topology + "-" + action
     require(backend == "Xvfb" or (action == "control" and backend in MODES), "invalid backend")
@@ -200,6 +202,8 @@ def execute(package: Package, runtime: Path, output: Path, topology: str, action
     target = ["/probe/control.py", topology] if action == "control" else [
         "/probe/control_loss.py", topology, action,
     ]
+    if gpu_order:
+        target.append("gpu-order-blank")
     require(topology in ("host", "direct"), "unrecognized layout")
     pointer = check_install(package, updated=False)
     require(runtime == package.module / "runtime" / ("linux-" + package.base["sha256"][:20]),
@@ -222,6 +226,11 @@ def execute(package: Package, runtime: Path, output: Path, topology: str, action
                 "private CEF control did not complete")
         result = json.loads(child.stdout)
         require(result["topology"] == topology and result["onlyLoopback"], "unexpected session")
+        require(("gpuOrderControl" in result) == gpu_order, "wrong graphics control")
+        if gpu_order:
+            require(result["gpuOrderControl"] is True and result["fixtureReleased"] is False
+                    and not {"accepted", "fixture-sent", "script", "pixels"}.intersection(result["events"])
+                    and "fixture" not in result["frames"], "unexpected graphics control activity")
         result["packageSha256"] = package.base["sha256"]
         result["activeSha256"] = pointer
         result["backend"] = backend
@@ -253,8 +262,8 @@ def execute(package: Package, runtime: Path, output: Path, topology: str, action
 
 
 def run_control(package: Package, runtime: Path, output: Path, topology: str,
-                backend: str = "Xvfb", *, tools=None) -> dict:
-    result = execute(package, runtime, output, topology, "control", backend, tools=tools)
+                backend: str = "Xvfb", *, tools=None, gpu_order=False) -> dict:
+    result = execute(package, runtime, output, topology, "control", backend, tools=tools, gpu_order=gpu_order)
     return {
         "backend": backend,
         "topology": topology, "receipt": result["receipt"],

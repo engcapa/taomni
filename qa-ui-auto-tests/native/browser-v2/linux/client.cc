@@ -43,6 +43,7 @@ static_assert(std::string_view(CEF_SANDBOX_COMPAT_HASH).empty());
 struct State {
   bool wayland = false;
   bool policyRequested = false;
+  bool blankOrderControl = false;
   bool blank = false;
   bool released = false;
   bool script = false;
@@ -140,7 +141,7 @@ cef_app_t* browser_policy() {
       qa::check(!state.policyRequested && (!kind || !kind->length));
       require_protected_launch(args);
       qa::options::request_network_sandbox(args);
-      qa::options::request_gpu_sandbox(args);
+      qa::options::request_gpu_sandbox(args, state.blankOrderControl);
       qa::options::software_compositor(args);
       qa::options::gpu_diagnostics(args);
       if (state.wayland) qa::options::require_wayland(args);
@@ -272,7 +273,8 @@ cef_browser_t* create_blank() {
 
 void release_fixture(cef_browser_t* browser) {
   // There is no compositor pixel proof yet on native Wayland.
-  qa::check(!state.wayland && !state.released && state.blank && !state.rejected);
+  qa::check(!state.blankOrderControl && !state.wayland && !state.released &&
+            state.blank && !state.rejected);
   auto* frame = browser->get_main_frame(browser);
   qa::check(frame && consume(frame->get_url(frame), "about:blank"));
   auto encoded = cef_base64_encode(kFixture, sizeof(kFixture) - 1);
@@ -293,7 +295,7 @@ void release_fixture(cef_browser_t* browser) {
 }
 
 void run(qa::Channel& channel) {
-  qa::ControlOrder order;
+  qa::ControlOrder order(state.blankOrderControl);
   auto send = [&](std::string_view event) {
     qa::check(order.event(event));
     channel.send(event);
@@ -395,7 +397,7 @@ int main(int argc, char** argv) {
     qa::check(argc == 1);
     int fd = qa::inherited_socket(qa::kClient);
     qa::Channel channel(fd, getppid());
-    channel.connect_to_owner("client");
+    state.blankOrderControl = channel.connect_to_owner("client");
     qa::check(cef_execute_process(&args, nullptr, nullptr) < 0);
     auto display = qa::display(getenv("DISPLAY"), getenv("XAUTHORITY"), getenv("WAYLAND_DISPLAY"),
                                getenv("WAYLAND_SOCKET"), getenv("XDG_SESSION_TYPE"),

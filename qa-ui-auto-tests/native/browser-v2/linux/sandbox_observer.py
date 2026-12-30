@@ -24,6 +24,7 @@ SERVICES = {
     "data_decoder.mojom.DataDecoderService": "decoder",
 }
 UNSAFE = ("--no-sandbox", "--disable-gpu-sandbox", "--disable-seccomp-filter-sandbox",
+          "--allow-sandbox-debugging", "--gpu-sandbox-allow-sysv-shm", "--disable-landlock-sandbox",
           "--single-process", "--remote-debugging", "--disable-namespace-sandbox",
           "--disable-setuid-sandbox", "--no-zygote-sandbox", "--disable-web-security",
           "--enable-unsafe-swiftshader", "--enable-unsafe-webgpu", "--enable-webgpu-developer-features",
@@ -65,7 +66,10 @@ MAX_COMMAND_BYTES = 128 * 1024
 
 def unsafe_switches(argv: list[str]) -> list[str]:
     # Never retain values, study parameters or command lines in a receipt.
-    names = {prefix for arg in argv for prefix in UNSAFE if arg.startswith(prefix)}
+    # Chromium also recognizes single-dash options. Keep the reported labels
+    # canonical, never include the untrusted values.
+    normalized = ["-" + arg if arg.startswith("-") and not arg.startswith("--") else arg for arg in argv]
+    names = {prefix for arg in normalized for prefix in UNSAFE if arg.startswith(prefix)}
     protected = ("NetworkServiceSandbox", "NetworkServiceSyscallFilter", "NetworkServiceFileAllowlist")
     required = {
         "--no-unsandboxed-zygote": "--no-unsandboxed-zygote",
@@ -77,8 +81,10 @@ def unsafe_switches(argv: list[str]) -> list[str]:
     incompatible = {"--no-zygote", "--disable-gpu", "--in-process-gpu", "--gpu-launcher", "--utility-cmd-prefix",
                     "--renderer-cmd-prefix", "--zygote-cmd-prefix"}
     seen = set()
-    for arg in argv:
+    for raw, arg in zip(argv, normalized, strict=True):
         key, _, value = arg.partition("=")
+        if arg != raw and key in required:
+            names.add(key)
         if key in incompatible or (key in required and (key in seen or arg != required[key])):
             names.add(key)
         seen.add(key)
@@ -126,6 +132,8 @@ def describe_arguments(raw: bytes, executable: str | None = None) -> dict:
     intent = (role == "gpu-process" and argv.count("--use-gl=angle") == 1
               and argv.count("--use-angle=swiftshader") == 1 and not option_names)
     return {"role": role, "brokerHint": hint, "serviceSandbox": service, "argumentFormat": form,
+            "gpuFailureFatal": (role == "gpu-process" and not option_names
+                                and argv.count("--gpu-sandbox-failures-fatal=yes") == 1),
             "softwareDriverRequested": intent,
             "argumentCount": len(argv), "unsafeOption": bool(option_names),
             "unsafeSwitches": option_names}
@@ -242,6 +250,8 @@ def blockers(records: list[dict], baseline: dict, topology: str) -> list[str]:
         if row["serviceSandbox"] in ("none", "unrecognized"):
             reasons.add(role + ":service-sandbox")
         if role == "gpu-process":
+            if row.get("gpuFailureFatal") is not True:
+                reasons.add("gpu-process:fatal-unverified")
             driver = ["libcef.so", "libvk_swiftshader.so", "libvulkan.so.1", "taomni_cef_qa"]
             if row.get("softwareDriverRequested") is not True or row.get("runtimeImages") != driver:
                 reasons.add("gpu-process:driver-unverified")
