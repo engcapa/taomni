@@ -27,12 +27,12 @@ from desktop_box import desktop_command
 from distribution import digest, regular, require
 from owner_tree import (contained, desktop, inner, read_packet, shutdown_fd, stopped, track, window)
 from probe import source_digests
-from run_owner import observation, pair, refusal, save_blank
+from run_owner import observation, pair, refusal, save_blank, start_time
 from runtime_image import CLIENT, HOST, check_root
 
 
 ACTIONS = ("close", "kill-desktop", "kill-host")
-SCHEMA = "taomni-linux-cef-sdk-owner-v3"
+SCHEMA = "taomni-linux-cef-sdk-owner-v4"
 
 
 def sdk_sources() -> dict:
@@ -71,6 +71,37 @@ def check_group(host: int, app: int, runtime: Path, blank: dict) -> None:
     require(len(matches) == 1 and tree == descendants(host), "ambiguous SDK service tree")
 
 
+def retire(state: Path, retired: Path, blank: str) -> None:
+    """Rotate only our private, stopped QA engine's disposable files.
+
+    The SDK always starts the same command with the same directories.
+    Move old entries out of both mounts without following them. Never
+    clear a real profile or make any selection based on engine input.
+    """
+    check_root(state, executable=False)
+    require(state.name == "state" and state.parent.name == "input"
+            and retired == state.parent.parent / "retired" and not os.path.lexists(retired)
+            and digest(state / "blank.json") == blank, "stale recovery input")
+    retired.mkdir(mode=0o700)
+    flags = os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_RDONLY
+    with ExitStack() as stack:
+        old = os.open(state, flags)
+        stack.callback(os.close, old)
+        dest = os.open(retired, flags)
+        stack.callback(os.close, dest)
+        required = {"home", "config", "cache", "data", "xdg", "profile", "blank.json", "blank.png"}
+        names = set(os.listdir(old))
+        require(required <= names <= required | {"cef.log", "windowless.bgra"}
+                and not os.listdir(dest), "unexpected QA state after host loss")
+        for name in sorted(names):
+            os.rename(name, name, src_dir_fd=old, dst_dir_fd=dest)
+        require(not os.listdir(old) and set(os.listdir(dest)) == names
+                and os.path.samestat(os.fstat(old), state.lstat())
+                and os.path.samestat(os.fstat(dest), retired.lstat())
+                and digest(retired / "blank.json") == blank,
+                "incomplete SDK rotation")
+
+
 def take(package, runtime, pointer, target, resources, output, action: str) -> dict:
     require(action in ACTIONS, "unexpected SDK comparison")
     label = "sdk-" + action
@@ -92,69 +123,99 @@ def take(package, runtime, pointer, target, resources, output, action: str) -> d
         proc = subprocess.Popen(command, env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"},
                                 stdin=peer, stdout=log, stderr=subprocess.STDOUT)
         peer.close()
+        stem = label
         try:
             pid, owner_fd, view = desktop(stack, primary, proc.pid, target, work / "profile")
-            require(not any(state.iterdir()) and digest(package.module / "active.json") == pointer,
-                    "stale SDK activation")
-            require(primary.send(b"open/sdk") == 8, "short SDK request")
-            require(read_packet(primary, pid, 50) == "sdk-verified", "desktop activation refused")
-            print("Desktop verified installed SDK and active pointer", flush=True)
-            host, lease = contained(stack, primary, pid, sdk_runtime=runtime)
-            expected = "sdk-paint" if osr else "sdk-blank"
-            require(read_packet(primary, pid, 5) == expected, "SDK open not acknowledged")
-            blank, sha = observation(state, output, label, "blank", mode)
-            save_blank(state, output, label)
-            if osr:
-                import windowless_frame
-                raw = windowless_frame.read_frame(state / "windowless.bgra")
-                require(hashlib.sha256(raw).hexdigest() == blank["desktopBlank"]["sourceSha256"],
-                        "different frame in the desktop and engine observers")
-            else:
-                require(not os.path.lexists(state / "windowless.bgra"), "unexpected windowless output")
-            handles, process = track(stack, pid, target, runtime, blank, host, lease)
-            check_group(host, pid, runtime, blank)
-            require(window(inner(pid)[-1]) == view, "desktop window changed")
-            row = {"action": action, **process, "view": view, "activation": pointer,
-                   "blank": sha, "profileLocked": True, "rpcOpen": True, "desktopReadPixels": osr,
-                   "desktopVerified": True,
-                   "guardsComplete": service_view.checked(blank, blank["desktopBlank"]["owner"]),
-                   "fixtureReleased": False}
-            print("Bound signed SDK supervisor", len(handles), "processes", flush=True)
-            if action == "kill-desktop":
-                shutdown_fd(owner_fd)
-                proc.wait(timeout=10)
-                row["desktopGone"] = True
-            else:
-                if action == "kill-host":
-                    require(primary.send(b"arm-loss") == 8 and read_packet(primary, pid, 3) == "sdk-armed",
-                            "unarmed host loss")
-                    shutdown_fd(lease)
-                    require(read_packet(primary, pid, 13) == "sdk-lost", "unexpected restart or missing loss")
-                    row["lossDetected"] = True
+            previous = 0
+            for index, phase in enumerate((action, "close") if action == "kill-host" else (action,)):
+                if index:
+                    retire(state, work / "retired", row["blank"])
+                    stem += "-again"
+                require(not any(state.iterdir()) and not stopped(owner_fd, 0)
+                        and digest(package.module / "active.json") == pointer, "stale SDK activation")
+                request = b"reopen/sdk" if index else b"open/sdk"
+                require(primary.send(request) == len(request), "short SDK request")
+                require(read_packet(primary, pid, 50) == "sdk-verified", "desktop activation refused")
+                print("Desktop verified installed SDK and active pointer", flush=True)
+                host, lease = contained(stack, primary, pid, sdk_runtime=runtime)
+                print("Desktop bound SDK process", flush=True)
+                expected = "sdk-paint" if osr else "sdk-blank"
+                require(read_packet(primary, pid, 5) == expected, "SDK open not acknowledged")
+                blank, sha = observation(state, output, stem, "blank", mode)
+                require(start_time(blank) > previous, "stale SDK launch")
+                previous = start_time(blank)
+                save_blank(state, output, stem)
+                if osr:
+                    import windowless_frame
+                    raw = windowless_frame.read_frame(state / "windowless.bgra")
+                    require(hashlib.sha256(raw).hexdigest() == blank["desktopBlank"]["sourceSha256"],
+                            "different frame in the desktop and engine observers")
                 else:
-                    require(primary.send(b"close") == 5 and read_packet(primary, pid, 18) == "sdk-reaped",
-                            "missing SDK close")
-                    closed, row["closed"] = observation(state, output, label, "closed", mode)
-                    pair(blank, closed)
-                require(not stopped(owner_fd, 0) and window(inner(pid)[-1]) == view, "desktop unavailable")
-                row.update(desktopAvailable=True, profileReleased=True)
-            require(os.path.lexists(state / "closed.json") == (action == "close")
-                    and not os.path.lexists(state / "lost.json"), "contradictory stop result")
-            end = time.monotonic() + 8
-            require(all(stopped(fd, end) for fd in handles) and sibling.poll() is None
-                    and sibling.communicate(b"live", timeout=2)[0] == b"live" and sibling.returncode == 0,
-                    "residual processes or lost sibling")
-            row.update(exited=len(handles), unrelatedSurvived=True)
+                    require(not os.path.lexists(state / "windowless.bgra"), "unexpected windowless output")
+                handles, process = track(stack, pid, target, runtime, blank, host, lease)
+                check_group(host, pid, runtime, blank)
+                require(window(inner(pid)[-1]) == view, "desktop window changed")
+                launch = {"action": phase, **process, "view": view, "activation": pointer,
+                          "blank": sha, "profileLocked": True, "rpcOpen": True, "desktopReadPixels": osr,
+                          "desktopVerified": True,
+                          "guardsComplete": service_view.checked(blank, blank["desktopBlank"]["owner"]),
+                          "fixtureReleased": False}
+                print("Bound signed SDK supervisor", len(handles), "processes", flush=True)
+                if phase == "kill-desktop":
+                    shutdown_fd(owner_fd)
+                    proc.wait(timeout=10)
+                    launch["desktopGone"] = True
+                else:
+                    if phase == "kill-host":
+                        require(primary.send(b"arm-loss") == 8 and read_packet(primary, pid, 3) == "sdk-armed",
+                                "unarmed host loss")
+                        shutdown_fd(lease)
+                        require(read_packet(primary, pid, 13) == "sdk-lost", "unexpected restart or missing loss")
+                        launch["lossDetected"] = True
+                    else:
+                        require(primary.send(b"close") == 5 and read_packet(primary, pid, 18) == "sdk-reaped",
+                                "missing SDK close")
+                        closed, launch["closed"] = observation(state, output, stem, "closed", mode)
+                        pair(blank, closed)
+                    require(not stopped(owner_fd, 0) and window(inner(pid)[-1]) == view, "desktop unavailable")
+                    launch.update(desktopAvailable=True, profileReleased=True)
+                require(os.path.lexists(state / "closed.json") == (phase == "close")
+                        and not os.path.lexists(state / "lost.json"), "contradictory stop result")
+                end = time.monotonic() + 8
+                require(all(stopped(fd, end) for fd in handles) and sibling.poll() is None,
+                        "residual processes or lost sibling")
+                refusal(state, output, stem)
+                launch.update(exited=len(handles), unrelatedSurvived=True)
+                if index:
+                    row["reopened"] = launch
+                else:
+                    row = launch
+            require(sibling.communicate(b"live", timeout=2)[0] == b"live" and sibling.returncode == 0,
+                    "unrelated process did not survive")
         finally:
             if proc.poll() is None:
                 proc.kill()
             proc.wait(timeout=10)
-            refusal(state, output, label)
+            refusal(state, output, stem)
         require(0 < regular(output / (label + ".log")).st_size <= 8 * 1024**2, "unbounded desktop log")
         row["desktopLog"] = digest(output / (label + ".log"))
     require(digest(package.module / "active.json") == pointer, "changed active pointer")
     runtime_tree.check_files(runtime, package.candidate)
     return row
+
+
+def site(error: BaseException) -> str:
+    """Locate a refused observation without serializing errors or RPC data."""
+    allowed = {fn.__code__ for fn in (take, desktop_command, desktop, contained, observation,
+                                      read_packet, check_group, track, save_blank, retire)}
+    point = "unknown"
+    trace = error.__traceback__
+    while trace:
+        code = trace.tb_frame.f_code
+        if code in allowed:
+            point = f"{code.co_name}@{trace.tb_lineno}"
+        trace = trace.tb_next
+    return point
 
 
 def exercise(desktop_root: Path, cache: Path, sdk_host: Path, output: Path):
@@ -193,8 +254,9 @@ def exercise(desktop_root: Path, cache: Path, sdk_host: Path, output: Path):
                             try:
                                 row = take(package, runtime, pointer, target, app.parent / "resources", output, action)
                             except (OSError, ValueError, subprocess.SubprocessError) as error:
-                                print("SDK refusal", action, type(error).__name__, flush=True)
-                                failures.append({"action": action, "class": type(error).__name__})
+                                print("SDK refusal", action, type(error).__name__, site(error), flush=True)
+                                failures.append({"action": action, "class": type(error).__name__,
+                                                 "stage": site(error)})
                                 runtime_tree.check_files(runtime, package.candidate)
                                 require(bundle.check_install(package) == pointer, "changed SDK on failure")
                             else:

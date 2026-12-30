@@ -74,6 +74,52 @@ class Desktop(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     review.evidence({**row, **patch}, sdk_bundle.DISPLAY)
 
+    def test_only_host_loss_requires_one_fresh_close_on_the_same_desktop(self):
+        first = dict(observed("kill-host"), blank="a" * 64)
+        second = dict(observed("close"), blank="c" * 64)
+        both = dict(first, reopened=second)
+        self.assertEqual(review.attempts(both, sdk_bundle.DISPLAY), (both, second))
+        for row in (first, dict(first, reopened=None), dict(second, reopened=first),
+                    dict(observed("kill-desktop"), reopened=second)):
+            with self.assertRaises(ValueError):
+                review.attempts(row, sdk_bundle.DISPLAY)
+        for patch in (dict(action="kill-host"), dict(view=dict(second["view"], width=960 + 1)),
+                      dict(blank=first["blank"]), dict(activation="x"), dict(exited=0),
+                      dict(reopened=second), dict(profileReleased=False), dict(desktopLog="x")):
+            with self.assertRaises(ValueError):
+                review.attempts(dict(first, reopened=dict(second, **patch)), sdk_bundle.DISPLAY)
+
+    def test_retire_only_private_dead_session_files_after_loss(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            state = root / "input/state"
+            dest = root / "retired"
+            state.mkdir(mode=0o700, parents=True)
+            for name in ("home", "config", "cache", "data", "xdg", "profile"):
+                (state / name).mkdir()
+            for name in ("blank.png", "blank.json", "cef.log", "windowless.bgra"):
+                (state / name).write_bytes(b"test")
+            expected = run_sdk.digest(state / "blank.json")
+            for name in ("closed.json", "lost.json", "extra", "refused.json"):
+                with tempfile.TemporaryDirectory(dir=root) as rejected:
+                    other = Path(rejected) / "input/state"
+                    import shutil
+                    shutil.copytree(state, other)
+                    (other / name).touch()
+                    with self.assertRaises(ValueError):
+                        run_sdk.retire(other, Path(rejected) / "retired", expected)
+                    self.assertTrue((other / "blank.json").is_file())
+            with self.assertRaises(ValueError):
+                run_sdk.retire(state, dest, "0" * 64)
+            with self.assertRaises(ValueError):
+                run_sdk.retire(state, root / "recovery", expected)
+            self.assertFalse(dest.exists())
+            run_sdk.retire(state, dest, expected)
+            self.assertFalse(any(state.iterdir()))
+            self.assertEqual(run_sdk.digest(dest / "blank.json"), expected)
+            with self.assertRaises(ValueError):
+                run_sdk.retire(state, dest, expected)
+
     def test_installer_output_must_belong_to_sdk(self):
         text = (f"running 1 test\ntest {PREFIX}install_sdk_candidate ... "
                 f"TAOMNI_CEF_QA_ACTIVATED {sdk_bundle.DISPLAY.archive}\nok\n"

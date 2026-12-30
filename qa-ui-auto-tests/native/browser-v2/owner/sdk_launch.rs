@@ -117,7 +117,7 @@ enum Stop {
     Lost,
 }
 
-fn session(peer: &UnixDatagram, host: &mut HostProcess) -> io::Result<Stop> {
+fn session(peer: &UnixDatagram, host: &mut HostProcess, recovering: bool) -> io::Result<Stop> {
     healthy(host)?;
     let id = host
         .invoke(OPEN, None)
@@ -155,7 +155,7 @@ fn session(peer: &UnixDatagram, host: &mut HostProcess) -> io::Result<Stop> {
     let mut packet = [0; 64];
     let len = peer.recv(&mut packet)?;
     host_pid(pid)?;
-    if &packet[..len] == b"arm-loss" {
+    if !recovering && &packet[..len] == b"arm-loss" {
         // Only the outer, independent observer owns the experiment's
         // signalling handle. Never accept a PID or restart automatically.
         send(peer, b"sdk-armed")?;
@@ -178,19 +178,20 @@ fn session(peer: &UnixDatagram, host: &mut HostProcess) -> io::Result<Stop> {
     Ok(Stop::Closed)
 }
 
-pub fn run(peer: &UnixDatagram) -> io::Result<()> {
-    send(peer, b"desktop")?;
-    expect(peer, b"open/sdk")?;
-    let active = activation::Active::read(VERSION)?;
+fn launch(
+    peer: &UnixDatagram,
+    active: &activation::Active,
+    profile: &ProfileRoot,
+    original: &ProfileGeneration,
+    recovering: bool,
+) -> io::Result<Stop> {
     let manifest = &active.manifest;
     pinned::check()?;
     active.current()?;
     send(peer, b"sdk-verified")?;
-    ensure(fs::canonicalize(ROOT)? == Path::new(ROOT))?;
-    let profile = ProfileRoot::prepare(ROOT).map_err(io::Error::other)?;
+    ensure(generation(profile)? == *original)?;
     let slug = PluginSlug::parse(manifest.slug.clone()).map_err(io::Error::other)?;
-    let original = generation(&profile)?;
-    drop(PluginDataLease::try_acquire(&profile, &slug).map_err(io::Error::other)?);
+    drop(PluginDataLease::try_acquire(profile, &slug).map_err(io::Error::other)?);
     let config = HostSupervisorConfig {
         request_timeout: Duration::from_secs(30),
         heartbeat_timeout: Duration::from_secs(3),
@@ -210,22 +211,49 @@ pub fn run(peer: &UnixDatagram) -> io::Result<()> {
     )
     .map_err(|_| io::Error::other("SDK handshake failed"))?;
     let result = ensure(matches!(
-        PluginDataLease::try_acquire(&profile, &slug),
+        PluginDataLease::try_acquire(profile, &slug),
         Err(LeaseError::Busy(LeaseKind::PluginData))
     ))
     .and_then(|()| active.current())
-    .and_then(|()| session(peer, &mut host));
+    .and_then(|()| session(peer, &mut host, recovering));
     host.stop_confirmed(Instant::now() + Duration::from_secs(5))
         .map_err(|_| io::Error::other("SDK teardown failed"))?;
     let stop = result?;
     active.current()?;
-    ensure(host.state() == HostState::Stopped && generation(&profile)? == original)?;
-    drop(PluginDataLease::try_acquire(&profile, &slug).map_err(io::Error::other)?);
+    ensure(host.state() == HostState::Stopped && generation(profile)? == *original)?;
+    drop(PluginDataLease::try_acquire(profile, &slug).map_err(io::Error::other)?);
     send(
         peer,
         match stop {
             Stop::Closed => b"sdk-reaped",
             Stop::Lost => b"sdk-lost",
         },
-    )
+    )?;
+    Ok(stop)
+}
+
+pub fn run(peer: &UnixDatagram) -> io::Result<()> {
+    send(peer, b"desktop")?;
+    expect(peer, b"open/sdk")?;
+    let active =
+        activation::Active::read(VERSION).map_err(|_| io::Error::other("SDK activation failed"))?;
+    ensure(fs::canonicalize(ROOT)? == Path::new(ROOT))?;
+    let profile = ProfileRoot::prepare(ROOT).map_err(|_| io::Error::other("SDK profile failed"))?;
+    let original = generation(&profile).map_err(|_| io::Error::other("SDK generation failed"))?;
+    if let Stop::Lost = launch(peer, &active, &profile, &original, false)? {
+        // No automatic restart and no replay. The controller must have
+        // observed every old pidfd exit before requesting one fresh host.
+        expect(peer, b"reopen/sdk")?;
+        active.current()?;
+        let next = activation::Active::read(VERSION)
+            .map_err(|_| io::Error::other("SDK reactivation failed"))?;
+        active.current()?;
+        ensure(generation(&profile)? == original)?;
+        ensure(matches!(
+            launch(peer, &next, &profile, &original, true)?,
+            Stop::Closed
+        ))?;
+        active.current()?;
+    }
+    Ok(())
 }

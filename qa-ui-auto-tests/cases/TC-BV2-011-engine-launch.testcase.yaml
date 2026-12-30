@@ -98,6 +98,9 @@ description: >-
   A white BGRA buffer cannot prove a visible protected document.
   Keep activation and signature rechecks in the isolated SDK comparison.
   The production verifier must still reject its disposable signing key.
+  After SDK loss, require every tracked process to exit and the data lock to
+  be released before one explicit reopen on the same profile and desktop.
+  Reject an old frame receipt, a repeated host or any unrequested restart.
   Raw prototype observations are a pinned prerequisite. Replaying them does not
   start a new CEF process or qualify a platform for release.
 modes: [native]

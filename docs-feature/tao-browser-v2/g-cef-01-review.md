@@ -115,7 +115,7 @@ The [desktop recovery comparison](cef-linux-signed-runs.md#linux-private-live) c
 
 [The Linux windowless startup control](cef-linux-signed-runs.md#linux-windowless) keeps the early GPU sandbox, selects the headless Ozone backend and requests a CEF paint after the initial blank load. A dedicated Taomni QA entry must read the complete bounded buffer. The second, X11-based SDK host still requires an independently captured X window. Neither observation proves workspace presentation. Ordinary launch, role isolation and page admission remain mandatory.
 
-[Desktop observation 10](cef-linux-signed-runs.md#linux-desktop-10) verified the missing service startup evidence. Both services were observed on all 24 occasions. The two Native cases still failed, one at the mount precondition and the other at the ordinary launch gate. The SDK comparison adds an independent [desktop verification of the signed installation](cef-linux-signed-runs.md#linux-sdk-activation). The regular release key must continue to reject it.
+[Desktop observation 10](cef-linux-signed-runs.md#linux-desktop-10) verified the missing service startup evidence. Both services were observed on all 24 occasions. The first Native run had a host mount precondition failure. A host-side observer with the app still offline resolved that precondition. Both cases then failed at the ordinary launch gate. The SDK comparison adds an independent [desktop verification of the signed installation](cef-linux-signed-runs.md#linux-sdk-activation). The regular release key must continue to reject it.
 
 ## Process and surface contracts under test
 

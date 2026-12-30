@@ -90,6 +90,21 @@ def evidence(row: dict, pin: bundle.Pin) -> None:
             "unexpected terminal receipt")
 
 
+def attempts(row: dict, pin: bundle.Pin) -> tuple[dict, ...]:
+    evidence(row, pin)
+    if row["action"] != "kill-host":
+        require("reopened" not in row, "unexpected SDK replay")
+        return (row,)
+    next_run = row.get("reopened")
+    require(isinstance(next_run, dict) and next_run.get("action") == "close"
+            and next_run.get("activation") == row["activation"]
+            and next_run.get("view") == row["view"] and next_run.get("blank") != row["blank"]
+            and "reopened" not in next_run and "desktopLog" not in next_run,
+            "missing fresh SDK recovery on the same desktop")
+    evidence(next_run, pin)
+    return row, next_run
+
+
 def review(directory: Path, expected: str) -> dict:
     archive = Archive(directory)
     data = parse(archive.read("receipt.json", expected))
@@ -97,31 +112,33 @@ def review(directory: Path, expected: str) -> dict:
     pin = bundle.pinned(data["inventory"])
     installation(archive, data)
     pointers = set()
-    starts = []
-    guards = {}
+    starts, blanks = [], set()
+    guards, tracked = {}, {}
     for row in rows:
-        evidence(row, pin)
         action = row["action"]
-        label = "sdk-" + action
-        pointers.add(row["activation"])
-        archive.read(label + ".log", row["desktopLog"])
-        blank = parse(archive.read(label + "-blank.json", row["blank"]))
-        check(blank, pin.mode, "blank")
-        starts.append(start_time(blank))
-        guards[action] = service_view.checked(blank, blank["desktopBlank"]["owner"])
-        require(row["guardsComplete"] is guards[action]
-                and archive.read(label + "-blank.png", blank["desktopBlank"]["sha256"]) == blank_image(),
-                "unverified SDK blank")
-        if action == "close":
-            closed = parse(archive.read(label + "-closed.json", row["closed"]))
-            check(closed, pin.mode, "closed")
-            pair(blank, closed)
-    require(len(pointers) == 1 and len({r["blank"] for r in rows}) == len(rows)
+        archive.read(f"sdk-{action}.log", row["desktopLog"])
+        for index, launch in enumerate(attempts(row, pin)):
+            key = action + ("-again" if index else "")
+            label = "sdk-" + key
+            pointers.add(launch["activation"])
+            blanks.add(launch["blank"])
+            blank = parse(archive.read(label + "-blank.json", launch["blank"]))
+            check(blank, pin.mode, "blank")
+            starts.append(start_time(blank))
+            guards[key] = service_view.checked(blank, blank["desktopBlank"]["owner"])
+            tracked[key] = launch["tracked"]
+            require(launch["guardsComplete"] is guards[key]
+                    and archive.read(label + "-blank.png", blank["desktopBlank"]["sha256"]) == blank_image(),
+                    "unverified SDK blank")
+            if launch["action"] == "close":
+                closed = parse(archive.read(label + "-closed.json", launch["closed"]))
+                check(closed, pin.mode, "closed")
+                pair(blank, closed)
+    require(len(pointers) == 1 and len(blanks) == len(starts) == 4
             and starts == sorted(set(starts)), "reused or changed SDK activation")
     archive.finish()
     return {"files": len(archive.names), "guards": guards, "version": pin.version, "archive": pin.archive,
-            "desktopReadPixels": pin == bundle.OFFSCREEN,
-            "tracked": {r["action"]: r["tracked"] for r in rows},
+            "desktopReadPixels": pin == bundle.OFFSCREEN, "reopened": 1, "tracked": tracked,
             "fixtureReleased": False, "sandboxGatePassed": False}
 
 
