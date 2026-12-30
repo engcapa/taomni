@@ -335,8 +335,9 @@ first and two Windows slots continue independently. Linux native can expand to
 The remaining signed shards and four small dual-display jobs follow the long
 shards. Each runner verifies its inputs. Other layouts keep the original queues.
 
-Other workflows share the same account capacity. Scheduled runs wait up to 20
-minutes for earlier same-workflow runs before planning (fail-open).
+The ARM64 export observer starts with the producer. Linux and Windows package
+matrices start after tool contracts finish or are skipped, regardless of outcome.
+Scheduled plans wait up to 20 minutes for earlier runs of this workflow (fail-open).
 Native matrices list longer estimated shards first. Rust RDP/dual-display
 contracts run once in a separate Ubuntu 22.04 job; the root Rust test binary
 uses the union of selected filters in one invocation. Tool contracts also run
