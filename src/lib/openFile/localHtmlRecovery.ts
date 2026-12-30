@@ -102,23 +102,23 @@ function durableReference(value: unknown): PendingLocalHtmlRef | null {
   };
 }
 
-function readPendingRaw(): PendingLocalHtmlRef[] {
+function loadPendingLocalHtml(): PendingLocalHtmlRef[] | null {
   try {
     const raw = localStorage.getItem(PENDING_LOCAL_HTML_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed.map(durableReference).filter((ref): ref is PendingLocalHtmlRef => ref !== null);
-  } catch { return []; }
+    if (raw === null) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return null;
+    const seen = new Set<string>();
+    return parsed.map(durableReference).filter((ref): ref is PendingLocalHtmlRef => {
+      if (!ref || seen.has(ref.docKey)) return false;
+      seen.add(ref.docKey);
+      return true;
+    });
+  } catch { return null; }
 }
 
 export function readPendingLocalHtml(): PendingLocalHtmlRef[] {
-  const seen = new Set<string>();
-  return readPendingRaw().filter((ref) => {
-    if (seen.has(ref.docKey)) return false;
-    seen.add(ref.docKey);
-    return true;
-  });
+  return loadPendingLocalHtml() ?? [];
 }
 
 /**
@@ -128,7 +128,9 @@ export function readPendingLocalHtml(): PendingLocalHtmlRef[] {
  */
 export function enqueuePendingLocalHtml(refs: readonly PendingLocalHtmlRef[]): boolean {
   if (!refs.length) return true;
-  const existing = readPendingLocalHtml();
+  // An unreadable list is not an empty list. Keep both sources for retry.
+  const existing = loadPendingLocalHtml();
+  if (existing === null) return false;
   const seen = new Set(existing.map((ref) => ref.docKey));
   const merged = [...existing];
   for (const candidate of refs) {
@@ -146,7 +148,9 @@ export function enqueuePendingLocalHtml(refs: readonly PendingLocalHtmlRef[]): b
 }
 
 export function removePendingLocalHtml(docKey: string): void {
-  const next = readPendingLocalHtml().filter((ref) => ref.docKey !== docKey);
+  const existing = loadPendingLocalHtml();
+  if (existing === null) return;
+  const next = existing.filter((ref) => ref.docKey !== docKey);
   try {
     if (next.length) localStorage.setItem(PENDING_LOCAL_HTML_KEY, JSON.stringify(next));
     else localStorage.removeItem(PENDING_LOCAL_HTML_KEY);

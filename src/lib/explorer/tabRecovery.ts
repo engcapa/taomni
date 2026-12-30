@@ -2,7 +2,7 @@ import { workspaceForViewer } from "../openFile/openDocumentWorkspace";
 import { isDocumentWorkspace, type DocumentWorkspace } from "../documentWorkspaces";
 import type { Tab } from "../../types";
 import { supportsFileViewer } from "../openFile/classifyFile";
-import { convertLegacyExplorerTabs, enqueuePendingLocalHtml, isDurableFileViewer } from "../openFile/localHtmlRecovery";
+import { convertLegacyExplorerTabs, enqueuePendingLocalHtml, isDurableFileViewer, type PendingLocalHtmlRef } from "../openFile/localHtmlRecovery";
 
 export const EXPLORER_TABS_KEY = "taomni.explorer.tabs.v1";
 export const EXPLORER_RESTORE_KEY = "taomni.explorer.restoreTabs.v1";
@@ -54,9 +54,17 @@ export function explorerTabSnapshot(tabs: readonly Tab[], activeTabId: string | 
   };
 }
 
-export function readExplorerTabSnapshot(): ExplorerTabSnapshot {
+interface ExplorerRecovery {
+  snapshot: ExplorerTabSnapshot;
+  observed: string | null | undefined;
+  pending: PendingLocalHtmlRef[];
+}
+
+export function prepareExplorerTabRecovery(): ExplorerRecovery {
+  let observed: string | null | undefined;
   try {
-    const value = JSON.parse(localStorage.getItem(EXPLORER_TABS_KEY) ?? "null") as ExplorerTabSnapshot | null;
+    observed = localStorage.getItem(EXPLORER_TABS_KEY);
+    const value = JSON.parse(observed ?? "null") as ExplorerTabSnapshot | null;
     const ids = new Set<string>();
     const tabs = (Array.isArray(value?.tabs) ? value.tabs : []).filter((tab) => {
       if (!tab || typeof tab.id !== "string" || !tab.id || ids.has(tab.id) || typeof tab.title !== "string") return false;
@@ -103,13 +111,22 @@ export function readExplorerTabSnapshot(): ExplorerTabSnapshot {
       converted.snapshot.foreground,
       converted.snapshot.activeDocumentTabs,
     );
-    if (converted.pending.length || converted.changed) {
-      if (enqueuePendingLocalHtml(converted.pending)) {
-        try { localStorage.setItem(EXPLORER_TABS_KEY, JSON.stringify(snapshot)); } catch { /* Retry next launch. */ }
+    const recovery = { snapshot, observed, pending: converted.pending };
+    if (!converted.changed || !enqueuePendingLocalHtml(recovery.pending)) return recovery;
+    recovery.pending = [];
+    try {
+      if (localStorage.getItem(EXPLORER_TABS_KEY) === observed) {
+        const serialized = JSON.stringify(snapshot);
+        localStorage.setItem(EXPLORER_TABS_KEY, serialized);
+        recovery.observed = serialized;
       }
-    }
-    return snapshot;
-  } catch { return { tabs: [], activeTabId: null }; }
+    } catch { /* The saved references are safe. Retry the tab write on flush. */ }
+    return recovery;
+  } catch { return { snapshot: { tabs: [], activeTabId: null }, observed, pending: [] }; }
+}
+
+export function readExplorerTabSnapshot(): ExplorerTabSnapshot {
+  return prepareExplorerTabRecovery().snapshot;
 }
 
 export function writeExplorerTabSnapshot(tabs: readonly Tab[], activeTabId: string | null, foreground?: ExplorerRecoveryForeground, activeDocumentTabs?: ExplorerTabSnapshot["activeDocumentTabs"]): void {

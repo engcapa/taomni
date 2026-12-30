@@ -8,26 +8,21 @@ import { useAppStore } from "../../stores/appStore";
 import { useExplorerStore } from "../../stores/explorerStore";
 import { useWorkspacePlatformStore } from "../../stores/workspacePlatformStore";
 import { useDocumentStore } from "../../stores/documentStore";
-import type { Tab } from "../../types";
 import { convertLegacyViewerTabs, enqueuePendingLocalHtml, isRetiredPreviewViewer } from "./localHtmlRecovery";
 import { classifyFile } from "./classifyFile";
 import { isUntitledKey } from "./pathIdentity";
 
 export const VIEWER_TABS_KEY = "taomni.viewer.tabs.v1";
-interface Snapshot { tabs: Tab[]; activeTabId: string | null }
 const restored = new WeakSet<Document>();
-function read(): Snapshot {
+
+function read() {
+  let observed: string | null | undefined;
   let raw: unknown = null;
-  try { raw = JSON.parse(localStorage.getItem(VIEWER_TABS_KEY) ?? "{}"); } catch { raw = null; }
-  const converted = convertLegacyViewerTabs(raw);
-  if (converted.pending.length || converted.changed) {
-    // Old HTML preview tabs become explicit pending local references; the
-    // cleaned snapshot is written back only after the pending list committed.
-    if (enqueuePendingLocalHtml(converted.pending)) {
-      try { localStorage.setItem(VIEWER_TABS_KEY, JSON.stringify(converted.snapshot)); } catch { /* Retry next launch. */ }
-    }
-  }
-  return converted.snapshot;
+  try {
+    observed = localStorage.getItem(VIEWER_TABS_KEY);
+    raw = JSON.parse(observed ?? "{}");
+  } catch { /* Never publish a snapshot if the storage read itself failed. */ }
+  return { ...convertLegacyViewerTabs(raw), observed };
 }
 
 function untitledTabIds(): Set<string> {
@@ -54,9 +49,13 @@ export function useViewerRecovery(): void {
   // fallback first, but a recorded foreground viewer must still win startup.
   const startup = useRef(useAppStore.getState());
   useEffect(() => {
+    // Read on each subscription, including a Strict Mode remount after a
+    // failed migration. Only the first one may populate the live store.
+    const recovery = read();
+    let { observed, pending } = recovery;
     if (!restored.has(document)) {
       restored.add(document);
-      const snapshot = read();
+      const { snapshot } = recovery;
       const app = useAppStore.getState();
       const ids = new Set(app.tabs.map((tab) => tab.id));
       if (!app.tabs.some((tab) => tab.type === "file-viewer")) {
@@ -121,7 +120,6 @@ export function useViewerRecovery(): void {
         }
       });
     }
-    let observed = localStorage.getItem(VIEWER_TABS_KEY);
     let replaced = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const flush = () => {
@@ -135,12 +133,15 @@ export function useViewerRecovery(): void {
           && !isRetiredPreviewViewer(tab.fileViewer));
         const activeTabId = ["sessions", "tools"].includes(state.activeSideTab) && tabs.some((tab) => tab.id === state.activeTabId) ? state.activeTabId : null;
         const serialized = JSON.stringify({ tabs, activeTabId });
-        if (serialized !== observed) {
+        if (serialized !== observed && enqueuePendingLocalHtml(pending)) {
+          pending = [];
+          // Pending-list listeners may synchronously replace the profile.
+          if (localStorage.getItem(VIEWER_TABS_KEY) !== observed) { replaced = true; return; }
           localStorage.setItem(VIEWER_TABS_KEY, serialized);
           observed = serialized;
         }
         useDocumentStore.getState().flushDrafts();
-      } catch { /* Document store exposes draft-storage failures in its banner. */ }
+      } catch { /* Keep the last metadata for retry. */ }
     };
     const schedule = () => { if (!timer) timer = setTimeout(flush, 150); };
     const unsubscribe = useAppStore.subscribe((state, previous) => { if (state.tabs !== previous.tabs || state.activeTabId !== previous.activeTabId || state.activeSideTab !== previous.activeSideTab) schedule(); });
