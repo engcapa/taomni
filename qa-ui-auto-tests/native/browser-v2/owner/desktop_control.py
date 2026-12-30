@@ -1,0 +1,117 @@
+"""Blank-only control below the real desktop owner. No navigation operation."""
+from __future__ import annotations
+
+import ctypes
+import json
+import os
+from pathlib import Path
+import select
+import stat
+import sys
+import tempfile
+import time
+
+import control
+import control_diagnostics as diagnostics
+import offline_profile
+import offline_traffic
+from control_clock import Clock
+from control_history import History
+from sandbox_observer import RUNTIME, environment, loopback_only, processes, require
+
+STATE = control.STATE
+
+
+def checkpoint(report: dict, phase: str) -> None:
+    require(phase in ("blank", "closed") and report["fixtureReleased"] is False,
+            "invalid owner control")
+    data = json.dumps(report, sort_keys=True).encode("ascii")
+    require(0 < len(data) < 1024**2, "oversized owner observation")
+    with (STATE / (phase + ".json")).open("xb") as out:
+        out.write(data)
+    print(phase, flush=True)
+
+
+def blank(link, process, history, clock, report, log):
+    control.startup(report, link, history, clock, process.pid)
+    # Even if an ordinary-launch sample would pass, this experiment has
+    # no navigation step. Refuse it at the transport as well.
+    link.blank_only = True
+    for index in range(3):
+        clock.heartbeat(link)
+        control.take_sample(report, history, process.pid, clock)
+        if index < 2:
+            for _ in range(5):
+                history.sample()
+                time.sleep(min(0.05, clock.remaining()))
+    report["history"] = history.receipt()
+    report["decisionTraffic"] = offline_traffic.sample()
+    report["startupDiagnostics"] = diagnostics.snapshot(log, STATE / "cef.log")
+    require(report["requestGuards"] == [True] * 3, "unconfirmed request guard")
+    require(process.poll() is None, "early engine exit")
+    require(loopback_only() and offline_traffic.silent(report["decisionTraffic"]),
+            "unexpected network activity")
+    for i, sample in enumerate(report["samples"]):
+        if not control.check_owners(sample["roles"], report["topology"], process.pid):
+            stages = sorted(set(g.get("stage", "unattributed") for g in sample["gaps"]))
+            print("Missing owner", i, "incomplete stages", stages, file=sys.stderr)
+            raise ValueError("unverified engine owner")
+    clock.check()
+    checkpoint(report, "blank")
+    require(select.select([0], [], [], min(clock.remaining(), 8))[0]
+            and os.read(0, 64) == b"close\n", "expected desktop close")
+    control.stop(link, process, clock)
+
+
+def run(mode: str) -> None:
+    require(mode in ("host", "direct", "display-blank") and not processes() and loopback_only(),
+            "unknown owner scope")
+    require(os.getuid() > 0 and stat.S_ISFIFO(os.fstat(0).st_mode)
+            and stat.S_ISFIFO(os.fstat(1).st_mode) and not Path("/workspace").exists()
+            and not Path("/opt/desktop").exists() and not Path("/home/qa").exists()
+            and os.statvfs(RUNTIME).f_flag & os.ST_RDONLY, "unexpected owner mount")
+    os.set_inheritable(0, False)
+    os.set_inheritable(1, False)
+    baseline = environment()
+    require(not baseline["capable"] and baseline["noNewPrivileges"]
+            and ctypes.CDLL(None).prctl(36, 1, 0, 0, 0) == 0, "unsafe controller")
+    for name in ("home", "config", "cache", "data", "xdg", "profile"):
+        (STATE / name).mkdir(mode=0o700)
+    topology = "host" if mode == "host" else "direct"
+    report = {"schema": "taomni-linux-qa-blank-owner-v1", "mode": mode, "topology": topology,
+              "events": [], "samples": [], "baseline": baseline, "forcedOwnerCleanup": False,
+              "offlineProfile": offline_profile.observe(), "startTraffic": offline_traffic.sample(),
+              "sandboxGatePassed": False}
+    require(offline_traffic.silent(report["startTraffic"]), "unexpected initial traffic")
+    if mode == "display-blank":
+        report["displayBlankControl"] = True
+    clock = Clock(report)
+    with tempfile.TemporaryFile(dir=STATE) as log:
+        process, link, sockets = control.launch(topology, log)
+        history = History(clock, sockets)
+        report.update(controller=os.getpid(), owner=process.pid)
+        try:
+            blank(link, process, history, clock, report, log)
+        except (ValueError, OSError, TimeoutError):
+            # Preserve all observed samples on refusal. This file can never be
+            # used to satisfy an open or close receipt.
+            report.update(refused=True, failedTraffic=offline_traffic.sample(),
+                          failureDiagnostics=diagnostics.snapshot(log, STATE / "cef.log"))
+            with (STATE / "refused.json").open("x") as stream:
+                json.dump(report, stream, sort_keys=True)
+            raise
+        finally:
+            link.endpoint.close()
+            control.cleanup(process, report)
+        report["endTraffic"] = offline_traffic.sample()
+        report["endProfile"] = offline_profile.after_cleanup()
+        report["finalDiagnostics"] = diagnostics.snapshot(log, STATE / "cef.log")
+        require(not report["forcedOwnerCleanup"] and report["exitCode"] == 0
+                and not report["residueBeforeCleanup"] and not report["residueAfterCleanup"]
+                and loopback_only() and offline_traffic.silent(report["endTraffic"]),
+                "unconfirmed engine shutdown")
+        checkpoint(report, "closed")
+
+
+if __name__ == "__main__":
+    run(*sys.argv[1:])

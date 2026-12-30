@@ -1,0 +1,90 @@
+"""Two Xvfb servers. Only a separate, offline namespace can see the signed engine."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+
+import build_owner
+from distribution import digest, regular, require
+import offline
+from runtime_image import check_root
+
+
+def displays():
+    mounts = offline.x11()
+    number = os.environ.get("QA_DESKTOP_SCREEN", "")
+    require(re.fullmatch(r":[1-9][0-9]{1,4}", number) and number != os.environ["DISPLAY"],
+            "separate Xvfb screens required")
+    path = Path("/tmp/.X11-unix") / ("X" + number[1:])
+    require(path.resolve() == path and stat.S_ISSOCK(path.lstat().st_mode)
+            and path.stat().st_uid == os.getuid(), "untrusted desktop display")
+    auth = Path(os.environ.get("QA_DESKTOP_AUTH", ""))
+    require(auth.name == "Xauthority" and auth.parent.parent == Path("/tmp")
+            and re.fullmatch(r"xvfb-run\.[A-Za-z0-9]+", auth.parent.name),
+            "use the dual xvfb-run launcher")
+    check_root(auth.parent, executable=False)
+    meta = regular(auth)
+    require(meta.st_uid == os.getuid() and not meta.st_mode & 0o077
+            and 0 < meta.st_size <= 4096 and not auth.samefile(os.environ["XAUTHORITY"]),
+            "unexpected desktop authorization")
+    require(mounts[0] == mounts[3] == "--ro-bind", "unexpected child display")
+    return (["--ro-bind", str(path), str(path), "--ro-bind", str(auth), "/etc/desktop-auth",
+             "--ro-bind", mounts[1], "/opt/screen", "--ro-bind", mounts[4], "/opt/auth"],
+            {"DISPLAY": number, "XAUTHORITY": "/etc/desktop-auth", "QA_CHILD_SCREEN": os.environ["DISPLAY"]})
+
+
+def system(command: list[str]):
+    extra = os.environ.get("BV2_QA_USR")
+    if extra:
+        path = Path(extra)
+        require(path.is_absolute() and path.resolve() == path
+                and (path / "lib/x86_64-linux-gnu").is_dir(), "invalid Debian desktop runtime")
+        command.extend(["--overlay-src", "/usr", "--overlay-src", extra, "--ro-overlay", "/usr"])
+    else:
+        command.extend(["--ro-bind", "/usr", "/usr"])
+    for path in ("ld.so.cache", "passwd", "group", "fonts", "ssl/certs", "xdg", "alternatives"):
+        command.extend(["--ro-bind", "/etc/" + path, "/etc/" + path])
+    for name in ("lib", "lib64", "bin", "sbin"):
+        command.extend(["--symlink", "usr/" + name, "/" + name])
+    for folder in ("block", "bus", "class", "dev", "devices"):
+        command.extend(["--dir", "/sys/" + folder])
+
+
+def desktop_command(target: Path, resources: Path, work: Path, runtime: Path) -> list[str]:
+    check_root(work, executable=False)
+    require(resources.resolve() == resources and resources.is_dir(), "no desktop resources")
+    check_root(runtime, executable=True)
+    inputs = work / "input"
+    inputs.mkdir(mode=0o700)
+    offline.private_mounts(inputs)
+    shutil.copyfile(build_owner.HERE / "desktop_control.py", inputs / "harness/desktop_control.py")
+    expected = build_owner.harness()
+    require({p.name: {"bytes": regular(p).st_size, "sha256": digest(p)}
+             for p in (inputs / "harness").iterdir()} == expected, "unexpected observer content")
+    home = work / "profile"
+    home.mkdir(mode=0o700)
+    (inputs / "images").mkdir(mode=0o700)
+    screens, screen_env = displays()
+    cmd = ["/usr/bin/bwrap", "--clearenv", "--unshare-all", "--die-with-parent",
+           "--new-session", "--cap-drop", "ALL"]
+    system(cmd)
+    cmd.extend(["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", "/run",
+                "--tmpfs", "/home", "--dir", "/tmp/.X11-unix", "--dir", "/opt",
+                "--perms", "0700", "--dir", "/run/qa", *screens,
+                "--ro-bind", "/usr", "/opt/stock", "--ro-bind", "/etc/fonts", "/opt/fonts",
+                "--ro-bind", str(target), "/opt/desktop/taomni",
+                "--ro-bind", str(resources), "/opt/desktop/resources",
+                "--ro-bind", str(inputs), "/opt/input", "--ro-bind", str(runtime), "/opt/input/images",
+                "--bind", str(inputs / "state"), "/opt/state", "--bind", str(home), "/home/qa"])
+    env = {
+        "HOME": "/home/qa", "NEWMOB_DATA_DIR": "/home/qa/data", "NEWMOB_CACHE_DIR": "/home/qa/cache",
+        "NEWMOB_CONFIG_DIR": "/home/qa/config", "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8",
+        "XDG_CURRENT_DESKTOP": "XFCE", "XDG_SESSION_TYPE": "x11", "XDG_RUNTIME_DIR": "/run/qa",
+        "GDK_BACKEND": "x11", "NO_AT_BRIDGE": "1", **screen_env,
+    }
+    for name, value in env.items():
+        cmd.extend(["--setenv", name, value])
+    return [*cmd, "--chdir", "/home/qa", "/usr/bin/dbus-run-session", "--", "/opt/desktop/taomni"]

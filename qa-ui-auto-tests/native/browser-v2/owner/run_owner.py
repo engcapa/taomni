@@ -1,0 +1,242 @@
+"""Exercise the real Linux desktop runtime as the owner of an isolated signed QA engine."""
+from __future__ import annotations
+
+from contextlib import ExitStack
+import hashlib
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import tempfile
+import time
+
+import build_owner
+from desktop_box import desktop_command
+from owner_tree import contained, desktop, inner, read_packet, shutdown_fd, stopped, track, window
+from distribution import digest, regular, require
+from runtime_image import check_root
+from runtime_tree import materialized, check_tree
+from signed_package import REVIEWED, ROOT, check_install, installer, signed_run
+import installer_binary
+import installer_inputs
+from probe import source_digests
+import offline_traffic
+import offline_profile
+from control_clock import CONTROL_MS, HEARTBEAT_MS
+from control_review import milliseconds
+
+
+def observation(state: Path, output: Path, label: str, phase: str, mode: str) -> tuple[dict, str]:
+    name = state / (phase + ".json")
+    info = regular(name)
+    require(info.st_uid == os.getuid() and 0 < info.st_size < 1024**2, "invalid control result")
+    raw = name.read_bytes()
+    require(len(raw) == info.st_size and regular(name).st_ino == info.st_ino, "changed result")
+    data = json.loads(raw)
+    check(data, mode, phase)
+    with (output / f"{label}-{phase}.json").open("xb") as file:
+        file.write(raw)
+    return data, hashlib.sha256(raw).hexdigest()
+
+
+def bound(rows: list, data: dict) -> bool:
+    controller, entry = data["controller"], data["owner"]
+    if not (type(controller) is type(entry) is int and entry > controller > 1):
+        return False
+    hosts = [r for r in rows if r["role"] == "supervisor"]
+    clients = [r for r in rows if r["role"] == "browser"]
+    if len(clients) != 1:
+        return False
+    if data["topology"] == "host":
+        return (len(hosts) == 1 and hosts[0]["pid"] == entry and hosts[0]["parent"] == controller
+                and hosts[0]["inheritedControl"] is True and clients[0]["parent"] == entry
+                and clients[0]["inheritedInternal"] is True and clients[0]["inheritedControl"] is False)
+    return (not hosts and clients[0]["pid"] == entry and clients[0]["parent"] == controller
+            and clients[0]["inheritedControl"] is True)
+
+
+def check(data: dict, mode: str, phase: str):
+    expected = ["accepted", "engine"] if mode == "host" else [
+        "display-blank" if mode == "display-blank" else "accepted"]
+    expected.extend(["initialized", "blank"])
+    require(offline_profile.valid(data["offlineProfile"]), "unexpected resolver")
+    times = [entry["ms"] for entry in data["timeline"]]
+    require([entry["event"] for entry in data["timeline"]] == data["events"]
+            and times == sorted(times) and all(milliseconds(ms, CONTROL_MS) for ms in times)
+            and len(data["heartbeatMs"]) == 3
+            and all(milliseconds(ms, HEARTBEAT_MS) for ms in data["heartbeatMs"]),
+            "outside owner control deadline")
+    for sample in data["samples"]:
+        require(bound(sample["roles"], data)
+                and milliseconds(sample["ms"], CONTROL_MS), "changed control owner")
+        for row in sample["roles"]:
+            if row["role"] in ("supervisor", "browser"):
+                require(row["imageKnown"] is True and row["mappedExpectedCef"] is True
+                        and row["loaderOverride"] is False, "unverified entry image")
+    if phase == "closed":
+        require(offline_profile.valid(data["endProfile"]), "unexpected final resolver")
+        expected.extend(["close-sent", "stopped", "exited"])
+        require(data["exitCode"] == 0 and not data["residueBeforeCleanup"]
+                and not data["residueAfterCleanup"] and offline_traffic.silent(data["endTraffic"]),
+                "missing clean shutdown")
+    require(mode in ("host", "direct", "display-blank") and phase in ("blank", "closed")
+            and data["schema"] == "taomni-linux-qa-blank-owner-v1"
+            and data["mode"] == mode and data["events"] == expected
+            and data["topology"] == ("host" if mode == "host" else "direct")
+            and ("displayBlankControl" in data) == (mode == "display-blank")
+            and data["sandboxGatePassed"] is False and data["fixtureReleased"] is False
+            and data["forcedOwnerCleanup"] is False and data["pongs"] == 3
+            and type(data["pongs"]) is int and len(data["samples"]) == 3
+            and len(data["requestGuards"]) == 3 and all(v is True for v in data["requestGuards"])
+            and not {"fixture", "frames", "gpuOrderControl", "failure"}.intersection(data)
+            and offline_traffic.silent(data["startTraffic"]) and offline_traffic.silent(data["decisionTraffic"]),
+            "incomplete owner observations")
+
+
+def take(package, runtime, target, resources, output, mode: str, kill: bool) -> dict:
+    label = mode + ("-kill" if kill else "-close")
+    print("Desktop", label, flush=True)
+    pointer = check_install(package, updated=False)
+    check_tree(runtime, package)
+    with tempfile.TemporaryDirectory(dir=package.root, prefix="desktop-") as temp, ExitStack() as stack:
+        work = Path(temp)
+        cmd = desktop_command(target, resources, work, runtime)
+        state = work / "input/state"
+        # A sibling with no desktop, display, profile or engine access.
+        sibling = subprocess.Popen(["/usr/bin/cat"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                   cwd="/", env={})
+        stack.enter_context(sibling)
+        primary, peer = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET | socket.SOCK_CLOEXEC)
+        stack.callback(primary.close)
+        stack.callback(peer.close)
+        primary.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)
+        output_log = stack.enter_context((output / (label + ".log")).open("xb"))
+        proc = subprocess.Popen(cmd, env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"},
+                                stdin=peer, stdout=output_log, stderr=subprocess.STDOUT)
+        peer.close()
+        try:
+            pid, owner_fd, view = desktop(stack, primary, proc.pid, target, work / "profile")
+            print("Verified Taomni QA main window", view["width"], view["height"], flush=True)
+            request = b"open/" + mode.encode("ascii")
+            require(primary.send(request) == len(request), "short launch request")
+            root, lease = contained(stack, primary, pid)
+            print("Bound isolated process handle", flush=True)
+            require(read_packet(primary, pid, 55) == "blank", "desktop rejected startup")
+            blank, sha = observation(state, output, label, "blank", mode)
+            handles, process = track(stack, pid, target, runtime, blank, root, lease)
+            row = {"mode": mode, "action": "kill" if kill else "close", "blank": sha,
+                   "view": view, **process, "activation": pointer, "fixtureReleased": False}
+            require(window(inner(pid)[-1]) == view, "desktop window changed before teardown")
+            print("Verified desktop ownership", process["tracked"], flush=True)
+            if kill:
+                shutdown_fd(owner_fd)
+                proc.wait(timeout=10)
+                require(not os.path.lexists(state / "closed.json"), "unexpected close receipt")
+            else:
+                require(primary.send(b"close") == 5 and read_packet(primary, pid, 18) == "reaped",
+                        "missing desktop stop receipt")
+                finished, row["closed"] = observation(state, output, label, "closed", mode)
+                require(all(blank[field] == finished[field] for field in (
+                    "samples", "baseline", "history", "controller", "owner", "heartbeatMs", "launchCounts")),
+                    "engine changed before close")
+                require(not stopped(owner_fd, 0) and window(inner(pid)[-1]) == view,
+                        "desktop unavailable after closing the plugin")
+            deadline = time.monotonic() + 8
+            require(all(stopped(fd, deadline) for fd in handles), "live descendant after shutdown")
+            row["exited"] = len(handles)
+            require(sibling.poll() is None and sibling.communicate(b"live", timeout=2)[0] == b"live"
+                    and sibling.returncode == 0, "unrelated process was interrupted")
+            row["unrelatedSurvived"] = True
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait(timeout=10)
+            refused = state / "refused.json"
+            if os.path.lexists(refused):
+                require(0 < regular(refused).st_size <= 1024**2, "oversized failure")
+                with (output / (label + "-refused.json")).open("xb") as refusal:
+                    refusal.write(refused.read_bytes())
+                raise ValueError("engine controller refused desktop run")
+        row["desktopLog"] = digest(output / (label + ".log"))
+    require(digest(package.module / "active.json") == pointer, "changed active pointer")
+    check_tree(runtime, package)
+    return row
+
+
+def exercise(app_root: Path, cache: Path, output: Path, *, display_only=False):
+    require(os.getuid() != 0 and output.resolve() == output, "private output required")
+    output.mkdir(mode=0o700)
+    check_root(output, executable=False)
+    sources = source_digests()
+    files = build_owner.sources(app_root)
+    info = {"schema": "taomni-linux-owner-v1", "inventory": REVIEWED, "sources": sources,
+            "runs": [], "sandboxGatePassed": False, "fixtureReleased": False,
+            "displayOnly": display_only, "cleanup": False, "complete": False}
+    root = None
+    failures = []
+    try:
+        print("Checking desktop release and linking isolated owner", flush=True)
+        app, _ = build_owner.desktop(app_root)
+        with tempfile.TemporaryDirectory(dir=cache, prefix="owner-") as folder:
+            target, info["desktop"] = build_owner.build(app_root, cache, Path(folder))
+            print("Verifying matching installer and package", flush=True)
+            runner, info["installer"] = installer_binary.build(ROOT / "src-tauri", output)
+            info["installer"]["inputs"] = installer_inputs.compiled(ROOT, runner.file, sources)
+            require(sources == source_digests() and files == build_owner.sources(app_root),
+                    "inputs changed during build")
+            with signed_run(cache) as package:
+                root = package.root
+                info.update(base=package.base, update=package.update,
+                            qaPublicKeySha256=hashlib.sha256(package.public.encode()).hexdigest())
+                info["install"] = installer(package, output, "install", runner)
+                try:
+                    with materialized(package, updated=False) as runtime:
+                        modes = ["display-blank"] if display_only else ["host", "direct", "display-blank"]
+                        for mode in modes:
+                            for forced in (False, True):
+                                require(digest(target) == info["desktop"]["owner"]
+                                        and files == build_owner.sources(app_root)
+                                        and sources == source_digests(), "changed desktop")
+                                try:
+                                    result = take(package, runtime, target, app.parent / "resources",
+                                                  output, mode, forced)
+                                except (ValueError, TimeoutError, subprocess.TimeoutExpired) as failure:
+                                    # The remaining ownership controls are independent. Never
+                                    # retry or report a failed capture as a successful row.
+                                    print("Refusal", mode, forced, str(failure)[:128], flush=True)
+                                    failures.append({"mode": mode, "kill": forced,
+                                                     "class": type(failure).__name__})
+                                    check_tree(runtime, package)
+                                    check_install(package, updated=False)
+                                else:
+                                    info["runs"].append(result)
+                        if failures:
+                            info["refused"] = failures
+                            raise ValueError("one or more desktop ownership controls failed")
+                finally:
+                    info["uninstall"] = installer(package, output, "remove", runner)
+                    require(not any(os.path.lexists(package.module / name)
+                                    for name in ("versions", "runtime"))
+                            and (package.module / "data/sentinel").read_bytes() == b"keep",
+                            "incomplete removal")
+        require(sources == source_digests() and files == build_owner.sources(app_root),
+                "owner inputs changed")
+        info["complete"] = True
+    finally:
+        info["cleanup"] = root is not None and not os.path.lexists(root)
+        with (output / "receipt.json").open("x") as file:
+            json.dump(info, file, sort_keys=True, indent=2)
+    require(info["cleanup"], "leftover profile")
+    print("Receipt", digest(output / "receipt.json"), flush=True)
+
+
+if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("desktop", "cache", "output"):
+        parser.add_argument(name, type=Path)
+    parser.add_argument("--display-only", action="store_true")
+    args = parser.parse_args()
+    os.umask(0o077)
+    exercise(args.desktop, args.cache, args.output, display_only=args.display_only)

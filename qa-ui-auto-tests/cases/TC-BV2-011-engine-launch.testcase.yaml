@@ -14,6 +14,14 @@ description: >-
   the outer observer to verify actual parents, credentials and distinct
   namespaces. Check owner exit, forced loss and death before registration.
   This calibration never authorizes a CEF process.
+  In a separate offline desktop run, link the verified QA desktop library
+  with the Linux plugin containment adapter. Match the visible application's
+  PID to kernel credentials and bind the supervised launcher by pidfd.
+  Verify both executable identities, the watchdog and three protected
+  heartbeats. On normal close require the main window to remain available.
+  Forcibly terminate the desktop in a second run. Require all tracked
+  descendants to exit and an unrelated process to survive. Do not count
+  either blank-only control as a fixture launch or a workbench surface.
   Reject all retained capabilities
   and any premature exit, including
   a zombie whose termination signal or exit status cannot be read.
