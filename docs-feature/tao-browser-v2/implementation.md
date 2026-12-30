@@ -327,6 +327,8 @@
 
 - **Linux 原型 SBOM**　[离线 CycloneDX 1.6 清单](cef-linux-observations.md#linux-runtime-bom)区分 234 个运行时文件和 33 项系统 ABI 需求，复核 5 个 ELF 的 50 条直接依赖。重建字节和本地规范校验通过。静态链接、可选加载与接收系统的完整依赖关系仍待查。
 
+- **Linux 接收端依赖**　[Debian amd64 系统补充清单](cef-linux-observations.md#linux-debian-receiver)将候选的 33 项 ABI 需求追至 81 个系统库、68 个二进制包和 55 个源码包。两轮输出逐字节一致，独立复核依赖、库和版权文件通过。只覆盖本机默认目录静态依赖，实际映射、可选库、再分发条款和维护责任仍待验收。
+
 <a id="task-02b"></a>
 ### TASK-02B　控制端、主循环与沙箱对照
 

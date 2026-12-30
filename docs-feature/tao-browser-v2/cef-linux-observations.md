@@ -306,3 +306,25 @@ All six reported a normal stop and exit code 0 without pre-cleanup residue. Of 1
 The Wayland monitor never supplies the regular blank-frame authorization record. The independent check still reports `blank-owner` and `wayland-surface-unverified` where applicable. Distinguish a verified buffer owner from verified page contents.
 
 The independent replay of `774e5e31ed155a878e25922af1aaf187681ceec807ef591fc3dfabd711160eba` matched all 202 source inputs and 33 files. The QA signature and installation checks, update, rollback, retained data, uninstall and cleanup passed with installer `d4122aba825b26470a236204390780d4a14568931fffbd92459209e51e9d0dab`. All 18 supervision controls passed. For host and direct respectively, heartbeat stalls expired after 3,000.89 and 3,003.26 ms, startup stalls after 25,008.94 and 25,025.27 ms. The two live post-blank controller losses drained after 72.01 and 60.12 ms. This does not explain the previous [unconfirmed owner signal](#linux-wayland-views). Probe exit 1 is retained. G-CEF-01 remains blocked.
+
+<a id="linux-debian-receiver"></a>
+## Debian receiver dependency review · 2026-12-30
+
+[The receiver audit](../../qa-ui-auto-tests/native/browser-v2/linux/notices/receiver.py) is a local 02A supplement for a trusted Debian amd64 installation. Start in `qa-ui-auto-tests/native/browser-v2/linux` as the unprivileged owner of the [candidate cache](#linux-gpu-early). Use the original cache and the same compiler and Python environment as the CycloneDX check. Keep the output outside the cache.
+
+```sh
+python -B -m unittest discover -s notices
+python -B -m notices.receiver "$CACHE" > "$OUT/receiver.json"
+sha256sum "$OUT/receiver.json"
+```
+
+Regenerate the pinned file inventory, tie the five image links to the exact ABI references and traverse the dynamic tables using `readelf`. Only the default `/usr/lib/x86_64-linux-gnu` tree with the expected interpreter is in scope. Every canonical library must match the architecture, expected SONAME and one installed Debian owner. Record the binary package and source package separately. Check every target twice and hash the package's local copyright file. Ambiguous paths, conflicting dependencies and alternate loader policies stop the audit. The audit never starts a candidate.
+
+| Check | Local result |
+| --- | --- |
+| Input CycloneDX SHA-256 | `f9bc8b4acc7749da922fce4091081a0ef77297ac9101ed8c14f1ba31d3a6ccbc` |
+| Static system closure | 33 direct and 48 additional libraries, 223 system-to-system dependencies and 35,839,312 bytes |
+| Installed packages | 68 binaries, 55 sources, 55 distinct copyright file hashes |
+| Receiver output | Two identical 34,799-byte records, SHA-256 `0e51bb3ed7bfc06ff90decb3c0cbf0936e5952577fa97eb7bc45de32220b0bcb` |
+
+All 24 notice contracts passed. A separate read checked the original five image links and their digests, traversed all 81 nodes, then matched all library and copyright files again. These libraries belong to this receiving system. The result cannot attest to what was mapped at runtime, optional providers, statically linked components, a different distribution, or legal clearance. Both `actualLoadsVerified` and `completeSbom` remain false. No package contents, trust settings or release metadata changed.
