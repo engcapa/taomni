@@ -6,6 +6,7 @@ mapping metadata. No application memory, argument or arbitrary path is copied.
 
 from __future__ import annotations
 
+from collections import Counter
 import hashlib
 import os
 from pathlib import Path
@@ -54,6 +55,41 @@ def fingerprint(path: Path, expected: tuple) -> dict:
     }
 
 
+# Fixed labels only. A location or a familiar filename does not establish
+# ownership. Rejected paths must never be opened, resolved or copied out.
+MODULE_HINTS = {
+    "gio/modules/libdconfsettings.so": "gio-settings",
+    "gio/modules/libgiognutls.so": "gio-tls",
+    "gio/modules/libgiolibproxy.so": "gio-proxy",
+    "gio/modules/libgiognomeproxy.so": "gio-proxy",
+    "gio/modules/libgvfsdbus.so": "gio-vfs",
+}
+DIRECTORY_HINTS = {
+    "gconv": "conversion", "gio": "gio-other", "dri": "graphics", "pkcs11": "pkcs11",
+    "gtk-3.0": "gtk", "gdk-pixbuf-2.0": "pixbuf", "ossl-modules": "openssl",
+}
+
+
+def rejected_location(name: str) -> str:
+    if not name:
+        return "unnamed-file"
+    if name.startswith(("/memfd:", "memfd:")):
+        return "memfd"
+    if name.endswith(" (deleted)"):
+        return "deleted"
+    path = Path(name)
+    if str(path) != name or ".." in path.parts or not path.is_absolute():
+        return "unclassified"
+    if path.is_relative_to("/dev/shm"):
+        return "shared-memory"
+    if not path.is_relative_to(ROOT):
+        return "other-system" if path.is_relative_to("/usr") else "outside-system"
+    relative = path.relative_to(ROOT)
+    if len(relative.parts) < 2:
+        return "unreviewed-name"
+    return MODULE_HINTS.get(relative.as_posix(), DIRECTORY_HINTS.get(relative.parts[0], "nested-system"))
+
+
 class Inventory:
     """Hash a shared object once per snapshot and check every observed inode."""
 
@@ -75,10 +111,16 @@ class Inventory:
 
     def inspect(self, entries: list[str], runtime=frozenset()) -> dict:
         found = set()
-        other = 0
+        refused = Counter()
         for line in entries:
             fields = line.split(maxsplit=5)
-            if len(fields) != 6 or "x" not in fields[1]:
+            if len(fields) < 2 or "x" not in fields[1]:
+                continue
+            if len(fields) != 6:
+                # Ordinary anonymous mappings have no inode and no path.
+                # A file-backed executable without its name stays unverified.
+                if len(fields) != 5 or fields[4] != "0":
+                    refused["unnamed-file"] += 1
                 continue
             name = fields[5]
             if name in runtime or (name.startswith("[") and fields[4] == "0"):
@@ -86,11 +128,14 @@ class Inventory:
             path = Path(name)
             if (path.parent != ROOT or str(path) != name or len(path.name) > 255
                     or not NAME.fullmatch(path.name) or path.name == "libcef.so"):
-                other += 1
+                refused[rejected_location(name)] += 1
                 continue
             self.record(path, fields)
             found.add(path.name)
-        return {"systemImages": sorted(found), "otherExecutableFiles": other}
+        result = {"systemImages": sorted(found), "otherExecutableFiles": sum(refused.values())}
+        if refused:
+            result["rejectedImageClasses"] = dict(refused)
+        return result
 
     def used(self, rows: list[dict]) -> dict:
         # A failed observation cannot lend its files to a complete role.
@@ -106,8 +151,8 @@ def check_sample(sample: dict, seen: dict) -> None:
     for row in sample["roles"]:
         names = row["systemImages"]
         require(type(names) is list and ANCHORS.issubset(names) and names == sorted(set(names))
-                and type(row["otherExecutableFiles"]) is int and row["otherExecutableFiles"] == 0,
-                "unexpected-executable-files")
+                and type(row["otherExecutableFiles"]) is int and row["otherExecutableFiles"] == 0
+                and "rejectedImageClasses" not in row, "unexpected-executable-files")
         used.update(names)
     require(used == set(files), "incorrect-system-image-coverage")
     for name, item in files.items():

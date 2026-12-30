@@ -68,7 +68,37 @@ class SystemImages(unittest.TestCase):
             "10000-20000 r-xp 00000000 00:00 0 [vdso]",
             "10000-20000 r-xp 00000000 00:00 0",
         ])
-        self.assertEqual(record, {"systemImages": [], "otherExecutableFiles": 3})
+        self.assertEqual(record, {"systemImages": [], "otherExecutableFiles": 3,
+                                  "rejectedImageClasses": {"memfd": 1, "nested-system": 1, "outside-system": 1}})
+        self.assertNotIn("private-name", json.dumps(record))
+
+    def test_rejected_module_labels_neither_open_nor_admit_nested_files(self):
+        prefix = mapping(self.image).rsplit(" ", 1)[0]
+        candidates = [
+            "gio/modules/libdconfsettings.so", "gio/modules/libgiognutls.so",
+            "gio/modules/libdconfsettings.so", "gio/modules/private.so", "gconv/private.so",
+            "pkcs11/token.so", "../gio/modules/libgiognutls.so", "untrusted.so (deleted)",
+        ]
+        rows = [prefix + " " + str(self.root / name) for name in candidates]
+        with patch.object(Path, "lstat", side_effect=AssertionError), patch.object(system, "fingerprint") as read:
+            audit = system.Inventory()
+            rejected = audit.inspect(rows)
+            read.assert_not_called()
+        self.assertEqual(rejected["systemImages"], [])
+        self.assertEqual(audit.used([rejected]), {})
+        self.assertEqual(rejected["otherExecutableFiles"], len(rows))
+        self.assertEqual(rejected["rejectedImageClasses"], {
+            "gio-settings": 2, "gio-tls": 1, "gio-other": 1, "conversion": 1, "pkcs11": 1,
+            "unclassified": 1, "deleted": 1,
+        })
+        for value in candidates:
+            self.assertNotIn(value, json.dumps(rejected))
+
+    def test_a_nonzero_inode_needs_a_name_even_if_anonymous_code_is_present(self):
+        entry = "10000-20000 r-xp 00000000 00:00 "
+        record = system.Inventory().inspect([entry + "0", entry + "1", entry + "?", entry + "0 [vdso]"])
+        self.assertEqual(record["otherExecutableFiles"], 2)
+        self.assertEqual(record["rejectedImageClasses"], {"unnamed-file": 2})
 
     def test_reject_stale_device_or_inode_and_mutable_or_redirected_images(self):
         a = mapping(self.image)
@@ -110,7 +140,7 @@ class SystemImages(unittest.TestCase):
 class Review(unittest.TestCase):
     def test_complete_sample_requires_canonical_inventory_and_per_process_evidence(self):
         for index in range(3):
-            for op in ("unknown", "omitted", "extra", "duplicate", "changed", "path", "invalid", "alias"):
+            for op in ("unknown", "hidden", "omitted", "extra", "duplicate", "changed", "path", "invalid", "alias"):
                 data = complete()
                 sample = data["samples"][index]
                 row = sample["roles"][0]
@@ -118,6 +148,8 @@ class Review(unittest.TestCase):
                 target = files[LOADS[0]]
                 if op == "unknown":
                     row["otherExecutableFiles"] = 1
+                elif op == "hidden":
+                    row["rejectedImageClasses"] = {"gio-settings": 1}
                 elif op == "omitted":
                     row["systemImages"] = LOADS[1:]
                 elif op == "extra":
