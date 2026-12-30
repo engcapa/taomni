@@ -58,6 +58,7 @@ struct Root {
     decision: String,
     view: Value,
     settlement: Option<String>,
+    has_closed: bool,
     previous: Vec<String>,
 }
 
@@ -130,6 +131,7 @@ fn available(s: &OrchestrationStore, parent: &str, now: i64) -> Result<Root> {
         "agentId":agent,"runId":run,"expiresAtMs":expires,"turnNano":original.budget.turn_nano,
         "limitNano":original.budget.limit_nano,"committedNano":policy.total_committed_nano
     });
+    let has_closed = siblings.has_closed();
     let settlement = siblings.settlement();
     let previous = siblings.disclose(&mut view);
     Ok(Root {
@@ -141,6 +143,7 @@ fn available(s: &OrchestrationStore, parent: &str, now: i64) -> Result<Root> {
         decision: original.digest,
         view,
         settlement,
+        has_closed,
         previous,
     })
 }
@@ -246,6 +249,9 @@ pub(in crate::orchestration) fn create(
         json!({"delegateUnder":{"review":root.view,"confirmed":true,"oneReadOnlyChild":true}});
     if !root.previous.is_empty() {
         approved["delegateUnder"]["reviewedSiblings"] = json!(true);
+    }
+    if root.has_closed {
+        approved["delegateUnder"]["reviewedClosedBranches"] = json!(true);
     }
     if root.settlement.is_some() {
         approved["delegateUnder"]["reviewedSettlements"] = json!(true);

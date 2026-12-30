@@ -45,15 +45,31 @@ struct Child {
 
 impl Child {
     fn lookup(s: &OrchestrationStore, caller: &BoundCaller, id: &str, now: i64) -> Result<Self> {
+        Self::for_parent(s, caller, id, now, None)
+    }
+
+    // Only the owner's historical roster can supply a verified end.
+    // Ordinary MCP status remains bound to an active dispatch.
+    fn for_parent(
+        s: &OrchestrationStore,
+        caller: &BoundCaller,
+        id: &str,
+        now: i64,
+        end: Option<i64>,
+    ) -> Result<Self> {
         s.conn.query_row(
             "SELECT t.id,t.agent_id,t.title,t.branch,t.created_at,t.state,t.attempt_count,t.active_dispatch_id
              FROM tasks t JOIN tasks p ON p.id=t.parent_task_id AND p.run_id=t.run_id
              JOIN delegation_ceiling c ON c.task_id=t.id AND c.expires_at>?5
-             JOIN dispatches d ON d.id=p.active_dispatch_id AND d.task_id=p.id AND d.grant_set_id=c.grant_id
+             JOIN dispatches d ON d.id=?4 AND d.task_id=p.id AND d.grant_set_id=c.grant_id
              JOIN grants g ON g.id=c.grant_id AND g.dispatch_id=d.id AND g.run_id=t.run_id
              WHERE t.id=?1 AND t.run_id=?2 AND p.id=?3 AND d.id=?4
                AND t.agent_id=p.agent_id AND t.role='worker' AND p.role='coordinator'
-               AND t.depth=p.depth+1 AND d.state='active' AND d.slot_held=1 AND d.fenced_at IS NULL
+               AND t.depth=p.depth+1 AND d.fenced_at IS NULL
+               AND ((?6 IS NULL AND p.active_dispatch_id=d.id AND d.state='active' AND d.slot_held=1)
+                   OR (?6 IS NOT NULL AND p.active_dispatch_id IS NULL AND p.state='completed'
+                       AND d.state='settled' AND d.outcome='succeeded' AND d.slot_held=0
+                       AND d.settled_at=?6 AND t.created_at<=?6))
                AND t.created_at BETWEEN d.created_at AND ?5
                AND json(t.requested_scope_json)='[\"worktree:read\"]'
                AND json_extract(t.spec_json,'$.objective')=t.title
@@ -61,7 +77,7 @@ impl Child {
                AND json_extract(t.spec_json,'$.budgetScopeKey')='run:'||p.run_id
                AND NOT EXISTS(SELECT 1 FROM tasks x WHERE x.parent_task_id=t.id)
                AND NOT EXISTS(SELECT 1 FROM task_deps x WHERE x.task_id=t.id)",
-            params![id,caller.run_id,caller.task_id,caller.dispatch_id,now],
+            params![id,caller.run_id,caller.task_id,caller.dispatch_id,now,end],
             |row|Ok(Self{id:row.get(0)?,agent:row.get(1)?,title:row.get(2)?,branch:row.get(3)?,
                 created:row.get(4)?,state:row.get(5)?,attempt:row.get(6)?,active:row.get(7)?})
         ).map_err(|_|denied())
@@ -243,8 +259,9 @@ pub(in crate::orchestration) fn verify_completed_child(
     id: &str,
     agent: &str,
     now: i64,
+    closed_at: Option<i64>,
 ) -> Result<()> {
-    let child = Child::lookup(s, caller, id, now)?;
+    let child = Child::for_parent(s, caller, id, now, closed_at)?;
     if child.attempt != 1
         || child.agent != agent
         || child.progress(s, caller, now)? != ("finished", "succeeded")

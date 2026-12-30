@@ -478,3 +478,62 @@ it.each(["capability", "vault", "cost"])("drops the old settlement dialog on a c
   expect(writes()).toHaveLength(0);
   if (change === "cost") expect(field("checked-settlements")).not.toBeChecked();
 });
+
+async function closedBranch() {
+  more("closed");
+  await open();
+  expect(field("branches")).toHaveTextContent("closed · Settled USD 0.020000003");
+  expect(field("branches")).toHaveTextContent("completed · Settled USD 0.015000001");
+  expect(field("budget")).toHaveTextContent("Committed USD 0.285000004");
+  expect(field("room")).toHaveTextContent("Keep USD 0.375 available");
+  expect(field("checked-closed")).toBeDisabled();
+  input(title);
+  for (const name of ["agree", "checked-branches", "checked-settlements", "checked-closed"]) {
+    expect(field("review")).toBeDisabled();
+    click(name);
+  }
+  expect(field("review")).toBeEnabled();
+}
+
+it("checks both settled amounts again and makes only a distinct appointment", async () => {
+  await closedBranch();
+  input(title + " again");
+  for (const name of ["checked-closed", "checked-settlements", "checked-branches", "agree"]) {
+    expect(field(name)).not.toBeChecked();
+    click(name);
+  }
+  click("review");
+  const dialog = await screen.findByTestId("confirm-dialog-message");
+  expect(dialog).toHaveTextContent("closed · Settled USD 0.020000003");
+  expect(dialog).toHaveTextContent("completed · Settled USD 0.015000001");
+  expect(dialog).toHaveTextContent("keeps the previous ones closed");
+  const confirm = screen.getByTestId("confirm-dialog-confirm");
+  await act(async () => { fireEvent.click(confirm); fireEvent.click(confirm); });
+  expect(await screen.findByTestId(prefix + "status")).toHaveTextContent("refused");
+  expect(writes()).toHaveLength(1);
+  const op = writes()[0][1].request.params.spec.delegateUnder;
+  expect(op).toMatchObject({ reviewedSettlements: true, reviewedClosedBranches: true, reviewedSiblings: true });
+  expect(op.review.siblings[0]).toMatchObject({ state: "completed", settledNano: "20000003" });
+});
+
+it.each(["cost", "capability"])("withdraws a closed coordinator decision on changed %s", async (kind) => {
+  await closedBranch();
+  click("review");
+  const confirm = await screen.findByTestId("confirm-dialog-confirm");
+  act(() => {
+    const state = fleet.getState();
+    if (kind === "capability") fleet.setState({ capabilities: state.capabilities.filter((c) => c !== "delegate.closedBranch") });
+    else fleet.setState({ tasks: state.tasks.map((task) => {
+      if (!task.additionalCoordinator) return task;
+      const copy = structuredClone(task);
+      const old = copy.additionalCoordinator!.siblings![0];
+      if (old.state === "completed") old.settledNano = "20000002";
+      return copy;
+    }) });
+  });
+  await waitFor(() => expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull());
+  fireEvent.click(confirm);
+  expect(writes()).toHaveLength(0);
+  if (kind === "cost") expect(field("checked-closed")).not.toBeChecked();
+  else missing("checked-closed");
+});

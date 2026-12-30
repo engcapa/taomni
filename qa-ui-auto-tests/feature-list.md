@@ -19780,6 +19780,10 @@ controls:
   selector: '[data-testid="fleet-sub-branches"]'
   kind: display
   optional: true
+- id: fleet-sub-checked-closed
+  selector: '[data-testid="fleet-sub-checked-closed"]'
+  kind: interactive
+  optional: true
 - id: fleet-sub-checked-settlements
   selector: '[data-testid="fleet-sub-checked-settlements"]'
   kind: interactive
@@ -23670,6 +23674,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1041–R1045 的 TC-AGENT-239 先核对已结束协调员及子任务的两笔费用，再独立分配新协调员。检查剩余额度、撤销、拒绝和恢复。真实计量、退出顺序、跨进程授权另须托管取证。
 
 R1036–R1040 的 TC-AGENT-238 验证 Linux 本人独立批准后，原 Worker 仅能领取公开 DOCX 一张正文表格中经核对的区域一次。TC-AGENT-WORD-01 验证更换任务、取消、失效、原件变化、回执不明和精确撤回。原生选择器、权限、真实 CLI 和跨进程交付另验。
 

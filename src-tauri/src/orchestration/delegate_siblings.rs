@@ -34,12 +34,18 @@ struct Assignment {
     summary: Value,
     proof: String,
     needs_leaf: bool,
+    pending: usize,
+    closed: bool,
     settled: Option<u128>,
 }
 
 pub(super) struct Roster(Vec<Assignment>);
 
 impl Roster {
+    pub(super) fn has_closed(&self) -> bool {
+        self.0.iter().any(|item| item.closed)
+    }
+
     pub(super) fn settlement(&self) -> Option<String> {
         self.0.iter().any(|row| row.settled.is_some()).then(|| {
             digest(json!(
@@ -51,13 +57,7 @@ impl Roster {
     pub(super) fn require_capacity(&self, limit: u128, committed: u128, turn: u128) -> Result<()> {
         // Count every existing first-turn hold just once. Include room
         // for leaves not yet requested, without claiming a reservation.
-        let held = self
-            .0
-            .iter()
-            .filter(|item| !item.needs_leaf && item.settled.is_none())
-            .count()
-            + self.0.len()
-            + 1;
+        let held = self.0.iter().map(|item| item.pending).sum::<usize>() + 1;
         let proposed = self.0.iter().filter(|item| item.needs_leaf).count() + 2;
         let active = turn.checked_mul(held as u128).ok_or_else(denied)?;
         let minimum = self
@@ -112,6 +112,7 @@ fn children(s: &OrchestrationStore, parent: &str, limit: usize) -> Result<Vec<St
 }
 
 struct Checked {
+    closed: Option<completed::Close>,
     state: String,
     dispatch: Option<String>,
     stamp: String,
@@ -159,6 +160,7 @@ fn checked(
         .map(|d| grant_lineage::dispatch_binding(s, run, d, now))
         .transpose()?;
     Ok(Checked {
+        closed: None,
         state,
         dispatch,
         stamp: digest(json!([raw, live])),
@@ -208,7 +210,21 @@ fn leaf(
         )
         .map_err(|_| denied())?;
     if finished {
-        return completed::verify(s, parent, dispatch, run, agent, id, amount, now).map(Some);
+        return completed::verify(
+            s,
+            parent,
+            dispatch,
+            run,
+            agent,
+            id,
+            amount,
+            now,
+            coordinator.closed.as_ref(),
+        )
+        .map(Some);
+    }
+    if coordinator.closed.is_some() {
+        return Err(denied());
     }
     let current = checked(s, run, id, parent, agent, amount, now)?;
     Ok(Some(Leaf {
@@ -267,10 +283,38 @@ fn collect(
             .alternate
             .as_ref()
             .map_or(agent, |a| a.target.as_str());
-        let active = checked(s, run, id, parent, assigned, amount, now)?;
+        let finished: bool = s
+            .conn
+            .query_row(
+                "SELECT state='completed' FROM tasks WHERE id=?1",
+                [id],
+                |r| r.get(0),
+            )
+            .map_err(|_| denied())?;
+        let active = if finished {
+            completed::coordinator(s, &record, run, assigned, amount, now)?
+        } else {
+            checked(s, run, id, parent, assigned, amount, now)?
+        };
         let child = leaf(s, &active, id, run, assigned, amount, now)?;
         let mut summary =
             json!({"taskId":id,"state":active.state,"leaf":child.as_ref().map(|c|&c.view)});
+        let leaf_charge = child.as_ref().and_then(|leaf| leaf.settled);
+        let (pending, settled) = if let Some(end) = active.closed.as_ref() {
+            // No missing or unfinished child can be inferred from an
+            // inactive coordinator. Require a positive matching pair.
+            let leaf_cost = leaf_charge.ok_or_else(denied)?;
+            summary["settledNano"] = json!(end.debit.to_string());
+            (
+                0,
+                Some(end.debit.checked_add(leaf_cost).ok_or_else(denied)?),
+            )
+        } else {
+            (
+                1 + usize::from(child.is_some() && leaf_charge.is_none()),
+                leaf_charge,
+            )
+        };
         if record.alternate.is_some() {
             summary["agentId"] = json!(assigned);
         }
@@ -285,7 +329,9 @@ fn collect(
             summary,
             proof,
             needs_leaf: child.is_none(),
-            settled: child.and_then(|leaf| leaf.settled),
+            pending,
+            closed: finished,
+            settled,
         });
     }
     Ok(Roster(result))

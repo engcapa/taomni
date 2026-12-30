@@ -1,5 +1,7 @@
 export const subCoordinatorEN = {
   branchCompleted: "Read-only task {id} completed · Settled USD {amount}",
+  branchClosed: "closed · Settled USD {amount}",
+  branchRetired: "I checked both charges for each closed coordinator and its task. This approval creates a separate assignment and keeps the previous ones closed.",
   branchCharges: "I checked the settled charges. They count toward this run. Each completed task still uses its coordinator’s one assignment.",
   branchAlternate: "Assign {target} instead of {source} for this branch",
   branchIdentity: "Coordinator and read-only task agent · {agent}",
@@ -38,6 +40,8 @@ export const subCoordinatorEN = {
 
 export const subCoordinatorZHCN: typeof subCoordinatorEN = {
   branchCompleted: "只读任务 {id} 已完成 · 已结算 USD {amount}",
+  branchClosed: "已结束 · 已结算 USD {amount}",
+  branchRetired: "我已逐项核对已结束协调员及其任务的两笔扣款。本次批准将创建新分配，已结束的分配保持关闭。",
   branchCharges: "我已核对已结算的费用。费用仍计入本次运行，原协调者不能再次分配已完成的只读任务名额。",
   branchAlternate: "本次下级改用 {target}，上级仍为 {source}",
   branchIdentity: "协调员和只读任务所用 Agent · {agent}",

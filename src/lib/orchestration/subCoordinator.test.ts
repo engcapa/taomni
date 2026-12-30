@@ -204,3 +204,31 @@ it("rejects unpriced, duplicated, stale and structurally ambiguous completions",
     { ...live, leaf: { ...completed, account: "private" } },
   ]) expect(inspectCompleted({ siblings: [branch, prior] })).toBeNull();
 });
+
+const closed = { ...live, state: "completed" as const, settledNano: "17", leaf: completed };
+const debitPair = { ...finished, siblings: [closed, prior], committedNano: "190", limitNano: "430" };
+const closedCaps = [...finalCaps, "delegate.closedBranch"];
+
+it("includes both settled debits without freeing a previous delegation or double counting either hold", () => {
+  expect(inspectCompleted(debitPair, closedCaps)).toEqual(debitPair);
+  expect(inspectCompleted({ ...debitPair, committedNano: "189" }, closedCaps)).toBeNull();
+  expect(inspectCompleted({ ...debitPair, limitNano: "429" }, closedCaps)).toBeNull();
+  expect(inspectCompleted(debitPair)).toBeNull();
+  expect(inspectCompleted(debitPair, [...extraCaps, "delegate.closedBranch"])).toBeNull();
+  expect(coordinatorParameters(debitPair, branchTitle).spec.delegateUnder).toEqual({
+    review: debitPair, confirmed: true, oneReadOnlyChild: true, reviewedSiblings: true,
+    reviewedSettlements: true, reviewedClosedBranches: true,
+  });
+  expect(coordinatorReceipt({ ok: true, requestId: "same", seq: "33", next: "claim_or_observe",
+    result: { taskId: closed.taskId, state: "ready" } }, "same", "root", debitPair.siblings)).toBe("uncertain");
+});
+
+it("requires a completed, independently priced child on each closed coordinator", () => {
+  for (const branch of [
+    { ...closed, leaf: null }, { ...closed, leaf }, { ...closed, leaf: { ...completed, taskId: closed.taskId } },
+    { ...closed, state: "running" }, { ...closed, state: "failed" }, { ...closed, privateText: "omitted" },
+    ...["", "00", "001", "0.1", undefined, null, 1, "-1", "1".repeat(19)].map((settledNano) => ({ ...closed, settledNano })),
+  ]) expect(inspectCompleted({ ...debitPair, siblings: [branch, prior] }, closedCaps)).toBeNull();
+  expect(inspectCompleted({ ...debitPair, committedNano: "173",
+    siblings: [{ ...closed, settledNano: "0" }, prior] }, closedCaps)).toBeTruthy();
+});

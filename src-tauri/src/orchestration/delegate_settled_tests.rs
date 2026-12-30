@@ -1,6 +1,9 @@
 //! Follow a real owner approval through the dedicated IPC call, budget
 //! admission, usage ledger, worker completion, and a second owner decision.
 use super::*;
+
+#[path = "delegate_closed_tests.rs"]
+mod closed;
 use crate::orchestration::{
     contract::{WorkerDoneParams, WorkerOutcome},
     usage_ledger::CanonicalUsageInput,

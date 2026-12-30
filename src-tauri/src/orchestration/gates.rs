@@ -430,6 +430,8 @@ impl OrchestrationStore {
                         #[cfg(target_os = "linux")]
                         "delegate.settledLeaf".to_owned(),
                         #[cfg(target_os = "linux")]
+                        "delegate.closedBranch".to_owned(),
+                        #[cfg(target_os = "linux")]
                         "model.geminiDialog".to_owned(),
                         "billing.deliveryPickup".to_owned(),
                         "usage.dispatchAttribution".to_owned(),

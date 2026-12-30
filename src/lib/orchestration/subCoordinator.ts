@@ -13,10 +13,16 @@ export interface AlternateCoordinator {
   signedLogin: boolean;
 }
 
-export interface CoordinatorBranch extends ExistingTask {
-  agentId?: AlternateCoordinator["targetAgentId"];
-  leaf: ExistingTask | { taskId: string; state: "completed"; settledNano: string } | null;
+interface CompletedTask {
+  taskId: string;
+  state: "completed";
+  settledNano: string;
 }
+
+export type CoordinatorBranch = (ExistingTask | CompletedTask) & {
+  agentId?: AlternateCoordinator["targetAgentId"];
+  leaf: ExistingTask | CompletedTask | null;
+};
 
 export interface SubCoordinator {
   siblings?: CoordinatorBranch[];
@@ -73,9 +79,16 @@ function reviewedBranches(root: string, rows: CoordinatorBranch[], agent: string
   for (const branch of rows) {
     const different = branch && Object.hasOwn(branch, "agentId");
     if (different && (!canChange || typeof branch.agentId !== "string" || branch.agentId !== alternateAgent(agent))) return null;
-    if (!add(branch, ["taskId", "state", "leaf", ...(different ? ["agentId"] : [])])) return null;
+    const keys = ["taskId", "state", "leaf", ...(different ? ["agentId"] : [])];
+    if (branch?.state === "completed") {
+      if (!canSettle || !capabilities.includes("delegate.closedBranch") || branch.leaf?.state !== "completed"
+        || !add(branch, [...keys, "settledNano"], true)
+        || (branch.settledNano !== "0" && !positive(branch.settledNano))) return null;
+      charged += BigInt(branch.settledNano);
+      completed++;
+    } else if (!add(branch, keys)) return null;
     if (branch.leaf === null) continue;
-    if (branch.state !== "running") return null;
+    if (branch.state === "ready") return null;
     const leaf = branch.leaf;
     if (leaf?.state === "completed") {
       if (!canSettle || !add(leaf, ["taskId", "state", "settledNano"], true)
@@ -127,6 +140,7 @@ export function coordinatorParameters(view: SubCoordinator, title: string, alter
     spec: { delegateUnder: {
       review: view, confirmed: true, oneReadOnlyChild: true, ...(view.siblings ? { reviewedSiblings: true } : {}),
       ...(view.siblings?.some((row) => row.leaf?.state === "completed") ? { reviewedSettlements: true } : {}),
+      ...(view.siblings?.some((row) => row.state === "completed") ? { reviewedClosedBranches: true } : {}),
       ...(alternate ? { alternate, approvedAgent: true, approvedLogin: true } : {}),
     } },
   };
