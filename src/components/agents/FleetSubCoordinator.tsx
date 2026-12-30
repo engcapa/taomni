@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useT } from "../../lib/i18n";
 import { orchestrationRequest, type OrchestrationTask } from "../../lib/orchestration/ipc";
 import {
-  coordinatorParameters, coordinatorReceipt, subCoordinatorOffer, validCoordinatorTitle, type SubCoordinator,
+  alternateOffer, type AlternateCoordinator, coordinatorParameters, coordinatorReceipt, subCoordinatorOffer, validCoordinatorTitle, type SubCoordinator,
 } from "../../lib/orchestration/subCoordinator";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
@@ -37,17 +37,27 @@ function offer(fleet: Fleet, generation: string, parent: string) {
 export function FleetSubCoordinator({ generation, task, epoch }: Props) {
   const available = useVaultStore((s) => unlocked(s, epoch));
   const view = useOrchestrationStore((s) => offer(s, generation, task.id));
+  const capabilities = useOrchestrationStore((s) => s.capabilities);
   const peer = useOrchestrationStore((s) => task.agentId === "acp-v2" ? s.acpV2Peer?.peerRef : undefined);
   if (!available || !view || view !== (task.subCoordinator ?? task.additionalCoordinator)) return null;
-  return <Assignment key={JSON.stringify([generation, epoch, view, peer])}
+  const alternate = alternateOffer(task, view, capabilities);
+  return <Assignment alternate={alternate} key={JSON.stringify([generation, epoch, view, peer])}
     view={view} generation={generation} epoch={epoch} peer={peer} />;
 }
 
-type AssignmentProps = Omit<Props, "task"> & { view: SubCoordinator; peer?: string };
+type AssignmentProps = Omit<Props, "task"> & { view: SubCoordinator; alternate: AlternateCoordinator | null; peer?: string };
 
-function Assignment({ generation, view, epoch, peer }: AssignmentProps) {
+function Assignment({ generation, view, epoch, peer, alternate }: AssignmentProps) {
   const t = useT();
   const [title, setTitle] = useState("");
+  const [different, setDifferent] = useState(false);
+  const [agentOk, setAgentOk] = useState(false);
+  const [loginOk, setLoginOk] = useState(false);
+  const choice = different && alternate ? alternate : undefined;
+  const route = useRef<HTMLInputElement>(null);
+  const agentConsent = useRef<HTMLInputElement>(null);
+  const loginConsent = useRef<HTMLInputElement>(null);
+  const last = useRef(JSON.stringify(alternate));
   const [reviewed, setReviewed] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [result, setResult] = useState<keyof typeof status>();
@@ -64,13 +74,20 @@ function Assignment({ generation, view, epoch, peer }: AssignmentProps) {
   const turn = usd(view.turnNano);
   const limit = usd(view.limitNano);
   const siblings = view.siblings;
-  const needsReview = !!siblings && !reviewed;
+  const needsReview = (!!siblings && !reviewed) || (different && (!choice || !agentOk || !loginOk));
+  const target = choice?.targetAgentId ?? view.agentId;
+  const routeInfo = choice && t("orchestration.branchRoute", { source: view.agentId, target });
+  const loginInfo = choice && t(choice.signedLogin ? "orchestration.branchSigned" : "orchestration.branchUnsigned", { agent: target });
   const state = (s: "ready" | "running") => t(s === "ready" ? "orchestration.branchReady" : "orchestration.branchLive");
-  const branches = siblings?.map((row, index) => t("orchestration.branchSummary", {
-    index: index + 1, id: row.taskId, state: state(row.state),
-    leaf: row.leaf ? t("orchestration.branchChild", { id: row.leaf.taskId, state: state(row.leaf.state) })
-      : t("orchestration.branchUnassigned"),
-  }));
+  const mixed = siblings?.some((item) => !!item.agentId);
+  const branches = siblings?.map((row, index) => {
+    const summary = t("orchestration.branchSummary", {
+      index: index + 1, id: row.taskId, state: state(row.state),
+      leaf: row.leaf ? t("orchestration.branchChild", { id: row.leaf.taskId, state: state(row.leaf.state) })
+        : t("orchestration.branchUnassigned"),
+    });
+    return mixed ? [summary, t("orchestration.branchIdentity", { agent: row.agentId ?? view.agentId })].join(" ") : summary;
+  });
   const capacity = siblings && t("orchestration.branchRoom", {
     count: siblings.length,
     amount: usd((BigInt(view.turnNano) * BigInt(2 + siblings.filter((row) => !row.leaf).length)).toString()),
@@ -78,9 +95,20 @@ function Assignment({ generation, view, epoch, peer }: AssignmentProps) {
 
   function current(id: number) {
     const fleet = useOrchestrationStore.getState();
+    const task = fleet.tasks.find((row) => row.id === view.parentTaskId);
+    const offerNow = offer(fleet, generation, view.parentTaskId);
+    const next = task && offerNow && alternateOffer(task, offerNow, fleet.capabilities);
     return sequence.current === id && unlocked(useVaultStore.getState(), epoch)
       && (view.agentId !== "acp-v2" || fleet.acpV2Peer?.peerRef === peer)
-      && JSON.stringify(offer(fleet, generation, view.parentTaskId)) === JSON.stringify(view);
+      && JSON.stringify(offerNow) === JSON.stringify(view)
+      && (!different || (!!choice && JSON.stringify(next) === JSON.stringify(choice)));
+  }
+
+  function clearConsent() {
+    setAgentOk(false);
+    setLoginOk(false);
+    setAgreed(false);
+    setReviewed(false);
   }
 
   function reset() {
@@ -88,12 +116,31 @@ function Assignment({ generation, view, epoch, peer }: AssignmentProps) {
     dialog.current = null;
     if (!sent.current) sequence.current++;
     setTitle("");
-    setAgreed(false);
-    setReviewed(false);
+    setDifferent(false);
+    clearConsent();
   }
 
+  useLayoutEffect(() => {
+    const key = JSON.stringify(alternate);
+    if (last.current === key) return;
+    last.current = key;
+    if (!different) return;
+    if (sent.current) {
+      sequence.current++;
+      setResult((previous) => previous === "sending" ? "uncertain" : previous);
+    }
+    reset();
+  }, [alternate, different]);
+
   useEffect(() => {
-    const hide = () => { if (document.hidden) reset(); };
+    const hide = () => {
+      if (!document.hidden) return;
+      if (sent.current) {
+        sequence.current++;
+        setResult((previous) => previous === "sending" ? "uncertain" : previous);
+      }
+      reset();
+    };
     document.addEventListener("visibilitychange", hide);
     return () => {
       sequence.current++;
@@ -114,26 +161,27 @@ function Assignment({ generation, view, epoch, peer }: AssignmentProps) {
     let timer: number | undefined;
     try {
       const label = t("orchestration.subConfirm");
-      const question = t("orchestration.subQuestion", { task: view.parentTaskId, agent: view.agentId, title, turn, limit });
+      const question = t("orchestration.subQuestion", { task: view.parentTaskId, agent: target, title, turn, limit });
       const accepted = await confirmAppDialog({
         title: label, confirmLabel: label, danger: true, signal: controller.signal,
-        message: branches ? [question, capacity, ...branches].join("\n") : question,
+        message: [question, routeInfo, loginInfo, capacity, ...(branches ?? [])].filter(Boolean).join("\n"),
       });
       if (!accepted || controller.signal.aborted || !current(id) || document.hidden
         || useOrchestrationStore.getState().loading || input.current?.value !== title || !consent.current?.checked
-        || (siblings && !rosterConsent.current?.checked)) return;
+        || (siblings && !rosterConsent.current?.checked)
+        || different !== !!route.current?.checked
+        || (choice && (!agentConsent.current?.checked || !loginConsent.current?.checked))) return;
       const requestId = "task-create-" + crypto.randomUUID();
       sent.current = true;
       setTitle("");
-      setAgreed(false);
-      setReviewed(false);
+      clearConsent();
       setResult("sending");
       timer = window.setTimeout(() => {
         if (!current(id)) return;
         sequence.current++;
         setResult("uncertain");
       }, 15_000);
-      const response = await orchestrationRequest("task.create", coordinatorParameters(view, title), requestId);
+      const response = await orchestrationRequest("task.create", coordinatorParameters(view, title, choice), requestId);
       if (!current(id)) return;
       const outcome = coordinatorReceipt(response, requestId, view.parentTaskId, siblings);
       setResult(outcome);
@@ -168,15 +216,36 @@ function Assignment({ generation, view, epoch, peer }: AssignmentProps) {
           {branches.map((line) => <li key={line}>{line}</li>)}
         </ol>
       </>}
+      {alternate && <label className="flex min-h-6 items-center gap-2">
+        <input ref={route} type="checkbox" className="taomni-checkbox" data-testid="fleet-sub-alternate"
+          checked={different} disabled={loading} onChange={(e) => { reset(); setDifferent(e.target.checked); }} />
+        {t("orchestration.branchAlternate", { source: view.agentId, target: alternate.targetAgentId })}
+      </label>}
+      {choice && <>
+        <p data-testid="fleet-sub-route">{routeInfo}</p>
+        <p data-testid="fleet-sub-login">{loginInfo}</p>
+      </>}
       <label className="block space-y-1">
         {t("orchestration.subPrompt")}
         <input ref={input} className="taomni-input w-full" data-testid="fleet-sub-title"
           autoComplete="off" spellCheck={false} value={title} maxLength={513} aria-invalid={!!title && !valid}
-          onChange={(e) => { setTitle(e.target.value); setAgreed(false); setReviewed(false); }} />
+          onChange={(e) => { setTitle(e.target.value); clearConsent(); }} />
       </label>
       {title && !valid
         ? <p role="alert" data-testid="fleet-sub-invalid">{t("orchestration.subInvalid")}</p>
         : <p className="text-[var(--taomni-text-muted)]">{t("orchestration.subHint")}</p>}
+      {choice && <>
+        <label className="flex min-h-6 items-center gap-2">
+          <input ref={agentConsent} className="taomni-checkbox" type="checkbox" data-testid="fleet-sub-allow-agent"
+            disabled={!valid || loading} checked={agentOk} onChange={(e) => setAgentOk(e.target.checked)} />
+          {t("orchestration.branchAllow", { agent: target })}
+        </label>
+        <label className="flex min-h-6 items-center gap-2">
+          <input ref={loginConsent} className="taomni-checkbox" type="checkbox" data-testid="fleet-sub-allow-login"
+            disabled={!valid || loading} checked={loginOk} onChange={(e) => setLoginOk(e.target.checked)} />
+          {t("orchestration.branchLogin", { agent: target })}
+        </label>
+      </>}
       {branches && <label className="flex min-h-6 items-center gap-2">
         <input ref={rosterConsent} className="taomni-checkbox" type="checkbox" data-testid="fleet-sub-checked-branches"
           disabled={!valid || loading} checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} />
@@ -190,7 +259,7 @@ function Assignment({ generation, view, epoch, peer }: AssignmentProps) {
       <div className="flex flex-wrap gap-2">
         <Button ref={review} data-testid="fleet-sub-review" disabled={!valid || !agreed || needsReview || loading}
           onClick={() => void confirm()}>{t("orchestration.subReview")}</Button>
-        <Button variant="ghost" data-testid="fleet-sub-clear" disabled={!title && !agreed}
+        <Button variant="ghost" data-testid="fleet-sub-clear" disabled={!title && !agreed && !different}
           onClick={() => { reset(); input.current?.focus(); }}>{t("orchestration.subCancel")}</Button>
       </div>
     </>}

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { OrchestrationTask } from "./ipc";
-import { coordinatorParameters, coordinatorReceipt, subCoordinatorOffer, validCoordinatorTitle } from "./subCoordinator";
+import { alternateOffer, coordinatorParameters, coordinatorReceipt, subCoordinatorOffer, validCoordinatorTitle } from "./subCoordinator";
 
 const now = 1_800_000_000_000;
 const view = {
@@ -127,4 +127,47 @@ it("never accepts a recycled coordinator or leaf as a new appointment", () => {
   }, "create", view.parentTaskId, additional.siblings);
   for (const row of [prior, live, leaf]) expect(classify(row.taskId)).toBe("uncertain");
   expect(classify("task-" + "d".repeat(32))).toBe("created");
+});
+
+const alternate = { review: "5".repeat(64), targetAgentId: "Codex" as const, signedLogin: true };
+const otherCaps = [...caps, "delegate.alternateCoordinator"];
+
+it("accepts only the one distinct, specifically reviewed local adapter", () => {
+  const task = { ...root, alternateCoordinator: alternate };
+  expect(alternateOffer(task, view, otherCaps)).toBe(alternate);
+  expect(alternateOffer(task, view, caps)).toBeNull();
+  expect(alternateOffer(task, { ...view }, otherCaps)).toBeNull();
+  for (const change of [
+    { review: view.review }, { review: "0" }, { review: "D".repeat(64) }, { review: 1 },
+    { signedLogin: 0 }, { signedLogin: "true" }, { signedLogin: null }, { key: "invalid" },
+    { targetAgentId: "Claude Code" }, { targetAgentId: "codex" }, { targetAgentId: "acp-v2" },
+  ]) {
+    const modified = { ...alternate, ...change } as typeof alternate;
+    expect(alternateOffer({ ...task, alternateCoordinator: modified }, view, otherCaps)).toBeNull();
+  }
+  const peer = { ...view, agentId: "acp-v2" };
+  expect(alternateOffer({ ...task, subCoordinator: peer, agentId: peer.agentId }, peer, otherCaps)).toBeNull();
+});
+
+it("keeps same-agent parameters intact and includes both decisions only for the alternate", () => {
+  const same = coordinatorParameters(view, "Check labels");
+  const other = coordinatorParameters(view, "Check labels", alternate);
+  expect(other).toEqual({ ...same, agentId: "Codex", spec: {
+    delegateUnder: { ...same.spec.delegateUnder, alternate, approvedAgent: true, approvedLogin: true },
+  } });
+  expect(same.spec.delegateUnder).not.toHaveProperty("alternate");
+  expect(same.agentId).toBe("Claude Code");
+});
+
+it("requires a distinct supported adapter on each explicitly different roster entry", () => {
+  const sibling = { taskId: "task-" + "f".repeat(32), state: "ready" as const, leaf: null, agentId: "Codex" as const };
+  const group = { ...view, siblings: [sibling], committedNano: "20", turnNano: "10", limitNano: "50" };
+  const task = { ...root, subCoordinator: undefined, additionalCoordinator: group };
+  const permissions = [...otherCaps, "delegate.additionalCoordinator"];
+  expect(subCoordinatorOffer(task, permissions, now)).toEqual(group);
+  expect(subCoordinatorOffer(task, [...caps, "delegate.additionalCoordinator"], now)).toBeNull();
+  for (const agentId of ["Claude Code", "acp-v2", "Codex ", null, undefined, 1]) {
+    const entry = { ...sibling, agentId } as typeof sibling;
+    expect(subCoordinatorOffer({ ...task, additionalCoordinator: { ...group, siblings: [entry] } }, permissions, now)).toBeNull();
+  }
 });

@@ -1,0 +1,756 @@
+id: TC-AGENT-207
+title: Approve another local agent for a single read-only branch and its child
+description: Review the identity and signed login status of the other agent. Keep the original permission limit and assignments.
+  Refuse incomplete, invalid or stale approvals.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 220
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=sub-coordinator&alternate=unsigned
+- vault_first_run: qa-agent-207
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-task-detail"]'
+- wait_for: '[data-testid="fleet-sub-alternate"]'
+- assert_text:
+    selector: '[data-testid="fleet-sub-source"]'
+    contains: Codex
+- assert_text:
+    selector: '[data-testid="fleet-sub"]'
+    contains: Assign Claude Code instead of Codex
+- assert_not_visible: '[data-testid="fleet-sub-login"]'
+- fill:
+    selector: '[data-testid="fleet-sub-title"]'
+    value: Read the public guide
+- press:
+    selector: '[data-testid="fleet-sub-agree"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-sub-review"]'
+- press:
+    selector: '[data-testid="fleet-sub-alternate"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-sub-login"]'
+    contains: No signed login is configured for Claude Code
+- assert_text:
+    selector: '[data-testid="fleet-sub-route"]'
+    contains: This does not authorize model requests
+- assert_disabled: '[data-testid="fleet-sub-allow-agent"]'
+- assert_disabled: '[data-testid="fleet-sub-allow-login"]'
+- assert_disabled: '[data-testid="fleet-sub-agree"]'
+- assert_disabled: '[data-testid="fleet-sub-review"]'
+- fill:
+    selector: '[data-testid="fleet-sub-title"]'
+    value: token=example
+- assert_text:
+    selector: '[data-testid="fleet-sub-invalid"]'
+    contains: 512 UTF-8 bytes
+- assert_disabled: '[data-testid="fleet-sub-allow-agent"]'
+- fill:
+    selector: '[data-testid="fleet-sub-title"]'
+    value: Read the public guide
+- press:
+    selector: '[data-testid="fleet-sub-agree"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-sub-review"]'
+- press:
+    selector: '[data-testid="fleet-sub-allow-agent"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-sub-review"]'
+- press:
+    selector: '[data-testid="fleet-sub-allow-login"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-sub-review"]'
+- fill:
+    selector: '[data-testid="fleet-sub-title"]'
+    value: Read the public guide again
+- assert_disabled: '[data-testid="fleet-sub-review"]'
+- press:
+    selector: '[data-testid="fleet-sub-agree"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-sub-review"]'
+- press:
+    selector: '[data-testid="fleet-sub-allow-agent"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-sub-review"]'
+- press:
+    selector: '[data-testid="fleet-sub-allow-login"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-sub-review"]'
+- press:
+    selector: '[data-testid="fleet-sub-clear"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-sub-title"]'
+- assert_not_visible: '[data-testid="fleet-sub-allow-login"]'
+- assert_not_visible: '[data-testid="fleet-sub-route"]'
+- assert_disabled: '[data-testid="fleet-sub-review"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=sub-coordinator&alternate=signed&coordinators=mixed
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-task-detail"]'
+- wait_for: '[data-testid="fleet-sub-branches"]'
+- assert_text:
+    selector: '[data-testid="fleet-sub-branches"]'
+    contains: task agent · Codex
+- assert_text:
+    selector: '[data-testid="fleet-sub-branches"]'
+    contains: task agent · Claude Code
+- assert_text:
+    selector: '[data-testid="fleet-sub-room"]'
+    contains: Keep USD 0.375 available
+- press:
+    selector: '[data-testid="fleet-sub-alternate"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-sub-login"]'
+    contains: current signed login for Claude Code
+- fill:
+    selector: '[data-testid="fleet-sub-title"]'
+    value: Read the public guide
+- press:
+    selector: '[data-testid="fleet-sub-agree"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-sub-review"]'
+- press:
+    selector: '[data-testid="fleet-sub-allow-agent"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-sub-review"]'
+- press:
+    selector: '[data-testid="fleet-sub-allow-login"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-sub-review"]'
+- press:
+    selector: '[data-testid="fleet-sub-checked-branches"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-sub-review"]'
+- press:
+    selector: '[data-testid="fleet-sub-review"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Assign Claude Code under task T-141
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Read the public guide
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: current signed login for Claude Code
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Use Claude Code under Codex
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: task agent · Codex
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: task agent · Claude Code
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: USD 0.375
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: task-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-sub-review"]'
+- assert_not_visible: '[data-testid="fleet-sub-status"]'
+- press:
+    selector: '[data-testid="fleet-sub-review"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-confirm"]'
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-sub-status"]'
+- assert_text:
+    selector: '[data-testid="fleet-sub-status"]'
+    contains: refused
+- assert_not_visible: '[data-testid="fleet-sub-review"]'
+- assert_not_visible: '[data-testid="fleet-sub-title"]'
+- press:
+    selector: '[data-testid="fleet-sub-reload"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-sub-alternate"]'
+- assert_not_visible: '[data-testid="fleet-sub-login"]'
+- assert_disabled: '[data-testid="fleet-sub-review"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=sub-coordinator&alternate=signed
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-task-detail"]'
+- wait_for: '[data-testid="fleet-sub-alternate"]'
+- press:
+    selector: '[data-testid="fleet-sub-alternate"]'
+    key: Space
+- fill:
+    selector: '[data-testid="fleet-sub-title"]'
+    value: Read the public guide
+- press:
+    selector: '[data-testid="fleet-sub-agree"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-sub-review"]'
+- press:
+    selector: '[data-testid="fleet-sub-allow-agent"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-sub-review"]'
+- press:
+    selector: '[data-testid="fleet-sub-allow-login"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-sub-review"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_not_visible: '[data-testid="fleet-sub-route"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sub-alternate"]'
+- assert_not_visible: '[data-testid="fleet-sub-allow-agent"]'
+- assert_disabled: '[data-testid="fleet-sub-review"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=sub-coordinator&alternate=old
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-task-detail"]'
+- wait_for: '[data-testid="fleet-sub-title"]'
+- assert_not_visible: '[data-testid="fleet-sub-alternate"]'
+- fill:
+    selector: '[data-testid="fleet-sub-title"]'
+    value: Read the public guide
+- press:
+    selector: '[data-testid="fleet-sub-agree"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-sub-review"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Assign Codex under task T-141
+- click: '[data-testid="confirm-dialog-cancel"]'
+- assert_focus_on: '[data-testid="fleet-sub-review"]'
+- assert_not_visible: '[data-testid="fleet-sub-status"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=sub-coordinator&alternate=stale
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-task-detail"]'
+- wait_for: '[data-testid="fleet-sub-title"]'
+- assert_not_visible: '[data-testid="fleet-sub-alternate"]'
+- fill:
+    selector: '[data-testid="fleet-sub-title"]'
+    value: Read the public guide
+- press:
+    selector: '[data-testid="fleet-sub-agree"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-sub-review"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Assign Codex under task T-141
+- click: '[data-testid="confirm-dialog-cancel"]'
+- assert_focus_on: '[data-testid="fleet-sub-review"]'
+- assert_not_visible: '[data-testid="fleet-sub-status"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Verify the login boundary, withdraw old consent on edits and return focus on clear.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-KEY-01
+    - UI-PAT-06
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 12
+    - 13
+    - 15
+    - 22
+    - 25
+    - 26
+    - 28
+    - 30
+    - 32
+    - 34
+    - 36
+    - 38
+    - 40
+    checkpoints:
+    - step: 3
+      expectation: The isolated owner profile has loaded.
+    - step: 5
+      expectation: The original coordinator can be inspected.
+    - step: 7
+      expectation: Inspect the actual selected task.
+    - step: 8
+      expectation: Show the separate optional adapter.
+    - step: 9
+      expectation: Keep the original agent visible.
+    - step: 10
+      expectation: Identify the change and the unchanged parent.
+    - step: 11
+      expectation: No alternate login is selected by default.
+    - step: 14
+      expectation: The ordinary decision remains available.
+    - step: 16
+      expectation: Do not imply a verified account.
+    - step: 17
+      expectation: Keep the existing network boundary visible.
+    - step: 18
+      expectation: Do not carry over a different objective or approval.
+    - step: 19
+      expectation: Do not carry over a different objective or approval.
+    - step: 20
+      expectation: Do not carry over a different objective or approval.
+    - step: 21
+      expectation: Do not carry over a different objective or approval.
+    - step: 23
+      expectation: Do not hand off a credential.
+    - step: 24
+      expectation: Block permission checks until the objective is eligible.
+    - step: 27
+      expectation: One ordinary delegation consent is insufficient.
+    - step: 29
+      expectation: The target login still needs independent approval.
+    - step: 31
+      expectation: All currently required decisions have been made.
+    - step: 33
+      expectation: Changing the objective withdraws previous approvals.
+    - step: 35
+      expectation: One ordinary delegation consent is insufficient.
+    - step: 37
+      expectation: The target login still needs independent approval.
+    - step: 39
+      expectation: All currently required decisions have been made.
+    - step: 41
+      expectation: Clear the entire decision and restore the editing target.
+    - step: 42
+      expectation: Clear the alternate login decision.
+    - step: 43
+      expectation: Return to the original agent.
+    - step: 44
+      expectation: Nothing remains approved.
+    - step: 45
+      expectation: The owner controls handle this state without renderer errors.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 10
+    - 11
+    - 14
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+    - 23
+    - 24
+    - 27
+    - 29
+    - 31
+    - 33
+    - 35
+    - 37
+    - 39
+    - 41
+    - 42
+    - 43
+    - 44
+    - 45
+  - id: R2
+    requirement: Repeat the adapter, status, identities and reserved amount before one confirmation. Preserve a denial.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-KEY-01
+    - UI-PAT-06
+    actions:
+    - 46
+    - 48
+    - 50
+    - 56
+    - 58
+    - 59
+    - 61
+    - 63
+    - 65
+    - 67
+    - 77
+    - 80
+    - 82
+    - 87
+    checkpoints:
+    - step: 47
+      expectation: The isolated owner profile has loaded.
+    - step: 49
+      expectation: The original coordinator can be inspected.
+    - step: 51
+      expectation: Inspect the actual selected task.
+    - step: 52
+      expectation: The roster is complete.
+    - step: 53
+      expectation: Identify the inherited adapter.
+    - step: 54
+      expectation: Disclose the changed adapter for its branch.
+    - step: 55
+      expectation: Count pending and future children once.
+    - step: 57
+      expectation: Show exactly which login state must remain present.
+    - step: 60
+      expectation: One ordinary delegation consent is insufficient.
+    - step: 62
+      expectation: The target login still needs independent approval.
+    - step: 64
+      expectation: Every prior branch still needs confirmation.
+    - step: 66
+      expectation: All currently required decisions have been made.
+    - step: 68
+      expectation: The original main window owns the decision.
+    - step: 69
+      expectation: Check this part of the original, complete approval.
+    - step: 70
+      expectation: Check this part of the original, complete approval.
+    - step: 71
+      expectation: Check this part of the original, complete approval.
+    - step: 72
+      expectation: Check this part of the original, complete approval.
+    - step: 73
+      expectation: Check this part of the original, complete approval.
+    - step: 74
+      expectation: Check this part of the original, complete approval.
+    - step: 75
+      expectation: Check this part of the original, complete approval.
+    - step: 76
+      expectation: Check this part of the original, complete approval.
+    - step: 78
+      expectation: Cancelling from the keyboard returns to the review control.
+    - step: 79
+      expectation: Cancellation creates no task.
+    - step: 81
+      expectation: Open a fresh decision.
+    - step: 83
+      expectation: One response is visible.
+    - step: 84
+      expectation: The browser has no native owner authority.
+    - step: 85
+      expectation: Never retry this approval.
+    - step: 86
+      expectation: Do not retain an objective after a write.
+    - step: 88
+      expectation: The refreshed offer requires a new explicit decision.
+    - step: 89
+      expectation: Do not restore an old login consent.
+    - step: 90
+      expectation: No automatic submission is possible.
+    - step: 91
+      expectation: The owner controls handle this state without renderer errors.
+    results:
+    - 47
+    - 49
+    - 51
+    - 52
+    - 53
+    - 54
+    - 55
+    - 57
+    - 60
+    - 62
+    - 64
+    - 66
+    - 68
+    - 69
+    - 70
+    - 71
+    - 72
+    - 73
+    - 74
+    - 75
+    - 76
+    - 78
+    - 79
+    - 81
+    - 83
+    - 84
+    - 85
+    - 86
+    - 88
+    - 89
+    - 90
+    - 91
+  - id: R3
+    requirement: Do not transfer a pending decision to another root.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-KEY-01
+    - UI-PAT-06
+    actions:
+    - 92
+    - 94
+    - 96
+    - 99
+    - 100
+    - 101
+    - 103
+    - 105
+    - 107
+    - 109
+    checkpoints:
+    - step: 93
+      expectation: The isolated owner profile has loaded.
+    - step: 95
+      expectation: The original coordinator can be inspected.
+    - step: 97
+      expectation: Inspect the actual selected task.
+    - step: 98
+      expectation: Use an independent first appointment.
+    - step: 102
+      expectation: One ordinary delegation consent is insufficient.
+    - step: 104
+      expectation: The target login still needs independent approval.
+    - step: 106
+      expectation: All currently required decisions have been made.
+    - step: 108
+      expectation: Another task has no access to the original route.
+    - step: 110
+      expectation: Return to a fresh decision.
+    - step: 111
+      expectation: The prior alternate choice was discarded.
+    - step: 112
+      expectation: Require a new objective and fresh permissions.
+    - step: 113
+      expectation: The owner controls handle this state without renderer errors.
+    results:
+    - 93
+    - 95
+    - 97
+    - 98
+    - 102
+    - 104
+    - 106
+    - 108
+    - 110
+    - 111
+    - 112
+    - 113
+  - id: R4
+    requirement: Preserve the original action when the alternate capability or receipt is invalid.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-KEY-01
+    - UI-PAT-06
+    actions:
+    - 114
+    - 116
+    - 118
+    - 122
+    - 123
+    - 124
+    - 127
+    checkpoints:
+    - step: 115
+      expectation: The isolated owner profile has loaded.
+    - step: 117
+      expectation: The original coordinator can be inspected.
+    - step: 119
+      expectation: Inspect the actual selected task.
+    - step: 120
+      expectation: The first same-agent appointment is still valid.
+    - step: 121
+      expectation: No alternate action may be selected.
+    - step: 125
+      expectation: Only the ordinary appointment can be reviewed.
+    - step: 126
+      expectation: The original agent has not changed.
+    - step: 128
+      expectation: Return to the unmodified appointment.
+    - step: 129
+      expectation: Do not submit a cancelled appointment.
+    - step: 130
+      expectation: The owner controls handle this state without renderer errors.
+    results:
+    - 115
+    - 117
+    - 119
+    - 120
+    - 121
+    - 125
+    - 126
+    - 128
+    - 129
+    - 130
+  - id: R5
+    requirement: Preserve the original action when the alternate capability or receipt is invalid.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-KEY-01
+    - UI-PAT-06
+    actions:
+    - 131
+    - 133
+    - 135
+    - 139
+    - 140
+    - 141
+    - 144
+    checkpoints:
+    - step: 132
+      expectation: The isolated owner profile has loaded.
+    - step: 134
+      expectation: The original coordinator can be inspected.
+    - step: 136
+      expectation: Inspect the actual selected task.
+    - step: 137
+      expectation: The first same-agent appointment is still valid.
+    - step: 138
+      expectation: No alternate action may be selected.
+    - step: 142
+      expectation: Only the ordinary appointment can be reviewed.
+    - step: 143
+      expectation: The original agent has not changed.
+    - step: 145
+      expectation: Return to the unmodified appointment.
+    - step: 146
+      expectation: Do not submit a cancelled appointment.
+    - step: 147
+      expectation: The owner controls handle this state without renderer errors.
+    results:
+    - 132
+    - 134
+    - 136
+    - 137
+    - 138
+    - 142
+    - 143
+    - 145
+    - 146
+    - 147
+  visual:
+  - check: Inspect each agent identity and login status at full and narrow widths
+    method: manual
+    reason: Verify both languages, both themes, both font size endpoints, IME composition, keyboard completion and focus return
+      in the original main window. Check long task IDs and all branches.
+  native:
+  - check: Verify real delegate leases for both adapters
+    method: external
+    reason: Use the paired Linux CLI with orchestration_native_alternate_coordinator_can_only_delegate_to_its_own_adapter. Verify
+      both directions, grants, holds, replay denial and cancellation of the original root. Observe actual CLI and process isolation
+      separately.
+  - check: Verify original proofs through admission and cancellation
+    method: external
+    reason: Verify the exact selected test login, replacement of a slot or witness, removal of the approval between creation and
+      claim, a stale dialog, Vault lock and separate task admission. Check no credential reaches either the renderer or the original
+      agent.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-KEY-01
+- UI-PAT-06

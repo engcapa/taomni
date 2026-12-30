@@ -303,3 +303,113 @@ it("reports an old leaf ID as an uncertain reply and never retries it", async ()
   expect(refresh).not.toHaveBeenCalled();
   missing("title");
 });
+
+async function alternateBranch(mode = "signed", mixed = false) {
+  window.history.replaceState({}, "", "/?fleetFixture=sub-coordinator&alternate=" + mode + (mixed ? "&coordinators=mixed" : ""));
+  resetOrchestrationStub();
+  await open();
+}
+
+async function reviewAlternate(mixed = false) {
+  await alternateBranch("signed", mixed);
+  click("alternate");
+  input(title);
+  click("agree");
+  expect(field("review")).toBeDisabled();
+  click("allow-login");
+  expect(field("review")).toBeDisabled();
+  click("allow-agent");
+  if (mixed) {
+    expect(field("review")).toBeDisabled();
+    click("checked-branches");
+  }
+  field("review").focus();
+  click("review");
+  await screen.findByTestId("confirm-dialog-confirm");
+}
+
+it("clears the objective and decisions on adapter changes and explains the missing signed login", async () => {
+  await alternateBranch("unsigned");
+  input(title);
+  click("agree");
+  click("alternate");
+  expect(field("title")).toHaveValue("");
+  expect(field("agree")).not.toBeChecked();
+  expect(field("allow-agent")).toBeDisabled();
+  expect(field("login")).toHaveTextContent("No signed login is configured for Claude Code");
+  expect(field("route")).toHaveTextContent("Use Claude Code under Codex");
+  act(() => setLocale("zh-CN"));
+  expect(field("login")).toHaveTextContent("暂无签名登录");
+  expect(field("route")).toHaveTextContent("不会转交上级登录");
+  input(title);
+  click("agree");
+  click("allow-agent");
+  click("allow-login");
+  expect(field("review")).toBeEnabled();
+  input(title + " revised");
+  for (const name of ["agree", "allow-agent", "allow-login"]) expect(field(name)).not.toBeChecked();
+  click("clear");
+  expect(field("title")).toHaveFocus();
+  expect(field("alternate")).not.toBeChecked();
+  missing("login");
+  expect(writes()).toHaveLength(0);
+});
+
+it("repeats the selected adapter and login in the owner dialog and sends the complete approval once", async () => {
+  await reviewAlternate(true);
+  const row = fleet.getState().tasks.find((t) => t.id === "T-141")!;
+  const message = screen.getByTestId("confirm-dialog-message");
+  expect(message).toHaveTextContent("Assign Claude Code under task T-141");
+  expect(message).toHaveTextContent("current signed login for Claude Code");
+  expect(message).toHaveTextContent("task agent · Codex");
+  expect(message).toHaveTextContent("task agent · Claude Code");
+  expect(message).toHaveTextContent("USD 0.375");
+  await act(async () => { fireEvent.click(screen.getByTestId("confirm-dialog-cancel")); });
+  await waitFor(() => expect(field("review")).toHaveFocus());
+  expect(writes()).toHaveLength(0);
+  click("review");
+  const accept = await screen.findByTestId("confirm-dialog-confirm");
+  await act(async () => { fireEvent.click(accept); fireEvent.click(accept); });
+  expect(await screen.findByTestId(prefix + "status")).toHaveTextContent("refused");
+  expect(writes()).toHaveLength(1);
+  expect(writes()[0][1].request.params).toEqual({
+    runId: "run-billing-1", parentTaskId: "T-141", agentId: "Claude Code", title,
+    requestedScope: ["worktree:read", "delegate.task"],
+    spec: { delegateUnder: { review: row.additionalCoordinator, alternate: row.alternateCoordinator,
+      approvedAgent: true, approvedLogin: true, confirmed: true, oneReadOnlyChild: true, reviewedSiblings: true } },
+  });
+});
+
+it.each(["login", "capability", "vault", "proof"])("withdraws an alternate decision on a change of %s", async (kind) => {
+  await reviewAlternate();
+  const pending = acceptance();
+  const state = fleet.getState();
+  act(() => {
+    if (kind === "capability") fleet.setState({ capabilities: state.capabilities.filter((v) => v !== "delegate.alternateCoordinator") });
+    else if (kind === "vault") vault.setState({ state: "locked", securityEpoch: vault.getState().securityEpoch + 1 });
+    else fleet.setState({ tasks: state.tasks.map((task) => !task.alternateCoordinator ? task : {
+      ...task, alternateCoordinator: { ...task.alternateCoordinator,
+        ...(kind === "login" ? { signedLogin: false } : { review: "2".repeat(64) }) },
+    }) });
+  });
+  await waitFor(() => expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull());
+  await act(async () => { fireEvent.click(pending); });
+  expect(writes()).toHaveLength(0);
+  if (kind !== "vault") {
+    expect(field("title")).toHaveValue("");
+    expect(field("agree")).not.toBeChecked();
+    missing("allow-login");
+  }
+});
+
+it.each(["old", "stale"])("keeps the original action independent of a missing or invalid %s capability", async (mode) => {
+  await alternateBranch(mode);
+  missing("alternate");
+  input(title);
+  click("agree");
+  expect(field("review")).toBeEnabled();
+  click("review");
+  await screen.findByTestId("confirm-dialog-confirm");
+  expect(screen.getByTestId("confirm-dialog-message")).toHaveTextContent("Assign Codex under task T-141");
+  expect(writes()).toHaveLength(0);
+});

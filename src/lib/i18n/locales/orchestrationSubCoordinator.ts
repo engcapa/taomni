@@ -1,4 +1,11 @@
 export const subCoordinatorEN = {
+  branchAlternate: "Assign {target} instead of {source} for this branch",
+  branchIdentity: "Coordinator and read-only task agent · {agent}",
+  branchRoute: "Use {target} under {source}. Both tasks can read the worktree and receive their public objectives. This does not authorize model requests or transfer the parent’s login.",
+  branchSigned: "The current signed login for {agent} is required for both tasks. A change blocks dispatch.",
+  branchUnsigned: "No signed login is configured for {agent}. This approval cannot switch to a signed login. Local admission rules still apply.",
+  branchAllow: "I allow {agent} to receive this objective and read the worktree for this branch.",
+  branchLogin: "I checked the login status for {agent} and approve this assignment only while it stays unchanged.",
   branchAdd: "Assign another coordinator",
   branchRoom: "Existing coordinators {count} · Keep USD {amount} available for the new coordinator and all unassigned read-only tasks. Each task reserves its first turn only when assigned.",
   branchSummary: "{index}. Coordinator {id} ({state}) · {leaf}.",
@@ -28,6 +35,13 @@ export const subCoordinatorEN = {
 };
 
 export const subCoordinatorZHCN: typeof subCoordinatorEN = {
+  branchAlternate: "本次下级改用 {target}，上级仍为 {source}",
+  branchIdentity: "协调员和只读任务所用 Agent · {agent}",
+  branchRoute: "在 {source} 下指定 {target}。两个任务均可读取工作树并接收各自的公开目标。此次分配不授权模型请求，也不会转交上级登录。",
+  branchSigned: "两个任务均须使用 {agent} 当前的签名登录。登录变化后将停止派发。",
+  branchUnsigned: "{agent} 暂无签名登录。此次授权不允许改用签名登录，派发仍须满足本机准入条件。",
+  branchAllow: "我允许 {agent} 接收本次目标并读取此分支的工作树。",
+  branchLogin: "我已核对 {agent} 的登录状态，仅在状态保持不变时同意本次分配。",
   branchAdd: "追加一名下级协调员",
   branchRoom: "已有 {count} 名下级协调员。请为本次追加和全部尚未分配的只读任务留出 {amount} 美元。每个任务分配时才会预留首回合费用。",
   branchSummary: "{index}. 协调员 {id}（{state}）· {leaf}。",

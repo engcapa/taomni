@@ -340,7 +340,7 @@ impl OrchestrationStore {
     }
 
     #[cfg(target_os = "linux")]
-    fn verified_login(
+    pub(super) fn verified_login(
         &self,
         agent: &str,
         existing: Option<&str>,
@@ -367,7 +367,7 @@ impl OrchestrationStore {
     }
 
     #[cfg(not(target_os = "linux"))]
-    fn verified_login(
+    pub(super) fn verified_login(
         &self,
         _agent: &str,
         _existing: Option<&str>,
@@ -440,6 +440,11 @@ impl OrchestrationStore {
         let resumed = turn.id() != "turn-1";
         let managed = MANAGED_CLAIM.try_with(|slot| slot.replace(None)).is_ok();
         super::delegate_plan::check(self, task, managed)?;
+        let initial =
+            !managed && dispatch == task && matches!(turn, BudgetTurn::Scheduled("delegate-init"));
+        let assignment = super::delegate_plan::subplan::alternate::admission(
+            self, task, agent, managed, initial, now,
+        )?;
         super::budget_cycles::restricted::check_source(
             self, task, dispatch, scopes, origins, automation, explicit, managed, now,
         )?;
@@ -530,6 +535,9 @@ impl OrchestrationStore {
             != super::model_gateway::reserved_slot(login.as_ref().and_then(|l| l.slot.as_deref()))
         {
             return Err(invalid());
+        }
+        if let Some(assignment) = assignment {
+            assignment.match_login(login.as_ref())?;
         }
         self.check_billing_pin(dispatch, login.as_ref().map(|l| &l.identity))?;
         #[cfg(target_os = "linux")]

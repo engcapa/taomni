@@ -56,6 +56,7 @@ export interface OrchestrationTask {
   delegatePlan?: import("./delegatePlan").DelegatePlan;
   subCoordinator?: import("./subCoordinator").SubCoordinator;
   additionalCoordinator?: import("./subCoordinator").SubCoordinator;
+  alternateCoordinator?: import("./subCoordinator").AlternateCoordinator;
   acpTextPeerRef?: string | null;
   acpOutputPeerRef?: string;
   ptyInterruptedExit?: import("./ptyInterruptedExit").PtyInterruptedExit;

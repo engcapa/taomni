@@ -34,7 +34,7 @@ fn sha256_hex(input: &str) -> String {
     hex::encode(hasher.finalize())
 }
 
-fn slugify(input: &str) -> String {
+pub(super) fn slugify(input: &str) -> String {
     let s: String = input
         .to_lowercase()
         .chars()

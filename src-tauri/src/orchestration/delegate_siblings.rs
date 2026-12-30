@@ -207,12 +207,20 @@ pub(super) fn read(
             return Err(denied());
         }
         let id = &record.child;
-        let active = checked(s, run, id, parent, agent, amount, now)?;
-        let child = leaf(s, id, run, agent, amount, now)?;
+        let assigned = record
+            .alternate
+            .as_ref()
+            .map_or(agent, |a| a.target.as_str());
+        let active = checked(s, run, id, parent, assigned, amount, now)?;
+        let child = leaf(s, id, run, assigned, amount, now)?;
         if child.is_some() && active.dispatch.is_none() {
             return Err(denied());
         }
-        let summary = json!({"taskId":id,"state":active.state,"leaf":child.as_ref().map(|c|&c.0)});
+        let mut summary =
+            json!({"taskId":id,"state":active.state,"leaf":child.as_ref().map(|c|&c.0)});
+        if record.alternate.is_some() {
+            summary["agentId"] = json!(assigned);
+        }
         let proof = digest(json!([
             record.audit(s.generation()),
             active.stamp,

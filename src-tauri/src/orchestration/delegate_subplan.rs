@@ -18,6 +18,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+#[path = "delegate_alternate.rs"]
+pub(in crate::orchestration) mod alternate;
 #[path = "delegate_siblings.rs"]
 mod siblings;
 
@@ -144,14 +146,17 @@ pub(super) fn preview(
     s: &OrchestrationStore,
     parent: &str,
     now: i64,
-) -> Result<(&'static str, Value)> {
+) -> Result<(&'static str, Value, Option<Value>)> {
     let root = available(s, parent, now)?;
     let key = if root.previous.is_empty() {
         "subCoordinator"
     } else {
         "additionalCoordinator"
     };
-    Ok((key, root.view))
+    let alternative = alternate::candidate(s, &root, now)
+        .ok()
+        .map(|(_, view)| view);
+    Ok((key, root.view, alternative))
 }
 
 fn valid_title(title: &str) -> bool {
@@ -177,6 +182,8 @@ struct Record {
     child: String,
     specification: String,
     approval: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    alternate: Option<alternate::Assignment>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     previous: Vec<String>,
     at: i64,
@@ -237,12 +244,24 @@ pub(in crate::orchestration) fn create(
     if !root.previous.is_empty() {
         approved["delegateUnder"]["reviewedSiblings"] = json!(true);
     }
-    if root.run != p.run_id || root.agent != p.agent_id || p.spec != approved {
+    let alternate = if root.agent == p.agent_id {
+        None
+    } else {
+        let (assignment, view) = alternate::candidate(s, &root, now)?;
+        if assignment.target != p.agent_id {
+            return Err(denied());
+        }
+        approved["delegateUnder"]["alternate"] = view;
+        approved["delegateUnder"]["approvedAgent"] = json!(true);
+        approved["delegateUnder"]["approvedLogin"] = json!(true);
+        Some(assignment)
+    };
+    if root.run != p.run_id || p.spec != approved {
         return Err(denied());
     }
     let mut child = p.clone();
     child.spec = json!({"objective":p.title,"strictBudget":true});
-    if root.agent == "acp-v2" {
+    if p.agent_id == "acp-v2" {
         child.spec["acpPeerRef"] = json!(acp_peer::Pin::configured()?.binding());
     }
     // Use the same inheritance, delegation ceiling and initial reserve as
@@ -266,7 +285,8 @@ pub(in crate::orchestration) fn create(
         at: now,
         approval: digest(approved),
         previous: root.previous,
-        specification: specification(s, &created.0, parent)?,
+        specification: specification(s, &created.0, parent, alternate.as_ref())?,
+        alternate,
     };
     s.conn
         .execute(
@@ -290,18 +310,23 @@ pub(in crate::orchestration) fn create(
     Ok(created)
 }
 
-fn specification(s: &OrchestrationStore, task: &str, parent: &str) -> Result<String> {
+fn specification(
+    s: &OrchestrationStore,
+    task: &str,
+    parent: &str,
+    assignment: Option<&alternate::Assignment>,
+) -> Result<String> {
     let raw:String=s.conn.query_row(
         "SELECT json_array(c.id,c.run_id,c.title,c.agent_id,c.branch,c.requested_scope_json,
                    c.spec_json,c.created_at,c.role,c.depth,p.id,dt.grant_id)
          FROM tasks c JOIN tasks p ON p.id=c.parent_task_id AND p.run_id=c.run_id
          JOIN delegated_tasks dt ON dt.task_id=c.id
          WHERE c.id=?1 AND p.id=?2 AND c.role='coordinator' AND c.depth=1 AND p.depth=0
-            AND c.agent_id=p.agent_id AND json_extract(c.spec_json,'$.objective')=c.title
+            AND c.agent_id=coalesce(?3,p.agent_id) AND json_extract(c.spec_json,'$.objective')=c.title
             AND json_extract(c.spec_json,'$.role')='coordinator' AND json_extract(c.spec_json,'$.subCoordinator')=1
             AND c.requested_scope_json='[\"worktree:read\",\"delegate.task\"]'
             AND NOT EXISTS (SELECT 1 FROM task_deps WHERE task_id=c.id)",
-        params![task,parent],|r|r.get(0)
+        params![task,parent,assignment.map(|a|a.target.as_str())],|r|r.get(0)
     ).map_err(|_|denied())?;
     Ok(digest(json!([s.generation(), raw])))
 }
@@ -314,18 +339,19 @@ pub(in crate::orchestration) fn verify(s: &OrchestrationStore, task: &str, now: 
 }
 
 fn verified(s: &OrchestrationStore, task: &str, now: i64) -> Result<Record> {
-    let (raw,run,parent,agent,key):(String,String,String,String,String)=s.conn.query_row(
-        "SELECT a.value_json,c.run_id,c.parent_task_id,c.agent_id,a.key FROM tasks c
+    let (raw,run,parent,agent,key,lead):(String,String,String,String,String,String)=s.conn.query_row(
+        "SELECT a.value_json,c.run_id,c.parent_task_id,c.agent_id,a.key,p.agent_id FROM tasks c
+         JOIN tasks p ON p.id=c.parent_task_id AND p.run_id=c.run_id AND p.role='coordinator'
          JOIN settings a ON a.key IN ('delegate.plan.v1.branch.'||c.parent_task_id,
             'delegate.plan.v1.sibling.'||c.parent_task_id||'.'||c.id) AND json_extract(a.value_json,'$.child')=c.id
          JOIN delegated_tasks dt ON dt.task_id=c.id
          JOIN dispatches d ON d.task_id=c.parent_task_id AND d.id=json_extract(a.value_json,'$.dispatch')
          JOIN grants g ON g.id=d.grant_set_id AND g.dispatch_id=d.id AND g.id=dt.grant_id AND g.run_id=c.run_id
-         WHERE c.id=?1 AND d.epoch=1 AND d.attempt_seq=1 AND d.agent_id=c.agent_id AND d.environment_id='local'
+         WHERE c.id=?1 AND d.epoch=1 AND d.attempt_seq=1 AND d.agent_id=p.agent_id AND d.environment_id='local'
            AND d.submission='accepted' AND g.parent_grant_id IS NULL AND json_extract(a.value_json,'$.grant')=g.id
            AND a.updated_at=json_extract(a.value_json,'$.at') AND a.updated_at=c.created_at
            AND NOT EXISTS(SELECT 1 FROM dispatches x WHERE x.task_id=c.id AND (x.attempt_seq<>1 OR x.environment_id<>'local'))",
-        [task],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?))
+        [task],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?))
     ).map_err(|_|denied())?;
     let record: Record = serde_json::from_str(&raw).map_err(|_| denied())?;
     check_status(s, &parent)?;
@@ -336,7 +362,7 @@ fn verified(s: &OrchestrationStore, task: &str, now: i64) -> Result<Record> {
         || record.at > now
         || record.at <= 0
         || record.root_review != review(s, &parent, false)?.digest
-        || record.specification != specification(s, task, &parent)?
+        || record.specification != specification(s, task, &parent, record.alternate.as_ref())?
         || record.lineage != grant_lineage::dispatch_binding(s, &run, &record.dispatch, now)?
         || json!(record).to_string() != raw
     {
@@ -360,7 +386,12 @@ fn verified(s: &OrchestrationStore, task: &str, now: i64) -> Result<Record> {
     if !audit {
         return Err(denied());
     }
-    acp_peer::check_claim(s, &parent, &agent)?;
+    if let Some(assignment) = &record.alternate {
+        assignment.recheck(s, &lead, &agent, now)?;
+    } else if lead != agent {
+        return Err(denied());
+    }
+    acp_peer::check_claim(s, &parent, &lead)?;
     acp_peer::check_claim(s, task, &agent)?;
     Ok(record)
 }

@@ -38,14 +38,20 @@ function coordinatorPreview(task: OrchestrationTask, mode: string | null) {
     revision: task.revision, runId: task.runId, agentId: "Codex", turnNano: "125000000",
     committedNano: "125000000", limitNano: "500000000", expiresAtMs: Date.now() + 600_000,
   };
-  if (!mode) return { subCoordinator: base };
-  return { additionalCoordinator: {
+  const route = new URLSearchParams(location.search).get("alternate");
+  const other = route ? { alternateCoordinator: {
+    review: (route === "stale" ? base.review : "1".repeat(64)),
+    targetAgentId: "Claude Code" as const, signedLogin: route === "signed",
+  } } : {};
+  if (!mode) return { subCoordinator: base, ...other };
+  return { ...other, additionalCoordinator: {
     ...base, review: "7".repeat(64), committedNano: "500000000",
     limitNano: mode === "short" ? "874999999" : "875000000",
     siblings: [
       { taskId: "task-" + "a".repeat(32), state: "running" as const,
         leaf: { taskId: "task-" + "b".repeat(32), state: "ready" as const } },
-      { taskId: "task-" + "c".repeat(32), state: "ready" as const, leaf: null },
+      { taskId: "task-" + "c".repeat(32), state: "ready" as const, leaf: null,
+        ...(mode === "mixed" ? { agentId: "Claude Code" as const } : {}) },
     ],
   } };
 }
@@ -177,6 +183,8 @@ export function subscriptionFixture(
     ...(fixture === "usage-import" ? { windowLabel: "main", capabilities: ["usage.import.progress", "usage.import.source", "usage-ledger"] } : {}),
     ...(fixture === "sub-coordinator" ? { windowLabel: "main",
       capabilities: ["delegate.plan", "delegate.status", "delegate.subCoordinator", "run.plan",
+        ...(["signed", "unsigned", "stale"].includes(new URLSearchParams(location.search).get("alternate") ?? "")
+          ? ["delegate.alternateCoordinator"] : []),
         ...(coordinators && coordinators !== "old" ? ["delegate.additionalCoordinator"] : [])] } : {}),
     ...(fixture === "worktree-input" ? { windowLabel: "main", capabilities: ["worktree.input", "run.plan",
       ...(new URLSearchParams(location.search).has("generator") ? ["worktree.setup"] : [])] } : {}),

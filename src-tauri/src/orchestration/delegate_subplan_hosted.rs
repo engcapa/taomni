@@ -50,6 +50,52 @@ fn orchestration_native_sibling_coordinators_keep_their_own_leaves_until_the_roo
     listener.stop();
 }
 
+#[test]
+#[ignore = "requires the paired delegate CLI for each local Linux adapter and an isolated profile"]
+fn orchestration_native_alternate_coordinator_can_only_delegate_to_its_own_adapter() {
+    for (source, target) in [("Codex", "Claude Code"), ("Claude Code", "Codex")] {
+        let f = setup(source, "640");
+        let listener = Listener::start(&f.owner).unwrap();
+        let branch = super::alternate::appoint(&f);
+        let child = claim(&f.owner);
+        assert_eq!(child.task_id, branch);
+        use_pair_for(&f, &child, target, |leaf| {
+            let worker = claim(&f.owner);
+            assert_eq!(worker.task_id, leaf);
+            assert_eq!(f.count(), 3);
+            assert_eq!(f.reserve(), "240");
+            let matching: u32 = f
+                .owner
+                .store_guard()
+                .unwrap()
+                .conn
+                .query_row(
+                    "SELECT count(*) FROM tasks t JOIN dispatches d ON d.task_id=t.id
+                WHERE t.id IN (?1,?2) AND t.agent_id=?3 AND d.agent_id=t.agent_id",
+                    params![branch, leaf, target],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(matching, 2);
+            stop(&f);
+            let stopping: u32 = f
+                .owner
+                .store_guard()
+                .unwrap()
+                .conn
+                .query_row(
+                    "SELECT count(*) FROM dispatches WHERE id IN (?1,?2,?3)
+                 AND state='stopping' AND outcome='cancelled' AND slot_held=1",
+                    params![worker.dispatch_id, child.dispatch_id, f.root.dispatch_id],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(stopping, 3);
+        });
+        listener.stop();
+    }
+}
+
 fn stop(f: &Fixture) {
     assert!(
         call(
@@ -79,6 +125,10 @@ fn cancelled(f: &Fixture, leaf: &str, branch: &str) {
 }
 
 fn use_pair(f: &Fixture, child: &ClaimedDispatch, after: impl FnOnce(&str)) {
+    use_pair_for(f, child, "Codex", after)
+}
+
+fn use_pair_for(f: &Fixture, child: &ClaimedDispatch, agent: &str, after: impl FnOnce(&str)) {
     let (regular, token) = f.tokens(child);
     let pair =
         PublishedLease::publish_pair(f.dir.path(), &child.dispatch_id, &regular, Some(&token))
@@ -88,7 +138,7 @@ fn use_pair(f: &Fixture, child: &ClaimedDispatch, after: impl FnOnce(&str)) {
         .env("TAOMNI_RUN_ID", &child.run_id)
         .env("TAOMNI_TASK_ID", &child.task_id)
         .env("TAOMNI_DISPATCH_ID", &child.dispatch_id)
-        .env("TAOMNI_AGENT_ID", "Codex")
+        .env("TAOMNI_AGENT_ID", agent)
         .env("TAOMNI_PROFILE_DIR", f.dir.path())
         .env("TAOMNI_LEASE_FILE", pair.with_extension("delegate.lease"))
         .args(["orchestration", "delegate-mcp"])

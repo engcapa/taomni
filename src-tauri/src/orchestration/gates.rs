@@ -401,6 +401,7 @@ impl OrchestrationStore {
                 "delegate.status".into(),
                 #[cfg(target_os = "linux")]
                 "delegate.subCoordinator".into(),
+                #[cfg(target_os = "linux")]
                 "delegate.additionalCoordinator".into(),
             ]
             .into_iter()
@@ -410,6 +411,8 @@ impl OrchestrationStore {
                     && !self.conn.is_readonly("main").unwrap_or(true))
                 .then(|| {
                     [
+                        #[cfg(target_os = "linux")]
+                        "delegate.alternateCoordinator".to_owned(),
                         "billing.deliveryPickup".to_owned(),
                         "usage.dispatchAttribution".to_owned(),
                         #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]

@@ -314,5 +314,7 @@ mod hosted;
 #[path = "delegate_subplan_security_tests.rs"]
 mod security;
 
+#[path = "delegate_alternate_tests.rs"]
+mod alternate;
 #[path = "delegate_sibling_tests.rs"]
 mod siblings;

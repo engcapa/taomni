@@ -525,6 +525,9 @@ jobs:
           timeout 10m cargo test --locked --lib orchestration_native_sibling_coordinators_keep_their_own_leaves_until_the_root_is_stopped -- --ignored --test-threads=1 2>&1 | tee ../evidence/delegate-branches.log
           grep -F 'orchestration_native_sibling_coordinators_keep_their_own_leaves_until_the_root_is_stopped ... ok' ../evidence/delegate-branches.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/delegate-branches.log
+          timeout 10m cargo test --locked --lib orchestration_native_alternate_coordinator_can_only_delegate_to_its_own_adapter -- --ignored --test-threads=1 2>&1 | tee ../evidence/delegate-adapter.log
+          grep -Fx 'test orchestration::delegate_plan::tests::subplan_tests::hosted::orchestration_native_alternate_coordinator_can_only_delegate_to_its_own_adapter ... ok' ../evidence/delegate-adapter.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/delegate-adapter.log
           timeout 5m cargo test --locked --lib orchestration_native_reviewed_model_denial -- --ignored --test-threads=1 2>&1 | tee ../evidence/model-denial.log
           grep -F 'orchestration_native_reviewed_model_denial ... ok' ../evidence/model-denial.log
           timeout 5m cargo test --locked --lib orchestration_native_reviewed_responses_denial -- --ignored --test-threads=1 2>&1 | tee ../evidence/responses-denial.log

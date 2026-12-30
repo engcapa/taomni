@@ -4605,6 +4605,11 @@
 - `[data-testid="fleet-sub-room"]` — display [optional] — F-WS-6.fleet-sub-room
 - `[data-testid="fleet-sub-branches"]` — display [optional] — F-WS-6.fleet-sub-branches
 - `[data-testid="fleet-sub-checked-branches"]` — interactive [optional] — F-WS-6.fleet-sub-checked-branches
+- `[data-testid="fleet-sub-alternate"]` — interactive [optional] — F-WS-6.fleet-sub-alternate
+- `[data-testid="fleet-sub-route"]` — display [optional] — F-WS-6.fleet-sub-route
+- `[data-testid="fleet-sub-login"]` — display [optional] — F-WS-6.fleet-sub-login
+- `[data-testid="fleet-sub-allow-agent"]` — interactive [optional] — F-WS-6.fleet-sub-allow-agent
+- `[data-testid="fleet-sub-allow-login"]` — interactive [optional] — F-WS-6.fleet-sub-allow-login
 - `[data-testid="fleet-sub-agree"]` — interactive [optional] — F-WS-6.fleet-sub-agree
 - `[data-testid="fleet-sub-review"]` — interactive [optional] — F-WS-6.fleet-sub-review
 - `[data-testid="fleet-sub-clear"]` — interactive [optional] — F-WS-6.fleet-sub-clear

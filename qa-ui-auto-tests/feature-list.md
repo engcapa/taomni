@@ -19356,6 +19356,26 @@ controls:
   selector: '[data-testid="fleet-sub-checked-branches"]'
   kind: interactive
   optional: true
+- id: fleet-sub-alternate
+  selector: '[data-testid="fleet-sub-alternate"]'
+  kind: interactive
+  optional: true
+- id: fleet-sub-route
+  selector: '[data-testid="fleet-sub-route"]'
+  kind: display
+  optional: true
+- id: fleet-sub-login
+  selector: '[data-testid="fleet-sub-login"]'
+  kind: display
+  optional: true
+- id: fleet-sub-allow-agent
+  selector: '[data-testid="fleet-sub-allow-agent"]'
+  kind: interactive
+  optional: true
+- id: fleet-sub-allow-login
+  selector: '[data-testid="fleet-sub-allow-login"]'
+  kind: interactive
+  optional: true
 - id: fleet-sub-agree
   selector: '[data-testid="fleet-sub-agree"]'
   kind: interactive
@@ -22490,6 +22510,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R881–R885 的 TC-AGENT-207 核对 Codex 和 Claude Code 之间本人指定的下级、登录边界、名单、逐项授权、旧凭据和切换后清空。跨进程、真实登录与撤权另需托管。
 
 R876–R880 的 TC-AGENT-206 覆盖 Linux 主窗口本人逐版撤销与重做公开笔记，双向共用四份及 16 KiB 上限，复核当前原文、后续副本、分叉丢弃与新决定。TC-UIC-DLG-agent-note-timeline-browser 复核独立入口焦点。普通编辑器、失联回查、重启与备份另需托管检验。
 

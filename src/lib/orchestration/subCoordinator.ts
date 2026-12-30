@@ -7,7 +7,14 @@ interface ExistingTask {
   state: "ready" | "running";
 }
 
+export interface AlternateCoordinator {
+  review: string;
+  targetAgentId: "Claude Code" | "Codex";
+  signedLogin: boolean;
+}
+
 export interface CoordinatorBranch extends ExistingTask {
+  agentId?: AlternateCoordinator["targetAgentId"];
   leaf: ExistingTask | null;
 }
 
@@ -30,7 +37,23 @@ const fields = ["review", "parentTaskId", "runId", "agentId", "dispatchId", "rev
 const id = (value: unknown): value is string => typeof value === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(value);
 const positive = (value: unknown): value is string => typeof value === "string" && /^[1-9][0-9]{0,17}$/.test(value);
 
-function reviewedBranches(root: string, rows: CoordinatorBranch[]) {
+function alternateAgent(source: string) {
+  return source === "Codex" ? "Claude Code" : source === "Claude Code" ? "Codex" : null;
+}
+
+export function alternateOffer(task: OrchestrationTask, view: SubCoordinator, capabilities: string[]) {
+  const next = task.alternateCoordinator;
+  if (!capabilities.includes("delegate.alternateCoordinator") || !next || typeof next !== "object"
+    || Array.isArray(next) || Object.keys(next).length !== 3
+    || !["review", "targetAgentId", "signedLogin"].every((key) => Object.hasOwn(next, key))
+    || task.agentId !== view.agentId || view !== (task.subCoordinator ?? task.additionalCoordinator)
+    || typeof next.targetAgentId !== "string" || next.targetAgentId !== alternateAgent(view.agentId)
+    || typeof next.review !== "string" || !/^[a-f0-9]{64}$/.test(next.review)
+    || next.review === view.review || typeof next.signedLogin !== "boolean") return null;
+  return next;
+}
+
+function reviewedBranches(root: string, rows: CoordinatorBranch[], agent: string, canChange: boolean) {
   if (!Array.isArray(rows) || rows.length < 1 || rows.length > 7) return null;
   const seen = new Set([root]);
   let leaves = 0;
@@ -43,7 +66,9 @@ function reviewedBranches(root: string, rows: CoordinatorBranch[]) {
     return true;
   }
   for (const branch of rows) {
-    if (!add(branch, ["taskId", "state", "leaf"])) return null;
+    const different = branch && Object.hasOwn(branch, "agentId");
+    if (different && (!canChange || typeof branch.agentId !== "string" || branch.agentId !== alternateAgent(agent))) return null;
+    if (!add(branch, ["taskId", "state", "leaf", ...(different ? ["agentId"] : [])])) return null;
     if (branch.leaf === null) continue;
     if (branch.state !== "running" || !add(branch.leaf, ["taskId", "state"])) return null;
     leaves++;
@@ -70,7 +95,7 @@ export function subCoordinatorOffer(task: OrchestrationTask | undefined, capabil
   if (!validDelegateBudget(budget) || !delegateScope(task.requestedScope, budget)) return null;
   const turn = BigInt(view.turnNano);
   const committed = BigInt(view.committedNano);
-  const capacity = additional ? reviewedBranches(task.id, view.siblings!) : { held: 1n, needed: 2n };
+  const capacity = additional ? reviewedBranches(task.id, view.siblings!, view.agentId, capabilities.includes("delegate.alternateCoordinator")) : { held: 1n, needed: 2n };
   return capacity && committed >= capacity.held * turn
     && committed + capacity.needed * turn <= BigInt(view.limitNano) ? view : null;
 }
@@ -82,12 +107,13 @@ export function validCoordinatorTitle(text: string) {
     && !/\beyJ[\w-]{6,}\.[\w-]{8,}\.[\w-]{8,}/.test(text);
 }
 
-export function coordinatorParameters(view: SubCoordinator, title: string) {
+export function coordinatorParameters(view: SubCoordinator, title: string, alternate?: AlternateCoordinator) {
   return {
-    runId: view.runId, parentTaskId: view.parentTaskId, agentId: view.agentId, title,
+    runId: view.runId, parentTaskId: view.parentTaskId, agentId: alternate?.targetAgentId ?? view.agentId, title,
     requestedScope: ["worktree:read", "delegate.task"],
     spec: { delegateUnder: {
       review: view, confirmed: true, oneReadOnlyChild: true, ...(view.siblings ? { reviewedSiblings: true } : {}),
+      ...(alternate ? { alternate, approvedAgent: true, approvedLogin: true } : {}),
     } },
   };
 }
