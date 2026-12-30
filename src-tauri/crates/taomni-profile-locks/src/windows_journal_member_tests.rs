@@ -305,3 +305,6 @@ mod published;
 
 #[path = "windows_uncommitted_member_tests.rs"]
 mod uncommitted;
+
+#[path = "windows_replaced_member_tests.rs"]
+mod replaced;

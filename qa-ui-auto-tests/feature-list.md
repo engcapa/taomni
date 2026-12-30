@@ -13945,6 +13945,46 @@ controls:
   selector: '[data-testid="backup-journal-phase"]'
   kind: interactive
   optional: true
+- id: backup-replaced-guide
+  selector: '[data-testid="backup-replaced-guide"]'
+  kind: display
+  optional: true
+- id: backup-replaced-command
+  selector: '[data-testid="backup-replaced-command"]'
+  kind: display
+  optional: true
+- id: backup-replaced-result
+  selector: '[data-testid="backup-replaced-result"]'
+  kind: interactive
+  optional: true
+- id: backup-replaced-families
+  selector: '[data-testid="backup-replaced-families"]'
+  kind: interactive
+  optional: true
+- id: backup-replaced-primaries
+  selector: '[data-testid="backup-replaced-primaries"]'
+  kind: interactive
+  optional: true
+- id: backup-replaced-sidecars
+  selector: '[data-testid="backup-replaced-sidecars"]'
+  kind: interactive
+  optional: true
+- id: backup-replaced-mismatch
+  selector: '[data-testid="backup-replaced-mismatch"]'
+  kind: display
+  optional: true
+- id: backup-replaced-order
+  selector: '[data-testid="backup-replaced-order"]'
+  kind: interactive
+  optional: true
+- id: backup-replaced-confirm
+  selector: '[data-testid="backup-replaced-confirm"]'
+  kind: interactive
+  optional: true
+- id: backup-replaced-next
+  selector: '[data-testid="backup-replaced-next"]'
+  kind: display
+  optional: true
 - id: backup-uncommitted-guide
   selector: '[data-testid="backup-uncommitted-guide"]'
   kind: display
@@ -20864,6 +20904,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R681–R685 的 TC-AGENT-167 核对 Windows 未提交日志中现用主库已替换的独立离线说明，复核原清单顺序、逐库伴随文件和单个 Agent 编号权限保护。真实 NTFS、用户历史、CLI 和正常重启回滚需另取托管证据。
 
 R676–R680 的 TC-AGENT-166 核对只读计划可选样例的本机预览、改选、空清单、键盘撤回、双重同意、原任务与拒绝。实际 Git、落盘、隔离目录、进程退出与清理需 Linux 托管取证。
 

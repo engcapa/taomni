@@ -6422,6 +6422,16 @@
 - `[data-testid="backup-previous-panel"]` — display [optional] — F-BACKUP-1.backup-previous-panel
 - `[data-testid="backup-previous-clear"]` — interactive [optional] — F-BACKUP-1.backup-previous-clear
 - `[data-testid="backup-journal-phase"]` — interactive [optional] — F-BACKUP-1.backup-journal-phase
+- `[data-testid="backup-replaced-guide"]` — display [optional] — F-BACKUP-1.backup-replaced-guide
+- `[data-testid="backup-replaced-command"]` — display [optional] — F-BACKUP-1.backup-replaced-command
+- `[data-testid="backup-replaced-result"]` — interactive [optional] — F-BACKUP-1.backup-replaced-result
+- `[data-testid="backup-replaced-families"]` — interactive [optional] — F-BACKUP-1.backup-replaced-families
+- `[data-testid="backup-replaced-primaries"]` — interactive [optional] — F-BACKUP-1.backup-replaced-primaries
+- `[data-testid="backup-replaced-sidecars"]` — interactive [optional] — F-BACKUP-1.backup-replaced-sidecars
+- `[data-testid="backup-replaced-mismatch"]` — display [optional] — F-BACKUP-1.backup-replaced-mismatch
+- `[data-testid="backup-replaced-order"]` — interactive [optional] — F-BACKUP-1.backup-replaced-order
+- `[data-testid="backup-replaced-confirm"]` — interactive [optional] — F-BACKUP-1.backup-replaced-confirm
+- `[data-testid="backup-replaced-next"]` — display [optional] — F-BACKUP-1.backup-replaced-next
 - `[data-testid="backup-uncommitted-guide"]` — display [optional] — F-BACKUP-1.backup-uncommitted-guide
 - `[data-testid="backup-uncommitted-command"]` — display [optional] — F-BACKUP-1.backup-uncommitted-command
 - `[data-testid="backup-uncommitted-result"]` — interactive [optional] — F-BACKUP-1.backup-uncommitted-result

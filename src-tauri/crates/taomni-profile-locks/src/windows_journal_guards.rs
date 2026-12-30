@@ -2,6 +2,7 @@
 //! The separate journal review pins the original private control
 //! files and stable state lock without joining or creating a profile.
 use super::*;
+use crate::committed_journal::Observed;
 use crate::committed_journal::{CONTROL_LIMIT, STATE_LIMIT, parse, parse_uncommitted};
 use std::io::{Read, Seek};
 use zeroize::Zeroizing;
@@ -41,6 +42,13 @@ pub(super) fn verify_hash(
     left: &mut u64,
     primary: bool,
 ) -> io::Result<()> {
+    if hash_file(file, left, primary)? != expected {
+        return Err(unsafe_object());
+    }
+    Ok(())
+}
+
+fn hash_file(file: &File, left: &mut u64, primary: bool) -> io::Result<String> {
     let bytes = size(file)?;
     if primary && bytes == 0 {
         return Err(unsafe_object());
@@ -62,10 +70,10 @@ pub(super) fn verify_hash(
             .ok_or_else(unsafe_object)?;
         hash.update(&buffer[..n]);
     }
-    if total != bytes || hex::encode(hash.finalize()) != expected {
+    if total != bytes {
         return Err(unsafe_object());
     }
-    Ok(())
+    Ok(hex::encode(hash.finalize()))
 }
 
 pub(super) fn item<'a>(entries: &'a Entries, name: &str) -> io::Result<&'a File> {
@@ -164,12 +172,12 @@ pub(super) struct Profile {
     locks: Region,
     migration: Option<Region>,
     controls: Entries,
-    uncommitted: bool,
+    stage: Stage,
     documents: [[u8; 32]; 3],
 }
 
 impl Profile {
-    pub(super) fn open(path: &Path, uncommitted: bool) -> io::Result<(Self, Plan)> {
+    pub(super) fn open(path: &Path, stage: Stage) -> io::Result<(Self, Plan)> {
         let owner = Owner::open(path)?;
         let root = &owner.profile.pin;
         let volume = identified(&root.dir.handle, true)?.volume_serial_number;
@@ -230,7 +238,7 @@ impl Profile {
         let state = document(item(&controls, PROFILE_STATE)?, STATE_LIMIT)?;
         let intent = document(item(&controls, INTENT)?, CONTROL_LIMIT)?;
         let journal = document(item(&controls, JOURNAL)?, CONTROL_LIMIT)?;
-        let plan = if uncommitted {
+        let plan = if stage.before_commit() {
             parse_uncommitted(path, &state, &intent, &journal)
         } else {
             parse(path, &state, &intent, &journal)
@@ -249,7 +257,7 @@ impl Profile {
             locks,
             migration,
             controls,
-            uncommitted,
+            stage,
             documents,
         };
         result.check()?;
@@ -258,9 +266,27 @@ impl Profile {
 
     /// The controls include exclusive handles to the local SQLite families.
     /// Re-read them inside the same byte budget as the other copies.
-    pub(super) fn verify_active(&self, plan: &Plan, left: &mut u64) -> io::Result<()> {
-        if !self.uncommitted {
-            return Ok(());
+    pub(super) fn verify_active(
+        &self,
+        plan: &Plan,
+        left: &mut u64,
+    ) -> io::Result<Option<ReplacementProgress>> {
+        if !self.stage.before_commit() {
+            return Ok(None);
+        }
+        if self.stage == Stage::Replaced {
+            let progress = plan
+                .replacement_progress(|name| {
+                    Some(match self.controls.get(name)? {
+                        None => Observed::Absent,
+                        Some(entry) => Observed::File {
+                            bytes: size(&entry.file).ok()?,
+                            sha256: hash_file(&entry.file, left, name.ends_with(".db")).ok()?,
+                        },
+                    })
+                })
+                .ok_or_else(unsafe_object)?;
+            return Ok(Some(progress));
         }
         plan.matching_active(|name, expected| match (self.controls.get(name), expected) {
             (Some(None), None) => true,
@@ -270,12 +296,14 @@ impl Profile {
             _ => false,
         })
         .ok_or_else(unsafe_object)?;
-        Ok(())
+        Ok(None)
     }
 
     pub(super) fn check(&self) -> io::Result<Vec<u8>> {
         self.owner.check()?;
-        let mut out = if self.uncommitted {
+        let mut out = if self.stage == Stage::Replaced {
+            b"taomni.agent.uncommitted-replaced-journal.v1\0".to_vec()
+        } else if self.stage == Stage::Uncommitted {
             b"taomni.agent.uncommitted-matching-journal.v1\0".to_vec()
         } else {
             b"taomni.agent.committed-journal.v1\0".to_vec()

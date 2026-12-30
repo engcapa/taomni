@@ -67,6 +67,15 @@ fn staged_fixture(
     profile: &Path,
     has_prior: bool,
 ) -> (PathBuf, PathBuf, Option<String>) {
+    staged_fixture_in_order(temp, profile, has_prior, false)
+}
+
+fn staged_fixture_in_order(
+    temp: &tempfile::TempDir,
+    profile: &Path,
+    has_prior: bool,
+    agent_first: bool,
+) -> (PathBuf, PathBuf, Option<String>) {
     let path = profile.join(DATABASE);
     let mut current = OrchestrationStore::open(&path, "live").unwrap();
     current.save_max_concurrent_slots(4).unwrap();
@@ -88,23 +97,20 @@ fn staged_fixture(
     let sessions = temp.path().join("sessions.db");
     database(&sessions, 4);
     let archive = temp.path().join("sessions.taobak");
-    pack_staged_archive(
-        &[
-            StagedFile {
-                archive_path: "databases/taomni.db".into(),
-                disk_path: sessions,
-            },
-            StagedFile {
-                archive_path: agent::ARCHIVE.into(),
-                disk_path: file,
-            },
-        ],
-        "unit",
-        "custom",
-        None,
-        &archive,
-    )
-    .unwrap();
+    let mut staged = [
+        StagedFile {
+            archive_path: "databases/taomni.db".into(),
+            disk_path: sessions,
+        },
+        StagedFile {
+            archive_path: agent::ARCHIVE.into(),
+            disk_path: file,
+        },
+    ];
+    if agent_first {
+        staged.swap(0, 1);
+    }
+    pack_staged_archive(&staged, "unit", "custom", None, &archive).unwrap();
     let prior = has_prior.then(|| {
         let backups = profile.join("backups");
         let _parent = agent::private_child(&backups).unwrap();
@@ -418,3 +424,6 @@ fn run_until(mismatched_generation: bool, has_prior: bool, after_compatibility: 
 
 #[path = "uncommitted_member_tests.rs"]
 mod uncommitted;
+
+#[path = "replaced_member_tests.rs"]
+mod replaced;

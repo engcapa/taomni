@@ -112,13 +112,15 @@ const ROLLBACK_BLOCKED: &str = concat!(
     "Keep the original instruction, journal, staging and every backup. Close all Taomni instances. ",
     "For a complete match with the original active files only, check ",
     "taomni-cli orchestration profile-privacy --agent-uncommitted-members --profile-dir \"<absolute-path>\" --json. ",
-    "Stop if active files changed or any ownership or access history is uncertain."
+    "For active primaries matching a nonempty prefix of the staged manifest instead, check ",
+    "taomni-cli orchestration profile-privacy --agent-replaced-members --profile-dir \"<absolute-path>\" --json. ",
+    "Stop if any file is unexplained or any ownership or access history is uncertain."
 );
 
 // Newer journals use canonical numbered copies for rollback and rotation.
 // Check readability before recover_restore can replace the original generation.
 // The ordinary rollback must still allow a partially replaced active family.
-// Only the separate offline ACL approval requires every current preimage.
+// The separate offline ACL reviews verify different active layouts.
 #[cfg(windows)]
 pub(super) fn check_numbered_permissions(root: &Path, journal: &RestoreJournal) -> Result<()> {
     let Some(plan) = journal.agent_copies.as_ref() else {
@@ -281,6 +283,38 @@ mod tests {
             existed: exists,
             saved_sha256: exists.then(|| "0".repeat(64)),
         }
+    }
+
+    #[test]
+    fn r681_startup_distinguishes_matching_and_replaced_offline_checks_without_authorizing_either()
+    {
+        let root = Path::new("owner");
+        let safety = Path::new("copy");
+        let rows = [
+            row(MEMBERS[0], 0, true),
+            row(MEMBERS[3], 1, false),
+            row(MEMBERS[2], 2, false),
+            row(MEMBERS[1], 3, false),
+        ];
+        let fail = |done| {
+            preflight(root, safety, &rows, done, |_| Err("private details".into())).unwrap_err()
+        };
+        let message = fail(false);
+        for mode in ["--agent-uncommitted-members", "--agent-replaced-members"] {
+            assert!(message.contains(mode));
+            assert!(!fail(true).contains(mode));
+        }
+        assert!(message.contains("nonempty prefix"));
+        for secret in [
+            "private details",
+            "--confirm-review",
+            "--ordinal",
+            "--agent-replaced-member ",
+            "--verified-read-only-history",
+        ] {
+            assert!(!message.contains(secret));
+        }
+        assert!(preflight(root, safety, &rows, false, |p| Ok(p == safety.join("0"))).is_ok());
     }
 
     #[test]

@@ -31,6 +31,7 @@ fn plan(old: usize, new: usize) -> Plan {
         id: "563f4779-1abd-4bee-8710-e2ee72af2db8".into(),
         previous: observed(old).map(|exists| exists.then(|| "a".repeat(64))),
         stage: BTreeMap::new(),
+        replacement_order: vec![],
         numbered,
     }
 }

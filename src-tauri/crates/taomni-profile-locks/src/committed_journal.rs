@@ -139,9 +139,14 @@ pub(crate) struct Saved {
     pub sha256: String,
 }
 
+pub(crate) type Staged = BTreeMap<&'static str, (String, u64)>;
+
 pub(crate) struct Plan {
     pub id: String,
-    pub stage: BTreeMap<&'static str, (String, u64)>,
+    pub stage: Staged,
+    // Distinct from lexical journal ordinals. Only an uncommitted
+    // instruction can identify the forward sequence being inspected.
+    pub replacement_order: Vec<&'static str>,
     pub previous: [Option<String>; 4],
     pub numbered: BTreeMap<u32, Saved>,
 }
@@ -174,7 +179,7 @@ fn same(input: &str, known: &Path) -> bool {
     normalize(input).is_some_and(|candidate| candidate == path)
 }
 
-fn staged(intent: Intent) -> Option<BTreeMap<&'static str, (String, u64)>> {
+fn staged(intent: Intent) -> Option<(Staged, Vec<&'static str>)> {
     let manifest = intent.manifest;
     if manifest.app_name != "Taomni"
         || manifest.format_version != 1
@@ -196,6 +201,7 @@ fn staged(intent: Intent) -> Option<BTreeMap<&'static str, (String, u64)>> {
         return None;
     }
     let mut stage = BTreeMap::new();
+    let mut order = Vec::new();
     let mut total = 0u64;
     for item in manifest.files {
         let name = match item.path.as_str() {
@@ -204,6 +210,7 @@ fn staged(intent: Intent) -> Option<BTreeMap<&'static str, (String, u64)>> {
             "databases/notes.db" => NOTES[0],
             _ => return None,
         };
+        order.push(name);
         total = total.checked_add(item.size_bytes)?;
         if item.size_bytes == 0
             || total > LIMIT
@@ -213,7 +220,7 @@ fn staged(intent: Intent) -> Option<BTreeMap<&'static str, (String, u64)>> {
             return None;
         }
     }
-    stage.contains_key(MEMBERS[0]).then_some(stage)
+    stage.contains_key(MEMBERS[0]).then_some((stage, order))
 }
 
 pub(crate) fn parse(profile: &Path, state: &[u8], intent: &[u8], journal: &[u8]) -> Option<Plan> {
@@ -221,8 +228,8 @@ pub(crate) fn parse(profile: &Path, state: &[u8], intent: &[u8], journal: &[u8])
 }
 
 // An uncommitted document is never admitted by any rotation entry point.
-// The offline owner must also prove every current preimage, not merely
-// the journal bit, before a single numbered member can be selected.
+// The offline owner must also prove every current role and exact version.
+// A journal bit alone never authorizes a numbered file selection.
 pub(crate) fn parse_uncommitted(
     profile: &Path,
     state: &[u8],
@@ -244,7 +251,7 @@ fn parse_phase(
     }
     let state: State = serde_json::from_slice(state).ok()?;
     let journal: Journal = serde_json::from_slice(journal).ok()?;
-    let stage = staged(serde_json::from_slice(intent).ok()?)?;
+    let (stage, order) = staged(serde_json::from_slice(intent).ok()?)?;
     let rotation = journal.agent_copies;
     let id = rotation.directory.strip_prefix("restore-")?;
     if journal.committed != committed
@@ -300,6 +307,7 @@ fn parse_phase(
     Some(Plan {
         id: id.to_owned(),
         stage,
+        replacement_order: if committed { vec![] } else { order },
         previous: rotation.previous,
         numbered,
     })
@@ -341,6 +349,13 @@ impl Plan {
         (originals.is_empty() && files + absent == self.stage.len() * 4).then_some((files, absent))
     }
 }
+
+#[path = "replacement_progress.rs"]
+mod replacement;
+#[cfg(windows)]
+pub(crate) use replacement::Observed;
+#[cfg(windows)]
+pub use replacement::ReplacementProgress;
 
 #[path = "rotation_progress.rs"]
 mod progress;

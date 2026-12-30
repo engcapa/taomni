@@ -9,6 +9,8 @@ mod journal_member;
 mod previous;
 #[path = "profile_published_member.rs"]
 mod published_member;
+#[path = "profile_replaced_member.rs"]
+mod replaced_member;
 #[path = "profile_restore_parent.rs"]
 mod restore_parent;
 #[path = "profile_rotating_member.rs"]
@@ -45,6 +47,14 @@ fn failure(code: &str, status: u8) -> ExitCode {
 }
 
 pub(super) fn run(args: &[String]) -> ExitCode {
+    if args.first().is_some_and(|v| {
+        matches!(
+            v.as_str(),
+            "--agent-replaced-members" | "--agent-replaced-member"
+        )
+    }) {
+        return replaced_member::run(args);
+    }
     if args.first().is_some_and(|v| {
         matches!(
             v.as_str(),

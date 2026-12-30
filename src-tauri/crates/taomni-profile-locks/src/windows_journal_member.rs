@@ -1,9 +1,10 @@
 //! Narrow a single numbered Agent file during a verified rotation or
-//! matching rollback. Never restore, move, publish or repair the journal.
+//! a verified uncommitted preimage or replacement prefix. Never restore, move, publish or repair the journal.
 //! An ordinary previous-copy or restore-parent review cannot enter here.
 use super::*;
 use crate::committed_journal::{
-    JournalMember, JournalReview, LIMIT, NOTES, Plan, RotationProgress, SESSION,
+    JournalMember, JournalReview, LIMIT, NOTES, Plan, ReplacementProgress, RotationProgress,
+    SESSION,
 };
 use sha2::{Digest, Sha256};
 
@@ -43,9 +44,16 @@ fn permitted(name: &str) -> Role {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Stage {
     Uncommitted,
+    Replaced,
     Original,
     Partial,
     Published,
+}
+
+impl Stage {
+    fn before_commit(self) -> bool {
+        matches!(self, Self::Uncommitted | Self::Replaced)
+    }
 }
 
 struct Journal {
@@ -58,13 +66,14 @@ struct Journal {
     saved: Region,
     previous: Option<Region>,
     progress: Option<RotationProgress>,
+    replacement: Option<ReplacementProgress>,
     published_companions: Option<usize>,
     entries: BTreeMap<u32, Entry>,
 }
 
 impl Journal {
     fn open(path: &Path, phase: Stage) -> io::Result<Self> {
-        let (base, plan) = PinnedProfile::open(path, phase == Stage::Uncommitted)?;
+        let (base, plan) = PinnedProfile::open(path, phase)?;
         let volume = base.volume;
         let staged = Region::open(path.join(STAGED), [], volume)?;
         let databases = Region::open(
@@ -91,7 +100,7 @@ impl Journal {
         // previous-agent is created by finish() only after commit. Even an
         // empty directory cannot belong to this pre-commit state.
         let has_previous = present(&folder)?;
-        if phase == Stage::Uncommitted && has_previous {
+        if phase.before_commit() && has_previous {
             return Err(unsafe_object());
         }
         let previous = has_previous
@@ -109,7 +118,7 @@ impl Journal {
             let current = match phase {
                 Stage::Partial => plan.partial_rotation(moved, visible),
                 Stage::Published => plan.published_rotation(moved, visible),
-                Stage::Uncommitted | Stage::Original => None,
+                Stage::Uncommitted | Stage::Replaced | Stage::Original => None,
             };
             Some(current.ok_or_else(unsafe_object)?)
         } else {
@@ -145,13 +154,14 @@ impl Journal {
             previous,
             progress,
             published_companions,
+            replacement: None,
             entries,
         })
     }
 
-    fn verify_bytes(&self) -> io::Result<()> {
+    fn verify_bytes(&self) -> io::Result<Option<ReplacementProgress>> {
         let mut left = LIMIT;
-        self.base.verify_active(&self.plan, &mut left)?;
+        let replacement = self.base.verify_active(&self.plan, &mut left)?;
         for (name, (expected, bytes)) in &self.plan.stage {
             let file = item(&self.databases.entries, name)?;
             if size(file)? != *bytes {
@@ -207,7 +217,7 @@ impl Journal {
                 record.name.ends_with(".db"),
             )?;
         }
-        Ok(())
+        Ok(replacement)
     }
 
     fn verify_progress(&self, progress: &RotationProgress, left: &mut u64) -> io::Result<()> {
@@ -334,9 +344,9 @@ impl Journal {
     }
 
     fn inspected(path: &Path, phase: Stage) -> io::Result<(Self, Vec<u8>, JournalReview)> {
-        let journal = Self::open(path, phase)?;
+        let mut journal = Self::open(path, phase)?;
         let proof = journal.snapshot(None)?;
-        journal.verify_bytes()?;
+        journal.replacement = journal.verify_bytes()?;
         let review = journal.review()?;
         if journal.snapshot(None)? != proof {
             return Err(unsafe_object());
@@ -372,7 +382,9 @@ impl Journal {
             return Err(unsafe_object());
         }
         self.entries.insert(n, elevated);
-        self.verify_bytes()?;
+        if self.verify_bytes()? != self.replacement {
+            return Err(unsafe_object());
+        }
         let id = &self.base.owner.profile.pin.dir.identity;
         let descriptor = Descriptor::from_sddl(&id.private_file_sddl())?;
         if self.snapshot(None)? != approved {
@@ -380,7 +392,9 @@ impl Journal {
         }
         let entry = self.entries.get_mut(&n).ok_or_else(unsafe_object)?;
         entry.proof.protect(id, &entry.file, false, &descriptor)?;
-        self.verify_bytes()?;
+        if self.verify_bytes()? != self.replacement {
+            return Err(unsafe_object());
+        }
         let row = expected
             .members
             .iter_mut()
@@ -393,6 +407,10 @@ impl Journal {
         Ok(expected)
     }
 }
+
+#[path = "windows_replaced_member.rs"]
+mod replaced;
+pub use replaced::review_replaced_agent_member;
 
 #[path = "windows_uncommitted_member.rs"]
 mod uncommitted;
