@@ -252,6 +252,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
         </div>
         {terminal && <div className="space-y-1" data-testid="fleet-pty-plan">
           <p>{t("orchestration.ptyPlan")}</p>
+          {preset?.captureBytes && <p data-testid="fleet-pty-capture-plan">{t("orchestration.ptyCapturePlan")}</p>}
           {preset?.maxInputs && <p>{t("orchestration.ptyLimit", { max: preset.maxInputs })}</p>}
           {stale && <p role="alert">{t("orchestration.ptyChanged")}</p>}
           {!!objective && !validPrompt(objective) && <p role="alert">{t("orchestration.ptyInvalid")}</p>}

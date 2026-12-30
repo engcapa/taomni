@@ -9,6 +9,7 @@ import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
 import { useDeadline } from "./FleetApproval";
+import { FleetPtyCapture } from "./FleetPtyCapture";
 
 const command = "orchestration_pty_review";
 const titles = {
@@ -33,6 +34,7 @@ export function FleetPtyReview(target: PtyTarget) {
   const enabled = useOrchestrationStore((s) => s.connected && s.windowLabel === "main"
     && s.generation === target.generation && s.selectedTaskId === target.taskId && s.page === "feed"
     && s.ptyPresets.some((p) => p.id === target.preset.id && p.peerRef === target.preset.peerRef
+      && p.captureBytes === target.preset.captureBytes && p.version === target.preset.version
       && p.viewport === target.preset.viewport && p.maxInputs === target.preset.maxInputs));
   if (!enabled || locked) return null;
   return <Review key={JSON.stringify([target, epoch])} {...target} epoch={epoch} />;
@@ -42,6 +44,8 @@ function Review({ epoch, ...target }: PtyTarget & { epoch: number }) {
   const t = useT();
   const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState(false);
+  const [browsing, setBrowsing] = useState(false);
+  const restore = useRef(false);
   const [frame, setFrame] = useState<PtyFrame>();
   const [status, setStatus] = useState<keyof typeof labels>();
   const active = useRef(false);
@@ -59,6 +63,7 @@ function Review({ epoch, ...target }: PtyTarget & { epoch: number }) {
       && vault.securityEpoch === epoch && s.windowLabel === "main" && s.connected && s.generation === generation
       && s.selectedTaskId === taskId && s.page === "feed"
       && s.ptyPresets.some((p) => p.peerRef === preset.peerRef && p.id === preset.id
+        && p.captureBytes === preset.captureBytes
         && p.viewport === preset.viewport && p.maxInputs === preset.maxInputs && p.version === preset.version)
       && s.tasks.some((row) => row.id === taskId && row.activeDispatchId === dispatchId && row.slotHeld
         && row.agentId === "pty:" + preset.id && row.dispatchState === "active" && row.state === "running"
@@ -74,6 +79,7 @@ function Review({ epoch, ...target }: PtyTarget & { epoch: number }) {
   useEffect(() => {
     if (expired) {
       dialog.current?.abort();
+      setBrowsing(false);
       setHistory(false);
       setFrame(undefined);
       setStatus("expired");
@@ -83,14 +89,22 @@ function Review({ epoch, ...target }: PtyTarget & { epoch: number }) {
     }
   }, [status, expired, busy]);
 
+  useLayoutEffect(() => {
+    if (!browsing && restore.current) {
+      restore.current = false;
+      reading.current?.focus({ preventScroll: true });
+    }
+  }, [browsing]);
+
   function clear() {
+    setBrowsing(false);
     setHistory(false);
     setStatus(undefined);
     setFrame(undefined);
   }
 
   async function inspect(prompt?: string) {
-    if (!current() || pending.current) return;
+    if (!current() || browsing || pending.current) return;
     const proposal = prompt !== undefined && frame ? { previous: frame, prompt } : undefined;
     if (prompt !== undefined && (history || !proposal || !proposal.previous.canPropose || expired || !validPrompt(prompt))) return;
     pending.current = true;
@@ -117,7 +131,7 @@ function Review({ epoch, ...target }: PtyTarget & { epoch: number }) {
   }
 
   async function decide(action: PtyAction) {
-    if (pending.current || history || !frame || !current() || expired) return;
+    if (pending.current || browsing || history || !frame || !current() || expired) return;
     if (action === "send" ? !frame.canSend : frame.status !== "exited" || (action === "accept" && !frame.canAccept)) return;
     pending.current = true;
     try {
@@ -154,6 +168,13 @@ function Review({ epoch, ...target }: PtyTarget & { epoch: number }) {
     }
   }
 
+  if (browsing && frame && preset.captureBytes && !expired) {
+    return <FleetPtyCapture key={frame.review} target={target} frame={frame} current={current} close={() => {
+      restore.current = true;
+      clear();
+    }} />;
+  }
+
   return <fieldset data-testid="fleet-pty-review" disabled={busy}
     className="min-w-0 space-y-2 rounded border border-[var(--taomni-card-border)] p-3 text-xs">
     <legend className="font-medium">{t("orchestration.ptyTitle")} · {preset.name} · {preset.version}</legend>
@@ -169,6 +190,8 @@ function Review({ epoch, ...target }: PtyTarget & { epoch: number }) {
       <Output frame={frame} history={history} toggle={() => {
         if (!pending.current) setHistory((show) => !show);
       }} />
+      {preset.captureBytes && <Button data-testid="fleet-pty-capture-open" disabled={!frame.bytes || frame.status === "sending"}
+        onClick={() => { if (current() && !pending.current) setBrowsing(true); }}>{t("orchestration.ptyCaptureOpen")}</Button>}
       {frame.maxInputs > 1 && <p data-testid="fleet-pty-count">{t("orchestration.ptyCount", {
         count: frame.writtenCount, max: frame.maxInputs,
       })} · {funding(frame)}</p>}

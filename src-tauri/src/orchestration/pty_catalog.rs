@@ -64,8 +64,30 @@ pub(super) struct Preset {
     // Omission must preserve the digest of existing single-input approvals.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     max_inputs: Option<u8>,
+    #[serde(
+        default,
+        deserialize_with = "capture_depth",
+        skip_serializing_if = "Option::is_none"
+    )]
+    capture_bytes: Option<u32>,
+}
+
+// A host must opt in to this precise bound. Omission keeps the original
+// catalog encoding, review digest and 16 KiB chronological tail.
+fn capture_depth<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<u32>, D::Error> {
+    let bytes = u32::deserialize(d)?;
+    if bytes != 65536 {
+        return Err(serde::de::Error::custom("invalid terminal capture bound"));
+    }
+    Ok(Some(bytes))
 }
 impl Preset {
+    pub(super) fn capture(&self) -> bool {
+        self.capture_bytes == Some(65536)
+    }
+
     pub(super) fn max_inputs(&self) -> u8 {
         self.max_inputs.unwrap_or(1)
     }
@@ -162,6 +184,9 @@ pub(super) fn projection() -> Vec<Value> {
             let name = catalog.iter().find(|v| v.id == item.id)?.name;
             let mut entry =
                 json!({"id":item.id,"name":name,"version":item.version,"peerRef":item.binding(),"viewport":true});
+            if item.capture() {
+                entry["captureBytes"] = json!(65536);
+            }
             if item.max_inputs() > 1 {
                 entry["maxInputs"] = json!(item.max_inputs());
             }

@@ -20,6 +20,7 @@ except OSError as e:
     import errno
     assert e.errno==errno.EROFS
 sys.stdout.buffer.write(b"\x1b]133;D;0\x07\x1b]52;ignored\x1b\\")
+sys.stdout.write("older-public-marker\n" + "filtered text\n" * 1500)
 sys.stdout.write("loading\r\x1b[K\x1b[?1049h\x1b[2;4H\x1b[?25l")
 print("ready-for-owner", flush=True)
 line=sys.stdin.readline()
@@ -41,7 +42,7 @@ fn orchestration_native_pty_dispatch_reads_reviews_and_exits_without_host_lease(
     let program = tmp.path().canonicalize().unwrap().join("fixture");
     fs::write(&program, WORKER).unwrap();
     fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
-    let configured = json!([{"id":"aider","version":"fixture","maxInputs":2,"executable":program,
+    let configured = json!([{"id":"aider","version":"fixture","maxInputs":2,"captureBytes":65536,"executable":program,
         "cliSha256":fingerprint(&cli).unwrap(),"workerSha256":fingerprint(&program).unwrap()}]);
     let _catalog = Catalog::use_config(configured.clone());
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -91,6 +92,18 @@ fn orchestration_native_pty_dispatch_reads_reviews_and_exits_without_host_lease(
         assert_eq!(view["viewport"]["cursorVisible"],false);
         assert_eq!(view["viewport"]["rows"][1],"   ready-for-owner");
         assert!(!view["viewport"].to_string().contains("loading"));
+        assert!(!view["text"].as_str().unwrap().contains("older-public-marker"));
+        let capture=|action:Value|execute(&owner,"main",owner.vault_epoch(),serde_json::from_value(json!({
+            "generation":"g","taskId":claim.task_id,"dispatchId":claim.dispatch_id,"capture":action
+        })).unwrap());
+        let page=capture(json!({"kind":"open","review":view["review"],"query":"older-public-marker"})).unwrap();
+        assert_eq!(page["matches"],1);
+        assert!(page["text"].as_str().unwrap().contains("older-public-marker"));
+        assert!(!page.to_string().contains("ignored"));
+        assert!(call(decide(&view,"send")).is_err());
+        let closer=json!({"kind":"close","cursor":page["cursor"]});
+        assert_eq!(capture(closer.clone()).unwrap()["status"],"closed");
+        assert!(capture(closer).is_err());
         let refreshed=call(Value::Null).unwrap();
         assert_eq!(refreshed["viewport"],view["viewport"]);
         assert!(call(decide(&view,"send")).is_err());

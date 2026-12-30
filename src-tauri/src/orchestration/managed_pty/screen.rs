@@ -27,6 +27,7 @@ pub(super) struct Screen {
     csi: Zeroizing<String>,
     pub(super) display: viewport::Display,
     tail: Zeroizing<String>,
+    capture: Option<Zeroizing<String>>,
     pub bytes: u64,
     rendered: usize,
     pub truncated: bool,
@@ -43,6 +44,23 @@ pub(super) struct Anchor {
 }
 
 impl Screen {
+    pub(super) fn for_session(allow_capture: bool) -> Self {
+        Self {
+            capture: allow_capture.then(|| Zeroizing::new(String::with_capacity(65536))),
+            ..Default::default()
+        }
+    }
+
+    pub(super) fn captured(&self) -> Option<(&str, bool)> {
+        let value = self.capture.as_ref()?;
+        (!self.blocked
+            && self.carry.is_empty()
+            && matches!(self.control, Control::Plain)
+            && !value.is_empty()
+            && !viewport::restricted(value))
+        .then_some((value.as_str(), self.rendered > value.len()))
+    }
+
     pub(super) fn anchor(&self, prompt: &str) -> Anchor {
         use sha2::{Digest, Sha256};
         Anchor {
@@ -85,6 +103,7 @@ impl Screen {
     pub(super) fn clear(&mut self) {
         use zeroize::Zeroize;
         self.tail.zeroize();
+        self.capture = None;
         self.carry.zeroize();
         self.csi.zeroize();
         self.display = viewport::Display::default();
@@ -129,6 +148,10 @@ impl Screen {
                         &mut visible,
                     );
                     if let Some(len) = bad.error_len() {
+                        // Replacement text may expand beyond the original byte
+                        // count. Keep the existing display behavior, but there
+                        // is no longer an exact UTF-8 capture for this session.
+                        self.capture = None;
                         self.append("\u{fffd}", &mut visible);
                         rest = &invalid[len..];
                     } else {
@@ -141,6 +164,17 @@ impl Screen {
         if viewport::restricted(&self.tail) || !self.display.update(&visible) {
             self.clear();
             return Err(denied());
+        }
+        // Append only bytes that passed the same chronological and display
+        // checks as the visible tail. Never feed escape sequences to history.
+        if let Some(history) = self.capture.as_mut() {
+            let add = &self.tail[before..];
+            let excess = (history.len() + add.len()).saturating_sub(65536);
+            if excess > 0 {
+                let cut = history.ceil_char_boundary(excess);
+                history.drain(..cut);
+            }
+            history.push_str(add);
         }
         self.rendered += self.tail.len() - before;
         if self.tail.len() > TAIL {

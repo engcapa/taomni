@@ -23,6 +23,16 @@ const input = (id: string, value: string) => fireEvent.change(screen.getByTestId
 const frame = () => ptyFixture({ request }, request.generation);
 const base = { ...request, peerRef: ptyPreset.peerRef, maxInputs: 1, agentId: "pty:aider", review: "c".repeat(64), version: ptyPreset.version };
 
+function requestedPrompt() {
+  const reply = frame();
+  expect(reply).toMatchObject({ ...base, status: "waiting", canSend: true });
+  if (!("prompt" in reply) || typeof reply.prompt !== "string") {
+    throw new Error("The original PTY review must include its proposed input");
+  }
+  expect(reply.prompt).toBe("Explain the public example");
+  return reply.prompt;
+}
+
 beforeEach(async () => {
   window.history.replaceState({}, "", "/?fleetFixture=pty-review");
   setLocale("en");
@@ -56,7 +66,7 @@ it("reviews an exact text snapshot and never sends the prompt on Escape or witho
   expect(query("accept")).toBeNull();
   control("send").focus();
   fireEvent.click(control("send"));
-  expect(await screen.findByTestId("confirm-dialog-message")).toHaveTextContent(frame().prompt!);
+  expect(await screen.findByTestId("confirm-dialog-message")).toHaveTextContent(requestedPrompt());
   const cancel = screen.getByTestId("confirm-dialog-cancel");
   expect(cancel).toHaveFocus();
   await act(async () => { fireEvent.keyDown(cancel, { key: "Escape" }); });
@@ -181,7 +191,7 @@ it("requires a distinct read-only plan, a current preset and explicit permission
   expect(screen.queryByTestId("fleet-request-document-edit")).toBeNull();
   const submit = screen.getByTestId("fleet-new-run-submit");
   expect(submit).toBeDisabled();
-  input("objective", frame().prompt!);
+  input("objective", requestedPrompt());
   expect(submit).toBeEnabled();
   const run = { projectId: "sample", objective: "public", baseRef: "main", leadAgent: "pty:aider", ptyPeerRef: ptyPreset.peerRef };
   for (const invalid of [{ allowWrite: true }, { ptyPeerRef: "b".repeat(64) }, { requestModel: true }, { requestDocxRead: true }]) {

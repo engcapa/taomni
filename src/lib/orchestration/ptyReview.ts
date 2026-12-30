@@ -5,12 +5,17 @@ export interface PtyPreset {
   peerRef: string;
   maxInputs?: number;
   viewport?: true;
+  captureBytes?: 65536;
 }
 
 const digest = (s: unknown): s is string => typeof s === "string" && /^[a-f0-9]{64}$/.test(s);
 const safe = (v: string) => !/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/.test(v);
 const secret = /-----begin |sk-ant-|sk-proj-|ghp_|github_pat_|xoxb-|bearer |lease-|password=|api_key=/i;
 const size = (v: string) => new TextEncoder().encode(v).length;
+
+export function displayText(text: string) {
+  return typeof text === "string" && safe(text) && !secret.test(text);
+}
 
 export function validPrompt(text: string) {
   return !!text && text === text.trim() && size(text) <= 1024 && safe(text)
@@ -21,7 +26,9 @@ export function readPtyPresets(rows: unknown): PtyPreset[] {
   if (!Array.isArray(rows) || rows.length > 37) return [];
   const seen = new Set<string>();
   for (const row of rows) {
-    if (!row || Object.keys(row).length !== 4 + Number(row.maxInputs !== undefined) + Number(row.viewport !== undefined)
+    if (!row || Object.keys(row).length !== 4 + Number(row.maxInputs !== undefined)
+      + Number(row.viewport !== undefined) + Number(row.captureBytes !== undefined)
+      || (row.captureBytes !== undefined && (row.captureBytes !== 65536 || row.viewport !== true))
       || (row.viewport !== undefined && row.viewport !== true)
       || (row.maxInputs !== undefined && (!Number.isInteger(row.maxInputs) || row.maxInputs < 2 || row.maxInputs > 8))
       || !digest(row.peerRef) || seen.has(row.id)
@@ -82,11 +89,15 @@ interface Receipt extends Base {
   writtenCount?: number;
 }
 
-function sameTarget(report: Base, target: PtyTarget) {
+export function samePtySession(report: Omit<Base, "review">, target: PtyTarget) {
   return !!report && report.generation === target.generation && report.dispatchId === target.dispatchId
     && report.taskId === target.taskId && report.agentId === "pty:" + target.preset.id
-    && report.version === target.preset.version && digest(report.review)
+    && report.version === target.preset.version
     && report.peerRef === target.preset.peerRef && report.maxInputs === (target.preset.maxInputs ?? 1);
+}
+
+function sameTarget(report: Base, target: PtyTarget) {
+  return samePtySession(report, target) && digest(report.review);
 }
 
 interface Proposal {

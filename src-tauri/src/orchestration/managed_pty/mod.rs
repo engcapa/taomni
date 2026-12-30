@@ -87,6 +87,7 @@ struct Panel {
     anchor: Option<screen::Anchor>,
     exit: Option<i32>,
     ticket: Option<review::Ticket>,
+    capture: Option<review::capture::Cursor>,
 }
 
 impl Panel {
@@ -127,6 +128,7 @@ impl Session {
         self.stop.cancel();
         if let Ok(mut panel) = self.panel.lock() {
             panel.ticket = None;
+            panel.capture = None;
             panel.master.take();
             panel.screen.clear();
         }
@@ -202,6 +204,7 @@ impl Actor {
                 now_ms(),
             )?
         };
+        let screen = screen::Screen::for_session(preset.capture());
         let session = Arc::new(Session {
             service,
             vault,
@@ -216,6 +219,7 @@ impl Actor {
             id: uuid::Uuid::new_v4().to_string(),
             panel: Mutex::new(Panel {
                 master: Some(Box::new(master)),
+                screen,
                 ..Default::default()
             }),
             stop: CancellationToken::new(),

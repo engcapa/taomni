@@ -1,0 +1,635 @@
+id: TC-AGENT-197
+title: Browse only the filtered text of a host-enabled terminal capture
+description: Verify opt-in, literal searches across multiple pages, keyboard focus, lost and malformed receipts and the absence
+  of input approval while browsing.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 230
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=pty-follow&viewport=1&capture=valid
+- vault_first_run: qa-agent-197
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-pty-read"]'
+- press:
+    selector: '[data-testid="fleet-pty-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-pty-capture-open"]'
+- press:
+    selector: '[data-testid="fleet-pty-capture-open"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-pty-capture-query"]'
+- assert_focus_on: '[data-testid="fleet-pty-capture-query"]'
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture"]'
+    contains: Searches stay on this device
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture"]'
+    contains: 64 KiB
+- assert_not_visible: '[data-testid="fleet-pty-follow"]'
+- assert_not_visible: '[data-testid="fleet-pty-send"]'
+- assert_not_visible: '[data-testid="fleet-pty-accept"]'
+- fill:
+    selector: '[data-testid="fleet-pty-capture-query"]'
+    value: '  invalid'
+- wait_for: '[data-testid="fleet-pty-capture-invalid"]'
+- assert_disabled: '[data-testid="fleet-pty-capture-read"]'
+- fill:
+    selector: '[data-testid="fleet-pty-capture-query"]'
+    value: Public example
+- press:
+    selector: '[data-testid="fleet-pty-capture-query"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-pty-capture-text"]'
+- assert_focus_on: '[data-testid="fleet-pty-capture-text"]'
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture-text"]'
+    contains: Public example two
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture-info"]'
+    contains: Literal matches
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture-range"]'
+    contains: Page 2 of 2
+- assert_disabled: '[data-testid="fleet-pty-capture-newer"]'
+- press:
+    selector: '[data-testid="fleet-pty-capture-older"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture-range"]'
+    contains: Page 1 of 2
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture-text"]'
+    contains: <b>one</b>
+- assert_disabled: '[data-testid="fleet-pty-capture-older"]'
+- press:
+    selector: '[data-testid="fleet-pty-capture-newer"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture-range"]'
+    contains: Page 2 of 2
+- press:
+    selector: '[data-testid="fleet-pty-capture-text"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-pty-read"]'
+- assert_not_visible: '[data-testid="fleet-pty-screen"]'
+- press:
+    selector: '[data-testid="fleet-pty-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-pty-capture-open"]'
+- press:
+    selector: '[data-testid="fleet-pty-capture-open"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-pty-capture-query"]'
+- assert_focus_on: '[data-testid="fleet-pty-capture-query"]'
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture"]'
+    contains: Searches stay on this device
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture"]'
+    contains: 64 KiB
+- assert_not_visible: '[data-testid="fleet-pty-follow"]'
+- assert_not_visible: '[data-testid="fleet-pty-send"]'
+- assert_not_visible: '[data-testid="fleet-pty-accept"]'
+- press:
+    selector: '[data-testid="fleet-pty-capture-read"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture-range"]'
+    contains: Page 3 of 3
+- press:
+    selector: '[data-testid="fleet-pty-capture-older"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture-range"]'
+    contains: 4097–8192
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture-text"]'
+    contains: Only the middle page
+- press:
+    selector: '[data-testid="fleet-pty-capture-close"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-pty-read"]'
+- assert_focus_on: '[data-testid="fleet-pty-read"]'
+- assert_not_visible: '[data-testid="fleet-pty-capture"]'
+- assert_not_visible: '[data-testid="fleet-pty-follow"]'
+- press:
+    selector: '[data-testid="fleet-pty-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-pty-capture-open"]'
+- press:
+    selector: '[data-testid="fleet-pty-capture-open"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-pty-capture-query"]'
+- assert_focus_on: '[data-testid="fleet-pty-capture-query"]'
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture"]'
+    contains: Searches stay on this device
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture"]'
+    contains: 64 KiB
+- assert_not_visible: '[data-testid="fleet-pty-follow"]'
+- assert_not_visible: '[data-testid="fleet-pty-send"]'
+- assert_not_visible: '[data-testid="fleet-pty-accept"]'
+- fill:
+    selector: '[data-testid="fleet-pty-capture-query"]'
+    value: Public.*
+- press:
+    selector: '[data-testid="fleet-pty-capture-query"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-pty-capture-empty"]'
+- assert_not_visible: '[data-testid="fleet-pty-capture-text"]'
+- press:
+    selector: '[data-testid="fleet-pty-capture-close"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-pty-read"]'
+- assert_focus_on: '[data-testid="fleet-pty-read"]'
+- assert_not_visible: '[data-testid="fleet-pty-capture"]'
+- assert_not_visible: '[data-testid="fleet-pty-follow"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: example
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Explain the public example
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: pty:aider
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture-plan"]'
+    contains: 64 KiB
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-pty"]'
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture-notice"]'
+    contains: overwritten output
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=pty-follow&viewport=1&capture=bad
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-pty-read"]'
+- press:
+    selector: '[data-testid="fleet-pty-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-pty-capture-open"]'
+- press:
+    selector: '[data-testid="fleet-pty-capture-open"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-pty-capture-query"]'
+- assert_focus_on: '[data-testid="fleet-pty-capture-query"]'
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture"]'
+    contains: Searches stay on this device
+- assert_text:
+    selector: '[data-testid="fleet-pty-capture"]'
+    contains: 64 KiB
+- assert_not_visible: '[data-testid="fleet-pty-follow"]'
+- assert_not_visible: '[data-testid="fleet-pty-send"]'
+- assert_not_visible: '[data-testid="fleet-pty-accept"]'
+- press:
+    selector: '[data-testid="fleet-pty-capture-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-pty-capture-error"]'
+- assert_not_visible: '[data-testid="fleet-pty-capture-text"]'
+- press:
+    selector: '[data-testid="fleet-pty-capture-close"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-pty-read"]'
+- assert_focus_on: '[data-testid="fleet-pty-read"]'
+- assert_not_visible: '[data-testid="fleet-pty-capture"]'
+- assert_not_visible: '[data-testid="fleet-pty-follow"]'
+- open: ${cfg.app.base_url}/?fleetFixture=pty-follow&viewport=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-pty-read"]'
+- press:
+    selector: '[data-testid="fleet-pty-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-pty-screen"]'
+- assert_not_visible: '[data-testid="fleet-pty-capture-open"]'
+- assert_enabled: '[data-testid="fleet-pty-history"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Search literal, case-sensitive text. Skip nonmatching pages and preserve the original terminal.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-FOC-02
+    - UI-BTN-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-SEL-01
+    - UI-CHK-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 8
+    - 10
+    - 18
+    - 21
+    - 22
+    - 29
+    - 33
+    - 35
+    checkpoints:
+    - step: 3
+      expectation: The isolated profile is available.
+    - step: 5
+      expectation: The managed terminal task is available.
+    - step: 7
+      expectation: Require the original authenticated terminal.
+    - step: 9
+      expectation: Only the opted-in preset exposes a capture.
+    - step: 11
+      expectation: New search in a separate read-only view.
+    - step: 12
+      expectation: Typing belongs to the search field only.
+    - step: 13
+      expectation: Do not send a line to the terminal.
+    - step: 14
+      expectation: Disclose the limit and overwritten text.
+    - step: 15
+      expectation: There is no terminal input during a search.
+    - step: 16
+      expectation: The old send approval is unavailable.
+    - step: 17
+      expectation: The history cannot support a result decision.
+    - step: 19
+      expectation: Guide the user through the maximum public query length.
+    - step: 20
+      expectation: Do not submit invalid search data.
+    - step: 23
+      expectation: Render the newest matching page.
+    - step: 24
+      expectation: The result is scrollable with the keyboard.
+    - step: 25
+      expectation: Display the matching public text.
+    - step: 26
+      expectation: Show the search result count.
+    - step: 27
+      expectation: A middle page with no match does not appear.
+    - step: 28
+      expectation: Already at the newest matching page.
+    - step: 30
+      expectation: Navigate to the older match.
+    - step: 31
+      expectation: Output remains literal text.
+    - step: 32
+      expectation: No wrapping, partial match or extra read.
+    - step: 34
+      expectation: Return to the newer match using a new handle.
+    - step: 36
+      expectation: Leave the capture without restoring the old review.
+    - step: 37
+      expectation: The previous screen has expired.
+    results:
+    - 3
+    - 5
+    - 7
+    - 9
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 17
+    - 19
+    - 20
+    - 23
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 30
+    - 31
+    - 32
+    - 34
+    - 36
+    - 37
+  - id: R2
+    requirement: Browse all pages, verify byte offsets, and show a distinct empty result for a literal query.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-FOC-02
+    - UI-BTN-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-SEL-01
+    - UI-CHK-01
+    actions:
+    - 38
+    - 40
+    - 48
+    - 50
+    - 53
+    - 58
+    - 60
+    - 68
+    - 69
+    - 72
+    checkpoints:
+    - step: 39
+      expectation: Only the opted-in preset exposes a capture.
+    - step: 41
+      expectation: New search in a separate read-only view.
+    - step: 42
+      expectation: Typing belongs to the search field only.
+    - step: 43
+      expectation: Do not send a line to the terminal.
+    - step: 44
+      expectation: Disclose the limit and overwritten text.
+    - step: 45
+      expectation: There is no terminal input during a search.
+    - step: 46
+      expectation: The old send approval is unavailable.
+    - step: 47
+      expectation: The history cannot support a result decision.
+    - step: 49
+      expectation: Blank search browses every retained page.
+    - step: 51
+      expectation: Confirm UTF-8 byte boundaries.
+    - step: 52
+      expectation: Keep the intermediate page when the query is empty.
+    - step: 54
+      expectation: A new live read is required.
+    - step: 55
+      expectation: Return to the original read control.
+    - step: 56
+      expectation: Discard all captured text and cursor data.
+    - step: 57
+      expectation: The old input decision cannot be reused.
+    - step: 59
+      expectation: Only the opted-in preset exposes a capture.
+    - step: 61
+      expectation: New search in a separate read-only view.
+    - step: 62
+      expectation: Typing belongs to the search field only.
+    - step: 63
+      expectation: Do not send a line to the terminal.
+    - step: 64
+      expectation: Disclose the limit and overwritten text.
+    - step: 65
+      expectation: There is no terminal input during a search.
+    - step: 66
+      expectation: The old send approval is unavailable.
+    - step: 67
+      expectation: The history cannot support a result decision.
+    - step: 70
+      expectation: The query is literal text, never a pattern.
+    - step: 71
+      expectation: An empty result cannot reuse old terminal data.
+    - step: 73
+      expectation: A new live read is required.
+    - step: 74
+      expectation: Return to the original read control.
+    - step: 75
+      expectation: Discard all captured text and cursor data.
+    - step: 76
+      expectation: The old input decision cannot be reused.
+    results:
+    - 39
+    - 41
+    - 42
+    - 43
+    - 44
+    - 45
+    - 46
+    - 47
+    - 49
+    - 51
+    - 52
+    - 54
+    - 55
+    - 56
+    - 57
+    - 59
+    - 61
+    - 62
+    - 63
+    - 64
+    - 65
+    - 66
+    - 67
+    - 70
+    - 71
+    - 73
+    - 74
+    - 75
+    - 76
+  - id: R3
+    requirement: Disclose the longer memory retention before creating a plan and again at the original owner approval.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-FOC-02
+    - UI-BTN-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-SEL-01
+    - UI-CHK-01
+    actions:
+    - 77
+    - 79
+    - 80
+    - 81
+    - 84
+    checkpoints:
+    - step: 78
+      expectation: Keep the owner decision in this window.
+    - step: 82
+      expectation: Show the opt-in retention when planning.
+    - step: 83
+      expectation: Analysis remains read-only.
+    - step: 85
+      expectation: Require explicit approval of the selected preset.
+    - step: 86
+      expectation: Disclose filtered chronological text at approval time.
+    - step: 87
+      expectation: There is no default permission.
+    - step: 88
+      expectation: The plan stays unapproved.
+    results:
+    - 78
+    - 82
+    - 83
+    - 85
+    - 86
+    - 87
+    - 88
+  - id: R4
+    requirement: Reject a mismatched response and preserve the original behavior of an older preset.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-FOC-02
+    - UI-BTN-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-SEL-01
+    - UI-CHK-01
+    actions:
+    - 89
+    - 91
+    - 93
+    - 95
+    - 97
+    - 105
+    - 108
+    - 113
+    - 115
+    - 117
+    - 119
+    checkpoints:
+    - step: 90
+      expectation: The isolated profile is available.
+    - step: 92
+      expectation: The managed terminal task is available.
+    - step: 94
+      expectation: Require the original authenticated terminal.
+    - step: 96
+      expectation: Only the opted-in preset exposes a capture.
+    - step: 98
+      expectation: New search in a separate read-only view.
+    - step: 99
+      expectation: Typing belongs to the search field only.
+    - step: 100
+      expectation: Do not send a line to the terminal.
+    - step: 101
+      expectation: Disclose the limit and overwritten text.
+    - step: 102
+      expectation: There is no terminal input during a search.
+    - step: 103
+      expectation: The old send approval is unavailable.
+    - step: 104
+      expectation: The history cannot support a result decision.
+    - step: 106
+      expectation: Do not display content with an invalid page binding.
+    - step: 107
+      expectation: No page from a mismatched response.
+    - step: 109
+      expectation: A new live read is required.
+    - step: 110
+      expectation: Return to the original read control.
+    - step: 111
+      expectation: Discard all captured text and cursor data.
+    - step: 112
+      expectation: The old input decision cannot be reused.
+    - step: 114
+      expectation: The isolated profile is available.
+    - step: 116
+      expectation: The managed terminal task is available.
+    - step: 118
+      expectation: Require the original authenticated terminal.
+    - step: 120
+      expectation: Read the current terminal of an ordinary preset.
+    - step: 121
+      expectation: No implied opt-in.
+    - step: 122
+      expectation: Retain the original short history.
+    - step: 123
+      expectation: No renderer errors.
+    results:
+    - 90
+    - 92
+    - 94
+    - 96
+    - 98
+    - 99
+    - 100
+    - 101
+    - 102
+    - 103
+    - 104
+    - 106
+    - 107
+    - 109
+    - 110
+    - 111
+    - 112
+    - 114
+    - 116
+    - 118
+    - 120
+    - 121
+    - 122
+    - 123
+  visual:
+  - check: Inspect marked literal text, focus movement and all page controls
+    method: manual
+    reason: Verify light and dark themes, Chinese and English, both font-size endpoints, IME composition and Escape. Confirm that
+      OS input and menu delivery do not duplicate the local Enter action or swallow terminal control signals.
+  native:
+  - check: Verify Linux terminal capture with a real isolated PTY
+    method: external
+    reason: Use the matching CLI on isolated Linux with a real PTY. Verify the original approval, public text beyond the normal
+      tail, discarded OSC, one-time cursor, stale input refusal, two individually reviewed writes, process exit and restart evidence.
+  - check: Verify Linux terminal capture with a real isolated PTY
+    method: external
+    reason: Feed split UTF-8, cross-page hits and output beyond the retained limit. Verify that capability changes, grant loss,
+      stale versions, a replaced preset, task changes and Vault lock retire the original view. Record absence of queries and text
+      in persistent events.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

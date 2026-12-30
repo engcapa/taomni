@@ -162,7 +162,7 @@ export function FleetTaskDetail({
   const ptyPreset = useOrchestrationStore((s) => s.ptyPresets.find((p) => "pty:" + p.id === task?.agentId));
   const terminal = task?.requestedScope?.includes("pty.review");
   const ptyPlan = connected && task && terminal && label === "main" && !locked && ptyPreset
-    ? JSON.stringify([generation, epoch, task.runId, task.id, task.revision, ptyPreset.peerRef]) : null;
+    ? JSON.stringify([generation, epoch, task.runId, task.id, task.revision, ptyPreset.peerRef, ptyPreset.captureBytes]) : null;
   const needsPtyReview = terminal && (!ptyPlan || ptyTarget !== ptyPlan);
   const hasBroker = useOrchestrationStore((s) => canReviewModel(task?.agentId, s.capabilities));
   const requestsModel = task?.requestedScope?.includes("model.request");
@@ -450,7 +450,10 @@ export function FleetTaskDetail({
               checked={ptyTarget === ptyPlan} disabled={Boolean(busyAction)}
               onChange={(event) => setPtyTarget(event.target.checked ? ptyPlan : null)} />
             <span>{t("orchestration.ptyApprove", { name: ptyPreset.name, version: ptyPreset.version })}
-              {ptyPreset.maxInputs && " " + t("orchestration.ptyLimit", { max: ptyPreset.maxInputs })}</span>
+              {ptyPreset.maxInputs && " " + t("orchestration.ptyLimit", { max: ptyPreset.maxInputs })}
+              {ptyPreset.captureBytes && <span className="block" data-testid="fleet-pty-capture-notice">
+                {t("orchestration.ptyCapturePlan")}
+              </span>}</span>
           </label> : <p role="alert">{t("orchestration.ptyChanged")}</p>)}
           {modelPlan && <label className="flex min-h-6 items-center gap-2">
             <input className="taomni-checkbox" type="checkbox" data-testid="fleet-approve-model"

@@ -10,6 +10,9 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
+#[path = "capture.rs"]
+pub(super) mod capture;
+
 const TTL: i64 = 60_000;
 
 #[derive(Deserialize)]
@@ -20,6 +23,8 @@ pub(crate) struct Request {
     dispatch_id: String,
     answer: Option<Answer>,
     propose: Option<Proposal>,
+    #[serde(default, deserialize_with = "capture::present")]
+    capture: Option<capture::Request>,
 }
 
 #[derive(Deserialize)]
@@ -114,6 +119,7 @@ impl Panel {
         now: i64,
         proposal: Option<Proposal>,
     ) -> Result<Value> {
+        self.capture = None;
         let fresh = self.read()?;
         let ready = fresh && self.screen.readable() && self.exit.is_none();
         let changed = ready && self.changed(session);
@@ -270,7 +276,11 @@ pub(crate) fn execute(
     if session.task != request.task_id || session.vault != epoch {
         return Err(denied());
     }
-    if request.answer.is_some() && request.propose.is_some() {
+    if usize::from(request.answer.is_some())
+        + usize::from(request.propose.is_some())
+        + usize::from(request.capture.is_some())
+        > 1
+    {
         return Err(denied());
     }
     let mut view = match request.answer {
@@ -279,12 +289,12 @@ pub(crate) fn execute(
         None => {
             let s = owner.store_guard()?;
             let access = session.access(owner, &s)?;
-            session.panel.lock().map_err(|_| denied())?.preview(
-                &session,
-                &access,
-                now_ms(),
-                request.propose,
-            )?
+            let mut panel = session.panel.lock().map_err(|_| denied())?;
+            if let Some(action) = request.capture {
+                panel.page(&session, &access, now_ms(), action)?
+            } else {
+                panel.preview(&session, &access, now_ms(), request.propose)?
+            }
         }
     };
     let _gate = owner.authority_guard(COMMAND, epoch)?;

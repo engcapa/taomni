@@ -1,3 +1,4 @@
+import { ptyCaptureSample } from "./orchestrationPtyCapture";
 import { accountEvidenceFixture } from "./orchestrationAccountEvidence";
 
 export function accountCommand(args: Record<string, unknown>, generation: string) {
@@ -130,6 +131,11 @@ export function ptyFixture(args: Record<string, unknown>, generation: string) {
   const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
   if (fixture === "pty-follow" && request?.generation === generation && request.answer === undefined
     && request.taskId === "T-141" && request.dispatchId === "disp-141") {
+    const capture = new URLSearchParams(window.location.search).get("capture");
+    if (capture !== null && ptyViewportFixture() && !request.propose) {
+      return ptyCaptureSample(request, generation, ptyMultiple, ptyViewportFixture(), capture);
+    }
+    if (request.capture !== undefined) throw new Error("No terminal capture");
     const proposal = request.propose as { review: string; prompt: string } | undefined;
     if (proposal && proposal.review !== "c".repeat(64)) throw new Error("A native PTY is required");
     return {
@@ -143,7 +149,7 @@ export function ptyFixture(args: Record<string, unknown>, generation: string) {
   }
   const written = request?.taskId === "T-143" && request.dispatchId === "disp-143";
   const exited = written || (request?.taskId === "T-142" && request.dispatchId === "disp-142");
-  if (fixture !== "pty-review" || request?.propose !== undefined
+  if (fixture !== "pty-review" || request?.capture !== undefined || request?.propose !== undefined
     || request?.generation !== generation || request.answer !== undefined
     || (!exited && (request.taskId !== "T-141" || request.dispatchId !== "disp-141"))) {
     throw new Error("A native PTY is required");

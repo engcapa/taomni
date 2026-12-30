@@ -19372,6 +19372,58 @@ controls:
   selector: '[data-testid="fleet-pty-read"]'
   kind: interactive
   optional: true
+- id: fleet-pty-capture
+  selector: '[data-testid="fleet-pty-capture"]'
+  kind: display
+  optional: true
+- id: fleet-pty-capture-open
+  selector: '[data-testid="fleet-pty-capture-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-pty-capture-query
+  selector: '[data-testid="fleet-pty-capture-query"]'
+  kind: interactive
+  optional: true
+- id: fleet-pty-capture-read
+  selector: '[data-testid="fleet-pty-capture-read"]'
+  kind: interactive
+  optional: true
+- id: fleet-pty-capture-invalid
+  selector: '[data-testid="fleet-pty-capture-invalid"]'
+  kind: display
+  optional: true
+- id: fleet-pty-capture-info
+  selector: '[data-testid="fleet-pty-capture-info"]'
+  kind: display
+  optional: true
+- id: fleet-pty-capture-text
+  selector: '[data-testid="fleet-pty-capture-text"]'
+  kind: display
+  optional: true
+- id: fleet-pty-capture-range
+  selector: '[data-testid="fleet-pty-capture-range"]'
+  kind: display
+  optional: true
+- id: fleet-pty-capture-older
+  selector: '[data-testid="fleet-pty-capture-older"]'
+  kind: interactive
+  optional: true
+- id: fleet-pty-capture-newer
+  selector: '[data-testid="fleet-pty-capture-newer"]'
+  kind: interactive
+  optional: true
+- id: fleet-pty-capture-close
+  selector: '[data-testid="fleet-pty-capture-close"]'
+  kind: interactive
+  optional: true
+- id: fleet-pty-capture-empty
+  selector: '[data-testid="fleet-pty-capture-empty"]'
+  kind: display
+  optional: true
+- id: fleet-pty-capture-error
+  selector: '[data-testid="fleet-pty-capture-error"]'
+  kind: display
+  optional: true
 - id: fleet-pty-history
   selector: '[data-testid="fleet-pty-history"]'
   kind: interactive
@@ -20940,6 +20992,14 @@ controls:
   selector: '[data-testid="fleet-acp-notice"]'
   kind: display
   optional: true
+- id: fleet-pty-capture-plan
+  selector: '[data-testid="fleet-pty-capture-plan"]'
+  kind: display
+  optional: true
+- id: fleet-pty-capture-notice
+  selector: '[data-testid="fleet-pty-capture-notice"]'
+  kind: display
+  optional: true
 - id: fleet-pty-plan
   selector: '[data-testid="fleet-pty-plan"]'
   kind: display
@@ -21930,6 +21990,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R831–R835 的 TC-AGENT-197 核对终端预设的 64 KiB 临时保留、精确搜索、分页、焦点、错误与取消，未授权预设保留原有短尾部。真实 PTY、进程退出、跨进程撤权与重启需托管取证。
 
 R826–R830 的 TC-AGENT-196 在原主窗口逐项核对隔离工作树的 Git v4 压缩索引。独立同意一次读取，再明确选择保留本机验证记录。按原顺序匿名核对普通、跳过工作区、意向添加和仅在磁盘的条目，完整明细逐项复验。保存只记录摘要，保留隔离和全部原始文件。真正 Git v4、权限、重启及撤权需要授权托管证据。
 

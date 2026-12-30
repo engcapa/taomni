@@ -68,7 +68,10 @@ export function subscriptionFixture(
   const textPeer = (workspace ? (mac ? "8" : "9") : mac ? "e" : "d").repeat(64);
   const ptyReview = fixture === "pty-review" || fixture === "pty-follow";
   const ptyExit = fixture === "pty-interrupted-exit";
-  const multiLine = fixture === "pty-follow" && ptyViewportFixture() ? { ...ptyMultiple, viewport: true as const } : ptyMultiple;
+  const multiLine = fixture === "pty-follow" && ptyViewportFixture() ? {
+    ...ptyMultiple, viewport: true as const,
+    ...(new URLSearchParams(location.search).has("capture") ? { captureBytes: 65536 as const } : {}),
+  } : ptyMultiple;
   const prChecks = fixture === "run-tools" && ["1", "changed"].includes(new URLSearchParams(location.search).get("prChecks") ?? "");
   const branches = fixture === "run-tools" && ["1", "changed"].includes(new URLSearchParams(window.location.search).get("branches") ?? "");
   const directory = fixture === "run-tools" && new URLSearchParams(window.location.search).get("directory") === "1";

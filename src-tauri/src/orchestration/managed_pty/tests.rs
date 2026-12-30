@@ -223,6 +223,7 @@ impl Fixture {
             id: "local-session".into(),
             panel: Mutex::new(Panel {
                 master: Some(Box::new(memory.clone())),
+                screen: screen::Screen::for_session(pty_catalog::target(agent).unwrap().capture()),
                 ..Default::default()
             }),
             stop: CancellationToken::new(),
@@ -473,6 +474,9 @@ mod exit_tests;
 
 #[path = "hosted.rs"]
 mod hosted;
+
+#[path = "capture_tests.rs"]
+mod capture;
 
 #[path = "continuation_tests.rs"]
 mod continuation;
