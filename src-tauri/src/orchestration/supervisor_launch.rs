@@ -542,7 +542,7 @@ impl OrchestrationSupervisor {
 
         // R4-07: Resolve pinned/authorized Git repo & base commit; NEVER silently fall back to an
         // empty directory when a code task's repository or pinned OID is missing!
-        let provisioned = if offline_text {
+        let mut provisioned = if offline_text {
             None
         } else if let Some(adopted) = pre_provisioned {
             Some(adopted)
@@ -584,6 +584,19 @@ impl OrchestrationSupervisor {
                 None => None,
             }
         };
+
+        #[cfg(target_os = "linux")]
+        if let Err(err) = super::worktree_mgr::inputs::prepare(
+            &self.worktrees,
+            &self.service,
+            &claim,
+            self.managed,
+            provisioned.as_mut(),
+        ) {
+            self.cleanup_failed_start(&claim, None, provisioned.as_ref(), None, &err)
+                .await;
+            return Err(err);
+        }
 
         // R4-07: Load upstream completed DAG / revision artifacts and materialize the latest
         // preserved upstream tree into this worktree so verify/revision sees upstream edits!

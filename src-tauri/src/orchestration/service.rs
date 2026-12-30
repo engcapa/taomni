@@ -39,6 +39,8 @@ pub struct OrchestrationService {
     pub(super) worker_sessions: super::worker_sessions::Manager,
     pub(super) session_grants: Mutex<super::session_grants::Grants>,
     pub(super) sqlite_object_read: Mutex<()>,
+    #[cfg(target_os = "linux")]
+    pub(super) worktree_inputs: Arc<super::worktree_mgr::inputs::Reviews>,
     pub(super) acp_documents: Arc<super::acp_document::Reviews>,
     pub(super) pr_reports: super::pr_poll::report::Reports,
     pub(super) cost_reports: super::cost_report::Reports,
@@ -102,6 +104,8 @@ impl OrchestrationService {
             period_scans: Default::default(),
             billing_receiver: Default::default(),
             billing_review: Mutex::default(),
+            #[cfg(target_os = "linux")]
+            worktree_inputs: Default::default(),
             acp_documents: Default::default(),
             pr_reports: Default::default(),
             cost_reports: Default::default(),
@@ -160,6 +164,8 @@ impl OrchestrationService {
             period_scans: Default::default(),
             billing_receiver: Default::default(),
             billing_review: Mutex::default(),
+            #[cfg(target_os = "linux")]
+            worktree_inputs: Default::default(),
             acp_documents: Default::default(),
             pr_reports: Default::default(),
             cost_reports: Default::default(),
@@ -215,6 +221,8 @@ impl OrchestrationService {
             period_scans: Default::default(),
             billing_receiver: Default::default(),
             billing_review: Mutex::default(),
+            #[cfg(target_os = "linux")]
+            worktree_inputs: Default::default(),
             acp_documents: Default::default(),
             pr_reports: Default::default(),
             cost_reports: Default::default(),
@@ -458,6 +466,8 @@ impl OrchestrationService {
         #[cfg(target_os = "linux")]
         self.pty_sessions.revoke();
         self.worker_sessions.revoke();
+        #[cfg(target_os = "linux")]
+        self.worktree_inputs.revoke();
         self.acp_documents.revoke();
         self.pr_reports.revoke();
         self.cost_reports.revoke();
@@ -604,6 +614,8 @@ impl OrchestrationService {
         #[cfg(target_os = "linux")]
         self.pty_sessions.revoke();
         self.worker_sessions.revoke();
+        #[cfg(target_os = "linux")]
+        self.worktree_inputs.revoke();
         self.acp_documents.revoke();
         self.pr_reports.revoke();
         self.cost_reports.revoke();

@@ -88,16 +88,33 @@ pub(crate) async fn orchestration_note_session(
     }
 }
 
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+pub(crate) enum WorkspaceEndpoint {
+    #[cfg(target_os = "linux")]
+    Input(crate::orchestration::worktree_mgr::inputs::Request),
+    Session(crate::orchestration::worker_sessions::Request),
+}
+
 #[tauri::command]
 pub(crate) async fn orchestration_workspace_job(
     window: WebviewWindow,
     state: State<'_, AppState>,
-    request: crate::orchestration::worker_sessions::Request,
+    request: WorkspaceEndpoint,
 ) -> Result<serde_json::Value, String> {
     let owner = state.core.orchestration.service().clone();
-    crate::orchestration::worker_sessions::execute_workspace(owner, window.label(), request)
-        .await
-        .map_err(|_| "orch.error.workspaceJobUnavailable".into())
+    match request {
+        WorkspaceEndpoint::Session(request) => {
+            crate::orchestration::worker_sessions::execute_workspace(owner, window.label(), request)
+                .await
+        }
+        #[cfg(target_os = "linux")]
+        WorkspaceEndpoint::Input(request) => {
+            crate::orchestration::worktree_mgr::inputs::execute(owner, window.label(), request)
+                .await
+        }
+    }
+    .map_err(|_| "orch.error.workspaceJobUnavailable".into())
 }
 
 #[tauri::command]

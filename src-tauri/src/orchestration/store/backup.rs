@@ -170,6 +170,7 @@ fn scrub_snapshot(target: &mut Connection, now: i64) -> Result<(), String> {
             OR key GLOB 'notes.owner.v1.*'
             OR key GLOB 'notes.owner.version.v1.*'
             OR key GLOB 'browser.profile.v1.*'
+            OR key GLOB 'worktree.input.v1.*'
             OR key GLOB 'artifact.retire.v1.*' OR key GLOB 'checkpoint.intent.v1.*' OR key GLOB 'checkpoint.owned.v1.*'
             OR key GLOB 'acp.text.plan.v1.*' OR key GLOB 'model.plan.v1.*' OR key GLOB 'pty.plan.v1.*'
             OR key GLOB 'pty.exit.v1.*' OR key GLOB 'pty.interrupted.v1.*'

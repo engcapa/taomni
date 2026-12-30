@@ -1,0 +1,760 @@
+id: TC-AGENT-166
+title: Review one public ignored sample for the first analysis checkout
+description: The main owner lists declared names, reads one file and decides whether to include it with a read-only plan. Browser
+  data demonstrates review and refusal only. No Git or provider process is started.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 210
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=worktree-input
+- vault_first_run: qa-agent-166
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_enabled: '[data-testid="fleet-input-list"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- assert_not_visible: '[data-testid="fleet-input-text"]'
+- assert_text:
+    selector: '[data-testid="fleet-input"]'
+    contains: first analysis attempt
+- assert_text:
+    selector: '[data-testid="fleet-input"]'
+    contains: No setup commands will run
+- select_option:
+    selector: '[data-testid="fleet-plan-grant"]'
+    value: edit
+- assert_not_visible: '[data-testid="fleet-input"]'
+- select_option:
+    selector: '[data-testid="fleet-plan-grant"]'
+    value: read
+- click: '[data-testid="fleet-input-list"]'
+- wait_for: '[data-testid="fleet-input-choice"]'
+- assert_focus_on: '[data-testid="fleet-input-choice"]'
+- assert_text:
+    selector: '[data-testid="fleet-input-catalog"]'
+    contains: /qa/projects/analysis
+- assert_text:
+    selector: '[data-testid="fleet-input-catalog"]'
+    contains: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+- assert_text:
+    selector: '[data-testid="fleet-input-catalog"]'
+    contains: local.sample
+- assert_text:
+    selector: '[data-testid="fleet-input-catalog"]'
+    contains: other.example
+- assert_disabled: '[data-testid="fleet-input-read-consent"]'
+- assert_disabled: '[data-testid="fleet-input-read"]'
+- assert_disabled: '[data-testid="fleet-plan-grant"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- assert_not_visible: '[data-testid="fleet-input-text"]'
+- select_option:
+    selector: '[data-testid="fleet-input-choice"]'
+    value: '0'
+- press:
+    selector: '[data-testid="fleet-input-read-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-input-read"]'
+- select_option:
+    selector: '[data-testid="fleet-input-choice"]'
+    value: '1'
+- assert_disabled: '[data-testid="fleet-input-read"]'
+- press:
+    selector: '[data-testid="fleet-input-read-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-input-read"]'
+- click: '[data-testid="fleet-input-read"]'
+- assert_focus_on: '[data-testid="fleet-input-text"]'
+- assert_text:
+    selector: '[data-testid="fleet-input-text"]'
+    contains: 第二份公开样例
+- assert_text:
+    selector: '[data-testid="fleet-input-text"]'
+    contains: mode = offline
+- assert_text:
+    selector: '[data-testid="fleet-input-details"]'
+    contains: other.example
+- assert_text:
+    selector: '[data-testid="fleet-input-details"]'
+    contains: SHA-256
+- assert_text:
+    selector: '[data-testid="fleet-input-details"]'
+    contains: T-141
+- assert_text:
+    selector: '[data-testid="fleet-input"]'
+    contains: selected provider can read
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- press:
+    selector: '[data-testid="fleet-input-confirm"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- press:
+    selector: '[data-testid="fleet-input-public"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- press:
+    selector: '[data-testid="fleet-input-confirm"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- press:
+    selector: '[data-testid="fleet-input-clear"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-input-list"]'
+- assert_not_visible: '[data-testid="fleet-input-text"]'
+- assert_not_visible: '[data-testid="fleet-input-confirm"]'
+- assert_enabled: '[data-testid="fleet-plan-grant"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-input-list"]'
+- wait_for: '[data-testid="fleet-input-choice"]'
+- assert_focus_on: '[data-testid="fleet-input-choice"]'
+- assert_text:
+    selector: '[data-testid="fleet-input-catalog"]'
+    contains: /qa/projects/analysis
+- assert_text:
+    selector: '[data-testid="fleet-input-catalog"]'
+    contains: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+- assert_text:
+    selector: '[data-testid="fleet-input-catalog"]'
+    contains: local.sample
+- assert_text:
+    selector: '[data-testid="fleet-input-catalog"]'
+    contains: other.example
+- assert_disabled: '[data-testid="fleet-input-read-consent"]'
+- assert_disabled: '[data-testid="fleet-input-read"]'
+- assert_disabled: '[data-testid="fleet-plan-grant"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- assert_not_visible: '[data-testid="fleet-input-text"]'
+- select_option:
+    selector: '[data-testid="fleet-input-choice"]'
+    value: '0'
+- press:
+    selector: '[data-testid="fleet-input-read-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-input-read"]'
+- click: '[data-testid="fleet-input-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-input-text"]'
+    contains: Keep this public.
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_not_visible: '[data-testid="fleet-input"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_not_visible: '[data-testid="fleet-input-text"]'
+- click: '[data-testid="fleet-input-list"]'
+- wait_for: '[data-testid="fleet-input-choice"]'
+- assert_focus_on: '[data-testid="fleet-input-choice"]'
+- assert_text:
+    selector: '[data-testid="fleet-input-catalog"]'
+    contains: /qa/projects/analysis
+- assert_text:
+    selector: '[data-testid="fleet-input-catalog"]'
+    contains: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+- assert_text:
+    selector: '[data-testid="fleet-input-catalog"]'
+    contains: local.sample
+- assert_text:
+    selector: '[data-testid="fleet-input-catalog"]'
+    contains: other.example
+- assert_disabled: '[data-testid="fleet-input-read-consent"]'
+- assert_disabled: '[data-testid="fleet-input-read"]'
+- assert_disabled: '[data-testid="fleet-plan-grant"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- assert_not_visible: '[data-testid="fleet-input-text"]'
+- select_option:
+    selector: '[data-testid="fleet-input-choice"]'
+    value: '0'
+- press:
+    selector: '[data-testid="fleet-input-read-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-input-read"]'
+- click: '[data-testid="fleet-input-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-input-details"]'
+    contains: local.sample
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- press:
+    selector: '[data-testid="fleet-input-public"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- press:
+    selector: '[data-testid="fleet-input-confirm"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-approve"]'
+- assert_text:
+    selector: '[data-testid="fleet-input-error"]'
+    contains: could not be confirmed
+- assert_not_visible: '[data-testid="fleet-input-text"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- press:
+    selector: '[data-testid="fleet-input-clear"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-input-list"]'
+- assert_not_visible: '[data-testid="fleet-input-text"]'
+- assert_not_visible: '[data-testid="fleet-input-confirm"]'
+- assert_enabled: '[data-testid="fleet-plan-grant"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- open: ${cfg.app.base_url}/?fleetFixture=worktree-input&noSamples=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_enabled: '[data-testid="fleet-input-list"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- assert_not_visible: '[data-testid="fleet-input-text"]'
+- click: '[data-testid="fleet-input-list"]'
+- assert_text:
+    selector: '[data-testid="fleet-input-empty"]'
+    contains: no supported public samples
+- assert_not_visible: '[data-testid="fleet-input-choice"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- press:
+    selector: '[data-testid="fleet-input-clear"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-input-list"]'
+- assert_not_visible: '[data-testid="fleet-input-text"]'
+- assert_not_visible: '[data-testid="fleet-input-confirm"]'
+- assert_enabled: '[data-testid="fleet-plan-grant"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- open: ${cfg.app.base_url}/?fleetFixture=worktree-input&changed=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_enabled: '[data-testid="fleet-input-list"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- assert_not_visible: '[data-testid="fleet-input-text"]'
+- click: '[data-testid="fleet-input-list"]'
+- wait_for: '[data-testid="fleet-input-choice"]'
+- assert_focus_on: '[data-testid="fleet-input-choice"]'
+- assert_text:
+    selector: '[data-testid="fleet-input-catalog"]'
+    contains: /qa/projects/analysis
+- assert_text:
+    selector: '[data-testid="fleet-input-catalog"]'
+    contains: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+- assert_text:
+    selector: '[data-testid="fleet-input-catalog"]'
+    contains: local.sample
+- assert_text:
+    selector: '[data-testid="fleet-input-catalog"]'
+    contains: other.example
+- assert_disabled: '[data-testid="fleet-input-read-consent"]'
+- assert_disabled: '[data-testid="fleet-input-read"]'
+- assert_disabled: '[data-testid="fleet-plan-grant"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- assert_not_visible: '[data-testid="fleet-input-text"]'
+- select_option:
+    selector: '[data-testid="fleet-input-choice"]'
+    value: '0'
+- press:
+    selector: '[data-testid="fleet-input-read-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-input-read"]'
+- click: '[data-testid="fleet-input-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-input-error"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-input-text"]'
+- assert_not_visible: '[data-testid="fleet-input-confirm"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- press:
+    selector: '[data-testid="fleet-input-clear"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-input-list"]'
+- assert_not_visible: '[data-testid="fleet-input-text"]'
+- assert_not_visible: '[data-testid="fleet-input-confirm"]'
+- assert_enabled: '[data-testid="fleet-plan-grant"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Keep the sample optional, exclude write grants and require independent name and read decisions.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-BTN-04
+    - UI-FOC-02
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 12
+    - 14
+    - 15
+    - 27
+    - 28
+    - 30
+    - 32
+    - 34
+    - 43
+    - 45
+    - 47
+    - 49
+    checkpoints:
+    - step: 3
+      expectation: An isolated profile is ready.
+    - step: 5
+      expectation: The analysis task is visible.
+    - step: 7
+      expectation: The main read-only analysis task can inspect the declaration.
+    - step: 8
+      expectation: The original plan remains available without a shared file.
+    - step: 9
+      expectation: No file content appears by default.
+    - step: 10
+      expectation: Describe the single permitted attempt.
+    - step: 11
+      expectation: A file decision cannot execute project commands.
+    - step: 13
+      expectation: A write grant cannot be combined with the explicit release.
+    - step: 16
+      expectation: A choice is required.
+    - step: 17
+      expectation: Keyboard focus follows the requested catalog.
+    - step: 18
+      expectation: The project is the original plan target.
+    - step: 19
+      expectation: The fixed base appears in full.
+    - step: 20
+      expectation: The first candidate is named.
+    - step: 21
+      expectation: The second candidate is named.
+    - step: 22
+      expectation: An empty choice does not accept consent.
+    - step: 23
+      expectation: Reading needs separate permission.
+    - step: 24
+      expectation: The read-only grant is fixed until dismissal.
+    - step: 25
+      expectation: Listing names never accepts the plan.
+    - step: 26
+      expectation: Listing did not preview a sample.
+    - step: 29
+      expectation: The first name has a local read decision.
+    - step: 31
+      expectation: The first choice grants nothing to a different file.
+    - step: 33
+      expectation: Reading is available for the current name.
+    - step: 35
+      expectation: The entire authorized preview is keyboard reachable.
+    - step: 36
+      expectation: The second UTF-8 example is rendered as literal text.
+    - step: 37
+      expectation: Preserve both lines of the proposed sample.
+    - step: 38
+      expectation: Show the exact reviewed name.
+    - step: 39
+      expectation: The entire digest is available.
+    - step: 40
+      expectation: Disclose the precise analysis task.
+    - step: 41
+      expectation: Disclosure is explicit before approval.
+    - step: 42
+      expectation: A local read grants no provider access.
+    - step: 44
+      expectation: Copy consent cannot replace the public-data disclosure.
+    - step: 46
+      expectation: Both decisions are present.
+    - step: 48
+      expectation: Withdrawing consent blocks submission again.
+    - step: 50
+      expectation: Keyboard focus returns to the same task.
+    - step: 51
+      expectation: Dismissal removes the full sample.
+    - step: 52
+      expectation: The copy decision was cleared.
+    - step: 53
+      expectation: The ordinary grant selection is available again.
+    - step: 54
+      expectation: A plan without the file can be considered.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 10
+    - 11
+    - 13
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+    - 23
+    - 24
+    - 25
+    - 26
+    - 29
+    - 31
+    - 33
+    - 35
+    - 36
+    - 37
+    - 38
+    - 39
+    - 40
+    - 41
+    - 42
+    - 44
+    - 46
+    - 48
+    - 50
+    - 51
+    - 52
+    - 53
+    - 54
+  - id: R2
+    requirement: Return from a different task, reject a changed approval and never silently retry without the file.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-BTN-04
+    - UI-FOC-02
+    actions:
+    - 55
+    - 67
+    - 68
+    - 70
+    - 72
+    - 74
+    - 76
+    - 88
+    - 89
+    - 91
+    - 94
+    - 96
+    - 98
+    - 102
+    checkpoints:
+    - step: 56
+      expectation: A choice is required.
+    - step: 57
+      expectation: Keyboard focus follows the requested catalog.
+    - step: 58
+      expectation: The project is the original plan target.
+    - step: 59
+      expectation: The fixed base appears in full.
+    - step: 60
+      expectation: The first candidate is named.
+    - step: 61
+      expectation: The second candidate is named.
+    - step: 62
+      expectation: An empty choice does not accept consent.
+    - step: 63
+      expectation: Reading needs separate permission.
+    - step: 64
+      expectation: The read-only grant is fixed until dismissal.
+    - step: 65
+      expectation: Listing names never accepts the plan.
+    - step: 66
+      expectation: Listing did not preview a sample.
+    - step: 69
+      expectation: Reading is available for the current name.
+    - step: 71
+      expectation: The original first sample is selected.
+    - step: 73
+      expectation: The next phase cannot release an analysis file.
+    - step: 75
+      expectation: Returning to the task does not restore its preview.
+    - step: 77
+      expectation: A choice is required.
+    - step: 78
+      expectation: Keyboard focus follows the requested catalog.
+    - step: 79
+      expectation: The project is the original plan target.
+    - step: 80
+      expectation: The fixed base appears in full.
+    - step: 81
+      expectation: The first candidate is named.
+    - step: 82
+      expectation: The second candidate is named.
+    - step: 83
+      expectation: An empty choice does not accept consent.
+    - step: 84
+      expectation: Reading needs separate permission.
+    - step: 85
+      expectation: The read-only grant is fixed until dismissal.
+    - step: 86
+      expectation: Listing names never accepts the plan.
+    - step: 87
+      expectation: Listing did not preview a sample.
+    - step: 90
+      expectation: Reading is available for the current name.
+    - step: 92
+      expectation: The first file is reviewed again.
+    - step: 93
+      expectation: Neither disclosure persisted across the selection change.
+    - step: 95
+      expectation: The explicit copy decision is also required.
+    - step: 97
+      expectation: The plan contains only a single one-time review.
+    - step: 99
+      expectation: The browser fixture refuses the attempted release.
+    - step: 100
+      expectation: The failed decision leaves no body.
+    - step: 101
+      expectation: A refusal does not fall back to a normal plan.
+    - step: 103
+      expectation: Keyboard focus returns to the same task.
+    - step: 104
+      expectation: Dismissal removes the full sample.
+    - step: 105
+      expectation: The copy decision was cleared.
+    - step: 106
+      expectation: The ordinary grant selection is available again.
+    - step: 107
+      expectation: A plan without the file can be considered.
+    results:
+    - 56
+    - 57
+    - 58
+    - 59
+    - 60
+    - 61
+    - 62
+    - 63
+    - 64
+    - 65
+    - 66
+    - 69
+    - 71
+    - 73
+    - 75
+    - 77
+    - 78
+    - 79
+    - 80
+    - 81
+    - 82
+    - 83
+    - 84
+    - 85
+    - 86
+    - 87
+    - 90
+    - 92
+    - 93
+    - 95
+    - 97
+    - 99
+    - 100
+    - 101
+    - 103
+    - 104
+    - 105
+    - 106
+    - 107
+  - id: R3
+    requirement: Handle an empty manifest and a changed source without a copy or dispatch.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-BTN-04
+    - UI-FOC-02
+    actions:
+    - 108
+    - 110
+    - 112
+    - 116
+    - 120
+    - 126
+    - 128
+    - 130
+    - 134
+    - 146
+    - 147
+    - 149
+    - 154
+    checkpoints:
+    - step: 109
+      expectation: An isolated profile is ready.
+    - step: 111
+      expectation: The analysis task is visible.
+    - step: 113
+      expectation: The main read-only analysis task can inspect the declaration.
+    - step: 114
+      expectation: The original plan remains available without a shared file.
+    - step: 115
+      expectation: No file content appears by default.
+    - step: 117
+      expectation: The configuration has no eligible names.
+    - step: 118
+      expectation: No alternate path or arbitrary filename can be supplied.
+    - step: 119
+      expectation: The empty selection must still be dismissed.
+    - step: 121
+      expectation: Keyboard focus returns to the same task.
+    - step: 122
+      expectation: Dismissal removes the full sample.
+    - step: 123
+      expectation: The copy decision was cleared.
+    - step: 124
+      expectation: The ordinary grant selection is available again.
+    - step: 125
+      expectation: A plan without the file can be considered.
+    - step: 127
+      expectation: An isolated profile is ready.
+    - step: 129
+      expectation: The analysis task is visible.
+    - step: 131
+      expectation: The main read-only analysis task can inspect the declaration.
+    - step: 132
+      expectation: The original plan remains available without a shared file.
+    - step: 133
+      expectation: No file content appears by default.
+    - step: 135
+      expectation: A choice is required.
+    - step: 136
+      expectation: Keyboard focus follows the requested catalog.
+    - step: 137
+      expectation: The project is the original plan target.
+    - step: 138
+      expectation: The fixed base appears in full.
+    - step: 139
+      expectation: The first candidate is named.
+    - step: 140
+      expectation: The second candidate is named.
+    - step: 141
+      expectation: An empty choice does not accept consent.
+    - step: 142
+      expectation: Reading needs separate permission.
+    - step: 143
+      expectation: The read-only grant is fixed until dismissal.
+    - step: 144
+      expectation: Listing names never accepts the plan.
+    - step: 145
+      expectation: Listing did not preview a sample.
+    - step: 148
+      expectation: Reading is available for the current name.
+    - step: 150
+      expectation: A stale or unavailable file is refused.
+    - step: 151
+      expectation: No partial or outdated bytes are shown.
+    - step: 152
+      expectation: A failed preview cannot grant a copy.
+    - step: 153
+      expectation: A failed read leaves the plan blocked.
+    - step: 155
+      expectation: Keyboard focus returns to the same task.
+    - step: 156
+      expectation: Dismissal removes the full sample.
+    - step: 157
+      expectation: The copy decision was cleared.
+    - step: 158
+      expectation: The ordinary grant selection is available again.
+    - step: 159
+      expectation: A plan without the file can be considered.
+    - step: 160
+      expectation: The complete review and cancellation flow produced no renderer errors.
+    results:
+    - 109
+    - 111
+    - 113
+    - 114
+    - 115
+    - 117
+    - 118
+    - 119
+    - 121
+    - 122
+    - 123
+    - 124
+    - 125
+    - 127
+    - 129
+    - 131
+    - 132
+    - 133
+    - 135
+    - 136
+    - 137
+    - 138
+    - 139
+    - 140
+    - 141
+    - 142
+    - 143
+    - 144
+    - 145
+    - 148
+    - 150
+    - 151
+    - 152
+    - 153
+    - 155
+    - 156
+    - 157
+    - 158
+    - 159
+    - 160
+  visual:
+  - check: Verify short and long choices under UI-SEL-01, UI-SEL-02, UI-SEL-03, UI-SEL-05 and UI-FOC-02
+    method: manual
+    reason: Use a short catalog and 12 to 32 names. Check keyboard navigation, Escape, focus return, long labels, both locales,
+      themes, font endpoints, IME, delayed replies and wrapping of the digest and complete sample.
+  native:
+  - check: Run orchestration_native_worktree_input_copies_only_the_selected_public_sample_after_approval
+    method: external
+    reason: Use a disposable Linux Git repository and verify root confinement, no automatic copy, changed-file refusals, no setup
+      effect, the independent one-time consent and exact private file on the first allowed claim. Inspect the audit, preservation
+      after unexpected changes and absence of replacement.
+  - check: Run the signed Linux desktop with an authorized disposable provider and isolated files
+    method: external
+    reason: Verify real IPC, Vault lock and unlock, delayed responses, subscription replacement, lost receipt, refusal without delivery
+      after restart, retry, unsupported filesystems, secondary windows and cancellation. Confirm original evidence, process exit,
+      quarantine, copy receipts and absence of other inputs. Mac and Windows must reject file release.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

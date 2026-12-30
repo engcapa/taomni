@@ -108,6 +108,8 @@ impl OrchestrationService {
                 notification_limiter: self.notification_limiter.clone(),
                 core_plugins: self.plugin_registry.clone(),
                 live_plugins: self.live_plugin_registry(),
+                #[cfg(target_os = "linux")]
+                worktree_inputs: self.worktree_inputs.clone(),
                 acp_documents: self.acp_documents.clone(),
                 previews: self.previews.clone(),
             };
@@ -320,6 +322,8 @@ impl OrchestrationService {
             notification_limiter: self.notification_limiter.clone(),
             core_plugins: self.plugin_registry.clone(),
             live_plugins: self.live_plugin_registry(),
+            #[cfg(target_os = "linux")]
+            worktree_inputs: self.worktree_inputs.clone(),
             acp_documents: self.acp_documents.clone(),
             previews: self.previews.clone(),
         };

@@ -1,4 +1,5 @@
 import { FleetWorktreeRecovery } from "./FleetWorktreeRecovery";
+import { useWorktreeInput } from "./FleetWorktreeInput";
 import { useAcpDocument } from "./FleetAcpDocument";
 import { peerDescription, textApproval, workspacePeer } from "../../lib/orchestration/acpPeer";
 import { canApproveLocal, localAction, localApprovals } from "../../lib/orchestration/localPlan";
@@ -141,6 +142,7 @@ export function FleetTaskDetail({
   const textPeer = useOrchestrationStore((s) => textApproval(task, s.acpV2Peer));
   const textInvalid = useOrchestrationStore((s) => s.error === "orch.error.acpUnsynchronized");
   const textPending = textPeer !== undefined && (!textPeer || textInvalid || locked || label !== "main");
+  const sample = useWorktreeInput(task?.id, editTask === task?.id, !!busyAction);
   const attachment = useAcpDocument(task, run?.projectId, !textPending ? textPeer?.peerRef : undefined, !!busyAction);
   const database = selectedDatabase(task?.requestedScope);
   const dbAllowed = useOrchestrationStore((s) => databaseTask(task, s.capabilities));
@@ -389,7 +391,7 @@ export function FleetTaskDetail({
           {task.requestedScope?.includes("worktree:write") && <label className="block">
             {t("orchestration.approvedScope")}
             <select className="taomni-input w-full" data-testid="fleet-plan-grant"
-              value={editTask === task.id ? "edit" : "read"} disabled={Boolean(busyAction)}
+              value={editTask === task.id ? "edit" : "read"} disabled={Boolean(busyAction) || sample.active}
               onChange={(event) => setEditTask(event.target.value === "edit" ? task.id : null)}>
               <option value="read">{t("orchestration.scopeRead")}</option>
               <option value="edit">{t("orchestration.scopeEdit")}</option>
@@ -439,6 +441,7 @@ export function FleetTaskDetail({
               {t(workspacePeer(textPeer) ? "orchestration.acpWorkspaceScope" : "orchestration.acpTextScope")}
             </>}
           </p>}
+          {sample.control}
           {attachment.control}
           {terminal && (ptyPlan && ptyPreset ? <label className="flex min-h-6 items-center gap-2">
             <input className="taomni-checkbox" type="checkbox" data-testid="fleet-approve-pty"
@@ -474,9 +477,11 @@ export function FleetTaskDetail({
                 variant="primary"
                 data-testid="fleet-plan-approve"
                 busy={busyAction === "plan-approve"}
-                disabled={!connected || branches.pending || directoryUnverified || textPending || attachment.missing || delegation.missing || dbPending || jobPending || needsPtyReview || Boolean(busyAction) || (requestsModel && (!modelPlan || modelTarget !== modelPlan))}
+                disabled={!connected || branches.pending || directoryUnverified || textPending || attachment.missing || sample.missing || delegation.missing || dbPending || jobPending || needsPtyReview || Boolean(busyAction) || (requestsModel && (!modelPlan || modelTarget !== modelPlan))}
                 onClick={() => {
-                  if (!canMutateCurrentRun() || branches.pending || directoryUnverified || textPending || attachment.missing || delegation.missing || dbPending || jobPending || needsPtyReview || (requestsModel && (!modelPlan || modelTarget !== modelPlan))) return;
+                  if (!canMutateCurrentRun() || branches.pending || directoryUnverified || textPending || attachment.missing || sample.missing || delegation.missing || dbPending || jobPending || needsPtyReview || (requestsModel && (!modelPlan || modelTarget !== modelPlan))) return;
+                  const input = sample.submit();
+                  if (sample.active && !input) return;
                   setBusyAction("plan-approve");
                   const scope = ["worktree:read"];
                   if (editTask === task.id && task.requestedScope?.includes("worktree:write")) scope.push("worktree:write");
@@ -493,8 +498,12 @@ export function FleetTaskDetail({
                   if (fileStatPlan && fileStatTarget === fileStatPlan) scope.push("fs.stat");
                   if (directoryPlan && directoryTarget === directoryPlan) scope.push("fs.list");
                   if (branches.approved) scope.push("git.list_branches");
-                  void approvePlan(run.id, "approve", run.projectId, run.baseRef, scope, delegation.review, attachment.decision)
-                    .then((ok) => { if (!ok && attachment.decision) attachment.failed(); })
+                  void approvePlan(run.id, "approve", run.projectId, run.baseRef, scope, delegation.review, attachment.decision,
+                    ...(input ? [input] as const : [] as const))
+                    .then((ok) => {
+                      if (!ok && attachment.decision) attachment.failed();
+                      if (input) sample.resolved(ok);
+                    })
                     .finally(() => setBusyAction(null));
                 }}
               >

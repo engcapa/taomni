@@ -5,7 +5,7 @@ use crate::orchestration::adapters::LivenessState;
 use crate::orchestration::contract::{CreateRunParams, CreateTaskParams};
 use std::os::unix::fs::PermissionsExt;
 
-fn init_git_repo(dir: &Path) {
+pub(super) fn init_git_repo(dir: &Path) {
     for args in [
         vec!["init", "-q", "-b", "main"],
         vec!["config", "user.name", "QA"],
@@ -150,6 +150,26 @@ fn provision_isolated_worktree_enforces_setup_digest_and_safe_cleanup() {
         ErrorCode::PreviewStale
     );
 
+    let protected: bool = svc
+        .store_guard()
+        .unwrap()
+        .conn
+        .query_row(
+            "SELECT quarantined=1 AND setup_digest IS NULL AND owner_dispatch_id='d-bad'
+         FROM worktrees WHERE id='wt-d-bad'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(protected);
+    assert!(
+        !wt_root
+            .join(&run_id)
+            .join("d-bad")
+            .join("local.sample")
+            .exists()
+    );
+
     let prov = mgr
         .provision_attempt(
             &svc, &wt_root, &repo, "main", &run_id, &task_id, &disp_id, "task/t1", None,
@@ -164,8 +184,11 @@ fn provision_isolated_worktree_enforces_setup_digest_and_safe_cleanup() {
         std::fs::read_to_string(prov.worktree_path.join("app.txt")).unwrap(),
         "v1\n"
     );
+    // A repository declaration alone can never release this file.
+    assert!(!prov.worktree_path.join("local.sample").exists());
+    assert!(prov.copied_ignored.is_empty());
     assert_eq!(
-        std::fs::read_to_string(prov.worktree_path.join("local.sample")).unwrap(),
+        std::fs::read_to_string(repo.join("local.sample")).unwrap(),
         "safe-config"
     );
     assert_eq!(

@@ -4,7 +4,8 @@
 
 use super::actor_io::ProcessExitProof;
 use super::contract::{ErrorCode, OrchestrationError};
-use super::controlled_exec::resolve_contained_path;
+#[path = "worktree_inputs/mod.rs"]
+pub(crate) mod inputs;
 use super::scheduler::store_err;
 use super::service::OrchestrationService;
 use super::store::now_ms;
@@ -227,42 +228,31 @@ impl WorktreeManager {
             ],
         )?;
 
-        let cfg_path = wt_dir.join(".taomni/worktree.json");
-        let mut setup_config = None;
-        let mut copied_ignored = Vec::new();
-        if cfg_path.is_file() {
-            let raw = std::fs::read_to_string(&cfg_path).map_err(|_| {
-                OrchestrationError::new(
-                    ErrorCode::InvalidInput,
-                    false,
-                    "orch.error.invalidWorktreeConfig",
-                )
-            })?;
-            let (cfg, digest) = parse_and_validate_worktree_config(&raw)?;
-            if !cfg.setup.is_empty() {
-                if let Some(binding) = approved_setup {
-                    verify_setup_trust(binding, &repo_str, &base_commit, &digest, "local")?;
-                }
+        // Configuration is descriptive. Copying a source file is a
+        // distinct, one-attempt decision at managed launch, never part of
+        // creating a worktree or validating a setup digest.
+        // Once Git has created the checkout, keep its ownership record
+        // even if the checkout configuration or approval is invalid.
+        let inspected = inputs::configuration(&wt_dir).and_then(|config| {
+            if let Some(binding) = approved_setup {
+                let (_, digest) = config.as_ref().ok_or_else(|| {
+                    OrchestrationError::new(
+                        ErrorCode::PreviewStale,
+                        false,
+                        "orch.error.setupTrustMismatch",
+                    )
+                })?;
+                verify_setup_trust(binding, &repo_str, &base_commit, digest, "local")?;
             }
-            for rel in &cfg.copy_ignored {
-                let src = resolve_contained_path(&canon_repo, Path::new(rel), true);
-                if let Ok(src_file) = src {
-                    if src_file.is_file() {
-                        let dst = resolve_contained_path(&wt_dir, Path::new(rel), false)?;
-                        if let Some(p) = dst.parent() {
-                            let _ = std::fs::create_dir_all(p);
-                        }
-                        if std::fs::copy(&src_file, &dst).is_ok() {
-                            copied_ignored.push(rel.clone());
-                        }
-                    }
-                }
-            }
-            setup_config = Some((cfg, digest));
-        }
-
+            Ok(config)
+        });
+        let copied_ignored = Vec::new();
         let wt_id = format!("wt-{dispatch_id}");
-        let setup_digest = setup_config.as_ref().map(|(_, d)| d.clone());
+        let setup_digest = inspected
+            .as_ref()
+            .ok()
+            .and_then(Option::as_ref)
+            .map(|(_, d)| d);
         service.commit(|store| {
             store
                 .conn
@@ -270,7 +260,7 @@ impl WorktreeManager {
                     "INSERT INTO worktrees
                      (id, run_id, task_id, repo_root, worktree_path, branch, base_commit,
                       owner_dispatch_id, setup_digest, quarantined, created_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0, ?10)",
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
                     params![
                         wt_id,
                         run_id,
@@ -281,6 +271,7 @@ impl WorktreeManager {
                         base_commit,
                         dispatch_id,
                         setup_digest,
+                        inspected.is_err(),
                         now_ms()
                     ],
                 )
@@ -294,7 +285,7 @@ impl WorktreeManager {
             worktree_path: wt_dir,
             base_commit,
             branch: attempt_branch,
-            setup_config,
+            setup_config: inspected?,
             copied_ignored,
         })
     }

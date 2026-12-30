@@ -12,6 +12,8 @@ use serde_json::{Value, json};
 
 #[derive(Clone)]
 pub(super) struct DispatchHostContext {
+    #[cfg(target_os = "linux")]
+    pub worktree_inputs: std::sync::Arc<super::worktree_mgr::inputs::Reviews>,
     pub acp_documents: std::sync::Arc<super::acp_document::Reviews>,
     pub period_approval:
         Option<Box<super::billing_receipts::entitlement::boundary::period_scan::Approval>>,
@@ -173,6 +175,8 @@ pub(super) fn dispatch_command(
                     "orch.error.invalidApprovedScope",
                 ));
             }
+            let input =
+                super::worktree_mgr::inputs::approve(store, principal, &req.params, host, now)?;
             super::acp_document::approve(store, principal, req, host, now)?;
             if decision == "approve" {
                 super::delegate_plan::approve(
@@ -219,6 +223,9 @@ pub(super) fn dispatch_command(
                 receipt["branchListApproved"] = json!(true);
             }
             super::acp_document::receipt(&req.params, &mut receipt);
+            if let Some(input) = input {
+                receipt["worktreeInput"] = input;
+            }
             (
                 seq,
                 receipt,

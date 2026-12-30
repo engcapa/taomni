@@ -20558,6 +20558,62 @@ controls:
 - id: fleet-plan-approval-card
   selector: '[data-testid="fleet-plan-approval-card"]'
   kind: display
+- id: fleet-input
+  selector: '[data-testid="fleet-input"]'
+  kind: display
+  optional: true
+- id: fleet-input-list
+  selector: '[data-testid="fleet-input-list"]'
+  kind: interactive
+  optional: true
+- id: fleet-input-pending
+  selector: '[data-testid="fleet-input-pending"]'
+  kind: display
+  optional: true
+- id: fleet-input-error
+  selector: '[data-testid="fleet-input-error"]'
+  kind: display
+  optional: true
+- id: fleet-input-catalog
+  selector: '[data-testid="fleet-input-catalog"]'
+  kind: display
+  optional: true
+- id: fleet-input-empty
+  selector: '[data-testid="fleet-input-empty"]'
+  kind: display
+  optional: true
+- id: fleet-input-choice
+  selector: '[data-testid="fleet-input-choice"]'
+  kind: interactive
+  optional: true
+- id: fleet-input-read-consent
+  selector: '[data-testid="fleet-input-read-consent"]'
+  kind: interactive
+  optional: true
+- id: fleet-input-read
+  selector: '[data-testid="fleet-input-read"]'
+  kind: interactive
+  optional: true
+- id: fleet-input-text
+  selector: '[data-testid="fleet-input-text"]'
+  kind: display
+  optional: true
+- id: fleet-input-details
+  selector: '[data-testid="fleet-input-details"]'
+  kind: display
+  optional: true
+- id: fleet-input-public
+  selector: '[data-testid="fleet-input-public"]'
+  kind: interactive
+  optional: true
+- id: fleet-input-confirm
+  selector: '[data-testid="fleet-input-confirm"]'
+  kind: interactive
+  optional: true
+- id: fleet-input-clear
+  selector: '[data-testid="fleet-input-clear"]'
+  kind: interactive
+  optional: true
 - id: fleet-plan-approve
   selector: '[data-testid="fleet-plan-approve"]'
   kind: interactive
@@ -20808,6 +20864,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R676–R680 的 TC-AGENT-166 核对只读计划可选样例的本机预览、改选、空清单、键盘撤回、双重同意、原任务与拒绝。实际 Git、落盘、隔离目录、进程退出与清理需 Linux 托管取证。
 
 R671–R675 的 TC-AGENT-165 覆盖本人在主窗口选择一份本地 WAV、核对文件和模型后单次授权、打断重试、异常拒绝、撤权及清除。TC-MODULES-067 另需签名模块原生验收，真实选择框独立核验。
 

@@ -1,3 +1,4 @@
+import { inputAcknowledged, inputGrant, inputTarget, sameInput, type InputDecision } from "../lib/orchestration/worktreeInput";
 import { acknowledgedDocument, approveDocument, type DocumentDecision } from "../lib/orchestration/acpDocument";
 import { useVaultStore } from "./vaultStore";
 import {
@@ -96,6 +97,7 @@ export interface OrchestrationUiState extends UsageImportActions, UsageSummaryAc
     approvedScope?: string[],
     delegateReview?: string,
     attachment?: DocumentDecision,
+    input?: InputDecision,
   ) => Promise<boolean>;
   decideApproval: (approval: OrchestrationApproval, decision: "allow" | "deny") => Promise<boolean>;
   transferApprovalOwner: (approvalId: string) => Promise<boolean>;
@@ -369,11 +371,20 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     return true;
   },
 
-  approvePlan: async (runId, decision, expectedProjectId, expectedBaseRef, approvedScope, delegateReview, attachment) => {
+  approvePlan: async (runId, decision, expectedProjectId, expectedBaseRef, approvedScope, delegateReview, attachment, input) => {
     const state = get();
     if (!state.connected) return false;
     const generation = state.generation;
     const params: Record<string, unknown> = { runId, decision };
+    if (decision === "approve" && state.error === "orch.error.inputReceiptMissing") return false;
+    if (input) {
+      const target = inputTarget(state, useVaultStore.getState(), input.target.taskId);
+      const grant = inputGrant(input, target);
+      if (!grant || !target || runId !== target.runId || expectedProjectId !== target.projectId
+        || expectedBaseRef !== target.baseRef || decision !== "approve" || attachment || delegateReview
+        || approvedScope?.length !== 1 || approvedScope[0] !== "worktree:read") return false;
+      params.worktreeInput = grant;
+    }
     const database = decision === "approve" && selectedDatabase(approvedScope);
     const planned = state.tasks.filter((task) => task.runId === runId && task.planOnly);
     const job = decision === "approve" && localAction(approvedScope);
@@ -447,6 +458,11 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     if (expectedBaseRef) params.expectedBaseRef = expectedBaseRef;
     const resp = await orchestrationRequest("run.approve", params);
     if (generation !== get().generation) return false;
+    if (input && (resp.error?.code === "IPC" || (resp.ok && (!inputAcknowledged(input, resp.result)
+      || !sameInput(input.target, inputTarget(get(), useVaultStore.getState(), input.target.taskId)))))) {
+      set({ error: "orch.error.inputReceiptMissing" });
+      return false;
+    }
     if (branches && resp.ok && (resp.result?.runId !== runId || resp.result?.decision !== decision
       || get().windowLabel !== "main" || !get().capabilities.includes("git.list_branches")
       || useVaultStore.getState().securityEpoch !== branchEpoch || useVaultStore.getState().transitionPending
@@ -466,7 +482,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
       return false;
     }
     if (!resp.ok) {
-      set({ error: resp.error?.messageKey ?? "orch.error.planApproveFailed" });
+      set({ error: input ? "orch.error.inputRejected" : resp.error?.messageKey ?? "orch.error.planApproveFailed" });
       return false;
     }
     await get().refresh();

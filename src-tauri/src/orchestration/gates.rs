@@ -339,6 +339,8 @@ impl OrchestrationStore {
                 "document.expiry".into(),
                 "artifact.retirement".into(),
                 "worktree.recovery".into(),
+                #[cfg(target_os = "linux")]
+                "worktree.input".into(),
                 #[cfg(unix)]
                 "worktree.retained".into(),
                 #[cfg(unix)]

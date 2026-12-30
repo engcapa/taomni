@@ -22,6 +22,10 @@ export function FleetStartupIssue({ error }: { error: string }) {
       return t("orchestration.delegateStale");
     case "orch.error.branchListReceiptMissing":
       return t("orchestration.branchesMissing");
+    case "orch.error.inputRejected":
+      return t("orchestration.inputFailed");
+    case "orch.error.inputReceiptMissing":
+      return t("orchestration.inputUnknown");
     case "orch.error.directoryReceiptMissing":
       return t("orchestration.directoryMissing");
     case "orch.error.delegateReceiptMissing":

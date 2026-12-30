@@ -173,6 +173,9 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
           error: { code: "NOT_FOUND", retryable: false, messageKey: "orch.error.runNotFound" },
         } as unknown as T;
       }
+      if (params.worktreeInput || new URLSearchParams(location.search).get("fleetFixture") === "worktree-input") {
+        return { ok: false, requestId, error: { code: "PREVIEW_STALE", messageKey: "orch.error.inputRejected" } } as T;
+      }
       const planned = state.tasks.filter((t) => t.runId === runId && t.planOnly);
       if (decision === "approve" && planned.some((task) => task.delegatePlan)) {
         return { ok: false, requestId, error: { code: "PREVIEW_STALE", messageKey: "orch.error.delegatePlanChanged" } } as T;

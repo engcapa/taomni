@@ -198,20 +198,31 @@ impl WorktreeManager {
             self.quarantine_worktree(service, worktree_id);
             e
         })?;
-        let ignored = Self::run_safe_git_bytes(
-            &wt,
-            &[
-                "ls-files",
-                "--others",
-                "--ignored",
-                "--exclude-standard",
-                "-z",
-            ],
-        )?;
-        if !ignored.is_empty()
-            && !unchanged_ignored_copies(&wt, &canon_repo, setup_digest.as_deref(), &ignored)
-                .unwrap_or(false)
-        {
+        let inputs_unchanged = || -> Result<(), OrchestrationError> {
+            let ignored = Self::run_safe_git_bytes(
+                &wt,
+                &[
+                    "ls-files",
+                    "--others",
+                    "--ignored",
+                    "--exclude-standard",
+                    "-z",
+                ],
+            )?;
+            let s = service.store_guard()?;
+            if !inputs::copied(
+                &s,
+                worktree_id,
+                &canon_repo,
+                &wt,
+                setup_digest.as_deref(),
+                &ignored,
+            )? {
+                return Err(conflict("orch.error.worktreeArtifactIncomplete"));
+            }
+            Ok(())
+        };
+        if inputs_unchanged().is_err() {
             self.quarantine_worktree(service, worktree_id);
             return Err(OrchestrationError::new(
                 ErrorCode::Conflict,
@@ -306,6 +317,7 @@ impl WorktreeManager {
         }
         let verify = || {
             verify_linked_checkout(&canon_repo, &wt, &row.branch)?;
+            inputs_unchanged()?;
             if compute_worktree_content_fingerprint(&wt)? != current_fp {
                 return Err(conflict("orch.error.worktreeModifiedAfterCapture"));
             }
@@ -358,7 +370,7 @@ impl WorktreeManager {
         result.inspect_err(|_| self.quarantine_worktree(service, worktree_id))
     }
 
-    fn quarantine_worktree(&self, service: &OrchestrationService, worktree_id: &str) {
+    pub(super) fn quarantine_worktree(&self, service: &OrchestrationService, worktree_id: &str) {
         let _ = service.commit(|s| {
             s.conn
                 .execute(
@@ -369,57 +381,6 @@ impl WorktreeManager {
             Ok(())
         });
     }
-}
-
-// Ignored files have no artifact. Only discard configured copies with identical source bytes.
-fn unchanged_ignored_copies(
-    wt: &Path,
-    repo: &Path,
-    digest: Option<&str>,
-    ignored: &[u8],
-) -> Option<bool> {
-    use std::io::Read;
-    let raw = std::fs::read_to_string(
-        resolve_contained_path(wt, Path::new(".taomni/worktree.json"), true).ok()?,
-    )
-    .ok()?;
-    let (config, hash) = parse_and_validate_worktree_config(&raw).ok()?;
-    if digest? != hash {
-        return Some(false);
-    }
-    for relative in checkpoint_git::parse_nul_paths(ignored).ok()? {
-        if !config.copy_ignored.contains(&relative) {
-            return Some(false);
-        }
-        let open = |root: &Path| {
-            let file = resolve_contained_path(root, Path::new(&relative), true).ok()?;
-            if !file.is_file() || root.join(&relative).is_symlink() {
-                return None;
-            }
-            std::fs::File::open(file).ok()
-        };
-        let mut source = open(repo)?;
-        let mut target = open(wt)?;
-        if source.metadata().ok()?.len() != target.metadata().ok()?.len() {
-            return Some(false);
-        }
-        let mut a = [0; 8192];
-        let mut b = [0; 8192];
-        loop {
-            let n = source.read(&mut a).ok()?;
-            if n == 0 {
-                if target.read(&mut b).ok()? != 0 {
-                    return Some(false);
-                }
-                break;
-            }
-            target.read_exact(&mut b[..n]).ok()?;
-            if a[..n] != b[..n] {
-                return Some(false);
-            }
-        }
-    }
-    Some(true)
 }
 
 #[cfg(all(test, target_os = "linux"))]

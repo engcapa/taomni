@@ -1,3 +1,4 @@
+import { sampleTask } from "./orchestrationSampleInput";
 import { ptyMultiple, ptyPreset, ptyViewportFixture } from "./orchestrationAccounts";
 import type {
   OrchestrationApproval,
@@ -137,6 +138,7 @@ export function subscriptionFixture(
     ...(fixture === "usage-import" ? { windowLabel: "main", capabilities: ["usage.import.progress", "usage.import.source", "usage-ledger"] } : {}),
     ...(fixture === "sub-coordinator" ? { windowLabel: "main",
       capabilities: ["delegate.plan", "delegate.status", "delegate.subCoordinator", "run.plan"] } : {}),
+    ...(fixture === "worktree-input" ? { windowLabel: "main", capabilities: ["worktree.input", "run.plan"] } : {}),
     ...(fixture === "delegate-plan" ? { windowLabel: "main", capabilities: ["delegate.plan", "delegate.status", "run.plan", "run.tools", "model.review"] } : {}),
     ...(textOnly && new URLSearchParams(window.location.search).get("document") === "1"
       ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "acp.document", ...(workspace ? ["acp.workspaceSnapshot"] : [])] } : {}),
@@ -182,10 +184,12 @@ export function subscriptionFixture(
     watermarkSeq: String(state.seq),
     runs: state.runs.map((run) => fixture === "frozen-run" && run.id === "run-billing-1"
       ? { ...run, state: "frozen" as const }
+      : fixture === "worktree-input" && run.id === "run-billing-1" ? { ...run, projectId: "/qa/projects/analysis" }
       : branches && run.id === "run-billing-1" ? { ...run, projectId: "/qa/projects/branches", baseRef: "main" }
       : responsesReview && run.id === "run-billing-1" ? { ...run, leadAgent: "Codex" } : run),
     tasks: state.tasks.map((task) => ({
       ...task,
+      ...(fixture === "worktree-input" ? sampleTask(task) : {}),
       ...(job && (["T-141", "T-142"].includes(task.id) || (language && task.id === "T-143")) ? {
         state: "running" as const, uiKind: "work" as const, dispatchState: "active" as const,
         requestedScope: ["worktree:read", language ? (task.id === "T-141" ? "lsp.rename" : task.id === "T-142" ? "lsp.references" : "lsp.definition")
