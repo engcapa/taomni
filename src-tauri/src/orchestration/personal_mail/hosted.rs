@@ -201,6 +201,46 @@ async fn owner_lookup(registry: Arc<PluginRegistry>, profile: &Path) {
     assert!(body.get("html").is_none());
     assert!(call(read()).await.is_err());
     let accounts = call(Command::Accounts {}).await.unwrap();
+    let account = &accounts["accounts"][0]["accountRef"];
+    let text = |request: Value| {
+        serde_json::from_value::<Command>(json!({"type":"textSearch","request":request})).unwrap()
+    };
+    let intent = call(text(
+        json!({"type":"review","accountRef":account,"folder":"INBOX"}),
+    ))
+    .await
+    .unwrap();
+    assert_eq!(intent["scope"], "recentText");
+    let list = call(text(
+        json!({"type":"list","review":intent["review"],"confirmed":true}),
+    ))
+    .await
+    .unwrap();
+    assert!(!list.to_string().contains("specimen"));
+    let candidate = list["page"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["subject"] == "River inquiry")
+        .unwrap();
+    let id = Uuid::new_v4().to_string();
+    let find = || {
+        text(json!({"type":"find","decision":{
+            "sourceReview":intent["review"],"accountRef":account,"folder":"INBOX",
+            "messageRefs":[candidate["messageRef"]],"query":"specimen","confirmed":true,"requestId":id,
+        }}))
+    };
+    let matches = call(find()).await.unwrap();
+    assert_eq!(
+        matches["matches"],
+        json!([{"messageRef":candidate["messageRef"],"matched":true}])
+    );
+    assert_eq!(matches["requestId"], id);
+    for private in ["specimen", "River", "example.org", "INBOX", "Local sample"] {
+        assert!(!matches.to_string().contains(private));
+    }
+    assert!(call(find()).await.is_err());
+    let accounts = call(Command::Accounts {}).await.unwrap();
     assert_eq!(accounts["accounts"][0]["calendar"], true);
     let preview = call(Command::ReviewAgenda {
         account_ref: accounts["accounts"][0]["accountRef"]

@@ -84,6 +84,12 @@ impl Action {
     }
 }
 
+fn valid_folder(name: &str, filter: &EphemeralSecretFilter) -> bool {
+    single_line(name, 128, filter)
+        && !name.contains(['*', '%', '\\'])
+        && !name.split('/').any(|s| matches!(s, "" | "." | ".."))
+}
+
 pub(super) struct Search {
     pub action: Action,
     pub query: Zeroizing<String>,
@@ -91,6 +97,17 @@ pub(super) struct Search {
 }
 
 impl Search {
+    pub(super) fn recent(folder: String, epoch: u64) -> Result<Self> {
+        let filter = EphemeralSecretFilter::new(epoch, vec![]);
+        if !valid_folder(&folder, &filter) {
+            return Err(denied());
+        }
+        Ok(Self {
+            action: Action::Candidates,
+            query: Zeroizing::new(String::new()),
+            folder: Some(Zeroizing::new(folder)),
+        })
+    }
     pub fn new(action: Action, query: String, folder: Option<String>, epoch: u64) -> Result<Self> {
         let query = Zeroizing::new(query);
         let folder = folder.map(Zeroizing::new);
@@ -100,11 +117,7 @@ impl Search {
             || query.contains(['%', '_', '*', '?', '\\'])
             || match (&action, &folder) {
                 (Action::Contacts, None) => false,
-                (Action::Subjects, Some(name)) => {
-                    !single_line(name, 128, &filter)
-                        || name.contains(['*', '%', '\\'])
-                        || name.split('/').any(|s| matches!(s, "" | "." | ".."))
-                }
+                (Action::Subjects, Some(name)) => !valid_folder(name, &filter),
                 _ => true,
             }
         {

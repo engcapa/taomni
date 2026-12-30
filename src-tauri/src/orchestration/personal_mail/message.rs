@@ -14,6 +14,9 @@ use taomni_mail_api::message::{MailFolder, MailMessageBody, MailMessageHeader};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
+#[path = "text_search.rs"]
+pub(in crate::orchestration::personal_mail) mod text;
+
 const MAX_TEXT: usize = 16 * 1024;
 
 pub(super) struct Protected<'view, 'owner> {

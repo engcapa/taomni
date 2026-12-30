@@ -68,6 +68,9 @@ pub(crate) struct Request {
 )]
 enum Command {
     Accounts {},
+    TextSearch {
+        request: message::text::Command,
+    },
     DeviceCalendar {
         request: device::Command,
     },
@@ -273,6 +276,11 @@ impl<'a> Access<'a> {
                 value["folder"] = json!(search.folder());
                 value["prepareBody"] = json!(search.action == Action::Candidates);
             }
+            Intent::Text(search) => {
+                value["folder"] = json!(search.folder());
+                value["scope"] = json!("recentText");
+                value["maxCandidates"] = json!(message::text::LIMIT);
+            }
             Intent::Calendar(range) => value["range"] = range.view(),
             Intent::Draft(draft) => value["draft"] = draft.preview(),
             Intent::Device(decision) => value["calendar"] = decision.preview(),
@@ -295,7 +303,7 @@ impl<'a> Access<'a> {
     }
     fn run(&self, review: String, confirmed: bool) -> Result<Value> {
         let (catalog, plan) = self.session.consume(&review, confirmed)?;
-        if matches!(plan.intent, Intent::Draft(_) | Intent::Device(_)) {
+        if !matches!(plan.intent, Intent::Search(_) | Intent::Calendar(_)) {
             return Err(denied());
         }
         let admitted = self.protect(&catalog, &plan, &plan.permission)?;
@@ -325,6 +333,10 @@ impl<'a> Access<'a> {
                 plan.check_time()?;
                 Ok((catalog.clone(), Some(plan.reader.clone())))
             }
+            Phase::TextSelection(catalog, list) => {
+                list.plan.check_time()?;
+                Ok((catalog.clone(), Some(list.plan.reader.clone())))
+            }
             Phase::Shown(catalog, reader, _) => Ok((catalog.clone(), Some(reader.clone()))),
             _ => Err(denied()),
         })?;
@@ -353,6 +365,7 @@ fn apply(
     let access = Access::open(owner, session, kind)?;
     let mut value = match command {
         Command::Accounts {} => access.accounts(),
+        Command::TextSearch { request } => access.text_search(request),
         Command::DeviceCalendar { request } => access.device_calendar(request),
         Command::DraftStatus { account_ref } => access.draft_status(&account_ref),
         Command::ReviewDraft { account_ref, draft } => access.review_draft(account_ref, draft),
@@ -462,7 +475,11 @@ pub(crate) async fn execute(
         || matches!(&command,Command::DeviceCalendar{request} if request.reviewing());
     let reviewing = matches!(
         command,
-        Command::Review { .. } | Command::ReviewAgenda { .. }
+        Command::Review { .. }
+            | Command::ReviewAgenda { .. }
+            | Command::TextSearch {
+                request: message::text::Command::Review { .. }
+            }
     );
     let host = owner.clone();
     let current = session.clone();

@@ -1,3 +1,4 @@
+import { textExample, type TextExample } from "./orchestrationPersonalText";
 import { deviceFixture } from "./orchestrationDevice";
 import { draftFixture } from "./orchestrationDraft";
 import type { DraftOffer } from "../../lib/orchestration/personalDraft";
@@ -7,6 +8,7 @@ import type { MailBinding, MailCommand, MailReview } from "../../lib/orchestrati
 interface Fixture {
   version: string;
   device?: boolean;
+  text?: TextExample;
   context: string;
   accountRef: string;
   expiresAtMs: number;
@@ -40,6 +42,10 @@ export function personalFixture(args: Record<string, unknown>, owner: { generati
   }
   if (!current || context !== current.context || current.expiresAtMs <= Date.now()) throw new Error("Expired");
   if (command.type === "check") return { context, current: true };
+  if (command.type === "textSearch" && !current.device && !current.draft && !current.review && !current.agenda) {
+    return textExample(current, name, command.request);
+  }
+  if (current.text) throw new Error("Read-only text sample");
   if (command.type === "deviceCalendar" && local && current.version === version
     && !current.draft && !current.review && !current.agenda && !current.spent) {
     current.device = true;

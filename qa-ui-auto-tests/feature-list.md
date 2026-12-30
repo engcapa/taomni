@@ -20164,6 +20164,90 @@ controls:
   selector: '[data-testid="fleet-personal-notice"]'
   kind: display
   optional: true
+- id: fleet-personal-text
+  selector: '[data-testid="fleet-personal-text"]'
+  kind: interactive
+  optional: true
+- id: fleet-text-mail-modal
+  selector: '[data-testid="fleet-text-mail-modal"]'
+  kind: display
+  optional: true
+- id: fleet-text-mail-close
+  selector: '[data-testid="fleet-text-mail-close"]'
+  kind: interactive
+  optional: true
+- id: fleet-text-mail-again
+  selector: '[data-testid="fleet-text-mail-again"]'
+  kind: interactive
+  optional: true
+- id: fleet-text-mail-folder
+  selector: '[data-testid="fleet-text-mail-folder"]'
+  kind: interactive
+  optional: true
+- id: fleet-text-mail-review
+  selector: '[data-testid="fleet-text-mail-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-text-mail-query
+  selector: '[data-testid="fleet-text-mail-query"]'
+  kind: interactive
+  optional: true
+- id: fleet-text-mail-account
+  selector: '[data-testid="fleet-text-mail-account"]'
+  kind: display
+  optional: true
+- id: fleet-text-mail-scope
+  selector: '[data-testid="fleet-text-mail-scope"]'
+  kind: display
+  optional: true
+- id: fleet-text-mail-limited
+  selector: '[data-testid="fleet-text-mail-limited"]'
+  kind: display
+  optional: true
+- id: fleet-text-mail-invalid
+  selector: '[data-testid="fleet-text-mail-invalid"]'
+  kind: display
+  optional: true
+- id: fleet-text-mail-results
+  selector: '[data-testid="fleet-text-mail-results"]'
+  kind: display
+  optional: true
+- id: fleet-text-mail-status
+  selector: '[data-testid="fleet-text-mail-status"]'
+  kind: display
+  optional: true
+- id: fleet-text-mail-item-1
+  selector: '[data-testid="fleet-text-mail-item-1"]'
+  kind: interactive
+  optional: true
+- id: fleet-text-mail-item-2
+  selector: '[data-testid="fleet-text-mail-item-2"]'
+  kind: interactive
+  optional: true
+- id: fleet-text-mail-item-3
+  selector: '[data-testid="fleet-text-mail-item-3"]'
+  kind: interactive
+  optional: true
+- id: fleet-text-mail-item-4
+  selector: '[data-testid="fleet-text-mail-item-4"]'
+  kind: interactive
+  optional: true
+- id: fleet-text-mail-item-5
+  selector: '[data-testid="fleet-text-mail-item-5"]'
+  kind: interactive
+  optional: true
+- id: fleet-text-mail-item-6
+  selector: '[data-testid="fleet-text-mail-item-6"]'
+  kind: interactive
+  optional: true
+- id: fleet-text-mail-item-7
+  selector: '[data-testid="fleet-text-mail-item-7"]'
+  kind: interactive
+  optional: true
+- id: fleet-text-mail-item-8
+  selector: '[data-testid="fleet-text-mail-item-8"]'
+  kind: interactive
+  optional: true
 - id: fleet-personal-prepare
   selector: '[data-testid="fleet-personal-prepare"]'
   kind: interactive
@@ -22022,6 +22106,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R841–R845 的 TC-AGENT-199 在个人上下文先核对缓存标题，再逐封授权精确文字查找。检查改词撤回、取消、丢失末项及命中状态。签名 Mail 宿主、文件夹切换、撤权与重开需托管取证。
 
 R836–R840 的 TC-AGENT-198 覆盖 Linux 本人公开笔记多版历史。经原创建决定独立审核，按四份合计 16 KiB 整版保留，超限明确同意，每次只恢复紧邻前版。普通编辑、草稿、备份和恢复边界另须托管核验。
 

@@ -16,6 +16,7 @@ use uuid::Uuid;
 
 pub(super) enum Intent {
     Search(Search),
+    Text(Search),
     Calendar(super::calendar::Window),
     Draft(super::draft::Plan),
     Device(super::device::Decision),
@@ -23,7 +24,7 @@ pub(super) enum Intent {
 impl Intent {
     pub fn action(&self) -> super::Action {
         match self {
-            Self::Search(search) => search.action,
+            Self::Search(search) | Self::Text(search) => search.action,
             Self::Calendar(_) => super::Action::Calendar,
             Self::Draft(_) => super::Action::Draft,
             Self::Device(decision) => decision.action(),
@@ -40,7 +41,7 @@ pub(super) struct Plan {
 }
 impl Plan {
     pub fn search(&self) -> Result<&Search> {
-        if let Intent::Search(search) = &self.intent {
+        if let Intent::Search(search) | Intent::Text(search) = &self.intent {
             Ok(search)
         } else {
             Err(denied())
@@ -61,6 +62,7 @@ pub(super) enum Phase {
     Review(Arc<Catalog>, Arc<Plan>),
     Running,
     Device(Arc<Catalog>, Arc<super::device::Book>),
+    TextSelection(Arc<Catalog>, Arc<super::message::text::List>),
     Shown(
         Arc<Catalog>,
         Arc<Reader>,

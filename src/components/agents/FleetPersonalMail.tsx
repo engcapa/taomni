@@ -18,6 +18,7 @@ import { Modal } from "../ui/Modal";
 import { FleetDeviceCalendar } from "./FleetDeviceCalendar";
 import { FleetPersonalDraft } from "./FleetPersonalDraft";
 import { FleetPersonalMessage } from "./FleetPersonalMessage";
+import { FleetMailTextSearch } from "./FleetMailTextSearch";
 
 interface Selection extends MailBinding {
   epoch: number;
@@ -113,6 +114,7 @@ function Lookup({ target, again, close, opener }: {
   const draftsAllowed = fleet((s) => s.capabilities.includes("personal.draft"));
   const [draft, setDraft] = useState(false);
   const [device, setDevice] = useState(false);
+  const [textSearch, setTextSearch] = useState(false);
   const hasCalendar = fleet((s) => s.capabilities.includes("personal.calendar"));
   const deviceAllowed = hasCalendar && accounts?.version === deviceVersion;
   const [days, setDays] = useState<AgendaDays>(1);
@@ -305,6 +307,10 @@ function Lookup({ target, again, close, opener }: {
   }
 
   const selected = accounts?.accounts.find((row) => row.accountRef === accountRef);
+  if (textSearch && ready && selected) {
+    return <FleetMailTextSearch source={{ binding, accounts, account: selected }} initialFolder={folder} current={current}
+      close={close} again={again} opener={opener} />;
+  }
   if (device && ready && selected && deviceAllowed) {
     return <FleetDeviceCalendar binding={binding} accounts={accounts} account={selected}
       current={() => current() && fleet.getState().capabilities.includes("personal.calendar")}
@@ -374,6 +380,15 @@ function Lookup({ target, again, close, opener }: {
             {t("orchestration.personalPrepare")}
           </label>}
           {prepareBody && <p>{t("orchestration.personalMetadata")}</p>}
+          {selected && action === "mail.search" && <div className="space-y-1 border-t border-[var(--taomni-card-border)] pt-2">
+            <Button data-testid="fleet-personal-text" disabled={!!working} onClick={() => {
+              if (busy.current || !current()) return;
+              setQuery("");
+              setPrepareBody(false);
+              setTextSearch(true);
+            }}>{t("orchestration.mailTextTitle")}</Button>
+            <p className="text-[var(--taomni-text-muted)]">{t("orchestration.mailTextSeparate")}</p>
+          </div>}
         </>}
       </>}
       {working && <p role="status">{t(`orchestration.${working}`)}</p>}
