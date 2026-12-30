@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 
 from control_channels import INTERNAL, second_pair
+from role_namespaces import Membership
 from sandbox_observer import identity, processes, read_arguments, require
 
 
@@ -65,6 +66,7 @@ class History:
     def __init__(self, clock, primary: dict[str, str] | None = None):
         self.clock = clock
         self.observed = {}
+        self.namespaces = Membership()
         self.snapshots = 0
         self.failures = set()
         self.channels = dict(primary or {})

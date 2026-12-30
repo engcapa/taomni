@@ -40,6 +40,9 @@ class CountedHeartbeats(unittest.TestCase):
             ("unsafe", 1, "unsafe-launch"),
             ("gpu-process", 2, "gpu-process:unmatched-launch"),
             ("network", 2, "network:unmatched-launch"),
+            ("zygote", 0, "zygote:launch-coverage"),
+            ("zygote", 2, "zygote:launch-coverage"),
+            ("network", 0, "network:launch-coverage"),
             ("renderer", 0, "renderer:launch-coverage"),
             ("renderer", 255, "launch-count-overflow"),
         ):
@@ -55,6 +58,19 @@ class CountedHeartbeats(unittest.TestCase):
                     self.assertIn("unauthorized-fixture", reasons)
                     if n > 1:
                         self.assertIn("decreasing-launch-count", reasons)
+
+    def test_one_request_does_not_authorize_a_different_process_tree(self):
+        for pid, parent in ((46, 41), (43, 41), (42, 46), (44, 45)):
+            for make in (pending, complete):
+                result = make(False)
+                for snapshot in result["samples"]:
+                    next(row for row in snapshot["roles"] if row["pid"] == pid)["parent"] = parent
+                next(row for row in result["history"]["processes"] if row["pid"] == pid)["parent"] = parent
+                with self.subTest(pid=pid, make=make):
+                    if make is pending:
+                        self.assertFalse(admit(result))
+                    else:
+                        self.assertIn("zygote:process-tree", review(result))
 
     def test_only_the_pre_navigation_counts_can_inform_the_send_decision(self):
         result = complete()

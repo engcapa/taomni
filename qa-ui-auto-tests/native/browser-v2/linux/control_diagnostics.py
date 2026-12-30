@@ -16,6 +16,9 @@ TOKENS = (
 )
 # Chromium 5ff9b21a. Child output can veto a launch, never authenticate it.
 ERRORS = {
+    "direct-service-isolation": b"CEF QA direct service isolation failed",
+    "entry-refused": b"CEF QA client refused the session",
+    "browser-policy-refused": b"CEF QA browser policy refused",
     "gpu-init": b"GPU process failed to initialize.",
     "gpu-launch": b"GPU process launch failed: error_code=",
     "gpu-exit": b"GPU process exited unexpectedly: exit_code=",

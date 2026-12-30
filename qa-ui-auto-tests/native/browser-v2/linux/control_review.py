@@ -149,11 +149,17 @@ def process_evidence(result: dict) -> list[str]:
     if not consistent(result["samples"]):
         reasons.add("system-images")
     previous = None
+    namespaces = {}
     last_ms = 0
     for snapshot in result["samples"]:
         reasons.update(snapshot["blockers"])
         records = snapshot["roles"]
         reasons.update(blockers(records, result["baseline"], topology))
+        for row in records:
+            key = row["pid"], row["start"]
+            groups = row.get("namespaceGroups")
+            if namespaces.setdefault(key, groups) != groups:
+                reasons.add("changed-namespace")
         if not browser_tree(records, result["controller"]):
             reasons.add("process-ancestry")
         if snapshot["gaps"] or len(records) != snapshot["processCount"]:

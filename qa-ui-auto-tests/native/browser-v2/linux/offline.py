@@ -60,7 +60,7 @@ def private_mounts(root: Path) -> list[str]:
                  "control_loss.py", "control_outcomes.py", "control_spawn.py", "control_spawn_check.py",
                  "control_targets.py", "control_diagnostics.py", "launch_evidence.py",
                  "control_scenarios.py", "control_review.py", "thread_evidence.py",
-                 "sandbox_observer.py", "mapped_system.py", "x11_surface.py", "x11_selfcheck.py"):
+                 "sandbox_observer.py", "role_namespaces.py", "mapped_system.py", "x11_surface.py", "x11_selfcheck.py"):
         source = HERE / name
         regular(source)
         shutil.copyfile(source, harness / name)

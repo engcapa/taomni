@@ -9,6 +9,9 @@ class ProcessLabels(unittest.TestCase):
     def test_conflicting_gpu_flags_and_fallbacks_are_sticky_refusals(self):
         for separator in (b" ", b"\0"):
             for arg in (
+                b"--no-zygote",
+                b"--no-zygote-sandbox",
+                b"--no-unsandboxed-zygote=no",
                 b"--gpu-sandbox-failures-fatal=no",
                 b"--gpu-sandbox-failures-fatal=secret",
                 b"--gpu-sandbox-start-early=no",

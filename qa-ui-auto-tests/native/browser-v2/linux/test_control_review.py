@@ -18,7 +18,8 @@ from x11_surface import FRAME, png
 def complete(host=True):
     roles = [
         sample("browser", 41, 40 if host else 2),
-        sample("gpu-process", 42, 41), sample("renderer", 43, 41), sample("network", 44, 41),
+        dict(sample("zygote", 45, 41), start=4041), dict(sample("zygote", 46, 45), start=4042),
+        sample("gpu-process", 42, 41), sample("renderer", 43, 46), sample("network", 44, 41),
     ]
     if host:
         roles.insert(0, sample("supervisor", 40, 2))
@@ -39,7 +40,7 @@ def complete(host=True):
         "controlLimitMs": CONTROL_MS, "heartbeatLimitMs": HEARTBEAT_MS, "phase": "closed",
         "blankWindow": True, "onlyLoopback": True, "fixtureReleased": True, "exitCode": 0,
         "residueAfterCleanup": [], "residueBeforeCleanup": [], "forcedOwnerCleanup": False,
-        "launchCounts": [launch_evidence.parse("pong/010101000000000000") for _ in range(4)],
+        "launchCounts": [launch_evidence.parse("pong/010101000000010000") for _ in range(4)],
         "startupDiagnostics": {"stderr": summarize(b""), "cef": {"state": "absent"}},
         "finalDiagnostics": {"stderr": summarize(b""), "cef": {"state": "absent"}},
         "history": {"additionalSockets": 2 if host else 0, "blockers": [], "snapshots": 14,

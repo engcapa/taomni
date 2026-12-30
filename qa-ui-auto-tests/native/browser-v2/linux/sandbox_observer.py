@@ -8,6 +8,7 @@ import control_channels
 from mapped_system import Inventory
 from thread_evidence import identity, namespace, status
 import thread_evidence
+import role_namespaces
 
 
 RUNTIME = "/opt/taomni-cef-qa"
@@ -63,10 +64,11 @@ def unsafe_switches(argv: list[str]) -> list[str]:
     names = {prefix for arg in argv for prefix in UNSAFE if arg.startswith(prefix)}
     protected = ("NetworkServiceSandbox", "NetworkServiceSyscallFilter", "NetworkServiceFileAllowlist")
     required = {
+        "--no-unsandboxed-zygote": "--no-unsandboxed-zygote",
         "--gpu-sandbox-failures-fatal": "--gpu-sandbox-failures-fatal=yes",
         "--gpu-sandbox-start-early": "--gpu-sandbox-start-early",
     }
-    incompatible = {"--disable-gpu", "--in-process-gpu", "--gpu-launcher", "--utility-cmd-prefix",
+    incompatible = {"--no-zygote", "--disable-gpu", "--in-process-gpu", "--gpu-launcher", "--utility-cmd-prefix",
                     "--renderer-cmd-prefix", "--zygote-cmd-prefix"}
     seen = set()
     for arg in argv:
@@ -151,7 +153,8 @@ def mapped_images(entries: list[str], executable: str, role: str, audit: Invento
             **audit.inspect(entries, allowed)}
 
 
-def inspect(pid: int, baseline: dict, channels: dict[str, str], audit: Inventory, progress: dict) -> dict:
+def inspect(pid: int, baseline: dict, channels: dict[str, str], audit: Inventory,
+            progress: dict, membership: role_namespaces.Membership) -> dict:
     entry = PROC / str(pid)
     start, parent, phase = identity(entry)
     require(phase not in ("Z", "X"), "exited-child")
@@ -171,6 +174,7 @@ def inspect(pid: int, baseline: dict, channels: dict[str, str], audit: Inventory
     progress["stage"] = "image-identity"
     require(os.path.samestat((entry / "exe").stat(), Path(executable).lstat()), "wrong-image")
     progress["stage"] = "isolation"
+    current = role_namespaces.read(entry)
     data = {
         "pid": pid, "start": start, "parent": parent, **arguments,
         "imageKnown": True, **images,
@@ -178,21 +182,20 @@ def inspect(pid: int, baseline: dict, channels: dict[str, str], audit: Inventory
                               for name in names),
         **handles,
         "controlVariable": b"TAOMNI_CEF_QA_CHANNEL" in names,
-        "privatePid": namespace(entry, "pid") != baseline["pid"],
-        "privateNet": namespace(entry, "net") != baseline["net"],
-        "privateUser": namespace(entry, "user") != baseline["user"],
+        **membership.describe(current, baseline),
         **status(entry),
     }
     progress["stage"] = "threads"
     data["threads"] = thread_evidence.collect(entry, data)
     progress["stage"] = "recheck"
+    require(role_namespaces.read(entry) == current, "changed-namespace")
     require(identity(entry)[:2] == (start, parent), "changed-child")
     return data
 
 
 def blockers(records: list[dict], baseline: dict, topology: str) -> list[str]:
     """The outer offline harness alone must never count as Chromium confinement."""
-    reasons = set()
+    reasons = role_namespaces.refusals(records)
     roles = [row["role"] for row in records]
     if roles.count("browser") != 1 or roles.count("supervisor") != int(topology == "host"):
         reasons.add("owner-count")
@@ -272,14 +275,16 @@ def incomplete(pid: int, start: int, error: Exception) -> dict:
     return result
 
 
-def observe(baseline: dict, channels: dict[str, str], topology: str) -> dict:
+def observe(baseline: dict, channels: dict[str, str], topology: str,
+            membership: role_namespaces.Membership | None = None) -> dict:
+    membership = membership or role_namespaces.Membership()
     table = processes()
     evidence, missing = [], []
     audit = Inventory()
     for pid in sorted(table):
         progress = {"stage": "identity"}
         try:
-            row = inspect(pid, baseline, channels, audit, progress)
+            row = inspect(pid, baseline, channels, audit, progress, membership)
             require((row["start"], row["parent"]) == table[pid][:2], "replaced-during-observation")
             evidence.append(row)
         except (OSError, KeyError, ValueError, IndexError) as error:

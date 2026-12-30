@@ -2,6 +2,7 @@
 #include "channel.h"
 #include "control_order.h"
 #include "network_policy.h"
+#include "direct_service.h"
 #include "wayland_window.h"
 
 #include "include/capi/cef_app_capi.h"
@@ -171,10 +172,7 @@ std::string child_label(cef_command_line_t* args, const char* option) {
 }
 
 bool unsafe_child(cef_command_line_t* args) {
-  for (const char* option : {"no-sandbox", "no-zygote-sandbox", "disable-gpu-sandbox",
-                             "disable-namespace-sandbox", "disable-seccomp-filter-sandbox",
-                             "disable-setuid-sandbox", "single-process", "disable-web-security",
-                             "remote-debugging-port", "remote-debugging-pipe", "in-process-gpu"}) {
+  for (auto option : qa::roles::kForbidden) {
     cef_string_t key{};
     assign(&key, option);
     const bool present = args->has_switch(args, &key);
@@ -182,6 +180,18 @@ bool unsafe_child(cef_command_line_t* args) {
     if (present) return true;
   }
   return false;
+}
+
+// Chromium 5ff9b21a launches the GPU directly if only the generic
+// sandboxed zygote is requested. Never apply this to writable installs.
+void require_protected_launch(cef_command_line_t* args) {
+  qa::check(!unsafe_child(args) && qa::roles::installed_images());
+  cef_string_t name{};
+  assign(&name, qa::roles::kOnlySandboxedZygote);
+  qa::check(!args->has_switch(args, &name));
+  args->append_switch(args, &name);
+  qa::check(args->has_switch(args, &name));
+  cef_string_clear(&name);
 }
 
 cef_browser_process_handler_t* process_observer() {
@@ -217,6 +227,7 @@ cef_app_t* browser_policy() {
                                                cef_command_line_t* args) {
     try {
       qa::check(!state.policyRequested && (!kind || !kind->length));
+      require_protected_launch(args);
       request_network_sandbox(args);
       request_gpu_sandbox(args);
       if (state.wayland) require_wayland(args);
@@ -438,19 +449,20 @@ void verify_abi() {
 
 int main(int argc, char** argv) {
   try {
-    verify_abi();
-    bool child = false;
-    for (int i = 1; i < argc; ++i) {
-      const std::string_view arg(argv[i]);
-      if (arg.starts_with("--type=")) child = true;
-      for (auto flag : {"--no-sandbox", "--disable-seccomp-filter-sandbox",
-                        "--disable-gpu-sandbox", "--single-process", "--remote-debugging"}) {
-        qa::check(!arg.starts_with(flag));
+    qa::check(qa::roles::installed_images());
+    using qa::roles::Entry;
+    const auto role = qa::roles::entry(argc, argv);
+    qa::check(role != Entry::Denied);
+    if (role != Entry::Browser) qa::check(getenv(qa::kControl) == nullptr);
+    if (role == Entry::Gpu || role == Entry::Network) {
+      if (!qa::roles::isolate_service()) {
+        std::fputs("CEF QA direct service isolation failed\n", stderr);
+        _exit(119);
       }
     }
+    verify_abi();
     cef_main_args_t args{argc, argv};
-    if (child) {
-      qa::check(getenv(qa::kControl) == nullptr);
+    if (role != Entry::Browser) {
       auto result = cef_execute_process(&args, nullptr, nullptr);
       return result < 0 ? 123 : result;
     }

@@ -143,7 +143,7 @@ def startup(report, link: Link, history: History, clock: Clock, pid: int):
 def take_sample(report: dict, history: History, pid: int, clock: Clock):
     history.sample()
     topology = report["topology"]
-    sample = observe(report["baseline"], history.channels, topology)
+    sample = observe(report["baseline"], history.channels, topology, history.namespaces)
     rows = sample["roles"]
     if not check_owners(rows, topology, pid):
         sample["blockers"].append("control-owner-mismatch")

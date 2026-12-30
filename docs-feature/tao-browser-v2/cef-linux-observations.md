@@ -604,3 +604,17 @@ Wayland 直接入口有 27 次合成器观测，未能把完整画面归属到�
 两个归档的 SHA-256 分别为 `61e92c3332b6dfb4f1a8338bd9b62e8e7c364d6faf9acb6f6039096cc921892d` 与 `603649ae5f33350387e871cffc7cf64c3f8c61dbacc3f4223e8b3d803ef6bc4b`。仅 `taomni_cef_host_qa` 和 `taomni_cef_qa` 的内容不同。替换后拒绝已准备好的旧副本，保持新激活指针。回退后恢复原入口，卸载移除版本与运行时，数据标记保留。原型临时目录已清理。
 
 本地 `cef-replace1/receipt.json` SHA-256 为 `ba962d203b1f492f147c4b59b049d83c66ff66923c671c17538dd6ffef1a4d47`。[独立复核](../../qa-ui-auto-tests/native/browser-v2/linux/review_replacement.py)检查四次 Rust 操作的日志、包与运行时摘要、三次激活次序以及拒绝和保留结果，退出码 0。两个浏览器均未启动。此处不认领沙箱、当前安装器的同源 Native 组合、托管或发行验收。
+
+<a id="linux-protected-launch"></a>
+## 02B · 固定只读运行树的子进程隔离对照 · 2026-12-30
+
+上轮在一次空白启动里收到两个 zygote 启动请求，其中一个携带明确的沙箱排除项。网络服务和 GPU 与观察器共享三种命名空间。检查同一版本 Chromium `5ff9b21a37fbc784561076fb23670ae4694bb605` 后，分别处理两个入口。
+
+- [浏览器主循环](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/content/app/content_main_runner_impl.cc#358)在启用沙箱时保留通用 zygote。[额外的无保护 zygote](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/content/common/zygote/zygote_handle_linux.cc#42)可由 `no-unsandboxed-zygote` 单独抑制。没有使用 `no-zygote`、关闭任何沙箱、改写子进程参数或省略角色。[上游限制](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/content/public/common/content_switches.cc#532)尤其涉及运行中二进制更换。只在本轮 QA 包专属、运行期间不更新的只读挂载上比较，不能移植为产品默认值。
+- [GPU](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/content/browser/gpu/gpu_process_host.cc#466)会取得空的额外 zygote 句柄。[网络服务](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/content/browser/service_host/utility_sandbox_delegate.cc#139)本来就走[直接执行路径](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/content/browser/child_process_launcher_helper_linux.cc#89)。两者预期由 browser 直接启动。通用 zygote 的 namespace init 与派生进程仍须分别取证，renderer 和 storage 由后者派生。
+
+[签名入口](../../qa-ui-auto-tests/native/browser-v2/linux/role_policy.h)对照安装文件、当前执行文件、只读挂载、属主、单链接与精确模式。外部控制器独立核对实际包和整树。只读挂载不能替代外层的版本独占和启动前后复核。两种[直启服务](../../qa-ui-auto-tests/native/browser-v2/linux/direct_service.h)进入 CEF 前检查单线程、父进程、无额外权限和 NoNewPrivs。随后分别创建用户与网络命名空间，只映射原非零 UID/GID，禁止 setgroups，清空能力并复核。未挂载设备或新增路由。这里限定断网的受控空白页对照，不能提供产品网络出口。
+
+每次心跳必须只有一次通用 zygote 启动和一次网络服务启动。三次进程清单分别检查父子关系与角色计数。[观察器](../../qa-ui-auto-tests/native/browser-v2/linux/role_namespaces.py)按同轮、本类型的命名空间记录相等关系，0 表示仍与控制器共用。缺项、别名、期间变更、计数不符和任何原有拒绝项都阻止测试页。服务在原进程中建立用户和网络命名空间无法改变自身 PID 命名空间。[上游 zygote](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/sandbox/policy/linux/sandbox_linux.cc#646)为创建子 PID 命名空间会保留局部能力，仍按现有标准拒绝非空能力。不能从显示名称放行 broker，也不以外层 QA 容器替代 CEF 的限制。
+
+两次独立构建的 234 个文件共 1,607,062,129 字节，清单 SHA-256 `ab656fe77c782bc4ea52f7ddfe81a6d9525129c0a2e95a2e940121d99a5f26a2`。两版 QA 归档均为 1,607,147,520 字节，摘要分别为 `c4812923867b094414cd60fa09dd49b008cb46eb403af4e1d5884dfa2fe1cf45` 和 `1c22d411ca22410be173fe87e57eb8b836bf49b455bf25caa1324fc329817dbd`。替换对照另用前一版清单 `6e95f2fcf6a96cce1e0ccdd8b28f15b2691ce0e97b3080bae4403dcac794a787` 作起点。仅更新测试安装器和原型，未加入 Core 或正式插件。此次构建未证明安装、内核隔离、脚本、画面、停机或平台资格。

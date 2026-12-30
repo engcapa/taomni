@@ -61,6 +61,7 @@ class Credentials(unittest.TestCase):
 
 
 def sample(role: str, pid: int, parent: int) -> dict:
+    group = 0 if role in ("browser", "supervisor") else pid
     return {
         "role": role, "pid": pid, "parent": parent, "start": 4000 + pid,
         "serviceSandbox": "network" if role == "network" else "",
@@ -74,7 +75,8 @@ def sample(role: str, pid: int, parent: int) -> dict:
         "controlVariable": role in ("browser", "supervisor"),
         "fdCount": 8, "channelsCloseOnExec": True,
         "channelEnds": {"supervisor": ["entry", "host"], "browser": ["client"]}.get(role, []),
-        "privatePid": True, "privateNet": True, "privateUser": True,
+        "privatePid": bool(group), "privateNet": bool(group), "privateUser": bool(group),
+        "namespaceGroups": {"pid": group, "net": group, "user": group},
     }
 
 

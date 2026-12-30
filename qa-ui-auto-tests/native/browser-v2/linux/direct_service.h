@@ -1,0 +1,111 @@
+// Extra isolation for directly exec'd children of the signed offline QA
+// browser. Chromium must still establish its own per-role seccomp filter.
+#pragma once
+
+#include "role_policy.h"
+
+#include <dirent.h>
+#include <linux/capability.h>
+#include <sched.h>
+#include <sys/syscall.h>
+
+namespace qa::roles {
+enum class Entry { Browser, Zygote, Gpu, Network, Denied };
+
+inline Entry entry(int argc, const char* const argv[]) {
+  if (argc == 1) return Entry::Browser;
+  std::string_view type, utility, sandbox;
+  for (int i = 1; i < argc; ++i) {
+    const std::string_view arg(argv[i]);
+    if (!allowed_argument(arg)) return Entry::Denied;
+    const auto split = arg.find('=');
+    const auto key = arg.substr(0, split);
+    std::string_view* field = nullptr;
+    if (key == "--type") field = &type;
+    else if (key == "--utility-sub-type") field = &utility;
+    else if (key == "--service-sandbox-type") field = &sandbox;
+    else if (key == "-type" || key == "-utility-sub-type" ||
+             key == "-service-sandbox-type") return Entry::Denied;
+    if (!field) continue;
+    if (!field->empty() || split == arg.npos || split + 1 == arg.size()) return Entry::Denied;
+    *field = arg.substr(split + 1);
+  }
+  if (type == "utility" && utility == "network.mojom.NetworkService" &&
+      sandbox == "network") return Entry::Network;
+  if (!utility.empty() || !sandbox.empty()) return Entry::Denied;
+  if (type == "zygote") return Entry::Zygote;
+  if (type == "gpu-process") return Entry::Gpu;
+  // Renderers and storage must start via the protected generic zygote.
+  return Entry::Denied;
+}
+
+inline bool single_thread() {
+  auto* tasks = opendir("/proc/self/task");
+  if (!tasks) return false;
+  unsigned count = 0;
+  errno = 0;
+  while (auto* task = readdir(tasks)) {
+    if (task->d_name[0] != '.') ++count;
+  }
+  const bool ok = count == 1 && errno == 0;
+  return closedir(tasks) == 0 && ok;
+}
+
+inline bool unprivileged() {
+  __user_cap_header_struct version{_LINUX_CAPABILITY_VERSION_3, 0};
+  __user_cap_data_struct sets[_LINUX_CAPABILITY_U32S_3]{};
+  if (syscall(SYS_capget, &version, sets) != 0) return false;
+  for (const auto& caps : sets) {
+    if (caps.effective || caps.inheritable || caps.permitted) return false;
+  }
+  return prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) == 1;
+}
+
+inline bool map_file(const char* file, std::string_view value) {
+  const int fd = open(file, O_WRONLY | O_CLOEXEC | O_NOFOLLOW);
+  if (fd < 0) return false;
+  const auto count = write(fd, value.data(), value.size());
+  return close(fd) == 0 && count == ssize_t(value.size());
+}
+
+inline std::string identity_mapping(unsigned id) {
+  const auto value = std::to_string(id);
+  return value + " " + value + " 1\n";
+}
+
+inline bool same_parent(pid_t pid) {
+  if (pid <= 1 || pid != getppid()) return false;
+  const auto path = "/proc/" + std::to_string(pid) + "/exe";
+  struct stat parent{}, client{};
+  return stat(path.c_str(), &parent) == 0 && stat(kClient, &client) == 0 &&
+         parent.st_dev == client.st_dev && parent.st_ino == client.st_ino &&
+         pid == getppid();
+}
+
+// A private user namespace holds only the caller's own non-root identity.
+// Its new network namespace has no host interfaces. No mount, routes,
+// device setup, re-parenting or persistent user/group changes are needed.
+// All failures after unshare terminate this child before entering CEF.
+inline bool isolate_service() {
+  const auto uid = getuid();
+  const auto gid = getgid();
+  const auto parent = getppid();
+  int death_signal = 0;
+  if (!uid || !gid || uid != geteuid() || gid != getegid() ||
+      !same_parent(parent) || !single_thread() || !unprivileged() ||
+      prctl(PR_GET_PDEATHSIG, &death_signal, 0, 0, 0) != 0) return false;
+  const auto uid_map = identity_mapping(uid);
+  const auto gid_map = identity_mapping(gid);
+
+  if (unshare(CLONE_NEWUSER | CLONE_NEWNET) != 0 ||
+      !map_file("/proc/self/setgroups", "deny\n") ||
+      !map_file("/proc/self/uid_map", uid_map) ||
+      !map_file("/proc/self/gid_map", gid_map)) return false;
+  __user_cap_header_struct version{_LINUX_CAPABILITY_VERSION_3, 0};
+  __user_cap_data_struct empty[_LINUX_CAPABILITY_U32S_3]{};
+  if (syscall(SYS_capset, &version, empty) != 0 || !unprivileged()) return false;
+  if (death_signal && prctl(PR_SET_PDEATHSIG, death_signal, 0, 0, 0) != 0) return false;
+  return uid == getuid() && uid == geteuid() && gid == getgid() && gid == getegid() &&
+         parent == getppid() && single_thread();
+}
+}  // namespace qa::roles

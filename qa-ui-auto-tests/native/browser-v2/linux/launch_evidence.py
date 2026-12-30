@@ -29,6 +29,31 @@ def observe(response: str, prior: list[dict]) -> dict:
     return current
 
 
+def protected_tree(rows: list[dict]) -> bool:
+    """Check the pinned Linux launch graph, independently of kernel policy.
+
+    The namespace init is a child of the browser. The generic zygote
+    forks from init, then launches renderer and storage. For this build
+    network and GPU should be exec'd directly by the browser.
+    """
+    def children(role, parent):
+        return [row["pid"] for row in rows if row["role"] == role and row["parent"] == parent]
+
+    browsers = [row["pid"] for row in rows if row["role"] == "browser"]
+    if len(browsers) != 1 or sum(row["role"] == "zygote" for row in rows) != 2:
+        return False
+    browser = browsers[0]
+    init = children("zygote", browser)
+    if len(init) != 1:
+        return False
+    zygote = children("zygote", init[0])
+    if len(zygote) != 1:
+        return False
+    return all(row["parent"] == browser for row in rows if row["role"] in ("gpu-process", "network")) and all(
+        row["parent"] == zygote[0] for row in rows if row["role"] in ("renderer", "storage")
+    )
+
+
 def refusals(result: dict, *, final: bool = False) -> set[str]:
     """Counts measure launch requests. They do not establish OS sandbox status.
 
@@ -50,16 +75,24 @@ def refusals(result: dict, *, final: bool = False) -> set[str]:
             reasons.add("unknown-launch")
         if item["unsafe"]:
             reasons.add("unsafe-launch")
+        # A single protected zygote request spawns a namespace init and
+        # its zygote. Neither the request nor the count certifies them.
+        if item["zygote"] != 1:
+            reasons.add("zygote:launch-coverage")
+        if item["network"] != 1:
+            reasons.add("network:launch-coverage")
         if max(item.values()) == 255:
             reasons.add("launch-count-overflow")
         if index < 3 and index < len(result["samples"]):
-            census = Counter(process["role"] for process in result["samples"][index]["roles"])
+            rows = result["samples"][index]["roles"]
+            if not protected_tree(rows):
+                reasons.add("zygote:process-tree")
+            census = Counter(process["role"] for process in rows)
             for name in ROLES:
                 if item[name] > census[name]:
                     reasons.add(name + ":unmatched-launch")
-            # The CEF callback explicitly covers renderers and GPU processes.
-            # Other children remain subject to the full kernel-side checks.
-            for name in ("renderer", "gpu-process"):
+            # No network replacement or unobserved GPU/renderer startup.
+            for name in ("renderer", "gpu-process", "network"):
                 if not item[name] or item[name] != census[name]:
                     reasons.add(name + ":launch-coverage")
         prior = item

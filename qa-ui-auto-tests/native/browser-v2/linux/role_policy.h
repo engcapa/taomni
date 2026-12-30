@@ -1,0 +1,65 @@
+// Linux QA only. A single generation is mounted read-only for one launch.
+// Do not apply this policy to a live, replaceable application installation.
+#pragma once
+
+#include "channel.h"
+
+#include <sys/stat.h>
+#include <sys/statvfs.h>
+
+namespace qa::roles {
+constexpr char kOnlySandboxedZygote[] = "no-unsandboxed-zygote";
+constexpr char kLibrary[] = "/opt/taomni-cef-qa/libcef.so";
+
+// Never forward an explicit sandbox exclusion to cef_execute_process.
+// --no-unsandboxed-zygote only suppresses the additional unprotected
+// process. --no-zygote would also remove Chromium's namespace sandbox.
+constexpr std::array<std::string_view, 17> kForbidden = {
+    "no-sandbox", "no-zygote", "no-zygote-sandbox", "disable-gpu-sandbox",
+    "disable-namespace-sandbox", "disable-seccomp-filter-sandbox", "disable-setuid-sandbox",
+    "single-process", "disable-web-security", "remote-debugging-port", "remote-debugging-pipe",
+    "in-process-gpu", "disable-gpu", "gpu-launcher", "utility-cmd-prefix",
+    "renderer-cmd-prefix", "zygote-cmd-prefix",
+};
+
+inline bool allowed_argument(std::string_view arg) {
+  if (!arg.starts_with('-')) return true;
+  arg.remove_prefix(arg.starts_with("--") ? 2 : 1);
+  const auto name = arg.substr(0, arg.find('='));
+  if (name.empty() || name.starts_with("remote-debugging") || name.starts_with("no-sandbox") ||
+      name.starts_with("disable-seccomp-filter-sandbox") || name.starts_with("disable-gpu-sandbox") ||
+      name.starts_with("single-process") ||
+      std::find(kForbidden.begin(), kForbidden.end(), name) != kForbidden.end()) return false;
+  if (name == kOnlySandboxedZygote) return arg == name;
+  if (name == "gpu-sandbox-failures-fatal") return arg == "gpu-sandbox-failures-fatal=yes";
+  if (name == "gpu-sandbox-start-early") return arg == name;
+  if (name == "service-sandbox-type") {
+    return arg != "service-sandbox-type=none" && arg.size() > name.size() + 1;
+  }
+  return true;
+}
+
+inline bool trusted_mount(int fd, mode_t mode) {
+  struct stat info{};
+  struct statvfs mount{};
+  return fstat(fd, &info) == 0 && S_ISREG(info.st_mode) && info.st_nlink == 1 &&
+         info.st_uid == getuid() && (info.st_mode & 07777) == mode &&
+         fstatvfs(fd, &mount) == 0 && (mount.f_flag & (ST_RDONLY | ST_NOEXEC)) == ST_RDONLY;
+}
+
+// The controller verifies the whole installed tree against the signed
+// package before and after running. Also reject a writable view at exec,
+// including a different executable behind the approved name.
+inline bool installed_images() {
+  const int entry = open(kClient, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+  if (entry < 0) return false;
+  const int library = open(kLibrary, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+  struct stat actual{}, expected{};
+  const bool ok = library >= 0 && trusted_mount(entry, 0500) && trusted_mount(library, 0400) &&
+                  stat("/proc/self/exe", &actual) == 0 && fstat(entry, &expected) == 0 &&
+                  actual.st_dev == expected.st_dev && actual.st_ino == expected.st_ino;
+  if (library >= 0) close(library);
+  close(entry);
+  return ok;
+}
+}  // namespace qa::roles

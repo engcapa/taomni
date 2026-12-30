@@ -83,7 +83,9 @@ class ReportedLaunches {
   }
 
   bool refused() const {
-    return counts_[unsigned(Intent::Other)] || counts_[unsigned(Intent::Unsafe)] ||
+    return counts_[unsigned(Intent::Zygote)] != 1 || counts_[unsigned(Intent::Network)] != 1 ||
+           !counts_[unsigned(Intent::Renderer)] || !counts_[unsigned(Intent::GPU)] ||
+           counts_[unsigned(Intent::Other)] || counts_[unsigned(Intent::Unsafe)] ||
            std::find(counts_.begin(), counts_.end(), 255U) != counts_.end();
   }
 
