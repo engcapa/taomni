@@ -1,0 +1,213 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  cancelDatabase, databaseTask, liveRecord, pgStatsAction, selectedDatabase, validDatabaseRoute,
+  type DatabaseRecord, type DatabaseRoute, type PgStatsTarget,
+} from "../../lib/orchestration/databaseSession";
+import {
+  discardStats, prepareStats, startStats, statsCatalog, statsHistory, type StatsTicket,
+} from "../../lib/orchestration/postgresStats";
+import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
+import { useVaultStore as vault } from "../../stores/vaultStore";
+import { active, security, type DisclosureTask } from "./useDisclosureOwner";
+import { useDeadline } from "./FleetApproval";
+
+export type StatsProps = DisclosureTask & { owner: string };
+type Action = "refresh" | "list" | "review" | "start" | "cancel";
+type Notice = "lost" | "unknown" | "changed" | "dismissed" | "expired";
+type Focus = "refresh" | "list" | "picker" | "dismiss";
+
+function subscription(s: ReturnType<typeof fleet.getState>, { generation, task }: DisclosureTask) {
+  const selected = s.tasks.filter((row) => row.id === task.id);
+  const row = selected[0];
+  return s.connected && !s.loading && !s.error && s.windowLabel === "main" && s.generation === generation
+    && s.selectedTaskId === task.id && selected.length === 1 && row && !row.planOnly
+    && row.agentId === task.agentId && row.runId === task.runId && row.revision === task.revision
+    && row.slotHeld === task.slotHeld && row.activeDispatchId === task.activeDispatchId
+    && row.state === task.state && row.dispatchState === task.dispatchState && row.operationId === task.operationId
+    && databaseTask(row, s.capabilities) && selectedDatabase(row.requestedScope) === pgStatsAction
+    ? s.subscriptionId : null;
+}
+
+export function useStatsOwner(props: DisclosureTask) {
+  const owner = fleet((s) => subscription(s, props));
+  const unlocked = vault((s) => security(s, props.epoch));
+  const runnable = fleet((s) => active(s, props));
+  return { owner: unlocked ? owner : null, runnable };
+}
+
+export function usePostgresStats(props: StatsProps) {
+  const { owner, generation, task, epoch } = props;
+  const binding = { generation, taskId: task.id, dispatchId: task.activeDispatchId ?? null };
+  const [history, setHistory] = useState<DatabaseRecord[]>();
+  const [catalog, setCatalog] = useState<PgStatsTarget[]>([]);
+  const [target, setTarget] = useState<PgStatsTarget>();
+  const [route, setRoute] = useState<DatabaseRoute>({ mode: "settings" });
+  const [ticket, setTicket] = useState<StatsTicket>();
+  const [noBusinessAccess, checkRole] = useState(false);
+  const [acceptApproximation, checkEstimate] = useState(false);
+  const [focus, setFocus] = useState<Focus>();
+  const [busy, setBusy] = useState<Action>();
+  const [notice, setNotice] = useState<Notice>();
+  const pending = useRef<Action | undefined>(undefined);
+  const reviewing = useRef<StatsTicket | undefined>(undefined);
+  const editing = useRef(false);
+  const mounted = useRef(false);
+  const serial = useRef(0);
+  const live = history?.find((item) => item.dispatchId === binding.dispatchId && liveRecord(item));
+  const expired = useDeadline(ticket?.expiresAtMs);
+  const ready = !!target && !!ticket && !expired && noBusinessAccess && acceptApproximation;
+
+  function current(id: number, authorize = false) {
+    const now = fleet.getState();
+    return mounted.current && serial.current === id && subscription(now, props) === owner
+      && security(vault.getState(), epoch) && (!authorize || (!document.hidden && active(now, props)));
+  }
+
+  function clear() {
+    const review = reviewing.current;
+    reviewing.current = undefined;
+    editing.current = false;
+    if (review) void discardStats(review).catch(() => undefined);
+    setTicket(undefined);
+    setCatalog([]);
+    setRoute({ mode: "settings" });
+    setTarget(undefined);
+    checkRole(false);
+    checkEstimate(false);
+  }
+
+  function close(reason: Notice = "dismissed") {
+    const sent = pending.current === "start" || pending.current === "cancel";
+    if (!mounted.current || (reason === "dismissed" && sent)) return;
+    serial.current++;
+    pending.current = undefined;
+    clear();
+    if (sent) setHistory(undefined);
+    setNotice(sent ? "unknown" : reason);
+    setFocus(sent ? "refresh" : "list");
+    setBusy(undefined);
+  }
+
+  useLayoutEffect(() => {
+    mounted.current = true;
+    // A revoke followed by a regrant in the same React batch must not
+    // leave the earlier approval live for a different subscription.
+    const changed = () => {
+      if (editing.current && !current(serial.current, true)) close("changed");
+    };
+    const unsubscribe = fleet.subscribe(changed);
+    const stopVault = vault.subscribe(changed);
+    document.addEventListener("visibilitychange", changed);
+    return () => {
+      unsubscribe();
+      stopVault();
+      document.removeEventListener("visibilitychange", changed);
+      mounted.current = false;
+      serial.current++;
+      const original = reviewing.current;
+      if (original) void discardStats(original).catch(() => undefined);
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (ticket && expired && pending.current !== "start") close("expired");
+  }, [ticket, expired]);
+
+  useEffect(() => {
+    if (busy || catalog.length || (history && !live) || (!history && notice)) return;
+    let stopped = false;
+    const id = serial.current;
+    async function poll() {
+      if (stopped || !current(id)) return;
+      try {
+        const items = await statsHistory(binding);
+        if (!stopped && current(id)) setHistory(items);
+      } catch {
+        if (stopped || !current(id)) return;
+        setNotice("lost");
+        setHistory(undefined);
+      }
+    }
+    const timer = history ? window.setTimeout(() => void poll(), 1400) : undefined;
+    if (!history) void poll();
+    return () => { stopped = true; window.clearTimeout(timer); };
+  }, [history, live, busy, catalog, notice]);
+
+  async function act(kind: Action) {
+    const authorizing = kind !== "refresh" && kind !== "cancel";
+    if (pending.current || !current(serial.current, authorizing) || (authorizing && (!history || live))) return;
+    if (kind === "review" && (!target || ticket || !validDatabaseRoute(route))) return;
+    if (kind === "start" && (!ready || !target || !ticket)) return;
+    if (kind === "cancel" && (!live || live.state === "cancelling" || props.readOnly)) return;
+    const id = ++serial.current;
+    const submitted = kind === "start" || kind === "cancel";
+    pending.current = kind;
+    editing.current = authorizing;
+    setBusy(kind);
+    setNotice(undefined);
+    try {
+      if (kind === "list") {
+        const result = await statsCatalog(binding);
+        if (!current(id, true)) return;
+        setCatalog(result.targets);
+        setRoute(result.route);
+        setFocus("picker");
+        return;
+      }
+      if (kind === "review" && target) {
+        const result = await prepareStats({ binding, owner, target, route });
+        if (!current(id, true)) {
+          void discardStats(result).catch(() => undefined);
+          return;
+        }
+        reviewing.current = result;
+        setTicket(result);
+        setFocus("dismiss");
+        return;
+      }
+      let intended: string | undefined;
+      if (kind === "start" && target && ticket) {
+        reviewing.current = undefined;
+        intended = await startStats({ binding, owner, target, route }, ticket, { noBusinessAccess, acceptApproximation });
+      } else if (kind === "cancel" && live) {
+        intended = live.operationId;
+        await cancelDatabase(binding, intended);
+      }
+      if (!current(id)) return;
+      const records = await statsHistory(binding);
+      if (!current(id)) return;
+      if (intended) {
+        const row = records.find((r) => r.operationId === intended && r.dispatchId === binding.dispatchId);
+        if (!row || (kind === "cancel" && (row.state === "ready" || row.state === "reading"))) throw new Error();
+      }
+      clear();
+      setHistory(records);
+      setFocus("refresh");
+    } catch {
+      if (!current(id)) return;
+      clear();
+      if (submitted || kind === "refresh") setHistory(undefined);
+      setNotice(submitted ? "unknown" : kind === "refresh" ? "lost" : "changed");
+      setFocus(submitted || kind === "refresh" ? "refresh" : "list");
+    } finally {
+      if (mounted.current && id === serial.current) {
+        pending.current = undefined;
+        setBusy(undefined);
+      }
+    }
+  }
+
+  return {
+    history, catalog, target, route, ticket, busy, notice, focus, setFocus, live, ready,
+    noBusinessAccess, checkRole, acceptApproximation, checkEstimate, act,
+    dismiss() { close(); },
+    select(key: string) {
+      if (!pending.current && !ticket && current(serial.current, true)) {
+        setTarget(catalog.find((item) => item.targetRef === key));
+      }
+    },
+    changeRoute(value: DatabaseRoute) {
+      if (!pending.current && !ticket && current(serial.current, true)) setRoute(value);
+    },
+  };
+}

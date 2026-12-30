@@ -98,6 +98,8 @@ enum Command {
         set_owner: Option<String>,
         #[serde(default, deserialize_with = "selection_approval::subscriber")]
         foreign_key_owner: Option<String>,
+        #[serde(default, deserialize_with = "selection_approval::subscriber")]
+        stats_owner: Option<String>,
         target_ref: String,
         route: route::Choice,
     },
@@ -119,6 +121,8 @@ enum Command {
         acknowledge_public_set: Option<redis::set_approval::Consent>,
         #[serde(default, deserialize_with = "foreign_key::consent")]
         acknowledge_foreign_key: Option<foreign_key::Consent>,
+        #[serde(default, deserialize_with = "relation_stats::consent")]
+        acknowledge_relation_stats: Option<relation_stats::Consent>,
         project_digest: Option<String>,
     },
     Cancel {
@@ -366,6 +370,7 @@ impl Request {
                 hash_owner,
                 set_owner,
                 foreign_key_owner,
+                stats_owner,
             } => {
                 if !matches!(endpoint, COMMAND | REMOTE | STORAGE) {
                     return Err(denied());
@@ -377,6 +382,7 @@ impl Request {
                     || (access.scope == Scope::RedisHashFlags) != hash_owner.is_some()
                     || (access.scope == Scope::RedisSetMembers) != set_owner.is_some()
                     || (access.scope == Scope::PostgresForeignKey) != foreign_key_owner.is_some()
+                    || (access.scope == Scope::PostgresStats) != stats_owner.is_some()
                 {
                     return Err(denied());
                 }
@@ -387,7 +393,10 @@ impl Request {
                         owner,
                         source,
                         route,
-                        hash_owner.or(set_owner).or(foreign_key_owner),
+                        hash_owner
+                            .or(set_owner)
+                            .or(foreign_key_owner)
+                            .or(stats_owner),
                     )?,
                 )?
             }
@@ -471,6 +480,7 @@ impl Request {
                 acknowledge_public_hash,
                 acknowledge_public_set,
                 acknowledge_foreign_key,
+                acknowledge_relation_stats,
                 project_digest,
             } => {
                 let approved = take(&review)?;
@@ -505,6 +515,8 @@ impl Request {
                 }
                 let relation =
                     foreign_key::confirm(owner, &approved, acknowledge_foreign_key.as_ref())?;
+                let stats =
+                    relation_stats::confirm(owner, &approved, acknowledge_relation_stats.as_ref())?;
                 let hash_target = redis::hash_approval::confirm(
                     owner,
                     &approved,
@@ -520,6 +532,9 @@ impl Request {
                 let mut view = json!({"status":"started","operationId":op.id,"review":review,"expiresAtMs":op.expires});
                 if let Some(reference) = relation {
                     view["foreignKeyTarget"] = json!(reference);
+                }
+                if let Some(reference) = stats {
+                    view["statsTarget"] = json!(reference);
                 }
                 if let Some(reference) = set_target {
                     view["publicSetTarget"] = json!(reference);

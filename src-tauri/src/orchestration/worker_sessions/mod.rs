@@ -41,6 +41,7 @@ mod mysql;
 mod notes;
 #[cfg(unix)]
 mod owner_db;
+mod relation_stats;
 mod selection_approval;
 #[cfg(target_os = "linux")]
 pub(crate) use notes::write as note_owner;
@@ -115,6 +116,7 @@ pub(super) fn restricted_action(name: &str) -> bool {
 pub(super) const MYSQL_INDEXES: &str = "db.mysql.indexes";
 pub(super) const MYSQL: &str = "db.mysql.describe";
 pub(super) const PG_FOREIGN_KEY: &str = "db.postgres.foreign_key";
+pub(super) const PG_STATS: &str = "db.postgres.relation_stats";
 pub(super) const PG_INDEXES: &str = "db.postgres.indexes";
 pub(super) const ACTION: &str = "db.postgres.describe";
 type Result<T> = std::result::Result<T, OrchestrationError>;
@@ -521,6 +523,9 @@ impl Operation {
                     return Err(denied());
                 }
                 if let Projection::HbaseFlag(value)=&projection && !value.belongs_to(review) {
+                    return Err(denied());
+                }
+                if !relation_stats::bound(review,&projection) {
                     return Err(denied());
                 }
                 if review.access.scope==Scope::PostgresForeignKey &&

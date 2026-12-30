@@ -67,6 +67,12 @@ pub(super) struct Target {
         deserialize_with = "super::foreign_key::requested"
     )]
     pub foreign_key: Option<super::foreign_key::Pin>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "super::relation_stats::requested"
+    )]
+    pub relation_stats: Option<super::relation_stats::Pin>,
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Eq, Clone)]
@@ -201,6 +207,7 @@ fn uuid(s: &str) -> bool {
 impl Target {
     pub(super) fn scope(&self) -> Scope {
         match self.engine {
+            Engine::Postgresql if self.relation_stats.is_some() => Scope::PostgresStats,
             Engine::Postgresql if self.foreign_key.is_some() => Scope::PostgresForeignKey,
             Engine::Postgresql if !self.indexes.is_empty() => Scope::PostgresIndexes,
             Engine::Postgresql => Scope::PostgresColumns,
@@ -242,6 +249,10 @@ impl Target {
             .foreign_key
             .as_ref()
             .is_some_and(|pin| !pin.matches(self))
+            || self
+                .relation_stats
+                .as_ref()
+                .is_some_and(|pin| !pin.matches(self))
             || (!self.indexes.is_empty() && self.engine != Engine::Postgresql)
             || (!self.mysql_indexes.is_empty()
                 && (self.engine != Engine::Mysql || !super::indexes::mysql_supported(self)))
@@ -341,7 +352,7 @@ impl Target {
                         .all(|v| identifier(v))
                     && !self.schema.starts_with("pg_")
                     && self.schema != "information_schema"
-                    && (1..=128).contains(&self.columns.len())
+                    && (self.relation_stats.is_some() || (1..=128).contains(&self.columns.len()))
                     && self.columns.iter().all(|name| identifier(name))
                     && self.columns.iter().collect::<BTreeSet<_>>().len() == self.columns.len()))
     }
@@ -351,7 +362,9 @@ impl Target {
             json!([
                 match self.engine {
                     Engine::Postgresql
-                        if self.foreign_key.is_some() || !self.indexes.is_empty() =>
+                        if self.relation_stats.is_some()
+                            || self.foreign_key.is_some()
+                            || !self.indexes.is_empty() =>
                         self.scope().policy(),
                     Engine::Postgresql => "worker.session.pg.v1",
                     Engine::Mysql if !self.mysql_indexes.is_empty() => self.scope().policy(),
@@ -415,6 +428,9 @@ impl Target {
             "environment":self.environment,"host":self.host,"port":self.port,"serverMajor":self.server_major,
             "database":self.database,"schema":self.schema,"table":self.table,
             "principal":self.principal,"columns":self.columns});
+        if let Some(stats) = &self.relation_stats {
+            preview["relationStats"] = json!(stats);
+        }
         if let Some(key) = &self.foreign_key {
             preview["foreignKey"] = json!(key);
         }

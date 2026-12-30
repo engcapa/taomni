@@ -1,7 +1,7 @@
 import { geminiAgent, safeGeminiText } from "./geminiReview";
 import { canPlanLocal, debugStep, chat, publicWordTable, workbookDifferences, publicCells, publicProfile, publicProfiles, publicDirectory, documentOutline, followChapter, canPlanNotes, type NoteAction } from "./localPlan";
 import { canPlanJob, type WorkspaceAction } from "./workspaceJob";
-import { canPlanDatabase, objectAction, remoteAction, databaseAction, pgForeignKeyAction, pgIndexesAction, mysqlAction, mysqlIndexesAction, redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction, redisSetAction, hbaseAction } from "./databaseSession";
+import { canPlanDatabase, objectAction, remoteAction, databaseAction, pgStatsAction, pgForeignKeyAction, pgIndexesAction, mysqlAction, mysqlIndexesAction, redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction, redisSetAction, hbaseAction } from "./databaseSession";
 import { canDelegate, validDelegateBudget, type DelegateBudget } from "./delegatePlan";
 import { canPlanPeer, workspaceAvailable, type AcpPeer } from "./acpPeer";
 import { canReviewModel } from "./modelReview";
@@ -23,6 +23,7 @@ export interface RunPlan {
   remoteCheck?: "tunnel.read_health" | "terminal.run" | "sftp.verify_file" | "sftp.read_public_text" | "sftp.read_release" | "storage.object_size" | "storage.verify_object" | "storage.list_prefix" | "storage.read_fields";
   requestPostgres?: boolean;
   requestPostgresForeignKey?: boolean;
+  requestPostgresStats?: boolean;
   indexAction?: typeof pgIndexesAction | typeof mysqlIndexesAction;
   requestMysql?: boolean;
   requestHbaseFlag?: boolean;
@@ -62,7 +63,7 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
   const requested = ["worktree:read"];
   const main = atomic && windowLabel === "main";
   const database = input.requestHbaseFlag !== undefined || input.requestPostgres || input.requestMysql || input.redisProjection !== undefined
-    || input.indexAction !== undefined || input.requestPostgresForeignKey !== undefined;
+    || input.indexAction !== undefined || input.requestPostgresForeignKey !== undefined || input.requestPostgresStats !== undefined;
   if (input.requestBranches && (!main || !capabilities.includes("git.list_branches") || optional.length !== 1
     || allowWrite || input.continuationOf || !input.projectId.trim().startsWith("/")
     || (leadAgent !== "Claude Code" && leadAgent !== "Codex"))) return null;
@@ -104,11 +105,13 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
     if (input.redisProjection !== undefined && !["keys", "boolean", "counters", "hashFlags", "setMembers"].includes(input.redisProjection)) return null;
     if (input.requestHbaseFlag !== undefined && input.requestHbaseFlag !== true) return null;
     if (input.requestPostgresForeignKey !== undefined && input.requestPostgresForeignKey !== true) return null;
-    const action = input.requestPostgresForeignKey ? pgForeignKeyAction : input.requestHbaseFlag ? hbaseAction : input.redisProjection === "keys" ? redisKeysAction : input.redisProjection === "boolean"
+    if (input.requestPostgresStats !== undefined && input.requestPostgresStats !== true) return null;
+    const action = input.requestPostgresStats ? pgStatsAction
+      : input.requestPostgresForeignKey ? pgForeignKeyAction : input.requestHbaseFlag ? hbaseAction : input.redisProjection === "keys" ? redisKeysAction : input.redisProjection === "boolean"
       ? redisFlagAction : input.redisProjection === "counters" ? redisCountersAction
       : input.redisProjection === "setMembers" ? redisSetAction
       : input.redisProjection === "hashFlags" ? redisHashAction : input.indexAction ?? (input.requestMysql ? mysqlAction : databaseAction);
-    if ([input.requestMysql, input.requestPostgres, input.requestPostgresForeignKey, input.requestHbaseFlag, input.redisProjection, input.indexAction].filter(Boolean).length !== 1) return null;
+    if ([input.requestMysql, input.requestPostgres, input.requestPostgresStats, input.requestPostgresForeignKey, input.requestHbaseFlag, input.redisProjection, input.indexAction].filter(Boolean).length !== 1) return null;
     if (!main || input.continuationOf || ptyPeerRef !== undefined || input.delegateBudget || allowWrite
       || requestModel || optional.length || !canPlanDatabase(leadAgent, capabilities, action)) return null;
     return [...requested, action];

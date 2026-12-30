@@ -68,6 +68,7 @@ fn project_worker_availability(settings: &mut Value, private_main: bool) {
         ("postgresMetadata", workers::ACTION),
         ("postgresIndexes", workers::PG_INDEXES),
         ("postgresForeignKey", workers::PG_FOREIGN_KEY),
+        ("postgresStats", workers::PG_STATS),
         ("mysqlMetadata", workers::MYSQL),
         ("mysqlIndexes", workers::MYSQL_INDEXES),
         ("hbaseFlag", workers::HBASE_GET),

@@ -12,7 +12,10 @@ import sys
 from hosted_tls import issue_certificate
 
 
-def pg_fixture(root, pg, env, *, foreign_key=False):
+def pg_fixture(root, pg, env, *, foreign_key=False, relation_stats=False):
+    if relation_stats and foreign_key:
+        raise ValueError("independent PostgreSQL suites only")
+
     def tool(command, *args, **kwargs):
         return subprocess.run([pg / command, *args], check=True, env=env, **kwargs)
 
@@ -33,6 +36,7 @@ def pg_fixture(root, pg, env, *, foreign_key=False):
     try:
         tool("pg_ctl", "-D", db, "-l", root / "server.log", "-w", "start")
         password = secrets.token_hex(32)
+        columns = "" if relation_stats else "GRANT SELECT (shape_id,name) ON public.shapes TO shape_reader;"
         sql = f"""
         CREATE ROLE shape_reader LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD '{password}';
         CREATE DATABASE geometry;
@@ -44,7 +48,7 @@ def pg_fixture(root, pg, env, *, foreign_key=False):
         CREATE TABLE public.shapes (shape_id integer NOT NULL, name text, hidden text);
         CREATE TABLE public.second_table (other integer);
         INSERT INTO public.shapes VALUES(1, 'unreleased-name', 'unreleased-hidden');
-        GRANT SELECT (shape_id,name) ON public.shapes TO shape_reader;
+        {columns}
         """
         # No password, failed setup statement, server log or key goes into evidence.
         tool("psql", "-X", "-h", root, "-p", port, "-U", "postgres", "-d", "postgres",
@@ -66,6 +70,10 @@ def pg_fixture(root, pg, env, *, foreign_key=False):
                       schema="public", table="shapes", columns=["shape_id", "name"])
         test_env = {**env, "SSL_CERT_FILE": str(root / "ca.crt"), "TAOMNI_QA_PG_PASSWORD": password,
                     "TAOMNI_QA_PG_PORT": port, "TAOMNI_ORCH_DATABASE_CATALOG": json.dumps([target])}
+        if relation_stats:
+            import postgres_relation_stats
+            postgres_relation_stats.check(tool, root, port, client, target, test_env, command)
+            return
         if foreign_key:
             import postgres_foreign_key
             postgres_foreign_key.check(tool, root, port, client, target, test_env, command)
@@ -119,9 +127,9 @@ if __name__ == "__main__":
     tools = Path("/usr/lib/postgresql/16/bin")
     if not (tools / "initdb").is_file() or not shutil.which("openssl"):
         raise SystemExit("missing PostgreSQL 16 or OpenSSL")
-    if sys.argv[1:] not in ([], ["--foreign-key"]):
+    if sys.argv[1:] not in ([], ["--foreign-key"], ["--relation-stats"]):
         raise SystemExit("unknown PostgreSQL suite")
     os.umask(0o077)
     with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"], prefix="taomni-pg-") as directory:
         pg_fixture(Path(directory), tools, {k: v for k, v in os.environ.items() if not k.startswith("PG")},
-                   foreign_key=sys.argv[1:] == ["--foreign-key"])
+                   foreign_key=sys.argv[1:] == ["--foreign-key"], relation_stats=sys.argv[1:] == ["--relation-stats"])

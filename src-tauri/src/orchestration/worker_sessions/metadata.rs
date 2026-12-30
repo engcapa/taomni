@@ -43,6 +43,7 @@ pub(super) enum Projection {
     Columns(Vec<Column>),
     Indexes(Vec<super::indexes::Index>),
     ForeignKey(super::foreign_key::Observation),
+    RelationStats(super::relation_stats::Observation),
     Keys(Vec<usize>),
     Flag(bool),
     HbaseFlag(super::hbase::Flag),
@@ -66,6 +67,7 @@ impl Projection {
         let action = t.scope().action();
         match (self, t.scope()) {
             (Self::ForeignKey(fk), Scope::PostgresForeignKey) => fk.response(t, id),
+            (Self::RelationStats(values), Scope::PostgresStats) => values.response(t, id),
             (Self::Indexes(rows), Scope::PostgresIndexes | Scope::MysqlIndexes) => {
                 super::indexes::response(rows, t, id)
             }

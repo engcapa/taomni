@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { FleetPostgresStats } from "./FleetPostgresStats";
 import { FleetHealthTunnel } from "./FleetHealthTunnel";
 import { FleetSshAuthentication } from "./FleetSshAuthentication";
 import { FleetSftpTextReview } from "./FleetSftpTextReview";
@@ -10,7 +11,7 @@ import { useHbaseReader } from "./useHbaseReader";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useLocale, useT } from "../../lib/i18n";
 import {
-  pgForeignKeyAction, validForeignKey, redisSetAction, validSetTarget,
+  pgStatsAction, pgForeignKeyAction, validForeignKey, redisSetAction, validSetTarget,
   healthAction, isPublicHash, redisHashAction, startHashRead, bindHbaseReader, cancelDatabase, databaseStates, databaseTask, decideDatabase, liveRecord, readDatabaseCatalog, readDatabaseHistory,
   reviewDatabase, validDatabaseRoute, pgIndexesAction, mysqlIndexesAction, sshRevisionAction, databaseOptions, hbaseAction, redisAction, selectedDatabase, objectAction, objectFieldsAction, objectListAction, remoteAction, sftpReleaseAction, sftpTextAction, type DatabaseRecord, type DatabaseRoute,
 } from "../../lib/orchestration/databaseSession";
@@ -43,6 +44,7 @@ export function FleetDatabaseSession(props: Props) {
   const release = action === healthAction || action === sftpReleaseAction || action === sftpTextAction || action === redisHashAction || membership || relationship;
   const owner = useOrchestrationStore((s) => release || action === sshRevisionAction ? s.subscriptionId : null);
   const unlocked = useVaultStore((s) => !release || (s.state === "unlocked" && !s.transitionPending && !s.requiresUnlock));
+  if (action === pgStatsAction) return <FleetPostgresStats {...props} />;
   if (release && (!owner || !unlocked)) return null;
   if (action === healthAction && owner) return <FleetHealthTunnel {...props} subscriber={owner}
     key={JSON.stringify([owner, props.generation, props.epoch, props.task.id, props.task.activeDispatchId, props.task.revision])} />;

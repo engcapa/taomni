@@ -11,6 +11,7 @@ pub(crate) fn supports(command: &str) -> bool {
             | "postgres-describe"
             | "postgres-indexes"
             | "postgres-foreign-key"
+            | "postgres-stats"
             | "mysql-indexes"
             | "mysql-describe"
             | "browser-follow"

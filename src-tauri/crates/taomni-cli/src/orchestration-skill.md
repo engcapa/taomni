@@ -41,6 +41,7 @@ Commands:
 - `taomni-cli orchestration mysql-indexes --operation-id <uuid> --lease-stdin --json` consumes MySQL B-tree metadata after the owner reviews each index name and key count.
 - `taomni-cli orchestration postgres-indexes --operation-id <uuid> --lease-stdin --json` consumes approved named B-tree index metadata once. Only the reviewed Worker may use this operation.
 - `taomni-cli orchestration postgres-foreign-key --operation-id <uuid> --lease-stdin --json` consumes one approved PostgreSQL foreign key mapping and its match and action rules. The original lease is required. A lost response cannot be replayed.
+- `taomni-cli orchestration postgres-stats --operation-id <uuid> --lease-stdin --json` collects one authorized PostgreSQL planner estimate. Rows and main heap MiB use half-open bands of 1,000 rows and 1 MiB. Both are null when unavailable. Estimates may be stale and exclude indexes and TOAST. Never retry a lost result.
 - `taomni-cli orchestration postgres-describe --operation-id <uuid> --lease-stdin --json` consumes approved column metadata once. A retry returns only a receipt. Do not include database credentials, connection options, or SQL.
 - `taomni-cli orchestration redis-version --session-id <id> --lease-stdin --json` consumes a single version snapshot released by the desktop for this worker.
 - `taomni-cli orchestration definition-with-header-result --operation-id <uuid> --lease-stdin --json` consumes the verified header definition once for a separately approved C++ source and public header.

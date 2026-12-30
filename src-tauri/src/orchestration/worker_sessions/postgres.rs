@@ -3,6 +3,7 @@
 //! proxy route, hostname-verified TLS and the original private connection.
 mod foreign_key;
 mod indexes;
+mod relation_stats;
 use super::{Review, catalog::Target, route::Route};
 use postgres_native_tls::TlsConnector;
 use std::{sync::Arc, time::Duration};
@@ -150,12 +151,12 @@ impl Drop for Driver {
     }
 }
 
-// For a reviewed two-table read, check the original durable decision
+// For a grant-bound catalog read, check the original durable decision
 // before connecting, using the credential or issuing any catalog statement.
 // Cancellation itself must still be allowed after a revocation.
 fn current(review: &Review) -> Result<()> {
     review.check().map_err(|_| Revoked)?;
-    if review.access.scope != super::Scope::PostgresForeignKey {
+    if !review.access.scope.bound_selection() {
         return Ok(());
     }
     let owner = review.owner.upgrade().ok_or(Revoked)?;
@@ -295,6 +296,13 @@ async fn inspect(
     .map_err(|_| Failed)?;
     let target = &review.remote()?.source.target;
     let result = async {
+        let stats = review.access.scope == super::Scope::PostgresStats;
+        if target.relation_stats.is_some() != stats {
+            return Err(Revoked);
+        }
+        if stats {
+            super::relation_stats::approved(target)?;
+        }
         let relationship = review.access.scope == super::Scope::PostgresForeignKey;
         // The old scopes bind the same approved table in both positions,
         // preserving their exact single-table privilege ceiling.
@@ -325,6 +333,15 @@ async fn inspect(
         let [row] = proof.as_slice() else {
             return Err(Failed);
         };
+        if stats {
+            relation_stats::verify_role(
+                row.try_get(0).map_err(|_| Failed)?,
+                row.try_get(1).map_err(|_| Failed)?,
+                row.try_get(2).map_err(|_| Failed)?,
+                row.try_get(3).map_err(|_| Failed)?,
+            )?;
+            return relation_stats::read(&tx, review, target, stop).await;
+        }
         verify_privileges(
             row.try_get(0).map_err(|_| Failed)?,
             row.try_get(1).map_err(|_| Failed)?,

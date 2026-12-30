@@ -377,6 +377,7 @@ impl Review {
                         Scope::RedisSetMembers => "setOwner",
                         Scope::RedisHashFlags => "hashOwner",
                         Scope::PostgresForeignKey => "foreignKeyOwner",
+                        Scope::PostgresStats => "statsOwner",
                         _ => return Value::Null,
                     };
                     view[key] = json!(grant.subscriber());

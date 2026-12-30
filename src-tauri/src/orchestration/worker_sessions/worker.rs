@@ -19,6 +19,7 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                     | ACTION
                     | PG_INDEXES
                     | PG_FOREIGN_KEY
+                    | PG_STATS
                     | MYSQL
                     | MYSQL_INDEXES
                     | REDIS_KEYS
@@ -194,6 +195,9 @@ impl OrchestrationService {
                 }
                 if access.scope==Scope::TunnelHealth &&
                     !matches!(output, Projection::Health(value) if value.belongs_to(&op)) {
+                    return Err(denied());
+                }
+                if !relation_stats::bound(approval,output) {
                     return Err(denied());
                 }
                 if access.scope==Scope::PostgresForeignKey &&

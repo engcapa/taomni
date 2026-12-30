@@ -420,6 +420,14 @@ jobs:
           for name in accept legacy reverse oid extra hidden missing stale unvalidated set_null new; do
               test "$(grep -Fxc "Checked PostgreSQL foreign key $name" ../evidence/postgres-foreign-key.log)" -eq 1
           done
+          log=../evidence/postgres-relation-stats.log
+          python tests/fixtures/postgres-session.py --relation-stats 2>&1 | tee "$log"
+          test "$(grep -Fxc 'test orchestration::worker_sessions::tests::hosted::stats_cases::orchestration_native_postgres_catalog_stats_excludes_business_access_and_rejects_rewritten_objects ... ok' "$log")" -eq 18
+          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored' "$log")" -eq 18
+          test "$(grep -Fxc 'PostgreSQL planner role denied every application column (42501)' "$log")" -eq 1
+          for event in unknown analyzed stale column other write member wrong_db wrong_schema wrong_oid wrong_node rls inherits rewrite repin replaced new legacy; do
+              test "$(grep -Fxc "Checked PostgreSQL planner bands $event" "$log")" -eq 1
+          done
           python tests/fixtures/mysql-session.py 2>&1 | tee ../evidence/mysql-session.log
           grep -F 'orchestration_native_independent_mysql_tls_projection_cancel_and_reconnect ... ok' ../evidence/mysql-session.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/mysql-session.log

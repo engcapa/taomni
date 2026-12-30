@@ -42,6 +42,9 @@ struct Fixture {
     temp: TempDir,
 }
 
+#[path = "test_receipt_corruption.rs"]
+mod test_receipt_corruption;
+
 impl Drop for Fixture {
     fn drop(&mut self) {
         catalog::CATALOG.set(None);
@@ -214,6 +217,9 @@ impl Fixture {
         if target["engine"] == "redis" && target["redis"]["projection"] == "setMembers" {
             command["setOwner"] = json!(self.owner.subscribe("main")?.subscription_id);
         }
+        if target.get("relationStats").is_some() {
+            command["statsOwner"] = json!(self.owner.subscribe("main")?.subscription_id);
+        }
         if target.get("foreignKey").is_some() {
             command["foreignKeyOwner"] = json!(self.owner.subscribe("main")?.subscription_id);
         }
@@ -240,6 +246,10 @@ impl Fixture {
             }))
             .unwrap();
             redis::hash_approval::confirm(&self.owner, &cached, Some(&decision)).unwrap();
+        }
+        if cached.access.scope == Scope::PostgresStats {
+            let decision = serde_json::from_value(stats_flows::consent(&review)).unwrap();
+            relation_stats::confirm(&self.owner, &cached, Some(&decision)).unwrap();
         }
         if cached.access.scope == Scope::PostgresForeignKey {
             let decision = serde_json::from_value(foreign_key_flows::consent(&review)).unwrap();
@@ -769,6 +779,8 @@ mod index_flows;
 
 #[path = "foreign_key_flows.rs"]
 mod foreign_key_flows;
+#[path = "relation_stats_flows.rs"]
+mod stats_flows;
 
 #[path = "mysql_index_flows.rs"]
 mod mysql_index_flows;

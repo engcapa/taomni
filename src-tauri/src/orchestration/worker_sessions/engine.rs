@@ -44,6 +44,7 @@ pub(super) enum Scope {
     PostgresColumns,
     PostgresIndexes,
     PostgresForeignKey,
+    PostgresStats,
     MysqlColumns,
     MysqlIndexes,
     RedisKeys,
@@ -84,7 +85,7 @@ pub(super) enum Scope {
 
 impl Scope {
     pub(super) fn bound_selection(self) -> bool {
-        self.reviewed_redis() || self == Self::PostgresForeignKey
+        self.reviewed_redis() || matches!(self, Self::PostgresForeignKey | Self::PostgresStats)
     }
     pub(super) fn reviewed_redis(self) -> bool {
         matches!(self, Self::RedisHashFlags | Self::RedisSetMembers)
@@ -169,6 +170,7 @@ impl Scope {
             super::OBJECT_FIELDS => Some(Self::ObjectFields),
             super::ACTION => Some(Self::PostgresColumns),
             super::PG_FOREIGN_KEY => Some(Self::PostgresForeignKey),
+            super::PG_STATS => Some(Self::PostgresStats),
             super::PG_INDEXES => Some(Self::PostgresIndexes),
             super::MYSQL => Some(Self::MysqlColumns),
             super::MYSQL_INDEXES => Some(Self::MysqlIndexes),
@@ -215,6 +217,7 @@ impl Scope {
             Self::PostgresColumns => super::ACTION,
             Self::PostgresIndexes => super::PG_INDEXES,
             Self::PostgresForeignKey => super::PG_FOREIGN_KEY,
+            Self::PostgresStats => super::PG_STATS,
             Self::MysqlColumns => super::MYSQL,
             Self::MysqlIndexes => super::MYSQL_INDEXES,
             Self::RedisKeys => super::REDIS_KEYS,
@@ -244,9 +247,10 @@ impl Scope {
             Self::NoteRead | Self::NoteSearch => "local:notes",
             Self::Build | Self::Test | Self::ProjectBuild | Self::ProjectTest => "local:execution",
             Self::Definition | Self::References | Self::Rename => "local:language",
-            Self::PostgresColumns | Self::PostgresIndexes | Self::PostgresForeignKey => {
-                "session:postgresql"
-            }
+            Self::PostgresColumns
+            | Self::PostgresIndexes
+            | Self::PostgresForeignKey
+            | Self::PostgresStats => "session:postgresql",
             Self::MysqlColumns | Self::MysqlIndexes => "session:mysql",
             Self::RedisKeys
             | Self::RedisFlag
@@ -293,6 +297,7 @@ impl Scope {
             Self::PostgresColumns => "worker.session.postgres.v1",
             Self::PostgresIndexes => "worker.session.postgres.indexes.v1",
             Self::PostgresForeignKey => "worker.session.postgres.foreign-key.v1",
+            Self::PostgresStats => "worker.session.postgres.relation-stats.v1",
             Self::MysqlColumns => "worker.session.mysql.v1",
             Self::MysqlIndexes => "worker.session.mysql.indexes.v1",
             Self::RedisKeys => "worker.session.redis.keys.v1",
@@ -367,9 +372,10 @@ pub(super) async fn read(
         | Scope::Definition
         | Scope::References
         | Scope::Rename => super::workspace::run(review, stop).await,
-        Scope::PostgresColumns | Scope::PostgresIndexes | Scope::PostgresForeignKey => {
-            super::postgres::read(review, stop).await
-        }
+        Scope::PostgresColumns
+        | Scope::PostgresIndexes
+        | Scope::PostgresForeignKey
+        | Scope::PostgresStats => super::postgres::read(review, stop).await,
         #[cfg(target_os = "linux")]
         Scope::MysqlColumns | Scope::MysqlIndexes => super::mysql::read(review, stop).await,
         #[cfg(not(target_os = "linux"))]

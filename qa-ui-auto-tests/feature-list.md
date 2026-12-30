@@ -21456,6 +21456,58 @@ controls:
   selector: '[data-testid="fleet-db-target"]'
   kind: interactive
   optional: true
+- id: fleet-pg-stats
+  selector: '[data-testid="fleet-pg-stats"]'
+  kind: display
+  optional: true
+- id: fleet-pg-stats-identity
+  selector: '[data-testid="fleet-pg-stats-identity"]'
+  kind: display
+  optional: true
+- id: fleet-pg-stats-history
+  selector: '[data-testid="fleet-pg-stats-history"]'
+  kind: display
+  optional: true
+- id: fleet-pg-stats-refresh
+  selector: '[data-testid="fleet-pg-stats-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-pg-stats-list
+  selector: '[data-testid="fleet-pg-stats-list"]'
+  kind: interactive
+  optional: true
+- id: fleet-pg-stats-cancel
+  selector: '[data-testid="fleet-pg-stats-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-pg-stats-notice
+  selector: '[data-testid="fleet-pg-stats-notice"]'
+  kind: display
+  optional: true
+- id: fleet-pg-stats-recipient
+  selector: '[data-testid="fleet-pg-stats-recipient"]'
+  kind: display
+  optional: true
+- id: fleet-pg-stats-role
+  selector: '[data-testid="fleet-pg-stats-role"]'
+  kind: interactive
+  optional: true
+- id: fleet-pg-stats-estimates
+  selector: '[data-testid="fleet-pg-stats-estimates"]'
+  kind: interactive
+  optional: true
+- id: fleet-pg-stats-dismiss
+  selector: '[data-testid="fleet-pg-stats-dismiss"]'
+  kind: interactive
+  optional: true
+- id: fleet-pg-stats-start
+  selector: '[data-testid="fleet-pg-stats-start"]'
+  kind: interactive
+  optional: true
+- id: fleet-pg-stats-review
+  selector: '[data-testid="fleet-pg-stats-review"]'
+  kind: interactive
+  optional: true
 - id: fleet-pg-fk-objects
   selector: '[data-testid="fleet-pg-fk-objects"]'
   kind: display
@@ -22800,6 +22852,10 @@ controls:
   selector: '[data-testid="fleet-approve-mysql"]'
   kind: interactive
   optional: true
+- id: fleet-request-postgres-stats
+  selector: '[data-testid="fleet-request-postgres-stats"]'
+  kind: interactive
+  optional: true
 - id: fleet-request-postgres-foreign-key
   selector: '[data-testid="fleet-request-postgres-foreign-key"]'
   kind: interactive
@@ -22810,6 +22866,10 @@ controls:
   optional: true
 - id: fleet-request-postgres
   selector: '[data-testid="fleet-request-postgres"]'
+  kind: interactive
+  optional: true
+- id: fleet-approve-postgres-stats
+  selector: '[data-testid="fleet-approve-postgres-stats"]'
   kind: interactive
   optional: true
 - id: fleet-approve-postgres-foreign-key
@@ -23862,6 +23922,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1056–R1060 的 TC-AGENT-242 核对 Linux 原主窗口单独允许规划器估算、表和文件节点身份、领取方、路由及双重同意，覆盖授权拒绝、主动撤回和旧 PostgreSQL 权限隔离。TC-AGENT-PGSTATS-01 覆盖堆文件变化、过期和晚到、回执丢失、取消未确认及禁止重发。真实 PostgreSQL、原 Worker 与 CLI 只领取一次须另验。
 
 R1051–R1055 的 TC-AGENT-241 先核实独立原始记录和暂存步骤，再核对旧备份或滚动备份的一份 Agent 文件，检查改选、撤销、拒绝、重新预览和编号范围隔离。真实 NTFS、CLI 和重启仍需托管。
 

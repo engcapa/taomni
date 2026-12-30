@@ -1,13 +1,15 @@
+import { engineValid, type ForeignKeyTarget, type PgStatsTarget, type SqlTarget } from "./sqlTargets";
 import { fields, operationApi, time, uuid, type OperationBinding } from "./workerOperation";
 import type { OrchestrationTask } from "./ipc";
 import {
   identifier, isPublicHash, isPublicSet, redisValid,
   type DatabaseEndpoint, type PublicHashTarget, type PublicSetTarget, type RedisTarget,
 } from "./redisTargets";
-export { isPublicHash, type PublicHashTarget, type PublicSetTarget };
+export { type ForeignKeyTarget, type PgStatsTarget, isPublicHash, type PublicHashTarget, type PublicSetTarget };
 
 export const databaseAction = "db.postgres.describe";
 
+export const pgStatsAction = "db.postgres.relation_stats";
 export const pgForeignKeyAction = "db.postgres.foreign_key";
 export const pgIndexesAction = "db.postgres.indexes";
 export const mysqlIndexesAction = "db.mysql.indexes";
@@ -67,6 +69,10 @@ export const databaseOptions = {
   [databaseAction]: {
     setting: "postgresMetadata", capability: "db.postgres", id: "postgres",
     plan: "orchestration.dbPlan", approve: "orchestration.dbPlanApprove", title: "orchestration.dbTitle",
+  },
+  [pgStatsAction]: {
+    setting: "postgresStats", capability: pgStatsAction, id: "postgres-stats",
+    plan: "orchestration.pgStatsPlan", approve: "orchestration.pgStatsApprove", title: "orchestration.pgStatsTitle",
   },
   [pgForeignKeyAction]: {
     setting: "postgresForeignKey", capability: pgForeignKeyAction, id: "postgres-foreign-key",
@@ -132,6 +138,7 @@ export function databaseCapabilities(capabilities: string[], window: string | un
   postgresMetadata?: boolean;
   postgresIndexes?: boolean;
   postgresForeignKey?: boolean;
+  postgresStats?: boolean;
   mysqlMetadata?: boolean;
   mysqlIndexes?: boolean;
   hbaseFlag?: boolean;
@@ -163,36 +170,6 @@ export function databaseTask(task: OrchestrationTask | undefined, capabilities: 
 export type DatabaseBinding = OperationBinding;
 
 export type DatabaseRoute = { mode: "settings" } | { mode: "direct" } | { mode: "custom"; url: string };
-
-interface SqlTarget extends DatabaseEndpoint {
-  engine: "postgresql" | "mysql";
-  redis?: never;
-  mysql?: {
-    accountHost: string;
-    serverUuid: string;
-    serverVersion: string;
-    rootSha256?: string;
-  };
-  database: string;
-  schema: string;
-  table: string;
-  columns: string[];
-  indexes?: string[];
-  foreignKey?: {
-    name: string;
-    table: string;
-    columns: string[];
-    sourceOid: number;
-    targetOid: number;
-    constraintOid: number;
-  };
-  mysqlIndexes?: Array<{ name: string; keyParts: number }>;
-}
-
-export type ForeignKeyTarget = SqlTarget & {
-  engine: "postgresql";
-  foreignKey: NonNullable<SqlTarget["foreignKey"]>;
-};
 
 interface HbaseTarget extends Omit<DatabaseEndpoint, "serverMajor"> {
   engine: "hbase";
@@ -264,51 +241,6 @@ export function validDatabaseRoute(route: DatabaseRoute) {
     && (parts[3] ? port(Number(parts[3])) : parts[1] === "http");
 }
 
-function mysqlIndexSelection(t: SqlTarget) {
-  if (!("mysqlIndexes" in t)) return true;
-  const selected = t.mysqlIndexes;
-  const version = typeof t.mysql?.serverVersion === "string" && /^8\.([04])\.(\d+)(?:[-+_]|$)/.exec(t.mysql.serverVersion);
-  if (!version || Number(version[2]) > 65535 || (version[1] === "0" && Number(version[2]) < 13)
-    || !Array.isArray(selected) || !selected.length || selected.length > 16 || !Array.isArray(t.columns)) return false;
-  return selected.every((row) => fields(row, 2)
-    && (row.name === "PRIMARY" || (identifier(row.name) && row.name !== "primary"))
-    && Number.isInteger(row.keyParts) && row.keyParts > 0 && row.keyParts <= Math.min(16, t.columns.length))
-    && new Set(selected.map((row) => row.name)).size === selected.length;
-}
-
-function relation(t: SqlTarget) {
-  const pin = t.foreignKey;
-  if (!fields(t, 13) || !pin || !fields(pin, 6) || "indexes" in t || t.serverMajor > 16
-    || !identifier(pin.name) || !identifier(pin.table) || t.table === pin.table
-    || !Array.isArray(pin.columns) || !Array.isArray(t.columns) || pin.columns.length !== t.columns.length
-    || pin.columns.length < 1 || pin.columns.length > 16 || !Array.from(pin.columns).every(identifier)
-    || !Array.from(t.columns).every(identifier) || new Set(pin.columns).size !== pin.columns.length
-    || t.targetRef === "0".repeat(64)) return false;
-  const oids = [pin.sourceOid, pin.targetOid, pin.constraintOid];
-  return new Set(oids).size === oids.length && oids.every((v) => Number.isInteger(v) && v >= 16384 && v <= 4294967295);
-}
-
-function engineValid(t: SqlTarget) {
-  if (t.engine === "postgresql") {
-    if ("mysql" in t || "mysqlIndexes" in t || t.serverMajor < 14 || t.serverMajor > 18) return false;
-    if ("foreignKey" in t) return relation(t);
-    if (!("indexes" in t)) return fields(t, 12);
-    return fields(t, 13) && Array.isArray(t.indexes) && t.indexes.length > 0 && t.indexes.length <= 16
-      && t.indexes.every(identifier) && new Set(t.indexes).size === t.indexes.length;
-  }
-  if (!fields(t, "mysqlIndexes" in t ? 14 : 13) || "indexes" in t || "foreignKey" in t || !mysqlIndexSelection(t)
-    || t.engine !== "mysql" || t.serverMajor !== 8 || t.database !== t.schema
-    || ["mysql", "sys", "performance_schema"].includes(t.database) || t.principal === "root"
-    || typeof t.principal !== "string" || t.principal.length > 32 || !t.mysql) return false;
-  const pin = t.mysql;
-  return fields(pin, pin.rootSha256 === undefined ? 3 : 4) && hostname(pin.accountHost)
-    && typeof pin.serverVersion === "string" && /^8\.[04]\.[0-9][a-zA-Z0-9.+_-]{0,91}$/.test(pin.serverVersion)
-    && !pin.serverVersion.toLowerCase().includes("mariadb")
-    && typeof pin.serverUuid === "string" && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(pin.serverUuid)
-    && /[1-9a-f]/.test(pin.serverUuid)
-    && (pin.rootSha256 === undefined || (typeof pin.rootSha256 === "string" && /^[a-f0-9]{64}$/.test(pin.rootSha256)));
-}
-
 function hbaseValid(t: HbaseTarget) {
   const p = t.hbase;
   const digest = (s: unknown) => typeof s === "string" && /^[a-f0-9]{64}$/.test(s) && s !== "0".repeat(64);
@@ -339,6 +271,7 @@ function actionOf(t: DatabaseTarget) {
     return t.redis.projection === "keys" ? redisKeysAction : redisFlagAction;
   }
   if (t.engine === "mysql") return t.mysqlIndexes ? mysqlIndexesAction : mysqlAction;
+  if (t.relationStats) return pgStatsAction;
   return t.foreignKey ? pgForeignKeyAction : t.indexes ? pgIndexesAction : databaseAction;
 }
 
@@ -350,10 +283,14 @@ function targetValid(t: DatabaseTarget) {
   if (t.engine === "hbase") return hbaseValid(t);
   if (!Number.isInteger(t.serverMajor)) return false;
   if (t.engine === "redis") return redisValid(t);
-  return engineValid(t) && [t.database, t.schema, t.table].every(identifier)
+  return engineValid(t, hostname) && [t.database, t.schema, t.table].every(identifier)
     && !t.schema.startsWith("pg_") && t.schema !== "information_schema"
-    && Array.isArray(t.columns) && t.columns.length > 0 && t.columns.length <= 128
+    && Array.isArray(t.columns) && (!!t.relationStats || t.columns.length > 0) && t.columns.length <= 128
     && t.columns.every(identifier) && new Set(t.columns).size === t.columns.length;
+}
+
+export function validPgStats(target: DatabaseTarget): target is PgStatsTarget {
+  return targetValid(target) && target.engine === "postgresql" && !!target.relationStats;
 }
 
 export function validForeignKey(target: DatabaseTarget): target is ForeignKeyTarget {
@@ -415,11 +352,12 @@ export async function readDatabaseCatalog(binding: DatabaseBinding, action: Data
     || !targets.every((item) => targetValid(item) && actionOf(item) === action)
     || new Set(targets.map((t) => t.targetRef)).size !== targets.length
     || new Set(targets.map((t) => t.id)).size !== targets.length || !validDatabaseRoute(route)) throw new Error();
-  if (action === pgForeignKeyAction) {
+  if (action === pgForeignKeyAction || action === pgStatsAction) {
     const readers = new Set<string>();
     for (const target of targets) {
       const reader = JSON.stringify([target.principal, target.host.toLowerCase(), target.port]);
-      if (!validForeignKey(target) || readers.has(reader)) throw new Error();
+      const verified = action === pgStatsAction ? validPgStats(target) : validForeignKey(target);
+      if (!verified || readers.has(reader)) throw new Error();
       readers.add(reader);
     }
   }
@@ -441,7 +379,7 @@ export async function readDatabaseCatalog(binding: DatabaseBinding, action: Data
 
 export async function reviewDatabase(binding: DatabaseBinding, selected: DatabaseTarget, route: DatabaseRoute, hashOwner?: string) {
   if (!targetValid(selected) || !validDatabaseRoute(route)) throw new Error();
-  if (actionOf(selected) === redisSetAction || actionOf(selected) === pgForeignKeyAction) throw new Error();
+  if (actionOf(selected) === pgStatsAction || actionOf(selected) === redisSetAction || actionOf(selected) === pgForeignKeyAction) throw new Error();
   const hash = actionOf(selected) === redisHashAction;
   if (hash ? (!hashOwner || hashOwner.length > 128 || !binding.dispatchId) : hashOwner !== undefined) throw new Error();
   if (selected.engine === "hbase") await checkStatusCell(selected);

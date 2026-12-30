@@ -199,6 +199,7 @@ export interface OrchestrationSubscriptionSnapshot {
     postgresMetadata?: boolean;
     postgresIndexes?: boolean;
     postgresForeignKey?: boolean;
+    postgresStats?: boolean;
     mysqlMetadata?: boolean;
     mysqlIndexes?: boolean;
     hbaseFlag?: boolean;

@@ -4,6 +4,8 @@ use super::*;
 
 #[path = "foreign_key_hosted.rs"]
 mod foreign_key_cases;
+#[path = "relation_stats_hosted.rs"]
+mod stats_cases;
 
 async fn wait(f: &Fixture, id: &str, outcome: &str) {
     tokio::time::timeout(Duration::from_secs(18), async {

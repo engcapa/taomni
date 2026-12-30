@@ -24,6 +24,7 @@ mod object_fields;
 mod public_name;
 mod public_names;
 mod public_text;
+mod relation_stats;
 mod release;
 use language::{DEFINITION, REFERENCES, RENAME};
 mod differences;
@@ -228,6 +229,7 @@ pub(super) fn parse(
         ("mysql-describe", Some(id)) => json!({"action":MYSQL,"operationId":id}),
         ("mysql-indexes", Some(id)) => json!({"action":MYSQL_INDEXES,"operationId":id}),
         ("postgres-indexes", Some(id)) => json!({"action":PG_INDEXES,"operationId":id}),
+        ("postgres-stats", Some(id)) => relation_stats::request(id, &seen).ok_or_else(invalid)?,
         ("postgres-foreign-key", Some(id))
             if seen.contains("--json")
                 && !seen.contains("--retry-request")
@@ -250,6 +252,7 @@ pub(super) fn expected(params: &Value) -> Option<Value> {
                 | DESCRIBE
                 | PG_INDEXES
                 | foreign_key::ACTION
+                | relation_stats::ACTION
                 | MYSQL_INDEXES
                 | MYSQL
                 | KEYS
@@ -322,6 +325,7 @@ fn status(item: &Value) -> bool {
                 DESCRIBE
                     | PG_INDEXES
                     | foreign_key::ACTION
+                    | relation_stats::ACTION
                     | MYSQL_INDEXES
                     | MYSQL
                     | KEYS
@@ -459,6 +463,7 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
                 && body["value"].is_boolean()
         }
         Some(foreign_key::ACTION) => foreign_key::valid(expected, body),
+        Some(relation_stats::ACTION) => relation_stats::valid(expected, body),
         Some(PG_INDEXES | MYSQL_INDEXES) => indexes::valid(expected, body),
         Some(DESCRIBE | MYSQL) => {
             let mut names = std::collections::HashSet::new();
