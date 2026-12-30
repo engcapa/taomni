@@ -15,6 +15,9 @@ fn read() -> String {
     assert!(!line.contains("private-qa-profile"));
     line
 }
+#[path = "acp-follow-series.rs"]
+mod series;
+
 fn receive(method: &str, id: u32) -> String {
     let line = read();
     assert!(line.contains(&format!(r#""method":"{method}""#)));
@@ -247,6 +250,10 @@ fn main() {
         send(
             r#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"state_update","state":"idle","stopReason":"end_turn","background":[]}}}"#,
         );
+        if additional {
+            series::complete(receive, send);
+            return;
+        }
         receive("session/close", 5);
         send(r#"{"jsonrpc":"2.0","id":5,"result":{}}"#);
         return;

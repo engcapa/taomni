@@ -63,6 +63,10 @@ enum Action {
     PickTurnFile {
         review: String,
     },
+    PickFollowingFile {
+        review: String,
+        known: turn::Prior,
+    },
     DismissTurnFile {
         review: String,
         release: String,
@@ -172,15 +176,16 @@ impl Source<'_> {
             ])
             .to_string(),
         ));
-        Ok(
-            if let Some(added) = answer.prior.and_then(|prior| prior.added()) {
-                hex::encode(Sha256::digest(
-                    json!(["taomni.acp.after-turn-file.v1", review, added]).to_string(),
-                ))
-            } else {
-                review
-            },
-        )
+        let known = answer.prior.map(|p| p.files()).unwrap_or_default();
+        Ok(match known.as_slice() {
+            [] => review,
+            [added] => hex::encode(Sha256::digest(
+                json!(["taomni.acp.after-turn-file.v1", review, added]).to_string(),
+            )),
+            all => hex::encode(Sha256::digest(
+                json!(["taomni.acp.after-turn-files.v1", review, all]).to_string(),
+            )),
+        })
     }
 
     pub(in crate::orchestration::acp_actor) fn turn_permit(
@@ -191,12 +196,14 @@ impl Source<'_> {
         request: &Request,
         answer: Complete<'_>,
     ) -> Result<turn::Permit> {
+        let prior = answer.prior.map(|p| p.files()).unwrap_or_default();
         let review = match &request.action {
-            Action::PickTurnFile { review } | Action::DismissTurnFile { review, .. } => review,
+            Action::PickTurnFile { review } if prior.is_empty() => review,
+            Action::PickFollowingFile { review, known } if known.matches(&prior) => review,
+            Action::DismissTurnFile { review, .. } => review,
             _ => return Err(denied()),
         };
-        if answer.prior.is_some_and(|p| p.added().is_some())
-            || answer.parts.is_empty()
+        if answer.parts.is_empty()
             || answer.ids.is_empty()
             || self.ticket(s, owner, window, request, &answer)? != *review
             || !self.may_continue(s, owner)?
@@ -238,8 +245,8 @@ impl Source<'_> {
             if let Some(material) = self.original {
                 view["conversation"]["original"] = json!(material.evidence);
             }
-            if let Some(added) = answer.prior.and_then(|history| history.added()) {
-                view["conversation"]["added"] = json!(added);
+            if let Some(history) = answer.prior {
+                history.disclose(&mut view["conversation"]);
             }
         }
         Ok(view)

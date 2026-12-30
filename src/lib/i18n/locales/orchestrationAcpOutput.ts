@@ -1,6 +1,9 @@
 export const acpOutputEN = {
   turnFileOriginal: "The original offline program can still use the one public document from turn 1. Changes to that file are not sent automatically.",
   turnFileSnapshot: "The same offline program can still use the first snapshot of {count} public files. The snapshot and directory access stay unchanged.",
+  turnSeriesHint: "You may choose one public .txt or .md file from this project for each question. Review the full text, up to 4,096 UTF-8 bytes. The offline program can keep all versions until it exits. Leave out personal information, credentials and paths.",
+  turnSeriesPrior: "Turn {turn} added {bytes} bytes of public text. The same program may still use that version.",
+  turnSeriesReuse: "I allow the program to use all earlier public texts listed above for this question. Do not resend them.",
   turnFileHint: "You can add one public .txt or .md file from this project once in this conversation. Review all text up to 4,096 UTF-8 bytes. Only its contents can be sent. The original offline worker may retain them until it exits. Do not include personal information, credentials or paths.",
   turnFilePick: "Choose public text for this turn",
   turnFileName: "Turn {turn} · {file} · {bytes} bytes · Review by {time}",
@@ -52,6 +55,9 @@ export const acpOutputEN = {
 export const acpOutputZHCN: typeof acpOutputEN = {
   turnFileOriginal: "原离线程序仍可使用首轮的一份公开文档。后续修改不会自动发送。",
   turnFileSnapshot: "原离线程序仍可使用首轮含 {count} 份公开文件的快照。快照与目录访问范围保持不变。",
+  turnSeriesHint: "每次追问可以从原项目另选一份公开的 .txt 或 .md 文件，最多 4,096 个 UTF-8 字节。请核对全文。原离线程序退出前可能保留所有版本。请勿包含个人信息、凭据或路径。",
+  turnSeriesPrior: "第 {turn} 轮追加了 {bytes} 字节的公开文本。原程序仍可能使用该版本。",
+  turnSeriesReuse: "我允许原程序在此次追问中使用上方列出的全部已收公开文本。请勿重新发送。",
   turnFileHint: "本次会话可从原项目追加一次公开的 .txt 或 .md 文件，最多 4,096 个 UTF-8 字节。请核对全文。仅发送正文，原离线程序可能保留到退出。请勿包含个人信息、凭据或路径。",
   turnFilePick: "为本轮选择公开文本",
   turnFileName: "第 {turn} 轮 · {file} · {bytes} 字节 · 请在 {time} 前核对",

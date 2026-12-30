@@ -17,6 +17,9 @@ unsafe extern "C" {
     fn environ_sizes_get(n: *mut u32, bytes: *mut u32) -> u32;
 }
 
+#[path = "acp-follow-series.rs"]
+mod series;
+
 fn receive(method: &str) -> String {
     let mut bytes = Vec::new();
     loop {
@@ -256,6 +259,16 @@ pub extern "C" fn _start() {
             r#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"state_update","state":"idle","stopReason":"end_turn","background":[]}}}
 "#,
         );
+        if additional {
+            series::complete(
+                |method, _| {
+                    verify_absent();
+                    receive(method)
+                },
+                |line| send(&format!("{line}\n")),
+            );
+            return;
+        }
         receive("session/close");
         send(
             r#"{"jsonrpc":"2.0","id":5,"result":{}}

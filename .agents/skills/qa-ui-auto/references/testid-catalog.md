@@ -4511,6 +4511,7 @@
 - `[data-testid="fleet-turn-file-digest"]` — display [optional] — F-WS-6.fleet-turn-file-digest
 - `[data-testid="fleet-turn-file-preview"]` — display [optional] — F-WS-6.fleet-turn-file-preview
 - `[data-testid="fleet-turn-file-remove"]` — interactive [optional] — F-WS-6.fleet-turn-file-remove
+- `[data-testid="fleet-turn-file-retain"]` — interactive [optional] — F-WS-6.fleet-turn-file-retain
 - `[data-testid="fleet-turn-file-agree"]` — interactive [optional] — F-WS-6.fleet-turn-file-agree
 - `[data-testid="fleet-turn-file-prior"]` — display [optional] — F-WS-6.fleet-turn-file-prior
 - `[data-testid="fleet-follow-reuse"]` — interactive [optional] — F-WS-6.fleet-follow-reuse

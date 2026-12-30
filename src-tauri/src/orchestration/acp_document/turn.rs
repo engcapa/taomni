@@ -1,5 +1,5 @@
-//! A later document is never a workspace grant. One owner-chosen file
-//! can accompany one question on the original offline transport.
+//! One freshly reviewed file may accompany each question on the original
+//! offline transport. No earlier delivery grants access to another file.
 use super::{
     MAX_PENDING, OrchestrationService, OrchestrationStore, Pin, Plan, Result, Reviews, Source,
     TTL_MS, denied, now_ms, source, stale,
@@ -45,7 +45,20 @@ pub(in crate::orchestration) enum Consent {
         added: Known,
         confirmed: bool,
     },
+    Extend {
+        known: Prior,
+        added: Known,
+        digest: String,
+        confirmed: bool,
+    },
+    ReuseAll {
+        known: Prior,
+        confirmed: bool,
+    },
 }
+
+mod series;
+pub(in crate::orchestration) use series::Prior;
 
 // Keep paths and metadata in revocable slots. No file text, window
 // authorization, handle or secret lease token is retained here.

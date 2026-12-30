@@ -18904,6 +18904,10 @@ controls:
   selector: '[data-testid="fleet-turn-file-remove"]'
   kind: interactive
   optional: true
+- id: fleet-turn-file-retain
+  selector: '[data-testid="fleet-turn-file-retain"]'
+  kind: interactive
+  optional: true
 - id: fleet-turn-file-agree
   selector: '[data-testid="fleet-turn-file-agree"]'
   kind: interactive
@@ -21452,6 +21456,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R761–R765 的 TC-AGENT-183 分开复核首轮快照、多次追加内容、新文件及问题。覆盖丢失回执、撤回、编辑重置和第八轮。实机应见原进程收到两份分别确认的公开文本，后续追问不重发任何旧文件。
 
 R756–R760 的 TC-AGENT-182 仅对应已清除原指令、原提交日志和完整暂存组仍在的 Windows 独立核验。两个原始摘要、各组数量及只读历史均须独立核实，撤回、来源变化和丢失回执后清除示例。原生另以隔离 Windows 原还原、真实 NTFS 及离线 CLI 和连续启动证据核验。
 

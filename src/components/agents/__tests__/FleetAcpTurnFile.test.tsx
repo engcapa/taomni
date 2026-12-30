@@ -227,3 +227,86 @@ it("dismisses a late selection only for the old answer after it was hidden", asy
   expect(calls("followTurnFile")).toHaveLength(0);
   missing(body);
 });
+
+const list = [added, { turn: 4, release: "1".repeat(64), bytes: 207 }];
+const retain = file + "retain";
+
+it.each(["known", "many"])("requires separate reuse, new disclosure and question approvals with %s earlier files", async (mode) => {
+  await open("acp-text&turnSeries=1&turnFile=" + mode);
+  const known = mode === "known" ? [added] : list;
+  const turn = mode === "known" ? 3 : 6;
+  for (const item of known) expect(el(file + "prior")).toHaveTextContent("Turn " + item.turn + " added " + item.bytes + " bytes");
+  await select();
+  expect(calls("pickTurnFile")).toHaveLength(0);
+  expect(calls("pickFollowingFile")).toEqual([{ ...target, action: { type: "pickFollowingFile", review, known } }]);
+  expect(el(retain)).toBeDisabled();
+  edit();
+  click(agree);
+  click(consent);
+  expect(el(send)).toBeDisabled();
+  click(retain);
+  expect(el(consent)).not.toBeChecked();
+  click(consent);
+  expect(el(send)).toBeEnabled();
+  click(send);
+  const dialog = await screen.findByTestId("confirm-dialog-message");
+  for (const item of known) expect(dialog).toHaveTextContent("Turn " + item.turn);
+  expect(dialog).toHaveTextContent(prompt);
+  expect(dialog).toHaveTextContent(digest);
+  click(submit);
+  await screen.findByTestId(status);
+  const submitted = calls("followTurnFile");
+  expect(submitted).toHaveLength(1);
+  expect(submitted[0].action.approval).toEqual({ kind: "extend", known,
+    added: { turn, release: "2".repeat(64), bytes: 51 }, confirmed: true, digest });
+  for (const hidden of [label, excerpt]) expect(JSON.stringify(submitted)).not.toContain(hidden);
+  expect(el(status)).toHaveTextContent("could not");
+});
+
+it("drops the earlier approval with the new file on removal and can still reuse only the old copies", async () => {
+  await open("acp-macos&workspace=1&original=1&turnFile=many&turnSeries=1");
+  await select();
+  edit();
+  click(agree);
+  click(retain);
+  click(reuse);
+  click(consent);
+  expect(el(send)).toBeEnabled();
+  click(file + "remove");
+  await waitFor(() => expect(calls("dismissTurnFile")).toHaveLength(1));
+  missing(body);
+  missing(retain);
+  for (const id of [agree, reuse, consent]) expect(el(id)).not.toBeChecked();
+  expect(el(send)).toBeDisabled();
+  click(agree);
+  click(reuse);
+  click(consent);
+  click(send);
+  const dialog = await screen.findByTestId("confirm-dialog-message");
+  expect(dialog).toHaveTextContent("207 bytes");
+  expect(dialog).not.toHaveTextContent(digest);
+  click(submit);
+  await screen.findByTestId(status);
+  const submitted = calls("followTurnFile");
+  expect(submitted).toHaveLength(1);
+  expect(submitted[0].action.approval).toEqual({ kind: "reuseAll", known: list, confirmed: true });
+  expect(submitted[0].action.original.files).toBe(3);
+  expect(JSON.stringify(submitted)).not.toContain(digest);
+});
+
+it("removes a later file and the decision when the separate capability is withdrawn", async () => {
+  await open("acp-text&turnSeries=1&turnFile=many");
+  await select();
+  edit();
+  click(agree);
+  click(retain);
+  click(consent);
+  click(send);
+  await screen.findByTestId(submit);
+  act(() => fleet.setState({ capabilities: fleet.getState().capabilities.filter((v) => v !== "acp.turnDocumentSeries") }));
+  await waitFor(() => missing(submit));
+  missing(body);
+  missing(retain);
+  expect(calls("followTurnFile")).toHaveLength(0);
+  expect(calls("dismissTurnFile")).toHaveLength(1);
+});

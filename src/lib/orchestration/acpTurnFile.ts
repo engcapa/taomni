@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { addedInput, validFollowUp, type AddedInput, type OfflineAnswer } from "./acpOutput";
+import { addedInput, knownFiles, validOutput, validFollowUp, type AddedInput, type OfflineAnswer } from "./acpOutput";
 import { safeModelText } from "./plainModelText";
 
 const command = "orchestration_acp_background";
@@ -23,8 +23,12 @@ function target(answer: OfflineAnswer) {
   return { generation, runId, taskId, dispatchId, peerRef, revision };
 }
 
-function active(answer: OfflineAnswer) {
-  return answer.conversation?.canFollow === true && !answer.conversation.added
+export function canExtend(capabilities: string[]) {
+  return canAttach(capabilities) && capabilities.includes("acp.turnDocumentSeries");
+}
+
+function active(answer: OfflineAnswer, series: boolean) {
+  return validOutput(answer, answer) && answer.conversation?.canFollow === true && (series || knownFiles(answer).length === 0)
     && answer.conversation.turn < 8 && answer.expiresAtMs > Date.now();
 }
 
@@ -42,11 +46,14 @@ function safeText(text: unknown): text is string {
     && !/\beyJ[\w-]{6,}\.[\w-]{8,}\.[\w-]{8,}|[?&](?:sig|x-amz-signature|x-goog-signature|access_token)=/i.test(text);
 }
 
-export async function pickTurnFile(answer: OfflineAnswer): Promise<TurnPreview | null> {
-  if (!active(answer)) throw new Error();
+export async function pickTurnFile(answer: OfflineAnswer, series = false): Promise<TurnPreview | null> {
+  if (!active(answer, series)) throw new Error();
   const scope = target(answer);
+  const known = knownFiles(answer);
+  const action = known.length ? { type: "pickFollowingFile", review: answer.review, known }
+    : { type: "pickTurnFile", review: answer.review };
   const reply = await invoke<Record<string, unknown> | null>(command, {
-    request: { ...scope, action: { type: "pickTurnFile", review: answer.review } },
+    request: { ...scope, action },
   });
   if (reply === null) return null;
   if (!reply || typeof reply !== "object" || Array.isArray(reply)
@@ -56,7 +63,8 @@ export async function pickTurnFile(answer: OfflineAnswer): Promise<TurnPreview |
     || reply.status !== "turnFileReady" || reply.review !== answer.review) throw new Error();
   const { text, digest, relative: name, expiresAtMs, added } = reply;
   if (!addedInput(added, answer.conversation!.turn + 1) || added.turn !== answer.conversation!.turn + 1
-    || added.release === answer.conversation?.original?.release || added.release === answer.review) throw new Error();
+    || added.release === answer.conversation?.original?.release || added.release === answer.review
+    || known.some((item) => item.release === added.release)) throw new Error();
   try {
     if (!safeText(text) || !relative(name) || typeof digest !== "string" || !/^[a-f0-9]{64}$/.test(digest)
       || typeof expiresAtMs !== "number" || !Number.isSafeInteger(expiresAtMs)
@@ -65,7 +73,7 @@ export async function pickTurnFile(answer: OfflineAnswer): Promise<TurnPreview |
     if (added.bytes !== data.length) throw new Error();
     const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
     if (Array.from(sum, (b) => b.toString(16).padStart(2, "0")).join("") !== digest
-      || expiresAtMs <= Date.now() || !active(answer)) throw new Error();
+      || expiresAtMs <= Date.now() || !active(answer, series)) throw new Error();
     return { relative: name, text, digest, added, expiresAtMs };
   } catch {
     void dismissTurnFile(answer, added.release);
@@ -86,15 +94,21 @@ export async function dismissTurnFile(answer: OfflineAnswer, release: string) {
   }
 }
 
-export function turnAction(answer: OfflineAnswer, text: string, preview?: TurnPreview) {
+export function turnAction(answer: OfflineAnswer, text: string, preview?: TurnPreview, series = false) {
   const original = answer.conversation?.original;
-  const added = answer.conversation?.added;
-  if (!answer.conversation?.canFollow || !validFollowUp(text) || answer.expiresAtMs <= Date.now()) throw new Error();
-  if (preview || added) {
-    if (preview && (added || preview.expiresAtMs <= Date.now())) throw new Error();
+  const prior = knownFiles(answer);
+  if (!validOutput(answer, answer) || !answer.conversation?.canFollow || !validFollowUp(text) || answer.expiresAtMs <= Date.now()) throw new Error();
+  if (preview || prior.length) {
+    if (!series && (prior.length > 1 || (preview && prior.length))) throw new Error();
+    if (preview && (!active(answer, series) || preview.expiresAtMs <= Date.now()
+      || preview.expiresAtMs > answer.expiresAtMs || !addedInput(preview.added, answer.conversation.turn + 1)
+      || preview.added.turn !== answer.conversation.turn + 1 || preview.added.release === original?.release
+      || prior.some((item) => item.release === preview.added.release))) throw new Error();
     const approval = preview
-      ? { kind: "add", added: preview.added, digest: preview.digest, confirmed: true }
-      : { kind: "reuse", added, confirmed: true };
+      ? { ...(prior.length ? { kind: "extend", known: prior } : { kind: "add" }),
+        added: preview.added, digest: preview.digest, confirmed: true }
+      : prior.length > 1 ? { kind: "reuseAll", known: prior, confirmed: true }
+        : { kind: "reuse", added: prior[0], confirmed: true };
     return { type: "followTurnFile", review: answer.review, text, confirmed: true, useOriginal: !!original,
       ...(original ? { original } : {}), approval };
   }

@@ -45,6 +45,11 @@ orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::
 orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::r721_one_fresh_file_reaches_only_the_rotated_original_worker_and_later_turns_require_explicit_reuse
 orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::r721_picker_is_owner_only_and_refuses_paths_contents_and_expired_answer_in_the_request
 orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::r721_selection_is_consumed_once_when_rollback_or_disclosure_loses_its_receipt
+orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::r761_changed_source_or_cancelled_next_selection_never_replays_or_damages_the_first_delivery
+orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::r761_each_remaining_turn_can_receive_one_new_independent_public_version_without_reopening_an_older_path
+orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::r761_empty_or_excessive_prior_lists_and_unknown_evidence_are_not_a_receipt
+orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::r761_legacy_or_mismatched_picker_and_approvals_cannot_hide_a_previous_disclosure
+orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::r761_reuse_requires_the_entire_ordered_sequence_and_never_resends_previous_text
 orchestration::acp_actor::text_binding::tests::output::r611_a_failed_review_audit_rolls_back_stopping_and_keeps_the_original_decision_available
 orchestration::acp_actor::text_binding::tests::output::r611_lock_replacement_or_live_work_makes_the_old_text_receipt_unusable
 orchestration::acp_actor::text_binding::tests::output::r611_only_the_idle_original_offline_owner_can_report_once_and_content_is_not_persisted

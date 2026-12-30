@@ -31,7 +31,10 @@ pub(crate) fn execute(
         return Err(denied());
     }
     let runtime = client.active_supervisor().ok_or_else(denied)?;
-    if matches!(request.action, Action::PickTurnFile { .. }) {
+    if matches!(
+        request.action,
+        Action::PickTurnFile { .. } | Action::PickFollowingFile { .. }
+    ) {
         pick_live(owner, &runtime, window.label(), request, |root| {
             window
                 .dialog()
@@ -57,7 +60,10 @@ pub(in crate::orchestration::acp_actor) fn pick_live(
     request: Request,
     choose: impl FnOnce(&Path) -> Result<Option<PathBuf>>,
 ) -> Result<Value> {
-    if !matches!(request.action, Action::PickTurnFile { .. }) {
+    if !matches!(
+        request.action,
+        Action::PickTurnFile { .. } | Action::PickFollowingFile { .. }
+    ) {
         return Err(denied());
     }
     let permit = || {
@@ -201,7 +207,7 @@ pub(in crate::orchestration::acp_actor) fn execute_live(
                 check()?;
                 view
             }
-            Action::PickTurnFile { .. } => return Err(denied()),
+            Action::PickTurnFile { .. } | Action::PickFollowingFile { .. } => return Err(denied()),
             Action::DismissTurnFile { release, .. } => {
                 let store = owner.store_guard()?;
                 let bound = v2

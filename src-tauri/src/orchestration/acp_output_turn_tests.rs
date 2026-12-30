@@ -483,3 +483,6 @@ async fn r721_final_frame_check_refuses_late_replacement_new_lease_cancellation_
         assert!(!witness.current(&r.process, 2));
     }
 }
+
+#[path = "acp_output_series_tests.rs"]
+mod series;

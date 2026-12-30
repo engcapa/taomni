@@ -17,7 +17,7 @@ export type OriginalInput = { kind: "snapshot" | "document"; files: number; rele
 
 export type OfflineAnswer = OutputTarget & {
   status: "textReady";
-  conversation?: { turn: number; canFollow: boolean; original?: OriginalInput; added?: AddedInput };
+  conversation?: { turn: number; canFollow: boolean; original?: OriginalInput; added?: AddedInput; documents?: AddedInput[] };
   messages: string[];
   expiresAtMs: number;
   review: string;
@@ -73,14 +73,39 @@ export function sameAdded(value: unknown, added?: AddedInput) {
       && value.bytes === added.bytes && value.release === added.release;
 }
 
+export function knownFiles(answer: OfflineAnswer | undefined): AddedInput[] {
+  const view = answer?.conversation;
+  return view?.documents ?? (view?.added ? [view.added] : []);
+}
+
+function documents(value: unknown, turn: number, original?: OriginalInput): value is AddedInput[] {
+  if (!Array.isArray(value) || value.length < 2 || value.length >= turn) return false;
+  let last = 1;
+  const seen = new Set<string>();
+  if (original) seen.add(original.release);
+  for (const item of value) {
+    if (!addedInput(item, turn) || item.turn <= last || seen.has(item.release)) return false;
+    last = item.turn;
+    seen.add(item.release);
+  }
+  return true;
+}
+
+function exactDocuments(value: unknown, expected?: AddedInput[]) {
+  return expected === undefined ? value === undefined
+    : documents(value, 8) && value.length === expected.length && value.every((item, i) => sameAdded(item, expected[i]));
+}
+
 function conversation(value: unknown): boolean {
   if (!value || typeof value !== "object" || Array.isArray(value)
     || !Object.hasOwn(value, "turn") || !Object.hasOwn(value, "canFollow")) return false;
   const attached = Object.hasOwn(value, "original");
   const later = Object.hasOwn(value, "added");
-  const { turn, canFollow, original, added } = value as NonNullable<OfflineAnswer["conversation"]>;
-  if (Object.keys(value).length !== 2 + Number(attached) + Number(later)
-    || (attached && !originalInput(original)) || (later && (!addedInput(added, turn) || original?.release === added.release))) return false;
+  const several = Object.hasOwn(value, "documents");
+  const { turn, canFollow, original, added, documents: all } = value as NonNullable<OfflineAnswer["conversation"]>;
+  if (Object.keys(value).length !== 2 + Number(attached) + Number(later || several) || (later && several)
+    || (attached && !originalInput(original)) || (later && (!addedInput(added, turn) || original?.release === added.release))
+    || (several && !documents(all, turn, original))) return false;
   return Number.isInteger(turn) && turn > 0 && turn <= 8 && typeof canFollow === "boolean" && (!canFollow || turn < 8);
 }
 
@@ -93,17 +118,21 @@ export function validFollowUp(value: string) {
 
 export function queuedFollowUp(value: unknown, answer: OfflineAnswer, now = Date.now(),
   selection?: { added: AddedInput; expiresAtMs: number }) {
-  const seen = answer.conversation?.added;
-  if (selection && (seen || !answer.conversation || !addedInput(selection.added, answer.conversation.turn + 1)
+  if (!conversation(answer.conversation)) return false;
+  const seen = knownFiles(answer);
+  if (selection && (!answer.conversation || !addedInput(selection.added, answer.conversation.turn + 1)
     || selection.added.turn !== answer.conversation.turn + 1 || selection.added.release === answer.conversation.original?.release
     || !Number.isSafeInteger(selection.expiresAtMs) || selection.expiresAtMs > answer.expiresAtMs)) return false;
-  const added = selection?.added ?? seen;
+  const files = selection ? [...seen, selection.added] : seen;
+  const added = files.length === 1 ? files[0] : undefined;
+  const all = files.length > 1 ? files : undefined;
   const original = answer.conversation?.original;
   const required = ["status", "review", "turn", "expiresAtMs"];
   if (original) required.push("original");
   if (added) required.push("added");
+  if (all) required.push("documents");
   return answer.conversation?.canFollow === true && matches(value, answer, required) && sameOriginal(value.original, original)
-    && sameAdded(value.added, added)
+    && sameAdded(value.added, added) && exactDocuments(value.documents, all)
     && value.status === "followQueued" && value.review === answer.review && value.turn === answer.conversation.turn + 1
     && typeof value.expiresAtMs === "number" && Number.isSafeInteger(value.expiresAtMs) && value.expiresAtMs > now
     && value.expiresAtMs <= Math.min(selection?.expiresAtMs ?? answer.expiresAtMs, now + 120_000);
@@ -133,6 +162,7 @@ export function sameOutput(value: unknown, answer: OfflineAnswer): boolean {
     && value.conversation?.turn === answer.conversation?.turn && value.conversation?.canFollow === answer.conversation?.canFollow
     && sameOriginal(value.conversation?.original, answer.conversation?.original)
     && sameAdded(value.conversation?.added, answer.conversation?.added)
+    && exactDocuments(value.conversation?.documents, answer.conversation?.documents)
     && value.messages.length === answer.messages.length && value.messages.every((text, i) => text === answer.messages[i]);
 }
 

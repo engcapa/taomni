@@ -1,7 +1,7 @@
 //! Keep a revocable source until the guarded frame is flushed. Later
 //! turns keep only the actor witness and the non-reusable disclosure.
 use super::{
-    Arc, AtomicBool, ClaimedDispatch, Consent, Digest, Instant, Known, OrchestrationService,
+    Arc, AtomicBool, ClaimedDispatch, Digest, Instant, Known, OrchestrationService,
     OrchestrationStore, Ordering, Permit, Pin, Plan, Record, Result, Reviews, Serialize, Sha256,
     Weak, Zeroizing, denied, json, lease, stale,
 };
@@ -93,23 +93,16 @@ impl Permit {
     pub(in crate::orchestration) fn consume(
         &self,
         owner: &OrchestrationService,
-        consent: &Consent,
+        added: &Known,
+        digest: &str,
     ) -> Result<Delivery> {
-        let Consent::Add {
-            added,
-            digest,
-            confirmed: true,
-        } = consent
-        else {
-            return Err(denied());
-        };
         let reviews = &owner.acp_documents;
         let record = {
             let mut slots = reviews.turns.entries.lock().map_err(|_| denied())?;
             let record = slots.get_mut(&added.release).ok_or_else(stale)?;
             if record.queued
                 || &record.known != added
-                || record.file.digest != *digest
+                || record.file.digest != digest
                 || !record.scope.matches(self, owner)
             {
                 return Err(stale());

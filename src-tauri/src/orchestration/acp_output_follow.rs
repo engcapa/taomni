@@ -68,30 +68,52 @@ pub(crate) struct History {
 }
 
 impl History {
-    fn attached(&self) -> Option<&turn::Received> {
-        self.decisions.iter().find_map(|d| d.attached.as_ref())
-    }
-    pub(super) fn added(&self) -> Option<&turn::Known> {
-        self.attached().map(|w| &w.added)
+    pub(super) fn files(&self) -> Vec<turn::Known> {
+        self.decisions
+            .iter()
+            .filter_map(|decision| decision.attached.as_ref().map(|item| item.added.clone()))
+            .collect()
     }
 
-    // A new file may only be in flight on the latest turn. Every later
-    // dispatch must still be on the process that completed that write.
+    pub(super) fn disclose(&self, view: &mut Value) {
+        match self.files().as_slice() {
+            [] => {}
+            [item] => view["added"] = json!(item),
+            items => view["documents"] = json!(items),
+        }
+    }
+
+    // Each decision owns its own proof of delivery. A write in flight
+    // can replace only the latest check, never an earlier receipt.
     pub(in crate::orchestration::acp_actor) fn delivery_context(
         &self,
         process: &Arc<std::sync::atomic::AtomicBool>,
         epoch: i64,
         transfer: Option<&turn::Received>,
     ) -> bool {
-        match (self.attached(), transfer) {
-            (None, None) => true,
-            (Some(prior), None) => prior.current(process, epoch),
-            (Some(prior), Some(new)) => {
-                self.decisions.last().is_some_and(|d| d.attached.is_some())
-                    && prior.same_pending(new, process, epoch)
-            }
-            _ => false,
+        if epoch != self.decisions.len() as i64 + 1 {
+            return false;
         }
+        let mut pending = transfer;
+        for (index, decision) in self.decisions.iter().enumerate() {
+            let Some(received) = &decision.attached else {
+                continue;
+            };
+            let turn = index as i64 + 2;
+            if !received.added.from_turn(turn) {
+                return false;
+            }
+            if turn == epoch
+                && let Some(new) = pending.take()
+            {
+                if !received.same_pending(new, process, epoch) {
+                    return false;
+                }
+            } else if !received.current(process, turn) {
+                return false;
+            }
+        }
+        pending.is_none()
     }
 
     // The dispatch ledger cannot recreate this process-owned reference.
@@ -158,8 +180,10 @@ impl History {
             || self.grant != grant
             || self.session != session
             || self
-                .attached()
-                .is_some_and(|w| !w.authorized(s, pin, claim))
+                .decisions
+                .iter()
+                .filter_map(|d| d.attached.as_ref())
+                .any(|w| !w.authorized(s, pin, claim))
             || !eligible(s, owner, pin, claim, self.original.as_ref())?
         {
             return Err(denied());
@@ -336,7 +360,7 @@ impl Source<'_> {
         request: &Request,
         answer: Complete<'_>,
     ) -> Result<(Value, Staged)> {
-        let previous = answer.prior.and_then(|p| p.added());
+        let previous = answer.prior.map(History::files).unwrap_or_default();
         let (review, text, extra) = match (self.original, &request.action) {
             (
                 None,
@@ -345,7 +369,7 @@ impl Source<'_> {
                     text,
                     confirmed: true,
                 },
-            ) if previous.is_none() => (review, text, None),
+            ) if previous.is_empty() => (review, text, None),
             (
                 Some(item),
                 Action::FollowContext {
@@ -355,7 +379,7 @@ impl Source<'_> {
                     use_original: true,
                     original,
                 },
-            ) if &item.evidence == original && previous.is_none() => (review, text, None),
+            ) if &item.evidence == original && previous.is_empty() => (review, text, None),
             (
                 initial,
                 Action::FollowTurnFile {
@@ -369,22 +393,7 @@ impl Source<'_> {
             ) if *use_original == initial.is_some()
                 && original.as_ref() == initial.map(|item| &item.evidence) =>
             {
-                match (previous, approval) {
-                    (
-                        None,
-                        turn::Consent::Add {
-                            confirmed: true, ..
-                        },
-                    ) => (review, text, Some(approval)),
-                    (
-                        Some(prior),
-                        turn::Consent::Reuse {
-                            added,
-                            confirmed: true,
-                        },
-                    ) if prior == added => (review, text, None),
-                    _ => return Err(denied()),
-                }
+                (review, text, approval.selection(&previous)?)
             }
             _ => return Err(denied()),
         };
@@ -399,7 +408,7 @@ impl Source<'_> {
         }
         let c = self.claim;
         let file = extra
-            .map(|approval| {
+            .map(|(added, digest)| {
                 turn::Permit::current(
                     owner,
                     s,
@@ -410,7 +419,7 @@ impl Source<'_> {
                     answer.expires,
                     self.vault,
                 )?
-                .consume(owner, approval)
+                .consume(owner, added, digest)
             })
             .transpose()?;
         let now = now_ms();
@@ -494,9 +503,7 @@ impl Source<'_> {
         if let Some(origin) = self.original {
             receipt["original"] = json!(origin.evidence);
         }
-        if let Some(added) = history.added() {
-            receipt["added"] = json!(added);
-        }
+        history.disclose(&mut receipt);
         Ok((
             receipt,
             Staged {

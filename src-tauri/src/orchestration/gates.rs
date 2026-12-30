@@ -399,6 +399,8 @@ impl OrchestrationStore {
                         "usage.dispatchAttribution".to_owned(),
                         #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]
                         "acp.turnDocument".to_owned(),
+                        #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]
+                        "acp.turnDocumentSeries".to_owned(),
                         "pr.checks".to_owned(),
                         "pr.refresh".to_owned(),
                         "pr.feedback".to_owned(),

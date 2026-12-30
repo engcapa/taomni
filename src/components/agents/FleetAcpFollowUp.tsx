@@ -7,10 +7,11 @@ import { Button } from "../ui/Button";
 
 export type FollowDraft = { text: string; current: () => boolean; submit: () => boolean; file?: TurnPreview };
 
-export function FleetAcpFollowUp({ decide, answer, allowFile, cancel }: {
+export function FleetAcpFollowUp({ decide, answer, allowFile, series, cancel }: {
   decide: (draft: FollowDraft) => Promise<void>;
   answer: OfflineAnswer;
   allowFile: boolean;
+  series: boolean;
   cancel: () => void;
 }) {
   const t = useT();
@@ -26,14 +27,15 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, cancel }: {
   const serial = useRef(0);
   const valid = validFollowUp(text);
 
-  const file = useTurnSelection(answer, allowFile, () => {
+  const file = useTurnSelection(answer, allowFile, series, () => {
     serial.current++;
     cancel();
     setAgreed(false);
     setReuse(false);
   });
   const blocked = file.busy || file.expired || !valid
-    || !agreed || (!!original && !reuse) || (!!(file.preview || file.prior) && !file.approved);
+    || !agreed || (!!original && !reuse) || (!!(file.preview || file.prior) && !file.approved)
+    || (file.needsRetention && !file.retained);
 
   function edit(value: string) {
     serial.current++;

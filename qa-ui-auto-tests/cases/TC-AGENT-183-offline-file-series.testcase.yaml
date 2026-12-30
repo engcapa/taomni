@@ -1,0 +1,747 @@
+id: TC-AGENT-183
+title: Approve a new text and every earlier disclosure for the same offline ACP worker
+description: Review multiple versions on different turns. Cancel, remove a selection and reuse only earlier versions. Require distinct
+  approval for original materials, earlier additions, a fresh file and the question. The browser cannot verify real native delivery.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=acp-text&follow=1&turnFile=known&output=1&turnSeries=1
+- vault_first_run: qa-agent-183
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-prior"]'
+    contains: Turn 2 added 51 bytes
+- assert_text:
+    selector: '[data-testid="fleet-turn-file"]'
+    contains: for each question
+- assert_text:
+    selector: '[data-testid="fleet-turn-file"]'
+    contains: 4,096
+- assert_enabled: '[data-testid="fleet-turn-file-pick"]'
+- press:
+    selector: '[data-testid="fleet-turn-file-pick"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-turn-file-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-name"]'
+    contains: examples/summary.md
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-preview"]'
+    contains: Public example <b>plain text</b>
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-preview"]'
+    contains: Second line 文字
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-digest"]'
+    contains: 1d3645585396e03ea50e94e85bb0691c5b1ba18d4ccdd4b0d1d72bcd533f8c87
+- assert_disabled: '[data-testid="fleet-turn-file-retain"]'
+- fill:
+    selector: '[data-testid="fleet-follow-text"]'
+    value: Compare the public editions
+- press:
+    selector: '[data-testid="fleet-turn-file-agree"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-follow-consent"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-turn-file-retain"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-follow-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-follow-review"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Turn 2 added 51 bytes
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Second line 文字
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: T-141
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Queue turn 3
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-follow-review"]'
+- fill:
+    selector: '[data-testid="fleet-follow-text"]'
+    value: Now compare only the headings
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-follow-consent"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-turn-file-remove"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-turn-file-pick"]'
+- assert_not_visible: '[data-testid="fleet-turn-file-retain"]'
+- assert_not_visible: '[data-testid="fleet-turn-file-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-prior"]'
+    contains: Turn 2
+- press:
+    selector: '[data-testid="fleet-follow-clear"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-follow-text"]'
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- open: ${cfg.app.base_url}/?fleetFixture=acp-macos&workspace=1&original=1&follow=1&turnFile=many&output=1&turnSeries=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-prior"]'
+    contains: Turn 2 added 51 bytes
+- assert_text:
+    selector: '[data-testid="fleet-follow-original"]'
+    contains: 3 public files
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-prior"]'
+    contains: Turn 4 added 207 bytes
+- assert_enabled: '[data-testid="fleet-turn-file-pick"]'
+- press:
+    selector: '[data-testid="fleet-turn-file-pick"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-turn-file-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-name"]'
+    contains: examples/summary.md
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-preview"]'
+    contains: Public example <b>plain text</b>
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-preview"]'
+    contains: Second line 文字
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-digest"]'
+    contains: 1d3645585396e03ea50e94e85bb0691c5b1ba18d4ccdd4b0d1d72bcd533f8c87
+- fill:
+    selector: '[data-testid="fleet-follow-text"]'
+    value: Compare all three public versions
+- press:
+    selector: '[data-testid="fleet-turn-file-agree"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-follow-consent"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-turn-file-retain"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-follow-consent"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-follow-reuse"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-follow-review"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Turn 2 added 51 bytes
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Second line 文字
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: T-141
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 3 public files
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Turn 4 added 207 bytes
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Queue turn 6
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: examples/summary.md
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-status"]'
+- assert_text:
+    selector: '[data-testid="fleet-output-status"]'
+    contains: Do not repeat the transfer
+- assert_not_visible: '[data-testid="fleet-turn-file-preview"]'
+- assert_not_visible: '[data-testid="fleet-follow-review"]'
+- open: ${cfg.app.base_url}/?fleetFixture=acp-text&turnFile=many&follow=1&output=1&turnSeries=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-prior"]'
+    contains: Turn 2 added 51 bytes
+- assert_enabled: '[data-testid="fleet-turn-file-pick"]'
+- press:
+    selector: '[data-testid="fleet-turn-file-pick"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-turn-file-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-name"]'
+    contains: examples/summary.md
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-preview"]'
+    contains: Public example <b>plain text</b>
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-preview"]'
+    contains: Second line 文字
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-digest"]'
+    contains: 1d3645585396e03ea50e94e85bb0691c5b1ba18d4ccdd4b0d1d72bcd533f8c87
+- press:
+    selector: '[data-testid="fleet-turn-file-remove"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-turn-file-pick"]'
+- assert_not_visible: '[data-testid="fleet-turn-file-retain"]'
+- fill:
+    selector: '[data-testid="fleet-follow-text"]'
+    value: Revisit the previously approved headings
+- press:
+    selector: '[data-testid="fleet-turn-file-agree"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-follow-consent"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-follow-review"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Turn 2 added 51 bytes
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Turn 4 added 207 bytes
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Revisit the previously approved headings
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-status"]'
+- assert_text:
+    selector: '[data-testid="fleet-output-status"]'
+    contains: Delivery is uncertain
+- assert_not_visible: '[data-testid="fleet-turn-file-preview"]'
+- assert_not_visible: '[data-testid="fleet-follow-review"]'
+- open: ${cfg.app.base_url}/?fleetFixture=acp-macos&turnFile=many&follow=last&output=1&turnSeries=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-prior"]'
+    contains: Turn 2 added 51 bytes
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-prior"]'
+    contains: Turn 4 added 207 bytes
+- wait_for: '[data-testid="fleet-follow-limit"]'
+- assert_not_visible: '[data-testid="fleet-turn-file-pick"]'
+- assert_not_visible: '[data-testid="fleet-follow-review"]'
+- assert_enabled: '[data-testid="fleet-output-accept"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Require consent for the earlier file and the new file on the same turn. Invalidate the full decision after an
+      edit.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-FOC-02
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-I18N-01
+    - UI-PAT-06
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 13
+    - 20
+    - 21
+    - 22
+    - 24
+    - 26
+    - 28
+    - 34
+    - 36
+    - 38
+    - 40
+    - 45
+    checkpoints:
+    - step: 3
+      expectation: Use an isolated profile.
+    - step: 5
+      expectation: Open the original offline worker.
+    - step: 8
+      expectation: The original answer is available.
+    - step: 9
+      expectation: Keep earlier ad hoc text distinct from the first turn.
+    - step: 10
+      expectation: Explain that a new decision is needed on every turn.
+    - step: 11
+      expectation: Show the UTF-8 byte limit.
+    - step: 12
+      expectation: Choosing another file is a separate decision.
+    - step: 14
+      expectation: Review the entire new public file before authorizing release.
+    - step: 15
+      expectation: Keep the relative filename in this window.
+    - step: 16
+      expectation: Treat markup literally.
+    - step: 17
+      expectation: Show the end of the proposed contents.
+    - step: 18
+      expectation: Show the exact digest.
+    - step: 19
+      expectation: Enter a safe public question before consent.
+    - step: 23
+      expectation: Earlier texts have not yet been approved.
+    - step: 25
+      expectation: Changing file consent also resets the question decision.
+    - step: 27
+      expectation: Every decision was made for this draft.
+    - step: 29
+      expectation: The main window owns final review.
+    - step: 30
+      expectation: Keep the earlier release in the final review.
+    - step: 31
+      expectation: Confirm the entire latest version.
+    - step: 32
+      expectation: The decision belongs to the original task.
+    - step: 33
+      expectation: The third turn is selected.
+    - step: 35
+      expectation: Restore focus to the review button.
+    - step: 37
+      expectation: Do not keep consent for a different question.
+    - step: 39
+      expectation: No file consent can be inherited.
+    - step: 41
+      expectation: The new file may be changed or omitted.
+    - step: 42
+      expectation: After removal only the earlier text remains.
+    - step: 43
+      expectation: Remove the body from the window.
+    - step: 44
+      expectation: Removing a local choice cannot delete a delivered copy.
+    - step: 46
+      expectation: The empty draft owns keyboard focus.
+    - step: 47
+      expectation: A blank question cannot be submitted.
+    results:
+    - 3
+    - 5
+    - 8
+    - 9
+    - 10
+    - 11
+    - 12
+    - 14
+    - 15
+    - 16
+    - 17
+    - 18
+    - 19
+    - 23
+    - 25
+    - 27
+    - 29
+    - 30
+    - 31
+    - 32
+    - 33
+    - 35
+    - 37
+    - 39
+    - 41
+    - 42
+    - 43
+    - 44
+    - 46
+    - 47
+  - id: R2
+    requirement: Keep a first snapshot, two different earlier turns and a new file distinct. Refuse to assume delivery.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-FOC-02
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-I18N-01
+    - UI-PAT-06
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 48
+    - 50
+    - 52
+    - 53
+    - 59
+    - 65
+    - 66
+    - 67
+    - 69
+    - 71
+    - 73
+    - 75
+    - 84
+    checkpoints:
+    - step: 49
+      expectation: Use an isolated profile.
+    - step: 51
+      expectation: Open the original offline worker.
+    - step: 54
+      expectation: The original answer is available.
+    - step: 55
+      expectation: Keep earlier ad hoc text distinct from the first turn.
+    - step: 56
+      expectation: Show the initial snapshot separately.
+    - step: 57
+      expectation: Do not collapse two distinct earlier grants.
+    - step: 58
+      expectation: Choosing another file is a separate decision.
+    - step: 60
+      expectation: Review the entire new public file before authorizing release.
+    - step: 61
+      expectation: Keep the relative filename in this window.
+    - step: 62
+      expectation: Treat markup literally.
+    - step: 63
+      expectation: Show the end of the proposed contents.
+    - step: 64
+      expectation: Show the exact digest.
+    - step: 68
+      expectation: Earlier texts have not yet been approved.
+    - step: 70
+      expectation: Changing file consent also resets the question decision.
+    - step: 72
+      expectation: The first snapshot remains a separate decision.
+    - step: 74
+      expectation: Every decision was made for this draft.
+    - step: 76
+      expectation: The main window owns final review.
+    - step: 77
+      expectation: Keep the earlier release in the final review.
+    - step: 78
+      expectation: Confirm the entire latest version.
+    - step: 79
+      expectation: The decision belongs to the original task.
+    - step: 80
+      expectation: The original snapshot still needs its own decision.
+    - step: 81
+      expectation: Confirm the original order of later materials.
+    - step: 82
+      expectation: A gap in disclosure turns is permitted.
+    - step: 83
+      expectation: Show the latest relative filename locally.
+    - step: 85
+      expectation: The example cannot provide a native queue record.
+    - step: 86
+      expectation: No silent retry or successful delivery.
+    - step: 87
+      expectation: Close the preview after an uncertain reply.
+    - step: 88
+      expectation: Do not allow duplicate decisions.
+    results:
+    - 49
+    - 51
+    - 54
+    - 55
+    - 56
+    - 57
+    - 58
+    - 60
+    - 61
+    - 62
+    - 63
+    - 64
+    - 68
+    - 70
+    - 72
+    - 74
+    - 76
+    - 77
+    - 78
+    - 79
+    - 80
+    - 81
+    - 82
+    - 83
+    - 85
+    - 86
+    - 87
+    - 88
+  - id: R3
+    requirement: Remove a fresh preview, then approve reuse of the two earlier copies only.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-FOC-02
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-I18N-01
+    - UI-PAT-06
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 89
+    - 91
+    - 93
+    - 94
+    - 98
+    - 104
+    - 107
+    - 108
+    - 110
+    - 111
+    - 116
+    checkpoints:
+    - step: 90
+      expectation: Use an isolated profile.
+    - step: 92
+      expectation: Open the original offline worker.
+    - step: 95
+      expectation: The original answer is available.
+    - step: 96
+      expectation: Keep earlier ad hoc text distinct from the first turn.
+    - step: 97
+      expectation: Choosing another file is a separate decision.
+    - step: 99
+      expectation: Review the entire new public file before authorizing release.
+    - step: 100
+      expectation: Keep the relative filename in this window.
+    - step: 101
+      expectation: Treat markup literally.
+    - step: 102
+      expectation: Show the end of the proposed contents.
+    - step: 103
+      expectation: Show the exact digest.
+    - step: 105
+      expectation: Offer a fresh choice without requiring it.
+    - step: 106
+      expectation: Reuse no longer shares a decision with a new file.
+    - step: 109
+      expectation: The question also needs approval.
+    - step: 112
+      expectation: Confirm the text-only follow-up on this window.
+    - step: 113
+      expectation: Disclose the first addition without reopening it.
+    - step: 114
+      expectation: Disclose the other addition without reopening it.
+    - step: 115
+      expectation: Show the current question.
+    - step: 117
+      expectation: The example cannot provide a native queue record.
+    - step: 118
+      expectation: No silent retry or successful delivery.
+    - step: 119
+      expectation: Close the preview after an uncertain reply.
+    - step: 120
+      expectation: Do not allow duplicate decisions.
+    results:
+    - 90
+    - 92
+    - 95
+    - 96
+    - 97
+    - 99
+    - 100
+    - 101
+    - 102
+    - 103
+    - 105
+    - 106
+    - 109
+    - 112
+    - 113
+    - 114
+    - 115
+    - 117
+    - 118
+    - 119
+    - 120
+  - id: R4
+    requirement: Preserve both disclosures on the last answer and do not permit a ninth question.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-FOC-02
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-I18N-01
+    - UI-PAT-06
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 121
+    - 123
+    - 125
+    - 126
+    checkpoints:
+    - step: 122
+      expectation: Use an isolated profile.
+    - step: 124
+      expectation: Open the original offline worker.
+    - step: 127
+      expectation: The original answer is available.
+    - step: 128
+      expectation: Keep earlier ad hoc text distinct from the first turn.
+    - step: 129
+      expectation: The final answer retains both disclosures.
+    - step: 130
+      expectation: The turn limit is visible.
+    - step: 131
+      expectation: No new document may be approved.
+    - step: 132
+      expectation: No additional question may be sent.
+    - step: 133
+      expectation: The original answer can still be reported.
+    - step: 134
+      expectation: The worker view is stable.
+    results:
+    - 122
+    - 124
+    - 127
+    - 128
+    - 129
+    - 130
+    - 131
+    - 132
+    - 133
+    - 134
+  visual:
+  - check: Inspect all disclosed turns, long filenames and full body in the original and final decisions
+    method: manual
+    reason: Use both themes, both languages, keyboard and IME, and both font size endpoints. Verify the transitions between one,
+      multiple and removed files.
+  native:
+  - check: Prove the sequence and revocation on both offline platforms
+    method: external
+    reason: Use original Windows LPAC and signed macOS App Sandbox WASI processes. Require two real file approvals on the same
+      transport followed by a question that does not resend any file. Verify individual delivery, order, a rotated grant, the closing
+      report and both negative boundary suites.
+  - check: Prove the sequence and revocation on both offline platforms
+    method: external
+    reason: Exercise the actual OS picker in the main window, replace the second source or withdraw permission before flush, lock
+      the Vault and close the window. Verify no stale lease, persistent file material, replay or ninth question.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-KEY-01
+- UI-PAT-06

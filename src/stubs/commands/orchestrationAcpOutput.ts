@@ -23,9 +23,16 @@ export function offlineOutputFixture(args: Record<string, unknown>, state: StubS
   const last = query.get("follow") === "last";
   const fixture = query.get("turnFile");
   const prior = fixture === "known";
-  const added = { turn: 2, release: "f".repeat(64), bytes: 51 };
-  if (fixture && !prior && !last && action.review === "b".repeat(64)) {
-    if (action.type === "pickTurnFile" && Object.keys(action).length === 2) {
+  const first = { turn: 2, release: "f".repeat(64), bytes: 51 };
+  const series = query.has("turnSeries");
+  const documents = series && fixture === "many" ? [first, { turn: 4, release: "1".repeat(64), bytes: 207 }] : undefined;
+  const earlier = documents ?? (prior ? [first] : []);
+  const added = earlier.length ? { turn: documents ? 6 : 3, release: "2".repeat(64), bytes: 51 } : first;
+  if (fixture && (!earlier.length || series) && !last && action.review === "b".repeat(64)) {
+    const pick = earlier.length ? action.type === "pickFollowingFile" && Object.keys(action).length === 3
+      && JSON.stringify(action.known) === JSON.stringify(earlier)
+      : action.type === "pickTurnFile" && Object.keys(action).length === 2;
+    if (pick) {
       // Keep a native cancellation distinct from the undefined fallback.
       if (fixture === "cancel") return Promise.resolve(null);
       return { ...target, status: "turnFileReady", added, review: action.review,
@@ -39,8 +46,8 @@ export function offlineOutputFixture(args: Record<string, unknown>, state: StubS
   }
   if (action.type !== "readText" || Object.keys(action).length !== 1) throw new Error("Native review required");
   return { ...target, expiresAtMs, status: "textReady", review: "b".repeat(64),
-    ...(query.has("follow") && (original || !workspace) ? { conversation: { turn: last ? 8 : prior ? 2 : 1,
-      ...(prior ? { added } : {}),
+    ...(query.has("follow") && (original || !workspace) ? { conversation: { turn: last ? 8 : documents ? 5 : prior ? 2 : 1,
+      ...(documents ? { documents } : prior ? { added: first } : {}),
       canFollow: !last, ...(original ? { original } : {}) } } : {}),
     messages: ["Offline example <b>plain text</b>", "Two public entries matched."] };
 }

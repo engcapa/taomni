@@ -465,133 +465,136 @@ async fn trial(
                 )
                 .unwrap();
             }
-            let selection =
-                add_file.then(|| turn_file::selected(&owner, &runtime, &project, &result));
-            if let Some(file) = &selection {
-                action["type"] = json!("followTurnFile");
-                action["approval"] = json!({"kind":"add","confirmed":true,
-                    "added":file["added"],"digest":file["digest"]});
-                let mut wrong = action.clone();
-                wrong["approval"]["confirmed"] = json!(false);
-                assert!(review("main", wrong).is_err());
-                let mut wrong = action.clone();
-                wrong["approval"]["digest"] = json!("c".repeat(64));
-                assert!(review("main", wrong).is_err());
-            }
-            assert!(review("detached", action.clone()).is_err());
-            let queued = review("main", action.clone()).unwrap();
-            assert_eq!(queued["status"], "followQueued");
-            assert_eq!(queued["turn"], 2);
-            if context {
-                assert_eq!(queued["original"], action["original"]);
-            }
-            if let Some(file) = &selection {
-                assert_eq!(queued["added"], file["added"]);
-                turn_file::assert_private(&owner, &queued, file);
-            }
-            assert!(!queued.to_string().contains("Now compare"));
-            assert!(review("main", action.clone()).is_err());
-            assert!(review("main", json!({"type":"readText"})).is_err());
-            let next = runtime.tick_claim_and_launch().await.unwrap().unwrap();
-            assert_eq!(next.dispatch_id, dispatch.dispatch_id);
-            assert_eq!(next.epoch, 2);
-            assert!(next.resumed);
-            {
-                let workers = runtime.workers.lock().await;
-                let w = workers.get(&dispatch.dispatch_id).unwrap();
-                assert!(w.actor.same_actor(&WorkerActor::Acp(actor.clone())));
-                assert_eq!(w.claim, next);
-                assert_eq!(w.lease_file.as_deref(), Some(lease.as_path()));
-            }
-            let mut acknowledged = false;
-            tokio::time::timeout(Duration::from_secs(15), async {
-                loop {
-                    let envelope = events.recv().await.unwrap();
-                    let (_, proof) = runtime
-                        .handle_actor_event(
-                            &dispatch.dispatch_id,
-                            "acp-v2",
-                            &WorkerActor::Acp(actor.clone()),
-                            envelope.clone(),
-                            "main",
+            let mut result = result;
+            let mut materials = Vec::new();
+            for epoch in 2_i64..=if add_file { 4 } else { 2 } {
+                let mut action = action.clone();
+                action["review"] = result["review"].clone();
+                let selection = (add_file && epoch < 4)
+                    .then(|| turn_file::selected(&owner, &runtime, &project, &result));
+                if epoch == 4 {
+                    std::fs::remove_file(project.join("approved-later-qa.md")).unwrap();
+                }
+                let action =
+                    turn_file::submit(&owner, &review, action, epoch, &selection, &mut materials);
+                let next = runtime.tick_claim_and_launch().await.unwrap().unwrap();
+                assert_eq!(next.dispatch_id, dispatch.dispatch_id);
+                assert_eq!(next.epoch, epoch);
+                assert!(next.resumed);
+                {
+                    let workers = runtime.workers.lock().await;
+                    let w = workers.get(&dispatch.dispatch_id).unwrap();
+                    assert!(w.actor.same_actor(&WorkerActor::Acp(actor.clone())));
+                    assert_eq!(w.claim, next);
+                    assert_eq!(w.lease_file.as_deref(), Some(lease.as_path()));
+                }
+                let mut acknowledged = false;
+                tokio::time::timeout(Duration::from_secs(15), async {
+                    loop {
+                        let envelope = events.recv().await.unwrap();
+                        let (_, proof) = runtime
+                            .handle_actor_event(
+                                &dispatch.dispatch_id,
+                                "acp-v2",
+                                &WorkerActor::Acp(actor.clone()),
+                                envelope.clone(),
+                                "main",
+                            )
+                            .await
+                            .unwrap();
+                        assert!(proof.is_none());
+                        match envelope.event {
+                            AdapterEvent::PromptAccepted { turn_id } => {
+                                assert_eq!(turn_id, format!("acp-{}", epoch + 2));
+                                acknowledged = true;
+                            }
+                            AdapterEvent::ForegroundEnded { stop_reason } => {
+                                assert!(acknowledged);
+                                assert_eq!(stop_reason, "end_turn");
+                                break;
+                            }
+                            AdapterEvent::RequiresAction { .. }
+                            | AdapterEvent::Disconnected { .. } => {
+                                panic!("offline follow-up failed")
+                            }
+                            _ => {}
+                        }
+                    }
+                })
+                .await
+                .unwrap();
+                assert_eq!(owner.store_guard().unwrap().active_slot_count().unwrap(), 0);
+                let view = review("main", json!({"type":"readText"})).unwrap();
+                let mut expected = json!({"turn":epoch,"canFollow":true});
+                if context {
+                    expected["original"] = action["original"].clone();
+                    let count: u32 = owner
+                        .store_guard()
+                        .unwrap()
+                        .conn
+                        .query_row(
+                            "SELECT COUNT(*) FROM events WHERE event_type='dispatch.acp_document'
+                      AND entity_id=?1 AND revision=1",
+                            [&dispatch.dispatch_id],
+                            |r| r.get(0),
                         )
-                        .await
                         .unwrap();
-                    assert!(proof.is_none());
-                    match envelope.event {
-                        AdapterEvent::PromptAccepted { turn_id } => {
-                            assert_eq!(turn_id, "acp-4");
-                            acknowledged = true;
-                        }
-                        AdapterEvent::ForegroundEnded { stop_reason } => {
-                            assert!(acknowledged);
-                            assert_eq!(stop_reason, "end_turn");
-                            break;
-                        }
-                        AdapterEvent::RequiresAction { .. } | AdapterEvent::Disconnected { .. } => {
-                            panic!("offline follow-up failed")
-                        }
-                        _ => {}
+                    assert_eq!(count, 1);
+                    #[cfg(windows)]
+                    if peer.windows_workspace() {
+                        let text =
+                            std::fs::read_to_string(stage.join("reviewed-workspace.json")).unwrap();
+                        assert!(
+                            text.contains("public QA text 文字")
+                                && !text.contains("changed after first release")
+                        );
                     }
                 }
-            })
-            .await
-            .unwrap();
-            assert_eq!(owner.store_guard().unwrap().active_slot_count().unwrap(), 0);
-            let view = review("main", json!({"type":"readText"})).unwrap();
-            let mut expected = json!({"turn":2,"canFollow":true});
-            if context {
-                expected["original"] = action["original"].clone();
-                let count: u32 = owner
-                    .store_guard()
-                    .unwrap()
-                    .conn
-                    .query_row(
-                        "SELECT COUNT(*) FROM events WHERE event_type='dispatch.acp_document'
-                      AND entity_id=?1 AND revision=1",
-                        [&dispatch.dispatch_id],
-                        |r| r.get(0),
-                    )
-                    .unwrap();
-                assert_eq!(count, 1);
-                #[cfg(windows)]
-                if peer.windows_workspace() {
-                    let text =
-                        std::fs::read_to_string(stage.join("reviewed-workspace.json")).unwrap();
-                    assert!(
-                        text.contains("public QA text 文字")
-                            && !text.contains("changed after first release")
-                    );
+                if let Some(file) = &selection {
+                    if epoch == 2 {
+                        expected["added"] = file["added"].clone();
+                    }
+                    turn_file::assert_private(&owner, &view, file);
+                    let mut bypass = action.clone();
+                    bypass.as_object_mut().unwrap().remove("approval");
+                    bypass["type"] = json!("followContext");
+                    bypass["review"] = view["review"].clone();
+                    assert!(review("main", bypass).is_err());
                 }
-            }
-            if let Some(file) = &selection {
-                expected["added"] = file["added"].clone();
-                turn_file::assert_private(&owner, &view, file);
-                let mut bypass = action.clone();
-                bypass.as_object_mut().unwrap().remove("approval");
-                bypass["type"] = json!("followContext");
-                bypass["review"] = view["review"].clone();
-                assert!(review("main", bypass).is_err());
-            }
-            assert_eq!(view["conversation"], expected);
-            assert_eq!(view["messages"], json!(["Only the new answer"]));
-            assert_ne!(view["review"], result["review"]);
-            assert!(review("main", action).is_err());
-            assert_eq!(
-                owner
-                    .store_guard()
-                    .unwrap()
-                    .conn
-                    .query_row(
-                        "SELECT COUNT(*) FROM audit_log WHERE policy='acp.text.follow.v1'
+                if epoch > 2 {
+                    expected["documents"] = json!(materials);
+                }
+                assert_eq!(view["conversation"], expected);
+                let reply = match epoch {
+                    2 => "Only the new answer",
+                    3 => "New version received",
+                    _ => "Kept both versions",
+                };
+                assert_eq!(view["messages"], json!([reply]));
+                assert_ne!(view["review"], result["review"]);
+                assert!(review("main", action).is_err());
+                assert_eq!(
+                    owner
+                        .store_guard()
+                        .unwrap()
+                        .conn
+                        .query_row(
+                            "SELECT COUNT(*) FROM audit_log WHERE policy='acp.text.follow.v1'
                 AND instr(result,'Now compare')=0 AND instr(result,'Only the new answer')=0",
-                        [],
-                        |r| r.get::<_, u32>(0)
-                    )
-                    .unwrap(),
-                1
-            );
-            view
+                            [],
+                            |r| r.get::<_, u32>(0)
+                        )
+                        .unwrap(),
+                    epoch as u32 - 1
+                );
+                result = view;
+            }
+            if add_file {
+                println!(
+                    "Offline ACP reviewed two independent file grants and reused both without resending."
+                );
+            }
+            result
         } else {
             result
         };
