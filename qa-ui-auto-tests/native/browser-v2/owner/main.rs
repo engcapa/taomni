@@ -18,6 +18,8 @@ mod launch;
 #[path = "sdk_launch.rs"]
 mod launch;
 mod pinned;
+#[cfg(qa_sdk_switch)]
+mod transition;
 
 use std::fs::File;
 use std::io::{self, Error};

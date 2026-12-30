@@ -62,7 +62,9 @@ def installation(archive: Archive, data: dict) -> None:
     check_desktop(data["desktop"], pin)
 
 
-def check_desktop(desktop: dict, pin: bundle.Pin) -> None:
+def check_desktop(desktop: dict, pin: bundle.Pin, *, pair=False) -> None:
+    require(("inventories" in desktop) is pair and (not pair or desktop["inventories"] == [
+        bundle.DISPLAY.inventory, bundle.CPU.inventory]), "crossed SDK desktop scopes")
     native = desktop["qaDesktop"]
     require(desktop["inventory"] == pin.inventory and desktop["harness"] == build_owner.harness()
             and desktop["sources"] == build_owner.sources(build_owner.ROOT)

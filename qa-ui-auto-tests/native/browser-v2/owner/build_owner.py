@@ -117,11 +117,12 @@ def launch_table(files: dict) -> str:
     return "&[\n" + "\n".join(rows) + "\n]\n"
 
 
-def build(root: Path, cache: Path, target: Path, *, sdk_package=None) -> tuple[Path, dict]:
+def build(root: Path, cache: Path, target: Path, *, sdk_package=None, update=None) -> tuple[Path, dict]:
     check_root(target, executable=True)
     binary, record = desktop(root)
     product = fingerprint(binary)
     names = ["taomni_lib", "libc", "sha2"]
+    require(update is None or sdk_package is not None, "unpaired SDK replacement")
     if sdk_package is not None:
         # The SDK mode uses a distinct, fixed build and no raw launch commands.
         sdk = HERE.parent / "sdk"
@@ -132,6 +133,12 @@ def build(root: Path, cache: Path, target: Path, *, sdk_package=None) -> tuple[P
         pin = index_hash(variant)
         control_pin = sdk_bundle.pinned(pin)
         require(sdk_bundle.version(variant) == control_pin.version, "unexpected SDK host build")
+        require(sdk_package.rollback_until is None, "cannot recompile a live transition")
+        if update is not None:
+            require(control_pin == sdk_bundle.DISPLAY and update.pin == sdk_bundle.CPU
+                    and sdk_package.root == update.root and sdk_package.public == update.public
+                    and sdk_package.base["envelopeSha256"] != update.base["envelopeSha256"]
+                    and update.rollback_until is None, "wrong cold SDK pair")
         files = variant["files"]
         names.extend(("taomni_plugin_api", "taomni_profile_locks", "serde_json", "base64", "minisign_verify"))
     else:
@@ -151,6 +158,8 @@ def build(root: Path, cache: Path, target: Path, *, sdk_package=None) -> tuple[P
         control = harness()
         scripts.write_text(launch_table(control))
         env = dict(os.environ, OWNER_INVENTORY=str(table), OWNER_HARNESS=str(scripts))
+        for key in ("OWNER_SIGNED_UPDATE", "OWNER_UPDATE_INVENTORY"):
+            env.pop(key, None)
         command = ["rustc", "--edition=2024", "--crate-name=linux_owner_qa",
                    "-Copt-level=2", "-Cdebug-assertions=yes", "-Cstrip=debuginfo",
                    "-Ldependency=" + str(binary.parent / "deps")]
@@ -160,8 +169,13 @@ def build(root: Path, cache: Path, target: Path, *, sdk_package=None) -> tuple[P
                 command.extend(("--cfg", "qa_windowless"))
             if control_pin == sdk_bundle.CPU:
                 command.extend(("--cfg", "qa_cpu_view"))
-            if sdk_package.rollback_until is not None:
+            if update is not None:
                 command.extend(("--cfg", "qa_sdk_switch"))
+                replacement = Path(temp) / "update.inc"
+                replacement.write_text(launch_table(update.candidate.record["files"]))
+                next_identity = Path(temp) / "signed-update.json"
+                next_identity.write_bytes(sdk_bundle.binding(update))
+                env.update(OWNER_UPDATE_INVENTORY=str(replacement), OWNER_SIGNED_UPDATE=str(next_identity))
             identity = Path(temp) / "signed-module.json"
             identity.write_bytes(sdk_bundle.binding(sdk_package))
             env["OWNER_SIGNED_MODULE"] = str(identity)
@@ -177,6 +191,8 @@ def build(root: Path, cache: Path, target: Path, *, sdk_package=None) -> tuple[P
     require(out.resolve() == out and regular(out).st_uid == os.getuid(), "wrong owner")
     info = {"qaDesktop": record, "archives": hashes, "sources": source, "rustc": toolchain,
             "inventory": pin, "harness": control, "owner": digest(out)}
+    if update is not None:
+        info["inventories"] = [pin, update.pin.inventory]
     with (target / "owner.json").open("x") as file:
         json.dump(info, file, sort_keys=True, indent=2)
     return out, info

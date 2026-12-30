@@ -87,8 +87,24 @@ fn verify(root: &Path, table: Table, images: bool) -> io::Result<()> {
     ensure(actual.is_empty())
 }
 
+#[cfg(not(qa_sdk_switch))]
 pub fn check() -> io::Result<()> {
-    ensure(IMAGES.len() == 234)?;
-    verify(Path::new("/opt/input/images"), IMAGES, true)?;
+    check_table(IMAGES)
+}
+
+#[cfg(qa_sdk_switch)]
+pub fn check_version(version: &str) -> io::Result<()> {
+    use super::transition;
+    const REPLACEMENT: Table = include!(env!("OWNER_UPDATE_INVENTORY"));
+    match version {
+        transition::ORIGINAL => check_table(IMAGES),
+        transition::UPDATE => check_table(REPLACEMENT),
+        _ => Err(io::Error::other("unrecognized SDK inventory")),
+    }
+}
+
+fn check_table(images: Table) -> io::Result<()> {
+    ensure(images.len() == 234)?;
+    verify(Path::new("/opt/input/images"), images, true)?;
     verify(Path::new("/opt/input/harness"), CONTROL, false)
 }

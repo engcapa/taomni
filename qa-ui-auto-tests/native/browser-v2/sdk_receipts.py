@@ -57,7 +57,7 @@ def bind(cpu: dict, upgrade: dict) -> dict:
             "unrelated SDK archives, installer inputs or shared test key")
     require(all(active[k] == installed[k] for k in (
         "qaDesktop", "archives", "sources", "rustc", "inventory", "harness"))
-        and all(active["owner"] != s["desktop"]["owner"] for s in upgrade["stages"]),
+        and all(active["owner"] != s["desktop"]["owner"] == upgrade["linked"] for s in upgrade["stages"]),
         "different QA build or reused SDK observer")
     return active["qaDesktop"]
 
@@ -73,7 +73,9 @@ def observations(cpu: dict, upgrade: dict) -> dict:
             and all(type(n) is int and n == 3 for n in cpu["nestedZygoteSamples"].values()),
             "incomplete SDK desktop or namespace observations")
     stages = upgrade["launches"]
-    require(upgrade["retained"] is True and len(stages) == 3, "missing cold launch or retained data")
+    require(upgrade["retained"] is True and len(stages) == 3
+            and re.fullmatch(r"[a-f0-9]{64}", upgrade["stableDesktop"]),
+            "missing stable desktop, cold launch or retained data")
     for row, stage, pin in zip(stages, ("original", "upgraded", "restored"),
                                (bundle.DISPLAY, bundle.CPU, bundle.DISPLAY), strict=True):
         require(row["stage"] == stage and row["version"] == pin.version
@@ -81,6 +83,7 @@ def observations(cpu: dict, upgrade: dict) -> dict:
                 and type(row["nestedZygoteSamples"]) is int and row["nestedZygoteSamples"] == 3,
                 "wrong SDK mode or version history")
     return dict(operations=cpu["tracked"], reopened=cpu["reopened"], cold=stages, retained=True,
+                stableDesktop=upgrade["stableDesktop"],
                 desktopReadPixels=True, guardsComplete=True, fixtureReleased=False,
                 sandboxGatePassed=False)
 

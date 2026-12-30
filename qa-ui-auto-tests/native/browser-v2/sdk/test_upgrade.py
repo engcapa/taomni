@@ -22,7 +22,7 @@ def receipt():
     until = since + run_upgrade.WINDOW
     doc = dict(schema=run_upgrade.SCHEMA, complete=True, cleanup=True, sandboxGatePassed=False,
                fixtureReleased=False, sdk=run_sdk.sdk_sources(), stages=[],
-               window=dict(before=since - 1, after=since + 1, until=until))
+               linked="f" * 64, window=dict(before=since - 1, after=since + 1, until=until))
     for version, key, char in ((first, "base", "a"), (next_pin, "update", "b")):
         doc[key] = dict(version=version.version, sha256=version.archive, bytes=version.size,
                         envelopeSha256=char * 64)
@@ -30,6 +30,8 @@ def receipt():
                                      ("restored", first, "a", until)):
         bound = bundle.identity(pin, char * 64, limit)
         doc["stages"].append(dict(stage=label, runtime="linux-" + pin.archive[:20], bound=bound,
+                                  desktop=dict(owner=doc["linked"], inventory=pin.inventory,
+                                               inventories=[first.inventory, next_pin.inventory]),
                                   retained=True, launch=dict(activation=bound["pointer"])))
     return doc
 
@@ -55,6 +57,29 @@ class Upgrade(unittest.TestCase):
         for flag in ("sandboxGatePassed", "fixtureReleased"):
             with self.assertRaises(ValueError):
                 review.transitions({**data, flag: True})
+
+    def test_cold_switch_never_relinks_the_desktop(self):
+        data = receipt()
+        for n in range(3):
+            stage = data["stages"][n]
+            pin = bundle.CPU if n == 1 else bundle.DISPLAY
+            until = data["window"]["until"] if n else None
+            stamp = stage["bound"]["pointer"]
+            message = run_sdk.switch_request(stage["stage"], pin, until, stamp)
+            self.assertEqual(message, b"switch/sdk/" + bytes([n]) + (until or 0).to_bytes(8, "big"))
+            for label, alternative, expiry, pointer in (
+                ("close", pin, until, stamp),
+                (stage["stage"], bundle.OFFSCREEN, until, stamp),
+                (stage["stage"], pin, until, "a" * 64),
+                (stage["stage"], pin, data["window"]["until"] + 1, stamp),
+            ):
+                with self.assertRaises(ValueError):
+                    run_sdk.switch_request(label, alternative, expiry, pointer)
+            for field, value in (("owner", "d" * 64), ("inventories", []), ("archives", "unbound")):
+                altered = deepcopy(data)
+                altered["stages"][n]["desktop"][field] = value
+                with self.assertRaises(ValueError):
+                    review.transitions(altered)
 
     def test_wrong_sdk_mode_or_expiry(self):
         for pin in bundle.DISPLAY, bundle.CPU:

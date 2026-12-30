@@ -1,7 +1,7 @@
 """Exercise two signed SDK versions with the real Linux desktop, offline.
 
-One private installer profile. Each launch uses a new QA desktop, distinct
-from the installer profile. No live update, navigation or renderer API.
+One private installer profile. Link one QA desktop before installation and
+restart that same image in fresh profiles. No live update or renderer API.
 """
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ from runtime_image import CLIENT, HOST, check_root
 from signed_package import ROOT, Signer, _archive, check_version, private_directory, reviewed_candidate
 
 
-SCHEMA = "taomni-linux-cef-sdk-upgrade-v1"
+SCHEMA = "taomni-linux-cef-sdk-upgrade-v2"
 WINDOW = 7 * 86400
 STAGES = ("original", "upgraded", "restored")
 
@@ -81,7 +81,7 @@ def confirm(old, new, marker, old_runtime, new_runtime):
         runtime_tree.check_files(runtime, package.candidate)
 
 
-def exercise_stage(stage: str, package, runtime, root: Path, cache: Path, resources: Path,
+def exercise_stage(stage: str, package, runtime, target: Path, linked: dict, resources: Path,
                    output: Path, info: dict):
     pin = package.pin
     require(stage in STAGES and (stage == "upgraded") == (pin == bundle.CPU)
@@ -92,14 +92,15 @@ def exercise_stage(stage: str, package, runtime, root: Path, cache: Path, resour
     bound = bundle.identity(pin, package.base["envelopeSha256"], package.rollback_until)
     require(stamp == bound["pointer"] and runtime.name == "linux-" + pin.archive[:20],
             "SDK runtime does not match its activation")
-    with tempfile.TemporaryDirectory(dir=cache, prefix="sdk-upgrade-") as folder:
-        target, desktop = build_owner.build(root, cache, Path(folder), sdk_package=package)
-        result = run_sdk.take(package, runtime, stamp, target, resources, output, "close", stage=stage)
-        require(result["guardsComplete"] is True and result["activation"] == stamp
-                and result["exited"] == result["tracked"] and result["profileReleased"] is True
-                and result["unrelatedSurvived"] is True and result["desktopAvailable"] is True
-                and result["desktopReadPixels"] is (pin == bundle.CPU),
-                "missing stopped SDK or active display")
+    require(digest(target) == linked["owner"] and pin.inventory in linked["inventories"],
+            "changed desktop or unknown SDK inventory")
+    desktop = dict(linked, inventory=pin.inventory)
+    result = run_sdk.take(package, runtime, stamp, target, resources, output, "close", stage=stage)
+    require(digest(target) == linked["owner"] and result["guardsComplete"] is True
+            and result["activation"] == stamp and result["exited"] == result["tracked"]
+            and result["profileReleased"] is True and result["unrelatedSurvived"] is True
+            and result["desktopAvailable"] is True and result["desktopReadPixels"] is (pin == bundle.CPU),
+            "missing stopped SDK or active display")
     require(bundle.check_install(package) == stamp, "SDK activation changed during observation")
     info["stages"].append(dict(stage=stage, bound=bound, desktop=desktop, launch=result,
                                runtime=runtime.name, retained=True))
@@ -127,9 +128,14 @@ def exercise(root: Path, cache: Path, display: Path, cpu: Path, output: Path):
         info["installer"]["inputs"] = installer_inputs.compiled(ROOT, runner.file, inputs)
         stable()
         print("Signing SDK predecessor and replacement", flush=True)
-        with signed_pair(cache, display, cpu) as (old, new):
+        with (signed_pair(cache, display, cpu) as (old, new),
+              tempfile.TemporaryDirectory(dir=cache, prefix="sdk-upgrade-") as folder):
             profile = old.root
-            launch = (root, cache, app.parent / "resources", output, info)
+            print("Linking one Taomni desktop before installation", flush=True)
+            target, linked = build_owner.build(root, cache, Path(folder), sdk_package=old, update=new)
+            owner_file = target.stat()
+            info["linked"] = linked["owner"]
+            launch = (target, linked, app.parent / "resources", output, info)
             info.update(base=old.base, update=new.base,
                         qaPublicKeySha256=hashlib.sha256(old.public.encode()).hexdigest())
             info["install"] = bundle.install(old, output, "install", runner)
@@ -159,6 +165,8 @@ def exercise(root: Path, cache: Path, display: Path, cpu: Path, output: Path):
             require(os.path.samestat(first.stat(), original), "restored runtime changed")
             info["uninstall"] = bundle.install(restored, output, "remove", runner)
             sentinel(old, marker)
+            require(os.path.samestat(owner_file, target.stat()) and digest(target) == info["linked"],
+                    "replaced desktop between SDK activations")
             require(not any(os.path.lexists(old.module / name) for name in ("versions", "runtime")),
                     "SDK removal left code")
         stable()

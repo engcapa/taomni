@@ -180,38 +180,22 @@ fn validate(m: &ModuleManifest, version: &str) -> io::Result<()> {
     )
 }
 
-// A clean installation and a switch have different build-time contracts.
-// Never learn a predecessor or a rollback deadline from the live pointer.
+// The clean version and signed runtime pair are pinned before installation.
+// For a cold switch, only the private, external QA installer observer can
+// provide the stage and the independently recorded rollback deadline.
 struct History {
     previous: Option<&'static str>,
     until: Option<u64>,
 }
 
 impl History {
-    fn pinned(pins: &Pins, version: &str) -> io::Result<Self> {
+    fn initial(pins: &Pins, version: &str) -> io::Result<Self> {
         ensure(pins.get("version")? == version)?;
-        #[cfg(qa_sdk_switch)]
-        {
-            let previous = match version {
-                "0.0.5-qa.1" => "0.0.3-qa.1",
-                "0.0.3-qa.1" => "0.0.5-qa.1",
-                _ => return Err(rejected()),
-            };
-            ensure(pins.get("previous")? == previous)?;
-            let until = pins.0["until"].as_u64().ok_or_else(rejected)?;
-            Ok(Self {
-                previous: Some(previous),
-                until: Some(until),
-            })
-        }
-        #[cfg(not(qa_sdk_switch))]
-        {
-            ensure(pins.0.get("previous").is_none() && pins.0.get("until").is_none())?;
-            Ok(Self {
-                previous: None,
-                until: None,
-            })
-        }
+        ensure(pins.0.get("previous").is_none() && pins.0.get("until").is_none())?;
+        Ok(Self {
+            previous: None,
+            until: None,
+        })
     }
 
     fn agrees(&self, previous: Option<&str>, until: Option<u64>) -> bool {
@@ -244,13 +228,54 @@ pub struct Active {
 }
 
 impl Active {
+    #[cfg(not(qa_sdk_switch))]
     pub fn read(version: &str) -> io::Result<Self> {
         let pins = Pins(serde_json::from_slice(RECEIPT)?);
-        let history = History::pinned(&pins, version)?;
+        let history = History::initial(&pins, version)?;
+        Self::open(version, history, &pins, pins.get("pointer")?)
+    }
+
+    #[cfg(qa_sdk_switch)]
+    pub fn from_stage(frame: &[u8]) -> io::Result<Self> {
+        use super::transition;
+        const UPDATE: &[u8] = include_bytes!(env!("OWNER_SIGNED_UPDATE"));
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|_| rejected())?;
+        let stage = transition::parse(frame, now.as_secs())?;
+        let original = Pins(serde_json::from_slice(RECEIPT)?);
+        let update = Pins(serde_json::from_slice(UPDATE)?);
+        History::initial(&original, transition::ORIGINAL)?;
+        History::initial(&update, transition::UPDATE)?;
+        ensure(
+            original.get("public")? == update.get("public")?
+                && original.get("envelope")? != update.get("envelope")?
+                && original.get("archive")? != update.get("archive")?,
+        )?;
+        let pins = if stage.version == transition::UPDATE {
+            &update
+        } else {
+            &original
+        };
+        let history = History {
+            previous: stage.previous,
+            until: stage.until,
+        };
+        // Compute the expected bytes without opening active.json. Only a
+        // bounded timestamp varies between runs. Do not copy the deadline
+        // or select the runtime from a plugin, mounted pointer or the UI.
+        let bytes = serde_json::to_vec_pretty(&history.expected(stage.version))?;
+        let pointer = format!("{:x}", Sha256::digest(bytes));
+        if stage.previous.is_none() {
+            ensure(pointer == pins.get("pointer")?)?;
+        }
+        Self::open(stage.version, history, pins, &pointer)
+    }
+
+    fn open(version: &str, history: History, pins: &Pins, expected: &str) -> io::Result<Self> {
         let installer = ModuleInstaller::new(MOUNT);
         let mut pointer = Input::open(installer.root().join(SLUG).join("active.json"), 4096)?;
-        let json: serde_json::Value =
-            serde_json::from_slice(&pointer.contents(pins.get("pointer")?)?)?;
+        let json: serde_json::Value = serde_json::from_slice(&pointer.contents(expected)?)?;
         ensure(json == history.expected(version))?;
         let selected = installer.active_pointer(SLUG).map_err(|_| rejected())?;
         ensure(
@@ -268,7 +293,7 @@ impl Active {
         validate(&manifest, version)?;
         let mut inventory = Input::open(directory.join("qa-inventory.json"), 1024 * 1024)?;
         inventory.contents(pins.get("inventory")?)?;
-        verify_archive(&directory, &pins, &manifest)?;
+        verify_archive(&directory, pins, &manifest)?;
         module.consistent()?;
         inventory.consistent()?;
         let active = Self {

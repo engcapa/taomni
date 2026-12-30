@@ -16,7 +16,7 @@ use taomni_profile_locks::{
     LeaseError, LeaseKind, PluginDataLease, PluginSlug, ProfileRoot, ProfileStateLease,
 };
 
-#[cfg(not(qa_windowless))]
+#[cfg(all(not(qa_windowless), not(qa_sdk_switch)))]
 const VERSION: &str = "0.0.3-qa.1";
 #[cfg(all(qa_windowless, not(qa_cpu_view)))]
 const VERSION: &str = "0.0.4-qa.1";
@@ -24,6 +24,8 @@ const VERSION: &str = "0.0.4-qa.1";
 const VERSION: &str = "0.0.5-qa.1";
 #[cfg(all(qa_cpu_view, not(qa_windowless)))]
 compile_error!("CPU view requires the separate OSR build");
+#[cfg(all(qa_sdk_switch, qa_windowless))]
+compile_error!("the dual-version desktop selects its two modes independently");
 const OPEN: &str = "cefqa/open";
 const CLOSE: &str = "cefqa/close";
 const ROOT: &str = "/home/qa/data/com.taomni.app.qa";
@@ -34,6 +36,7 @@ fn send(peer: &UnixDatagram, frame: &[u8]) -> io::Result<()> {
     ensure(peer.send(frame)? == frame.len())
 }
 
+#[cfg(not(qa_sdk_switch))]
 fn expect(peer: &UnixDatagram, expected: &[u8]) -> io::Result<()> {
     let mut frame = [0; 64];
     let size = peer.recv(&mut frame)?;
@@ -76,7 +79,7 @@ fn host_pid(pid: u32) -> io::Result<()> {
     )
 }
 
-#[cfg(qa_windowless)]
+#[cfg(any(qa_windowless, qa_sdk_switch))]
 fn inspect_view() -> io::Result<()> {
     // Read only the bounded, raw, post-invalidation blank frame. Never
     // decode an image, accept a path or trust dimensions from the engine.
@@ -121,7 +124,12 @@ enum Stop {
     Lost,
 }
 
-fn session(peer: &UnixDatagram, host: &mut HostProcess, recovering: bool) -> io::Result<Stop> {
+fn session(
+    peer: &UnixDatagram,
+    host: &mut HostProcess,
+    recovering: bool,
+    version: &str,
+) -> io::Result<Stop> {
     healthy(host)?;
     let id = host
         .invoke(OPEN, None)
@@ -133,13 +141,18 @@ fn session(peer: &UnixDatagram, host: &mut HostProcess, recovering: bool) -> io:
     host_pid(pid)?;
     kernel::bind(peer, pid)?;
     host_pid(pid)?;
-    #[cfg(qa_windowless)]
-    {
-        inspect_view()?;
-        send(peer, b"sdk-paint")?;
+    if version == "0.0.3-qa.1" {
+        ensure(!Path::new("/opt/state/windowless.bgra").try_exists()?)?;
+        send(peer, b"sdk-blank")?;
+    } else {
+        #[cfg(any(qa_windowless, qa_sdk_switch))]
+        {
+            inspect_view()?;
+            send(peer, b"sdk-paint")?;
+        }
+        #[cfg(not(any(qa_windowless, qa_sdk_switch)))]
+        return Err(io::Error::other("unexpected SDK paint"));
     }
-    #[cfg(not(qa_windowless))]
-    send(peer, b"sdk-blank")?;
     let mut fd = libc::pollfd {
         fd: peer.as_raw_fd(),
         events: libc::POLLIN,
@@ -159,7 +172,7 @@ fn session(peer: &UnixDatagram, host: &mut HostProcess, recovering: bool) -> io:
     let mut packet = [0; 64];
     let len = peer.recv(&mut packet)?;
     host_pid(pid)?;
-    if !recovering && &packet[..len] == b"arm-loss" {
+    if !cfg!(qa_sdk_switch) && !recovering && &packet[..len] == b"arm-loss" {
         // Only the outer, independent observer owns the experiment's
         // signalling handle. Never accept a PID or restart automatically.
         send(peer, b"sdk-armed")?;
@@ -190,6 +203,9 @@ fn launch(
     recovering: bool,
 ) -> io::Result<Stop> {
     let manifest = &active.manifest;
+    #[cfg(qa_sdk_switch)]
+    pinned::check_version(&manifest.version)?;
+    #[cfg(not(qa_sdk_switch))]
     pinned::check()?;
     active.current()?;
     send(peer, b"sdk-verified")?;
@@ -219,7 +235,7 @@ fn launch(
         Err(LeaseError::Busy(LeaseKind::PluginData))
     ))
     .and_then(|()| active.current())
-    .and_then(|()| session(peer, &mut host, recovering));
+    .and_then(|()| session(peer, &mut host, recovering, &manifest.version));
     host.stop_confirmed(Instant::now() + Duration::from_secs(5))
         .map_err(|_| io::Error::other("SDK teardown failed"))?;
     let stop = result?;
@@ -238,13 +254,26 @@ fn launch(
 
 pub fn run(peer: &UnixDatagram) -> io::Result<()> {
     send(peer, b"desktop")?;
-    expect(peer, b"open/sdk")?;
-    let active =
-        activation::Active::read(VERSION).map_err(|_| io::Error::other("SDK activation failed"))?;
+    #[cfg(qa_sdk_switch)]
+    let active = {
+        let mut frame = [0; 64];
+        let size = peer.recv(&mut frame)?;
+        activation::Active::from_stage(&frame[..size])
+            .map_err(|_| io::Error::other("SDK transition refused"))?
+    };
+    #[cfg(not(qa_sdk_switch))]
+    let active = {
+        expect(peer, b"open/sdk")?;
+        activation::Active::read(VERSION).map_err(|_| io::Error::other("SDK activation failed"))?
+    };
     ensure(fs::canonicalize(ROOT)? == Path::new(ROOT))?;
     let profile = ProfileRoot::prepare(ROOT).map_err(|_| io::Error::other("SDK profile failed"))?;
     let original = generation(&profile).map_err(|_| io::Error::other("SDK generation failed"))?;
-    if let Stop::Lost = launch(peer, &active, &profile, &original, false)? {
+    let stop = launch(peer, &active, &profile, &original, false)?;
+    #[cfg(qa_sdk_switch)]
+    ensure(matches!(stop, Stop::Closed))?;
+    #[cfg(not(qa_sdk_switch))]
+    if let Stop::Lost = stop {
         // No automatic restart and no replay. The controller must have
         // observed every old pidfd exit before requesting one fresh host.
         expect(peer, b"reopen/sdk")?;

@@ -142,3 +142,5 @@ The 196,030,095-byte base QA archive and the 1,107,050,276-byte logical staging 
 [TC-BV2-SDK-001](cef-linux-signed-runs.md#linux-native-sdk) binds the CPU-only SDK experiment and cold upgrade to the running Linux QA release. It requires the same CPU payload under distinct QA signers and checks the application across a real restart. Its lifetime verdict cannot stand in for the ordinary package and engine cases.
 
 The [CPU SDK display comparison](cef-linux-signed-runs.md#linux-sdk-seats) withholds display sockets from CEF. It separately checks the Taomni toplevel on XWayland and native Wayland and a blank software frame read by the QA desktop. This evidence cannot satisfy a fixture, input, ordinary display or sandbox gate.
+
+[Linux run 21](cef-linux-signed-runs.md#linux-signed-21) verified all 26 interruption controls and the package transactions. All six ordinary launches withheld the document. The [cold upgrade experiment](cef-linux-signed-runs.md#linux-sdk-switch) now requires the same QA desktop executable before installation, after replacement and after rollback. A relink at any stage is a failure.

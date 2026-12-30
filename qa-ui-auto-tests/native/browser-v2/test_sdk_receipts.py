@@ -26,7 +26,7 @@ class SignedDesktop(unittest.TestCase):
                     qaPublicKeySha256="one", installer=dict(sha256="installer"))
         switch = dict(update=dict(sha256=bundle.CPU.archive, envelopeSha256="second"),
                       qaPublicKeySha256="two", installer=dict(sha256="installer"), sources={}, sdk={},
-                      stages=[dict(desktop=dict(entry, owner=n)) for n in ("first", "second", "third")])
+                      linked="paired", stages=[dict(desktop=dict(entry, owner="paired")) for _ in range(3)])
         self.assertEqual(observer.bind(main, switch), "desktop")
         for extra in ("passed", "admitted", "offlineMappings", "standalonePassed"):
             with self.assertRaises(ValueError):
@@ -36,7 +36,7 @@ class SignedDesktop(unittest.TestCase):
             altered["stages"][1]["desktop"][key] = "cpu" if key == "owner" else "bad"
             with self.assertRaises(ValueError):
                 observer.bind(main, altered)
-        for bad in (dict(qaPublicKeySha256="one"), dict(installer=dict(sha256="mismatch")),
+        for bad in (dict(linked="changed"), dict(qaPublicKeySha256="one"), dict(installer=dict(sha256="mismatch")),
                     dict(update=main["base"]), dict(sources={"stale": "input"}), dict(sdk={"extra": 1})):
             with self.assertRaises(ValueError):
                 observer.bind(main, dict(switch, **bad))
@@ -46,7 +46,7 @@ class SignedDesktop(unittest.TestCase):
         cpu = dict(**closed, desktopReadPixels=True, reopened=2,
                    tracked=dict.fromkeys(observer.OPERATIONS, 18), guards=dict.fromkeys(observer.OPERATIONS, True),
                    nestedZygoteSamples=dict.fromkeys(observer.OPERATIONS, 3))
-        update = dict(**closed, retained=True, launches=[
+        update = dict(**closed, retained=True, stableDesktop="f" * 64, launches=[
             dict(version=p.version, stage=k, desktopReadPixels=p == bundle.CPU, nestedZygoteSamples=3)
             for k, p in (("original", bundle.DISPLAY), ("upgraded", bundle.CPU), ("restored", bundle.DISPLAY))
         ])
@@ -56,7 +56,7 @@ class SignedDesktop(unittest.TestCase):
                     dict(nestedZygoteSamples={**cpu["nestedZygoteSamples"], "kill-engine": 2})):
             with self.assertRaises(ValueError):
                 observer.observations(dict(cpu, **bad), update)
-        for bad in (dict(launches=update["launches"][::-1]), dict(retained=False),
+        for bad in (dict(stableDesktop=""), dict(launches=update["launches"][::-1]), dict(retained=False),
                     dict(fixtureReleased=True), dict(sandboxGatePassed=True)):
             with self.assertRaises(ValueError):
                 observer.observations(cpu, dict(update, **bad))

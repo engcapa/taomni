@@ -45,6 +45,12 @@ def transitions(data: dict) -> tuple:
         require(stage["bound"] == bound and stage["runtime"] == "linux-" + pin.archive[:20]
                 and stage["retained"] is True and stage["launch"]["activation"] == bound["pointer"],
                 "wrong active version, data loss or changed rollback interval")
+    desktops = [stage["desktop"] for stage in data["stages"]]
+    expected = [bundle.DISPLAY.inventory, bundle.CPU.inventory]
+    require(sha(data["linked"]) and all(
+        item["owner"] == data["linked"] and item["inventories"] == expected
+        and item == dict(desktops[0], inventory=pin.inventory)
+        for item, (pin, _, _) in zip(desktops, sequence, strict=True)), "different desktop on cold SDK transition")
     return sequence
 
 
@@ -61,14 +67,10 @@ def review(directory: Path, expected: str) -> dict:
         require(step["action"] == action, "unexpected SDK installer step")
         sdk.install_log(archive.read(action + ".log", step["logSha256"]).decode("utf8"),
                         action, bundle.DISPLAY)
-    launches, starts, owners = [], [], set()
-    first = data["stages"][0]["desktop"]
+    launches, starts = [], []
     for stage, (pin, _, expiry) in zip(data["stages"], sequence, strict=True):
         info = stage["desktop"]
-        sdk.check_desktop(info, pin)
-        require(all(info[k] == first[k] for k in ("archives", "qaDesktop", "rustc", "sources", "harness"))
-                and info["owner"] not in owners, "changed Core or repeated SDK desktop observer")
-        owners.add(info["owner"])
+        sdk.check_desktop(info, pin, pair=True)
         launch = stage["launch"]
         sdk.evidence(launch, pin, until=expiry)
         require(launch["action"] == "close" and "reopened" not in launch,
@@ -91,7 +93,7 @@ def review(directory: Path, expected: str) -> dict:
                              desktopReadPixels=launch["desktopReadPixels"], nestedZygoteSamples=nested))
     require(len(starts) == 3 and starts == sorted(set(starts)), "replayed SDK version")
     archive.finish()
-    return dict(files=len(archive.names), launches=launches, sandboxGatePassed=False,
+    return dict(files=len(archive.names), launches=launches, stableDesktop=data["linked"], sandboxGatePassed=False,
                 fixtureReleased=False, retained=True)
 
 

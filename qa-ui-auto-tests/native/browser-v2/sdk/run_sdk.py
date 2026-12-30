@@ -124,6 +124,16 @@ def retire(state: Path, retired: Path, blank: str, *, died: str | None = None) -
                 "incomplete SDK rotation")
 
 
+def switch_request(stage: str, pin: bundle.Pin, expiry: int | None, pointer: str) -> bytes:
+    order = ("original", "upgraded", "restored")
+    require(stage in order and pin == (bundle.CPU if stage == "upgraded" else bundle.DISPLAY)
+            and (expiry is None) == (stage == "original") and pointer == bundle.pointer(pin, expiry),
+            "unexpected installed SDK transition")
+    # The private controller retains the exact deadline from the original
+    # installation transaction. No program, path, digest or key crosses IPC.
+    return b"switch/sdk/" + bytes([order.index(stage)]) + (expiry or 0).to_bytes(8, "big")
+
+
 def take(package, runtime, pointer, target, resources, output, action: str, *, stage=None, seat=None) -> dict:
     require(action in ACTIONS and (stage is None or (
         action == "close" and stage in ("original", "upgraded", "restored"))), "unexpected SDK comparison")
@@ -165,6 +175,8 @@ def take(package, runtime, pointer, target, resources, output, action: str, *, s
                 require(not any(state.iterdir()) and not stopped(owner_fd, 0)
                         and digest(package.module / "active.json") == pointer, "stale SDK activation")
                 request = b"reopen/sdk" if index else b"open/sdk"
+                if stage is not None:
+                    request = switch_request(stage, package.pin, package.rollback_until, pointer)
                 require(primary.send(request) == len(request), "short SDK request")
                 require(read_packet(primary, pid, 50) == "sdk-verified", "desktop activation refused")
                 print("Desktop verified installed SDK and active pointer", flush=True)
