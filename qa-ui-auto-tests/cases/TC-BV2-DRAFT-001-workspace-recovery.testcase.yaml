@@ -76,6 +76,8 @@ steps:
       {"activeTabId":"explorer-retry","tabs":[{"id":"explorer-retry","type":"file-viewer","title":"batch.html","closable":true,
       "fileViewer":{"path":"${fixture.file_open_root}/batch.html","kind":"html","mode":"taomni","source":"local"}}]}
 - reload_window: {ready_selector: '[data-testid="sidebar-rail"]'}
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="nav-mode-workspaces"]'
 - wait_for: '[data-testid="workspace-canvas-pane"][data-tab-id="original-draft"] [data-testid="file-viewer"][data-dirty="true"]'
 - assert_localstorage: {key: taomni.browser.localHtmlPending.v1, contains: unknown-format}
 - assert_localstorage: {key: taomni.viewer.tabs.v1, contains: viewer-retry}
@@ -115,6 +117,8 @@ steps:
     expect_truthy: true
     timeout_sec: 15
 - assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="nav-mode-workspaces"]'
 - wait_for: '[data-testid="workspace-canvas-pane"][data-tab-id="original-draft"] [data-testid="file-viewer"][data-dirty="true"]'
 - assert_items: {selector: '[data-testid="viewer-editor"] .cm-line', equals: ['修改后 <h1>still local</h1>']}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
@@ -132,6 +136,8 @@ steps:
        "fileViewer":{"path":"${fixture.file_open_root}/report.html","kind":"html","mode":"taomni","source":"local"}}],
        "activeTabId":"retired-preview"}]}
 - reload_window: {ready_selector: '[data-testid="sidebar-rail"]'}
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="nav-mode-workspaces"]'
 - wait_for: '[data-testid="workspace-canvas-pane"][data-tab-id="original-draft"] [data-testid="file-viewer"][data-dirty="true"]'
 - assert_count: {selector: '[data-testid="workspace-tab"][data-tab-id="retired-preview"]', equal: 0}
 - assert_count: {selector: '[data-testid="file-viewer"][data-path$="report.html"]', equal: 0}
@@ -142,6 +148,8 @@ steps:
 - assert_no_runtime_errors: null
 - seed_storage: {key: taomni.browser.localHtmlPending.v1, value: '[]'}
 - reload_window: {ready_selector: '[data-testid="sidebar-rail"]'}
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="nav-mode-workspaces"]'
 - wait_for: '[data-testid="workspace-canvas-pane"][data-tab-id="original-draft"] [data-testid="file-viewer"][data-dirty="true"]'
 - eval_readonly:
     expression: >-
@@ -193,46 +201,46 @@ verification:
   - id: V-02-PENDING-RETRY
     ui_standard: [UI-TAB-03, UI-DST-05]
     requirement: Retain both legacy records until a readable pending list is available, then recover once without executing HTML or changing the edited draft.
-    actions: [36, 37, 38, 39, 47, 48]
+    actions: [36, 37, 38, 39, 40, 41, 49, 50, 56, 57]
     checkpoints:
-    - {step: 40, expectation: The original workspace still owns the edited document.}
-    - {step: 41, expectation: Unknown pending data survived startup.}
-    - {step: 42, expectation: The main viewer record remains retryable.}
-    - {step: 43, expectation: The separate Explorer record remains retryable.}
-    - {step: 44, expectation: Neither legacy preview mounted during refusal.}
-    - {step: 45, expectation: The current draft remains intact.}
-    - {step: 46, expectation: Refusal produced no runtime errors.}
-    - {step: 49, expectation: Exactly two local paths are pending.}
-    - {step: 50, expectation: The main viewer contributed next.html once.}
-    - {step: 51, expectation: Explorer contributed batch.html once.}
-    - {step: 52, expectation: The two original tab lists are now empty.}
-    - {step: 53, expectation: Retry did not create a preview frame.}
-    - {step: 54, expectation: The original draft is still dirty.}
-    - {step: 55, expectation: Draft content survived retry.}
-    - {step: 56, expectation: Disk bytes are unchanged.}
-    - {step: 57, expectation: Retry produced no runtime errors.}
-    results: [40, 41, 42, 43, 44, 45, 46, 49, 50, 51, 52, 53, 54, 55, 56, 57]
+    - {step: 42, expectation: The original workspace still owns the edited document.}
+    - {step: 43, expectation: Unknown pending data survived startup.}
+    - {step: 44, expectation: The main viewer record remains retryable.}
+    - {step: 45, expectation: The separate Explorer record remains retryable.}
+    - {step: 46, expectation: Neither legacy preview mounted during refusal.}
+    - {step: 47, expectation: The current draft remains intact.}
+    - {step: 48, expectation: Refusal produced no runtime errors.}
+    - {step: 51, expectation: Exactly two local paths are pending.}
+    - {step: 52, expectation: The main viewer contributed next.html once.}
+    - {step: 53, expectation: Explorer contributed batch.html once.}
+    - {step: 54, expectation: The two original tab lists are now empty.}
+    - {step: 55, expectation: Retry did not create a preview frame.}
+    - {step: 58, expectation: The original draft is still dirty.}
+    - {step: 59, expectation: Draft content survived retry.}
+    - {step: 60, expectation: Disk bytes are unchanged.}
+    - {step: 61, expectation: Retry produced no runtime errors.}
+    results: [42, 43, 44, 45, 46, 47, 48, 51, 52, 53, 54, 55, 58, 59, 60, 61]
   - id: V-02-WORKSPACE-RETRY
     ui_standard: [UI-TAB-03, UI-DST-05]
     requirement: A deferred workspace preview may neither read the source through a regular viewer nor become a mounted document before explicit reopening.
-    actions: [58, 59, 60, 69, 70]
+    actions: [62, 63, 64, 65, 66, 75, 76, 77, 78]
     checkpoints:
-    - {step: 61, expectation: Selection moves to the original edited source.}
-    - {step: 62, expectation: The retired tab is absent in memory.}
-    - {step: 63, expectation: No regular source viewer mounted the retired report.}
-    - {step: 64, expectation: No preview frame mounted the report.}
-    - {step: 65, expectation: The workspace input survives on disk for retry.}
-    - {step: 66, expectation: The unrecognized list remains unchanged.}
-    - {step: 67, expectation: The edited original stays readable.}
-    - {step: 68, expectation: Deferred migration produced no runtime errors.}
-    - {step: 71, expectation: The original owner retains the edited source.}
-    - {step: 72, expectation: Retry queues the report once with its workspace origin.}
-    - {step: 73, expectation: No regular viewer opened the report during retry.}
-    - {step: 74, expectation: No HTML frame opened during retry.}
-    - {step: 75, expectation: The edited source survives.}
-    - {step: 76, expectation: Disk bytes are unchanged.}
-    - {step: 77, expectation: Recovery produced no runtime errors.}
-    results: [61, 62, 63, 64, 65, 66, 67, 68, 71, 72, 73, 74, 75, 76, 77]
+    - {step: 67, expectation: Selection moves to the original edited source.}
+    - {step: 68, expectation: The retired tab is absent in memory.}
+    - {step: 69, expectation: No regular source viewer mounted the retired report.}
+    - {step: 70, expectation: No preview frame mounted the report.}
+    - {step: 71, expectation: The workspace input survives on disk for retry.}
+    - {step: 72, expectation: The unrecognized list remains unchanged.}
+    - {step: 73, expectation: The edited original stays readable.}
+    - {step: 74, expectation: Deferred migration produced no runtime errors.}
+    - {step: 79, expectation: The original owner retains the edited source.}
+    - {step: 80, expectation: Retry queues the report once with its workspace origin.}
+    - {step: 81, expectation: No regular viewer opened the report during retry.}
+    - {step: 82, expectation: No HTML frame opened during retry.}
+    - {step: 83, expectation: The edited source survives.}
+    - {step: 84, expectation: Disk bytes are unchanged.}
+    - {step: 85, expectation: Recovery produced no runtime errors.}
+    results: [67, 68, 69, 70, 71, 72, 73, 74, 79, 80, 81, 82, 83, 84, 85]
   visual:
   - {check: Original workspace editor, method: manual, reason: Inspect bv2-workspace-preserved.png for the selected tab and draft.}
   native:

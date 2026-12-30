@@ -3,7 +3,8 @@ title: Workspace HTML and HTM preview owners reuse independently and recover aft
 description: >-
   TASK-01C / V-01, V-02 independent workspace preview. A real
   workspace project tree opens an HTML file with declared local CSS/image
-  resources, reopens the same document without duplicating its owner, opens
+  resources after restoring the previous layout with its project root expanded,
+  reopens the same document without duplicating its owner, opens
   a separate .htm file, closes both and reopens the second source. Check
   opaque frame, actual CSS, PNG and SVG pixels, zero loopback requests beyond the control and original bytes. A seeded recovery list must
   expose only durable local references and require an explicit reopen. Native uses package preview;
@@ -25,7 +26,7 @@ steps:
 - seed_storage:
     key: taomni.codeWorkspace.layout.v3.platform:default-workspace.previous
     value: >-
-      {"version":3,"activeEditorGroupId":"primary","views":{},
+      {"version":3,"activeEditorGroupId":"primary","views":{},"expandedRootIds":["file-open-root"],
       "entries":{"root:file-open-root:next.html":{"ref":{"kind":"root","rootId":"file-open-root","path":"next.html"},"editor":"html","readOnly":true}},
       "layoutTreeV2":{"type":"leaf","id":"primary","openFileKeys":["root:file-open-root:next.html"],"activeKey":"root:file-open-root:next.html"},
       "editorGroups":{"primary":{"openOrder":["root:file-open-root:next.html"],"pinnedKeys":["root:file-open-root:next.html"],"previewKey":null,"activeKey":"root:file-open-root:next.html"}}}
