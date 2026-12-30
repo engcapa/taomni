@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from control import Link, check_owners
 import sandbox_observer as observer
+from mapped_system import GRAPHICS
 
 
 def no_traffic():
@@ -66,6 +67,9 @@ class Credentials(unittest.TestCase):
 
 def sample(role: str, pid: int, parent: int) -> dict:
     group = 0 if role in ("browser", "supervisor") else pid
+    libraries = ["ld-linux-x86-64.so.2", "libc.so.6"]
+    if role != "supervisor":
+        libraries.extend(GRAPHICS)
     return {
         "role": role, "pid": pid, "parent": parent, "start": 4000 + pid,
         "serviceSandbox": "network" if role == "network" else "",
@@ -74,7 +78,7 @@ def sample(role: str, pid: int, parent: int) -> dict:
                         differentNamespaces=0, privileged=0, filters=[[2, 2, 1]]),
         "uidMatches": True, "gidMatches": True, "capable": False, "unsafeOption": False,
         "imageKnown": True, "mappedExpectedCef": True, "loaderOverride": False,
-        "systemImages": ["ld-linux-x86-64.so.2", "libc.so.6"], "otherExecutableFiles": 0,
+        "systemImages": sorted(libraries), "otherExecutableFiles": 0,
         "inheritedControl": role == "supervisor", "inheritedInternal": role in ("browser", "supervisor"),
         "controlVariable": role in ("browser", "supervisor"),
         "fdCount": 8, "channelsCloseOnExec": True,

@@ -62,6 +62,8 @@ void messages() {
   assert(!docs.matches(fixture));
   using namespace qa::roles;
   assert(!installed_images());
+  assert(!installed_images(qa::kHost));
+  assert(!installed_images("unrecognized"));
   auto parse = [](std::initializer_list<const char*> args) {
     return entry(int(args.size()), args.begin());
   };

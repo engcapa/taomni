@@ -9,7 +9,6 @@
 
 namespace qa::roles {
 constexpr char kOnlySandboxedZygote[] = "no-unsandboxed-zygote";
-constexpr char kLibrary[] = "/opt/taomni-cef-qa/libcef.so";
 
 // Never forward an explicit sandbox exclusion to cef_execute_process.
 // --no-unsandboxed-zygote only suppresses the additional unprotected
@@ -39,27 +38,45 @@ inline bool allowed_argument(std::string_view arg) {
   return true;
 }
 
-inline bool trusted_mount(int fd, mode_t mode) {
+// Check the mount as well as the inode. A same-named image in another
+// directory, a writable bind or an independently replaced entry is invalid.
+inline bool sealed_file(int fd, const struct stat& directory, mode_t mode,
+                        const struct stat* current) {
   struct stat info{};
   struct statvfs mount{};
   return fstat(fd, &info) == 0 && S_ISREG(info.st_mode) && info.st_nlink == 1 &&
-         info.st_uid == getuid() && (info.st_mode & 07777) == mode &&
-         fstatvfs(fd, &mount) == 0 && (mount.f_flag & (ST_RDONLY | ST_NOEXEC)) == ST_RDONLY;
+         info.st_uid == getuid() && info.st_dev == directory.st_dev &&
+         (info.st_mode & 07777) == mode && fstatvfs(fd, &mount) == 0 &&
+         (mount.f_flag & (ST_RDONLY | ST_NOEXEC)) == ST_RDONLY &&
+         (!current || (current->st_dev == info.st_dev && current->st_ino == info.st_ino));
 }
 
-// The controller verifies the whole installed tree against the signed
-// package before and after running. Also reject a writable view at exec,
-// including a different executable behind the approved name.
-inline bool installed_images() {
-  const int entry = open(kClient, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
-  if (entry < 0) return false;
-  const int library = open(kLibrary, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
-  struct stat actual{}, expected{};
-  const bool ok = library >= 0 && trusted_mount(entry, 0500) && trusted_mount(library, 0400) &&
-                  stat("/proc/self/exe", &actual) == 0 && fstat(entry, &expected) == 0 &&
-                  actual.st_dev == expected.st_dev && actual.st_ino == expected.st_ino;
-  if (library >= 0) close(library);
-  close(entry);
-  return ok;
+inline bool check_installation(int root, bool supervisor) {
+  struct stat directory{}, current{};
+  struct statvfs mount{};
+  if (fstat(root, &directory) || !S_ISDIR(directory.st_mode) ||
+      directory.st_uid != getuid() || (directory.st_mode & 07777) != 0700 ||
+      fstatvfs(root, &mount) || (mount.f_flag & (ST_RDONLY | ST_NOEXEC)) != ST_RDONLY ||
+      stat("/proc/self/exe", &current) != 0) return false;
+
+  // The controller checks the signed tree before and after the run. Open all
+  // three names relative to this one directory, without following symlinks.
+  // The supervisor only checks metadata. It never loads the CEF library.
+  auto image = [&](const char* name, mode_t mode, bool running) {
+    const int fd = openat(root, name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+    if (fd < 0) return false;
+    const bool ok = sealed_file(fd, directory, mode, running ? &current : nullptr);
+    return close(fd) == 0 && ok;
+  };
+  return image("taomni_cef_host_qa", 0500, supervisor) &&
+         image("taomni_cef_qa", 0500, !supervisor) && image("libcef.so", 0400, false);
+}
+
+inline bool installed_images(std::string_view entry = kClient) {
+  if (entry != kHost && entry != kClient) return false;
+  const int root = open("/opt/taomni-cef-qa", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+  if (root < 0) return false;
+  const bool ok = check_installation(root, entry == kHost);
+  return close(root) == 0 && ok;
 }
 }  // namespace qa::roles

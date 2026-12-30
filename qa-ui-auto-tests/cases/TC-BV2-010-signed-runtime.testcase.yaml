@@ -6,6 +6,9 @@ description: >-
   experiments. Check an empty install, actual client and libcef mappings, rejected updates, executable replacement, rollback, uninstall and retained data. Exercise independent ENOSPC, noexec and read-only mounts in this run.
   Check the read-only local host table, files-only resolver, and empty
   desktop extension directory at entry and after cleanup for every control.
+  Run inert copies of both entries on a private read-only mount. Reject a
+  writable bind, wrong inode, wrong modes, missing sibling or library, symlink
+  and hard link. Repeat the valid pair after restoring the original files.
   Raw prototype observations are a pinned prerequisite. Replaying them does not
   start a new CEF process or qualify a platform for release.
 modes: [native]

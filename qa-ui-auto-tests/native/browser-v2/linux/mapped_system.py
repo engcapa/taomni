@@ -21,6 +21,12 @@ DEVICE = re.compile(r"[0-9a-f]+:[0-9a-f]+")
 HASH = re.compile(r"[0-9a-f]{64}")
 MAX_FILES = 512
 MAX_SIZE = 512 * 1024 * 1024
+# Same two receiver objects as the reviewed candidate. The isolated observer
+# runs without access to the SDK, candidate inventory or a compiler.
+GRAPHICS = {
+    "libEGL.so.1.1.0": (88_544, "f4b60a4618fbf760f395f64dfd53320446ba1011151a80e411742b3232b194e6"),
+    "libGL.so.1.7.0": (542_880, "b01915dfedf03be4710d3184bc62a3364880fc950043742fd5e07659b409ef1e"),
+}
 
 
 def require(condition, reason):
@@ -166,11 +172,23 @@ def check_sample(sample: dict, seen: dict) -> None:
             for x in seen.values()}) == len(seen), "aliased-system-image")
 
 
+def check_graphics(sample: dict) -> None:
+    """Only the client process family may map the two declared graphics ABIs."""
+    for row in sample["roles"]:
+        found = {name for name in row["systemImages"] if name.startswith(("libEGL.so.", "libGL.so."))}
+        expected = set() if row["role"] == "supervisor" else set(GRAPHICS)
+        require(found == expected, "unexpected-graphics-images")
+        for name in found:
+            item = sample["systemFiles"][name]
+            require((item["bytes"], item["sha256"]) == GRAPHICS[name], "different-graphics-image")
+
+
 def consistent(samples: list[dict]) -> bool:
     seen = {}
     try:
         for sample in samples:
             check_sample(sample, seen)
+            check_graphics(sample)
     except (KeyError, TypeError, ValueError):
         return False
     return bool(seen)

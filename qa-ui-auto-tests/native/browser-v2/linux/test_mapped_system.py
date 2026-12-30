@@ -138,6 +138,20 @@ class SystemImages(unittest.TestCase):
 
 
 class Review(unittest.TestCase):
+    def test_graphics_checks_each_role_even_if_the_shared_inventory_is_complete(self):
+        for name in system.GRAPHICS:
+            for index in range(3):
+                for target in range(len(complete()["samples"][index]["roles"])):
+                    data = complete()
+                    row = data["samples"][index]["roles"][target]
+                    row["systemImages"] = sorted(set(row["systemImages"]) ^ {name})
+                    with self.subTest(name=name, sample=index, role=row["role"]):
+                        self.assertIn("system-images", process_evidence(data))
+            data = complete(host=False)
+            for sample in data["samples"]:
+                sample["systemFiles"][name]["sha256"] = "f" * 64
+            self.assertIn("system-images", process_evidence(data))
+
     def test_complete_sample_requires_canonical_inventory_and_per_process_evidence(self):
         for index in range(3):
             for op in ("unknown", "hidden", "omitted", "extra", "duplicate", "changed", "path", "invalid", "alias"):

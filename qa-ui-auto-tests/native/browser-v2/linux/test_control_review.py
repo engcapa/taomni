@@ -15,6 +15,13 @@ from test_control import no_traffic, sample
 from x11_surface import FRAME, png
 
 
+def system_files():
+    from mapped_system import GRAPHICS
+    entries = {"ld-linux-x86-64.so.2": (1000, "a" * 64), "libc.so.6": (1000, "a" * 64), **GRAPHICS}
+    return {name: {"major": 0, "minor": 82, "inode": index, "bytes": size, "sha256": sha}
+            for index, (name, (size, sha)) in enumerate(entries.items(), 1)}
+
+
 def complete(host=True):
     roles = [
         sample("browser", 41, 40 if host else 2),
@@ -54,10 +61,7 @@ def complete(host=True):
                                    "childUsage": {"minorFaults": 0, "majorFaults": 0, "userTicks": 0, "systemTicks": 0},
                                    "serviceHint": row["serviceSandbox"]} for row in roles]},
         "samples": [{"roles": copy.deepcopy(roles), "ms": 310 + 25*i, "processCount": len(roles),
-                     "systemFiles": {
-                         name: {"major": 0, "minor": 82, "inode": index, "bytes": 1000, "sha256": "a" * 64}
-                         for index, name in enumerate(("ld-linux-x86-64.so.2", "libc.so.6"), 1)
-                     },
+                     "systemFiles": system_files(),
                      "gaps": [], "blockers": []} for i in range(3)],
         "frames": {"blank": {"observed": True, "owner": 41, "marker": False, "xid": 71,
                              "x": 19, "y": 30, "bytes": 1200, "sha256": "b" * 64},

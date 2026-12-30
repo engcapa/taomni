@@ -15,6 +15,7 @@ import sys
 import tempfile
 
 from distribution import digest, require
+import entry_mounts
 from publication import budget, copy_file, publish
 from runtime_image import check_root
 from storage_controls import BASE, MIB, verify_mount
@@ -115,7 +116,7 @@ def run() -> dict:
     require(result == {"noexec": ["budget", "copy", "publish"],
                        "readOnly": ["budget", "copy", "publish"], "retry": True},
             "incomplete mount evidence")
-    return dict(result, cleaned=True)
+    return dict(result, cleaned=True, entries=entry_mounts.run())
 
 
 if __name__ == "__main__":

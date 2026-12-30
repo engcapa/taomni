@@ -8,6 +8,8 @@ description: >-
   GPU and network services, and unchanged namespace groups in every sample.
   Check a positive loopback transfer outside the engine, then require zero
   observed traffic before admission, within each role sample and at shutdown.
+  Require both reviewed EGL and GL system images in each observed client
+  process and neither in the small host. Reconcile size, hash and file identity.
   Reject a GPU initialization exit even if the parent never logged its exit code.
   Verify the Alloy request context binding and the refusal state in every
   authenticated heartbeat. Use only the first three acknowledgements to

@@ -1,6 +1,7 @@
 // First Linux layout: the authenticated small host has no dependency on CEF.
 #include "channel.h"
 #include "control_order.h"
+#include "role_policy.h"
 
 #include <sys/wait.h>
 
@@ -74,6 +75,7 @@ void run() {
   int control = qa::inherited_socket(qa::kHost);
   qa::Channel owner(control, getppid());
   owner.connect_to_owner("host");
+  qa::check(qa::roles::installed_images(qa::kHost));
   Child child;
   auto client = child.connect();
   client.accept_client();
@@ -103,7 +105,7 @@ void run() {
 
 int main(int argc, char**) {
   try {
-    qa::check(argc == 1);
+    qa::check(argc == 1 && qa::roles::installed_images(qa::kHost));
     run();
     return 0;
   } catch (...) {

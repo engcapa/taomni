@@ -13,7 +13,7 @@ from pathlib import Path
 import sys
 
 from distribution import canonical, digest, require
-from mapped_system import NAME, check_sample, metadata
+from mapped_system import NAME, check_graphics, check_sample, metadata
 from notices import bom, receiver
 from notices.receiver import checked_file
 from receipt_replay import Archive, case, parse, reconcile
@@ -110,6 +110,8 @@ def audit(cache: Path, directory: Path, receipt_hash: str, receiver_hash: str) -
         require(name in replay["controls"] and name not in records, "unexpected control")
         raw = case(archive, name, item, pointers, backend)
         require(len(raw["samples"]) == 3, "missing receiver sample")
+        for sample in raw["samples"]:
+            check_graphics(sample)
         records[name] = [compare(sample, links, static["libraries"], seen) for sample in raw["samples"]]
     require(set(records) == set(replay["controls"]) and len(records) == 6, "different matrix")
     packages = actual_packages(seen)

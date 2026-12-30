@@ -1,0 +1,77 @@
+"""Exercise the entry checks with inert binaries and real per-mount flags."""
+
+from pathlib import Path
+import shutil
+import subprocess
+from tempfile import TemporaryDirectory
+
+from build_candidate import CXX, ENV, FLAGS, HERE
+from distribution import require
+from runtime_image import CLIENT, HOST
+
+
+ROOT = Path("/opt/taomni-cef-qa")
+
+
+def run() -> dict:
+    with TemporaryDirectory(prefix="taomni-qa-entry-") as work:
+        image = Path(work)
+        client, supervisor, library = image / CLIENT, image / HOST, image / "libcef.so"
+        subprocess.run([CXX, *FLAGS, "test_installed.cc", "-o", str(client)],
+                       cwd=HERE, check=True, timeout=90, env=ENV)
+        shutil.copyfile(client, supervisor)
+        client.chmod(0o500)
+        supervisor.chmod(0o500)
+        library.write_bytes(b"inert metadata control")
+        library.chmod(0o400)
+        denied = []
+
+        def observe(target, *, writable=False):
+            command = [
+                "/usr/bin/bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--clearenv",
+                "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
+                "--proc", "/proc", "--dev", "/dev", "--dir", "/opt",
+                "--bind" if writable else "--ro-bind", str(image), str(ROOT), str(ROOT / target.name),
+            ]
+            return subprocess.check_output(command, env=ENV, timeout=10)
+
+        def reject(reason, target=client, **options):
+            require(observe(target, **options) == b"denied\n", "unexpected entry accepted: " + reason)
+            denied.append(reason)
+
+        def valid():
+            require(observe(client) == b"client\n" and observe(supervisor) == b"supervisor\n",
+                    "wrong running image or mount")
+
+        valid()
+        reject("writable", writable=True)
+        alias = image / "different"
+        shutil.copy(client, alias)
+        reject("different-inode", alias)
+        alias.unlink()
+        image.chmod(0o750)
+        reject("directory-mode")
+        image.chmod(0o700)
+        supervisor.chmod(0o700)
+        reject("supervisor-mode")
+        supervisor.chmod(0o500)
+        client.chmod(0o600)
+        reject("client-mode", supervisor)
+        client.chmod(0o500)
+        library.chmod(0o500)
+        reject("library-mode", supervisor)
+        library.chmod(0o400)
+        alias.hardlink_to(library)
+        reject("linked-library")
+        library.unlink()
+        reject("missing-library", supervisor)
+        library.symlink_to(alias.name)
+        reject("redirected-library")
+        library.unlink()
+        alias.rename(library)
+        supervisor.rename(alias)
+        reject("missing-sibling")
+        alias.rename(supervisor)
+        valid()
+    require(not image.exists(), "entry control cleanup failed")
+    return {"denied": denied, "retry": True, "cleaned": True}

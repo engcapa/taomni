@@ -14,7 +14,7 @@ from distribution import (
     API, API_HASH, CHROMIUM, COMMIT, INDEX_SHA256, PIN, VERSION, canonical, digest, index_hash,
     layout, pinned_sdk, regular, require, verify_tree,
 )
-from runtime_image import CLIENT, EXECUTABLES, HOST, check_root, inspect_runtime
+from runtime_image import CLIENT, EXECUTABLES, HOST, SYSTEM, check_machine, check_root, inspect_runtime
 
 
 HERE = Path(__file__).resolve().parent
@@ -25,6 +25,9 @@ SOURCES = (
     "host.cc", "client.cc",
     "build_candidate.py", "distribution.py", "runtime_image.py",
 )
+# ANGLE opens these two Linux ABI names for EGL and GLX respectively.
+# Declare them on the QA client alone. Neither file is redistributed.
+GRAPHICS = ("libEGL.so.1", "libGL.so.1")
 CXX = "/usr/bin/g++-14"
 ENV = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "SOURCE_DATE_EPOCH": "1796256000"}
 FLAGS = (
@@ -52,6 +55,24 @@ def file_record(path: Path) -> dict:
     return {"bytes": regular(path).st_size, "sha256": digest(path)}
 
 
+def graphics_inputs() -> dict:
+    record = {}
+    for name in GRAPHICS:
+        target = (SYSTEM / name).resolve(strict=True)
+        require(target.parent == SYSTEM and (target.name == name or target.name.startswith(name + ".")),
+                "unexpected graphics library path")
+        info = regular(target)
+        require(info.st_uid == 0 and not info.st_mode & 0o022, "untrusted graphics library")
+        check_machine(target)
+        record[name] = {"target": target.name, **file_record(target)}
+    return record
+
+
+def check_graphics(images: dict) -> None:
+    require(set(GRAPHICS) <= set(images[CLIENT]["needed"])
+            and not set(GRAPHICS).intersection(images[HOST]["needed"]), "incorrect client graphics linkage")
+
+
 def inputs() -> dict:
     version = subprocess.check_output([CXX, "-dumpfullversion"], text=True, env=ENV).strip()
     require(version == "14.2.0", "unreviewed C++ compiler version")
@@ -60,6 +81,7 @@ def inputs() -> dict:
         "cefVersion": VERSION, "cefCommit": COMMIT, "chromiumCommit": CHROMIUM,
         "sdk": {**vars(PIN), "inventorySha256": INDEX_SHA256},
         "sources": {name: digest(HERE / name) for name in SOURCES},
+        "graphics": graphics_inputs(),
         "compiler": {"version": version, "options": list(FLAGS), "environment": ENV,
                      "tools": {p: digest(Path(p)) for p in (CXX, "/usr/bin/ld", "/usr/bin/readelf")}},
     }
@@ -73,6 +95,10 @@ def compile_pair(cache: Path, stage: Path) -> dict:
             command += [
                 "-I" + str(cache / "sdk"), "-L" + str(cache / "sdk" / "Release"),
                 "-Wl,--enable-new-dtags,-rpath,$ORIGIN", "-lcef",
+                # ANGLE uses runtime lookups, so there is no static symbol
+                # reference. Scope the linker state to these two SONAMEs.
+                "-Wl,--push-state,--no-as-needed", *(str(SYSTEM / name) for name in GRAPHICS),
+                "-Wl,--pop-state",
             ]
         print("Compiling", unit, flush=True)
         subprocess.run(command, check=True, env=ENV, cwd=HERE, timeout=600)
@@ -108,6 +134,7 @@ def build(cache: Path) -> Candidate:
         # Catch an SDK header change even if the generated files still look plausible.
         pinned_sdk(cache)
         record = {**identity, "commands": commands, "files": files, "images": inspect_runtime(root)}
+        check_graphics(record["images"])
         with (stage / "qa-inventory.json").open("xb") as out:
             out.write(canonical(record))
         target = cache / ("candidate-" + index_hash(record)[:20])
@@ -128,6 +155,7 @@ def validate(candidate: Candidate) -> None:
             "candidate inventory changed")
     verify_tree(candidate.runtime, candidate.files)
     require(inspect_runtime(candidate.runtime) == candidate.record["images"], "dynamic table changed")
+    check_graphics(candidate.record["images"])
 
 
 def summary(candidate: Candidate) -> dict:

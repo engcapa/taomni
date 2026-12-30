@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+import build_candidate as candidate
 import runtime_image as images
 
 
@@ -36,6 +37,18 @@ class ElfTest(unittest.TestCase):
         header[:7] = b"\x7fELF\x02\x01\x01"
         struct.pack_into("<HHI", header, 16, 3, 62, 1)
         self.path.write_bytes(header)
+
+    def test_only_client_depends_on_both_graphics_libraries(self):
+        def check(client, host=()):
+            candidate.check_graphics({images.CLIENT: {"needed": client}, images.HOST: {"needed": host}})
+
+        libraries = ["libEGL.so.1", "libGL.so.1"]
+        check(libraries, ["libc.so.6"])
+        for name in libraries:
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "graphics linkage"):
+                check([name])
+            with self.subTest(host=name), self.assertRaisesRegex(ValueError, "graphics linkage"):
+                check(libraries, [name])
 
     def test_machine_class_byte_order_and_type(self):
         images.check_machine(self.path)
