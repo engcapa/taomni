@@ -19880,6 +19880,58 @@ controls:
   selector: '[data-testid="fleet-voice-scope"]'
   kind: display
   optional: true
+- id: fleet-word-scope
+  selector: '[data-testid="fleet-word-scope"]'
+  kind: display
+  optional: true
+- id: fleet-word-choose
+  selector: '[data-testid="fleet-word-choose"]'
+  kind: interactive
+  optional: true
+- id: fleet-word-source
+  selector: '[data-testid="fleet-word-source"]'
+  kind: display
+  optional: true
+- id: fleet-word-table
+  selector: '[data-testid="fleet-word-table"]'
+  kind: interactive
+  optional: true
+- id: fleet-word-range
+  selector: '[data-testid="fleet-word-range"]'
+  kind: interactive
+  optional: true
+- id: fleet-word-invalid
+  selector: '[data-testid="fleet-word-invalid"]'
+  kind: display
+  optional: true
+- id: fleet-word-review
+  selector: '[data-testid="fleet-word-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-word-stop
+  selector: '[data-testid="fleet-word-stop"]'
+  kind: interactive
+  optional: true
+- id: fleet-word-clear
+  selector: '[data-testid="fleet-word-clear"]'
+  kind: interactive
+  optional: true
+- id: fleet-word-progress
+  selector: '[data-testid="fleet-word-progress"]'
+  kind: display
+  optional: true
+- id: fleet-word-notice
+  selector: '[data-testid="fleet-word-notice"]'
+  kind: display
+  optional: true
+- id: fleet-word-result
+  selector: '[data-testid="fleet-word-result"]'
+  kind: display
+  optional: true
+- id: fleet-word-cells
+  selector: '[data-testid="fleet-word-cells"]'
+  kind: display
+  optional: true
 - id: fleet-workbook-scope
   selector: '[data-testid="fleet-workbook-scope"]'
   kind: display
@@ -23046,6 +23098,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R936–R940 的 TC-AGENT-218 覆盖本人在主窗口选择本机 DOCX、核对正文表格行列数、单独批准一个区域和取消、清除。原生仅以受控公开样本替代选择器，真实系统对话框、文件替换和授权中断仍须独立托管取证。
 
 R931–R935 的 TC-AGENT-217 和 TC-AGENT-ROSTER-01 核对本期付款后退出与本期未出资同时发生。原组全员分别确认，保留旧付费记录和个人余额，按继续出资者的可用额审批。真实签发、并发、锁定和重开待托管。
 

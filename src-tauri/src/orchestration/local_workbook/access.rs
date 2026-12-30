@@ -10,12 +10,29 @@ use crate::orchestration::{
 use taomni_plugin_services::{CoreOperationPermit, OperationKind};
 
 pub(super) const ACTION: &str = "viewer.read_xlsx";
-const POLICY: &str = "viewer.owner.workbook.v1";
+pub(super) const WORD: &str = "viewer.read_docx_table";
+
+impl Format {
+    fn action(self) -> &'static str {
+        match self {
+            Self::Workbook => ACTION,
+            Self::WordTable => WORD,
+        }
+    }
+    fn policy(self) -> &'static str {
+        match self {
+            Self::Workbook => "viewer.owner.workbook.v1",
+            Self::WordTable => "viewer.owner.word_table.v1",
+        }
+    }
+}
 
 fn grant(store: &OrchestrationStore, t: &Ticket) -> Result<()> {
+    let d = t.decision.get().ok_or_else(denied)?;
+    t.target(&d.id)?;
     let principal = AuthenticatedPrincipal::desktop_human("main", now_ms());
     let scope = GrantScope {
-        actions: [ACTION.into()].into_iter().collect(),
+        actions: [t.kind.action().into()].into_iter().collect(),
         permitted_labels: [SensitivityLabel::Confidential].into_iter().collect(),
         permitted_destinations: ["local:desktop".into()].into_iter().collect(),
         worktree_root: None,
@@ -28,7 +45,7 @@ fn grant(store: &OrchestrationStore, t: &Ticket) -> Result<()> {
     authorize_domain_action(
         store,
         &scope,
-        ACTION,
+        t.kind.action(),
         &[SensitivityLabel::Confidential],
         "local:desktop",
         None,
@@ -37,8 +54,8 @@ fn grant(store: &OrchestrationStore, t: &Ticket) -> Result<()> {
     )
 }
 
-fn summary() -> String {
-    json!({"action":ACTION,"desktopOnly":true,"egress":"no_llm_body"}).to_string()
+fn summary(t: &Ticket) -> String {
+    json!({"action":t.kind.action(),"desktopOnly":true,"egress":"no_llm_body"}).to_string()
 }
 
 pub(super) fn audit(store: &OrchestrationStore, t: &Ticket, at: i64) -> Result<()> {
@@ -52,7 +69,7 @@ pub(super) fn audit(store: &OrchestrationStore, t: &Ticket, at: i64) -> Result<(
             "SELECT count(*)=1 AND count(CASE WHEN actor='desktop:main' AND policy=?2
          AND decision='authorized' AND result=?3 AND created_at=?4 THEN 1 END)=1
          FROM audit_log WHERE operation_id=?1",
-            rusqlite::params![t.operation, POLICY, summary(), at],
+            rusqlite::params![t.operation, t.kind.policy(), summary(t), at],
             |row| row.get(0),
         )
         .map_err(|_| denied())?;
@@ -75,7 +92,7 @@ pub(super) fn save(store: &OrchestrationStore, t: &Ticket) -> Result<i64> {
             "INSERT INTO audit_log(operation_id,actor,policy,decision,result,created_at)
          SELECT ?1,'desktop:main',?2,'authorized',?3,?4 WHERE NOT EXISTS
          (SELECT 1 FROM audit_log WHERE operation_id=?1)",
-            rusqlite::params![t.operation, POLICY, summary(), at],
+            rusqlite::params![t.operation, t.kind.policy(), summary(t), at],
         )
         .map_err(|_| denied())?;
     if written != 1 {
@@ -105,7 +122,13 @@ pub(super) fn registry(owner: &OrchestrationService) -> Result<Arc<PluginRegistr
 }
 
 impl Job {
-    pub fn begin(client: Arc<Client>, epoch: u64, sub: String, context: String) -> Result<Self> {
+    pub fn begin(
+        client: Arc<Client>,
+        epoch: u64,
+        sub: String,
+        context: String,
+        kind: Format,
+    ) -> Result<Self> {
         let handle = tokio::runtime::Handle::try_current().map_err(|_| denied())?;
         let owner = &client.owner;
         let original = registry(owner)?;
@@ -115,6 +138,7 @@ impl Job {
             context,
             epoch,
             Arc::downgrade(&original),
+            kind,
         ));
         {
             let _gate = owner.authority_guard(COMMAND, epoch)?;

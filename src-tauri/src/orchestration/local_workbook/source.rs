@@ -112,7 +112,9 @@ pub(super) struct Source {
     object: Object,
     pub name: String,
     pub digest: String,
+    pub kind: Format,
     pub sheets: Vec<viewer::Sheet>,
+    pub tables: Vec<viewer::word::Table>,
 }
 
 type Snapshot = (Object, Zeroizing<Vec<u8>>, String);
@@ -161,6 +163,16 @@ impl Source {
         epoch: u64,
         live: &dyn Fn() -> bool,
     ) -> Result<Self> {
+        Self::choose_kind(profile, input, epoch, live, Format::Workbook)
+    }
+
+    pub(super) fn choose_kind(
+        profile: &Path,
+        input: Selection,
+        epoch: u64,
+        live: &dyn Fn() -> bool,
+        kind: Format,
+    ) -> Result<Self> {
         let (path, qa) = match input {
             Selection::Native(path) => (path, false),
             Selection::Sample(path) => (path, true),
@@ -170,7 +182,7 @@ impl Source {
             .and_then(|v| v.to_str())
             .ok_or_else(denied)?;
         if !picker_input::normal(name)
-            || !name.to_ascii_lowercase().ends_with(".xlsx")
+            || !name.to_ascii_lowercase().ends_with(kind.extension())
             || name.starts_with("~$")
             || sensitive_name(name)
             || !permitted(name, epoch)
@@ -178,13 +190,19 @@ impl Source {
             return Err(denied());
         }
         let (object, bytes, digest) = observe(profile, &path, live)?;
-        if qa
-            && (object.size != 7115
-                || digest != "a90c23459760adafb951109ce2d94fa9bd21ab758d6e86e39f2bed7ca6bbee5f")
-        {
+        if qa && (object.size, digest.as_str()) != kind.sample() {
             return Err(denied());
         }
-        let sheets = viewer::inspect(&bytes, live).map_err(|_| denied())?;
+        let (sheets, tables) = match kind {
+            Format::Workbook => (
+                viewer::inspect(&bytes, live).map_err(|_| denied())?,
+                Vec::new(),
+            ),
+            Format::WordTable => (
+                Vec::new(),
+                viewer::word::inspect(&bytes, live).map_err(|_| denied())?,
+            ),
+        };
         if sheets.iter().any(|sheet| !permitted(&sheet.name, epoch)) {
             return Err(denied());
         }
@@ -193,7 +211,9 @@ impl Source {
             path,
             object,
             digest,
+            kind,
             sheets,
+            tables,
         })
     }
 
@@ -224,7 +244,42 @@ impl Source {
         Ok(bytes)
     }
 
+    pub(super) fn owner_range(&self, index: u32, reference: String) -> Result<OwnerDecision> {
+        match self.kind {
+            Format::Workbook => self.range(index, reference).map(Into::into),
+            Format::WordTable => {
+                let area = viewer::Area::parse(&reference).map_err(|_| denied())?;
+                let table = self
+                    .tables
+                    .iter()
+                    .copied()
+                    .find(|t| t.index == index && t.fits(area))
+                    .ok_or_else(denied)?;
+                Ok(OwnerDecision {
+                    id: fresh(),
+                    grid: Grid::WordTable(table),
+                    area,
+                    reference,
+                })
+            }
+        }
+    }
+
+    pub(super) fn matches(&self, d: &OwnerDecision) -> bool {
+        viewer::Area::parse(&d.reference).is_ok_and(|area| area == d.area)
+            && match (&d.grid, self.kind) {
+                (Grid::Worksheet(sheet), Format::Workbook) => self.sheets.contains(sheet),
+                (Grid::WordTable(table), Format::WordTable) => {
+                    self.tables.contains(table) && table.fits(d.area)
+                }
+                _ => false,
+            }
+    }
+
     pub(super) fn range(&self, index: u32, reference: String) -> Result<Decision> {
+        if self.kind != Format::Workbook {
+            return Err(denied());
+        }
         let sheet = self
             .sheets
             .iter()

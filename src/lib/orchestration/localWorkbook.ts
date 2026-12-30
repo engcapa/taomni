@@ -68,6 +68,10 @@ export function parseArea(value: string): Area | undefined {
 const encoder = new TextEncoder();
 function safe(value: string) {
   if (typeof value !== "string" || encoder.encode(value).length > 256) return false;
+  return safeWorkbookSequence(value);
+}
+
+export function safeWorkbookSequence(value: string) {
   const text = value.normalize("NFKC");
   return !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}@<>]/u.test(text)
     && !/(?:www\.|:\/\/|api[ _-]?key|bearer|token|secret|credential|(?:private|access)[ _-]?key|pass(?:word|code|phrase)|密码|口令|验证码|密钥|令牌)/i.test(text)
@@ -173,3 +177,6 @@ export async function readWorkbook(owner: Owner, file: Workbook, receipt: Review
   if (signal.aborted) throw new Error();
   return cells;
 }
+
+// A shared display boundary for the two private file protocols.
+export { safe as safeWorkbookText };

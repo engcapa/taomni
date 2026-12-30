@@ -6,6 +6,7 @@ mod cells;
 mod package;
 #[cfg(test)]
 mod tests;
+pub(crate) mod word;
 mod xml;
 
 use serde::Serialize;

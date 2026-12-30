@@ -71,6 +71,7 @@ export function localCapabilities(
   const list = jobCapabilities(raw.filter((item) => item !== debugStep && !isNote(item) && item !== "personal.mail"
     && item !== followChapter && item !== documentOutline && item !== chat && item !== "personal.draft"
     && item !== publicCells && item !== workbookDifferences && item !== publicProfile && item !== publicProfiles && item !== "viewer.ownerWorkbook"
+    && item !== "viewer.ownerWordTable"
     && item !== "voice.ownerTranscribe" && item !== "lsp.publicHeader" && item !== "lsp.publicHeaders"
     && item !== "personal.calendar" && item !== "wsl.list" && item !== "ocr.recognize"), label, settings.workspaceActions);
   if (label === "main" && settings.publicHeader === true && (list.includes(definition) || list.includes(references))) {
@@ -81,6 +82,7 @@ export function localCapabilities(
     list.push("lsp.publicHeaders");
   }
   if (label === "main" && settings.ownerWorkbook === true) list.push("viewer.ownerWorkbook");
+  if (label === "main" && settings.ownerWordTable === true) list.push("viewer.ownerWordTable");
   if (label === "main" && settings.personalVoice === true) list.push("voice.ownerTranscribe");
   if (label === "main" && settings.personalOcr === true) list.push("ocr.recognize");
   if (label === "main" && settings.wslInventory === true) list.push("wsl.list");

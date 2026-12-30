@@ -26,7 +26,7 @@ fn long(raw: &[u8], p: usize) -> Result<usize> {
     Ok(u32::from_le_bytes(slice(raw, p, 4)?.try_into().map_err(|_| Unsupported)?) as usize)
 }
 
-fn index(raw: &[u8]) -> Result<Vec<Header>> {
+fn index(raw: &[u8], supported: fn(&str) -> bool) -> Result<Vec<Header>> {
     ensure((22..=MAX_FILE).contains(&raw.len()))?;
     let end = raw.len() - 22;
     let dir = &raw[end..];
@@ -65,9 +65,7 @@ fn index(raw: &[u8]) -> Result<Vec<Header>> {
         total = total.checked_add(size).ok_or(Unsupported)?;
         ensure(total <= MAX_EXPANDED)?;
         let name = std::str::from_utf8(slice(raw, pos + 46, n)?).map_err(|_| Unsupported)?;
-        ensure(
-            name.is_ascii() && names.insert(name.to_ascii_lowercase()) && book::supported(name),
-        )?;
+        ensure(name.is_ascii() && names.insert(name.to_ascii_lowercase()) && supported(name))?;
         let local = slice(raw, offset, 30)?;
         ensure(
             local.starts_with(b"PK\x03\x04")
@@ -99,8 +97,18 @@ fn index(raw: &[u8]) -> Result<Vec<Header>> {
 }
 
 pub(super) fn open(raw: &[u8], live: &dyn Fn() -> bool) -> Result<Parts> {
+    open_for(raw, live, book::supported)
+}
+
+// The container rules are shared. Each caller supplies a closed, disjoint
+// list of allowed part names and verifies its own types and relationships.
+pub(super) fn open_for(
+    raw: &[u8],
+    live: &dyn Fn() -> bool,
+    supported: fn(&str) -> bool,
+) -> Result<Parts> {
     ensure(live())?;
-    let headers = index(raw)?;
+    let headers = index(raw, supported)?;
     let mut archive = zip::ZipArchive::new(Cursor::new(raw)).map_err(|_| Unsupported)?;
     ensure(archive.len() == headers.len())?;
     let mut parts = Parts::new();

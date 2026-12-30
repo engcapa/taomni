@@ -132,6 +132,7 @@ impl OrchestrationService {
             }
         }
         snapshot.settings["ownerWorkbook"] = json!(workbook && !self.is_vault_locked());
+        snapshot.settings["ownerWordTable"] = json!(workbook && !self.is_vault_locked());
         snapshot.settings["personalVoice"] = json!(voice && !self.is_vault_locked());
         snapshot.settings["personalMail"] = json!(personal_mail && !self.is_vault_locked());
         snapshot.settings["personalDraft"] = json!(personal_draft && !self.is_vault_locked());

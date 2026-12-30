@@ -1,6 +1,8 @@
 // Only the explicit browser example. No native paths, user files or office
 // renderer are consulted. The native case exercises the checked-in workbook.
 import { parseArea, type Cell, type Command, type Owner, type Review, type Workbook } from "../../lib/orchestration/localWorkbook";
+import { wordTableFixture } from "./orchestrationWordTable";
+
 interface Example {
   file: Workbook;
   sub: string;
@@ -26,6 +28,9 @@ function cells(item: Review) {
 }
 
 export async function workbookFixture(args: Record<string, unknown>, store: { generation: string }) {
+  const format = (args.request as { kind?: string }).kind;
+  if (format === "wordTable") return wordTableFixture(args, store);
+  if (format !== undefined && format !== "workbook") throw new Error();
   const query = new URLSearchParams(window.location.search);
   const { context, generation, subscriptionId, command } = args.request as Owner & { command: Command };
   if (generation !== store.generation || !subscriptionId || query.get("fleetFixture") !== "owner-workbook") throw new Error();

@@ -1,26 +1,17 @@
 import { CircleAlert } from "lucide-react";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useState } from "react";
+import { useOwnerFileReview } from "./useOwnerFileReview";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useT } from "../../lib/i18n";
 import {
   checkWorkbook, chooseWorkbook, clearWorkbook, parseArea, readWorkbook, reviewWorkbook,
-  type Cell, type Owner, type Review, type Workbook,
+  type Cell, type Review, type Workbook,
 } from "../../lib/orchestration/localWorkbook";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
 
 interface Props { generation: string; disabled: boolean }
-type Stage = "choosing" | "input" | "checking" | "review" | "reading" | "visible";
-interface Job extends Owner {
-  controller: AbortController;
-  stage: Stage;
-  expires?: number;
-  monitor?: number;
-  poll?: Promise<void>;
-  file?: Workbook;
-  receipt?: Review;
-}
 const notices = {
   failed: "orchestration.workbookFailed",
   expired: "orchestration.workbookExpired",
@@ -80,160 +71,41 @@ function Projection({ data }: { data: { review: Review; cells: Cell[] } }) {
 function ReviewPanel({ generation, subscriptionId, epoch, disabled }: Props & { subscriptionId: string; epoch: number }) {
   const t = useT();
   const hint = useId();
-  const [stage, setStage] = useState<Stage>();
-  const [file, setFile] = useState<Workbook>();
   const [sheet, setSheet] = useState("");
   const [range, setRange] = useState("");
   const [invalid, setInvalid] = useState(false);
-  const [output, setOutput] = useState<{ cells: Cell[]; review: Review }>();
-  const [notice, setNotice] = useState<keyof typeof notices>();
-  const active = useRef<Job | undefined>(undefined);
-  const open = useRef<HTMLButtonElement>(null);
-  const selector = useRef<HTMLSelectElement>(null);
-  const field = useRef<HTMLInputElement>(null);
-  const stop = useRef<HTMLButtonElement>(null);
-  const clear = useRef<HTMLButtonElement>(null);
-  const back = useRef(false);
+  const { stage, file, output, notice, open, selector, field, stop, clear, choose, reset, review: decide } =
+    useOwnerFileReview<Workbook, Review>({ generation, subscriptionId, epoch, disabled }, {
+      capability: "viewer.ownerWorkbook",
+      choose: chooseWorkbook,
+      clear: clearWorkbook,
+      check: checkWorkbook,
+      review: reviewWorkbook,
+      read: readWorkbook,
+    }, () => {
+      setSheet("");
+      setRange("");
+      setInvalid(false);
+    }, (item, decision, signal) => confirmAppDialog({
+      title: t("orchestration.workbookConfirm"),
+      message: t("orchestration.workbookDetails", {
+        name: item.name, digest: item.digest, bytes: item.bytes,
+        sheet: decision.sheet.name, range: decision.range, count: decision.width * decision.height,
+      }),
+      confirmLabel: t("orchestration.workbookAllow"),
+      danger: true,
+      signal,
+    }));
 
-  function live(job: Job) {
-    const owner = fleet.getState();
-    const v = vault.getState();
-    return active.current === job && !job.controller.signal.aborted
-      && v.state === "unlocked" && !v.requiresUnlock && !v.transitionPending && v.securityEpoch === epoch
-      && owner.connected && !owner.loading && owner.generation === generation && owner.windowLabel === "main"
-      && owner.subscriptionId === subscriptionId && owner.capabilities.includes("viewer.ownerWorkbook");
-  }
-
-  function cancel() {
-    const job = active.current;
-    active.current = undefined;
-    if (!job) return;
-    window.clearTimeout(job.expires);
-    window.clearTimeout(job.monitor);
-    job.controller.abort();
-    void clearWorkbook(job, job.file?.review).catch(() => undefined);
-  }
-
-  function reset(reason?: keyof typeof notices) {
-    cancel();
-    back.current = true;
-    setFile(undefined);
-    setSheet("");
-    setRange("");
-    setInvalid(false);
-    setStage(undefined);
-    setOutput(undefined);
-    setNotice(reason);
-  }
-
-  useLayoutEffect(() => cancel, []);
-  useLayoutEffect(() => {
-    if (stage === "input") selector.current?.focus();
-    if (stage === "reading") stop.current?.focus();
-    if (stage === "visible") clear.current?.focus();
-    if (!stage && back.current && !disabled) {
-      back.current = false;
-      open.current?.focus();
-    }
-  }, [stage, notice, disabled]);
-
-  function rejected(job: Job) {
-    if (live(job)) reset(job.file && Date.now() >= job.file.expiresAtMs ? "expired" : "failed");
-  }
-
-  function observe(job: Job, item: Workbook) {
-    const expected = job.stage;
-    job.monitor = window.setTimeout(async () => {
-      if (!live(job) || job.stage !== expected) return;
-      try {
-        job.poll = checkWorkbook(job, item, job.receipt, expected === "visible");
-        await job.poll;
-        if (live(job) && job.stage === expected) observe(job, item);
-      } catch {
-        rejected(job);
-      } finally {
-        job.poll = undefined;
-      }
-    }, 2000);
-  }
-
-  async function pause(job: Job, stage: "reading" | "checking") {
-    window.clearTimeout(job.monitor);
-    job.stage = stage;
-    setStage(stage);
-    if (job.poll) await job.poll;
-    return live(job);
-  }
-
-  async function choose() {
-    if (active.current || disabled) return;
-    const job: Job = {
-      generation, subscriptionId, context: crypto.randomUUID(), controller: new AbortController(), stage: "choosing",
-    };
-    active.current = job;
-    setNotice(undefined);
-    setStage(job.stage);
-    job.expires = window.setTimeout(() => { if (live(job)) reset("expired"); }, 120000);
-    try {
-      const item = await chooseWorkbook(job);
-      if (!live(job)) {
-        void clearWorkbook(job, item?.review).catch(() => undefined);
-        return;
-      }
-      if (!item) return reset("cancelled");
-      window.clearTimeout(job.expires);
-      job.expires = window.setTimeout(() => { if (live(job)) reset("expired"); }, Math.max(0, item.expiresAtMs - Date.now()));
-      job.file = item;
-      job.stage = "input";
-      setFile(item);
-      setStage(job.stage);
-      observe(job, item);
-    } catch {
-      rejected(job);
-    }
-  }
-
-  async function review() {
-    const job = active.current;
-    if (!job || job.stage !== "input" || !job.file || !live(job) || disabled) return;
+  function review() {
+    if (stage !== "input" || disabled) return;
     if (!sheet) return selector.current?.focus();
     if (!parseArea(range)) {
       setInvalid(true);
       field.current?.focus();
       return;
     }
-    const item = job.file;
-    try {
-      if (!(await pause(job, "checking"))) return;
-      const decision = await reviewWorkbook(job, item, Number(sheet), range);
-      if (!live(job)) return;
-      job.receipt = decision;
-      job.stage = "review";
-      setStage(job.stage);
-      observe(job, item);
-      const agreed = await confirmAppDialog({
-        title: t("orchestration.workbookConfirm"),
-        message: t("orchestration.workbookDetails", {
-          name: item.name, digest: item.digest, bytes: item.bytes,
-          sheet: decision.sheet.name, range: decision.range, count: decision.width * decision.height,
-        }),
-        confirmLabel: t("orchestration.workbookAllow"),
-        danger: true,
-        signal: job.controller.signal,
-      });
-      if (!live(job)) return;
-      if (!agreed) return reset("cancelled");
-      if (!(await pause(job, "reading"))) return;
-      const cells = await readWorkbook(job, item, decision, job.controller.signal);
-      if (!live(job)) return;
-      if (Date.now() >= item.expiresAtMs) return reset("expired");
-      job.stage = "visible";
-      setOutput({ review: decision, cells });
-      setStage(job.stage);
-      observe(job, item);
-    } catch {
-      rejected(job);
-    }
+    return decide(Number(sheet), range);
   }
 
   const configuring = stage === "input";

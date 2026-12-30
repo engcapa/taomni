@@ -1,0 +1,691 @@
+id: TC-AGENT-218
+title: Read one private DOCX body table area in the original main window
+description: Use Vault, Agent settings, an explicit DOCX choice and a separate scope decision. Browser uses the isolated owner-word-table
+  example. Native replaces only the picker with the pinned public planning-notes.docx in com.taomni.app.qa and verifies real
+  Core IPC, authorization and original-file checks.
+modes:
+- browser
+- native
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+- agent_owner_workbook
+tags:
+- p0
+- agents
+- regression
+- native-boundary
+timeout_sec: 260
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=owner-word-table
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-agent-218
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-settings-btn"]:enabled'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- wait_for: '[data-testid="fleet-word-choose"]'
+- assert_text:
+    selector: '[data-testid="fleet-word-scope"]'
+    contains: No Worker, model, plugin or remote service
+- press:
+    selector: '[data-testid="fleet-word-choose"]'
+    key: Space
+- wait_for: '[data-testid="fleet-word-source"]'
+- assert_focus_on: '[data-testid="fleet-word-table"]'
+- assert_text:
+    selector: '[data-testid="fleet-word-source"]'
+    contains: planning-notes.docx
+- assert_text:
+    selector: '[data-testid="fleet-word-source"]'
+    contains: 37997 bytes
+- assert_text:
+    selector: '[data-testid="fleet-word-source"]'
+    contains: ${fixture.agent_word_table_digest}
+- assert_count:
+    selector: '[data-testid="fleet-word-table"] option'
+    equal: 2
+- assert_text:
+    selector: '[data-testid="fleet-word-table"]'
+    contains: Table 1 · 2 × 2
+- assert_disabled: '[data-testid="fleet-word-range"]'
+- assert_disabled: '[data-testid="fleet-word-review"]'
+- assert_disabled: '[data-testid="fleet-word-choose"]'
+- assert_not_visible: '[data-testid="fleet-word-cells"]'
+- assert_not_visible: '[data-testid="fleet-workbook-cells"]'
+- select_option:
+    selector: '[data-testid="fleet-word-table"]'
+    value: '1'
+- fill:
+    selector: '[data-testid="fleet-word-range"]'
+    value: A1:C2
+- press:
+    selector: '[data-testid="fleet-word-range"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-word-invalid"]'
+    contains: inside this table
+- assert_focus_on: '[data-testid="fleet-word-range"]'
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- fill:
+    selector: '[data-testid="fleet-word-range"]'
+    value: A2:B2
+- press:
+    selector: '[data-testid="fleet-word-range"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Range A2:B2 · 2 total including blank cells
+- assert_not_visible: '[data-testid="fleet-word-result"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: planning-notes.docx
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: ${fixture.agent_word_table_digest}
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Table 1 · 2 × 2
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: stored text only
+- assert_text:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    contains: Read this table range once
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-word-notice"]'
+    contains: Table review cancelled
+- assert_not_visible: '[data-testid="fleet-word-cells"]'
+- assert_not_visible: '[data-testid="fleet-word-source"]'
+- assert_focus_on: '[data-testid="fleet-word-choose"]'
+- press:
+    selector: '[data-testid="fleet-word-choose"]'
+    key: Space
+- wait_for: '[data-testid="fleet-word-source"]'
+- assert_focus_on: '[data-testid="fleet-word-table"]'
+- select_option:
+    selector: '[data-testid="fleet-word-table"]'
+    value: '1'
+- fill:
+    selector: '[data-testid="fleet-word-range"]'
+    value: B2
+- press:
+    selector: '[data-testid="fleet-word-range"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-word-notice"]'
+    contains: Table review cancelled
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- assert_not_visible: '[data-testid="fleet-word-cells"]'
+- assert_not_visible: '[data-testid="fleet-word-source"]'
+- assert_focus_on: '[data-testid="fleet-word-choose"]'
+- press:
+    selector: '[data-testid="fleet-word-choose"]'
+    key: Space
+- wait_for: '[data-testid="fleet-word-source"]'
+- assert_focus_on: '[data-testid="fleet-word-table"]'
+- select_option:
+    selector: '[data-testid="fleet-word-table"]'
+    value: '1'
+- fill:
+    selector: '[data-testid="fleet-word-range"]'
+    value: A2:B2
+- click: '[data-testid="fleet-word-review"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Range A2:B2 · 2 total including blank cells
+- assert_not_visible: '[data-testid="fleet-word-result"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-word-cells"]'
+- assert_count:
+    selector: '[data-testid="fleet-word-cells"] tbody tr'
+    equal: 2
+- assert_text:
+    selector: '[data-testid="fleet-word-cells"]'
+    contains: Table 1 · A2:B2
+- assert_text:
+    selector: '[data-testid="fleet-word-result"]'
+    contains: untrusted text
+- assert_text:
+    selector: '[data-testid="fleet-word-cells"] tbody tr:nth-child(1) th'
+    contains: A2
+- assert_text:
+    selector: '[data-testid="fleet-word-cells"] tbody tr:nth-child(1) td'
+    contains: Pilot
+- assert_text:
+    selector: '[data-testid="fleet-word-cells"] tbody tr:nth-child(2) th'
+    contains: B2
+- assert_text:
+    selector: '[data-testid="fleet-word-cells"] tbody tr:nth-child(2) td'
+    contains: Ready
+- assert_count:
+    selector: '[data-testid="fleet-word-cells"] a'
+    equal: 0
+- assert_count:
+    selector: '[data-testid="fleet-word-cells"] img'
+    equal: 0
+- assert_not_visible: '[data-testid="fleet-word-progress"]'
+- assert_focus_on: '[data-testid="fleet-word-clear"]'
+- press:
+    selector: '[data-testid="fleet-word-clear"]'
+    key: Space
+- assert_not_visible: '[data-testid="fleet-word-cells"]'
+- assert_not_visible: '[data-testid="fleet-word-source"]'
+- assert_focus_on: '[data-testid="fleet-word-choose"]'
+- press:
+    selector: '[data-testid="fleet-word-choose"]'
+    key: Space
+- wait_for: '[data-testid="fleet-word-source"]'
+- assert_focus_on: '[data-testid="fleet-word-table"]'
+- select_option:
+    selector: '[data-testid="fleet-word-table"]'
+    value: '1'
+- fill:
+    selector: '[data-testid="fleet-word-range"]'
+    value: B1:B2
+- click: '[data-testid="fleet-word-review"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Range B1:B2 · 2 total including blank cells
+- assert_not_visible: '[data-testid="fleet-word-result"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-word-cells"]'
+- assert_count:
+    selector: '[data-testid="fleet-word-cells"] tbody tr'
+    equal: 2
+- assert_text:
+    selector: '[data-testid="fleet-word-cells"]'
+    contains: Table 1 · B1:B2
+- assert_text:
+    selector: '[data-testid="fleet-word-cells"] tbody tr:nth-child(1) th'
+    contains: B1
+- assert_text:
+    selector: '[data-testid="fleet-word-cells"] tbody tr:nth-child(1) td'
+    contains: Status
+- assert_text:
+    selector: '[data-testid="fleet-word-cells"] tbody tr:nth-child(2) th'
+    contains: B2
+- assert_text:
+    selector: '[data-testid="fleet-word-cells"] tbody tr:nth-child(2) td'
+    contains: Ready
+- click: '[data-testid="fleet-word-clear"]'
+- assert_not_visible: '[data-testid="fleet-word-cells"]'
+- assert_not_visible: '[data-testid="fleet-word-source"]'
+- assert_focus_on: '[data-testid="fleet-word-choose"]'
+- press:
+    selector: '[data-testid="fleet-word-choose"]'
+    key: Space
+- wait_for: '[data-testid="fleet-word-source"]'
+- assert_focus_on: '[data-testid="fleet-word-table"]'
+- select_option:
+    selector: '[data-testid="fleet-word-table"]'
+    value: '1'
+- fill:
+    selector: '[data-testid="fleet-word-range"]'
+    value: A1
+- click: '[data-testid="fleet-word-stop"]'
+- assert_text:
+    selector: '[data-testid="fleet-word-notice"]'
+    contains: Table review cancelled
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- assert_not_visible: '[data-testid="fleet-word-cells"]'
+- assert_not_visible: '[data-testid="fleet-word-source"]'
+- assert_focus_on: '[data-testid="fleet-word-choose"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Unlock this isolated profile and inspect the document identity and table geometry without exposing text.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-FRM-01
+    - UI-FRM-02
+    - UI-FRM-03
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-INP-09
+    - UI-SEL-01
+    actions:
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    - 7
+    - 9
+    - 11
+    - 12
+    - 14
+    - 18
+    checkpoints:
+    - step: 6
+      expectation: The original main window progressed to the expected control.
+    - step: 8
+      expectation: The original main window progressed to the expected control.
+    - step: 10
+      expectation: The original main window progressed to the expected control.
+    - step: 13
+      expectation: The original main window progressed to the expected control.
+    - step: 15
+      expectation: The original main window progressed to the expected control.
+    - step: 16
+      expectation: A separate DOCX action is available to this owner.
+    - step: 17
+      expectation: The audience is explicit.
+    - step: 19
+      expectation: Only a filename, source length, digest and table dimensions can be returned.
+    - step: 20
+      expectation: Begin with an explicit table selection.
+    - step: 21
+      expectation: Pin the selected public sample name.
+    - step: 22
+      expectation: Verify the exact package length.
+    - step: 23
+      expectation: Verify the complete source digest.
+    - step: 24
+      expectation: Offer one prompt and the sole direct body table.
+    - step: 25
+      expectation: No paragraph or cell contents in the selector.
+    - step: 26
+      expectation: The range requires a table first.
+    - step: 27
+      expectation: An absent table or range cannot be approved.
+    - step: 28
+      expectation: Do not replace an active chooser.
+    - step: 29
+      expectation: Never publish cells while selecting.
+    - step: 30
+      expectation: The XLSX result stays independent.
+    results:
+    - 6
+    - 8
+    - 10
+    - 13
+    - 15
+    - 16
+    - 17
+    - 19
+    - 20
+    - 21
+    - 22
+    - 23
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 29
+    - 30
+  - id: R2
+    requirement: Keep invalid coordinates editable, require a separate decision and discard cancelled targets.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-FRM-01
+    - UI-FRM-02
+    - UI-FRM-03
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-INP-09
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 31
+    - 32
+    - 33
+    - 37
+    - 38
+    - 48
+    - 53
+    - 56
+    - 57
+    - 58
+    checkpoints:
+    - step: 34
+      expectation: Reject an otherwise valid area beyond the actual second column.
+    - step: 35
+      expectation: Return focus to the offending range.
+    - step: 36
+      expectation: Do not ask for invalid coverage.
+    - step: 39
+      expectation: Use only the original window-local decision.
+    - step: 40
+      expectation: Bind the exact range and cell count.
+    - step: 41
+      expectation: No result before the original owner decides.
+    - step: 42
+      expectation: Preserve the filename from the chooser.
+    - step: 43
+      expectation: Retain the selected digest.
+    - step: 44
+      expectation: Bind the physical table and dimensions.
+    - step: 45
+      expectation: Explain layout limitations before consent.
+    - step: 46
+      expectation: Request only one disclosure.
+    - step: 47
+      expectation: The non-authorizing action receives initial focus.
+    - step: 49
+      expectation: No approval survived the dismissal.
+    - step: 50
+      expectation: The prior choice left no displayable contents.
+    - step: 51
+      expectation: Remove the complete file identity.
+    - step: 52
+      expectation: Restore focus to the original launcher.
+    - step: 54
+      expectation: The new private source was checked independently.
+    - step: 55
+      expectation: The table selector is focused before a choice.
+    - step: 59
+      expectation: Escape in the input discards only this choice.
+    - step: 60
+      expectation: The enclosing owner settings remain available.
+    - step: 61
+      expectation: The prior choice left no displayable contents.
+    - step: 62
+      expectation: Remove the complete file identity.
+    - step: 63
+      expectation: Restore focus to the original launcher.
+    results:
+    - 34
+    - 35
+    - 36
+    - 39
+    - 40
+    - 41
+    - 42
+    - 43
+    - 44
+    - 45
+    - 46
+    - 47
+    - 49
+    - 50
+    - 51
+    - 52
+    - 54
+    - 55
+    - 59
+    - 60
+    - 61
+    - 62
+    - 63
+  - id: R3
+    requirement: Approve one row and check the original addresses, inert text, limited lifetime and clearing.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 64
+    - 67
+    - 68
+    - 69
+    - 73
+    - 86
+    checkpoints:
+    - step: 65
+      expectation: The new private source was checked independently.
+    - step: 66
+      expectation: The table selector is focused before a choice.
+    - step: 70
+      expectation: Use only the original window-local decision.
+    - step: 71
+      expectation: Bind the exact range and cell count.
+    - step: 72
+      expectation: No result before the original owner decides.
+    - step: 74
+      expectation: Only the newly approved values appear.
+    - step: 75
+      expectation: The result is complete for this range alone.
+    - step: 76
+      expectation: Keep table and coordinates visible with the result.
+    - step: 77
+      expectation: Warn that content can be unsafe.
+    - step: 78
+      expectation: Position 1 must match the selected source cell A2 and its text.
+    - step: 79
+      expectation: Position 1 must match the selected source cell A2 and its text.
+    - step: 80
+      expectation: Position 2 must match the selected source cell B2 and its text.
+    - step: 81
+      expectation: Position 2 must match the selected source cell B2 and its text.
+    - step: 82
+      expectation: Plain text does not become navigation.
+    - step: 83
+      expectation: Do not load images from document text.
+    - step: 84
+      expectation: The operation completed before publishing the area.
+    - step: 85
+      expectation: A visible result can be cleared immediately.
+    - step: 87
+      expectation: The prior choice left no displayable contents.
+    - step: 88
+      expectation: Remove the complete file identity.
+    - step: 89
+      expectation: Restore focus to the original launcher.
+    results:
+    - 65
+    - 66
+    - 70
+    - 71
+    - 72
+    - 74
+    - 75
+    - 76
+    - 77
+    - 78
+    - 79
+    - 80
+    - 81
+    - 82
+    - 83
+    - 84
+    - 85
+    - 87
+    - 88
+    - 89
+  - id: R4
+    requirement: A new decision can select a different column. Stopping before approval clears the last draft.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-FRM-01
+    - UI-FRM-02
+    - UI-FRM-03
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-INP-09
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 90
+    - 93
+    - 94
+    - 95
+    - 99
+    - 107
+    - 111
+    - 114
+    - 115
+    - 116
+    checkpoints:
+    - step: 91
+      expectation: The new private source was checked independently.
+    - step: 92
+      expectation: The table selector is focused before a choice.
+    - step: 96
+      expectation: Use only the original window-local decision.
+    - step: 97
+      expectation: Bind the exact range and cell count.
+    - step: 98
+      expectation: No result before the original owner decides.
+    - step: 100
+      expectation: Only the newly approved values appear.
+    - step: 101
+      expectation: The result is complete for this range alone.
+    - step: 102
+      expectation: Keep table and coordinates visible with the result.
+    - step: 103
+      expectation: Position 1 must match the selected source cell B1 and its text.
+    - step: 104
+      expectation: Position 1 must match the selected source cell B1 and its text.
+    - step: 105
+      expectation: Position 2 must match the selected source cell B2 and its text.
+    - step: 106
+      expectation: Position 2 must match the selected source cell B2 and its text.
+    - step: 108
+      expectation: The prior choice left no displayable contents.
+    - step: 109
+      expectation: Remove the complete file identity.
+    - step: 110
+      expectation: Restore focus to the original launcher.
+    - step: 112
+      expectation: The new private source was checked independently.
+    - step: 113
+      expectation: The table selector is focused before a choice.
+    - step: 117
+      expectation: The unapproved draft has been discarded.
+    - step: 118
+      expectation: Cancelling the draft cannot initiate approval.
+    - step: 119
+      expectation: The prior choice left no displayable contents.
+    - step: 120
+      expectation: Remove the complete file identity.
+    - step: 121
+      expectation: Restore focus to the original launcher.
+    - step: 122
+      expectation: No runtime errors during selection, rejection or display.
+    results:
+    - 91
+    - 92
+    - 96
+    - 97
+    - 98
+    - 100
+    - 101
+    - 102
+    - 103
+    - 104
+    - 105
+    - 106
+    - 108
+    - 109
+    - 110
+    - 112
+    - 113
+    - 117
+    - 118
+    - 119
+    - 120
+    - 121
+    - 122
+  visual:
+  - check: Inspect the private document area and original confirmation in English and Chinese
+    method: manual
+    reason: Check each theme, both font-size endpoints, narrow widths, expanded labels, long filenames, a complete digest,
+      non-ASCII text and all 160 cells. Verify scrolling, focus return, alerts, disabled controls and reading order. Keep
+      the untrusted text inside the owner window.
+  native:
+  - check: Record the isolated native selector-substitution results with exact source, app identity, build, case digest and
+      runner
+    method: automated
+    reason: The fixture validates the original digest, stages a single public DOCX in a new private folder, and verifies the
+      exact object before removal. Exercise the real desktop broker, both cancellations, independent decisions, limited plain
+      text and clearing on Linux, macOS and Windows.
+  - check: Run the ordinary OS picker separately in an empty, isolated QA profile without the selected-file fixture
+    method: external
+    reason: Use a disposable local copy of the public sample. Verify Space opens the owner dialog, Escape cancels the picker
+      or the focused range, Enter acts once, and Tab, key repeat, IME and fullscreen window controls with no conflicting menu
+      accelerators. Confirm exact errors for a linked file, remote volume, replaced directory and changed original. Run orchestration_native_word_table_rejects_aliases_and_same_content_parent_replacement
+      on each desktop filesystem.
+  - check: Independently verify loss, cancellation and privacy boundaries
+    method: external
+    reason: During projection change the source, revoke the grant or cancel the review. Lock the Vault, replace the renderer,
+      switch subscription and try another window. Verify expiration at two minutes, a lost response, process restart, separate
+      XLSX and DOCX scopes and an empty display until a new decision. Require no file metadata or text in Worker input, chat,
+      logs, backups, audit results, external traffic or clipboard writes. Reject merged cells, hidden styles, external links,
+      conflicting parts and unsupported revisions. Never use real user files.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CTL-01
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-FRM-01
+- UI-FRM-02
+- UI-FRM-03
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-INP-09
+- UI-KEY-01
+- UI-SEL-01

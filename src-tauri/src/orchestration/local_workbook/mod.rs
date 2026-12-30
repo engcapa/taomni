@@ -22,11 +22,15 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 mod access;
+mod format;
+use format::Format;
 pub(super) mod public_projection;
 mod source;
 mod ticket;
+#[cfg(test)]
+mod word_tests;
 pub(super) use ticket::Manager;
-use ticket::{Decision, Job, Ticket};
+use ticket::{Decision, Grid, Job, OwnerDecision, Ticket};
 #[cfg(test)]
 mod tests;
 
@@ -63,6 +67,8 @@ pub(crate) struct Request {
     generation: String,
     subscription_id: String,
     context: String,
+    #[serde(default)]
+    kind: Format,
     command: Command,
 }
 
@@ -78,6 +84,11 @@ enum Command {
     Review {
         review: String,
         sheet: u32,
+        range: String,
+    },
+    ReviewTable {
+        review: String,
+        table: u32,
         range: String,
     },
     Read {
@@ -112,32 +123,38 @@ impl Job {
         };
         self.live()?;
         let t = &self.ticket;
-        let item = source::Source::choose(self.profile()?, input, t.epoch, &|| t.live())?;
+        let item =
+            source::Source::choose_kind(self.profile()?, input, t.epoch, &|| t.live(), t.kind)?;
         item.read(self.profile()?, &|| t.live())?;
         t.source.set(item).map_err(|_| denied())?;
         self.publish(|| {
             let file = t.file()?;
             t.transition(PICKER, CHOICE)?;
-            Ok(json!({
+            let mut metadata = json!({
                 "context":t.context,"review":t.id,"expiresAtMs":t.expires(),
-                "name":file.name,"bytes":file.size(),"digest":file.digest,"sheets":file.sheets
-            }))
+                "name":file.name,"bytes":file.size(),"digest":file.digest
+            });
+            match t.kind {
+                Format::Workbook => metadata["sheets"] = json!(file.sheets),
+                Format::WordTable => metadata["tables"] = json!(file.tables),
+            }
+            Ok(metadata)
         })
     }
-    fn review(&self, sheet: u32, range: String) -> Result<Value> {
+    fn review(&self, index: u32, range: String) -> Result<Value> {
         let t = &self.ticket;
         t.expect(CHOICE)?;
-        let target = t.file()?.range(sheet, range)?;
+        let target = t.file()?.owner_range(index, range)?;
         self.verify_source()?;
         self.publish(|| {
             t.decision.set(target).map_err(|_| denied())?;
             let selected = t.decision.get().ok_or_else(denied)?;
             t.transition(CHOICE, REVIEW)?;
-            Ok(json!({
+            Ok(selected.describe(json!({
                 "context":t.context,"review":t.id,"expiresAtMs":t.expires(),
-                "decision":selected.id,"sheet":selected.sheet,"range":selected.reference,
+                "decision":selected.id,"range":selected.reference,
                 "width":selected.area.width(),"height":selected.area.height()
-            }))
+            })))
         })
     }
     fn verify_source(&self) -> Result<()> {
@@ -152,17 +169,12 @@ impl Job {
         t.transition(REVIEW, READING)?;
         let bytes = t.file()?.read(self.profile()?, &|| t.live())?;
         self.authorize()?;
-        let result = viewer::project(&bytes, &choice.sheet, choice.area, &|| t.live())
-            .map_err(|_| denied())?;
+        let result = choice.project(&bytes, &|| t.live())?;
         drop(bytes);
-        if result
-            .iter()
-            .any(|cell| !source::permitted(&cell.value, t.epoch))
-        {
-            return Err(denied());
-        }
+        t.kind.check_output(&result, t.epoch)?;
         self.verify_source()?;
         self.policy()?;
+        t.file()?.same_object()?;
         self.publish(|| {
             t.transition(READING, READY)?;
             *t.output.lock().map_err(|_| denied())? = Some(result);
@@ -177,6 +189,7 @@ impl Job {
         let choice = t.target(id)?;
         self.verify_source()?;
         self.policy()?;
+        t.file()?.same_object()?;
         self.publish(|| {
             t.transition(READY, VISIBLE)?;
             let records = t
@@ -185,10 +198,10 @@ impl Job {
                 .map_err(|_| denied())?
                 .take()
                 .ok_or_else(denied)?;
-            Ok(json!({
+            Ok(choice.describe(json!({
                 "context":t.context,"review":t.id,"decision":choice.id,"expiresAtMs":t.expires(),
-                "sheet":choice.sheet,"range":choice.reference,"cells":records
-            }))
+                "range":choice.reference,"cells":records
+            })))
         })
     }
     fn check(&self) -> Result<Value> {
@@ -201,6 +214,7 @@ impl Job {
         if !matches!(phase, CHOICE | REVIEW | VISIBLE) {
             return Err(denied());
         }
+        t.file()?.same_object()?;
         self.publish(|| {
             t.expect(phase)?;
             Ok(json!({
@@ -219,6 +233,7 @@ enum Selection {
 // The QA bundle can stand in for just the dialog with one pinned public
 // fixture. No request field, environment filename or URL can select it.
 fn qa_sample(
+    kind: Format,
     active: bool,
     identifier: &str,
     cache: impl FnOnce() -> Option<PathBuf>,
@@ -226,25 +241,30 @@ fn qa_sample(
     if !active || identifier != crate::QA_APP_ID {
         return None;
     }
-    let path = cache()?.join("agent-owner-workbook/quarterly.xlsx");
+    let path = cache()?.join(match kind {
+        Format::Workbook => "agent-owner-workbook/quarterly.xlsx",
+        Format::WordTable => "agent-owner-word-table/planning-notes.docx",
+    });
     path.is_file().then_some(Selection::Sample(path))
 }
 
-fn select(window: &tauri::WebviewWindow) -> Result<Option<Selection>> {
+fn select(window: &tauri::WebviewWindow, kind: Format) -> Result<Option<Selection>> {
     use tauri::Manager as _;
     use tauri_plugin_dialog::DialogExt;
     if let Some(staged) = qa_sample(
+        kind,
         crate::qa_profile_active(),
         &window.app_handle().config().identifier,
         crate::resolved_cache_dir,
     ) {
         return Ok(Some(staged));
     }
+    let ext = kind.extension().trim_start_matches('.');
     window
         .dialog()
         .file()
         .set_parent(window)
-        .add_filter("XLSX", &["xlsx"])
+        .add_filter(ext.to_ascii_uppercase(), &[ext])
         .blocking_pick_file()
         .map(|f| f.into_path().map(Selection::Native).map_err(|_| denied()))
         .transpose()
@@ -260,6 +280,7 @@ pub(crate) async fn execute(
         generation,
         subscription_id: sub,
         context,
+        kind,
         command,
     } = request;
     if window.label() != "main"
@@ -271,14 +292,15 @@ pub(crate) async fn execute(
     {
         return Err(denied());
     }
+    kind.accepts(&command)?;
     if let Command::Clear { review } = &command {
         if review.as_ref().is_some_and(|r| !uuid(r)) {
             return Err(denied());
         }
         owner
             .local_workbook
-            .clear(&sub, &context, review.as_deref());
-        return Ok(json!({"context":context,"cleared":true}));
+            .clear(&sub, &context, review.as_deref(), kind);
+        return Ok(kind.mark(json!({"context":context,"cleared":true})));
     }
     let epoch = owner.capture_request_epoch(COMMAND)?;
     let app = window.app_handle().clone();
@@ -292,25 +314,28 @@ pub(crate) async fn execute(
         let manager = &owner.local_workbook;
         if matches!(command, Command::Choose {}) {
             let _picker = manager.picker.try_lock().map_err(|_| denied())?;
-            let job = Job::begin(client, epoch, sub, context)?;
-            let reply = job.chosen(|| select(&window));
+            let job = Job::begin(client, epoch, sub, context, kind)?;
+            let reply = job.chosen(|| select(&window, kind));
             if !reply.as_ref().is_ok_and(|v| v.get("review").is_some()) {
                 job.discard();
             }
-            return reply;
+            return reply.map(|v| kind.mark(v));
         }
         let id = match &command {
             Command::Review { review, .. }
+            | Command::ReviewTable { review, .. }
             | Command::Read { review, .. }
             | Command::Reveal { review, .. }
             | Command::Check { review } => review,
             _ => return Err(denied()),
         };
         let ticket = manager.get(&sub, &context, id, epoch, renderer)?;
+        ticket.confirm_format(kind)?;
         let job = Job { client, ticket };
         let _single = manager.reading.try_lock().map_err(|_| denied())?;
         let reply = match command {
             Command::Review { sheet, range, .. } => job.review(sheet, range),
+            Command::ReviewTable { table, range, .. } => job.review(table, range),
             Command::Read {
                 decision,
                 confirmed,
@@ -324,7 +349,7 @@ pub(crate) async fn execute(
         if reply.is_err() {
             job.discard();
         }
-        reply
+        reply.map(|v| kind.mark(v))
     })
     .await
     .map_err(|_| denied())?

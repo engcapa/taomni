@@ -27,7 +27,7 @@ fn write(path: &Path) {
     f.persist_noclobber(path).unwrap();
 }
 fn ticket() -> Ticket {
-    Ticket::new(7, "sub".into(), fresh(), 3, Weak::new())
+    Ticket::new(7, "sub".into(), fresh(), 3, Weak::new(), Format::Workbook)
 }
 fn prepared(profile: &Path, path: &Path) -> Ticket {
     let t = ticket();
@@ -36,7 +36,7 @@ fn prepared(profile: &Path, path: &Path) -> Ticket {
     assert!(t.source.set(src).is_ok());
     t.transition(PICKER, CHOICE).unwrap();
     let target = t.file().unwrap().range(2, "A1:B2".into()).unwrap();
-    assert!(t.decision.set(target).is_ok());
+    assert!(t.decision.set(target.into()).is_ok());
     t.transition(CHOICE, REVIEW).unwrap();
     t
 }
@@ -90,11 +90,20 @@ fn r691_qa_cache_can_only_replace_the_chooser_in_the_qa_bundle_for_the_one_pinne
         (true, "com.taomni.app"),
         (true, "com.taomni.app.qa.preview"),
     ] {
-        assert!(qa_sample(profile, id, || panic!("never consult the cache")).is_none());
+        assert!(
+            qa_sample(Format::Workbook, profile, id, || panic!(
+                "never consult the cache"
+            ))
+            .is_none()
+        );
     }
     let (_temp, profile, path) = sample();
     let cache = path.parent().unwrap().to_owned();
-    let pick = || qa_sample(true, crate::QA_APP_ID, || Some(cache.clone()));
+    let pick = || {
+        qa_sample(Format::Workbook, true, crate::QA_APP_ID, || {
+            Some(cache.clone())
+        })
+    };
     assert!(pick().is_none());
     let stage = cache.join("agent-owner-workbook");
     fs::create_dir(&stage).unwrap();
@@ -222,7 +231,7 @@ fn r691_stop_replacement_and_vault_lock_discard_unclaimed_cells_without_retiring
     let owner = OrchestrationService::open_in_memory("g").unwrap();
     let m = &owner.local_workbook;
     let old = Arc::new(ticket());
-    m.clear("sub", &old.context, None);
+    m.clear("sub", &old.context, None, Format::Workbook);
     assert!(m.register(old).is_err());
     let pending = || {
         let t = Arc::new(ticket());
@@ -237,9 +246,9 @@ fn r691_stop_replacement_and_vault_lock_discard_unclaimed_cells_without_retiring
     let first = pending();
     let second = pending();
     assert!(!first.live() && first.output.lock().unwrap().is_none());
-    m.clear("sub", &first.context, Some(&first.id));
-    m.clear("sub", &second.context, Some(&first.id));
-    m.clear("other", &second.context, None);
+    m.clear("sub", &first.context, Some(&first.id), Format::Workbook);
+    m.clear("sub", &second.context, Some(&first.id), Format::Workbook);
+    m.clear("other", &second.context, None, Format::Workbook);
     assert!(second.live());
     owner.on_vault_locked(now_ms()).unwrap();
     assert!(!second.live() && second.output.lock().unwrap().is_none());

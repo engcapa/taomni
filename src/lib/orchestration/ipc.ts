@@ -178,6 +178,7 @@ export interface OrchestrationSubscriptionSnapshot {
     personalCalendar?: boolean;
     personalOcr?: boolean;
     ownerWorkbook?: boolean;
+    ownerWordTable?: boolean;
     personalVoice?: boolean;
     wslInventory?: boolean;
     sshHealth?: boolean;

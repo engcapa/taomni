@@ -322,7 +322,10 @@ pub(super) fn dispatch_has_public_code_egress(
             // other action, secondary label or shared destination.
             if matches!(
                 action.as_str(),
-                "ocr.recognize" | "voice.transcribe" | "viewer.read_xlsx"
+                "ocr.recognize"
+                    | "voice.transcribe"
+                    | "viewer.read_xlsx"
+                    | "viewer.read_docx_table"
             ) {
                 let owner =
                     AuthenticatedPrincipal::desktop_human("main", principal.authenticated_at_ms);

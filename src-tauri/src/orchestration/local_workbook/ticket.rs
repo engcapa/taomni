@@ -9,7 +9,54 @@ pub(super) struct Decision {
     pub area: viewer::Area,
 }
 
+// Worker XLSX decisions remain sheet-only. A desktop choice additionally
+// binds the exact format and grid to the original source descriptor.
+pub(super) enum Grid {
+    Worksheet(viewer::Sheet),
+    WordTable(viewer::word::Table),
+}
+
+pub(super) struct OwnerDecision {
+    pub id: String,
+    pub grid: Grid,
+    pub reference: String,
+    pub area: viewer::Area,
+}
+
+impl From<Decision> for OwnerDecision {
+    fn from(d: Decision) -> Self {
+        Self {
+            id: d.id,
+            grid: Grid::Worksheet(d.sheet),
+            reference: d.reference,
+            area: d.area,
+        }
+    }
+}
+
+impl OwnerDecision {
+    pub(super) fn describe(&self, mut reply: Value) -> Value {
+        match &self.grid {
+            Grid::Worksheet(sheet) => reply["sheet"] = json!(sheet),
+            Grid::WordTable(table) => reply["table"] = json!(table),
+        }
+        reply
+    }
+    pub(super) fn project(
+        &self,
+        bytes: &[u8],
+        live: &dyn Fn() -> bool,
+    ) -> Result<Vec<viewer::Cell>> {
+        match &self.grid {
+            Grid::Worksheet(sheet) => viewer::project(bytes, sheet, self.area, live),
+            Grid::WordTable(table) => viewer::word::project(bytes, *table, self.area, live),
+        }
+        .map_err(|_| denied())
+    }
+}
+
 pub(super) struct Ticket {
+    pub kind: Format,
     pub id: String,
     pub operation: String,
     pub renderer: u64,
@@ -21,7 +68,7 @@ pub(super) struct Ticket {
     pub phase: AtomicU8,
     pub cancel: CancellationToken,
     pub source: OnceLock<source::Source>,
-    pub decision: OnceLock<Decision>,
+    pub decision: OnceLock<OwnerDecision>,
     pub authorized: OnceLock<i64>,
     pub output: Mutex<Option<Vec<viewer::Cell>>>,
     pub registry: Weak<PluginRegistry>,
@@ -33,10 +80,12 @@ impl Ticket {
         context: String,
         epoch: u64,
         registry: Weak<PluginRegistry>,
+        kind: Format,
     ) -> Self {
         Self {
             id: fresh(),
             operation: fresh(),
+            kind,
             renderer,
             subscription,
             context,
@@ -76,15 +125,24 @@ impl Ticket {
             .map_err(|_| denied())
     }
     pub fn file(&self) -> Result<&source::Source> {
-        self.source.get().ok_or_else(denied)
-    }
-    pub fn target(&self, id: &str) -> Result<&Decision> {
-        self.decision
+        self.source
             .get()
-            .filter(|d| d.id == id && self.live())
+            .filter(|f| f.kind == self.kind)
             .ok_or_else(denied)
     }
-    pub fn permitted(&self, id: &str, confirmed: bool, private: bool) -> Result<&Decision> {
+    pub fn confirm_format(&self, kind: Format) -> Result<()> {
+        if kind != self.kind || self.file()?.kind != kind {
+            return Err(denied());
+        }
+        self.live().then_some(()).ok_or_else(denied)
+    }
+    pub fn target(&self, id: &str) -> Result<&OwnerDecision> {
+        self.decision
+            .get()
+            .filter(|d| d.id == id && self.live() && self.file().is_ok_and(|f| f.matches(d)))
+            .ok_or_else(denied)
+    }
+    pub fn permitted(&self, id: &str, confirmed: bool, private: bool) -> Result<&OwnerDecision> {
         self.expect(REVIEW)?;
         if !confirmed || !private || self.authorized.get().is_some() {
             return Err(denied());
@@ -140,7 +198,8 @@ impl Manager {
         if !ticket.live()
             || held.used(&ticket.subscription, &ticket.context)
             || held.item.as_ref().is_some_and(|v| {
-                v.context == ticket.context && v.subscription == ticket.subscription
+                (v.context == ticket.context && v.subscription == ticket.subscription)
+                    || (v.kind != ticket.kind && v.live())
             })
         {
             return Err(denied());
@@ -149,10 +208,13 @@ impl Manager {
         held.item = Some(ticket);
         Ok(())
     }
-    pub(super) fn clear(&self, sub: &str, context: &str, id: Option<&str>) {
+    pub(super) fn clear(&self, sub: &str, context: &str, id: Option<&str>, kind: Format) {
         let mut slot = self.active.lock().unwrap_or_else(|e| e.into_inner());
         if slot.item.as_ref().is_some_and(|v| {
-            v.context == context && v.subscription == sub && id.is_none_or(|i| v.id == i)
+            v.kind == kind
+                && v.context == context
+                && v.subscription == sub
+                && id.is_none_or(|i| v.id == i)
         }) {
             slot.terminate();
         } else if id.is_none() {
@@ -205,6 +267,6 @@ impl Job {
         self.client
             .owner
             .local_workbook
-            .clear(&t.subscription, &t.context, Some(&t.id));
+            .clear(&t.subscription, &t.context, Some(&t.id), t.kind);
     }
 }
