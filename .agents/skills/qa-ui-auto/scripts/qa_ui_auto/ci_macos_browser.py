@@ -177,7 +177,10 @@ def host_sequences(plan, sha):
     # Reserve an hour for runtime/host production. Give its runner the
     # shorter serial browser fixture. The other runner starts on runtime
     # export and can handle the longer parallel browser shard.
-    result = (dict(producer, next_pair=second), dict(peer, next_pair=first))
+    # Both browser shards on the peer use only preview frontends. Run
+    # them before mobile, screen sharing and the native service fixtures.
+    # The producer still runs its serial SSH/VNC browser fixture last.
+    result = (dict(producer, next_pair=second), dict(peer, next_pair=first, browsers_first=True))
     entries = {row["id"]: row for row in plan["entries"]}
     for allocation, reserve in zip(result, (3600, 0), strict=True):
         rows = [row for pair in (allocation, allocation["next_pair"]) for row in (pair, pair["followup"])]
@@ -215,12 +218,27 @@ def wait_previews(client: GitHubArtifacts, plan: dict, shard: dict, key: str, *,
     wait_for_exports(client, plan, required, timeout=timeout, **options)
 
 
-def verify_next(pair, env, root):
-    """Check that every module and fixture will be downloaded into a clean directory."""
+def verify_sequence(pair, env):
     if ("next_pair" not in pair or env["RUNNER_OS"] != "macOS" or env["RUNNER_ARCH"] != "ARM64"
             or env["QA_WORKFLOW_SHA"] != env["GITHUB_SHA"] or env.get("QA_FIRST_RELEASE_RUN")
             or not re.fullmatch(r"[a-f0-9]{32}", env["QA_ARTIFACT_KEY"])):
         raise ValueError("expected a same-source ARM64 signed sequence")
+
+
+def verify_first(pair, env):
+    """Only a verified two-host peer can move two preview-only browsers forward."""
+    verify_sequence(pair, env)
+    if pair.get("browsers_first") is not True or pair["id"] != "macos-native-shard-2":
+        raise ValueError("expected the ARM64 peer with both previews first")
+    for row in (pair, pair["next_pair"]):
+        preview = row["followup"]
+        if preview["workers"] != 2 or not set(preview["capabilities"]) <= _PREVIEWS:
+            raise ValueError("early browsers must not own shared service fixtures")
+
+
+def verify_next(pair, env, root):
+    """Check that every module and fixture will be downloaded into a clean directory."""
+    verify_sequence(pair, env)
     paths = input_paths(root)
     paths["QA_LEGACY_INSTALLER_DIR"] = root / "legacy-installer-input"
     # An unsigned initial shard has no module paths. Only a verified
@@ -241,11 +259,14 @@ def main():
     plan = json.loads(Path("qa-ui-auto-report/selection.json").read_bytes())
     pair = json.loads(env["QA_BROWSER_PAIR"])
     verify_pair(plan, pair, env["GITHUB_SHA"], env["GITHUB_RUN_ID"], env["GITHUB_RUN_ATTEMPT"])
+    if sys.argv[1:] == ["verify-first"]:
+        verify_first(pair, env)
+        return
     if sys.argv[1:] == ["verify-next"]:
         verify_next(pair, env, Path("qa-ui-auto-report").resolve())
         return
     if sys.argv[1:]:
-        raise SystemExit("expected no arguments or verify-next")
+        raise SystemExit("expected no arguments, verify-first or verify-next")
     if pair["mode"] == "native":
         client = GitHubArtifacts(env["GITHUB_REPOSITORY"], plan["run_id"])
         wait_previews(client, plan, pair["followup"], env["QA_ARTIFACT_KEY"])

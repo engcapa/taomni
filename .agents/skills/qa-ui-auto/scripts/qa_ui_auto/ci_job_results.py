@@ -24,7 +24,12 @@ def distributed_shards(plan, outputs):
             return {}
         if matrix != {"include": [pair]}:
             return {}
-        result[job] = [row["id"] for p in (pair, pair["next_pair"]) for row in (p, p["followup"])]
+        native = [pair, pair["next_pair"]]
+        if pair.get("browsers_first"):
+            order = [p["followup"] for p in native] + native
+        else:
+            order = [row for p in native for row in (p, p["followup"])]
+        result[job] = [row["id"] for row in order]
     return result
 
 

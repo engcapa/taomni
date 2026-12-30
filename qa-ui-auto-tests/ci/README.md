@@ -240,9 +240,9 @@ uploads must succeed. Lifecycle hosts are distinct. Handshakes use the current h
 Pinned full runs without a release roster can share one keyless ARM64 VM for the
 two signed pairs (three-hour estimate). With a matching runtime and a five-hour
 budget including build time, each early Mac takes one signed pair instead. The
-runtime releases the second Mac early. All 15 host uploads still gate signing.
-Every shard keeps its own checkout, inputs and report. Other browsers run
-independently. Frontend checkouts keep cross-revision history and retry a stall.
+runtime releases the second Mac to run both preview-only browser shards before
+native services. All 15 host uploads still gate signing. Each shard keeps its own
+checkout, inputs and report. Frontend checkouts retain history and retry stalls.
 
 When GitHub confirms an ARM64 allocation failure, the summary can include
 `macos-capacity.json`. Each `inputs_by_shard` record is an exact manual dispatch

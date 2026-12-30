@@ -146,7 +146,7 @@ runs:
         if-no-files-found: warn
         retention-days: 14
     - name: Run the independent serial browser fixture last
-      if: ${{ !cancelled() && steps.verify.outcome == 'success' }}
+      if: ${{ !cancelled() && steps.verify.outcome == 'success' && !fromJSON(inputs.sequence).browsers_first }}
       uses: ./.github/actions/qa-macos-browser-next
       with:
         head: ${{ inputs.head }}

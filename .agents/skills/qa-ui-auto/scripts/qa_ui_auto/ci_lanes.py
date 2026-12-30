@@ -218,7 +218,8 @@ def attach_signed_pairs(plan, sha, groups, primary, recipes):
     build, peer = assignments
     original = groups["extra"][0].copy()
     second = original.pop("next_pair", None)
-    if build != dict(primary, next_pair=second) or peer != dict(groups["early"][0], next_pair=original):
+    expected_peer = dict(groups["early"][0], next_pair=original, browsers_first=True)
+    if build != dict(primary, next_pair=second) or peer != expected_peer:
         return None
     groups["early"] = [peer]
     groups["extra"] = []
