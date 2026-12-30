@@ -85,6 +85,9 @@ function History({ evidence, selected, onChoose, onLimit }: {
       review: evidence.previousFunding,
     })}</p> : <p role="status">{t(evidence.gap ? "orchestration.independentGap" : evidence.allCurrent
       ? "orchestration.independentTogether" : "orchestration.independentSeparate", { time: utc(evidence.asOfMs) })}</p>}
+    {evidence.priorUsage && <p data-testid="fleet-limited-earlier">{t("orchestration.limitedEarlier", {
+      amount: usd(evidence.priorUsage.settledNano), turns: evidence.priorUsage.turns, periods: evidence.priorUsage.periods,
+    })}</p>}
     {evidence.frozen && <p>{t("orchestration.independentFrozen")}</p>}
     {evidence.ambiguous && <p>{t("orchestration.independentAmbiguous")}</p>}
     {!evidence.previousFunding && <p>{t("orchestration.independentRunLimit")}</p>}

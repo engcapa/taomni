@@ -776,9 +776,12 @@ impl OrchestrationStore {
                         .to_string(),
                 )
             };
+            // An unchanged row may be part of an approved opening balance.
+            // Preserve its settlement time across later turns on this dispatch.
             self.conn.execute(
                 "UPDATE budget_reservations SET state=?4,settled_nano=?5,reserved_nano=?6,updated_at_ms=?7
-                 WHERE scope_key=?1 AND dispatch_id=?2 AND turn_id=?3",
+                 WHERE scope_key=?1 AND dispatch_id=?2 AND turn_id=?3
+                   AND (state IS NOT ?4 OR settled_nano IS NOT ?5 OR reserved_nano IS NOT ?6)",
                 params![scope,dispatch_id,turn,next,actual,floor,now],
             ).map_err(|e|store_err("reconcile budget turn",e))?;
             if next == "settled" {

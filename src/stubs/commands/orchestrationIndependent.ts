@@ -49,7 +49,9 @@ function evidence(header: Header, account: Budget, mode: string): IndependentEvi
       ...(state === "eligible" ? { reference: header.ticket.replaceAll("-", "").repeat(2) } : {}) });
   if (header.turns === 1 && mode === "restricted" && !frozen) {
     const row: IndependentAccount = { ...rows[1], state: "current" };
+    const earlier = new URLSearchParams(window.location.search).has("earlierPaid");
     return { accounts: [row], gap, ambiguous, frozen, allCurrent: true, previousFunding: "6".repeat(64),
+      ...(earlier ? { priorUsage: { settledNano: "1000000000", turns: 2, periods: 1 } } : {}),
       asOfMs: Date.now(), comparison: { ...comparison, accounts: 1, windows: [{ ...comparison.windows[1], turns: header.turns }] } };
   }
   if (mode === "partial") rows[1].reports[0].usedNano = "0";
@@ -176,15 +178,18 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
   if (op.type === "cancel") return { status: "cancelled", ticket: header.ticket };
   const end = Date.UTC(2098, 6, 1);
   const paid = new URLSearchParams(window.location.search).has("paidLimit");
+  const earlier = paid && header.turns === 1 && new URLSearchParams(window.location.search).has("earlierPaid");
   if (op.type !== "advance" || op.checked !== 0 || header.checked !== 0
-    || !/^[1-9]\d{0,17}$/.test(terms.limitNano) || BigInt(terms.limitNano) > (paid ? 3000000001n : 4000000001n)
+    || !/^[1-9]\d{0,17}$/.test(terms.limitNano) || BigInt(terms.limitNano) > (earlier ? 2000000001n : paid ? 3000000001n : 4000000001n)
     || terms.resetAtMs > end) throw new Error("Native approval required");
   header.checked = header.turns;
   limited = { header, terms };
   const view = evidence(header, account, "restricted");
   return { ...header, terms, ...view, status: "review", review: "8".repeat(64), validUntilMs: end,
     consents: view.accounts.map((a, i) => ({ accountAlias: a.accountAlias, reference: String(i).repeat(64),
-      ...(!a.current ? { type: "exclude" } : paid ? { type: "continue", limitNano: "4000000001",
+      ...(!a.current ? { type: "exclude" } : earlier ? { type: "carry", limitNano: "4000000001",
+        settledNano: "1000000000", earlierNano: "1000000000", earlierPeriods: 1, earlierTurns: 2,
+        remainingNano: "2000000001", turns: 1, resetAtMs: end } : paid ? { type: "continue", limitNano: "4000000001",
         settledNano: "1000000000", remainingNano: "3000000001", turns: 1, resetAtMs: end }
         : { type: "include", limitNano: "4000000001", resetAtMs: end }) })) };
 }

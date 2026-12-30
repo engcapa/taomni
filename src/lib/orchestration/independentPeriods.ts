@@ -19,6 +19,7 @@ export type IndependentRoute = Pick<IndependentTarget, "scopeKey" | "renewalRevi
 
 export type IndependentEvidence = {
   accounts: IndependentAccount[]; asOfMs: number; comparison: WindowComparison;
+  priorUsage?: { settledNano: string; turns: number; periods: number };
   frozen: boolean; ambiguous: boolean; gap: boolean; allCurrent: boolean; previousFunding?: string;
 };
 
@@ -67,6 +68,13 @@ function matchesHistory(row: IndependentAccount, windows: BillingWindow[], asOf:
 // An internal gap cannot be silently converted to an ended subscription.
 export function validIndependentEvidence(view: IndependentEvidence, reset: number, turns: number) {
   const hasPredecessor = Object.hasOwn(view, "previousFunding");
+  if (Object.hasOwn(view, "priorUsage")) {
+    const used = view.priorUsage;
+    if (!hasPredecessor || !used || !fields(used, 3) || typeof used.settledNano !== "string"
+      || !/^[1-9]\d{0,17}$/.test(used.settledNano) || !Number.isSafeInteger(used.turns)
+      || !Number.isSafeInteger(used.periods) || used.periods < 1 || used.periods > 31
+      || used.turns < used.periods || used.turns + turns > PERIOD_LIMIT) return false;
+  }
   if (hasPredecessor && (!digest(view.previousFunding) || !view.allCurrent || view.frozen || view.ambiguous || view.gap)) return false;
   if (!date(view.asOfMs) || view.asOfMs < reset || view.asOfMs > Date.now()
     || !validWindowComparison(view.comparison, reset, turns, false)
@@ -144,11 +152,11 @@ export async function inspectIndependent(generation: string, target: Independent
     && view.selecting === !!choice) return { status, progress };
   if (!previous || progress.checked !== turns || !date(view.asOfMs) || view.asOfMs < resetAtMs
     || view.asOfMs > Date.now()) throw new Error();
-  if (!choice && status === "compared" && fields(view, prior ? 18 : 17)
+  if (!choice && status === "compared" && fields(view, (prior ? 18 : 17) + Number(Object.hasOwn(view, "priorUsage")))
     && view.previousFunding === previousFunding && validIndependentEvidence(view, resetAtMs, turns)) {
     const { accounts, comparison, allCurrent, frozen, ambiguous, gap, asOfMs } = view;
     return { status, progress, evidence: { accounts, comparison, allCurrent, frozen, ambiguous, gap, asOfMs,
-      ...(prior ? { previousFunding } : {}) } };
+      ...(prior ? { previousFunding } : {}), ...(view.priorUsage ? { priorUsage: view.priorUsage } : {}) } };
   }
   const { route } = view;
   if (account && status === "selected" && fields(view, 12) && fields(route, 7)

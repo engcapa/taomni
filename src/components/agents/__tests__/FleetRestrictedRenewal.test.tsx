@@ -407,3 +407,76 @@ it("does not offer a previous-payor review without the matching original restric
   absent("limited-recheck");
   expect(el("limited-open")).toBeEnabled();
 });
+
+const recurring = continued + "&earlierPaid=1";
+
+async function checkCarry(amount = "2.000000001") {
+  await entry(recurring);
+  click("limited-recheck");
+  expect(await ready("limited-earlier")).toHaveTextContent("Earlier charges of USD 1");
+  expect(el("limited-earlier")).toHaveTextContent("Billed turns checked 2");
+  click("limited-open");
+  edit("limited-amount", amount);
+  edit("limited-end", deadline);
+}
+
+it("deducts older and current charges and submits one decision for all paid periods", async () => {
+  await checkCarry();
+  click("limited-review");
+  await ready("limited-summary");
+  const decision = el("limited-member-1").parentElement;
+  for (const sentence of ["Previously settled USD 1 (periods 1, turns 2)", "Settled this period USD 1 (turns 1)",
+    "Only USD 2.000000001 remains available"]) expect(decision).toHaveTextContent(sentence);
+  click("limited-member-1");
+  click("limited-agree");
+  click("limited-apply");
+  const dialog = await screen.findByTestId("confirm-dialog-message");
+  expect(dialog).toHaveTextContent("Previously settled USD 1");
+  expect(dialog).toHaveTextContent("Settled this period USD 1");
+  expect(dialog).toHaveTextContent(previousReview);
+  invoke.mockImplementationOnce(async (_, { request }) => {
+    const result = acknowledgement(request.action.operation);
+    result.budget.limitNano = "2000000001";
+    return { generation: request.generation, result: { ...result, previousFunding: previousReview } };
+  });
+  await act(async () => { fireEvent.click(confirm()); });
+  expect(await ready("limited-active")).toHaveTextContent("1 approved");
+  expect(writes()).toHaveLength(1);
+  expect(writes()[0].consents[0]).toMatchObject({ type: "carry", earlierPeriods: 1, earlierTurns: 2,
+    turns: 1, earlierNano: "1000000000", settledNano: "1000000000", remainingNano: "2000000001" });
+});
+
+it("cannot reuse an earlier payment even by one nanodollar", async () => {
+  await checkCarry("2.000000002");
+  click("limited-review");
+  await ready("limited-error");
+  absent("limited-apply");
+  expect(writes()).toHaveLength(0);
+});
+
+it.each(["missing", "old", "periods", "swapped", "downgrade", "turns"])("blocks a %s historical summary before consent", async (mode) => {
+  await checkCarry("1");
+  invoke.mockImplementation(async (cmd, args) => {
+    const result = await invokeOrchestration(cmd, args) as {
+      result?: { status: string; consents: Record<string, unknown>[]; priorUsage?: Record<string, unknown> };
+    };
+    if (result.result?.status === "review") {
+      const data = result.result;
+      const row = data.consents[0];
+      if (mode === "missing") delete data.priorUsage;
+      if (mode === "old") data.priorUsage!.settledNano = "0";
+      if (mode === "periods") row.earlierPeriods = 2;
+      if (mode === "turns") row.earlierTurns = 1;
+      if (mode === "swapped") Object.assign(row, { settledNano: "1100000000", earlierNano: "900000000" });
+      if (mode === "downgrade") {
+        for (const key of ["earlierTurns", "earlierPeriods", "earlierNano"]) delete row[key];
+        Object.assign(row, { type: "continue", remainingNano: "3000000001" });
+      }
+    }
+    return result;
+  });
+  click("limited-review");
+  await ready("limited-error");
+  absent("limited-summary");
+  expect(writes()).toHaveLength(0);
+});

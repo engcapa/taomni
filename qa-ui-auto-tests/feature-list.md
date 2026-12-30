@@ -16855,6 +16855,10 @@ controls:
   selector: '[data-testid="fleet-limited-active"]'
   kind: display
   optional: true
+- id: fleet-limited-earlier
+  selector: '[data-testid="fleet-limited-earlier"]'
+  kind: display
+  optional: true
 - id: fleet-limited-recheck
   selector: '[data-testid="fleet-limited-recheck"]'
   kind: interactive
@@ -21556,6 +21560,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R781–R785 的 TC-AGENT-187 同时核对更早的已付期间、本次关账与原个人限额，验证纳美元上界、重复复核、取消与丢失回执。真实多期重开、原审批与旧扣款变动后的预留回滚需分别取证。
 
 R776–R780 的 TC-AGENT-186 覆盖主窗口另选一个同目录公开头文件。本人复核所选两个文件和接收者、独立确认或取消，只读查看定义和分文件引用，撤回或核对不确定回执。Linux 固定 clangd、真实 Worker CLI 和隔离进程的验证另由受控托管环境提供。
 

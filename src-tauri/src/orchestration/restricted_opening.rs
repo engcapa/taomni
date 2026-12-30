@@ -17,6 +17,80 @@ pub(super) struct Opening {
     settled: String,
     turns: usize,
     digest: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    earlier: Vec<Earlier>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Earlier {
+    closing: i64,
+    settled: String,
+    turns: usize,
+    digest: String,
+}
+
+const MAX_PERIODS: usize = 32;
+const MAX_TURNS: usize = 1024;
+
+fn check_entry(settled: &str, turns: usize, digest: &str) -> Result<u128> {
+    let value = amount(settled)?;
+    if value == 0
+        || !(1..=MAX_TURNS).contains(&turns)
+        || digest.len() != 64
+        || !digest
+            .bytes()
+            .all(|c| c.is_ascii_digit() || matches!(c, b'a'..=b'f'))
+    {
+        return Err(reset_required());
+    }
+    Ok(value)
+}
+
+impl Opening {
+    fn totals(&self) -> Result<(u128, usize)> {
+        let mut total = check_entry(&self.settled, self.turns, &self.digest)?;
+        let mut turns = self.turns;
+        if self.earlier.len() >= MAX_PERIODS {
+            return Err(reset_required());
+        }
+        let mut previous = 0;
+        for item in &self.earlier {
+            if item.closing <= previous {
+                return Err(reset_required());
+            }
+            let signed = check_entry(&item.settled, item.turns, &item.digest)?;
+            total = total.checked_add(signed).ok_or_else(reset_required)?;
+            turns = turns
+                .checked_add(item.turns)
+                .filter(|n| *n <= MAX_TURNS)
+                .ok_or_else(reset_required)?;
+            previous = item.closing;
+        }
+        Ok((total, turns))
+    }
+
+    fn prior(&self, closing: i64) -> Result<Vec<Earlier>> {
+        self.totals()?;
+        if self.earlier.len() + 1 >= MAX_PERIODS
+            || closing <= 0
+            || self.earlier.last().is_some_and(|p| p.closing >= closing)
+        {
+            return Err(reset_required());
+        }
+        let mut earlier = self.earlier.clone();
+        earlier.push(Earlier {
+            closing,
+            settled: self.settled.clone(),
+            turns: self.turns,
+            digest: self.digest.clone(),
+        });
+        Ok(earlier)
+    }
+
+    fn exact(&self, other: &Self) -> bool {
+        self.settled == other.settled && self.turns == other.turns && self.digest == other.digest
+    }
 }
 
 pub(super) fn present<'de, D: serde::Deserializer<'de>>(
@@ -116,6 +190,7 @@ impl Member {
             settled: total.to_string(),
             turns,
             digest: hex::encode(digest.finalize()),
+            earlier: Vec::new(),
         })
     }
 
@@ -126,6 +201,7 @@ impl Member {
         run_scope: &str,
         closing: i64,
         turns: &Paid,
+        baseline: Option<&(Member, i64)>,
         issued: i64,
         now: i64,
     ) -> Result<()> {
@@ -137,7 +213,13 @@ impl Member {
         {
             return Err(reset_required());
         }
-        let previous = self.paid(s, account, run_scope, closing, Some((turns, issued, now)))?;
+        let mut previous = self.paid(s, account, run_scope, closing, Some((turns, issued, now)))?;
+        if let Some((prior, period)) = baseline {
+            if *period >= closing {
+                return Err(reset_required());
+            }
+            previous.earlier = prior.history_before(*period)?;
+        }
         self.opening = Some(previous);
         self.recheck_opening(s, account, run_scope, closing, true)
     }
@@ -153,8 +235,25 @@ impl Member {
         let Some(opening) = &self.opening else {
             return Ok(());
         };
-        if &self.paid(s, account, run_scope, closing, None)? != opening {
+        let (used, turns) = opening.totals()?;
+        if used >= amount(&self.limit)?
+            || !opening.exact(&self.paid(s, account, run_scope, closing, None)?)
+        {
             return Err(reset_required());
+        }
+        // Re-read both ledger rows for each prior closing, including on
+        // later dispatch. An unchanged grand total alone cannot authorize it.
+        for entry in &opening.earlier {
+            if entry.closing >= closing {
+                return Err(reset_required());
+            }
+            let old = self.paid(s, account, run_scope, entry.closing, None)?;
+            if old.turns != entry.turns
+                || old.settled != entry.settled
+                || old.digest != entry.digest
+            {
+                return Err(reset_required());
+            }
         }
         if activating {
             self.same(s, account)?;
@@ -165,7 +264,7 @@ impl Member {
                     "SELECT (SELECT count(*) FROM budget_reservations WHERE scope_key=?1)=?2
                    AND NOT EXISTS(SELECT 1 FROM budget_cycle_rollovers WHERE scope_key=?1)
                    AND NOT EXISTS(SELECT 1 FROM budget_blocks WHERE scope_key=?1)",
-                    params![account, opening.turns as i64 + 1],
+                    params![account, turns as i64 + 1],
                     |r| r.get(0),
                 )
                 .map_err(|_| reset_required())?;
@@ -173,8 +272,8 @@ impl Member {
                 || b.previous_period_unresolved
                 || b.reset_at_ms != Some(self.end)
                 || b.limit_nano != self.limit
-                || b.total_committed_nano != opening.settled
-                || b.settled_nano != opening.settled
+                || b.total_committed_nano != used.to_string()
+                || b.settled_nano != used.to_string()
                 || b.blocked
                 || b.historical_settled_nano != "0"
                 || b.late_settled_carry_nano != "0"
@@ -192,15 +291,58 @@ impl Member {
         let Some(opening) = &self.opening else {
             return Ok(limit);
         };
-        let used = amount(&opening.settled)?;
-        if !(1..=1024).contains(&opening.turns)
-            || used == 0
-            || used >= limit
-            || opening.digest.len() != 64
-        {
+        let (used, _) = opening.totals()?;
+        limit
+            .checked_sub(used)
+            .filter(|left| *left > 0)
+            .ok_or_else(reset_required)
+    }
+
+    fn history_before(&self, previous: i64) -> Result<Vec<Earlier>> {
+        self.opening
+            .as_ref()
+            .map(|o| o.prior(previous))
+            .transpose()
+            .map(Option::unwrap_or_default)
+    }
+
+    pub(super) fn follows(&self, prior: &Self, previous: i64) -> Result<()> {
+        let Some(opening) = self.opening.as_ref() else {
+            return Err(reset_required());
+        };
+        if opening.earlier != prior.history_before(previous)? {
             return Err(reset_required());
         }
-        limit.checked_sub(used).ok_or_else(reset_required)
+        let mut initial = self.clone();
+        initial.opening = prior.opening.clone();
+        if &initial != prior {
+            return Err(reset_required());
+        }
+        Ok(())
+    }
+
+    pub(in crate::orchestration) fn billed_turns(&self) -> Result<usize> {
+        self.opening
+            .as_ref()
+            .map_or(Ok(0), |o| o.totals().map(|(_, turns)| turns))
+    }
+
+    pub(in crate::orchestration) fn prior_summary(&self) -> Result<Option<(String, usize, usize)>> {
+        let Some(o) = &self.opening else {
+            return Ok(None);
+        };
+        if o.earlier.is_empty() {
+            return Ok(None);
+        }
+        let (total, turns) = o.totals()?;
+        let earlier = total
+            .checked_sub(amount(&o.settled)?)
+            .ok_or_else(reset_required)?;
+        Ok(Some((
+            earlier.to_string(),
+            turns - o.turns,
+            o.earlier.len(),
+        )))
     }
 
     pub(in crate::orchestration) fn paid_summary(&self) -> Option<(String, usize)> {
@@ -222,5 +364,72 @@ impl super::Funding {
             member.recheck_opening(s, account, scope, self.previous, true)?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn earlier(closing: i64) -> Earlier {
+        Earlier {
+            closing,
+            turns: 1,
+            settled: "7".into(),
+            digest: "a".repeat(64),
+        }
+    }
+
+    fn billed() -> Opening {
+        Opening {
+            settled: "2".into(),
+            turns: 1,
+            digest: "b".repeat(64),
+            earlier: vec![],
+        }
+    }
+
+    #[test]
+    fn r781_single_opening_keeps_its_original_canonical_encoding_but_null_history_is_invalid() {
+        let original = billed();
+        let value = json!({"settled":"2","turns":1,"digest":"b".repeat(64)});
+        assert_eq!(json!(original), value);
+        assert!(serde_json::from_value::<Opening>(value.clone()).unwrap() == original);
+        for bad in [serde_json::Value::Null, json!({}), json!([{"closing":2}])] {
+            let mut changed = value.clone();
+            changed["earlier"] = bad;
+            assert!(serde_json::from_value::<Opening>(changed).is_err());
+        }
+    }
+
+    #[test]
+    fn r781_paid_history_has_bounded_ordered_closings_and_cannot_overflow_or_truncate() {
+        let mut initial = billed();
+        initial.earlier = (1..=31).map(earlier).collect();
+        assert_eq!(initial.totals().unwrap(), (219, 32));
+        assert!(initial.prior(32).is_err());
+        let mut changed = initial.clone();
+        changed.earlier.push(earlier(32));
+        assert!(changed.totals().is_err());
+        for index in 0..8 {
+            let mut invalid = initial.clone();
+            match index {
+                0 => invalid.earlier[1].closing = 1,
+                1 => invalid.earlier[0].closing = 0,
+                2 => invalid.earlier[2].turns = 1024,
+                3 => invalid.earlier[2].turns = 0,
+                4 => invalid.earlier[10].settled = "07".into(),
+                5 => invalid.earlier[30].settled = u128::MAX.to_string(),
+                6 => invalid.earlier[1].digest = "X".repeat(64),
+                _ => invalid.settled = "0".into(),
+            }
+            assert!(invalid.totals().is_err());
+        }
+        initial.earlier.clear();
+        initial.turns = 1023;
+        initial.earlier.push(earlier(10));
+        assert_eq!(initial.totals().unwrap(), (9, 1024));
+        assert!(initial.prior(10).is_err());
+        assert!(initial.prior(9).is_err());
     }
 }

@@ -177,6 +177,7 @@ impl Snapshot {
         let mut identities = BTreeMap::new();
         let mut routes = BTreeMap::new();
         let mut accounts = Vec::with_capacity(lines.len());
+        let mut earlier = None;
         let (frozen, version) = {
             let s = owner.store_guard()?;
             lease.check(owner)?;
@@ -217,7 +218,7 @@ impl Snapshot {
                     return Err(changed());
                 }
                 let alias = row["accountAlias"].as_str().ok_or_else(changed)?;
-                super::limits::current_member(
+                let (member, _, _, _) = super::limits::current_member(
                     &s,
                     run_id,
                     reset,
@@ -226,6 +227,7 @@ impl Snapshot {
                     now,
                     Some(review),
                 )?;
+                earlier = member.prior_summary()?;
             }
             if funding::direct(&s, run_id)? != direct {
                 return Err(changed());
@@ -252,6 +254,9 @@ impl Snapshot {
         let mut view = verified.view;
         if let Some(previous) = predecessor {
             view["previousFunding"] = json!(previous);
+            if let Some((settled, turns, periods)) = earlier {
+                view["priorUsage"] = json!({"settledNano":settled,"turns":turns,"periods":periods});
+            }
         }
         view["accounts"] = json!(accounts);
         view["gap"] = json!(reports.gap);

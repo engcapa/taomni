@@ -51,6 +51,18 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Consent {
         reset_at_ms: i64,
         reference: String,
     },
+    Carry {
+        account_alias: String,
+        limit_nano: String,
+        settled_nano: String,
+        remaining_nano: String,
+        turns: usize,
+        earlier_nano: String,
+        earlier_turns: usize,
+        earlier_periods: usize,
+        reset_at_ms: i64,
+        reference: String,
+    },
     Exclude {
         account_alias: String,
         reference: String,
@@ -198,14 +210,34 @@ impl Offer {
             total = total.checked_add(available).ok_or_else(invalid)?;
             until = until.min(reset_at_ms);
             let decision = if let Some((settled_nano, turns)) = member.paid_summary() {
-                Consent::Continue {
-                    account_alias,
-                    limit_nano,
-                    settled_nano,
-                    remaining_nano: available.to_string(),
-                    turns,
-                    reset_at_ms,
-                    reference,
+                if let Some((earlier_nano, earlier_turns, earlier_periods)) =
+                    member.prior_summary()?
+                {
+                    if predecessor.is_none() {
+                        return Err(changed());
+                    }
+                    Consent::Carry {
+                        account_alias,
+                        limit_nano,
+                        settled_nano,
+                        remaining_nano: available.to_string(),
+                        turns,
+                        earlier_nano,
+                        earlier_turns,
+                        earlier_periods,
+                        reset_at_ms,
+                        reference,
+                    }
+                } else {
+                    Consent::Continue {
+                        account_alias,
+                        limit_nano,
+                        settled_nano,
+                        remaining_nano: available.to_string(),
+                        turns,
+                        reset_at_ms,
+                        reference,
+                    }
                 }
             } else {
                 Consent::Include {

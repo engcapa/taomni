@@ -200,13 +200,27 @@ pub(super) fn current_member(
     {
         return Err(changed());
     }
+    let baseline = predecessor
+        .map(|review| {
+            crate::orchestration::budget_cycles::restricted::Member::predecessor(
+                s,
+                &format!("run:{run}"),
+                closing,
+                review,
+                now,
+            )
+        })
+        .transpose()?;
+    let earlier = baseline.as_ref().map_or(Ok(0), |(m, _)| m.billed_turns())?;
+    let count = contribution
+        .turns
+        .len()
+        .checked_add(earlier)
+        .ok_or_else(changed)?;
     let (entry, paid) =
         match Entry::inspect(s, run, identity.clone(), &who, &Change::Withdraw {}, now) {
             Ok(original) => (original, false),
-            Err(_) => (
-                Entry::settled(s, run, identity, &who, now, contribution.turns.len())?,
-                true,
-            ),
+            Err(_) => (Entry::settled(s, run, identity, &who, now, count)?, true),
         };
     if entry.reset <= now {
         return Err(changed());
@@ -235,6 +249,7 @@ pub(super) fn current_member(
             &format!("run:{run}"),
             closing,
             &contribution.turns,
+            baseline.as_ref(),
             issued,
             now,
         )?;

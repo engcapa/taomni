@@ -1,38 +1,26 @@
-//! A new decision can continue the sole original payer after the first
+//! A new decision can continue the sole original payer after each
 //! restricted period closes. The prior approval is a constraint, never
 //! authorization to write, replenish the account or choose another login.
 use super::{Funding, Member, OrchestrationStore, Result, latest, reset_required};
 use rusqlite::params;
 
 impl Member {
-    pub(in crate::orchestration) fn verify_predecessor(
-        &self,
+    pub(in crate::orchestration) fn predecessor(
         s: &OrchestrationStore,
         scope: &str,
-        account: &str,
         closing: i64,
         predecessor: &str,
         now: i64,
-    ) -> Result<()> {
+    ) -> Result<(Self, i64)> {
         let old = latest(s, scope)?.ok_or_else(reset_required)?;
-        if old.previous > old.at
-            || old.at >= closing
-            || old.next != closing
-            || closing > now
-            || self.end <= now
-            || self.opening.is_none()
-        {
+        if old.previous > old.at || old.at >= closing || old.next != closing || closing > now {
             return Err(reset_required());
         }
         let grant: Funding = serde_json::from_str(&old.raw).map_err(|_| reset_required())?;
         let [member] = grant.members.as_slice() else {
             return Err(reset_required());
         };
-        // This route covers the first fully paid restricted period. It
-        // cannot discard an earlier billed opening or another participant.
-        let mut initial = self.clone();
-        initial.opening = None;
-        if member != &initial || grant.review != predecessor {
+        if grant.review != predecessor || member.end <= now {
             return Err(reset_required());
         }
         let limit: String = s
@@ -59,7 +47,21 @@ impl Member {
             return Err(reset_required());
         }
         grant.verify(s, old.at)?;
-        member.same(s, account)?;
+        Ok((member.clone(), old.previous))
+    }
+
+    pub(in crate::orchestration) fn verify_predecessor(
+        &self,
+        s: &OrchestrationStore,
+        scope: &str,
+        account: &str,
+        closing: i64,
+        predecessor: &str,
+        now: i64,
+    ) -> Result<()> {
+        let (prior, period) = Self::predecessor(s, scope, closing, predecessor, now)?;
+        self.follows(&prior, period)?;
+        prior.same(s, account)?;
         self.recheck_opening(s, account, scope, closing, true)
     }
 }

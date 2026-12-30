@@ -6,8 +6,10 @@ import { fields, uuid } from "./workerOperation";
 
 type Terms = { limitNano: string; resetAtMs: number };
 type AccountUse = {
-  type: "continue"; settledNano: string; remainingNano: string; turns: number;
-};
+  settledNano: string; remainingNano: string; turns: number;
+} & ({ type: "continue" } | {
+  type: "carry"; earlierNano: string; earlierTurns: number; earlierPeriods: number;
+});
 type Consent = { accountAlias: string; reference: string } & (
   { type: "exclude" } | (Terms & ({ type: "include" } | AccountUse))
 );
@@ -71,8 +73,9 @@ function permitted(source: Rebuild, value: RestrictedReview) {
       if (row.type !== "exclude" || !fields(row, 3)) return false;
       continue;
     }
-    if (source.evidence.previousFunding && row.type !== "continue") return false;
-    if ((row.type !== "include" && row.type !== "continue") || !nano(row.limitNano) || !future(row.resetAtMs)
+    const usage = source.evidence.priorUsage;
+    if (source.evidence.previousFunding && row.type !== (usage ? "carry" : "continue")) return false;
+    if ((row.type !== "include" && row.type !== "continue" && row.type !== "carry") || !nano(row.limitNano) || !future(row.resetAtMs)
       || row.resetAtMs > account.reports.at(-1)!.endMs || row.resetAtMs < source.terms.resetAtMs) return false;
     earliest = Math.min(earliest, row.resetAtMs);
     if (row.type === "include") {
@@ -82,8 +85,10 @@ function permitted(source: Rebuild, value: RestrictedReview) {
     }
     const windows = source.evidence.comparison.windows.filter((w) => w.accountAlias === row.accountAlias);
     const original = account.reports.at(-1)!;
-    if (!fields(row, 8) || !nano(row.settledNano) || !nano(row.remainingNano)
-      || BigInt(row.settledNano) + BigInt(row.remainingNano) !== BigInt(row.limitNano)
+    if (row.type === "carry" && (!usage || !source.evidence.previousFunding || row.earlierNano !== usage.settledNano
+      || row.earlierTurns !== usage.turns || row.earlierPeriods !== usage.periods)) return false;
+    if (!fields(row, usage ? 11 : 8) || !nano(row.settledNano) || !nano(row.remainingNano)
+      || BigInt(usage?.settledNano ?? 0) + BigInt(row.settledNano) + BigInt(row.remainingNano) !== BigInt(row.limitNano)
       || !Number.isSafeInteger(row.turns) || row.turns < 1 || row.turns > source.turns
       || windows.length !== 1 || row.turns !== windows[0].turns || windows[0].held
       || windows[0].afterReset || windows[0].newer || windows[0].unmatched
@@ -123,7 +128,8 @@ export async function inspectRestricted(generation: string, source: Rebuild, pre
     || r.turns < (prior ? 1 : 2) || !same(r.terms, terms)) throw new Error();
   const progress = checkedProgress(r, previous);
   if (r.status === "scanning" && r.checked < r.turns && fields(r, 11)) return { progress };
-  if (!previous || r.status !== "review" || !fields(r, prior ? 22 : 21) || r.previousFunding !== prior || r.checked !== r.turns || r.asOfMs < evidence.asOfMs
+  if (!previous || r.status !== "review" || !fields(r, (prior ? 22 : 21) + Number(!!evidence.priorUsage))
+    || r.previousFunding !== prior || !identical(evidence.priorUsage, r.priorUsage) || r.checked !== r.turns || r.asOfMs < evidence.asOfMs
     || !validIndependentEvidence(r, source.resetAtMs, r.turns) || !eligibleForRebuild(r)
     || !identical(evidence.comparison, r.comparison) || !identical(evidence.accounts, r.accounts)
     || !permitted(source, r)) throw new Error();

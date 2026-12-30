@@ -154,6 +154,11 @@ export function FleetRestrictedRenewal({ generation, source, prior, evidence, tu
     return proposal.consents.map((item, i) => {
       const a = evidence.accounts[i];
       const who = { account: a.accountAlias, issuer: a.issuerAlias, provider: a.provider };
+      if (item.type === "carry") return t("orchestration.limitedCarry", {
+        ...who, amount: usd(item.limitNano), end: time(item.resetAtMs), turns: item.turns,
+        settled: usd(item.settledNano), remaining: usd(item.remainingNano), prior: usd(item.earlierNano),
+        priorTurns: item.earlierTurns, periods: item.earlierPeriods,
+      });
       if (item.type === "continue") return t("orchestration.limitedContinue", {
         ...who, amount: usd(item.limitNano), end: time(item.resetAtMs), turns: item.turns,
         settled: usd(item.settledNano), remaining: usd(item.remainingNano),
