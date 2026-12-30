@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 pub(super) struct Previous {
     pub(super) review: String,
     count: usize,
+    exits: Option<Vec<String>>,
 }
 
 impl Previous {
@@ -24,11 +25,48 @@ impl Previous {
         Ok(Self {
             review: review.to_owned(),
             count: group.unwrap_or(1),
+            exits: None,
         })
     }
 
     pub(super) fn group(&self) -> Option<usize> {
         (self.count > 1).then_some(self.count)
+    }
+
+    // An exit is a new decision for the next period only. The original
+    // number of payers remains mandatory throughout the closing scan.
+    pub(super) fn narrower(review: &str, count: usize, exits: &[String]) -> Result<Self> {
+        let mut prior = Self::confirmed(review, Some(count))?;
+        if exits.is_empty()
+            || exits.len() >= count
+            || exits.windows(2).any(|pair| pair[0] >= pair[1])
+            || exits.iter().any(|alias| {
+                alias.len() != 16
+                    || !alias
+                        .bytes()
+                        .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+            })
+        {
+            return Err(invalid());
+        }
+        prior.exits = Some(exits.to_vec());
+        Ok(prior)
+    }
+
+    pub(super) fn exits(&self) -> Option<&Vec<String>> {
+        self.exits.as_ref()
+    }
+
+    pub(super) fn leaving(&self, alias: &str) -> bool {
+        self.exits
+            .as_ref()
+            .is_some_and(|entries| entries.iter().any(|item| item == alias))
+    }
+
+    pub(super) fn publish_selection(&self, view: &mut Value) {
+        if let Some(entries) = self.exits() {
+            view["exitingAccounts"] = json!(entries);
+        }
     }
 
     pub(super) fn accepts(&self, count: usize) -> bool {
@@ -59,6 +97,17 @@ impl Previous {
     ) -> Result<()> {
         if !self.accepts(accounts.len()) {
             return Err(changed());
+        }
+        if let Some(exits) = self.exits() {
+            let matched: Vec<_> = accounts
+                .iter()
+                .filter_map(|row| row["accountAlias"].as_str())
+                .filter(|alias| self.leaving(alias))
+                .collect();
+            if matched.iter().copied().ne(exits.iter().map(String::as_str)) {
+                return Err(changed());
+            }
+            self.publish_selection(view);
         }
         let source = self.read(s, &format!("run:{run_id}"), reset, now)?;
         let mut history = Vec::new();

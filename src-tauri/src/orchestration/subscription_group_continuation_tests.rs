@@ -3,6 +3,9 @@
 use super::*;
 use crate::orchestration::budget_cycles::restricted::OriginalFunding;
 
+#[path = "subscription_subset_tests.rs"]
+mod subset;
+
 const NEXT: &str = "7777777777777777777777777777777777777777777777777777777777777777";
 
 struct Payer {

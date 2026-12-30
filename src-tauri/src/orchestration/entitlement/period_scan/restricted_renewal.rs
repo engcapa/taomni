@@ -28,46 +28,9 @@ impl Terms {
     }
 }
 
-#[derive(Deserialize, Serialize, PartialEq, Eq)]
-#[serde(
-    tag = "type",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase",
-    deny_unknown_fields
-)]
-pub(in crate::orchestration::billing_receipts::entitlement) enum Consent {
-    Include {
-        account_alias: String,
-        limit_nano: String,
-        reset_at_ms: i64,
-        reference: String,
-    },
-    Continue {
-        account_alias: String,
-        limit_nano: String,
-        settled_nano: String,
-        remaining_nano: String,
-        turns: usize,
-        reset_at_ms: i64,
-        reference: String,
-    },
-    Carry {
-        account_alias: String,
-        limit_nano: String,
-        settled_nano: String,
-        remaining_nano: String,
-        turns: usize,
-        earlier_nano: String,
-        earlier_turns: usize,
-        earlier_periods: usize,
-        reset_at_ms: i64,
-        reference: String,
-    },
-    Exclude {
-        account_alias: String,
-        reference: String,
-    },
-}
+#[path = "renewal_payers.rs"]
+mod payers;
+use payers::Consent;
 
 #[derive(Deserialize)]
 #[serde(
@@ -98,6 +61,15 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         previous_accounts: usize,
         terms: Terms,
     },
+    RecheckSubset {
+        run_id: String,
+        scope_key: String,
+        renewal_review: String,
+        previous_funding: String,
+        previous_accounts: usize,
+        exiting_accounts: Vec<String>,
+        terms: Terms,
+    },
     Advance {
         ticket: String,
         checked: usize,
@@ -115,6 +87,8 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         previous_funding: Option<String>,
         #[serde(default, deserialize_with = "present_count")]
         previous_accounts: Option<usize>,
+        #[serde(default, deserialize_with = "present_exits")]
+        exiting_accounts: Option<Vec<String>>,
         consents: Vec<Consent>,
         confirmed: bool,
         restrict_dispatch: bool,
@@ -126,6 +100,12 @@ fn present_review<'de, D: serde::Deserializer<'de>>(
     d: D,
 ) -> std::result::Result<Option<String>, D::Error> {
     String::deserialize(d).map(Some)
+}
+
+fn present_exits<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<Vec<String>>, D::Error> {
+    Vec::<String>::deserialize(d).map(Some)
 }
 
 fn present_count<'de, D: serde::Deserializer<'de>>(
@@ -237,10 +217,31 @@ impl Offer {
                 original.as_ref(),
             )?;
             let available = member.capacity()?;
-            total = total.checked_add(available).ok_or_else(invalid)?;
+            let leaving = predecessor
+                .as_ref()
+                .is_some_and(|p| p.leaving(&account_alias));
+            if !leaving {
+                total = total.checked_add(available).ok_or_else(invalid)?;
+            }
             until = until.min(reset_at_ms);
             let decision = if let Some((settled_nano, turns)) = member.paid_summary() {
-                if let Some((earlier_nano, earlier_turns, earlier_periods)) =
+                if leaving {
+                    let (earlier_nano, earlier_turns, earlier_periods) = member
+                        .prior_summary()?
+                        .unwrap_or_else(|| ("0".to_owned(), 0, 0));
+                    Consent::Leave {
+                        account_alias,
+                        limit_nano,
+                        settled_nano,
+                        remaining_nano: available.to_string(),
+                        turns,
+                        earlier_nano,
+                        earlier_turns,
+                        earlier_periods,
+                        reset_at_ms,
+                        reference,
+                    }
+                } else if let Some((earlier_nano, earlier_turns, earlier_periods)) =
                     member.prior_summary()?
                 {
                     if predecessor.is_none() {
@@ -270,6 +271,9 @@ impl Offer {
                     }
                 }
             } else {
+                if leaving {
+                    return Err(changed());
+                }
                 Consent::Include {
                     account_alias,
                     limit_nano,
@@ -318,9 +322,10 @@ impl Offer {
 
     fn approved(&self, op: &Operation) -> bool {
         matches!(op,Operation::Confirm{scope_key,renewal_review,terms,consents,confirmed:true,
-              restrict_dispatch:true,review, previous_funding,previous_accounts,..}
+              restrict_dispatch:true,review, previous_funding,previous_accounts,exiting_accounts,..}
               if previous_funding.as_ref()==self.predecessor.as_ref().map(|p|&p.review)
               && *previous_accounts==self.predecessor.as_ref().and_then(Previous::group)
+              && exiting_accounts.as_ref()==self.predecessor.as_ref().and_then(Previous::exits)
               && scope_key==&self.intent.scope && renewal_review==&self.intent.renewal
               && terms==&self.terms && consents==&self.consents && review==&self.review)
     }
@@ -377,9 +382,11 @@ impl Offer {
             {
                 return Err(changed());
             }
-            if let Some(review) = &fresh.predecessor {
-                review.read(s, scope, fresh.previous, now)?.verify_members(s, &fresh.scopes, &fresh.members)?;
+            let original = fresh.predecessor.as_ref().map(|p|p.read(s,scope,fresh.previous,now)).transpose()?;
+            if let Some(prior) = &original {
+                prior.verify_members(s, &fresh.scopes, &fresh.members)?;
             }
+            let (approved_members, approved_scopes)=fresh.retained()?;
             let human = AuthenticatedPrincipal::desktop_human("main", now);
             let funding = Funding::new(
                 s,
@@ -388,9 +395,9 @@ impl Offer {
                 fresh.previous,
                 fresh.terms.reset_at_ms,
                 fresh.terms.limit_nano.clone(),
-                fresh.members,
+                approved_members,
             );
-            funding.check_openings(s, scope, &fresh.scopes)?;
+            funding.check_openings(s, scope, &approved_scopes)?;
             s.renew_funded_cycle(
                 &human,
                 scope,
@@ -402,11 +409,16 @@ impl Offer {
                 Some(&funding),
             )?;
             let operation = funding.record(s, scope, now)?;
-            funding.check_openings(s, scope, &fresh.scopes)?;
+            funding.check_openings(s, scope, &approved_scopes)?;
+            if fresh.predecessor.as_ref().and_then(Previous::exits).is_some() {
+                // Refuse a write-side change even to the payer who is leaving.
+                original.as_ref().ok_or_else(changed)?.verify_members(s, &fresh.scopes, &fresh.members)?;
+            }
             let current = run_budget::status(s, scope)?;
             lease.check(owner)?;
             if now_ms() >= fresh.terms.reset_at_ms
                 || current["restrictedFunding"]["review"] != fresh.review
+                || current["restrictedFunding"]["accounts"] != approved_scopes.len()
                 || current["resetAtMs"] != fresh.terms.reset_at_ms
                 || current["limitNano"] != fresh.terms.limit_nano
                 || !owner.period_scans.restricted.remove(&lease.id, lease.epoch)
@@ -417,6 +429,7 @@ impl Offer {
                 "renewalReview":fresh.intent.renewal,"terms":fresh.terms,"consents":fresh.consents,
                 "operationId":operation,"budget":current});
             if let Some(previous) = fresh.predecessor {
+                previous.publish_selection(&mut receipt);
                 receipt["previousFunding"] = json!(previous.review);
                 if let Some(count) = previous.group() {
                     receipt["previousAccounts"] = json!(count);
@@ -472,6 +485,13 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
             terms,
             ..
         }
+        | Operation::RecheckSubset {
+            run_id,
+            scope_key,
+            renewal_review,
+            terms,
+            ..
+        }
         | Operation::RecheckGroup {
             run_id,
             scope_key,
@@ -483,6 +503,16 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
                 Operation::Recheck {
                     previous_funding, ..
                 } => Some(Previous::confirmed(previous_funding, None)?),
+                Operation::RecheckSubset {
+                    previous_funding,
+                    previous_accounts,
+                    exiting_accounts,
+                    ..
+                } => Some(Previous::narrower(
+                    previous_funding,
+                    *previous_accounts,
+                    exiting_accounts,
+                )?),
                 Operation::RecheckGroup {
                     previous_funding,
                     previous_accounts,
@@ -538,6 +568,9 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
         if batch.job.checked < batch.job.total {
             let mut view = batch.job.response("scanning", Some(&lease));
             view["terms"] = json!(terms);
+            if let Some(prior) = &batch.predecessor {
+                prior.publish_selection(&mut view);
+            }
             let _guard = owner.authority_guard(COMMAND, epoch)?;
             queue.publish(&lease, Phase::Page(batch, terms))?;
             return Ok(view);

@@ -33,7 +33,7 @@ type Props = {
 };
 
 type State = { phase: "busy" | "paused"; progress?: PeriodProgress; choice?: IndependentChoice; previous?: string }
-  | { phase: "compared"; progress: PeriodProgress; evidence: IndependentEvidence; selected?: string; limitAccount?: string; rebuild?: boolean }
+  | { phase: "compared"; progress: PeriodProgress; evidence: IndependentEvidence; selected?: string; limitAccount?: string; rebuild?: boolean; subset?: boolean }
   | { phase: "absent" | "limit"; turns: number }
   | { phase: "error" | "stopped" };
 
@@ -165,14 +165,15 @@ export function FleetIndependentPeriods(props: Props) {
   const permitsRebuild = fleet((s) => s.capabilities.includes("billing.restrictedRenewal"));
   const continues = fleet((s) => s.capabilities.includes("billing.restrictedContinuation"));
   const prior = props.budget.restrictedFunding;
+  const subsets = fleet((s) => s.capabilities.includes("billing.restrictedSubset"));
   const groups = fleet((s) => s.capabilities.includes("billing.restrictedGroup"));
   const count = groups && prior && Number.isSafeInteger(prior.accounts) && prior.accounts >= 2 && prior.accounts <= 7
     ? prior.accounts : undefined;
   const eligible = permitsRebuild && continues && prior && (prior.accounts === 1 || count !== undefined)
     && prior.resetAtMs === target.resetAtMs && !props.budget.carryReview
     && !props.budget.actorRecoveryRequired && !props.budget.previousPeriodUnresolved ? prior.review : undefined;
-  const origin = eligible && JSON.stringify([eligible, count]);
-  const allowsRebuild = permitsRebuild && details && eligibleForRebuild(details.evidence)
+  const origin = eligible && JSON.stringify([eligible, count, count && subsets]);
+  const allowsRebuild = permitsRebuild && details && (!details.subset || subsets) && eligibleForRebuild(details.evidence)
     && (!details.evidence.previousFunding || (details.evidence.previousFunding === eligible
       && details.evidence.payerHistory?.length === count));
   const permitsLimit = fleet((s) => s.capabilities.includes("billing.independentLimit"));
@@ -277,11 +278,12 @@ export function FleetIndependentPeriods(props: Props) {
   if (details?.rebuild && allowsRebuild) {
     return <div className="space-y-2 break-words">
       <History evidence={details.evidence} onChoose={() => {}} />
-      <FleetRestrictedRenewal key={details.progress.ticket} generation={generation} source={target}
+      <FleetRestrictedRenewal subset={details.subset} key={details.progress.ticket} generation={generation} source={target}
         prior={props.budget} turns={details.progress.turns} evidence={details.evidence}
         live={() => live(props) && fleet.getState().capabilities.includes("billing.restrictedRenewal")
           && (!details.evidence.previousFunding || fleet.getState().capabilities.includes("billing.restrictedContinuation"))
-          && (!details.evidence.payerHistory || fleet.getState().capabilities.includes("billing.restrictedGroup"))}
+          && (!details.evidence.payerHistory || fleet.getState().capabilities.includes("billing.restrictedGroup"))
+          && (!details.subset || fleet.getState().capabilities.includes("billing.restrictedSubset"))}
         close={() => { release(); restore.current = true; setState(undefined); }} onRenewed={props.onRenewed} />
     </div>;
   }
@@ -336,6 +338,11 @@ export function FleetIndependentPeriods(props: Props) {
         setState({ ...details, selected: undefined, rebuild: true });
       }}>{t(details.evidence.payerHistory ? "orchestration.limitedGroupNext"
           : details.evidence.previousFunding ? "orchestration.limitedNext" : "orchestration.limitedStart")}</Button>}
+      {allowsRebuild && details.evidence.payerHistory && subsets && <Button data-testid="fleet-limited-subset" onClick={() => {
+        if (!live(props) || !fleet.getState().capabilities.includes("billing.restrictedSubset")) return;
+        release();
+        setState({ ...details, selected: undefined, rebuild: true, subset: true });
+      }}>{t("orchestration.limitedSubset")}</Button>}
       {details.evidence.accounts.some((row) => row.reference) && <Button data-testid="fleet-independent-open"
         disabled={!choice} onClick={() => void check(undefined, choice)}>{t("orchestration.independentOpen")}</Button>}
     </>}

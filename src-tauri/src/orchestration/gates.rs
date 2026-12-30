@@ -322,6 +322,7 @@ impl OrchestrationStore {
                 "billing.restrictedRenewal".into(),
                 "billing.restrictedContinuation".into(),
                 "billing.restrictedGroup".into(),
+                "billing.restrictedSubset".into(),
                 "billing.periodRollover".into(),
                 "billing.accountRollover".into(),
                 "billing.accountRunsRollover".into(),

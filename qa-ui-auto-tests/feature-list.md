@@ -16979,6 +16979,26 @@ controls:
   selector: '[data-testid="fleet-limited-summary"]'
   kind: display
   optional: true
+- id: fleet-limited-subset
+  selector: '[data-testid="fleet-limited-subset"]'
+  kind: interactive
+  optional: true
+- id: fleet-limited-selection
+  selector: '[data-testid="fleet-limited-selection"]'
+  kind: display
+  optional: true
+- id: fleet-limited-exit-1
+  selector: '[data-testid="fleet-limited-exit-1"]'
+  kind: interactive
+  optional: true
+- id: fleet-limited-exit-2
+  selector: '[data-testid="fleet-limited-exit-2"]'
+  kind: interactive
+  optional: true
+- id: fleet-limited-reduced
+  selector: '[data-testid="fleet-limited-reduced"]'
+  kind: display
+  optional: true
 - id: fleet-limited-member-1
   selector: '[data-testid="fleet-limited-member-1"]'
   kind: interactive
@@ -22206,6 +22226,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R851–R855 的 TC-AGENT-201 要求原出资组逐户核销后单独选定退出方，保留其历史并核实剩余总额。撤销和无回执不允许重放，真实账户、并发及原生重启须托管。
 
 R846–R850 的 TC-AGENT-200 覆盖 Unix 本人核对原始发布及唯一公开暂存条目，按当前授权逐步披露并另存全新私有副本。支持复查已保存副本，未确认的结果保持单次保留，不重放或清理原工作树。实际 Git、目录权限、Vault 和重启另须托管验证。
 

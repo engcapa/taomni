@@ -170,14 +170,15 @@ export function personalLimitFixture(op: Record<string, unknown>) {
     validUntilMs: Date.UTC(2099, 0, 1), review: "9".repeat(64) };
 }
 
-let limited: { group: boolean; header: Header; terms: { limitNano: string; resetAtMs: number } } | undefined;
+let limited: { exitingAccounts?: string[]; group: boolean; header: Header; terms: { limitNano: string; resetAtMs: number } } | undefined;
 
 // Model the review only. A signed rollover or managed dispatch requires
 // the real writer and is deliberately unavailable to a browser example.
 export function restrictedFixture(op: Record<string, unknown>, run: Budget, account: Budget) {
   if (independentMode() !== "restricted" || run.resetAtMs > Date.now()) throw new Error();
-  if (op.type === "begin" || op.type === "recheck" || op.type === "recheckGroup") {
-    if (op.type === "recheckGroup" && (!run.restrictedFunding || op.previousFunding !== run.restrictedFunding.review
+  if (op.type === "begin" || op.type === "recheck" || op.type === "recheckGroup" || op.type === "recheckSubset") {
+    const subset = op.type === "recheckSubset";
+    if ((op.type === "recheckGroup" || subset) && (!run.restrictedFunding || op.previousFunding !== run.restrictedFunding.review
       || op.previousAccounts !== 2 || run.restrictedFunding.accounts !== 2)) throw new Error();
     if (op.type === "recheck" && (!run.restrictedFunding || op.previousFunding !== run.restrictedFunding.review)) throw new Error();
     if (op.scopeKey !== run.scopeKey || op.runId !== "run-billing-1" || op.renewalReview !== run.renewalReview
@@ -186,11 +187,15 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
     const header = { scopeKey: run.scopeKey, target: { runId: op.runId }, renewalReview: run.renewalReview,
       resetAtMs: run.resetAtMs, checked: 0, turns: op.type === "recheck" ? 1 : 2, limit: 1024, ticket: crypto.randomUUID(),
       expiresAtMs: Date.now() + 299_000 };
-    limited = { group: op.type === "recheckGroup", header, terms };
-    return { ...header, terms, status: "scanning" };
+    const entries = op.exitingAccounts;
+    if (subset && (!Array.isArray(entries) || entries.length !== 1
+      || !["1".repeat(16), "e".repeat(16)].includes(entries[0]))) throw new Error();
+    const selected = subset ? { exitingAccounts: [String((entries as string[])[0])] } : {};
+    limited = { ...selected, group: op.type === "recheckGroup" || subset, header, terms };
+    return { ...header, terms, ...selected, status: "scanning" };
   }
   if (!limited || op.ticket !== limited.header.ticket) throw new Error();
-  const { header, terms, group } = limited;
+  const { header, terms, group, exitingAccounts } = limited;
   limited = undefined;
   if (op.type === "cancel") return { status: "cancelled", ticket: header.ticket };
   const end = Date.UTC(2098, 6, 1);
@@ -200,11 +205,18 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
     || !/^[1-9]\d{0,17}$/.test(terms.limitNano) || BigInt(terms.limitNano) > (group ? 5000000002n : earlier ? 2000000001n : paid ? 3000000001n : 4000000001n)
     || terms.resetAtMs > end) throw new Error("Native approval required");
   header.checked = header.turns;
-  limited = { group, header, terms };
+  if (exitingAccounts && BigInt(terms.limitNano) > (exitingAccounts[0] === "1".repeat(16) ? 2000000001n : 3000000001n)) {
+    throw new Error("The retained payer cannot cover this total");
+  }
+  limited = { group, header, terms, exitingAccounts };
   const view = evidence(header, account, "restricted", group);
-  return { ...header, terms, ...view, status: "review", review: "8".repeat(64), validUntilMs: end,
+  return { ...header, terms, ...view, ...(exitingAccounts ? { exitingAccounts } : {}),
+    status: "review", review: "8".repeat(64), validUntilMs: end,
     consents: view.accounts.map((a, i) => ({ accountAlias: a.accountAlias, reference: String(i).repeat(64),
-      ...(!a.current ? { type: "exclude" } : earlier || (group && i === 1) ? { type: "carry", limitNano: "4000000001",
+      ...(exitingAccounts?.includes(a.accountAlias) ? { type: "leave", limitNano: "4000000001",
+        settledNano: "1000000000", earlierNano: i === 0 ? "0" : "1000000000", earlierPeriods: i, earlierTurns: i * 2,
+        remainingNano: i === 0 ? "3000000001" : "2000000001", turns: 1, resetAtMs: end }
+        : !a.current ? { type: "exclude" } : earlier || (group && i === 1) ? { type: "carry", limitNano: "4000000001",
         settledNano: "1000000000", earlierNano: "1000000000", earlierPeriods: 1, earlierTurns: 2,
         remainingNano: "2000000001", turns: 1, resetAtMs: end } : paid ? { type: "continue", limitNano: "4000000001",
         settledNano: "1000000000", remainingNano: "3000000001", turns: 1, resetAtMs: end }

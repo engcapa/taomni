@@ -8,19 +8,20 @@ type Terms = { limitNano: string; resetAtMs: number };
 type AccountUse = {
   settledNano: string; remainingNano: string; turns: number;
 } & ({ type: "continue" } | {
-  type: "carry"; earlierNano: string; earlierTurns: number; earlierPeriods: number;
+  type: "carry" | "leave"; earlierNano: string; earlierTurns: number; earlierPeriods: number;
 });
 type Consent = { accountAlias: string; reference: string } & (
   { type: "exclude" } | (Terms & ({ type: "include" } | AccountUse))
 );
-export type Rebuild = IndependentTarget & { terms: Terms; evidence: IndependentEvidence; turns: number };
-export type RestrictedReview = PeriodProgress & {
+type Selection = { exitingAccounts?: string[] };
+export type Rebuild = IndependentTarget & Selection & { terms: Terms; evidence: IndependentEvidence; turns: number };
+export type RestrictedReview = PeriodProgress & Selection & {
   review: string; terms: Terms; validUntilMs: number; consents: Consent[];
 };
 type Page = PeriodProgress & Omit<IndependentTarget, "runId"> & {
   status: string; target: { runId: string }; terms: Terms; limit: number;
 };
-type Receipt<T> = Pick<RestrictedReview, "review" | "terms" | "ticket" | "consents"> & {
+type Receipt<T> = Selection & Pick<RestrictedReview, "review" | "terms" | "ticket" | "consents"> & {
   previousFunding?: string; previousAccounts?: number;
   status: "applied"; operationId: string; scopeKey: string; renewalReview: string; budget: T;
 };
@@ -41,11 +42,24 @@ export function eligibleForRebuild(e: IndependentEvidence) {
     && e.accounts.some((a) => a.current) && e.accounts.every((a) => a.state === (a.current ? "running" : "ended"));
 }
 
+function validSelection(s: Rebuild) {
+  const exits = s.exitingAccounts;
+  if (!Object.hasOwn(s, "exitingAccounts")) return true;
+  if (!s.evidence.payerHistory || !Array.isArray(exits) || !exits.length || exits.length >= s.evidence.accounts.length) return false;
+  const sorted = s.evidence.accounts.map((a) => a.accountAlias).filter((alias) => exits.includes(alias));
+  return sorted.length === exits.length && sorted.every((alias, i) => alias === exits[i]);
+}
+
+function sameSelection(s: Rebuild, reply: Selection) {
+  return Object.hasOwn(s, "exitingAccounts") === Object.hasOwn(reply, "exitingAccounts")
+    && identical(s.exitingAccounts, reply.exitingAccounts);
+}
+
 function validSource(s: Rebuild) {
   return billingIdentifier(s.runId) && s.scopeKey === "run:" + s.runId && digest(s.renewalReview)
     && Number.isSafeInteger(s.resetAtMs) && s.resetAtMs > 0 && s.resetAtMs <= Date.now()
     && nano(s.terms.limitNano) && future(s.terms.resetAtMs) && eligibleForRebuild(s.evidence)
-    && validIndependentEvidence(s.evidence, s.resetAtMs, s.turns);
+    && validIndependentEvidence(s.evidence, s.resetAtMs, s.turns) && validSelection(s);
 }
 
 // Compare the reviewed, bounded JSON projections without assuming the IPC
@@ -59,7 +73,7 @@ function identical(a: unknown, b: unknown): boolean {
 }
 
 function permitted(source: Rebuild, value: RestrictedReview) {
-  if (!uuid(value.ticket) || !digest(value.review) || value.review === source.evidence.previousFunding || !same(value.terms, source.terms)
+  if (!sameSelection(source, value) || !uuid(value.ticket) || !digest(value.review) || value.review === source.evidence.previousFunding || !same(value.terms, source.terms)
     || !future(value.validUntilMs) || !future(value.expiresAtMs)
     || !Array.isArray(value.consents) || value.consents.length !== source.evidence.accounts.length) return false;
   let total = 0n;
@@ -75,8 +89,10 @@ function permitted(source: Rebuild, value: RestrictedReview) {
       continue;
     }
     const usage = source.evidence.payerHistory?.[i]?.earlier ?? source.evidence.priorUsage;
-    if (source.evidence.previousFunding && row.type !== (usage ? "carry" : "continue")) return false;
-    if ((row.type !== "include" && row.type !== "continue" && row.type !== "carry") || !nano(row.limitNano) || !future(row.resetAtMs)
+    const exiting = source.exitingAccounts?.includes(row.accountAlias) === true;
+    if ((row.type === "leave") !== exiting) return false;
+    if (source.evidence.previousFunding && row.type !== (exiting ? "leave" : usage ? "carry" : "continue")) return false;
+    if ((row.type !== "include" && row.type !== "continue" && row.type !== "carry" && row.type !== "leave") || !nano(row.limitNano) || !future(row.resetAtMs)
       || row.resetAtMs > account.reports.at(-1)!.endMs || row.resetAtMs < source.terms.resetAtMs) return false;
     earliest = Math.min(earliest, row.resetAtMs);
     if (row.type === "include") {
@@ -88,7 +104,9 @@ function permitted(source: Rebuild, value: RestrictedReview) {
     const original = account.reports.at(-1)!;
     if (row.type === "carry" && (!usage || !source.evidence.previousFunding || row.earlierNano !== usage.settledNano
       || row.earlierTurns !== usage.turns || row.earlierPeriods !== usage.periods)) return false;
-    if (!fields(row, usage ? 11 : 8) || !nano(row.settledNano) || !nano(row.remainingNano)
+    if (row.type === "leave" && (row.earlierNano !== (usage?.settledNano ?? "0")
+      || row.earlierTurns !== (usage?.turns ?? 0) || row.earlierPeriods !== (usage?.periods ?? 0))) return false;
+    if (!fields(row, usage || exiting ? 11 : 8) || !nano(row.settledNano) || !nano(row.remainingNano)
       || BigInt(usage?.settledNano ?? 0) + BigInt(row.settledNano) + BigInt(row.remainingNano) !== BigInt(row.limitNano)
       || !Number.isSafeInteger(row.turns) || row.turns < 1 || row.turns > source.turns
       || windows.length !== 1 || row.turns !== windows[0].turns || windows[0].held
@@ -97,7 +115,7 @@ function permitted(source: Rebuild, value: RestrictedReview) {
       || (windows[0].currency === "USD" && windows[0].netNano !== row.settledNano)) return false;
     // Non-USD windows are in the original unit. Only the verified Core
     // ledger can supply their USD settlement, never a renderer exchange rate.
-    total += BigInt(row.remainingNano);
+    if (!exiting) total += BigInt(row.remainingNano);
   }
   return value.validUntilMs === earliest && total >= BigInt(source.terms.limitNano);
 }
@@ -121,23 +139,27 @@ export async function inspectRestricted(generation: string, source: Rebuild, pre
   const { runId, scopeKey, renewalReview, terms, evidence } = source;
   const prior = evidence.previousFunding;
   const group = evidence.payerHistory?.length;
+  const exits = source.exitingAccounts;
   const r = await request<Page & IndependentEvidence & RestrictedReview>(generation, previous
     ? { type: "advance", ticket: previous.ticket, checked: previous.checked }
+    : exits ? { type: "recheckSubset", runId, scopeKey, renewalReview, terms, previousFunding: prior,
+      previousAccounts: group, exitingAccounts: exits }
     : group ? { type: "recheckGroup", runId, scopeKey, renewalReview, terms, previousFunding: prior, previousAccounts: group }
       : prior ? { type: "recheck", runId, scopeKey, renewalReview, terms, previousFunding: prior }
       : { type: "begin", runId, scopeKey, renewalReview, terms });
-  if (!r || !samePeriodTarget(r.target, source) || r.scopeKey !== scopeKey || r.renewalReview !== renewalReview
+  if (!r || !sameSelection(source, r) || !samePeriodTarget(r.target, source) || r.scopeKey !== scopeKey || r.renewalReview !== renewalReview
     || r.resetAtMs !== source.resetAtMs || r.limit !== PERIOD_LIMIT || r.turns !== source.turns
     || r.turns < (prior ? 1 : 2) || !same(r.terms, terms)) throw new Error();
   const progress = checkedProgress(r, previous);
-  if (r.status === "scanning" && r.checked < r.turns && fields(r, 11)) return { progress };
-  if (!previous || r.status !== "review" || !fields(r, (group ? 23 : prior ? 22 : 21) + Number(!!evidence.priorUsage))
+  if (r.status === "scanning" && r.checked < r.turns && fields(r, exits ? 12 : 11)) return { progress };
+  if (!previous || r.status !== "review" || !fields(r, (exits ? 24 : group ? 23 : prior ? 22 : 21) + Number(!!evidence.priorUsage))
     || !identical(evidence.payerHistory, r.payerHistory)
     || r.previousFunding !== prior || !identical(evidence.priorUsage, r.priorUsage) || r.checked !== r.turns || r.asOfMs < evidence.asOfMs
     || !validIndependentEvidence(r, source.resetAtMs, r.turns) || !eligibleForRebuild(r)
     || !identical(evidence.comparison, r.comparison) || !identical(evidence.accounts, r.accounts)
     || !permitted(source, r)) throw new Error();
-  return { progress, offer: { ...progress, review: r.review, terms, validUntilMs: r.validUntilMs, consents: r.consents } };
+  return { progress, offer: { ...progress, review: r.review, terms, validUntilMs: r.validUntilMs, consents: r.consents,
+    ...(exits ? { exitingAccounts: [...exits] } : {}) } };
 }
 
 export async function confirmRestricted<T>(generation: string, source: Rebuild, offer: RestrictedReview) {
@@ -150,8 +172,10 @@ export async function confirmRestricted<T>(generation: string, source: Rebuild, 
     type: "confirm", ticket, terms, review, consents, scopeKey, renewalReview, confirmed: true, restrictDispatch: true,
     ...(previousFunding ? { previousFunding } : {}),
     ...(previousAccounts ? { previousAccounts } : {}),
+    ...(source.exitingAccounts ? { exitingAccounts: source.exitingAccounts } : {}),
   });
-  if (!fields(r, previousAccounts ? 11 : previousFunding ? 10 : 9) || r.previousAccounts !== previousAccounts
+  if (!fields(r, source.exitingAccounts ? 12 : previousAccounts ? 11 : previousFunding ? 10 : 9)
+    || !sameSelection(source, r) || r.previousAccounts !== previousAccounts
     || Object.hasOwn(r, "previousAccounts") !== (previousAccounts !== undefined)
     || r.previousFunding !== previousFunding || r.status !== "applied" || !uuid(r.operationId) || r.operationId === ticket || r.ticket !== ticket
     || r.review !== review || r.scopeKey !== scopeKey || r.renewalReview !== renewalReview
