@@ -18219,6 +18219,14 @@ controls:
   selector: '[data-testid="fleet-login-provider"]'
   kind: interactive
   optional: true
+- id: fleet-login-next-window
+  selector: '[data-testid="fleet-login-next-window"]'
+  kind: interactive
+  optional: true
+- id: fleet-login-next-terms
+  selector: '[data-testid="fleet-login-next-terms"]'
+  kind: display
+  optional: true
 - id: fleet-login-choice
   selector: '[data-testid="fleet-login-choice"]'
   kind: interactive
@@ -18269,6 +18277,14 @@ controls:
   optional: true
 - id: fleet-login-active
   selector: '[data-testid="fleet-login-active"]'
+  kind: display
+  optional: true
+- id: fleet-login-next-schedule
+  selector: '[data-testid="fleet-login-next-schedule"]'
+  kind: interactive
+  optional: true
+- id: fleet-login-upcoming
+  selector: '[data-testid="fleet-login-upcoming"]'
   kind: display
   optional: true
 - id: fleet-login-schedule
@@ -21814,6 +21830,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R821–R825 的 TC-AGENT-195 复核恰好相接的凭据有效期、当前身份、禁止提前启用、对话框取消、回执不确定和待生效提示。真实签发、系统时钟切换、旧派发保护和到期暂停需原生取证。
 
 R816–R820 的 TC-AGENT-194 在 Windows 原 Agent 直接还原指令已移除、原始已提交日志仍在且仅清理部分主库时，按独立留存的原提交、整组、对应步骤三份记录核对一个剩余暂存主库。逐项声明原始归属及历史只读，切换证据、步骤、角色、结果或数量立即撤回示例。浏览器仅验证说明页，真实清理、权限、CLI 与普通重启单列托管。
 

@@ -15,7 +15,15 @@ export type Identity = {
   ceiling?: ChargeCeiling | null;
   limit?: ProviderLimit | null;
 };
+export type NextWindow = {
+  slotRef: string;
+  credentialGeneration: string;
+  startsAtMs: number;
+  expiresAtMs: number;
+};
+
 export type Catalog = {
+  nextWindows?: NextWindow[];
   generation: string;
   provider: Provider;
   items: Identity[];
@@ -24,7 +32,8 @@ export type Catalog = {
   requiresSelection: boolean;
   recheckReceipt?: RecheckReceipt;
   rotationReceipt?: {
-    kind: "schedule" | "cancel";
+    kind: "schedule" | "scheduleNext" | "cancel";
+    expiresAtMs?: number;
     atMs: number;
     slotRef: string;
     review: string;
@@ -35,6 +44,7 @@ export type Catalog = {
     accountAlias: string;
     credentialGeneration: string;
     available: boolean;
+    nextWindow?: NextWindow;
   } | null;
 };
 
@@ -54,6 +64,17 @@ function sameAccount(current: Identity, next: Identity) {
   return current.accountAlias === next.accountAlias && current.instanceAlias === next.instanceAlias
     && current.ceiling?.requestNanoUsd === next.ceiling?.requestNanoUsd
     && current.ceiling?.requests === next.ceiling?.requests && !!current.modelBroker === !!next.modelBroker;
+}
+
+function validFuture(row: NextWindow, current: Identity, known: Set<string>) {
+  return !!row && fields(row, 4) && digest(row.slotRef) && !known.has(row.slotRef)
+    && validTime(row.startsAtMs) && validTime(row.expiresAtMs) && row.startsAtMs < row.expiresAtMs
+    && validGeneration(row.credentialGeneration) && BigInt(row.credentialGeneration) > BigInt(current.credentialGeneration);
+}
+
+function sameWindow(a: NextWindow, b: NextWindow) {
+  return a.slotRef === b.slotRef && a.credentialGeneration === b.credentialGeneration
+    && a.startsAtMs === b.startsAtMs && a.expiresAtMs === b.expiresAtMs;
 }
 
 export function matches(report: Catalog, generation: string, provider: Provider) {
@@ -78,12 +99,27 @@ export function matches(report: Catalog, generation: string, provider: Provider)
     if (row.rotateAtMs !== undefined && (plan || !current || row.active || !validTime(row.rotateAtMs)
       || !sameAccount(current, row) || BigInt(row.credentialGeneration) <= BigInt(current.credentialGeneration))) return false;
   }
+  const windows = report.nextWindows;
+  if (windows !== undefined) {
+    if (plan || !current || !Array.isArray(windows) || !windows.length
+      || windows.length + report.items.length + report.unavailable > 33) return false;
+    for (const [index, row] of windows.entries()) {
+      if (!validFuture(row, current, known) || row.startsAtMs !== windows[0].startsAtMs
+        || (index > 0 && BigInt(row.credentialGeneration) <= BigInt(windows[index - 1].credentialGeneration))) return false;
+      known.add(row.slotRef);
+    }
+  }
   if (plan === undefined || plan === null) return true;
   if (!validTime(plan.atMs) || !digest(plan.slotRef) || !validGeneration(plan.credentialGeneration)
     || typeof plan.accountAlias !== "string" || !/^[a-f0-9]{16}$/.test(plan.accountAlias)
     || typeof plan.available !== "boolean" || (!current && !report.requiresSelection)) return false;
   if (current && (plan.accountAlias !== current.accountAlias
     || BigInt(plan.credentialGeneration) <= BigInt(current.credentialGeneration))) return false;
+  if (plan.nextWindow !== undefined) {
+    return !!current && !plan.available && report.items.length + report.unavailable < 33
+      && validFuture(plan.nextWindow, current, known) && plan.nextWindow.startsAtMs === plan.atMs
+      && plan.nextWindow.slotRef === plan.slotRef && plan.nextWindow.credentialGeneration === plan.credentialGeneration;
+  }
   const target = report.items.find((row) => row.slotRef === plan.slotRef);
   return plan.available === !!target && (!target || (!target.active && target.accountAlias === plan.accountAlias
     && target.credentialGeneration === plan.credentialGeneration && (!current || sameAccount(current, target))));
@@ -109,6 +145,18 @@ export function rotationApplied(before: Catalog, after: Catalog, next?: Identity
   return !!current && !!updated && sameIdentity(current, updated)
     && after.rotation?.available && after.rotation.slotRef === next.slotRef
     && after.rotation.atMs === next.rotateAtMs && after.items.some((row) => sameIdentity(row, next));
+}
+
+export function nextWindowApplied(before: Catalog, after: Catalog, row: NextWindow) {
+  if (!matches(after, before.generation, before.provider) || after.review === before.review
+    || !before.nextWindows?.some((choice) => sameWindow(row, choice))) return false;
+  const receipt = after.rotationReceipt;
+  const plan = after.rotation?.nextWindow;
+  const original = before.items.find((choice) => choice.active);
+  const current = after.items.find((choice) => choice.active);
+  return !!receipt && fields(receipt, 5) && receipt.kind === "scheduleNext" && receipt.review === before.review
+    && receipt.slotRef === row.slotRef && receipt.atMs === row.startsAtMs && receipt.expiresAtMs === row.expiresAtMs
+    && !!plan && sameWindow(row, plan) && !!original && !!current && sameIdentity(original, current);
 }
 
 export function recheckApplied(before: Catalog, after: Catalog, target: Identity, allow: boolean) {

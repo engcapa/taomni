@@ -1,0 +1,451 @@
+id: TC-AGENT-195
+title: Schedule a signed login beginning exactly when the active login expires
+description: Inspect a future signed login separately from usable accounts. Cancel and re-read an uncertain decision. A pending
+  credential is never shown as active or missing.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 185
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=account-rotation&nextWindow=1
+- vault_first_run: qa-agent-195
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-login-read"]'
+- press:
+    selector: '[data-testid="fleet-login-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-login-next-window"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-active"]'
+    contains: Revision 3
+- assert_not_visible: '[data-testid="fleet-login-choice"]'
+- assert_not_visible: '[data-testid="fleet-login-select"]'
+- assert_not_visible: '[data-testid="fleet-login-schedule"]'
+- assert_disabled: '[data-testid="fleet-login-next-schedule"]'
+- select_option:
+    selector: '[data-testid="fleet-login-next-window"]'
+    value: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+- assert_text:
+    selector: '[data-testid="fleet-login-next-terms"]'
+    contains: Revision 4
+- assert_text:
+    selector: '[data-testid="fleet-login-next-terms"]'
+    contains: '2098-01-01T00:00:00.000Z'
+- assert_text:
+    selector: '[data-testid="fleet-login-next-terms"]'
+    contains: '2099-01-01T00:00:00.000Z'
+- assert_text:
+    selector: '[data-testid="fleet-login-next-terms"]'
+    contains: cannot be used yet
+- assert_text:
+    selector: '[data-testid="fleet-login-next-terms"]'
+    contains: verify it again at expiry
+- assert_enabled: '[data-testid="fleet-login-next-schedule"]'
+- press:
+    selector: '[data-testid="fleet-login-next-schedule"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: claude-code
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Revision 3
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Revision 4
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: aaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '2098-01-01T00:00:00.000Z'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '2099-01-01T00:00:00.000Z'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: cannot be used early
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: new dispatches stop
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Existing dispatches keep their original login
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-login-next-schedule"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-active"]'
+    contains: Revision 3
+- assert_not_visible: '[data-testid="fleet-login-rotation"]'
+- press:
+    selector: '[data-testid="fleet-login-next-schedule"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: claude-code
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Revision 3
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Revision 4
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: aaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '2098-01-01T00:00:00.000Z'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '2099-01-01T00:00:00.000Z'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: cannot be used early
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: new dispatches stop
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Existing dispatches keep their original login
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-login-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-result"]'
+    contains: Change not confirmed
+- assert_not_visible: '[data-testid="fleet-login-rotation"]'
+- assert_not_visible: '[data-testid="fleet-login-next-schedule"]'
+- press:
+    selector: '[data-testid="fleet-login-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-login-next-window"]'
+- assert_disabled: '[data-testid="fleet-login-next-schedule"]'
+- select_option:
+    selector: '[data-testid="fleet-login-provider"]'
+    value: codex
+- assert_not_visible: '[data-testid="fleet-login-next-window"]'
+- press:
+    selector: '[data-testid="fleet-login-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-login-upcoming"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-rotation"]'
+    contains: Revision 4
+- assert_text:
+    selector: '[data-testid="fleet-login-upcoming"]'
+    contains: '2099-01-01T00:00:00.000Z'
+- assert_text:
+    selector: '[data-testid="fleet-login-upcoming"]'
+    contains: cannot be used yet
+- assert_text:
+    selector: '[data-testid="fleet-login-active"]'
+    contains: Revision 3
+- assert_not_visible: '[data-testid="fleet-login-next-schedule"]'
+- press:
+    selector: '[data-testid="fleet-login-unschedule"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: does not extend
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-login-unschedule"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-rotation"]'
+    contains: Revision 4
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Inspect a signed but unavailable future login independently from immediate account choices.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 8
+    - 15
+    checkpoints:
+    - step: 3
+      expectation: The isolated profile is ready.
+    - step: 5
+      expectation: The original task is present.
+    - step: 7
+      expectation: The owner has access to provider accounts.
+    - step: 9
+      expectation: A separate selector is available only for scheduled replacement.
+    - step: 10
+      expectation: The current login remains active.
+    - step: 11
+      expectation: Future logins cannot be selected immediately.
+    - step: 12
+      expectation: There is no immediate activation.
+    - step: 13
+      expectation: An already valid replacement uses a different review.
+    - step: 14
+      expectation: The future revision is not pre-selected.
+    - step: 16
+      expectation: Check the signed interval and absence of immediate authority.
+    - step: 17
+      expectation: Check the signed interval and absence of immediate authority.
+    - step: 18
+      expectation: Check the signed interval and absence of immediate authority.
+    - step: 19
+      expectation: Check the signed interval and absence of immediate authority.
+    - step: 20
+      expectation: Check the signed interval and absence of immediate authority.
+    - step: 21
+      expectation: A valid future selection may be reviewed.
+    results:
+    - 3
+    - 5
+    - 7
+    - 9
+    - 10
+    - 11
+    - 12
+    - 13
+    - 14
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+  - id: R2
+    requirement: Review both revisions and both instants. Dismissal and an unverifiable reply must not activate or book the revision.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 22
+    - 34
+    - 38
+    - 50
+    - 55
+    checkpoints:
+    - step: 23
+      expectation: A separate final decision is required.
+    - step: 24
+      expectation: Disclose the exact current identity, future validity and failure behavior before confirming.
+    - step: 25
+      expectation: Disclose the exact current identity, future validity and failure behavior before confirming.
+    - step: 26
+      expectation: Disclose the exact current identity, future validity and failure behavior before confirming.
+    - step: 27
+      expectation: Disclose the exact current identity, future validity and failure behavior before confirming.
+    - step: 28
+      expectation: Disclose the exact current identity, future validity and failure behavior before confirming.
+    - step: 29
+      expectation: Disclose the exact current identity, future validity and failure behavior before confirming.
+    - step: 30
+      expectation: Disclose the exact current identity, future validity and failure behavior before confirming.
+    - step: 31
+      expectation: Disclose the exact current identity, future validity and failure behavior before confirming.
+    - step: 32
+      expectation: Disclose the exact current identity, future validity and failure behavior before confirming.
+    - step: 33
+      expectation: Cancel is the initial focus.
+    - step: 35
+      expectation: Restore the original schedule button.
+    - step: 36
+      expectation: Cancel does not change the account.
+    - step: 37
+      expectation: No appointment after dismissal.
+    - step: 39
+      expectation: A separate final decision is required.
+    - step: 40
+      expectation: Disclose the exact current identity, future validity and failure behavior before confirming.
+    - step: 41
+      expectation: Disclose the exact current identity, future validity and failure behavior before confirming.
+    - step: 42
+      expectation: Disclose the exact current identity, future validity and failure behavior before confirming.
+    - step: 43
+      expectation: Disclose the exact current identity, future validity and failure behavior before confirming.
+    - step: 44
+      expectation: Disclose the exact current identity, future validity and failure behavior before confirming.
+    - step: 45
+      expectation: Disclose the exact current identity, future validity and failure behavior before confirming.
+    - step: 46
+      expectation: Disclose the exact current identity, future validity and failure behavior before confirming.
+    - step: 47
+      expectation: Disclose the exact current identity, future validity and failure behavior before confirming.
+    - step: 48
+      expectation: Disclose the exact current identity, future validity and failure behavior before confirming.
+    - step: 49
+      expectation: Cancel is the initial focus.
+    - step: 51
+      expectation: A browser sample cannot schedule a real change.
+    - step: 52
+      expectation: Require a fresh read after the missing receipt.
+    - step: 53
+      expectation: Never claim a successful write.
+    - step: 54
+      expectation: Do not automatically retry.
+    - step: 56
+      expectation: The provider can be inspected again.
+    - step: 57
+      expectation: Clear the unconfirmed selection.
+    results:
+    - 23
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 29
+    - 30
+    - 31
+    - 32
+    - 33
+    - 35
+    - 36
+    - 37
+    - 39
+    - 40
+    - 41
+    - 42
+    - 43
+    - 44
+    - 45
+    - 46
+    - 47
+    - 48
+    - 49
+    - 51
+    - 52
+    - 53
+    - 54
+    - 56
+    - 57
+  - id: R3
+    requirement: A different provider can already have a pending future login. Verify the signed window and review cancellation
+      in the same window.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 58
+    - 60
+    - 67
+    - 70
+    checkpoints:
+    - step: 59
+      expectation: Drop all previous choices.
+    - step: 61
+      expectation: The currently scheduled future login has a separate status.
+    - step: 62
+      expectation: Check the exact appointment.
+    - step: 63
+      expectation: Show its scheduled end.
+    - step: 64
+      expectation: Pending is distinct from active.
+    - step: 65
+      expectation: Only the original login is active.
+    - step: 66
+      expectation: Cannot stack another appointment.
+    - step: 68
+      expectation: Require a separate cancellation approval.
+    - step: 69
+      expectation: The old login will still expire.
+    - step: 71
+      expectation: Dismissal restores the original control.
+    - step: 72
+      expectation: The previous appointment remains.
+    - step: 73
+      expectation: No renderer errors.
+    results:
+    - 59
+    - 61
+    - 62
+    - 63
+    - 64
+    - 65
+    - 66
+    - 68
+    - 69
+    - 71
+    - 72
+    - 73
+  visual:
+  - check: Review UTC instants, account aliases and confirmation focus
+    method: manual
+    reason: Check both languages, light and dark themes, font-size limits, long aliases, keyboard navigation, IME and the main-window
+      dialog.
+  native:
+  - check: Recheck the original signed account on actual scheduler admission
+    method: external
+    reason: On an isolated Linux release use provisioned credentials for each eligible provider. Compare contiguous and overlapping
+      windows, a one-millisecond gap, changed model or billing ceiling, disallowed issuers and duplicate future revisions. Verify
+      no early dispatch or reuse.
+  - check: Recheck the original signed account on actual scheduler admission
+    method: external
+    reason: On the same build confirm the original selected account, old dispatch pin, one-time switch, backup, restart, cancellation,
+      Vault withdrawal and missing or replaced files. Record the original signed validity and scheduler events without recording
+      credential data.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

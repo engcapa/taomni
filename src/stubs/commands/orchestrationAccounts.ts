@@ -48,6 +48,17 @@ export function accountFixture(args: Record<string, unknown>, generation: string
           retryAtMs: Date.now() + 60000, expiresAtMs: null, revision: crypto.randomUUID() } },
       ] };
   }
+  if (mode === "account-rotation" && new URLSearchParams(window.location.search).has("nextWindow")) {
+    const next = { slotRef: "f".repeat(64), credentialGeneration: "4",
+      startsAtMs: Date.UTC(2098, 0, 1), expiresAtMs: Date.UTC(2099, 0, 1) };
+    const scheduled = provider === "codex";
+    return { generation, provider, review: (scheduled ? "d" : "c").repeat(64),
+      unavailable: 0, requiresSelection: false, items: [items[0]],
+      rotation: scheduled ? { slotRef: next.slotRef, credentialGeneration: next.credentialGeneration,
+        atMs: next.startsAtMs, available: false,
+        accountAlias: items[0].accountAlias, nextWindow: next } : null,
+      ...(!scheduled ? { nextWindows: [next] } : {}) };
+  }
   if (mode === "account-rotation") {
     const atMs = 4102444800000;
     const planned = provider === "codex";

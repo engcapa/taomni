@@ -28,10 +28,18 @@ enum Action {
         #[serde(rename = "slotRef")]
         slot_ref: String,
     },
+    ScheduleNext {
+        #[serde(rename = "slotRef")]
+        slot_ref: String,
+        #[serde(rename = "startsAtMs")]
+        starts_at_ms: i64,
+        #[serde(rename = "expiresAtMs")]
+        expires_at_ms: i64,
+    },
     Cancel {},
 }
 
-fn eligible(first: &SignedLogin, next: &SignedLogin) -> bool {
+pub(super) fn eligible(first: &SignedLogin, next: &SignedLogin) -> bool {
     let source = &first.login;
     let target = &next.login;
     let a = &source.identity;
@@ -53,7 +61,7 @@ fn eligible(first: &SignedLogin, next: &SignedLogin) -> bool {
         && b.proof_id != a.proof_id
 }
 
-fn reference(generation: &str, login: &Login) -> String {
+pub(super) fn reference(generation: &str, login: &Login) -> String {
     hash(&json!(["taomni.account.slot.v1", generation, login]))
 }
 
@@ -104,7 +112,7 @@ pub(super) fn decide(
         ));
     }
     let selection = match &decision.action {
-        Action::Schedule { slot_ref } => {
+        Action::Schedule { slot_ref } | Action::ScheduleNext { slot_ref, .. } => {
             if !snap.response["rotation"].is_null() {
                 return Err(invalid());
             }
@@ -113,11 +121,24 @@ pub(super) fn decide(
                 .and_then(|list| list.iter().position(|row| row["active"] == true))
                 .ok_or_else(invalid)?;
             let first = &snap.choices[active].1;
-            let (_, next) = snap
-                .choices
-                .iter()
-                .find(|(id, _)| id == slot_ref)
-                .ok_or_else(invalid)?;
+            let next = match &decision.action {
+                Action::ScheduleNext {
+                    starts_at_ms,
+                    expires_at_ms,
+                    ..
+                } => snap
+                    .upcoming
+                    .exact(slot_ref, *starts_at_ms, *expires_at_ms)?,
+                Action::Schedule { .. } => {
+                    &snap
+                        .choices
+                        .iter()
+                        .find(|(id, _)| id == slot_ref)
+                        .ok_or_else(invalid)?
+                        .1
+                }
+                Action::Cancel {} => return Err(invalid()),
+            };
             if !eligible(first, next) || first.expires <= now_ms() {
                 return Err(invalid());
             }
@@ -154,7 +175,22 @@ pub(super) fn decide(
     persist(store, &selection, now, schedule)?;
     let mut fresh = inventory(service, store, epoch, req, now_ms())?.response;
     if let Some(change) = &selection.rotation {
-        if fresh["rotation"]["available"] != true
+        let checked = if let Action::ScheduleNext {
+            starts_at_ms,
+            expires_at_ms,
+            slot_ref,
+        } = &decision.action
+        {
+            fresh["rotation"]["available"] == false
+                && fresh["rotation"]["nextWindow"]
+                    == json!({
+                        "slotRef":slot_ref, "startsAtMs":starts_at_ms, "expiresAtMs":expires_at_ms,
+                        "credentialGeneration":change.next.identity.generation.to_string(),
+                    })
+        } else {
+            fresh["rotation"]["available"] == true
+        };
+        if !checked
             || fresh["requiresSelection"] != false
             || fresh["rotation"]["slotRef"] != reference(&req.generation, &change.next)
             || change.at_ms <= now_ms()
@@ -184,6 +220,10 @@ pub(super) fn decide(
         "atMs":target["atMs"],
         "slotRef":target["slotRef"],
     });
+    if let Action::ScheduleNext { expires_at_ms, .. } = &decision.action {
+        fresh["rotationReceipt"]["kind"] = json!("scheduleNext");
+        fresh["rotationReceipt"]["expiresAtMs"] = json!(expires_at_ms);
+    }
     Ok(fresh)
 }
 

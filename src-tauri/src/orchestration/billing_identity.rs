@@ -215,15 +215,10 @@ pub(super) fn verify_seed_window(
     seed: &[u8],
     now: i64,
 ) -> Result<Option<(Identity, String, i64)>, OrchestrationError> {
-    use sha2::{Digest, Sha256};
-    let Some((credential, witness)) = credential_document(path)? else {
+    let Some((credential, witness)) = bound_document(path, provider, seed)? else {
         return Ok(None);
     };
-    if credential.identity.provider != provider
-        || credential.valid_from_ms < 0
-        || !(credential.valid_from_ms..credential.valid_until_ms).contains(&now)
-        || credential.credential_sha256 != hex::encode(Sha256::digest(seed))
-    {
+    if !(credential.valid_from_ms..credential.valid_until_ms).contains(&now) {
         return Err(invalid());
     }
     Ok(Some((
@@ -231,6 +226,48 @@ pub(super) fn verify_seed_window(
         witness,
         credential.valid_until_ms,
     )))
+}
+
+// Only a schedule may inspect a not-yet-active proof. Its signed beginning
+// must be exactly the current proof's signed expiry. Never shift the clock
+// used by the active login, manifest reader, billing or dispatch paths.
+#[cfg(target_os = "linux")]
+pub(super) fn next_seed_window(
+    path: &Path,
+    provider: &str,
+    seed: &[u8],
+    now: i64,
+    deadline: i64,
+) -> Result<(Identity, String, i64), OrchestrationError> {
+    let (credential, witness) = bound_document(path, provider, seed)?.ok_or_else(invalid)?;
+    if now < 0
+        || now >= deadline
+        || credential.valid_from_ms != deadline
+        || credential.valid_until_ms > 8_640_000_000_000_000
+    {
+        return Err(invalid());
+    }
+    Ok((credential.identity, witness, credential.valid_until_ms))
+}
+
+#[cfg(target_os = "linux")]
+fn bound_document(
+    path: &Path,
+    provider: &str,
+    seed: &[u8],
+) -> Result<Option<(Credential, String)>, OrchestrationError> {
+    use sha2::{Digest, Sha256};
+    let Some((credential, witness)) = credential_document(path)? else {
+        return Ok(None);
+    };
+    if credential.identity.provider != provider
+        || credential.valid_from_ms < 0
+        || credential.valid_from_ms >= credential.valid_until_ms
+        || credential.credential_sha256 != hex::encode(Sha256::digest(seed))
+    {
+        return Err(invalid());
+    }
+    Ok(Some((credential, witness)))
 }
 
 #[cfg(target_os = "linux")]

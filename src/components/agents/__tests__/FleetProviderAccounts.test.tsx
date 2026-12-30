@@ -254,3 +254,115 @@ it("requires an operation receipt for the reviewed action, time and original sel
     expect(screen.queryByTestId("fleet-login-rotation")).toBeNull();
   }
 });
+
+const future = { slotRef: "f".repeat(64), credentialGeneration: "4",
+  startsAtMs: Date.UTC(2098, 0, 1), expiresAtMs: Date.UTC(2099, 0, 1) };
+
+function prepareNext() {
+  window.history.replaceState({}, "", "/?fleetFixture=account-rotation&nextWindow=1");
+  resetOrchestrationStub();
+  const current = accountFixture({ request }, request.generation);
+  const after = accountFixture({ request: { ...request, provider: "codex" } }, request.generation);
+  const plan = { ...after, provider: request.provider, rotation: {
+    slotRef: future.slotRef, atMs: future.startsAtMs, credentialGeneration: future.credentialGeneration,
+    available: false, accountAlias: current.items[0].accountAlias, nextWindow: future,
+  }, rotationReceipt: { kind: "scheduleNext", review: current.review,
+    atMs: future.startsAtMs, expiresAtMs: future.expiresAtMs, slotRef: future.slotRef } };
+  return { current, plan };
+}
+
+async function beginNext() {
+  const data = prepareNext();
+  await open();
+  fireEvent.click(byId("read"));
+  await screen.findByTestId("fleet-login-next-window");
+  expect(screen.queryByTestId("fleet-login-select")).toBeNull();
+  expect(screen.queryByTestId("fleet-login-schedule")).toBeNull();
+  expect(byId("next-schedule")).toBeDisabled();
+  fireEvent.change(byId("next-window"), { target: { value: future.slotRef } });
+  expect(byId("next-terms")).toHaveTextContent("cannot be used yet");
+  expect(byId("next-terms")).toHaveTextContent("Revision 4");
+  expect(byId("next-terms")).toHaveTextContent("2098-01-01T00:00:00.000Z");
+  expect(byId("next-terms")).toHaveTextContent("2099-01-01T00:00:00.000Z");
+  byId("next-schedule").focus();
+  fireEvent.click(byId("next-schedule"));
+  const dialog = await screen.findByTestId("confirm-dialog-message");
+  for (const part of ["Revision 3","a".repeat(16),"Revision 4","2098-01-01T00:00:00.000Z",
+    "2099-01-01T00:00:00.000Z","new dispatches stop","Existing dispatches keep their original login"]) {
+    expect(dialog).toHaveTextContent(part);
+  }
+  return data;
+}
+
+it("schedules an adjacent window without enabling it and can revoke the exact original decision", async () => {
+  const { current, plan } = await beginNext();
+  expect(screen.getByTestId("confirm-dialog-cancel")).toHaveFocus();
+  await act(async () => { fireEvent.click(screen.getByTestId("confirm-dialog-cancel")); });
+  expect(byId("next-schedule")).toHaveFocus();
+  expect(responses()).toHaveLength(1);
+  fireEvent.click(byId("next-schedule"));
+  await screen.findByTestId("confirm-dialog-confirm");
+  invoke.mockResolvedValueOnce(plan);
+  fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
+  expect(await screen.findByTestId("fleet-login-result")).toHaveTextContent("Rotation scheduled");
+  expect(byId("upcoming")).toHaveTextContent("cannot be used yet");
+  expect(byId("active")).toHaveTextContent("Revision 3");
+  expect(screen.queryByTestId("fleet-login-next-window")).toBeNull();
+  expect(responses()[1][1]).toEqual({ request: { ...request, rotate: { confirmed: true, review: current.review,
+    action: { kind: "scheduleNext", slotRef: future.slotRef, startsAtMs: future.startsAtMs, expiresAtMs: future.expiresAtMs } } } });
+  fireEvent.click(byId("unschedule"));
+  await screen.findByTestId("confirm-dialog-confirm");
+  invoke.mockResolvedValueOnce({ ...current, review: "0".repeat(64),
+    rotationReceipt: { atMs: future.startsAtMs, slotRef: future.slotRef, kind: "cancel", review: plan.review } });
+  fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
+  await screen.findByTestId("fleet-login-next-window");
+  expect(byId("result")).toHaveTextContent("Scheduled rotation cancelled");
+  expect(byId("next-schedule")).toBeDisabled();
+  expect(responses()).toHaveLength(3);
+});
+
+it.each(["available", "old", "extra", "shorter", "missing", "swapped"])("rejects a %s next-window receipt", async (reason) => {
+  const { plan } = await beginNext();
+  const reply = structuredClone(plan);
+  if (reason === "available") reply.rotation.available = true;
+  if (reason === "old") reply.rotationReceipt.kind = "schedule";
+  if (reason === "shorter") reply.rotationReceipt.expiresAtMs--;
+  if (reason === "missing") Reflect.deleteProperty(reply.rotation, "nextWindow");
+  if (reason === "extra") Object.assign(reply.rotation.nextWindow, { password: "" });
+  if (reason === "swapped") reply.rotation.nextWindow.slotRef = "1".repeat(64);
+  invoke.mockResolvedValueOnce(reply);
+  fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
+  expect(await screen.findByTestId("fleet-login-result")).toHaveTextContent("Change not confirmed");
+  expect(screen.queryByTestId("fleet-login-rotation")).toBeNull();
+  expect(responses()).toHaveLength(2);
+});
+
+it.each(["vault", "feature", "hidden"])("closes the future login review on %s revocation", async (cause) => {
+  await beginNext();
+  await act(async () => {
+    if (cause === "feature") fleet.setState({ capabilities: ["provider.accounts"] });
+    if (cause === "vault") vault.setState({ requiresUnlock: true, securityEpoch: 90 });
+    if (cause === "hidden") {
+      const spy = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+      try { document.dispatchEvent(new Event("visibilitychange")); } finally { spy.mockRestore(); }
+    }
+  });
+  expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
+  expect(responses()).toHaveLength(1);
+});
+
+it("never offers a malformed window, a current slot or a duplicate signed revision", async () => {
+  const { current } = prepareNext();
+  await open();
+  for (const windows of [
+    [], null, [{ ...future, expiresAtMs: future.startsAtMs }], [{ ...future, credentialGeneration: "3" }],
+    [{ ...future, slotRef: current.items[0].slotRef }], [future, future],
+    [future, { ...future, slotRef: "e".repeat(64) }], [{ ...future, active: true }],
+    [future, { ...future, slotRef: "e".repeat(64), credentialGeneration: "5", startsAtMs: future.startsAtMs + 1 }],
+  ]) {
+    invoke.mockResolvedValueOnce({ ...current, nextWindows: windows });
+    await act(async () => { fireEvent.click(byId("read")); });
+    expect(byId("result")).toHaveTextContent("Could not verify");
+    expect(screen.queryByTestId("fleet-login-next-window")).toBeNull();
+  }
+});

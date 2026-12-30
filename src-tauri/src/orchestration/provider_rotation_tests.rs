@@ -1,5 +1,8 @@
 use super::*;
 
+#[path = "provider_next_window_tests.rs"]
+mod upcoming;
+
 fn stage(root: &Path, f: &Fixture, expiry: i64) {
     provision(root, f, None, f.identity(), b"first");
     let cert = json!({"identity":f.identity(),"credentialSha256":hex::encode(Sha256::digest(b"first")),

@@ -20,6 +20,7 @@ use std::{fs, path::Path};
 mod evidence;
 mod recheck;
 mod rotation;
+mod upcoming;
 pub(super) use rotation::{due, lineage};
 
 type Result<T> = std::result::Result<T, OrchestrationError>;
@@ -111,13 +112,18 @@ fn signed(
             Err(invalid())
         };
     };
+    admissible(store, &entry)?;
+    Ok(Some(entry))
+}
+
+fn admissible(store: &OrchestrationStore, entry: &SignedLogin) -> Result<()> {
     let login = &entry.login;
     store.check_login_generation(&login.identity)?;
     store.check_login_witness(&login.identity, &login.witness)?;
-    if super::model_gateway::reserved_slot(slot) {
+    if super::model_gateway::reserved_slot(login.slot.as_deref()) {
         store.verify_charge_issuer(&login.identity)?;
     }
-    Ok(Some(entry))
+    Ok(())
 }
 
 pub(super) fn login_for(
@@ -199,6 +205,7 @@ fn available(profile: &Path, provider: &str) -> Result<Vec<Option<String>>> {
 struct Inventory {
     response: Value,
     choices: Vec<(String, SignedLogin)>,
+    upcoming: upcoming::Candidates,
 }
 
 fn hash(value: &Value) -> String {
@@ -223,7 +230,7 @@ fn inventory(
     let prior = chosen(store, provider)?;
     let mut choices = Vec::new();
     let mut items = Vec::new();
-    let mut rejected = 0;
+    let mut rejected = Vec::new();
     let mut active = false;
     for slot in available(profile, provider)? {
         if service.vault_epoch() != epoch || service.is_vault_locked() {
@@ -233,7 +240,7 @@ fn inventory(
             Ok(Some(entry)) => entry,
             Ok(None) => continue,
             Err(_) => {
-                rejected += 1;
+                rejected.push(slot);
                 continue;
             }
         };
@@ -260,7 +267,26 @@ fn inventory(
         }));
         choices.push((slot_ref, entry));
     }
-    let rotation = rotation::project(&prior, &choices, &mut items, &req.generation);
+    let mut rotation = rotation::project(&prior, &choices, &mut items, &req.generation);
+    let current = items
+        .iter()
+        .position(|row| row["active"] == true)
+        .map(|index| &choices[index].1);
+    let upcoming = upcoming::Candidates::inspect(
+        service,
+        store,
+        epoch,
+        profile,
+        current,
+        &rejected,
+        now,
+        &mut rotation,
+    )?;
+    let rejected = rejected
+        .len()
+        .checked_sub(upcoming.count())
+        .ok_or_else(invalid)?;
+    let windows = upcoming.project(&rotation);
     let review = hash(&json!([
         "taomni.account.review.v1",
         service.instance_id(),
@@ -270,13 +296,21 @@ fn inventory(
         prior,
         rotation,
         items,
+        windows,
         rejected
     ]));
-    let response = json!({
+    let mut response = json!({
         "provider":provider,"generation":req.generation,"items":items,"review":review,
         "requiresSelection":prior.is_some()&&!active,"unavailable":rejected,"rotation":rotation
     });
-    Ok(Inventory { response, choices })
+    if !windows.is_empty() {
+        response["nextWindows"] = json!(windows);
+    }
+    Ok(Inventory {
+        response,
+        choices,
+        upcoming,
+    })
 }
 
 pub(crate) fn execute(

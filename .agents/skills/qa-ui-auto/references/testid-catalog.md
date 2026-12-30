@@ -4319,6 +4319,8 @@
 - `[data-testid="fleet-login-read"]` — interactive [optional] — F-WS-6.fleet-login-read
 - `[data-testid="fleet-gemini-account"]` — display [optional] — F-WS-6.fleet-gemini-account
 - `[data-testid="fleet-login-provider"]` — interactive [optional] — F-WS-6.fleet-login-provider
+- `[data-testid="fleet-login-next-window"]` — interactive [optional] — F-WS-6.fleet-login-next-window
+- `[data-testid="fleet-login-next-terms"]` — display [optional] — F-WS-6.fleet-login-next-terms
 - `[data-testid="fleet-login-choice"]` — interactive [optional] — F-WS-6.fleet-login-choice
 - `[data-testid="fleet-login-select"]` — interactive [optional] — F-WS-6.fleet-login-select
 - `[data-testid="fleet-login-meter-note"]` — display [optional] — F-WS-6.fleet-login-meter-note
@@ -4332,6 +4334,8 @@
 - `[data-testid="fleet-login-evidence-error"]` — display [optional] — F-WS-6.fleet-login-evidence-error
 - `[data-testid="fleet-login-evidence-close"]` — interactive [optional] — F-WS-6.fleet-login-evidence-close
 - `[data-testid="fleet-login-active"]` — display [optional] — F-WS-6.fleet-login-active
+- `[data-testid="fleet-login-next-schedule"]` — interactive [optional] — F-WS-6.fleet-login-next-schedule
+- `[data-testid="fleet-login-upcoming"]` — display [optional] — F-WS-6.fleet-login-upcoming
 - `[data-testid="fleet-login-schedule"]` — interactive [optional] — F-WS-6.fleet-login-schedule
 - `[data-testid="fleet-login-unschedule"]` — interactive [optional] — F-WS-6.fleet-login-unschedule
 - `[data-testid="fleet-login-rotation"]` — display [optional] — F-WS-6.fleet-login-rotation

@@ -187,8 +187,35 @@ pub(super) fn login_identity(
     else {
         return Ok(None);
     };
+    signed_login(provider, slot, &bytes, identity, witness, expires).map(Some)
+}
+
+/// For the dedicated succession review only. This must never be used by
+/// an active-login query or by dispatch admission.
+pub(super) fn next_login(
+    profile: &Path,
+    provider: &str,
+    slot: &str,
+    now: i64,
+    deadline: i64,
+) -> Result<SignedLogin, OrchestrationError> {
+    let (path, revision) = login_seed(profile, provider, Some(slot))?.ok_or_else(unavailable)?;
+    let bytes = read_seed(&path, &revision)?;
+    let (identity, witness, expires) =
+        super::billing_identity::next_seed_window(&path, provider, &bytes, now, deadline)?;
+    signed_login(provider, Some(slot), &bytes, identity, witness, expires)
+}
+
+fn signed_login(
+    provider: &str,
+    slot: Option<&str>,
+    bytes: &[u8],
+    identity: super::billing_identity::Identity,
+    witness: String,
+    expires: i64,
+) -> Result<SignedLogin, OrchestrationError> {
     let (ceiling, scope) = if super::model_gateway::reserved_slot(slot) {
-        let manifest = super::model_gateway::Manifest::parse(provider, &bytes)?;
+        let manifest = super::model_gateway::Manifest::parse(provider, bytes)?;
         (
             manifest.ceiling(&identity)?,
             Some(manifest.rotation_scope()),
@@ -196,7 +223,7 @@ pub(super) fn login_identity(
     } else {
         (None, None)
     };
-    Ok(Some(SignedLogin {
+    Ok(SignedLogin {
         login: super::billing_admission::Login {
             identity,
             witness,
@@ -205,7 +232,7 @@ pub(super) fn login_identity(
         },
         expires,
         scope,
-    }))
+    })
 }
 
 pub(super) fn manifest(

@@ -1,11 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useT } from "../../lib/i18n";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import {
-  matches, recheckApplied, rotationApplied, sameIdentity, type Catalog, type Identity, type Provider,
+  matches, nextWindowApplied, recheckApplied, rotationApplied, sameIdentity,
+  type Catalog, type Identity, type NextWindow, type Provider,
 } from "../../lib/orchestration/providerAccounts";
 import { FleetAccountEvidence } from "./FleetAccountEvidence";
 import { FleetProviderLimit } from "./FleetProviderLimit";
@@ -18,7 +19,7 @@ export function FleetProviderAccounts({ disabled }: { disabled: boolean }) {
   const epoch = useVaultStore((state) => state.securityEpoch);
   const locked = useVaultStore((s) => s.state === "locked" || s.requiresUnlock || s.transitionPending);
   if (locked || !connected || windowLabel !== "main" || !generation || !capabilities.includes("provider.accounts")) return null;
-  return <AccountSettings key={JSON.stringify([generation, epoch, capabilities.includes("model.gemini")])}
+  return <AccountSettings key={JSON.stringify([generation, epoch, capabilities.includes("model.gemini"), capabilities.includes("provider.nextWindow")])}
     generation={generation} disabled={disabled} />;
 }
 
@@ -26,6 +27,8 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
   const t = useT();
   const gemini = useOrchestrationStore((s) => s.capabilities.includes("model.gemini"));
   const evidence = useOrchestrationStore((s) => s.capabilities.includes("provider.accountEvidence"));
+  const upcoming = useOrchestrationStore((s) => s.capabilities.includes("provider.nextWindow"));
+  const [future, setFuture] = useState("");
   const [provider, setProvider] = useState<Provider>("claude-code");
   const [report, setReport] = useState<Catalog>();
   const [selected, setSelected] = useState("");
@@ -35,6 +38,8 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
   const decision = useRef<AbortController | null>(null);
   const active = useRef(false);
   const read = useRef<HTMLButtonElement>(null);
+  const nextDecision = useRef<AbortController | null>(null);
+  const sourceEpoch = useVaultStore((s) => s.securityEpoch);
   useEffect(() => {
     active.current = true;
     return () => { active.current = false; decision.current?.abort(); };
@@ -49,6 +54,18 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
   const candidate = plan ? report?.items.find((row) => row.slotRef === plan.slotRef) : chosen;
   const expired = useDeadline(chosen?.rotateAtMs);
   const due = useDeadline(plan?.atMs);
+  const staged = report?.nextWindows?.find((row) => row.slotRef === future);
+  const passed = useDeadline(report?.nextWindows?.[0].startsAtMs);
+  useLayoutEffect(() => {
+    const revoke = () => nextDecision.current?.abort();
+    if (passed || disabled) revoke();
+    const hide = () => { if (document.hidden) revoke(); };
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      document.removeEventListener("visibilitychange", hide);
+      revoke();
+    };
+  }, [disabled, passed]);
   const describe = (item: Identity) => t("orchestration.loginIdentity", {
     alias: item.accountAlias, instance: item.instanceAlias, generation: item.credentialGeneration,
   }) + (item.modelBroker ? " · " + t("orchestration.modelAccount") + " · " + (item.ceiling
@@ -58,6 +75,7 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
   const reset = () => {
     setReport(undefined);
     setSelected("");
+    setFuture("");
     setStatus(undefined);
   };
   async function refresh() {
@@ -147,6 +165,60 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
     }
   }
 
+  function windowText(row: NextWindow) {
+    return t("orchestration.loginFutureDates", {
+      version: row.credentialGeneration,
+      start: new Date(row.startsAtMs).toISOString(), end: new Date(row.expiresAtMs).toISOString(),
+    });
+  }
+
+  async function scheduleNext() {
+    if (!report || !upcoming || !staged || !current || plan || pending.current || disabled || passed || document.hidden) return;
+    const controller = new AbortController();
+    nextDecision.current = controller;
+    pending.current = true;
+    const usable = () => {
+      const state = useOrchestrationStore.getState();
+      const vault = useVaultStore.getState();
+      return active.current && !document.hidden && !controller.signal.aborted
+        && state.connected && state.generation === generation && state.windowLabel === "main"
+        && state.capabilities.includes("provider.accounts") && state.capabilities.includes("provider.nextWindow")
+        && vault.securityEpoch === sourceEpoch && vault.state !== "locked" && !vault.requiresUnlock && !vault.transitionPending;
+    };
+    const title = t("orchestration.loginFutureBook");
+    let submitted = false;
+    try {
+      const confirmed = await confirmAppDialog({
+        signal: controller.signal, title, confirmLabel: title, danger: true,
+        message: t("orchestration.loginFutureDecision", {
+          provider, current: describe(current), window: windowText(staged),
+        }),
+      });
+      if (!confirmed || !usable() || staged.startsAtMs <= Date.now()) return;
+      const { slotRef, startsAtMs, expiresAtMs } = staged;
+      const action = { kind: "scheduleNext", slotRef, startsAtMs, expiresAtMs };
+      setBusy("select");
+      reset();
+      submitted = true;
+      const reply = await invoke<Catalog>("orchestration_provider_accounts", {
+        request: { generation, provider, rotate: { action, review: report.review, confirmed } },
+      });
+      if (!active.current) return;
+      if (!usable() || Date.now() >= startsAtMs || !nextWindowApplied(report, reply, staged)) {
+        setStatus("unknown");
+        return;
+      }
+      setReport(reply);
+      setStatus("planned");
+    } catch {
+      if (active.current) setStatus(submitted ? "unknown" : "failed");
+    } finally {
+      pending.current = false;
+      nextDecision.current = null;
+      if (active.current) setBusy(undefined);
+    }
+  }
+
   async function rotate(next?: Identity) {
     if (!report || pending.current || disabled || (next ? !next.rotateAtMs || expired || plan : !plan)) return;
     const at = next?.rotateAtMs ?? plan?.atMs;
@@ -217,7 +289,10 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
           {t("orchestration.loginScheduled", { alias: plan.accountAlias, version: plan.credentialGeneration,
             time: new Date(plan.atMs).toLocaleString() })}
         </p>
-        {!plan.available && <p role="alert">{t("orchestration.loginReplacementMissing")}</p>}
+        {plan.nextWindow && <p role="status" className="break-words" data-testid="fleet-login-upcoming">
+          {windowText(plan.nextWindow)} {t("orchestration.loginFutureHint")}
+        </p>}
+        {!plan.available && !plan.nextWindow && <p role="alert">{t("orchestration.loginReplacementMissing")}</p>}
         {due && <p role="status">{t("orchestration.loginDue")}</p>}
         <Button data-testid="fleet-login-unschedule" onClick={() => void rotate()}>
           {t("orchestration.loginUnschedule")}
@@ -226,7 +301,7 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
       {!plan && report.items.some((item) => !item.active) && <>
         <label className="block">{t("orchestration.loginTarget")}
           <select data-testid="fleet-login-choice" className="taomni-input w-full" value={selected}
-            onChange={(e) => { if (pending.current) return; setSelected(e.target.value); setStatus(undefined); }}>
+            onChange={(e) => { if (pending.current) return; setSelected(e.target.value); setFuture(""); setStatus(undefined); }}>
             <option value="">{t("orchestration.loginChoose")}</option>
             {report.items.filter((item) => !item.active).map((item) => (
               <option key={item.slotRef} value={item.slotRef}>{describe(item)}</option>
@@ -246,6 +321,28 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
           </Button>
         </div>}
       </>}
+      {upcoming && current && !plan && report.nextWindows && <div className="space-y-1">
+        <label className="block">{t("orchestration.loginFutureLabel")}
+          <select className="taomni-input w-full" value={future} disabled={passed} data-testid="fleet-login-next-window"
+            onChange={(e) => {
+              if (pending.current) return;
+              setFuture(e.target.value);
+              setSelected("");
+              setStatus(undefined);
+            }}>
+            <option value="">{t("orchestration.loginFutureChoose")}</option>
+            {report.nextWindows.map((row) => (
+              <option key={row.slotRef} value={row.slotRef}>{windowText(row)}</option>
+            ))}
+          </select>
+        </label>
+        <p role="status" className="break-words" data-testid="fleet-login-next-terms">
+          {staged && windowText(staged)} {t(passed ? "orchestration.loginDue" : "orchestration.loginFutureHint")}
+        </p>
+        <Button data-testid="fleet-login-next-schedule" disabled={passed || !staged} onClick={() => void scheduleNext()}>
+          {t("orchestration.loginFutureBook")}
+        </Button>
+      </div>}
       {evidence && !busy && !disabled && (current || candidate) && <FleetAccountEvidence
         key={JSON.stringify([report.review, candidate?.slotRef])} catalog={report} current={current} candidate={candidate} />}
     </>}

@@ -182,7 +182,9 @@ export function subscriptionFixture(
     ...(modelReview ? { windowLabel: "main", capabilities: ["run.plan", "run.tools", "model.review", "document.proposals",
       ...(gemini ? ["model.gemini", "provider.accounts"] : []),
       ...(fixture === "account-limits" ? ["provider.accounts", ...evidence] : []), ...(responsesReview ? ["model.responses"] : [])] } : {}),
-    ...(fixture === "account-review" || fixture === "account-rotation" ? { windowLabel: "main", capabilities: ["provider.accounts", ...evidence] } : {}),
+    ...(fixture === "account-review" || fixture === "account-rotation" ? { windowLabel: "main",
+      capabilities: ["provider.accounts", ...evidence,
+        ...(new URLSearchParams(window.location.search).has("nextWindow") ? ["provider.nextWindow"] : [])] } : {}),
     ...(usagePricingFixture() ? { capabilities: ["usage-ledger",
       ...(new URLSearchParams(window.location.search).get("settlement") ? ["billing.settlement"] : [])] } : {}),
     ...(usagePricingFixture() && new URLSearchParams(window.location.search).get("inbox") === "1"
