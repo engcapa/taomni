@@ -194,3 +194,16 @@ TC-BV2-005 和 TC-BV2-TRANSFER-001 通过真实工作区入口验证独立标签
 ### 01C 相邻文件用例的离线边界
 
 TC-FILE-OPEN-009 和 010 属于相邻的文件打开回归，单独计数，不加入 70 个 TC-BROWSER 的冻结台账。以 `06401a814` 的用例为对照，DEC-04 取消本地文档逐页联网、独立代理及按身份授权，D-09 在隔离通过前禁用作者脚本。009 保留前进后退、原始文件校验、目录越界、实际相对资源绘制、慢资源关闭重开，以及应用代理、自定义代理、直连和失效端口的真实对照。预览期间任何新监听事件都失败。010 保留对两个作者按钮的实际点击、父窗口展示原始 URL 和来源、取消与 Escape、外部接收器和草稿所有权检查。记住脚本偏好仍须拒绝执行，内部与系统的旧切换控件均不能出现。允许作者脚本后的主动伪造行为仍需在隔离门槛通过后单独验证。Windows 回执与失败记录见[文件边界检查](windows-core-checkpoints.md#2026-12-29--01c-and-01f-offline-traffic-and-explicit-catalog-loading)。
+
+### Linux 改前回执复核
+
+表格首轮 UNRUN 仍对应当时的运行。后续 [Linux 实测](linux-core-checkpoints.md#linux-legacy-review)按原始检出分别计算。已知用例、平台适用性、已执行和通过四者单独保留。历史成功、未执行、失败或重跑均不能给替代用例签收。
+
+从当前树运行下列命令，每次只指定一个独立且干净的历史检出。提供原始 run 目录，Native 另需保留该检出的 QA release 二进制。重复用例的每次执行分别报告。
+
+```sh
+python -B scripts/browser-v2/check_linux_legacy_runs.py \
+  --checkout "$checkout" --head "$full_commit" "$checkout"/qa-ui-auto-report/linux-hist-*/run-*
+```
+
+每个所选目录都应仅含旧 TC-BROWSER 用例。工具检查回执、源码、运行器、用例摘要、每个已登记文件、所选 ID、步骤和检查点。运行器在写汇总与签发回执时分别取时，报告记录间隔。失败只输出动作和步号，跳过原因仅输出摘要。进程返回 0 表示输入一致，实际执行结果见各项 status。
