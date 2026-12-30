@@ -1,6 +1,6 @@
 //! Exercise the shipping RPC supervisor in the isolated desktop only.
 //! The test build has no path from the renderer to this module.
-use super::{ensure, kernel, pinned};
+use super::{activation, ensure, kernel, pinned};
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read};
 use std::os::fd::AsRawFd;
@@ -16,7 +16,6 @@ use taomni_profile_locks::{
     LeaseError, LeaseKind, PluginDataLease, PluginSlug, ProfileRoot, ProfileStateLease,
 };
 
-const MODULE: &str = "taomni-plugin-tao-browser";
 #[cfg(not(qa_windowless))]
 const VERSION: &str = "0.0.3-qa.1";
 #[cfg(qa_windowless)]
@@ -182,10 +181,14 @@ fn session(peer: &UnixDatagram, host: &mut HostProcess) -> io::Result<Stop> {
 pub fn run(peer: &UnixDatagram) -> io::Result<()> {
     send(peer, b"desktop")?;
     expect(peer, b"open/sdk")?;
+    let active = activation::Active::read(VERSION)?;
+    let manifest = &active.manifest;
     pinned::check()?;
+    active.current()?;
+    send(peer, b"sdk-verified")?;
     ensure(fs::canonicalize(ROOT)? == Path::new(ROOT))?;
     let profile = ProfileRoot::prepare(ROOT).map_err(io::Error::other)?;
-    let slug = PluginSlug::parse("tao-browser").map_err(io::Error::other)?;
+    let slug = PluginSlug::parse(manifest.slug.clone()).map_err(io::Error::other)?;
     let original = generation(&profile)?;
     drop(PluginDataLease::try_acquire(&profile, &slug).map_err(io::Error::other)?);
     let config = HostSupervisorConfig {
@@ -196,12 +199,12 @@ pub fn run(peer: &UnixDatagram) -> io::Result<()> {
     };
     let mut host = HostProcess::start_profiled(
         HostProfileConfig::new(profile.clone(), slug.clone(), original.clone()),
-        MODULE,
-        VERSION,
+        &manifest.id,
+        &manifest.version,
         Path::new(HOST),
         Path::new(IMAGES),
-        &[OPEN.into(), CLOSE.into()],
-        &[],
+        &manifest.commands.iter().cloned().collect::<Vec<_>>(),
+        &manifest.permissions.iter().cloned().collect::<Vec<_>>(),
         config,
         None,
     )
@@ -210,10 +213,12 @@ pub fn run(peer: &UnixDatagram) -> io::Result<()> {
         PluginDataLease::try_acquire(&profile, &slug),
         Err(LeaseError::Busy(LeaseKind::PluginData))
     ))
+    .and_then(|()| active.current())
     .and_then(|()| session(peer, &mut host));
     host.stop_confirmed(Instant::now() + Duration::from_secs(5))
         .map_err(|_| io::Error::other("SDK teardown failed"))?;
     let stop = result?;
+    active.current()?;
     ensure(host.state() == HostState::Stopped && generation(&profile)? == original)?;
     drop(PluginDataLease::try_acquire(&profile, &slug).map_err(io::Error::other)?);
     send(

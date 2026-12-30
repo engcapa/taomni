@@ -40,7 +40,8 @@ def fingerprint(binary: Path) -> dict:
 def crate(release: Path, data: dict, name: str) -> Path:
     package = {"taomni_lib": "taomni", "libc": "libc", "sha2": "sha2", "serde_json": "serde_json",
                "taomni_plugin_api": "taomni-plugin-api",
-               "taomni_profile_locks": "taomni-profile-locks"}[name]
+               "taomni_profile_locks": "taomni-profile-locks", "base64": "base64",
+               "minisign_verify": "minisign-verify"}[name]
     values = [item[3] for item in data["deps"] if item[1] == name]
     require(len(values) == 1 and type(values[0]) is int and 0 < values[0] < 2**64,
             "missing dependency identity")
@@ -115,24 +116,23 @@ def launch_table(files: dict) -> str:
     return "&[\n" + "\n".join(rows) + "\n]\n"
 
 
-def build(root: Path, cache: Path, target: Path, *, sdk_host: Path | None = None) -> tuple[Path, dict]:
+def build(root: Path, cache: Path, target: Path, *, sdk_package=None) -> tuple[Path, dict]:
     check_root(target, executable=True)
     binary, record = desktop(root)
     product = fingerprint(binary)
     names = ["taomni_lib", "libc", "sha2"]
-    if sdk_host is not None:
+    if sdk_package is not None:
         # The SDK mode uses a distinct, fixed build and no raw launch commands.
         sdk = HERE.parent / "sdk"
         sys.path.insert(0, str(sdk))
         import sdk_bundle
-        from signed_package import reviewed_candidate
         require(Path(sdk_bundle.__file__).resolve() == sdk / "sdk_bundle.py", "wrong SDK reviewer")
-        variant = sdk_bundle.variant(reviewed_candidate(cache), sdk_host)
+        variant = sdk_package.candidate.record
         pin = index_hash(variant)
         control_pin = sdk_bundle.pinned(pin)
         require(sdk_bundle.version(variant) == control_pin.version, "unexpected SDK host build")
         files = variant["files"]
-        names.extend(("taomni_plugin_api", "taomni_profile_locks", "serde_json"))
+        names.extend(("taomni_plugin_api", "taomni_profile_locks", "serde_json", "base64", "minisign_verify"))
     else:
         files, pin = inventory(cache), REVIEWED
     deps = {name: crate(binary.parent, product, name) for name in names}
@@ -153,10 +153,15 @@ def build(root: Path, cache: Path, target: Path, *, sdk_host: Path | None = None
         command = ["rustc", "--edition=2024", "--crate-name=linux_owner_qa",
                    "-Copt-level=2", "-Cdebug-assertions=yes", "-Cstrip=debuginfo",
                    "-Ldependency=" + str(binary.parent / "deps")]
-        if sdk_host is not None:
+        if sdk_package is not None:
             command.extend(("--cfg", "sdk_compare"))
-        if control_pin == sdk_bundle.OFFSCREEN:
-            command.extend(("--cfg", "qa_windowless"))
+            if control_pin == sdk_bundle.OFFSCREEN:
+                command.extend(("--cfg", "qa_windowless"))
+            identity = Path(temp) / "signed-module.json"
+            identity.write_bytes(sdk_bundle.binding(sdk_package))
+            env["OWNER_SIGNED_MODULE"] = str(identity)
+        else:
+            env.pop("OWNER_SIGNED_MODULE", None)
         for name, path in deps.items():
             command.extend(("--extern", f"{name}={path}"))
         with (target / "build.log").open("xb") as log:

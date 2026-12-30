@@ -3,6 +3,8 @@
 //! plugin containment adapter. Only an inherited socket can start one probe.
 
 #[cfg(sdk_compare)]
+mod activation;
+#[cfg(sdk_compare)]
 use taomni_lib::plugin::host as containment;
 #[cfg(not(sdk_compare))]
 #[path = "../../../../src-tauri/src/plugin/host/containment.rs"]

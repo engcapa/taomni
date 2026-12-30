@@ -16,9 +16,9 @@ from signed_package import NEXT, SDK, VERSION, WINDOWLESS, manifest
 
 
 def observed(action):
-    row = dict(action=action, activation="a" * 64, tracked=18, exited=18, watchdog=True,
+    row = dict(action=action, activation=sdk_bundle.initial_pointer(sdk_bundle.DISPLAY), tracked=18, exited=18, watchdog=True,
                boundToDesktop=True, entryMatched=True, cefInDesktop=False, fixtureReleased=False,
-               profileLocked=True, rpcOpen=True, unrelatedSurvived=True,
+               profileLocked=True, rpcOpen=True, desktopVerified=True, unrelatedSurvived=True,
                view=dict(width=960, height=600, ownerMatched=True, viewable=True))
     if action == "kill-desktop":
         row["desktopGone"] = True
@@ -61,8 +61,11 @@ class Desktop(unittest.TestCase):
             review.evidence(row, sdk_bundle.DISPLAY)
             with self.assertRaises(ValueError):
                 review.evidence(row, sdk_bundle.OFFSCREEN)
-            review.evidence({**row, "desktopReadPixels": True}, sdk_bundle.OFFSCREEN)
-            for patch in (dict(profileLocked=False), dict(rpcOpen=1), dict(watchdog=False),
+            with self.assertRaises(ValueError):
+                review.evidence({**row, "desktopReadPixels": True}, sdk_bundle.OFFSCREEN)
+            osr = dict(row, desktopReadPixels=True, activation=sdk_bundle.initial_pointer(sdk_bundle.OFFSCREEN))
+            review.evidence(osr, sdk_bundle.OFFSCREEN)
+            for patch in (dict(profileLocked=False), dict(desktopVerified=False), dict(rpcOpen=1), dict(watchdog=False),
                           dict(cefInDesktop=True), dict(exited=17), dict(boundToDesktop=False),
                           dict(unrelatedSurvived=False), dict(entryMatched=False), dict(activation=""),
                           dict(fixtureReleased=True), dict(desktopGone=action != "kill-desktop"),

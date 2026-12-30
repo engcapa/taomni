@@ -53,7 +53,27 @@ def system(command: list[str]):
         command.extend(["--dir", "/sys/" + folder])
 
 
-def desktop_command(target: Path, resources: Path, work: Path, runtime: Path) -> list[str]:
+def signed_mounts(runtime: Path, version: str) -> list[str]:
+    """Expose only the installed metadata, pointer and proof, never profile data."""
+    root = runtime.parent.parent
+    require(version in ("0.0.3-qa.1", "0.0.4-qa.1") and root.name == "tao-browser"
+            and runtime.parent.name == "runtime" and root.parent.name == "plugins",
+            "unexpected signed SDK runtime")
+    version_dir = "versions/" + version + "/"
+    names = ["active.json"] + [version_dir + item for item in (
+        "module.json", "qa-inventory.json", ".taomni-trust/package.taomni-plugin",
+        ".taomni-trust/signature.minisig")]
+    mounts = []
+    for name in names:
+        path = root / name
+        require(path.resolve() == path and regular(path).st_uid == os.getuid()
+                and not path.stat().st_mode & 0o7022, "invalid SDK proof file")
+        mounts.extend(["--ro-bind", str(path), "/opt/qa-activation/tao-browser/" + name])
+    return mounts
+
+
+def desktop_command(target: Path, resources: Path, work: Path, runtime: Path,
+                    *, sdk_version: str | None = None) -> list[str]:
     check_root(work, executable=False)
     require(resources.resolve() == resources and resources.is_dir(), "no desktop resources")
     check_root(runtime, executable=True)
@@ -83,6 +103,8 @@ def desktop_command(target: Path, resources: Path, work: Path, runtime: Path) ->
                 "--ro-bind", str(inputs), "/opt/input", "--ro-bind", str(runtime), "/opt/input/images",
                 "--bind", str(inputs / "state"), "/opt/state", "--bind", str(recovery), "/opt/recovery",
                 "--bind", str(home), "/home/qa"])
+    if sdk_version is not None:
+        cmd.extend(signed_mounts(runtime, sdk_version))
     env = {
         "HOME": "/home/qa", "NEWMOB_DATA_DIR": "/home/qa/data", "NEWMOB_CACHE_DIR": "/home/qa/cache",
         "NEWMOB_CONFIG_DIR": "/home/qa/config", "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8",

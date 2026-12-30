@@ -138,6 +138,7 @@ def run(mode: str) -> None:
     require(os.getuid() > 0 and stat.S_ISFIFO(os.fstat(0).st_mode)
             and stat.S_ISFIFO(os.fstat(1).st_mode) and not Path("/workspace").exists()
             and not Path("/opt/desktop").exists() and not Path("/home/qa").exists()
+            and not os.path.lexists("/opt/qa-activation")
             and os.statvfs(RUNTIME).f_flag & os.ST_RDONLY, "unexpected owner mount")
     os.set_inheritable(0, False)
     os.set_inheritable(1, False)

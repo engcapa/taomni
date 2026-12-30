@@ -7,7 +7,9 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass
+import hashlib
 import json
+import re
 import os
 from pathlib import Path
 import shutil
@@ -22,7 +24,7 @@ from installer_binary import Installer
 from runtime_image import CLIENT, HOST, check_root, inspect_image, inspect_runtime
 import runtime_tree
 from signed_package import (PREFIX, PROFILE, REVIEWED, ROOT, SDK, WINDOWLESS, Signer, _archive,
-                            check_version, private_directory, reviewed_candidate)
+                            check_version, manifest, private_directory, reviewed_candidate)
 
 
 @dataclass(frozen=True)
@@ -73,6 +75,28 @@ class Package:
     @property
     def installed(self) -> Path:
         return self.module / "versions" / self.pin.version
+
+
+def initial_pointer(pin: Pin) -> str:
+    data = {"activeVersion": pin.version, "previousVersion": None}
+    return hashlib.sha256(json.dumps(data, indent=2).encode("ascii")).hexdigest()
+
+
+def identity(pin: Pin, envelope: str) -> dict:
+    require(pinned(pin.inventory) == pin and re.fullmatch("[a-f0-9]{64}", envelope),
+            "unexpected signed SDK identity")
+    return dict(version=pin.version, archive=pin.archive, bytes=pin.size, envelope=envelope,
+                inventory=pin.inventory, manifest=index_hash(manifest(pin.version)),
+                pointer=initial_pointer(pin))
+
+
+def binding(package: Package) -> bytes:
+    pin = package.pin
+    require(version(package.candidate.record) == pin.version and package.base["version"] == pin.version
+            and package.base["sha256"] == pin.archive and package.base["bytes"] == pin.size
+            and 68 <= len(package.public) <= 512 and re.fullmatch(r"[A-Za-z0-9+/]+={0,2}", package.public),
+            "unbound SDK desktop")
+    return canonical({**identity(pin, package.base["envelopeSha256"]), "public": package.public})
 
 
 def variant(original: Candidate, host: Path) -> dict:
@@ -185,7 +209,8 @@ def check_install(package: Package) -> str:
             and package.base["version"] == pin.version and package.base["sha256"] == pin.archive
             and version(package.candidate.record) == pin.version, "invalid SDK activation")
     check_version(package.module, package.candidate, package.base)
-    return digest(path)
+    require(digest(path) == initial_pointer(pin), "noncanonical SDK pointer")
+    return initial_pointer(pin)
 
 
 @contextmanager

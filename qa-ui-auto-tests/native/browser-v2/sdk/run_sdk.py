@@ -32,7 +32,7 @@ from runtime_image import CLIENT, HOST, check_root
 
 
 ACTIONS = ("close", "kill-desktop", "kill-host")
-SCHEMA = "taomni-linux-cef-sdk-owner-v2"
+SCHEMA = "taomni-linux-cef-sdk-owner-v3"
 
 
 def sdk_sources() -> dict:
@@ -80,7 +80,7 @@ def take(package, runtime, pointer, target, resources, output, action: str) -> d
     runtime_tree.check_files(runtime, package.candidate)
     with tempfile.TemporaryDirectory(dir=package.root, prefix="sdk-") as temp, ExitStack() as stack:
         work = Path(temp)
-        command = desktop_command(target, resources, work, runtime)
+        command = desktop_command(target, resources, work, runtime, sdk_version=package.pin.version)
         state = work / "input/state"
         sibling = stack.enter_context(subprocess.Popen(
             ["/usr/bin/cat"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, cwd="/", env={}))
@@ -97,6 +97,8 @@ def take(package, runtime, pointer, target, resources, output, action: str) -> d
             require(not any(state.iterdir()) and digest(package.module / "active.json") == pointer,
                     "stale SDK activation")
             require(primary.send(b"open/sdk") == 8, "short SDK request")
+            require(read_packet(primary, pid, 50) == "sdk-verified", "desktop activation refused")
+            print("Desktop verified installed SDK and active pointer", flush=True)
             host, lease = contained(stack, primary, pid, sdk_runtime=runtime)
             expected = "sdk-paint" if osr else "sdk-blank"
             require(read_packet(primary, pid, 5) == expected, "SDK open not acknowledged")
@@ -114,6 +116,7 @@ def take(package, runtime, pointer, target, resources, output, action: str) -> d
             require(window(inner(pid)[-1]) == view, "desktop window changed")
             row = {"action": action, **process, "view": view, "activation": pointer,
                    "blank": sha, "profileLocked": True, "rpcOpen": True, "desktopReadPixels": osr,
+                   "desktopVerified": True,
                    "guardsComplete": service_view.checked(blank, blank["desktopBlank"]["owner"]),
                    "fixtureReleased": False}
             print("Bound signed SDK supervisor", len(handles), "processes", flush=True)
@@ -166,19 +169,21 @@ def exercise(desktop_root: Path, cache: Path, sdk_host: Path, output: Path):
     failures = []
     try:
         info["guardKernel"] = service_scope.run()
-        print("Linking the verified QA desktop and its plugin supervisor", flush=True)
+        print("Building the QA installer", flush=True)
         app, _ = build_owner.desktop(desktop_root)
         with tempfile.TemporaryDirectory(dir=cache, prefix="sdk-owner-") as folder:
-            target, info["desktop"] = build_owner.build(desktop_root, cache, Path(folder), sdk_host=sdk_host)
-            info["inventory"] = info["desktop"]["inventory"]
             runner, info["installer"] = installer_binary.build(ROOT / "src-tauri", output)
             info["installer"]["inputs"] = installer_inputs.compiled(ROOT, runner.file, inputs)
             require(inputs == source_digests() and owner == build_owner.sources(desktop_root)
                     and info["sdk"] == sdk_sources(), "changed SDK or desktop source")
-            print("Installing the separate SDK package", flush=True)
+            print("Signing the separate SDK package", flush=True)
             with bundle.signed(cache, sdk_host) as package:
                 profile = package.root
+                print("Linking the QA desktop to the single signed activation", flush=True)
+                target, info["desktop"] = build_owner.build(desktop_root, cache, Path(folder), sdk_package=package)
+                info["inventory"] = info["desktop"]["inventory"]
                 require(info["inventory"] == package.pin.inventory, "desktop and SDK package disagree")
+                info["bound"] = bundle.identity(package.pin, package.base["envelopeSha256"])
                 info.update(base=package.base,
                             qaPublicKeySha256=hashlib.sha256(package.public.encode()).hexdigest())
                 info["install"] = bundle.install(package, output, "install", runner)

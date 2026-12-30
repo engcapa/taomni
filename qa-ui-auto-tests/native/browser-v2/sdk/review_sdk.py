@@ -50,6 +50,8 @@ def installation(archive: Archive, data: dict) -> None:
             and base["version"] == pin.version and base["sha256"] == pin.archive and sha(pin.archive)
             and base["bytes"] == pin.size and sha(base["envelopeSha256"]),
             "unrecognized signed SDK archive")
+    require(data["bound"] == bundle.identity(pin, base["envelopeSha256"]),
+            "inconsistent desktop activation")
     for field, action in (("install", "install"), ("uninstall", "remove")):
         step = data[field]
         require(step["action"] == action, "wrong SDK installer step")
@@ -62,19 +64,19 @@ def installation(archive: Archive, data: dict) -> None:
             and native["identifier"] == PROFILE and sha(native["source_sha256"])
             and sha(native["binary_sha256"]) and desktop["owner"] != native["binary_sha256"]
             and desktop["archives"].keys() == {"libc", "taomni_lib", "sha2", "taomni_profile_locks",
-                                               "taomni_plugin_api", "serde_json"}
+                                               "taomni_plugin_api", "serde_json", "base64", "minisign_verify"}
             and all(sha(v) for v in desktop["archives"].values()), "unexpected SDK desktop")
 
 
 def evidence(row: dict, pin: bundle.Pin) -> None:
     view = row["view"]
-    require(row["action"] in run_sdk.ACTIONS and sha(row["activation"])
+    require(row["action"] in run_sdk.ACTIONS and row["activation"] == bundle.initial_pointer(pin)
             and row["desktopReadPixels"] is (pin == bundle.OFFSCREEN)
             and row["cefInDesktop"] is False and row["fixtureReleased"] is False
             and type(row["tracked"]) is type(row["exited"]) is int
             and 4 <= row["tracked"] == row["exited"] <= 128
             and all(row[key] is True for key in ("watchdog", "boundToDesktop", "entryMatched",
-                                                 "profileLocked", "rpcOpen", "unrelatedSurvived"))
+                                                 "profileLocked", "rpcOpen", "desktopVerified", "unrelatedSurvived"))
             and view["viewable"] is True and view["ownerMatched"] is True
             and type(view["width"]) is type(view["height"]) is int
             and 800 <= view["width"] <= 1440 and 500 <= view["height"] <= 900,
