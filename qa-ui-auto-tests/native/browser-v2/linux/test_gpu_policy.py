@@ -43,6 +43,48 @@ class ProcessLabels(unittest.TestCase):
             self.assertEqual(observer.unsafe_switches([switch, switch]), [switch.split("=")[0]])
         self.assertEqual(observer.unsafe_switches(["--disable-gpu-memory-buffer-video-frames"]), [])
 
+    def test_offline_driver_is_never_a_webgl_fallback_or_permission_override(self):
+        gpu = [observer.CLIENT, "--type=gpu-process", "--use-gl=angle", "--use-angle=swiftshader"]
+        for separator in (" ", "\0"):
+            def inspect(args):
+                return observer.describe_arguments(separator.join(args).encode(), observer.CLIENT)
+            self.assertTrue(inspect(gpu)["softwareDriverRequested"])
+            self.assertFalse(inspect(gpu[:-1])["softwareDriverRequested"])
+            for switch in (gpu[2], gpu[3], "--use-gl=disabled", "--use-angle=swiftshader-webgl",
+                           "--enable-unsafe-swiftshader", "--enable-unsafe-webgpu=yes",
+                           "--enable-features=WebGPUService<Study", "--ignore-gpu-blocklist",
+                           "--disable-domain-blocking-for-3d-apis", "--use-webgpu-adapter=secret"):
+                with self.subTest(option=switch):
+                    result = inspect([*gpu, switch])
+                    self.assertTrue(result["unsafeOption"])
+                    self.assertFalse(result["softwareDriverRequested"])
+                    self.assertNotIn("secret", repr(result))
+
+    def test_gpu_driver_intent_and_images_are_both_required_before_and_after_release(self):
+        from control import admit
+        from control_review import review
+        from test_control_admission import pending
+        from test_control_review import complete
+
+        for host in (False, True):
+            for index in range(3):
+                for edit in ("missing", "altered", "intent", "alias"):
+                    live, past = pending(host), complete(host)
+                    for result in (live, past):
+                        rows = result["samples"][index]["roles"]
+                        gpu = next(item for item in rows if item["role"] == "gpu-process")
+                        if edit == "missing":
+                            gpu["runtimeImages"].remove("libvk_swiftshader.so")
+                        elif edit == "altered":
+                            gpu["runtimeImages"][2] = "libvulkan.so"
+                        elif edit == "intent":
+                            gpu["softwareDriverRequested"] = False
+                        else:
+                            gpu["softwareDriverRequested"] = 1
+                    with self.subTest(host=host, index=index, edit=edit):
+                        self.assertFalse(admit(live))
+                        self.assertIn("gpu-process:driver-unverified", review(past))
+
     def test_broker_titles_are_diagnostic_only(self):
         for separator in (b" ", b"\0"):
             for label in ("broker", "utility-broker", "gpu-process-broker", "my-secret-broker"):

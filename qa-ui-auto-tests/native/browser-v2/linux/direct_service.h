@@ -14,7 +14,7 @@ enum class Entry { Browser, Zygote, Gpu, Network, Denied };
 
 inline Entry entry(int argc, const char* const argv[]) {
   if (argc == 1) return Entry::Browser;
-  std::string_view type, utility, sandbox;
+  std::string_view type, utility, sandbox, gl, angle;
   for (int i = 1; i < argc; ++i) {
     const std::string_view arg(argv[i]);
     if (!allowed_argument(arg)) return Entry::Denied;
@@ -24,8 +24,10 @@ inline Entry entry(int argc, const char* const argv[]) {
     if (key == "--type") field = &type;
     else if (key == "--utility-sub-type") field = &utility;
     else if (key == "--service-sandbox-type") field = &sandbox;
-    else if (key == "-type" || key == "-utility-sub-type" ||
-             key == "-service-sandbox-type") return Entry::Denied;
+    else if (key == "--use-gl") field = &gl;
+    else if (key == "--use-angle") field = &angle;
+    else if (key == "-type" || key == "-utility-sub-type" || key == "-use-gl" ||
+             key == "-service-sandbox-type" || key == "-use-angle") return Entry::Denied;
     if (!field) continue;
     if (!field->empty() || split == arg.npos || split + 1 == arg.size()) return Entry::Denied;
     *field = arg.substr(split + 1);
@@ -34,7 +36,7 @@ inline Entry entry(int argc, const char* const argv[]) {
       sandbox == "network") return Entry::Network;
   if (!utility.empty() || !sandbox.empty()) return Entry::Denied;
   if (type == "zygote") return Entry::Zygote;
-  if (type == "gpu-process") return Entry::Gpu;
+  if (type == "gpu-process" && gl == "angle" && angle == "swiftshader") return Entry::Gpu;
   // Renderers and storage must start via the protected generic zygote.
   return Entry::Denied;
 }

@@ -25,7 +25,10 @@ SERVICES = {
 }
 UNSAFE = ("--no-sandbox", "--disable-gpu-sandbox", "--disable-seccomp-filter-sandbox",
           "--single-process", "--remote-debugging", "--disable-namespace-sandbox",
-          "--disable-setuid-sandbox", "--no-zygote-sandbox", "--disable-web-security")
+          "--disable-setuid-sandbox", "--no-zygote-sandbox", "--disable-web-security",
+          "--enable-unsafe-swiftshader", "--enable-unsafe-webgpu", "--enable-webgpu-developer-features",
+          "--ignore-gpu-blocklist", "--disable-domain-blocking-for-3d-apis", "--enable-webgl-draft-extensions",
+          "--enable-experimental-web-platform-features", "--use-webgpu-adapter")
 SERVICE_LABELS = {"network", "none", "utility", "audio", "service", "on-device-model-execution"}
 
 
@@ -68,6 +71,8 @@ def unsafe_switches(argv: list[str]) -> list[str]:
         "--no-unsandboxed-zygote": "--no-unsandboxed-zygote",
         "--gpu-sandbox-failures-fatal": "--gpu-sandbox-failures-fatal=yes",
         "--gpu-sandbox-start-early": "--gpu-sandbox-start-early",
+        "--use-gl": "--use-gl=angle",
+        "--use-angle": "--use-angle=swiftshader",
     }
     incompatible = {"--no-zygote", "--disable-gpu", "--in-process-gpu", "--gpu-launcher", "--utility-cmd-prefix",
                     "--renderer-cmd-prefix", "--zygote-cmd-prefix"}
@@ -79,7 +84,8 @@ def unsafe_switches(argv: list[str]) -> list[str]:
         seen.add(key)
         if key == "--disable-features" and (not value or any(name in value for name in protected)):
             names.add(key)
-        if key == "--enable-features" and (not value or "NetworkServiceInProcess" in value):
+        if key == "--enable-features" and (not value or "NetworkServiceInProcess" in value
+                                           or "WebGPUService" in value):
             names.add(key)
     return sorted(names)
 
@@ -115,7 +121,12 @@ def describe_arguments(raw: bytes, executable: str | None = None) -> dict:
         for name in ("broker", "utility-broker", "gpu-process-broker"):
             if argv[1] == "--type=" + name:
                 hint = name
+    # Neither switch identifies an active driver. Require actual executable
+    # mappings for the installed Vulkan loader and driver in every GPU row.
+    intent = (role == "gpu-process" and argv.count("--use-gl=angle") == 1
+              and argv.count("--use-angle=swiftshader") == 1 and not option_names)
     return {"role": role, "brokerHint": hint, "serviceSandbox": service, "argumentFormat": form,
+            "softwareDriverRequested": intent,
             "argumentCount": len(argv), "unsafeOption": bool(option_names),
             "unsafeSwitches": option_names}
 
@@ -229,6 +240,10 @@ def blockers(records: list[dict], baseline: dict, topology: str) -> list[str]:
             reasons.add(role + ":leaked-owner-channel")
         if row["serviceSandbox"] in ("none", "unrecognized"):
             reasons.add(role + ":service-sandbox")
+        if role == "gpu-process":
+            driver = ["libcef.so", "libvk_swiftshader.so", "libvulkan.so.1", "taomni_cef_qa"]
+            if row.get("softwareDriverRequested") is not True or row.get("runtimeImages") != driver:
+                reasons.add("gpu-process:driver-unverified")
         if role == "network" and row["serviceSandbox"] != "network":
             reasons.add("network:unverified-policy")
         if not (row["privatePid"] and row["privateUser"] and row["privateNet"]):

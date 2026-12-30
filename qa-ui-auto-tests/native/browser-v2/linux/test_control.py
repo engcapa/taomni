@@ -84,6 +84,10 @@ def sample(role: str, pid: int, parent: int) -> dict:
         "fdCount": 8, "channelsCloseOnExec": True,
         "channelEnds": {"supervisor": ["entry", "host"], "browser": ["client"]}.get(role, []),
         "pidDepth": 2 if group else 1, "pidInit": False, "capabilitySet": "none",
+        "softwareDriverRequested": role == "gpu-process",
+        "runtimeImages": (["libcef.so", "libvk_swiftshader.so", "libvulkan.so.1", "taomni_cef_qa"]
+                          if role == "gpu-process" else ["taomni_cef_host_qa"] if role == "supervisor"
+                          else ["libcef.so", "taomni_cef_qa"]),
         "privatePid": bool(group), "privateNet": bool(group), "privateUser": bool(group),
         "namespaceGroups": {"pid": group, "net": group, "user": group},
         "traffic": no_traffic(),

@@ -88,6 +88,39 @@ inline void request_gpu_sandbox(cef_command_line_t* args) {
   cef_string_clear(&name);
 }
 
+// Chromium's GPU-less test driver, only for the two literal QA documents.
+// Keep the GPU process and early sandbox. Never enable the unsafe WebGL
+// fallback, web-facing 3D APIs, driver paths or a GPU blocklist override.
+inline void software_compositor(cef_command_line_t* args) {
+  const auto enabled = feature_list(args, "enable-features");
+  const auto disabled = feature_list(args, "disable-features");
+  const auto restricted = qa::without_webgpu(enabled, disabled);
+  qa::check(restricted.has_value());
+  auto set = [&](const char* option, std::string_view value, bool extend = false) {
+    cef_string_t key{}, text{};
+    assign(&key, option);
+    qa::check(extend || !args->has_switch(args, &key));
+    if (value.empty()) {
+      args->append_switch(args, &key);
+    } else {
+      assign(&text, value);
+      args->append_switch_with_value(args, &key, &text);
+      cef_string_clear(&text);
+      qa::check(consume(args->get_switch_value(args, &key), value));
+    }
+    qa::check(args->has_switch(args, &key));
+    cef_string_clear(&key);
+  };
+  if (disabled != *restricted) set("disable-features", *restricted, true);
+  set("disable-3d-apis", {});
+  set("disable-webgl", {});
+  set("disable-webgl2", {});
+  set("use-gl", "angle");
+  set("use-angle", "swiftshader");
+  qa::check(feature_list(args, "enable-features") == enabled &&
+            feature_list(args, "disable-features") == *restricted);
+}
+
 inline void require_wayland(cef_command_line_t* args) {
   cef_string_t name{}, backend{};
   assign(&name, "ozone-platform");

@@ -70,7 +70,17 @@ void messages() {
   assert(parse({"client"}) == Entry::Browser);
   assert(parse({"client", "--type=zygote"}) == Entry::Zygote);
   assert(parse({"client", "--type=zygote", "--no-zygote-sandbox"}) == Entry::Denied);
-  assert(parse({"client", "--type=gpu-process", "--gpu-sandbox-start-early"}) == Entry::Gpu);
+  constexpr auto gpu = "--type=gpu-process";
+  constexpr auto gl = "--use-gl=angle";
+  constexpr auto angle = "--use-angle=swiftshader";
+  assert(parse({"client", gpu, gl, angle, "--gpu-sandbox-start-early"}) == Entry::Gpu);
+  for (auto invalid : {gl, angle, "-use-gl=angle", "-use-angle=swiftshader",
+                       "--use-angle=swiftshader-webgl", "--use-gl=disabled", "--use-gl",
+                       "--enable-features=WebGPUService", "--enable-unsafe-swiftshader"}) {
+    assert(parse({"client", gpu, gl, angle, invalid}) == Entry::Denied);
+  }
+  assert(parse({"client", gpu, gl}) == Entry::Denied);
+  assert(parse({"client", gpu, angle}) == Entry::Denied);
   assert(parse({"client", "--type=gpu-process", "--type=zygote"}) == Entry::Denied);
   assert(parse({"client", "--type=gpu-process", "-type=utility"}) == Entry::Denied);
   assert(parse({"client", "--type=renderer"}) == Entry::Denied);

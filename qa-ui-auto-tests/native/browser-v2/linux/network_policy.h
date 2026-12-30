@@ -47,4 +47,30 @@ inline std::optional<std::string> network_features(std::string_view enabled,
   }
   return combined;
 }
+// Only the fixed offline software compositor experiment uses this policy.
+// Preserve the existing feature lists and refuse a conflicting field trial.
+inline std::optional<std::string> without_webgpu(std::string_view enabled,
+                                                std::string_view disabled) {
+  constexpr std::string_view feature = "WebGPUService";
+  if (enabled.find(feature) != enabled.npos || !network_features(enabled, disabled)) {
+    return std::nullopt;
+  }
+  std::string result(disabled);
+  bool present = false;
+  while (!disabled.empty()) {
+    const auto end = disabled.find(',');
+    const auto token = disabled.substr(0, end);
+    if (token.find(feature) != token.npos) {
+      if (present || token != feature) return std::nullopt;
+      present = true;
+    }
+    if (end == disabled.npos) break;
+    disabled.remove_prefix(end + 1);
+  }
+  if (!present) {
+    if (!result.empty()) result += ',';
+    result += feature;
+  }
+  return result;
+}
 }  // namespace qa

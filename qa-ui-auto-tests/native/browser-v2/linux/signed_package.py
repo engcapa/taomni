@@ -23,8 +23,8 @@ from runtime_image import EXECUTABLES, HOST, check_root, inspect_runtime
 
 
 ROOT = Path(__file__).resolve().parents[4]
-REVIEWED = "fad6e6bfba027453d52f20aff83fd424c417dad422f3cb475547df9e4ef253c6"
-PREVIOUS = "fbb04827769ec6bb256b951a57e865070d08b3690aa7d37e693fc494dd3ae3a4"
+REVIEWED = "838ce7ccbb64f125b832e4fbe25318e80d904de2d91c5350968b4cba0bba3d04"
+PREVIOUS = "fad6e6bfba027453d52f20aff83fd424c417dad422f3cb475547df9e4ef253c6"
 PROFILE = "com.taomni.app.qa"
 MODULE = "taomni-plugin-tao-browser"
 PLATFORM = "linux-x86_64"

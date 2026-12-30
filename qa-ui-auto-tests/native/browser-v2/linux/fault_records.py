@@ -18,16 +18,16 @@ from signed_package import NEXT, REVIEWED, VERSION
 SCHEMA = "linux-cef-qa-signed-refusals-v1"
 # Exact stored ZIPs produced from the reviewed Linux payload, before signing.
 PINS = {
-    "missing-host": (1_607_111_830, "9afcfbc4815a8a3e829e26ecb80d408f40ff115acac428e18607ce9afe9219e8"),
-    "linked-client": (1_607_058_718, "c13847c198a272695d05060de4b416769cd0bdec274b07af8f1daa5a7ebb3474"),
-    "wrong-comment": (1_607_165_235, "bd86341231353f34beb60ea7915457fbcc3e953b64550c91afac8bfc006a4d51"),
-    "missing-client": (1_607_058_485, "9ceaffd9ca3e98bfef018f1b771e96db5daada15da31aa3aa2ae1c7a83a714ba"),
-    "missing-notices": (1_601_647_763, "79b062346ba5cf9a08aa8ff02acac24f0d208bdfb7564c19dec1860cc8855226"),
-    "client-mode": (1_607_165_235, "bb2f6436ae759c7b1831c1ed9c97c68500ac0be6bc31e337d54b2a7f4bc70feb"),
-    "client-machine": (1_607_165_235, "ca1b9b150965df4cbc3caa64dd16b0639398d9e3c5ef5c9238715634963a8d46"),
-    "cef-machine": (1_607_165_235, "d1cf95ff7499a58da6636aa61437ed6361c88d8754bb0c47cccc7ac8913cfbc2"),
-    "resource-content": (1_607_165_235, "5fce76319b02c98752bcf457a29ad0ea454bb386a5903b5058f6af2c60341721"),
-    "inventory-change": (1_607_165_236, "569ad6cfd5a24a1c0e07f2575772fad530d00ed178f4b3dcb4647f4378af6212"),
+    "missing-host": (1_607_120_566, "5970631222090e13da18647b671d010819264e73d36c080b6ca37fbb5c438981"),
+    "linked-client": (1_607_058_718, "414a116afcb01379551ccfaee242a864178fdeae75c85fb437d66aeb22640978"),
+    "wrong-comment": (1_607_173_971, "8d3be7317ca2fa600466397a60167226f7d749f7dfaf467e2b525a12e67db1ce"),
+    "missing-client": (1_607_058_485, "89004b58b219b80c7a92551ba4c340affc569273e0c390c665b3c7ea000294c4"),
+    "missing-notices": (1_601_656_499, "46ba90a6800d97f0d5b2c6a401d02f6c263fe15c8d7933930d571f7894976ae7"),
+    "client-mode": (1_607_173_971, "7cef2e2a21a52f1311bf98e5011e51116ebec824fb61ae6e8892d20f21cd113e"),
+    "client-machine": (1_607_173_971, "b76a68bdeee372bdeafc3593ac3cf9367d4ee95dc80e5613863abb369dc9a105"),
+    "cef-machine": (1_607_173_971, "2475a68de252ba51424501684b8f6fc12be77a72b6c1a19fa6d35454b3df082d"),
+    "resource-content": (1_607_173_971, "8e44c92ab3dbd9ddcee9528f617dc3c34c386b775b7289e243c6929c8bb55a8e"),
+    "inventory-change": (1_607_173_972, "1b98151332d26f1bfc0b663862f9d7b6d1d5ab6f300706490a8b8b625596b2fb"),
 }
 
 

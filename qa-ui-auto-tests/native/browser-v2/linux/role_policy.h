@@ -13,12 +13,15 @@ constexpr char kOnlySandboxedZygote[] = "no-unsandboxed-zygote";
 // Never forward an explicit sandbox exclusion to cef_execute_process.
 // --no-unsandboxed-zygote only suppresses the additional unprotected
 // process. --no-zygote would also remove Chromium's namespace sandbox.
-constexpr std::array<std::string_view, 17> kForbidden = {
+constexpr std::array<std::string_view, 25> kForbidden = {
     "no-sandbox", "no-zygote", "no-zygote-sandbox", "disable-gpu-sandbox",
     "disable-namespace-sandbox", "disable-seccomp-filter-sandbox", "disable-setuid-sandbox",
     "single-process", "disable-web-security", "remote-debugging-port", "remote-debugging-pipe",
     "in-process-gpu", "disable-gpu", "gpu-launcher", "utility-cmd-prefix",
     "renderer-cmd-prefix", "zygote-cmd-prefix",
+    "enable-unsafe-swiftshader", "enable-unsafe-webgpu", "enable-webgpu-developer-features",
+    "ignore-gpu-blocklist", "disable-domain-blocking-for-3d-apis", "enable-webgl-draft-extensions",
+    "enable-experimental-web-platform-features", "use-webgpu-adapter",
 };
 
 inline bool allowed_argument(std::string_view arg) {
@@ -30,6 +33,9 @@ inline bool allowed_argument(std::string_view arg) {
       name.starts_with("single-process") ||
       std::find(kForbidden.begin(), kForbidden.end(), name) != kForbidden.end()) return false;
   if (name == kOnlySandboxedZygote) return arg == name;
+  if (name == "use-gl") return arg == "use-gl=angle";
+  if (name == "use-angle") return arg == "use-angle=swiftshader";
+  if (name == "enable-features" && arg.find("WebGPUService") != arg.npos) return false;
   if (name == "gpu-sandbox-failures-fatal") return arg == "gpu-sandbox-failures-fatal=yes";
   if (name == "gpu-sandbox-start-early") return arg == name;
   if (name == "service-sandbox-type") {
@@ -60,7 +66,7 @@ inline bool check_installation(int root, bool supervisor) {
       stat("/proc/self/exe", &current) != 0) return false;
 
   // The controller checks the signed tree before and after the run. Open all
-  // three names relative to this one directory, without following symlinks.
+  // six names relative to this one directory, without following symlinks.
   // The supervisor only checks metadata. It never loads the CEF library.
   auto image = [&](const char* name, mode_t mode, bool running) {
     const int fd = openat(root, name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
@@ -69,7 +75,9 @@ inline bool check_installation(int root, bool supervisor) {
     return close(fd) == 0 && ok;
   };
   return image("taomni_cef_host_qa", 0500, supervisor) &&
-         image("taomni_cef_qa", 0500, !supervisor) && image("libcef.so", 0400, false);
+         image("taomni_cef_qa", 0500, !supervisor) && image("libcef.so", 0400, false) &&
+         image("libvulkan.so.1", 0400, false) && image("libvk_swiftshader.so", 0400, false) &&
+         image("vk_swiftshader_icd.json", 0400, false);
 }
 
 inline bool installed_images(std::string_view entry = kClient) {

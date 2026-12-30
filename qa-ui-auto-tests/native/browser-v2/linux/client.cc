@@ -141,6 +141,7 @@ cef_app_t* browser_policy() {
       require_protected_launch(args);
       qa::options::request_network_sandbox(args);
       qa::options::request_gpu_sandbox(args);
+      qa::options::software_compositor(args);
       qa::options::gpu_diagnostics(args);
       if (state.wayland) qa::options::require_wayland(args);
       drop(args);
@@ -253,6 +254,7 @@ cef_browser_t* create_blank() {
   assign(&window.window_name, "Taomni CEF QA");
   cef_browser_settings_t settings{};
   settings.size = sizeof(settings);
+  settings.webgl = STATE_DISABLED;
   cef_string_t blank{};
   assign(&blank, "about:blank");
   auto* browser = state.wayland

@@ -23,8 +23,8 @@ from signed_package import (
 )
 
 
-OLD_ARCHIVE = "db1d35a137bd5066030ff19154c89034139568e45ae216a496c9c7516dfd539d"
-NEW_ARCHIVE = "bd86341231353f34beb60ea7915457fbcc3e953b64550c91afac8bfc006a4d51"
+OLD_ARCHIVE = "3ea062d21715eb80578b2d20a211611f0e5182565ebda3dd6c4052f54f2e681d"
+NEW_ARCHIVE = "8d3be7317ca2fa600466397a60167226f7d749f7dfaf467e2b525a12e67db1ce"
 STAGES = ("initial", "replacement", "rollback")
 SCHEMA = "linux-cef-qa-replacement-v1"
 

@@ -26,5 +26,14 @@ int main() {
   assert(!network_features("NetworkServiceInProcess", ""));
   assert(!network_features("A,NetworkServiceInProcess<Study,B", ""));
   assert(!network_features(std::string_view("A\0B", 3), ""));
+  assert(qa::without_webgpu("", "") == "WebGPUService");
+  assert(qa::without_webgpu("Preserved", "A,B") == "A,B,WebGPUService");
+  assert(qa::without_webgpu("", "A,WebGPUService,B") == "A,WebGPUService,B");
+  assert(!qa::without_webgpu("WebGPUService", ""));
+  assert(!qa::without_webgpu("A,WebGPUService<Trial", ""));
+  assert(!qa::without_webgpu("A", "WebGPUService:source/test"));
+  assert(!qa::without_webgpu("", "WebGPUService,WebGPUService"));
+  assert(!qa::without_webgpu("", "NetworkServiceSandbox"));
+  assert(!qa::without_webgpu("", "A,,B"));
   return 0;
 }

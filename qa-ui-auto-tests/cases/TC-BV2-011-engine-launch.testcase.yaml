@@ -15,7 +15,11 @@ description: >-
   evidence and incorrect role assignments before installing the package.
   Require both reviewed EGL and GL system images in each observed client
   process and neither in the small host. Reconcile size, hash and file identity.
-  Reject a GPU initialization exit even if the parent never logged its exit code.
+  Restrict CPU rendering to the two offline QA documents. Require exactly
+  one ANGLE and SwiftShader selection on each GPU process and both packaged
+  Vulkan images in its mappings. Reject unsafe fallback, sandbox exceptions,
+  WebGL and WebGPU overrides, and any GPU initialization exit even if the
+  parent never logged its exit code.
   Verify the Alloy request context binding and the refusal state in every
   authenticated heartbeat. Use only the first three acknowledgements to
   reconstruct permission to navigate. Require a separate complete fourth

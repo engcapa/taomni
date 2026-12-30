@@ -24,6 +24,9 @@ def run() -> dict:
         supervisor.chmod(0o500)
         library.write_bytes(b"inert metadata control")
         library.chmod(0o400)
+        graphics = [image / name for name in ("libvulkan.so.1", "libvk_swiftshader.so", "vk_swiftshader_icd.json")]
+        for path in graphics:
+            shutil.copy(library, path)
         denied = []
 
         def observe(target, *, writable=False):
@@ -72,6 +75,11 @@ def run() -> dict:
         supervisor.rename(alias)
         reject("missing-sibling")
         alias.rename(supervisor)
+        for path in graphics:
+            path.rename(alias)
+            reject("missing-" + path.name)
+            reject("sibling-missing-" + path.name, supervisor)
+            alias.rename(path)
         valid()
     require(not image.exists(), "entry control cleanup failed")
     return {"denied": denied, "retry": True, "cleaned": True}
