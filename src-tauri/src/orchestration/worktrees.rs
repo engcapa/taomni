@@ -11,6 +11,31 @@ pub struct WorktreeSetupCommand {
     pub program: String,
     pub args: Vec<String>,
     pub relative_cwd: String,
+    #[serde(
+        default,
+        deserialize_with = "publication",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub reviewed_output: Option<ReviewedOutput>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReviewedOutput {
+    pub isolation: Isolation,
+    pub file: String,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum Isolation {
+    #[serde(rename = "linux-offline-v1")]
+    LinuxOfflineV1,
+}
+
+fn publication<'de, D: serde::Deserializer<'de>>(
+    input: D,
+) -> Result<Option<ReviewedOutput>, D::Error> {
+    ReviewedOutput::deserialize(input).map(Some)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -96,8 +121,25 @@ pub fn parse_and_validate_worktree_config(
             "orch.error.worktreeConfigLimitsExceeded",
         ));
     }
+    let mut outputs = std::collections::BTreeSet::new();
     for cmd in &cfg.setup {
         if cmd.program.trim().is_empty()
+            || cmd.reviewed_output.as_ref().is_some_and(|item| {
+                item.file.is_empty()
+                    || item.file.len() > 80
+                    || !item.file.as_bytes()[0].is_ascii_alphanumeric()
+                    || item.file.contains("..")
+                    || item.file.ends_with('.')
+                    || !item
+                        .file
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'-' | b'_'))
+                    || !outputs.insert(item.file.to_ascii_lowercase())
+                    || cfg
+                        .copy_ignored
+                        .iter()
+                        .any(|n| n.eq_ignore_ascii_case(&item.file))
+            })
             || cmd.relative_cwd.contains("..")
             || Path::new(&cmd.relative_cwd).is_absolute()
         {

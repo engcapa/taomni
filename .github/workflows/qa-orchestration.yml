@@ -428,6 +428,9 @@ jobs:
           timeout 5m cargo test --locked --lib orchestration_native_worktree_input_copies_only_the_selected_public_sample_after_approval -- --ignored --test-threads=1 2>&1 | tee ../evidence/worktree-input.log
           grep -F 'orchestration_native_worktree_input_copies_only_the_selected_public_sample_after_approval ... ok' ../evidence/worktree-input.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/worktree-input.log
+          timeout 5m cargo test --locked --lib orchestration_native_worktree_setup_reviews_a_pinned_script_before_releasing_its_output -- --ignored --test-threads=1 2>&1 | tee ../evidence/worktree-setup.log
+          grep -F 'orchestration_native_worktree_setup_reviews_a_pinned_script_before_releasing_its_output ... ok' ../evidence/worktree-setup.log
+          grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/worktree-setup.log
           timeout 5m cargo test --locked --lib orchestration_native_registration_preserves_only_the_missing_original_checkout_path -- --ignored --test-threads=1 2>&1 | tee ../evidence/checkout-registration.log
           grep -F 'orchestration_native_registration_preserves_only_the_missing_original_checkout_path ... ok' ../evidence/checkout-registration.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/checkout-registration.log

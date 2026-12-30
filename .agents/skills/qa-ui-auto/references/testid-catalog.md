@@ -4982,6 +4982,15 @@
 - `[data-testid="fleet-settings-pricing-refresh"]` — interactive — F-WS-6.fleet-settings-pricing-refresh
 - `[data-testid="fleet-plan-approval-card"]` — display — F-WS-6.fleet-plan-approval-card
 - `[data-testid="fleet-input"]` — display [optional] — F-WS-6.fleet-input
+- `[data-testid="fleet-setup-list"]` — interactive [optional] — F-WS-6.fleet-setup-list
+- `[data-testid="fleet-setup-scope"]` — display [optional] — F-WS-6.fleet-setup-scope
+- `[data-testid="fleet-setup-script"]` — display [optional] — F-WS-6.fleet-setup-script
+- `[data-testid="fleet-setup-details"]` — display [optional] — F-WS-6.fleet-setup-details
+- `[data-testid="fleet-setup-offline"]` — interactive [optional] — F-WS-6.fleet-setup-offline
+- `[data-testid="fleet-setup-execute"]` — interactive [optional] — F-WS-6.fleet-setup-execute
+- `[data-testid="fleet-setup-generate"]` — interactive [optional] — F-WS-6.fleet-setup-generate
+- `[data-testid="fleet-setup-result"]` — display [optional] — F-WS-6.fleet-setup-result
+- `[data-testid="fleet-setup-error"]` — display [optional] — F-WS-6.fleet-setup-error
 - `[data-testid="fleet-input-list"]` — interactive [optional] — F-WS-6.fleet-input-list
 - `[data-testid="fleet-input-pending"]` — display [optional] — F-WS-6.fleet-input-pending
 - `[data-testid="fleet-input-error"]` — display [optional] — F-WS-6.fleet-input-error

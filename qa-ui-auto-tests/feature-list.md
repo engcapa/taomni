@@ -20662,6 +20662,42 @@ controls:
   selector: '[data-testid="fleet-input"]'
   kind: display
   optional: true
+- id: fleet-setup-list
+  selector: '[data-testid="fleet-setup-list"]'
+  kind: interactive
+  optional: true
+- id: fleet-setup-scope
+  selector: '[data-testid="fleet-setup-scope"]'
+  kind: display
+  optional: true
+- id: fleet-setup-script
+  selector: '[data-testid="fleet-setup-script"]'
+  kind: display
+  optional: true
+- id: fleet-setup-details
+  selector: '[data-testid="fleet-setup-details"]'
+  kind: display
+  optional: true
+- id: fleet-setup-offline
+  selector: '[data-testid="fleet-setup-offline"]'
+  kind: interactive
+  optional: true
+- id: fleet-setup-execute
+  selector: '[data-testid="fleet-setup-execute"]'
+  kind: interactive
+  optional: true
+- id: fleet-setup-generate
+  selector: '[data-testid="fleet-setup-generate"]'
+  kind: interactive
+  optional: true
+- id: fleet-setup-result
+  selector: '[data-testid="fleet-setup-result"]'
+  kind: display
+  optional: true
+- id: fleet-setup-error
+  selector: '[data-testid="fleet-setup-error"]'
+  kind: display
+  optional: true
 - id: fleet-input-list
   selector: '[data-testid="fleet-input-list"]'
   kind: interactive
@@ -20964,6 +21000,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R696–R700 的 TC-AGENT-170 核对离线初始化脚本、命令与目标、双重同意、键盘撤回、不确定退出与拒绝。生成文件须另经本人批准，实际沙箱、临时空间、退出与发布由 Linux 托管环境取证。
 
 R691–R695 的 TC-AGENT-169 覆盖本人在主窗口独立核对可见 XLSX 范围、拒绝公式、逐次同意、稀疏位置和取消清除。原生仅替换选择器，系统选择器另验。
 

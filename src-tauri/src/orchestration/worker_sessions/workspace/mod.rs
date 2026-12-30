@@ -21,6 +21,8 @@ mod source;
 #[cfg(target_os = "linux")]
 pub(super) use source::Input;
 #[cfg(target_os = "linux")]
+pub(in crate::orchestration) mod generator;
+#[cfg(target_os = "linux")]
 mod runner;
 #[cfg(target_os = "linux")]
 pub(super) use runner::status as child_status;

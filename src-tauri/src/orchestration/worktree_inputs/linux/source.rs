@@ -12,7 +12,7 @@ use zeroize::Zeroizing;
 
 pub(super) const LIMIT: usize = 8192;
 
-fn candidate(name: &str) -> bool {
+pub(super) fn candidate(name: &str) -> bool {
     if name.len() > 80 || !picker_input::normal(name) || sensitive_name(name) {
         return false;
     }
@@ -66,7 +66,7 @@ fn candidate(name: &str) -> bool {
         && !restricted(name, &EphemeralSecretFilter::new(0, vec![]))
 }
 
-fn public(data: &str, epoch: u64) -> bool {
+pub(super) fn public(data: &str, epoch: u64) -> bool {
     if data.trim().is_empty() || data.len()>LIMIT || data.replace("\r\n","\n").contains('\r')
         || data.chars().any(|c|matches!(c,'\u{061c}'|'\u{00ad}'|'\u{200b}'..='\u{200f}'|'\u{2028}'..='\u{202e}'|'\u{2060}'..='\u{206f}'|'\u{feff}'))
         || restricted(data,&EphemeralSecretFilter::new(epoch,vec![])) {
@@ -103,6 +103,7 @@ pub(super) struct Catalog {
     pub repository: String,
     pub common: String,
     pub names: Vec<String>,
+    pub generators: Vec<crate::orchestration::worktrees::WorktreeSetupCommand>,
 }
 
 impl Catalog {
@@ -122,7 +123,17 @@ impl Catalog {
             }
             names.push(name);
         }
+        let mut generators = Vec::new();
+        for step in config.setup {
+            if let Some(output) = &step.reviewed_output {
+                if !candidate(&output.file) || super::setup::script(&step).is_none() {
+                    return Err(denied());
+                }
+                generators.push(step);
+            }
+        }
         Ok(Self {
+            generators,
             config: digest,
             repository: repo,
             common: git,
@@ -153,6 +164,7 @@ impl Catalog {
                 common: git,
                 config: String::new(),
                 names: vec![],
+                generators: vec![],
             });
         }
         let oid = listing

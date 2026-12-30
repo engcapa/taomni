@@ -24,6 +24,7 @@ use uuid::Uuid;
 
 mod delivery;
 mod plan;
+mod setup;
 mod source;
 pub(super) use delivery::copied;
 pub(in crate::orchestration) use delivery::prepare;
@@ -80,6 +81,20 @@ pub(crate) struct Request {
 )]
 enum Action {
     List {},
+    ListSetup {},
+    ReadSetup {
+        manifest: String,
+        index: usize,
+        confirmed: bool,
+    },
+    RunSetup {
+        review: String,
+        manifest: String,
+        index: usize,
+        sha256: String,
+        offline: bool,
+        confirmed: bool,
+    },
     Read {
         manifest: String,
         index: usize,
@@ -100,6 +115,8 @@ struct Decision {
     sha256: String,
     confirmed: bool,
     public: bool,
+    #[serde(default)]
+    generated: Option<setup::Proof>,
 }
 
 #[derive(Clone)]
@@ -114,6 +131,7 @@ struct Review {
     catalog: Catalog,
     manifest: String,
     selected: Stamp,
+    generated: Option<Arc<setup::Output>>,
     index: usize,
 }
 
@@ -152,21 +170,30 @@ impl Review {
             &self.selected,
         ))
     }
-    fn verify_source(&self) -> Result<()> {
+    fn bytes(&self) -> Result<zeroize::Zeroizing<String>> {
         self.catalog.verify_dirs(&self.plan.root)?;
-        if source::read(&self.plan.root, &self.selected.file, self.epoch)?.0 != self.selected {
+        if let Some(output) = &self.generated {
+            return output.bytes(self);
+        }
+        let (stamp, bytes) = source::read(&self.plan.root, &self.selected.file, self.epoch)?;
+        if stamp != self.selected {
             return Err(changed());
         }
-        Ok(())
+        Ok(bytes)
+    }
+
+    fn verify_source(&self) -> Result<()> {
+        self.bytes().map(drop)
     }
 }
 
 #[derive(Default)]
-pub(in crate::orchestration) struct Reviews(Mutex<BTreeMap<String, Review>>);
+pub(in crate::orchestration) struct Reviews(Mutex<BTreeMap<String, Review>>, setup::Pending);
 
 impl Reviews {
     pub(in crate::orchestration) fn revoke(&self) {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.1.revoke();
     }
     fn get(&self, id: &str) -> Result<Review> {
         self.0
@@ -213,6 +240,9 @@ pub(crate) async fn execute(
     }
     let epoch = owner.capture_request_epoch(COMMAND)?;
     live(&owner, &request.subscription_id, epoch)?;
+    if matches!(request.input, Action::RunSetup { .. }) {
+        return setup::execute(owner, request, epoch).await;
+    }
     tokio::task::spawn_blocking(move || request.run(&owner, epoch))
         .await
         .map_err(|_| changed())?
@@ -235,7 +265,10 @@ impl Request {
         };
         if let Action::Dismiss { review } = &self.input {
             let id = reference(review)?;
-            let entry = owner.worktree_inputs.get(&id)?;
+            let entry = owner
+                .worktree_inputs
+                .get(&id)
+                .or_else(|_| owner.worktree_inputs.1.get(&id))?;
             if entry.subscription != self.subscription_id
                 || entry.epoch != epoch
                 || entry.plan.task != self.task_id
@@ -250,7 +283,10 @@ impl Request {
             let s = owner.store_guard()?;
             let _gate = owner.authority_guard(COMMAND, epoch)?;
             owner.with_owner_subscription(&self.subscription_id, || {
-                owner.worktree_inputs.remove(&id)
+                owner
+                    .worktree_inputs
+                    .remove(&id)
+                    .or_else(|_| owner.worktree_inputs.1.dismiss(&id))
             })?;
             drop(s);
             return Ok(base(json!({"status":"dismissed","review":review})));
@@ -258,6 +294,9 @@ impl Request {
         let plan = self.plan(owner, epoch)?;
         let profile = owner.data_dir().ok_or_else(denied)?;
         let catalog = Catalog::read(&plan, profile)?;
+        if matches!(self.input, Action::ListSetup {} | Action::ReadSetup { .. }) {
+            return setup::inspect(self, owner, plan, catalog, epoch).map(base);
+        }
         let manifest = hash(&(
             POLICY,
             &plan,
@@ -302,6 +341,7 @@ impl Request {
             catalog,
             manifest,
             selected,
+            generated: None,
             index: *index,
             started: now_ms(),
             since: Instant::now(),
@@ -330,6 +370,8 @@ struct Approval {
     id: String,
     binding: String,
     at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    generated: Option<String>,
 }
 
 pub(super) fn approve(
@@ -366,7 +408,8 @@ fn decide(
     now: i64,
 ) -> Result<Value> {
     let answer: Decision = serde_json::from_value(value.clone()).map_err(|_| denied())?;
-    if !answer.public
+    if answer.generated.is_some() != value.get("generated").is_some()
+        || !answer.public
         || !answer.confirmed
         || s.conn.is_autocommit()
         || !domain_auth::is_desktop_human(principal)
@@ -411,8 +454,10 @@ fn decide(
     {
         return Err(changed());
     }
+    let generated = setup::approved(s, &r, answer.generated.as_ref())?;
     r.verify_source()?;
     let record = Approval {
+        generated,
         binding: r.binding(&id)?,
         id,
         at: now,
@@ -440,10 +485,12 @@ fn decide(
         return Err(changed());
     }
     r.current(&owner, now_ms())?;
-    Ok(
-        json!({"status":"approved","taskId":r.plan.task,"manifest":r.manifest,
-        "sha256":r.selected.sha256,"index":r.index,"copied":false}),
-    )
+    let mut response = json!({"status":"approved","taskId":r.plan.task,"manifest":r.manifest,
+        "sha256":r.selected.sha256,"index":r.index,"copied":false});
+    if let Some(proof) = answer.generated {
+        response["generated"] = json!(proof);
+    }
+    Ok(response)
 }
 
 #[cfg(test)]

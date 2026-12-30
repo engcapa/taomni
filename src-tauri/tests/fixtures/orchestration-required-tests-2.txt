@@ -264,6 +264,16 @@ orchestration::worker_sessions::tests::ssh_flows::release::r641_release_is_separ
 orchestration::worker_sessions::tests::ssh_flows::release::r641_snapshot_and_recovery_revoke_release_and_record_only_terminal_audit_state
 orchestration::worktree_mgr::inputs::linux::delivery::tests::r676_a_late_same_length_edit_or_identical_replacement_invalidates_the_copy_receipt
 orchestration::worktree_mgr::inputs::linux::delivery::tests::r676_no_ignored_copy_is_disposable_based_on_configuration_or_identical_bytes_alone
+orchestration::worktree_mgr::inputs::linux::setup::tests::r696_command_envelope_rejects_programs_text_extra_fields_and_missing_execution_permissions
+orchestration::worktree_mgr::inputs::linux::setup::tests::r696_dismissal_lock_expiry_and_new_task_revision_invalidate_a_ready_result
+orchestration::worktree_mgr::inputs::linux::setup::tests::r696_legacy_setup_is_inert_and_only_the_fixed_offline_programs_accept_a_public_output
+orchestration::worktree_mgr::inputs::linux::setup::tests::r696_manifest_is_ordered_and_the_private_runtime_never_receives_a_custom_working_directory
+orchestration::worktree_mgr::inputs::linux::setup::tests::r696_missing_duplicate_edited_or_unauthorized_generation_history_prevents_release
+orchestration::worktree_mgr::inputs::linux::setup::tests::r696_only_safe_nonempty_bounded_text_and_the_exact_declared_output_can_be_released
+orchestration::worktree_mgr::inputs::linux::setup::tests::r696_output_and_ordinary_input_review_channels_are_not_interchangeable
+orchestration::worktree_mgr::inputs::linux::setup::tests::r696_reject_shells_program_paths_script_aliases_credentials_and_ambiguous_sandbox_requests
+orchestration::worktree_mgr::inputs::linux::setup::tests::r696_unconfirmed_process_termination_and_nonzero_exits_leave_no_output_authority
+orchestration::worktree_mgr::inputs::linux::setup::tests::r696_write_failure_rolls_back_generation_and_keeps_the_approved_source_unmodified
 orchestration::worktree_mgr::inputs::linux::tests::r676_body_restrictions_and_pinned_regular_file_exclude_links_control_text_and_equal_replacements
 orchestration::worktree_mgr::inputs::linux::tests::r676_dismissal_expired_preview_subscription_replacement_or_vault_lock_revokes_the_review
 orchestration::worktree_mgr::inputs::linux::tests::r676_failed_audit_rolls_back_both_documents_and_export_never_restores_an_owner_approval

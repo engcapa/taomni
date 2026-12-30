@@ -140,7 +140,8 @@ export function subscriptionFixture(
     ...(fixture === "usage-import" ? { windowLabel: "main", capabilities: ["usage.import.progress", "usage.import.source", "usage-ledger"] } : {}),
     ...(fixture === "sub-coordinator" ? { windowLabel: "main",
       capabilities: ["delegate.plan", "delegate.status", "delegate.subCoordinator", "run.plan"] } : {}),
-    ...(fixture === "worktree-input" ? { windowLabel: "main", capabilities: ["worktree.input", "run.plan"] } : {}),
+    ...(fixture === "worktree-input" ? { windowLabel: "main", capabilities: ["worktree.input", "run.plan",
+      ...(new URLSearchParams(location.search).has("generator") ? ["worktree.setup"] : [])] } : {}),
     ...(fixture === "delegate-plan" ? { windowLabel: "main", capabilities: ["delegate.plan", "delegate.status", "run.plan", "run.tools", "model.review"] } : {}),
     ...(textOnly && new URLSearchParams(window.location.search).get("document") === "1"
       ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "acp.document", ...(workspace ? ["acp.workspaceSnapshot"] : [])] } : {}),

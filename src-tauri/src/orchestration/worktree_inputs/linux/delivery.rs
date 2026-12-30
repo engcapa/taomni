@@ -223,6 +223,9 @@ impl Transfer<'_> {
         {
             return Err(changed());
         }
+        if self.approval.generated != super::setup::verified(s, r)? {
+            return Err(changed());
+        }
         let bound:bool=s.conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM worktrees WHERE id=?1 AND worktree_path=?2 AND branch=?3 AND setup_digest=?4)",
             params![t.worktree_id,t.worktree_path.to_str(),t.branch,r.catalog.config],|row|row.get(0)).map_err(|_|changed())?;
@@ -250,7 +253,12 @@ impl Transfer<'_> {
         }
         crate::orchestration::worktree_mgr::verify_linked_checkout(&t.repo_root, path, &t.branch)
             .map_err(|_| changed())?;
-        source::ignored(&t.repo_root, &r.selected.file, true)?;
+        if r.generated.is_none() {
+            source::ignored(&t.repo_root, &r.selected.file, true)?;
+        } else {
+            source::ignored(&t.repo_root, &r.selected.file, false)?;
+            super::setup::check_declaration(r, &config.0)?;
+        }
         source::ignored(path, &r.selected.file, false)?;
         if !ScopedRoot::new_exact_unix(path)
             .and_then(|root| root.absent_leaf_exact_unix(&r.selected.file))
@@ -272,10 +280,8 @@ impl Transfer<'_> {
             Ok(binding)
         })?;
         self.verify_checkout()?;
-        let (stamp, body) = source::read(&r.plan.root, &r.selected.file, r.epoch)?;
-        if stamp != r.selected {
-            return Err(changed());
-        }
+        let body = r.bytes()?;
+        let stamp = r.selected.clone();
         r.authority(owner, now_ms())?;
         let draft = Staged::new(path, &body)?;
         if target != draft.identity {
@@ -296,7 +302,10 @@ impl Transfer<'_> {
             r.authority(owner, now_ms())?;
             owner.worktree_inputs.remove(&self.approval.id)?;
             let published = draft.publish(path, &stamp, r.epoch)?;
-            let receipt = hash(&(&binding.0, &stamp, &published))?;
+            let receipt = match &self.approval.generated {
+                Some(operation) => hash(&(&binding.0, operation, &published))?,
+                None => hash(&(&binding.0, &stamp, &published))?,
+            };
             record(s, wt, "copied", &receipt, now_ms())
         })?;
         drop(fence);
@@ -371,13 +380,23 @@ pub(in crate::orchestration::worktree_mgr::inputs) fn copied(
         params![id,repo.to_str(),checkout.to_str(),config],|row|row.get(0)).map_err(|_|changed())?;
     let approved = approval(s, &task)?.ok_or_else(changed)?;
     let (cfg, digest) = configuration(checkout)?.ok_or_else(changed)?;
-    if Some(digest.as_str()) != config || !cfg.copy_ignored.contains(name) {
+    if Some(digest.as_str()) != config {
         return Ok(false);
     }
     let binding = intent(s, id, &approved)?;
     exact(s, id, "started", &binding, now_ms())?;
-    let (source, _) = source::read(repo, name, 0)?;
     let (target, _) = source::read(checkout, name, 0)?;
+    if let Some(op) = &approved.generated {
+        if !super::setup::reclaim(s, op, &cfg, &target)? {
+            return Ok(false);
+        }
+        exact(s, id, "copied", &hash(&(&binding, op, &target))?, now_ms())?;
+        return Ok(true);
+    }
+    if !cfg.copy_ignored.contains(name) {
+        return Ok(false);
+    }
+    let (source, _) = source::read(repo, name, 0)?;
     if source.sha256 != target.sha256 || source.bytes != target.bytes {
         return Ok(false);
     }

@@ -28,7 +28,7 @@ use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 type Result<T> = std::result::Result<T, Failure>;
 
-fn sealed(bytes: &[u8]) -> io::Result<File> {
+pub(super) fn sealed(bytes: &[u8]) -> io::Result<File> {
     // SAFETY: the C string is terminated, and only the returned owned
     // anonymous descriptor is converted into a File.
     let fd = unsafe {
@@ -109,7 +109,31 @@ fn inputs(cmd: &mut Command, sources: &Sources) -> Vec<i32> {
 }
 
 fn command(input: &Input, sources: &Sources, status_fd: i32) -> Command {
-    let mut cmd = Command::new(&input.sandbox.path);
+    let mut cmd = isolated(&input.sandbox.path, sources, status_fd, "/review");
+    cmd.arg(&input.tool.path)
+        .args(input.recipe.arguments())
+        .stdin(if input.query.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(if input.query.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        });
+    cmd
+}
+
+// Only the fixed build/test recipes and verified setup generator can
+// append their own typed argv. No environment or input directory is inherited.
+pub(super) fn isolated(
+    sandbox: &std::path::Path,
+    sources: &Sources,
+    status_fd: i32,
+    cwd: &str,
+) -> Command {
+    let mut cmd = Command::new(sandbox);
     cmd.env_clear()
         .current_dir("/")
         .process_group(0)
@@ -122,7 +146,7 @@ fn command(input: &Input, sources: &Sources, status_fd: i32) -> Command {
         "--remount-ro",
         "/dev",
         "--chdir",
-        "/review",
+        cwd,
         "--clearenv",
         "--setenv",
         "HOME",
@@ -143,18 +167,6 @@ fn command(input: &Input, sources: &Sources, status_fd: i32) -> Command {
     ])
     .arg(status_fd.to_string())
     .arg("--")
-    .arg(&input.tool.path)
-    .args(input.recipe.arguments())
-    .stdin(if input.query.is_some() {
-        Stdio::piped()
-    } else {
-        Stdio::null()
-    })
-    .stdout(if input.query.is_some() {
-        Stdio::piped()
-    } else {
-        Stdio::null()
-    })
     .stderr(Stdio::null());
     // SAFETY: all allocation and path construction occurred before fork.
     // Only async-signal-safe descriptor and resource-limit calls are made.

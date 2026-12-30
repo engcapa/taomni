@@ -84,6 +84,7 @@ impl Fixture {
             manifest,
             index: 0,
             selected,
+            generated: None,
             started: now_ms(),
             since: Instant::now(),
             instance: owner.instance_id().into(),

@@ -341,6 +341,8 @@ impl OrchestrationStore {
                 "worktree.recovery".into(),
                 #[cfg(target_os = "linux")]
                 "worktree.input".into(),
+                #[cfg(target_os = "linux")]
+                "worktree.setup".into(),
                 #[cfg(unix)]
                 "worktree.retained".into(),
                 #[cfg(unix)]

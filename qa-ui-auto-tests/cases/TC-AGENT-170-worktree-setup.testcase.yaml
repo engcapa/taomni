@@ -1,0 +1,770 @@
+id: TC-AGENT-170
+title: Review an offline setup generator separately from a worktree file
+description: Consent to read pinned public code and separately consider a one-time isolated execution. Never claim generation,
+  copy or launch in the browser. The Linux host must prove the second output decision and actual publication.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 190
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=worktree-input&generator=1
+- vault_first_run: qa-agent-170
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- assert_enabled: '[data-testid="fleet-setup-list"]'
+- assert_enabled: '[data-testid="fleet-input-list"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- press:
+    selector: '[data-testid="fleet-setup-list"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-setup-scope"]'
+    contains: project is not mounted
+- assert_text:
+    selector: '[data-testid="fleet-setup-scope"]'
+    contains: Inspect the generated text separately
+- assert_text:
+    selector: '[data-testid="fleet-input-catalog"]'
+    contains: generated.sample
+- assert_text:
+    selector: '[data-testid="fleet-input-catalog"]'
+    contains: report.public.txt
+- assert_disabled: '[data-testid="fleet-input-read"]'
+- assert_disabled: '[data-testid="fleet-plan-grant"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- assert_not_visible: '[data-testid="fleet-setup-script"]'
+- assert_not_visible: '[data-testid="fleet-input-text"]'
+- select_option:
+    selector: '[data-testid="fleet-input-choice"]'
+    value: '1'
+- press:
+    selector: '[data-testid="fleet-input-read-consent"]'
+    key: Space
+- select_option:
+    selector: '[data-testid="fleet-input-choice"]'
+    value: '0'
+- assert_disabled: '[data-testid="fleet-input-read"]'
+- select_option:
+    selector: '[data-testid="fleet-input-choice"]'
+    value: '0'
+- press:
+    selector: '[data-testid="fleet-input-read-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-input-read"]'
+- press:
+    selector: '[data-testid="fleet-input-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-setup-script"]'
+- assert_focus_on: '[data-testid="fleet-setup-script"]'
+- assert_text:
+    selector: '[data-testid="fleet-setup-details"]'
+    contains: linux-offline-v1
+- assert_text:
+    selector: '[data-testid="fleet-setup-details"]'
+    contains: python3 -I -B -S sample.py
+- assert_text:
+    selector: '[data-testid="fleet-setup-script"]'
+    contains: Generated public example
+- assert_disabled: '[data-testid="fleet-setup-generate"]'
+- assert_not_visible: '[data-testid="fleet-input-confirm"]'
+- press:
+    selector: '[data-testid="fleet-setup-offline"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-setup-generate"]'
+- press:
+    selector: '[data-testid="fleet-setup-execute"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-setup-generate"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- press:
+    selector: '[data-testid="fleet-setup-generate"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: T-141
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 15 seconds
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: separate approval
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: generated.sample
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: python3 -I -B -S sample.py
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="confirm-dialog-confirm"]'
+- assert_focus_on: '[data-testid="fleet-setup-generate"]'
+- assert_text:
+    selector: '[data-testid="fleet-setup-script"]'
+    contains: Generated public example
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- press:
+    selector: '[data-testid="fleet-input-clear"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-setup-list"]'
+- assert_not_visible: '[data-testid="fleet-setup-script"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- press:
+    selector: '[data-testid="fleet-setup-list"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-setup-scope"]'
+    contains: project is not mounted
+- assert_text:
+    selector: '[data-testid="fleet-setup-scope"]'
+    contains: Inspect the generated text separately
+- assert_text:
+    selector: '[data-testid="fleet-input-catalog"]'
+    contains: generated.sample
+- assert_text:
+    selector: '[data-testid="fleet-input-catalog"]'
+    contains: report.public.txt
+- assert_disabled: '[data-testid="fleet-input-read"]'
+- assert_disabled: '[data-testid="fleet-plan-grant"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- assert_not_visible: '[data-testid="fleet-setup-script"]'
+- assert_not_visible: '[data-testid="fleet-input-text"]'
+- select_option:
+    selector: '[data-testid="fleet-input-choice"]'
+    value: '1'
+- press:
+    selector: '[data-testid="fleet-input-read-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-input-read"]'
+- press:
+    selector: '[data-testid="fleet-input-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-setup-script"]'
+- assert_focus_on: '[data-testid="fleet-setup-script"]'
+- assert_text:
+    selector: '[data-testid="fleet-setup-details"]'
+    contains: linux-offline-v1
+- assert_text:
+    selector: '[data-testid="fleet-setup-details"]'
+    contains: node --no-addons report.mjs
+- assert_text:
+    selector: '[data-testid="fleet-setup-script"]'
+    contains: Public report
+- assert_disabled: '[data-testid="fleet-setup-generate"]'
+- assert_not_visible: '[data-testid="fleet-input-confirm"]'
+- press:
+    selector: '[data-testid="fleet-setup-offline"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-setup-generate"]'
+- press:
+    selector: '[data-testid="fleet-setup-execute"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-setup-generate"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- press:
+    selector: '[data-testid="fleet-setup-generate"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: T-141
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 15 seconds
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: separate approval
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: report.public.txt
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: node --no-addons report.mjs
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-setup-error"]'
+    contains: Check bubblewrap
+- assert_not_visible: '[data-testid="fleet-setup-script"]'
+- assert_not_visible: '[data-testid="fleet-input-text"]'
+- assert_not_visible: '[data-testid="fleet-setup-result"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- press:
+    selector: '[data-testid="fleet-input-clear"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-setup-list"]'
+- assert_not_visible: '[data-testid="fleet-setup-script"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- open: ${cfg.app.base_url}/?fleetFixture=worktree-input&generator=1&unknown=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- assert_enabled: '[data-testid="fleet-setup-list"]'
+- assert_enabled: '[data-testid="fleet-input-list"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- press:
+    selector: '[data-testid="fleet-setup-list"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-setup-scope"]'
+    contains: project is not mounted
+- assert_text:
+    selector: '[data-testid="fleet-setup-scope"]'
+    contains: Inspect the generated text separately
+- assert_text:
+    selector: '[data-testid="fleet-input-catalog"]'
+    contains: generated.sample
+- assert_text:
+    selector: '[data-testid="fleet-input-catalog"]'
+    contains: report.public.txt
+- assert_disabled: '[data-testid="fleet-input-read"]'
+- assert_disabled: '[data-testid="fleet-plan-grant"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- assert_not_visible: '[data-testid="fleet-setup-script"]'
+- assert_not_visible: '[data-testid="fleet-input-text"]'
+- select_option:
+    selector: '[data-testid="fleet-input-choice"]'
+    value: '0'
+- press:
+    selector: '[data-testid="fleet-input-read-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-input-read"]'
+- press:
+    selector: '[data-testid="fleet-input-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-setup-script"]'
+- assert_focus_on: '[data-testid="fleet-setup-script"]'
+- assert_text:
+    selector: '[data-testid="fleet-setup-details"]'
+    contains: linux-offline-v1
+- assert_text:
+    selector: '[data-testid="fleet-setup-details"]'
+    contains: python3 -I -B -S sample.py
+- assert_text:
+    selector: '[data-testid="fleet-setup-script"]'
+    contains: Generated public example
+- assert_disabled: '[data-testid="fleet-setup-generate"]'
+- assert_not_visible: '[data-testid="fleet-input-confirm"]'
+- press:
+    selector: '[data-testid="fleet-setup-offline"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-setup-generate"]'
+- press:
+    selector: '[data-testid="fleet-setup-execute"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-setup-generate"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- press:
+    selector: '[data-testid="fleet-setup-generate"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: T-141
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 15 seconds
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: separate approval
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-setup-error"]'
+    contains: Process exit could not be confirmed
+- assert_not_visible: '[data-testid="fleet-setup-generate"]'
+- assert_not_visible: '[data-testid="fleet-input-public"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- press:
+    selector: '[data-testid="fleet-input-clear"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-setup-list"]'
+- assert_not_visible: '[data-testid="fleet-setup-script"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Distinguish the untrusted script review from an ordinary ignored sample. Cancel before execution.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-SEL-01
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-BTN-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-FOC-02
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 10
+    - 20
+    - 21
+    - 22
+    - 24
+    - 25
+    - 27
+    - 35
+    - 37
+    - 40
+    - 48
+    - 53
+    checkpoints:
+    - step: 3
+      expectation: An isolated desktop is ready.
+    - step: 5
+      expectation: The intended analysis task is visible.
+    - step: 7
+      expectation: Setup requires an independent request.
+    - step: 8
+      expectation: An existing sample is a separate option.
+    - step: 9
+      expectation: Using no project input remains the default.
+    - step: 11
+      expectation: The host checkout is excluded from script access.
+    - step: 12
+      expectation: Running code does not grant release.
+    - step: 13
+      expectation: Name the first prospective output.
+    - step: 14
+      expectation: Name the other output.
+    - step: 15
+      expectation: Reading the script needs consent.
+    - step: 16
+      expectation: Changing the analysis scope is blocked during review.
+    - step: 17
+      expectation: The plan is not ready to submit.
+    - step: 18
+      expectation: Listing declarations does not read a script.
+    - step: 19
+      expectation: There is no generated output.
+    - step: 23
+      expectation: Selecting a different generator clears consent.
+    - step: 26
+      expectation: The selected script may be previewed.
+    - step: 28
+      expectation: The complete proposed program is shown.
+    - step: 29
+      expectation: Keyboard focus moves to the script.
+    - step: 30
+      expectation: The chosen sandbox is explicit.
+    - step: 31
+      expectation: The program and arguments match the selected file.
+    - step: 32
+      expectation: Only the selected committed script is shown.
+    - step: 33
+      expectation: The code is inert before approval.
+    - step: 34
+      expectation: A script is never treatable as a sample to distribute.
+    - step: 36
+      expectation: Accepting isolation does not grant execution.
+    - step: 38
+      expectation: Both permissions refer to this script.
+    - step: 39
+      expectation: No sharing approval has been given.
+    - step: 41
+      expectation: An independent confirmation is required.
+    - step: 42
+      expectation: The approval belongs to the first analysis task.
+    - step: 43
+      expectation: Bound execution time is visible.
+    - step: 44
+      expectation: Output requires a second decision.
+    - step: 45
+      expectation: The proposed output name is exact.
+    - step: 46
+      expectation: The exact argv is repeated before launch.
+    - step: 47
+      expectation: The safe choice receives initial focus.
+    - step: 49
+      expectation: The original confirmation closes.
+    - step: 50
+      expectation: Focus returns to the initiating control.
+    - step: 51
+      expectation: Cancellation keeps the proposal for review.
+    - step: 52
+      expectation: Cancelling execution does not approve the plan.
+    - step: 54
+      expectation: Return to the original generator entry.
+    - step: 55
+      expectation: No script persists after dismissal.
+    - step: 56
+      expectation: The owner may consider an ordinary plan independently.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 17
+    - 18
+    - 19
+    - 23
+    - 26
+    - 28
+    - 29
+    - 30
+    - 31
+    - 32
+    - 33
+    - 34
+    - 36
+    - 38
+    - 39
+    - 41
+    - 42
+    - 43
+    - 44
+    - 45
+    - 46
+    - 47
+    - 49
+    - 50
+    - 51
+    - 52
+    - 54
+    - 55
+    - 56
+  - id: R2
+    requirement: Verify command substitution prevention and a missing sandbox for a second proposed output.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-SEL-01
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-BTN-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-FOC-02
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 57
+    - 67
+    - 68
+    - 70
+    - 78
+    - 80
+    - 83
+    - 90
+    - 96
+    checkpoints:
+    - step: 58
+      expectation: The host checkout is excluded from script access.
+    - step: 59
+      expectation: Running code does not grant release.
+    - step: 60
+      expectation: Name the first prospective output.
+    - step: 61
+      expectation: Name the other output.
+    - step: 62
+      expectation: Reading the script needs consent.
+    - step: 63
+      expectation: Changing the analysis scope is blocked during review.
+    - step: 64
+      expectation: The plan is not ready to submit.
+    - step: 65
+      expectation: Listing declarations does not read a script.
+    - step: 66
+      expectation: There is no generated output.
+    - step: 69
+      expectation: The selected script may be previewed.
+    - step: 71
+      expectation: The complete proposed program is shown.
+    - step: 72
+      expectation: Keyboard focus moves to the script.
+    - step: 73
+      expectation: The chosen sandbox is explicit.
+    - step: 74
+      expectation: The program and arguments match the selected file.
+    - step: 75
+      expectation: Only the selected committed script is shown.
+    - step: 76
+      expectation: The code is inert before approval.
+    - step: 77
+      expectation: A script is never treatable as a sample to distribute.
+    - step: 79
+      expectation: Accepting isolation does not grant execution.
+    - step: 81
+      expectation: Both permissions refer to this script.
+    - step: 82
+      expectation: No sharing approval has been given.
+    - step: 84
+      expectation: An independent confirmation is required.
+    - step: 85
+      expectation: The approval belongs to the first analysis task.
+    - step: 86
+      expectation: Bound execution time is visible.
+    - step: 87
+      expectation: Output requires a second decision.
+    - step: 88
+      expectation: The output name is the second selection.
+    - step: 89
+      expectation: The runtime and reviewed argument list are unchanged.
+    - step: 91
+      expectation: The browser never fabricates isolation evidence.
+    - step: 92
+      expectation: Discard consumed script authority.
+    - step: 93
+      expectation: No output was released.
+    - step: 94
+      expectation: No successful exit can be claimed.
+    - step: 95
+      expectation: A refused execution cannot fall back to approval without a file.
+    - step: 97
+      expectation: Return to the original generator entry.
+    - step: 98
+      expectation: No script persists after dismissal.
+    - step: 99
+      expectation: The owner may consider an ordinary plan independently.
+    results:
+    - 58
+    - 59
+    - 60
+    - 61
+    - 62
+    - 63
+    - 64
+    - 65
+    - 66
+    - 69
+    - 71
+    - 72
+    - 73
+    - 74
+    - 75
+    - 76
+    - 77
+    - 79
+    - 81
+    - 82
+    - 84
+    - 85
+    - 86
+    - 87
+    - 88
+    - 89
+    - 91
+    - 92
+    - 93
+    - 94
+    - 95
+    - 97
+    - 98
+    - 99
+  - id: R3
+    requirement: Do not replay an uncertain process or attach text without an exit receipt.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-SEL-01
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-BTN-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-FOC-02
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 100
+    - 102
+    - 104
+    - 108
+    - 118
+    - 119
+    - 121
+    - 129
+    - 131
+    - 134
+    - 139
+    - 144
+    checkpoints:
+    - step: 101
+      expectation: An isolated desktop is ready.
+    - step: 103
+      expectation: The intended analysis task is visible.
+    - step: 105
+      expectation: Setup requires an independent request.
+    - step: 106
+      expectation: An existing sample is a separate option.
+    - step: 107
+      expectation: Using no project input remains the default.
+    - step: 109
+      expectation: The host checkout is excluded from script access.
+    - step: 110
+      expectation: Running code does not grant release.
+    - step: 111
+      expectation: Name the first prospective output.
+    - step: 112
+      expectation: Name the other output.
+    - step: 113
+      expectation: Reading the script needs consent.
+    - step: 114
+      expectation: Changing the analysis scope is blocked during review.
+    - step: 115
+      expectation: The plan is not ready to submit.
+    - step: 116
+      expectation: Listing declarations does not read a script.
+    - step: 117
+      expectation: There is no generated output.
+    - step: 120
+      expectation: The selected script may be previewed.
+    - step: 122
+      expectation: The complete proposed program is shown.
+    - step: 123
+      expectation: Keyboard focus moves to the script.
+    - step: 124
+      expectation: The chosen sandbox is explicit.
+    - step: 125
+      expectation: The program and arguments match the selected file.
+    - step: 126
+      expectation: Only the selected committed script is shown.
+    - step: 127
+      expectation: The code is inert before approval.
+    - step: 128
+      expectation: A script is never treatable as a sample to distribute.
+    - step: 130
+      expectation: Accepting isolation does not grant execution.
+    - step: 132
+      expectation: Both permissions refer to this script.
+    - step: 133
+      expectation: No sharing approval has been given.
+    - step: 135
+      expectation: An independent confirmation is required.
+    - step: 136
+      expectation: The approval belongs to the first analysis task.
+    - step: 137
+      expectation: Bound execution time is visible.
+    - step: 138
+      expectation: Output requires a second decision.
+    - step: 140
+      expectation: A missing exit receipt stays unknown.
+    - step: 141
+      expectation: An unknown result cannot automatically replay a program.
+    - step: 142
+      expectation: No unknown output can be offered to a provider.
+    - step: 143
+      expectation: Approval cannot resume before dismissal.
+    - step: 145
+      expectation: Return to the original generator entry.
+    - step: 146
+      expectation: No script persists after dismissal.
+    - step: 147
+      expectation: The owner may consider an ordinary plan independently.
+    - step: 148
+      expectation: All confirmations completed without renderer errors.
+    results:
+    - 101
+    - 103
+    - 105
+    - 106
+    - 107
+    - 109
+    - 110
+    - 111
+    - 112
+    - 113
+    - 114
+    - 115
+    - 116
+    - 117
+    - 120
+    - 122
+    - 123
+    - 124
+    - 125
+    - 126
+    - 127
+    - 128
+    - 130
+    - 132
+    - 133
+    - 135
+    - 136
+    - 137
+    - 138
+    - 140
+    - 141
+    - 142
+    - 143
+    - 145
+    - 146
+    - 147
+    - 148
+  visual:
+  - check: Inspect exact commands and separate generated output decisions
+    method: manual
+    reason: Check complete source and output, SHA values, long paths, window-local dialog, keyboard focus and cancellation, IME,
+      both locales, themes and minimum and maximum font sizes.
+  native:
+  - check: Run orchestration_native_worktree_setup_reviews_a_pinned_script_before_releasing_its_output
+    method: external
+    reason: Require an isolated Linux QA release, real Git repository, bubblewrap, Python, Node, pinned file and different working
+      copy. Verify no automatic script execution, the explicit sandbox decision, stderr exclusion, output and separate file approval,
+      private destination and verified cleanup.
+  - check: Verify the original environment and failure boundaries
+    method: external
+    reason: Exercise a revoked subscription, lock, cancellation, lost output audit, real child exit, timeout and restart. Inspect
+      all mount points, process and network traces, absence of profile values and lack of automatic retries. The supplied exit
+      proof for worktree cleanup is independent from the actual setup process exit.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

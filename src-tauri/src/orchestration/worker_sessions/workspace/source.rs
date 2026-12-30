@@ -57,6 +57,12 @@ pub(super) struct Tool {
     stamp: Stamp,
 }
 
+impl Tool {
+    pub(super) fn identity(&self) -> Value {
+        json!([self.path, self.stamp.binding()])
+    }
+}
+
 pub(super) fn system_program(raw: &str) -> Result<Tool> {
     let path = std::fs::canonicalize(raw).map_err(|_| denied())?;
     let parents: &[&str] = if raw == super::language::PROGRAM {

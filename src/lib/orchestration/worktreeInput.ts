@@ -12,6 +12,7 @@ export interface InputTarget {
   baseRef: string;
   agentId: string;
   epoch: number;
+  setup?: true;
 }
 
 export interface InputCatalog {
@@ -35,8 +36,28 @@ interface Read {
   text: string;
 }
 
+export interface GenerationProof {
+  operation: string;
+  scriptSha256: string;
+  environment: string;
+  exit: 0;
+}
+
 export interface InputReview extends Read {
   target: InputTarget;
+  generated?: GenerationProof;
+}
+
+export interface ScriptReview extends Omit<Read, "status"> {
+  target: InputTarget;
+  status: "script";
+  environment: string;
+  step: {
+    program: "python3" | "node";
+    relativeCwd: string;
+    args: string[];
+    reviewedOutput: { isolation: "linux-offline-v1"; file: string };
+  };
 }
 
 export interface InputDecision {
@@ -50,6 +71,7 @@ export interface InputDecision {
     sha256: string;
     confirmed: true;
     public: true;
+    generated?: GenerationProof;
   };
 }
 
@@ -93,11 +115,12 @@ export function inputTarget(s: PlanState, v: VaultState, taskId: string): InputT
     || row.requestedScope?.length !== 2 || row.requestedScope[0] !== "worktree:read"
     || row.requestedScope[1] !== "worktree:write")) return;
   return { generation: s.generation, subscriptionId: s.subscriptionId, epoch: v.securityEpoch,
+    ...(s.capabilities.includes("worktree.setup") ? { setup: true as const } : {}),
     runId: task.runId, taskId, revision: task.revision, projectId: run.projectId, baseRef: run.baseRef, agentId: task.agentId };
 }
 
 export function sameInput(target: InputTarget, current?: InputTarget) {
-  return !!current && current.runId === target.runId && current.taskId === target.taskId
+  return !!current && current.setup === target.setup && current.runId === target.runId && current.taskId === target.taskId
     && current.generation === target.generation && current.subscriptionId === target.subscriptionId
     && current.revision === target.revision && current.epoch === target.epoch && current.projectId === target.projectId
     && current.baseRef === target.baseRef && current.agentId === target.agentId;
@@ -131,9 +154,11 @@ function validate(target: InputTarget, catalog: InputCatalog) {
     || new Set(catalog.files.map((v) => v.toLowerCase())).size !== catalog.files.length) throw new Error();
 }
 
-export async function listInputs(target: InputTarget) {
-  const result = await ask<{ status: "list"; catalog: InputCatalog }>(target, { type: "list" });
-  if (!fields(result, 2) || result.status !== "list") throw new Error();
+export async function listInputs(target: InputTarget, generate = false) {
+  if (generate && !target.setup) throw new Error();
+  const result = await ask<{ status: string; catalog: InputCatalog }>(target, { type: generate ? "listSetup" : "list" });
+  if (!fields(result, 2) || result.status !== (generate ? "setupList" : "list")
+    || (generate && result.catalog?.files?.length > 16)) throw new Error();
   validate(target, result.catalog);
   return result.catalog;
 }
@@ -148,9 +173,16 @@ export async function inspectInput(target: InputTarget, catalog: InputCatalog, i
   validate(target, catalog);
   if (!Number.isSafeInteger(index) || !catalog.files[index]) throw new Error();
   const result = await ask<Read>(target, { type: "read", manifest: catalog.manifest, index, confirmed: true });
+  return verified(target, catalog, index, result, () => {
+    if (!fields(result, 8) || result.status !== "review") throw new Error();
+  });
+}
+
+async function verified<T extends Read | Omit<ScriptReview, "target">>(target: InputTarget, catalog: InputCatalog,
+  index: number, result: T, check: () => void): Promise<T & { target: InputTarget }> {
   if (!uuid(result?.review)) throw new Error();
   try {
-    if (!fields(result, 8) || result.status !== "review") throw new Error();
+    check();
     validate(target, result.catalog);
     if (result.index !== index || result.catalog.commit !== catalog.commit || result.catalog.manifest !== catalog.manifest
       || JSON.stringify(result.catalog.files) !== JSON.stringify(catalog.files) || !sha(result.sha256)
@@ -176,24 +208,90 @@ export function inputDecision(view: InputReview, confirmed: boolean, disclosed: 
   if (!confirmed || !disclosed || view.expiresAtMs <= Date.now()) return;
   return { target: view.target, expiresAtMs: view.expiresAtMs, grant: {
     taskId: view.target.taskId, index: view.index, review: view.review, manifest: view.catalog.manifest,
-    sha256: view.sha256, confirmed, public: disclosed,
+    sha256: view.sha256, confirmed, public: disclosed, ...(view.generated ? { generated: view.generated } : {}),
   } };
 }
 
 export function inputGrant(input: InputDecision, current?: InputTarget) {
   const g = input.grant;
-  if (!sameInput(input.target, current) || !fields(g, 7) || !uuid(g.review) || !sha(g.manifest) || !sha(g.sha256)
+  if ((g.generated && (!current?.setup || !proof(g.generated))) || !sameInput(input.target, current)
+    || !fields(g, g.generated ? 8 : 7) || !uuid(g.review) || !sha(g.manifest) || !sha(g.sha256)
     || !time(input.expiresAtMs) || input.expiresAtMs <= Date.now() || input.expiresAtMs > Date.now() + 120000
-    || !Number.isSafeInteger(g.index) || g.index < 0 || g.index >= 32 || g.confirmed !== true || g.public !== true
+    || !Number.isSafeInteger(g.index) || g.index < 0 || g.index >= (g.generated ? 16 : 32) || g.confirmed !== true || g.public !== true
     || g.taskId !== current?.taskId) return;
   return { taskId: g.taskId, review: g.review, manifest: g.manifest, index: g.index,
-    sha256: g.sha256, confirmed: true, public: true };
+    sha256: g.sha256, confirmed: true, public: true, ...(g.generated ? { generated: g.generated } : {}) };
 }
 
 export function inputAcknowledged(input: InputDecision, reply?: Record<string, unknown>) {
   const data = reply?.worktreeInput as Record<string, unknown> | undefined;
   const g = input.grant;
   return fields(reply, 4) && reply?.runId === input.target.runId && reply?.decision === "approve"
-    && reply?.affectedTasks === 3 && fields(data, 6) && data?.status === "approved" && data.copied === false
+    && reply?.affectedTasks === 3 && fields(data, g.generated ? 7 : 6) && exactProof(g.generated, data?.generated) && data?.status === "approved" && data.copied === false
     && data.taskId === g.taskId && data.manifest === g.manifest && data.sha256 === g.sha256 && data.index === g.index;
+}
+
+function proof(p: unknown): p is GenerationProof {
+  if (!p || !fields(p, 4)) return false;
+  const g = p as GenerationProof;
+  return g.exit === 0 && sha(g.operation) && sha(g.scriptSha256) && sha(g.environment);
+}
+
+function exactProof(expected: GenerationProof | undefined, given: unknown) {
+  return !expected ? given === undefined : proof(expected) && proof(given)
+    && given.operation === expected.operation && given.scriptSha256 === expected.scriptSha256
+    && given.environment === expected.environment;
+}
+
+function generator(step: ScriptReview["step"], output: string) {
+  if (!fields(step, 4) || !fields(step.reviewedOutput, 2) || !Array.isArray(step.args)
+    || step.reviewedOutput.isolation !== "linux-offline-v1" || step.reviewedOutput.file !== output
+    || typeof step.relativeCwd !== "string" || step.relativeCwd.length > 256) return false;
+  const parts = step.relativeCwd === "." ? [] : step.relativeCwd.split("/");
+  if (parts.length > 8 || parts.some((p) => !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(p)
+    || ["node_modules", "vendor", "target"].includes(p.toLowerCase()))) return false;
+  const name = step.args.at(-1);
+  if (typeof name !== "string") return false;
+  if (step.program === "python3") return step.args.length === 4 && step.args[0] === "-I" && step.args[1] === "-B"
+    && step.args[2] === "-S" && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}\.py$/.test(name);
+  return step.program === "node" && step.args.length === 2 && step.args[0] === "--no-addons"
+    && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}\.mjs$/.test(name);
+}
+
+export async function inspectScript(target: InputTarget, catalog: InputCatalog, index: number): Promise<ScriptReview> {
+  validate(target, catalog);
+  if (!target.setup || catalog.files.length > 16 || !Number.isSafeInteger(index) || index >= 16 || !catalog.files[index]) throw new Error();
+  const result = await ask<Omit<ScriptReview, "target">>(target, {
+    type: "readSetup", manifest: catalog.manifest, index, confirmed: true,
+  });
+  return verified(target, catalog, index, result, () => {
+    if (!fields(result, 10) || result.status !== "script" || !sha(result.environment)
+      || !generator(result.step, catalog.files[index])) throw new Error();
+  });
+}
+
+export type GenerationFailure = "unconfirmed" | "failed" | "unavailable" | "rejected";
+
+export async function generateInput(target: InputTarget, script: ScriptReview, offline: boolean, confirmed: boolean):
+  Promise<InputReview | GenerationFailure> {
+  validate(target, script.catalog);
+  if (!target.setup || !sameInput(script.target, target) || confirmed !== true || offline !== true || !uuid(script.review)
+    || script.status !== "script" || script.catalog.files.length > 16 || !Number.isSafeInteger(script.index)
+    || !sha(script.sha256) || !sha(script.environment) || !time(script.expiresAtMs)
+    || script.expiresAtMs <= Date.now() || script.expiresAtMs > Date.now() + 120000
+    || !generator(script.step, script.catalog.files[script.index])) {
+    throw new Error();
+  }
+  const result = await ask<Read & { generated: GenerationProof } | { status: GenerationFailure }>(target, {
+    type: "runSetup", review: script.review, manifest: script.catalog.manifest,
+    index: script.index, sha256: script.sha256, confirmed, offline,
+  });
+  if (result.status !== "review") {
+    if (fields(result, 1) && ["unconfirmed", "rejected", "failed", "unavailable"].includes(result.status)) return result.status;
+    throw new Error();
+  }
+  return verified(target, script.catalog, script.index, result, () => {
+    if (!fields(result, 9) || result.review === script.review || !proof(result.generated)
+      || result.generated.environment !== script.environment || result.generated.scriptSha256 !== script.sha256) throw new Error();
+  });
 }
