@@ -12,6 +12,8 @@ mod maria_cases;
 mod panwei_cases;
 #[path = "presto_hosted.rs"]
 mod presto_cases;
+#[path = "sqlserver_hosted.rs"]
+mod sqlserver_cases;
 #[path = "starrocks_hosted.rs"]
 mod starrocks_cases;
 #[path = "relation_stats_hosted.rs"]

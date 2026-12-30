@@ -30,6 +30,9 @@ impl Fixture {
         if target.get("presto").is_some() {
             command["prestoOwner"] = json!(self.owner.subscribe("main")?.subscription_id);
         }
+        if target.get("sqlserver").is_some() {
+            command["sqlserverOwner"] = json!(self.owner.subscribe("main")?.subscription_id);
+        }
         if target.get("relationStats").is_some() {
             command["statsOwner"] = json!(self.owner.subscribe("main")?.subscription_id);
         }
@@ -83,6 +86,10 @@ impl Fixture {
         if cached.access.scope == Scope::PrestoColumns {
             let decision = serde_json::from_value(presto_flows::consent(&review)).unwrap();
             presto::confirm(&self.owner, &cached, Some(&decision)).unwrap();
+        }
+        if cached.access.scope == Scope::SqlserverColumns {
+            let decision = serde_json::from_value(sqlserver_flows::consent(&review)).unwrap();
+            sqlserver::confirm(&self.owner, &cached, Some(&decision)).unwrap();
         }
         if cached.access.scope == Scope::PostgresStats {
             let decision = serde_json::from_value(stats_flows::consent(&review)).unwrap();

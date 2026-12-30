@@ -132,6 +132,9 @@ impl Fixture {
                 params![source.database,source.schema,SESSION],
             ).unwrap();
         }
+        if source.engine == Engine::Sqlserver {
+            db.execute("UPDATE sessions SET options_json=json_remove(options_json,'$.dbRedisIndex') WHERE id=?1", [SESSION]).unwrap();
+        }
         if source.engine == Engine::Presto {
             db.execute(
                 "UPDATE sessions SET options_json=json_set(json_remove(options_json,'$.dbRedisIndex'),'$.dbCatalog',?1,'$.dbDatabase',?2,'$.dbPrestoDialect','presto') WHERE id=?3",
@@ -755,6 +758,8 @@ mod maria_flows;
 mod panwei_flows;
 #[path = "presto_flows.rs"]
 mod presto_flows;
+#[path = "sqlserver_flows.rs"]
+mod sqlserver_flows;
 #[path = "starrocks_flows.rs"]
 mod starrocks_flows;
 #[path = "trino_flows.rs"]

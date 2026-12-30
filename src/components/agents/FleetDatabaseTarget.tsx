@@ -55,6 +55,9 @@ export function endpoint(target: Target) {
   if (target.engine === "presto" && target.presto) {
     return ["PrestoDB " + target.presto.release, target.principal + "@" + host + ":" + target.port, table(target)].join(" · ");
   }
+  if (target.engine === "sqlserver" && target.sqlserver) {
+    return ["SQL Server " + target.sqlserver.release, target.principal + "@" + host + ":" + target.port, table(target)].join(" · ");
+  }
   if (target.engine === "panweidb" && target.panwei) {
     return ["PanWeiDB " + target.panwei.release, target.principal + "@" + host + ":" + target.port, table(target)].join(" · ");
   }

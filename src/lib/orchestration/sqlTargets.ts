@@ -4,7 +4,7 @@ import { identifier, type DatabaseEndpoint } from "./redisTargets";
 import { fields, uuid } from "./workerOperation";
 
 export interface SqlTarget extends DatabaseEndpoint {
-  engine: "postgresql" | "mysql" | "mariadb" | "panweidb" | "clickhouse" | "starrocks" | "trino" | "presto";
+  engine: "postgresql" | "mysql" | "mariadb" | "panweidb" | "clickhouse" | "starrocks" | "trino" | "presto" | "sqlserver";
   trino?: {
     release: string;
     connector: string;
@@ -21,6 +21,18 @@ export interface SqlTarget extends DatabaseEndpoint {
     rootSha256: string;
     certificateSha256: string;
     columns: Array<{ dataType: string; nullable: boolean }>;
+  };
+  sqlserver?: {
+    release: string;
+    serverName: string;
+    rootSha256: string;
+    loginSidSha256: string;
+    brokerGuid: string;
+    databaseId: number;
+    objectId: number;
+    createdAt: string;
+    modifiedAt: string;
+    columns: Array<{ dataType: string; maxBytes: number; nullable: boolean }>;
   };
   starrocks?: {
     release: string;
@@ -107,6 +119,56 @@ export type PrestoTarget = SqlTarget & {
   engine: "presto";
   presto: NonNullable<SqlTarget["presto"]>;
 };
+export type SqlserverTarget = SqlTarget & {
+  engine: "sqlserver";
+  sqlserver: NonNullable<SqlTarget["sqlserver"]>;
+};
+
+function sqlserverDate(value: string) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}$/.test(value)) return false;
+  const raw = value.replace(" ", "T") + "Z";
+  const date = new Date(raw);
+  return Number.isFinite(date.valueOf()) && date.toISOString() === raw;
+}
+
+function sqlserverField(column: SqlserverTarget["sqlserver"]["columns"][number]) {
+  if (!fields(column, 3) || typeof column.nullable !== "boolean" || !Number.isInteger(column.maxBytes)) return false;
+  const { dataType, maxBytes } = column;
+  switch (dataType) {
+    case "tinyint": case "bit": return maxBytes === 1;
+    case "smallint": return maxBytes === 2;
+    case "date": return maxBytes === 3;
+    case "int": return maxBytes === 4;
+    case "bigint": return maxBytes === 8;
+    case "varchar": return maxBytes >= 1 && maxBytes <= 8000;
+    case "nvarchar": return maxBytes >= 2 && maxBytes <= 8000 && maxBytes % 2 === 0;
+    default: return false;
+  }
+}
+
+function sqlserverTarget(t: SqlTarget) {
+  const p = t.sqlserver;
+  const reserved = ["master", "tempdb", "msdb", "model", "information_schema", "dbo", "guest", "public", "sa"];
+  if (t.engine !== "sqlserver" || !fields(t, 13) || !p || !fields(p, 10)
+    || t.serverMajor !== 16 || t.port !== 1433 || t.targetRef === "0".repeat(64)
+    || typeof t.host !== "string" || !t.host.includes(".") || t.host.includes(":")
+    || t.host !== t.host.toLowerCase() || !/[a-z]/.test(t.host.slice(t.host.lastIndexOf(".") + 1))
+    || ![t.principal, t.database, t.schema, t.table].every((value) => identifier(value)
+      && !reserved.includes(value) && !value.startsWith("sys") && !value.startsWith("ms_") && !value.startsWith("pg_"))
+    || !t.principal.startsWith("sq_") || t.principal.length < 4 || t.principal.length > 32
+    || typeof p.release !== "string" || !/^16\.0\.[1-9]\d{3,4}\.(0|[1-9]\d{0,4})$/.test(p.release)
+    || p.release.split(".").some((n) => Number(n) > 65535)
+    || typeof p.serverName !== "string" || p.serverName.length > 63 || !/^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/.test(p.serverName)
+    || ![p.rootSha256, p.loginSidSha256].every((v) => typeof v === "string" && /^[a-f0-9]{64}$/.test(v) && v !== "0".repeat(64))
+    || p.rootSha256 === p.loginSidSha256 || !Number.isInteger(p.databaseId) || p.databaseId < 5 || p.databaseId > 32767
+    || typeof p.brokerGuid !== "string" || p.brokerGuid === "00000000-0000-0000-0000-000000000000"
+    || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(p.brokerGuid)
+    || !Number.isInteger(p.objectId) || p.objectId < 1 || p.objectId > 2147483647
+    || !sqlserverDate(p.createdAt) || !sqlserverDate(p.modifiedAt) || p.createdAt > p.modifiedAt
+    || !Array.isArray(t.columns) || !Array.isArray(p.columns) || !Array.from(t.columns).every(identifier)
+    || t.columns.length !== p.columns.length || t.columns.length < 1 || t.columns.length > 32) return false;
+  return Array.from(p.columns).every(sqlserverField);
+}
 
 function trinoTarget(t: SqlTarget) {
   const p = t.trino;
@@ -315,6 +377,7 @@ function relation(t: SqlTarget) {
 }
 
 export function engineValid(t: SqlTarget, hostname: (value: string) => boolean) {
+  if (t.engine === "sqlserver" || "sqlserver" in t) return sqlserverTarget(t);
   if (t.engine === "trino" || "trino" in t) return trinoTarget(t);
   if (t.engine === "presto" || "presto" in t) return prestoTarget(t);
   if (t.engine === "starrocks" || "starrocks" in t) return starrocksTarget(t);

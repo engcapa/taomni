@@ -384,6 +384,7 @@ impl Review {
                         Scope::StarrocksColumns => "starrocksOwner",
                         Scope::TrinoColumns => "trinoOwner",
                         Scope::PrestoColumns => "prestoOwner",
+                        Scope::SqlserverColumns => "sqlserverOwner",
                         _ => return Value::Null,
                     };
                     view[key] = json!(grant.subscriber());

@@ -4,6 +4,7 @@ import { clickhouseFixture } from "./orchestrationClickhouse";
 import { starrocksFixture } from "./orchestrationStarrocks";
 import { trinoFixture } from "./orchestrationTrino";
 import { prestoFixture } from "./orchestrationPresto";
+import { sqlserverFixture } from "./orchestrationSqlserver";
 import { statsFixture } from "./orchestrationPgStats";
 import { foreignKeyFixture } from "./orchestrationForeignKey";
 import { healthFixture } from "./orchestrationHealth";
@@ -66,6 +67,7 @@ export function databaseFixture(args: Record<string, unknown>, generation: strin
   if (fixture === "starrocks-session") return starrocksFixture(args, generation, lifecycle);
   if (fixture === "trino-session") return trinoFixture(args, generation, lifecycle);
   if (fixture === "presto-session") return prestoFixture(args, generation, lifecycle);
+  if (fixture === "sqlserver-session") return sqlserverFixture(args, generation, lifecycle);
   if (fixture === "postgres-stats") return statsFixture(args, generation, lifecycle);
   if (fixture === "postgres-foreign-key") return foreignKeyFixture(args, generation, lifecycle);
   if (fixture === "redis-set-members") return redisSetFixture(args, generation, lifecycle);

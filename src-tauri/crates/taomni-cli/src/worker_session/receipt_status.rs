@@ -28,6 +28,7 @@ pub(super) fn status(item: &Value) -> bool {
                     | starrocks::ACTION
                     | trino::ACTION
                     | presto::ACTION
+                    | sqlserver::ACTION
                     | MYSQL
                     | KEYS
                     | FLAG

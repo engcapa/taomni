@@ -1,0 +1,398 @@
+id: TC-AGENT-MSSQL-02
+title: Reconcile expiry, interruption and unconfirmed SQL Server column receipts
+description: Use isolated browser replies to exercise late and lost requests, original cancellation and withdrawal, expiry
+  and consumed receipts. No SQL Server requests are made.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=sqlserver-session&sqlserverShort=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-agent-256
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sqlserver-list"]:enabled'
+- click: '[data-testid="fleet-sqlserver-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-sqlserver-review"]'
+- wait_for: '[data-testid="fleet-sqlserver-recipient"]'
+- wait_for: '[data-testid="fleet-sqlserver-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlserver-notice"]'
+    contains: review expired
+- assert_not_visible: '[data-testid="fleet-sqlserver-start"]'
+- open: ${cfg.app.base_url}/?fleetFixture=sqlserver-session&sqlserverDelay=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sqlserver-list"]:enabled'
+- click: '[data-testid="fleet-sqlserver-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-sqlserver-review"]'
+- assert_disabled: '[data-testid="fleet-sqlserver-review"]'
+- click: '[data-testid="fleet-sqlserver-dismiss"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlserver-notice"]'
+    contains: No connection was opened
+- assert_not_visible: '[data-testid="fleet-sqlserver-start"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=sqlserver-session&sqlserverLost=1&sqlserverReading=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sqlserver-list"]:enabled'
+- click: '[data-testid="fleet-sqlserver-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-sqlserver-review"]'
+- wait_for: '[data-testid="fleet-sqlserver-recipient"]'
+- press:
+    selector: '[data-testid="fleet-sqlserver-role"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-sqlserver-columns"]'
+    key: Space
+- click: '[data-testid="fleet-sqlserver-start"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlserver-notice"]'
+    contains: There is no automatic retry
+- assert_disabled: '[data-testid="fleet-sqlserver-list"]'
+- click: '[data-testid="fleet-sqlserver-refresh"]'
+- wait_for: '[data-testid="fleet-sqlserver-list"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-sqlserver-history"]'
+    contains: did not confirm
+- click: '[data-testid="fleet-task-item-T-142"]'
+- wait_for: '[data-testid="fleet-sqlserver-cancel"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-sqlserver-cancel"]'
+    contains: Cancel read
+- click: '[data-testid="fleet-sqlserver-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlserver-history"]'
+    contains: No result is available
+- assert_not_visible: '[data-testid="fleet-sqlserver-cancel"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=sqlserver-session&sqlserverHistory=1&sqlserverCancelLost=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlserver-notice"]'
+    contains: Could not verify history
+- assert_disabled: '[data-testid="fleet-sqlserver-list"]'
+- click: '[data-testid="fleet-sqlserver-refresh"]'
+- wait_for: '[data-testid="fleet-sqlserver-list"]:enabled'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlserver-notice"]'
+    contains: Could not verify history
+- click: '[data-testid="fleet-sqlserver-refresh"]'
+- wait_for: '[data-testid="fleet-sqlserver-cancel"]:enabled'
+- click: '[data-testid="fleet-sqlserver-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlserver-notice"]'
+    contains: There is no automatic retry
+- assert_not_visible: '[data-testid="fleet-sqlserver-cancel"]'
+- click: '[data-testid="fleet-sqlserver-refresh"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlserver-history"]'
+    contains: Access ended before release
+- open: ${cfg.app.base_url}/?fleetFixture=sqlserver-session&sqlserverConsumed=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlserver-history"]'
+    contains: cannot be confirmed or repeated
+- assert_not_visible: '[data-testid="fleet-sqlserver-cancel"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Prevent a late reply or expired review from opening a connection.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-PAT-06
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 13
+    - 15
+    - 17
+    - 19
+    - 20
+    - 25
+    - 26
+    - 27
+    - 29
+    - 31
+    - 32
+    - 34
+    checkpoints:
+    - step: 2
+      expectation: The isolated workspace is ready.
+    - step: 7
+      expectation: Set up the disposable Vault.
+    - step: 9
+      expectation: Complete the ordinary setup.
+    - step: 11
+      expectation: The main owner has unlocked this Vault.
+    - step: 14
+      expectation: The SQL Server inspection task is present.
+    - step: 16
+      expectation: Only the original task may choose a table after history loads.
+    - step: 18
+      expectation: Choose an explicitly registered table.
+    - step: 21
+      expectation: Review the exact recipient without opening a connection.
+    - step: 22
+      expectation: Expiry clears the review automatically.
+    - step: 23
+      expectation: Report the expired consent.
+    - step: 24
+      expectation: No obsolete authorization remains.
+    - step: 28
+      expectation: Only the original task may choose a table after history loads.
+    - step: 30
+      expectation: Choose an explicitly registered table.
+    - step: 33
+      expectation: Suppress overlapping requests.
+    - step: 35
+      expectation: Discard the pending choice.
+    - step: 36
+      expectation: A late response cannot enable a release.
+    - step: 37
+      expectation: No runtime error or unhandled late result.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 14
+    - 16
+    - 18
+    - 21
+    - 22
+    - 23
+    - 24
+    - 28
+    - 30
+    - 33
+    - 35
+    - 36
+    - 37
+  - id: R2
+    requirement: Reconcile a missing start receipt before any further action. Keep stopped reads distinct from withdrawals.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    actions:
+    - 38
+    - 39
+    - 40
+    - 42
+    - 44
+    - 45
+    - 47
+    - 48
+    - 49
+    - 52
+    - 55
+    - 58
+    checkpoints:
+    - step: 41
+      expectation: Only the original task may choose a table after history loads.
+    - step: 43
+      expectation: Choose an explicitly registered table.
+    - step: 46
+      expectation: Review the exact recipient without opening a connection.
+    - step: 50
+      expectation: The outcome is unknown.
+    - step: 51
+      expectation: Read back history before acting.
+    - step: 53
+      expectation: Only an explicit refresh can reconcile the missing receipt.
+    - step: 54
+      expectation: The outcome remains distinct from delivery.
+    - step: 56
+      expectation: Locate the other live request.
+    - step: 57
+      expectation: Cancel only the in-flight request.
+    - step: 59
+      expectation: Do not claim that database cancellation was confirmed.
+    - step: 60
+      expectation: Do not repeat an uncertain cancellation.
+    - step: 61
+      expectation: No runtime error or unhandled late result.
+    results:
+    - 41
+    - 43
+    - 46
+    - 50
+    - 51
+    - 53
+    - 54
+    - 56
+    - 57
+    - 59
+    - 60
+    - 61
+  - id: R3
+    requirement: Handle missing history and a lost withdrawal response. A spent grant cannot be replayed.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-A11Y-03
+    actions:
+    - 62
+    - 63
+    - 64
+    - 67
+    - 69
+    - 71
+    - 73
+    - 76
+    - 78
+    - 79
+    - 80
+    checkpoints:
+    - step: 65
+      expectation: Readback failure is visible.
+    - step: 66
+      expectation: No new read while status is unknown.
+    - step: 68
+      expectation: Authoritative status recovered.
+    - step: 70
+      expectation: Another task has a separate status history.
+    - step: 72
+      expectation: Recheck the active receipt.
+    - step: 74
+      expectation: The withdrawal may have completed.
+    - step: 75
+      expectation: Suppress unverified repetition.
+    - step: 77
+      expectation: Only a fresh status proves revocation.
+    - step: 81
+      expectation: A spent result is not proof of delivery.
+    - step: 82
+      expectation: Never withdraw or collect a consumed result.
+    - step: 83
+      expectation: No runtime error or unhandled late result.
+    results:
+    - 65
+    - 66
+    - 68
+    - 70
+    - 72
+    - 74
+    - 75
+    - 77
+    - 81
+    - 82
+    - 83
+  visual:
+  - check: Review the inline column catalog and the existing plan dialog under both themes and font-size endpoints
+    method: manual
+    reason: Check English and Chinese at 10 and 18 px, long endpoints, full SHA-256 wrapping and narrow detail widths. Check
+      24 px targets, disabled and busy reasons, focus after readback, Tab and Shift+Tab, Escape and IME. Verify keyboard access
+      to the searchable selector with 12 or more registered targets. No new dialog or global shortcut.
+  native:
+  - check: Verify the 20 TDS scenarios on a trusted disposable Linux runner
+    method: external
+    reason: Run sqlserver-session.py with orchestration_native_sqlserver_bound_columns_tds_socket_cancel_and_lock on SQL Server
+      2022 Developer. Use a verified root-owned private CA file, one default instance, an isolated read-only database and
+      three disposable SQL principals. Capture PRELOGIN, TLS chain, hostname, role, direct VIEW DEFINITION and effective access
+      checks before and after the two matching metadata reads. Observe only four fixed system catalog statements on the original
+      connection and no business data access. Verify no direct fallback, no retry on cancellation and no KILL command. Observe
+      socket close and server status separately. Reject TLS downgrades, changed CA contents or identity, an invalid SID, role
+      inheritance, an extra SELECT grant, wrong database, replaced table, changed column type or order, an unapproved port,
+      renewed leases and stale grants. Browser cases supply no vendor evidence.
+  - check: Confirm main ownership, routes, OS keyboard input and one original Worker pickup independently
+    method: external
+    reason: Use a disposable com.taomni.app.qa package, controlled credentials and the paired companion. Check Settings and
+      custom proxies, direct mode, no downgrade on failure, changed route, role, schema and grant, host refusal, session and
+      Vault revisions, original task, lease mismatch, one pickup, dropped acknowledgement, restart and backup. Verify gate
+      refusal on macOS and Windows, keyboard and IME separately. Keep source, runner, product version, case and binary digests
+      without login data, private identifiers or business rows.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CHK-05
+- UI-CTL-01
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-06
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

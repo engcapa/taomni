@@ -5120,6 +5120,21 @@
 - `[data-testid="fleet-pg-stats-estimates"]` — interactive [optional] — F-WS-6.fleet-pg-stats-estimates
 - `[data-testid="fleet-pg-stats-dismiss"]` — interactive [optional] — F-WS-6.fleet-pg-stats-dismiss
 - `[data-testid="fleet-pg-stats-start"]` — interactive [optional] — F-WS-6.fleet-pg-stats-start
+- `[data-testid="fleet-sqlserver"]` — display [optional] — F-WS-6.fleet-sqlserver
+- `[data-testid="fleet-sqlserver-identity"]` — display [optional] — F-WS-6.fleet-sqlserver-identity
+- `[data-testid="fleet-sqlserver-order"]` — display [optional] — F-WS-6.fleet-sqlserver-order
+- `[data-testid="fleet-sqlserver-instance"]` — display [optional] — F-WS-6.fleet-sqlserver-instance
+- `[data-testid="fleet-sqlserver-history"]` — display [optional] — F-WS-6.fleet-sqlserver-history
+- `[data-testid="fleet-sqlserver-refresh"]` — interactive [optional] — F-WS-6.fleet-sqlserver-refresh
+- `[data-testid="fleet-sqlserver-list"]` — interactive [optional] — F-WS-6.fleet-sqlserver-list
+- `[data-testid="fleet-sqlserver-cancel"]` — interactive [optional] — F-WS-6.fleet-sqlserver-cancel
+- `[data-testid="fleet-sqlserver-notice"]` — display [optional] — F-WS-6.fleet-sqlserver-notice
+- `[data-testid="fleet-sqlserver-recipient"]` — display [optional] — F-WS-6.fleet-sqlserver-recipient
+- `[data-testid="fleet-sqlserver-role"]` — interactive [optional] — F-WS-6.fleet-sqlserver-role
+- `[data-testid="fleet-sqlserver-columns"]` — interactive [optional] — F-WS-6.fleet-sqlserver-columns
+- `[data-testid="fleet-sqlserver-dismiss"]` — interactive [optional] — F-WS-6.fleet-sqlserver-dismiss
+- `[data-testid="fleet-sqlserver-start"]` — interactive [optional] — F-WS-6.fleet-sqlserver-start
+- `[data-testid="fleet-sqlserver-review"]` — interactive [optional] — F-WS-6.fleet-sqlserver-review
 - `[data-testid="fleet-presto"]` — display [optional] — F-WS-6.fleet-presto
 - `[data-testid="fleet-presto-identity"]` — display [optional] — F-WS-6.fleet-presto-identity
 - `[data-testid="fleet-presto-order"]` — display [optional] — F-WS-6.fleet-presto-order
@@ -5539,6 +5554,7 @@
 - `[data-testid="fleet-job-path-error"]` — display [optional] — F-WS-6.fleet-job-path-error
 - `[data-testid="fleet-job-notice"]` — display [optional] — F-WS-6.fleet-job-notice
 - `[data-testid="fleet-request-mysql-indexes"]` — interactive [optional] — F-WS-6.fleet-request-mysql-indexes
+- `[data-testid="fleet-request-sqlserver"]` — interactive [optional] — F-WS-6.fleet-request-sqlserver
 - `[data-testid="fleet-request-presto"]` — interactive [optional] — F-WS-6.fleet-request-presto
 - `[data-testid="fleet-request-trino"]` — interactive [optional] — F-WS-6.fleet-request-trino
 - `[data-testid="fleet-request-starrocks"]` — interactive [optional] — F-WS-6.fleet-request-starrocks
@@ -5547,6 +5563,7 @@
 - `[data-testid="fleet-request-mariadb"]` — interactive [optional] — F-WS-6.fleet-request-mariadb
 - `[data-testid="fleet-request-mysql"]` — interactive [optional] — F-WS-6.fleet-request-mysql
 - `[data-testid="fleet-approve-mysql-indexes"]` — interactive [optional] — F-WS-6.fleet-approve-mysql-indexes
+- `[data-testid="fleet-approve-sqlserver"]` — interactive [optional] — F-WS-6.fleet-approve-sqlserver
 - `[data-testid="fleet-approve-presto"]` — interactive [optional] — F-WS-6.fleet-approve-presto
 - `[data-testid="fleet-approve-trino"]` — interactive [optional] — F-WS-6.fleet-approve-trino
 - `[data-testid="fleet-approve-starrocks"]` — interactive [optional] — F-WS-6.fleet-approve-starrocks

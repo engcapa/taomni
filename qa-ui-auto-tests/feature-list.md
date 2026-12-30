@@ -21588,6 +21588,66 @@ controls:
   selector: '[data-testid="fleet-pg-stats-start"]'
   kind: interactive
   optional: true
+- id: fleet-sqlserver
+  selector: '[data-testid="fleet-sqlserver"]'
+  kind: display
+  optional: true
+- id: fleet-sqlserver-identity
+  selector: '[data-testid="fleet-sqlserver-identity"]'
+  kind: display
+  optional: true
+- id: fleet-sqlserver-order
+  selector: '[data-testid="fleet-sqlserver-order"]'
+  kind: display
+  optional: true
+- id: fleet-sqlserver-instance
+  selector: '[data-testid="fleet-sqlserver-instance"]'
+  kind: display
+  optional: true
+- id: fleet-sqlserver-history
+  selector: '[data-testid="fleet-sqlserver-history"]'
+  kind: display
+  optional: true
+- id: fleet-sqlserver-refresh
+  selector: '[data-testid="fleet-sqlserver-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-sqlserver-list
+  selector: '[data-testid="fleet-sqlserver-list"]'
+  kind: interactive
+  optional: true
+- id: fleet-sqlserver-cancel
+  selector: '[data-testid="fleet-sqlserver-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-sqlserver-notice
+  selector: '[data-testid="fleet-sqlserver-notice"]'
+  kind: display
+  optional: true
+- id: fleet-sqlserver-recipient
+  selector: '[data-testid="fleet-sqlserver-recipient"]'
+  kind: display
+  optional: true
+- id: fleet-sqlserver-role
+  selector: '[data-testid="fleet-sqlserver-role"]'
+  kind: interactive
+  optional: true
+- id: fleet-sqlserver-columns
+  selector: '[data-testid="fleet-sqlserver-columns"]'
+  kind: interactive
+  optional: true
+- id: fleet-sqlserver-dismiss
+  selector: '[data-testid="fleet-sqlserver-dismiss"]'
+  kind: interactive
+  optional: true
+- id: fleet-sqlserver-start
+  selector: '[data-testid="fleet-sqlserver-start"]'
+  kind: interactive
+  optional: true
+- id: fleet-sqlserver-review
+  selector: '[data-testid="fleet-sqlserver-review"]'
+  kind: interactive
+  optional: true
 - id: fleet-presto
   selector: '[data-testid="fleet-presto"]'
   kind: display
@@ -23264,6 +23324,10 @@ controls:
   selector: '[data-testid="fleet-request-mysql-indexes"]'
   kind: interactive
   optional: true
+- id: fleet-request-sqlserver
+  selector: '[data-testid="fleet-request-sqlserver"]'
+  kind: interactive
+  optional: true
 - id: fleet-request-presto
   selector: '[data-testid="fleet-request-presto"]'
   kind: interactive
@@ -23294,6 +23358,10 @@ controls:
   optional: true
 - id: fleet-approve-mysql-indexes
   selector: '[data-testid="fleet-approve-mysql-indexes"]'
+  kind: interactive
+  optional: true
+- id: fleet-approve-sqlserver
+  selector: '[data-testid="fleet-approve-sqlserver"]'
   kind: interactive
   optional: true
 - id: fleet-approve-presto
@@ -24406,6 +24474,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1126–R1130 的 TC-AGENT-256 覆盖 Linux 主窗口单独规划和复核 SQL Server 2022 开发版只读列目录。核对专用根证书、账号 SID 摘要、实例、数据库标识、表对象 ID 与时间、列顺序和宽度，分别批准登录和披露，查看拒绝并撤回未领取的结果。TC-AGENT-MSSQL-01 覆盖证书及身份变化、同名对象替换。TC-AGENT-MSSQL-02 覆盖过期、晚到、回执丢失和取消未确认。真实 TDS、TLS、账号权限、网络路由、取消和原 Worker 单次领取另验。
 
 R1121–R1125 的 TC-AGENT-255 覆盖本人选择一个 PTY 程序后的指纹检查、CLI 缺失、程序不符、重新选择和独立启动审批。保留 TC-AGENT-048、061、145，原生文件替换、撤权、锁定、实际进程与逐版本兼容另验。
 

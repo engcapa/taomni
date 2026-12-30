@@ -1,0 +1,648 @@
+id: TC-AGENT-MSSQL-01
+title: Reject a replaced SQL Server database, object, registration or column
+description: Check the certificate, exact types, identity, saved endpoint, name order, object revision and original byte widths.
+  The isolated browser fixture supplies no column values or real database connection.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=sqlserver-session&sqlserverChanged=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-agent-256
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sqlserver-list"]:enabled'
+- click: '[data-testid="fleet-sqlserver-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- press:
+    selector: '[data-testid="fleet-sqlserver-review"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-sqlserver-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-sqlserver-start"]'
+- open: ${cfg.app.base_url}/?fleetFixture=sqlserver-session&sqlserverInstance=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sqlserver-list"]:enabled'
+- click: '[data-testid="fleet-sqlserver-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-sqlserver-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlserver-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-sqlserver-recipient"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=sqlserver-session&sqlserverOrder=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sqlserver-list"]:enabled'
+- click: '[data-testid="fleet-sqlserver-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-sqlserver-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlserver-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-sqlserver-recipient"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=sqlserver-session&sqlserverPort=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sqlserver-list"]:enabled'
+- click: '[data-testid="fleet-sqlserver-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-sqlserver-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlserver-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-sqlserver-start"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=sqlserver-session&sqlserverReplaced=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sqlserver-list"]:enabled'
+- click: '[data-testid="fleet-sqlserver-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-sqlserver-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlserver-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-sqlserver-recipient"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=sqlserver-session&sqlserverNames=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sqlserver-list"]:enabled'
+- click: '[data-testid="fleet-sqlserver-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-sqlserver-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlserver-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-sqlserver-recipient"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=sqlserver-session&sqlserverDatabase=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sqlserver-list"]:enabled'
+- click: '[data-testid="fleet-sqlserver-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-sqlserver-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlserver-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-sqlserver-start"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=sqlserver-session&sqlserverBroker=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sqlserver-list"]:enabled'
+- click: '[data-testid="fleet-sqlserver-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-sqlserver-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlserver-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-sqlserver-recipient"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=sqlserver-session&sqlserverObject=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sqlserver-list"]:enabled'
+- click: '[data-testid="fleet-sqlserver-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-sqlserver-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlserver-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-sqlserver-start"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=sqlserver-session&sqlserverModified=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sqlserver-list"]:enabled'
+- click: '[data-testid="fleet-sqlserver-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-sqlserver-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlserver-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-sqlserver-start"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=sqlserver-session&sqlserverBytes=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sqlserver-list"]:enabled'
+- click: '[data-testid="fleet-sqlserver-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-sqlserver-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlserver-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-sqlserver-start"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=sqlserver-session&sqlserverRoot=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sqlserver-list"]:enabled'
+- click: '[data-testid="fleet-sqlserver-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-sqlserver-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlserver-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-sqlserver-start"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=sqlserver-session&sqlserverDatabaseId=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sqlserver-list"]:enabled'
+- click: '[data-testid="fleet-sqlserver-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-sqlserver-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlserver-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-sqlserver-start"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=sqlserver-session&sqlserverVersion=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sqlserver-list"]:enabled'
+- click: '[data-testid="fleet-sqlserver-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-sqlserver-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlserver-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-sqlserver-start"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=sqlserver-session&sqlserverNull=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sqlserver-list"]:enabled'
+- click: '[data-testid="fleet-sqlserver-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-sqlserver-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlserver-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-sqlserver-recipient"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Discard a changed registration before opening the connection.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-PAT-06
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 13
+    - 15
+    - 17
+    - 19
+    - 20
+    - 23
+    - 24
+    - 25
+    - 27
+    - 29
+    - 30
+    - 34
+    - 35
+    - 36
+    - 38
+    - 40
+    - 41
+    - 45
+    - 46
+    - 47
+    - 49
+    - 51
+    - 52
+    - 56
+    - 57
+    - 58
+    - 60
+    - 62
+    - 63
+    - 67
+    - 68
+    - 69
+    - 71
+    - 73
+    - 74
+    - 78
+    - 79
+    - 80
+    - 82
+    - 84
+    - 85
+    - 89
+    - 90
+    - 91
+    - 93
+    - 95
+    - 96
+    - 100
+    - 101
+    - 102
+    - 104
+    - 106
+    - 107
+    - 111
+    - 112
+    - 113
+    - 115
+    - 117
+    - 118
+    - 122
+    - 123
+    - 124
+    - 126
+    - 128
+    - 129
+    - 133
+    - 134
+    - 135
+    - 137
+    - 139
+    - 140
+    - 144
+    - 145
+    - 146
+    - 148
+    - 150
+    - 151
+    - 155
+    - 156
+    - 157
+    - 159
+    - 161
+    - 162
+    - 166
+    - 167
+    - 168
+    - 170
+    - 172
+    - 173
+    checkpoints:
+    - step: 2
+      expectation: The isolated workspace is ready.
+    - step: 7
+      expectation: Set up the disposable Vault.
+    - step: 9
+      expectation: Complete the ordinary setup.
+    - step: 11
+      expectation: The main owner has unlocked this Vault.
+    - step: 14
+      expectation: The SQL Server inspection task is present.
+    - step: 16
+      expectation: Only the original task may choose a table after history loads.
+    - step: 18
+      expectation: Choose an explicitly registered table.
+    - step: 21
+      expectation: A changed login SID must force a fresh selection.
+    - step: 22
+      expectation: No approval is offered for a changed source.
+    - step: 26
+      expectation: Only the original task may choose a table after history loads.
+    - step: 28
+      expectation: Choose an explicitly registered table.
+    - step: 31
+      expectation: Reject substitution of the registered server under an unchanged root.
+    - step: 32
+      expectation: A replaced server cannot inherit either approval.
+    - step: 33
+      expectation: No runtime error or unhandled late result.
+    - step: 37
+      expectation: Only the original task may choose a table after history loads.
+    - step: 39
+      expectation: Choose an explicitly registered table.
+    - step: 42
+      expectation: Reject a changed type order even when names and digest match.
+    - step: 43
+      expectation: Do not offer consent for the reordered reply.
+    - step: 44
+      expectation: No runtime error or unhandled late result.
+    - step: 48
+      expectation: Only the original task may choose a table after history loads.
+    - step: 50
+      expectation: Choose an explicitly registered table.
+    - step: 53
+      expectation: A different TLS port invalidates approval.
+    - step: 54
+      expectation: A changed endpoint must not inherit the login.
+    - step: 55
+      expectation: No runtime error or unhandled late result.
+    - step: 59
+      expectation: Only the original task may choose a table after history loads.
+    - step: 61
+      expectation: Choose an explicitly registered table.
+    - step: 64
+      expectation: Reject a different logical table even with the same columns.
+    - step: 65
+      expectation: No authority survives replacement.
+    - step: 66
+      expectation: No runtime error or unhandled late result.
+    - step: 70
+      expectation: Only the original task may choose a table after history loads.
+    - step: 72
+      expectation: Choose an explicitly registered table.
+    - step: 75
+      expectation: Reject an altered column order even with the original target reference.
+    - step: 76
+      expectation: Never transfer the previous consent.
+    - step: 77
+      expectation: No runtime error or unhandled late result.
+    - step: 81
+      expectation: Only the original task may choose a table after history loads.
+    - step: 83
+      expectation: Choose an explicitly registered table.
+    - step: 86
+      expectation: Reject a different database even under the same role.
+    - step: 87
+      expectation: Do not transfer approval to a new database.
+    - step: 88
+      expectation: No runtime error or unhandled late result.
+    - step: 92
+      expectation: Only the original task may choose a table after history loads.
+    - step: 94
+      expectation: Choose an explicitly registered table.
+    - step: 97
+      expectation: Reject a changed Service Broker GUID before a connection.
+    - step: 98
+      expectation: The previous grant cannot authorize a replacement database.
+    - step: 99
+      expectation: No runtime error or unhandled late result.
+    - step: 103
+      expectation: Only the original task may choose a table after history loads.
+    - step: 105
+      expectation: Choose an explicitly registered table.
+    - step: 108
+      expectation: Reject a changed table ID under the same name.
+    - step: 109
+      expectation: Discard the earlier approval.
+    - step: 110
+      expectation: No runtime error or unhandled late result.
+    - step: 114
+      expectation: Only the original task may choose a table after history loads.
+    - step: 116
+      expectation: Choose an explicitly registered table.
+    - step: 119
+      expectation: The table revision changed.
+    - step: 120
+      expectation: The exact original identity is required.
+    - step: 121
+      expectation: No runtime error or unhandled late result.
+    - step: 125
+      expectation: Only the original task may choose a table after history loads.
+    - step: 127
+      expectation: Choose an explicitly registered table.
+    - step: 130
+      expectation: A column width changed under an unchanged broad type.
+    - step: 131
+      expectation: The exact original identity is required.
+    - step: 132
+      expectation: No runtime error or unhandled late result.
+    - step: 136
+      expectation: Only the original task may choose a table after history loads.
+    - step: 138
+      expectation: Choose an explicitly registered table.
+    - step: 141
+      expectation: The registered CA changed.
+    - step: 142
+      expectation: The exact original identity is required.
+    - step: 143
+      expectation: No runtime error or unhandled late result.
+    - step: 147
+      expectation: Only the original task may choose a table after history loads.
+    - step: 149
+      expectation: Choose an explicitly registered table.
+    - step: 152
+      expectation: The database ID changed.
+    - step: 153
+      expectation: The exact original identity is required.
+    - step: 154
+      expectation: No runtime error or unhandled late result.
+    - step: 158
+      expectation: Only the original task may choose a table after history loads.
+    - step: 160
+      expectation: Choose an explicitly registered table.
+    - step: 163
+      expectation: The instance build changed.
+    - step: 164
+      expectation: The exact original identity is required.
+    - step: 165
+      expectation: No runtime error or unhandled late result.
+    - step: 169
+      expectation: Only the original task may choose a table after history loads.
+    - step: 171
+      expectation: Choose an explicitly registered table.
+    - step: 174
+      expectation: Bind nullability separately from names and broad types.
+    - step: 175
+      expectation: A single changed constraint invalidates the entire decision.
+    - step: 176
+      expectation: No runtime error or unhandled late result.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 14
+    - 16
+    - 18
+    - 21
+    - 22
+    - 26
+    - 28
+    - 31
+    - 32
+    - 33
+    - 37
+    - 39
+    - 42
+    - 43
+    - 44
+    - 48
+    - 50
+    - 53
+    - 54
+    - 55
+    - 59
+    - 61
+    - 64
+    - 65
+    - 66
+    - 70
+    - 72
+    - 75
+    - 76
+    - 77
+    - 81
+    - 83
+    - 86
+    - 87
+    - 88
+    - 92
+    - 94
+    - 97
+    - 98
+    - 99
+    - 103
+    - 105
+    - 108
+    - 109
+    - 110
+    - 114
+    - 116
+    - 119
+    - 120
+    - 121
+    - 125
+    - 127
+    - 130
+    - 131
+    - 132
+    - 136
+    - 138
+    - 141
+    - 142
+    - 143
+    - 147
+    - 149
+    - 152
+    - 153
+    - 154
+    - 158
+    - 160
+    - 163
+    - 164
+    - 165
+    - 169
+    - 171
+    - 174
+    - 175
+    - 176
+  visual:
+  - check: Review the inline column catalog and the existing plan dialog under both themes and font-size endpoints
+    method: manual
+    reason: Check English and Chinese at 10 and 18 px, long endpoints, full SHA-256 wrapping and narrow detail widths. Check
+      24 px targets, disabled and busy reasons, focus after readback, Tab and Shift+Tab, Escape and IME. Verify keyboard access
+      to the searchable selector with 12 or more registered targets. No new dialog or global shortcut.
+  native:
+  - check: Verify the 20 TDS scenarios on a trusted disposable Linux runner
+    method: external
+    reason: Run sqlserver-session.py with orchestration_native_sqlserver_bound_columns_tds_socket_cancel_and_lock on SQL Server
+      2022 Developer. Use a verified root-owned private CA file, one default instance, an isolated read-only database and
+      three disposable SQL principals. Capture PRELOGIN, TLS chain, hostname, role, direct VIEW DEFINITION and effective access
+      checks before and after the two matching metadata reads. Observe only four fixed system catalog statements on the original
+      connection and no business data access. Verify no direct fallback, no retry on cancellation and no KILL command. Observe
+      socket close and server status separately. Reject TLS downgrades, changed CA contents or identity, an invalid SID, role
+      inheritance, an extra SELECT grant, wrong database, replaced table, changed column type or order, an unapproved port,
+      renewed leases and stale grants. Browser cases supply no vendor evidence.
+  - check: Confirm main ownership, routes, OS keyboard input and one original Worker pickup independently
+    method: external
+    reason: Use a disposable com.taomni.app.qa package, controlled credentials and the paired companion. Check Settings and
+      custom proxies, direct mode, no downgrade on failure, changed route, role, schema and grant, host refusal, session and
+      Vault revisions, original task, lease mismatch, one pickup, dropped acknowledgement, restart and backup. Verify gate
+      refusal on macOS and Windows, keyboard and IME separately. Keep source, runner, product version, case and binary digests
+      without login data, private identifiers or business rows.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CTL-01
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-06
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

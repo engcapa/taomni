@@ -20,6 +20,7 @@ pub(crate) fn supports(command: &str) -> bool {
             | "starrocks-describe"
             | "trino-describe"
             | "presto-describe"
+            | "sqlserver-describe"
             | "browser-follow"
             | "browser-snapshot"
             | "local-chat-result"

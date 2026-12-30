@@ -62,6 +62,12 @@ pub(super) struct Target {
         deserialize_with = "super::presto::requested"
     )]
     pub presto: Option<super::presto::Pin>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "super::sqlserver::requested"
+    )]
+    pub sqlserver: Option<super::sqlserver::Pin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub redis: Option<RedisPin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -228,6 +234,7 @@ impl Target {
             Engine::Starrocks => Scope::StarrocksColumns,
             Engine::Trino => Scope::TrinoColumns,
             Engine::Presto => Scope::PrestoColumns,
+            Engine::Sqlserver => Scope::SqlserverColumns,
             Engine::Redis => match self.redis.as_ref().map(|pin| pin.projection) {
                 Some(RedisProjection::Counters) => Scope::RedisCounters,
                 Some(RedisProjection::HashFlags) => Scope::RedisHashFlags,
@@ -280,6 +287,7 @@ impl Target {
             || (self.engine == Engine::Starrocks) != self.starrocks.is_some()
             || (self.engine == Engine::Trino) != self.trino.is_some()
             || (self.engine == Engine::Presto) != self.presto.is_some()
+            || (self.engine == Engine::Sqlserver) != self.sqlserver.is_some()
         {
             return false;
         }
@@ -334,6 +342,7 @@ impl Target {
             Engine::Starrocks => super::starrocks::approved(self).is_ok(),
             Engine::Trino => super::trino::approved(self).is_ok(),
             Engine::Presto => super::presto::approved(self).is_ok(),
+            Engine::Sqlserver => super::sqlserver::approved(self).is_ok(),
             Engine::Mysql => {
                 self.server_major == 8
                     && self.schema == self.database
@@ -401,7 +410,8 @@ impl Target {
                     | Engine::Clickhouse
                     | Engine::Starrocks
                     | Engine::Trino
-                    | Engine::Presto => self.scope().policy(),
+                    | Engine::Presto
+                    | Engine::Sqlserver => self.scope().policy(),
                     Engine::Hbase
                     | Engine::Redis
                     | Engine::Ssh
@@ -494,6 +504,9 @@ impl Target {
         if let Some(pin) = &self.presto {
             preview["presto"] = json!(pin)
         }
+        if let Some(pin) = &self.sqlserver {
+            preview["sqlserver"] = json!(pin)
+        }
         preview
     }
 
@@ -528,6 +541,7 @@ pub(super) fn parse(raw: &str) -> Result<Vec<Target>> {
                         || super::starrocks::overlaps(target, other)
                         || super::trino::overlaps(target, other)
                         || super::presto::overlaps(target, other)
+                        || super::sqlserver::overlaps(target, other)
                         || (other.principal.eq_ignore_ascii_case(&target.principal)
                             && ((other.host.eq_ignore_ascii_case(&target.host)
                                 && other.port == target.port)
