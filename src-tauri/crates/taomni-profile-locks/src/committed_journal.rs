@@ -249,9 +249,29 @@ fn parse_phase(
     if state.len() > STATE_LIMIT || intent.len() > CONTROL_LIMIT || journal.len() > CONTROL_LIMIT {
         return None;
     }
+    let archive = staged(serde_json::from_slice(intent).ok()?)?;
+    roles(profile, state, journal, committed, Some(archive))
+}
+
+// Pure layout check only. Windows additionally requires an independent
+// exact commit digest, both missing controls, and two complete published
+// sets. A present intent must always go through parse() instead.
+pub(crate) fn parse_closed(profile: &Path, state: &[u8], journal: &[u8]) -> Option<Plan> {
+    roles(profile, state, journal, true, None)
+}
+
+fn roles(
+    profile: &Path,
+    state: &[u8],
+    journal: &[u8],
+    committed: bool,
+    archive: Option<(Staged, Vec<&'static str>)>,
+) -> Option<Plan> {
+    if state.len() > STATE_LIMIT || journal.len() > CONTROL_LIMIT {
+        return None;
+    }
     let state: State = serde_json::from_slice(state).ok()?;
     let journal: Journal = serde_json::from_slice(journal).ok()?;
-    let (stage, order) = staged(serde_json::from_slice(intent).ok()?)?;
     let rotation = journal.agent_copies;
     let id = rotation.directory.strip_prefix("restore-")?;
     if journal.committed != committed
@@ -268,14 +288,38 @@ fn parse_phase(
     // The producer numbers the sorted BTreeSet of *all* destinations
     // before testing existence. It does not number the MEMBERS array.
     let mut destinations = BTreeSet::new();
-    for family in [MEMBERS, SESSION, NOTES] {
-        if stage.contains_key(family[0]) {
+    let closed = archive.is_none();
+    let (stage, order) = if let Some((stage, order)) = archive {
+        for family in [MEMBERS, SESSION, NOTES] {
+            if stage.contains_key(family[0]) {
+                destinations.extend(family);
+            }
+        }
+        (stage, order)
+    } else {
+        // Never invent staging hashes or reconstruct the removed manifest.
+        // The journal itself fixes all expected paths and skipped slots.
+        let count = match journal.entries.len() {
+            4 => 1,
+            8 => 2,
+            12 => 3,
+            _ => return None,
+        };
+        for family in [MEMBERS, SESSION, NOTES].into_iter().take(count) {
             destinations.extend(family);
         }
-    }
+        if !committed {
+            return None;
+        }
+        (Staged::new(), vec![])
+    };
     if destinations.len() != journal.entries.len() {
         return None;
     }
+    let mandatory = [MEMBERS[0], SESSION[0], NOTES[0]]
+        .into_iter()
+        .filter(|name| destinations.contains(*name))
+        .collect::<Vec<_>>();
     let directory = profile.join("backups").join(&rotation.directory);
     let mut present = BTreeSet::new();
     let mut numbered = BTreeMap::new();
@@ -296,7 +340,7 @@ fn parse_phase(
     }
     // The uncommitted mode admits only families with a saved primary.
     // Complete absence cannot attest which version a restore would replace.
-    if (!committed && stage.keys().any(|name| !present.contains(name)))
+    if ((!committed || closed) && mandatory.iter().any(|name| !present.contains(*name)))
         || !present.contains(MEMBERS[0])
         || [SESSION, NOTES].into_iter().any(|family| {
             !present.contains(family[0]) && family[1..].iter().any(|name| present.contains(name))
@@ -314,6 +358,23 @@ fn parse_phase(
 }
 
 impl Plan {
+    // The original (non-retry) cleanup occurs only after *every*
+    // non-Agent compatibility copy. No missing or additional role is safe.
+    pub(crate) fn closed_companions(&self, present: impl Fn(&str) -> bool) -> Option<usize> {
+        if !self.stage.is_empty() || !self.replacement_order.is_empty() {
+            return None;
+        }
+        let mut guarded = 0;
+        for name in SESSION.into_iter().chain(NOTES) {
+            let exists = self.numbered.values().any(|saved| saved.name == name);
+            if present(name) != exists {
+                return None;
+            }
+            guarded += usize::from(exists);
+        }
+        Some(guarded)
+    }
+
     /// Validate the complete original role set against independently
     /// pinned current files. Missing ordinals include every absent sidecar.
     /// The active names come from fixed SQLite families, never JSON paths.

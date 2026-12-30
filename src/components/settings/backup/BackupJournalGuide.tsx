@@ -3,6 +3,7 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../../lib/i18n";
 import { Button } from "../../ui/Button";
+import { BackupClosedGuide } from "./BackupClosedGuide";
 import { BackupPublishedGuide } from "./BackupPublishedGuide";
 import { BackupReplacedGuide } from "./BackupReplacedGuide";
 import { BackupRotationGuide } from "./BackupRotationGuide";
@@ -53,17 +54,20 @@ export function BackupJournalGuide() {
               <option value="before">{t("orchestration.rotationBefore")}</option>
               <option value="partial">{t("orchestration.rotationPartial")}</option>
               <option value="published">{t("orchestration.publicationFinished")}</option>
+              <option value="closed">{t("orchestration.closedPhase")}</option>
               <option value="uncommitted">{t("orchestration.uncommittedPhase")}</option>
               <option value="replaced">{t("orchestration.replacedPhase")}</option>
             </select>
           </label>
-          <p>{t(phase === "replaced" ? "orchestration.replacedScope"
+          <p>{t(phase === "closed" ? "orchestration.closedScope"
+            : phase === "replaced" ? "orchestration.replacedScope"
             : phase === "uncommitted" ? "orchestration.uncommittedScope"
             : phase === "published" ? "orchestration.publicationScope"
             : phase === "partial" ? "orchestration.rotationScope" : "orchestration.journalScope")}</p>
           <p className="text-ui-warning" data-testid="backup-journal-trust">{t("orchestration.journalTrust")}</p>
           <p>{t("orchestration.journalPreview")}</p>
-          {phase === "replaced" ? <BackupReplacedGuide />
+          {phase === "closed" ? <BackupClosedGuide />
+            : phase === "replaced" ? <BackupReplacedGuide />
             : phase === "uncommitted" ? <BackupUncommittedGuide />
             : phase === "published" ? <BackupPublishedGuide /> : phase === "partial" ? <BackupRotationGuide /> : (
             <>

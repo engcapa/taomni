@@ -3,6 +3,8 @@
 use super::{emit_json_and_exit, json};
 use std::process::ExitCode;
 
+#[path = "profile_closed_member.rs"]
+mod closed_member;
 #[path = "profile_journal_member.rs"]
 mod journal_member;
 #[path = "profile_previous.rs"]
@@ -47,6 +49,14 @@ fn failure(code: &str, status: u8) -> ExitCode {
 }
 
 pub(super) fn run(args: &[String]) -> ExitCode {
+    if args.first().is_some_and(|v| {
+        matches!(
+            v.as_str(),
+            "--agent-closed-members" | "--agent-closed-member"
+        )
+    }) {
+        return closed_member::run(args);
+    }
     if args.first().is_some_and(|v| {
         matches!(
             v.as_str(),

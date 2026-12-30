@@ -427,3 +427,6 @@ mod uncommitted;
 
 #[path = "replaced_member_tests.rs"]
 mod replaced;
+
+#[path = "closed_member_tests.rs"]
+mod closed;

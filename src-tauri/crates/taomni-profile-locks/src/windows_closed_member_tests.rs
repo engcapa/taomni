@@ -1,0 +1,208 @@
+//! Real NTFS, separate evidence and owner-only DACL narrowing.
+use super::*;
+use crate::windows_private_files::{
+    review_closed_agent_member, review_replaced_agent_member, review_uncommitted_agent_member,
+};
+
+fn complete(root: &Path) -> (PathBuf, [u8; 32]) {
+    let saved = prepare(root);
+    let previous = saved.join("previous-agent");
+    let rolling = root.join(PRIOR);
+    fs::rename(rolling.join(MAIN), previous.join(MAIN)).unwrap();
+    write(&rolling, WAL, b"pending");
+    write(&rolling, MAIN, b"primary");
+    write(&rolling, OTHER, b"desktop");
+    // Establish a separate reference while BOTH control files are live.
+    let approved = Sha256::digest(fs::read(root.join(CONTROL)).unwrap()).into();
+    (saved, approved)
+}
+
+fn reject(root: &Path, witness: [u8; 32]) {
+    assert!(
+        review_closed_agent_member(root, witness, None, |_, _, _, _| panic!("ineligible")).is_err()
+    );
+}
+fn inspect(root: &Path, witness: [u8; 32]) -> (JournalReview, Vec<u8>) {
+    let mut output = None;
+    assert!(
+        review_closed_agent_member(root, witness, None, |plan, progress, guarded, proof| {
+            assert_eq!(plan.id, ID);
+            assert_eq!(progress.moved, [MAIN]);
+            assert_eq!(progress.published, [WAL, MAIN]);
+            assert_eq!(guarded, 1);
+            output = Some((plan.clone(), proof.to_owned()));
+            false
+        })
+        .unwrap()
+        .is_none()
+    );
+    output.unwrap()
+}
+
+#[test]
+#[ignore = "Hosted Windows only with full NTFS handles and independent original evidence"]
+fn native_closed_ordinal_requires_two_absences_a_matching_original_record_and_fresh_rechecks() {
+    assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+    let temp = tempfile::tempdir().unwrap();
+    let root = &temp.path().join("profile");
+    let (saved, witness) = complete(root);
+    reject(root, witness);
+    let mut prior = Vec::new();
+    review_published_agent_member(root, None, |_, _, _, token| {
+        prior = token.to_vec();
+        false
+    })
+    .unwrap();
+    fs::remove_file(root.join(INTENT)).unwrap();
+    reject(root, witness);
+    fs::remove_dir_all(root.join(".pending_restore")).unwrap();
+    refuse(root);
+    assert!(review_published_agent_member(root, None, |_, _, _, _| panic!()).is_err());
+    assert!(review_rotating_agent_member(root, None, |_, _, _| panic!()).is_err());
+    assert!(review_replaced_agent_member(root, None, |_, _, _| panic!()).is_err());
+    assert!(review_uncommitted_agent_member(root, None, |_, _, _, _| panic!()).is_err());
+    reject(root, [0; 32]);
+    reject(root, [1; 32]);
+    let (plan, token) = inspect(root, witness);
+    assert_eq!(plan.guarded_files, 1);
+    assert_eq!(plan.remaining(), 2);
+    assert_ne!(token, prior);
+    let apply = |n, proof: &[u8]| {
+        review_closed_agent_member(root, witness, Some((ID, n, 1, 2, 1)), |_, _, _, raw| {
+            raw == proof
+        })
+        .unwrap()
+    };
+    assert!(apply(4, &token).is_none());
+    assert!(apply(0, &prior).is_none());
+    assert!(
+        review_closed_agent_member(root, witness, Some((ID, 0, 1, 2, 0)), |_, _, _, _| panic!())
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        review_closed_agent_member(root, witness, Some((ID, 0, 1, 2, 1)), |_, _, _, _| false)
+            .unwrap()
+            .is_none()
+    );
+    let snapshot = || {
+        [
+            root.join(CONTROL),
+            root.join(STATE),
+            root.join(MAIN),
+            root.join(OTHER),
+            saved.join("0"),
+            saved.join("3"),
+            saved.join("4"),
+            saved.join("previous-agent").join(MAIN),
+            root.join(PRIOR).join(WAL),
+            root.join(PRIOR).join(MAIN),
+            root.join(PRIOR).join(OTHER),
+        ]
+        .map(|p| fs::read(p).unwrap())
+    };
+    let before = snapshot();
+    write_private_atomic(&saved.join("4"), b"desktop", true).unwrap();
+    assert!(apply(0, &token).is_none());
+    let (_, fresh) = inspect(root, witness);
+    assert_eq!(apply(0, &fresh).unwrap().0.remaining(), 1);
+    assert_eq!(read_private(&saved.join("0"), 16).unwrap(), b"primary");
+    assert!(read_private(&saved.join("3"), 16).is_err());
+    assert!(apply(3, &fresh).is_none());
+    assert_eq!(
+        apply(3, &inspect(root, witness).1).unwrap().0.remaining(),
+        0
+    );
+    assert_eq!(snapshot(), before);
+    assert!(!root.join(INTENT).exists() && !root.join(".pending_restore").exists());
+}
+
+#[test]
+#[ignore = "Hosted Windows only, stale records, unavailable evidence and changed roles"]
+fn native_closed_ordinal_refuses_races_untrusted_writers_mismatched_guards_and_incomplete_sets() {
+    assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+    for issue in 0..15 {
+        let temp = tempfile::tempdir().unwrap();
+        let root = &temp.path().join("profile");
+        let (saved, witness) = complete(root);
+        fs::remove_file(root.join(INTENT)).unwrap();
+        fs::remove_dir_all(root.join(".pending_restore")).unwrap();
+        let copy = saved.join("0");
+        let rolling = root.join(PRIOR);
+        let primary = fs::read(&copy).unwrap();
+        let extra = saved.join("9");
+        match issue {
+            0 => {
+                fs::remove_file(root.join(CONTROL)).unwrap();
+            }
+            1 => {
+                write_private_atomic(
+                    &root.join(STATE),
+                    json!({"generation":ID,"formatVersion":1})
+                        .to_string()
+                        .as_bytes(),
+                    true,
+                )
+                .unwrap();
+            }
+            2 => {
+                fs::remove_file(rolling.join(OTHER)).unwrap();
+            }
+            3 => {
+                fs::remove_file(saved.join("previous-agent").join(MAIN)).unwrap();
+            }
+            4 => {
+                write_private_atomic(&saved.join("4"), b"other", true).unwrap();
+            }
+            5 => {
+                write_private_atomic(&rolling.join(OTHER), b"other", true).unwrap();
+            }
+            6 => {
+                fs::hard_link(&copy, saved.join("fake")).unwrap();
+            }
+            7 => {
+                fs::remove_file(&copy).unwrap();
+                broad(&saved, "0", "(A;;GW;;;WD)", &primary);
+            }
+            8 => {
+                fs::remove_file(root.join(LOCK)).unwrap();
+            }
+            9 => {
+                write_private_atomic(&extra, b"unrelated", false).unwrap();
+            }
+            10 => {
+                write(&rolling, "notes.db", b"unexplained");
+            }
+            11 => {
+                write_private_atomic(&rolling.join(WAL), b"other", true).unwrap();
+            }
+            12 => {
+                let mut bytes = fs::read(root.join(CONTROL)).unwrap();
+                bytes.push(b' ');
+                write_private_atomic(&root.join(CONTROL), &bytes, true).unwrap();
+            }
+            13 | 14 => {
+                assert!(
+                    review_closed_agent_member(
+                        root,
+                        witness,
+                        Some((ID, 0, 1, 2, 1)),
+                        |_, _, _, _| {
+                            if issue == 13 {
+                                write(root, INTENT, b"returned");
+                            } else {
+                                create_sqlite_directory(&root.join(".pending_restore")).unwrap();
+                            }
+                            true
+                        }
+                    )
+                    .is_err()
+                );
+            }
+            _ => unreachable!(),
+        }
+        reject(root, witness);
+        assert_eq!(fs::read(&copy).unwrap(), primary);
+        assert!(read_private(&copy, 16).is_err());
+    }
+}

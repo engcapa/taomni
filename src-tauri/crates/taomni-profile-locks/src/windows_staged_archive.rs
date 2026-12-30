@@ -7,9 +7,9 @@ use crate::staged_archive::{DATABASE, Profile, Staged, StagedArchiveReview};
 mod previous;
 pub use previous::{
     inspect_previous_agents, inspect_restore_parents, list_previous_agents_offline,
-    list_restore_parents_offline, review_committed_agent_member, review_previous_agent_acl,
-    review_published_agent_member, review_replaced_agent_member, review_restore_parent_acl,
-    review_rotating_agent_member, review_uncommitted_agent_member,
+    list_restore_parents_offline, review_closed_agent_member, review_committed_agent_member,
+    review_previous_agent_acl, review_published_agent_member, review_replaced_agent_member,
+    review_restore_parent_acl, review_rotating_agent_member, review_uncommitted_agent_member,
 };
 
 const DATABASES: &str = "databases";

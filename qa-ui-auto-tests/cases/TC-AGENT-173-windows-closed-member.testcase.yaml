@@ -1,0 +1,791 @@
+id: TC-AGENT-173
+title: Check one Windows Agent file after both the restore instruction and staging are gone
+description: In Windows Backup Settings distinguish an independent commit record from the surviving journal. Require a separate
+  review of all roles, counts and read-only history. Withdraw any examples on changed evidence, a cancelled inspection or interrupted
+  protection.
+modes:
+- browser
+covers:
+- F-WS-6
+- F-BACKUP-1
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- backup
+- regression
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}/?agentRestoreFixture=parents
+- vault_first_run: qa-agent-173
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: backup
+- wait_for: '[data-testid="backup-journal-toggle"]'
+- assert_not_visible: '[data-testid="backup-journal-guide"]'
+- press:
+    selector: '[data-testid="backup-journal-toggle"]'
+    key: Enter
+- wait_for: '[data-testid="backup-journal-guide"]'
+- assert_focus_on: '[data-testid="backup-journal-result"]'
+- assert_not_visible: '[data-testid="backup-journal-next"]'
+- assert_text:
+    selector: '[data-testid="backup-journal-command"]'
+    contains: --agent-journal-members
+- select_option:
+    selector: '[data-testid="backup-journal-phase"]'
+    value: partial
+- assert_text:
+    selector: '[data-testid="backup-rotation-command"]'
+    contains: --agent-rotating-members
+- select_option:
+    selector: '[data-testid="backup-journal-phase"]'
+    value: published
+- assert_text:
+    selector: '[data-testid="backup-published-command"]'
+    contains: --agent-published-members
+- select_option:
+    selector: '[data-testid="backup-journal-phase"]'
+    value: uncommitted
+- assert_text:
+    selector: '[data-testid="backup-uncommitted-command"]'
+    contains: --agent-uncommitted-members
+- select_option:
+    selector: '[data-testid="backup-journal-phase"]'
+    value: replaced
+- assert_text:
+    selector: '[data-testid="backup-replaced-command"]'
+    contains: --agent-replaced-members
+- select_option:
+    selector: '[data-testid="backup-journal-phase"]'
+    value: closed
+- wait_for: '[data-testid="backup-closed-guide"]'
+- assert_not_visible: '[data-testid="backup-closed-command"]'
+- assert_text:
+    selector: '[data-testid="backup-journal-guide"]'
+    contains: restore_intent.json and .pending_restore are both absent
+- assert_text:
+    selector: '[data-testid="backup-journal-trust"]'
+    contains: If another user ever had write access or the history is unknown, stop
+- assert_text:
+    selector: '[data-testid="backup-closed-guide"]'
+    contains: backups/agent-commit-<restore-uuid>.sha256
+- assert_text:
+    selector: '[data-testid="backup-closed-guide"]'
+    contains: A failed save does not stop cleanup
+- assert_text:
+    selector: '[data-testid="backup-closed-guide"]'
+    contains: excluded from ordinary backups and rotation
+- select_option:
+    selector: '[data-testid="backup-closed-source"]'
+    value: unknown
+- assert_text:
+    selector: '[data-testid="backup-closed-stop"]'
+    contains: Never use the surviving journal as its own witness
+- assert_not_visible: '[data-testid="backup-closed-command"]'
+- assert_not_visible: '[data-testid="backup-closed-result"]'
+- select_option:
+    selector: '[data-testid="backup-closed-source"]'
+    value: journal
+- assert_text:
+    selector: '[data-testid="backup-closed-journal"]'
+    contains: (Get-FileHash -Algorithm SHA256 -LiteralPath '<independent-copy>').Hash.ToLowerInvariant()
+- assert_text:
+    selector: '[data-testid="backup-closed-command"]'
+    contains: --agent-closed-members --commit-sha256 <trusted-digest> --verified-independent-record --profile-dir "<data-directory>"
+      --json
+- assert_text:
+    selector: '[data-testid="backup-closed-guide"]'
+    contains: committed=true, commitMatched=true, intentAbsent=true, stagingAbsent=true and agentPublished=true
+- assert_text:
+    selector: '[data-testid="backup-closed-guide"]'
+    contains: matchedGuardedCopies=guardedFiles
+- assert_text:
+    selector: '[data-testid="backup-closed-guide"]'
+    contains: does not verify the active database or the original archive
+- select_option:
+    selector: '[data-testid="backup-closed-source"]'
+    value: record
+- assert_not_visible: '[data-testid="backup-closed-journal"]'
+- select_option:
+    selector: '[data-testid="backup-closed-result"]'
+    value: eligible
+- assert_not_visible: '[data-testid="backup-closed-original"]'
+- select_option:
+    selector: '[data-testid="backup-closed-ordinal"]'
+    value: '4'
+- select_option:
+    selector: '[data-testid="backup-closed-moved"]'
+    value: '0'
+- select_option:
+    selector: '[data-testid="backup-closed-published"]'
+    value: '1'
+- select_option:
+    selector: '[data-testid="backup-closed-guarded"]'
+    value: '1'
+- assert_text:
+    selector: '[data-testid="backup-closed-mismatch"]'
+    contains: These counts cannot describe that original Agent ordinal
+- assert_not_visible: '[data-testid="backup-closed-history"]'
+- select_option:
+    selector: '[data-testid="backup-closed-ordinal"]'
+    value: '3'
+- select_option:
+    selector: '[data-testid="backup-closed-moved"]'
+    value: '0'
+- select_option:
+    selector: '[data-testid="backup-closed-published"]'
+    value: '1'
+- select_option:
+    selector: '[data-testid="backup-closed-guarded"]'
+    value: '0'
+- wait_for: '[data-testid="backup-closed-mismatch"]'
+- select_option:
+    selector: '[data-testid="backup-closed-ordinal"]'
+    value: '0'
+- select_option:
+    selector: '[data-testid="backup-closed-moved"]'
+    value: '0'
+- select_option:
+    selector: '[data-testid="backup-closed-published"]'
+    value: '1'
+- select_option:
+    selector: '[data-testid="backup-closed-guarded"]'
+    value: '0'
+- assert_disabled: '[data-testid="backup-closed-history"]'
+- press:
+    selector: '[data-testid="backup-closed-original"]'
+    key: Space
+- assert_not_visible: '[data-testid="backup-closed-next"]'
+- press:
+    selector: '[data-testid="backup-closed-history"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="backup-closed-next"]'
+    contains: --ordinal 0 --moved-files 0 --published-files 1 --guarded-files 0
+- assert_text:
+    selector: '[data-testid="backup-closed-next"]'
+    contains: --agent-closed-member <id>
+- assert_text:
+    selector: '[data-testid="backup-closed-next"]'
+    contains: --verified-original-journal --verified-read-only-history --commit-sha256 <trusted-digest> --verified-independent-record
+- assert_text:
+    selector: '[data-testid="backup-closed-next"]'
+    contains: --confirm-review <review> --json
+- press:
+    selector: '[data-testid="backup-closed-original"]'
+    key: Space
+- assert_not_visible: '[data-testid="backup-closed-next"]'
+- assert_disabled: '[data-testid="backup-closed-history"]'
+- press:
+    selector: '[data-testid="backup-closed-original"]'
+    key: Space
+- press:
+    selector: '[data-testid="backup-closed-history"]'
+    key: Space
+- select_option:
+    selector: '[data-testid="backup-closed-moved"]'
+    value: '4'
+- assert_not_visible: '[data-testid="backup-closed-next"]'
+- select_option:
+    selector: '[data-testid="backup-closed-ordinal"]'
+    value: '7'
+- select_option:
+    selector: '[data-testid="backup-closed-moved"]'
+    value: '4'
+- select_option:
+    selector: '[data-testid="backup-closed-published"]'
+    value: '2'
+- select_option:
+    selector: '[data-testid="backup-closed-guarded"]'
+    value: '8'
+- assert_disabled: '[data-testid="backup-closed-history"]'
+- press:
+    selector: '[data-testid="backup-closed-original"]'
+    key: Space
+- assert_not_visible: '[data-testid="backup-closed-next"]'
+- press:
+    selector: '[data-testid="backup-closed-history"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="backup-closed-next"]'
+    contains: --ordinal 7 --moved-files 4 --published-files 2 --guarded-files 8
+- select_option:
+    selector: '[data-testid="backup-closed-source"]'
+    value: journal
+- assert_not_visible: '[data-testid="backup-closed-next"]'
+- assert_not_visible: '[data-testid="backup-closed-ordinal"]'
+- select_option:
+    selector: '[data-testid="backup-journal-phase"]'
+    value: published
+- assert_not_visible: '[data-testid="backup-closed-guide"]'
+- select_option:
+    selector: '[data-testid="backup-journal-phase"]'
+    value: closed
+- wait_for: '[data-testid="backup-closed-guide"]'
+- assert_not_visible: '[data-testid="backup-closed-command"]'
+- select_option:
+    selector: '[data-testid="backup-closed-source"]'
+    value: record
+- assert_text:
+    selector: '[data-testid="backup-closed-command"]'
+    contains: --agent-closed-members --commit-sha256 <trusted-digest> --verified-independent-record --profile-dir "<data-directory>"
+      --json
+- assert_not_visible: '[data-testid="backup-closed-next"]'
+- select_option:
+    selector: '[data-testid="backup-closed-result"]'
+    value: blocked
+- assert_text:
+    selector: '[data-testid="backup-closed-next"]'
+    contains: Do not create controls, remove staging or weaken permissions
+- select_option:
+    selector: '[data-testid="backup-closed-result"]'
+    value: changed
+- assert_text:
+    selector: '[data-testid="backup-closed-next"]'
+    contains: Discard the old approval
+- select_option:
+    selector: '[data-testid="backup-closed-result"]'
+    value: incomplete
+- assert_text:
+    selector: '[data-testid="backup-closed-next"]'
+    contains: The selected permission may already have changed
+- assert_text:
+    selector: '[data-testid="backup-closed-next"]'
+    contains: Do not replay the approval
+- select_option:
+    selector: '[data-testid="backup-closed-result"]'
+    value: applied
+- assert_text:
+    selector: '[data-testid="backup-closed-next"]'
+    contains: journalChanged=false, rotationChanged=false and restoreAuthorized=false
+- assert_text:
+    selector: '[data-testid="backup-closed-next"]'
+    contains: Inspect again and require change=false on that row
+- assert_text:
+    selector: '[data-testid="backup-closed-next"]'
+    contains: Obtain separate consent for every remaining row
+- select_option:
+    selector: '[data-testid="backup-closed-result"]'
+    value: verified
+- assert_text:
+    selector: '[data-testid="backup-closed-next"]'
+    contains: remainingChanges=0
+- assert_text:
+    selector: '[data-testid="backup-closed-next"]'
+    contains: The CLI cannot resume the restore or validate the active version
+- press:
+    selector: '[data-testid="backup-closed-result"]'
+    key: Escape
+- assert_focus_on: '[data-testid="backup-journal-toggle"]'
+- open: ${cfg.app.base_url}/?agentRestoreFixture=parent-cancel
+- vault_first_run: qa-agent-173
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: backup
+- wait_for: '[data-testid="backup-journal-toggle"]'
+- assert_not_visible: '[data-testid="backup-journal-guide"]'
+- press:
+    selector: '[data-testid="backup-journal-toggle"]'
+    key: Enter
+- select_option:
+    selector: '[data-testid="backup-journal-phase"]'
+    value: closed
+- wait_for: '[data-testid="backup-closed-guide"]'
+- assert_not_visible: '[data-testid="backup-closed-command"]'
+- select_option:
+    selector: '[data-testid="backup-closed-source"]'
+    value: record
+- select_option:
+    selector: '[data-testid="backup-closed-result"]'
+    value: eligible
+- select_option:
+    selector: '[data-testid="backup-closed-ordinal"]'
+    value: '0'
+- select_option:
+    selector: '[data-testid="backup-closed-moved"]'
+    value: '1'
+- select_option:
+    selector: '[data-testid="backup-closed-published"]'
+    value: '1'
+- select_option:
+    selector: '[data-testid="backup-closed-guarded"]'
+    value: '0'
+- assert_disabled: '[data-testid="backup-closed-history"]'
+- press:
+    selector: '[data-testid="backup-closed-original"]'
+    key: Space
+- assert_not_visible: '[data-testid="backup-closed-next"]'
+- press:
+    selector: '[data-testid="backup-closed-history"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="backup-closed-next"]'
+    contains: --ordinal 0 --moved-files 1 --published-files 1 --guarded-files 0
+- press:
+    selector: '[data-testid="backup-parent-inspect"]'
+    key: Enter
+- wait_for: '[data-testid="backup-previous-clear"]'
+- assert_not_visible: '[data-testid="backup-journal-toggle"]'
+- assert_not_visible: '[data-testid="backup-closed-guide"]'
+- assert_disabled: '[data-testid="backup-parent-inspect"]'
+- press:
+    selector: '[data-testid="backup-previous-clear"]'
+    key: Enter
+- assert_focus_on: '[data-testid="backup-parent-inspect"]'
+- wait_for: '[data-testid="backup-journal-toggle"]'
+- press:
+    selector: '[data-testid="backup-journal-toggle"]'
+    key: Enter
+- select_option:
+    selector: '[data-testid="backup-journal-phase"]'
+    value: closed
+- wait_for: '[data-testid="backup-closed-guide"]'
+- assert_not_visible: '[data-testid="backup-closed-command"]'
+- press:
+    selector: '[data-testid="backup-parent-inspect"]'
+    key: Enter
+- wait_for: '[data-testid="backup-parent-summary"]'
+- press:
+    selector: '[data-testid="backup-previous-clear"]'
+    key: Enter
+- assert_focus_on: '[data-testid="backup-parent-inspect"]'
+- assert_not_visible: '[data-testid="backup-restore-staged"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Distinguish the new post-cleanup scope from existing phases and require independently preserved evidence.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-CTL-01
+    - UI-INP-06
+    actions:
+    - 1
+    - 2
+    - 4
+    - 5
+    - 8
+    - 13
+    - 15
+    - 17
+    - 19
+    - 21
+    - 29
+    - 33
+    - 39
+    checkpoints:
+    - step: 3
+      expectation: The disposable desktop is ready.
+    - step: 6
+      expectation: The separate offline guide is reachable in Backup Settings.
+    - step: 7
+      expectation: No inspection or journal command appears automatically.
+    - step: 9
+      expectation: The guide is expanded.
+    - step: 10
+      expectation: Keyboard focus moves to the small native result selector.
+    - step: 11
+      expectation: No historical approval or selected result is inherited.
+    - step: 12
+      expectation: Keep the pre-movement committed scope.
+    - step: 14
+      expectation: Retain the partially completed rotation.
+    - step: 16
+      expectation: Retain publication before control cleanup.
+    - step: 18
+      expectation: Retain the unchanged active preimage mode.
+    - step: 20
+      expectation: Retain the unfinished active replacement scope.
+    - step: 22
+      expectation: Open the separate scope after cleanup.
+    - step: 23
+      expectation: No previously approved evidence is carried forward.
+    - step: 24
+      expectation: Require both absences.
+    - step: 25
+      expectation: Never infer access history from current permissions.
+    - step: 26
+      expectation: Explain how eligible future restores produce a record.
+    - step: 27
+      expectation: A failed record cannot undo a restore.
+    - step: 28
+      expectation: Preserve the evidence separately.
+    - step: 30
+      expectation: Refuse self-certification.
+    - step: 31
+      expectation: No independent copy means no command.
+    - step: 32
+      expectation: A result cannot be selected without a source.
+    - step: 34
+      expectation: Use the original byte-exact copy under independent custody.
+    - step: 35
+      expectation: Pass the trusted digest only to the offline CLI.
+    - step: 36
+      expectation: Check exact flags.
+    - step: 37
+      expectation: Require intact non-Agent copies.
+    - step: 38
+      expectation: Keep the evidence boundary visible.
+    - step: 40
+      expectation: A preserved digest requires no current file hashing.
+    results:
+    - 3
+    - 6
+    - 7
+    - 9
+    - 10
+    - 11
+    - 12
+    - 14
+    - 16
+    - 18
+    - 20
+    - 22
+    - 23
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 30
+    - 31
+    - 32
+    - 34
+    - 35
+    - 36
+    - 37
+    - 38
+    - 40
+  - id: R2
+    requirement: Validate the exact ordinal, complete sets and matching compatibility copies before two independent checks.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-CTL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    actions:
+    - 41
+    - 43
+    - 44
+    - 45
+    - 46
+    - 49
+    - 50
+    - 51
+    - 52
+    - 54
+    - 55
+    - 56
+    - 57
+    - 59
+    - 61
+    - 66
+    - 69
+    - 70
+    - 71
+    - 73
+    - 74
+    - 75
+    - 76
+    - 78
+    - 80
+    - 82
+    - 85
+    - 87
+    - 90
+    checkpoints:
+    - step: 42
+      expectation: All counts are explicit.
+    - step: 47
+      expectation: Reject a missing earlier companion primary.
+    - step: 48
+      expectation: An impossible layout has no approval.
+    - step: 53
+      expectation: An Agent companion must have a published primary.
+    - step: 58
+      expectation: Check original roles and receipts first.
+    - step: 60
+      expectation: A separate read-only history check is still required.
+    - step: 62
+      expectation: Bind the selected Agent file and both complete sets.
+    - step: 63
+      expectation: The selected original row must be identified.
+    - step: 64
+      expectation: Require the original record and the full access history again.
+    - step: 65
+      expectation: Use a fresh single-file decision.
+    - step: 67
+      expectation: Withdraw dependent consent.
+    - step: 68
+      expectation: The history confirmation cannot survive withdrawal.
+    - step: 72
+      expectation: Changing the rotation clears both decisions.
+    - step: 77
+      expectation: Check original roles and receipts first.
+    - step: 79
+      expectation: A separate read-only history check is still required.
+    - step: 81
+      expectation: Bind the selected Agent file and both complete sets.
+    - step: 83
+      expectation: A different independent source clears the command.
+    - step: 84
+      expectation: Counts must come from a new preview.
+    - step: 86
+      expectation: Old and new approvals remain separate.
+    - step: 88
+      expectation: Open the separate scope after cleanup.
+    - step: 89
+      expectation: No previously approved evidence is carried forward.
+    - step: 91
+      expectation: Re-selecting the independent record permits a new inspection example.
+    - step: 92
+      expectation: No earlier confirmation or suggested next action is restored.
+    results:
+    - 42
+    - 47
+    - 48
+    - 53
+    - 58
+    - 60
+    - 62
+    - 63
+    - 64
+    - 65
+    - 67
+    - 68
+    - 72
+    - 77
+    - 79
+    - 81
+    - 83
+    - 84
+    - 86
+    - 88
+    - 89
+    - 91
+    - 92
+  - id: R3
+    requirement: Handle incomplete and missing evidence, a changed review, uncertain protection and independent readback.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-CTL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    actions:
+    - 93
+    - 95
+    - 97
+    - 100
+    - 104
+    - 107
+    checkpoints:
+    - step: 94
+      expectation: No automatic repair or invented original.
+    - step: 96
+      expectation: Reject stale scope.
+    - step: 98
+      expectation: An interrupted result requires inspection.
+    - step: 99
+      expectation: A lost receipt is never grounds to retry blindly.
+    - step: 101
+      expectation: Require a permission-only readback.
+    - step: 102
+      expectation: Verify the intended exact file.
+    - step: 103
+      expectation: No batch action.
+    - step: 105
+      expectation: Reinspect all files.
+    - step: 106
+      expectation: Separate normal startup from the permission check.
+    - step: 108
+      expectation: Return focus to the original launcher.
+    results:
+    - 94
+    - 96
+    - 98
+    - 99
+    - 101
+    - 102
+    - 103
+    - 105
+    - 106
+    - 108
+  - id: R4
+    requirement: Preserve the separate inspection, cancellation, retry and focus owner when leaving the guide.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-CTL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    actions:
+    - 109
+    - 110
+    - 112
+    - 113
+    - 116
+    - 117
+    - 120
+    - 121
+    - 122
+    - 123
+    - 124
+    - 125
+    - 127
+    - 129
+    - 131
+    - 136
+    - 139
+    - 140
+    - 143
+    - 145
+    checkpoints:
+    - step: 111
+      expectation: The disposable desktop is ready.
+    - step: 114
+      expectation: The separate offline guide is reachable in Backup Settings.
+    - step: 115
+      expectation: No inspection or journal command appears automatically.
+    - step: 118
+      expectation: Open the separate scope after cleanup.
+    - step: 119
+      expectation: No previously approved evidence is carried forward.
+    - step: 126
+      expectation: Check original roles and receipts first.
+    - step: 128
+      expectation: A separate read-only history check is still required.
+    - step: 130
+      expectation: Bind the selected Agent file and both complete sets.
+    - step: 132
+      expectation: Use the original independent directory review.
+    - step: 133
+      expectation: Do not mix a directory check and a numbered file.
+    - step: 134
+      expectation: No previous decision survives the scope change.
+    - step: 135
+      expectation: Prevent a second in-flight inspection.
+    - step: 137
+      expectation: Cancellation returns to the directory inspection control.
+    - step: 138
+      expectation: Offline instructions are available again.
+    - step: 141
+      expectation: Open the separate scope after cleanup.
+    - step: 142
+      expectation: No previously approved evidence is carried forward.
+    - step: 144
+      expectation: The independent retry completes.
+    - step: 146
+      expectation: Retain the original focus target after a successful inspection.
+    - step: 147
+      expectation: No permission or restore action was initiated.
+    - step: 148
+      expectation: No renderer errors while cancelling or switching scope.
+    results:
+    - 111
+    - 114
+    - 115
+    - 118
+    - 119
+    - 126
+    - 128
+    - 130
+    - 132
+    - 133
+    - 134
+    - 135
+    - 137
+    - 138
+    - 141
+    - 142
+    - 144
+    - 146
+    - 147
+    - 148
+  visual:
+  - check: Review the Windows guide in English and Chinese
+    method: manual
+    reason: Inspect both themes, 10 and 18 font-size endpoints, 40 percent label expansion, wrapping of all command examples, focus
+      rings, Space, IME candidates and Escape with OS delivery. Confirm only an unlocked main window on Windows can show this guide
+      and no profile path, file digest or review is collected.
+  native:
+  - check: Verify independent issuance on an isolated matching Windows QA build
+    method: external
+    reason: Run native_agent_after_cleanup_uses_the_original_commit_record_without_reissuing_it and native_agent_commit_record_never_overwrites_an_existing_receipt_or_creates_a_backup_root.
+      Capture the original commit separately. Verify its custody, private root, exact bytes, failed-save cleanup, backup exclusion,
+      rejected receipt deletion, original .zip and .taobak history, interrupted startup and two restarts. Never use current contents
+      as the source.
+  - check: Verify real NTFS review and the independent CLI in disposable profiles
+    method: external
+    reason: Run native_closed_ordinal_requires_two_absences_a_matching_original_record_and_fresh_rechecks, native_closed_ordinal_refuses_races_untrusted_writers_mismatched_guards_and_incomplete_sets
+      and windows_cli_closed_members_require_the_independent_hash_and_never_authorize_restart. Inspect original records, independent
+      permissions and history, races, incomplete sets, both absences, changed reviews, readback, scopes and all unaffected bytes.
+      Retain runner, build, source and case digests separately from private files.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CTL-01
+- UI-FOC-02
+- UI-I18N-01
+- UI-I18N-04
+- UI-INP-06
+- UI-KEY-01
+- UI-SEL-01

@@ -300,10 +300,10 @@ pub use crate::safety_copy::SafetyCopyReview;
 pub use crate::staged_archive::StagedArchiveReview;
 pub use safety_copy::{
     inspect_previous_agents, inspect_restore_parents, list_previous_agents_offline,
-    list_restore_parents_offline, review_committed_agent_member, review_previous_agent_acl,
-    review_published_agent_member, review_replaced_agent_member, review_restore_parent_acl,
-    review_rotating_agent_member, review_safety_copy_acl, review_staged_archive_acl,
-    review_uncommitted_agent_member, staged_archive_needs_review,
+    list_restore_parents_offline, review_closed_agent_member, review_committed_agent_member,
+    review_previous_agent_acl, review_published_agent_member, review_replaced_agent_member,
+    review_restore_parent_acl, review_rotating_agent_member, review_safety_copy_acl,
+    review_staged_archive_acl, review_uncommitted_agent_member, staged_archive_needs_review,
 };
 
 #[path = "windows_directory_review.rs"]

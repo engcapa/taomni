@@ -7,6 +7,19 @@ use super::{
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
+#[cfg(any(windows, test))]
+#[path = "commit_record.rs"]
+mod commit_record;
+
+#[cfg(windows)]
+pub(super) fn save_commit_record(
+    root: &Path,
+    intent: &super::RestoreIntent,
+    journal: &RestoreJournal,
+) {
+    commit_record::preserve(root, intent, journal);
+}
+
 const ERROR: &str = "Agent recovery set changed. Recovery files retained.";
 type Result<T> = std::result::Result<T, String>;
 
@@ -102,7 +115,10 @@ const BLOCKED: &str = concat!(
     "taomni-cli orchestration profile-privacy --agent-journal-members --profile-dir \"<absolute-path>\" --json. ",
     "For an incomplete rotation use --agent-rotating-members. ",
     "If the entire Agent family was published and both original controls remain, ",
-    "use --agent-published-members. If either control is missing, stop. ",
+    "use --agent-published-members. If either control is missing, stop using these commands. ",
+    "Only if the original committed journal remains and both the intent and staging are absent, ",
+    "preserve independent evidence and use --agent-closed-members --commit-sha256 <trusted-digest>. ",
+    "Never use the surviving journal itself as its own witness. ",
     "Never approve unknown or writable history."
 );
 
@@ -187,6 +203,7 @@ std::thread_local! {
     pub(super) static INTERRUPT_ONCE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     pub(super) static INTERRUPT_AFTER_MOVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     pub(super) static INTERRUPT_AFTER_PUBLISH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub(super) static INTERRUPT_AFTER_CLEANUP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     pub(super) static INTERRUPT_AFTER_COMPATIBILITY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 

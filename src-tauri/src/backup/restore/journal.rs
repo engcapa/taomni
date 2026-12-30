@@ -437,8 +437,18 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
     if agent_copies::INTERRUPT_AFTER_COMPATIBILITY.with(|stop| stop.replace(false)) {
         return Err("Hosted interruption before clearing restore evidence".into());
     }
+    // Only the initial, fully authorized path can issue this separate
+    // receipt. A restart must never vouch for a surviving journal.
+    #[cfg(windows)]
+    if agent_directories.is_some() {
+        agent_copies::save_commit_record(app_data, &intent, &journal);
+    }
     std::fs::remove_file(&intent_path).map_err(|e| e.to_string())?;
     std::fs::remove_dir_all(&pending).map_err(|e| e.to_string())?;
+    #[cfg(all(windows, test))]
+    if agent_copies::INTERRUPT_AFTER_CLEANUP.with(|stop| stop.replace(false)) {
+        return Err("Hosted interruption after intent and staging cleanup".into());
+    }
     std::fs::remove_file(&journal_path).map_err(|e| e.to_string())?;
     // Old restore sets, pending prompts and site data belong to the previous
     // profile generation; never reopen old pages or reuse old logins.

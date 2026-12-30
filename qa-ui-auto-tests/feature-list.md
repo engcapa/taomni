@@ -13945,6 +13945,62 @@ controls:
   selector: '[data-testid="backup-journal-phase"]'
   kind: interactive
   optional: true
+- id: backup-closed-guide
+  selector: '[data-testid="backup-closed-guide"]'
+  kind: display
+  optional: true
+- id: backup-closed-source
+  selector: '[data-testid="backup-closed-source"]'
+  kind: interactive
+  optional: true
+- id: backup-closed-stop
+  selector: '[data-testid="backup-closed-stop"]'
+  kind: display
+  optional: true
+- id: backup-closed-journal
+  selector: '[data-testid="backup-closed-journal"]'
+  kind: display
+  optional: true
+- id: backup-closed-command
+  selector: '[data-testid="backup-closed-command"]'
+  kind: display
+  optional: true
+- id: backup-closed-result
+  selector: '[data-testid="backup-closed-result"]'
+  kind: interactive
+  optional: true
+- id: backup-closed-ordinal
+  selector: '[data-testid="backup-closed-ordinal"]'
+  kind: interactive
+  optional: true
+- id: backup-closed-moved
+  selector: '[data-testid="backup-closed-moved"]'
+  kind: interactive
+  optional: true
+- id: backup-closed-published
+  selector: '[data-testid="backup-closed-published"]'
+  kind: interactive
+  optional: true
+- id: backup-closed-guarded
+  selector: '[data-testid="backup-closed-guarded"]'
+  kind: interactive
+  optional: true
+- id: backup-closed-mismatch
+  selector: '[data-testid="backup-closed-mismatch"]'
+  kind: display
+  optional: true
+- id: backup-closed-original
+  selector: '[data-testid="backup-closed-original"]'
+  kind: interactive
+  optional: true
+- id: backup-closed-history
+  selector: '[data-testid="backup-closed-history"]'
+  kind: interactive
+  optional: true
+- id: backup-closed-next
+  selector: '[data-testid="backup-closed-next"]'
+  kind: display
+  optional: true
 - id: backup-replaced-guide
   selector: '[data-testid="backup-replaced-guide"]'
   kind: display
@@ -21096,6 +21152,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R711–R715 的 TC-AGENT-173 区分 Windows 原提交日志留存、原指令和暂存均已移除的独立核对。先明确独立原件及完整历史，再核对整组轮换和兼容副本，仅对选定的原 Agent 编号文件显示一次性离线保护说明。真实留证、ACL、CLI、原日志及两次正常启动另取匹配的 Windows 托管证据。
 
 R706–R710 的 TC-AGENT-172 核对本人独立检查已安装语音模型、取消、过期及回执异常。TC-MODULES-067 另核对已签名模块和实际启用模型，真实下载、导入、重启与访问权限需托管取证。
 

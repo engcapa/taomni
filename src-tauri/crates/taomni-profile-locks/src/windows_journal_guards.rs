@@ -3,7 +3,9 @@
 //! files and stable state lock without joining or creating a profile.
 use super::*;
 use crate::committed_journal::Observed;
-use crate::committed_journal::{CONTROL_LIMIT, STATE_LIMIT, parse, parse_uncommitted};
+use crate::committed_journal::{
+    CONTROL_LIMIT, STATE_LIMIT, parse, parse_closed, parse_uncommitted,
+};
 use std::io::{Read, Seek};
 use zeroize::Zeroizing;
 
@@ -173,7 +175,7 @@ pub(super) struct Profile {
     migration: Option<Region>,
     controls: Entries,
     stage: Stage,
-    documents: [[u8; 32]; 3],
+    documents: [Option<[u8; 32]>; 3],
 }
 
 impl Profile {
@@ -187,7 +189,6 @@ impl Profile {
             OPERATION,
             PROFILE_STATE,
             JOURNAL,
-            INTENT,
             WRITER,
             MEMBERS[0],
         ];
@@ -236,20 +237,44 @@ impl Profile {
         let mut initial = Vec::new();
         records(root, &controls, volume, &mut initial)?;
         let state = document(item(&controls, PROFILE_STATE)?, STATE_LIMIT)?;
-        let intent = document(item(&controls, INTENT)?, CONTROL_LIMIT)?;
         let journal = document(item(&controls, JOURNAL)?, CONTROL_LIMIT)?;
-        let plan = if stage.before_commit() {
-            parse_uncommitted(path, &state, &intent, &journal)
+        let exact_journal: [u8; 32] = Sha256::digest(journal.as_slice()).into();
+        let (plan, intent_digest) = if let Stage::Closed(expected) = stage {
+            if expected != exact_journal
+                || controls[INTENT].is_some()
+                || present(&path.join(STAGED))?
+            {
+                return Err(unsafe_object());
+            }
+            let plan = parse_closed(path, &state, &journal).ok_or_else(unsafe_object)?;
+            for primary in [MEMBERS[0], SESSION[0], NOTES[0]] {
+                if plan.numbered.values().any(|v| v.name == primary)
+                    && size(item(&controls, primary)?)? == 0
+                {
+                    return Err(unsafe_object());
+                }
+            }
+            (plan, None)
         } else {
-            parse(path, &state, &intent, &journal)
-        }
-        .ok_or_else(unsafe_object)?;
+            let intent = document(item(&controls, INTENT)?, CONTROL_LIMIT)?;
+            let plan = if stage.before_commit() {
+                parse_uncommitted(path, &state, &intent, &journal)
+            } else {
+                parse(path, &state, &intent, &journal)
+            }
+            .ok_or_else(unsafe_object)?;
+            (plan, Some(Sha256::digest(intent.as_slice()).into()))
+        };
         let mut fresh = Vec::new();
         records(root, &controls, volume, &mut fresh)?;
         if fresh != initial {
             return Err(unsafe_object());
         }
-        let documents = [&state, &intent, &journal].map(|v| Sha256::digest(v.as_slice()).into());
+        let documents = [
+            Some(Sha256::digest(state.as_slice()).into()),
+            intent_digest,
+            Some(exact_journal),
+        ];
         let result = Self {
             owner,
             volume,
@@ -301,7 +326,12 @@ impl Profile {
 
     pub(super) fn check(&self) -> io::Result<Vec<u8>> {
         self.owner.check()?;
-        let mut out = if self.stage == Stage::Replaced {
+        let mut out = if matches!(self.stage, Stage::Closed(_)) {
+            if self.controls[INTENT].is_some() || present(&self.path.join(STAGED))? {
+                return Err(unsafe_object());
+            }
+            b"taomni.agent.after-cleanup-journal.v1\0".to_vec()
+        } else if self.stage == Stage::Replaced {
             b"taomni.agent.uncommitted-replaced-journal.v1\0".to_vec()
         } else if self.stage == Stage::Uncommitted {
             b"taomni.agent.uncommitted-matching-journal.v1\0".to_vec()
@@ -335,6 +365,15 @@ impl Profile {
         .into_iter()
         .zip(&self.documents)
         {
+            let Some(digest) = digest else {
+                if key != INTENT
+                    || !matches!(self.stage, Stage::Closed(_))
+                    || self.controls[INTENT].is_some()
+                {
+                    return Err(unsafe_object());
+                }
+                continue;
+            };
             let raw = document(item(&self.controls, key)?, limit)?;
             let observed: [u8; 32] = Sha256::digest(raw.as_slice()).into();
             if &observed != digest {

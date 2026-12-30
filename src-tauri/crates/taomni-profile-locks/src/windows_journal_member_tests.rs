@@ -308,3 +308,6 @@ mod uncommitted;
 
 #[path = "windows_replaced_member_tests.rs"]
 mod replaced;
+
+#[path = "windows_closed_member_tests.rs"]
+mod closed;

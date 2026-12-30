@@ -1,3 +1,5 @@
+#[path = "history_item.rs"]
+mod history;
 #[path = "note_versions.rs"]
 mod note_versions;
 use super::coordination::BackupProcessLock;
@@ -502,10 +504,7 @@ pub fn list_backups(backup_dir: &Path) -> Result<Vec<BackupEntryInfo>, String> {
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_file() {
-            let is_taobak = path
-                .extension()
-                .is_some_and(|ext| ext == "taobak" || ext == "zip");
-            if is_taobak {
+            if history::archive(&path) {
                 let meta = entry.metadata().ok();
                 let size_bytes = meta.as_ref().map(|m| m.len()).unwrap_or(0);
                 let modified_at = meta
@@ -554,10 +553,7 @@ pub fn rotate_backups(backup_dir: &Path, max_copies: u32) -> Result<(), String> 
 
 /// Delete a specific backup file by filename inside the target backup directory.
 pub fn delete_backup_item(backup_dir: &Path, file_name: &str) -> Result<(), String> {
-    let clean_name = Path::new(file_name)
-        .file_name()
-        .and_then(|s| s.to_str())
-        .ok_or_else(|| "invalid file name".to_string())?;
+    let clean_name = history::item(file_name).ok_or_else(|| "invalid file name".to_owned())?;
 
     let target = backup_dir.join(clean_name);
     if target.is_file() {

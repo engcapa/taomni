@@ -290,3 +290,6 @@ fn r566_confirmation_cannot_select_a_guard_an_alias_a_private_member_or_a_duplic
 
 #[path = "uncommitted_journal_tests.rs"]
 mod uncommitted;
+
+#[path = "closed_journal_tests.rs"]
+mod closed;

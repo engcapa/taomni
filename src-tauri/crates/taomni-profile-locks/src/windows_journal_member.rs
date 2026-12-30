@@ -48,6 +48,7 @@ enum Stage {
     Original,
     Partial,
     Published,
+    Closed([u8; 32]),
 }
 
 impl Stage {
@@ -59,8 +60,7 @@ impl Stage {
 struct Journal {
     base: PinnedProfile,
     plan: Plan,
-    staged: Region,
-    databases: Region,
+    staging: Option<(Region, Region)>,
     outer: Outer,
     rolling: Region,
     saved: Region,
@@ -75,12 +75,20 @@ impl Journal {
     fn open(path: &Path, phase: Stage) -> io::Result<Self> {
         let (base, plan) = PinnedProfile::open(path, phase)?;
         let volume = base.volume;
-        let staged = Region::open(path.join(STAGED), [], volume)?;
-        let databases = Region::open(
-            staged.path.join(DATABASES),
-            plan.stage.keys().copied(),
-            volume,
-        )?;
+        let staging = if matches!(phase, Stage::Closed(_)) {
+            if !plan.stage.is_empty() || present(&path.join(STAGED))? {
+                return Err(unsafe_object());
+            }
+            None
+        } else {
+            let staged = Region::open(path.join(STAGED), [], volume)?;
+            let databases = Region::open(
+                staged.path.join(DATABASES),
+                plan.stage.keys().copied(),
+                volume,
+            )?;
+            Some((staged, databases))
+        };
         let outer = Outer::open(path, &base.owner)?.ok_or_else(unsafe_object)?;
         if outer.backups.proof.state() != State::Private
             || !candidates(&outer, &|| true)?.contains(&plan.id)
@@ -109,7 +117,7 @@ impl Journal {
                 Region::open(folder, names, volume)
             })
             .transpose()?;
-        let progress = if matches!(phase, Stage::Partial | Stage::Published) {
+        let progress = if matches!(phase, Stage::Partial | Stage::Published | Stage::Closed(_)) {
             // Both post-move scopes require the original private folder,
             // even when the previous family was empty.
             let archive = previous.as_ref().ok_or_else(unsafe_object)?;
@@ -117,14 +125,19 @@ impl Journal {
             let visible = MEMBERS.map(|name| rolling.entries[name].is_some());
             let current = match phase {
                 Stage::Partial => plan.partial_rotation(moved, visible),
-                Stage::Published => plan.published_rotation(moved, visible),
+                Stage::Published | Stage::Closed(_) => plan.published_rotation(moved, visible),
                 Stage::Uncommitted | Stage::Replaced | Stage::Original => None,
             };
             Some(current.ok_or_else(unsafe_object)?)
         } else {
             None
         };
-        let published_companions = if phase == Stage::Published {
+        let published_companions = if matches!(phase, Stage::Closed(_)) {
+            Some(
+                plan.closed_companions(|name| rolling.entries[name].is_some())
+                    .ok_or_else(unsafe_object)?,
+            )
+        } else if phase == Stage::Published {
             Some(
                 plan.companion_prefix(|name| rolling.entries[name].is_some())
                     .ok_or_else(unsafe_object)?,
@@ -146,8 +159,7 @@ impl Journal {
         Ok(Self {
             base,
             plan,
-            staged,
-            databases,
+            staging,
             outer,
             rolling,
             saved,
@@ -163,7 +175,8 @@ impl Journal {
         let mut left = LIMIT;
         let replacement = self.base.verify_active(&self.plan, &mut left)?;
         for (name, (expected, bytes)) in &self.plan.stage {
-            let file = item(&self.databases.entries, name)?;
+            let (_, databases) = self.staging.as_ref().ok_or_else(unsafe_object)?;
+            let file = item(&databases.entries, name)?;
             if size(file)? != *bytes {
                 return Err(unsafe_object());
             }
@@ -260,14 +273,19 @@ impl Journal {
         if !candidates(&self.outer, &|| true)?.contains(&self.plan.id) {
             return Err(unsafe_object());
         }
-        for dir in [&self.staged, &self.databases, &self.rolling, &self.saved] {
-            dir.check(base, &mut out)?;
+        if let Some((staged, databases)) = &self.staging {
+            staged.check(base, &mut out)?;
+            databases.check(base, &mut out)?;
+            exact(&staged.path, [DATABASES.to_owned()])?;
+            exact(
+                &databases.path,
+                self.plan.stage.keys().map(|name| (*name).to_owned()),
+            )?;
+        } else if !self.plan.stage.is_empty() {
+            return Err(unsafe_object());
         }
-        exact(&self.staged.path, [DATABASES.to_owned()])?;
-        exact(
-            &self.databases.path,
-            self.plan.stage.keys().map(|name| (*name).to_owned()),
-        )?;
+        self.rolling.check(base, &mut out)?;
+        self.saved.check(base, &mut out)?;
         exact(
             &self.rolling.path,
             self.rolling
@@ -472,12 +490,45 @@ pub fn review_published_agent_member(
     selected: Option<(&str, u32, usize, usize)>,
     confirm: impl FnOnce(&JournalReview, &RotationProgress, usize, &[u8]) -> bool,
 ) -> io::Result<Option<(JournalReview, RotationProgress, usize)>> {
+    complete(path, Stage::Published, selected, confirm)
+}
+
+/// After both the original instruction and staging have been removed, a
+/// separately recorded SHA-256 of the committed journal is indispensable.
+/// This entry point never generates that witness from the surviving file.
+pub fn review_closed_agent_member(
+    path: &Path,
+    witness: [u8; 32],
+    selected: Option<(&str, u32, usize, usize, usize)>,
+    confirm: impl FnOnce(&JournalReview, &RotationProgress, usize, &[u8]) -> bool,
+) -> io::Result<Option<(JournalReview, RotationProgress, usize)>> {
+    if witness == [0u8; 32] || selected.is_some_and(|(_, n, _, _, c)| n > 7 || c > 8) {
+        return Err(unsafe_object());
+    }
+    complete(
+        path,
+        Stage::Closed(witness),
+        selected.map(|(id, n, m, p, _)| (id, n, m, p)),
+        |r, p, c, proof| {
+            r.guarded_files == c
+                && selected.is_none_or(|(_, _, _, _, n)| n == c)
+                && confirm(r, p, c, proof)
+        },
+    )
+}
+
+fn complete(
+    path: &Path,
+    stage: Stage,
+    selected: Option<(&str, u32, usize, usize)>,
+    confirm: impl FnOnce(&JournalReview, &RotationProgress, usize, &[u8]) -> bool,
+) -> io::Result<Option<(JournalReview, RotationProgress, usize)>> {
     if selected.is_some_and(|(id, n, moved, published)| {
         !valid_id(id) || n >= 12 || moved > 4 || !(1..=4).contains(&published)
     }) {
         return Err(unsafe_object());
     }
-    let (journal, proof, review) = Journal::inspected(path, Stage::Published)?;
+    let (journal, proof, review) = Journal::inspected(path, stage)?;
     let progress = journal.progress.clone().ok_or_else(unsafe_object)?;
     let others = journal.published_companions.ok_or_else(unsafe_object)?;
     if others > review.guarded_files
