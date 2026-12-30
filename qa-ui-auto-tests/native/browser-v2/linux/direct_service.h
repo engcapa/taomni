@@ -17,9 +17,8 @@ inline Entry entry(int argc, const char* const argv[], bool display = false) {
   std::string_view type, utility, sandbox, gl, angle, fatal;
   for (int i = 1; i < argc; ++i) {
     const std::string_view arg(argv[i]);
-    // Chromium can use its external GPU process for display composition
-    // without a GL context. Never accept that command in a normal launch,
-    // as a retry after driver failure, or on another service.
+    // Chromium also copies kUseGL onto utility command lines. Parse it
+    // only under the mounted diagnostic scope and bind it to a role below.
     if (display && arg == "--use-gl=disabled") {
       if (!gl.empty()) return Entry::Denied;
       gl = "disabled";
@@ -42,13 +41,20 @@ inline Entry entry(int argc, const char* const argv[], bool display = false) {
     if (!field->empty() || split == arg.npos || split + 1 == arg.size()) return Entry::Denied;
     *field = arg.substr(split + 1);
   }
-  if (display && (!gl.empty() || !angle.empty() || type == "gpu-process")) {
-    if (type == "gpu-process" && gl == "disabled" && angle.empty() && fatal == "yes" &&
-        utility.empty() && sandbox.empty()) return Entry::DisplayProbe;
+  const bool network = type == "utility" && utility == "network.mojom.NetworkService" &&
+                       sandbox == "network";
+  if (display && (network || type == "gpu-process" || !gl.empty() || !angle.empty())) {
+    if (gl != "disabled" || !angle.empty()) return Entry::Denied;
+    // Chromium 5ff9b21a, UtilityProcessHost copies kUseGL. Only the exact
+    // NetworkService with its network sandbox may inherit the display
+    // comparison. It must not inherit a GPU sandbox switch. It still enters
+    // isolate_service() and the normal Chromium network service sandbox.
+    if (network && fatal.empty()) return Entry::Network;
+    if (type == "gpu-process" && fatal == "yes" && utility.empty() && sandbox.empty())
+      return Entry::DisplayProbe;
     return Entry::Denied;
   }
-  if (type == "utility" && utility == "network.mojom.NetworkService" &&
-      sandbox == "network") return Entry::Network;
+  if (network) return Entry::Network;
   if (!utility.empty() || !sandbox.empty()) return Entry::Denied;
   if (type == "zygote") return Entry::Zygote;
   if (type == "gpu-process" && gl == "angle" && angle == "swiftshader" &&

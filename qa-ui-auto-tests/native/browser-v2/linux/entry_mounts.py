@@ -29,13 +29,16 @@ def run() -> dict:
             shutil.copy(library, path)
         denied = []
 
-        def observe(target, *, writable=False, marker=None, mutable_marker=False):
+        def observe(target, *, writable=False, marker=None, mutable_marker=False, overlay=None):
             command = [
                 "/usr/bin/bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--clearenv",
                 "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
                 "--proc", "/proc", "--dev", "/dev", "--dir", "/opt",
                 "--bind" if writable else "--ro-bind", str(image), str(ROOT), str(ROOT / target.name),
             ]
+            if overlay is not None:
+                # Same inode, flags, device and mode, different bind mount.
+                command[-1:-1] = ["--ro-bind", str(overlay), str(ROOT / overlay.name)]
             if marker is not None:
                 command[-1:-1] = ["--bind" if mutable_marker else "--ro-bind", str(marker),
                                   "/opt/taomni-display-blank"]
@@ -55,6 +58,9 @@ def run() -> dict:
         reject("wrong-display-inode", marker=library)
         reject("mutable-display-mount", marker=manifest, mutable_marker=True)
         reject("host-display-scope", supervisor, marker=manifest)
+        for path in (client, supervisor, library, *graphics):
+            reject("overmount-" + path.name, overlay=path)
+            reject("sibling-overmount-" + path.name, supervisor, overlay=path)
         reject("writable", writable=True)
         alias = image / "different"
         shutil.copy(client, alias)

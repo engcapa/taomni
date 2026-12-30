@@ -87,11 +87,22 @@ void messages() {
   assert(probe({"client", "--type=zygote", display, fatal}) == Entry::Denied);
   assert(probe({"client", "--type=utility", "--utility-sub-type=network.mojom.NetworkService",
                 "--service-sandbox-type=network", display, fatal}) == Entry::Denied);
+  constexpr auto utility = "--type=utility";
+  constexpr auto service = "--utility-sub-type=network.mojom.NetworkService";
+  constexpr auto network = "--service-sandbox-type=network";
+  assert(parse({"client", utility, service, network, display}) == Entry::Denied);
+  assert(probe({"client", utility, service, network, display}) == Entry::Network);
+  assert(probe({"client", utility, service, network}) == Entry::Denied);
+  assert(probe({"client", utility, service, "--service-sandbox-type=utility", display}) == Entry::Denied);
+  assert(probe({"client", utility, "--utility-sub-type=storage.mojom.StorageService",
+                network, display}) == Entry::Denied);
+  assert(probe({"client", "--type=zygote", display}) == Entry::Denied);
   for (auto invalid : {gl, angle, fatal, display, "--disable-gpu", "--disable-gpu-sandbox",
                        "--no-sandbox", "--single-process", "--gpu-sandbox-start-early",
                        "--in-process-gpu", "--gpu-launcher=fake", "--disable-seccomp-filter-sandbox",
                        "--use-angle=swiftshader-webgl", "-use-gl=disabled"}) {
     assert(probe({"client", gpu, display, fatal, invalid}) == Entry::Denied);
+    assert(probe({"client", utility, service, network, display, invalid}) == Entry::Denied);
   }
   assert(parse({"client", gpu, gl, angle, fatal, "--gpu-sandbox-start-early"}) == Entry::Gpu);
   assert(parse({"client", gpu, gl, angle, fatal}) == Entry::Gpu);

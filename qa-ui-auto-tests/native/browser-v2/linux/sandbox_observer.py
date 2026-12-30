@@ -133,14 +133,19 @@ def describe_arguments(raw: bytes, executable: str | None = None) -> dict:
               and argv.count("--use-angle=swiftshader") == 1 and not option_names)
     # Preserve the normal veto for --use-gl=disabled. Separately count
     # whether a blank-only display observation matched its strict command.
-    display = (role == "gpu-process" and option_names == ["--use-gl"]
-               and argv.count("--use-gl=disabled") == 1
-               and sum(a.lstrip("-").partition("=")[0] == "use-gl" for a in argv) == 1
-               and not any(a.lstrip("-").partition("=")[0] in ("use-angle", "gpu-sandbox-start-early")
-                           for a in argv)
-               and argv.count("--gpu-sandbox-failures-fatal=yes") == 1)
+    switches = [arg.lstrip("-").partition("=")[0] for arg in argv[1:] if arg.startswith("-")]
+    no_gl = (option_names == ["--use-gl"] and argv.count("--use-gl=disabled") == 1
+             and switches.count("use-gl") == switches.count("type") == 1
+             and "use-angle" not in switches and "gpu-sandbox-start-early" not in switches)
+    display = (no_gl and role == "gpu-process" and "utility-sub-type" not in switches
+               and "service-sandbox-type" not in switches and argv.count("--gpu-sandbox-failures-fatal=yes") == 1)
+    # Chromium copies kUseGL from the browser to utilities. This cannot
+    # count as a GPU witness or waive the regular profile's GL veto.
+    display_network = (no_gl and role == "network" and service == "network"
+                       and switches.count("utility-sub-type") == switches.count("service-sandbox-type") == 1
+                       and "gpu-sandbox-failures-fatal" not in switches)
     return {"role": role, "brokerHint": hint, "serviceSandbox": service, "argumentFormat": form,
-            "displayProbeCommand": display,
+            "displayProbeCommand": display, "displayNetworkCommand": display_network,
             "gpuFailureFatal": (role == "gpu-process" and not option_names
                                 and argv.count("--gpu-sandbox-failures-fatal=yes") == 1),
             "softwareDriverRequested": intent,

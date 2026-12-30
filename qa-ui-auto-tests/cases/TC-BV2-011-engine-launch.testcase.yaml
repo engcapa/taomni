@@ -31,7 +31,11 @@ description: >-
   or stand in for any of the six signed runs. Separate the ANGLE comparison
   from the software compositor comparison. The latter requires a distinct
   handshake and read-only marker. Keep the mandatory GPU child and its
-  fatal sandbox option. Reject its GL override on the ordinary path.
+  fatal sandbox option. On this diagnostic path only, accept a single
+  inherited GL selection on the exact network service under the network
+  sandbox. Refuse other utility types, GPU arguments on a utility, repeated
+  options, and the same GL override on the ordinary path. Record live
+  filters and restarts separately from launch approval.
   Reject mixed envelopes, mismatched handshakes and a single diagnostic
   among the six.
   Distinguish a GPU sandbox start with existing threads from a display

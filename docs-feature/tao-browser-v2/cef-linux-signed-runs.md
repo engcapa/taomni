@@ -144,3 +144,21 @@ python -B "$tool" review "$report" "$receipt_sha256"
 ```
 
 Linux 打包工具 25 项通过，完整 QA 制包仅限显式调用。外部复核负例五项通过。实包对照另记。
+
+<a id="linux-display-1"></a>
+## 02B · 两种合成方式下的 GPU 和网络服务 · 2026-12-30
+
+使用 `5fd0ff296`、安装器 `76ff6b27ccecab7bf33e01e430f5f9c2cf7a827aadb835122eebd3ee9caf8dd9` 及清单 `6390586ca2cae5d2765ba6fb4abaa089f4dd886251ea08540fff2d8d63dd790e`。两轮对照均从空目录安装签名包，逐台启动独立显示环境，最后升级、回退、卸载。三种显示后端各有三次守卫应答并收到退出回执，未发送测试页。下表中的进程数是采样条数。空白页命令成功不表示独立观测器已核准画面。
+
+| 直启客户端 | SwiftShader 的 GPU 样本 / 额外过滤 | 仅软件合成的 GPU 样本 / 额外过滤 | 软件合成时网络重启日志 / 入口拒绝 |
+| --- | --- | --- | --- |
+| Xvfb | 3 / 0 | 3 / 3 | 18 / 19 |
+| XWayland | 3 / 0 | 3 / 3 | 16 / 17 |
+| 原生 Wayland | 2 / 0 | 3 / 3 | 14 / 15 |
+
+- `cef-order2`，收据 `2127c989b763690ee220694e64c28777440e1fb13cc97e52b87accbaa4f65bfe`，九份文件复核通过。三个后端均报告沙箱启动时已有线程。八个 GPU 样本都有遇错终止参数，均未增加过滤。
+- `cef-display1`，收据 `f004ea05196fe212515202d1aa0d21ff4e5810b60ae2c359f58ac5a24a626901`，八份文件复核通过。线程错误消失，GPU 进程保持独立，额外过滤存在。网络服务仍在不断重启。三个后端都没有独立验证通过的空白画面。
+
+固定 Chromium 的 [UtilityProcessHost](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/content/browser/service_host/utility_process_host.cc#442) 会把浏览器的 GL 选择同时复制给 utility。旧入口仅按 GPU 解析，导致网络服务在进入 Chromium 前被拒绝。现仅在有第二个只读挂载的诊断中识别精确的 NetworkService、network 沙箱和唯一的 GL 选择。它仍须完成用户和网络隔离，不能继承 GPU 专用参数。观测器仍将此选项记录为普通启动禁用项。
+
+同时修正只有 inode 检查时，同一文件另行覆盖挂载未被拒绝的问题。两个入口都用内核挂载 ID 验证六个文件和运行目录。只有独立的诊断标记必须使用同 inode 的第二个只读挂载。31 种错误布置均已实测拒绝。两次独立构建得到同一份 234 文件清单 `5515af270c7fc51c7ee6c86cde1a47bfbfc016837a38f20dde576e9568992b80`。新签名对照另记。

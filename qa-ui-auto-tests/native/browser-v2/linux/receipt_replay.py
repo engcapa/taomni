@@ -31,8 +31,8 @@ from signed_package import NEXT, PREVIOUS, REVIEWED, VERSION
 from x11_surface import HEIGHT, WIDTH, marker, png
 
 
-BASE_SHA = "b0d22fcd764229c922ebfa34539ef49cecc51f45d1eefd617e7be1ace03965e4"
-NEXT_SHA = "b6e2c28f400013aba485d0d9a46c29228c8accb90c36468b1e3a216d7694d3e9"
+BASE_SHA = "b2c66987f56517cf1283403bcc6d17f550fab10d1cfa68aef58a02b7ac4e3dbc"
+NEXT_SHA = "643aadd267af9fa437f5349cd1f63eafe183fcbcdc613e0adb3d1bdc9223182e"
 PAYLOAD = 1_607_088_193
 ARCHIVE = 1_607_174_283
 LAYOUTS = ("host", "direct")

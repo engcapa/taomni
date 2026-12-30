@@ -4,6 +4,7 @@
 
 #include "channel.h"
 
+#include <cstdint>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 
@@ -45,14 +46,21 @@ inline bool allowed_argument(std::string_view arg) {
   return true;
 }
 
-// Check the mount as well as the inode. A same-named image in another
-// directory, a writable bind or an independently replaced entry is invalid.
-inline bool sealed_file(int fd, const struct stat& directory, mode_t mode,
+// st_dev and st_ino cannot distinguish a second bind of the same file.
+// Require the kernel's mount identity, never a path inferred from mountinfo.
+inline std::uint64_t mount_id(int fd) {
+  struct statx info{};
+  if (statx(fd, "", AT_EMPTY_PATH | AT_NO_AUTOMOUNT, STATX_MNT_ID, &info) != 0 ||
+      !(info.stx_mask & STATX_MNT_ID)) return 0;
+  return info.stx_mnt_id;
+}
+
+inline bool sealed_file(int fd, std::uint64_t root_mount, const struct stat& directory, mode_t mode,
                         const struct stat* current) {
   struct stat info{};
   struct statvfs mount{};
   return fstat(fd, &info) == 0 && S_ISREG(info.st_mode) && info.st_nlink == 1 &&
-         info.st_uid == getuid() && info.st_dev == directory.st_dev &&
+         info.st_uid == getuid() && info.st_dev == directory.st_dev && mount_id(fd) == root_mount &&
          (info.st_mode & 07777) == mode && fstatvfs(fd, &mount) == 0 &&
          (mount.f_flag & (ST_RDONLY | ST_NOEXEC)) == ST_RDONLY &&
          (!current || (current->st_dev == info.st_dev && current->st_ino == info.st_ino));
@@ -61,7 +69,8 @@ inline bool sealed_file(int fd, const struct stat& directory, mode_t mode,
 inline bool check_installation(int root, bool supervisor) {
   struct stat directory{}, current{};
   struct statvfs mount{};
-  if (fstat(root, &directory) || !S_ISDIR(directory.st_mode) ||
+  const auto root_mount = mount_id(root);
+  if (!root_mount || fstat(root, &directory) || !S_ISDIR(directory.st_mode) ||
       directory.st_uid != getuid() || (directory.st_mode & 07777) != 0700 ||
       fstatvfs(root, &mount) || (mount.f_flag & (ST_RDONLY | ST_NOEXEC)) != ST_RDONLY ||
       stat("/proc/self/exe", &current) != 0) return false;
@@ -72,7 +81,7 @@ inline bool check_installation(int root, bool supervisor) {
   auto image = [&](const char* name, mode_t mode, bool running) {
     const int fd = openat(root, name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
     if (fd < 0) return false;
-    const bool ok = sealed_file(fd, directory, mode, running ? &current : nullptr);
+    const bool ok = sealed_file(fd, root_mount, directory, mode, running ? &current : nullptr);
     return close(fd) == 0 && ok;
   };
   return image("taomni_cef_host_qa", 0500, supervisor) &&
@@ -100,14 +109,19 @@ inline bool display_probe_mount() {
     check(errno == ENOENT);
     return false;
   }
+  const int source = open(origin, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
   struct stat file{}, original{};
   struct statvfs mount{};
-  const bool valid = fstat(fd, &file) == 0 && lstat(origin, &original) == 0 &&
+  const auto marker_mount = mount_id(fd);
+  const auto source_mount = source >= 0 ? mount_id(source) : 0;
+  const bool valid = marker_mount && source_mount && marker_mount != source_mount &&
+      fstat(fd, &file) == 0 && fstat(source, &original) == 0 &&
       S_ISREG(file.st_mode) && file.st_nlink == 1 && file.st_uid == getuid() &&
       (file.st_mode & 07777) == 0400 && file.st_dev == original.st_dev &&
       file.st_ino == original.st_ino && fstatvfs(fd, &mount) == 0 &&
       (mount.f_flag & ST_RDONLY);
-  check(close(fd) == 0 && valid);
+  const bool closed = source >= 0 && close(source) == 0;
+  check(close(fd) == 0 && closed && valid);
   return true;
 }
 }  // namespace qa::roles

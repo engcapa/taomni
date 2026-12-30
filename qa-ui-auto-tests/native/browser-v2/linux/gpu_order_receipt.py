@@ -70,7 +70,13 @@ def reconcile(directory: Path, expected: str, *, display=False) -> dict:
         check_blank(raw, reasons, display=display)
         # Count observed states. Eight threads do not identify a particular
         # implementation and a log token does not prove kernel enforcement.
-        rows = [r for sample in raw["samples"] for r in sample["roles"] if r["role"] == "gpu-process"]
+        roles = [r for sample in raw["samples"] for r in sample["roles"]]
+        rows = [r for r in roles if r["role"] == "gpu-process"]
+        network = [r for r in roles if r.get("displayNetworkCommand") is True]
+        require(not network or (display and all(
+            r["role"] == r["serviceSandbox"] == "network" and r["unsafeSwitches"] == ["--use-gl"]
+            and r["unsafeOption"] is True and r.get("displayProbeCommand") is False
+            for r in network)), "unexpected diagnostic network command")
         baseline = raw["baseline"]["filters"]
         observed = [r for r in rows if r.get("displayProbeCommand") is True]
         require(not observed or (display and all(
@@ -80,7 +86,9 @@ def reconcile(directory: Path, expected: str, *, display=False) -> dict:
         sessions[backend] = {
             "authenticated": bool(raw["events"]), "pongs": raw["pongs"],
             "gpuSamples": len(rows), "additionalFilter": sum(r["filters"] > baseline for r in rows),
-            "displayCommandWithFatal": len(observed),
+            "displayCommandWithFatal": len(observed), "displayNetworkCommands": len(network),
+            "networkAdditionalFilter": sum(r["filters"] > baseline for r in network),
+            "networkRestartLogged": "chromium:network-restart" in reasons,
             "swiftShaderWithFatal": sum(r.get("gpuFailureFatal") is True for r in rows),
             "threadFailureLogged": "chromium:gpu-sandbox-threads" in reasons,
             "fixtureReleased": False,

@@ -14,12 +14,12 @@ from signed_package import NEXT, PREVIOUS, REVIEWED, VERSION
 
 
 PRIOR = {
-    HOST: "55c4d450efcfdea5a4cb843f97f4cd7754c69f18457f528a78aa99efff755ed6",
-    CLIENT: "e81806cf566be0b784b1ea2606ef087bf3ee58501acabac401582b11e81af2ce",
-}
-CURRENT = {
     HOST: "3b3938540e0a47762afa909bfac503daa290ee5ac2922b2d8484ea140c5a8250",
     CLIENT: "bc2ba03be194d8eda4421e599b9564d1c34ee1eb1153032143452ca33d5d5aac",
+}
+CURRENT = {
+    HOST: "7d88b277dd9c974bad099008ffe57edbe2b47afeaf020c058f0c7c7c7adb543a",
+    CLIENT: "ad25c7c3586792320b39002775d1fec3b907ee6d12b70bdf8844b4d8f6e10ef4",
 }
 VENDOR = {
     "libcef.so": ("bb53fd6cb222177012dd6ef41186ccb6abe6f19d2beabea22a2c8606bec353a3", "2.25"),
@@ -36,7 +36,7 @@ def verify_pair(row: dict):
     require(row["changes"] == sorted(EXECUTABLES) and is_digest(row["qaPublicKeySha256"]),
             "unrecognized replacement set")
     for build, key, pin, total, size, version, sha, binaries in (
-            ("original", "base", PREVIOUS, 1_607_087_985, 1_607_174_075, VERSION, OLD_ARCHIVE, PRIOR),
+            ("original", "base", PREVIOUS, 1_607_088_193, 1_607_174_283, VERSION, OLD_ARCHIVE, PRIOR),
             ("replacement", "update", REVIEWED, 1_607_088_193, 1_607_174_283, NEXT, NEW_ARCHIVE, CURRENT)):
         metadata = row[build]
         package = row[key]

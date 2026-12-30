@@ -12,8 +12,9 @@ description: >-
   individually for each entry. For the display-only comparison, require a
   read-only second mount of the same manifest inode on the direct client.
   Reject a different inode, a writable marker or any marker on the host.
-  Check all nineteen failures, then repeat the valid pair after restoring
-  the original files.
+  Cover every executable and required library with a second read-only
+  mount of its own inode, one at a time, on both entry paths. Refuse
+  all thirty-one invalid placements, then restore and repeat the valid pair.
   Separately exercise the two-entry Rust ZIP writer and check that the
   release packaging path refuses the disposable payload. Require a distinct
   receipt for the compressed installation, rollback and removal.

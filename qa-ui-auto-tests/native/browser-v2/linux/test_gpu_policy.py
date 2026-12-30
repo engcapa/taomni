@@ -6,6 +6,25 @@ import sandbox_observer as observer
 
 
 class ProcessLabels(unittest.TestCase):
+    def test_inherited_display_argument_is_diagnostic_for_only_one_network_profile(self):
+        args = ["--type=utility", "--utility-sub-type=network.mojom.NetworkService",
+                "--service-sandbox-type=network", "--use-gl=disabled"]
+
+        def read(argv):
+            return observer.describe_arguments("\0".join([observer.CLIENT, *argv]).encode(), observer.CLIENT)
+
+        result = read(args)
+        self.assertTrue(result["displayNetworkCommand"])
+        self.assertFalse(result["displayProbeCommand"])
+        self.assertTrue(result["unsafeOption"])
+        self.assertEqual(result["unsafeSwitches"], ["--use-gl"])
+        for extra in (*args, "-service-sandbox-type=network", "--no-sandbox", "--disable-gpu",
+                      "--gpu-sandbox-failures-fatal=yes", "--use-angle=swiftshader", "--gpu-sandbox-start-early"):
+            with self.subTest(extra=extra):
+                self.assertFalse(read([*args, extra])["displayNetworkCommand"])
+        for i in range(len(args)):
+            self.assertFalse(read(args[:i] + args[i+1:])["displayNetworkCommand"])
+
     def test_conflicting_gpu_flags_and_fallbacks_are_sticky_refusals(self):
         for separator in (b" ", b"\0"):
             for arg in (
