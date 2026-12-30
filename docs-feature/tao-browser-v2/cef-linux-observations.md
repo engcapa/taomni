@@ -495,3 +495,22 @@ The [mount control](../../qa-ui-auto-tests/native/browser-v2/linux/mount_control
 | `linux-storage-57.log` | The existing 2 MiB control again refused 1,572,864 bytes with only 1,040,384 available. The write returned ENOSPC (28). Interruption before rename, refusal to replace a version and retry all preserved the original. |
 
 Both logs are local to `qa-ui-auto-report/_local/`. These are real filesystem controls on synthetic data. The signed installer, final image admission and application release remain separate decisions.
+
+<a id="linux-launch-before-exec"></a>
+## 02B · Protecting the first executable through loader startup · 2026-12-30
+
+The original direct and small-host entries armed their parent-death signal inside the program. This left a gap before the dynamic loader reached that code. [The isolated controller](../../qa-ui-auto-tests/native/browser-v2/linux/control_spawn.py) now checks that its calling thread is the process leader and only kernel task before spawning either entry. The child checks the original owner PID before and after registering SIGKILL, then checks the kernel's recorded signal before exec. The host checks its own PID on both sides of registration when forking CEF. Both executables require the inherited signal on startup before re-arming. Permission, image, ABI and both ends of the control socket are still checked independently.
+
+The inert [owner-loss exercise](../../qa-ui-auto-tests/native/browser-v2/linux/control_spawn_check.py) runs in a dedicated PID and network namespace without a mounted CEF runtime. In `linux-guard-self1.log` the observer kept a pipe open, terminated only the verified parent by pidfd and collected SIGKILL for each blocked child before and after exec. The unrelated sibling survived. This does not resolve the earlier voluntary client exit or replace any of the 26 signed controls.
+
+The first build stopped at a system library owner mapped to UID 65534. Both subsequent unprivileged builds saw the original system owner. Their inventories, toolchain, API and ELF metadata matched. Compared with the previous accepted **QA input** `fa8836221727218f63d0e79355bf75cca1f2a9fe752bc257baf66ef0d8c93b07`, only the two entry images changed in the 234-file payload.
+
+| New Linux QA input | SHA-256 |
+|---|---|
+| Inventory (1,607,048,465 bytes of runtime files) | `6e95f2fcf6a96cce1e0ccdd8b28f15b2691ce0e97b3080bae4403dcac794a787` |
+| Host | `663a6955068e705e5be1694c8527ad9044462e4f6c642862dfe381807259f852` |
+| Client | `6d04174123b8abde5f435c5f5ff0c25ffa8d5c45ac8e46be49e7ffb7b573da03` |
+| QA base archive (1,607,133,687 bytes) | `14a753e3df3c6e070311fed1f664681fba3a3ba334a3846630686f7c44c668e1` |
+| QA update archive (1,607,133,687 bytes) | `1057f773453515b56707dd0d0b64a1213bca0fb467cac235a1ae9badfec60de2` |
+
+Local inputs are in `linux-guard-build2.log`, `linux-guard-build3.log` and `linux-guard-digests1.log` under `qa-ui-auto-report/_local/`. The two QA archives were signed with one disposable key. The ten different negative archives were regenerated to pin their new exact sizes and digests before signing in the rejection run. The predecessor remains installation-only. Full lifetime, replacement and signed negative results are pending on the new pair. No production trust, security approval or user installation changed.

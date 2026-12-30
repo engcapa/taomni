@@ -18,6 +18,7 @@ import time
 import control_diagnostics as diagnostics
 from control_channels import pair
 from control_clock import Clock
+from control_spawn import entry_guard
 from control_history import History
 from control_review import permit_fixture as admit
 from x11_surface import capture
@@ -114,6 +115,7 @@ def launch(topology: str, log):
         process = subprocess.Popen(
             [executable], env=env, cwd=RUNTIME, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
             stderr=log, close_fds=True, pass_fds=(child.fileno(),), start_new_session=True,
+            preexec_fn=entry_guard(),
         )
     return process, Link(owner, process.pid), sockets
 

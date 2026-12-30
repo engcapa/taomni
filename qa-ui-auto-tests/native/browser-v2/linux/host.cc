@@ -23,7 +23,8 @@ class Child {
     if (pid_ == 0) {
       close(pair[0]);
       // The first control socket is CLOEXEC. The client receives its own endpoint only.
-      if (prctl(PR_SET_PDEATHSIG, SIGKILL) < 0 || parent != getppid() ||
+      if (parent != getppid() || prctl(PR_SET_PDEATHSIG, SIGKILL, 0, 0, 0) < 0 ||
+          parent != getppid() ||
           fcntl(pair[1], F_SETFD, 0) < 0 ||
           setenv(qa::kControl, std::to_string(pair[1]).c_str(), 1) < 0) {
         _exit(121);

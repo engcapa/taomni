@@ -23,6 +23,7 @@ from control_scenarios import (
     needs_blank, target_role,
 )
 from control_targets import pause_entry, terminate
+import control_spawn_check
 from sandbox_observer import (
     CLIENT, HOST, RUNTIME, environment, identity, loopback_only, processes, require,
 )
@@ -210,6 +211,7 @@ def check_harness():
         terminate(first, entries[first][:2])
         statuses, residue = wait_for_exit(sentinel, started, 4)
         require(not residue and statuses == {first: -signal.SIGKILL}, "inert-child-did-not-exit")
+        control_spawn_check.check(sentinel, started)
         os.write(release, b"Q")
         require(os.waitpid(sentinel, 0) == (sentinel, 0), "sibling-lost")
         require(not processes(), "selfcheck-residue")

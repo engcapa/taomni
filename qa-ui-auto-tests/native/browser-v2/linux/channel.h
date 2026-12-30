@@ -56,7 +56,12 @@ inline void arm(int fd) {
 
 inline int inherited_socket(const char* expected) {
   const pid_t owner = getppid();
-  check(owner > 1 && prctl(PR_SET_PDEATHSIG, SIGKILL) == 0 && owner == getppid());
+  // Both the controller and the small host must arm the child before
+  // exec. Re-arming here alone would conceal a gap during library loading.
+  int inherited = 0;
+  check(owner > 1 && prctl(PR_GET_PDEATHSIG, &inherited, 0, 0, 0) == 0 &&
+        inherited == SIGKILL && owner == getppid());
+  check(prctl(PR_SET_PDEATHSIG, SIGKILL, 0, 0, 0) == 0 && owner == getppid());
   check(getuid() != 0 && getuid() == geteuid() && getgid() == getegid());
   char path[256]{};
   const auto count = readlink("/proc/self/exe", path, sizeof(path) - 1);
