@@ -7,6 +7,7 @@ mod chat;
 mod counters;
 mod hash_flags;
 mod routing;
+mod set_members;
 pub(crate) mod web;
 mod workspace;
 use chat::CHAT;
@@ -43,6 +44,7 @@ const FLAG: &str = "redis.get";
 const HBASE: &str = "hbase.get";
 const COUNTERS: &str = "redis.get_counters";
 const HASH_FLAGS: &str = "redis.get_hash_flags";
+const SET_MEMBERS: &str = "redis.check_set_members";
 const MYSQL: &str = "db.mysql.describe";
 const MYSQL_INDEXES: &str = "db.mysql.indexes";
 const PG_INDEXES: &str = "db.postgres.indexes";
@@ -160,6 +162,13 @@ pub(super) fn parse(
         }
         ("sftp-verify", Some(id)) => json!({"action":VERIFY,"operationId":id}),
         ("redis-list-keys", Some(id)) => json!({"action":KEYS,"operationId":id}),
+        ("redis-set-members", Some(id))
+            if seen.contains("--json")
+                && !seen.contains("--retry-request")
+                && hash_flags::id(id) =>
+        {
+            json!({"action":SET_MEMBERS,"operationId":id})
+        }
         ("redis-hash-flags", Some(id))
             if seen.contains("--json")
                 && !seen.contains("--retry-request")
@@ -193,6 +202,7 @@ pub(super) fn expected(params: &Value) -> Option<Value> {
                 | FLAG
                 | COUNTERS
                 | HASH_FLAGS
+                | SET_MEMBERS
                 | HBASE
                 | BUILD
                 | TEST
@@ -256,6 +266,7 @@ fn status(item: &Value) -> bool {
                     | FLAG
                     | COUNTERS
                     | HASH_FLAGS
+                    | SET_MEMBERS
                     | HBASE
                     | BUILD
                     | TEST
@@ -355,6 +366,7 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
         }
         Some(COUNTERS) => counters::valid(expected, body),
         Some(HASH_FLAGS) => hash_flags::valid(expected, body),
+        Some(SET_MEMBERS) => set_members::valid(expected, body),
         Some(HBASE) => {
             size(body, 3)
                 && body["action"] == HBASE

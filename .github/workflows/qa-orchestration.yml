@@ -513,6 +513,12 @@ jobs:
             case "$scenario" in valid) reads=4 ;; untyped) reads=2 ;; esac
             grep -Fx "Verified public hash case $scenario executed $reads HGET" ../evidence/redis-session.log
           done
+          test "$(grep -Fc 'orchestration_native_redis_set_members_requires_a_live_set_unchanged_watch_and_one_bound_cli_claim ... ok' ../evidence/redis-session.log)" -eq 10
+          for scenario in valid no_match denied broader_acl sibling_acl missing wrong_type changed aba removed; do
+            reads=0
+            case "$scenario" in valid|no_match) reads=2 ;; esac
+            grep -Fx "Verified public set case $scenario executed $reads SMISMEMBER" ../evidence/redis-session.log
+          done
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/redis-session.log
           timeout 10m cargo test --locked --lib orchestration_native_delegate_stdio_rotation_replay_and_cancel -- --ignored --test-threads=1 2>&1 | tee ../evidence/delegate-stdio.log
           grep -F 'orchestration_native_delegate_stdio_rotation_replay_and_cancel ... ok' ../evidence/delegate-stdio.log

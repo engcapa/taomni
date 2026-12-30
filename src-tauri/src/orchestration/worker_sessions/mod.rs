@@ -98,6 +98,7 @@ pub(super) const REDIS_KEYS: &str = "redis.list_keys";
 pub(super) const REDIS_GET: &str = "redis.get";
 pub(super) const REDIS_COUNTERS: &str = "redis.get_counters";
 pub(super) const REDIS_HASH_FLAGS: &str = "redis.get_hash_flags";
+pub(super) const REDIS_SET_MEMBERS: &str = "redis.check_set_members";
 pub(super) fn restricted_action(name: &str) -> bool {
     Scope::from_action(name).is_some()
 }
@@ -364,15 +365,15 @@ impl Operation {
                             owner.worker_sessions.reserve(self.clone())
                         });
                     }
-                    if review.access.scope == Scope::RedisHashFlags {
+                    if review.access.scope.reviewed_redis() {
                         let grant = review
                             .remote()
                             .map_err(|_| denied())?
-                            .hash_grant
+                            .selection_grant
                             .as_ref()
                             .ok_or_else(denied)?;
                         // Establish the non-transferable operation under
-                        // the same live owner that acknowledged the fields.
+                        // the same live owner that acknowledged the exact selection.
                         return owner.with_owner_subscription(grant.subscriber(), || {
                             self.open(s)?;
                             owner.worker_sessions.reserve(self.clone())
@@ -399,7 +400,7 @@ impl Operation {
         self.approval.check()?;
         if matches!(
             self.approval.access.scope,
-            Scope::RedisHashFlags | Scope::TunnelHealth
+            Scope::RedisHashFlags | Scope::RedisSetMembers | Scope::TunnelHealth
         ) {
             let owner = self.approval.owner.upgrade().ok_or_else(denied)?;
             let store = owner.store_guard()?;
@@ -434,6 +435,10 @@ impl Operation {
                     return Err(denied());
                 }
                 if let Projection::HbaseFlag(value)=&projection && !value.belongs_to(review) {
+                    return Err(denied());
+                }
+                if review.access.scope==Scope::RedisSetMembers &&
+                    !matches!(&projection,Projection::SetMembers(values) if values.belongs_to(review)) {
                     return Err(denied());
                 }
                 if let Projection::HashFlags(values)=&projection && !values.belongs_to(review) {

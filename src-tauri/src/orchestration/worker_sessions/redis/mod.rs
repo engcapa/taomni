@@ -14,6 +14,9 @@ use tokio_util::sync::CancellationToken;
 
 mod counters;
 mod hash_flags;
+#[path = "hash_receipt.rs"]
+mod receipt;
+mod set_members;
 pub(super) use counters::Counters;
 #[cfg(all(test, target_os = "linux"))]
 pub(super) use counters::sample;
@@ -21,6 +24,11 @@ pub(super) use hash_flags::authorization as hash_approval;
 pub(super) use hash_flags::{HashFlags, HashSpec, dedicated, hash_scope, public_hash};
 #[cfg(all(test, target_os = "linux"))]
 pub(super) use hash_flags::{conflict, sample_hash};
+use receipt::current;
+pub(super) use set_members::authorization as set_approval;
+pub(super) use set_members::{SetMembers, SetSpec, dedicated_set, public_set, set_scope};
+#[cfg(all(test, target_os = "linux"))]
+pub(super) use set_members::{sample_set, set_conflict};
 mod permissions;
 mod wire;
 use wire::{Scalar, exchange};
@@ -39,7 +47,10 @@ fn tls(t: &Target) -> Result<tokio_native_tls::TlsConnector> {
     let pin = t.redis.as_ref().ok_or(Failed)?;
     let mut builder = native_tls::TlsConnector::builder();
     builder.min_protocol_version(Some(Protocol::Tlsv12));
-    if pin.projection == RedisProjection::HashFlags {
+    if matches!(
+        pin.projection,
+        RedisProjection::HashFlags | RedisProjection::SetMembers
+    ) {
         if pin.root_sha256.is_none() {
             return Err(Failed);
         }
@@ -65,8 +76,8 @@ fn tls(t: &Target) -> Result<tokio_native_tls::TlsConnector> {
 }
 
 fn live(review: &Review) -> Result<()> {
-    if review.access.scope == super::Scope::RedisHashFlags {
-        hash_flags::current(review)
+    if review.access.scope.reviewed_redis() {
+        current(review)
     } else {
         review.check().map_err(|_| Revoked)
     }
@@ -132,6 +143,7 @@ async fn inspect(review: &Review) -> Result<Projection> {
         }
         RedisProjection::Counters => counters::read(&mut socket, review).await?,
         RedisProjection::HashFlags => hash_flags::read(&mut socket, review).await?,
+        RedisProjection::SetMembers => set_members::read(&mut socket, review).await?,
         RedisProjection::Boolean => {
             let [key] = pin.keys.as_slice() else {
                 return Err(Failed);

@@ -22,6 +22,7 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                     | REDIS_GET
                     | REDIS_COUNTERS
                     | REDIS_HASH_FLAGS
+                    | REDIS_SET_MEMBERS
                     | HBASE_GET
                     | REVISION
                     | TUNNEL_HEALTH
@@ -143,6 +144,10 @@ impl OrchestrationService {
                 }
                 if access.scope==Scope::TunnelHealth &&
                     !matches!(output, Projection::Health(value) if value.belongs_to(&op)) {
+                    return Err(denied());
+                }
+                if access.scope==Scope::RedisSetMembers &&
+                    !matches!(output,Projection::SetMembers(values) if values.belongs_to(approval)) {
                     return Err(denied());
                 }
                 if let Projection::HashFlags(values)=output && !values.belongs_to(approval) {

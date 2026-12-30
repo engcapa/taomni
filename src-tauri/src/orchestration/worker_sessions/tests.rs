@@ -211,6 +211,9 @@ impl Fixture {
         if target["engine"] == "redis" && target["redis"]["projection"] == "hashFlags" {
             command["hashOwner"] = json!(self.owner.subscribe("main")?.subscription_id);
         }
+        if target["engine"] == "redis" && target["redis"]["projection"] == "setMembers" {
+            command["setOwner"] = json!(self.owner.subscribe("main")?.subscription_id);
+        }
         self.command(command)
     }
 
@@ -234,6 +237,10 @@ impl Fixture {
             }))
             .unwrap();
             redis::hash_approval::confirm(&self.owner, &cached, Some(&decision)).unwrap();
+        }
+        if cached.access.scope == Scope::RedisSetMembers {
+            let decision = serde_json::from_value(redis_set_flows::decision(&review)).unwrap();
+            redis::set_approval::confirm(&self.owner, &cached, Some(&decision)).unwrap();
         }
         let op = Operation::new(cached).unwrap();
         op.start(&self.owner).unwrap();
@@ -621,6 +628,9 @@ mod redis_counter_flows;
 #[cfg(target_os = "linux")]
 #[path = "redis_hash_flows.rs"]
 mod redis_hash_flows;
+
+#[path = "redis_set_flows.rs"]
+mod redis_set_flows;
 
 #[path = "hbase_flows.rs"]
 mod hbase_flows;

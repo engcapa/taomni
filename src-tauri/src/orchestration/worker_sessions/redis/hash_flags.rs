@@ -18,9 +18,7 @@ use zeroize::Zeroizing;
 pub(in super::super) mod authorization;
 #[path = "hash_wire.rs"]
 mod protocol;
-#[path = "hash_receipt.rs"]
-mod receipt;
-pub(super) use receipt::current;
+use super::current;
 
 #[derive(Serialize, Deserialize, PartialEq, Eq, Clone)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -37,7 +35,7 @@ pub(in super::super) fn public_hash<'de, D: Deserializer<'de>>(
     HashSpec::deserialize(input).map(Some)
 }
 
-fn label(name: &str) -> bool {
+pub(super) fn label(name: &str) -> bool {
     (1..=32).contains(&name.len())
         && name.split('_').count() <= 4
         && name.split('_').all(|part| {

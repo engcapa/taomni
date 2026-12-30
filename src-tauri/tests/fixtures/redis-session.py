@@ -27,6 +27,8 @@ def run_fixture(root, env):
     broad_reader = secrets.token_hex(32)
     setup = secrets.token_hex(32)
     hash_setup = secrets.token_hex(32)
+    set_setup = secrets.token_hex(32)
+    sets = {name: secrets.token_hex(32) for name in ("set_reader", "broad_set_reader", "sibling_set_reader")}
     config = root / "test.conf"
     config.write_text(f"""
 bind 127.0.0.1
@@ -45,12 +47,16 @@ user default off resetkeys -@all
 user fixture on >{setup} resetkeys ~qa_flags:* ~qa_counts:* -@all +set +info +ping +get
 user hash_reader on >{hash_reader} resetkeys %R~public_flags:checkout -@all +acl|whoami +acl|dryrun +info +watch +multi +exec +hstrlen +hget
 user broad_hash_reader on >{broad_reader} resetkeys %R~public_flags:checkout -@all +acl|whoami +acl|dryrun +info +watch +multi +exec +hstrlen +hget +hgetall
+user set_reader on >{sets["set_reader"]} resetkeys %R~public_set:shipping -@all +acl|whoami +acl|dryrun +info +watch +type +multi +exec +smismember
+user broad_set_reader on >{sets["broad_set_reader"]} resetkeys %R~public_set:shipping -@all +acl|whoami +acl|dryrun +info +watch +type +multi +exec +smismember +smembers
+user sibling_set_reader on >{sets["sibling_set_reader"]} resetkeys %R~public_set:shipping %R~public_set:shipping:* -@all +acl|whoami +acl|dryrun +info +watch +type +multi +exec +smismember
+user set_setup on >{set_setup} resetkeys ~public_set:shipping -@all +del +set +sadd +srem +type +smembers +get
 user hash_setup on >{hash_setup} resetkeys ~public_flags:checkout -@all +hset +hget +del +set
 user counter_reader on >{counter_reader} resetkeys %R~qa_counts:debt %R~qa_counts:total %R~qa_counts:missing -@all +acl|whoami +acl|dryrun +info +getrange
 user flag_reader on >{reader} resetkeys %R~qa_flags:review %R~qa_flags:unused -@all +acl|whoami +acl|dryrun +info +exists +getrange
 """)
 
-    def cli(*args, private=False, counters=False, hashing=None):
+    def cli(*args, private=False, counters=False, hashing=None, set_role=None):
         name, value = ("flag_reader", reader) if private else ("fixture", setup)
         if counters:
             name, value = "counter_reader", counter_reader
@@ -58,6 +64,10 @@ user flag_reader on >{reader} resetkeys %R~qa_flags:review %R~qa_flags:unused -@
             name, value = "hash_setup", hash_setup
         elif hashing == "reader":
             name, value = "hash_reader", hash_reader
+        if set_role == "setup":
+            name, value = "set_setup", set_setup
+        elif set_role == "reader":
+            name, value = "set_reader", sets["set_reader"]
         result = subprocess.run(
             ["redis-cli", "-h", "127.0.0.1", "-p", port, "--tls", "--cacert", root / "ca.crt",
              "--user", name, "--raw", *args],
@@ -128,6 +138,7 @@ user flag_reader on >{reader} resetkeys %R~qa_flags:review %R~qa_flags:unused -@
             if cli("GET", "qa_counts:debt") != "-9223372036854775808" or cli("GET", "qa_counts:total") != value:
                 raise RuntimeError("a counter changed during the reviewed read")
         check_hashes(root, env, cli, base, pin, hash_reader, broad_reader)
+        check_sets(root, env, cli, base, pin, sets)
         if cli("GET", "qa_flags:review") != "false":
             raise RuntimeError("the Redis fixture changed during read-only operations")
     finally:
@@ -143,6 +154,17 @@ user flag_reader on >{reader} resetkeys %R~qa_flags:review %R~qa_flags:unused -@
             raise RuntimeError("Redis fixture did not exit cleanly")
 
 
+def command_stats(cli):
+    raw = cli("INFO", "commandstats")
+    stats = {}
+    for line in raw.splitlines():
+        if not line.startswith("cmdstat_"):
+            continue
+        action, metrics = line.split(":", 1)
+        stats[action[8:]] = int(dict(entry.split("=", 1) for entry in metrics.split(","))["calls"])
+    if "get" not in stats:
+        raise RuntimeError("missing Redis command counts")
+    return stats
 def check_hashes(root, env, cli, base, pin, reader, broader):
     """Only the fixture owner has a write credential. The Rust test can request
     a single fixed conflicting change through a local, private signal."""
@@ -150,17 +172,7 @@ def check_hashes(root, env, cli, base, pin, reader, broader):
     test = "orchestration_native_redis_hash_flags_bound_fields_and_watch_are_required_for_one_claim"
     setup = lambda *words: cli(*words, hashing="setup")
 
-    def counts():
-        raw = cli("INFO", "commandstats")
-        stats = {}
-        for line in raw.splitlines():
-            if not line.startswith("cmdstat_"):
-                continue
-            action, metrics = line.split(":", 1)
-            stats[action[8:]] = int(dict(entry.split("=", 1) for entry in metrics.split(","))["calls"])
-        if "get" not in stats:
-            raise RuntimeError("missing Redis command counts")
-        return stats
+    counts = lambda: command_stats(cli)
 
     def change(signal):
         connection, _ = signal.accept()
@@ -235,6 +247,96 @@ def check_hashes(root, env, cli, base, pin, reader, broader):
             if case != "missing" and setup("HGET", key, "new_cart") != value:
                 raise RuntimeError("the second flag changed")
         print(f"Verified public hash case {case} executed {reads} HGET", flush=True)
+
+
+def check_sets(root, env, cli, base, pin, credentials):
+    """Only these disposable fixture operations have write access. The
+    isolated Rust client gets the reader password and a private signal."""
+    key = "public_set:shipping"
+    test = "orchestration_native_redis_set_members_requires_a_live_set_unchanged_watch_and_one_bound_cli_claim"
+    setup = lambda *args: cli(*args, set_role="setup")
+
+    def change(signal, case):
+        peer, _ = signal.accept()
+        with peer:
+            peer.settimeout(12)
+            if peer.recv(6, socket.MSG_WAITALL) != b"change":
+                raise RuntimeError("invalid conflict signal")
+            if case == "removed":
+                if setup("DEL", key) != "1":
+                    raise RuntimeError("fixture deletion failed")
+            else:
+                if setup("SADD", key, "express") != "1":
+                    raise RuntimeError("fixture change failed")
+                if case == "aba" and setup("SREM", key, "express") != "1":
+                    raise RuntimeError("fixture ABA change failed")
+            peer.sendall(b"ok")
+
+    for command in [("SMEMBERS", key), ("SISMEMBER", key, "pickup"), ("SCARD", key),
+                    ("SSCAN", key, "0"), ("SMISMEMBER", key + ":child", "pickup"),
+                    ("SMISMEMBER", "public_set:other", "express")]:
+        if "NOPERM" not in cli(*command, set_role="reader"):
+            raise RuntimeError("the dedicated set reader is too broad")
+    for case in ["valid", "no_match", "denied", "broader_acl", "sibling_acl",
+                 "missing", "wrong_type", "changed", "aba", "removed"]:
+        setup("DEL", key)
+        entries = ["not_reviewed"]
+        if case != "no_match":
+            entries += ["standard", "pickup"]
+        if case == "wrong_type":
+            if setup("SET", key, "wrong-type") != "OK":
+                raise RuntimeError("cannot prepare wrong set type")
+        elif case != "missing" and setup("SADD", key, *entries) != str(len(entries)):
+            raise RuntimeError("cannot prepare isolated set")
+        role = {"broader_acl": "broad_set_reader", "sibling_acl": "sibling_set_reader"}.get(case, "set_reader")
+        target = dict(base, id="shipping_methods", classification="public", principal=role,
+                      redis=dict(pin, keys=["public_set:other" if case == "denied" else key], projection="setMembers",
+                                 publicSet=dict(allMembersPublic=True, members=["standard", "express", "pickup"])))
+        args = ["cargo", "test", "--locked", "--lib", test, "--", "--ignored", "--test-threads=1"]
+        test_env = {**env, "TAOMNI_QA_SET_CASE": case, "TAOMNI_QA_REDIS_PORT": str(base["port"]),
+                    "TAOMNI_QA_REDIS_PASSWORD": credentials[role],
+                    "TAOMNI_ORCH_REDIS_CA_PEM": (root / "ca.crt").read_text(encoding="ascii"),
+                    "TAOMNI_ORCH_DATABASE_CATALOG": json.dumps([target])}
+        before = command_stats(cli)
+        conflict = case in ("changed", "aba", "removed")
+        if conflict:
+            with socket.socket(socket.AF_UNIX) as signal:
+                path = str(root / f"set-{case}.sock")
+                signal.bind(path)
+                signal.listen(1)
+                signal.settimeout(90)
+                with ThreadPoolExecutor(max_workers=1) as executor:
+                    update = executor.submit(change, signal, case)
+                    subprocess.run(args, env={**test_env, "TAOMNI_QA_SET_CHANGE": path}, check=True, timeout=240)
+                    update.result(timeout=15)
+        else:
+            subprocess.run(args, env=test_env, check=True, timeout=240)
+        after = command_stats(cli)
+
+        def increase(action):
+            return after.get(action, 0) - before.get(action, 0)
+
+        reads = 2 if case in ("valid", "no_match") else 0
+        if increase("smismember") != reads or increase("smembers") or increase("sscan") or increase("sismember"):
+            raise RuntimeError(f"unexpected set read for {case}")
+        if (increase("sadd") != int(case in ("changed", "aba")) or increase("srem") != int(case == "aba")
+                or increase("del") != int(case == "removed") or increase("set") or increase("spop")):
+            raise RuntimeError("unexpected set mutation")
+        if increase("exec") != reads + int(conflict):
+            raise RuntimeError("unexpected set transaction count")
+        if increase("watch") != reads + int(conflict or case in ("missing", "wrong_type")):
+            raise RuntimeError("unexpected WATCH count")
+        if case == "changed":
+            entries.append("express")
+        if case in ("removed", "missing"):
+            if setup("TYPE", key) != "none":
+                raise RuntimeError("a missing key was recreated")
+        elif case == "wrong_type":
+            if setup("GET", key) != "wrong-type":
+                raise RuntimeError("the wrong type key changed")
+        elif sorted(setup("SMEMBERS", key).splitlines()) != sorted(entries):
+            raise RuntimeError("a selected or unselected member changed")
+        print(f"Verified public set case {case} executed {reads} SMISMEMBER", flush=True)
 
 
 if __name__ == "__main__":

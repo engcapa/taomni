@@ -1,5 +1,10 @@
 import { fields, operationApi, time, uuid, type OperationBinding } from "./workerOperation";
 import type { OrchestrationTask } from "./ipc";
+import {
+  identifier, isPublicHash, isPublicSet, redisValid,
+  type DatabaseEndpoint, type PublicHashTarget, type PublicSetTarget, type RedisTarget,
+} from "./redisTargets";
+export { isPublicHash, type PublicHashTarget, type PublicSetTarget };
 
 export const databaseAction = "db.postgres.describe";
 
@@ -11,6 +16,7 @@ export const redisKeysAction = "redis.list_keys";
 export const redisFlagAction = "redis.get";
 export const redisCountersAction = "redis.get_counters";
 export const redisHashAction = "redis.get_hash_flags";
+export const redisSetAction = "redis.check_set_members";
 export const healthAction = "tunnel.read_health";
 export const sshRevisionAction = "terminal.run";
 export const sftpTextAction = "sftp.read_public_text";
@@ -81,6 +87,10 @@ export const databaseOptions = {
     setting: "redisKeys", capability: "redis.keys", id: "redis-keys",
     plan: "orchestration.redisKeysPlan", approve: "orchestration.redisKeysApprove", title: "orchestration.redisKeysTitle",
   },
+  [redisSetAction]: {
+    setting: "redisSetMembers", capability: "redis.setMembers", id: "redis-set-members",
+    plan: "orchestration.redisSetPlan", approve: "orchestration.redisSetApprove", title: "orchestration.redisSetTitle",
+  },
   [redisHashAction]: {
     setting: "redisHashFlags", capability: "redis.hashFlags", id: "redis-hash-flags",
     plan: "orchestration.redisHashPlan", approve: "orchestration.redisHashApprove", title: "orchestration.redisHashTitle",
@@ -98,7 +108,7 @@ export type DatabaseAction = keyof typeof databaseOptions;
 export const databaseActions = Object.keys(databaseOptions) as DatabaseAction[];
 export const objectAction = (v: DatabaseAction | undefined) => v === objectListAction || v === objectSizeAction || v === objectVerifyAction || v === objectFieldsAction;
 export const remoteAction = (v: DatabaseAction | undefined) => v === healthAction || v === sshRevisionAction || v === sftpVerifyAction || v === sftpReleaseAction || v === sftpTextAction;
-export const redisAction = (v: DatabaseAction | undefined) => v === redisKeysAction || v === redisFlagAction || v === redisCountersAction || v === redisHashAction;
+export const redisAction = (v: DatabaseAction | undefined) => v === redisKeysAction || v === redisFlagAction || v === redisCountersAction || v === redisHashAction || v === redisSetAction;
 
 export function selectedDatabase(scope?: string[]): DatabaseAction | undefined {
   return scope?.find((s): s is DatabaseAction => Object.hasOwn(databaseOptions, s));
@@ -123,6 +133,7 @@ export function databaseCapabilities(capabilities: string[], window: string | un
   redisFlag?: boolean;
   redisCounters?: boolean;
   redisHashFlags?: boolean;
+  redisSetMembers?: boolean;
 }) {
   const options = Object.values(databaseOptions);
   return [
@@ -146,31 +157,6 @@ export function databaseTask(task: OrchestrationTask | undefined, capabilities: 
 export type DatabaseBinding = OperationBinding;
 
 export type DatabaseRoute = { mode: "settings" } | { mode: "direct" } | { mode: "custom"; url: string };
-
-interface DatabaseEndpoint {
-  id: string;
-  targetRef: string;
-  environment: "test" | "development";
-  host: string;
-  port: number;
-  serverMajor: number;
-  principal: string;
-}
-
-interface RedisTarget extends DatabaseEndpoint {
-  engine: "redis";
-  classification?: "public";
-  mysql?: never;
-  redis: {
-    runId: string;
-    serverVersion: string;
-    projection: "boolean" | "keys" | "counters" | "hashFlags";
-    publicHash?: { allFieldsPublic: boolean; fields: string[] };
-    databaseIndex: 0;
-    keys: string[];
-    rootSha256?: string;
-  };
-}
 
 interface SqlTarget extends DatabaseEndpoint {
   engine: "postgresql" | "mysql";
@@ -239,7 +225,6 @@ export interface DatabaseRecord {
   expiresAtMs: number;
 }
 
-const identifier = (raw: unknown) => typeof raw === "string" && /^[a-z][a-z0-9_]{0,62}$/.test(raw);
 const port = (p: number) => Number.isInteger(p) && p > 0 && p < 65536;
 
 export function hostname(value: string) {
@@ -292,46 +277,6 @@ function engineValid(t: SqlTarget) {
     && (pin.rootSha256 === undefined || (typeof pin.rootSha256 === "string" && /^[a-f0-9]{64}$/.test(pin.rootSha256)));
 }
 
-export type PublicHashTarget = RedisTarget & {
-  classification: "public";
-  redis: { projection: "hashFlags"; keys: [string]; publicHash: { allFieldsPublic: true; fields: string[] }; rootSha256: string };
-};
-
-function publicWord(s: unknown): s is string {
-  return typeof s === "string" && s.length <= 32 && /^[a-z]+(?:_[a-z]+){0,3}$/.test(s)
-    && !s.split("_").some((v) => ["id", "key", "otp", "pin", "card", "user", "auth", "mfa", "mail", "pat", "ghp"].includes(v))
-    && !/password|secret|token|credential|account|private|address|session|payment|customer|email|phone|login|bearer|github/.test(s);
-}
-
-export function isPublicHash(t: RedisTarget): t is PublicHashTarget {
-  const r = t.redis;
-  const config = r?.publicHash;
-  return t.classification === "public" && r?.projection === "hashFlags" && !!config && fields(config, 2)
-    && config.allFieldsPublic === true && Array.isArray(config.fields) && config.fields.length > 0 && config.fields.length <= 8
-    && config.fields.every(publicWord) && new Set(config.fields).size === config.fields.length
-    && !config.fields.includes(t.principal) && !["default", "root", "admin", "administrator", "superuser"].includes(t.principal)
-    && Array.isArray(r.keys) && r.keys.length === 1 && typeof r.keys[0] === "string" && r.keys[0].startsWith("public_flags:")
-    && publicWord(r.keys[0].slice("public_flags:".length))
-    && typeof r.rootSha256 === "string" && /^[a-f0-9]{64}$/.test(r.rootSha256) && !/^0+$/.test(r.rootSha256)
-    && !/^0+$/.test(r.runId) && !/^0+$/.test(t.targetRef);
-}
-
-function redisValid(t: RedisTarget) {
-  const r = t.redis;
-  const hash = r?.projection === "hashFlags";
-  return fields(t, hash ? 10 : 9) && !!r && fields(r, hash ? 7 : r.rootSha256 === undefined ? 5 : 6)
-    && (hash ? isPublicHash(t) : !("publicHash" in r) && !("classification" in t))
-    && (t.serverMajor === 7 || t.serverMajor === 8) && t.principal !== "default" && r.databaseIndex === 0
-    && typeof r.runId === "string" && /^[a-f0-9]{40}$/.test(r.runId)
-    && typeof r.serverVersion === "string" && /^[78]\.[0-9]{1,3}\.[0-9]{1,3}$/.test(r.serverVersion)
-    && r.serverVersion.startsWith(String(t.serverMajor) + ".")
-    && (r.rootSha256 === undefined || (typeof r.rootSha256 === "string" && /^[a-f0-9]{64}$/.test(r.rootSha256)))
-    && Array.isArray(r.keys) && r.keys.length > 0 && r.keys.length <= 16
-    && (hash || r.projection === "keys" || r.projection === "counters" || (r.projection === "boolean" && r.keys.length === 1))
-    && new Set(r.keys).size === r.keys.length
-    && r.keys.every((key) => typeof key === "string" && key.length <= 128 && key.split(":").every(identifier));
-}
-
 function hbaseValid(t: HbaseTarget) {
   const p = t.hbase;
   const digest = (s: unknown) => typeof s === "string" && /^[a-f0-9]{64}$/.test(s) && s !== "0".repeat(64);
@@ -356,6 +301,7 @@ async function checkStatusCell(target: DatabaseTarget) {
 function actionOf(t: DatabaseTarget) {
   if (t.engine === "hbase") return hbaseAction;
   if (t.engine === "redis") {
+    if (t.redis.projection === "setMembers") return redisSetAction;
     if (t.redis.projection === "hashFlags") return redisHashAction;
     if (t.redis.projection === "counters") return redisCountersAction;
     return t.redis.projection === "keys" ? redisKeysAction : redisFlagAction;
@@ -376,6 +322,10 @@ function targetValid(t: DatabaseTarget) {
     && !t.schema.startsWith("pg_") && t.schema !== "information_schema"
     && Array.isArray(t.columns) && t.columns.length > 0 && t.columns.length <= 128
     && t.columns.every(identifier) && new Set(t.columns).size === t.columns.length;
+}
+
+export function validSetTarget(target: DatabaseTarget): target is PublicSetTarget {
+  return targetValid(target) && target.engine === "redis" && isPublicSet(target);
 }
 
 function recordValid(r: DatabaseRecord) {
@@ -429,12 +379,25 @@ export async function readDatabaseCatalog(binding: DatabaseBinding, action: Data
     || !targets.every((item) => targetValid(item) && actionOf(item) === action)
     || new Set(targets.map((t) => t.targetRef)).size !== targets.length
     || new Set(targets.map((t) => t.id)).size !== targets.length || !validDatabaseRoute(route)) throw new Error();
+  if (action === redisSetAction) {
+    const endpoints = new Set<string>();
+    const instances = new Set<string>();
+    for (const target of targets) {
+      if (!validSetTarget(target)) throw new Error();
+      const reader = JSON.stringify([target.principal, target.host, target.port]);
+      const instance = JSON.stringify([target.principal, target.redis.runId]);
+      if (endpoints.has(reader) || instances.has(instance)) throw new Error();
+      endpoints.add(reader);
+      instances.add(instance);
+    }
+  }
   if (action === hbaseAction) await Promise.all(targets.map(checkStatusCell));
   return { targets, route };
 }
 
 export async function reviewDatabase(binding: DatabaseBinding, selected: DatabaseTarget, route: DatabaseRoute, hashOwner?: string) {
   if (!targetValid(selected) || !validDatabaseRoute(route)) throw new Error();
+  if (actionOf(selected) === redisSetAction) throw new Error();
   const hash = actionOf(selected) === redisHashAction;
   if (hash ? (!hashOwner || hashOwner.length > 128 || !binding.dispatchId) : hashOwner !== undefined) throw new Error();
   if (selected.engine === "hbase") await checkStatusCell(selected);

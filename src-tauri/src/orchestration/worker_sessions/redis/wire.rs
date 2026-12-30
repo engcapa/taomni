@@ -78,15 +78,29 @@ pub(super) async fn receive(reader: &mut (impl AsyncRead + Unpin), max: usize) -
     Ok(Scalar::Bulk(bytes))
 }
 
+pub(super) async fn send(out: &mut (impl AsyncWrite + Unpin), words: &[&str]) -> Result<()> {
+    let data = encode(words)?;
+    out.write_all(&data).await.map_err(|_| Unconfirmed)?;
+    out.flush().await.map_err(|_| Unconfirmed)
+}
+
+pub(super) async fn exact(reader: &mut (impl AsyncRead + Unpin), expected: &[u8]) -> Result<()> {
+    // An aborted EXEC may be shorter than the expected nested header.
+    // Reject the first mismatch without waiting on a still-open stream.
+    for byte in expected {
+        if reader.read_u8().await.map_err(|_| Unconfirmed)? != *byte {
+            return Err(Failed);
+        }
+    }
+    Ok(())
+}
+
 pub(super) async fn exchange<T: AsyncRead + AsyncWrite + Unpin>(
     channel: &mut T,
     fields: &[&str],
     max: usize,
 ) -> Result<Scalar> {
-    let bytes = encode(fields)?;
-    channel.write_all(&bytes).await.map_err(|_| Unconfirmed)?;
-    channel.flush().await.map_err(|_| Unconfirmed)?;
-    drop(bytes);
+    send(channel, fields).await?;
     receive(channel, max).await
 }
 

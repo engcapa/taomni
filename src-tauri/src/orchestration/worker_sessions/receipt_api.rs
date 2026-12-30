@@ -77,6 +77,8 @@ enum Command {
     Review {
         #[serde(default, deserialize_with = "redis::hash_approval::subscriber")]
         hash_owner: Option<String>,
+        #[serde(default, deserialize_with = "redis::hash_approval::subscriber")]
+        set_owner: Option<String>,
         target_ref: String,
         route: route::Choice,
     },
@@ -94,6 +96,8 @@ enum Command {
         acknowledge_public_text: Option<ReleaseConsent>,
         #[serde(default, deserialize_with = "redis::hash_approval::consent")]
         acknowledge_public_hash: Option<redis::hash_approval::Consent>,
+        #[serde(default, deserialize_with = "redis::set_approval::consent")]
+        acknowledge_public_set: Option<redis::set_approval::Consent>,
         project_digest: Option<String>,
     },
     Cancel {
@@ -327,19 +331,24 @@ impl Request {
                 target_ref,
                 route,
                 hash_owner,
+                set_owner,
             } => {
                 if !matches!(endpoint, COMMAND | REMOTE | STORAGE) {
                     return Err(denied());
                 }
                 let access = access()?;
                 let source = Source::capture_for(owner, &target_ref, endpoint)?;
-                if source.target.scope() != access.scope || access.scope == Scope::TunnelHealth {
+                if source.target.scope() != access.scope
+                    || access.scope == Scope::TunnelHealth
+                    || (access.scope == Scope::RedisHashFlags) != hash_owner.is_some()
+                    || (access.scope == Scope::RedisSetMembers) != set_owner.is_some()
+                {
                     return Err(denied());
                 }
                 let route = route.resolve(owner)?;
                 approve(
                     access,
-                    Resource::connection(owner, source, route, hash_owner)?,
+                    Resource::connection(owner, source, route, hash_owner.or(set_owner))?,
                 )?
             }
             #[cfg(target_os = "linux")]
@@ -385,6 +394,7 @@ impl Request {
                 acknowledge_public_release,
                 acknowledge_public_text,
                 acknowledge_public_hash,
+                acknowledge_public_set,
                 project_digest,
             } => {
                 let approved = take(&review)?;
@@ -422,9 +432,17 @@ impl Request {
                     &approved,
                     acknowledge_public_hash.as_ref(),
                 )?;
+                let set_target = redis::set_approval::confirm(
+                    owner,
+                    &approved,
+                    acknowledge_public_set.as_ref(),
+                )?;
                 let op = Operation::new(approved)?;
                 op.start(owner)?;
                 let mut view = json!({"status":"started","operationId":op.id,"review":review,"expiresAtMs":op.expires});
+                if let Some(reference) = set_target {
+                    view["publicSetTarget"] = json!(reference);
+                }
                 if let Some(reference) = hash_target {
                     view["publicHashTarget"] = json!(reference);
                 }

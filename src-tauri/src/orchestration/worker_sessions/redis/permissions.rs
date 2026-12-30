@@ -56,7 +56,7 @@ pub(super) async fn decision(
 }
 
 pub(super) async fn check(channel: &mut Connection, review: &Review) -> Result<()> {
-    review.check().map_err(|_| Revoked)?;
+    super::live(review)?;
     let target = &review.remote()?.source.target;
     let pin = target.redis.as_ref().ok_or(Failed)?;
     let Scalar::Bulk(who) = super::wire::exchange(channel, &["ACL", "WHOAMI"], 64).await? else {
@@ -65,12 +65,16 @@ pub(super) async fn check(channel: &mut Connection, review: &Review) -> Result<(
     if who.as_slice() != target.principal.as_bytes() {
         return Err(Failed);
     }
+    super::live(review)?;
     let Scalar::Bulk(info) = super::wire::exchange(channel, &["INFO", "SERVER"], 16384).await?
     else {
         return Err(Failed);
     };
     identity(&info, pin)?;
     drop(info);
+    if pin.projection == RedisProjection::SetMembers {
+        return super::set_members::check(channel, review).await;
+    }
     if pin.projection == RedisProjection::HashFlags {
         super::hash_flags::check(channel, review).await?;
     }
@@ -83,8 +87,9 @@ pub(super) async fn check(channel: &mut Connection, review: &Review) -> Result<(
         uuid::Uuid::new_v4().simple()
     );
     for key in &pin.keys {
-        review.check().map_err(|_| Revoked)?;
+        super::live(review)?;
         let permission = match pin.projection {
+            RedisProjection::SetMembers => return Err(Failed),
             RedisProjection::HashFlags => vec!["WATCH", key.as_str()],
             RedisProjection::Keys => vec!["EXISTS", key.as_str()],
             RedisProjection::Counters => super::counters::command(key).to_vec(),
@@ -123,7 +128,7 @@ pub(super) async fn check(channel: &mut Connection, review: &Review) -> Result<(
     ] {
         decision(channel, target, &forbidden, false).await?;
     }
-    review.check().map_err(|_| Revoked)?;
+    super::live(review)?;
     Ok(())
 }
 

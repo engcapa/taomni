@@ -5,28 +5,10 @@
 use super::super::{
     Failure::*,
     Result, Scalar, boolean,
-    wire::{encode, exchange, receive},
+    wire::{exact, exchange, receive, send},
 };
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite};
 use zeroize::Zeroizing;
-
-async fn send(out: &mut (impl AsyncWrite + Unpin), words: &[&str]) -> Result<()> {
-    let data = encode(words)?;
-    out.write_all(&data).await.map_err(|_| Unconfirmed)?;
-    out.flush().await.map_err(|_| Unconfirmed)
-}
-
-async fn exact(reader: &mut (impl AsyncRead + Unpin), expected: &[u8]) -> Result<()> {
-    let mut bytes = Zeroizing::new(vec![0; expected.len()]);
-    reader
-        .read_exact(&mut bytes)
-        .await
-        .map_err(|_| Unconfirmed)?;
-    if bytes.as_slice() != expected {
-        return Err(Failed);
-    }
-    Ok(())
-}
 
 pub(super) async fn read<T: AsyncRead + AsyncWrite + Unpin>(
     channel: &mut T,

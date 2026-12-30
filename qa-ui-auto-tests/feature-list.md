@@ -20860,6 +20860,18 @@ controls:
   selector: '[data-testid="fleet-redis-hash-consent"]'
   kind: interactive
   optional: true
+- id: fleet-redis-set-hint
+  selector: '[data-testid="fleet-redis-set-hint"]'
+  kind: display
+  optional: true
+- id: fleet-redis-set-members
+  selector: '[data-testid="fleet-redis-set-members"]'
+  kind: display
+  optional: true
+- id: fleet-redis-set-consent
+  selector: '[data-testid="fleet-redis-set-consent"]'
+  kind: interactive
+  optional: true
 - id: fleet-db-selection
   selector: '[data-testid="fleet-db-selection"]'
   kind: display
@@ -20916,6 +20928,10 @@ controls:
   selector: '[data-testid="fleet-request-redis-keys"]'
   kind: interactive
   optional: true
+- id: fleet-request-redis-set-members
+  selector: '[data-testid="fleet-request-redis-set-members"]'
+  kind: interactive
+  optional: true
 - id: fleet-request-redis-hash-flags
   selector: '[data-testid="fleet-request-redis-hash-flags"]'
   kind: interactive
@@ -20934,6 +20950,10 @@ controls:
   optional: true
 - id: fleet-approve-redis-keys
   selector: '[data-testid="fleet-approve-redis-keys"]'
+  kind: interactive
+  optional: true
+- id: fleet-approve-redis-set-members
+  selector: '[data-testid="fleet-approve-redis-set-members"]'
   kind: interactive
   optional: true
 - id: fleet-approve-redis-hash-flags
@@ -22510,6 +22530,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R886–R890 的 TC-AGENT-208 覆盖独立只读任务在一个已登记的 Redis 公开集合中核对固定名称，逐项同意并绑定原任务、派发、订阅、TLS 和路由。核验取消、换序拒绝、未知回执和撤回。真实 Linux ACL、监听冲突和原 Worker 一次领取另需托管证据。
 
 R881–R885 的 TC-AGENT-207 核对 Codex 和 Claude Code 之间本人指定的下级、登录边界、名单、逐项授权、旧凭据和切换后清空。跨进程、真实登录与撤权另需托管。
 

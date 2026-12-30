@@ -8,7 +8,7 @@ pub(super) fn id(s: &str) -> bool {
         u.get_version_num() == 4 && u.get_variant() == uuid::Variant::RFC4122 && u.to_string() == s
     })
 }
-fn label(name: &str) -> bool {
+pub(super) fn label(name: &str) -> bool {
     (1..=32).contains(&name.len())
         && name.split('_').count() <= 4
         && name.split('_').all(|part| {

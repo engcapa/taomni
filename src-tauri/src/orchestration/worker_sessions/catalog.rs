@@ -104,6 +104,8 @@ pub(super) enum RedisProjection {
     Counters,
     #[serde(rename = "hashFlags")]
     HashFlags,
+    #[serde(rename = "setMembers")]
+    SetMembers,
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Eq, Clone)]
@@ -120,6 +122,12 @@ pub(super) struct RedisPin {
         deserialize_with = "super::redis::public_hash"
     )]
     pub public_hash: Option<super::redis::HashSpec>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "super::redis::public_set"
+    )]
+    pub public_set: Option<super::redis::SetSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub root_sha256: Option<String>,
 }
@@ -129,6 +137,7 @@ impl RedisPin {
         (7..=8).contains(&major)
             && self.database_index == 0
             && super::redis::hash_scope(self)
+            && super::redis::set_scope(self)
             && version.len() == 3
             && version[0] == major.to_string()
             && version
@@ -193,6 +202,7 @@ impl Target {
             Engine::Redis => match self.redis.as_ref().map(|pin| pin.projection) {
                 Some(RedisProjection::Counters) => Scope::RedisCounters,
                 Some(RedisProjection::HashFlags) => Scope::RedisHashFlags,
+                Some(RedisProjection::SetMembers) => Scope::RedisSetMembers,
                 Some(RedisProjection::Keys) => Scope::RedisKeys,
                 Some(RedisProjection::Boolean) | None => Scope::RedisFlag,
             },
@@ -268,6 +278,7 @@ impl Target {
                     && self.columns.is_empty()
                     && self.principal != "default"
                     && (self.scope() != Scope::RedisHashFlags || super::redis::dedicated(self))
+                    && (self.scope() != Scope::RedisSetMembers || super::redis::dedicated_set(self))
                     && self
                         .redis
                         .as_ref()
@@ -295,6 +306,7 @@ impl Target {
                         | Scope::SftpPublicText
                         | Scope::TunnelHealth
                         | Scope::RedisHashFlags
+                        | Scope::RedisSetMembers
                 ) {
                     "public"
                 } else {
@@ -381,7 +393,7 @@ impl Target {
         if let Some(pin) = &self.redis {
             let mut view = json!({"id":self.id,"targetRef":self.digest(),"engine":self.engine,"environment":self.environment,
                 "host":self.host,"port":self.port,"serverMajor":self.server_major,"principal":self.principal,"redis":pin});
-            if self.scope() == Scope::RedisHashFlags {
+            if self.scope().reviewed_redis() {
                 view["classification"] = json!(self.classification);
             }
             return view;
@@ -496,7 +508,7 @@ pub(super) fn parse(raw: &str) -> Result<Vec<Target>> {
         if !target.valid() || !ids.insert(&target.id) {
             return Err(unavailable());
         }
-        if target.scope() == Scope::RedisHashFlags
+        if target.scope().reviewed_redis()
             && rows.iter().any(|other| {
                 other.id != target.id
                     && ([&other.session_id, &other.credential_id]

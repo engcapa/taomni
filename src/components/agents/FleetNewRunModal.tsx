@@ -2,7 +2,7 @@ import { peerDescription, workspacePeer } from "../../lib/orchestration/acpPeer"
 import { canPlanLocal, chat, publicCells, publicProfile, documentOutline, followChapter, isNote, localTitles, localActions, type LocalAction } from "../../lib/orchestration/localPlan";
 import {
   healthAction, canPlanDatabase, databaseAction, databaseActions, databaseOptions, pgIndexesAction, mysqlIndexesAction, mysqlAction, objectAction, sftpReleaseAction, sftpTextAction, objectFieldsAction, objectListAction, redisAction, remoteAction,
-  redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction, hbaseAction, type DatabaseAction,
+  redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction, redisSetAction, hbaseAction, type DatabaseAction,
 } from "../../lib/orchestration/databaseSession";
 import { useDelegateDraft } from "./FleetDelegatePlan";
 import { canDelegate } from "../../lib/orchestration/delegatePlan";
@@ -148,6 +148,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
         ...(database && dbDraft?.action === hbaseAction ? { requestHbaseFlag: true } : {}),
         ...(database && dbDraft?.action === mysqlAction ? { requestMysql: true } : {}),
         ...(database && dbDraft?.action === redisKeysAction ? { redisProjection: "keys" as const } : {}),
+        ...(database && dbDraft?.action === redisSetAction ? { redisProjection: "setMembers" as const } : {}),
         ...(database && dbDraft?.action === redisHashAction ? { redisProjection: "hashFlags" as const } : {}),
         ...(database && dbDraft?.action === redisCountersAction ? { redisProjection: "counters" as const } : {}),
         ...(database && dbDraft?.action === redisFlagAction ? { redisProjection: "boolean" as const } : {}),
@@ -335,6 +336,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
             : dbDraft.action === hbaseAction ? "orchestration.hbaseHint"
             : dbDraft.action === mysqlIndexesAction ? "orchestration.mysqlIndexesHint"
             : dbDraft.action === pgIndexesAction ? "orchestration.dbIndexesHint"
+            : dbDraft.action === redisSetAction ? "orchestration.redisSetHint"
             : dbDraft.action === redisHashAction ? "orchestration.redisHashHint"
             : redisAction(dbDraft.action) ? "orchestration.redisHint" : "orchestration.dbPlanHint"
           : (remoteAction(dbDraft.action) || objectAction(dbDraft.action)) ? "orchestration.remoteSessionChanged" : "orchestration.dbChanged")}</p>}

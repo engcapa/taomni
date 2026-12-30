@@ -195,6 +195,7 @@ export interface OrchestrationSubscriptionSnapshot {
     redisFlag?: boolean;
     redisCounters?: boolean;
     redisHashFlags?: boolean;
+    redisSetMembers?: boolean;
     ptyPresets?: import("./ptyReview").PtyPreset[];
     acpV2Peer?: import("./acpPeer").AcpPeer | null;
     maxConcurrentSlots: number;

@@ -1,4 +1,5 @@
 import { healthFixture } from "./orchestrationHealth";
+import { redisSetFixture } from "./orchestrationRedisSet";
 import { redisHashFixture } from "./orchestrationRedisHash";
 
 // Renderer-only example. Never open a socket or return a successful read.
@@ -51,6 +52,7 @@ export function databaseFixture(args: Record<string, unknown>, generation: strin
     command: { type: string; operationId?: string; review?: string; route?: unknown; targetRef?: string; confirmed?: boolean } };
   const { taskId, dispatchId, command } = request;
   const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
+  if (fixture === "redis-set-members") return redisSetFixture(args, generation, lifecycle);
   if (fixture === "redis-hash-flags") return redisHashFixture(args, generation, lifecycle);
   const redis = fixture === "redis-session";
   const hbase = fixture === "hbase-flag";

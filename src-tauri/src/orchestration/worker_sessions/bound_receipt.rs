@@ -16,22 +16,22 @@ impl Operation {
             }
             return self.verify_receipt_pair(store, ready);
         }
-        if access.scope != Scope::RedisHashFlags {
+        if !access.scope.reviewed_redis() {
             return Ok(());
         }
         if !review
             .remote()
             .map_err(|_| denied())?
-            .hash_grant
+            .selection_grant
             .as_ref()
-            .is_some_and(|grant| grant.belongs_to(&self.id))
+            .is_some_and(|grant| grant.belongs_to(access.scope, &self.id))
         {
             return Err(denied());
         }
         self.verify_receipt_pair(store, ready)
     }
 
-    // Both operations require the original local row and audit decision at
+    // These operations require the original local row and audit decision at
     // every network boundary. Their own grants remain strictly disjoint.
     fn verify_receipt_pair(&self, store: &OrchestrationStore, ready: bool) -> Result<()> {
         let review = &self.approval;

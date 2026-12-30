@@ -49,6 +49,7 @@ pub(super) enum Scope {
     RedisFlag,
     RedisCounters,
     RedisHashFlags,
+    RedisSetMembers,
     HbaseFlag,
     SshRevision,
     TunnelHealth,
@@ -76,6 +77,9 @@ pub(super) enum Scope {
 }
 
 impl Scope {
+    pub(super) fn reviewed_redis(self) -> bool {
+        matches!(self, Self::RedisHashFlags | Self::RedisSetMembers)
+    }
     pub(super) fn notes(self) -> bool {
         matches!(self, Self::NoteRead | Self::NoteSearch)
     }
@@ -152,6 +156,7 @@ impl Scope {
             super::REDIS_GET => Some(Self::RedisFlag),
             super::REDIS_COUNTERS => Some(Self::RedisCounters),
             super::REDIS_HASH_FLAGS => Some(Self::RedisHashFlags),
+            super::REDIS_SET_MEMBERS => Some(Self::RedisSetMembers),
             super::HBASE_GET => Some(Self::HbaseFlag),
             _ => None,
         }
@@ -190,6 +195,7 @@ impl Scope {
             Self::RedisFlag => super::REDIS_GET,
             Self::RedisCounters => super::REDIS_COUNTERS,
             Self::RedisHashFlags => super::REDIS_HASH_FLAGS,
+            Self::RedisSetMembers => super::REDIS_SET_MEMBERS,
             Self::HbaseFlag => super::HBASE_GET,
         }
     }
@@ -204,9 +210,11 @@ impl Scope {
             Self::Definition | Self::References | Self::Rename => "local:language",
             Self::PostgresColumns | Self::PostgresIndexes => "session:postgresql",
             Self::MysqlColumns | Self::MysqlIndexes => "session:mysql",
-            Self::RedisKeys | Self::RedisFlag | Self::RedisCounters | Self::RedisHashFlags => {
-                "session:redis"
-            }
+            Self::RedisKeys
+            | Self::RedisFlag
+            | Self::RedisCounters
+            | Self::RedisHashFlags
+            | Self::RedisSetMembers => "session:redis",
             Self::HbaseFlag => "session:hbase",
             Self::SshRevision => "session:ssh",
             Self::TunnelHealth => "session:ssh-ready",
@@ -247,6 +255,7 @@ impl Scope {
             Self::RedisFlag => "worker.session.redis.flag.v1",
             Self::RedisCounters => "worker.session.redis.counters.v1",
             Self::RedisHashFlags => "worker.session.redis.hash-flags.v1",
+            Self::RedisSetMembers => "worker.session.redis.set-members.v1",
             Self::HbaseFlag => "worker.session.hbase.flag.v1",
             Self::SshRevision => "worker.session.ssh.revision.v1",
             Self::TunnelHealth => "worker.session.ssh.tunnel.health.v1",
@@ -309,9 +318,9 @@ pub(super) async fn read(
         #[cfg(not(target_os = "linux"))]
         Scope::MysqlColumns | Scope::MysqlIndexes => Err(Failure::Revoked),
         #[cfg(target_os = "linux")]
-        Scope::RedisHashFlags => super::redis::read(review, stop).await,
+        Scope::RedisHashFlags | Scope::RedisSetMembers => super::redis::read(review, stop).await,
         #[cfg(not(target_os = "linux"))]
-        Scope::RedisHashFlags => Err(Failure::Revoked),
+        Scope::RedisHashFlags | Scope::RedisSetMembers => Err(Failure::Revoked),
         Scope::RedisKeys | Scope::RedisFlag | Scope::RedisCounters => {
             super::redis::read(review, stop).await
         }

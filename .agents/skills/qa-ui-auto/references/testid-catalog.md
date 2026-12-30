@@ -4981,6 +4981,9 @@
 - `[data-testid="fleet-redis-hash-hint"]` — display [optional] — F-WS-6.fleet-redis-hash-hint
 - `[data-testid="fleet-redis-hash-fields"]` — display [optional] — F-WS-6.fleet-redis-hash-fields
 - `[data-testid="fleet-redis-hash-consent"]` — interactive [optional] — F-WS-6.fleet-redis-hash-consent
+- `[data-testid="fleet-redis-set-hint"]` — display [optional] — F-WS-6.fleet-redis-set-hint
+- `[data-testid="fleet-redis-set-members"]` — display [optional] — F-WS-6.fleet-redis-set-members
+- `[data-testid="fleet-redis-set-consent"]` — interactive [optional] — F-WS-6.fleet-redis-set-consent
 - `[data-testid="fleet-db-selection"]` — display [optional] — F-WS-6.fleet-db-selection
 - `[data-testid="fleet-db-route-app"]` — interactive [optional] — F-WS-6.fleet-db-route-app
 - `[data-testid="fleet-db-route-manual"]` — interactive [optional] — F-WS-6.fleet-db-route-manual
@@ -4995,11 +4998,13 @@
 - `[data-testid="fleet-hbase-bind"]` — interactive [optional] — F-WS-6.fleet-hbase-bind
 - `[data-testid="fleet-db-review"]` — interactive [optional] — F-WS-6.fleet-db-review
 - `[data-testid="fleet-request-redis-keys"]` — interactive [optional] — F-WS-6.fleet-request-redis-keys
+- `[data-testid="fleet-request-redis-set-members"]` — interactive [optional] — F-WS-6.fleet-request-redis-set-members
 - `[data-testid="fleet-request-redis-hash-flags"]` — interactive [optional] — F-WS-6.fleet-request-redis-hash-flags
 - `[data-testid="fleet-request-redis-counters"]` — interactive [optional] — F-WS-6.fleet-request-redis-counters
 - `[data-testid="fleet-request-hbase-flag"]` — interactive [optional] — F-WS-6.fleet-request-hbase-flag
 - `[data-testid="fleet-request-redis-flag"]` — interactive [optional] — F-WS-6.fleet-request-redis-flag
 - `[data-testid="fleet-approve-redis-keys"]` — interactive [optional] — F-WS-6.fleet-approve-redis-keys
+- `[data-testid="fleet-approve-redis-set-members"]` — interactive [optional] — F-WS-6.fleet-approve-redis-set-members
 - `[data-testid="fleet-approve-redis-hash-flags"]` — interactive [optional] — F-WS-6.fleet-approve-redis-hash-flags
 - `[data-testid="fleet-approve-redis-counters"]` — interactive [optional] — F-WS-6.fleet-approve-redis-counters
 - `[data-testid="fleet-approve-hbase-flag"]` — interactive [optional] — F-WS-6.fleet-approve-hbase-flag

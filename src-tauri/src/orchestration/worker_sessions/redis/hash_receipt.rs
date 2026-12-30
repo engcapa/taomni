@@ -1,6 +1,6 @@
-//! Bind every hash read to the original in-flight operation and its exact
+//! Bind every reviewed Redis read to the original in-flight operation and its exact
 //! main-window decision. No store lock is held over any network await.
-use crate::orchestration::worker_sessions::{Failure::Revoked, Review, Scope};
+use crate::orchestration::worker_sessions::{Failure::Revoked, Review};
 
 pub(in crate::orchestration::worker_sessions::redis) fn current(
     review: &Review,
@@ -12,7 +12,7 @@ pub(in crate::orchestration::worker_sessions::redis) fn current(
         .find(&review.access.dispatch)
         .map_err(|_| Revoked)?
         .ok_or(Revoked)?;
-    if !std::ptr::eq(review, op.approval.as_ref()) || review.access.scope != Scope::RedisHashFlags {
+    if !std::ptr::eq(review, op.approval.as_ref()) || !review.access.scope.reviewed_redis() {
         return Err(Revoked);
     }
     let store = owner.store_guard().map_err(|_| Revoked)?;

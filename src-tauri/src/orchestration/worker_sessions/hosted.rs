@@ -411,5 +411,8 @@ async fn orchestration_native_redis_counter_group_requires_all_exact_values_and_
 #[path = "redis_hash_hosted.rs"]
 mod redis_hash_hosted;
 
+#[path = "redis_set_hosted.rs"]
+mod redis_set_hosted;
+
 #[path = "hbase_hosted.rs"]
 mod hbase_hosted;

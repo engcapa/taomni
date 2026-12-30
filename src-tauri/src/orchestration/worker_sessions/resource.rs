@@ -7,7 +7,7 @@ pub(super) struct Remote {
     pub route: Route,
     pub trust: Option<ssh::Trust>,
     pub tunnel: Option<Box<tunnel::Grant>>,
-    pub hash_grant: Option<redis::hash_approval::Grant>,
+    pub selection_grant: Option<redis::hash_approval::Grant>,
 }
 
 pub(super) enum Resource {
@@ -29,7 +29,7 @@ impl Resource {
         owner: &OrchestrationService,
         source: Source,
         route: Route,
-        hash_owner: Option<String>,
+        selection_owner: Option<String>,
     ) -> Result<Self> {
         let trust = if source.target.engine.remote() {
             let s = owner.store_guard()?;
@@ -37,9 +37,10 @@ impl Resource {
         } else {
             None
         };
-        let hash_grant = redis::hash_approval::Grant::new(owner, &source.target, hash_owner)?;
+        let selection_grant =
+            redis::hash_approval::Grant::new(owner, &source.target, selection_owner)?;
         Ok(Self::Connection(Box::new(Remote {
-            hash_grant,
+            selection_grant,
             tunnel: None,
             source,
             route,
@@ -192,7 +193,7 @@ impl Resource {
             #[cfg(target_os = "linux")]
             Self::Web(input) => input.save(s, now),
             Self::Connection(remote) => {
-                if let Some(grant) = &remote.hash_grant {
+                if let Some(grant) = &remote.selection_grant {
                     grant.opened(id)?;
                 }
                 if let Some(tunnel) = &remote.tunnel {
@@ -242,10 +243,10 @@ impl Review {
         if self.access.scope == Scope::TunnelHealth {
             self.tunnel()?.verify(owner)?;
         }
-        if self.access.scope == Scope::RedisHashFlags {
+        if self.access.scope.reviewed_redis() {
             self.remote()
                 .map_err(|_| denied())?
-                .hash_grant
+                .selection_grant
                 .as_ref()
                 .ok_or_else(denied)?
                 .verify(owner)?;
@@ -324,8 +325,13 @@ impl Review {
                 if remote.source.needs_reader {
                     view["status"] = json!("readerTokenRequired");
                 }
-                if let Some(grant) = &remote.hash_grant {
-                    view["hashOwner"] = json!(grant.subscriber());
+                if let Some(grant) = &remote.selection_grant {
+                    let key = if self.access.scope == Scope::RedisSetMembers {
+                        "setOwner"
+                    } else {
+                        "hashOwner"
+                    };
+                    view[key] = json!(grant.subscriber());
                 }
                 if let Some(tunnel) = &remote.tunnel {
                     view["tunnelOwner"] = json!(tunnel.subscriber());
