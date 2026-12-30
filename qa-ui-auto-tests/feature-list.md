@@ -13945,6 +13945,42 @@ controls:
   selector: '[data-testid="backup-journal-phase"]'
   kind: interactive
   optional: true
+- id: backup-copy-next
+  selector: '[data-testid="backup-copy-next"]'
+  kind: display
+  optional: true
+- id: backup-copy-apply
+  selector: '[data-testid="backup-copy-apply"]'
+  kind: display
+  optional: true
+- id: backup-copy-result
+  selector: '[data-testid="backup-copy-result"]'
+  kind: interactive
+  optional: true
+- id: backup-copy-family
+  selector: '[data-testid="backup-copy-family"]'
+  kind: interactive
+  optional: true
+- id: backup-copy-file
+  selector: '[data-testid="backup-copy-file"]'
+  kind: interactive
+  optional: true
+- id: backup-copy-both
+  selector: '[data-testid="backup-copy-both"]'
+  kind: interactive
+  optional: true
+- id: backup-copy-members
+  selector: '[data-testid="backup-copy-members"]'
+  kind: interactive
+  optional: true
+- id: backup-copy-journal
+  selector: '[data-testid="backup-copy-journal"]'
+  kind: interactive
+  optional: true
+- id: backup-copy-history
+  selector: '[data-testid="backup-copy-history"]'
+  kind: interactive
+  optional: true
 - id: backup-ordinal-guide
   selector: '[data-testid="backup-ordinal-guide"]'
   kind: display
@@ -23826,6 +23862,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1051–R1055 的 TC-AGENT-241 先核实独立原始记录和暂存步骤，再核对旧备份或滚动备份的一份 Agent 文件，检查改选、撤销、拒绝、重新预览和编号范围隔离。真实 NTFS、CLI 和重启仍需托管。
 
 R1046–R1050 的 TC-AGENT-240 验证 Linux 原主窗口在独立审批后择定 2–8 个公开开发会话，按用途分页，仅允许原 Worker 领取一个名称。TC-AGENT-SESSIONS-01 覆盖逐项移除、任务切换、过期与更换拒绝、回执缺失和领取后不可撤回。真实编辑器、CLI 租约和跨进程交付另验。
 

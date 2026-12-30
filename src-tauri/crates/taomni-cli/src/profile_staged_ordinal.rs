@@ -1,20 +1,14 @@
 //! The staged files are witnesses only. One original numbered Agent file
 //! can be selected after an independent review of the complete remainder.
 use super::{
-    ExitCode, failure, parse, previous,
+    ExitCode, failure, parse,
+    staged_evidence::{AGENT, Records, length, records},
     staged_remainder::{count, digest},
     staged_tail::absolute,
 };
 
 const INSPECT: &str = "--staged-ordinals";
 const APPLY: &str = "--protect-staged-ordinal";
-const AGENT: [&str; 4] = [
-    "orchestration.db",
-    "orchestration.db-journal",
-    "orchestration.db-shm",
-    "orchestration.db-wal",
-];
-
 #[derive(Debug, PartialEq)]
 struct Selection<'a> {
     ordinal: u32,
@@ -36,54 +30,17 @@ struct Action<'a> {
 }
 
 fn option(args: &[String]) -> Option<Action<'_>> {
-    let [
-        mode,
+    let Records {
         id,
-        a,
-        files,
-        b,
-        removed,
-        c,
-        first,
-        d,
-        second,
-        rest @ ..,
-    ] = args
-    else {
-        return None;
-    };
-    if !matches!(mode.as_str(), INSPECT | APPLY)
-        || !previous::valid(id)
-        || a != "--staged-files"
-        || b != "--cleared"
-        || c != "--commit-sha256"
-        || d != "--stage-sha256"
-        || first == second
-    {
-        return None;
-    }
-    let original = count(files, 1, 3)?;
-    let cleared = count(removed, 0, original - 1)?;
-    let commit = digest(first)?;
-    let stage = digest(second)?;
-    let (tail, rest) = if cleared > 0 {
-        let [flag, value, rest @ ..] = rest else {
-            return None;
-        };
-        if flag != "--tail-sha256" || value == first || value == second {
-            return None;
-        }
-        (Some(digest(value)?), rest)
-    } else {
-        (None, rest)
-    };
-    let [statement, args @ ..] = rest else {
-        return None;
-    };
-    if statement != "--verified-independent-record" {
-        return None;
-    }
-    let (profile, selected) = if mode == APPLY {
+        original,
+        cleared,
+        commit,
+        stage,
+        tail,
+        write,
+        args,
+    } = records(args, INSPECT, APPLY)?;
+    let (profile, selected) = if write {
         let [
             a,
             ordinal,
@@ -118,13 +75,7 @@ fn option(args: &[String]) -> Option<Action<'_>> {
             return None;
         }
         let name = expected;
-        let size = bytes.parse::<u64>().ok()?;
-        if bytes != &size.to_string()
-            || size > 8 * 1024 * 1024 * 1024
-            || (size == 0 && name == AGENT[0])
-        {
-            return None;
-        }
+        let size = length(name, bytes)?;
         let (profile, proof) = parse(rest)?;
         let token = proof?;
         digest(token)?;

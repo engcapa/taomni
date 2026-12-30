@@ -7073,6 +7073,15 @@
 - `[data-testid="backup-previous-panel"]` — display [optional] — F-BACKUP-1.backup-previous-panel
 - `[data-testid="backup-previous-clear"]` — interactive [optional] — F-BACKUP-1.backup-previous-clear
 - `[data-testid="backup-journal-phase"]` — interactive [optional] — F-BACKUP-1.backup-journal-phase
+- `[data-testid="backup-copy-next"]` — display [optional] — F-BACKUP-1.backup-copy-next
+- `[data-testid="backup-copy-apply"]` — display [optional] — F-BACKUP-1.backup-copy-apply
+- `[data-testid="backup-copy-result"]` — interactive [optional] — F-BACKUP-1.backup-copy-result
+- `[data-testid="backup-copy-family"]` — interactive [optional] — F-BACKUP-1.backup-copy-family
+- `[data-testid="backup-copy-file"]` — interactive [optional] — F-BACKUP-1.backup-copy-file
+- `[data-testid="backup-copy-both"]` — interactive [optional] — F-BACKUP-1.backup-copy-both
+- `[data-testid="backup-copy-members"]` — interactive [optional] — F-BACKUP-1.backup-copy-members
+- `[data-testid="backup-copy-journal"]` — interactive [optional] — F-BACKUP-1.backup-copy-journal
+- `[data-testid="backup-copy-history"]` — interactive [optional] — F-BACKUP-1.backup-copy-history
 - `[data-testid="backup-ordinal-guide"]` — display [optional] — F-BACKUP-1.backup-ordinal-guide
 - `[data-testid="backup-ordinal-stop"]` — display [optional] — F-BACKUP-1.backup-ordinal-stop
 - `[data-testid="backup-ordinal-records"]` — display [optional] — F-BACKUP-1.backup-ordinal-records

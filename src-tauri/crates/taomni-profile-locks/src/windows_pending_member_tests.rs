@@ -231,3 +231,6 @@ mod tail;
 mod group;
 #[path = "windows_pending_ordinal_tests.rs"]
 mod ordinal_tests;
+
+#[path = "windows_pending_copy_tests.rs"]
+mod copies;

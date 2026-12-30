@@ -1,3 +1,4 @@
+import { stagedCopiesEN, stagedCopiesZHCN } from "./orchestrationStagedCopies";
 import { stagedOrdinalEN, stagedOrdinalZHCN } from "./orchestrationStagedOrdinal";
 import { sessionDirectoryEN, sessionDirectoryZHCN } from "./orchestrationSessionDirectory";
 import { workerWordEN, workerWordZHCN } from "./orchestrationWorkerWord";
@@ -5,6 +6,7 @@ import { workbookDifferencesEN, workbookDifferencesZHCN } from "./orchestrationW
 import { wordTableEN, wordTableZHCN } from "./orchestrationWordTable";
 
 export const safetyEN = {
+  ...stagedCopiesEN,
   ...stagedOrdinalEN,
   ...sessionDirectoryEN,
   ...workerWordEN,
@@ -388,6 +390,7 @@ export const safetyEN = {
 };
 
 export const safetyZHCN: typeof safetyEN = {
+  ...stagedCopiesZHCN,
   ...stagedOrdinalZHCN,
   ...sessionDirectoryZHCN,
   ...workerWordZHCN,

@@ -8,6 +8,9 @@ use crate::committed_journal::{
 };
 use sha2::{Digest, Sha256};
 
+#[path = "windows_journal_families.rs"]
+mod families;
+use crate::committed_journal::staged_copies::{CopyFamily, CopyMember};
 #[path = "windows_journal_guards.rs"]
 mod guards;
 use guards::{Profile as PinnedProfile, Region, exact, item, note, size, verify_hash};
@@ -58,7 +61,15 @@ impl Stage {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Inspection {
+    Standard,
+    Ordinals,
+    Copies,
+}
+
 struct Journal {
+    mode: Inspection,
     base: PinnedProfile,
     plan: Plan,
     staging: Option<(Region, Region)>,
@@ -74,11 +85,11 @@ struct Journal {
 
 impl Journal {
     fn open(path: &Path, phase: Stage) -> io::Result<Self> {
-        Self::pin(path, phase, false)
+        Self::pin(path, phase, Inspection::Standard)
     }
 
-    fn pin(path: &Path, phase: Stage, inspect_ordinals: bool) -> io::Result<Self> {
-        if inspect_ordinals && !matches!(phase, Stage::Remaining(_)) {
+    fn pin(path: &Path, phase: Stage, mode: Inspection) -> io::Result<Self> {
+        if mode != Inspection::Standard && !matches!(phase, Stage::Remaining(_)) {
             return Err(unsafe_object());
         }
         let (base, plan) = PinnedProfile::open(path, phase)?;
@@ -105,7 +116,8 @@ impl Journal {
         {
             return Err(unsafe_object());
         }
-        let rolling = Region::open(
+        let rolling = families::pin(
+            mode,
             outer.path.join(ROLLING),
             MEMBERS.into_iter().chain(SESSION).chain(NOTES),
             volume,
@@ -124,7 +136,7 @@ impl Journal {
         let previous = has_previous
             .then(|| {
                 let names = MEMBERS.into_iter().filter(|_| phase != Stage::Original);
-                Region::open(folder, names, volume)
+                families::pin(mode, folder, names, volume)
             })
             .transpose()?;
         let progress = if matches!(
@@ -169,12 +181,16 @@ impl Journal {
                 permitted(record.name),
                 false,
             )?;
-            if matches!(phase, Stage::Remaining(_)) && !inspect_ordinals && entry.proof.change {
+            if matches!(phase, Stage::Remaining(_))
+                && mode == Inspection::Standard
+                && entry.proof.change
+            {
                 return Err(unsafe_object());
             }
             entries.insert(ordinal, entry);
         }
         Ok(Self {
+            mode,
             base,
             plan,
             staging,
@@ -281,6 +297,15 @@ impl Journal {
     }
 
     fn snapshot(&self, changed: Option<u32>) -> io::Result<Vec<u8>> {
+        self.snapshot_for(changed, None)
+    }
+
+    fn snapshot_for(&self, changed: Option<u32>, copy: Option<CopyMember>) -> io::Result<Vec<u8>> {
+        if copy.is_some() && (self.mode != Inspection::Copies || changed.is_some())
+            || changed.is_some() && self.mode == Inspection::Copies
+        {
+            return Err(unsafe_object());
+        }
         let base = &self.base;
         let mut out = base.check()?;
         self.outer.check(&base.owner)?;
@@ -305,7 +330,7 @@ impl Journal {
         } else if !self.plan.stage.is_empty() {
             return Err(unsafe_object());
         }
-        self.rolling.check(base, &mut out)?;
+        families::snapshot(self, &self.rolling, CopyFamily::Rolling, copy, &mut out)?;
         self.saved.check(base, &mut out)?;
         exact(
             &self.rolling.path,
@@ -316,7 +341,7 @@ impl Journal {
                 .map(|(name, _)| (*name).to_owned()),
         )?;
         if let Some(dir) = &self.previous {
-            dir.check(base, &mut out)?;
+            families::snapshot(self, dir, CopyFamily::Previous, copy, &mut out)?;
             if let Some(progress) = &self.progress {
                 if let Some(count) = self.published_companions {
                     progress.bind_publication(count, &mut out);

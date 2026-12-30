@@ -60,6 +60,7 @@ export function BackupJournalGuide() {
               <option value="published">{t("orchestration.publicationFinished")}</option>
               <option value="remainder">{t("orchestration.remainderPhase")}</option>
               <option value="companion">{t("orchestration.stageCompanionPhase")}</option>
+              <option value="copies">{t("orchestration.stagedCopyPhase")}</option>
               <option value="ordinal">{t("orchestration.stageOrdinalPhase")}</option>
               <option value="group">{t("orchestration.stageGroupPhase")}</option>
               <option value="tail">{t("orchestration.stageTailPhase")}</option>
@@ -71,6 +72,7 @@ export function BackupJournalGuide() {
           <p>{t(phase === "closed" ? "orchestration.closedScope"
             : phase === "remainder" ? "orchestration.remainderScope"
             : phase === "companion" ? "orchestration.stageCompanionScope"
+            : phase === "copies" ? "orchestration.stagedCopyScope"
             : phase === "ordinal" ? "orchestration.stageOrdinalScope"
             : phase === "group" ? "orchestration.stageGroupScope"
             : phase === "tail" ? "orchestration.stageTailScope"
@@ -83,7 +85,8 @@ export function BackupJournalGuide() {
           {phase === "closed" ? <BackupClosedGuide />
             : phase === "remainder" ? <BackupStagedRemainderGuide />
             : phase === "companion" ? <BackupStagedCompanionGuide />
-            : phase === "ordinal" ? <BackupStagedOrdinalGuide />
+            : phase === "copies" ? <BackupStagedOrdinalGuide key="copies" copies />
+            : phase === "ordinal" ? <BackupStagedOrdinalGuide key="ordinal" />
             : phase === "group" ? <BackupStagedGroupGuide />
             : phase === "tail" ? <BackupStagedTailGuide />
             : phase === "replaced" ? <BackupReplacedGuide />

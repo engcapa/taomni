@@ -1,0 +1,183 @@
+//! A former Agent copy and a published Agent copy may have identical
+//! names, lengths and bytes. Neither stands in for the other.
+use super::{LIMIT, MEMBERS};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CopyFamily {
+    Previous,
+    Rolling,
+}
+
+impl CopyFamily {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Previous => "previous",
+            Self::Rolling => "rolling",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CopyMember {
+    pub family: CopyFamily,
+    pub name: &'static str,
+    pub bytes: u64,
+    pub shared_read: bool,
+}
+
+impl CopyMember {
+    pub(crate) fn matches(&self, family: CopyFamily, name: &str) -> bool {
+        self.family == family && self.name == name
+    }
+}
+
+// This is the verified rotation order. A previous family is optional.
+// A published primary must exist. Its sidecars were published first.
+pub(crate) fn complete(rows: &[CopyMember], old: &[&str], published: &[&str]) -> bool {
+    if old.len() > MEMBERS.len()
+        || published.len() > MEMBERS.len()
+        || rows.len() != old.len() + published.len()
+        || old.first().is_some_and(|v| *v != MEMBERS[0])
+        || published.last().copied() != Some(MEMBERS[0])
+    {
+        return false;
+    }
+    let mut budget = LIMIT;
+    let expected = MEMBERS
+        .into_iter()
+        .filter(|n| old.contains(n))
+        .map(|name| (CopyFamily::Previous, name))
+        .chain(
+            MEMBERS
+                .into_iter()
+                .rev()
+                .filter(|n| published.contains(n))
+                .map(|name| (CopyFamily::Rolling, name)),
+        )
+        .collect::<Vec<_>>();
+    expected.len() == rows.len()
+        && rows
+            .iter()
+            .zip(expected)
+            .enumerate()
+            .all(|(i, (row, (family, name)))| {
+                let declared = if i < old.len() {
+                    old[i]
+                } else {
+                    published[i - old.len()]
+                };
+                if !row.matches(family, name)
+                    || name != declared
+                    || (name == MEMBERS[0] && row.bytes == 0)
+                {
+                    return false;
+                }
+                let Some(remaining) = budget.checked_sub(row.bytes) else {
+                    return false;
+                };
+                budget = remaining;
+                true
+            })
+}
+
+pub(crate) fn protected(rows: &[CopyMember], chosen: CopyMember) -> Option<Vec<CopyMember>> {
+    if !chosen.shared_read || !MEMBERS.contains(&chosen.name) {
+        return None;
+    }
+    let mut after = rows.to_owned();
+    let mut found = after
+        .iter_mut()
+        .filter(|file| file.matches(chosen.family, chosen.name));
+    let only = found.next()?;
+    if *only != chosen || found.next().is_some() {
+        return None;
+    }
+    only.shared_read = false;
+    Some(after)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn member(family: CopyFamily, name: &'static str) -> CopyMember {
+        CopyMember {
+            family,
+            name,
+            bytes: 24,
+            shared_read: true,
+        }
+    }
+
+    #[test]
+    fn r1051_published_and_previous_files_keep_the_original_rotation_order_and_exact_budget() {
+        let [main, wal, shm, log] = MEMBERS;
+        let old = [main, shm];
+        let new = [log, wal, main];
+        let rows = [
+            member(CopyFamily::Previous, main),
+            member(CopyFamily::Previous, shm),
+            member(CopyFamily::Rolling, log),
+            member(CopyFamily::Rolling, wal),
+            member(CopyFamily::Rolling, main),
+        ];
+        assert!(complete(&rows, &old, &new));
+        assert!(complete(&rows[2..], &[], &new));
+        assert!(!complete(&rows[1..], &[shm], &new));
+        assert!(!complete(&rows[..4], &old, &[log, wal]));
+        for i in 0..rows.len() {
+            let mut changed = rows;
+            changed[i].bytes = LIMIT;
+            assert!(!complete(&changed, &old, &new));
+            changed = rows;
+            changed[i].bytes = 0;
+            assert_eq!(complete(&changed, &old, &new), changed[i].name != main);
+            for j in 0..i {
+                changed = rows;
+                changed.swap(i, j);
+                assert!(!complete(&changed, &old, &new));
+            }
+        }
+        assert!(!complete(&rows, &[main, main], &new));
+        assert!(!complete(&rows, &old, &[wal, log, main]));
+        assert!(!complete(&rows, &old, &["notes.db", wal, main]));
+    }
+
+    #[test]
+    fn r1051_equal_file_names_and_bytes_still_require_one_exact_read_shared_role() {
+        let pair = [
+            member(CopyFamily::Previous, MEMBERS[0]),
+            member(CopyFamily::Rolling, MEMBERS[0]),
+        ];
+        for mask in 0..4 {
+            let mut rows = pair;
+            for (i, r) in rows.iter_mut().enumerate() {
+                r.shared_read = mask & (1 << i) != 0;
+            }
+            for (i, choice) in pair.iter().enumerate() {
+                let outcome = protected(&rows, *choice);
+                assert_eq!(outcome.is_some(), rows[i].shared_read);
+                if let Some(after) = outcome {
+                    assert!(!after[i].shared_read);
+                    assert_eq!(after[1 - i], rows[1 - i]);
+                    assert!(protected(&after, *choice).is_none());
+                }
+            }
+        }
+        let mut invalid = pair[0];
+        invalid.bytes += 1;
+        assert!(protected(&pair, invalid).is_none());
+        assert!(protected(&[pair[0], pair[0]], pair[0]).is_none());
+        assert!(protected(&pair, member(CopyFamily::Previous, "notes.db")).is_none());
+        assert!(
+            protected(
+                &pair,
+                CopyMember {
+                    shared_read: false,
+                    ..pair[1]
+                }
+            )
+            .is_none()
+        );
+    }
+}

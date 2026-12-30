@@ -1,3 +1,4 @@
+backup::restore::journal::pending_stage::tests::r1051_any_shared_agent_copy_stops_the_restart_before_rewriting_the_source_record
 orchestration::file_stat::tests::listing::limit_tests::edges::r986_duplicate_confirms_serialize_and_partial_delivery_rechecks_after_commit
 orchestration::file_stat::tests::listing::limit_tests::edges::r986_no_plain_names_or_reusable_lease_in_history_and_no_grant_restored_from_backup
 orchestration::file_stat::tests::listing::limit_tests::edges::r986_only_original_main_owner_revision_and_live_subscription_can_commit

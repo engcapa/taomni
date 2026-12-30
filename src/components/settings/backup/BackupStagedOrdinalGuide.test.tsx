@@ -207,3 +207,104 @@ it("preserves IME Escape, returns focus on cancellation and clears the guide on 
   expect(screen.queryByTestId("backup-journal-toggle")).toBeNull();
   expect(controls.invoke).not.toHaveBeenCalled();
 });
+
+const copy = (name: string) => screen.getByTestId("backup-copy-" + name);
+const absent = (name: string) => screen.queryByTestId("backup-copy-" + name);
+const selectCopy = (name: string, value: string) => fireEvent.change(copy(name), { target: { value } });
+const confirmCopy = () => {
+  for (const name of ["both", "members", "journal", "history"]) {
+    expect(absent("apply")).toBeNull();
+    expect(copy(name)).toBeEnabled();
+    fireEvent.click(copy(name));
+  }
+};
+
+function copies(layout: string) {
+  open();
+  phase("copies");
+  pick("layout", layout);
+  pick("source", "originals");
+  selectCopy("result", "eligible");
+  selectCopy("family", "previous");
+  selectCopy("file", "orchestration.db");
+}
+
+it.each([
+  ["one", 1, 0], ["two", 2, 0], ["three", 3, 0], ["twoOne", 2, 1], ["threeOne", 3, 1], ["threeTwo", 3, 2],
+] as const)("separates both copies and the numbered review for the %s layout", (layout, count, cleared) => {
+  render(<BackupPreviousAgents />);
+  copies(layout);
+  expect(field("command")).toHaveTextContent("--staged-copies <id> --staged-files " + count + " --cleared " + cleared);
+  expect(field("command").textContent?.includes("--tail-sha256 <tail>")).toBe(cleared > 0);
+  expect(field("check")).toHaveTextContent("scope=staged-copy");
+  expect(missing("result")).toBeNull();
+  for (const name of ["members", "journal", "history"]) expect(copy(name)).toBeDisabled();
+  confirmCopy();
+  expect(copy("apply")).toHaveTextContent("--family previous --agent-file orchestration.db --bytes <bytes>");
+  expect(copy("apply")).toHaveTextContent("--verified-both-families --verified-all-members");
+  expect(copy("apply")).not.toHaveTextContent("--ordinal");
+  selectCopy("family", "rolling");
+  expect(copy("file")).toHaveValue("");
+  expect(absent("apply")).toBeNull();
+  selectCopy("file", "orchestration.db");
+  expect(copy("both")).not.toBeChecked();
+  confirmCopy();
+  expect(copy("apply")).toHaveTextContent("--family rolling --agent-file orchestration.db --bytes <bytes>");
+  phase("ordinal");
+  expect(field("layout")).toHaveValue("");
+  expect(absent("apply")).toBeNull();
+  expect(missing("command")).toBeNull();
+  expect(controls.invoke).not.toHaveBeenCalled();
+});
+
+it("withdraws the final command for every changed selector and review prerequisite", () => {
+  render(<BackupPreviousAgents />);
+  copies("threeOne");
+  expect(within(copy("file")).getAllByRole("option")).toHaveLength(5);
+  for (const suffix of ["-journal", "-shm", "-wal", ""]) {
+    selectCopy("file", "orchestration.db" + suffix);
+    expect(copy("both")).not.toBeChecked();
+    confirmCopy();
+    expect(copy("apply")).toHaveTextContent("--agent-file orchestration.db" + suffix + " --bytes <bytes>");
+    fireEvent.click(copy("both"));
+    for (const name of ["members", "journal", "history"]) {
+      expect(copy(name)).not.toBeChecked();
+      expect(copy(name)).toBeDisabled();
+    }
+    expect(absent("apply")).toBeNull();
+  }
+  confirmCopy();
+  for (const mode of ["blocked", "changed", "incomplete", "applied", "verified"]) {
+    selectCopy("result", mode);
+    expect(copy("next")).toBeVisible();
+    expect(absent("apply")).toBeNull();
+    expect(absent("family")).toBeNull();
+  }
+  expect(copy("next")).toHaveTextContent("remainingCopyChanges=0");
+  selectCopy("result", "eligible");
+  expect(copy("family")).toHaveValue("");
+  pick("source", "unknown");
+  expect(field("missing")).toBeVisible();
+  expect(absent("result")).toBeNull();
+  expect(missing("command")).toBeNull();
+  expect(controls.invoke).not.toHaveBeenCalled();
+});
+
+it("keeps access local to the current unlocked Windows owner and respects composition and focus", () => {
+  render(<BackupPreviousAgents />);
+  copies("twoOne");
+  confirmCopy();
+  act(() => setLocale("zh-CN"));
+  expect(copy("apply")).toHaveTextContent("用所选代次及文件对应的值替换");
+  fireEvent.keyDown(copy("history"), { key: "Escape", isComposing: true });
+  expect(copy("apply")).toBeVisible();
+  fireEvent.keyDown(copy("history"), { key: "Escape" });
+  expect(toggle()).toHaveFocus();
+  expect(absent("apply")).toBeNull();
+  copies("one");
+  confirmCopy();
+  act(() => vault.setState({ state: "locked", securityEpoch: vault.getState().securityEpoch + 1 }));
+  expect(absent("apply")).toBeNull();
+  expect(missing("guide")).toBeNull();
+  expect(controls.invoke).not.toHaveBeenCalled();
+});

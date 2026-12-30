@@ -2,6 +2,7 @@
 // byte counts, object IDs or approval tokens in this window.
 import { useState } from "react";
 import { useT } from "../../../lib/i18n";
+import { BackupStagedCopyChoice } from "./BackupStagedCopyChoice";
 
 const layouts = [
   { id: "one", count: 1, cleared: 0, label: "orchestration.stageOrdinalOne" },
@@ -24,7 +25,7 @@ const help = {
   verified: "orchestration.stageOrdinalNext",
 } as const;
 
-export function BackupStagedOrdinalGuide() {
+export function BackupStagedOrdinalGuide({ copies = false }: { copies?: boolean }) {
   const t = useT();
   const [choice, setChoice] = useState("");
   const layout = layouts.find((item) => item.id === choice);
@@ -38,12 +39,12 @@ export function BackupStagedOrdinalGuide() {
           {layouts.map((item) => <option key={item.id} value={item.id}>{t(item.label)}</option>)}
         </select>
       </label>
-      {layout && <Evidence key={layout.id} layout={layout} />}
+      {layout && <Evidence key={layout.id} layout={layout} copies={copies} />}
     </div>
   );
 }
 
-function Evidence({ layout }: { layout: Layout }) {
+function Evidence({ layout, copies }: { layout: Layout; copies: boolean }) {
   const t = useT();
   const [source, setSource] = useState("");
   const { count, cleared } = layout;
@@ -72,12 +73,12 @@ function Evidence({ layout }: { layout: Layout }) {
       </p>}
       {source === "originals" && <>
         <code className="block select-text break-all" data-testid="backup-ordinal-command">
-          {executable + "--staged-ordinals" + args + directory + " --json"}
+          {executable + (copies ? "--staged-copies" : "--staged-ordinals") + args + directory + " --json"}
         </code>
-        <p data-testid="backup-ordinal-check">{t("orchestration.stageOrdinalCheck", {
+        <p data-testid="backup-ordinal-check">{t(copies ? "orchestration.stagedCopyCheck" : "orchestration.stageOrdinalCheck", {
           count, cleared, partial: String(partial), names: names.join(", "),
         })}</p>
-        <Result args={args} layout={layout} />
+        {copies ? <BackupStagedCopyChoice args={args} /> : <Result args={args} layout={layout} />}
       </>}
     </>
   );

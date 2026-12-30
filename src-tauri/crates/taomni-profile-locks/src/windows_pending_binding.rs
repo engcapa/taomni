@@ -92,7 +92,7 @@ impl Original<'_> {
         package: [u8; 32],
         left: &mut u64,
     ) -> io::Result<[u8; 32]> {
-        self.signature_for(commit, package, left, false)
+        self.signature_for(commit, package, left, Inspection::Standard)
     }
 
     fn signature_for(
@@ -100,7 +100,7 @@ impl Original<'_> {
         commit: [u8; 32],
         package: [u8; 32],
         left: &mut u64,
-        inspect_ordinals: bool,
+        mode: Inspection,
     ) -> io::Result<[u8; 32]> {
         let mut sink = Sha256::new();
         sink.update(b"taomni.agent.pending.committed.v1\0");
@@ -166,16 +166,20 @@ impl Original<'_> {
             sink.update(b"family\0");
             for (name, value) in &region.entries {
                 if let Some(entry) = value {
-                    file(&mut sink, self.owner, name, entry)?;
+                    let role = if mode == Inspection::Copies {
+                        permitted(name)
+                    } else {
+                        Role::Private
+                    };
+                    record_file(&mut sink, self.owner, name, entry, role)?;
                 }
             }
         }
         for (n, record) in &self.plan.numbered {
             let entry = self.numbered.get(n).ok_or_else(unsafe_object)?;
-            // The original signature authenticates object identity. Only
-            // the separate ordinal reader can tolerate an Agent file whose
-            // current descriptor also passes the strict read-sharing check.
-            let role = if inspect_ordinals {
+            // Only the original pending readers with a complete second
+            // record can observe a read-shared numbered Agent file.
+            let role = if mode != Inspection::Standard {
                 permitted(record.name)
             } else {
                 Role::Private
@@ -193,7 +197,10 @@ pub(super) fn verify(
     stage: [u8; 32],
     left: &mut u64,
 ) -> io::Result<[u8; 32]> {
-    verify_mode(journal, commit, stage, left, false)
+    if journal.mode != Inspection::Standard {
+        return Err(unsafe_object());
+    }
+    verify_mode(journal, commit, stage, left)
 }
 
 pub(super) fn verify_mode(
@@ -201,7 +208,6 @@ pub(super) fn verify_mode(
     commit: [u8; 32],
     stage: [u8; 32],
     left: &mut u64,
-    inspect_ordinals: bool,
 ) -> io::Result<[u8; 32]> {
     Original {
         owner: &journal.base.owner,
@@ -213,7 +219,7 @@ pub(super) fn verify_mode(
         previous: journal.previous.as_ref().ok_or_else(unsafe_object)?,
         numbered: &journal.entries,
     }
-    .signature_for(commit, stage, left, inspect_ordinals)
+    .signature_for(commit, stage, left, journal.mode)
 }
 
 // In-memory authority only. Capture requires the original, still-present

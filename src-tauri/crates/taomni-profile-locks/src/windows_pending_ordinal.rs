@@ -12,7 +12,7 @@ pub struct OrdinalReview {
     pub previous_files: usize,
 }
 
-struct Custody {
+pub(super) struct Custody {
     staged: Package,
     commit: [u8; 32],
     original: [u8; 32],
@@ -20,9 +20,56 @@ struct Custody {
 }
 
 impl Custody {
-    fn evidence(&self, journal: &Journal) -> io::Result<Vec<u8>> {
+    pub(super) fn pin(
+        path: &Path,
+        commit: [u8; 32],
+        original: [u8; 32],
+        cleared: usize,
+        tail: Option<[u8; 32]>,
+        mode: Inspection,
+    ) -> io::Result<(Journal, Self, Layout)> {
+        if !matches!(mode, Inspection::Ordinals | Inspection::Copies) {
+            return Err(unsafe_object());
+        }
+        group::records(commit, original, tail)?;
+        if (cleared > 0) != tail.is_some() || cleared > 2 {
+            return Err(unsafe_object());
+        }
+        let journal = Journal::pin(path, Stage::Remaining(commit), mode)?;
+        let names = pending_primaries(&journal.plan).ok_or_else(unsafe_object)?;
+        let layout = Layout::custody(&names, cleared).ok_or_else(unsafe_object)?;
+        let staged = Package::group(path, journal.base.volume, layout)?;
+        let tail = match (layout.prefix, tail) {
+            (None, None) => None,
+            (Some(phase), Some(record)) => Some(Tail {
+                phase,
+                record,
+                member: TailPrimary::Agent,
+            }),
+            _ => return Err(unsafe_object()),
+        };
+        let guard = Custody {
+            staged,
+            commit,
+            original,
+            tail,
+        };
+        Ok((journal, guard, layout))
+    }
+
+    pub(super) fn remaining(&self, layout: Layout) -> io::Result<Vec<Member>> {
+        let rows = self.staged.group_rows(layout)?;
+        layout.inspect(&rows).ok_or_else(unsafe_object)?;
+        Ok(rows)
+    }
+
+    pub(super) fn evidence(&self, journal: &Journal) -> io::Result<Vec<u8>> {
         let base = &journal.base;
-        let mut out = Vec::from(b"taomni.pending.numbered.v1\0");
+        let mut out = match journal.mode {
+            Inspection::Ordinals => Vec::from(b"taomni.pending.numbered.v1\0"),
+            Inspection::Copies => Vec::from(b"taomni.pending.copies.v1\0"),
+            _ => return Err(unsafe_object()),
+        };
         out.extend_from_slice(&self.commit);
         out.extend_from_slice(&self.original);
         if let Some(tail) = &self.tail {
@@ -33,7 +80,7 @@ impl Custody {
         Ok(out)
     }
 
-    fn verify(&self, journal: &Journal, stable: &[u8]) -> io::Result<()> {
+    pub(super) fn verify(&self, journal: &Journal, stable: &[u8]) -> io::Result<()> {
         let base = &journal.base;
         let mut left = LIMIT;
         let identity = self
@@ -46,7 +93,7 @@ impl Custody {
             ),
             None => (identity, self.original),
         };
-        if binding::verify_mode(journal, self.commit, stage, &mut left, true)? != authority
+        if binding::verify_mode(journal, self.commit, stage, &mut left)? != authority
             || journal.verify_budget(left)?.is_some()
             || self.evidence(journal)? != stable
         {
@@ -68,38 +115,14 @@ pub fn review_pending_ordinals(
     selected: Option<&JournalMember>,
     confirm: impl FnOnce(&OrdinalReview, &[u8]) -> bool,
 ) -> io::Result<Option<OrdinalReview>> {
-    group::records(commit, original, tail)?;
-    if (cleared > 0) != tail.is_some() || cleared > 2 {
-        return Err(unsafe_object());
-    }
-    let mut journal = Journal::pin(path, Stage::Remaining(commit), true)?;
-    let names = pending_primaries(&journal.plan).ok_or_else(unsafe_object)?;
-    let layout = Layout::custody(&names, cleared).ok_or_else(unsafe_object)?;
-    let staged = Package::group(path, journal.base.volume, layout)?;
-    let tail = match (layout.prefix, tail) {
-        (None, None) => None,
-        (Some(phase), Some(record)) => Some(Tail {
-            phase,
-            record,
-            member: TailPrimary::Agent,
-        }),
-        _ => return Err(unsafe_object()),
-    };
-    let guard = Custody {
-        staged,
-        commit,
-        original,
-        tail,
-    };
+    let (mut journal, guard, layout) =
+        Custody::pin(path, commit, original, cleared, tail, Inspection::Ordinals)?;
     let stable = guard.evidence(&journal)?;
     let approved = journal.snapshot(None)?;
     guard.verify(&journal, &stable)?;
-    let remaining = guard.staged.group_rows(layout)?;
+    let remaining = guard.remaining(layout)?;
     let numbered = journal.review()?;
-    if layout.inspect(&remaining).is_none()
-        || numbered.members.is_empty()
-        || journal.snapshot(None)? != approved
-    {
+    if numbered.members.is_empty() || journal.snapshot(None)? != approved {
         return Err(unsafe_object());
     }
     let mut view = OrdinalReview {

@@ -22,6 +22,9 @@ const BLOCKED: &str = concat!(
     "preview --staged-group <primary> <id> with --staged-files <original-count> --cleared 0 ",
     "and both original records. Use --cleared 1 only if Notes alone was removed first, with ",
     "the matching independent --tail-sha256. Review every member again before each single change. ",
+    "Before any staged or numbered review, inspect shared previous or rolling Agent files using ",
+    "--staged-copies <id> --staged-files <original-count> --cleared <count> with the same ",
+    "independent records and the exact tail proof after any removal. ",
     "Never use a current file as its own proof. Stop if any history is unknown or writable."
 );
 
@@ -47,6 +50,32 @@ fn exists(path: &Path) -> Result<bool, String> {
     }
 }
 
+// Only the Agent members are in the offline copy scope. Check all
+// existing files before recovery can rewrite the original journal.
+// Missing members do not grant authority to create or replace them.
+fn check_family(mut present: impl FnMut(&str) -> Result<bool, String>) -> Result<(), String> {
+    for name in crate::orchestration::store::snapshot::MEMBERS {
+        present(name)?;
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn check_copies(root: &Path, journal: &RestoreJournal) -> Result<(), String> {
+    let saved = journal.agent_copies.as_ref().ok_or(BLOCKED)?.safety(root)?;
+    let archive = saved.join("previous-agent");
+    let rolling = root.join("backups/pre_restore_safety_copy");
+    for path in [archive, rolling] {
+        if exists(&path)? {
+            no_symlink_ancestors(&path)?;
+            let folder = Directory::open(&path)?;
+            check_family(|name| folder.member(&path.join(name)))?;
+            folder.verify()?;
+        }
+    }
+    Ok(())
+}
+
 #[cfg(windows)]
 pub(super) fn preflight(root: &Path, journal: &RestoreJournal) -> Result<(), String> {
     let pending = root.join(PENDING_RESTORE_DIR);
@@ -59,6 +88,7 @@ pub(super) fn preflight(root: &Path, journal: &RestoreJournal) -> Result<(), Str
             // The original restart path may already have removed some
             // private files. Missing files confer no new offline authority.
             // Never require a new receipt for a private legacy restart.
+            check_copies(root, journal)?;
             no_symlink_ancestors(&pending)?;
             let original = Directory::open(&pending)?;
             let folder = pending.join("databases");
@@ -250,6 +280,59 @@ mod tests {
             "two independently",
         ] {
             assert!(BLOCKED.contains(marker));
+        }
+    }
+
+    #[test]
+    fn r1051_any_shared_agent_copy_stops_the_restart_before_rewriting_the_source_record() {
+        let mut seen = Vec::new();
+        check_family(|name| {
+            seen.push(name.to_owned());
+            Ok(false)
+        })
+        .unwrap();
+        assert_eq!(seen.len(), 4);
+        for member in [
+            "orchestration.db",
+            "orchestration.db-wal",
+            "orchestration.db-shm",
+            "orchestration.db-journal",
+        ] {
+            let denied = check(
+                true,
+                true,
+                || Ok(false),
+                || Ok(true),
+                || {
+                    check_family(|name| {
+                        if name == member {
+                            Err("sensitive source".into())
+                        } else {
+                            Ok(true)
+                        }
+                    })
+                },
+            )
+            .unwrap_err();
+            for text in [
+                "--staged-copies <id>",
+                "--cleared <count>",
+                "--staged-files <original-count>",
+                "--tail-sha256",
+                "--commit-sha256",
+                "--stage-sha256",
+            ] {
+                assert!(denied.contains(text));
+            }
+            for text in [
+                "sensitive source",
+                "--protect-staged-copy",
+                "--confirm-review",
+                "--family ",
+                "S-1-",
+            ] {
+                assert!(!denied.contains(text));
+            }
         }
     }
 

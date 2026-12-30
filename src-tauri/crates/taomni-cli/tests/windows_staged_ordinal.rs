@@ -16,7 +16,8 @@ use std::{
 };
 use taomni_profile_locks::windows_private_files::{create_sqlite_directory, read_private};
 
-fn call(
+fn request(
+    copies: bool,
     root: &Path,
     keys: &[String; 3],
     cleared: usize,
@@ -27,10 +28,11 @@ fn call(
     cli.args([
         "orchestration",
         "profile-privacy",
-        if apply.is_some() {
-            "--protect-staged-ordinal"
-        } else {
-            "--staged-ordinals"
+        match (copies, apply.is_some()) {
+            (true, true) => "--protect-staged-copy",
+            (true, false) => "--staged-copies",
+            (false, true) => "--protect-staged-ordinal",
+            (false, false) => "--staged-ordinals",
         },
         ID,
         "--staged-files",
@@ -48,16 +50,17 @@ fn call(
     cli.arg("--verified-independent-record");
     if let Some((number, size, _)) = apply {
         cli.args([
-            "--ordinal",
+            if copies { "--family" } else { "--ordinal" },
             number,
             "--agent-file",
             DB,
             "--bytes",
             size,
-            "--verified-all-members",
-            FLAGS[0],
-            FLAGS[1],
         ]);
+        if copies {
+            cli.arg("--verified-both-families");
+        }
+        cli.args(["--verified-all-members", FLAGS[0], FLAGS[1]]);
     }
     cli.arg("--profile-dir").arg(root);
     if let Some((_, _, token)) = apply {
@@ -112,7 +115,18 @@ fn call(
     ] {
         assert_eq!(answer[key], true);
     }
-    assert_eq!(answer["scope"], "staged-ordinal");
+    assert_eq!(
+        answer["scope"],
+        if copies {
+            "staged-copy"
+        } else {
+            "staged-ordinal"
+        }
+    );
+    if copies {
+        assert_eq!(answer["numberedChanged"], false);
+        assert_eq!(answer["familiesAttested"], apply.is_some());
+    }
     assert_eq!(answer["tailMatched"], cleared > 0);
     for key in ["applied", "membersAttested", "readOnlyHistoryAttested"] {
         assert_eq!(answer[key], apply.is_some());
@@ -121,7 +135,9 @@ fn call(
     assert_eq!(row["stagedFiles"], 3);
     assert_eq!(row["cleared"], cleared);
     assert_eq!(row["id"], ID);
-    assert_eq!(row["previousFiles"], 0);
+    if !copies {
+        assert_eq!(row["previousFiles"], 0);
+    }
     assert_eq!(row["guardedFiles"], 2);
     let names = remaining(cleared);
     assert_eq!(
@@ -144,7 +160,33 @@ fn call(
         row["remainingChanges"],
         usize::from(member["change"] == true)
     );
+    if copies {
+        assert_eq!(member["change"], true);
+        assert!(member["review"].is_null());
+        let entries = row["copies"].as_array().unwrap();
+        assert_eq!(entries.len(), 1);
+        let copy = &entries[0];
+        assert_eq!(copy["family"], "rolling");
+        assert_eq!(copy["name"], DB);
+        assert_eq!(copy["bytes"], ORIGINAL.len().to_string());
+        assert!(copy["readShared"].is_boolean());
+        assert_eq!(
+            row["remainingCopyChanges"],
+            usize::from(copy["readShared"] == true)
+        );
+        return copy.clone();
+    }
     member.clone()
+}
+
+fn call(
+    root: &Path,
+    keys: &[String; 3],
+    cleared: usize,
+    apply: Option<(&str, &str, &str)>,
+    code: i32,
+) -> Value {
+    request(false, root, keys, cleared, apply, code)
 }
 
 fn remaining(n: usize) -> &'static [&'static str] {
@@ -157,6 +199,10 @@ fn remaining(n: usize) -> &'static [&'static str] {
 }
 
 fn check(cleared: usize) {
+    verify(cleared, false)
+}
+
+fn verify(cleared: usize, copies: bool) {
     let profile =
         Disposable(std::env::temp_dir().join(format!("taomni-ordinal-{}", uuid::Uuid::new_v4())));
     let root = &profile.0;
@@ -202,6 +248,53 @@ fn check(cleared: usize) {
             .collect::<Vec<_>>()
     };
     let before = snapshot();
+    if copies {
+        let rolling = root.join("backups/pre_restore_safety_copy").join(DB);
+        share(&rolling, "*S-1-1-0:R");
+        call(root, &keys, cleared, None, 3);
+        let first = request(true, root, &keys, cleared, None, 0);
+        assert_eq!(first["readShared"], true);
+        let token = first["review"].as_str().unwrap();
+        assert_eq!(token.len(), 64);
+        let apply = |family, bytes, proof, code| {
+            request(
+                true,
+                root,
+                &keys,
+                cleared,
+                Some((family, bytes, proof)),
+                code,
+            )
+        };
+        apply("4", "14", token, 2);
+        apply("previous", "14", token, 4);
+        apply("rolling", "13", token, 4);
+        if cleared > 0 {
+            request(true, root, &keys, 0, None, 3);
+        }
+        for i in 0..if cleared == 0 { 2 } else { 3 } {
+            let mut wrong = keys.clone();
+            wrong[i] = "5".repeat(64);
+            request(true, root, &wrong, cleared, None, 3);
+        }
+        share(&dir.join(DB), "*S-1-5-32-545:R");
+        apply("rolling", "14", token, 4);
+        let reread = request(true, root, &keys, cleared, None, 0);
+        let fresh = reread["review"].as_str().unwrap();
+        assert_ne!(token, fresh);
+        let done = apply("rolling", "14", fresh, 0);
+        assert_eq!(done["readShared"], false);
+        assert!(done.get("review").is_none());
+        apply("rolling", "14", fresh, 4);
+        assert_eq!(request(true, root, &keys, cleared, None, 0), done);
+        assert_eq!(read_private(&rolling, 64).unwrap(), ORIGINAL);
+        assert!(read_private(&selected, 64).is_err());
+        assert!(read_private(&dir.join(DB), 64).is_err());
+        assert_eq!(snapshot(), before);
+        call(root, &keys, cleared, Some(("4", "14", fresh)), 4);
+        assert_eq!(call(root, &keys, cleared, None, 0)["change"], true);
+        return;
+    }
     let first = call(root, &keys, cleared, None, 0);
     let proof = first["review"].as_str().unwrap();
     assert_eq!(proof.len(), 64);
@@ -250,4 +343,19 @@ fn windows_cli_pending_ordinal_rechecks_the_exact_receipt_after_each_authorized_
     assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
     check(1);
     check(2);
+}
+
+#[test]
+#[ignore = "Hosted Windows only. Match the rolling copy and refuse cross-family and ordinal review reuse"]
+fn windows_cli_pending_copies_protect_only_one_exact_published_agent_role() {
+    assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+    verify(0, true);
+}
+
+#[test]
+#[ignore = "Hosted Windows only. Each partial staging set requires its original receipt"]
+fn windows_cli_pending_copies_require_the_original_prefix_proof_and_current_snapshot() {
+    assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+    verify(1, true);
+    verify(2, true);
 }

@@ -17,6 +17,10 @@ mod replaced_member;
 mod restore_parent;
 #[path = "profile_rotating_member.rs"]
 mod rotating_member;
+#[path = "profile_staged_copies.rs"]
+mod staged_copies;
+#[path = "profile_staged_evidence.rs"]
+mod staged_evidence;
 #[path = "profile_staged_group.rs"]
 mod staged_group;
 #[path = "profile_staged_ordinal.rs"]
@@ -57,6 +61,12 @@ fn failure(code: &str, status: u8) -> ExitCode {
 }
 
 pub(super) fn run(args: &[String]) -> ExitCode {
+    if args
+        .first()
+        .is_some_and(|s| matches!(s.as_str(), "--staged-copies" | "--protect-staged-copy"))
+    {
+        return staged_copies::run(args);
+    }
     if args
         .first()
         .is_some_and(|s| matches!(s.as_str(), "--staged-ordinals" | "--protect-staged-ordinal"))

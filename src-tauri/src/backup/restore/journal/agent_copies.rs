@@ -58,7 +58,7 @@ impl Rotation {
         })
     }
 
-    fn safety(&self, root: &Path) -> Result<PathBuf> {
+    pub(super) fn safety(&self, root: &Path) -> Result<PathBuf> {
         let key = self.directory.strip_prefix("restore-").ok_or(ERROR)?;
         let uuid = uuid::Uuid::parse_str(key).map_err(|_| ERROR)?;
         if key != uuid.to_string() || uuid.get_version_num() != 4 {
@@ -118,7 +118,9 @@ const BLOCKED: &str = concat!(
     "use --agent-published-members. If either control is missing, stop using these commands. ",
     "Only if the original committed journal remains and both the intent and staging are absent, ",
     "preserve independent evidence and use --agent-closed-members --commit-sha256 <trusted-digest>. ",
-    "If the instruction is gone and staging remains, check shared numbered Agent files first. ",
+    "If the instruction is gone and staging remains, check both Agent backup families using ",
+    "--staged-copies <id> with the same independent records and counts before numbered files. ",
+    "After the previous and rolling Agent copies are private, check shared numbered Agent files. ",
     "Use --staged-ordinals <id> --staged-files <original-count> --cleared <count> only with ",
     "independently preserved --commit-sha256 and --stage-sha256 records. After any staged removal ",
     "also require --tail-sha256 for exactly that step. Keep every surviving file unchanged. ",

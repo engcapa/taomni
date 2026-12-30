@@ -8,6 +8,8 @@ use std::{
     path::Path,
 };
 
+#[path = "staged_copies.rs"]
+pub(crate) mod staged_copies;
 #[path = "staged_group.rs"]
 pub(crate) mod staged_group;
 
