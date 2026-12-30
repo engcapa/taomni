@@ -1,4 +1,4 @@
-//! V2 stays read-only. A v3 verification receipt needs a distinct
+//! V2 stays read-only. V3 and v4 verification receipts need a distinct
 //! owner decision. Neither can authorize restoration or cleanup.
 use super::*;
 use crate::orchestration::{
@@ -9,6 +9,36 @@ use crate::orchestration::{
 #[path = "index_observation.rs"]
 mod history;
 
+// The owner must return precisely the ordered, redacted entries that
+// were shown. There is no unchecked caller-supplied name or object ID.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(in crate::orchestration) struct ReviewedEntry {
+    position: u16,
+    role: Role,
+    state: State,
+}
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Role {
+    Ordinary,
+    Skipped,
+    Intent,
+    Disk,
+}
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum State {
+    Unchanged,
+    ContentOnly,
+    ModeOnly,
+    ContentAndMode,
+    IndexOnly,
+    Present,
+    Missing,
+    DiskOnly,
+}
+
 #[derive(Serialize, PartialEq, Eq)]
 pub(super) struct Evidence {
     prior: Option<IndexWitness>,
@@ -16,6 +46,8 @@ pub(super) struct Evidence {
     // Omitted for v2. Preserve the old evidence shape and fingerprint.
     #[serde(skip_serializing_if = "Option::is_none")]
     v3: Option<history::History>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    v4: Option<history::History>,
 }
 
 impl Evidence {
@@ -30,20 +62,30 @@ impl Evidence {
         let prior = staging::load(s, artifact)?;
         if let Some(proof) = &prior
             && (proof.v3() != (basis == Basis::IndexV3)
+                || proof.v4() != (basis == Basis::IndexV4)
                 || !proof.valid(&candidate.anchor()).map_err(|_| changed())?)
         {
             return Err(changed());
         }
-        let v3 = if basis == Basis::IndexV3 {
-            Some(history::load(s, candidate, prior.as_ref(), now)?)
-        } else {
-            None
+        let load_history = |version| history::load(s, candidate, prior.as_ref(), now, version);
+        let (v3, v4) = match basis {
+            Basis::Index => (None, None),
+            Basis::IndexV3 => (Some(load_history(history::V3)?), None),
+            Basis::IndexV4 => (None, Some(load_history(history::V4)?)),
+            _ => return Err(changed()),
         };
-        Ok(Self { prior, hold, v3 })
+        Ok(Self {
+            prior,
+            hold,
+            v3,
+            v4,
+        })
     }
 
     pub(super) fn basis(&self) -> Basis {
-        if self.v3.is_some() {
+        if self.v4.is_some() {
+            Basis::IndexV4
+        } else if self.v3.is_some() {
             Basis::IndexV3
         } else {
             Basis::Index
@@ -56,7 +98,9 @@ impl Evidence {
         anchor: &Anchor<'_>,
         live: &mut impl FnMut() -> bool,
     ) -> std::result::Result<Index, Issue> {
-        if self.v3.is_some() {
+        if self.v4.is_some() {
+            probe.read_index_v4(anchor, live)
+        } else if self.v3.is_some() {
             probe.read_index_v3(anchor, live)
         } else {
             probe.read_index(anchor, live)
@@ -66,8 +110,8 @@ impl Evidence {
     pub(super) fn scope(&self) -> Value {
         let mut scope =
             json!({"recorded":self.prior.is_some(),"hold":self.hold,"limitBytes":MAX_INDEX_BYTES});
-        if let Some(history) = &self.v3 {
-            scope["format"] = json!(3);
+        if let Some(history) = self.v3.as_ref().or(self.v4.as_ref()) {
+            scope["format"] = json!(if self.v4.is_some() { 4 } else { 3 });
             scope["observedAtMs"] = json!(history.time());
         }
         scope
@@ -114,10 +158,11 @@ pub(super) fn compare(
     probe: &Probe,
     claim: &Claim<'_, '_>,
     ticket: &Ticket,
+    reviewed: Option<&[ReviewedEntry]>,
 ) -> Result<Value> {
     let evidence = candidate.index.as_ref().ok_or_else(changed)?;
     let artifact = candidate.artifact.as_ref().ok_or_else(changed)?;
-    if (ticket.sample.is_some() && evidence.v3.is_none())
+    if (ticket.sample.is_some() && evidence.v3.is_none() && evidence.v4.is_none())
         || ticket.worktree != candidate.item.key
         || ticket.target != evidence.basis().target(claim.context)?
     {
@@ -127,7 +172,12 @@ pub(super) fn compare(
         Ok(v) => v,
         Err(issue) => return claim.reject(candidate, issue),
     };
-    if let Some(history) = &evidence.v3 {
+    if let Some(approved) = reviewed
+        && (evidence.v4.is_none() || observed.report.get("details") != Some(&json!(approved)))
+    {
+        return Err(changed());
+    }
+    if let Some(history) = evidence.v3.as_ref().or(evidence.v4.as_ref()) {
         return history::finish(candidate, history, probe, claim, ticket, observed);
     }
     let ctx = claim.context;

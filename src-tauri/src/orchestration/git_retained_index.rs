@@ -1,10 +1,12 @@
-//! Separate, bounded stage-0 readers for DIRC v2 and explicitly requested v3.
+//! Separate, bounded stage-0 readers for DIRC v2, v3 and v4.
 //! The trailing SHA-1 and object IDs are Git format checks. Independent
 //! SHA-256 seals bind the exact bytes and the canonical stage entries.
 use super::*;
 use sha1::Sha1;
 use std::collections::{BTreeMap, BTreeSet};
 
+#[path = "git_retained_compressed.rs"]
+mod compressed;
 #[path = "git_retained_extended.rs"]
 mod extended;
 
@@ -173,19 +175,24 @@ pub(super) struct Parsed {
     pub(super) entries: Rows,
     pub(super) tree: String,
     extended: Option<extended::Flags>,
+    compressed: bool,
 }
 
 pub(super) fn parse(bytes: &[u8], check: &mut impl FnMut() -> bool) -> Result<Parsed> {
     // The original reader never upgrades an old approval to another format.
-    decode(bytes, false, check)
+    decode(bytes, 2, check)
 }
 
 pub(super) fn parse_v3(bytes: &[u8], check: &mut impl FnMut() -> bool) -> Result<Parsed> {
-    decode(bytes, true, check)
+    decode(bytes, 3, check)
 }
 
-fn decode(bytes: &[u8], v3: bool, check: &mut impl FnMut() -> bool) -> Result<Parsed> {
-    let version = if v3 { 3 } else { 2 };
+pub(super) fn parse_v4(bytes: &[u8], check: &mut impl FnMut() -> bool) -> Result<Parsed> {
+    decode(bytes, 4, check)
+}
+
+fn decode(bytes: &[u8], version: usize, check: &mut impl FnMut() -> bool) -> Result<Parsed> {
+    let extended_word = matches!(version, 3 | 4);
     if bytes.len() > MAX_INDEX_BYTES {
         return Err(Issue::Limit);
     }
@@ -202,7 +209,7 @@ fn decode(bytes: &[u8], v3: bool, check: &mut impl FnMut() -> bool) -> Result<Pa
     }
     let mut data = &body[12..];
     let mut entries = Rows::new();
-    let mut extended = v3.then(extended::Flags::default);
+    let mut extended = extended_word.then(extended::Flags::default);
     for _ in 0..n {
         if !check() {
             return Err(Issue::Interrupted);
@@ -223,7 +230,7 @@ fn decode(bytes: &[u8], v3: bool, check: &mut impl FnMut() -> bool) -> Result<Pa
             return Err(Issue::Unsupported);
         }
         let extra = if raw & 0x4000 != 0 {
-            if !v3 {
+            if !extended_word {
                 return Err(Issue::Unsupported);
             }
             let bytes = take(&mut data, 2)?;
@@ -231,13 +238,24 @@ fn decode(bytes: &[u8], v3: bool, check: &mut impl FnMut() -> bool) -> Result<Pa
         } else {
             None
         };
-        let path = std::str::from_utf8(take(&mut data, size)?).map_err(|_| Issue::Unsupported)?;
-        let base = if extra.is_some() { 64 } else { 62 };
-        let padding = 8 - ((base + size) % 8);
-        if take(&mut data, padding)?.iter().any(|b| *b != 0)
-            || entries
+        let path = if version == 4 {
+            let previous = entries
                 .last_key_value()
-                .is_some_and(|(p, _)| p.as_bytes() >= path.as_bytes())
+                .map_or("", |(path, _)| path.as_str());
+            compressed::path(previous, size, &mut data)?
+        } else {
+            let plain =
+                std::str::from_utf8(take(&mut data, size)?).map_err(|_| Issue::Unsupported)?;
+            let base = if extra.is_some() { 64 } else { 62 };
+            let padding = 8 - ((base + size) % 8);
+            if take(&mut data, padding)?.iter().any(|v| *v != 0) {
+                return Err(Issue::Unsupported);
+            }
+            plain.to_owned()
+        };
+        if entries
+            .last_key_value()
+            .is_some_and(|(p, _)| p.as_bytes() >= path.as_bytes())
         {
             return Err(Issue::Unsupported);
         }
@@ -245,9 +263,9 @@ fn decode(bytes: &[u8], v3: bool, check: &mut impl FnMut() -> bool) -> Result<Pa
             extended
                 .as_mut()
                 .ok_or(Issue::Unsupported)?
-                .insert(path, mode, oid, bits)?;
+                .insert(&path, mode, oid, bits)?;
         }
-        entries.insert(path.to_owned(), (mode, oid));
+        entries.insert(path, (mode, oid));
     }
     let mut tree = build(&entries)?;
     if let Some(flags) = &extended {
@@ -279,6 +297,7 @@ fn decode(bytes: &[u8], v3: bool, check: &mut impl FnMut() -> bool) -> Result<Pa
         tree = build(&entries)?;
     }
     Ok(Parsed {
+        compressed: version == 4,
         extended,
         entries,
         tree: hex::encode(tree.oid),

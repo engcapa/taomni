@@ -4,7 +4,27 @@
 use super::*;
 
 const PREFIX: &str = "artifact.retire.v1.index-observation.";
-const POLICY: &str = "worktree.staging.observation.v3";
+// Preserve the original v3 operation IDs and approval preimages.
+// One shared worktree slot admits at most one of the two versions.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct Version {
+    number: u8,
+    policy: &'static str,
+    receipt: &'static str,
+    report: &'static str,
+}
+pub(super) const V3: Version = Version {
+    number: 3,
+    policy: "worktree.staging.observation.v3",
+    receipt: "indexV3Observed",
+    report: "indexV3Report",
+};
+pub(super) const V4: Version = Version {
+    number: 4,
+    policy: "worktree.staging.observation.v4",
+    receipt: "indexV4Observed",
+    report: "indexV4Report",
+};
 
 #[derive(Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -17,6 +37,8 @@ struct Saved {
 
 #[derive(Serialize, PartialEq, Eq)]
 pub(super) struct History {
+    #[serde(skip)]
+    version: Version,
     previous: Option<Saved>,
 }
 
@@ -26,17 +48,25 @@ impl History {
     }
 }
 
-fn id(s: &OrchestrationStore, c: &Candidate) -> Result<String> {
-    digest(&(POLICY, s.generation(), &c.item.key))
+fn id(s: &OrchestrationStore, c: &Candidate, version: Version) -> Result<String> {
+    digest(&(version.policy, s.generation(), &c.item.key))
 }
 
-fn binding(s: &OrchestrationStore, c: &Candidate, prior: &IndexWitness) -> Result<String> {
+fn binding(
+    s: &OrchestrationStore,
+    c: &Candidate,
+    prior: &IndexWitness,
+    version: Version,
+) -> Result<String> {
     let a = c.artifact.as_ref().ok_or_else(changed)?;
-    if !prior.v3() || !prior.valid(&c.anchor()).map_err(|_| changed())? {
+    if prior.v3() != (version == V3)
+        || prior.v4() != (version == V4)
+        || !prior.valid(&c.anchor()).map_err(|_| changed())?
+    {
         return Err(changed());
     }
     digest(&(
-        POLICY,
+        version.policy,
         s.generation(),
         &c.run,
         &c.item.key,
@@ -51,9 +81,11 @@ pub(super) fn load(
     candidate: &Candidate,
     prior: Option<&IndexWitness>,
     now: i64,
+    version: Version,
 ) -> Result<History> {
     let key = format!("{PREFIX}{}", candidate.item.key);
-    let operation = id(s, candidate)?;
+    let operation = id(s, candidate, version)?;
+    let other = id(s, candidate, if version == V4 { V3 } else { V4 })?;
     let stored: Option<(String, i64)> = s
         .conn
         .query_row(
@@ -66,14 +98,17 @@ pub(super) fn load(
     let count: i64 = s
         .conn
         .query_row(
-            "SELECT COUNT(*) FROM audit_log WHERE operation_id=?1",
-            [&operation],
+            "SELECT COUNT(*) FROM audit_log WHERE operation_id IN (?1,?2)",
+            params![operation, other],
             |r| r.get(0),
         )
         .map_err(|_| changed())?;
     let Some((raw, time)) = stored else {
         return if count == 0 {
-            Ok(History { previous: None })
+            Ok(History {
+                version,
+                previous: None,
+            })
         } else {
             Err(changed())
         };
@@ -84,7 +119,7 @@ pub(super) fn load(
     let record: Saved = serde_json::from_str(&raw).map_err(|_| changed())?;
     if raw != json!(record).to_string()
         || record.at != time
-        || record.binding != binding(s, candidate, prior.ok_or_else(changed)?)?
+        || record.binding != binding(s, candidate, prior.ok_or_else(changed)?, version)?
         || record.sample.len() != 64
         || !refs::oid(&record.sample)
         || !valid_token(&record.decision)
@@ -96,7 +131,12 @@ pub(super) fn load(
         .query_row(
             "SELECT EXISTS(SELECT 1 FROM audit_log WHERE operation_id=?1 AND actor='desktop:main'
             AND policy=?2 AND decision='observed' AND result=?3 AND created_at=?4)",
-            params![operation, POLICY, digest(&(POLICY, &record))?, time],
+            params![
+                operation,
+                version.policy,
+                digest(&(version.policy, &record))?,
+                time
+            ],
             |r| r.get(0),
         )
         .map_err(|_| changed())?;
@@ -104,6 +144,7 @@ pub(super) fn load(
         return Err(changed());
     }
     Ok(History {
+        version,
         previous: Some(record),
     })
 }
@@ -123,17 +164,22 @@ fn record(
         .and_then(|v| v.prior.as_ref())
         .ok_or_else(changed)?;
     let checkpoint = c.artifact.as_ref().ok_or_else(changed)?;
+    let version = match c.basis() {
+        Basis::IndexV3 => V3,
+        Basis::IndexV4 => V4,
+        _ => return Err(changed()),
+    };
     if s.conn.is_autocommit()
         || !valid_token(&ticket.id)
         || ticket.sample.as_ref() != Some(&sample)
         || original != observed.index.witness()
         || !c.matches(&observed.sample)?
-        || load(s, c, Some(original), now)?.previous.is_some()
+        || load(s, c, Some(original), now, version)?.previous.is_some()
     {
         return Err(changed());
     }
     let saved = Saved {
-        binding: binding(s, c, original)?,
+        binding: binding(s, c, original, version)?,
         decision: ticket.id.clone(),
         sample,
         at: now,
@@ -148,17 +194,22 @@ fn record(
             "INSERT INTO audit_log(operation_id,actor,policy,decision,result,created_at)
             SELECT ?1,'desktop:main',?2,'observed',?3,?4
             WHERE NOT EXISTS(SELECT 1 FROM audit_log WHERE operation_id=?1)",
-            params![id(s, c)?, POLICY, digest(&(POLICY, &saved))?, now],
+            params![
+                id(s, c, version)?,
+                version.policy,
+                digest(&(version.policy, &saved))?,
+                now
+            ],
         )
         .map_err(|_| changed())?;
     if (stored, logged) != (1, 1)
-        || load(s, c, Some(original), now)?.previous.as_ref() != Some(&saved)
+        || load(s, c, Some(original), now, version)?.previous.as_ref() != Some(&saved)
     {
         return Err(changed());
     }
     // Read the original evidence back independently too. A conflicting
     // ledger update during either insert must roll back the whole decision.
-    let current = Candidate::load(s, &c.run, &c.item.key, now, Basis::IndexV3)?;
+    let current = Candidate::load(s, &c.run, &c.item.key, now, c.basis())?;
     if current.item.stamp != c.item.stamp
         || current.prior != c.prior
         || current.index.as_ref().and_then(|v| v.prior.as_ref()) != Some(original)
@@ -167,7 +218,7 @@ fn record(
         return Err(changed());
     }
     Ok(
-        json!({"status":"indexV3Observed","format":3,"worktreeId":c.item.key,
+        json!({"status":version.receipt,"format":version.number,"worktreeId":c.item.key,
         "taskId":c.item.task,"dispatchId":c.item.dispatch,"review":saved.decision,
         "recordedAtMs":saved.at,"checkpointAtMs":checkpoint.preserved,
         "gitLocked":locked,"quarantined":true,"cleanupPending":true,
@@ -183,6 +234,12 @@ pub(super) fn finish(
     ticket: &Ticket,
     observed: Observed,
 ) -> Result<Value> {
+    let version = history.version;
+    if (version == V4) != (c.basis() == Basis::IndexV4)
+        || (version == V3) != (c.basis() == Basis::IndexV3)
+    {
+        return Err(changed());
+    }
     let sample = &observed.sample;
     let original = c.index.as_ref().and_then(|e| e.prior.as_ref());
     let proof = observed.index.witness();
@@ -190,7 +247,7 @@ pub(super) fn finish(
     // The seal includes current file attributes, the raw index witness,
     // flags, ignored/hidden files, lock status and all reported counts.
     let seal = digest(&(
-        POLICY,
+        version.policy,
         proof,
         &sample.metadata,
         &sample.content,
@@ -246,7 +303,7 @@ pub(super) fn finish(
         } else {
             clear(s)?;
         }
-        let view = json!({"status":"indexV3Report","worktreeId":ticket.worktree,
+        let view = json!({"status":version.report,"worktreeId":ticket.worktree,
             "inspection":ticket.id,"review":decision,"expiresAtMs":ticket.created+TTL,
             "comparedAtMs":now,"files":sample.files,"bytes":sample.bytes,
             "gitLocked":probe.locked,"previousAtMs":c.prior.as_ref().map(|p|p.time),

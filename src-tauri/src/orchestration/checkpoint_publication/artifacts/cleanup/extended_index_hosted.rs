@@ -1,4 +1,4 @@
-//! Hosted-only Git integration. Generate actual v3 extended entries,
+//! Hosted-only Git integration. Generate actual v3 and v4 entries,
 //! preserve bytes under the original dispatch, run the production
 //! cleanup path, then inspect the quarantined attempt after restart.
 //! This fixture supplies the exit proof and cannot attest a Worker exit.
@@ -7,6 +7,9 @@ use crate::orchestration::{
     actor_io::ProcessExitProof, adapters::LivenessState, worktree_mgr::ProvisionedWorktree,
 };
 fn run(mode: &str) {
+    run_index(mode, false)
+}
+fn run_index(mode: &str, compressed: bool) {
     assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
     assert_eq!(std::env::var("RUNNER_OS").as_deref(), Ok("Linux"));
     let tmp = tempfile::tempdir().unwrap();
@@ -17,7 +20,19 @@ fn run(mode: &str) {
     fs::create_dir(&root).unwrap();
     let git = |args: &[&str]| WorktreeManager::run_safe_git(&root, args).unwrap();
     git(&["init", "-q", "-b", "main"]);
-    git(&["config", "index.version", "2"]);
+    git(&[
+        "config",
+        "index.version",
+        if compressed { "4" } else { "2" },
+    ]);
+    let long = "a".repeat(129);
+    let extra = [long.as_str(), "chapter-alpha.txt", "chapter-beta.txt"];
+    if compressed {
+        for name in extra {
+            fs::write(root.join(name), b"additional tracked file").unwrap();
+            git(&["add", "--", name]);
+        }
+    }
     fs::write(root.join("guide.txt"), "original").unwrap();
     git(&["add", "guide.txt"]);
     git(&[
@@ -51,7 +66,7 @@ fn run(mode: &str) {
         .unwrap();
     let skip = matches!(mode, "hidden" | "missing" | "mixed");
     let intent = matches!(mode, "intent" | "mixed" | "withdrawn");
-    assert!(skip || intent);
+    assert!(skip || intent || (compressed && mode == "ordinary"));
     let guide = folder.join("guide.txt");
     let draft = folder.join("draft.txt");
     if mode == "mixed" {
@@ -77,20 +92,34 @@ fn run(mode: &str) {
             "S guide.txt"
         );
     }
+    if compressed {
+        linked(&["update-index", "--index-version", "4"]);
+    }
     let local = root.join(".git/worktrees/d-1");
     let index = local.join("index");
     private_root(&base, &root.join(".git"));
     fs::set_permissions(&index, fs::Permissions::from_mode(0o600)).unwrap();
     assert!(!local.join("locked").exists());
     let before = fs::read(&index).unwrap();
-    // No fabricated version header. Git selected v3 for technical flags.
-    assert_eq!(&before[..8], b"DIRC\0\0\0\x03");
+    // The actual Git writer must supply the representation. Never
+    // relabel a v2 fixture or normalize the worktree index ourselves.
+    if compressed {
+        assert_eq!(&before[..8], b"DIRC\0\0\0\x04");
+        for bytes in [
+            b"\x80\x01chapter-alpha.txt\0".as_slice(),
+            b"\x09beta.txt\0".as_slice(),
+        ] {
+            assert!(before.windows(bytes.len()).any(|v| v == bytes));
+        }
+    } else {
+        assert_eq!(&before[..8], b"DIRC\0\0\0\x03");
+    }
     let status = WorktreeManager::run_safe_git_bytes(
         &folder,
         &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
     )
     .unwrap();
-    if matches!(mode, "hidden" | "missing") {
+    if matches!(mode, "hidden" | "missing" | "ordinary") {
         assert!(status.is_empty());
     }
     if mode == "mixed" {
@@ -151,12 +180,47 @@ fn run(mode: &str) {
         raw,
     };
     let owner = subscriber(&f);
-    let observation = compare3(&f, &owner);
+    let observation = if compressed {
+        super::compressed::compare4(&f, &owner)
+    } else {
+        compare3(&f, &owner)
+    };
     assert_eq!(observation["indexScope"]["hold"], "unresolved");
     assert_eq!(observation["staging"]["original"], "exact");
     assert_eq!(observation["staging"]["diskMatchesPublished"], true);
     let checked = &observation["staging"]["coverage"];
-    assert_eq!(observation["staging"]["staged"], 1);
+    if compressed {
+        assert_eq!(observation["staging"]["staged"], 4);
+        let details = observation["staging"]["details"].as_array().unwrap();
+        assert_eq!(details.len(), 4 + usize::from(intent));
+        for (i, row) in details.iter().enumerate() {
+            assert_eq!(row["position"], i + 1);
+            assert_eq!(row.as_object().unwrap().len(), 3);
+        }
+        let plain = if skip { 3 } else { 4 };
+        assert_eq!(checked["ordinary"]["unchanged"], plain);
+        assert_eq!(
+            details.iter().filter(|r| r["role"] == "ordinary").count(),
+            plain as usize
+        );
+        assert_eq!(
+            details.iter().filter(|r| r["role"] == "skipped").count(),
+            usize::from(skip)
+        );
+        assert_eq!(
+            details.iter().filter(|r| r["role"] == "intent").count(),
+            usize::from(intent)
+        );
+        for path in extra {
+            assert!(!observation.to_string().contains(path));
+            assert_eq!(
+                fs::read(folder.join(path)).unwrap(),
+                b"additional tracked file"
+            );
+        }
+    } else {
+        assert_eq!(observation["staging"]["staged"], 1);
+    }
     assert_eq!(
         checked["skipped"]["contentOnly"],
         u8::from(skip && mode != "missing")
@@ -168,10 +232,18 @@ fn run(mode: &str) {
     );
     assert_eq!(checked["intentMissing"], u8::from(mode == "withdrawn"));
     assert_eq!(checked["diskOnly"], 0);
-    let receipt = keep(&f, &owner, &observation);
+    let receipt = if compressed {
+        super::compressed::keep4(&f, &owner, &observation)
+    } else {
+        keep(&f, &owner, &observation)
+    };
     drop(f.owner);
     f.owner = OrchestrationService::open_persistent(&profile, "g").unwrap();
-    let verified = compare3(&f, &subscriber(&f));
+    let verified = if compressed {
+        super::compressed::compare4(&f, &subscriber(&f))
+    } else {
+        compare3(&f, &subscriber(&f))
+    };
     assert_eq!(verified["observation"], "same");
     assert_eq!(
         verified["indexScope"]["observedAtMs"],
@@ -214,5 +286,23 @@ fn orchestration_native_git_v3_intent_placeholders_do_not_become_staged_blobs() 
     for scenario in ["intent", "withdrawn"] {
         run(scenario);
         println!("Verified Git v3 staging {scenario}");
+    }
+}
+
+#[test]
+#[ignore = "Hosted Linux only. Real Git v4 with two-byte prefix removals and nonempty common prefixes"]
+fn orchestration_native_git_v4_prefixes_stay_bound_to_the_original_quarantined_attempt() {
+    for scenario in ["ordinary", "hidden", "missing"] {
+        run_index(scenario, true);
+        println!("Verified Git v4 staging {scenario}");
+    }
+}
+
+#[test]
+#[ignore = "Hosted Linux only. Real v4 mixed skip-worktree and intent-to-add do not imply cleanup"]
+fn orchestration_native_git_v4_mixed_entries_preserve_staged_disk_and_placeholder_distinctions() {
+    for scenario in ["mixed", "intent", "withdrawn"] {
+        run_index(scenario, true);
+        println!("Verified Git v4 staging {scenario}");
     }
 }

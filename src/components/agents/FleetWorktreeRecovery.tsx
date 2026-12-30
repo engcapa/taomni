@@ -23,13 +23,14 @@ export function FleetWorktreeRecovery({ epoch, ...target }: ArchiveTarget & { ep
   // Unlock refreshes the private subscription. Do not let the previous
   // snapshot offer a new inspection while its ownership is being replaced.
   const subscription = fleet((s) => !s.loading && s.capabilities.includes("worktree.retained") && s.subscriptionId);
+  const allowCompressed = fleet((s) => s.capabilities.includes("worktree.retainedIndexV4"));
   const allowExtended = fleet((s) => s.capabilities.includes("worktree.retainedIndexV3"));
   const allowIndex = fleet((s) => s.capabilities.includes("worktree.retainedIndex"));
   const allowTree = fleet((s) => s.capabilities.includes("worktree.retainedTree"));
   const registration = fleet((s) => !s.loading && s.capabilities.includes("worktree.registration") && s.subscriptionId);
   const unregistered = fleet((s) => !s.loading && s.capabilities.includes("worktree.unregistered")
     && s.capabilities.includes("worktree.retained") && s.subscriptionId);
-  const [reviewing, setReviewing] = useState<"retained" | "index" | "extended" | "registration" | "unregistered">();
+  const [reviewing, setReviewing] = useState<"retained" | "index" | "extended" | "compressed" | "registration" | "unregistered">();
   const other = useRef<symbol | undefined>(undefined);
   const [page, setPage] = useState<Inventory>();
   const [selected, setSelected] = useState("");
@@ -152,6 +153,10 @@ export function FleetWorktreeRecovery({ epoch, ...target }: ArchiveTarget & { ep
       <FleetExtendedIndex key={"extended-" + subscription} {...target} epoch={epoch}
         begin={() => begin("extended")} subscription={subscription}
         disabled={!!busy || !!page || (!!reviewing && reviewing !== "extended")} />}
+    {subscription && allowTree && allowIndex && allowCompressed &&
+      <FleetExtendedIndex key={"compressed-" + subscription} {...target} epoch={epoch} format={4}
+        begin={() => begin("compressed")} subscription={subscription}
+        disabled={!!busy || !!page || (!!reviewing && reviewing !== "compressed")} />}
     {subscription && <FleetRetainedCheckout key={"retained-" + subscription + "-" + allowTree} allowTree={allowTree} {...target} epoch={epoch}
       recordLinks={!!unregistered} begin={() => begin("retained")} subscription={subscription}
       disabled={!!busy || !!page || (!!reviewing && reviewing !== "retained")} />}

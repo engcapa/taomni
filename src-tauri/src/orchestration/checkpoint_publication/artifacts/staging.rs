@@ -242,7 +242,7 @@ pub(super) fn load(s: &OrchestrationStore, row: &Entry) -> Result<Option<IndexWi
 }
 
 // A later external rewrite to v2 cannot make a previously witnessed
-// v3 attempt eligible for removal. Absence of both halves preserves
+// v3 or v4 attempt eligible for removal. Absence of both halves preserves
 // legacy behavior. Damage to either half cannot supply clearance.
 pub(in crate::orchestration) fn requires_hold(s: &OrchestrationStore, id: &str) -> Result<bool> {
     let recorded: bool = s
@@ -259,7 +259,7 @@ pub(in crate::orchestration) fn requires_hold(s: &OrchestrationStore, id: &str) 
     }
     let row = Entry::read(s, id)?;
     let proof = load(s, &row)?.ok_or_else(changed)?;
-    Ok(proof.v3())
+    Ok(proof.v3() || proof.v4())
 }
 
 // Called only by the pre-existing, separately approved artifact retirement.

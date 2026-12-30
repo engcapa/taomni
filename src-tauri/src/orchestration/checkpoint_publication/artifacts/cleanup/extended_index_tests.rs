@@ -390,9 +390,10 @@ fn r806_checkouts_require_a_local_unbound_human_even_for_legacy_tree_and_index_r
         "retainedTree",
         "retainedIndex",
         "retainedIndexV3",
+        "retainedIndexV4",
     ] {
         let mut op = json!({"type":kind,"action":{"type":"inspect","worktreeId":ID}});
-        if kind == "retainedIndexV3" {
+        if matches!(kind, "retainedIndexV3" | "retainedIndexV4") {
             assert!(f.call("main", op.clone()).is_err());
             op["subscriptionId"] = json!(sub);
         }
@@ -474,3 +475,6 @@ fn r806_rewriting_the_header_to_v2_does_not_clear_a_published_extended_version()
     assert!(local(&f).is_none());
     active(&f);
 }
+
+#[path = "compressed_index_tests.rs"]
+mod compressed;

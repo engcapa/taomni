@@ -239,6 +239,7 @@ pub(crate) fn execute(
                 | cleanup::Operation::RetainedTree { .. }
                 | cleanup::Operation::RetainedIndex { .. }
                 | cleanup::Operation::RetainedIndexV3 { .. }
+                | cleanup::Operation::RetainedIndexV4 { .. }
                 | cleanup::Operation::Registration { .. }
                 | cleanup::Operation::Unregistered { .. }
         }
@@ -261,6 +262,9 @@ pub(crate) fn execute(
         Action::Cleanup {
             operation:
                 cleanup::Operation::RetainedIndexV3 {
+                    subscription_id, ..
+                }
+                | cleanup::Operation::RetainedIndexV4 {
                     subscription_id, ..
                 },
         } => {

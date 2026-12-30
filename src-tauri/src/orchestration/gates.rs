@@ -355,6 +355,8 @@ impl OrchestrationStore {
                 #[cfg(unix)]
                 "worktree.retainedIndexV3".into(),
                 #[cfg(unix)]
+                "worktree.retainedIndexV4".into(),
+                #[cfg(unix)]
                 "worktree.registration".into(),
                 #[cfg(unix)]
                 "worktree.unregistered".into(),

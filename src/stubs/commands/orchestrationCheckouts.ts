@@ -9,14 +9,15 @@ type Command = Operation | { type: "retained"; action: RetainedAction }
   | { type: "retainedTree"; action: RetainedAction }
   | { type: "retainedIndex"; action: IndexAction }
   | { type: "retainedIndexV3"; action: RetainedAction; subscriptionId: string }
+  | { type: "retainedIndexV4"; action: RetainedAction; subscriptionId: string; reviewedEntries?: unknown }
   | { type: "registration"; action: RegistrationAction }
   | { type: "unregistered"; action: RegistrationAction };
-type Ticket = { extended?: string; index?: boolean; tree: boolean; unregistered: boolean; generation: string; review: string; worktreeId: string; expiresAtMs: number;
+type Ticket = { extended?: string; version?: 3 | 4; index?: boolean; tree: boolean; unregistered: boolean; generation: string; review: string; worktreeId: string; expiresAtMs: number;
   purpose: "cleanup" | "compare" | "keep" | "verify" | "record" };
 
 let bound: Ticket | undefined;
 const preserved = new Map<string, number>();
-const extendedHistory = new Map<string, number>();
+const extendedHistory = new Map<string, { version: 3 | 4; at: number }>();
 let observed: { generation: string; recordedAtMs: number } | undefined;
 let saved: { tree: boolean; worktreeId: string; generation: string; recordedAtMs: number } | undefined;
 
@@ -34,9 +35,10 @@ function issue(generation: string, worktreeId: string, purpose: Ticket["purpose"
   return { review, expiresAtMs };
 }
 
-function claim(generation: string, review: string, kind: "cleanup" | "retained" | "retainedTree" | "retainedIndex" | "retainedIndexV3" | "registration" | "unregistered") {
+function claim(generation: string, review: string, kind: "cleanup" | "retained" | "retainedTree" | "retainedIndex" | "retainedIndexV3" | "retainedIndexV4" | "registration" | "unregistered") {
   const ticket = bound;
-  const scope = ticket?.extended ? "retainedIndexV3" : ticket?.index ? "retainedIndex" : ticket?.tree ? "retainedTree" : ticket?.unregistered ? "unregistered" : ticket?.purpose === "cleanup" ? "cleanup"
+  const scope = ticket?.extended ? (ticket.version === 4 ? "retainedIndexV4" : "retainedIndexV3")
+    : ticket?.index ? "retainedIndex" : ticket?.tree ? "retainedTree" : ticket?.unregistered ? "unregistered" : ticket?.purpose === "cleanup" ? "cleanup"
     : ticket?.purpose === "verify" || ticket?.purpose === "record" ? "registration" : "retained";
   if (!ticket || ticket.review !== review || ticket.generation !== generation || scope !== kind) {
     throw new Error();
@@ -98,12 +100,19 @@ function retainedFixture(target: ArchiveTarget, action: RetainedAction, tree: bo
 }
 
 // Renderer-only receipts. No Git, working directory, index or stored evidence.
-function extendedFixture(target: ArchiveTarget, owner: string, action: RetainedAction) {
+const positions = [
+  ["ordinary", "unchanged"], ["ordinary", "unchanged"], ["ordinary", "modeOnly"],
+  ["skipped", "contentOnly"], ["skipped", "indexOnly"],
+  ["intent", "present"], ["intent", "missing"], ["disk", "diskOnly"],
+].map(([role, state], idx) => ({ position: idx + 1, role, state }));
+
+function extendedFixture(target: ArchiveTarget, owner: string, action: RetainedAction, version: 3 | 4) {
   const { generation } = target;
+  const route = version === 4 ? "retainedIndexV4" : "retainedIndexV3";
   if (!owner) throw new Error();
   if (action.type === "dismiss") {
     if (bound?.extended !== owner) throw new Error();
-    claim(generation, action.review, "retainedIndexV3");
+    claim(generation, action.review, route);
     return { ...target, status: "dismissed", review: action.review };
   }
   const { worktreeId } = action;
@@ -113,15 +122,17 @@ function extendedFixture(target: ArchiveTarget, owner: string, action: RetainedA
   const legacy = worktreeId === "wt-d-06";
   const changed = worktreeId === "wt-d-07" || worktreeId === "wt-d-11";
   const priorKey = JSON.stringify([generation, target.runId, worktreeId]);
-  const observedAtMs = worktreeId === "wt-d-11" ? 1700000006000 : extendedHistory.get(priorKey) ?? null;
+  const prior = extendedHistory.get(priorKey);
+  if (prior && prior.version !== version) return reject("unverified");
+  const observedAtMs = worktreeId === "wt-d-11" ? 1700000006000 : prior?.at ?? null;
   const evidence = {
     ...target, worktreeId, previousAtMs: null, gitLocked: true, quarantined: true,
     checkpointAtMs: 1699999990000, gitStatusChecked: false,
-    indexScope: { format: 3, recorded: !legacy, hold: legacy ? null : "unresolved", limitBytes: 131072, observedAtMs },
+    indexScope: { format: version, recorded: !legacy, hold: legacy ? null : "unresolved", limitBytes: 131072, observedAtMs },
   };
   function begin(purpose: "compare" | "keep", expiresAtMs: number) {
     const review = crypto.randomUUID();
-    bound = { generation, review, expiresAtMs, worktreeId, purpose, extended: owner, tree: false, unregistered: false };
+    bound = { generation, review, expiresAtMs, worktreeId, purpose, extended: owner, version, tree: false, unregistered: false };
     return review;
   }
   if (action.type === "inspect") {
@@ -138,7 +149,7 @@ function extendedFixture(target: ArchiveTarget, owner: string, action: RetainedA
       branch: "taomni/attempt/" + dispatchId, head: "b".repeat(40) };
   }
   if (bound?.extended !== owner) throw new Error();
-  const ticket = claim(generation, action.review, "retainedIndexV3");
+  const ticket = claim(generation, action.review, route);
   if (ticket.worktreeId !== worktreeId || !action.confirmed || action.type !== ticket.purpose || ticket.expiresAtMs <= Date.now()) {
     throw new Error();
   }
@@ -147,17 +158,18 @@ function extendedFixture(target: ArchiveTarget, owner: string, action: RetainedA
   if (action.type === "keep") {
     if (observedAtMs !== null || legacy || changed) throw new Error();
     const recordedAtMs = Date.now();
-    extendedHistory.set(priorKey, recordedAtMs);
+    extendedHistory.set(priorKey, { version, at: recordedAtMs });
     if (new URLSearchParams(location.search).has("indexLoss")) throw new Error("Check the original observation");
-    return { ...target, status: "indexV3Observed", format: 3, taskId, dispatchId, worktreeId, review: action.review,
+    return { ...target, status: version === 4 ? "indexV4Observed" : "indexV3Observed", format: version, taskId, dispatchId, worktreeId, review: action.review,
       gitLocked: true, quarantined: true, cleanupPending: true, checkpointAtMs: evidence.checkpointAtMs,
       recordedAtMs, files: 6, bytes: 1024 };
   }
   const review = legacy || changed || observedAtMs !== null ? null : begin("keep", ticket.expiresAtMs);
-  return { ...evidence, status: "indexV3Report", inspection: action.review, expiresAtMs: ticket.expiresAtMs, review,
+  return { ...evidence, status: version === 4 ? "indexV4Report" : "indexV3Report", inspection: action.review, expiresAtMs: ticket.expiresAtMs, review,
     bytes: 1024, files: 6, omittedDirectories: changed ? 1 : 0, comparedAtMs: Date.now(),
     observation: observedAtMs === null ? "none" : changed ? "changed" : "same",
     staging: { original: legacy ? "unavailable" : changed ? "changed" : "exact",
+      ...(version === 4 ? { details: positions.map((row) => ({ ...row })) } : {}),
       knownEntriesMatchPublished: false, diskMatchesPublished: !changed, staged: 5, coverage: {
         ordinary: { unchanged: 2, contentOnly: 0, modeOnly: 1, contentAndMode: 0, indexOnly: 0 },
         skipped: { unchanged: 0, contentOnly: 1, modeOnly: 0, contentAndMode: 0, indexOnly: 1 },
@@ -309,9 +321,13 @@ export function checkoutFixture(request: ArchiveTarget & { command: { operation:
   const unregistered = retained && new URLSearchParams(location.search).get("unregistered") === "1";
   const staging = retained && new URLSearchParams(location.search).get("retainedIndex") === "1"
     && new URLSearchParams(location.search).get("retainedTree") === "1";
-  if (operation.type === "retainedIndexV3") {
-    if (!staging || new URLSearchParams(location.search).get("retainedIndexV3") !== "1") throw new Error();
-    return { ...extendedFixture(target, operation.subscriptionId, operation.action), subscriptionId: operation.subscriptionId };
+  if (operation.type === "retainedIndexV3" || operation.type === "retainedIndexV4") {
+    if (!staging || new URLSearchParams(location.search).get(operation.type) !== "1") throw new Error();
+    if (operation.type === "retainedIndexV4" && (operation.action.type === "keep"
+      ? JSON.stringify(operation.reviewedEntries) !== JSON.stringify(positions)
+      : operation.reviewedEntries !== undefined)) throw new Error();
+    const format = operation.type === "retainedIndexV4" ? 4 : 3;
+    return { ...extendedFixture(target, operation.subscriptionId, operation.action, format), subscriptionId: operation.subscriptionId };
   }
   if (operation.type === "retainedIndex") {
     if (!staging) throw new Error();

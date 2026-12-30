@@ -8,6 +8,7 @@ use std::time::Instant;
 
 #[path = "retained_index.rs"]
 mod index;
+pub(in crate::orchestration) use index::ReviewedEntry;
 #[path = "retained_tree.rs"]
 mod tree;
 pub(super) use tree::Basis;
@@ -136,7 +137,7 @@ impl Candidate {
         }
         let artifact = match basis {
             Basis::Fingerprint => None,
-            Basis::Checkpoint | Basis::Index | Basis::IndexV3 => {
+            Basis::Checkpoint | Basis::Index | Basis::IndexV3 | Basis::IndexV4 => {
                 Some(tree::original(s, run, &mut item, &raw.fingerprint)?)
             }
         };
@@ -395,9 +396,15 @@ fn sample(
     confirmed: bool,
     keep: bool,
     basis: Basis,
+    reviewed: Option<&[ReviewedEntry]>,
 ) -> Result<Value> {
     let (ticket, marker) = consume(ctx, id, basis)?;
-    if !confirmed || ticket.worktree != key || ticket.sample.is_some() != keep {
+    if !confirmed
+        || ticket.worktree != key
+        || ticket.sample.is_some() != keep
+        || (basis == Basis::IndexV4 && keep) != reviewed.is_some()
+        || reviewed.is_some_and(|items| items.len() > 2 * MAX_ENTRIES)
+    {
         return Err(changed());
     }
     let claim = Claim::new(ctx, id.to_owned(), ticket.created, basis)?;
@@ -419,8 +426,8 @@ fn sample(
     let measured = match basis {
         Basis::Fingerprint => probe.sample(source.head, &mut || claim.live()),
         Basis::Checkpoint => probe.sample_tree(source.head, &mut || claim.live()),
-        Basis::Index | Basis::IndexV3 => {
-            return index::compare(&candidate, &source, &probe, &claim, &ticket);
+        Basis::Index | Basis::IndexV3 | Basis::IndexV4 => {
+            return index::compare(&candidate, &source, &probe, &claim, &ticket, reviewed);
         }
     };
     let sample = match measured {
@@ -506,6 +513,30 @@ fn dismiss(ctx: &Context<'_>, id: &str, basis: Basis) -> Result<Value> {
     })
 }
 
+pub(super) fn compressed(
+    ctx: &Context<'_>,
+    action: Action,
+    reviewed: Option<&[ReviewedEntry]>,
+) -> Result<Value> {
+    match action {
+        Action::Keep {
+            worktree_id,
+            review,
+            confirmed,
+        } if refs::segment(&worktree_id) => sample(
+            ctx,
+            &review,
+            &worktree_id,
+            confirmed,
+            true,
+            Basis::IndexV4,
+            reviewed,
+        ),
+        other if reviewed.is_none() => execute(ctx, other, Basis::IndexV4),
+        _ => Err(invalid()),
+    }
+}
+
 pub(super) fn execute(ctx: &Context<'_>, action: Action, basis: Basis) -> Result<Value> {
     match action {
         Action::Inspect { worktree_id } if refs::segment(&worktree_id) => {
@@ -516,14 +547,14 @@ pub(super) fn execute(ctx: &Context<'_>, action: Action, basis: Basis) -> Result
             review,
             confirmed,
         } if refs::segment(&worktree_id) => {
-            sample(ctx, &review, &worktree_id, confirmed, false, basis)
+            sample(ctx, &review, &worktree_id, confirmed, false, basis, None)
         }
         Action::Keep {
             worktree_id,
             review,
             confirmed,
         } if basis != Basis::Index && refs::segment(&worktree_id) => {
-            sample(ctx, &review, &worktree_id, confirmed, true, basis)
+            sample(ctx, &review, &worktree_id, confirmed, true, basis, None)
         }
         Action::Dismiss { review } => dismiss(ctx, &review, basis),
         _ => Err(invalid()),

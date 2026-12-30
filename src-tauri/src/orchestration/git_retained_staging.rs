@@ -5,10 +5,12 @@ use serde::Deserialize;
 use std::io::Read;
 use zeroize::Zeroizing;
 
-#[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
 enum Format {
     #[serde(rename = "dirc3")]
     Dirc3,
+    #[serde(rename = "dirc4")]
+    Dirc4,
 }
 
 #[derive(Clone, Copy)]
@@ -16,6 +18,7 @@ enum Purpose {
     Publication,
     Original,
     Extended,
+    Compressed,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
@@ -116,6 +119,14 @@ impl Probe {
         self.read_staging(anchor, check, Purpose::Extended)
     }
 
+    pub fn read_index_v4(
+        &self,
+        anchor: &Anchor<'_>,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<Index> {
+        self.read_staging(anchor, check, Purpose::Compressed)
+    }
+
     fn read_staging(
         &self,
         anchor: &Anchor<'_>,
@@ -143,28 +154,26 @@ impl Probe {
         {
             return Err(Issue::Identity);
         }
-        let v3 = match purpose {
-            Purpose::Publication => data.get(4..8) == Some(&3u32.to_be_bytes()[..]),
-            Purpose::Original => false,
-            Purpose::Extended => true,
+        let format = match purpose {
+            Purpose::Publication => match data.get(4..8) {
+                Some([0, 0, 0, 2]) => None,
+                Some([0, 0, 0, 3]) => Some(Format::Dirc3),
+                Some([0, 0, 0, 4]) => Some(Format::Dirc4),
+                _ => return Err(Issue::Unsupported),
+            },
+            Purpose::Original => None,
+            Purpose::Extended => Some(Format::Dirc3),
+            Purpose::Compressed => Some(Format::Dirc4),
         };
-        let parsed = if v3 {
-            index::parse_v3(&data, check)?
-        } else {
-            index::parse(&data, check)?
+        let (parsed, image) = match format {
+            None => (index::parse(&data, check)?, "retained.index.image.v1"),
+            Some(Format::Dirc3) => (index::parse_v3(&data, check)?, "retained.index.image.v3"),
+            Some(Format::Dirc4) => (index::parse_v4(&data, check)?, "retained.index.image.v4"),
         };
         let seen = IndexWitness {
-            format: v3.then_some(Format::Dirc3),
-            site: hash(&(site_domain(v3), anchor))?,
-            image: hash(&(
-                if v3 {
-                    "retained.index.image.v3"
-                } else {
-                    "retained.index.image.v1"
-                },
-                mark,
-                hex::encode(Sha256::digest(&*data)),
-            ))?,
+            format,
+            site: hash(&(site_domain(format), anchor))?,
+            image: hash(&(image, mark, hex::encode(Sha256::digest(&*data))))?,
             semantic: parsed.semantic()?,
         };
         if get_stamp(self)? != mark {
@@ -202,7 +211,7 @@ impl Index {
     ) -> Result<serde_json::Value> {
         let original = match prior {
             None => "unavailable",
-            Some(old) if old.v3() != self.seen.v3() || old.site != self.seen.site => {
+            Some(old) if old.format != self.seen.format || old.site != self.seen.site => {
                 return Err(Issue::Identity);
             }
             Some(old) if old.semantic != self.seen.semantic => "changed",
@@ -217,13 +226,17 @@ impl Index {
         {
             return Err(Issue::Identity);
         }
-        if self.parsed.v3() {
+        if self.parsed.v3() || self.parsed.v4() {
             let coverage = self.parsed.coverage(&sample.blobs)?;
-            return Ok(serde_json::json!({
+            let mut view = serde_json::json!({
                 "original":original, "staged":self.parsed.entries.len(),
                 "knownEntriesMatchPublished":self.parsed.tree==published,
                 "diskMatchesPublished":disk==published && sample.omitted==0, "coverage":coverage
-            }));
+            });
+            if self.parsed.v4() {
+                view["details"] = self.parsed.details(&sample.blobs)?;
+            }
+            return Ok(view);
         }
         let counts = self.parsed.compare(&sample.blobs)?;
         Ok(
@@ -246,11 +259,11 @@ fn segment(name: &str) -> bool {
         && !name.to_ascii_lowercase().ends_with(".lock")
 }
 
-fn site_domain(extended: bool) -> &'static str {
-    if extended {
-        "retained.index.site.v3"
-    } else {
-        "retained.index.site.v1"
+fn site_domain(format: Option<Format>) -> &'static str {
+    match format {
+        None => "retained.index.site.v1",
+        Some(Format::Dirc3) => "retained.index.site.v3",
+        Some(Format::Dirc4) => "retained.index.site.v4",
     }
 }
 
@@ -259,8 +272,12 @@ impl IndexWitness {
         self.format == Some(Format::Dirc3)
     }
 
+    pub fn v4(&self) -> bool {
+        self.format == Some(Format::Dirc4)
+    }
+
     pub fn valid(&self, anchor: &Anchor<'_>) -> Result<bool> {
-        Ok(self.site == hash(&(site_domain(self.v3()), anchor))?
+        Ok(self.site == hash(&(site_domain(self.format), anchor))?
             && [&self.image, &self.semantic].iter().all(|v| {
                 v.len() == 64
                     && v.bytes()

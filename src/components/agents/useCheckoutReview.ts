@@ -15,7 +15,7 @@ export interface CheckoutReviewProps extends ArchiveTarget {
 }
 
 interface Actions<I, M, R, P> {
-  capability: "worktree.retained" | "worktree.retainedTree" | "worktree.retainedIndex" | "worktree.retainedIndexV3" | "worktree.registration" | "worktree.unregistered";
+  capability: "worktree.retained" | "worktree.retainedTree" | "worktree.retainedIndex" | "worktree.retainedIndexV3" | "worktree.retainedIndexV4" | "worktree.registration" | "worktree.unregistered";
   inspect: (target: ArchiveTarget, choice: Checkout) => Promise<I | P>;
   compare: (target: ArchiveTarget, view: I) => Promise<M | P>;
   keep?: (target: ArchiveTarget, view: I, proof: M) => Promise<R | P>;
@@ -60,8 +60,10 @@ export function useCheckoutReview<
       && state.capabilities.includes("worktree.recovery") && state.capabilities.includes(api.capability)
       && ((api.capability !== "worktree.unregistered" && api.capability !== "worktree.retainedTree")
         || state.capabilities.includes("worktree.retained"))
-      && (api.capability !== "worktree.retainedIndexV3" || state.capabilities.includes("worktree.retainedIndex"))
-      && ((api.capability !== "worktree.retainedIndex" && api.capability !== "worktree.retainedIndexV3")
+      && ((api.capability !== "worktree.retainedIndexV3" && api.capability !== "worktree.retainedIndexV4")
+        || state.capabilities.includes("worktree.retainedIndex"))
+      && ((api.capability !== "worktree.retainedIndex" && api.capability !== "worktree.retainedIndexV3"
+        && api.capability !== "worktree.retainedIndexV4")
         || (state.capabilities.includes("worktree.retained") && state.capabilities.includes("worktree.retainedTree")))
       && state.runs.some((r) => r.id === target.runId && r.state === "archived")
       && !auth.transitionPending && !auth.requiresUnlock && auth.state === "unlocked" && auth.securityEpoch === epoch;

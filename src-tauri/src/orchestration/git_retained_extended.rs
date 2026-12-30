@@ -1,4 +1,4 @@
-//! Git v3 may carry one additional 16-bit word. One skip-worktree bit
+//! Git v3 and v4 may carry one additional 16-bit word. One skip-worktree bit
 //! does not prove the current file is unchanged. A lone intent-to-add
 //! bit means the entry names a possible future file, not a staged blob.
 use super::*;
@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 #[derive(Default, Serialize)]
 pub(super) struct Flags {
-    skipped: BTreeSet<String>,
+    pub(super) skipped: BTreeSet<String>,
     pub(super) intent: BTreeMap<String, u32>,
 }
 
@@ -59,28 +59,54 @@ struct Counts {
     index_only: usize,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) enum DifferenceKind {
+    Unchanged,
+    ContentOnly,
+    ModeOnly,
+    ContentAndMode,
+    IndexOnly,
+}
+
+pub(super) fn difference(
+    mode: u32,
+    oid: tree::Oid,
+    disk: Option<&(u32, tree::Oid)>,
+) -> DifferenceKind {
+    let Some((other, bytes)) = disk else {
+        return DifferenceKind::IndexOnly;
+    };
+    match (mode == *other, oid == *bytes) {
+        (true, true) => DifferenceKind::Unchanged,
+        (true, false) => DifferenceKind::ContentOnly,
+        (false, true) => DifferenceKind::ModeOnly,
+        (false, false) => DifferenceKind::ContentAndMode,
+    }
+}
+
 impl Counts {
     fn add(&mut self, mode: u32, oid: tree::Oid, disk: Option<&(u32, tree::Oid)>) {
-        let Some((other, bytes)) = disk else {
-            self.index_only += 1;
-            return;
-        };
-        match (mode == *other, oid == *bytes) {
-            (true, true) => self.unchanged += 1,
-            (true, false) => self.content_only += 1,
-            (false, true) => self.mode_only += 1,
-            (false, false) => self.content_and_mode += 1,
+        match difference(mode, oid, disk) {
+            DifferenceKind::Unchanged => self.unchanged += 1,
+            DifferenceKind::ContentOnly => self.content_only += 1,
+            DifferenceKind::ModeOnly => self.mode_only += 1,
+            DifferenceKind::ContentAndMode => self.content_and_mode += 1,
+            DifferenceKind::IndexOnly => self.index_only += 1,
         }
     }
 }
 
 impl Parsed {
     pub(in super::super) fn v3(&self) -> bool {
-        self.extended.is_some()
+        self.extended.is_some() && !self.compressed
     }
 
     pub(in super::super) fn semantic(&self) -> Result<String> {
         match &self.extended {
+            Some(flags) if self.compressed => {
+                hash(&("retained.index.rows.v4", &self.entries, flags))
+            }
             Some(flags) => hash(&("retained.index.rows.v3", &self.entries, flags)),
             None => hash(&("retained.index.rows.v1", &self.entries)),
         }

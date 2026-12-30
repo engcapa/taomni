@@ -18606,6 +18606,106 @@ controls:
   selector: '[data-testid="fleet-index-v3-next"]'
   kind: interactive
   optional: true
+- id: fleet-index-v4-back
+  selector: '[data-testid="fleet-index-v4-back"]'
+  kind: interactive
+  optional: true
+- id: fleet-index-v4-block
+  selector: '[data-testid="fleet-index-v4-block"]'
+  kind: display
+  optional: true
+- id: fleet-index-v4-cancel
+  selector: '[data-testid="fleet-index-v4-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-index-v4-choice
+  selector: '[data-testid="fleet-index-v4-choice"]'
+  kind: interactive
+  optional: true
+- id: fleet-index-v4-compare
+  selector: '[data-testid="fleet-index-v4-compare"]'
+  kind: interactive
+  optional: true
+- id: fleet-index-v4-consent
+  selector: '[data-testid="fleet-index-v4-consent"]'
+  kind: interactive
+  optional: true
+- id: fleet-index-v4-details
+  selector: '[data-testid="fleet-index-v4-details"]'
+  kind: display
+  optional: true
+- id: fleet-index-v4-error
+  selector: '[data-testid="fleet-index-v4-error"]'
+  kind: display
+  optional: true
+- id: fleet-index-v4-evidence
+  selector: '[data-testid="fleet-index-v4-evidence"]'
+  kind: display
+  optional: true
+- id: fleet-index-v4-expired
+  selector: '[data-testid="fleet-index-v4-expired"]'
+  kind: display
+  optional: true
+- id: fleet-index-v4-history
+  selector: '[data-testid="fleet-index-v4-history"]'
+  kind: display
+  optional: true
+- id: fleet-index-v4-inspect
+  selector: '[data-testid="fleet-index-v4-inspect"]'
+  kind: interactive
+  optional: true
+- id: fleet-index-v4-items
+  selector: '[data-testid="fleet-index-v4-items"]'
+  kind: display
+  optional: true
+- id: fleet-index-v4-modal
+  selector: '[data-testid="fleet-index-v4-modal"]'
+  kind: display
+  optional: true
+- id: fleet-index-v4-next
+  selector: '[data-testid="fleet-index-v4-next"]'
+  kind: interactive
+  optional: true
+- id: fleet-index-v4-open
+  selector: '[data-testid="fleet-index-v4-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-index-v4-ordinary
+  selector: '[data-testid="fleet-index-v4-ordinary"]'
+  kind: display
+  optional: true
+- id: fleet-index-v4-original
+  selector: '[data-testid="fleet-index-v4-original"]'
+  kind: display
+  optional: true
+- id: fleet-index-v4-range
+  selector: '[data-testid="fleet-index-v4-range"]'
+  kind: interactive
+  optional: true
+- id: fleet-index-v4-receipt
+  selector: '[data-testid="fleet-index-v4-receipt"]'
+  kind: display
+  optional: true
+- id: fleet-index-v4-report
+  selector: '[data-testid="fleet-index-v4-report"]'
+  kind: display
+  optional: true
+- id: fleet-index-v4-save
+  selector: '[data-testid="fleet-index-v4-save"]'
+  kind: interactive
+  optional: true
+- id: fleet-index-v4-skipped
+  selector: '[data-testid="fleet-index-v4-skipped"]'
+  kind: display
+  optional: true
+- id: fleet-index-v4-source
+  selector: '[data-testid="fleet-index-v4-source"]'
+  kind: display
+  optional: true
+- id: fleet-index-v4-uncovered
+  selector: '[data-testid="fleet-index-v4-uncovered"]'
+  kind: display
+  optional: true
 - id: fleet-index-v3-open
   selector: '[data-testid="fleet-index-v3-open"]'
   kind: interactive
@@ -21830,6 +21930,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R826–R830 的 TC-AGENT-196 在原主窗口逐项核对隔离工作树的 Git v4 压缩索引。独立同意一次读取，再明确选择保留本机验证记录。按原顺序匿名核对普通、跳过工作区、意向添加和仅在磁盘的条目，完整明细逐项复验。保存只记录摘要，保留隔离和全部原始文件。真正 Git v4、权限、重启及撤权需要授权托管证据。
 
 R821–R825 的 TC-AGENT-195 复核恰好相接的凭据有效期、当前身份、禁止提前启用、对话框取消、回执不确定和待生效提示。真实签发、系统时钟切换、旧派发保护和到期暂停需原生取证。
 

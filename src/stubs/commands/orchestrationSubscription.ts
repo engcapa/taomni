@@ -152,6 +152,7 @@ export function subscriptionFixture(
           ...(new URLSearchParams(location.search).get("retainedTree") === "1" ? ["worktree.retainedTree"] : []),
           ...(new URLSearchParams(location.search).get("retainedIndex") === "1" ? ["worktree.retainedIndex"] : []),
           ...(new URLSearchParams(location.search).get("retainedIndexV3") === "1" ? ["worktree.retainedIndexV3"] : []),
+          ...(new URLSearchParams(location.search).get("retainedIndexV4") === "1" ? ["worktree.retainedIndexV4"] : []),
           ...(new URLSearchParams(location.search).get("registration") === "1" ? ["worktree.registration"] : []),
           ...(new URLSearchParams(location.search).get("unregistered") === "1" ? ["worktree.unregistered"] : [])] : [])] } : {}),
     ...(fixture === "archived-run" && new URLSearchParams(window.location.search).get("undoCopies") === "1"

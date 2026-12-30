@@ -352,6 +352,13 @@ jobs:
           for outcome in hidden missing mixed intent withdrawn; do
             test "$(grep -Fc "Verified Git v3 staging $outcome" ../evidence/checkout-staging-v3.log)" -eq 1
           done
+          timeout 5m cargo test --locked --lib orchestration_native_git_v4_ -- --ignored --nocapture --test-threads=1 2>&1 | tee ../evidence/checkout-staging-v4.log
+          grep -F 'orchestration_native_git_v4_prefixes_stay_bound_to_the_original_quarantined_attempt' ../evidence/checkout-staging-v4.log
+          grep -F 'orchestration_native_git_v4_mixed_entries_preserve_staged_disk_and_placeholder_distinctions' ../evidence/checkout-staging-v4.log
+          grep -F 'test result: ok. 2 passed; 0 failed; 0 ignored' ../evidence/checkout-staging-v4.log
+          for outcome in ordinary hidden missing mixed intent withdrawn; do
+            test "$(grep -Fc "Verified Git v4 staging $outcome" ../evidence/checkout-staging-v4.log)" -eq 1
+          done
           timeout 5m cargo test --locked --lib orchestration_native_worktree_input_copies_only_the_selected_public_sample_after_approval -- --ignored --test-threads=1 2>&1 | tee ../evidence/worktree-input.log
           grep -F 'orchestration_native_worktree_input_copies_only_the_selected_public_sample_after_approval ... ok' ../evidence/worktree-input.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/worktree-input.log
