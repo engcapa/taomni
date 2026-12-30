@@ -209,6 +209,7 @@ export interface OrchestrationSubscriptionSnapshot {
     trinoMetadata?: boolean;
     prestoMetadata?: boolean;
     sqlserverMetadata?: boolean;
+    oracleMetadata?: boolean;
     mysqlIndexes?: boolean;
     hbaseFlag?: boolean;
     redisKeys?: boolean;

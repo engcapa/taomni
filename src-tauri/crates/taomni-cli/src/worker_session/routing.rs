@@ -21,6 +21,7 @@ pub(crate) fn supports(command: &str) -> bool {
             | "trino-describe"
             | "presto-describe"
             | "sqlserver-describe"
+            | "oracle-describe"
             | "browser-follow"
             | "browser-snapshot"
             | "local-chat-result"

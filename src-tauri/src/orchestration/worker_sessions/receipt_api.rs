@@ -75,6 +75,10 @@ enum Command {
         query: Option<workspace::Query>,
     },
     #[cfg(target_os = "linux")]
+    BindOracleReader {
+        decision: oracle::Binding,
+    },
+    #[cfg(target_os = "linux")]
     BindHbaseReader {
         review: String,
         target_ref: String,
@@ -114,6 +118,8 @@ enum Command {
         presto_owner: Option<String>,
         #[serde(default, deserialize_with = "selection_approval::subscriber")]
         sqlserver_owner: Option<String>,
+        #[serde(default, deserialize_with = "selection_approval::subscriber")]
+        oracle_owner: Option<String>,
         target_ref: String,
         route: route::Choice,
     },
@@ -151,6 +157,8 @@ enum Command {
         acknowledge_presto: Option<presto::Consent>,
         #[serde(default, deserialize_with = "sqlserver::consent")]
         acknowledge_sqlserver: Option<sqlserver::Consent>,
+        #[serde(default, deserialize_with = "oracle::consent")]
+        acknowledge_oracle: Option<oracle::Consent>,
         project_digest: Option<String>,
     },
     Cancel {
@@ -370,6 +378,14 @@ impl Request {
                 json!({"status":"catalog","targets":entries,"route":route::Choice::saved_for(&store,endpoint)?})
             }
             #[cfg(target_os = "linux")]
+            Command::BindOracleReader { decision } => {
+                if endpoint != COMMAND {
+                    return Err(denied());
+                }
+                let pending = take(&decision.review)?;
+                oracle::bind(owner, &pending, decision)?
+            }
+            #[cfg(target_os = "linux")]
             Command::BindHbaseReader {
                 review,
                 target_ref,
@@ -406,6 +422,7 @@ impl Request {
                 trino_owner,
                 presto_owner,
                 sqlserver_owner,
+                oracle_owner,
             } => {
                 if !matches!(endpoint, COMMAND | REMOTE | STORAGE) {
                     return Err(denied());
@@ -425,6 +442,7 @@ impl Request {
                     || (access.scope == Scope::TrinoColumns) != trino_owner.is_some()
                     || (access.scope == Scope::PrestoColumns) != presto_owner.is_some()
                     || (access.scope == Scope::SqlserverColumns) != sqlserver_owner.is_some()
+                    || (access.scope == Scope::OracleColumns) != oracle_owner.is_some()
                 {
                     return Err(denied());
                 }
@@ -445,7 +463,8 @@ impl Request {
                             .or(starrocks_owner)
                             .or(trino_owner)
                             .or(presto_owner)
-                            .or(sqlserver_owner),
+                            .or(sqlserver_owner)
+                            .or(oracle_owner),
                     )?,
                 )?
             }
@@ -537,6 +556,7 @@ impl Request {
                 acknowledge_trino,
                 acknowledge_presto,
                 acknowledge_sqlserver,
+                acknowledge_oracle,
                 project_digest,
             } => {
                 let approved = take(&review)?;
@@ -583,6 +603,7 @@ impl Request {
                 let presto = presto::confirm(owner, &approved, acknowledge_presto.as_ref())?;
                 let sqlserver =
                     sqlserver::confirm(owner, &approved, acknowledge_sqlserver.as_ref())?;
+                let oracle = oracle::confirm(owner, &approved, acknowledge_oracle.as_ref())?;
                 let hash_target = redis::hash_approval::confirm(
                     owner,
                     &approved,
@@ -622,6 +643,9 @@ impl Request {
                 }
                 if let Some(reference) = sqlserver {
                     view["sqlserverTarget"] = json!(reference);
+                }
+                if let Some(reference) = oracle {
+                    view["oracleTarget"] = json!(reference);
                 }
                 if let Some(reference) = set_target {
                     view["publicSetTarget"] = json!(reference);

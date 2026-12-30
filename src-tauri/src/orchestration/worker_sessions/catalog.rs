@@ -68,6 +68,12 @@ pub(super) struct Target {
         deserialize_with = "super::sqlserver::requested"
     )]
     pub sqlserver: Option<super::sqlserver::Pin>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "super::oracle::requested"
+    )]
+    pub oracle: Option<super::oracle::Pin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub redis: Option<RedisPin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -235,6 +241,7 @@ impl Target {
             Engine::Trino => Scope::TrinoColumns,
             Engine::Presto => Scope::PrestoColumns,
             Engine::Sqlserver => Scope::SqlserverColumns,
+            Engine::Oracle => Scope::OracleColumns,
             Engine::Redis => match self.redis.as_ref().map(|pin| pin.projection) {
                 Some(RedisProjection::Counters) => Scope::RedisCounters,
                 Some(RedisProjection::HashFlags) => Scope::RedisHashFlags,
@@ -288,6 +295,7 @@ impl Target {
             || (self.engine == Engine::Trino) != self.trino.is_some()
             || (self.engine == Engine::Presto) != self.presto.is_some()
             || (self.engine == Engine::Sqlserver) != self.sqlserver.is_some()
+            || (self.engine == Engine::Oracle) != self.oracle.is_some()
         {
             return false;
         }
@@ -343,6 +351,7 @@ impl Target {
             Engine::Trino => super::trino::approved(self).is_ok(),
             Engine::Presto => super::presto::approved(self).is_ok(),
             Engine::Sqlserver => super::sqlserver::approved(self).is_ok(),
+            Engine::Oracle => super::oracle::approved(self).is_ok(),
             Engine::Mysql => {
                 self.server_major == 8
                     && self.schema == self.database
@@ -411,7 +420,8 @@ impl Target {
                     | Engine::Starrocks
                     | Engine::Trino
                     | Engine::Presto
-                    | Engine::Sqlserver => self.scope().policy(),
+                    | Engine::Sqlserver
+                    | Engine::Oracle => self.scope().policy(),
                     Engine::Hbase
                     | Engine::Redis
                     | Engine::Ssh
@@ -507,6 +517,9 @@ impl Target {
         if let Some(pin) = &self.sqlserver {
             preview["sqlserver"] = json!(pin)
         }
+        if let Some(pin) = &self.oracle {
+            preview["oracle"] = json!(pin)
+        }
         preview
     }
 
@@ -542,6 +555,7 @@ pub(super) fn parse(raw: &str) -> Result<Vec<Target>> {
                         || super::trino::overlaps(target, other)
                         || super::presto::overlaps(target, other)
                         || super::sqlserver::overlaps(target, other)
+                        || super::oracle::overlaps(target, other)
                         || (other.principal.eq_ignore_ascii_case(&target.principal)
                             && ((other.host.eq_ignore_ascii_case(&target.host)
                                 && other.port == target.port)
@@ -653,6 +667,9 @@ thread_local! {
     pub(super) static CATALOG:std::cell::RefCell<Option<String>>= const {std::cell::RefCell::new(None)};
 }
 
+#[path = "catalog_credential.rs"]
+mod credential;
+
 pub(super) struct Source {
     pub target: Target,
     pub session: SqliteRevision,
@@ -689,10 +706,14 @@ impl Source {
             .read(|db| target.session(db))
             .map_err(|_| denied())?;
         let secret = vault.observe_route_revision().map_err(|_| denied())?;
-        let needs_reader = target.engine == Engine::Hbase
+        let needs_reader = (target.engine == Engine::Oracle
             && !vault
-                .has_hbase_reader(&target.digest())
-                .map_err(|_| denied())?;
+                .has_oracle_reader(&target.digest())
+                .map_err(|_| denied())?)
+            || target.engine == Engine::Hbase
+                && !vault
+                    .has_hbase_reader(&target.digest())
+                    .map_err(|_| denied())?;
         let source = Self {
             needs_reader,
             target,
@@ -715,37 +736,6 @@ impl Source {
         self.session.check_current().map_err(|_| denied())?;
         self.secret.check_current().map_err(|_| denied())?;
         Ok(())
-    }
-
-    pub(super) fn credential(&self) -> Result<Zeroizing<String>> {
-        self.check()?;
-        let vault = self.vault.upgrade().ok_or_else(denied)?;
-        if self.target.engine == Engine::Hbase {
-            if self.needs_reader {
-                return Err(denied());
-            }
-            let token = vault
-                .hbase_reader(&self.target.digest())
-                .map_err(|_| denied())?;
-            self.check()?;
-            return Ok(token);
-        }
-        let value = vault
-            .resolve_for_kind(
-                &self.target.reference(),
-                match self.target.engine {
-                    Engine::Ssh | Engine::Sftp => "ssh-password",
-                    Engine::S3 => "s3-secret-key",
-                    Engine::Azure => "azure-bearer",
-                    Engine::Hbase => return Err(denied()),
-                    _ => "db-password",
-                },
-            )
-            .map_err(|_| denied())?
-            .filter(|v| !v.is_empty() && v.len() <= 4096 && !v.contains('\0'))
-            .ok_or_else(denied)?;
-        self.check()?;
-        Ok(value)
     }
 
     // Public classification and a matching hash cannot authorize a

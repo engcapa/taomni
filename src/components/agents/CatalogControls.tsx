@@ -47,7 +47,7 @@ function useSelectionControls(view: Pick<View, "focus" | "setFocus" | "busy" | "
   }, [busy, focus, setFocus]);
 
   function escape(event: KeyboardEvent<HTMLElement>) {
-    if (event.key !== "Escape" || !opening || busy === "start" || event.repeat || event.defaultPrevented
+    if (event.key !== "Escape" || !opening || busy === "start" || busy === "bind" || event.repeat || event.defaultPrevented
       || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || event.target instanceof HTMLSelectElement) return;
     event.stopPropagation();
     event.preventDefault();
@@ -84,12 +84,13 @@ type Controls = Record<"panel" | "list" | "refresh" | "cancel" | "notice" | "rec
 type Labels = Record<"title" | "hint" | "route" | "release" | "recipient" | "role" | "projection"
   | "both" | "dismiss", string>;
 
-export function CatalogReviewPanel({ task, readOnly, runnable, view, identity, ids, labels, notices, states }: {
+export function CatalogReviewPanel({ task, readOnly, runnable, view, identity, ids, labels, notices, states, enrollment }: {
   task: SelectionProps["task"];
   readOnly: boolean;
   runnable: boolean;
   view: View;
   identity: ReactNode;
+  enrollment?: { fields: ReactNode; submit: ReactNode };
   ids: Controls;
   labels: Labels;
   notices: Record<NonNullable<View["notice"]>, string>;
@@ -132,22 +133,24 @@ export function CatalogReviewPanel({ task, readOnly, runnable, view, identity, i
           agent: task.agentId, task: task.id, run: task.runId, dispatch: task.activeDispatchId ?? "", route: via,
           time: new Date(ticket.expiresAtMs).toLocaleTimeString(locale),
         })}</p>
-        <label className="flex min-h-6 items-start gap-2">
-          <input className="taomni-checkbox" type="checkbox" data-testid={ids.role}
-            checked={view.exactAuthority} onChange={(e) => view.checkAuthority(e.target.checked)} />
-          {t(labels.role)}
-        </label>
-        <label className="flex min-h-6 items-start gap-2">
-          <input className="taomni-checkbox" type="checkbox" data-testid={ids.projection}
-            checked={view.exactProjection} onChange={(e) => view.checkProjection(e.target.checked)} />
-          {t(labels.projection)}
-        </label>
-        {!view.ready && <p>{t(labels.both)}</p>}
+        {ticket.needsOracleReader ? enrollment?.fields : <>
+          <label className="flex min-h-6 items-start gap-2">
+            <input className="taomni-checkbox" type="checkbox" data-testid={ids.role}
+              checked={view.exactAuthority} onChange={(e) => view.checkAuthority(e.target.checked)} />
+            {t(labels.role)}
+          </label>
+          <label className="flex min-h-6 items-start gap-2">
+            <input className="taomni-checkbox" type="checkbox" data-testid={ids.projection}
+              checked={view.exactProjection} onChange={(e) => view.checkProjection(e.target.checked)} />
+            {t(labels.projection)}
+          </label>
+          {!view.ready && <p>{t(labels.both)}</p>}
+        </>}
       </fieldset>}
       <div className="flex flex-wrap items-center gap-2">
-        <Button ref={dismiss} data-testid={ids.dismiss} disabled={busy === "start"}
+        <Button ref={dismiss} data-testid={ids.dismiss} disabled={busy === "start" || busy === "bind"}
           onClick={view.dismiss}>{t(labels.dismiss)}</Button>
-        {ticket ? <Button data-testid={ids.start} variant="primary" disabled={locked || !view.ready}
+        {ticket?.needsOracleReader ? enrollment?.submit : ticket ? <Button data-testid={ids.start} variant="primary" disabled={locked || !view.ready}
           busy={busy === "start"} onClick={() => void act("start")}>{t("orchestration.dbConfirm")}</Button>
           : catalog.length > 0 && <Button data-testid={ids.review}
             disabled={locked || !target || !validDatabaseRoute(route)} busy={busy === "review"}

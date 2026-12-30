@@ -48,6 +48,7 @@ mod metadata;
 #[cfg(target_os = "linux")]
 mod mysql;
 mod notes;
+mod oracle;
 #[cfg(unix)]
 mod owner_db;
 mod panwei;
@@ -140,6 +141,7 @@ pub(super) const STARROCKS: &str = "db.starrocks.describe";
 pub(super) const TRINO: &str = "db.trino.describe";
 pub(super) const PRESTO: &str = "db.presto.describe";
 pub(super) const SQLSERVER: &str = "db.sqlserver.describe";
+pub(super) const ORACLE: &str = "db.oracle.describe";
 pub(super) const PG_FOREIGN_KEY: &str = "db.postgres.foreign_key";
 pub(super) const PG_STATS: &str = "db.postgres.relation_stats";
 pub(super) const PG_INDEXES: &str = "db.postgres.indexes";
@@ -556,7 +558,8 @@ impl Operation {
                     || !starrocks::bound(review,&projection)
                     || !trino::bound(review,&projection)
                     || !presto::bound(review,&projection)
-                    || !sqlserver::bound(review,&projection) {
+                    || !sqlserver::bound(review,&projection)
+                    || !oracle::bound(review,&projection) {
                     return Err(denied());
                 }
                 if review.access.scope==Scope::PostgresForeignKey &&

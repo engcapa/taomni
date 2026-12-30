@@ -21672,6 +21672,90 @@ controls:
   selector: '[data-testid="fleet-pg-stats-start"]'
   kind: interactive
   optional: true
+- id: fleet-oracle
+  selector: '[data-testid="fleet-oracle"]'
+  kind: display
+  optional: true
+- id: fleet-oracle-identity
+  selector: '[data-testid="fleet-oracle-identity"]'
+  kind: display
+  optional: true
+- id: fleet-oracle-order
+  selector: '[data-testid="fleet-oracle-order"]'
+  kind: display
+  optional: true
+- id: fleet-oracle-instance
+  selector: '[data-testid="fleet-oracle-instance"]'
+  kind: display
+  optional: true
+- id: fleet-oracle-service
+  selector: '[data-testid="fleet-oracle-service"]'
+  kind: display
+  optional: true
+- id: fleet-oracle-token
+  selector: '[data-testid="fleet-oracle-token"]'
+  kind: interactive
+  optional: true
+- id: fleet-oracle-format
+  selector: '[data-testid="fleet-oracle-format"]'
+  kind: display
+  optional: true
+- id: fleet-oracle-bind-confirm
+  selector: '[data-testid="fleet-oracle-bind-confirm"]'
+  kind: interactive
+  optional: true
+- id: fleet-oracle-bind
+  selector: '[data-testid="fleet-oracle-bind"]'
+  kind: interactive
+  optional: true
+- id: fleet-oracle-saved
+  selector: '[data-testid="fleet-oracle-saved"]'
+  kind: display
+  optional: true
+- id: fleet-oracle-history
+  selector: '[data-testid="fleet-oracle-history"]'
+  kind: display
+  optional: true
+- id: fleet-oracle-refresh
+  selector: '[data-testid="fleet-oracle-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-oracle-list
+  selector: '[data-testid="fleet-oracle-list"]'
+  kind: interactive
+  optional: true
+- id: fleet-oracle-cancel
+  selector: '[data-testid="fleet-oracle-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-oracle-notice
+  selector: '[data-testid="fleet-oracle-notice"]'
+  kind: display
+  optional: true
+- id: fleet-oracle-recipient
+  selector: '[data-testid="fleet-oracle-recipient"]'
+  kind: display
+  optional: true
+- id: fleet-oracle-role
+  selector: '[data-testid="fleet-oracle-role"]'
+  kind: interactive
+  optional: true
+- id: fleet-oracle-columns
+  selector: '[data-testid="fleet-oracle-columns"]'
+  kind: interactive
+  optional: true
+- id: fleet-oracle-dismiss
+  selector: '[data-testid="fleet-oracle-dismiss"]'
+  kind: interactive
+  optional: true
+- id: fleet-oracle-start
+  selector: '[data-testid="fleet-oracle-start"]'
+  kind: interactive
+  optional: true
+- id: fleet-oracle-review
+  selector: '[data-testid="fleet-oracle-review"]'
+  kind: interactive
+  optional: true
 - id: fleet-sqlserver
   selector: '[data-testid="fleet-sqlserver"]'
   kind: display
@@ -23408,6 +23492,10 @@ controls:
   selector: '[data-testid="fleet-request-mysql-indexes"]'
   kind: interactive
   optional: true
+- id: fleet-request-oracle
+  selector: '[data-testid="fleet-request-oracle"]'
+  kind: interactive
+  optional: true
 - id: fleet-request-sqlserver
   selector: '[data-testid="fleet-request-sqlserver"]'
   kind: interactive
@@ -23442,6 +23530,10 @@ controls:
   optional: true
 - id: fleet-approve-mysql-indexes
   selector: '[data-testid="fleet-approve-mysql-indexes"]'
+  kind: interactive
+  optional: true
+- id: fleet-approve-oracle
+  selector: '[data-testid="fleet-approve-oracle"]'
   kind: interactive
   optional: true
 - id: fleet-approve-sqlserver
@@ -24562,6 +24654,8 @@ R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显
 R1151–R1155 的 TC-AGENT-261 覆盖主窗口显示器选择、坐标变动、区域捕获与本地识别的单独确认、取消、失败恢复和清除。TC-MODULES-061 另核对原生选区和签名模块回执。
 
 R1141–R1145 的 TC-AGENT-259 检查完整清理后的两代 Windows Agent 备份、三份独立凭据、文件与原始数量重选、未知结果和逐项权限复核。保留已有编号及残余暂存入口。实际权限、撤销、同源 CLI 和重启另验。
+
+R1136–R1140 的 TC-AGENT-258 覆盖 Linux 主窗口独立规划和复核 Oracle 19c 公开表列目录。逐项核对原主机、服务、凭据指纹、表和物理列，单独同意服务授权和一次性披露，检查拒绝与领取前撤回。TC-AGENT-ORACLE-01 覆盖实例、证书及对象替换，TC-AGENT-ORACLE-02 覆盖过期、晚到、未知结果与取消，TC-AGENT-ORACLE-03 覆盖独立服务令牌保存、放弃、回执丢失与重新复核。真实 HTTPS 服务、原主机 TCPS、只读权限、取消及原 Worker 领取另验。
 
 R1131–R1135 的 TC-AGENT-257 核对单个拣选或还原标记、可选自动合并树、原始审批与类型变化。TC-AGENT-204、212、216 保留。另验真实 Unix 工作树、清理前操作标记、文件身份变化及每一侧单独保全。
 

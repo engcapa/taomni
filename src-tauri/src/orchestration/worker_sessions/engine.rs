@@ -17,6 +17,7 @@ pub(super) enum Engine {
     Trino,
     Presto,
     Sqlserver,
+    Oracle,
     Redis,
     Hbase,
     Ssh,
@@ -44,6 +45,7 @@ impl Engine {
             Self::Starrocks => "StarRocks",
             Self::Trino | Self::Presto => "Presto",
             Self::Sqlserver => "SQLServer",
+            Self::Oracle => "Oracle",
             Self::Redis => "Redis",
             Self::Hbase => "HBaseShell",
             Self::Ssh => "SSH",
@@ -68,6 +70,7 @@ pub(super) enum Scope {
     TrinoColumns,
     PrestoColumns,
     SqlserverColumns,
+    OracleColumns,
     MysqlIndexes,
     RedisKeys,
     RedisFlag,
@@ -119,6 +122,7 @@ impl Scope {
                     | Self::TrinoColumns
                     | Self::PrestoColumns
                     | Self::SqlserverColumns
+                    | Self::OracleColumns
             )
     }
     pub(super) fn reviewed_redis(self) -> bool {
@@ -214,6 +218,7 @@ impl Scope {
             super::TRINO => Some(Self::TrinoColumns),
             super::PRESTO => Some(Self::PrestoColumns),
             super::SQLSERVER => Some(Self::SqlserverColumns),
+            super::ORACLE => Some(Self::OracleColumns),
             super::MYSQL_INDEXES => Some(Self::MysqlIndexes),
             super::TUNNEL_HEALTH => Some(Self::TunnelHealth),
             super::REVISION => Some(Self::SshRevision),
@@ -267,6 +272,7 @@ impl Scope {
             Self::TrinoColumns => super::TRINO,
             Self::PrestoColumns => super::PRESTO,
             Self::SqlserverColumns => super::SQLSERVER,
+            Self::OracleColumns => super::ORACLE,
             Self::MysqlIndexes => super::MYSQL_INDEXES,
             Self::RedisKeys => super::REDIS_KEYS,
             Self::SshRevision => super::REVISION,
@@ -307,6 +313,7 @@ impl Scope {
             Self::TrinoColumns => "session:trino",
             Self::PrestoColumns => "session:presto",
             Self::SqlserverColumns => "session:sqlserver",
+            Self::OracleColumns => "session:oracle",
             Self::RedisKeys
             | Self::RedisFlag
             | Self::RedisCounters
@@ -361,6 +368,7 @@ impl Scope {
             Self::TrinoColumns => "worker.session.trino.columns.v1",
             Self::PrestoColumns => "worker.session.presto.columns.v1",
             Self::SqlserverColumns => "worker.session.sqlserver.columns.v1",
+            Self::OracleColumns => "worker.session.oracle.columns.v1",
             Self::MysqlIndexes => "worker.session.mysql.indexes.v1",
             Self::RedisKeys => "worker.session.redis.keys.v1",
             Self::RedisFlag => "worker.session.redis.flag.v1",
@@ -470,6 +478,10 @@ pub(super) async fn read(
         Scope::SqlserverColumns => super::sqlserver::read(review, stop).await,
         #[cfg(not(target_os = "linux"))]
         Scope::SqlserverColumns => Err(Failure::Revoked),
+        #[cfg(target_os = "linux")]
+        Scope::OracleColumns => super::oracle::read(review, stop).await,
+        #[cfg(not(target_os = "linux"))]
+        Scope::OracleColumns => Err(Failure::Revoked),
         #[cfg(target_os = "linux")]
         Scope::RedisHashFlags | Scope::RedisSetMembers => super::redis::read(review, stop).await,
         #[cfg(not(target_os = "linux"))]

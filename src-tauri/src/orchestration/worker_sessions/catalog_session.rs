@@ -18,6 +18,7 @@ impl Target {
                         .as_ref()
                         .map(|p| p.session_port())
                         .or_else(|| self.starrocks.as_ref().map(|p| p.session_port()))
+                        .or_else(|| self.oracle.as_ref().map(|p| p.session_port()))
                         .unwrap_or(self.port),
                     self.principal,
                     self.engine.session_type()
@@ -57,6 +58,8 @@ impl Target {
             pin.session(self, &options)
         } else if let Some(pin) = &self.sqlserver {
             pin.session(self, &options)
+        } else if let Some(pin) = &self.oracle {
+            pin.session(self, &options)
         } else if let Some(pin) = &self.hbase {
             pin.session(&options)
         } else if self.engine == Engine::Redis {
@@ -67,7 +70,7 @@ impl Target {
             options["dbSsl"] == true && options["dbDatabase"] == self.database
         };
         if !valid_options
-            || if self.engine == Engine::Hbase {
+            || if matches!(self.engine, Engine::Hbase | Engine::Oracle) {
                 options
                     .get("passwordRef")
                     .is_some_and(|v| v != "" && !v.is_null())

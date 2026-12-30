@@ -83,7 +83,13 @@ impl Fixture {
         vault: Arc<Vault>,
     ) -> Self {
         let source: catalog::Target = serde_json::from_value(target.clone()).unwrap();
-        if source.engine == Engine::Hbase {
+        if source.engine == Engine::Oracle {
+            if !password.is_empty() {
+                vault
+                    .bind_oracle_reader(&source.digest(), password, |insert| insert())
+                    .unwrap();
+            }
+        } else if source.engine == Engine::Hbase {
             if !password.is_empty() {
                 vault
                     .bind_hbase_reader(&source.digest(), password, || Some(()))
@@ -131,6 +137,9 @@ impl Fixture {
                 "UPDATE sessions SET options_json=json_set(json_remove(options_json,'$.dbRedisIndex'),'$.dbCatalog',?1,'$.dbDatabase',?2,'$.dbPrestoDialect','trino') WHERE id=?3",
                 params![source.database,source.schema,SESSION],
             ).unwrap();
+        }
+        if let Some(pin) = &source.oracle {
+            db.execute("UPDATE sessions SET options_json=json_remove(options_json,'$.dbRedisIndex','$.passwordRef'),port=?2 WHERE id=?1",params![SESSION,pin.session_port()]).unwrap();
         }
         if source.engine == Engine::Sqlserver {
             db.execute("UPDATE sessions SET options_json=json_remove(options_json,'$.dbRedisIndex') WHERE id=?1", [SESSION]).unwrap();
@@ -754,6 +763,8 @@ mod clickhouse_flows;
 mod foreign_key_flows;
 #[path = "maria_flows.rs"]
 mod maria_flows;
+#[path = "oracle_flows.rs"]
+mod oracle_flows;
 #[path = "panwei_flows.rs"]
 mod panwei_flows;
 #[path = "presto_flows.rs"]

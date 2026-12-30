@@ -8,6 +8,8 @@ mod clickhouse_cases;
 mod foreign_key_cases;
 #[path = "maria_hosted.rs"]
 mod maria_cases;
+#[path = "oracle_hosted.rs"]
+mod oracle_cases;
 #[path = "panwei_hosted.rs"]
 mod panwei_cases;
 #[path = "presto_hosted.rs"]

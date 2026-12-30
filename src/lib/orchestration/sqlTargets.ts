@@ -4,7 +4,7 @@ import { identifier, type DatabaseEndpoint } from "./redisTargets";
 import { fields, uuid } from "./workerOperation";
 
 export interface SqlTarget extends DatabaseEndpoint {
-  engine: "postgresql" | "mysql" | "mariadb" | "panweidb" | "clickhouse" | "starrocks" | "trino" | "presto" | "sqlserver";
+  engine: "postgresql" | "mysql" | "mariadb" | "panweidb" | "clickhouse" | "starrocks" | "trino" | "presto" | "sqlserver" | "oracle";
   trino?: {
     release: string;
     connector: string;
@@ -21,6 +21,25 @@ export interface SqlTarget extends DatabaseEndpoint {
     rootSha256: string;
     certificateSha256: string;
     columns: Array<{ dataType: string; nullable: boolean }>;
+  };
+  oracle?: {
+    release: string;
+    serviceId: string;
+    sessionPort: number;
+    rootSha256: string;
+    certificateSha256: string;
+    tokenSha256: string;
+    databaseRootSha256: string;
+    dbUniqueName: string;
+    instanceName: string;
+    pdbName: string;
+    userId: number;
+    ownerId: number;
+    objectId: number;
+    dataObjectId: number;
+    createdAt: string;
+    lastDdlAt: string;
+    columns: Array<{ dataType: string; maxBytes: number; precision: number; nullable: boolean }>;
   };
   sqlserver?: {
     release: string;
@@ -119,12 +138,50 @@ export type PrestoTarget = SqlTarget & {
   engine: "presto";
   presto: NonNullable<SqlTarget["presto"]>;
 };
+export type OracleTarget = SqlTarget & {
+  engine: "oracle";
+  oracle: NonNullable<SqlTarget["oracle"]>;
+};
+
+function oracleName(value: string) {
+  return identifier(value) && value.length <= 30 && !/^(?:sys|ora_|pg_|cdb_|pdb_|v_)/.test(value)
+    && !["admin", "public", "outln", "xdb", "dbsnmp", "guest", "hr", "audsys", "ctsys", "anonymous"].includes(value);
+}
+
+function oracleField(column: OracleTarget["oracle"]["columns"][number]) {
+  if (!fields(column, 4) || typeof column.nullable !== "boolean" || !Number.isInteger(column.maxBytes)
+    || !Number.isInteger(column.precision)) return false;
+  const { dataType, maxBytes, precision } = column;
+  if (dataType === "number") return maxBytes === 22 && precision >= 1 && precision <= 18;
+  if (precision !== 0) return false;
+  if (dataType === "date") return maxBytes === 7;
+  return (dataType === "char" || dataType === "varchar2") && maxBytes >= 1 && maxBytes <= (dataType === "char" ? 2000 : 4000);
+}
+
+function oracleTarget(t: SqlTarget) {
+  const p = t.oracle;
+  if (t.engine !== "oracle" || !fields(t, 13) || !p || !fields(p, 17)
+    || t.targetRef === "0".repeat(64) || t.port !== 9443 || p.sessionPort !== 2484 || t.serverMajor !== 19 || t.host.length > 63 || !t.host.includes(".")
+    || t.host.includes(":") || t.host !== t.host.toLowerCase() || !/[a-z]/.test(t.host.slice(t.host.lastIndexOf(".") + 1))
+    || ![t.principal, t.database, t.schema, t.table, p.dbUniqueName, p.pdbName, p.instanceName].every(oracleName)
+    || !t.principal.startsWith("or_") || t.principal.length < 4 || t.principal === t.schema || p.instanceName.length > 16
+    || typeof p.release !== "string" || !/^19[.][2-9][0-9][.]0[.]0[.]0$/.test(p.release) || !uuid(p.serviceId)
+    || ![p.userId, p.ownerId, p.objectId, p.dataObjectId].every((v) => Number.isInteger(v) && v > 0 && v <= 4294967295)
+    || p.userId === p.ownerId || typeof p.createdAt !== "string" || typeof p.lastDdlAt !== "string"
+    || !sqlTimestamp(p.createdAt + ".000") || !sqlTimestamp(p.lastDdlAt + ".000") || p.createdAt > p.lastDdlAt
+    || !Array.isArray(t.columns) || !Array.isArray(p.columns) || !Array.from(t.columns).every(oracleName)
+    || t.columns.length !== p.columns.length || t.columns.length < 1 || t.columns.length > 32) return false;
+  const digests = [p.rootSha256, p.certificateSha256, p.tokenSha256, p.databaseRootSha256];
+  return new Set(digests).size === 4 && digests.every((v) => typeof v === "string" && /^[a-f0-9]{64}$/.test(v)
+    && v !== "0".repeat(64)) && Array.from(p.columns).every(oracleField);
+}
+
 export type SqlserverTarget = SqlTarget & {
   engine: "sqlserver";
   sqlserver: NonNullable<SqlTarget["sqlserver"]>;
 };
 
-function sqlserverDate(value: string) {
+function sqlTimestamp(value: string) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}$/.test(value)) return false;
   const raw = value.replace(" ", "T") + "Z";
   const date = new Date(raw);
@@ -164,7 +221,7 @@ function sqlserverTarget(t: SqlTarget) {
     || typeof p.brokerGuid !== "string" || p.brokerGuid === "00000000-0000-0000-0000-000000000000"
     || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(p.brokerGuid)
     || !Number.isInteger(p.objectId) || p.objectId < 1 || p.objectId > 2147483647
-    || !sqlserverDate(p.createdAt) || !sqlserverDate(p.modifiedAt) || p.createdAt > p.modifiedAt
+    || !sqlTimestamp(p.createdAt) || !sqlTimestamp(p.modifiedAt) || p.createdAt > p.modifiedAt
     || !Array.isArray(t.columns) || !Array.isArray(p.columns) || !Array.from(t.columns).every(identifier)
     || t.columns.length !== p.columns.length || t.columns.length < 1 || t.columns.length > 32) return false;
   return Array.from(p.columns).every(sqlserverField);
@@ -378,6 +435,7 @@ function relation(t: SqlTarget) {
 
 export function engineValid(t: SqlTarget, hostname: (value: string) => boolean) {
   if (t.engine === "sqlserver" || "sqlserver" in t) return sqlserverTarget(t);
+  if (t.engine === "oracle" || "oracle" in t) return oracleTarget(t);
   if (t.engine === "trino" || "trino" in t) return trinoTarget(t);
   if (t.engine === "presto" || "presto" in t) return prestoTarget(t);
   if (t.engine === "starrocks" || "starrocks" in t) return starrocksTarget(t);

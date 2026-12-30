@@ -4,8 +4,8 @@ import { fields, operationApi, time, uuid } from "./workerOperation";
 import {
   readDatabaseCatalog, readDatabaseHistory, validDatabaseRoute,
   type DatabaseBinding, type DatabaseRoute, type DatabaseTarget, type MariaTarget, type PanweiTarget, type ClickhouseTarget, type StarrocksTarget, type TrinoTarget,
-  type PrestoTarget, type SqlserverTarget, type PgStatsTarget,
-  type mariaAction, type panweiAction, type clickhouseAction, type starrocksAction, type trinoAction, type prestoAction, type sqlserverAction, type pgStatsAction,
+  type PrestoTarget, type SqlserverTarget, type OracleTarget, type PgStatsTarget,
+  type mariaAction, type panweiAction, type clickhouseAction, type starrocksAction, type trinoAction, type prestoAction, type sqlserverAction, type oracleAction, type pgStatsAction,
 } from "./databaseSession";
 
 const { request, decide } = operationApi("orchestration_database_session");
@@ -20,13 +20,14 @@ export interface Selection<T> {
 export interface SelectionTicket {
   readonly review: string;
   readonly expiresAtMs: number;
+  readonly needsOracleReader?: true;
 }
 
-type Owner = "mariadbOwner" | "panweiOwner" | "clickhouseOwner" | "starrocksOwner" | "trinoOwner" | "prestoOwner" | "sqlserverOwner" | "statsOwner";
-type Reference = "mariadbTarget" | "panweiTarget" | "clickhouseTarget" | "starrocksTarget" | "trinoTarget" | "prestoTarget" | "sqlserverTarget" | "statsTarget";
-type Evidence = "acknowledgeMariadb" | "acknowledgePanwei" | "acknowledgeClickhouse" | "acknowledgeStarrocks" | "acknowledgeTrino" | "acknowledgePresto" | "acknowledgeSqlserver" | "acknowledgeRelationStats";
-interface Contract<T extends MariaTarget | PanweiTarget | ClickhouseTarget | StarrocksTarget | TrinoTarget | PrestoTarget | SqlserverTarget | PgStatsTarget, Consent> {
-  action: typeof mariaAction | typeof panweiAction | typeof clickhouseAction | typeof starrocksAction | typeof trinoAction | typeof prestoAction | typeof sqlserverAction | typeof pgStatsAction;
+type Owner = "mariadbOwner" | "panweiOwner" | "clickhouseOwner" | "starrocksOwner" | "trinoOwner" | "prestoOwner" | "sqlserverOwner" | "oracleOwner" | "statsOwner";
+type Reference = "mariadbTarget" | "panweiTarget" | "clickhouseTarget" | "starrocksTarget" | "trinoTarget" | "prestoTarget" | "sqlserverTarget" | "oracleTarget" | "statsTarget";
+type Evidence = "acknowledgeMariadb" | "acknowledgePanwei" | "acknowledgeClickhouse" | "acknowledgeStarrocks" | "acknowledgeTrino" | "acknowledgePresto" | "acknowledgeSqlserver" | "acknowledgeOracle" | "acknowledgeRelationStats";
+interface Contract<T extends MariaTarget | PanweiTarget | ClickhouseTarget | StarrocksTarget | TrinoTarget | PrestoTarget | SqlserverTarget | OracleTarget | PgStatsTarget, Consent> {
+  action: typeof mariaAction | typeof panweiAction | typeof clickhouseAction | typeof starrocksAction | typeof trinoAction | typeof prestoAction | typeof sqlserverAction | typeof oracleAction | typeof pgStatsAction;
   subscriber: Owner;
   reference: Reference;
   evidence: Evidence;
@@ -42,7 +43,7 @@ export async function selectionHistory(binding: DatabaseBinding) {
   return result;
 }
 
-export function catalogSelection<T extends MariaTarget | PanweiTarget | ClickhouseTarget | StarrocksTarget | TrinoTarget | PrestoTarget | SqlserverTarget | PgStatsTarget, Consent>(policy: Contract<T, Consent>) {
+export function catalogSelection<T extends MariaTarget | PanweiTarget | ClickhouseTarget | StarrocksTarget | TrinoTarget | PrestoTarget | SqlserverTarget | OracleTarget | PgStatsTarget, Consent>(policy: Contract<T, Consent>) {
   type Preview = SelectionTicket & Partial<Record<Owner, string>> & {
     status: string;
     target: DatabaseTarget;
@@ -80,11 +81,14 @@ export function catalogSelection<T extends MariaTarget | PanweiTarget | Clickhou
       type: "review", targetRef: scope.target.targetRef, [policy.subscriber]: scope.owner, route: { ...scope.route },
     }, 6);
     const owner = answer[policy.subscriber];
-    if (answer.status !== "review" || !uuid(answer.review) || !time(answer.expiresAtMs)
+    const needsOracleReader = answer.status === "readerTokenRequired" && scope.target.engine === "oracle"
+      && policy.subscriber === "oracleOwner" && policy.action === "db.oracle.describe";
+    if ((!needsOracleReader && answer.status !== "review") || !uuid(answer.review) || !time(answer.expiresAtMs)
       || answer.expiresAtMs <= Date.now() || answer.expiresAtMs > Date.now() + 60000
       || !owner || !policy.valid(answer.target) || snapshot(scope) !== selection
       || snapshot({ binding, owner, target: answer.target, route: answer.route }) !== selection) throw new Error();
-    const ticket = Object.freeze({ review: answer.review, expiresAtMs: answer.expiresAtMs });
+    const ticket = Object.freeze({ review: answer.review, expiresAtMs: answer.expiresAtMs,
+      ...(needsOracleReader ? { needsOracleReader: true as const } : {}) });
     issued.set(ticket, { binding, selection });
     return ticket;
   }
@@ -100,7 +104,7 @@ export function catalogSelection<T extends MariaTarget | PanweiTarget | Clickhou
     const grant = issued.get(ticket);
     if (!grant) throw new Error();
     issued.delete(ticket);
-    if (grant.selection !== snapshot(scope) || ticket.expiresAtMs <= Date.now()) throw new Error();
+    if (ticket.needsOracleReader || grant.selection !== snapshot(scope) || ticket.expiresAtMs <= Date.now()) throw new Error();
     const result = await request<Opening>(grant.binding, {
       type: "start", review: ticket.review, confirmed: true, [policy.evidence]: policy.confirm(scope, check),
     }, 5);
@@ -111,5 +115,23 @@ export function catalogSelection<T extends MariaTarget | PanweiTarget | Clickhou
     return result.operationId;
   }
 
-  return { action: policy.action, list, prepare, discard, start };
+  async function bindReader(scope: Selection<T>, ticket: SelectionTicket, token: string) {
+    const grant = issued.get(ticket);
+    if (!grant || !ticket.needsOracleReader || policy.subscriber !== "oracleOwner"
+      || policy.action !== "db.oracle.describe") throw new Error();
+    issued.delete(ticket);
+    const target = scope.target;
+    if (grant.selection !== snapshot(scope) || ticket.expiresAtMs <= Date.now() || target.engine !== "oracle" || !target.oracle
+      || typeof token !== "string" || !/^[0-9a-f]{64}$/.test(token) || token === "0".repeat(64)) throw new Error();
+    const reply = await request<{ status: string; review: string; targetRef: string; oracleOwner: string }>(grant.binding, {
+      type: "bindOracleReader", decision: {
+        review: ticket.review, targetRef: target.targetRef, oracleOwner: scope.owner, token,
+        serviceId: target.oracle.serviceId, tokenSha256: target.oracle.tokenSha256, confirmed: true, serviceOnly: true,
+      },
+    }, 4);
+    if (reply.status !== "readerBound" || reply.review !== ticket.review || reply.targetRef !== target.targetRef
+      || reply.oracleOwner !== scope.owner || grant.selection !== snapshot(scope)) throw new Error();
+  }
+
+  return { action: policy.action, list, prepare, discard, start, bindReader };
 }

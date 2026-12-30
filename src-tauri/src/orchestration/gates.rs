@@ -77,6 +77,7 @@ fn project_worker_availability(settings: &mut Value, private_main: bool) {
         ("trinoMetadata", workers::TRINO),
         ("prestoMetadata", workers::PRESTO),
         ("sqlserverMetadata", workers::SQLSERVER),
+        ("oracleMetadata", workers::ORACLE),
         ("mysqlIndexes", workers::MYSQL_INDEXES),
         ("hbaseFlag", workers::HBASE_GET),
         ("redisKeys", workers::REDIS_KEYS),
