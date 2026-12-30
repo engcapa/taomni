@@ -218,6 +218,9 @@ steps:
 - press:
     selector: '[data-testid="fleet-sftp-text-open"]'
     key: Space
+- assert_text:
+    selector: '[data-testid="fleet-sftp-text-body"]'
+    contains: 公开说明一
 - assert_disabled: '[data-testid="fleet-sftp-text-send"]'
 - assert_focus_on: '[data-testid="fleet-sftp-text-share"]'
 - press:
@@ -581,7 +584,8 @@ verification:
     - 108
     - 109
   - id: R4
-    requirement: Keep the review separate from delivery when an owner cannot verify the second receipt.
+    requirement: Open the text on the first Space press and keep review separate from delivery when the second receipt cannot be
+      verified.
     ui_standard:
     - UI-BTN-01
     - UI-BTN-03
@@ -601,48 +605,51 @@ verification:
     - 112
     - 114
     - 115
-    - 118
     - 119
-    - 123
-    - 126
+    - 120
+    - 124
+    - 127
     checkpoints:
     - step: 111
       expectation: Start the isolated example under the original owner.
     - step: 113
       expectation: Select the active text task.
     - step: 116
-      expectation: Never preselect delivery.
+      expectation: One attempt shows the original literal text, with no second activation or implied sharing.
     - step: 117
+      expectation: Never preselect delivery.
+    - step: 118
       expectation: Focus the fresh consent control.
-    - step: 120
-      expectation: Start the second dialog on the withdrawal action.
     - step: 121
-      expectation: State the receiving dispatch.
+      expectation: Start the second dialog on the withdrawal action.
     - step: 122
+      expectation: State the receiving dispatch.
+    - step: 123
       expectation: Bind the exact reviewed snapshot.
-    - step: 124
-      expectation: A lost authorization receipt is never delivery.
     - step: 125
+      expectation: A lost authorization receipt is never delivery.
+    - step: 126
       expectation: Clear volatile text after the original decision.
-    - step: 127
-      expectation: Show only the status returned by the isolated example.
     - step: 128
-      expectation: Refreshing cannot automatically reopen the preview.
+      expectation: Show only the status returned by the isolated example.
     - step: 129
+      expectation: Refreshing cannot automatically reopen the preview.
+    - step: 130
       expectation: Check the entire renderer interaction for runtime errors.
     results:
     - 111
     - 113
     - 116
     - 117
-    - 120
+    - 118
     - 121
     - 122
-    - 124
+    - 123
     - 125
-    - 127
+    - 126
     - 128
     - 129
+    - 130
   - id: R5
     requirement: Reject altered content and retain the option to withdraw during a fresh read.
     ui_standard:
@@ -660,71 +667,70 @@ verification:
     - UI-CHK-01
     - UI-CHK-03
     actions:
-    - 130
-    - 132
-    - 134
-    - 135
-    - 139
-    - 141
-    - 143
-    - 146
-    checkpoints:
-    - step: 131
-      expectation: Start the isolated example under the original owner.
-    - step: 133
-      expectation: Select the active text task.
-    - step: 136
-      expectation: Reject a different UTF-8 payload of the same length.
-    - step: 137
-      expectation: Do not show unverified text.
-    - step: 138
-      expectation: Never allow a mismatched preview to be shared.
-    - step: 140
-      expectation: Start the isolated example under the original owner.
-    - step: 142
-      expectation: Select the active text task.
-    - step: 144
-      expectation: Distinguish rechecking from collection.
-    - step: 145
-      expectation: The original consent cannot be repeated.
-    - step: 147
-      expectation: Keep an unconfirmed stop distinct from successful withdrawal.
-    - step: 148
-      expectation: Check the entire renderer interaction for runtime errors.
-    results:
     - 131
     - 133
+    - 135
     - 136
-    - 137
-    - 138
     - 140
     - 142
     - 144
-    - 145
     - 147
+    checkpoints:
+    - step: 132
+      expectation: Start the isolated example under the original owner.
+    - step: 134
+      expectation: Select the active text task.
+    - step: 137
+      expectation: Reject a different UTF-8 payload of the same length.
+    - step: 138
+      expectation: Do not show unverified text.
+    - step: 139
+      expectation: Never allow a mismatched preview to be shared.
+    - step: 141
+      expectation: Start the isolated example under the original owner.
+    - step: 143
+      expectation: Select the active text task.
+    - step: 145
+      expectation: Distinguish rechecking from collection.
+    - step: 146
+      expectation: The original consent cannot be repeated.
+    - step: 148
+      expectation: Keep an unconfirmed stop distinct from successful withdrawal.
+    - step: 149
+      expectation: Check the entire renderer interaction for runtime errors.
+    results:
+    - 132
+    - 134
+    - 137
+    - 138
+    - 139
+    - 141
+    - 143
+    - 145
+    - 146
     - 148
+    - 149
   visual:
-  - check: The full untrusted text, confirmation, decision controls, recipient and deadline are distinguishable in the owner
-      window
+  - check: The full untrusted text, confirmation, decision controls, recipient and deadline are distinguishable in the owner window
     method: manual
-    reason: Check narrow and wide layouts, long fingerprints and digests, empty and 256-byte lines, no linkification or HTML
-      styling, both themes and locales, font-size endpoints, keyboard traversal, Space, Escape, return focus and IME during
-      proxy edits. Check AppKit and native shortcut delivery separately.
+    reason: Check narrow and wide layouts, long fingerprints and digests, empty and 256-byte lines, no linkification or HTML styling,
+      both themes and locales, font-size endpoints, keyboard traversal, Space, Escape, return focus and IME during proxy edits.
+      Check AppKit and native shortcut delivery separately.
   native:
   - check: Require real transfer evidence from the matching disposable hosted Linux CLI and OpenSSH service
     method: external
-    reason: Run orchestration_native_sftp_public_text_requires_two_reads_and_owner_consent with ssh-session.py --public-text.
-      Require source, build and runner identity, all 15 outcomes, custody of both reads, host and credential identity, fresh
-      file and handle checks, independent second approval, withdrawal before and after approval, byte replacement with unchanged
-      length and mtime, changed permissions and times, interruption, invalid size and controls, symlink, readonly service
-      and one original sftp-read-text collection via local IPC.
+    reason: Run orchestration_native_sftp_public_text_requires_two_reads_and_owner_consent with ssh-session.py --public-text. Require
+      source, build and runner identity, all 15 outcomes, custody of both reads, host and credential identity, fresh file and handle
+      checks, independent second approval, withdrawal before and after approval, byte replacement with unchanged length and mtime,
+      changed permissions and times, interruption, invalid size and controls, symlink, readonly service and one original sftp-read-text
+      collection via local IPC.
   - check: Check the main desktop owner, the original worker and recovery using an isolated com.taomni.app.qa profile
     method: external
-    reason: Check chroot, internal-sftp -R, no ACL write access or hard links. Use a nonproduction dedicated account. Check
-      direct, Settings and manual route including proxy failure without fallback, focus, Vault lock and relaunch, grant and
-      credential revocation, receipt loss after single claim, stale and detached owner rejection. Inspect process arguments,
-      event logs, restored backups and application output for plaintext leakage. Verify the earlier release summary and verify-only
-      permissions remain separate.
+    reason: Check chroot, internal-sftp -R, no ACL write access or hard links. Use a nonproduction dedicated account. Check direct,
+      Settings and manual route including proxy failure without fallback, focus, Vault lock and relaunch, grant and credential
+      revocation, receipt loss after single claim, stale and detached owner rejection. Inspect process arguments, event logs, restored
+      backups and application output for plaintext leakage. Verify the earlier release summary and verify-only permissions remain
+      separate.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

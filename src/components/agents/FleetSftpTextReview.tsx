@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useLocale, useT } from "../../lib/i18n";
 import type { DatabaseBinding, DatabaseRecord } from "../../lib/orchestration/databaseSession";
@@ -41,7 +41,7 @@ export function FleetSftpTextReview({ binding, record, agent, current, refresh, 
     if (!pending.current) setStage(undefined);
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     mounted.current = true;
     const hide = () => {
       if (document.visibilityState !== "visible") forget("hidden");

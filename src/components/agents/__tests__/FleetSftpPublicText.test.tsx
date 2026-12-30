@@ -1,3 +1,4 @@
+import { Profiler } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AppDialogProvider } from "../../../lib/appDialogs";
@@ -364,4 +365,32 @@ it("binds both receipts and refuses ambiguous success or replay without echoing 
       consent: { view: preview, targetRef: target.targetRef, confirmed: true, authorizeRecheck: true,
         bytes: target.ssh.bytes, sha256: target.ssh.fileSha256 } });
   }
+});
+
+it("accepts the first visible SFTP preview click on mount and after a Vault transition", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=ssh-session&publicText=sample");
+  resetOrchestrationStub();
+  const used = new Set<HTMLElement>();
+  const firstFrame = () => {
+    const button = screen.queryByTestId("fleet-sftp-text-open");
+    if (!button || used.has(button)) return;
+    used.add(button);
+    button.click();
+  };
+  render(<Profiler id="sftp-preview" onRender={firstFrame}>
+    <AppDialogProvider><AgentsPlatformView /></AppDialogProvider>
+  </Profiler>);
+  fireEvent.click(await ready("task-item-T-142"));
+  await waitFor(() => expect(used.size).toBe(1));
+  expect(commands("previewPublicText")).toHaveLength(1);
+  expect((await ready("sftp-text-body")).textContent).toBe(sampleText);
+  act(() => vault.setState({ transitionPending: true }));
+  expect(absent("sftp-text-body")).toBeNull();
+  expect(absent("sftp-text-open")).toBeNull();
+  act(() => vault.setState({ transitionPending: false, securityEpoch: 7 }));
+  await waitFor(() => expect(used.size).toBe(2));
+  expect(commands("previewPublicText")).toHaveLength(2);
+  expect((await ready("sftp-text-body")).textContent).toBe(sampleText);
+  expect(id("sftp-text-share")).not.toBeChecked();
+  expect(commands("authorizePublicText")).toHaveLength(0);
 });
