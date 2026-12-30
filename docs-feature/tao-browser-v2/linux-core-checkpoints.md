@@ -302,3 +302,25 @@ TC-BV2-SESSION-001 的 61 步 Browser 往返全部保留。新增 [TC-BV2-SESSIO
 - 更早的 `47e463c2e749` / `841b26bf5c48` 实测复核：`linux-x11-mobile-1/run-20261229-214830-385143211` 2/2（15 份），TC-BROWSER-033 与 TC-MOBILE-021。另 `linux-x11-adj-5/run-20261229-215053-656947801` 6/6（69 份），TC-005、FILE-OPEN-011/051、MODULES-001/003、NATIVE-CORE-001。均无跳过。
 - 同一旧构建 `linux-x11-head-before/run-20261229-215858-490830146` 1 通过、1 失败、0 跳过（70 份），TC-BV2-WORKSPACE-001 通过，TC-BV2-LINK-MARKDOWN-001 在第 19 步失败。保留[修复后重跑](#linux-release-2)及该次原始记录。
 - TC-MODULES-006 在调整并行编译 CPU 亲和性后，以相同超时和断言通过（`b5d8ff441653` / `bfb2bf42be5a`，`linux-qa2-offline-signature/run-20261229-232359-137835482`，43.8 s，13 份）。该次成功不消除前面四次超时。
+
+<a id="linux-release-2-compositors"></a>
+## 00B、01A、01C、01F、01G · Linux 本地显示和输入
+
+使用 QA Release `b5d8ff441653`、运行器 `bfb2bf42be5a`。每次使用各自的临时桌面、配置目录和会话总线，无外网，未接入宿主桌面。下表均为实际 Linux Native，编号除 TC-WS 外省略 TC-BV2-，零跳过。逐份核对本地 runner receipt、用例及产物摘要，目录在 `qa-ui-auto-report/linux-<批次>/run-<编号>`。不能用相同的用例名合并不同显示协议的结论。
+
+| 批次 | 编号 | 通过 / 选择 | 产物 | 实际观察 |
+|---|---|---|---|---|
+| qa2-core-xwayland-1 | 20261229-233720-461488530 | 2/2 | 54 | XWayland 的 009、WORKSPACE-001 |
+| qa2-core-wayland-1 | 20261229-234006-444210445 | 2/2 | 53 | Weston 原生 Wayland 的 009、WORKSPACE-001 |
+| qa2-preview-wayland-1 | 20261229-234253-747875747 | 1/5 | 153 | LINK-001 通过。007 第 12 步、008 第 104 步缺右键输入，OFFLINE-LOCK-002 第 68 步未聚焦。OFFLINE-RESTART-001 第 25 步按原合同拒绝无 X11 的桌面 |
+| qa2-preview-xwayland-1 | 20261229-234851-490068429 | 5/5 | 156 | 007、008、LINK-001、OFFLINE-LOCK-002、OFFLINE-RESTART-001。保留一次 X11 文档未聚焦警告，不据此声明每次自动聚焦成功 |
+| qa2-gnome-1 | 20261229-235814-088383227 | 3/5 | 147 | 007、009、LINK-001 通过。008 第 114 步缺 wl-copy，OFFLINE-LOCK-002 第 41 步未找到 Vault 密码设置框 |
+| qa2-gnome-2 | 20261230-000400-123560041 | 2/3 | 105 | 补入 wl-clipboard 2.2.1-2，008 粘贴、OFFLINE-LOCK-001 通过。OFFLINE-LOCK-002 第 95 步解锁后截图超时，已保留锁定截图 |
+
+GNOME Shell 48.7 的独立 Wayland 会话核对了进程、总线和合成器 socket 归属，应用只接入 GdkWaylandDisplay。需要系统右键时经本次 Mutter RemoteDesktop 输入服务发送，未回退 X11。Weston 的窗口显示证据不能证明这些系统操作。上表没有使用新增的 Wayland 报告关闭能力。
+
+### TC-WS-070 · 暂未达到原性能门槛
+
+- 保留帧间隔 165 ms 与首次内容 1500 ms 上限、原始夹具及全部测量。Browser 运行器 `841b26bf5c48` 的 `linux-ws-low-b1/run-20261229-220727-414856991`（`b5d8ff441653`，11 份）第 15 步 HTML 首次内容 1824.9 ms，失败。另一份前端 `dadd9f17b0ab` 的 `linux-ws-low-b2/run-20261229-232159-431887056`（32 份）11 次测量均通过。冷开 HTML 首次内容 163.5 ms、首次高亮 247.6 ms、最大帧间隔 80.2 ms，所有样本最大 87.3 ms。两次均未跳过，不能归因于选择器实现，也不能替代同一构建的 Native。
+- 上表同一 Native 构建和运行器的以下四次均在第 15 步失败，无跳过。X11 的 `linux-qa2-ws-1/run-20261229-232237-422007301` 与 `linux-qa2-ws-2/run-20261229-232322-699963737` 各 35 份，冷开 HTML 首次内容、首次高亮、最大帧间隔依次为 598/793/277 ms 与 616/787/309 ms。Weston 的 `linux-qa2-ws-wayland-1/run-20261229-232644-317253755`（34 份）记录到 pointerdown，10.557 s、524 帧仍无内容。XWayland 的 `linux-qa2-ws-xwayland-1/run-20261229-233103-832920013`（35 份）为 1788/2661/764 ms。
+- 独立诊断 `qa2-ws-diag-1` 的双击、编辑器外层、内容容器、首次内容和高亮分别约在 58、261、793、877 和 1104 ms，最大帧间隔 371 ms。诊断增加了观测点，不能作为验收重跑。后续仍须分开复查事件交付、编辑器冷启动及机器负载。
