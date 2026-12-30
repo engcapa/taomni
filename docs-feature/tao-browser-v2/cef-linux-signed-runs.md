@@ -257,3 +257,20 @@ python -B "$owner/review_owner.py" "$report" "$receipt_sha256"
 前一份 `02668788…` 清单的 `cef-lifecycle19`，SHA-256 `67c55e1ee83cd3a5b88ec1b3f0562e93e031669bc5c5381a640eaa0bdb8973a6`，Core 安装器摘要 `8ab1af5435c0a9915dc2c6f6015f1024c29bffa1423168ccee1810f15b859b1a`。复核 3,253 项输入和 39 份文件。安装、更新回退、保留数据卸载、清理和 26 项故障监管通过，未影响无关进程。六条常规通路均收到 initialized 和 blank，未取得可核验 GPU 样本，每组都记录六次 GPU 退出。X11 和 XWayland 各组均有三次入口参数拒绝。Wayland 两组各有六次拒绝、八次 ANGLE 获取当前目录失败和四次 SwANGLE 初始化失败。不能直接从这些计数推断唯一原因。
 
 六条均拒绝页面，整轮退出 1。`linux-maps-19` 对缺失的接收端样本拒绝生成清单。不能把四组独立软件合成的桌面结果计入这六条通路。新 PID 对照的构建与上面这些结果分开，Linux 原型单测 249 项和桌面单测 19 项通过。
+
+<a id="linux-private-live"></a>
+## 02B · 四次签名私有服务与桌面恢复 · 2026-12-30
+
+`ff2060603` 的 `cef-owner7`，v4 收据 `5a3148beee68e9a8c164ddb37988aec61c5a98187698c685d9a2c626d57b94d8`，18 份文件复核通过。独立 QA 桌面使用 `5fd0ff296` 的 Taomni Release 库。仅软件合成空白入口，基础包 `984c0fdf31d81cbc8adbeb4bbd3804d5c62cccc01c5e2d55e665774a7c1244bb`。四个白色窗口均有原始像素和三次请求守卫应答。两次托管各回收 18 个进程，直接启动各 17 个，无无关进程损失。
+
+12 个 GPU 和 12 个 NetworkService 样本均为各自 PID 空间中的 init，内层用户和网络空间与控制端不同。每个样本均无能力，线程表稳定，过滤器共两层，基线为一层。启动诊断未记录 GPU 退出或网络重启。四组决定前接口计数均为零。直接父进程的 argv 仍为未分类，监管句柄和可能的 broker 端点确认数均为零，不能把既有收据重新标为通过。
+
+固定 Chromium 的 [GPU](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/content/browser/gpu/gpu_process_host.cc#1324) 和 [服务](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/content/browser/service_host/utility_process_host.cc#157) 启动路径可以请求 [CHILD_ALLOW_SELF](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/content/browser/child_process_host_impl.cc#78)，直接以 `/proc/self/exe` 运行。专用比较从已确认的内层服务向外查实际父进程。要求唯一直接子进程、相同已装映像、唯一 pidfd 正指向该服务、原始参数与内层标题除受控的程序名外逐项完全相同。原始角色保持 unknown，不把参数当作授权凭据。
+
+桌面 v5 在两种软件合成通路各追加一次恢复。三次启动核验和白色画面后，独立控制端只允许终止自己的本次受认证入口。要核实 SIGKILL 退出、通道结束、无代为强清和无残留，先回收监督组，再允许同一个 Taomni 主窗口明确请求重开一次。复验清单，另用空白目录、全新通道和新的进程。重新查验主窗口、心跳、原始画面和有序停机。两个测试会话始终没有导航权限。此比较不覆盖持久化数据恢复或工作台嵌入。
+
+第一轮 v5 `cef-owner8` 收据 `79cfad7c7a769120a41963a083f370a360b67552a7672ad1660780ae97245dc0`。直接启动强退对照的第三个浏览器描述符样本不完整，拒绝该轮，具体原因未知。现在分别记录目标、暂停、描述符读取、所有工作线程复核和恢复阶段，读取前后须逐一核对 TID 与创建时间，不只比较数量。采样失败时不重取。
+
+`cef-owner9` 收据 `75299d328df80237aea712330e22dd0cd34d48f536db4a3293e6a69fe3ca168c`。同一原始 QA Release，独立回放 32 个文件，六个 Taomni 桌面、八次签名空白启动、两次入口丢失后同窗重开。四次托管各确认 18/18 退出，四次直接各 17/17，无关进程均存活。24 次请求守卫应答，决定前零收发。浏览器单次暂停最长 64,666,855 ns。
+
+GPU 24/24、网络 23/24 核对到服务、对应监管者及候选套接字。直接强退组在 2,264 ms 确认空白，首次完整采样尚无内层网络服务，进程表到 2,924 ms 才观察到它。启动意图已报告一次，不能据此推断执行者已就绪。**桌面回收通过，服务证据缺一项**。保持普通启动与页面拒绝。250 项 Linux 局部单测和 23 项桌面单测通过。

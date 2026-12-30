@@ -204,7 +204,7 @@ def inspect(pid: int, baseline: dict, channels: dict[str, str], audit: Inventory
     if desktop_target == (pid, start, parent):
         from control_targets import desktop_descriptors
         require(role == "browser" and executable == CLIENT, "not a desktop browser")
-        handles = desktop_descriptors(entry, (start, parent), channels)
+        handles = desktop_descriptors(entry, (start, parent), channels, progress)
     else:
         handles = control_channels.collect(entry, channels)
     progress["stage"] = "mappings"

@@ -121,14 +121,18 @@ def check(data: dict, mode: str, phase: str):
     require_surface(data)
     service_view.checked(data, data["desktopBlank"]["owner"])
     broker_scope.check(data, data["desktopBlank"]["owner"])
-    if phase == "closed":
+    if phase in ("closed", "lost"):
+        require(phase != "lost" or mode in ("host-display-blank", "display-blank"),
+                "wrong loss experiment")
         require(offline_profile.valid(data["endProfile"]), "unexpected final resolver")
-        expected.extend(["close-sent", "stopped", "exited"])
-        require(data["exitCode"] == 0 and not data["residueBeforeCleanup"]
-                and not data["residueAfterCleanup"] and offline_traffic.silent(data["endTraffic"]),
+        expected.extend(["close-sent", "stopped", "exited"] if phase == "closed"
+                        else ["entry-killed", "exited", "channel-lost"])
+        require(type(data["exitCode"]) is int and data["exitCode"] == (0 if phase == "closed" else -9)
+                and data["residueBeforeCleanup"] == [] and data["residueAfterCleanup"] == []
+                and offline_traffic.silent(data["endTraffic"]),
                 "missing clean shutdown")
-    require(mode in ("host", "direct", "display-blank", "host-display-blank") and phase in ("blank", "closed")
-            and data["schema"] == "taomni-linux-qa-blank-owner-v4"
+    require(mode in ("host", "direct", "display-blank", "host-display-blank") and phase in ("blank", "closed", "lost")
+            and data["schema"] == "taomni-linux-qa-blank-owner-v5"
             and data["mode"] == mode and data["events"] == expected
             and data["topology"] == ("host" if hosted else "direct")
             and data.get("displayBlankControl", False) is (mode == "display-blank")
@@ -144,8 +148,47 @@ def check(data: dict, mode: str, phase: str):
             "incomplete owner observations")
 
 
-def take(package, runtime, target, resources, output, mode: str, kill: bool) -> dict:
-    label = mode + ("-kill" if kill else "-close")
+def actions(mode: str) -> tuple[str, ...]:
+    if mode in ("host-display-blank", "display-blank"):
+        return "close", "kill", "recover"
+    require(mode in ("host", "direct"), "invalid desktop mode")
+    return "close", "kill"
+
+
+def phases(mode: str, action: str) -> tuple[str, ...]:
+    require(action in actions(mode), "unknown desktop scenario")
+    return {"close": ("closed",), "kill": ("kill",), "recover": ("lost", "closed")}[action]
+
+
+def pair(before: dict, after: dict, phase: str = "closed") -> None:
+    require(phase in ("closed", "lost"), "unrecognized terminal state")
+    events = (["close-sent", "stopped", "exited"] if phase == "closed"
+              else ["entry-killed", "exited", "channel-lost"])
+    require(after["events"] == before["events"] + events
+            and after["timeline"][:-3] == before["timeline"]
+            and all(after[k] == v for k, v in before.items() if k not in ("events", "timeline")),
+            "mismatched stop receipt")
+
+
+def start_time(data: dict) -> int:
+    records = [(row["pid"], row["start"]) for sample in data["samples"] for row in sample["roles"]
+               if row["pid"] == data["owner"]]
+    require(len(records) == 3 and len(set(records)) == 1 and type(records[0][1]) is int
+            and records[0][1] > 0, "unconfirmed launch generation")
+    return records[0][1]
+
+
+def refusal(state: Path, output: Path, stem: str):
+    refused = state / "refused.json"
+    if os.path.lexists(refused):
+        require(0 < regular(refused).st_size <= 1024**2, "oversized failure")
+        with (output / (stem + "-refused.json")).open("xb") as artifact:
+            artifact.write(refused.read_bytes())
+        raise ValueError("engine controller refused desktop run")
+
+
+def take(package, runtime, target, resources, output, mode: str, action: str) -> dict:
+    label = mode + "-" + action
     print("Desktop", label, flush=True)
     pointer = check_install(package, updated=False)
     check_tree(runtime, package)
@@ -153,7 +196,7 @@ def take(package, runtime, target, resources, output, mode: str, kill: bool) -> 
         work = Path(temp)
         cmd = desktop_command(target, resources, work, runtime)
         state = work / "input/state"
-        # A sibling with no desktop, display, profile or engine access.
+        stem = label
         sibling = subprocess.Popen(["/usr/bin/cat"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                    cwd="/", env={})
         stack.enter_context(sibling)
@@ -168,48 +211,58 @@ def take(package, runtime, target, resources, output, mode: str, kill: bool) -> 
         try:
             pid, owner_fd, view = desktop(stack, primary, proc.pid, target, work / "profile")
             print("Verified Taomni QA main window", view["width"], view["height"], flush=True)
-            request = b"open/" + mode.encode("ascii")
-            require(primary.send(request) == len(request), "short launch request")
-            root, lease = contained(stack, primary, pid)
-            print("Bound isolated process handle", flush=True)
-            require(read_packet(primary, pid, 55) == "blank", "desktop rejected startup")
-            blank, sha = observation(state, output, label, "blank", mode)
-            save_blank(state, output, label)
-            handles, process = track(stack, pid, target, runtime, blank, root, lease)
-            row = {"mode": mode, "action": "kill" if kill else "close", "blank": sha,
-                   "view": view, **process, "activation": pointer, "fixtureReleased": False}
-            require(window(inner(pid)[-1]) == view, "desktop window changed before teardown")
-            print("Verified desktop ownership", process["tracked"], flush=True)
-            if kill:
-                shutdown_fd(owner_fd)
-                proc.wait(timeout=10)
-                require(not os.path.lexists(state / "closed.json"), "unexpected close receipt")
-            else:
-                require(primary.send(b"close") == 5 and read_packet(primary, pid, 18) == "reaped",
-                        "missing desktop stop receipt")
-                finished, row["closed"] = observation(state, output, label, "closed", mode)
-                require(all(blank[field] == finished[field] for field in (
-                    "samples", "baseline", "history", "controller", "owner", "heartbeatMs", "launchCounts",
-                    "desktopBlank", "serviceSockets")),
-                    "engine changed before close")
-                require(not stopped(owner_fd, 0) and window(inner(pid)[-1]) == view,
-                        "desktop unavailable after closing the plugin")
-            deadline = time.monotonic() + 8
-            require(all(stopped(fd, deadline) for fd in handles), "live descendant after shutdown")
-            row["exited"] = len(handles)
-            require(sibling.poll() is None and sibling.communicate(b"live", timeout=2)[0] == b"live"
+            row = {"mode": mode, "action": action, "view": view, "launches": [],
+                   "activation": pointer, "fixtureReleased": False}
+            previous = 0
+            for index, phase in enumerate(phases(mode, action)):
+                if index:
+                    state = work / "recovery"
+                    stem += "-again"
+                require(not any(state.iterdir()) and not stopped(owner_fd, 0)
+                        and digest(package.module / "active.json") == pointer,
+                        "not a fresh generation")
+                request = b"reopen" if index else b"open/" + mode.encode("ascii")
+                require(primary.send(request) == len(request), "short launch request")
+                root, lease = contained(stack, primary, pid)
+                print("Bound isolated process handle", flush=True)
+                require(read_packet(primary, pid, 55) == "blank", "desktop rejected startup")
+                blank, sha = observation(state, output, stem, "blank", mode)
+                require(start_time(blank) > previous, "stale launch after loss")
+                previous = start_time(blank)
+                save_blank(state, output, stem)
+                handles, process = track(stack, pid, target, runtime, blank, root, lease)
+                require(window(inner(pid)[-1]) == view, "desktop window changed before teardown")
+                print("Verified desktop ownership", process["tracked"], phase, flush=True)
+                launch = {"blank": sha, "phase": phase, **process}
+                if phase == "kill":
+                    shutdown_fd(owner_fd)
+                    proc.wait(timeout=10)
+                else:
+                    request, answer = ((b"entry-loss", "loss-reaped") if phase == "lost"
+                                       else (b"close", "reaped"))
+                    require(primary.send(request) == len(request) and read_packet(primary, pid, 18) == answer,
+                            "missing desktop stop receipt")
+                    finished, launch[phase] = observation(state, output, stem, phase, mode)
+                    pair(blank, finished, phase)
+                    require(not stopped(owner_fd, 0) and window(inner(pid)[-1]) == view,
+                            "desktop unavailable after plugin teardown")
+                for name in ("closed", "lost"):
+                    require(os.path.lexists(state / (name + ".json")) == (phase == name),
+                            "unexpected stop receipt")
+                deadline = time.monotonic() + 8
+                require(all(stopped(fd, deadline) for fd in handles) and sibling.poll() is None,
+                        "residual process or lost sibling")
+                launch["exited"] = len(handles)
+                require(not os.path.lexists(state / "refused.json"), "contradictory result")
+                row["launches"].append(launch)
+            require(sibling.communicate(b"live", timeout=2)[0] == b"live"
                     and sibling.returncode == 0, "unrelated process was interrupted")
             row["unrelatedSurvived"] = True
         finally:
             if proc.poll() is None:
                 proc.kill()
             proc.wait(timeout=10)
-            refused = state / "refused.json"
-            if os.path.lexists(refused):
-                require(0 < regular(refused).st_size <= 1024**2, "oversized failure")
-                with (output / (label + "-refused.json")).open("xb") as refusal:
-                    refusal.write(refused.read_bytes())
-                raise ValueError("engine controller refused desktop run")
+            refusal(state, output, stem)
         row["desktopLog"] = digest(output / (label + ".log"))
     require(digest(package.module / "active.json") == pointer, "changed active pointer")
     check_tree(runtime, package)
@@ -222,7 +275,7 @@ def exercise(app_root: Path, cache: Path, output: Path, *, display_only=False):
     check_root(output, executable=False)
     sources = source_digests()
     files = build_owner.sources(app_root)
-    info = {"schema": "taomni-linux-owner-v4", "inventory": REVIEWED, "sources": sources,
+    info = {"schema": "taomni-linux-owner-v5", "inventory": REVIEWED, "sources": sources,
             "runs": [], "sandboxGatePassed": False, "fixtureReleased": False,
             "displayOnly": display_only, "cleanup": False, "complete": False}
     root = None
@@ -247,18 +300,18 @@ def exercise(app_root: Path, cache: Path, output: Path, *, display_only=False):
                     with materialized(package, updated=False) as runtime:
                         modes = ([] if display_only else ["host", "direct"]) + ["host-display-blank", "display-blank"]
                         for mode in modes:
-                            for forced in (False, True):
+                            for action in actions(mode):
                                 require(digest(target) == info["desktop"]["owner"]
                                         and files == build_owner.sources(app_root)
                                         and sources == source_digests(), "changed desktop")
                                 try:
                                     result = take(package, runtime, target, app.parent / "resources",
-                                                  output, mode, forced)
+                                                  output, mode, action)
                                 except (ValueError, TimeoutError, subprocess.TimeoutExpired) as failure:
                                     # The remaining ownership controls are independent. Never
                                     # retry or report a failed capture as a successful row.
-                                    print("Refusal", mode, forced, str(failure)[:128], flush=True)
-                                    failures.append({"mode": mode, "kill": forced,
+                                    print("Refusal", mode, action, str(failure)[:128], flush=True)
+                                    failures.append({"mode": mode, "action": action,
                                                      "class": type(failure).__name__})
                                     check_tree(runtime, package)
                                     check_install(package, updated=False)

@@ -8,7 +8,7 @@ import offline_traffic
 import role_namespaces
 import service_scope
 import thread_evidence
-from sandbox_observer import CLIENT, PROC, processes, require
+from sandbox_observer import CLIENT, MAX_COMMAND_BYTES, PROC, processes, require
 
 
 SERVICES = ("gpu-process", "network")
@@ -28,20 +28,29 @@ def clean(item: dict, floor: int) -> None:
 
 def chain(rows: list[dict], role: str, browser: int, floor: int) -> tuple[dict, dict]:
     """A guard also has the service arguments. Distinguish them by kernel facts."""
-    direct = [r for r in rows if r["role"] == role]
-    guards = [r for r in direct if r["parent"] == browser]
-    require(role in SERVICES and len(direct) == 2 and len(guards) == 1, "expected guarded service")
+    services = [r for r in rows if r["role"] == role and r["pidInit"] is True]
+    require(role in SERVICES and len(services) == 1, "expected one inner service")
+    inner = services[0]
+    guards = [r for r in rows if r["pid"] == inner["parent"] and r["parent"] == browser]
+    require(len(guards) == 1, "missing direct guardian")
     guard = guards[0]
-    nested = [r for r in rows if r["parent"] == guard["pid"]]
-    require(len(nested) == 1 and nested[0]["role"] == role, "unverified guardian child")
-    inner = nested[0]
-    for item in (guard, inner):
+    require([r for r in rows if r["parent"] == guard["pid"]] == [inner],
+            "unverified guardian child")
+    for item in guard, inner:
         clean(item, floor)
-        if role == "gpu-process":
-            require(item["displayProbeCommand"] is True, "wrong GPU entry")
-        else:
-            require(item["displayNetworkCommand"] is True and item["serviceSandbox"] == "network",
-                    "wrong network entry")
+    # Chromium may exec /proc/self/exe. The ordinary observer deliberately
+    # leaves that raw argv unclassified. Only a live, same-image check of
+    # *all* original arguments against the inner process can corroborate
+    # the pidfd. Never assign this process the child's role.
+    require(guard["role"] in (role, "unknown") and guard["brokerHint"] == ""
+            and guard["unsafeSwitches"] == inner["unsafeSwitches"] == ["--use-gl"]
+            and guard["argumentCount"] == inner["argumentCount"] and inner["argumentFormat"] == "title",
+            "wrong guardian arguments")
+    if role == "gpu-process":
+        require(inner["displayProbeCommand"] is True, "wrong GPU entry")
+    else:
+        require(inner["displayNetworkCommand"] is True and inner["serviceSandbox"] == "network",
+                "wrong network entry")
     require(guard["argumentFormat"] == "argv" and guard["pidDepth"] == 1
             and guard["filters"] == floor + 1 and guard["threads"]["total"] == 1 and guard["fdCount"] == 1
             and guard["start"] <= inner["start"] and inner["pidDepth"] == 2
@@ -62,6 +71,22 @@ def identity(rows):
                   *(row["namespaceGroups"][k] for k in ("pid", "user", "net"))) for row in rows)
 
 
+def same_arguments(guard: bytes, service: bytes, argc: int) -> bool:
+    if not (type(argc) is int and 1 < argc <= 1024
+            and 0 < len(guard) <= MAX_COMMAND_BYTES and 0 < len(service) <= MAX_COMMAND_BYTES):
+        return False
+    before = guard.rstrip(b"\0").split(b"\0")
+    after = service.rstrip(b"\0").split(b" ")
+    return (len(before) == len(after) == argc and before[0] in (CLIENT.encode(), b"/proc/self/exe")
+            and after[0] == CLIENT.encode() and before[1:] == after[1:]
+            and all(v and not any(c <= 32 or c == 127 for c in v) for v in before))
+
+
+def raw(entry: Path) -> bytes:
+    with (entry / "cmdline").open("rb") as stream:
+        return stream.read(MAX_COMMAND_BYTES + 1)
+
+
 def live(guard: dict, service: dict):
     entries = [PROC / str(row["pid"]) for row in (guard, service)]
     local = role_namespaces.read(PROC / "self")
@@ -80,6 +105,8 @@ def live(guard: dict, service: dict):
                 "changed private namespace")
         require((entries[0] / "comm").read_bytes() == b"tao-pid-guard\n", "missing guardian name")
         service_scope.held(entries[0], service["pid"])
+        require(same_arguments(raw(entries[0]), raw(entries[1]), service["argumentCount"]),
+                "guardian arguments changed")
 
 
 def observe(sample: dict, browser: int, floor: int) -> dict[str, bool]:

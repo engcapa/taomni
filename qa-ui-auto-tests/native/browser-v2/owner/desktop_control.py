@@ -6,7 +6,10 @@ import json
 import os
 from pathlib import Path
 import select
+import signal
+import socket
 import stat
+import subprocess
 import sys
 import tempfile
 import time
@@ -19,19 +22,50 @@ import offline_profile
 import offline_traffic
 from control_clock import Clock
 from control_history import History
-from sandbox_observer import RUNTIME, environment, loopback_only, processes, require
+from control_loss import owned_entry
+from control_targets import terminate
+from sandbox_observer import CLIENT, HOST, RUNTIME, environment, loopback_only, processes, require
 
 STATE = control.STATE
 
 
 def checkpoint(report: dict, phase: str) -> None:
-    require(phase in ("blank", "closed") and report["fixtureReleased"] is False,
+    require(phase in ("blank", "closed", "lost") and report["fixtureReleased"] is False,
             "invalid owner control")
     data = json.dumps(report, sort_keys=True).encode("ascii")
     require(0 < len(data) < 1024**2, "oversized owner observation")
     with (STATE / (phase + ".json")).open("xb") as out:
         out.write(data)
     print(phase, flush=True)
+
+
+def lose_entry(process, link, clock, report):
+    """Only the authenticated entry can be targeted. No caller provides a PID."""
+    mode = report["mode"]
+    require(mode in ("host-display-blank", "display-blank") and link.blank_only
+            and process.poll() is None and process.pid == link.peer == report["owner"]
+            and report["pongs"] == 3 and report["fixtureReleased"] is False,
+            "not an active blank entry")
+    hosted = mode == "host-display-blank"
+    role = "supervisor" if hosted else "browser"
+    parent = os.getpid()
+    started = owned_entry(process.pid, parent, HOST if hosted else CLIENT)
+    for sample in report["samples"]:
+        expected = [(r["pid"], r["start"], r["parent"]) for r in sample["roles"] if r["role"] == role]
+        require(expected == [(process.pid, started, parent)], "changed loss target")
+    clock.check()
+    terminate(process.pid, (started, parent))
+    clock.mark("entry-killed")
+    require(process.wait(timeout=clock.remaining()) == -signal.SIGKILL, "entry did not exit by signal")
+    clock.mark("exited")
+    # An unrelated consumer must not keep a copy of the control link.
+    watch = select.poll()
+    watch.register(link.endpoint, select.POLLIN | select.POLLRDHUP)
+    events = watch.poll(max(1, int(clock.remaining() * 1000)))
+    require(len(events) == 1 and events[0][1] & (select.POLLHUP | select.POLLRDHUP),
+            "control endpoint still live")
+    require(link.endpoint.recv(1, socket.MSG_DONTWAIT) == b"", "pending message after loss")
+    clock.mark("channel-lost")
 
 
 def blank(link, process, history, clock, report, log):
@@ -81,9 +115,14 @@ def blank(link, process, history, clock, report, log):
             raise ValueError("unverified engine owner")
     clock.check()
     checkpoint(report, "blank")
-    require(select.select([0], [], [], min(clock.remaining(), 8))[0]
-            and os.read(0, 64) == b"close\n", "expected desktop close")
+    require(select.select([0], [], [], min(clock.remaining(), 8))[0], "no desktop action")
+    action = os.read(0, 64)
+    if action == b"entry-loss\n":
+        lose_entry(process, link, clock, report)
+        return "lost"
+    require(action == b"close\n", "expected desktop close")
     control.stop(link, process, clock)
+    return "closed"
 
 
 def run(mode: str) -> None:
@@ -101,7 +140,7 @@ def run(mode: str) -> None:
     for name in ("home", "config", "cache", "data", "xdg", "profile"):
         (STATE / name).mkdir(mode=0o700)
     topology = "host" if mode in ("host", "host-display-blank") else "direct"
-    report = {"schema": "taomni-linux-qa-blank-owner-v4", "mode": mode, "topology": topology,
+    report = {"schema": "taomni-linux-qa-blank-owner-v5", "mode": mode, "topology": topology,
               "events": [], "samples": [], "baseline": baseline, "forcedOwnerCleanup": False,
               "offlineProfile": offline_profile.observe(), "startTraffic": offline_traffic.sample(),
               "sandboxGatePassed": False}
@@ -116,8 +155,22 @@ def run(mode: str) -> None:
         history = History(clock, sockets)
         report.update(controller=os.getpid(), owner=process.pid)
         try:
-            blank(link, process, history, clock, report, log)
-        except (ValueError, OSError, TimeoutError):
+            try:
+                phase = blank(link, process, history, clock, report, log)
+            finally:
+                link.endpoint.close()
+                control.cleanup(process, report)
+            report["endTraffic"] = offline_traffic.sample()
+            report["endProfile"] = offline_profile.after_cleanup()
+            report["finalDiagnostics"] = diagnostics.snapshot(log, STATE / "cef.log")
+            code = 0 if phase == "closed" else -signal.SIGKILL
+            require(not report["forcedOwnerCleanup"] and report["exitCode"] == code
+                    and not report["residueBeforeCleanup"] and not report["residueAfterCleanup"]
+                    and loopback_only() and offline_traffic.silent(report["endTraffic"]),
+                    "unconfirmed engine shutdown")
+            clock.check()
+            checkpoint(report, phase)
+        except (ValueError, OSError, TimeoutError, subprocess.TimeoutExpired):
             # Preserve all observed samples on refusal. This file can never be
             # used to satisfy an open or close receipt.
             report.update(refused=True, failedTraffic=offline_traffic.sample(),
@@ -125,17 +178,6 @@ def run(mode: str) -> None:
             with (STATE / "refused.json").open("x") as stream:
                 json.dump(report, stream, sort_keys=True)
             raise
-        finally:
-            link.endpoint.close()
-            control.cleanup(process, report)
-        report["endTraffic"] = offline_traffic.sample()
-        report["endProfile"] = offline_profile.after_cleanup()
-        report["finalDiagnostics"] = diagnostics.snapshot(log, STATE / "cef.log")
-        require(not report["forcedOwnerCleanup"] and report["exitCode"] == 0
-                and not report["residueBeforeCleanup"] and not report["residueAfterCleanup"]
-                and loopback_only() and offline_traffic.silent(report["endTraffic"]),
-                "unconfirmed engine shutdown")
-        checkpoint(report, "closed")
 
 
 if __name__ == "__main__":

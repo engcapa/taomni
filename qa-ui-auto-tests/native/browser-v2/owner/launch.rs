@@ -1,4 +1,4 @@
-//! One desktop window, one private external control and one isolated engine.
+//! One desktop, one private control and at most one live isolated engine.
 //! No plugin or renderer supplies a path, option, URI, environment or command.
 use super::{containment::ProcessContainment, ensure, pinned};
 use std::io::{self, Read, Write};
@@ -38,7 +38,7 @@ fn packet(peer: &UnixDatagram) -> io::Result<Vec<u8>> {
     Ok(value[..size].to_owned())
 }
 
-fn command(entry: Entry) -> io::Result<Command> {
+fn command(entry: Entry, reopened: bool) -> io::Result<Command> {
     let display = std::env::var("QA_CHILD_SCREEN").unwrap_or_default();
     let number = display.strip_prefix(':').unwrap_or("");
     ensure(
@@ -113,7 +113,11 @@ fn command(entry: Entry) -> io::Result<Command> {
             "/opt/input/harness",
             "/probe",
             "--bind",
-            "/opt/state",
+            if reopened {
+                "/opt/recovery"
+            } else {
+                "/opt/state"
+            },
             "/run/taomni-cef-qa",
             "--ro-bind",
             "/opt/input/empty-gio",
@@ -173,20 +177,24 @@ fn expect(stream: &mut ChildStdout, frame: &[u8], limit: Instant) -> io::Result<
     Ok(())
 }
 
-fn session(child: &mut Child, peer: &UnixDatagram) -> io::Result<()> {
+fn session(child: &mut Child, peer: &UnixDatagram, can_lose: bool) -> io::Result<bool> {
     super::kernel::bind(peer, child.id())?;
     let output = child.stdout.as_mut().expect("piped output");
     let deadline = Instant::now() + Duration::from_secs(38);
     expect(output, b"blank\n", deadline)?;
     send(peer, b"blank")?;
     peer.set_read_timeout(Some(Duration::from_secs(8)))?;
-    ensure(packet(peer)? == b"close")?;
+    let (request, response, lost): (&[u8], &[u8], bool) = match packet(peer)?.as_slice() {
+        b"close" => (b"close\n", b"closed\n", false),
+        b"entry-loss" if can_lose => (b"entry-loss\n", b"lost\n", true),
+        _ => return Err(io::Error::other("invalid owner action")),
+    };
     child
         .stdin
         .take()
         .expect("piped input")
-        .write_all(b"close\n")?;
-    expect(output, b"closed\n", deadline)?;
+        .write_all(request)?;
+    expect(output, response, deadline)?;
     loop {
         if let Some(status) = child.try_wait()? {
             ensure(status.success())?;
@@ -195,19 +203,30 @@ fn session(child: &mut Child, peer: &UnixDatagram) -> io::Result<()> {
         ensure(Instant::now() < deadline)?;
         std::thread::sleep(Duration::from_millis(15));
     }
-    Ok(())
+    Ok(lost)
+}
+
+fn launch(entry: Entry, peer: &UnixDatagram, reopened: bool) -> io::Result<bool> {
+    pinned::check()?;
+    let mut cmd = command(entry, reopened)?;
+    let mut owner = ProcessContainment::prepare(&mut cmd)?;
+    let mut child = cmd.spawn()?;
+    owner.attach(&child)?;
+    let can_lose = !reopened && matches!(entry, Entry::Display | Entry::HostedDisplay);
+    let result = session(&mut child, peer, can_lose);
+    owner.terminate_confirmed(&mut child, Instant::now() + Duration::from_secs(5))?;
+    result
 }
 
 pub fn run(peer: &UnixDatagram) -> io::Result<()> {
     send(peer, b"desktop")?;
     let entry = Entry::parse(&packet(peer)?)?;
-    pinned::check()?;
-    let mut cmd = command(entry)?;
-    let mut owner = ProcessContainment::prepare(&mut cmd)?;
-    let mut child = cmd.spawn()?;
-    owner.attach(&child)?;
-    let result = session(&mut child, peer);
-    owner.terminate_confirmed(&mut child, Instant::now() + Duration::from_secs(5))?;
-    result?;
+    if launch(entry, peer, false)? {
+        // No automatic retry. Only this exact desktop may reopen the same
+        // signed entry once, after confirmation of the previous teardown.
+        send(peer, b"loss-reaped")?;
+        ensure(packet(peer)? == b"reopen")?;
+        ensure(!launch(entry, peer, true)?)?;
+    }
     send(peer, b"reaped")
 }

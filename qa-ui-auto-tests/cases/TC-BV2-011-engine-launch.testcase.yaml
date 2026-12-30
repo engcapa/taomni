@@ -42,6 +42,11 @@ description: >-
   guardian's only fd to point to the live service, which must be PID 1 in
   a different namespace. Check user and network separation and reaping.
   A guardian cannot count as a GPU sample or an ordinary launch.
+  Verify the original and titled arguments against both live images.
+  Kill only the authenticated entry after the blank observation. Require
+  signal exit, channel loss, a reaped group and a surviving desktop.
+  Reopen once with a new start time, rechecked activation and fresh state.
+  Repeat all observations and close normally. Reject a reused receipt.
   Reject all retained capabilities and any premature exit, including
   a zombie whose termination signal or exit status cannot be read.
   Check a positive loopback transfer outside the engine, then require zero

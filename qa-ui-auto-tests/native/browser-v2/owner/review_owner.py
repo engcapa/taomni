@@ -6,7 +6,7 @@ from pathlib import Path
 
 import build_owner
 import service_scope
-from run_owner import blank_image, check
+from run_owner import actions, blank_image, check, pair, phases, start_time
 from distribution import require
 from receipt_replay import (ARCHIVE, BASE_SHA, NEXT_SHA, Archive, check_installer,
                             check_log, parse)
@@ -18,14 +18,14 @@ def sha(value: str):
 
 
 def selection(data: dict) -> list:
-    require(data["schema"] == "taomni-linux-owner-v4" and type(data["displayOnly"]) is bool
+    require(data["schema"] == "taomni-linux-owner-v5" and type(data["displayOnly"]) is bool
             and data["complete"] is True and data["cleanup"] is True
             and data["fixtureReleased"] is False and data["sandboxGatePassed"] is False
             and not {"refused", "controls", "blankOnly", "loss", "compositors", "installationPassed",
                      "standalonePassed", "gpuOrderControl", "hostDisplayBlankControl", "displayBlankControl"}.intersection(data),
             "mixed or incomplete desktop experiment")
     modes = ([] if data["displayOnly"] else ["host", "direct"]) + ["host-display-blank", "display-blank"]
-    expected = [(mode, action) for mode in modes for action in ("close", "kill")]
+    expected = [(mode, action) for mode in modes for action in actions(mode)]
     require([(row["mode"], row["action"]) for row in data["runs"]] == expected,
             "incomplete desktop observation matrix")
     return data["runs"]
@@ -55,11 +55,17 @@ def installation(archive: Archive, data: dict):
             and all(sha(v) for v in desktop["archives"].values()), "unverified desktop build")
 
 
-def pair(before: dict, after: dict) -> None:
-    require(after["events"] == before["events"] + ["close-sent", "stopped", "exited"]
-            and after["timeline"][:-3] == before["timeline"]
-            and all(after[k] == v for k, v in before.items() if k not in ("events", "timeline")),
-            "mismatched stop receipt")
+def order(mode: str, action: str, launches: list) -> None:
+    expected = phases(mode, action)
+    require(isinstance(launches, list) and tuple(r["phase"] for r in launches) == expected,
+            "wrong launch sequence")
+    for item in launches:
+        require(item["watchdog"] is True and item["boundToDesktop"] is True
+                and item["entryMatched"] is True and item["cefInDesktop"] is False
+                and type(item["tracked"]) is type(item["exited"]) is int
+                and 4 <= item["tracked"] == item["exited"] <= 128
+                and all((phase in item) == (phase == item["phase"]) for phase in ("closed", "lost")),
+                "incomplete teardown evidence")
 
 
 def review(directory: Path, expected: str):
@@ -71,43 +77,47 @@ def review(directory: Path, expected: str):
     seen = set()
     sockets = {}
     guardians = {}
+    tracked = []
     for row in rows:
         mode = row["mode"]
-        normal = row["action"] == "close"
-        stem = mode + "-" + row["action"]
+        label = mode + "-" + row["action"]
         frame = row["view"]
-        require(row["watchdog"] is True and row["boundToDesktop"] is True
-                and row["entryMatched"] is True and row["unrelatedSurvived"] is True
-                and row["cefInDesktop"] is False and row["fixtureReleased"] is False
-                and type(row["tracked"]) is type(row["exited"]) is int
-                and 4 <= row["tracked"] == row["exited"] <= 128
-                and ("closed" in row) == normal and sha(row["activation"])
-                and frame["viewable"] is True and frame["ownerMatched"] is True
+        require(row["unrelatedSurvived"] is True and row["fixtureReleased"] is False
+                and sha(row["activation"]) and frame["viewable"] is True and frame["ownerMatched"] is True
                 and type(frame["width"]) is type(frame["height"]) is int
                 and 800 <= frame["width"] <= 1440 and 500 <= frame["height"] <= 900,
                 "incomplete owner evidence")
         pointers.add(row["activation"])
-        archive.read(stem + ".log", row["desktopLog"])
-        require(row["blank"] not in seen, "reused control")
-        seen.add(row["blank"])
-        opened = parse(archive.read(stem + "-blank.json", row["blank"]))
-        check(opened, mode, "blank")
-        sockets[stem] = {k: v.count("split") for k, v in opened["serviceSockets"].items()}
-        if mode in ("host-display-blank", "display-blank"):
-            guardians[stem] = {role: sum(s["pidGuards"][role] for s in opened["samples"])
-                               for role in ("gpu-process", "network")}
-        require(archive.read(stem + "-blank.png", opened["desktopBlank"]["sha256"]) == blank_image(),
-                "incorrect observed desktop QA frame")
-        if normal:
-            closed = parse(archive.read(stem + "-closed.json", row["closed"]))
-            check(closed, mode, "closed")
-            pair(opened, closed)
+        archive.read(label + ".log", row["desktopLog"])
+        order(mode, row["action"], row["launches"])
+        previous = 0
+        for index, generation in enumerate(row["launches"]):
+            stem = label + ("-again" if index else "")
+            phase = generation["phase"]
+            require(generation["blank"] not in seen, "reused control")
+            seen.add(generation["blank"])
+            tracked.append(generation["tracked"])
+            opened = parse(archive.read(stem + "-blank.json", generation["blank"]))
+            check(opened, mode, "blank")
+            current = start_time(opened)
+            require(current > previous, "reused launch generation")
+            previous = current
+            sockets[stem] = {k: v.count("split") for k, v in opened["serviceSockets"].items()}
+            if mode in ("host-display-blank", "display-blank"):
+                guardians[stem] = {role: sum(s["pidGuards"][role] for s in opened["samples"])
+                                   for role in ("gpu-process", "network")}
+            require(archive.read(stem + "-blank.png", opened["desktopBlank"]["sha256"]) == blank_image(),
+                    "incorrect observed desktop QA frame")
+            if phase != "kill":
+                stopped = parse(archive.read(f"{stem}-{phase}.json", generation[phase]))
+                check(stopped, mode, phase)
+                pair(opened, stopped, phase)
     require(len(pointers) == 1, "activation changed across launches")
     archive.finish()
     return {"guardedObservations": guardians, "serviceObservations": sockets,
-            "files": len(archive.names), "launches": len(rows), "displayOnly": data["displayOnly"],
-            "fixtureReleased": False, "sandboxGatePassed": False,
-            "tracked": [row["tracked"] for row in rows]}
+            "files": len(archive.names), "launches": len(tracked), "displayOnly": data["displayOnly"],
+            "fixtureReleased": False, "sandboxGatePassed": False, "tracked": tracked,
+            "reopened": sum(row["action"] == "recover" for row in rows)}
 
 
 if __name__ == "__main__":

@@ -67,6 +67,8 @@ def desktop_command(target: Path, resources: Path, work: Path, runtime: Path) ->
              for p in (inputs / "harness").iterdir()} == expected, "unexpected observer content")
     home = work / "profile"
     home.mkdir(mode=0o700)
+    recovery = work / "recovery"
+    recovery.mkdir(mode=0o700)
     (inputs / "images").mkdir(mode=0o700)
     screens, screen_env = displays()
     cmd = ["/usr/bin/bwrap", "--clearenv", "--unshare-all", "--die-with-parent",
@@ -79,7 +81,8 @@ def desktop_command(target: Path, resources: Path, work: Path, runtime: Path) ->
                 "--ro-bind", str(target), "/opt/desktop/taomni",
                 "--ro-bind", str(resources), "/opt/desktop/resources",
                 "--ro-bind", str(inputs), "/opt/input", "--ro-bind", str(runtime), "/opt/input/images",
-                "--bind", str(inputs / "state"), "/opt/state", "--bind", str(home), "/home/qa"])
+                "--bind", str(inputs / "state"), "/opt/state", "--bind", str(recovery), "/opt/recovery",
+                "--bind", str(home), "/home/qa"])
     env = {
         "HOME": "/home/qa", "NEWMOB_DATA_DIR": "/home/qa/data", "NEWMOB_CACHE_DIR": "/home/qa/cache",
         "NEWMOB_CONFIG_DIR": "/home/qa/config", "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8",

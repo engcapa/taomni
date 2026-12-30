@@ -19,7 +19,8 @@ def group(role, index, group_id):
         row.update(uidMatches=True, gidMatches=True, capabilitySet="none", privatePid=True,
                    pidDepth=2, pidInit=row is service, traffic=dict.fromkeys(offline_traffic.FIELDS, 0))
         row["namespaceGroups"]["pid"] = group_id
-    service.update(displayProbeCommand=role == "gpu-process", displayNetworkCommand=role == "network",
+    service.update(argumentCount=15, brokerHint="", unsafeSwitches=["--use-gl"],
+                   displayProbeCommand=role == "gpu-process", displayNetworkCommand=role == "network",
                    serviceSandbox="network" if role == "network" else "", argumentFormat="title")
     guard = deepcopy(service)
     guard.update(pid=index-1, argumentFormat="argv", fdCount=1, pidDepth=1, privatePid=False,
@@ -35,6 +36,16 @@ def sample():
 
 
 class GuardEvidence(unittest.TestCase):
+    def test_raw_self_path_needs_identical_service_suffix(self):
+        title = service_view.CLIENT.encode() + b" --type=gpu-process --use-gl=disabled\0"
+        child = b"/proc/self/exe\0--type=gpu-process\0--use-gl=disabled\0"
+        self.assertTrue(service_view.same_arguments(child, title, 3))
+        for raw in (child.replace(b"self", b"1"), child.replace(b"gpu", b"other"),
+                    child + b"--extra", child[:-3], child.replace(b"exe", b"exe ")):
+            self.assertFalse(service_view.same_arguments(raw, title, 3))
+        self.assertFalse(service_view.same_arguments(child, title + b"\0extra", 3))
+        self.assertFalse(service_view.same_arguments(child, title, 4))
+
     def test_calibration(self):
         results = {"exit": 61, "kill-owner": -9, "kill-guardian": 99, "kill-service": 137}
         self.assertTrue(service_scope.valid(results))

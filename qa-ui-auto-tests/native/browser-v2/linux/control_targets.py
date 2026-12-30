@@ -19,7 +19,7 @@ def terminate(pid: int, expected: tuple[int, int]):
         os.close(descriptor)
 
 
-def stopped_group(entry: Path, expected: tuple[int, int]) -> int | None:
+def stopped_threads(entry: Path, expected: tuple[int, int]) -> dict[int, int] | None:
     """Prove a group stop, including workers that could still handle socket EOF."""
     snapshots = []
     for _ in range(2):
@@ -40,10 +40,15 @@ def stopped_group(entry: Path, expected: tuple[int, int]) -> int | None:
         if threads.get(int(entry.name)) != started:
             return None
         snapshots.append(threads)
-    return len(snapshots[0]) if snapshots[0] == snapshots[1] else None
+    return snapshots[0] if snapshots[0] == snapshots[1] else None
 
 
-def desktop_descriptors(entry: Path, expected: tuple[int, int], channels: dict) -> dict:
+def stopped_group(entry: Path, expected: tuple[int, int]) -> int | None:
+    snapshot = stopped_threads(entry, expected)
+    return len(snapshot) if snapshot else None
+
+
+def desktop_descriptors(entry: Path, expected: tuple[int, int], channels: dict, progress: dict) -> dict:
     """Snapshot a known blank-only browser between heartbeats.
 
     A concurrent close between readdir and readlink is a real observation
@@ -54,6 +59,7 @@ def desktop_descriptors(entry: Path, expected: tuple[int, int], channels: dict) 
     from control_channels import collect
     from sandbox_observer import CLIENT
 
+    progress["stage"] = "desktop-target"
     pid = int(entry.name)
     require(pid > 1 and expected[1] > 1 and pid != os.getpid(), "not a desktop target")
     descriptor = os.pidfd_open(pid)
@@ -65,24 +71,28 @@ def desktop_descriptors(entry: Path, expected: tuple[int, int], channels: dict) 
                 and identity(entry)[:2] == expected, "wrong desktop target")
         start = time.monotonic_ns()
         deadline = start + 500_000_000
+        progress["stage"] = "desktop-stop"
         signal.pidfd_send_signal(descriptor, signal.SIGSTOP)
         try:
-            count = stopped_group(entry, expected)
-            while count is None and time.monotonic_ns() < deadline:
+            workers = stopped_threads(entry, expected)
+            while workers is None and time.monotonic_ns() < deadline:
                 time.sleep(0.001)
-                count = stopped_group(entry, expected)
-            require(count is not None and time.monotonic_ns() < deadline, "incomplete group stop")
+                workers = stopped_threads(entry, expected)
+            require(workers and time.monotonic_ns() < deadline, "incomplete group stop")
+            progress["stage"] = "desktop-descriptors"
             result = collect(entry, channels)
-            require(stopped_group(entry, expected) == count, "changed stopped threads")
+            progress["stage"] = "desktop-workers"
+            require(stopped_threads(entry, expected) == workers, "changed stopped threads")
         finally:
             signal.pidfd_send_signal(descriptor, signal.SIGCONT)
+        progress["stage"] = "desktop-resume"
         while time.monotonic_ns() < deadline:
             launched, parent, state = identity(entry)
             require((launched, parent) == expected, "changed resumed browser")
             if state in ("R", "S", "D"):
                 elapsed = time.monotonic_ns() - start
                 require(0 < elapsed < 500_000_000, "desktop observation timeout")
-                return dict(result, desktopHold={"threads": count, "durationNs": elapsed})
+                return dict(result, desktopHold={"threads": len(workers), "durationNs": elapsed})
             time.sleep(0.001)
         raise ValueError("desktop browser did not resume")
     finally:

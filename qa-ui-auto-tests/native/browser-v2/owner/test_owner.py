@@ -14,8 +14,8 @@ from unittest.mock import patch
 import build_owner
 import offline_traffic
 import owner_tree
-from review_owner import pair, selection
-from run_owner import blank_image, bound, check, save_blank
+from review_owner import order, selection
+from run_owner import blank_image, bound, check, pair, save_blank, start_time
 
 
 def blank():
@@ -23,7 +23,7 @@ def blank():
     app = dict(pid=3, start=27, parent=2, role="browser", inheritedControl=True,
                imageKnown=True, mappedExpectedCef=True, loaderOverride=False,
                desktopHold={"threads": 7, "durationNs": 1000})
-    return dict(schema="taomni-linux-qa-blank-owner-v4", mode="display-blank", topology="direct",
+    return dict(schema="taomni-linux-qa-blank-owner-v5", mode="display-blank", topology="direct",
                 serviceSockets={role: ["incomplete"] * 3 for role in ("gpu-process", "network")},
                 desktopBlank=dict(owner=3, observed=True, marker=False, xid=123, x=0, y=0,
                                   bytes=len(blank_image()), sha256=hashlib.sha256(blank_image()).hexdigest()),
@@ -64,6 +64,48 @@ class DesktopOwnerTests(unittest.TestCase):
             (root / "blank.png").write_bytes(image)
             save_blank(root, root, "case")
             self.assertEqual((root / "case-blank.png").read_bytes(), image)
+
+    def test_loss_receipt_requires_signal_and_channel_end(self):
+        data = blank()
+        after = deepcopy(data)
+        suffix = ["entry-killed", "exited", "channel-lost"]
+        after["events"].extend(suffix)
+        after["timeline"].extend({"event": name, "ms": i} for i, name in enumerate(suffix, 7))
+        after.update(exitCode=-9, residueBeforeCleanup=[], residueAfterCleanup=[],
+                     endTraffic=data["startTraffic"], endProfile=data["offlineProfile"])
+        check(after, "display-blank", "lost")
+        pair(data, after, "lost")
+        with self.assertRaises(ValueError):
+            pair(data, after, "closed")
+        with self.assertRaises(ValueError):
+            check(after, "display-blank", "closed")
+        for delta in ({"exitCode": 0}, {"exitCode": -9.0}, {"forcedOwnerCleanup": True},
+                      {"residueBeforeCleanup": [6]}, {"residueAfterCleanup": None}):
+            with self.subTest(change=delta), self.assertRaises(ValueError):
+                check(after | delta, "display-blank", "lost")
+
+    def test_recovery_must_follow_a_confirmed_loss_and_end_normally(self):
+        base = dict(watchdog=True, boundToDesktop=True, entryMatched=True, cefInDesktop=False,
+                    tracked=16, exited=16)
+        lost = base | dict(phase="lost", lost="a" * 64)
+        closed = base | dict(phase="closed", closed="b" * 64)
+        order("host-display-blank", "recover", [lost, closed])
+        for pair_of_launches in ([lost], [closed, lost], [lost, lost], [lost, closed, closed],
+                                 [lost | {"closed": "b" * 64}, closed], [lost, closed | {"exited": 15}]):
+            with self.assertRaises(ValueError):
+                order("host-display-blank", "recover", pair_of_launches)
+        with self.assertRaises(ValueError):
+            order("host", "recover", [lost, closed])
+
+    def test_timestamp_is_for_the_entry_across_the_entire_session(self):
+        data = blank()
+        self.assertEqual(start_time(data), 27)
+        data["samples"][1]["roles"][0]["start"] = 1
+        with self.assertRaises(ValueError):
+            start_time(data)
+        data["samples"][1]["roles"].clear()
+        with self.assertRaises(ValueError):
+            start_time(data)
 
     def test_fixed_input_paths(self):
         item = dict(bytes=123, sha256="a" * 64)
@@ -134,11 +176,11 @@ class DesktopOwnerTests(unittest.TestCase):
         closed["samples"][0]["ms"] += 1
         with self.assertRaises(ValueError):
             pair(data, closed)
-        capture = {"schema": "taomni-linux-owner-v4", "displayOnly": True,
+        capture = {"schema": "taomni-linux-owner-v5", "displayOnly": True,
                    "complete": True, "cleanup": True, "fixtureReleased": False,
                    "sandboxGatePassed": False,
                    "runs": [{"mode": m, "action": a} for m in ("host-display-blank", "display-blank")
-                            for a in ("close", "kill")]}
+                            for a in ("close", "kill", "recover")]}
         selection(capture)
         for change in ({"controls": []}, {"displayOnly": False}, {"runs": capture["runs"][::-1]},
                        {"runs": capture["runs"][:1]}, {"sandboxGatePassed": True}, {"cleanup": False}):

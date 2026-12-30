@@ -38,3 +38,29 @@ class StoppedGroup(unittest.TestCase):
                 patch("control_targets.identity", side_effect=(
                     self.ids[self.leader], self.ids[self.leader], FileNotFoundError())):
             self.assertIsNone(stopped_group(self.leader, (77, 12)))
+
+    def test_one_snapshot_covers_the_whole_descriptor_walk(self):
+        import signal
+        from unittest.mock import call
+        from control_targets import desktop_descriptors
+        from sandbox_observer import CLIENT
+
+        original = {16: 77, 19: 88}
+        for after in (original, {16: 77, 20: 88}, {16: 77, 19: 89}, None):
+            progress = {}
+            with self.subTest(after=after), patch("os.pidfd_open", return_value=400), \
+                    patch("os.close"), patch("os.readlink", return_value=CLIENT), \
+                    patch("pathlib.Path.samefile", return_value=True), \
+                    patch("signal.pidfd_send_signal") as send, \
+                    patch("control_targets.identity", return_value=(77, 12, "S")), \
+                    patch("control_targets.stopped_threads", side_effect=(original, after)), \
+                    patch("control_channels.collect", return_value={}) as collect:
+                if after == original:
+                    result = desktop_descriptors(self.leader, (77, 12), {}, progress)
+                    self.assertEqual(result["desktopHold"]["threads"], 2)
+                else:
+                    with self.assertRaisesRegex(ValueError, "changed stopped threads"):
+                        desktop_descriptors(self.leader, (77, 12), {}, progress)
+                    self.assertEqual(progress, {"stage": "desktop-workers"})
+                collect.assert_called_once()
+                self.assertEqual(send.call_args_list, [call(400, signal.SIGSTOP), call(400, signal.SIGCONT)])
