@@ -87,19 +87,25 @@ steps:
 - reload_window: {ready_selector: '[data-testid="sidebar-rail"]'}
 - eval_readonly:
     expression: >-
-      JSON.parse(localStorage.getItem("taomni.browser.localHtmlPending.v1") || "[]").length === 2
-      && ((JSON.parse(localStorage.getItem("taomni.browser.localHtmlPending.v1") || "[]")[0]?.origin === "viewer-tabs"
-          && JSON.parse(localStorage.getItem("taomni.browser.localHtmlPending.v1") || "[]")[0]?.name === "next.html"
-          && JSON.parse(localStorage.getItem("taomni.browser.localHtmlPending.v1") || "[]")[0]?.source === "local"
-          && JSON.parse(localStorage.getItem("taomni.browser.localHtmlPending.v1") || "[]")[1]?.origin === "explorer-tabs"
-          && JSON.parse(localStorage.getItem("taomni.browser.localHtmlPending.v1") || "[]")[1]?.name === "batch.html"
-          && JSON.parse(localStorage.getItem("taomni.browser.localHtmlPending.v1") || "[]")[1]?.source === "local")
-        || (JSON.parse(localStorage.getItem("taomni.browser.localHtmlPending.v1") || "[]")[1]?.origin === "viewer-tabs"
-          && JSON.parse(localStorage.getItem("taomni.browser.localHtmlPending.v1") || "[]")[1]?.name === "next.html"
-          && JSON.parse(localStorage.getItem("taomni.browser.localHtmlPending.v1") || "[]")[1]?.source === "local"
-          && JSON.parse(localStorage.getItem("taomni.browser.localHtmlPending.v1") || "[]")[0]?.origin === "explorer-tabs"
-          && JSON.parse(localStorage.getItem("taomni.browser.localHtmlPending.v1") || "[]")[0]?.name === "batch.html"
-          && JSON.parse(localStorage.getItem("taomni.browser.localHtmlPending.v1") || "[]")[0]?.source === "local"))
+      JSON.parse(localStorage["taomni.browser.localHtmlPending.v1"] || "[]").length === 2
+      && JSON.parse(localStorage["taomni.browser.localHtmlPending.v1"] || "[]")[0]?.source === "local"
+      && JSON.parse(localStorage["taomni.browser.localHtmlPending.v1"] || "[]")[1]?.source === "local"
+    expect_truthy: true
+    timeout_sec: 15
+- eval_readonly:
+    expression: >-
+      (JSON.parse(localStorage["taomni.browser.localHtmlPending.v1"])[0]?.origin === "viewer-tabs"
+        && JSON.parse(localStorage["taomni.browser.localHtmlPending.v1"])[0]?.name === "next.html")
+      || (JSON.parse(localStorage["taomni.browser.localHtmlPending.v1"])[1]?.origin === "viewer-tabs"
+        && JSON.parse(localStorage["taomni.browser.localHtmlPending.v1"])[1]?.name === "next.html")
+    expect_truthy: true
+    timeout_sec: 15
+- eval_readonly:
+    expression: >-
+      (JSON.parse(localStorage["taomni.browser.localHtmlPending.v1"])[0]?.origin === "explorer-tabs"
+        && JSON.parse(localStorage["taomni.browser.localHtmlPending.v1"])[0]?.name === "batch.html")
+      || (JSON.parse(localStorage["taomni.browser.localHtmlPending.v1"])[1]?.origin === "explorer-tabs"
+        && JSON.parse(localStorage["taomni.browser.localHtmlPending.v1"])[1]?.name === "batch.html")
     expect_truthy: true
     timeout_sec: 15
 - eval_readonly:
@@ -196,35 +202,37 @@ verification:
     - {step: 44, expectation: Neither legacy preview mounted during refusal.}
     - {step: 45, expectation: The current draft remains intact.}
     - {step: 46, expectation: Refusal produced no runtime errors.}
-    - {step: 49, expectation: Both recorded paths are pending once under the original source.}
-    - {step: 50, expectation: The two original tab lists are now empty.}
-    - {step: 51, expectation: Retry did not create a preview frame.}
-    - {step: 52, expectation: The original draft is still dirty.}
-    - {step: 53, expectation: Draft content survived retry.}
-    - {step: 54, expectation: Disk bytes are unchanged.}
-    - {step: 55, expectation: Retry produced no runtime errors.}
-    results: [40, 41, 42, 43, 44, 45, 46, 49, 50, 51, 52, 53, 54, 55]
+    - {step: 49, expectation: Exactly two local paths are pending.}
+    - {step: 50, expectation: The main viewer contributed next.html once.}
+    - {step: 51, expectation: Explorer contributed batch.html once.}
+    - {step: 52, expectation: The two original tab lists are now empty.}
+    - {step: 53, expectation: Retry did not create a preview frame.}
+    - {step: 54, expectation: The original draft is still dirty.}
+    - {step: 55, expectation: Draft content survived retry.}
+    - {step: 56, expectation: Disk bytes are unchanged.}
+    - {step: 57, expectation: Retry produced no runtime errors.}
+    results: [40, 41, 42, 43, 44, 45, 46, 49, 50, 51, 52, 53, 54, 55, 56, 57]
   - id: V-02-WORKSPACE-RETRY
     ui_standard: [UI-TAB-03, UI-DST-05]
     requirement: A deferred workspace preview may neither read the source through a regular viewer nor become a mounted document before explicit reopening.
-    actions: [56, 57, 58, 67, 68]
+    actions: [58, 59, 60, 69, 70]
     checkpoints:
-    - {step: 59, expectation: Selection moves to the original edited source.}
-    - {step: 60, expectation: The retired tab is absent in memory.}
-    - {step: 61, expectation: No regular source viewer mounted the retired report.}
-    - {step: 62, expectation: No preview frame mounted the report.}
-    - {step: 63, expectation: The workspace input survives on disk for retry.}
-    - {step: 64, expectation: The unrecognized list remains unchanged.}
-    - {step: 65, expectation: The edited original stays readable.}
-    - {step: 66, expectation: Deferred migration produced no runtime errors.}
-    - {step: 69, expectation: The original owner retains the edited source.}
-    - {step: 70, expectation: Retry queues the report once with its workspace origin.}
-    - {step: 71, expectation: No regular viewer opened the report during retry.}
-    - {step: 72, expectation: No HTML frame opened during retry.}
-    - {step: 73, expectation: The edited source survives.}
-    - {step: 74, expectation: Disk bytes are unchanged.}
-    - {step: 75, expectation: Recovery produced no runtime errors.}
-    results: [59, 60, 61, 62, 63, 64, 65, 66, 69, 70, 71, 72, 73, 74, 75]
+    - {step: 61, expectation: Selection moves to the original edited source.}
+    - {step: 62, expectation: The retired tab is absent in memory.}
+    - {step: 63, expectation: No regular source viewer mounted the retired report.}
+    - {step: 64, expectation: No preview frame mounted the report.}
+    - {step: 65, expectation: The workspace input survives on disk for retry.}
+    - {step: 66, expectation: The unrecognized list remains unchanged.}
+    - {step: 67, expectation: The edited original stays readable.}
+    - {step: 68, expectation: Deferred migration produced no runtime errors.}
+    - {step: 71, expectation: The original owner retains the edited source.}
+    - {step: 72, expectation: Retry queues the report once with its workspace origin.}
+    - {step: 73, expectation: No regular viewer opened the report during retry.}
+    - {step: 74, expectation: No HTML frame opened during retry.}
+    - {step: 75, expectation: The edited source survives.}
+    - {step: 76, expectation: Disk bytes are unchanged.}
+    - {step: 77, expectation: Recovery produced no runtime errors.}
+    results: [61, 62, 63, 64, 65, 66, 67, 68, 71, 72, 73, 74, 75, 76, 77]
   visual:
   - {check: Original workspace editor, method: manual, reason: Inspect bv2-workspace-preserved.png for the selected tab and draft.}
   native:
