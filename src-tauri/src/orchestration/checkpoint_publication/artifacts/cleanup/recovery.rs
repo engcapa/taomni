@@ -6,6 +6,8 @@ use super::*;
 mod files;
 #[path = "recovery_ledger.rs"]
 mod ledger;
+#[path = "recovery_reconcile.rs"]
+mod reconcile;
 #[path = "recovery_site.rs"]
 mod site;
 use crate::orchestration::git_branch_read::retained::ConflictSide;
@@ -20,6 +22,11 @@ use site::{Checked, Site};
     rename_all_fields = "camelCase"
 )]
 pub(in crate::orchestration) enum Action {
+    Reconcile {
+        worktree_id: String,
+        operation_id: String,
+        decision: reconcile::Decision,
+    },
     Inspect {
         worktree_id: String,
     },
@@ -229,7 +236,7 @@ fn review(
             "quarantined":true, "storedAtMs":Value::Null
         });
         if let Some(record)=record {
-            site.home.verify(&operation,observed.blob.text.as_bytes(),record.seal(&plan)?)?;
+            record.verify_existing(&site.home,&plan,observed.blob.text.as_bytes(),false)?;
             view["status"]=json!("opened");
             view["storedAtMs"]=json!(record.stored.as_ref().ok_or_else(changed)?.at);
             observed.recheck(&site)?;
@@ -243,6 +250,39 @@ fn review(
             guard(ctx,||write(s,TICKET,&json!(ticket),now))?;
         }
         Ok(view)
+    })
+}
+
+// The same final guarded transaction records a first receipt or an
+// independently acknowledged recovery. Retiring the pending ticket must
+// not change the original publication, quarantine, receipt or evidence.
+fn complete(
+    s: &OrchestrationStore,
+    claim: &Claim<'_, '_>,
+    site: &Site,
+    observed: &Checked,
+    plan: &Plan,
+    row: &Record,
+    decision: Option<String>,
+) -> Result<i64> {
+    let now = claim.check(s)?;
+    guard(claim.context, || {
+        let completed = row.finish(s, site.slot(), now, decision)?;
+        clear(s)?;
+        if read(s, TICKET)?.is_some()
+            || Record::load(s, site.slot(), &site.source, now)?.as_ref() != Some(&completed)
+        {
+            return Err(changed());
+        }
+        site.current(s, claim, now)?;
+        completed.verify_existing(&site.home, plan, observed.blob.text.as_bytes(), false)?;
+        observed.recheck(site)?;
+        if !(claim.start..claim.start.saturating_add(TTL)).contains(&now_ms())
+            || claim.since.elapsed().as_millis() >= TTL as u128
+        {
+            return Err(changed());
+        }
+        Ok(now)
     })
 }
 
@@ -288,21 +328,35 @@ fn save(
         })?
     };
     // Never block the store, Vault or subscription on a disk flush.
-    let seal = created.flush(&site.home, operation, body)?;
-    ctx.service.commit_admitted(COMMAND,ctx.epoch,|s|{
-        validate(s,&claim,&ticket,&site,&observed,Some(&reserved))?;
-        site.home.verify(operation,body,&seal)?;
-        let now=claim.check(s)?;
-        guard(ctx,||{
-            reserved.finish(s,site.slot(),seal.clone(),now)?;
-            site.home.verify(operation,body,&seal)?;
+    let witness = created.flush(&site.home, operation, body)?;
+    // Crashes, a failed transaction or lost authority before this commit
+    // leave an ordinary uncertain reservation, with no reconciliation right.
+    let verified = ctx.service.commit_admitted(COMMAND, ctx.epoch, |s| {
+        validate(s, &claim, &ticket, &site, &observed, Some(&reserved))?;
+        site.home.verify_witness(operation, body, &witness)?;
+        let now = claim.check(s)?;
+        guard(ctx, || {
+            let written = reserved.flushed(s, site.slot(), witness, now)?;
+            site.current(s, &claim, now)?;
+            written.verify_existing(&site.home, &plan, body, true)?;
             observed.recheck(&site)?;
-            clear(s)
-        })?;
+            if read(s, TICKET)?.as_ref() != Some(&claim.marker)
+                || !(claim.start..claim.start.saturating_add(TTL)).contains(&now_ms())
+            {
+                return Err(changed());
+            }
+            Ok(written)
+        })
+    })?;
+    ctx.service.commit_admitted(COMMAND, ctx.epoch, |s| {
+        validate(s, &claim, &ticket, &site, &observed, Some(&verified))?;
+        verified.verify_existing(&site.home, &plan, body, true)?;
+        let now = complete(s, &claim, &site, &observed, &plan, &verified, None)?;
         Ok(json!({
-            "status":"saved","worktreeId":key,"format":site.format,"position":position,"review":id,
-            "operationId":operation,"onlyStaged":plan.only_staged,"bytes":plan.bytes,"storedAtMs":now,
-            "quarantined":true,"sourceChanged":false
+            "status": "saved", "worktreeId": key, "format": site.format,
+            "position": position, "review": id, "operationId": operation,
+            "onlyStaged": plan.only_staged, "bytes": plan.bytes, "storedAtMs": now,
+            "quarantined": true, "sourceChanged": false
         }))
     })
 }
@@ -338,6 +392,13 @@ pub(in super::super::super) fn for_conflict(
 
 fn run(ctx: &Context<'_>, action: Action, side: Option<ConflictSide>) -> Result<Value> {
     match action {
+        Action::Reconcile {
+            worktree_id,
+            operation_id,
+            decision,
+        } if refs::segment(&worktree_id) && valid_token(&operation_id) => {
+            reconcile::run(ctx, &worktree_id, &operation_id, side, decision)
+        }
         Action::Inspect { worktree_id: key } if refs::segment(&key) => inspect(ctx, &key, side),
         Action::Review {
             worktree_id: key,

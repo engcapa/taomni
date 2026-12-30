@@ -367,6 +367,11 @@ mod edges;
 // and exact published checkout are also exercised by the old comparisons.
 #[cfg(target_os = "linux")]
 pub(super) fn hosted_recovery(f: Fixture) -> Fixture {
+    hosted_copies(f, false)
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn hosted_copies(f: Fixture, reconcile: bool) -> Fixture {
     let sub = subscriber(&f);
     let draft = view(&f, &sub, "ours");
     scoped(
@@ -391,8 +396,29 @@ pub(super) fn hosted_recovery(f: Fixture) -> Fixture {
         assert_eq!(draft["position"], 2);
         let ordinary = save_copy(&draft);
         assert!(send(&f, &sub, ordinary.clone()).is_err());
-        // Drop the independently completed receipt before re-opening.
-        drop(scoped(&f, &sub, side, ordinary.clone()).unwrap());
+        if reconcile {
+            use super::super::recovery::interrupted;
+            interrupted::block(&f, POLICY, "stored");
+            assert!(scoped(&f, &sub, side, ordinary.clone()).is_err());
+            interrupted::resume(&f);
+            let path = destination(&f, &draft);
+            let before = interrupted::identity(&path);
+            let unknown = offer(&f, &sub, side);
+            assert_eq!(unknown["status"], "uncertain");
+            let scope = scoped(&f, &sub, side, interrupted::probe(&unknown)).unwrap();
+            assert_eq!(scope["status"], "receiptScope");
+            let review = scoped(&f, &sub, side, interrupted::examine(&scope)).unwrap();
+            assert_eq!(review["text"], body);
+            let reply = scoped(&f, &sub, side, interrupted::confirm(&scope, &review)).unwrap();
+            assert_eq!(reply["status"], "registered");
+            assert_eq!(reply["side"], side);
+            assert_eq!(reply["filesChanged"], false);
+            assert_eq!(reply["operationId"], draft["operationId"]);
+            assert_eq!(interrupted::identity(&path), before);
+        } else {
+            // Drop the independently completed receipt before re-opening.
+            drop(scoped(&f, &sub, side, ordinary.clone()).unwrap());
+        }
         assert!(scoped(&f, &sub, side, ordinary).is_err());
         let file = destination(&f, &draft);
         assert_eq!(fs::read_to_string(&file).unwrap(), body);
@@ -426,3 +452,6 @@ pub(super) fn hosted_replaced(f: &Fixture, sub: &str) {
     }
     active(f);
 }
+
+#[path = "conflict_copy_reconcile.rs"]
+mod receipt;

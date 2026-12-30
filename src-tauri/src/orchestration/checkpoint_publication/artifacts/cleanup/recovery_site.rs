@@ -127,6 +127,12 @@ impl Site {
         ))
     }
 
+    pub(super) fn provenance(&self) -> Result<(&str, &str, i64)> {
+        let item = &self.candidate.item;
+        let published = self.candidate.artifact.as_ref().ok_or_else(changed)?;
+        Ok((&item.task, &item.dispatch, published.preserved))
+    }
+
     pub(super) fn scope(&self, ticket: &Approval) -> Result<Value> {
         let c = &self.candidate;
         let a = c.artifact.as_ref().ok_or_else(changed)?;

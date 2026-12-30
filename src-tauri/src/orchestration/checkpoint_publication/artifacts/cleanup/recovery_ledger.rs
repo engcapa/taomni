@@ -13,6 +13,10 @@ pub(super) struct Record {
     pub created: i64,
     source: String,
     content: String,
+    // These fields are omitted for old reservations and original receipts.
+    // Never fill a missing witness by looking at the current directory.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flushed: Option<Flushed>,
     pub stored: Option<Stored>,
 }
 
@@ -21,6 +25,15 @@ pub(super) struct Record {
 pub(super) struct Stored {
     pub at: i64,
     pub seal: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    decision: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, PartialEq, Eq, Clone)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Flushed {
+    pub at: i64,
+    pub file: files::Witness,
 }
 
 // Keep ordinary staged records byte-compatible. Each conflict side has
@@ -75,6 +88,18 @@ impl Record {
             self.created,
         ))
     }
+    fn witnessed(&self, slot: Slot<'_>, written: &Flushed) -> Result<String> {
+        digest(&(slot.policy(), "flushed", self.approval(slot)?, written))
+    }
+
+    fn updated(&self) -> i64 {
+        self.stored
+            .as_ref()
+            .map(|x| x.at)
+            .or_else(|| self.flushed.as_ref().map(|x| x.at))
+            .unwrap_or(self.created)
+    }
+
     fn completion(&self, slot: Slot<'_>) -> Result<String> {
         digest(&(slot.policy(), "stored", self))
     }
@@ -127,18 +152,68 @@ impl Record {
                 )
                 .map_err(|_| changed())
         };
-        let matched = match &row.stored {
-            Some(receipt) => {
-                count == 2
-                    && receipt.at == updated
-                    && (row.created..=now).contains(&receipt.at)
-                    && valid(&receipt.seal)
-                    && paired("stored", &row.completion(slot)?, receipt.at)?
+        let mut expected = 1i64;
+        let mut last = row.created;
+        if let Some(written) = &row.flushed {
+            if !(last..=now).contains(&written.at)
+                || !valid(&written.file.seal)
+                || !valid(&written.file.directory)
+                || !paired("flushed", &row.witnessed(slot, written)?, written.at)?
+            {
+                return Err(changed());
             }
-            None => count == 1 && row.created == updated,
-        };
-        if !matched || !paired("authorized", &row.approval(slot)?, row.created)? {
+            last = written.at;
+            expected += 1;
+        }
+        if let Some(receipt) = &row.stored {
+            if !(last..=now).contains(&receipt.at)
+                || !valid(&receipt.seal)
+                || row
+                    .flushed
+                    .as_ref()
+                    .is_some_and(|w| w.file.seal != receipt.seal)
+                || !paired("stored", &row.completion(slot)?, receipt.at)?
+            {
+                return Err(changed());
+            }
+            expected += 1;
+            if let Some(proof) = &receipt.decision {
+                if row.flushed.is_none()
+                    || !valid(proof)
+                    || !paired("reconciled", proof, receipt.at)?
+                {
+                    return Err(changed());
+                }
+                expected += 1;
+            }
+        }
+        if expected != count
+            || row.updated() != updated
+            || !paired("authorized", &row.approval(slot)?, row.created)?
+        {
             return Err(changed());
+        }
+        // Wall-clock times may coincide. Require the corresponding local
+        // audit sequence as well as each independently checked decision.
+        if row.flushed.is_some() {
+            let order: String = s
+                .conn
+                .query_row(
+                    "SELECT group_concat(decision) FROM (
+                   SELECT decision FROM audit_log WHERE operation_id=?1 ORDER BY id
+                 )",
+                    [&token],
+                    |r| r.get(0),
+                )
+                .map_err(|_| changed())?;
+            let required = match row.stored.as_ref() {
+                None => "authorized,flushed",
+                Some(stored) if stored.decision.is_some() => "authorized,flushed,stored,reconciled",
+                Some(_) => "authorized,flushed,stored",
+            };
+            if order != required {
+                return Err(changed());
+            }
         }
         Ok(Some(row))
     }
@@ -161,10 +236,18 @@ impl Record {
                 .execute(
                     "UPDATE settings SET value_json=?1,updated_at=?2
                  WHERE key=?3 AND value_json=?4 AND updated_at=?5",
-                    params![raw, now, key, json!(prior).to_string(), prior.created],
+                    params![raw, now, key, json!(prior).to_string(), prior.updated()],
                 )
                 .map_err(|_| changed())?;
-            ("stored", self.completion(slot)?, writes)
+            if self.stored.is_some() {
+                ("stored", self.completion(slot)?, writes)
+            } else {
+                (
+                    "flushed",
+                    self.witnessed(slot, self.flushed.as_ref().ok_or_else(changed)?)?,
+                    writes,
+                )
+            }
         } else {
             let writes = s
                 .conn
@@ -183,6 +266,21 @@ impl Record {
                 params![slot.audit_id(s)?, slot.policy(), decision, content, now],
             )
             .map_err(|_| changed())?;
+        if let Some(proof) = self
+            .stored
+            .as_ref()
+            .and_then(|receipt| receipt.decision.as_deref())
+            && s.conn
+                .execute(
+                    "INSERT INTO audit_log(operation_id,actor,policy,decision,result,created_at)
+                 VALUES(?1,'desktop:main',?2,'reconciled',?3,?4)",
+                    params![slot.audit_id(s)?, slot.policy(), proof, now],
+                )
+                .map_err(|_| changed())?
+                != 1
+        {
+            return Err(changed());
+        }
         if (writes, log) != (1, 1) || Self::load(s, slot, &self.source, now)?.as_ref() != Some(self)
         {
             return Err(changed());
@@ -202,31 +300,72 @@ impl Record {
             created: now,
             source: site.source.clone(),
             content: plan.content.clone(),
+            flushed: None,
             stored: None,
         };
         row.persist(s, slot, None, now)?;
         Ok(row)
     }
 
+    // Commit the exact proof only after successful sync and readback. This
+    // compare-and-swap is separate from both authorization and completion.
+    pub(super) fn flushed(
+        &self,
+        s: &OrchestrationStore,
+        slot: Slot<'_>,
+        file: files::Witness,
+        now: i64,
+    ) -> Result<Self> {
+        if self.flushed.is_some() || self.stored.is_some() || now < self.created {
+            return Err(changed());
+        }
+        let mut next = self.clone();
+        next.flushed = Some(Flushed { at: now, file });
+        next.persist(s, slot, Some(self), now)?;
+        Ok(next)
+    }
+
     pub(super) fn finish(
         &self,
         s: &OrchestrationStore,
         slot: Slot<'_>,
-        seal: String,
         now: i64,
-    ) -> Result<()> {
-        if self.stored.is_some() {
+        decision: Option<String>,
+    ) -> Result<Self> {
+        let prior = self.flushed.as_ref().ok_or_else(changed)?;
+        if self.stored.is_some() || prior.at > now {
             return Err(changed());
         }
         let mut next = self.clone();
-        next.stored = Some(Stored { at: now, seal });
-        next.persist(s, slot, Some(self), now)
+        next.stored = Some(Stored {
+            at: now,
+            seal: prior.file.seal.clone(),
+            decision,
+        });
+        next.persist(s, slot, Some(self), now)?;
+        Ok(next)
     }
 
-    pub(super) fn seal<'a>(&'a self, plan: &Plan) -> Result<&'a str> {
-        if self.operation != plan.operation || self.content != plan.content {
+    pub(super) fn verify_existing(
+        &self,
+        home: &files::Home,
+        plan: &Plan,
+        body: &[u8],
+        pending: bool,
+    ) -> Result<()> {
+        if self.operation != plan.operation
+            || self.content != plan.content
+            || self.stored.is_some() == pending
+            || plan.bytes != body.len()
+        {
             return Err(changed());
         }
-        Ok(&self.stored.as_ref().ok_or_else(changed)?.seal)
+        if let Some(flushed) = &self.flushed {
+            return home.verify_witness(&self.operation, body, &flushed.file);
+        }
+        // Old completed copies keep their old identity check. An older
+        // reservation without a witness cannot take this branch.
+        let stored = self.stored.as_ref().ok_or_else(changed)?;
+        home.verify(&self.operation, body, &stored.seal)
     }
 }

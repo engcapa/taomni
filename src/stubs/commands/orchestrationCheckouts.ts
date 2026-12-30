@@ -1,6 +1,6 @@
 import type { ConflictAction, ConflictEntry, ConflictScope } from "../../lib/orchestration/retainedConflicts";
 import type { ConflictSide, RecoveryAction } from "../../lib/orchestration/stageRecovery";
-import { interruptStageRecovery, resetStageRecovery, stageFixture } from "./orchestrationStageRecovery";
+import { interruptStageRecovery, receiptFixture, resetStageRecovery, stageFixture } from "./orchestrationStageRecovery";
 import type { IndexAction } from "../../lib/orchestration/retainedIndex";
 import type { ArchiveTarget } from "../../lib/orchestration/artifactRetirement";
 import type { RegistrationAction } from "../../lib/orchestration/registration";
@@ -333,11 +333,19 @@ export function checkoutFixture(request: ArchiveTarget & { command: { operation:
     if (!staging || !operation.side) throw new Error();
     if (operation.action.type === "inspect") bound = undefined;
     const owner = { ...target, subscriptionId: operation.subscriptionId };
+    if (operation.action.type === "reconcile") {
+      if (operation.action.decision.type === "inspect") bound = undefined;
+      return receiptFixture(owner, operation.action, operation.side).then((reply) => ({ ...reply, side: operation.side }));
+    }
     return { ...stageFixture(owner, operation.action, operation.side), side: operation.side };
   }
   if (operation.type === "stageRecovery") {
     if (!staging) throw new Error();
     if (operation.action.type === "inspect") bound = undefined;
+    if (operation.action.type === "reconcile") {
+      if (operation.action.decision.type === "inspect") bound = undefined;
+      return receiptFixture({ ...target, subscriptionId: operation.subscriptionId }, operation.action);
+    }
     return stageFixture({ ...target, subscriptionId: operation.subscriptionId }, operation.action);
   }
   if (operation.type === "inspect" || ("action" in operation && operation.action.type === "inspect")) {

@@ -52,3 +52,11 @@ for result in 'v2 conflict copies merge=false' 'v3 conflict copies merge=false' 
 done
 grep -F 'orchestration_native_conflict_copy_preserves_the_three_original_sides_in_git_v2_and_v3 ... ok' ../evidence/checkout-conflict-copies.log
 grep -F 'orchestration_native_conflict_copy_rechecks_the_exact_v4_merge_and_refuses_replaced_markers ... ok' ../evidence/checkout-conflict-copies.log
+timeout 8m cargo test --locked --lib orchestration_native_private_receipt_ -- --ignored --show-output --test-threads=1 2>&1 | tee ../evidence/checkout-private-receipts.log
+grep -F 'test result: ok. 2 passed; 0 failed; 0 ignored' ../evidence/checkout-private-receipts.log
+grep -F 'orchestration_native_private_receipt_reopens_v2_v3_and_v4_without_rewriting_the_copy ... ok' ../evidence/checkout-private-receipts.log
+grep -F 'orchestration_native_private_receipt_registers_each_v4_conflict_side_of_the_original_publication ... ok' ../evidence/checkout-private-receipts.log
+for version in 2 3 4; do
+  test "$(grep -Fc "Reconciled original Git v$version staged receipt without rewriting the file" ../evidence/checkout-private-receipts.log)" -eq 1
+done
+test "$(grep -Fc 'Reconciled all three Git v4 conflict receipts without rewriting any file' ../evidence/checkout-private-receipts.log)" -eq 1

@@ -17,6 +17,30 @@ const SAFE: OFlags = OFlags::NOFOLLOW
     .union(OFlags::NONBLOCK);
 type Identity = (u64, u64, u32);
 
+// Acquired only by flushing the original descriptors. A later observation
+// of a directory and some matching bytes is never an origin witness.
+#[derive(Serialize, Deserialize, PartialEq, Eq, Clone)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Witness {
+    pub seal: String,
+    pub directory: String,
+}
+
+fn directory_revision(dir: &File) -> Result<String> {
+    let m = metadata(dir)?;
+    digest(&(
+        "staged.private.directory.v1",
+        dir_id(&m, true)?,
+        m.uid(),
+        m.gid(),
+        m.nlink(),
+        m.mtime(),
+        m.mtime_nsec(),
+        m.ctime(),
+        m.ctime_nsec(),
+    ))
+}
+
 pub(super) struct Home {
     guard: ScopedRoot,
     pinned: File,
@@ -191,12 +215,30 @@ impl Home {
         }
         opened.write_all(body).map_err(|_| changed())?;
         let stamp = mark(&opened, id.0, body.len())?;
+        let revision = directory_revision(&dir)?;
         Ok(Created {
+            revision,
             dir,
             id,
             opened,
             stamp,
         })
+    }
+
+    pub(super) fn verify_witness(&self, op: &str, body: &[u8], expected: &Witness) -> Result<()> {
+        let (held, id) = self.open(op)?;
+        if directory_revision(&held)? != expected.directory {
+            return Err(changed());
+        }
+        self.verify(op, body, &expected.seal)?;
+        let (now, other) = self.open(op)?;
+        if other != id
+            || directory_revision(&held)? != expected.directory
+            || directory_revision(&now)? != expected.directory
+        {
+            return Err(changed());
+        }
+        self.check()
     }
 
     pub(super) fn verify(&self, op: &str, body: &[u8], expected: &str) -> Result<()> {
@@ -221,6 +263,7 @@ impl Home {
 }
 
 pub(super) struct Created {
+    revision: String,
     dir: File,
     id: Identity,
     opened: File,
@@ -228,7 +271,7 @@ pub(super) struct Created {
 }
 
 impl Created {
-    pub(super) fn flush(self, home: &Home, op: &str, body: &[u8]) -> Result<String> {
+    pub(super) fn flush(self, home: &Home, op: &str, body: &[u8]) -> Result<Witness> {
         self.opened.sync_all().map_err(|_| changed())?;
         self.dir.sync_all().map_err(|_| changed())?;
         home.pinned.sync_all().map_err(|_| changed())?;
@@ -238,7 +281,11 @@ impl Created {
         {
             return Err(changed());
         }
-        home.verify(op, body, &seal)?;
-        Ok(seal)
+        let witness = Witness {
+            seal,
+            directory: self.revision,
+        };
+        home.verify_witness(op, body, &witness)?;
+        Ok(witness)
     }
 }

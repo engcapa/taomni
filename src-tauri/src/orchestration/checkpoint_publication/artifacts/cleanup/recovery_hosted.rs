@@ -8,6 +8,10 @@ use crate::orchestration::{
 };
 
 fn run(version: u8, only: bool) {
+    exercise(version, only, false);
+}
+
+fn exercise(version: u8, only: bool, reconcile: bool) {
     assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
     assert_eq!(std::env::var("RUNNER_OS").as_deref(), Ok("Linux"));
     let tmp = tempfile::tempdir().unwrap();
@@ -154,8 +158,31 @@ fn run(version: u8, only: bool) {
     assert_eq!(view["text"], TEXT);
     assert_eq!(view["onlyStaged"], only);
     let request = save_copy(&view);
-    drop(send(&f, &sub, request.clone()).unwrap());
     let path = destination(&f, &view);
+    let f = if reconcile {
+        interrupted::block(&f, POLICY, "stored");
+        assert!(send(&f, &sub, request.clone()).is_err());
+        interrupted::resume(&f);
+        let before = interrupted::identity(&path);
+        let f = reopen(f);
+        let owner = account(&f);
+        let uncertain = inspect_copy(&f, &owner);
+        assert_eq!(uncertain["status"], "uncertain");
+        let scope = send(&f, &owner, interrupted::probe(&uncertain)).unwrap();
+        assert_eq!(scope["status"], "receiptScope");
+        let check = send(&f, &owner, interrupted::examine(&scope)).unwrap();
+        assert_eq!(check["text"], TEXT);
+        let confirm = interrupted::confirm(&scope, &check);
+        let receipt = send(&f, &owner, confirm.clone()).unwrap();
+        assert_eq!(receipt["status"], "registered");
+        assert_eq!(receipt["filesChanged"], false);
+        assert!(send(&f, &owner, confirm).is_err());
+        assert_eq!(before, interrupted::identity(&path));
+        f
+    } else {
+        drop(send(&f, &sub, request.clone()).unwrap());
+        f
+    };
     let f = reopen(f);
     let latest = account(&f);
     let offer = inspect_copy(&f, &latest);
@@ -197,4 +224,13 @@ fn orchestration_native_stage_copy_v3_recovers_the_single_staged_version_without
 #[ignore = "Hosted Linux Git index v4 required"]
 fn orchestration_native_stage_copy_v4_preserves_the_exact_compressed_index_and_publication() {
     run(4, false);
+}
+
+#[test]
+#[ignore = "Hosted Linux only with a real isolated publication and interrupted receipt"]
+fn orchestration_native_private_receipt_reopens_v2_v3_and_v4_without_rewriting_the_copy() {
+    for (version, only) in [(2, false), (3, true), (4, false)] {
+        exercise(version, only, true);
+        println!("Reconciled original Git v{version} staged receipt without rewriting the file");
+    }
 }

@@ -11,7 +11,15 @@ export type ConflictSide = typeof conflictSides[number];
 export function isConflictSide(value: string): value is ConflictSide {
   return conflictSides.some((entry) => entry === value);
 }
+export type ReceiptDecision =
+  | { type: "inspect" }
+  | { type: "review"; position: number; review: string; confirmed: true; acknowledgeExisting: true }
+  | { type: "register"; position: number; review: string; confirmed: true; acknowledgePublic: true;
+    acknowledgeReceiptOnly: true; displayDigest: string }
+  | { type: "dismiss"; review: string };
+
 export type RecoveryAction =
+  | { type: "reconcile"; worktreeId: string; operationId: string; decision: ReceiptDecision }
   | { type: "inspect"; worktreeId: string }
   | { type: "review"; worktreeId: string; review: string; confirmed: true; position: number }
   | { type: "save"; worktreeId: string; review: string; confirmed: true; position: number;
@@ -36,9 +44,12 @@ export interface StageScope extends Source {
   review: string;
 }
 
-export type UnavailableStage = RecoveryOwner & { worktreeId: string } & (
-  { status: "unavailable" } | { status: "uncertain"; operationId: string }
-);
+export interface UnconfirmedStage extends RecoveryOwner {
+  status: "uncertain";
+  worktreeId: string;
+  operationId: string;
+}
+export type UnavailableStage = (RecoveryOwner & { worktreeId: string; status: "unavailable" }) | UnconfirmedStage;
 
 interface Item extends Source {
   bytes: number;
@@ -68,6 +79,9 @@ function same(owner: RecoveryOwner, reply: RecoveryOwner) {
 
 // Keep the wire shape of ordinary stages unchanged. A conflict decision is
 // bound to the original in-memory scope and consumed on its first attempt.
+const uncertain = new WeakMap<UnconfirmedStage, {
+  taskId: string; archivedAtMs: number; side?: ConflictSide;
+}>();
 const scopes = new WeakMap<StageScope, { side: ConflictSide; used: boolean }>();
 const previews = new WeakMap<StagePreview, { side: ConflictSide; scope: StageScope; used: boolean }>();
 
@@ -97,7 +111,7 @@ function validScope(owner: RecoveryOwner, v: StageScope) {
     && (v.stored === null || (v.stored !== v.review && uuid(v.stored)));
 }
 
-function publicText(v: StagePreview) {
+function publicText(v: Pick<StagePreview, "bytes" | "text">) {
   return typeof v.text === "string" && v.text.length <= 8192 && !!v.text.trim()
     && !/[<>\\/\x60@\u0000-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ud800-\udfff]|\.public\.txt|\.git|-----begin|password|secret|passwd|token|cookie|credential|bearer |sessionid|api[-_]?key|private_key|ssh-|vault:|authorization/iu.test(v.text)
     && v.bytes <= 8192 && new TextEncoder().encode(v.text).byteLength === v.bytes;
@@ -126,7 +140,11 @@ export async function inspectStage(owner: RecoveryOwner, row: Checkout, archived
   const response = await send<StageScope | UnavailableStage>(owner, side, { type: "inspect", worktreeId: row.worktreeId });
   if (response.worktreeId !== row.worktreeId) throw new Error();
   if (response.status === "unavailable" && fields(response, 5)) return response;
-  if (response.status === "uncertain" && fields(response, 6) && uuid(response.operationId)) return response;
+  if (response.status === "uncertain" && fields(response, 6) && uuid(response.operationId)) {
+    uncertain.set(response, { taskId: row.taskId, archivedAtMs, side });
+    Object.freeze(response);
+    return response;
+  }
   if (response.status !== "scope" || !validScope(owner, response) || response.taskId !== row.taskId
     || response.preservedAtMs > archivedAtMs) throw new Error();
   if (side) {
@@ -178,4 +196,155 @@ export async function dismissStage(owner: RecoveryOwner, review: string, side?: 
   if (!uuid(review)) throw new Error();
   const result = await send<RecoveryOwner & { status: "dismissed"; review: string }>(owner, side, { type: "dismiss", review });
   if (!fields(result, 5) || result.status !== "dismissed" || result.review !== review) throw new Error();
+}
+
+// Reconciliation is intentionally separate from Save. Only a current
+// uncertain inspection may enter this flow. There is no destination input.
+interface ExistingCopy extends RecoveryOwner {
+  operationId: string;
+  worktreeId: string;
+  quarantined: true;
+}
+export interface UnprovenCopy extends ExistingCopy {
+  status: "unproven";
+}
+interface VerifiedOrigin extends ExistingCopy {
+  format: 2 | 3 | 4;
+  position: number;
+  review: string;
+  authorizedAtMs: number;
+  flushedAtMs: number;
+}
+export interface ReceiptScope extends VerifiedOrigin {
+  status: "receiptScope";
+  taskId: string;
+  dispatchId: string;
+  preservedAtMs: number;
+  expiresAtMs: number;
+  limitBytes: 8192;
+}
+export interface ReceiptPreview extends VerifiedOrigin {
+  status: "receiptPreview";
+  inspection: string;
+  expiresAtMs: number;
+  bytes: number;
+  onlyStaged: boolean;
+  text: string;
+}
+export interface RegisteredCopy extends VerifiedOrigin {
+  status: "registered";
+  bytes: number;
+  onlyStaged: boolean;
+  filesChanged: false;
+  registeredAtMs: number;
+}
+
+interface ReceiptBinding {
+  side?: ConflictSide;
+  used: boolean;
+  dismissed: boolean;
+}
+const receiptScopes = new WeakMap<ReceiptScope, ReceiptBinding>();
+const readbacks = new WeakMap<ReceiptPreview, ReceiptBinding & { scope: ReceiptScope }>();
+
+function receiptAction(source: UnconfirmedStage | ExistingCopy, decision: ReceiptDecision): RecoveryAction {
+  return { type: "reconcile", worktreeId: source.worktreeId, operationId: source.operationId, decision };
+}
+function originMatches(scope: ReceiptScope, reply: VerifiedOrigin) {
+  return same(scope, reply) && reply.worktreeId === scope.worktreeId && reply.operationId === scope.operationId
+    && reply.quarantined === true && reply.position === scope.position && reply.format === scope.format
+    && reply.flushedAtMs === scope.flushedAtMs && reply.authorizedAtMs === scope.authorizedAtMs;
+}
+
+export async function inspectCopyReceipt(owner: RecoveryOwner, prior: UnconfirmedStage, side?: ConflictSide) {
+  const binding = uncertain.get(prior);
+  if (!binding || binding.side !== side || !same(owner, prior)) throw new Error();
+  uncertain.delete(prior);
+  const reply = await send<ReceiptScope | UnprovenCopy>(owner, side, receiptAction(prior, { type: "inspect" }));
+  if (reply.operationId !== prior.operationId || reply.worktreeId !== prior.worktreeId || reply.quarantined !== true) throw new Error();
+  if (reply.status === "unproven" && fields(reply, 7)) return reply;
+  const now = Date.now();
+  if (reply.status !== "receiptScope" || !fields(reply, 17) || !uuid(reply.review) || reply.review === prior.operationId
+    || reply.taskId !== binding.taskId || !validId(reply.dispatchId) || reply.worktreeId !== "wt-" + reply.dispatchId
+    || ![2, 3, 4].includes(reply.format) || !Number.isSafeInteger(reply.position) || reply.position < 1 || reply.position > 128
+    || !time(reply.preservedAtMs) || reply.preservedAtMs > binding.archivedAtMs
+    || !time(reply.authorizedAtMs) || reply.authorizedAtMs < binding.archivedAtMs
+    || !time(reply.flushedAtMs) || reply.flushedAtMs < reply.authorizedAtMs || reply.flushedAtMs > reply.expiresAtMs - 60000
+    || !time(reply.expiresAtMs) || reply.expiresAtMs <= now || reply.expiresAtMs > now + 60000
+    || reply.limitBytes !== 8192) throw new Error();
+  receiptScopes.set(reply, { side, used: false, dismissed: false });
+  Object.freeze(reply);
+  return reply;
+}
+
+export async function reviewCopyReceipt(owner: RecoveryOwner, scope: ReceiptScope, acknowledge: boolean, side?: ConflictSide) {
+  const issued = receiptScopes.get(scope);
+  if (!issued || issued.side !== side || issued.used || issued.dismissed || !same(owner, scope)
+    || acknowledge !== true || scope.expiresAtMs <= Date.now()) throw new Error();
+  issued.used = true;
+  const result = await send<ReceiptPreview>(owner, side, receiptAction(scope, {
+    type: "review", review: scope.review, position: scope.position, confirmed: true, acknowledgeExisting: true,
+  }));
+  if (result.status !== "receiptPreview" || !fields(result, 17) || !originMatches(scope, result) || !uuid(result.review)
+    || result.review === scope.review || result.review === scope.operationId || result.inspection !== scope.review
+    || result.expiresAtMs !== scope.expiresAtMs || result.expiresAtMs <= Date.now()
+    || typeof result.onlyStaged !== "boolean" || !publicText(result)
+    || /%pdf-|%%eof|data:|javascript:/i.test(result.text) || result.text.startsWith("MZ") || result.text.startsWith("#!")) throw new Error();
+  readbacks.set(result, { side, scope, used: false, dismissed: false });
+  Object.freeze(result);
+  return result;
+}
+
+async function textDigest(raw: string) {
+  const input = new TextEncoder().encode(raw);
+  try {
+    const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", input));
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  } finally {
+    input.fill(0);
+  }
+}
+
+export async function copyReceiptDigest(scope: ReceiptScope, view: ReceiptPreview, side?: ConflictSide) {
+  return textDigest(JSON.stringify([
+    "private-copy-readback.v1",
+    [scope.generation, scope.runId, scope.subscriptionId],
+    [scope.worktreeId, scope.taskId, scope.dispatchId, scope.operationId, side ?? null, scope.format, scope.position],
+    [scope.preservedAtMs, scope.authorizedAtMs, scope.flushedAtMs, scope.expiresAtMs],
+    [view.inspection, view.review, view.onlyStaged, view.bytes, await textDigest(view.text)],
+  ]));
+}
+
+export async function registerCopyReceipt(
+  owner: RecoveryOwner, scope: ReceiptScope, view: ReceiptPreview,
+  consent: { public: boolean; receiptOnly: boolean }, live: () => boolean, side?: ConflictSide,
+) {
+  const issued = readbacks.get(view);
+  const original = receiptScopes.get(scope);
+  if (!issued || !original || !original.used || original.dismissed || issued.scope !== scope
+    || issued.side !== side || issued.used || issued.dismissed || !same(owner, scope)
+    || consent.public !== true || consent.receiptOnly !== true || !live() || view.expiresAtMs <= Date.now()) throw new Error();
+  issued.used = true;
+  const displayDigest = await copyReceiptDigest(scope, view, side);
+  if (!live() || original.dismissed || issued.dismissed || view.expiresAtMs <= Date.now()) throw new Error();
+  const result = await send<RegisteredCopy>(owner, side, receiptAction(scope, {
+    type: "register", review: view.review, position: scope.position, confirmed: true,
+    acknowledgePublic: true, acknowledgeReceiptOnly: true, displayDigest,
+  }));
+  if (result.status !== "registered" || !fields(result, 16) || !originMatches(scope, result) || result.review !== view.review
+    || result.onlyStaged !== view.onlyStaged || result.bytes !== view.bytes || result.filesChanged !== false
+    || !time(result.registeredAtMs) || result.registeredAtMs < scope.expiresAtMs - 60000
+    || result.registeredAtMs >= scope.expiresAtMs || result.registeredAtMs > Date.now()) throw new Error();
+  return result;
+}
+
+export async function dismissCopyReceipt(owner: RecoveryOwner, item: ReceiptScope | ReceiptPreview, side?: ConflictSide) {
+  const issued = item.status === "receiptScope" ? receiptScopes.get(item) : readbacks.get(item);
+  if (!issued || issued.side !== side || issued.dismissed || !same(owner, item)) throw new Error();
+  issued.dismissed = true;
+  const result = await send<RecoveryOwner & {
+    status: string; review: string; operationId: string; worktreeId: string;
+  }>(owner, side, receiptAction(item, { type: "dismiss", review: item.review }));
+  if (!fields(result, 7) || result.status !== "dismissed" || result.review !== item.review
+    || result.operationId !== item.operationId || result.worktreeId !== item.worktreeId) throw new Error();
 }

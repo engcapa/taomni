@@ -1,6 +1,17 @@
 // Disposable renderer fixture only. Native Git, identity and private
 // destination evidence come exclusively from the hosted Core scenario.
-import { isConflictSide, type ConflictSide, type RecoveryAction, type RecoveryOwner } from "../../lib/orchestration/stageRecovery";
+import {
+  copyReceiptDigest, isConflictSide, type ConflictSide, type ReceiptPreview, type ReceiptScope,
+  type RecoveryAction, type RecoveryOwner,
+} from "../../lib/orchestration/stageRecovery";
+type Reconcile = Extract<RecoveryAction, { type: "reconcile" }>;
+type Ordinary = Exclude<RecoveryAction, Reconcile>;
+interface Proof {
+  scope: ReceiptScope;
+  side?: ConflictSide;
+  preview?: ReceiptPreview;
+  release?: () => void;
+}
 
 interface Ticket extends RecoveryOwner {
   review: string;
@@ -14,11 +25,19 @@ interface Ticket extends RecoveryOwner {
 
 const completed = new Map<string, { operationId: string; storedAtMs: number }>();
 let pending: Ticket | undefined;
+let proof: Proof | undefined;
+const pendingIds = new Map<string, string>();
+function retire() {
+  proof?.release?.();
+  proof = undefined;
+}
 export function resetStageRecovery() {
   pending = undefined;
+  retire();
+  pendingIds.clear();
   completed.clear();
 }
-export function interruptStageRecovery() { pending = undefined; }
+export function interruptStageRecovery() { pending = undefined; retire(); }
 
 const stageTexts = {
   base: "Public common paragraph.\nThe original base version.",
@@ -26,7 +45,7 @@ const stageTexts = {
   theirs: "Public alternative paragraph.\nThe incoming side of the index.",
 } as const;
 
-export function stageFixture(owner: RecoveryOwner, action: RecoveryAction, side?: ConflictSide) {
+export function stageFixture(owner: RecoveryOwner, action: Ordinary, side?: ConflictSide) {
   const params = new URLSearchParams(location.search);
   if (!owner.subscriptionId || params.get("stageRecovery") !== "1") throw new Error();
   const conflicts = params.get("conflictRecovery") === "1" && params.get("retainedConflicts") === "1";
@@ -35,14 +54,19 @@ export function stageFixture(owner: RecoveryOwner, action: RecoveryAction, side?
   const now = Date.now();
   if (action.type === "inspect") {
     pending = undefined;
+    retire();
     const { worktreeId } = action;
     const n = Number(worktreeId.slice(-2));
     const available = side ? [5, 9, 11].includes(n) && !(n === 9 && side === "ours") && !(n === 11 && side === "base")
       : [5, 7, 8].includes(n) && !(conflicts && n === 5);
     if (!available) return { ...owner, worktreeId, status: "unavailable" };
     const stored = completed.get(entry(worktreeId))?.operationId ?? null;
-    if (params.get("stagePending") === "1") return { ...owner, worktreeId, status: "uncertain",
-      operationId: "d662e58d-0467-4bb5-bf7d-20a490669dcc" };
+    if (!stored && params.get("stagePending") === "1") {
+      const operationId = params.get("copyReconciliation") === "1"
+        ? pendingIds.get(entry(worktreeId)) ?? crypto.randomUUID() : "d662e58d-0467-4bb5-bf7d-20a490669dcc";
+      pendingIds.set(entry(worktreeId), operationId);
+      return { ...owner, worktreeId, status: "uncertain", operationId };
+    }
     pending = { ...owner, worktreeId, review: crypto.randomUUID(), expiresAtMs: now + 60000,
       ...(side ? { side, position: n === 9 ? 3 : n === 11 ? 2 : 1, format: n === 5 ? 4 : n === 9 ? 3 : 2 }
         : { position: n === 7 ? 2 : 1, format: n === 5 ? 4 : n === 7 ? 3 : 2 }) };
@@ -76,4 +100,71 @@ export function stageFixture(owner: RecoveryOwner, action: RecoveryAction, side?
   completed.set(key, receipt);
   if (params.get("stageLost") === "1") throw new Error();
   return { ...source, ...receipt, status: "saved", review: previous.review, sourceChanged: false };
+}
+
+// Browser-only receipt transitions. A completed example remains visible in
+// the ordinary read path for the same stage, never for a different stage.
+export async function receiptFixture(owner: RecoveryOwner, action: Reconcile, side?: ConflictSide) {
+  const query = new URLSearchParams(location.search);
+  const { decision, operationId, worktreeId } = action;
+  const key = JSON.stringify([owner.generation, owner.runId, worktreeId, side ?? "ordinary"]);
+  const now = Date.now();
+  if (!owner.subscriptionId || query.get("stageRecovery") !== "1" || query.get("copyReconciliation") !== "1"
+    || query.get("stagePending") !== "1" || pendingIds.get(key) !== operationId || completed.has(key)
+    || (side && (query.get("conflictRecovery") !== "1" || query.get("retainedConflicts") !== "1"))) throw new Error();
+  const source = { ...owner, operationId, worktreeId };
+  if (decision.type === "inspect") {
+    retire();
+    pending = undefined;
+    if (query.has("receiptUnproven")) return { ...source, status: "unproven", quarantined: true };
+    const n = Number(worktreeId.slice(-2));
+    const scope: ReceiptScope = {
+      ...source, status: "receiptScope", authorizedAtMs: now - 50000, flushedAtMs: now - 49000,
+      expiresAtMs: now + 60000, review: crypto.randomUUID(), limitBytes: 8192, quarantined: true,
+      taskId: "T-" + (140 + n), dispatchId: worktreeId.slice(3), preservedAtMs: side ? 1699999990000 : 1700000004000,
+      position: side ? (n === 9 ? 3 : n === 11 ? 2 : 1) : n === 7 ? 2 : 1,
+      format: n === 5 ? 4 : (n === 7 || n === 9) ? 3 : 2,
+    };
+    proof = { scope, side };
+    return { ...scope };
+  }
+  const current = proof;
+  if (!current || current.side !== side || current.scope.subscriptionId !== owner.subscriptionId
+    || current.scope.operationId !== operationId || current.scope.worktreeId !== worktreeId
+    || decision.review !== (current.preview ?? current.scope).review) throw new Error();
+  const { scope } = current;
+  if (decision.type === "dismiss") {
+    retire();
+    return { ...source, status: "dismissed", review: decision.review };
+  }
+  if (!decision.confirmed || decision.position !== scope.position || now >= scope.expiresAtMs) throw new Error();
+  const fields = {
+    ...source, format: scope.format, position: scope.position, onlyStaged: scope.format === 3,
+    authorizedAtMs: scope.authorizedAtMs, flushedAtMs: scope.flushedAtMs, quarantined: true as const,
+  };
+  if (decision.type === "review") {
+    if (!decision.acknowledgeExisting || current.preview) throw new Error();
+    if (query.has("receiptDelayed")) {
+      await new Promise<void>((resolve) => {
+        const timer = window.setTimeout(resolve, 8000);
+        current.release = () => { window.clearTimeout(timer); resolve(); };
+      });
+    }
+    if (proof !== current || query.has("receiptChanged")) throw new Error();
+    const text = side ? stageTexts[side] : "Public paragraph in the staged version.\nPreserve the separate draft.";
+    const preview: ReceiptPreview = {
+      ...fields, text, bytes: new TextEncoder().encode(text).length, status: "receiptPreview",
+      review: crypto.randomUUID(), inspection: decision.review, expiresAtMs: scope.expiresAtMs,
+    };
+    current.preview = preview;
+    return { ...preview };
+  }
+  if (!current.preview || !decision.acknowledgeReceiptOnly || !decision.acknowledgePublic
+    || decision.displayDigest !== await copyReceiptDigest(scope, current.preview, side)
+    || proof !== current || query.has("receiptReplaced") || scope.expiresAtMs <= Date.now()) throw new Error();
+  retire();
+  completed.set(key, { operationId, storedAtMs: now });
+  if (query.has("receiptLost")) throw new Error();
+  return { ...fields, status: "registered", registeredAtMs: now, review: decision.review,
+    filesChanged: false, bytes: current.preview.bytes };
 }

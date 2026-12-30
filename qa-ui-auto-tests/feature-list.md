@@ -18858,6 +18858,66 @@ controls:
   selector: '[data-testid="fleet-stage-copy-limits"]'
   kind: display
   optional: true
+- id: fleet-receipt-warning
+  selector: '[data-testid="fleet-receipt-warning"]'
+  kind: display
+  optional: true
+- id: fleet-receipt-check
+  selector: '[data-testid="fleet-receipt-check"]'
+  kind: interactive
+  optional: true
+- id: fleet-receipt-origin
+  selector: '[data-testid="fleet-receipt-origin"]'
+  kind: display
+  optional: true
+- id: fleet-receipt-times
+  selector: '[data-testid="fleet-receipt-times"]'
+  kind: display
+  optional: true
+- id: fleet-receipt-read
+  selector: '[data-testid="fleet-receipt-read"]'
+  kind: interactive
+  optional: true
+- id: fleet-receipt-review
+  selector: '[data-testid="fleet-receipt-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-receipt-match
+  selector: '[data-testid="fleet-receipt-match"]'
+  kind: display
+  optional: true
+- id: fleet-receipt-size
+  selector: '[data-testid="fleet-receipt-size"]'
+  kind: display
+  optional: true
+- id: fleet-receipt-text
+  selector: '[data-testid="fleet-receipt-text"]'
+  kind: display
+  optional: true
+- id: fleet-receipt-public
+  selector: '[data-testid="fleet-receipt-public"]'
+  kind: interactive
+  optional: true
+- id: fleet-receipt-only
+  selector: '[data-testid="fleet-receipt-only"]'
+  kind: interactive
+  optional: true
+- id: fleet-receipt-register
+  selector: '[data-testid="fleet-receipt-register"]'
+  kind: interactive
+  optional: true
+- id: fleet-receipt-progress
+  selector: '[data-testid="fleet-receipt-progress"]'
+  kind: display
+  optional: true
+- id: fleet-receipt-saved
+  selector: '[data-testid="fleet-receipt-saved"]'
+  kind: display
+  optional: true
+- id: fleet-receipt-alert
+  selector: '[data-testid="fleet-receipt-alert"]'
+  kind: display
+  optional: true
 - id: fleet-stage-copy-location
   selector: '[data-testid="fleet-stage-copy-location"]'
   kind: display
@@ -22970,6 +23030,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R926–R930 的 TC-AGENT-216 覆盖 Unix 主窗口本人复核写入后中断的私有副本。先核实原授权及独立刷写凭证，查看同一来源与现有文件，逐次同意后只补登记原操作，不再写文件。没有凭证或目标改变时继续隔离，未知回执只允许重新检查。真实 Git、权限和中断顺序仍须托管取证。
 
 R921–R925 的 TC-AGENT-215 核对 Linux 独立 GDB DAP 的公开 C 文件、断点、单步、局部变量及整数求值，六项确认和原租约领取各自独立。真实启动、进程退出、隔离、撤回及 CLI 另需托管证据。
 

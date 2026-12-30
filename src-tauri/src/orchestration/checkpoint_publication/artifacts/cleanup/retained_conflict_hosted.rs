@@ -11,6 +11,10 @@ fn publish(version: u8, merge: bool) {
 }
 
 fn exercise(version: u8, merge: bool, public: bool) {
+    exercise_mode(version, merge, public, false);
+}
+
+fn exercise_mode(version: u8, merge: bool, public: bool, reconcile: bool) {
     assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
     assert_eq!(std::env::var("RUNNER_OS").as_deref(), Ok("Linux"));
     let tmp = tempfile::tempdir().unwrap();
@@ -239,7 +243,9 @@ fn exercise(version: u8, merge: bool, public: bool) {
         origin,
         raw,
     };
-    let f = if public {
+    let f = if public && reconcile {
+        copies::hosted_copies(f, true)
+    } else if public {
         copies::hosted_recovery(f)
     } else {
         f
@@ -328,4 +334,12 @@ fn orchestration_native_conflict_copy_preserves_the_three_original_sides_in_git_
 #[ignore = "Hosted Linux only with a real Git single-head merge conflict and private recovery"]
 fn orchestration_native_conflict_copy_rechecks_the_exact_v4_merge_and_refuses_replaced_markers() {
     exercise(4, true, true);
+}
+
+#[test]
+#[ignore = "Hosted Linux only with a real v4 single-head merge and three isolated receipt checks"]
+fn orchestration_native_private_receipt_registers_each_v4_conflict_side_of_the_original_publication()
+ {
+    exercise_mode(4, true, true, true);
+    println!("Reconciled all three Git v4 conflict receipts without rewriting any file");
 }

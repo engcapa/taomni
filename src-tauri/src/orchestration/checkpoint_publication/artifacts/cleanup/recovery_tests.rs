@@ -433,3 +433,6 @@ mod edges;
 #[cfg(target_os = "linux")]
 #[path = "recovery_hosted.rs"]
 mod hosted;
+
+#[path = "recovery_reconcile_tests.rs"]
+pub(super) mod interrupted;
