@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   cancelDatabase, databaseTask, liveRecord, selectedDatabase, validDatabaseRoute,
-  type DatabaseBinding, type DatabaseRecord, type DatabaseRoute, type MariaTarget, type PanweiTarget, type ClickhouseTarget, type StarrocksTarget, type TrinoTarget, type PgStatsTarget,
-  type pgStatsAction, type mariaAction, type panweiAction, type clickhouseAction, type starrocksAction, type trinoAction,
+  type DatabaseBinding, type DatabaseRecord, type DatabaseRoute, type MariaTarget, type PanweiTarget, type ClickhouseTarget, type StarrocksTarget, type TrinoTarget,
+  type PrestoTarget, type PgStatsTarget,
+  type pgStatsAction, type mariaAction, type panweiAction, type clickhouseAction, type starrocksAction, type trinoAction, type prestoAction,
 } from "../../lib/orchestration/databaseSession";
 import { selectionHistory, type Selection, type SelectionTicket } from "../../lib/orchestration/catalogSelection";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
@@ -11,7 +12,7 @@ import { active, security, type DisclosureTask } from "./useDisclosureOwner";
 import { useDeadline } from "./FleetApproval";
 
 export type SelectionProps = DisclosureTask & { owner: string };
-type Projection = typeof pgStatsAction | typeof mariaAction | typeof panweiAction | typeof clickhouseAction | typeof starrocksAction | typeof trinoAction;
+type Projection = typeof pgStatsAction | typeof mariaAction | typeof panweiAction | typeof clickhouseAction | typeof starrocksAction | typeof trinoAction | typeof prestoAction;
 export interface Authority<T> {
   action: Projection;
   list(binding: DatabaseBinding): Promise<{ targets: T[]; route: DatabaseRoute }>;
@@ -45,7 +46,7 @@ export function useSelectionOwner(props: DisclosureTask, action: Projection) {
   return { owner: unlocked ? owner : null, runnable };
 }
 
-export function useCatalogSelection<T extends MariaTarget | PanweiTarget | ClickhouseTarget | StarrocksTarget | TrinoTarget | PgStatsTarget>(props: SelectionProps, api: Authority<T>) {
+export function useCatalogSelection<T extends MariaTarget | PanweiTarget | ClickhouseTarget | StarrocksTarget | TrinoTarget | PrestoTarget | PgStatsTarget>(props: SelectionProps, api: Authority<T>) {
   const { owner, generation, task, epoch } = props;
   const binding = { generation, taskId: task.id, dispatchId: task.activeDispatchId ?? null };
   const [history, setHistory] = useState<DatabaseRecord[]>();

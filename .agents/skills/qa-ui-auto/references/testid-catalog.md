@@ -5120,6 +5120,21 @@
 - `[data-testid="fleet-pg-stats-estimates"]` — interactive [optional] — F-WS-6.fleet-pg-stats-estimates
 - `[data-testid="fleet-pg-stats-dismiss"]` — interactive [optional] — F-WS-6.fleet-pg-stats-dismiss
 - `[data-testid="fleet-pg-stats-start"]` — interactive [optional] — F-WS-6.fleet-pg-stats-start
+- `[data-testid="fleet-presto"]` — display [optional] — F-WS-6.fleet-presto
+- `[data-testid="fleet-presto-identity"]` — display [optional] — F-WS-6.fleet-presto-identity
+- `[data-testid="fleet-presto-order"]` — display [optional] — F-WS-6.fleet-presto-order
+- `[data-testid="fleet-presto-node"]` — display [optional] — F-WS-6.fleet-presto-node
+- `[data-testid="fleet-presto-history"]` — display [optional] — F-WS-6.fleet-presto-history
+- `[data-testid="fleet-presto-refresh"]` — interactive [optional] — F-WS-6.fleet-presto-refresh
+- `[data-testid="fleet-presto-list"]` — interactive [optional] — F-WS-6.fleet-presto-list
+- `[data-testid="fleet-presto-cancel"]` — interactive [optional] — F-WS-6.fleet-presto-cancel
+- `[data-testid="fleet-presto-notice"]` — display [optional] — F-WS-6.fleet-presto-notice
+- `[data-testid="fleet-presto-recipient"]` — display [optional] — F-WS-6.fleet-presto-recipient
+- `[data-testid="fleet-presto-role"]` — interactive [optional] — F-WS-6.fleet-presto-role
+- `[data-testid="fleet-presto-columns"]` — interactive [optional] — F-WS-6.fleet-presto-columns
+- `[data-testid="fleet-presto-dismiss"]` — interactive [optional] — F-WS-6.fleet-presto-dismiss
+- `[data-testid="fleet-presto-start"]` — interactive [optional] — F-WS-6.fleet-presto-start
+- `[data-testid="fleet-presto-review"]` — interactive [optional] — F-WS-6.fleet-presto-review
 - `[data-testid="fleet-trino"]` — display [optional] — F-WS-6.fleet-trino
 - `[data-testid="fleet-trino-identity"]` — display [optional] — F-WS-6.fleet-trino-identity
 - `[data-testid="fleet-trino-order"]` — display [optional] — F-WS-6.fleet-trino-order
@@ -5524,6 +5539,7 @@
 - `[data-testid="fleet-job-path-error"]` — display [optional] — F-WS-6.fleet-job-path-error
 - `[data-testid="fleet-job-notice"]` — display [optional] — F-WS-6.fleet-job-notice
 - `[data-testid="fleet-request-mysql-indexes"]` — interactive [optional] — F-WS-6.fleet-request-mysql-indexes
+- `[data-testid="fleet-request-presto"]` — interactive [optional] — F-WS-6.fleet-request-presto
 - `[data-testid="fleet-request-trino"]` — interactive [optional] — F-WS-6.fleet-request-trino
 - `[data-testid="fleet-request-starrocks"]` — interactive [optional] — F-WS-6.fleet-request-starrocks
 - `[data-testid="fleet-request-clickhouse"]` — interactive [optional] — F-WS-6.fleet-request-clickhouse
@@ -5531,6 +5547,7 @@
 - `[data-testid="fleet-request-mariadb"]` — interactive [optional] — F-WS-6.fleet-request-mariadb
 - `[data-testid="fleet-request-mysql"]` — interactive [optional] — F-WS-6.fleet-request-mysql
 - `[data-testid="fleet-approve-mysql-indexes"]` — interactive [optional] — F-WS-6.fleet-approve-mysql-indexes
+- `[data-testid="fleet-approve-presto"]` — interactive [optional] — F-WS-6.fleet-approve-presto
 - `[data-testid="fleet-approve-trino"]` — interactive [optional] — F-WS-6.fleet-approve-trino
 - `[data-testid="fleet-approve-starrocks"]` — interactive [optional] — F-WS-6.fleet-approve-starrocks
 - `[data-testid="fleet-approve-clickhouse"]` — interactive [optional] — F-WS-6.fleet-approve-clickhouse

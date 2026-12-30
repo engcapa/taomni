@@ -206,6 +206,7 @@ export interface OrchestrationSubscriptionSnapshot {
     clickhouseMetadata?: boolean;
     starrocksMetadata?: boolean;
     trinoMetadata?: boolean;
+    prestoMetadata?: boolean;
     mysqlIndexes?: boolean;
     hbaseFlag?: boolean;
     redisKeys?: boolean;

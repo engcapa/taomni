@@ -1,21 +1,21 @@
-import { engineValid, type ForeignKeyTarget, type MariaTarget, type ClickhouseTarget, type StarrocksTarget, type TrinoTarget, type PanweiTarget, type PgStatsTarget, type SqlTarget } from "./sqlTargets";
+import { engineValid, type ForeignKeyTarget, type MariaTarget, type ClickhouseTarget, type StarrocksTarget, type TrinoTarget, type PrestoTarget, type PanweiTarget, type PgStatsTarget, type SqlTarget } from "./sqlTargets";
 import { fields, operationApi, time, uuid, type OperationBinding } from "./workerOperation";
 import type { OrchestrationTask } from "./ipc";
 import {
   identifier, isPublicHash, isPublicSet, redisValid,
   type DatabaseEndpoint, type PublicHashTarget, type PublicSetTarget, type RedisTarget,
 } from "./redisTargets";
-export { type ForeignKeyTarget, type MariaTarget, type ClickhouseTarget, type StarrocksTarget, type TrinoTarget, type PanweiTarget, type PgStatsTarget, isPublicHash, type PublicHashTarget, type PublicSetTarget };
+export { type ForeignKeyTarget, type MariaTarget, type ClickhouseTarget, type StarrocksTarget, type TrinoTarget, type PrestoTarget, type PanweiTarget, type PgStatsTarget, isPublicHash, type PublicHashTarget, type PublicSetTarget };
 
 import {
   databaseAction, pgStatsAction, pgForeignKeyAction, pgIndexesAction, mysqlIndexesAction,
-  mariaAction, panweiAction, clickhouseAction, starrocksAction, trinoAction, mysqlAction,
+  mariaAction, panweiAction, clickhouseAction, starrocksAction, trinoAction, prestoAction, mysqlAction,
   hbaseAction, redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction,
   redisSetAction, type DatabaseAction, selectedDatabase, canPlanDatabase,
 } from "./databaseActions";
 export {
   databaseAction, pgStatsAction, pgForeignKeyAction, pgIndexesAction, mysqlIndexesAction,
-  mariaAction, panweiAction, clickhouseAction, starrocksAction, trinoAction, mysqlAction,
+  mariaAction, panweiAction, clickhouseAction, starrocksAction, trinoAction, prestoAction, mysqlAction,
   hbaseAction, redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction,
   redisSetAction, healthAction, sshRevisionAction, sftpTextAction, sftpReleaseAction,
   sftpVerifyAction, objectListAction, objectSizeAction, objectFieldsAction, objectVerifyAction,
@@ -138,6 +138,7 @@ function actionOf(t: DatabaseTarget) {
   if (t.engine === "clickhouse") return clickhouseAction;
   if (t.engine === "starrocks") return starrocksAction;
   if (t.engine === "trino") return trinoAction;
+  if (t.engine === "presto") return prestoAction;
   if (t.engine === "mysql") return t.mysqlIndexes ? mysqlIndexesAction : mysqlAction;
   if (t.relationStats) return pgStatsAction;
   return t.foreignKey ? pgForeignKeyAction : t.indexes ? pgIndexesAction : databaseAction;
@@ -169,6 +170,9 @@ export function validStarrocks(target: DatabaseTarget): target is StarrocksTarge
 }
 export function validTrino(target: DatabaseTarget): target is TrinoTarget {
   return targetValid(target) && target.engine === "trino" && !!target.trino;
+}
+export function validPresto(target: DatabaseTarget): target is PrestoTarget {
+  return targetValid(target) && target.engine === "presto" && !!target.presto;
 }
 
 export function validMaria(target: DatabaseTarget): target is MariaTarget {
@@ -265,6 +269,18 @@ export async function readDatabaseCatalog(binding: DatabaseBinding, action: Data
       leaves.add(target.trino.certificateSha256);
     }
   }
+  if (action === prestoAction) {
+    const endpoints = new Set<string>();
+    const nodes = new Set<string>();
+    const leaves = new Set<string>();
+    for (const target of targets) {
+      if (!validPresto(target) || endpoints.has(target.host) || nodes.has(target.presto.nodeId)
+        || leaves.has(target.presto.certificateSha256)) throw new Error();
+      endpoints.add(target.host);
+      nodes.add(target.presto.nodeId);
+      leaves.add(target.presto.certificateSha256);
+    }
+  }
   if (action === clickhouseAction) {
     const used = new Set<string>();
     for (const target of targets) {
@@ -305,7 +321,7 @@ export async function readDatabaseCatalog(binding: DatabaseBinding, action: Data
 export async function reviewDatabase(binding: DatabaseBinding, selected: DatabaseTarget, route: DatabaseRoute, hashOwner?: string) {
   if (!targetValid(selected) || !validDatabaseRoute(route)) throw new Error();
   const action = actionOf(selected);
-  if (action === trinoAction || action === starrocksAction || action === clickhouseAction || action === panweiAction || action === mariaAction || action === pgStatsAction
+  if (action === prestoAction || action === trinoAction || action === starrocksAction || action === clickhouseAction || action === panweiAction || action === mariaAction || action === pgStatsAction
     || action === redisSetAction || action === pgForeignKeyAction) throw new Error();
   const hash = actionOf(selected) === redisHashAction;
   if (hash ? (!hashOwner || hashOwner.length > 128 || !binding.dispatchId) : hashOwner !== undefined) throw new Error();

@@ -4,9 +4,18 @@ import { identifier, type DatabaseEndpoint } from "./redisTargets";
 import { fields, uuid } from "./workerOperation";
 
 export interface SqlTarget extends DatabaseEndpoint {
-  engine: "postgresql" | "mysql" | "mariadb" | "panweidb" | "clickhouse" | "starrocks" | "trino";
+  engine: "postgresql" | "mysql" | "mariadb" | "panweidb" | "clickhouse" | "starrocks" | "trino" | "presto";
   trino?: {
     release: string;
+    connector: string;
+    accessControl: string;
+    rootSha256: string;
+    certificateSha256: string;
+    columns: Array<{ dataType: string; nullable: boolean }>;
+  };
+  presto?: {
+    release: string;
+    nodeId: string;
     connector: string;
     accessControl: string;
     rootSha256: string;
@@ -94,22 +103,41 @@ export type TrinoTarget = SqlTarget & {
   engine: "trino";
   trino: NonNullable<SqlTarget["trino"]>;
 };
+export type PrestoTarget = SqlTarget & {
+  engine: "presto";
+  presto: NonNullable<SqlTarget["presto"]>;
+};
 
 function trinoTarget(t: SqlTarget) {
   const p = t.trino;
+  return t.engine === "trino" && !("presto" in t) && !!p && fields(p, 6) && p.release === "484"
+    && t.serverMajor === 484 && p.connector === "hive"
+    && typeof t.principal === "string" && t.principal.startsWith("tr_") && hiveShape(t, p);
+}
+
+function prestoTarget(t: SqlTarget) {
+  const p = t.presto;
+  return t.engine === "presto" && !("trino" in t) && !!p && fields(p, 7) && p.release === "0.300"
+    && t.serverMajor === 300 && p.connector === "hive-hadoop2"
+    && typeof t.principal === "string" && t.principal.startsWith("ps_")
+    && typeof p.nodeId === "string" && p.nodeId.length >= 3 && p.nodeId.length <= 63
+    && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(p.nodeId) && hiveShape(t, p);
+}
+
+function hiveShape(t: SqlTarget, p: TrinoTarget["trino"]) {
   const reserved = ["system", "sys", "mysql", "jmx", "default", "tpch", "tpcds", "information_schema"];
-  if (t.engine !== "trino" || !fields(t, 13) || !p || !fields(p, 6)
+  if (!fields(t, 13)
     || "mysql" in t || "mariadb" in t || "panwei" in t || "clickhouse" in t || "starrocks" in t
     || "foreignKey" in t || "indexes" in t || "relationStats" in t || "redis" in t || "mysqlIndexes" in t
-    || t.targetRef === "0".repeat(64) || t.serverMajor !== 484 || t.port !== 8443
+    || t.targetRef === "0".repeat(64) || t.port !== 8443
     || typeof t.host !== "string" || !t.host.includes(".") || t.host.includes(":") || t.host !== t.host.toLowerCase()
     || !/[a-z]/.test(t.host.slice(t.host.lastIndexOf(".") + 1))
     || ![t.principal, t.database, t.schema, t.table].every((v) => identifier(v) && !v.startsWith("pg_"))
-    || !t.principal.startsWith("tr_") || t.principal.length < 4 || t.principal.length > 32
+    || t.principal.length < 4 || t.principal.length > 32
     || reserved.includes(t.database) || reserved.includes(t.schema)
     || !Array.isArray(t.columns) || !Array.isArray(p.columns) || !Array.from(t.columns).every(identifier)
     || t.columns.length !== p.columns.length || t.columns.length < 1 || t.columns.length > 32
-    || p.release !== "484" || p.connector !== "hive" || p.accessControl !== "read-only+sql-standard") return false;
+    || p.accessControl !== "read-only+sql-standard") return false;
   const allowed = ["tinyint", "smallint", "integer", "bigint", "double", "real", "boolean", "date", "varchar"];
   return p.rootSha256 !== p.certificateSha256
     && [p.rootSha256, p.certificateSha256].every((v) => typeof v === "string" && /^[a-f0-9]{64}$/.test(v) && v !== "0".repeat(64))
@@ -288,6 +316,7 @@ function relation(t: SqlTarget) {
 
 export function engineValid(t: SqlTarget, hostname: (value: string) => boolean) {
   if (t.engine === "trino" || "trino" in t) return trinoTarget(t);
+  if (t.engine === "presto" || "presto" in t) return prestoTarget(t);
   if (t.engine === "starrocks" || "starrocks" in t) return starrocksTarget(t);
   if (t.engine === "clickhouse" || "clickhouse" in t) return clickhouseTarget(t);
   if (t.engine === "panweidb" || "panwei" in t) return panweiTarget(t);

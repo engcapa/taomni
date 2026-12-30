@@ -19,6 +19,7 @@ pub(crate) fn supports(command: &str) -> bool {
             | "clickhouse-describe"
             | "starrocks-describe"
             | "trino-describe"
+            | "presto-describe"
             | "browser-follow"
             | "browser-snapshot"
             | "local-chat-result"

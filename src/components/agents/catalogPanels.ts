@@ -1,7 +1,7 @@
 // Each panel still checks its own action, original main subscription and
 // approval protocol. Only the component lookup is shared.
 import {
-  clickhouseAction, mariaAction, panweiAction, pgStatsAction, starrocksAction, trinoAction, type DatabaseAction,
+  clickhouseAction, mariaAction, panweiAction, pgStatsAction, starrocksAction, trinoAction, prestoAction, type DatabaseAction,
 } from "../../lib/orchestration/databaseSession";
 import { FleetMariaColumns } from "./FleetMariaColumns";
 import { FleetPanweiColumns } from "./FleetPanweiColumns";
@@ -9,6 +9,7 @@ import { FleetClickhouseColumns } from "./FleetClickhouseColumns";
 import { FleetPostgresStats } from "./FleetPostgresStats";
 import { FleetStarrocksColumns } from "./FleetStarrocksColumns";
 import { FleetTrinoColumns } from "./FleetTrinoColumns";
+import { FleetPrestoColumns } from "./FleetPrestoColumns";
 
 export const catalogPanels = {
   [mariaAction]: FleetMariaColumns,
@@ -16,6 +17,7 @@ export const catalogPanels = {
   [clickhouseAction]: FleetClickhouseColumns,
   [starrocksAction]: FleetStarrocksColumns,
   [trinoAction]: FleetTrinoColumns,
+  [prestoAction]: FleetPrestoColumns,
   [pgStatsAction]: FleetPostgresStats,
 } as const;
 

@@ -11,6 +11,7 @@ export const panweiAction = "db.panweidb.describe";
 export const clickhouseAction = "db.clickhouse.describe";
 export const starrocksAction = "db.starrocks.describe";
 export const trinoAction = "db.trino.describe";
+export const prestoAction = "db.presto.describe";
 export const mysqlAction = "db.mysql.describe";
 export const hbaseAction = "hbase.get";
 export const redisKeysAction = "redis.list_keys";
@@ -96,6 +97,10 @@ export const databaseOptions = {
     setting: "trinoMetadata", capability: trinoAction, id: "trino",
     plan: "orchestration.trinoPlan", approve: "orchestration.trinoApprove", title: "orchestration.trinoTitle",
   },
+  [prestoAction]: {
+    setting: "prestoMetadata", capability: prestoAction, id: "presto",
+    plan: "orchestration.prestoPlan", approve: "orchestration.prestoApprove", title: "orchestration.prestoTitle",
+  },
   [mariaAction]: {
     setting: "mariadbMetadata", capability: mariaAction, id: "mariadb",
     plan: "orchestration.mariaPlan", approve: "orchestration.mariaApprove", title: "orchestration.mariaTitle",
@@ -162,6 +167,7 @@ export function databaseCapabilities(capabilities: string[], window: string | un
   clickhouseMetadata?: boolean;
   starrocksMetadata?: boolean;
   trinoMetadata?: boolean;
+  prestoMetadata?: boolean;
   mysqlMetadata?: boolean;
   mysqlIndexes?: boolean;
   hbaseFlag?: boolean;

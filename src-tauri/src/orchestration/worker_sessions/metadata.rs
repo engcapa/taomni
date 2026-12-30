@@ -49,6 +49,7 @@ pub(super) enum Projection {
     ClickhouseColumns(super::clickhouse::Observation),
     StarrocksColumns(super::starrocks::Observation),
     TrinoColumns(super::trino::Observation),
+    PrestoColumns(super::presto::Observation),
     Keys(Vec<usize>),
     Flag(bool),
     HbaseFlag(super::hbase::Flag),
@@ -78,6 +79,7 @@ impl Projection {
             (Self::ClickhouseColumns(value), Scope::ClickhouseColumns) => value.response(t, id),
             (Self::StarrocksColumns(value), Scope::StarrocksColumns) => value.response(t, id),
             (Self::TrinoColumns(value), Scope::TrinoColumns) => value.response(t, id),
+            (Self::PrestoColumns(value), Scope::PrestoColumns) => value.response(t, id),
             (Self::Indexes(rows), Scope::PostgresIndexes | Scope::MysqlIndexes) => {
                 super::indexes::response(rows, t, id)
             }

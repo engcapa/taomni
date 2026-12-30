@@ -1,7 +1,7 @@
 import { peerDescription, workspaceAvailable, workspacePeer } from "../../lib/orchestration/acpPeer";
 import { canPlanLocal, debugSeries, debugStep, chat, publicWordTable, workbookDifferences, publicCells, publicProfile, publicProfiles, publicDirectory, documentOutline, followChapter, isNote, localTitles, localActions, type LocalAction } from "../../lib/orchestration/localPlan";
 import {
-  healthAction, canPlanDatabase, databaseAction, databaseActions, databaseOptions, mariaAction, panweiAction, clickhouseAction, starrocksAction, trinoAction, pgStatsAction, pgForeignKeyAction, pgIndexesAction, mysqlIndexesAction, mysqlAction, objectAction, sftpReleaseAction, sftpTextAction, objectFieldsAction, objectListAction, redisAction, remoteAction,
+  healthAction, canPlanDatabase, databaseAction, databaseActions, databaseOptions, mariaAction, panweiAction, clickhouseAction, starrocksAction, trinoAction, prestoAction, pgStatsAction, pgForeignKeyAction, pgIndexesAction, mysqlIndexesAction, mysqlAction, objectAction, sftpReleaseAction, sftpTextAction, objectFieldsAction, objectListAction, redisAction, remoteAction,
   redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction, redisSetAction, hbaseAction, type DatabaseAction,
 } from "../../lib/orchestration/databaseSession";
 import { useDelegateDraft } from "./FleetDelegatePlan";
@@ -155,6 +155,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
         ...(database && dbDraft?.action === clickhouseAction ? { requestClickhouse: true } : {}),
         ...(database && dbDraft?.action === starrocksAction ? { requestStarrocks: true } : {}),
         ...(database && dbDraft?.action === trinoAction ? { requestTrino: true } : {}),
+        ...(database && dbDraft?.action === prestoAction ? { requestPresto: true } : {}),
         ...(database && dbDraft?.action === redisKeysAction ? { redisProjection: "keys" as const } : {}),
         ...(database && dbDraft?.action === redisSetAction ? { redisProjection: "setMembers" as const } : {}),
         ...(database && dbDraft?.action === redisHashAction ? { redisProjection: "hashFlags" as const } : {}),
@@ -358,6 +359,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
             : dbDraft.action === clickhouseAction ? "orchestration.clickhouseHint"
             : dbDraft.action === starrocksAction ? "orchestration.starrocksHint"
             : dbDraft.action === trinoAction ? "orchestration.trinoHint"
+            : dbDraft.action === prestoAction ? "orchestration.prestoHint"
             : dbDraft.action === pgIndexesAction ? "orchestration.dbIndexesHint"
             : dbDraft.action === redisSetAction ? "orchestration.redisSetHint"
             : dbDraft.action === redisHashAction ? "orchestration.redisHashHint"

@@ -21588,6 +21588,66 @@ controls:
   selector: '[data-testid="fleet-pg-stats-start"]'
   kind: interactive
   optional: true
+- id: fleet-presto
+  selector: '[data-testid="fleet-presto"]'
+  kind: display
+  optional: true
+- id: fleet-presto-identity
+  selector: '[data-testid="fleet-presto-identity"]'
+  kind: display
+  optional: true
+- id: fleet-presto-order
+  selector: '[data-testid="fleet-presto-order"]'
+  kind: display
+  optional: true
+- id: fleet-presto-node
+  selector: '[data-testid="fleet-presto-node"]'
+  kind: display
+  optional: true
+- id: fleet-presto-history
+  selector: '[data-testid="fleet-presto-history"]'
+  kind: display
+  optional: true
+- id: fleet-presto-refresh
+  selector: '[data-testid="fleet-presto-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-presto-list
+  selector: '[data-testid="fleet-presto-list"]'
+  kind: interactive
+  optional: true
+- id: fleet-presto-cancel
+  selector: '[data-testid="fleet-presto-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-presto-notice
+  selector: '[data-testid="fleet-presto-notice"]'
+  kind: display
+  optional: true
+- id: fleet-presto-recipient
+  selector: '[data-testid="fleet-presto-recipient"]'
+  kind: display
+  optional: true
+- id: fleet-presto-role
+  selector: '[data-testid="fleet-presto-role"]'
+  kind: interactive
+  optional: true
+- id: fleet-presto-columns
+  selector: '[data-testid="fleet-presto-columns"]'
+  kind: interactive
+  optional: true
+- id: fleet-presto-dismiss
+  selector: '[data-testid="fleet-presto-dismiss"]'
+  kind: interactive
+  optional: true
+- id: fleet-presto-start
+  selector: '[data-testid="fleet-presto-start"]'
+  kind: interactive
+  optional: true
+- id: fleet-presto-review
+  selector: '[data-testid="fleet-presto-review"]'
+  kind: interactive
+  optional: true
 - id: fleet-trino
   selector: '[data-testid="fleet-trino"]'
   kind: display
@@ -23204,6 +23264,10 @@ controls:
   selector: '[data-testid="fleet-request-mysql-indexes"]'
   kind: interactive
   optional: true
+- id: fleet-request-presto
+  selector: '[data-testid="fleet-request-presto"]'
+  kind: interactive
+  optional: true
 - id: fleet-request-trino
   selector: '[data-testid="fleet-request-trino"]'
   kind: interactive
@@ -23230,6 +23294,10 @@ controls:
   optional: true
 - id: fleet-approve-mysql-indexes
   selector: '[data-testid="fleet-approve-mysql-indexes"]'
+  kind: interactive
+  optional: true
+- id: fleet-approve-presto
+  selector: '[data-testid="fleet-approve-presto"]'
   kind: interactive
   optional: true
 - id: fleet-approve-trino
@@ -24326,6 +24394,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1116–R1120 的 TC-AGENT-254 覆盖主窗口发起 PrestoDB 0.300 Hive 列目录复核，核对唯一协调节点的登记 ID、连接器、证书、目录、模式和列定义，分别批准专用账号的只读事务与元数据披露，查看拒绝并撤回未领取结果。TC-AGENT-PRESTO-01 覆盖节点、连接器或策略变化、目标替换、过期、晚到、回执丢失和未确认中断。实际 TLS、事务、分页、权限、回滚、取消和原 Worker 单次领取另验。
 
 R1111–R1115 的 TC-AGENT-253 单独纳入订阅已结束的到期付款户，复核两种时间与历史支付、撤销、独立退出名单、必要确认及缺失的最终回执。真实签发、跨期和重放仍待托管。
 

@@ -1,10 +1,12 @@
 //! Trino 484 on a dedicated HTTPS coordinator. A saved Presto profile is
 //! eligible only with the explicit Trino dialect, a Hive sql-standard pin,
 //! and the exact approved catalog, schema, table and complete scalar shape.
+pub(super) use super::hive_columns::Field;
 use super::{
     Engine, Failure, OrchestrationService, Projection, Review, Scope,
     catalog::{Target, identifier},
     denied,
+    hive_columns::{Shape, category},
     metadata::Column,
 };
 use serde::{Deserialize, Deserializer, Serialize};
@@ -31,23 +33,6 @@ fn digest(s: &str, n: usize) -> bool {
 
 #[derive(Deserialize, Serialize, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Shape {
-    data_type: String,
-    nullable: bool,
-}
-fn category(kind: &str) -> Option<&'static str> {
-    Some(match kind {
-        "tinyint" | "smallint" | "integer" | "bigint" => "integer",
-        "double" | "real" => "number",
-        "boolean" => "boolean",
-        "date" => "temporal",
-        "varchar" => "text",
-        _ => return None,
-    })
-}
-
-#[derive(Deserialize, Serialize, Clone, PartialEq, Eq)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Pin {
     release: String,
     connector: String,
@@ -57,6 +42,9 @@ pub(super) struct Pin {
     columns: Vec<Shape>,
 }
 impl Pin {
+    pub(super) fn matches_leaf(&self, leaf: &str) -> bool {
+        self.certificate_sha256 == leaf
+    }
     fn valid(&self) -> bool {
         self.release == "484"
             && self.connector == "hive"
@@ -128,6 +116,7 @@ pub(super) fn approved(t: &Target) -> Result<&Pin, Failure> {
     if t.engine != Engine::Trino
         || t.server_major != 484
         || t.starrocks.is_some()
+        || t.presto.is_some()
         || t.mysql.is_some()
         || t.mariadb.is_some()
         || t.panwei.is_some()
@@ -232,14 +221,6 @@ pub(super) fn confirm(
         &choice.trino_owner,
     )?;
     Ok(Some(reference))
-}
-
-#[derive(Clone, PartialEq, Eq)]
-pub(super) struct Field {
-    pub name: String,
-    pub position: usize,
-    pub sql_type: String,
-    pub nullable: bool,
 }
 
 pub(super) struct Observation {

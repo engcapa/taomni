@@ -35,6 +35,13 @@ mod header_discovery;
 mod header_handoff;
 #[cfg(target_os = "linux")]
 mod header_navigation;
+mod hive_columns;
+#[cfg(target_os = "linux")]
+mod hive_query;
+#[cfg(target_os = "linux")]
+mod hive_response;
+#[cfg(target_os = "linux")]
+mod hive_transaction;
 mod indexes;
 mod mariadb;
 mod metadata;
@@ -44,6 +51,7 @@ mod notes;
 #[cfg(unix)]
 mod owner_db;
 mod panwei;
+mod presto;
 mod relation_stats;
 mod selection_approval;
 mod starrocks;
@@ -129,6 +137,7 @@ pub(super) const PANWEI: &str = "db.panweidb.describe";
 pub(super) const CLICKHOUSE: &str = "db.clickhouse.describe";
 pub(super) const STARROCKS: &str = "db.starrocks.describe";
 pub(super) const TRINO: &str = "db.trino.describe";
+pub(super) const PRESTO: &str = "db.presto.describe";
 pub(super) const PG_FOREIGN_KEY: &str = "db.postgres.foreign_key";
 pub(super) const PG_STATS: &str = "db.postgres.relation_stats";
 pub(super) const PG_INDEXES: &str = "db.postgres.indexes";
@@ -543,7 +552,8 @@ impl Operation {
                     || !panwei::bound(review,&projection)
                     || !clickhouse::bound(review,&projection)
                     || !starrocks::bound(review,&projection)
-                    || !trino::bound(review,&projection) {
+                    || !trino::bound(review,&projection)
+                    || !presto::bound(review,&projection) {
                     return Err(denied());
                 }
                 if review.access.scope==Scope::PostgresForeignKey &&

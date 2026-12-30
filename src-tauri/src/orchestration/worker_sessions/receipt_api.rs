@@ -110,6 +110,8 @@ enum Command {
         starrocks_owner: Option<String>,
         #[serde(default, deserialize_with = "selection_approval::subscriber")]
         trino_owner: Option<String>,
+        #[serde(default, deserialize_with = "selection_approval::subscriber")]
+        presto_owner: Option<String>,
         target_ref: String,
         route: route::Choice,
     },
@@ -143,6 +145,8 @@ enum Command {
         acknowledge_starrocks: Option<starrocks::Consent>,
         #[serde(default, deserialize_with = "trino::consent")]
         acknowledge_trino: Option<trino::Consent>,
+        #[serde(default, deserialize_with = "presto::consent")]
+        acknowledge_presto: Option<presto::Consent>,
         project_digest: Option<String>,
     },
     Cancel {
@@ -396,6 +400,7 @@ impl Request {
                 clickhouse_owner,
                 starrocks_owner,
                 trino_owner,
+                presto_owner,
             } => {
                 if !matches!(endpoint, COMMAND | REMOTE | STORAGE) {
                     return Err(denied());
@@ -413,6 +418,7 @@ impl Request {
                     || (access.scope == Scope::ClickhouseColumns) != clickhouse_owner.is_some()
                     || (access.scope == Scope::StarrocksColumns) != starrocks_owner.is_some()
                     || (access.scope == Scope::TrinoColumns) != trino_owner.is_some()
+                    || (access.scope == Scope::PrestoColumns) != presto_owner.is_some()
                 {
                     return Err(denied());
                 }
@@ -431,7 +437,8 @@ impl Request {
                             .or(panwei_owner)
                             .or(clickhouse_owner)
                             .or(starrocks_owner)
-                            .or(trino_owner),
+                            .or(trino_owner)
+                            .or(presto_owner),
                     )?,
                 )?
             }
@@ -521,6 +528,7 @@ impl Request {
                 acknowledge_clickhouse,
                 acknowledge_starrocks,
                 acknowledge_trino,
+                acknowledge_presto,
                 project_digest,
             } => {
                 let approved = take(&review)?;
@@ -564,6 +572,7 @@ impl Request {
                 let starrocks =
                     starrocks::confirm(owner, &approved, acknowledge_starrocks.as_ref())?;
                 let trino = trino::confirm(owner, &approved, acknowledge_trino.as_ref())?;
+                let presto = presto::confirm(owner, &approved, acknowledge_presto.as_ref())?;
                 let hash_target = redis::hash_approval::confirm(
                     owner,
                     &approved,
@@ -597,6 +606,9 @@ impl Request {
                 }
                 if let Some(reference) = trino {
                     view["trinoTarget"] = json!(reference);
+                }
+                if let Some(reference) = presto {
+                    view["prestoTarget"] = json!(reference);
                 }
                 if let Some(reference) = set_target {
                     view["publicSetTarget"] = json!(reference);

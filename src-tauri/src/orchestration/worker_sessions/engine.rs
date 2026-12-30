@@ -15,6 +15,7 @@ pub(super) enum Engine {
     Clickhouse,
     Starrocks,
     Trino,
+    Presto,
     Redis,
     Hbase,
     Ssh,
@@ -40,7 +41,7 @@ impl Engine {
             Self::Panweidb => "PanWeiDB",
             Self::Clickhouse => "ClickHouse",
             Self::Starrocks => "StarRocks",
-            Self::Trino => "Presto",
+            Self::Trino | Self::Presto => "Presto",
             Self::Redis => "Redis",
             Self::Hbase => "HBaseShell",
             Self::Ssh => "SSH",
@@ -63,6 +64,7 @@ pub(super) enum Scope {
     ClickhouseColumns,
     StarrocksColumns,
     TrinoColumns,
+    PrestoColumns,
     MysqlIndexes,
     RedisKeys,
     RedisFlag,
@@ -112,6 +114,7 @@ impl Scope {
                     | Self::ClickhouseColumns
                     | Self::StarrocksColumns
                     | Self::TrinoColumns
+                    | Self::PrestoColumns
             )
     }
     pub(super) fn reviewed_redis(self) -> bool {
@@ -205,6 +208,7 @@ impl Scope {
             super::CLICKHOUSE => Some(Self::ClickhouseColumns),
             super::STARROCKS => Some(Self::StarrocksColumns),
             super::TRINO => Some(Self::TrinoColumns),
+            super::PRESTO => Some(Self::PrestoColumns),
             super::MYSQL_INDEXES => Some(Self::MysqlIndexes),
             super::TUNNEL_HEALTH => Some(Self::TunnelHealth),
             super::REVISION => Some(Self::SshRevision),
@@ -256,6 +260,7 @@ impl Scope {
             Self::ClickhouseColumns => super::CLICKHOUSE,
             Self::StarrocksColumns => super::STARROCKS,
             Self::TrinoColumns => super::TRINO,
+            Self::PrestoColumns => super::PRESTO,
             Self::MysqlIndexes => super::MYSQL_INDEXES,
             Self::RedisKeys => super::REDIS_KEYS,
             Self::SshRevision => super::REVISION,
@@ -294,6 +299,7 @@ impl Scope {
             Self::ClickhouseColumns => "session:clickhouse",
             Self::StarrocksColumns => "session:starrocks",
             Self::TrinoColumns => "session:trino",
+            Self::PrestoColumns => "session:presto",
             Self::RedisKeys
             | Self::RedisFlag
             | Self::RedisCounters
@@ -346,6 +352,7 @@ impl Scope {
             Self::ClickhouseColumns => "worker.session.clickhouse.columns.v1",
             Self::StarrocksColumns => "worker.session.starrocks.columns.v1",
             Self::TrinoColumns => "worker.session.trino.columns.v1",
+            Self::PrestoColumns => "worker.session.presto.columns.v1",
             Self::MysqlIndexes => "worker.session.mysql.indexes.v1",
             Self::RedisKeys => "worker.session.redis.keys.v1",
             Self::RedisFlag => "worker.session.redis.flag.v1",
@@ -447,6 +454,10 @@ pub(super) async fn read(
         Scope::TrinoColumns => super::trino::read(review, stop).await,
         #[cfg(not(target_os = "linux"))]
         Scope::TrinoColumns => Err(Failure::Revoked),
+        #[cfg(target_os = "linux")]
+        Scope::PrestoColumns => super::presto::read(review, stop).await,
+        #[cfg(not(target_os = "linux"))]
+        Scope::PrestoColumns => Err(Failure::Revoked),
         #[cfg(target_os = "linux")]
         Scope::RedisHashFlags | Scope::RedisSetMembers => super::redis::read(review, stop).await,
         #[cfg(not(target_os = "linux"))]

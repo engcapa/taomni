@@ -132,6 +132,12 @@ impl Fixture {
                 params![source.database,source.schema,SESSION],
             ).unwrap();
         }
+        if source.engine == Engine::Presto {
+            db.execute(
+                "UPDATE sessions SET options_json=json_set(json_remove(options_json,'$.dbRedisIndex'),'$.dbCatalog',?1,'$.dbDatabase',?2,'$.dbPrestoDialect','presto') WHERE id=?3",
+                params![source.database,source.schema,SESSION],
+            ).unwrap();
+        }
         if let Some(pin) = &source.hbase {
             let options = json!({"dbSsl":true,"hbaseConnectionMode":"rest","hbaseRestPath":"/taomni/hbase/v1/flag",
                 "hbaseNamespace":pin.namespace,"hbaseAuthMethod":"simple",
@@ -747,6 +753,8 @@ mod foreign_key_flows;
 mod maria_flows;
 #[path = "panwei_flows.rs"]
 mod panwei_flows;
+#[path = "presto_flows.rs"]
+mod presto_flows;
 #[path = "starrocks_flows.rs"]
 mod starrocks_flows;
 #[path = "trino_flows.rs"]

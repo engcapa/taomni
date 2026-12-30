@@ -27,6 +27,7 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                     | CLICKHOUSE
                     | STARROCKS
                     | TRINO
+                    | PRESTO
                     | REDIS_KEYS
                     | REDIS_GET
                     | REDIS_COUNTERS
@@ -206,7 +207,8 @@ impl OrchestrationService {
                     || !panwei::bound(approval,output)
                     || !clickhouse::bound(approval,output)
                     || !starrocks::bound(approval,output)
-                    || !trino::bound(approval,output) {
+                    || !trino::bound(approval,output)
+                    || !presto::bound(approval,output) {
                     return Err(denied());
                 }
                 if access.scope==Scope::PostgresForeignKey &&
