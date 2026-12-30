@@ -15,6 +15,7 @@ import re
 import struct
 import zlib
 
+from control_diagnostics import tokens
 from control_review import authorized_release, review
 from control_scenarios import accepted, actions
 from distribution import regular, require
@@ -197,6 +198,7 @@ def reconcile(directory: Path, expected: str) -> dict:
                     and raw["fixtureReleased"] is item["fixtureReleased"]
                     and raw["events"] == item["events"] and raw["frames"] == item["frames"]
                     and raw["controlMs"] == item["controlMs"] and raw["exitCode"] == item["exit"]
+                    and tokens(raw["finalDiagnostics"]) == raw["diagnostics"] == item["diagnostics"]
                     and raw["history"]["continuousObservation"] is False, "summary mismatch")
             if raw["fixtureReleased"]:
                 require(backend != "wayland" and authorized_release(raw),

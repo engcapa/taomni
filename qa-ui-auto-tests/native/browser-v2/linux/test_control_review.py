@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
+from control_diagnostics import summarize
 from control_clock import CONTROL_MS, HEARTBEAT_MS
 from control_review import review, save_frames
 from test_control import sample
@@ -37,6 +38,8 @@ def complete(host=True):
         "controlLimitMs": CONTROL_MS, "heartbeatLimitMs": HEARTBEAT_MS, "phase": "closed",
         "blankWindow": True, "onlyLoopback": True, "fixtureReleased": True, "exitCode": 0,
         "residueAfterCleanup": [], "residueBeforeCleanup": [], "forcedOwnerCleanup": False,
+        "startupDiagnostics": {"stderr": summarize(b""), "cef": {"state": "absent"}},
+        "finalDiagnostics": {"stderr": summarize(b""), "cef": {"state": "absent"}},
         "history": {"additionalSockets": 2 if host else 0, "blockers": [], "snapshots": 14,
                     "continuousObservation": False, "maxObservedGapMs": 125,
                     "processes": [{"pid": row["pid"], "start": row["start"], "parent": row["parent"],

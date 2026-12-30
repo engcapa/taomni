@@ -15,6 +15,7 @@ import sys
 import tempfile
 import time
 
+import control_diagnostics as diagnostics
 from control_channels import pair
 from control_clock import Clock
 from control_history import History
@@ -170,7 +171,7 @@ def stop(link: Link, process, clock: Clock):
     clock.mark("exited")
 
 
-def session(report, process, link: Link, clock: Clock, history: History):
+def session(report, process, link: Link, clock: Clock, history: History, log):
     report["phase"] = "starting"
     startup(report, link, history, clock, process.pid)
     report["phase"] = "checking"
@@ -196,6 +197,7 @@ def session(report, process, link: Link, clock: Clock, history: History):
     report["phase"] = "deciding"
     report["history"] = history.receipt()
     report["onlyLoopback"] = loopback_only()
+    report["startupDiagnostics"] = diagnostics.snapshot(log, STATE / "cef.log")
     if admit(report):
         report["phase"] = "loading"
         # The client accepts exactly one built-in document. There is no URL argument.
@@ -271,7 +273,7 @@ def main(topology: str):
         history = History(clock, sockets)
         report.update(controller=os.getpid(), owner=process.pid)
         try:
-            session(report, process, link, clock, history)
+            session(report, process, link, clock, history, log)
         except (ValueError, OSError, subprocess.SubprocessError) as error:
             report["failure"] = str(error)[:128] if isinstance(error, ValueError) else type(error).__name__
         finally:
@@ -281,20 +283,8 @@ def main(topology: str):
             cleanup(process, report)
             report["onlyLoopback"] = loopback_only()
             report["includingCleanupMs"] = clock.elapsed()
-        log.seek(0)
-        data = log.read(128 * 1024)
-        path = STATE / "cef.log"
-        try:
-            with os.fdopen(os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW), "rb") as log_file:
-                data += log_file.read(128 * 1024)
-        except OSError:
-            pass
-        # Keep redacted fixed diagnostics, never child command lines or random challenges.
-        report["diagnostics"] = [token for token in (
-            "controller refused", "client refused", "supervisor refused", "No usable sandbox",
-            "Operation not permitted", "Check failed", "Missing X server", "error while loading",
-            "Failed to move to new namespace", "GPU process", "FATAL",
-        ) if token.encode() in data]
+        report["finalDiagnostics"] = diagnostics.snapshot(log, STATE / "cef.log")
+        report["diagnostics"] = diagnostics.tokens(report["finalDiagnostics"])
     print(json.dumps(report, sort_keys=True))
 
 

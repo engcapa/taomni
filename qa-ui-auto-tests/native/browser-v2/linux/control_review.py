@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 import struct
 
+from control_diagnostics import refusals
 from control_clock import CONTROL_MS, HEARTBEAT_MS
 from mapped_system import consistent
 from sandbox_observer import blockers, require
@@ -54,6 +55,7 @@ def ready_events(result: dict) -> list[str]:
 def admission_evidence(result: dict) -> list[str]:
     """Recompute authority from the same pre-navigation facts in both reviewers."""
     reasons = set(process_evidence(result))
+    reasons.update(refusals(result.get("startupDiagnostics")))
     base = result["baseline"]
     if (result["onlyLoopback"] is not True or base["capable"] is not False
             or not all(base.get(flag) is True for flag in ("noNewPrivileges", "uidMatches", "gidMatches"))):
@@ -174,6 +176,7 @@ def process_evidence(result: dict) -> list[str]:
 
 def review(result: dict) -> list[str]:
     reasons = set(admission_evidence(result))
+    reasons.update(refusals(result.get("finalDiagnostics")))
     if result.get("failure"):
         reasons.add("control-failed")
     if result.get("lateCommand") or not milliseconds(result["controlMs"], CONTROL_MS):

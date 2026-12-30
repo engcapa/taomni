@@ -56,7 +56,8 @@ def private_mounts(root: Path) -> list[str]:
     harness.mkdir(mode=0o700)
     state = root / "state"
     state.mkdir(mode=0o700)
-    for name in ("control.py", "control_channels.py", "control_clock.py", "control_history.py", "control_loss.py",
+    for name in ("control.py", "control_channels.py", "control_clock.py", "control_history.py",
+                 "control_loss.py", "control_diagnostics.py",
                  "control_scenarios.py", "control_review.py", "thread_evidence.py",
                  "sandbox_observer.py", "mapped_system.py", "x11_surface.py", "x11_selfcheck.py"):
         source = HERE / name
