@@ -55,7 +55,7 @@
 | 卡 | 标题 | 前置 | 验证 | 风险 | 状态 |
 |---|---|---|---|---|---|
 | [00A](#task-00a) | 入口、数据与兼容基线 | — | V-00 | R-01、R-02 | BLOCKED（已核对八版签名目录。Windows Core-only 同名残留、v0.6.13 与改造前普通及临时身份升级已验证，Linux 六份发行包已核验，Deb、AppImage 与 RPM 已验证。v0.6.13 普通身份和[改造前普通与临时身份](linux-core-checkpoints.md#linux-release-3)本地迁移通过，最终候选数据回放和托管证据仍缺） |
-| [00B](#task-00b) | 保留行为与旧断言台账 | 00A | V-01 | R-18 | IN_PROGRESS（`feat/browser-v2`，逐步映射已核对，补充 HTML 源码往返和全文标记断言，[Linux 多桌面实测](linux-core-checkpoints.md#linux-release-2-compositors)仍有 Native 性能失败，00A 待验收） |
+| [00B](#task-00b) | 保留行为与旧断言台账 | 00A | V-01 | R-18 | IN_PROGRESS（`feat/browser-v2`，逐步映射已核对，补充 HTML 源码往返和全文标记断言，[移除前的地址草稿](linux-core-checkpoints.md#linux-retained-before-removal)在 Linux Browser 通过，[Linux 多桌面实测](linux-core-checkpoints.md#linux-release-2-compositors)仍有 Native 性能失败，00A 待验收） |
 | [01A](#task-01a) | Core 授权、退出和锁定 | 00A | V-03 | R-01 | IN_PROGRESS（`feat/browser-v2`，Core 校验主窗、文档回执与重启前的二次清理。Linux 主窗及分离窗权限拒绝、两次退出与冷启动通过。已复核 MFA 无效包拒绝和真实 Vault 与 MFA 宿主握手，脏文档重启取消修复后 Linux Native 通过，前置与托管待验收） |
 | [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | IN_PROGRESS（`feat/browser-v2`，Core 独立授权应用代理，已移除旧页面复核，Windows 应用与模块代理联测通过。Linux 修正用户名逐字覆盖，Browser 键盘与 Native 重启、锁定通过，语音设置复测有误点待排查） |
 | [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，恢复与文件选择、工作区、File 会话、ZIP、SFTP 双窗共享与 Mail 附件源码已实测，Explorer 首次打开、分离窗交还与 Mail 分配置审批已接入，签名包真实审批及最终 Core-only 待验证） |
@@ -63,7 +63,7 @@
 | [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | IN_PROGRESS（`feat/browser-v2`，书签分派、最近连接及 JSON/CSV 往返已接入，移动端和 IM 旧入口已关闭，默认询问、系统目标、书签与终端菜单已接入，签名模块交付和最终 Core-only 待验证） |
 | [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | IN_PROGRESS（`feat/browser-v2`，本地 HTML 与网页链接设置已迁至常规，离线设置及分离窗实测通过，009、010 文件边界及旧在线设置退役后本地复验通过，已补 XWayland 与原生 Wayland 对照，[GNOME 分离窗锁定、解锁与重启](linux-core-checkpoints.md#linux-gnome-report-exit)复验通过，完整验收待完成） |
 | [01G](#task-01g) | 删除在线运行链并验证 Core-only | 01A～01F、01H | V-00、V-01、V-02、V-03、V-13 | R-01、R-04 | IN_PROGRESS（`feat/browser-v2`，旧在线链已摘除。Windows 已验证旧档 UI、跨版本升级、离线整组移交与链接。Linux 退役用例 Native 在三种显示环境通过。新构建已复核链接、终端、工作区、冷启动和两版身份升级，最终组合、跨平台及托管待验收） |
-| [01H](#task-01h) | 抽取出口转发适配库 | 00A | V-03、V-09 | R-08 | IN_REVIEW（`feat/browser-v2`，Windows 实测通过；前置及托管未验收） |
+| [01H](#task-01h) | 抽取出口转发适配库 | 00A | V-03、V-09 | R-08 | IN_REVIEW（`feat/browser-v2`，Windows 实测通过，Linux 共享库 52 项通过，[抽取前的原生对照](linux-core-checkpoints.md#linux-retained-before-removal)有 1 项失败，前置及托管未验收） |
 | [02A](#task-02a) | 原型供应链和签名包 | 00A | V-04 | R-05 | IN_PROGRESS（`feat/browser-v2`，Windows 隔离原型已实装，Linux 两次构建一致，临时卷写满与中断、QA 签名包安装、回退及卸载保留通过，00A 前置及正式签名未验收） |
 | [02B](#task-02b) | 控制端、主循环与沙箱对照 | 02A | V-04 | R-06 | IN_PROGRESS（`feat/browser-v2`，Windows 隔离包已实装，profile 已修正，网络服务回落被拒绝。Linux 两入口在三种显示通路均未放行夹具。Wayland 两入口已有关闭回执。早启 GPU 沙箱后可见附加过滤，命名空间、zygote 与未知角色仍未通过。最新监督 18/18，保留上次未确认的父进程死亡信号，[G-CEF-01](g-cef-01-review.md) 尚未通过） |
 | [02C](#task-02c) | 画面呈现与真实输入 | 02B | V-04 | R-07 | PLANNED |
@@ -298,6 +298,7 @@
 - **qa-ui-auto 覆盖**　内部重构，无用户流程变化，不新增 YAML，PR 说明原因。迁移现有 Rust 测试并保持断言；旧浏览器仍经它出网，由 TC-BROWSER-006、TC-BROWSER-073、TC-BROWSER-074、TC-BROWSER-075、TC-BROWSER-076 保护。
 - **通过条件**　`cargo test -p taomni-egress-forwarder` 与 `node scripts/modular-boundaries.mjs` 通过；crate 不依赖 tauri、Core 或任何插件；上述旧用例在 GitHub 上仍通过。
 - **checkpoint**　独立 `taomni-egress-forwarder` 已实现并提交。工作区 crate 12 项（locked/offline）、Core platform 87 项单测通过；共享库检查、`pnpm check:refactor`、改动文件格式通过。稳定源码匹配的 Windows QA Release 实测 006/073/074 全部通过，报告见 [checkpoint](development-checkpoints.md)。未增 YAML（无用户流程变更）；075/076、Linux 和托管本轮不执行。`644f7e572` 补齐共享库测试夹具里遗漏的三个 Cargo 清单，对三个库分别断言不能依赖应用或插件。Windows Node 边界测试 16/16，browser-http1、browser-routing 和 egress-forwarder 共 52 项 Rust 单测通过。IN_REVIEW，00A 与后续全平台验收未闭环，仍非 DONE。
+- **Linux 历史对照**　[退役前回执](linux-core-checkpoints.md#linux-retained-before-removal)分别记录 36fd55db9 上认证中继接受、拒绝和自定义代理未就绪。当前共享库 52 项通过，不能替代 02D 和 05B 的真实插件出口证据。
 
 ## 02 · 签名 CEF 原型
 
