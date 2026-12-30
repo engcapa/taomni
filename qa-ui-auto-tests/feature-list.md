@@ -23548,7 +23548,7 @@ TC-BV2-APP-PROXY-001 exercises the application settings editor after an invalid 
 
 TC-BV2-APP-PROXY-002 verifies the application proxy on Windows and Linux before and after a normal process restart. Native Settings must retire pending input at Vault lock, withhold credentials through a failed unlock, restore only redacted fields after success and commit a saved proxy session before switching modes. Neither settings flow selects the Browser workspace. Confirm that the whole username stays local until Tab transfers focus to the password input, then check the masked write receipt.
 
-TC-BV2-APP-PROXY-003 enters Voice through the main ASR settings on Windows and Linux. It reads back custom, direct and application modes after native writes and renderer reloads. The stored custom endpoint remains independent and the application switch stays disabled. This case does not use a microphone or download a model.
+TC-BV2-APP-PROXY-003 enters Voice through the main ASR settings on Windows and Linux. It reads back custom, direct and application modes after native writes and renderer reloads. The stored custom endpoint remains independent and the application switch stays disabled. Before each direct or application mode save, Tab must focus a fully visible Save button and a pointer click must persist the change. This case does not use a microphone or download a model.
 
 TC-BV2-002, TC-BV2-004 and TC-BV2-APP-PROXY-002/003 use the full application proxy search term and require the matching Settings owner before interacting with it. TC-BV2-008 retains the broad proxy search and distinguishes the module download owner.
 

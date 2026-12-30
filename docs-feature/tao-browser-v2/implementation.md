@@ -57,7 +57,7 @@
 | [00A](#task-00a) | 入口、数据与兼容基线 | — | V-00 | R-01、R-02 | BLOCKED（已核对八版签名目录。Windows Core-only 同名残留、v0.6.13 与改造前普通及临时身份升级已验证，Linux 六份发行包已核验，Deb、AppImage 与 RPM 已验证。v0.6.13 普通身份和[改造前普通与临时身份](linux-core-checkpoints.md#linux-release-3)本地迁移通过，最终候选数据回放和托管证据仍缺） |
 | [00B](#task-00b) | 保留行为与旧断言台账 | 00A | V-01 | R-18 | IN_PROGRESS（`feat/browser-v2`，逐步映射已核对，补充 HTML 源码往返和全文标记断言，[移除前的地址草稿](linux-core-checkpoints.md#linux-retained-before-removal)在 Linux Browser 通过，[Linux 多桌面实测](linux-core-checkpoints.md#linux-release-2-compositors)仍有 Native 性能失败，00A 待验收） |
 | [01A](#task-01a) | Core 授权、退出和锁定 | 00A | V-03 | R-01 | IN_PROGRESS（`feat/browser-v2`，Core 校验主窗、文档回执与重启前的二次清理。Linux 主窗及分离窗权限拒绝、两次退出与冷启动通过。已复核 MFA 无效包拒绝和真实 Vault 与 MFA 宿主握手，脏文档重启取消修复后 Linux Native 通过，前置与托管待验收） |
-| [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | IN_PROGRESS（`feat/browser-v2`，Core 独立授权应用代理，已移除旧页面复核，Windows 应用与模块代理联测通过。Linux 修正用户名逐字覆盖，Browser 键盘与 Native 重启、锁定通过，语音设置复测有误点待排查） |
+| [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | IN_PROGRESS（`feat/browser-v2`，Core 独立授权应用代理，已移除旧页面复核，Windows 应用与模块代理联测通过。Linux 修正用户名逐字覆盖，Browser 键盘与 Native 重启、锁定通过，[语音设置误点](linux-core-checkpoints.md#linux-voice-scroll)已定位并修复，完整 Native 复测待完成） |
 | [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，恢复与文件选择、工作区、File 会话、ZIP、SFTP 双窗共享与 Mail 附件源码已实测，Explorer 首次打开、分离窗交还与 Mail 分配置审批已接入，签名包真实审批及最终 Core-only 待验证） |
 | [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，旧写入者已停用。Windows 两版真实升级、一次性提交、热备过滤、独立校验和混合恢复通过。Linux v0.6.13 与改造前版本均已验证迁移和两次重启，完整验收待完成） |
 | [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | IN_PROGRESS（`feat/browser-v2`，书签分派、最近连接及 JSON/CSV 往返已接入，移动端和 IM 旧入口已关闭，默认询问、系统目标、书签与终端菜单已接入，签名模块交付和最终 Core-only 待验证） |
@@ -165,6 +165,7 @@
 - **Linux 代理专项**　[两项隔离的原生模块传输实测](linux-core-checkpoints.md#linux-separate-display)通过，应用代理凭据和失败路径、自定义与直连分别观测，设置 UI 与重启仍独立计数。
 
 - **Linux 应用代理定位**　[物理开关命中检查](linux-core-checkpoints.md#linux-proxy-match)区分应用代理与模块下载代理。四条有定向操作的用例先要求所属设置项匹配。不改鼠标投递和写回断言，TC-BV2-008 保留宽搜索。托管与其余网络路径仍待验收。
+- **Linux 语音设置**　[滚动位置复核](linux-core-checkpoints.md#linux-voice-scroll)记录异步列表将保存按钮推离指针的触发条件、原生事件与修正后的主题和字号对照。TC-BV2-APP-PROXY-003 在原有键盘焦点与真实点击之间增加两处视口断言。
 
 <a id="task-01c"></a>
 ### TASK-01C　独立本地预览与授权

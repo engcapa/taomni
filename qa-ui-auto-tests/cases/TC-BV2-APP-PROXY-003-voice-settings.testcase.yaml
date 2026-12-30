@@ -4,7 +4,9 @@ description: >-
   TASK-01B and V-14. Drive the main Settings ASR panel on a fresh native
   profile. Verify that custom, direct and application modes are separately
   persisted, that the custom endpoint survives mode changes and that the
-  global application proxy stays disabled. No microphone, download, external
+  global application proxy stays disabled. Check that keyboard focus leaves
+  Save fully in view before each mode change is committed with the pointer.
+  No microphone, download, external
   model service, shell session or online Browser workspace is required.
 modes: [native]
 native_platforms: [Windows, Linux]
@@ -49,6 +51,7 @@ steps:
 - wait_for: '[data-testid="asr-download-proxy-save"]:enabled'
 - press: {selector: '[data-testid="asr-download-proxy-mode"]', key: Tab}
 - assert_focus_on: '[data-testid="asr-download-proxy-save"]'
+- assert_element_geometry: {selector: '[data-testid="asr-download-proxy-save"]', min_width: 24, min_height: 24, viewport_margin: 0}
 - click: '[data-testid="asr-download-proxy-save"]'
 - wait_for: '[data-testid="asr-download-proxy"]:enabled:has([data-testid="asr-download-proxy-save"]:disabled):not(:has([role="status"]))'
 - assert_count: {selector: '[data-testid="asr-download-proxy"] input[placeholder="Proxy host"]', equal: 0}
@@ -67,6 +70,7 @@ steps:
 - wait_for: '[data-testid="asr-download-proxy-save"]:enabled'
 - press: {selector: '[data-testid="asr-download-proxy-mode"]', key: Tab}
 - assert_focus_on: '[data-testid="asr-download-proxy-save"]'
+- assert_element_geometry: {selector: '[data-testid="asr-download-proxy-save"]', min_width: 24, min_height: 24, viewport_margin: 0}
 - click: '[data-testid="asr-download-proxy-save"]'
 - wait_for: '[data-testid="asr-download-proxy"]:enabled:has([data-testid="asr-download-proxy-save"]:disabled):not(:has([role="status"]))'
 - assert_count: {selector: '[data-testid="asr-download-proxy"] input[placeholder="Proxy host"]', equal: 0}
@@ -116,35 +120,37 @@ verification:
   - id: V-14-VOICE-DIRECT-APP
     requirement: 'Explicit direct mode and a return to application mode survive reload without erasing the separate custom configuration.'
     ui_standard: [UI-FRM-03, UI-FRM-04, UI-FRM-06, UI-FOC-03]
-    actions: [32, 34, 36, 40, 42, 44, 46, 50, 52, 54, 58, 60, 62, 64, 68, 70]
+    actions: [32, 34, 37, 41, 43, 45, 47, 51, 53, 56, 60, 62, 64, 66, 70, 72]
     checkpoints:
     - {step: 33, expectation: 'The direct selection needs an explicit save.'}
     - {step: 35, expectation: 'After the custom fields collapse, Tab moves from the direct mode selector to the enabled Save button.'}
-    - {step: 37, expectation: 'The direct write is complete and no pending changes remain.'}
-    - {step: 38, expectation: 'Explicit direct mode hides the custom endpoint.'}
-    - {step: 39, expectation: 'The completed save raised no runtime errors before reload.'}
-    - {step: 41, expectation: 'A new renderer loaded the existing isolated profile.'}
-    - {step: 43, expectation: 'Settings is available on the main window.'}
-    - {step: 45, expectation: 'Direct mode is retained after reloading from native storage.'}
-    - {step: 47, expectation: 'Switching back exposes the preserved custom editor.'}
-    - {step: 48, expectation: 'The independent loopback hostname is preserved.'}
-    - {step: 49, expectation: 'The custom fixture port is restored.'}
-    - {step: 51, expectation: 'The application selection needs an explicit save.'}
-    - {step: 53, expectation: 'The application mode selection keeps Save next in the keyboard order before its pointer activation.'}
-    - {step: 55, expectation: 'The application write is complete and no pending changes remain.'}
-    - {step: 56, expectation: 'Application mode hides custom fields.'}
-    - {step: 57, expectation: 'The completed save raised no runtime errors before reload.'}
-    - {step: 59, expectation: 'A new renderer loaded the existing isolated profile.'}
-    - {step: 61, expectation: 'Settings is available on the main window.'}
-    - {step: 63, expectation: 'Application mode was persisted explicitly.'}
-    - {step: 65, expectation: 'The custom endpoint is available after both mode changes.'}
-    - {step: 66, expectation: 'The independent loopback hostname is preserved.'}
-    - {step: 67, expectation: 'The custom fixture port is restored.'}
-    - {step: 69, expectation: 'Returning to the last saved selection discards the inspection-only change.'}
-    - {step: 71, expectation: 'The application proxy remained disabled through all Voice changes.'}
-    - {step: 72, expectation: 'No Browser workspace was selected.'}
-    - {step: 73, expectation: 'The final native readback is free of runtime errors.'}
-    results: [33, 35, 37, 38, 39, 41, 43, 45, 47, 48, 49, 51, 53, 55, 56, 57, 59, 61, 63, 65, 66, 67, 69, 71, 72, 73]
+    - {step: 36, expectation: 'The focused Save button for direct mode is fully inside the viewport before pointer activation.'}
+    - {step: 38, expectation: 'The direct write is complete and no pending changes remain.'}
+    - {step: 39, expectation: 'Explicit direct mode hides the custom endpoint.'}
+    - {step: 40, expectation: 'The completed save raised no runtime errors before reload.'}
+    - {step: 42, expectation: 'A new renderer loaded the existing isolated profile.'}
+    - {step: 44, expectation: 'Settings is available on the main window.'}
+    - {step: 46, expectation: 'Direct mode is retained after reloading from native storage.'}
+    - {step: 48, expectation: 'Switching back exposes the preserved custom editor.'}
+    - {step: 49, expectation: 'The independent loopback hostname is preserved.'}
+    - {step: 50, expectation: 'The custom fixture port is restored.'}
+    - {step: 52, expectation: 'The application selection needs an explicit save.'}
+    - {step: 54, expectation: 'The application mode selection keeps Save next in the keyboard order before its pointer activation.'}
+    - {step: 55, expectation: 'The focused Save button for application mode is fully inside the viewport before pointer activation.'}
+    - {step: 57, expectation: 'The application write is complete and no pending changes remain.'}
+    - {step: 58, expectation: 'Application mode hides custom fields.'}
+    - {step: 59, expectation: 'The completed save raised no runtime errors before reload.'}
+    - {step: 61, expectation: 'A new renderer loaded the existing isolated profile.'}
+    - {step: 63, expectation: 'Settings is available on the main window.'}
+    - {step: 65, expectation: 'Application mode was persisted explicitly.'}
+    - {step: 67, expectation: 'The custom endpoint is available after both mode changes.'}
+    - {step: 68, expectation: 'The independent loopback hostname is preserved.'}
+    - {step: 69, expectation: 'The custom fixture port is restored.'}
+    - {step: 71, expectation: 'Returning to the last saved selection discards the inspection-only change.'}
+    - {step: 73, expectation: 'The application proxy remained disabled through all Voice changes.'}
+    - {step: 74, expectation: 'No Browser workspace was selected.'}
+    - {step: 75, expectation: 'The final native readback is free of runtime errors.'}
+    results: [33, 35, 36, 38, 39, 40, 42, 44, 46, 48, 49, 50, 52, 54, 55, 57, 58, 59, 61, 63, 65, 67, 68, 69, 71, 73, 74, 75]
   native:
   - {check: Native configuration writes and renderer reload, method: automated, reason: Native Settings saves real ASR preferences and reads them back on a fresh renderer.}
   - {check: Model download transport, method: external, reason: Independent local-server tests cover routing and direct bypass. This flow makes no downloads.}
