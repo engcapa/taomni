@@ -134,13 +134,13 @@ pub(super) fn reused_profile(one: &Target, other: &Target) -> bool {
 }
 pub(super) fn same_instance(one: &Target, other: &Target) -> bool {
     // A dedicated ClickHouse reader cannot also be a SQL login on
-     // another port of the same host. The caller already matched principals.
-     if (one.clickhouse.is_some() || other.clickhouse.is_some())
-         && one.host.eq_ignore_ascii_case(&other.host)
-     {
-         return true;
-     }
-     one.clickhouse
+    // another port of the same host. The caller already matched principals.
+    if (one.clickhouse.is_some() || other.clickhouse.is_some())
+        && one.host.eq_ignore_ascii_case(&other.host)
+    {
+        return true;
+    }
+    one.clickhouse
         .as_ref()
         .zip(other.clickhouse.as_ref())
         .is_some_and(|(one, other)| {
