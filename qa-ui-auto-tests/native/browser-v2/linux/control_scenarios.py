@@ -89,6 +89,7 @@ def accepted(data: dict, layout: str, case: str) -> bool:
     if layout not in ("direct", "host") or case not in actions(layout):
         return False
     if (data.get("topology") != layout or data.get("action") != case or "failure" in data
+            or "failureObservation" in data
             or data.get("authenticated") is not True or data.get("onlyLoopback") is not True
             or data.get("unrelatedSurvived") is not True or data.get("fixtureReleased") is not False
             or data.get("residueBeforeCleanup") != [] or data.get("residue") != []):

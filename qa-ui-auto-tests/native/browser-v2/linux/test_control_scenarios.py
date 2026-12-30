@@ -48,7 +48,7 @@ class DisruptionProofs(unittest.TestCase):
                         ("residueBeforeCleanup", [7]), ("residue", [7]), ("authenticated", False),
                         ("exitStatuses", {}), ("target", -1), ("action", "unknown"),
                         ("proof", data["proof"] + ["fixture"]), ("proof", data["proof"][:-1]),
-                        ("failure", "lost"), ("scope", "unknown"), ("controller", data["client"]),
+                        ("failure", "lost"), ("failureObservation", {}), ("scope", "unknown"), ("controller", data["client"]),
                     ]:
                         changed = copy.deepcopy(data)
                         changed[key] = variant

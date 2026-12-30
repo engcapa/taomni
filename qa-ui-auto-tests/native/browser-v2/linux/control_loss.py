@@ -16,6 +16,8 @@ import sys
 import tempfile
 import time
 
+import control_outcomes as outcomes
+from control_channels import read_packet
 from control import launch, STATE, stop
 from control_clock import Clock
 from control_scenarios import (
@@ -39,44 +41,59 @@ def owned_entry(pid: int, parent: int, path: str) -> int:
     return start
 
 
-def child(channel, topology: str, action: str):
+def child(channel, topology: str, action: str, observer: int):
     """No other process gets a copy of this controller's CEF endpoint."""
+    stage = "launch"
     try:
         with tempfile.TemporaryFile(dir=STATE) as log:
             clock = Clock({"events": []})
             process, link, _ = launch(topology, log)
+            stage = "identity"
             started = owned_entry(process.pid, os.getpid(), HOST if topology == "host" else CLIENT)
+            stage = "hello"
             link.accept("host" if topology == "host" else "client", clock=clock)
             proof = ["accepted"]
             if topology == "host":
+                stage = "engine"
                 require(link.receive(clock.remaining()) == "engine", "missing-engine-handshake")
                 proof.append("engine")
             if needs_blank(action):
                 for expected in ("initialized", "blank"):
+                    stage = expected
                     event = link.receive(clock.remaining())
                     require(event == expected, "wrong-ready-stage")
                     proof.append(event)
+                stage = "heartbeat"
                 clock.heartbeat(link)
                 proof.append("pong")
             clock.check()
-            channel.sendall(json.dumps([process.pid, proof]).encode("ascii"))
+            stage = "ready"
             channel.settimeout(clock.remaining())
-            require(channel.recv(16) == b"wait", "wrong-controller-instruction")
+            outcomes.write(channel, [process.pid, proof])
+            stage = "instruction"
+            require(read_packet(channel, observer, clock.remaining()) == "wait", "wrong-controller-instruction")
             expiry = {}
             if action.endswith("-stall"):
+                stage = "stall"
                 expiry = expect_expiry(action, link, clock)
                 terminate(process.pid, (started, os.getpid()))
                 status = process.wait(timeout=4)
             elif action.startswith("blank-close"):
+                stage = "close"
                 stop(link, process, clock)
                 status = process.returncode
             else:
+                stage = "exit"
                 status = process.wait(timeout=clock.remaining())
             require(clock.report["fixtureReleased"] is False, "unexpected-command")
-            channel.sendall(json.dumps([status, expiry]).encode("ascii"))
+            stage = "result"
+            outcomes.write(channel, [status, expiry])
         os._exit(0)
-    except BaseException:
-        os._exit(128)
+    except BaseException as error:
+        try:
+            outcomes.refused(channel, stage, error)
+        finally:
+            os._exit(128)
 
 
 def sibling():
@@ -121,15 +138,17 @@ def wait_for_exit(sentinel: int, started: int, seconds: float):
 def exercise(report, sentinel: int, started: int):
     observer, owned = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET | socket.SOCK_CLOEXEC)
     topology = report["topology"]
+    for endpoint in (observer, owned):
+        endpoint.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)
+    observer_pid = os.getpid()
     supervisor = os.fork()
     if supervisor == 0:
         observer.close()
-        child(owned, topology, report["action"])
+        child(owned, topology, report["action"], observer_pid)
         os._exit(129)
     owned.close()
     with observer:
-        observer.settimeout(30)
-        entry, proof = json.loads(observer.recv(256))
+        entry, proof = outcomes.receive(observer, supervisor)
         action = report["action"]
         require(type(entry) is int and entry > 2 and proof == expected_proof(topology, action),
                 "missing-authenticated-startup")
@@ -170,8 +189,8 @@ def exercise(report, sentinel: int, started: int):
                 report.update(stoppedClient=engine, stoppedThreads=count)
             terminate(target, table[target][:2])
         if target != supervisor:
-            observer.sendall(b"wait")
-            status, expiry = json.loads(observer.recv(256))
+            require(observer.send(b"wait") == 4, "short-instruction")
+            status, expiry = outcomes.receive(observer, supervisor)
             require(type(status) is int and isinstance(expiry, dict)
                     and expiry.keys() <= {"timeout", "expiryMs"}, "unexpected-response")
             report.update(reportedExit=status, **expiry)
@@ -239,6 +258,11 @@ def main(topology: str, action: str):
         exercise(report, sentinel, started)
     except (KeyError, OSError, ValueError, subprocess.SubprocessError) as error:
         report["failure"] = str(error)[:96] if isinstance(error, ValueError) else type(error).__name__
+        # Keep the first census even when every process exits immediately
+        # afterwards. Reaping an orphan never repairs an unsuccessful trial.
+        first = sorted(get_processes(sentinel, started))
+        statuses, remaining = wait_for_exit(sentinel, started, 4)
+        report["failureObservation"] = dict(first=first, exits=statuses, remaining=remaining)
     try:
         report["residue"] = sorted(get_processes(sentinel, started))
         os.write(release, b"Q")

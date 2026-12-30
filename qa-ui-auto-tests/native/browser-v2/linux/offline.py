@@ -57,7 +57,7 @@ def private_mounts(root: Path) -> list[str]:
     state = root / "state"
     state.mkdir(mode=0o700)
     for name in ("control.py", "control_channels.py", "control_clock.py", "control_history.py",
-                 "control_loss.py", "control_spawn.py", "control_spawn_check.py",
+                 "control_loss.py", "control_outcomes.py", "control_spawn.py", "control_spawn_check.py",
                  "control_targets.py", "control_diagnostics.py", "launch_evidence.py",
                  "control_scenarios.py", "control_review.py", "thread_evidence.py",
                  "sandbox_observer.py", "mapped_system.py", "x11_surface.py", "x11_selfcheck.py"):
@@ -265,6 +265,7 @@ def run_loss(package: Package, runtime: Path, output: Path, topology: str, actio
         "stoppedThreads": result.get("stoppedThreads"),
         "timeout": result.get("timeout"), "expiryMs": result.get("expiryMs"),
         "failure": result.get("failure"), "exitMs": result.get("exitMs"),
+        "failureObservation": result.get("failureObservation"),
     }
 
 

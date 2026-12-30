@@ -169,8 +169,21 @@ def check_control(item: dict, raw: dict):
 
 def check_disruption(item: dict, raw: dict, passed: bool):
     require(item.get("passed") is passed, "loss outcome mismatch")
+    observation = raw.get("failureObservation")
+    if observation is not None:
+        require(not passed and raw.get("failure") and isinstance(observation, dict)
+                and set(observation) == {"first", "exits", "remaining"}
+                and isinstance(observation["exits"], dict)
+                and all(pid.isdecimal() and int(pid) > 2 and type(status) is int
+                        for pid, status in observation["exits"].items()), "failure census mismatch")
+        for name in ("first", "remaining"):
+            ids = observation[name]
+            require(isinstance(ids, list) and all(type(pid) is int and pid > 2 for pid in ids)
+                    and sorted(set(ids)) == ids, "failure census IDs")
+        require(json.dumps(observation, sort_keys=True) == json.dumps(item.get("failureObservation"), sort_keys=True),
+                "changed failure census")
     for key in ("action", "topology", "scope", "stoppedEntry", "stoppedClient", "stoppedThreads", "timeout",
-                "expiryMs", "failure", "exitMs"):
+                "expiryMs", "failure", "exitMs", "failureObservation"):
         value = raw.get(key)
         require(key in item and type(item[key]) is type(value) and item[key] == value,
                 "loss summary mismatch")

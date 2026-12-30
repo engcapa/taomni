@@ -86,12 +86,13 @@ class Evidence(unittest.TestCase):
 
     def test_summary_cannot_claim_a_different_disruption_or_hide_its_measurements(self):
         raw = dict(action="stopped-owner-loss", topology="direct", scope="authenticated-startup",
-                   stoppedEntry=5, stoppedThreads=22, failure="unconfirmed-parent-death", exitMs=67.4)
+                   stoppedEntry=5, stoppedThreads=22, failure="unconfirmed-parent-death", exitMs=67.4,
+                   failureObservation={"first": [4, 5], "exits": {"4": 128, "5": -9}, "remaining": []})
         summary = dict(raw, receipt="a"*64, passed=False, timeout=None, expiryMs=None, stoppedClient=None)
         check_disruption(summary, raw, False)
         for key, value in (("action", "owner-loss"), ("stoppedClient", 6), ("stoppedEntry", 5.0), ("stoppedThreads", 1),
                            ("scope", "blank-and-heartbeat"), ("timeout", "control-deadline"),
-                           ("exitMs", 1), ("expiryMs", 3000), ("failure", None), ("passed", True)):
+                           ("failureObservation", None), ("exitMs", 1), ("expiryMs", 3000), ("failure", None), ("passed", True)):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 check_disruption({**summary, key: value}, raw, False)
         for field in summary:
