@@ -1,0 +1,122 @@
+"""Verify one SDK-bound desktop observation without executing the plugin."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import re
+import sys
+
+import run_sdk
+import sdk_bundle as bundle
+import build_owner
+import service_scope
+import service_view
+from distribution import require
+from installer_binary import PREFIX
+from receipt_replay import Archive, check_installer, parse
+from review_owner import sha
+from run_owner import blank_image, check, pair, start_time
+from signed_package import PROFILE, SDK
+
+
+def selection(data: dict) -> list:
+    require(data["schema"] == run_sdk.SCHEMA and data["complete"] is True
+            and data["cleanup"] is True and data["sandboxGatePassed"] is False
+            and data["fixtureReleased"] is False and data["sdk"] == run_sdk.sdk_sources()
+            and data["inventory"] == bundle.INVENTORY and sha(bundle.INVENTORY)
+            and not {"refused", "blankOnly", "displayOnly", "standalonePassed",
+                     "installationPassed", "fixture", "controls"}.intersection(data)
+            and [item["action"] for item in data["runs"]] == list(run_sdk.ACTIONS),
+            "incomplete SDK comparison")
+    return data["runs"]
+
+
+def install_log(text: str, action: str) -> None:
+    case, marker = {"install": ("install_sdk_candidate", "ACTIVATED " + bundle.ARCHIVE),
+                    "remove": ("uninstall_sdk_candidate", "REMOVED " + SDK)}[action]
+    require(text.count("running 1 test") == text.count("test result:") == text.count(PREFIX) == 1
+            and f"test {PREFIX}{case} ... " in text
+            and "test result: ok. 1 passed; 0 failed; 0 ignored;" in text
+            and re.findall(r"TAOMNI_CEF_QA_([^\r\n]+)", text) == [marker]
+            and text.count("TAOMNI_CEF_QA_") == 1, "incorrect SDK installer operation")
+
+
+def installation(archive: Archive, data: dict) -> None:
+    check_installer(archive, data)
+    base = data["base"]
+    require(service_scope.valid(data["guardKernel"]) and sha(data["qaPublicKeySha256"])
+            and base["version"] == SDK and base["sha256"] == bundle.ARCHIVE and sha(bundle.ARCHIVE)
+            and base["bytes"] == bundle.ARCHIVE_BYTES and sha(base["envelopeSha256"]),
+            "unrecognized signed SDK archive")
+    for field, action in (("install", "install"), ("uninstall", "remove")):
+        step = data[field]
+        require(step["action"] == action, "wrong SDK installer step")
+        install_log(archive.read(action + ".log", step["logSha256"]).decode("utf8"), action)
+    desktop = data["desktop"]
+    native = desktop["qaDesktop"]
+    require(desktop["inventory"] == bundle.INVENTORY and desktop["harness"] == build_owner.harness()
+            and desktop["sources"] == build_owner.sources(build_owner.ROOT)
+            and desktop["rustc"].startswith("rustc 1.94.") and sha(desktop["owner"])
+            and native["identifier"] == PROFILE and sha(native["source_sha256"])
+            and sha(native["binary_sha256"]) and desktop["owner"] != native["binary_sha256"]
+            and desktop["archives"].keys() == {"libc", "taomni_lib", "sha2", "taomni_profile_locks",
+                                               "taomni_plugin_api", "serde_json"}
+            and all(sha(v) for v in desktop["archives"].values()), "unexpected SDK desktop")
+
+
+def evidence(row: dict) -> None:
+    view = row["view"]
+    require(row["action"] in run_sdk.ACTIONS and sha(row["activation"])
+            and row["cefInDesktop"] is False and row["fixtureReleased"] is False
+            and type(row["tracked"]) is type(row["exited"]) is int
+            and 4 <= row["tracked"] == row["exited"] <= 128
+            and all(row[key] is True for key in ("watchdog", "boundToDesktop", "entryMatched",
+                                                 "profileLocked", "rpcOpen", "unrelatedSurvived"))
+            and view["viewable"] is True and view["ownerMatched"] is True
+            and type(view["width"]) is type(view["height"]) is int
+            and 800 <= view["width"] <= 1440 and 500 <= view["height"] <= 900,
+            "unconfirmed SDK lifecycle")
+    for key, expected in (("desktopGone", row["action"] == "kill-desktop"),
+                          ("lossDetected", row["action"] == "kill-host"),
+                          ("desktopAvailable", row["action"] != "kill-desktop"),
+                          ("profileReleased", row["action"] != "kill-desktop")):
+        require((row.get(key) is True) if expected else (key not in row), "contradictory SDK loss")
+    require(("closed" in row) == (row["action"] == "close") and "lost" not in row,
+            "unexpected terminal receipt")
+
+
+def review(directory: Path, expected: str) -> dict:
+    archive = Archive(directory)
+    data = parse(archive.read("receipt.json", expected))
+    rows = selection(data)
+    installation(archive, data)
+    pointers = set()
+    starts = []
+    guards = {}
+    for row in rows:
+        evidence(row)
+        action = row["action"]
+        label = "sdk-" + action
+        pointers.add(row["activation"])
+        archive.read(label + ".log", row["desktopLog"])
+        blank = parse(archive.read(label + "-blank.json", row["blank"]))
+        check(blank, run_sdk.MODE, "blank")
+        starts.append(start_time(blank))
+        guards[action] = service_view.checked(blank, blank["desktopBlank"]["owner"])
+        require(row["guardsComplete"] is guards[action]
+                and archive.read(label + "-blank.png", blank["desktopBlank"]["sha256"]) == blank_image(),
+                "unverified SDK blank")
+        if action == "close":
+            closed = parse(archive.read(label + "-closed.json", row["closed"]))
+            check(closed, run_sdk.MODE, "closed")
+            pair(blank, closed)
+    require(len(pointers) == 1 and len({r["blank"] for r in rows}) == len(rows)
+            and starts == sorted(set(starts)), "reused or changed SDK activation")
+    archive.finish()
+    return {"files": len(archive.names), "guards": guards, "version": SDK, "archive": bundle.ARCHIVE,
+            "tracked": {r["action"]: r["tracked"] for r in rows},
+            "fixtureReleased": False, "sandboxGatePassed": False}
+
+
+if __name__ == "__main__":
+    print(json.dumps(review(Path(sys.argv[1]), sys.argv[2]), sort_keys=True))

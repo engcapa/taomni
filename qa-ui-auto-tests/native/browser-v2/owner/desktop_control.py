@@ -130,6 +130,8 @@ def blank(link, process, history, clock, report, log):
 def run(mode: str) -> None:
     require(mode in ("host", "direct", "display-blank", "host-display-blank") and not processes() and loopback_only(),
             "unknown owner scope")
+    require(not any(k.startswith(("TAOMNI_PLUGIN_", "NEWMOB_")) for k in os.environ),
+            "desktop configuration inherited by engine")
     require(os.getuid() > 0 and stat.S_ISFIFO(os.fstat(0).st_mode)
             and stat.S_ISFIFO(os.fstat(1).st_mode) and not Path("/workspace").exists()
             and not Path("/opt/desktop").exists() and not Path("/home/qa").exists()

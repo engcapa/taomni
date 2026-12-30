@@ -38,7 +38,9 @@ def fingerprint(binary: Path) -> dict:
 
 
 def crate(release: Path, data: dict, name: str) -> Path:
-    package = {"taomni_lib": "taomni", "libc": "libc", "sha2": "sha2"}[name]
+    package = {"taomni_lib": "taomni", "libc": "libc", "sha2": "sha2", "serde_json": "serde_json",
+               "taomni_plugin_api": "taomni-plugin-api",
+               "taomni_profile_locks": "taomni-profile-locks"}[name]
     values = [item[3] for item in data["deps"] if item[1] == name]
     require(len(values) == 1 and type(values[0]) is int and 0 < values[0] < 2**64,
             "missing dependency identity")
@@ -113,11 +115,26 @@ def launch_table(files: dict) -> str:
     return "&[\n" + "\n".join(rows) + "\n]\n"
 
 
-def build(root: Path, cache: Path, target: Path) -> tuple[Path, dict]:
+def build(root: Path, cache: Path, target: Path, *, sdk_host: Path | None = None) -> tuple[Path, dict]:
     check_root(target, executable=True)
     binary, record = desktop(root)
     product = fingerprint(binary)
-    deps = {name: crate(binary.parent, product, name) for name in ("taomni_lib", "libc", "sha2")}
+    names = ["taomni_lib", "libc", "sha2"]
+    if sdk_host is not None:
+        # The SDK mode uses a distinct, fixed build and no raw launch commands.
+        sdk = HERE.parent / "sdk"
+        sys.path.insert(0, str(sdk))
+        import sdk_bundle
+        from signed_package import reviewed_candidate
+        require(Path(sdk_bundle.__file__).resolve() == sdk / "sdk_bundle.py", "wrong SDK reviewer")
+        variant = sdk_bundle.variant(reviewed_candidate(cache), sdk_host)
+        pin = index_hash(variant)
+        require(pin == sdk_bundle.INVENTORY, "unexpected SDK host build")
+        files = variant["files"]
+        names.extend(("taomni_plugin_api", "taomni_profile_locks", "serde_json"))
+    else:
+        files, pin = inventory(cache), REVIEWED
+    deps = {name: crate(binary.parent, product, name) for name in names}
     hashes = {k: digest(v) for k, v in deps.items()}
     source = sources(root)
     toolchain = subprocess.check_output(["rustc", "-V"], text=True).strip()
@@ -127,7 +144,7 @@ def build(root: Path, cache: Path, target: Path) -> tuple[Path, dict]:
     require(not os.path.lexists(out), "use a fresh owner directory")
     with tempfile.TemporaryDirectory(dir=target) as temp:
         table = Path(temp) / "inventory.inc"
-        table.write_text(launch_table(inventory(cache)))
+        table.write_text(launch_table(files))
         scripts = Path(temp) / "harness.inc"
         control = harness()
         scripts.write_text(launch_table(control))
@@ -135,6 +152,8 @@ def build(root: Path, cache: Path, target: Path) -> tuple[Path, dict]:
         command = ["rustc", "--edition=2024", "--crate-name=linux_owner_qa",
                    "-Copt-level=2", "-Cdebug-assertions=yes", "-Cstrip=debuginfo",
                    "-Ldependency=" + str(binary.parent / "deps")]
+        if sdk_host is not None:
+            command.extend(("--cfg", "sdk_compare"))
         for name, path in deps.items():
             command.extend(("--extern", f"{name}={path}"))
         with (target / "build.log").open("xb") as log:
@@ -144,7 +163,7 @@ def build(root: Path, cache: Path, target: Path) -> tuple[Path, dict]:
             and harness() == control and desktop(root) == (binary, record), "changed owner input")
     require(out.resolve() == out and regular(out).st_uid == os.getuid(), "wrong owner")
     info = {"qaDesktop": record, "archives": hashes, "sources": source, "rustc": toolchain,
-            "inventory": REVIEWED, "harness": control, "owner": digest(out)}
+            "inventory": pin, "harness": control, "owner": digest(out)}
     with (target / "owner.json").open("x") as file:
         json.dump(info, file, sort_keys=True, indent=2)
     return out, info

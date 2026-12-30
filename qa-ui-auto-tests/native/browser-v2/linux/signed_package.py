@@ -30,17 +30,19 @@ MODULE = "taomni-plugin-tao-browser"
 PLATFORM = "linux-x86_64"
 VERSION = "0.0.1-qa.1"
 NEXT = "0.0.2-qa.1"
+SDK = "0.0.3-qa.1"
 PREFIX = "taomni-cef-qa-"
 
 
 def manifest(version: str) -> dict:
-    require(version in (VERSION, NEXT), "not a QA version")
+    require(version in (VERSION, NEXT, SDK), "not a QA version")
     return {
         "id": MODULE, "slug": "tao-browser", "version": version, "name": "Taomni CEF QA only",
         "coreApiVersion": "1", "status": "provisional", "kind": "remote-client",
         "dataDir": "plugins/tao-browser", "platforms": [PLATFORM],
         "entry": {"host": "runtime/" + HOST, "protocol": 1},
-        "tabs": [], "commands": [], "permissions": [], "backupPaths": [],
+        "tabs": [], "commands": ["cefqa/open", "cefqa/close"] if version == SDK else [],
+        "permissions": [], "backupPaths": [],
         "legacyTables": [], "vaultFixedKeys": [], "snapshot": "file",
     }
 
@@ -60,7 +62,7 @@ class Signer:
         self.public = encode(f"untrusted comment: disposable QA key\n{packet}\n".encode("ascii"))
 
     def envelope(self, archive: Path, version: str, sha256: str) -> bytes:
-        require(version in (VERSION, NEXT) and len(sha256) == 64, "incorrect QA metadata")
+        require(version in (VERSION, NEXT, SDK) and len(sha256) == 64, "incorrect QA metadata")
         comment = (f"id={MODULE} version={version} platform={PLATFORM} "
                    f"coreApiVersion=1 sha256={sha256}").encode("ascii")
         with archive.open("rb") as src:
@@ -107,7 +109,8 @@ def check_zip(path: Path, hashes: dict, checksums: bytes) -> None:
 
 
 def write_archive(candidate: Candidate, root: Path, signer: Signer, version: str) -> dict:
-    require(index_hash(candidate.record) == REVIEWED, "not the reviewed Linux QA build")
+    require(version in (VERSION, NEXT) and index_hash(candidate.record) == REVIEWED,
+            "not the reviewed Linux QA build")
     return _archive(candidate, root, signer, version)
 
 
@@ -117,12 +120,13 @@ def archive_predecessor(candidate: Candidate, root: Path, signer: Signer) -> dic
     return _archive(candidate, root, signer, VERSION)
 
 
-def _archive(candidate: Candidate, root: Path, signer: Signer, version: str) -> dict:
+def unsigned_archive(candidate: Candidate, root: Path, version: str) -> Path:
+    """Serialize and independently read the exact bytes before signing."""
     metadata = {"module.json": canonical(manifest(version)), "qa-inventory.json": canonical(candidate.record)}
     hashes = {"runtime/" + name: item["sha256"] for name, item in candidate.files.items()}
     hashes.update({name: hashlib.sha256(data).hexdigest() for name, data in metadata.items()})
     metadata["SHA256SUMS"] = "".join(f"{hashes[name]}  {name}\n" for name in sorted(hashes)).encode()
-    stem = "test" if version == VERSION else "next"
+    stem = {VERSION: "test", NEXT: "next", SDK: "sdk"}[version]
     archive = root / f"{stem}.taomni-plugin"
     with zipfile.ZipFile(archive, "x") as package:
         for name, data in metadata.items():
@@ -132,6 +136,12 @@ def _archive(candidate: Candidate, root: Path, signer: Signer, version: str) -> 
             with (candidate.runtime / name).open("rb") as src, package.open(info, "w") as target:
                 shutil.copyfileobj(src, target, length=1024**2)
     check_zip(archive, hashes, metadata["SHA256SUMS"])
+    return archive
+
+
+def _archive(candidate: Candidate, root: Path, signer: Signer, version: str) -> dict:
+    archive = unsigned_archive(candidate, root, version)
+    stem = archive.stem
     sha = digest(archive)
     detached = signer.envelope(archive, version, sha)
     with (root / f"{stem}.minisig").open("xb") as out:
@@ -235,7 +245,7 @@ def check_install(package: Package, *, updated: bool) -> str:
 
 def check_version(module: Path, candidate: Candidate, receipt: dict) -> None:
     version = receipt["version"]
-    require(version in (VERSION, NEXT), "unexpected installed version")
+    require(version in (VERSION, NEXT, SDK), "unexpected installed version")
     root = module / "versions" / version
     require(root.resolve() == root, "redirected installed version")
     for name, value in (("module.json", manifest(version)), ("qa-inventory.json", candidate.record)):

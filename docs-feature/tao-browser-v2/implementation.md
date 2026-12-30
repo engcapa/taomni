@@ -336,7 +336,7 @@
 
 - **平台 / 安全**　前置 02A　｜　AC-02 → V-04　｜　风险 R-06
 - **实施与交付**　M/host、M/cef、P/host/containment_*、host/launch.rs。比较两种进程拓扑与独立窗 C，验证入口、心跳、进程树、沙箱和停机回执。
-- **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-077、TC-MODULES-053。已接入 [TC-BV2-011](../../qa-ui-auto-tests/cases/TC-BV2-011-engine-launch.testcase.yaml)（Linux x86_64 Native），任一通路拒绝均失败。[Linux Native 联合复核](cef-linux-signed-runs.md#linux-native-desktop)要求普通矩阵与同一 QA Release 的独立桌面恢复实测，空白画面不代替准入。签名原型的真实运行与[Native 回执复核](cef-linux-observations.md#linux-native-cases)分别记录。
+- **qa-ui-auto 覆盖增强**　增强或承接 TC-BROWSER-077、TC-MODULES-053。已接入 [TC-BV2-011](../../qa-ui-auto-tests/cases/TC-BV2-011-engine-launch.testcase.yaml)（Linux x86_64 Native），任一通路拒绝均失败。[Linux Native 联合复核](cef-linux-signed-runs.md#linux-native-desktop)要求普通矩阵与同一 QA Release 的独立桌面恢复实测，空白画面不代替准入。另用[独立 SDK 签名包](cef-linux-signed-runs.md#linux-sdk-host)核实真实插件握手、资料锁及三种退出路径。签名原型的真实运行与[Native 回执复核](cef-linux-observations.md#linux-native-cases)分别记录。
 - **新增步骤与通过条件**　启动签名应用，合成站首帧和 JS 标记匹配。逐类采沙箱、句柄、环境与子进程；沙箱不足时零请求。强停 Core、慢启动及连续退出后无所属残留，无关进程存活。
 
 - **Windows 控制窗实测**　同一 QA 构建初次因 Windows 信任失败在 bootstrap 退出。改为在每次物化的独立运行树启动，用户批准的临时信任条件下，实测主窗、入口 DLL 与空白页。默认 NetworkService 为无沙箱的中完整性令牌，已在加载 fixture 前拒绝，Job 清空，原件复验和卸载通过，证书库已恢复。随后两次均在空白页前返回 ERR_ABORTED。新 Job 观察器记录 15 个子进程以 0xC0000135 退出，CEF 日志确认其中 5 次为 GPU。已验证 11 个运行文件的精确 SID 只读执行权限。查明官方启动器改变工作目录，客户端实际使用的 profile 与预置网络策略分离，NetworkService 仍为 none。44 项 Windows Python 测试通过；两轮证书、进程和临时安装均已清理。详见[控制窗与沙箱记录](cef-windows-observations.md)。此结果未通过 02B，不能用于 02E 签收。

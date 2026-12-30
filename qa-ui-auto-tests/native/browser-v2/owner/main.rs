@@ -2,9 +2,18 @@
 //! Link the current application's release library and the unmodified Linux
 //! plugin containment adapter. Only an inherited socket can start one probe.
 
+#[cfg(sdk_compare)]
+use taomni_lib::plugin::host as containment;
+#[cfg(not(sdk_compare))]
 #[path = "../../../../src-tauri/src/plugin/host/containment.rs"]
 mod containment;
+#[cfg(not(sdk_compare))]
+mod isolated;
 mod kernel;
+#[cfg(not(sdk_compare))]
+mod launch;
+#[cfg(sdk_compare)]
+#[path = "sdk_launch.rs"]
 mod launch;
 mod pinned;
 
@@ -93,6 +102,7 @@ fn main() -> io::Result<()> {
     // SAFETY: like src-tauri/src/main.rs this happens before any threads.
     unsafe { taomni_lib::linux_startup::prepare_desktop_environment() };
     taomni_lib::enable_plugin_watchdog_exec();
+    #[cfg(not(sdk_compare))]
     containment::enable_plugin_watchdog_exec();
     // The thread that forks the host must remain alive while its child is
     // running. Linux ties PDEATHSIG to that thread, not the process group.

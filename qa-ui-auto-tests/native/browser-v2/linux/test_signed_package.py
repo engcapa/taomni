@@ -60,6 +60,13 @@ class Envelopes(unittest.TestCase):
         with self.assertRaises(ValueError):
             qa.manifest("0.6.15")
 
+    def test_sdk_commands_are_confined_to_the_separate_artifact(self):
+        sdk = qa.manifest(qa.SDK)
+        self.assertEqual(sdk["commands"], ["cefqa/open", "cefqa/close"])
+        self.assertEqual({**sdk, "version": qa.VERSION, "commands": []}, qa.manifest(qa.VERSION))
+        with self.assertRaises(ValueError):
+            qa.write_archive(None, Path("/unused"), None, qa.SDK)
+
     def test_checksums_and_exact_zip_entries(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

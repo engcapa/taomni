@@ -139,7 +139,8 @@ def descendants(pid: int) -> dict[int, tuple]:
     return tree
 
 
-def contained(stack: ExitStack, channel: socket.socket, desktop_pid: int) -> tuple[int, int]:
+def contained(stack: ExitStack, channel: socket.socket, desktop_pid: int,
+              *, sdk_runtime: Path | None = None) -> tuple[int, int]:
     """One pidfd from the authenticated desktop. A numeric PID alone is not a lease."""
     channel.settimeout(50)
     capacity = socket.CMSG_SPACE(CREDENTIALS.size) + socket.CMSG_SPACE(4)
@@ -166,7 +167,12 @@ def contained(stack: ExitStack, channel: socket.socket, desktop_pid: int) -> tup
     desktop = PROC / str(desktop_pid)
     require(pid > 1 and identity(root)[1] == desktop_pid, "unexpected launch parent")
     require(os.getpgid(pid) == pid, "uncontained group leader")
-    require((root / "exe").samefile(desktop / "root/usr/bin/bwrap"), "unverified isolation executable")
+    if sdk_runtime is None:
+        require((root / "exe").samefile(desktop / "root/usr/bin/bwrap"), "unverified isolation executable")
+    else:
+        require((root / "exe").samefile(sdk_runtime / "taomni_cef_host_qa")
+                and (root / "exe").samefile(desktop / "root/opt/input/images/taomni_cef_host_qa")
+                and "libcef.so" not in (root / "maps").read_text(), "unexpected SDK host")
     require(len(inner(pid)) == len(inner(desktop_pid)) and not stopped(fd, 0),
             "stale launcher identity")
     return pid, fd

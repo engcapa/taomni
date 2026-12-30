@@ -24,6 +24,7 @@ const SLUG: &str = "tao-browser";
 const PLATFORM: &str = "linux-x86_64";
 const VERSION: &str = "0.0.1-qa.1";
 const NEXT: &str = "0.0.2-qa.1";
+const SDK: &str = "0.0.3-qa.1";
 const HOST: &str = "runtime/taomni_cef_host_qa";
 const CLIENT: &str = "runtime/taomni_cef_qa";
 const INVENTORY: &str = "qa-inventory.json";
@@ -71,12 +72,16 @@ fn open_run(create: bool) -> Run {
 }
 
 fn expected(version: &str) -> ModuleManifest {
-    assert!(matches!(version, VERSION | NEXT));
+    let commands = match version {
+        VERSION | NEXT => json!([]),
+        SDK => json!(["cefqa/open", "cefqa/close"]),
+        _ => panic!("unexpected test package"),
+    };
     serde_json::from_value(json!({
         "id": "taomni-plugin-tao-browser", "slug": SLUG, "name": "Taomni CEF QA only",
         "version": version, "status": "provisional", "kind": "remote-client",
         "dataDir": "plugins/tao-browser", "coreApiVersion": "1", "platforms": [PLATFORM],
-        "entry": {"host": HOST, "protocol": 1}, "snapshot": "file", "commands": [],
+        "entry": {"host": HOST, "protocol": 1}, "snapshot": "file", "commands": commands,
         "tabs": [], "permissions": [], "legacyTables": [], "backupPaths": [], "vaultFixedKeys": []
     }))
     .unwrap()
@@ -107,6 +112,7 @@ fn package(run: &Run, version: &str) -> VerifiedPackage {
     let (base, env) = match version {
         VERSION => ("test", "TAOMNI_CEF_QA_SHA256"),
         NEXT => ("next", "TAOMNI_CEF_QA_NEXT_SHA256"),
+        SDK => ("sdk", "TAOMNI_CEF_QA_SDK_SHA256"),
         _ => unreachable!(),
     };
     let archive = run.root.join(format!("{base}.taomni-plugin"));
@@ -132,15 +138,25 @@ fn package(run: &Run, version: &str) -> VerifiedPackage {
 #[test]
 #[ignore = "requires an ephemeral Linux CEF package and an empty QA profile"]
 fn install_signed_candidate() {
+    install_initial(VERSION)
+}
+
+#[test]
+#[ignore = "requires the separate signed, two-command, Linux SDK comparison"]
+fn install_sdk_candidate() {
+    install_initial(SDK)
+}
+
+fn install_initial(version: &str) {
     let run = open_run(true);
-    let package = package(&run, VERSION);
+    let package = package(&run, version);
     let path = run.installer.stage_verified(&package).unwrap();
     let reopened = inspect_installed_with(&path, PLATFORM, &run.verifier).unwrap();
     assert_eq!(&reopened.manifest, package.manifest());
     assert_eq!(reopened.checksums, package.checksums);
     check_payload(&path, &reopened.checksums);
-    let active = run.installer.activate(SLUG, VERSION).unwrap();
-    assert_eq!(active.active_version.as_deref(), Some(VERSION));
+    let active = run.installer.activate(SLUG, version).unwrap();
+    assert_eq!(active.active_version.as_deref(), Some(version));
     assert_eq!(active.previous_version, None);
     assert_eq!(run.installer.active_pointer(SLUG).unwrap(), active);
     let retained = run.installer.root().join(SLUG).join("data");
@@ -211,12 +227,22 @@ fn verify_signed_update() {
 #[test]
 #[ignore = "requires an installed, stopped Linux CEF QA candidate"]
 fn uninstall_signed_candidate() {
+    remove_installed(VERSION)
+}
+
+#[test]
+#[ignore = "requires the separate signed, two-command, Linux SDK comparison"]
+fn uninstall_sdk_candidate() {
+    remove_installed(SDK)
+}
+
+fn remove_installed(version: &str) {
     let run = open_run(false);
-    let dir = run.installer.version_dir(SLUG, VERSION).unwrap();
+    let dir = run.installer.version_dir(SLUG, version).unwrap();
     let manifest = verify_installed_with(&dir, PLATFORM, &run.verifier).unwrap();
-    assert_eq!(manifest, expected(VERSION));
+    assert_eq!(manifest, expected(version));
     let active = run.installer.active_pointer(SLUG).unwrap();
-    assert_eq!(active.active_version.as_deref(), Some(VERSION));
+    assert_eq!(active.active_version.as_deref(), Some(version));
     let owner = run.installer.root().join(SLUG);
     let retained = owner.join("data");
     check_retained(&run);
@@ -240,7 +266,7 @@ fn uninstall_signed_candidate() {
     );
     assert!(!owner.join("versions").exists() && !owner.join("runtime").exists());
     assert_eq!(fs::read(retained.join("sentinel")).unwrap(), b"keep");
-    println!("TAOMNI_CEF_QA_REMOVED {VERSION}");
+    println!("TAOMNI_CEF_QA_REMOVED {version}");
 }
 
 #[test]

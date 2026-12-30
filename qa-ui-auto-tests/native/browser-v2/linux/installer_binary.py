@@ -14,6 +14,7 @@ from distribution import digest, regular, require
 
 PREFIX = "plugin::verify::cef_linux_qa::"
 TESTS = {"install_signed_candidate", "verify_signed_update", "uninstall_signed_candidate",
+         "install_sdk_candidate", "uninstall_sdk_candidate",
          "faults::reject_signed_update", "replacement::activate_replacement", "replacement::rollback_replacement"}
 
 

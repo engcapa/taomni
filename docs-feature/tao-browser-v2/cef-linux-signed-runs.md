@@ -289,3 +289,31 @@ export TAOMNI_QA_CEF_LINUX="matrix=${matrix}@${matrix_sha},replacement=${replace
 缺少三次完整 X11 安装映射的路径不列入 `offlineMappings`，两项均失败。即使提前退出也保留已取得的监管结果，便于区分启动问题和回收问题。原始文件缺件、摘要或来源不符仍立即报错。软件对照的套接字计数仅供诊断。任何一组普通拒绝、监管失败或桌面证据不足都不能取得启动用例通过。
 
 桌面 v6 只在软件空白入口的三次正式采样之前，等待第一次观察到 GPU 和网络的内层进程及其分叉。等待从已记录的 blank 事件起算，不到 3 秒，仍使用原来的 25 秒总时限。期间持续积累原有启动进程历史和拒绝项。最早的进程表仅用于安排采样，不能补填或替换任何一次正式检查。复核各自 PID、启动时间、父进程和观察区间。普通入口时序不变。
+
+<a id="linux-signed-20"></a>
+## 02A / 02B · 常规入口和版本替换 · 2026-12-30
+
+在 `b717d6c96` 的独立构建树执行 `cef-lifecycle20`。收据 `110cc8c235050ece75ab7e180c076b03d96594bd8a2baf5b1c42184622db481c`，重算 3,257 项输入并复核 39 个文件。空目录安装、签名升级、回退、卸载及保留数据检查完成。26 组中断均在额外清理前无残留，未伤及对照进程。两个拓扑在 X11 和 XWayland 各取得一次应答，Wayland 在小宿主和直接入口分别取得两次和一次。每组记录六次 GPU 退出。六组均未放行合成页面，受控网络计数全为零。缺少完整映射，依赖核查拒绝。
+
+`cef-replace5` 收据 `36665af49ab0f69e82ae801f5bad44c8227ddcd61accbb1c49901cb0e3c4c484`，独立签名的两份包只改变两个入口。切换后拒绝旧暂存副本，重新打开两份证明，回退成功且数据仍在。此次没有运行 CEF。
+
+固定 Chromium 版本 `5ff9b21a` 的 `gpu/ipc/service/gpu_init_2.cc` 在早期策略下先进入沙箱，再连接 Ozone 显示。默认顺序允许 SwiftShader 在要求单线程的沙箱前启动工作线程。仅切换到优化初始化实现不能解决这两个冲突，未将该开关加入候选。
+
+<a id="linux-sdk-host"></a>
+## 02B · 通过 Taomni 插件 SDK 监管签名运行时
+
+新增独立的 Linux x86_64 原型 `0.0.3-qa.1`，不写入产品目录、用户资料、菜单或注册表。两次独立 Cargo 构建使用工作区锁、Rust 1.94.0 和同一 SDK。两份宿主均为 1,850,584 字节，SHA-256 为 `7fef3d7a6df47d1c1b2a9a2559eb8ba613677a5e269c247db417378e75e42f9a`。比较 234 个文件，唯一变化为 `taomni_cef_host_qa`。固定清单 `e16cd88bfdaae2486ec6b0e34dd91f4463fcdb235822ee5744d7fd47e79fd23d`，未签名 ZIP 为 1,608,994,853 字节，SHA-256 为 `73813ccb2b12b4022291b84f54f5a8cb05bc345e6ed706130d7b2778c4d914d7`。只有此清单及此 ZIP 可在专用安装用例内使用一次性密钥签名。
+
+构建和复核入口位于 `qa-ui-auto-tests/native/browser-v2/sdk/`。以下命令沿用[桌面运行](#linux-desktop-owner)的隔离显示、只读输入、离线 Cargo 和全新输出目录。两个 Cargo 目录须独立且仅对当前非特权用户可写。先检查本地工具链、空间和 CEF 候选，再执行。
+
+```sh
+python -B host_build.py "$cargo_a" "$output_a"
+python -B host_build.py "$cargo_b" "$output_b"
+python -B review_build.py "$cache" "$output_a" "$output_b"
+python -B run_sdk.py "$desktop_checkout" "$cache" "$output_a" "$report"
+python -B review_sdk.py "$report" "$receipt_sha256"
+```
+
+单独链接的 QA 桌面程序从当前隔离资料取得既有代次，用 Core 的 `HostProcess::start_profiled` 启动已安装的 SDK 宿主。只允许两条无参数 RPC。宿主复核调用者、网络、进程组、路径、租约与身份，隔离启动仅接收空白指令的 CEF 子树，不向 CEF 传递 SDK 配置。没有一般导航或启动命令。桌面和 SDK 宿主都不得映射 libcef。观察者单独核实窗口、子进程、watchdog、进程句柄、空白像素和服务隔离记录。分别验证正常关闭、强退桌面、宿主丢失。存活的桌面需确认最终停止、代次未变并重新取得插件数据锁。原始签名安装、卸载和进程证据须独立回放。
+
+以上是执行条件。仅构建通过不能证明启动或回收。该补充对照不用于替代 TC-BV2-011 普通六组和原桌面八次启动，不具备开放页面或通过 G-CEF-01 的权限。
