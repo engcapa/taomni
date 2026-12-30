@@ -161,6 +161,13 @@ fn scrub_snapshot(target: &mut Connection, now: i64) -> Result<(), String> {
           WHERE command='domain.execute' AND receipt_json IS NOT NULL;
          UPDATE approvals SET state='expired',version=version+1 WHERE consumed_at IS NULL AND state IN ('open','allowed');
          UPDATE approvals SET canonical_args_json=NULL;
+         UPDATE approvals SET target_id='',preview_hash='',reason=NULL,action_binding_json=NULL,
+            preview_json=json_object('scope','sqlite.table.metadata.once','redacted',json('true'))
+            WHERE command='db.describe_table' AND (
+                CASE WHEN json_valid(preview_json) THEN json_extract(preview_json,'$.scope')='sqlite.table.metadata.once'
+                     ELSE 1 END
+                OR EXISTS(SELECT 1 FROM audit_log l WHERE l.operation_id=approvals.id AND l.policy='sqlite.table.receipt.v1'));
+         DELETE FROM audit_log WHERE policy='sqlite.table.receipt.v1';
          UPDATE external_mcp_write_ops SET content_text='';
          UPDATE settings SET value_json=json_set(value_json,'$.detached',json('true'))
           WHERE key GLOB 'worktree.cleanup.v1.*' AND json_valid(value_json);

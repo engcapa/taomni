@@ -4301,6 +4301,17 @@
 - `[data-testid="fleet-approval-allow"]` — interactive — F-WS-6.fleet-approval-allow
 - `[data-testid="fleet-approval-card"]` — display — F-WS-6.fleet-approval-card
 - `[data-testid="fleet-approval-deny"]` — interactive — F-WS-6.fleet-approval-deny
+- `[data-testid="fleet-sqlite-approvals"]` — display [optional] — F-WS-6.fleet-sqlite-approvals
+- `[data-testid="fleet-sqlite-prev"]` — interactive [optional] — F-WS-6.fleet-sqlite-prev
+- `[data-testid="fleet-sqlite-position"]` — display [optional] — F-WS-6.fleet-sqlite-position
+- `[data-testid="fleet-sqlite-next"]` — interactive [optional] — F-WS-6.fleet-sqlite-next
+- `[data-testid="fleet-sqlite-choice"]` — interactive [optional] — F-WS-6.fleet-sqlite-choice
+- `[data-testid="fleet-sqlite-target"]` — display [optional] — F-WS-6.fleet-sqlite-target
+- `[data-testid="fleet-sqlite-working"]` — display [optional] — F-WS-6.fleet-sqlite-working
+- `[data-testid="fleet-sqlite-receipt"]` — display [optional] — F-WS-6.fleet-sqlite-receipt
+- `[data-testid="fleet-sqlite-notice"]` — display [optional] — F-WS-6.fleet-sqlite-notice
+- `[data-testid="fleet-sqlite-refresh"]` — interactive [optional] — F-WS-6.fleet-sqlite-refresh
+- `[data-testid="fleet-sqlite-withdraw"]` — interactive [optional] — F-WS-6.fleet-sqlite-withdraw
 - `[data-testid="fleet-approval-status"]` — display — F-WS-6.fleet-approval-status
 - `[data-testid="fleet-feed-empty"]` — display — F-WS-6.fleet-feed-empty
 - `[data-testid="fleet-feed-search"]` — interactive — F-WS-6.fleet-feed-search

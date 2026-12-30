@@ -1,0 +1,759 @@
+id: TC-AGENT-226
+title: Inspect and withdraw one original SQLite table approval without replaying a consumed result
+description: Use the original main task view. Approve one request, check local authorization status, cancel and resubmit withdrawal
+  for just that ticket. Exercise older records and read back lost replies and concurrent use. Browser records are synthetic
+  and do not open SQLite or launch a Worker.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 230
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=sqlite-receipts&failure=normal
+- vault_first_run: qa-agent-226
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sqlite-choice"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlite-approvals"]'
+    contains: SQLite table approvals
+- assert_text:
+    selector: '[data-testid="fleet-sqlite-position"]'
+    contains: 1–10 of 11
+- assert_text:
+    selector: '[data-testid="fleet-approval-impact"]'
+    contains: No row values
+- assert_not_visible: '[data-testid="fleet-sqlite-withdraw"]'
+- click: '[data-testid="fleet-approval-allow"]'
+- wait_for: '[data-testid="fleet-approval-status"]'
+- assert_text:
+    selector: '[data-testid="fleet-approval-impact"]'
+    contains: This approval records your decision
+- assert_text:
+    selector: '[data-testid="fleet-sqlite-position"]'
+    contains: 1–10 of 12
+- select_option:
+    selector: '[data-testid="fleet-sqlite-choice"]'
+    value: appr-00000000000000000000000000000001
+- wait_for: '[data-testid="fleet-sqlite-receipt"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlite-receipt"]'
+    contains: Unused at the last check
+- assert_text:
+    selector: '[data-testid="fleet-sqlite-target"]'
+    contains: samples/public.db / items
+- assert_text:
+    selector: '[data-testid="fleet-sqlite-target"]'
+    contains: disp-141
+- wait_for: '[data-testid="fleet-sqlite-withdraw"]'
+- click: '[data-testid="fleet-sqlite-withdraw"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: samples/public.db / items
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: appr-00000000000000000000000000000001
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '1111111111111111111111111111111111111111111111111111111111111111'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Other approvals stay in effect
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-sqlite-notice"]'
+    contains: No withdrawal was sent
+- assert_focus_on: '[data-testid="fleet-sqlite-withdraw"]'
+- assert_no_runtime_errors: null
+- wait_for: '[data-testid="fleet-sqlite-withdraw"]'
+- click: '[data-testid="fleet-sqlite-withdraw"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-sqlite-receipt"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlite-receipt"]'
+    contains: Approval withdrawn
+- assert_not_visible: '[data-testid="fleet-sqlite-withdraw"]'
+- assert_not_visible: '[data-testid="fleet-sqlite-working"]'
+- assert_focus_on: '[data-testid="fleet-sqlite-refresh"]'
+- press:
+    selector: '[data-testid="fleet-sqlite-refresh"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-sqlite-receipt"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlite-receipt"]'
+    contains: Approval withdrawn
+- click: '[data-testid="fleet-refresh-btn"]'
+- wait_for: '[data-testid="fleet-sqlite-choice"]'
+- select_option:
+    selector: '[data-testid="fleet-sqlite-choice"]'
+    value: appr-00000000000000000000000000000001
+- wait_for: '[data-testid="fleet-sqlite-receipt"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlite-receipt"]'
+    contains: Approval withdrawn
+- assert_text:
+    selector: '[data-testid="fleet-approval-status"]'
+    contains: withdrawal was recorded
+- select_option:
+    selector: '[data-testid="fleet-sqlite-choice"]'
+    value: appr-00000000000000000000000000000002
+- wait_for: '[data-testid="fleet-sqlite-receipt"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlite-receipt"]'
+    contains: Unused at the last check
+- assert_text:
+    selector: '[data-testid="fleet-sqlite-target"]'
+    contains: samples/public.db / orders
+- assert_enabled: '[data-testid="fleet-sqlite-withdraw"]'
+- assert_no_runtime_errors: null
+- select_option:
+    selector: '[data-testid="fleet-sqlite-choice"]'
+    value: appr-00000000000000000000000000000003
+- wait_for: '[data-testid="fleet-sqlite-receipt"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlite-receipt"]'
+    contains: Delivery is unconfirmed
+- assert_not_visible: '[data-testid="fleet-sqlite-withdraw"]'
+- select_option:
+    selector: '[data-testid="fleet-sqlite-choice"]'
+    value: appr-00000000000000000000000000000004
+- wait_for: '[data-testid="fleet-sqlite-receipt"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlite-receipt"]'
+    contains: Original access could not be verified
+- assert_not_visible: '[data-testid="fleet-sqlite-withdraw"]'
+- select_option:
+    selector: '[data-testid="fleet-sqlite-choice"]'
+    value: appr-00000000000000000000000000000005
+- wait_for: '[data-testid="fleet-sqlite-receipt"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlite-receipt"]'
+    contains: expired without recorded use
+- assert_not_visible: '[data-testid="fleet-sqlite-withdraw"]'
+- assert_disabled: '[data-testid="fleet-sqlite-prev"]'
+- click: '[data-testid="fleet-sqlite-next"]'
+- assert_focus_on: '[data-testid="fleet-sqlite-choice"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlite-position"]'
+    contains: 11–12 of 12
+- assert_disabled: '[data-testid="fleet-sqlite-next"]'
+- assert_not_visible: '[data-testid="fleet-sqlite-target"]'
+- select_option:
+    selector: '[data-testid="fleet-sqlite-choice"]'
+    value: appr-00000000000000000000000000000012
+- wait_for: '[data-testid="fleet-sqlite-receipt"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlite-receipt"]'
+    contains: cannot be recalled or replayed
+- assert_text:
+    selector: '[data-testid="fleet-sqlite-target"]'
+    contains: disp-old-11
+- assert_not_visible: '[data-testid="fleet-sqlite-withdraw"]'
+- click: '[data-testid="fleet-sqlite-prev"]'
+- assert_focus_on: '[data-testid="fleet-sqlite-choice"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlite-position"]'
+    contains: 1–10 of 12
+- assert_not_visible: '[data-testid="fleet-sqlite-receipt"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=sqlite-receipts&failure=lost
+- vault_first_run: qa-agent-226
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sqlite-choice"]'
+- select_option:
+    selector: '[data-testid="fleet-sqlite-choice"]'
+    value: appr-00000000000000000000000000000002
+- wait_for: '[data-testid="fleet-sqlite-withdraw"]'
+- click: '[data-testid="fleet-sqlite-withdraw"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-sqlite-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlite-notice"]'
+    contains: Withdrawal will not retry automatically
+- assert_not_visible: '[data-testid="fleet-sqlite-withdraw"]'
+- assert_not_visible: '[data-testid="fleet-sqlite-receipt"]'
+- click: '[data-testid="fleet-sqlite-refresh"]'
+- wait_for: '[data-testid="fleet-sqlite-receipt"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlite-receipt"]'
+    contains: Approval withdrawn
+- assert_not_visible: '[data-testid="fleet-sqlite-withdraw"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=sqlite-receipts&failure=consumed
+- vault_first_run: qa-agent-226
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sqlite-choice"]'
+- select_option:
+    selector: '[data-testid="fleet-sqlite-choice"]'
+    value: appr-00000000000000000000000000000002
+- wait_for: '[data-testid="fleet-sqlite-withdraw"]'
+- click: '[data-testid="fleet-sqlite-withdraw"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-sqlite-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlite-notice"]'
+    contains: Withdrawal will not retry automatically
+- assert_not_visible: '[data-testid="fleet-sqlite-withdraw"]'
+- assert_not_visible: '[data-testid="fleet-sqlite-receipt"]'
+- click: '[data-testid="fleet-sqlite-refresh"]'
+- wait_for: '[data-testid="fleet-sqlite-receipt"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlite-receipt"]'
+    contains: Delivery is unconfirmed
+- assert_not_visible: '[data-testid="fleet-sqlite-withdraw"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=sqlite-receipts&failure=extra
+- vault_first_run: qa-agent-226
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sqlite-choice"]'
+- select_option:
+    selector: '[data-testid="fleet-sqlite-choice"]'
+    value: appr-00000000000000000000000000000002
+- wait_for: '[data-testid="fleet-sqlite-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-sqlite-notice"]'
+    contains: Could not confirm the current status
+- assert_not_visible: '[data-testid="fleet-sqlite-receipt"]'
+- assert_not_visible: '[data-testid="fleet-sqlite-withdraw"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_not_visible: '[data-testid="fleet-sqlite-approvals"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sqlite-choice"]'
+- assert_not_visible: '[data-testid="fleet-sqlite-target"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Keep the original one-time approval, review the exact target and cancel the separate withdrawal.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-DLG-04
+    - UI-DLG-05
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-DLG-09
+    - UI-DLG-12
+    - UI-PAT-06
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 12
+    - 16
+    - 22
+    - 29
+    checkpoints:
+    - step: 3
+      expectation: The isolated owner window is ready.
+    - step: 5
+      expectation: The original task can be selected.
+    - step: 7
+      expectation: The original task has a private SQLite approval list.
+    - step: 8
+      expectation: The inline panel explains its scope.
+    - step: 9
+      expectation: New requests do not count as existing owner approvals.
+    - step: 10
+      expectation: Ordinary approval still describes its limited projection.
+    - step: 11
+      expectation: No record is implicitly authorized for cancellation.
+    - step: 13
+      expectation: The open approval was handled by the original button.
+    - step: 14
+      expectation: The approval is distinct from use.
+    - step: 15
+      expectation: A newly approved record can be inspected by its original ID.
+    - step: 17
+      expectation: The original approval was checked.
+    - step: 18
+      expectation: The Worker may still collect under its original permission.
+    - step: 19
+      expectation: The exact file and table are selected.
+    - step: 20
+      expectation: The original dispatch is visible.
+    - step: 21
+      expectation: Only a matching unused approval offers withdrawal.
+    - step: 23
+      expectation: A separate owner decision is required.
+    - step: 24
+      expectation: Closing the decision is the safe keyboard default.
+    - step: 25
+      expectation: The approval target remains pinned.
+    - step: 26
+      expectation: The decision identifies one approval only.
+    - step: 27
+      expectation: The preview digest is visible before committing.
+    - step: 28
+      expectation: The limited scope is explicit.
+    - step: 30
+      expectation: Escape leaves the original request usable.
+    - step: 31
+      expectation: Keyboard focus returns to the exact withdrawal control.
+    - step: 32
+      expectation: No runtime error or unhandled late reply.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 10
+    - 11
+    - 13
+    - 14
+    - 15
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+    - 23
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 30
+    - 31
+    - 32
+  - id: R2
+    requirement: Withdraw this approval once, read it back, and verify the next request is independent.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-DLG-04
+    - UI-DLG-05
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-DLG-09
+    - UI-DLG-12
+    - UI-PAT-06
+    actions:
+    - 34
+    - 37
+    - 43
+    - 46
+    - 48
+    - 52
+    checkpoints:
+    - step: 33
+      expectation: Only a matching unused approval offers withdrawal.
+    - step: 35
+      expectation: A separate owner decision is required.
+    - step: 36
+      expectation: Closing the decision is the safe keyboard default.
+    - step: 38
+      expectation: The original approval was checked.
+    - step: 39
+      expectation: Committed withdrawal prevents later use of this approval.
+    - step: 40
+      expectation: A completed withdrawal cannot be repeated.
+    - step: 41
+      expectation: A terminal record clears the busy indication.
+    - step: 42
+      expectation: Focus reaches Check again as soon as the original receipt appears.
+    - step: 44
+      expectation: The original approval was checked.
+    - step: 45
+      expectation: Rechecking reads the committed fact without a new submission.
+    - step: 47
+      expectation: A fresh subscription has the same original table approvals.
+    - step: 49
+      expectation: The original approval was checked.
+    - step: 50
+      expectation: A new owner subscription verifies the stored withdrawal.
+    - step: 51
+      expectation: The original decision card does not describe this withdrawal as an unused approval.
+    - step: 53
+      expectation: The original approval was checked.
+    - step: 54
+      expectation: The independent orders request remains unused.
+    - step: 55
+      expectation: The next approval identifies another table.
+    - step: 56
+      expectation: The second approval has independent authority.
+    - step: 57
+      expectation: No runtime error or unhandled late reply.
+    results:
+    - 33
+    - 35
+    - 36
+    - 38
+    - 39
+    - 40
+    - 41
+    - 42
+    - 44
+    - 45
+    - 47
+    - 49
+    - 50
+    - 51
+    - 53
+    - 54
+    - 55
+    - 56
+    - 57
+  - id: R3
+    requirement: Distinguish use, inactive access, expiry and prior attempts across the ten-record boundary.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    actions:
+    - 58
+    - 62
+    - 66
+    - 71
+    - 76
+    - 81
+    checkpoints:
+    - step: 59
+      expectation: The original approval was checked.
+    - step: 60
+      expectation: Consumption never claims that the CLI received the projection.
+    - step: 61
+      expectation: A consumed result cannot be recalled.
+    - step: 63
+      expectation: The original approval was checked.
+    - step: 64
+      expectation: An unavailable original Worker cannot supply a withdrawal proof.
+    - step: 65
+      expectation: No cancellation can be inferred for an inactive record.
+    - step: 67
+      expectation: The original approval was checked.
+    - step: 68
+      expectation: Expiry and consumption remain distinct.
+    - step: 69
+      expectation: An expired approval cannot be issued again.
+    - step: 70
+      expectation: The most recent page has no newer records.
+    - step: 72
+      expectation: The last page starts at its unselected ticket picker.
+    - step: 73
+      expectation: Exactly two earlier entries remain.
+    - step: 74
+      expectation: The last page is final.
+    - step: 75
+      expectation: Changing the page clears the selected target.
+    - step: 77
+      expectation: The original approval was checked.
+    - step: 78
+      expectation: An earlier consumed authorization is read-only.
+    - step: 79
+      expectation: The historical dispatch is kept distinct from the live one.
+    - step: 80
+      expectation: The current dispatch cannot withdraw an old consumption.
+    - step: 82
+      expectation: Returning to the newest page preserves a usable keyboard focus.
+    - step: 83
+      expectation: The owner can return to the newest approvals.
+    - step: 84
+      expectation: A historical result is never attached to its neighbor.
+    - step: 85
+      expectation: No runtime error or unhandled late reply.
+    results:
+    - 59
+    - 60
+    - 61
+    - 63
+    - 64
+    - 65
+    - 67
+    - 68
+    - 69
+    - 70
+    - 72
+    - 73
+    - 74
+    - 75
+    - 77
+    - 78
+    - 79
+    - 80
+    - 82
+    - 83
+    - 84
+    - 85
+  - id: R4
+    requirement: Read back a missing withdrawal reply after a committed withdrawal.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-A11Y-02
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-PAT-06
+    actions:
+    - 86
+    - 87
+    - 89
+    - 91
+    - 93
+    - 95
+    - 98
+    - 103
+    checkpoints:
+    - step: 88
+      expectation: The isolated owner window is ready.
+    - step: 90
+      expectation: The original task can be selected.
+    - step: 92
+      expectation: The original task has a private SQLite approval list.
+    - step: 94
+      expectation: Only a matching unused approval offers withdrawal.
+    - step: 96
+      expectation: A separate owner decision is required.
+    - step: 97
+      expectation: Closing the decision is the safe keyboard default.
+    - step: 99
+      expectation: The missing confirmation is visible.
+    - step: 100
+      expectation: The UI avoids claiming the outcome or resubmitting.
+    - step: 101
+      expectation: The original confirmation cannot be replayed.
+    - step: 102
+      expectation: No terminal result is shown before a successful readback.
+    - step: 104
+      expectation: The original approval was checked.
+    - step: 105
+      expectation: Readback resolves the exact original approval.
+    - step: 106
+      expectation: Neither terminal state permits another withdrawal.
+    - step: 107
+      expectation: No runtime error or unhandled late reply.
+    results:
+    - 88
+    - 90
+    - 92
+    - 94
+    - 96
+    - 97
+    - 99
+    - 100
+    - 101
+    - 102
+    - 104
+    - 105
+    - 106
+    - 107
+  - id: R5
+    requirement: Read back a missing withdrawal reply after the original Worker used the approval first.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-A11Y-02
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-PAT-06
+    actions:
+    - 108
+    - 109
+    - 111
+    - 113
+    - 115
+    - 117
+    - 120
+    - 125
+    checkpoints:
+    - step: 110
+      expectation: The isolated owner window is ready.
+    - step: 112
+      expectation: The original task can be selected.
+    - step: 114
+      expectation: The original task has a private SQLite approval list.
+    - step: 116
+      expectation: Only a matching unused approval offers withdrawal.
+    - step: 118
+      expectation: A separate owner decision is required.
+    - step: 119
+      expectation: Closing the decision is the safe keyboard default.
+    - step: 121
+      expectation: The missing confirmation is visible.
+    - step: 122
+      expectation: The UI avoids claiming the outcome or resubmitting.
+    - step: 123
+      expectation: The original confirmation cannot be replayed.
+    - step: 124
+      expectation: No terminal result is shown before a successful readback.
+    - step: 126
+      expectation: The original approval was checked.
+    - step: 127
+      expectation: Readback resolves the exact original approval.
+    - step: 128
+      expectation: Neither terminal state permits another withdrawal.
+    - step: 129
+      expectation: No runtime error or unhandled late reply.
+    results:
+    - 110
+    - 112
+    - 114
+    - 116
+    - 118
+    - 119
+    - 121
+    - 122
+    - 123
+    - 124
+    - 126
+    - 127
+    - 128
+    - 129
+  - id: R6
+    requirement: Reject a response containing unknown data and leave the previous table unselected.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    actions:
+    - 130
+    - 131
+    - 133
+    - 135
+    - 137
+    - 142
+    - 144
+    checkpoints:
+    - step: 132
+      expectation: The isolated owner window is ready.
+    - step: 134
+      expectation: The original task can be selected.
+    - step: 136
+      expectation: The original task has a private SQLite approval list.
+    - step: 138
+      expectation: The reply must satisfy the complete contract.
+    - step: 139
+      expectation: The owner sees an actionable local failure.
+    - step: 140
+      expectation: No partial result is rendered.
+    - step: 141
+      expectation: Unverified status cannot authorize a withdrawal.
+    - step: 143
+      expectation: Another task cannot inspect the original approval.
+    - step: 145
+      expectation: Returning to the task requires a fresh choice.
+    - step: 146
+      expectation: No file target survives navigation.
+    - step: 147
+      expectation: No runtime error or unhandled late reply.
+    results:
+    - 132
+    - 134
+    - 136
+    - 138
+    - 139
+    - 140
+    - 141
+    - 143
+    - 145
+    - 146
+    - 147
+  visual:
+  - check: Inspect the inline table approval review in both themes and at the font-size endpoints
+    method: manual
+    reason: Use English and Chinese, narrow layouts and long file, table, approval and dispatch IDs. Confirm wrapping, readable
+      contrast, ten records per page, focus return, Tab, Shift+Tab, Enter, Space and Escape. During a delayed withdrawal move to the table selector and verify that the reply leaves focus there. Verify IME and menu
+      key delivery without duplicate actions.
+  native:
+  - check: Run the existing matching CLI and UDS workflow with a disposable profile and SQLite image
+    method: external
+    reason: Require orchestration_native_sqlite_worker_withdraw_and_consumption_have_distinct_owner_receipts on Linux. Verify
+      the first sqlite-describe only requests permission, the owner can withdraw exactly one request, and the other projection
+      is consumed only once. Reopen the same profile. Verify both distinct terminal records, no CLI replay, no default expressions,
+      private rows, logs or lease exposure. Preserve the tested binary and source identity.
+  - check: Check original main ownership, exact targeting, IPC, native cancellation and backup behavior
+    method: external
+    reason: Use disposable Linux and macOS QA builds and synthetic files. Preserve the ordinary single-table main approval,
+      worker grant, read-only profile, hidden window, other subscription, changed branch and file, sidecars, rejection after
+      expiry, lease replacement, Vault, race, interruption after commit and recovery. The backup must not contain approval
+      previews, bound arguments or receipt authority. Verify physical keys, Escape, operating system menus and focus in the
+      host WebView. Windows must preserve the existing session API without offering the Unix-only control.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CTL-01
+- UI-DLG-04
+- UI-DLG-05
+- UI-DLG-06
+- UI-DLG-07
+- UI-DLG-09
+- UI-DLG-12
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-06
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

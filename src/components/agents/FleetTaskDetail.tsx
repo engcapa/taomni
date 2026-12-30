@@ -6,6 +6,7 @@ import { canApproveLocal, localAction, localApprovals } from "../../lib/orchestr
 import { FleetLocalAction } from "./FleetLocalAction";
 import { databaseTask, databaseOptions, selectedDatabase, objectAction, remoteAction } from "../../lib/orchestration/databaseSession";
 import { FleetDatabaseSession } from "./FleetDatabaseSession";
+import { FleetSqliteReceipts } from "./FleetSqliteReceipts";
 import { useBranchApproval } from "./FleetBranchPlan";
 import { useDelegateReview } from "./FleetDelegatePlan";
 import { canReviewModel } from "../../lib/orchestration/modelReview";
@@ -544,6 +545,9 @@ export function FleetTaskDetail({
       {database && !task.planOnly && label === "main" && !locked && connected && run &&
         <FleetDatabaseSession key={JSON.stringify([generation, epoch, task.id, task.revision, task.activeDispatchId, task.dispatchState, task.state, task.agentId, run.state, database, dbAllowed])}
           generation={generation} epoch={epoch} task={task} readOnly={readOnly || !dbAllowed || run.state !== "active"} />}
+      {connected && !readOnly && !locked && label === "main" && run && !task.planOnly &&
+        <FleetSqliteReceipts key={JSON.stringify([generation, epoch, task.runId, task.id])}
+          task={task} active={run.state === "active"} />}
       {approval && <fieldset disabled={readOnly} className="min-w-0 space-y-2">
         {total > 1 && <div className="flex flex-wrap items-center gap-2">
           <Button data-testid="fleet-approval-prev" disabled={index === 0 || !!busyAction}

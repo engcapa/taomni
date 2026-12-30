@@ -13,16 +13,35 @@ pub(crate) async fn orchestration_workbook_session(
         .map_err(|_| "orch.error.sessionReadUnavailable".into())
 }
 
+// Strict, disjoint envelopes. The owner operation neither accepts a
+// Worker session command nor exposes a database projection.
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+pub(crate) enum DatabaseEndpoint {
+    #[cfg(unix)]
+    Owner(crate::orchestration::sqlite_object_service::owner::Request),
+    Session(crate::orchestration::worker_sessions::Request),
+}
+
 #[tauri::command]
 pub(crate) async fn orchestration_database_session(
     window: WebviewWindow,
     state: State<'_, AppState>,
-    request: crate::orchestration::worker_sessions::Request,
+    request: DatabaseEndpoint,
 ) -> Result<serde_json::Value, String> {
+    use crate::orchestration;
     let owner = state.core.orchestration.service().clone();
-    crate::orchestration::worker_sessions::execute(owner, window.label(), request)
-        .await
-        .map_err(|_| "orch.error.sessionReadUnavailable".into())
+    match request {
+        DatabaseEndpoint::Session(request) => {
+            orchestration::worker_sessions::execute(owner, window.label(), request).await
+        }
+        #[cfg(unix)]
+        DatabaseEndpoint::Owner(request) => {
+            orchestration::sqlite_object_service::owner::execute(owner, window.label(), request)
+                .await
+        }
+    }
+    .map_err(|_| "orch.error.sessionReadUnavailable".into())
 }
 
 #[tauri::command]

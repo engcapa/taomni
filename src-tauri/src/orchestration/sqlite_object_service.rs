@@ -21,6 +21,11 @@ use std::sync::{
 };
 use std::time::{Duration, Instant};
 
+#[cfg(unix)]
+pub(crate) mod owner;
+mod receipt;
+mod record;
+
 pub(super) const ACTION: &str = "db.describe_table";
 
 pub(super) fn matches_request(actor: &AuthenticatedPrincipal, req: &OrchestrationRequest) -> bool {
@@ -44,8 +49,10 @@ fn expired() -> OrchestrationError {
     OrchestrationError::new(ErrorCode::Expired, false, "orch.error.approvalExpired")
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(PartialEq, Eq)]
 struct Target {
+    lease: [u8; 32],
+    coordinator: String,
     run: String,
     task: String,
     dispatch: String,
@@ -138,42 +145,9 @@ impl OrchestrationService {
     ) -> Result<Target, OrchestrationError> {
         self.sqlite_epoch(epoch)?;
         super::admission::authorize(store, actor, req)?;
+        let (target, grant) = self.sqlite_dispatch(store, actor, epoch)?;
         let now = store.authorization_now(now_ms());
-        let caller = super::authority::resolve_bound_caller(store, actor)?;
-        if actor.role != PrincipalRole::Worker
-            || caller.task_role != "worker"
-            || actor.channel != "local-ipc"
-        {
-            return Err(denied());
-        }
-        let rows = store
-            .conn
-            .prepare(
-                "SELECT d.epoch,w.worktree_path,COALESCE(t.branch,'(worktree)')
-             FROM dispatches d JOIN tasks t ON t.id=d.task_id AND t.active_dispatch_id=d.id
-             JOIN worktrees w ON w.owner_dispatch_id=d.id AND w.run_id=t.run_id AND w.task_id=t.id
-             WHERE d.id=?1 AND d.state='active' AND d.fenced_at IS NULL AND w.quarantined=0",
-            )
-            .and_then(|mut stmt| {
-                stmt.query_map([&caller.dispatch_id], |r| {
-                    Ok((
-                        r.get::<_, i64>(0)?,
-                        r.get::<_, String>(1)?,
-                        r.get::<_, String>(2)?,
-                    ))
-                })?
-                .collect::<rusqlite::Result<Vec<_>>>()
-            })
-            .map_err(|e| store_err("find scoped SQLite worktree", e))?;
-        let [(attempt_epoch, root, branch)] = rows.as_slice() else {
-            return Err(denied());
-        };
-        let (grant, effective_root) =
-            resolve_caller_grant_and_root(store, actor, ACTION, None, epoch, false, now)?;
-        if effective_root.as_deref() != Some(root) {
-            return Err(denied());
-        }
-        let path = Path::new(root).join(input.path);
+        let path = target.root.join(input.path);
         authorize_domain_action(
             store,
             &grant,
@@ -194,21 +168,86 @@ impl OrchestrationService {
             epoch,
             now,
         )?;
-        Ok(Target {
+        Ok(target)
+    }
+
+    // A desktop receipt check needs the live dispatch and lineage, not file
+    // contents. Keep all path checks on the actual Worker read above.
+    fn sqlite_dispatch(
+        &self,
+        store: &OrchestrationStore,
+        actor: &AuthenticatedPrincipal,
+        epoch: u64,
+    ) -> Result<(Target, super::policy::GrantScope), OrchestrationError> {
+        self.sqlite_epoch(epoch)?;
+        let now = store.authorization_now(now_ms());
+        let caller = super::authority::resolve_bound_caller(store, actor)?;
+        if actor.role != PrincipalRole::Worker
+            || caller.task_role != "worker"
+            || actor.channel != "local-ipc"
+        {
+            return Err(denied());
+        }
+        let (mut original, lease, lease_expiry) = self.leases.current_worker(
+            self.generation(),
+            self.instance_id(),
+            &caller.dispatch_id,
+            actor.epoch.ok_or_else(denied)?,
+            now,
+        )?;
+        // Authentication time changes between CLI commands. The principal,
+        // task, run, generation, dispatch, epoch and unique live lease must not.
+        original.authenticated_at_ms = actor.authenticated_at_ms;
+        if &original != actor || original.subject != format!("worker:{}", caller.task_id) {
+            return Err(denied());
+        }
+        let rows = store
+            .conn
+            .prepare(
+                "SELECT d.epoch,w.worktree_path,COALESCE(t.branch,'(worktree)'),r.coordinator_principal
+             FROM dispatches d JOIN tasks t ON t.id=d.task_id AND t.active_dispatch_id=d.id
+             JOIN runs r ON r.id=t.run_id AND r.state='active'
+             JOIN worktrees w ON w.owner_dispatch_id=d.id AND w.run_id=t.run_id AND w.task_id=t.id
+             WHERE d.id=?1 AND d.state='active' AND d.fenced_at IS NULL AND w.quarantined=0",
+            )
+            .and_then(|mut stmt| {
+                stmt.query_map([&caller.dispatch_id], |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, String>(3)?,
+                    ))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()
+            })
+            .map_err(|e| store_err("find scoped SQLite worktree", e))?;
+        let [(attempt_epoch, root, branch, coordinator)] = rows.as_slice() else {
+            return Err(denied());
+        };
+        let (grant, effective_root) =
+            resolve_caller_grant_and_root(store, actor, ACTION, None, epoch, false, now)?;
+        if effective_root.as_deref() != Some(root) {
+            return Err(denied());
+        }
+        let target = Target {
             grant_fingerprint: super::grant_lineage::dispatch_binding(
                 store,
                 &caller.run_id,
                 &caller.dispatch_id,
                 now,
             )?,
-            grant_expiry: grant.expires_at_ms,
+            lease,
+            coordinator: coordinator.clone(),
+            grant_expiry: grant.expires_at_ms.min(lease_expiry),
             run: caller.run_id,
             task: caller.task_id,
             dispatch: caller.dispatch_id,
             epoch: *attempt_epoch,
             root: PathBuf::from(root),
             branch: branch.clone(),
-        })
+        };
+        Ok((target, grant))
     }
 
     pub(super) fn read_sqlite_object(
@@ -226,6 +265,7 @@ impl OrchestrationService {
             }
             if let Some(id) = input.approval {
                 check_ticket(store, target, &target_id, id, false)?;
+                receipt::require(store, target, epoch, id, false)?;
             }
             Ok(())
         };
@@ -234,6 +274,7 @@ impl OrchestrationService {
             let target = self.sqlite_target(&store, actor, req, &input, epoch)?;
             if let Some(id) = input.approval {
                 check_ticket(&store, &target, &target_id, id, false)?;
+                receipt::require(&store, &target, epoch, id, false)?;
             }
             target
         };
@@ -278,7 +319,7 @@ impl OrchestrationService {
         })?;
         // Geometry and exact content are re-queried on each attempt; any
         // file or schema drift invalidates the old approval's canonical hash.
-        let (_, result, ticket) = self.commit(|store| {
+        let (_, result, ticket) = self.commit_admitted("domain.execute", epoch, |store| {
             check(store, &target)?;
             let now = store.authorization_now(now_ms());
             let principal_key = format!("{}:{}",actor.channel,actor.subject);
@@ -292,6 +333,7 @@ impl OrchestrationService {
                 let seq = store.append_event(Some(&target.run), &target.dispatch, target.epoch, "domain.sqlite_metadata_read",
                     &json!({"taskId":target.task,"approvalId":id,"action":ACTION}), now)
                     .map_err(|e|store_msg_err(&e))?;
+                receipt::consumed(store,&target,epoch,id,seq)?;
                 let mut result = projected.value;
                 result["state"] = json!("completed");
                 (seq, result, id.to_owned())
@@ -306,13 +348,22 @@ impl OrchestrationService {
                     run_id: target.run.clone(), task_id: target.task.clone(), dispatch_id: target.dispatch.clone(),
                     target_id: target_id.clone(), command: ACTION.into(), canonical_args: args,
                     person_only: true, owner_label: "main".into(), expires_at_ms: Some(expires_at),
-                    preview: json!({"summary":projected.value.to_string(),"target":target_id,"branch":target.branch,"scope":"sqlite.table.metadata.once"}),
+                    preview: json!({"summary":projected.value.to_string(),"target":target_id,"branch":target.branch,"scope":"sqlite.table.metadata.once","receiptVersion":1}),
                 };
                 let (id, hash, seq) = store.create_approval(&plan, now)?;
+                receipt::issued(store, &target, epoch, &id, &hash, &plan, seq)?;
                 (seq, json!({"state":"approval_required","approvalId":id,"previewHash":hash}), id)
             };
             // Never replay approved schema metadata from persistent receipts.
             store.idempotency_commit(&principal_key,&req.command,&req.request_id,&ticket,&json!({"domainReceiptRedacted":true}))?;
+            if self.sqlite_target(store, actor, req, &input, epoch)? != target {
+                return Err(denied());
+            }
+            if input.approval.is_some() {
+                receipt::require(store, &target, epoch, &ticket, true)?;
+            } else {
+                receipt::pending(store, &target, epoch, &ticket)?;
+            }
             self.sqlite_epoch(epoch)?;
             Ok((seq,result,ticket))
         })?;
@@ -323,8 +374,9 @@ impl OrchestrationService {
         if input.approval.is_some() {
             check_ticket(&store, &target, &target_id, &ticket, true)?;
             store.verify_consumed_approval_live(&ticket, now_ms())?;
+            receipt::require(&store, &target, epoch, &ticket, true)?;
         }
-        self.sqlite_epoch(epoch)?;
+        let _gate = self.authority_guard("domain.execute", epoch)?;
         Ok((
             store.watermark_seq().map_err(|e| store_msg_err(&e))?,
             result,
@@ -338,7 +390,7 @@ fn canonical_args(
     projection: &Projection,
     epoch: u64,
 ) -> Value {
-    json!({"engine":"sqlite","dbPath":input.path,"tableName":input.table,
+    json!({"receiptVersion":1,"engine":"sqlite","dbPath":input.path,"tableName":input.table,
         "worktreeRoot":target.root,"fileIdentity":projection.file_id,"imageSha256":projection.image_sha256,
         "projection":projection.value,"vaultEpoch":epoch,"grantFingerprint":target.grant_fingerprint})
 }

@@ -62,6 +62,8 @@ export function FleetApproval({ approval, branch, busy, decide, readOnly = false
   const expired = approval.state === "expired" || (open && elapsed);
   const preview = approval.preview;
   const sqlite = preview?.scope === "sqlite.table.metadata.once";
+  const receipts = useOrchestrationStore((s) => s.capabilities.includes("sqlite.ownerReceipt"));
+  const localReceipt = sqlite && preview?.receiptVersion === 1 && receipts && !readOnly;
   const mainOnly = privatePreview(approval);
   const valid = !!approval.previewHash && !!preview && typeof preview.summary === "string" &&
     !!preview.summary.trim() && preview.target === approval.targetId && preview.branch === branch;
@@ -129,9 +131,11 @@ export function FleetApproval({ approval, branch, busy, decide, readOnly = false
         </> : <div role="status">
           <span data-testid="fleet-approval-status" className="inline-flex items-center gap-1.5 font-medium">
             <CheckCircle2 className="size-3.5" />
-            {t(approval.state === "allowed" ? "orchestration.approvalAllowed" : "orchestration.approvalDenied")}
+            {t(localReceipt && approval.decision === "withdrawn" ? "orchestration.sqliteWithdrawDecision"
+              : localReceipt && approval.state === "allowed" ? "orchestration.sqliteOriginalDecision"
+              : approval.state === "allowed" ? "orchestration.approvalAllowed" : "orchestration.approvalDenied")}
           </span>
-          {approval.state === "allowed" && <p>{t("orchestration.noReceipt")}</p>}
+          {approval.state === "allowed" && <p>{t(localReceipt ? "orchestration.sqliteDecision" : "orchestration.noReceipt")}</p>}
         </div>}
       </div>
     </section>

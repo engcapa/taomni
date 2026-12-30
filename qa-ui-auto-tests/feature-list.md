@@ -18300,6 +18300,50 @@ controls:
 - id: fleet-approval-deny
   selector: '[data-testid="fleet-approval-deny"]'
   kind: interactive
+- id: fleet-sqlite-approvals
+  selector: '[data-testid="fleet-sqlite-approvals"]'
+  kind: display
+  optional: true
+- id: fleet-sqlite-prev
+  selector: '[data-testid="fleet-sqlite-prev"]'
+  kind: interactive
+  optional: true
+- id: fleet-sqlite-position
+  selector: '[data-testid="fleet-sqlite-position"]'
+  kind: display
+  optional: true
+- id: fleet-sqlite-next
+  selector: '[data-testid="fleet-sqlite-next"]'
+  kind: interactive
+  optional: true
+- id: fleet-sqlite-choice
+  selector: '[data-testid="fleet-sqlite-choice"]'
+  kind: interactive
+  optional: true
+- id: fleet-sqlite-target
+  selector: '[data-testid="fleet-sqlite-target"]'
+  kind: display
+  optional: true
+- id: fleet-sqlite-working
+  selector: '[data-testid="fleet-sqlite-working"]'
+  kind: display
+  optional: true
+- id: fleet-sqlite-receipt
+  selector: '[data-testid="fleet-sqlite-receipt"]'
+  kind: display
+  optional: true
+- id: fleet-sqlite-notice
+  selector: '[data-testid="fleet-sqlite-notice"]'
+  kind: display
+  optional: true
+- id: fleet-sqlite-refresh
+  selector: '[data-testid="fleet-sqlite-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-sqlite-withdraw
+  selector: '[data-testid="fleet-sqlite-withdraw"]'
+  kind: interactive
+  optional: true
 - id: fleet-approval-status
   selector: '[data-testid="fleet-approval-status"]'
   kind: display
@@ -23330,6 +23374,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R976–R980 的 TC-AGENT-226 核对 Unix 主窗口 SQLite 单表授权。本人逐项选择待用和已终结的授权，保留原审批入口，确认撤回一张仍待领取的票据。分开核对已消耗、送达未知、撤回、原权限失效和过期，覆盖取消、分页、缺失回执与并发竞争。Linux CLI、真实 IPC 和还原需独立托管证据。
 
 R971–R975 的 TC-AGENT-225 核对本期已出资且个人限额到期的原组成员。独立订阅仍需有效，所有退出户逐一同意，未用额度不转给其余出资户。真实受签回执和原子核销需另行托管。
 

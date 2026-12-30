@@ -105,11 +105,16 @@ impl OrchestrationStore {
                     "CREATE INDEX IF NOT EXISTS dispatch_acp_activity
                      ON events(entity_id,generation,revision,seq) WHERE event_type='dispatch.acp_background'", []
                 ).map_err(|e|super::scheduler::store_err("index active ACP background evidence",e))?;
-                #[cfg(target_os = "linux")]
+                #[cfg(unix)]
                 store.conn.execute(
                     "CREATE INDEX IF NOT EXISTS dispatch_resident_decision
                      ON events(entity_id,generation,run_id,seq) WHERE event_type='approval.decided'", []
-                ).map_err(|e|super::scheduler::store_err("index resident ACP decisions",e))?;
+                ).map_err(|e|super::scheduler::store_err("index local approval decisions",e))?;
+                #[cfg(unix)]
+                store.conn.execute(
+                    "CREATE INDEX IF NOT EXISTS approval_sqlite_history ON events(entity_id,generation,run_id,seq)
+                     WHERE event_type IN ('approval.opened','domain.sqlite_metadata_read','approval.sqlite_withdrawn')", []
+                ).map_err(|e|super::scheduler::store_err("index private SQLite decisions",e))?;
                 store.conn.execute(
                     "CREATE INDEX IF NOT EXISTS worktree_observation_receipt ON audit_log(operation_id)", []
                 ).map_err(|e|super::scheduler::store_err("index checkout observation receipts",e))?;

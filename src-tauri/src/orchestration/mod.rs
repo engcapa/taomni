@@ -197,7 +197,7 @@ pub mod service_client;
 mod session_grants;
 pub mod spike;
 mod sqlite_object_projection;
-mod sqlite_object_service;
+pub(crate) mod sqlite_object_service;
 mod sqlite_readonly;
 pub mod store;
 pub mod supervisor;

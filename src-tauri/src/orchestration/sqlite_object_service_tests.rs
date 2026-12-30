@@ -4,10 +4,14 @@ use crate::orchestration::contract::{
 };
 use std::{fs, os::unix::fs::symlink};
 
+#[path = "sqlite_object_service/owner_tests.rs"]
+mod owner_tests;
+
 struct Fixture {
     _dir: tempfile::TempDir,
     root: PathBuf,
-    service: OrchestrationService,
+    service: Arc<OrchestrationService>,
+    lease: crate::orchestration::ipc::ProxyLease,
     human: AuthenticatedPrincipal,
     worker: AuthenticatedPrincipal,
     dispatch: String,
@@ -21,7 +25,14 @@ impl Fixture {
     fn with_persistence(persistent: bool) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap().join("worktree");
-        fs::create_dir(&root).unwrap();
+        use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+        fs::DirBuilder::new().mode(0o700).create(&root).unwrap();
+        fs::OpenOptions::new()
+            .mode(0o600)
+            .create_new(true)
+            .write(true)
+            .open(root.join("data.db"))
+            .unwrap();
         let conn = rusqlite::Connection::open(root.join("data.db")).unwrap();
         conn.execute_batch("CREATE TABLE items(id INTEGER PRIMARY KEY, name TEXT DEFAULT 'private_default'); INSERT INTO items VALUES(1,'private_row'); CREATE TABLE unselected(private_column BLOB); CREATE VIEW view_items AS SELECT * FROM items;").unwrap();
         drop(conn);
@@ -31,8 +42,8 @@ impl Fixture {
             OrchestrationService::open_in_memory("sqlite-object").unwrap()
         };
         let human = AuthenticatedPrincipal::desktop_human("main", now_ms());
-        let (run,dispatch,epoch) = service.commit(|s| {
-            let (run,_) = s.create_run("human", &CreateRunParams {
+        let (run,dispatch,epoch,task) = service.commit(|s| {
+            let (run,_) = s.create_run("desktop-human", &CreateRunParams {
                 project_id:root.to_string_lossy().into_owned(),base_ref:"main".into(),objective:"Read table metadata".into(),lead_agent:"Claude Code".into(),policy_ref:None
             },now_ms())?;
             let (task,_,_) = s.create_task(&CreateTaskParams {
@@ -47,10 +58,25 @@ impl Fixture {
                  VALUES('sqlite-wt',?1,?2,?3,?3,'taomni/read','0123456789abcdef0123456789abcdef01234567',?4,?5)",
                 params![run,task,root.to_str().unwrap(),claim.dispatch_id,now_ms()]
             ).map_err(|e|store_err("setup SQLite object fixture",e))?;
-            Ok((run,claim.dispatch_id,claim.epoch))
+            Ok((run,claim.dispatch_id,claim.epoch,task))
         }).unwrap();
+        let subject = format!("worker:{task}");
+        let lease = service
+            .leases
+            .issue(
+                subject.clone(),
+                PrincipalRole::Worker,
+                service.generation(),
+                service.instance_id(),
+                Some(run.clone()),
+                Some(dispatch.clone()),
+                epoch as u64,
+                "cli",
+                now_ms(),
+            )
+            .unwrap();
         let worker = AuthenticatedPrincipal {
-            subject: "worker".into(),
+            subject,
             role: PrincipalRole::Worker,
             channel: "local-ipc".into(),
             device_id: None,
@@ -63,7 +89,8 @@ impl Fixture {
         Self {
             _dir: dir,
             root,
-            service,
+            service: Arc::new(service),
+            lease,
             human,
             worker,
             dispatch,

@@ -127,6 +127,7 @@ impl OrchestrationService {
         if label == "main" && self.is_primary_writer() && !self.read_only && !self.is_vault_locked()
         {
             snapshot.capabilities.push("session.devBrowser".into());
+            snapshot.capabilities.push("sqlite.ownerReceipt".into());
             #[cfg(target_os = "linux")]
             {
                 snapshot.capabilities.push("notes.ownerWrite".into());

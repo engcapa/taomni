@@ -1,4 +1,5 @@
 import { sampleTask } from "./orchestrationSampleInput";
+import { subscribeSqliteReceipts } from "./orchestrationSqliteReceipt";
 import { prepareComparisonFixture, subscribeComparisonFixture } from "./orchestrationComparison";
 import { ptyMultiple, ptyPreset, ptyViewportFixture } from "./orchestrationAccounts";
 import type {
@@ -404,6 +405,7 @@ export function subscriptionFixture(
     },
   };
   if (fixture === "history-index") subscribeComparisonFixture(state, snapshot);
+  if (fixture === "sqlite-receipts") subscribeSqliteReceipts(state, snapshot);
   return snapshot;
 }
 
