@@ -26,6 +26,9 @@ def result(layout, action):
         data["reportedExit"] = observed
     if action in ("stopped-owner-loss", "blank-stopped-owner-loss"):
         data.update(stoppedEntry=5, stoppedThreads=13)
+    if "stopped-client-" in action:
+        data.update(stoppedClient=engine, stoppedThreads=13)
+        data["exitStatuses"][str(engine)] = killed
     if action.endswith("-stall"):
         heartbeat = action == "heartbeat-stall"
         data.update(paused=True, timeout="heartbeat-deadline" if heartbeat else "control-deadline",
@@ -59,7 +62,7 @@ class DisruptionProofs(unittest.TestCase):
                         self.assertFalse(accepted(dict(data, reportedExit=18), topology, scenario))
 
     def test_fixed_scenarios_and_no_direct_engine_loss(self):
-        self.assertEqual(len(actions("host")), 12)
+        self.assertEqual(len(actions("host")), 16)
         self.assertEqual(len(actions("direct")), 10)
         self.assertNotIn("blank-engine-loss", actions("direct"))
         self.assertEqual(target_role("blank-owner-loss"), "controller")
@@ -99,6 +102,31 @@ class DisruptionProofs(unittest.TestCase):
                     for extra in (dict(paused=True), dict(expiryMs=0), dict(timeout="control-deadline"),
                                   dict(exitStatuses={"4": -9, "5": 119})):
                         self.assertFalse(accepted({**ordinary, **extra}, topology, live))
+
+    def test_host_loss_must_prove_the_stopped_engine_was_reaped(self):
+        for prefix in ("", "blank-"):
+            for target in ("entry", "owner"):
+                case = f"{prefix}stopped-client-{target}-loss"
+                data = result("host", case)
+                statuses = data["exitStatuses"]
+                with self.subTest(case=case):
+                    self.assertIn(case, actions("host"))
+                    self.assertNotIn(case, actions("direct"))
+                    self.assertEqual(data["target"], 5 if target == "entry" else 4)
+                    self.assertTrue(accepted(data, "host", case))
+                    for status in (0, 119, -9.0, None, -15, False):
+                        changed = {**statuses, "6": status}
+                        self.assertFalse(accepted(dict(data, exitStatuses=changed), "host", case))
+                    for changes in (
+                        dict(stoppedThreads=True), dict(stoppedThreads=0), dict(stoppedEntry=5),
+                        dict(stoppedClient=5), dict(stoppedClient=6.0), dict(target=6),
+                        dict(exitStatuses={"4": statuses["4"], "5": -9}),
+                        dict(exitStatuses={"4": statuses["4"], "5": 120, "6": -9}),
+                    ):
+                        self.assertFalse(accepted({**data, **changes}, "host", case))
+                    live = prefix + target + "-loss"
+                    sample = result("host", live)
+                    self.assertFalse(accepted(dict(sample, stoppedClient=6), "host", live))
 
     def test_require_real_deadline_and_never_send_navigation(self):
         for action in ("startup-stall", "heartbeat-stall"):

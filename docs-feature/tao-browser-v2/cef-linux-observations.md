@@ -426,4 +426,44 @@ Each authenticated QA2 heartbeat returns `pong/` followed by 18 lowercase hex di
 | QA 0.0.1-qa.1 ZIP, 1,607,133,687 bytes | `b410b7ae33223a9ab46c2ecc04bf47a1f5679eb477ca842c7927c388f764d193` |
 | QA 0.0.2-qa.1 ZIP, 1,607,133,687 bytes | `603649ae5f33350387e871cffc7cf64c3f8c61dbacc3f4223e8b3d803ef6bc4b` |
 
-The earlier `ffbe5607` build above was superseded before execution. Use these pins for the signed controls and the new ZIP for the distinct runtime upgrade. Discard the local QA key after packaging. These digests record build output only. Rebuild, installation, supervision, isolation and cleanup are pending. G-CEF-01 stays blocked.
+The earlier `ffbe5607` build above was superseded before execution. Use these pins for the signed controls and the new ZIP for the distinct runtime upgrade. Discard the local QA key after packaging. These digests record build output only. [The independent rebuild](#linux-counter-rebuild) is recorded separately. Installation, supervision, isolation and cleanup require their own signed run. G-CEF-01 stays blocked.
+
+<a id="linux-loss-recheck"></a>
+### 02A / 02B · Owner exit and frame replay for the prior GPU build
+
+The last run of the [early GPU build](#linux-gpu-early) used the [stopped-entry controls](#linux-stopped-owner). It began at 02:02:07 UTC and finished at 03:09:30 on 2026-12-30. This predates the child counters, full-size window, compiled-input binding, thread and system-library evidence. Keep its historical replay separate.
+
+| Local evidence | Value |
+|---|---|
+| Receipt | `05d785da0ec545d42e9d530d40e599f9abd0d6c3286ffb7625382e7fd624060b` |
+| Rust test image | `d4122aba825b26470a236204390780d4a14568931fffbd92459209e51e9d0dab` |
+| Original controller replay | 205 source inputs and 35 files. Six ordinary sessions and 22 supervision cases |
+| Installation | Empty profile, 11 materialization rejections, three rejected updates, upgrade to the second version, rollback, uninstall and cleanup. Both versions carry the same program images |
+| Admission | Blocked in all six sessions before sending any fixture. Three heartbeats per entry and all six stopped and exited. No remaining child before cleanup |
+| Supervision | 21/22. The live direct entry returned 119 after losing its controller following the blank heartbeat. The stopped direct entry at the same point returned −9. All four stopped entries returned −9. The live-control signal remains unconfirmed |
+
+Only direct X11 and direct XWayland matched the blank control. The hosted X11 and XWayland rows include missing process data and could not establish the required ownership. For each native Wayland entry, six of seven buffer samples differed from white by 305,012 bytes and the other by 305,018 bytes. Inner regions accounted for 142,708 and 142,714 bytes respectively.
+
+The 18 process samples include 18 network rows and 14 GPU rows with the second filter and shared PID, user and network namespaces. There are also 32 unclassified rows, 18 zygotes with the explicit exclusion, 36 other zygote rows without the second filter and three renderer warnings about feature settings. These are repeated observations. Their counts cannot identify distinct processes. The older controller did not save per-role system-library hashes. A later verifier cannot reconstruct them from this archive.
+
+<a id="linux-counter-rebuild"></a>
+### 02A · Rebuild and dependency verification for the launch observer
+
+At `11abb1bc0`, two separate compilations of the [observer](#linux-launch-intents) reported the same 234 files, both executable hashes and the same inventory. The 159 Linux harness tests passed, including the native message ordering checks and the controller and replay denial cases. Running `storage_controls.py` reached real ENOSPC on the disposable 2 MiB mount and preserved the prior version through an interruption, refusal to replace and successful retry. An owner-only directory on the kernel's noexec mount accepted a storage check and refused a runtime check. The directory was removed.
+
+| Checked local artifact | SHA-256 |
+|---|---|
+| Notices, 488 credit entries and 480 distinct titles | `4cc994b30ecde3fe098cb795c15663b10a384358449cda8339751ca7e259af18` |
+| Schema-checked CycloneDX, 267 components and six dependency groups | `c1f10cee168e685668f0374eb05de465ddd6c60f9a74f1732c51878fb784feec` |
+| Debian amd64 receiver, 81 libraries and 68 packages | `4184bcbaa06fbcb4bc8b1b2469f43f94899c98d23c84dc56fbb583a995a024a6` |
+
+The receiver is a static inventory of this host. The separate per-process review requires matching samples. Codec availability, redistribution rights and supported operating systems still need their own evidence.
+
+<a id="linux-stopped-client"></a>
+### 02B · Verify both links in the small host process tree
+
+The original 22 controls still require their own exit evidence. In the small-host layout they cannot tell whether an unresponsive CEF client could outlive the host, since a responsive client can also discover a closed socket.
+
+Four additional X11 controls exercise the installed client before and after the blank heartbeat. After checking the parent, start time and actual executable, the observer stops only the client. Two matching snapshots must show every client thread stopped. The observer then terminates either the small host or the controller using its verified PID handle. It never sends a fatal signal to the stopped client.
+
+In both cases the subreaper must collect that client's own signal 9 status. After controller loss it must also collect the host's signal 9. After direct host loss the controller must collect and report the host status and exit normally. Empty process lists alone cannot pass. Replay requires all 26 controls, each with a distinct action and topology, attributable stops, no fixture release, no survivors before cleanup and an intact unrelated sibling. The four new controls await a signed run. This does not alter the packaged executables or admit the fixed page.

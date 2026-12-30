@@ -70,9 +70,9 @@ class Evidence(unittest.TestCase):
     def test_summary_cannot_claim_a_different_disruption_or_hide_its_measurements(self):
         raw = dict(action="stopped-owner-loss", topology="direct", scope="authenticated-startup",
                    stoppedEntry=5, stoppedThreads=22, failure="unconfirmed-parent-death", exitMs=67.4)
-        summary = dict(raw, receipt="a"*64, passed=False, timeout=None, expiryMs=None)
+        summary = dict(raw, receipt="a"*64, passed=False, timeout=None, expiryMs=None, stoppedClient=None)
         check_disruption(summary, raw, False)
-        for key, value in (("action", "owner-loss"), ("stoppedEntry", 5.0), ("stoppedThreads", 1),
+        for key, value in (("action", "owner-loss"), ("stoppedClient", 6), ("stoppedEntry", 5.0), ("stoppedThreads", 1),
                            ("scope", "blank-and-heartbeat"), ("timeout", "control-deadline"),
                            ("exitMs", 1), ("expiryMs", 3000), ("failure", None), ("passed", True)):
             with self.subTest(key=key), self.assertRaises(ValueError):
@@ -84,10 +84,14 @@ class Evidence(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     check_disruption(missing, raw, False)
 
-    def test_all_twenty_two_disruption_cases_are_mandatory_and_unique(self):
+    def test_all_disruption_cases_are_mandatory_and_unique(self):
         entries = [{"topology": layout, "action": action} for layout in ("host", "direct")
                    for action in actions(layout)]
-        self.assertEqual(len(controls(entries)), 22)
+        self.assertEqual(len(controls(entries)), 26)
+        prior = [item for item in entries if "stopped-client-" not in item["action"]]
+        self.assertEqual(len(prior), 22)
+        with self.assertRaises(ValueError):
+            controls(prior)
         original = [item for item in entries if "stopped-" not in item["action"]]
         self.assertEqual(len(original), 18)
         with self.assertRaises(ValueError):

@@ -10,14 +10,17 @@ from sandbox_observer import require
 
 
 STOPPED_LOSSES = ("stopped-owner-loss", "blank-stopped-owner-loss")
+STOPPED_CLIENT_LOSSES = ("stopped-client-entry-loss", "blank-stopped-client-entry-loss",
+                         "stopped-client-owner-loss", "blank-stopped-client-owner-loss")
 MAX_THREADS = 4096
 
 
 def actions(topology: str) -> tuple[str, ...]:
     require(topology in ("host", "direct"), "invalid-topology")
     losses = ("owner-loss", "entry-loss") + (("engine-loss",) if topology == "host" else ())
+    client_controls = STOPPED_CLIENT_LOSSES if topology == "host" else ()
     return (*losses, *("blank-" + case for case in losses), "startup-stall",
-            "heartbeat-stall", "blank-close-1", "blank-close-2", *STOPPED_LOSSES)
+            "heartbeat-stall", "blank-close-1", "blank-close-2", *STOPPED_LOSSES, *client_controls)
 
 
 def needs_blank(case: str) -> bool:
@@ -65,6 +68,22 @@ def expect_expiry(case: str, link, clock: Clock) -> dict:
     raise ValueError("unexpected-response-during-stall")
 
 
+def confirmed_stop(data: dict, case: str, statuses: dict) -> bool:
+    """A stopped process can neither read EOF nor perform cooperative cleanup."""
+    client_stop = case in STOPPED_CLIENT_LOSSES
+    fields = {"stoppedClient", "stoppedEntry", "stoppedThreads"}
+    observed = fields.intersection(data)
+    if case not in STOPPED_LOSSES and not client_stop:
+        return not observed
+    key = "stoppedClient" if client_stop else "stoppedEntry"
+    pid = data["client" if client_stop else "entry"]
+    count = data.get("stoppedThreads")
+    status = statuses.get(str(pid))
+    return (observed == {key, "stoppedThreads"} and type(data[key]) is int and data[key] == pid
+            and type(count) is int and 0 < count <= MAX_THREADS
+            and type(status) is int and status == -signal.SIGKILL)
+
+
 def accepted(data: dict, layout: str, case: str) -> bool:
     """Confirm the expected failure and the unrelated sibling's normal exit."""
     if layout not in ("direct", "host") or case not in actions(layout):
@@ -95,12 +114,11 @@ def accepted(data: dict, layout: str, case: str) -> bool:
     status = statuses.get(str(controller))
     if type(status) is not int or status != (killed if controller_loss else 0):
         return False
-    if case in STOPPED_LOSSES:
-        count = data.get("stoppedThreads")
-        if (type(count) is not int or not 0 < count <= MAX_THREADS
-                or type(data.get("stoppedEntry")) is not int or data["stoppedEntry"] != entry):
-            return False
-    elif "stoppedEntry" in data or "stoppedThreads" in data:
+    if not confirmed_stop(data, case, statuses):
+        return False
+    # The controller alone reaps its entry while still alive. A second status
+    # for that PID from the subreaper would contradict the exit report.
+    if not controller_loss and str(entry) in statuses:
         return False
     if not case.endswith("-stall") and any(k in data for k in ("timeout", "paused", "expiryMs")):
         return False

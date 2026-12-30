@@ -159,7 +159,7 @@ def installation(directory: Archive, record: dict):
 
 def check_disruption(item: dict, raw: dict, passed: bool):
     require(item.get("passed") is passed, "loss outcome mismatch")
-    for key in ("action", "topology", "scope", "stoppedEntry", "stoppedThreads", "timeout",
+    for key in ("action", "topology", "scope", "stoppedEntry", "stoppedClient", "stoppedThreads", "timeout",
                 "expiryMs", "failure", "exitMs"):
         value = raw.get(key)
         require(key in item and type(item[key]) is type(value) and item[key] == value,

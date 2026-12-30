@@ -19,8 +19,10 @@ import time
 from control import launch, STATE, stop
 from control_clock import Clock
 from control_scenarios import (
-    MAX_THREADS, STOPPED_LOSSES, actions, expect_expiry, expected_proof, needs_blank, target_role,
+    STOPPED_CLIENT_LOSSES, STOPPED_LOSSES, actions, expect_expiry, expected_proof,
+    needs_blank, target_role,
 )
+from control_targets import pause_entry, terminate
 from sandbox_observer import (
     CLIENT, HOST, RUNTIME, environment, identity, loopback_only, processes, require,
 )
@@ -115,61 +117,6 @@ def wait_for_exit(sentinel: int, started: int, seconds: float):
     return statuses, sorted(get_processes(sentinel, started))
 
 
-def terminate(pid: int, expected: tuple[int, int]):
-    descriptor = os.pidfd_open(pid)
-    try:
-        require(identity(Path("/proc") / str(pid))[:2] == expected, "replaced-target")
-        signal.pidfd_send_signal(descriptor, signal.SIGKILL)
-    finally:
-        os.close(descriptor)
-
-
-def stopped_group(entry: Path, expected: tuple[int, int]) -> int | None:
-    """Prove a group stop, including workers that could still handle socket EOF."""
-    snapshots = []
-    for _ in range(2):
-        started, parent, phase = identity(entry)
-        require((started, parent) == expected, "changed-target")
-        if phase != "T":
-            return None
-        threads = {}
-        for task in (entry / "task").iterdir():
-            require(task.name.isdecimal() and len(threads) < MAX_THREADS, "unexpected-task-list")
-            try:
-                birth, owner, state = identity(task)
-            except (FileNotFoundError, ProcessLookupError):
-                return None
-            if owner != parent or state != "T":
-                return None
-            threads[int(task.name)] = birth
-        if threads.get(int(entry.name)) != started:
-            return None
-        snapshots.append(threads)
-    return len(snapshots[0]) if snapshots[0] == snapshots[1] else None
-
-
-def pause_entry(pid: int, expected: tuple[int, int], *, group: bool = False) -> int:
-    descriptor = os.pidfd_open(pid)
-    try:
-        entry = Path("/proc") / str(pid)
-        require(identity(entry)[:2] == expected, "replaced-target")
-        signal.pidfd_send_signal(descriptor, signal.SIGSTOP)
-        deadline = time.monotonic() + 2
-        while time.monotonic() < deadline:
-            started, parent, phase = identity(entry)
-            require((started, parent) == expected, "changed-target")
-            if phase == "T":
-                if not group:
-                    return 1
-                count = stopped_group(entry, expected)
-                if count is not None:
-                    return count
-            time.sleep(0.01)
-        raise ValueError("entry-did-not-pause")
-    finally:
-        os.close(descriptor)
-
-
 def exercise(report, sentinel: int, started: int):
     observer, owned = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET | socket.SOCK_CLOEXEC)
     topology = report["topology"]
@@ -212,6 +159,14 @@ def exercise(report, sentinel: int, started: int):
                 count = pause_entry(entry, table[entry][:2], group=True)
                 require(owned_entry(entry, supervisor, role) == table[entry][0], "entry-replaced")
                 report.update(stoppedEntry=entry, stoppedThreads=count)
+            elif action in STOPPED_CLIENT_LOSSES:
+                # Stop only CEF. Losing the small host directly and losing
+                # its controller must each terminate this second hop.
+                require(host and target in (entry, supervisor), "wrong-client-stop-target")
+                count = pause_entry(engine, table[engine][:2], group=True)
+                require(owned_entry(engine, entry, CLIENT) == table[engine][0], "engine-replaced")
+                require(owned_entry(entry, supervisor, HOST) == table[entry][0], "entry-replaced")
+                report.update(stoppedClient=engine, stoppedThreads=count)
             terminate(target, table[target][:2])
         if target != supervisor:
             observer.sendall(b"wait")
@@ -225,6 +180,8 @@ def exercise(report, sentinel: int, started: int):
         require(not residue, "surviving-entry")
         expected = -signal.SIGKILL if target == supervisor else 0
         require(statuses.get(supervisor) == expected, "unconfirmed-controller-exit")
+        if action in STOPPED_CLIENT_LOSSES:
+            require(statuses.get(engine) == -signal.SIGKILL, "unconfirmed-client-parent-death")
         if target == supervisor:
             require(statuses.get(entry) == -signal.SIGKILL, "unconfirmed-parent-death")
         elif action.startswith("blank-close"):
