@@ -19,7 +19,7 @@ use uuid::Uuid;
 mod opening;
 #[path = "restricted_predecessor.rs"]
 mod predecessor;
-pub(in crate::orchestration) use predecessor::OriginalFunding;
+pub(in crate::orchestration) use predecessor::{OriginalFunding, Unused};
 
 type Result<T> = std::result::Result<T, OrchestrationError>;
 fn reset_required() -> OrchestrationError {

@@ -16939,6 +16939,14 @@ controls:
   selector: '[data-testid="fleet-limited-original-group"]'
   kind: display
   optional: true
+- id: fleet-unused-check
+  selector: '[data-testid="fleet-unused-check"]'
+  kind: interactive
+  optional: true
+- id: fleet-unused-evidence
+  selector: '[data-testid="fleet-unused-evidence"]'
+  kind: display
+  optional: true
 - id: fleet-limited-recheck
   selector: '[data-testid="fleet-limited-recheck"]'
   kind: interactive
@@ -22438,6 +22446,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R871–R875 的 TC-AGENT-205 核对原组从未动用的个人限额。原登录、零占用、本人逐户和总额许可、旧期证据与回执分别校验。真实部署、撤销、迟到费用和并发须托管。
 
 R866–R870 的 TC-AGENT-204 核对原发布前后已有独立证据的 Unix Git 冲突阶段。本人确认后按匿名序号只读比较基线、本侧及对侧和工作文件，覆盖多文件、单侧缺失、磁盘删除、过期、撤回与错配拒绝，原隔离与清理限制保持不变。TC-UIC-DLG-agent-retained-conflicts-browser 复核本窗口对话框和焦点。真实 Git、进程退出和权限另需受控托管证据。
 

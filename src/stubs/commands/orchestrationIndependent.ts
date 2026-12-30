@@ -61,6 +61,13 @@ function evidence(header: Header, account: Budget, mode: string, group = false):
   }
   if (header.turns === 1 && mode === "restricted" && !frozen) {
     const row: IndependentAccount = { ...rows[1], state: "current" };
+    if (new URLSearchParams(window.location.search).has("unusedLimit")) {
+      return { accounts: [row], gap, ambiguous, frozen, allCurrent: true, previousFunding: "6".repeat(64),
+        payerHistory: [{ accountAlias: row.accountAlias, earlier: null }],
+        unusedAccounts: [{ accountAlias: "1".repeat(16), provider: "claude-code", issuerAlias: "2".repeat(16),
+          limitNano: "4000000001", resetAtMs: Date.UTC(2098, 6, 1), sourceReview: "7".repeat(64) }],
+        asOfMs: Date.now(), comparison: { ...comparison, accounts: 1, windows: [{ ...comparison.windows[1], turns: 1 }] } };
+    }
     const earlier = new URLSearchParams(window.location.search).has("earlierPaid");
     return { accounts: [row], gap, ambiguous, frozen, allCurrent: true, previousFunding: "6".repeat(64),
       ...(earlier ? { priorUsage: { settledNano: "1000000000", turns: 2, periods: 1 } } : {}),
@@ -73,7 +80,9 @@ function evidence(header: Header, account: Budget, mode: string, group = false):
 export function independentFixture(operation: Record<string, unknown>, run: Budget, account: Budget) {
   const mode = independentMode();
   if (!mode || run.resetAtMs > Date.now()) throw new Error();
-  const group = operation.type === "recheckGroup";
+  const retiring = operation.type === "recheckUnused";
+  const group = operation.type === "recheckGroup" || retiring;
+  if (group && retiring !== new URLSearchParams(location.search).has("unusedLimit")) throw new Error();
   if (operation.type === "begin" || operation.type === "recheck" || group) {
     if (group && (!run.restrictedFunding || operation.previousFunding !== run.restrictedFunding.review
       || operation.previousAccounts !== 2 || run.restrictedFunding.accounts !== 2)) throw new Error();
@@ -87,7 +96,7 @@ export function independentFixture(operation: Record<string, unknown>, run: Budg
       resetAtMs: run.resetAtMs, limit: 1024 };
     if (mode === "limit") return { ...common, status: "limit", turns: 1025 };
     if (mode === "absent") return { ...common, status: "absent", turns: 1 };
-    const header = { ...common, turns: single ? 1 : mode === "bulk" ? 131 : account.carryReview ? 4 : 2,
+    const header = { ...common, turns: single || retiring ? 1 : mode === "bulk" ? 131 : account.carryReview ? 4 : 2,
       ticket: crypto.randomUUID(), checked: 0, expiresAtMs: Date.now() + 300000 };
     pending = { group, phase: "reading", header, account: account.renewalReview };
     return { ...header, status: "scanning", selecting: false };
@@ -176,16 +185,18 @@ let limited: { exitingAccounts?: string[]; group: boolean; header: Header; terms
 // the real writer and is deliberately unavailable to a browser example.
 export function restrictedFixture(op: Record<string, unknown>, run: Budget, account: Budget) {
   if (independentMode() !== "restricted" || run.resetAtMs > Date.now()) throw new Error();
-  if (op.type === "begin" || op.type === "recheck" || op.type === "recheckGroup" || op.type === "recheckSubset") {
+  const retiring = op.type === "recheckUnused";
+  if (op.type === "begin" || op.type === "recheck" || op.type === "recheckGroup" || op.type === "recheckSubset" || retiring) {
+    if (retiring !== new URLSearchParams(location.search).has("unusedLimit")) throw new Error();
     const subset = op.type === "recheckSubset";
-    if ((op.type === "recheckGroup" || subset) && (!run.restrictedFunding || op.previousFunding !== run.restrictedFunding.review
+    if ((op.type === "recheckGroup" || subset || retiring) && (!run.restrictedFunding || op.previousFunding !== run.restrictedFunding.review
       || op.previousAccounts !== 2 || run.restrictedFunding.accounts !== 2)) throw new Error();
     if (op.type === "recheck" && (!run.restrictedFunding || op.previousFunding !== run.restrictedFunding.review)) throw new Error();
     if (op.scopeKey !== run.scopeKey || op.runId !== "run-billing-1" || op.renewalReview !== run.renewalReview
       || run.carryReview || account.carryReview) throw new Error();
     const terms = op.terms as { limitNano: string; resetAtMs: number };
     const header = { scopeKey: run.scopeKey, target: { runId: op.runId }, renewalReview: run.renewalReview,
-      resetAtMs: run.resetAtMs, checked: 0, turns: op.type === "recheck" ? 1 : 2, limit: 1024, ticket: crypto.randomUUID(),
+      resetAtMs: run.resetAtMs, checked: 0, turns: op.type === "recheck" || retiring ? 1 : 2, limit: 1024, ticket: crypto.randomUUID(),
       expiresAtMs: Date.now() + 299_000 };
     const entries = op.exitingAccounts;
     if (subset && (!Array.isArray(entries) || entries.length !== 1
@@ -210,6 +221,12 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
   }
   limited = { group, header, terms, exitingAccounts };
   const view = evidence(header, account, "restricted", group);
+  if (view.unusedAccounts) return { ...header, terms, ...view, status: "review", review: "8".repeat(64),
+    validUntilMs: end, consents: [
+      { type: "continue", accountAlias: view.accounts[0].accountAlias, reference: "f".repeat(64),
+        limitNano: "4000000001", settledNano: "1000000000", remainingNano: "3000000001", turns: 1, resetAtMs: end },
+      { type: "unused", original: view.unusedAccounts[0], reference: "a".repeat(64) },
+    ] };
   return { ...header, terms, ...view, ...(exitingAccounts ? { exitingAccounts } : {}),
     status: "review", review: "8".repeat(64), validUntilMs: end,
     consents: view.accounts.map((a, i) => ({ accountAlias: a.accountAlias, reference: String(i).repeat(64),

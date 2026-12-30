@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { billingIdentifier } from "./billingTerms";
-import { validIndependentEvidence, type IndependentEvidence, type IndependentTarget } from "./independentPeriods";
+import { originalPayers, validIndependentEvidence, type UnusedAccount, type IndependentEvidence, type IndependentTarget } from "./independentPeriods";
 import { checkedProgress, PERIOD_LIMIT, samePeriodTarget, type PeriodProgress } from "./periodScan";
 import { fields, uuid } from "./workerOperation";
 
@@ -10,7 +10,8 @@ type AccountUse = {
 } & ({ type: "continue" } | {
   type: "carry" | "leave"; earlierNano: string; earlierTurns: number; earlierPeriods: number;
 });
-type Consent = { accountAlias: string; reference: string } & (
+type Consent = { type: "unused"; original: UnusedAccount; reference: string }
+  | { accountAlias: string; reference: string } & (
   { type: "exclude" } | (Terms & ({ type: "include" } | AccountUse))
 );
 type Selection = { exitingAccounts?: string[] };
@@ -22,7 +23,7 @@ type Page = PeriodProgress & Omit<IndependentTarget, "runId"> & {
   status: string; target: { runId: string }; terms: Terms; limit: number;
 };
 type Receipt<T> = Selection & Pick<RestrictedReview, "review" | "terms" | "ticket" | "consents"> & {
-  previousFunding?: string; previousAccounts?: number;
+  retireUnused?: true; previousFunding?: string; previousAccounts?: number;
   status: "applied"; operationId: string; scopeKey: string; renewalReview: string; budget: T;
 };
 type Outcome = { progress: PeriodProgress; offer?: RestrictedReview };
@@ -45,7 +46,7 @@ export function eligibleForRebuild(e: IndependentEvidence) {
 function validSelection(s: Rebuild) {
   const exits = s.exitingAccounts;
   if (!Object.hasOwn(s, "exitingAccounts")) return true;
-  if (!s.evidence.payerHistory || !Array.isArray(exits) || !exits.length || exits.length >= s.evidence.accounts.length) return false;
+  if (s.evidence.unusedAccounts || !s.evidence.payerHistory || !Array.isArray(exits) || !exits.length || exits.length >= s.evidence.accounts.length) return false;
   const sorted = s.evidence.accounts.map((a) => a.accountAlias).filter((alias) => exits.includes(alias));
   return sorted.length === exits.length && sorted.every((alias, i) => alias === exits[i]);
 }
@@ -75,13 +76,13 @@ function identical(a: unknown, b: unknown): boolean {
 function permitted(source: Rebuild, value: RestrictedReview) {
   if (!sameSelection(source, value) || !uuid(value.ticket) || !digest(value.review) || value.review === source.evidence.previousFunding || !same(value.terms, source.terms)
     || !future(value.validUntilMs) || !future(value.expiresAtMs)
-    || !Array.isArray(value.consents) || value.consents.length !== source.evidence.accounts.length) return false;
+    || !Array.isArray(value.consents) || value.consents.length !== source.evidence.accounts.length + (source.evidence.unusedAccounts?.length ?? 0)) return false;
   let total = 0n;
   let earliest = Infinity;
   const references = new Set<string>();
   for (const [i, account] of source.evidence.accounts.entries()) {
     const row = value.consents[i];
-    if (!row || row.accountAlias !== account.accountAlias || !digest(row.reference)
+    if (!row || row.type === "unused" || row.accountAlias !== account.accountAlias || !digest(row.reference)
       || references.has(row.reference)) return false;
     references.add(row.reference);
     if (!account.current) {
@@ -117,6 +118,13 @@ function permitted(source: Rebuild, value: RestrictedReview) {
     // ledger can supply their USD settlement, never a renderer exchange rate.
     if (!exiting) total += BigInt(row.remainingNano);
   }
+  for (const [i, original] of (source.evidence.unusedAccounts ?? []).entries()) {
+    const row = value.consents[source.evidence.accounts.length + i];
+    if (!row || row.type !== "unused" || !fields(row, 3) || !identical(row.original, original)
+      || !digest(row.reference) || references.has(row.reference) || original.resetAtMs < source.terms.resetAtMs) return false;
+    references.add(row.reference);
+    earliest = Math.min(earliest, original.resetAtMs);
+  }
   return value.validUntilMs === earliest && total >= BigInt(source.terms.limitNano);
 }
 
@@ -138,10 +146,11 @@ export async function inspectRestricted(generation: string, source: Rebuild, pre
   if (!generation || !validSource(source)) throw new Error();
   const { runId, scopeKey, renewalReview, terms, evidence } = source;
   const prior = evidence.previousFunding;
-  const group = evidence.payerHistory?.length;
+  const group = originalPayers(evidence);
   const exits = source.exitingAccounts;
   const r = await request<Page & IndependentEvidence & RestrictedReview>(generation, previous
     ? { type: "advance", ticket: previous.ticket, checked: previous.checked }
+    : evidence.unusedAccounts ? { type: "recheckUnused", runId, scopeKey, renewalReview, terms, previousFunding: prior, previousAccounts: group }
     : exits ? { type: "recheckSubset", runId, scopeKey, renewalReview, terms, previousFunding: prior,
       previousAccounts: group, exitingAccounts: exits }
     : group ? { type: "recheckGroup", runId, scopeKey, renewalReview, terms, previousFunding: prior, previousAccounts: group }
@@ -152,8 +161,8 @@ export async function inspectRestricted(generation: string, source: Rebuild, pre
     || r.turns < (prior ? 1 : 2) || !same(r.terms, terms)) throw new Error();
   const progress = checkedProgress(r, previous);
   if (r.status === "scanning" && r.checked < r.turns && fields(r, exits ? 12 : 11)) return { progress };
-  if (!previous || r.status !== "review" || !fields(r, (exits ? 24 : group ? 23 : prior ? 22 : 21) + Number(!!evidence.priorUsage))
-    || !identical(evidence.payerHistory, r.payerHistory)
+  if (!previous || r.status !== "review" || !fields(r, (exits || evidence.unusedAccounts ? 24 : group ? 23 : prior ? 22 : 21) + Number(!!evidence.priorUsage))
+    || !identical(evidence.payerHistory, r.payerHistory) || !identical(evidence.unusedAccounts, r.unusedAccounts)
     || r.previousFunding !== prior || !identical(evidence.priorUsage, r.priorUsage) || r.checked !== r.turns || r.asOfMs < evidence.asOfMs
     || !validIndependentEvidence(r, source.resetAtMs, r.turns) || !eligibleForRebuild(r)
     || !identical(evidence.comparison, r.comparison) || !identical(evidence.accounts, r.accounts)
@@ -167,14 +176,17 @@ export async function confirmRestricted<T>(generation: string, source: Rebuild, 
   const { ticket, terms, review, consents } = offer;
   const { scopeKey, renewalReview } = source;
   const previousFunding = source.evidence.previousFunding;
-  const previousAccounts = source.evidence.payerHistory?.length;
+  const previousAccounts = originalPayers(source.evidence);
+  const retireUnused = !!source.evidence.unusedAccounts;
   const r = await request<Receipt<T>>(generation, {
     type: "confirm", ticket, terms, review, consents, scopeKey, renewalReview, confirmed: true, restrictDispatch: true,
     ...(previousFunding ? { previousFunding } : {}),
     ...(previousAccounts ? { previousAccounts } : {}),
     ...(source.exitingAccounts ? { exitingAccounts: source.exitingAccounts } : {}),
+    ...(retireUnused ? { retireUnused: true } : {}),
   });
-  if (!fields(r, source.exitingAccounts ? 12 : previousAccounts ? 11 : previousFunding ? 10 : 9)
+  if (!fields(r, source.exitingAccounts || retireUnused ? 12 : previousAccounts ? 11 : previousFunding ? 10 : 9)
+    || Object.hasOwn(r, "retireUnused") !== retireUnused || (retireUnused && r.retireUnused !== true)
     || !sameSelection(source, r) || r.previousAccounts !== previousAccounts
     || Object.hasOwn(r, "previousAccounts") !== (previousAccounts !== undefined)
     || r.previousFunding !== previousFunding || r.status !== "applied" || !uuid(r.operationId) || r.operationId === ticket || r.ticket !== ticket

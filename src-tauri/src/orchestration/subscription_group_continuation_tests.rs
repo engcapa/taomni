@@ -5,6 +5,8 @@ use crate::orchestration::budget_cycles::restricted::OriginalFunding;
 
 #[path = "subscription_subset_tests.rs"]
 mod subset;
+#[path = "subscription_unused_tests.rs"]
+mod unused;
 
 const NEXT: &str = "7777777777777777777777777777777777777777777777777777777777777777";
 

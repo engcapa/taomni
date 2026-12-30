@@ -1,4 +1,8 @@
 export const directLimitEN = {
+  unusedCheck: "Check for unused original limits",
+  unusedNext: "Renew with paying accounts only",
+  unusedVerified: "Checked {count} original accounts. Only {paid} paid in this period. Exclude all unused limits ({unused}) from future funding. Prior approval {review}",
+  unusedMember: "Exclude {provider} account {account} with issuer {issuer}. No reservation or payment has used this limit. Keep its personal USD {amount} limit through {end}. None is available to the next run period.",
   limitedSubset: "Choose accounts to leave next period",
   limitedChooseExits: "Select the accounts that will stop funding this run. Keep at least one payer. Past payments and personal limits stay with each account.",
   limitedExit: "Remove {provider} account {account} with issuer {issuer} from the next period.",
@@ -65,6 +69,10 @@ export const directLimitEN = {
 };
 
 export const directLimitZHCN: typeof directLimitEN = {
+  unusedCheck: "核对从未动用的原个人限额",
+  unusedNext: "仅使用本期出资户的余额续期",
+  unusedVerified: "已核对原有 {count} 个账户，本期实际付款 {paid} 户。移除其余 {unused} 户从未动用的出资额度。上次批准记录 {review}",
+  unusedMember: "下一期排除 {provider} 账户 {account}，签发方 {issuer}。此限额从未用于预留或付款。个人限额 {amount} 美元保留至 {end}，不得为运行的下一期出资。",
   limitedSubset: "选择退出下一期的账户",
   limitedChooseExits: "请选择下一期停止为此次运行出资的账户。至少保留一户，历史付款和个人限额仍归原账户。",
   limitedExit: "下一期移除 {provider} 账户 {account}，签发方 {issuer}。",

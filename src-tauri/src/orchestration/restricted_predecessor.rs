@@ -1,11 +1,15 @@
 //! Resolve exactly the original contributor set after the restricted
 //! run closes. Its approval constrains a new decision, never grants one.
 use super::{
-    Funding, Identity, Member, OrchestrationStore, Result, billing_admission, latest,
+    Funding, Identity, Member, OrchestrationStore, Result, billing_admission, hash, latest,
     reset_required,
 };
 use rusqlite::params;
 use std::collections::BTreeSet;
+
+#[path = "restricted_unused.rs"]
+mod unused;
+pub(in crate::orchestration) use unused::Unused;
 
 pub(in crate::orchestration) struct OriginalFunding {
     scope: String,

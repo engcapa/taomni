@@ -49,6 +49,10 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Consent {
         reset_at_ms: i64,
         reference: String,
     },
+    Unused {
+        original: super::Unused,
+        reference: String,
+    },
     Exclude {
         account_alias: String,
         reference: String,

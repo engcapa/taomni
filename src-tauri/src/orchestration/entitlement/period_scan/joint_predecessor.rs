@@ -10,6 +10,7 @@ pub(super) struct Previous {
     pub(super) review: String,
     count: usize,
     exits: Option<Vec<String>>,
+    retire_unused: bool,
 }
 
 impl Previous {
@@ -26,6 +27,7 @@ impl Previous {
             review: review.to_owned(),
             count: group.unwrap_or(1),
             exits: None,
+            retire_unused: false,
         })
     }
 
@@ -53,6 +55,16 @@ impl Previous {
         Ok(prior)
     }
 
+    pub(super) fn remove_unused(review: &str, count: usize) -> Result<Self> {
+        let mut prior = Self::confirmed(review, Some(count))?;
+        prior.retire_unused = true;
+        Ok(prior)
+    }
+
+    pub(super) fn retiring(&self) -> bool {
+        self.retire_unused
+    }
+
     pub(super) fn exits(&self) -> Option<&Vec<String>> {
         self.exits.as_ref()
     }
@@ -70,7 +82,11 @@ impl Previous {
     }
 
     pub(super) fn accepts(&self, count: usize) -> bool {
-        self.count == count
+        if self.retiring() {
+            (1..self.count).contains(&count)
+        } else {
+            self.count == count
+        }
     }
 
     pub(super) fn read(
@@ -111,13 +127,15 @@ impl Previous {
         }
         let source = self.read(s, &format!("run:{run_id}"), reset, now)?;
         let mut history = Vec::new();
+        let mut scopes = Vec::new();
+        let mut paying = Vec::new();
         let mut combined = 0usize;
         for row in accounts {
             if row["state"] != "current" {
                 return Err(changed());
             }
             let alias = row["accountAlias"].as_str().ok_or_else(changed)?;
-            let (member, _, _, _) = limits::current_member(
+            let (member, _, _, scope) = limits::current_member(
                 s,
                 run_id,
                 reset,
@@ -132,11 +150,26 @@ impl Previous {
                 .ok_or_else(changed)?;
             let prior = member.prior_summary()?.map(|(settled, turns, periods)|
                 json!({"settledNano":settled,"turns":turns,"periods":periods}));
+            if self.retiring() {
+                scopes.push(scope);
+                paying.push(member);
+            }
             if self.group().is_some() {
                 history.push(json!({"accountAlias":alias, "earlier":prior}));
             } else if let Some(earlier) = prior {
                 view["priorUsage"] = earlier;
             }
+        }
+        if self.retiring() {
+            let unused = source.retiring(s, &scopes, &paying, now)?;
+            if unused.iter().any(|entry| {
+                accounts
+                    .iter()
+                    .any(|row| row["accountAlias"] == entry.account_alias)
+            }) {
+                return Err(changed());
+            }
+            view["unusedAccounts"] = json!(unused);
         }
         if self.group().is_some() {
             view["payerHistory"] = json!(history);
