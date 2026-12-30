@@ -50,3 +50,17 @@ and verifies unchanged inputs before writing `observation.json`.
 Pre-input accessibility observations may precede first paint. Keep
 failed observations for diagnosis. These local records cannot substitute
 for hosted verification, other desktops or a packaged upgrade.
+
+## Compare Linux Core case receipts with a selected plan
+
+[review_runs.py](review_runs.py) reconciles the two execution modes of a local Linux QA selection. Use a clean, pinned checkout and an explicit Linux selection from `qa_ui_auto.ci plan --scope selected --platforms linux --native-release` containing both modes. Keep the plan and its SHA-256 from planning. Provide the original run directories, including failed attempts, beneath each checkout's `qa-ui-auto-report`. If Native was built and executed in another clean checkout at the same revision, pass that root separately. Supply the independently recorded binary digest from that build for all Native attempts.
+
+```sh
+suite=qa-ui-auto-tests/native/browser-v2/lifecycle/linux-core
+python -B "$suite/review_runs.py" --checkout "$browser_root" --head "$commit" \
+  --plan "$plan" --plan-sha256 "$plan_digest" \
+  --native-checkout "$native_root" --binary-sha256 "$binary_digest" \
+  "$browser_run" "$native_run"
+```
+
+The report covers only the supplied runs. Exit 0 requires every planned case in each mode to have passed on all supplied attempts. Exit 1 returns the same report with omissions, failures, skips or conflicting outcomes. Exit 2 rejects inconsistent evidence. Reconcile older inputs against their own checkout and plan. The checkout identifies the comparison inputs. A matching source, runner and case digest does not prove which Git revision was checked out at execution. This is a local diagnosis. Hosted checks, visual review, signed package acceptance and G-CEF-01 remain separate.

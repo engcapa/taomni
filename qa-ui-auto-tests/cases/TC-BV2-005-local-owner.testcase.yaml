@@ -5,7 +5,8 @@ description: >-
   workspace project tree opens an HTML file with declared local CSS/image
   resources after restoring the previous layout with its project root expanded,
   reopens the same document without duplicating its owner, opens
-  a separate .htm file, closes both and reopens the second source. Check
+  a separate .htm file, closes both, removes the pending reference without
+  opening it and reopens the second source. Check
   opaque frame, actual CSS, PNG and SVG pixels, zero loopback requests beyond the control and original bytes. A seeded recovery list must
   expose only durable local references and require an explicit reopen. Native uses package preview;
   browser uses the fixture renderer. Both verify the independent offline owner
@@ -96,6 +97,19 @@ steps:
 - assert_browser_tabs: {label: bv2-local-after-close, same_ids_as: bv2-local-first, kind_counts: {local: 1}, active_kind: local, unique_ids: true}
 - assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
 - click: '[data-testid="html-document-tab"][data-active="true"] [data-testid="html-document-close"]'
+- wait_for: '[data-testid="html-pending-card"]'
+- assert_count: {selector: '[data-testid="html-pending-card"]', equal: 1}
+- assert_text: {selector: '[data-testid="html-pending-path"]', contains: next.html}
+- assert_text: {selector: '[data-testid="html-pending-card"]', contains: Read only}
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-document-tab"]', equal: 0}
+- click: '[data-testid="html-pending-remove"]'
+- wait_for: {selector: '[data-testid="side-tab-html-preview"]', state: hidden}
+- eval_readonly:
+    expression: JSON.parse(localStorage.getItem("taomni.browser.localHtmlPending.v1") || "[]").length === 0
+    expect_truthy: true
+    timeout_sec: 15
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/next.html', equals: "<!doctype html><h1>Next local page</h1>"}
+- assert_no_runtime_errors: null
 - wait_for: '[data-testid="code-workspace-tree"]'
 - assert_count: {selector: '[data-testid="html-document-tab"], [data-testid="browser-tab"][data-kind="local"]', equal: 0}
 - click: '[data-testid="side-tab-sessions"]'
@@ -234,7 +248,7 @@ verification:
   - id: V-01-REOPEN-OWNER
     requirement: A separate HTM document opens and closes without losing the original local owner; final close and reopen leave only the requested owner.
     ui_standard: [UI-TAB-03, UI-SRF-01]
-    actions: [40, 43, 44, 50, 55, 58, 61, 62]
+    actions: [40, 43, 44, 50, 55, 68, 71, 72]
     checkpoints:
     - {step: 46, expectation: 'The HTM source loads.'}
     - {step: 48, expectation: 'Two distinct local owners exist and the original survives.'}
@@ -242,84 +256,101 @@ verification:
     - {step: 51, expectation: 'The prior preview becomes available after closing HTM.'}
     - {step: 53, expectation: 'The exact original HTML owner survives.'}
     - {step: 54, expectation: 'Original HTML remains unchanged.'}
-    - {step: 56, expectation: 'The final close returns to the original project tree.'}
-    - {step: 57, expectation: 'All local preview owners have closed.'}
-    - {step: 64, expectation: 'A new explicit HTM open loads.'}
-    - {step: 66, expectation: 'Only the requested HTM owner exists.'}
-    - {step: 67, expectation: 'HTM bytes remain unchanged after reopening.'}
-    - {step: 68, expectation: 'The freshly opened HTM still has an opaque sandbox without same-origin or popup permission.'}
-    - {step: 69, expectation: 'The reopened frame suppresses the referrer so its capability URL is not disclosed.'}
-    - {step: 70, expectation: 'No runtime errors occurred.'}
-    results: [46, 48, 49, 51, 53, 54, 56, 57, 64, 66, 67, 68, 69, 70]
+    - {step: 66, expectation: 'After the final close and reference removal the original project tree is visible again.'}
+    - {step: 67, expectation: 'All local preview owners have closed.'}
+    - {step: 74, expectation: 'A new explicit HTM open loads.'}
+    - {step: 76, expectation: 'Only the requested HTM owner exists.'}
+    - {step: 77, expectation: 'HTM bytes remain unchanged after reopening.'}
+    - {step: 78, expectation: 'The freshly opened HTM still has an opaque sandbox without same-origin or popup permission.'}
+    - {step: 79, expectation: 'The reopened frame suppresses the referrer so its capability URL is not disclosed.'}
+    - {step: 80, expectation: 'No runtime errors occurred.'}
+    results: [46, 48, 49, 51, 53, 54, 66, 67, 74, 76, 77, 78, 79, 80]
+  - id: V-02-PENDING-WITHOUT-OWNER
+    requirement: Closing the last owner keeps the migrated path available until explicit removal without opening or changing that file.
+    ui_standard: [UI-TAB-03, UI-SRF-01, UI-BTN-09]
+    actions: [5, 6, 7, 55, 61]
+    checkpoints:
+    - {step: 56, expectation: Closing the last owner reveals the pending card.}
+    - {step: 57, expectation: Only one reference is waiting.}
+    - {step: 58, expectation: The card identifies the original next.html.}
+    - {step: 59, expectation: The original read-only restriction is visible.}
+    - {step: 60, expectation: No HTML frame or document tab opened for the reference.}
+    - {step: 62, expectation: Removing the last reference hides the transient navigation entry.}
+    - {step: 63, expectation: The durable pending list is empty.}
+    - {step: 64, expectation: Reference removal leaves the exact local file bytes intact.}
+    - {step: 65, expectation: Recovery and removal produced no runtime errors.}
+    - {step: 66, expectation: The caller becomes visible after the last reference is removed.}
+    - {step: 83, expectation: Closing the reopened HTM with no pending reference returns directly to the workspace.}
+    results: [56, 57, 58, 59, 60, 62, 63, 64, 65, 66, 83]
   - id: V-02-EXPLICIT-RESTORE
     requirement: Recovery keeps only a local path and requires a fresh authorized open without inheriting a stored network permission.
     ui_standard: [UI-TAB-03, UI-SRF-01]
-    actions: [72, 74, 75, 76, 86, 92]
+    actions: [82, 84, 85, 86, 96, 102]
     checkpoints:
-    - {step: 78, expectation: 'Neither temporary source became a durable card.'}
-    - {step: 79, expectation: 'The remaining reference is the local report.'}
-    - {step: 80, expectation: 'No frame is mounted before the explicit action.'}
-    - {step: 81, expectation: 'No local owner opened on startup.'}
-    - {step: 82, expectation: 'Each of two distinct Core workspace grants can be cancelled twice and is rejected as unknown before expiry. The first must belong to this main window, source and file. Both modes verify offline cancellation, wrong-instance and wrong-request denial, single use, stable reuse, token rotation, stale close refusal and cleanup. A grant issued before reload or close must be rejected as unknown before expiry, without reviving a closed owner. A fresh request opens a different document ID and token and closes cleanly. Browser also verifies the typed owner, embedded CSS and PNG, offline CSP and empty final snapshot. Native requires the token-bound protocol root.'}
-    - {step: 83, expectation: 'Cancellation mounted no preview frame.'}
-    - {step: 84, expectation: 'The cancelled grant created no local owner.'}
-    - {step: 85, expectation: 'The original recovery card remains available for a separate explicit open.'}
-    - {step: 87, expectation: 'The explicit action loads the report.'}
-    - {step: 88, expectation: 'The new document is sandboxed.'}
-    - {step: 89, expectation: 'The persisted remote permission is not honored.'}
-    - {step: 90, expectation: 'The explicit action opens exactly one owner.'}
-    - {step: 91, expectation: 'Recovery left the original file unchanged.'}
-    - {step: 94, expectation: 'The consumed reference is gone on returning home.'}
-    - {step: 95, expectation: 'No runtime errors occurred during recovery.'}
-    results: [78, 79, 80, 81, 82, 83, 84, 85, 87, 88, 89, 90, 91, 94, 95]
+    - {step: 88, expectation: 'Neither temporary source became a durable card.'}
+    - {step: 89, expectation: 'The remaining reference is the local report.'}
+    - {step: 90, expectation: 'No frame is mounted before the explicit action.'}
+    - {step: 91, expectation: 'No local owner opened on startup.'}
+    - {step: 92, expectation: 'Each of two distinct Core workspace grants can be cancelled twice and is rejected as unknown before expiry. The first must belong to this main window, source and file. Both modes verify offline cancellation, wrong-instance and wrong-request denial, single use, stable reuse, token rotation, stale close refusal and cleanup. A grant issued before reload or close must be rejected as unknown before expiry, without reviving a closed owner. A fresh request opens a different document ID and token and closes cleanly. Browser also verifies the typed owner, embedded CSS and PNG, offline CSP and empty final snapshot. Native requires the token-bound protocol root.'}
+    - {step: 93, expectation: 'Cancellation mounted no preview frame.'}
+    - {step: 94, expectation: 'The cancelled grant created no local owner.'}
+    - {step: 95, expectation: 'The original recovery card remains available for a separate explicit open.'}
+    - {step: 97, expectation: 'The explicit action loads the report.'}
+    - {step: 98, expectation: 'The new document is sandboxed.'}
+    - {step: 99, expectation: 'The persisted remote permission is not honored.'}
+    - {step: 100, expectation: 'The explicit action opens exactly one owner.'}
+    - {step: 101, expectation: 'Recovery left the original file unchanged.'}
+    - {step: 104, expectation: 'The consumed reference is gone on returning home.'}
+    - {step: 105, expectation: 'No runtime errors occurred during recovery.'}
+    results: [88, 89, 90, 91, 92, 93, 94, 95, 97, 98, 99, 100, 101, 104, 105]
   - id: V-02-TOOLBAR-SCALE
     requirement: The viewer chrome follows both user font endpoints while the active document and device remain independent.
     ui_standard: [UI-FND-04, UI-FND-13, UI-FND-03a, UI-BTN-09]
-    actions: [96, 97, 98, 99, 100, 101, 102, 104, 105, 111, 116, 117, 118, 119, 120, 127]
+    actions: [106, 107, 108, 109, 110, 111, 112, 114, 115, 121, 126, 127, 128, 129, 130, 137]
     checkpoints:
-    - {step: 106, expectation: 'A new explicit workspace open loads the original report.'}
-    - {step: 107, expectation: 'The viewer uses the requested light theme.'}
-    - {step: 108, expectation: 'The preview radio follows the 10px application font.'}
-    - {step: 109, expectation: 'The source split control stays usable at the small endpoint.'}
-    - {step: 110, expectation: 'Selected preview text meets the minimum contrast in light mode.'}
-    - {step: 112, expectation: 'End selects Mobile.'}
-    - {step: 113, expectation: 'Keyboard focus follows the selected device.'}
-    - {step: 114, expectation: 'The preview switches to the mobile viewport.'}
-    - {step: 121, expectation: 'Returning from settings restores the loaded document.'}
-    - {step: 122, expectation: 'The viewer uses the requested dark theme.'}
-    - {step: 123, expectation: 'The preview radio follows the 18px application font.'}
-    - {step: 124, expectation: 'The split control remains on screen at the large endpoint.'}
-    - {step: 125, expectation: 'Selected preview text meets the minimum contrast in dark mode.'}
-    - {step: 126, expectation: 'Changing appearance did not reset the mobile viewport.'}
-    - {step: 128, expectation: 'Home selects Desktop.'}
-    - {step: 129, expectation: 'Keyboard focus returns to the Desktop control.'}
-    - {step: 130, expectation: 'The preview returns to its desktop viewport.'}
-    - {step: 131, expectation: 'The report still has a single local owner.'}
-    - {step: 132, expectation: 'Appearance and device switches leave the report untouched.'}
-    - {step: 134, expectation: 'The toolbar and viewport switches emit no runtime errors.'}
-    results: [106, 107, 108, 109, 110, 112, 113, 114, 121, 122, 123, 124, 125, 126, 128, 129, 130, 131, 132, 134]
+    - {step: 116, expectation: 'A new explicit workspace open loads the original report.'}
+    - {step: 117, expectation: 'The viewer uses the requested light theme.'}
+    - {step: 118, expectation: 'The preview radio follows the 10px application font.'}
+    - {step: 119, expectation: 'The source split control stays usable at the small endpoint.'}
+    - {step: 120, expectation: 'Selected preview text meets the minimum contrast in light mode.'}
+    - {step: 122, expectation: 'End selects Mobile.'}
+    - {step: 123, expectation: 'Keyboard focus follows the selected device.'}
+    - {step: 124, expectation: 'The preview switches to the mobile viewport.'}
+    - {step: 131, expectation: 'Returning from settings restores the loaded document.'}
+    - {step: 132, expectation: 'The viewer uses the requested dark theme.'}
+    - {step: 133, expectation: 'The preview radio follows the 18px application font.'}
+    - {step: 134, expectation: 'The split control remains on screen at the large endpoint.'}
+    - {step: 135, expectation: 'Selected preview text meets the minimum contrast in dark mode.'}
+    - {step: 136, expectation: 'Changing appearance did not reset the mobile viewport.'}
+    - {step: 138, expectation: 'Home selects Desktop.'}
+    - {step: 139, expectation: 'Keyboard focus returns to the Desktop control.'}
+    - {step: 140, expectation: 'The preview returns to its desktop viewport.'}
+    - {step: 141, expectation: 'The report still has a single local owner.'}
+    - {step: 142, expectation: 'Appearance and device switches leave the report untouched.'}
+    - {step: 144, expectation: 'The toolbar and viewport switches emit no runtime errors.'}
+    results: [116, 117, 118, 119, 120, 122, 123, 124, 131, 132, 133, 134, 135, 136, 138, 139, 140, 141, 142, 144]
   - id: V-02-EDITOR-SAVE
     requirement: Saving from the focused source editor refreshes the same document with an isolated frame and preserves the clean file.
     ui_standard: [UI-SRF-01, UI-TAB-03, UI-BTN-09]
-    actions: [135, 136, 140, 142, 144, 145, 151]
+    actions: [145, 146, 150, 152, 154, 155, 161]
     checkpoints:
-    - {step: 137, expectation: 'ArrowRight selects the source split.'}
-    - {step: 138, expectation: 'The selected mode receives keyboard focus.'}
-    - {step: 139, expectation: 'The editor contains the original heading.'}
-    - {step: 141, expectation: 'The active opaque report paints all three resources before the save.'}
-    - {step: 143, expectation: 'The console is clear before saving.'}
-    - {step: 146, expectation: 'The same owner advances to a new generation after the save. The opaque frame repaints its CSS and both images with zero preview requests at the controlled origin.'}
-    - {step: 147, expectation: 'The reloaded frame suppresses referrers.'}
-    - {step: 148, expectation: 'The reloaded report keeps author scripts disabled even with the legacy preference enabled.'}
-    - {step: 149, expectation: 'The refreshed iframe retains its opaque sandbox.'}
-    - {step: 150, expectation: 'The editor remains mounted with the original source.'}
-    - {step: 152, expectation: 'The active report retains the same local tab ID.'}
-    - {step: 153, expectation: 'Saving the clean source preserves its exact digest.'}
-    - {step: 155, expectation: 'Source and frame updates finish without runtime errors.'}
-    results: [137, 138, 139, 141, 143, 146, 147, 148, 149, 150, 152, 153, 155]
+    - {step: 147, expectation: 'ArrowRight selects the source split.'}
+    - {step: 148, expectation: 'The selected mode receives keyboard focus.'}
+    - {step: 149, expectation: 'The editor contains the original heading.'}
+    - {step: 151, expectation: 'The active opaque report paints all three resources before the save.'}
+    - {step: 153, expectation: 'The console is clear before saving.'}
+    - {step: 156, expectation: 'The same owner advances to a new generation after the save. The opaque frame repaints its CSS and both images with zero preview requests at the controlled origin.'}
+    - {step: 157, expectation: 'The reloaded frame suppresses referrers.'}
+    - {step: 158, expectation: 'The reloaded report keeps author scripts disabled even with the legacy preference enabled.'}
+    - {step: 159, expectation: 'The refreshed iframe retains its opaque sandbox.'}
+    - {step: 160, expectation: 'The editor remains mounted with the original source.'}
+    - {step: 162, expectation: 'The active report retains the same local tab ID.'}
+    - {step: 163, expectation: 'Saving the clean source preserves its exact digest.'}
+    - {step: 165, expectation: 'Source and frame updates finish without runtime errors.'}
+    results: [147, 148, 149, 151, 153, 156, 157, 158, 159, 160, 162, 163, 165]
   native:
   - {check: Actual workspace file opening and native local preview, method: automated, reason: Native QA release drives real project tree and package preview.}
-  - {check: Native offline owner and stale lifecycle, method: automated, reason: Step 74 requires the real profile and window instance. Only boolean outcomes leave the WebView.}
+  - {check: Native offline owner and stale lifecycle, method: automated, reason: Step 92 requires the real profile and window instance. Only boolean outcomes leave the WebView.}
   - {check: Other platform transport and full grant lifetime, method: external, reason: Separate native authority and platform tests must prove these boundaries.}
   visual:
   - {check: Local preview owner after reopen, method: manual, reason: Review the captured screenshot separately.}
