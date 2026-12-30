@@ -76,8 +76,11 @@ def check_desktop(desktop: dict, pin: bundle.Pin, *, pair=False) -> None:
             and all(sha(v) for v in desktop["archives"].values()), "unexpected SDK desktop")
 
 
-def evidence(row: dict, pin: bundle.Pin, *, until: int | None = None, platform=False) -> None:
-    require(("seat" in row) is platform, "SDK comparison from another display protocol")
+def evidence(row: dict, pin: bundle.Pin, *, until: int | None = None, platform=False,
+             profile: str | None = None) -> None:
+    require(("seat" in row) is platform and ("profileState" in row) == (profile is not None)
+            and (profile is None or (not platform and sha(profile) and profile == row["profileState"])),
+            "SDK comparison from another display or profile protocol")
     view = row["view"]
     require(row["action"] in run_sdk.ACTIONS and row["activation"] == bundle.pointer(pin, until)
             and row["desktopReadPixels"] is (pin in (bundle.OFFSCREEN, bundle.CPU))

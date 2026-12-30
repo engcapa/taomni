@@ -9,7 +9,9 @@ description: >-
   channel and process evidence separately. The cold switch must change
   both plugin executables, preserve all vendor files and keep the original
   rollback deadline. Link one QA desktop before installation and require
-  that exact executable at each stage. Reject a new desktop, a replayed
+  that exact executable and the same Core profile generation at each stage.
+  Check the private desktop and observer measurements on both sides of the
+  restart. Reject a replacement marker, a new executable, a replayed
   activation or a renewed deadline. Require the same CPU payload, different
   ephemeral signers and retained data after removal. Neither experiment
   loads a document. This case does not satisfy TC-BV2-010 or TC-BV2-011.
@@ -42,7 +44,7 @@ verification:
     - {step: 6, expectation: 'The QA application reaches its shell again.'}
     - {step: 7, expectation: 'A new process owns the same release and preserved profile without CEF.'}
     - {step: 8, expectation: 'The restarted renderer has no runtime errors.'}
-    - {step: 9, expectation: 'Reconcile both signed runs against this desktop, installed archive and installer. Confirm six protected blank launches, independent engine and host recovery, three cold activations of one desktop binary, rollback and removal. No document or sandbox admission is claimed.'}
+    - {step: 9, expectation: 'Reconcile both signed runs against this desktop, installed archive and installer. Confirm six protected blank launches, independent engine and host recovery, three cold activations of one desktop binary with one retained Core generation, rollback and removal. No document or sandbox admission is claimed.'}
     results: [2, 3, 4, 6, 7, 8, 9]
   native:
   - {check: Current Core and retained state, method: automated, reason: Inspect the live Linux application before and after a real restart.}

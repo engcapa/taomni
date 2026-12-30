@@ -22,7 +22,7 @@ def receipt():
     until = since + run_upgrade.WINDOW
     doc = dict(schema=run_upgrade.SCHEMA, complete=True, cleanup=True, sandboxGatePassed=False,
                fixtureReleased=False, sdk=run_sdk.sdk_sources(), stages=[],
-               linked="f" * 64, window=dict(before=since - 1, after=since + 1, until=until))
+               linked="f" * 64, profileState="e" * 64, window=dict(before=since - 1, after=since + 1, until=until))
     for version, key, char in ((first, "base", "a"), (next_pin, "update", "b")):
         doc[key] = dict(version=version.version, sha256=version.archive, bytes=version.size,
                         envelopeSha256=char * 64)
@@ -32,7 +32,7 @@ def receipt():
         doc["stages"].append(dict(stage=label, runtime="linux-" + pin.archive[:20], bound=bound,
                                   desktop=dict(owner=doc["linked"], inventory=pin.inventory,
                                                inventories=[first.inventory, next_pin.inventory]),
-                                  retained=True, launch=dict(activation=bound["pointer"])))
+                                  retained=True, launch=dict(activation=bound["pointer"], profileState=doc["profileState"])))
     return doc
 
 
@@ -75,6 +75,10 @@ class Upgrade(unittest.TestCase):
             ):
                 with self.assertRaises(ValueError):
                     run_sdk.switch_request(label, alternative, expiry, pointer)
+            crossed = deepcopy(data)
+            crossed["stages"][n]["launch"]["profileState"] = "b" * 64
+            with self.assertRaises(ValueError):
+                review.transitions(crossed)
             for field, value in (("owner", "d" * 64), ("inventories", []), ("archives", "unbound")):
                 altered = deepcopy(data)
                 altered["stages"][n]["desktop"][field] = value

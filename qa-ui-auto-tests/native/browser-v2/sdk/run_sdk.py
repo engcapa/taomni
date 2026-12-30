@@ -18,6 +18,7 @@ from host_build import HERE, ROOT
 sys.path.insert(0, str(HERE.parent / "owner"))
 
 import build_owner
+import cold_profile
 import installer_binary
 import installer_inputs
 import runtime_tree
@@ -125,7 +126,7 @@ def retire(state: Path, retired: Path, blank: str, *, died: str | None = None) -
 
 
 def switch_request(stage: str, pin: bundle.Pin, expiry: int | None, pointer: str) -> bytes:
-    order = ("original", "upgraded", "restored")
+    order = cold_profile.STAGES
     require(stage in order and pin == (bundle.CPU if stage == "upgraded" else bundle.DISPLAY)
             and (expiry is None) == (stage == "original") and pointer == bundle.pointer(pin, expiry),
             "unexpected installed SDK transition")
@@ -134,9 +135,11 @@ def switch_request(stage: str, pin: bundle.Pin, expiry: int | None, pointer: str
     return b"switch/sdk/" + bytes([order.index(stage)]) + (expiry or 0).to_bytes(8, "big")
 
 
-def take(package, runtime, pointer, target, resources, output, action: str, *, stage=None, seat=None) -> dict:
-    require(action in ACTIONS and (stage is None or (
-        action == "close" and stage in ("original", "upgraded", "restored"))), "unexpected SDK comparison")
+def take(package, runtime, pointer, target, resources, output, action: str, *, stage=None, seat=None,
+         shared: cold_profile.Shared | None = None) -> dict:
+    require(action in ACTIONS and (stage is None) == (shared is None)
+            and (stage is None or (action == "close" and stage in cold_profile.STAGES)),
+            "unexpected SDK comparison")
     if seat is not None:
         require(seat.backend in ("wayland", "xwayland") and action == "close" and stage is None
                 and package.pin == bundle.CPU, "unexpected compositor comparison")
@@ -147,7 +150,9 @@ def take(package, runtime, pointer, target, resources, output, action: str, *, s
     runtime_tree.check_files(runtime, package.candidate)
     with tempfile.TemporaryDirectory(dir=package.root, prefix="sdk-") as temp, ExitStack() as stack:
         work = Path(temp)
-        command = desktop_command(target, resources, work, runtime, sdk_version=package.pin.version, seat=seat)
+        data = shared.prepare(stage, target) if shared is not None else None
+        command = desktop_command(target, resources, work, runtime, sdk_version=package.pin.version, seat=seat,
+                                  switch_data=data)
         state = work / "input/state"
         sibling = stack.enter_context(subprocess.Popen(
             ["/usr/bin/cat"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, cwd="/", env={}))
@@ -163,7 +168,8 @@ def take(package, runtime, pointer, target, resources, output, action: str, *, s
         try:
             if seat is not None:
                 seat.start(proc.pid)
-            pid, owner_fd, view = desktop(stack, primary, proc.pid, target, work / "profile", seat=seat)
+            home = shared.home if shared is not None else work / "profile"
+            pid, owner_fd, view = desktop(stack, primary, proc.pid, target, home, seat=seat)
             def current():
                 return seat.window(pid) if seat is not None else window(inner(pid)[-1])
 
@@ -180,6 +186,10 @@ def take(package, runtime, pointer, target, resources, output, action: str, *, s
                 require(primary.send(request) == len(request), "short SDK request")
                 require(read_packet(primary, pid, 50) == "sdk-verified", "desktop activation refused")
                 print("Desktop verified installed SDK and active pointer", flush=True)
+                if shared is not None:
+                    profile_state = shared.verify(first=stage == "original")
+                    require(read_packet(primary, pid, 3) == "sdk-profile/" + profile_state,
+                            "desktop and observer disagree on Core generation")
                 host, lease = contained(stack, primary, pid, sdk_runtime=runtime)
                 print("Desktop bound SDK process", flush=True)
                 expected = "sdk-paint" if osr else "sdk-blank"
@@ -243,6 +253,9 @@ def take(package, runtime, pointer, target, resources, output, action: str, *, s
                     row = launch
             require(sibling.communicate(b"live", timeout=2)[0] == b"live" and sibling.returncode == 0,
                     "unrelated process did not survive")
+            if shared is not None:
+                require(shared.verify() == profile_state, "profile changed while the SDK was running")
+                row["profileState"] = profile_state
             if seat is not None:
                 row["seat"] = seat.report()
         finally:
@@ -252,6 +265,8 @@ def take(package, runtime, pointer, target, resources, output, action: str, *, s
             refusal(state, output, stem)
         require(0 < regular(output / (label + ".log")).st_size <= 8 * 1024**2, "unbounded desktop log")
         row["desktopLog"] = digest(output / (label + ".log"))
+        if shared is not None:
+            shared.finish(stage, row["profileState"])
     require(digest(package.module / "active.json") == pointer, "changed active pointer")
     runtime_tree.check_files(runtime, package.candidate)
     return row

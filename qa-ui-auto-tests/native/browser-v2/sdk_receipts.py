@@ -74,7 +74,8 @@ def observations(cpu: dict, upgrade: dict) -> dict:
             "incomplete SDK desktop or namespace observations")
     stages = upgrade["launches"]
     require(upgrade["retained"] is True and len(stages) == 3
-            and re.fullmatch(r"[a-f0-9]{64}", upgrade["stableDesktop"]),
+            and re.fullmatch(r"[a-f0-9]{64}", upgrade["stableDesktop"])
+            and re.fullmatch(r"[a-f0-9]{64}", upgrade["stableProfile"]),
             "missing stable desktop, cold launch or retained data")
     for row, stage, pin in zip(stages, ("original", "upgraded", "restored"),
                                (bundle.DISPLAY, bundle.CPU, bundle.DISPLAY), strict=True):
@@ -83,7 +84,7 @@ def observations(cpu: dict, upgrade: dict) -> dict:
                 and type(row["nestedZygoteSamples"]) is int and row["nestedZygoteSamples"] == 3,
                 "wrong SDK mode or version history")
     return dict(operations=cpu["tracked"], reopened=cpu["reopened"], cold=stages, retained=True,
-                stableDesktop=upgrade["stableDesktop"],
+                stableDesktop=upgrade["stableDesktop"], stableProfile=upgrade["stableProfile"],
                 desktopReadPixels=True, guardsComplete=True, fixtureReleased=False,
                 sandboxGatePassed=False)
 

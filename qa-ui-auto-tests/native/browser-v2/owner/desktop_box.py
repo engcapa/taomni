@@ -76,7 +76,7 @@ def signed_mounts(runtime: Path, version: str) -> list[str]:
 
 
 def desktop_command(target: Path, resources: Path, work: Path, runtime: Path,
-                    *, sdk_version: str | None = None, seat=None) -> list[str]:
+                    *, sdk_version: str | None = None, seat=None, switch_data: Path | None = None) -> list[str]:
     check_root(work, executable=False)
     require(resources.resolve() == resources and resources.is_dir(), "no desktop resources")
     check_root(runtime, executable=True)
@@ -114,6 +114,15 @@ def desktop_command(target: Path, resources: Path, work: Path, runtime: Path,
                 "--ro-bind", str(inputs), "/opt/input", "--ro-bind", str(runtime), "/opt/input/images",
                 "--bind", str(inputs / "state"), "/opt/state", "--bind", str(recovery), "/opt/recovery",
                 "--bind", str(home), "/home/qa"])
+    if switch_data is not None:
+        require(seat is None and sdk_version in ("0.0.3-qa.1", "0.0.5-qa.1")
+                and target.parent.name.startswith("sdk-upgrade-")
+                and switch_data == target.parent / "desktop-profile/data", "wrong persistent QA profile")
+        check_root(switch_data, executable=False)
+        # Only the Core data tree survives. No previous WebKit cache,
+        # engine state or executable is carried across the transition.
+        (home / "data").mkdir(mode=0o700)
+        cmd.extend(["--bind", str(switch_data), "/home/qa/data"])
     if sdk_version is not None:
         cmd.extend(signed_mounts(runtime, sdk_version))
     env = {

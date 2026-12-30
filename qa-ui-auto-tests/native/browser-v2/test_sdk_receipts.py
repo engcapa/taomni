@@ -46,7 +46,7 @@ class SignedDesktop(unittest.TestCase):
         cpu = dict(**closed, desktopReadPixels=True, reopened=2,
                    tracked=dict.fromkeys(observer.OPERATIONS, 18), guards=dict.fromkeys(observer.OPERATIONS, True),
                    nestedZygoteSamples=dict.fromkeys(observer.OPERATIONS, 3))
-        update = dict(**closed, retained=True, stableDesktop="f" * 64, launches=[
+        update = dict(**closed, retained=True, stableDesktop="f" * 64, stableProfile="e" * 64, launches=[
             dict(version=p.version, stage=k, desktopReadPixels=p == bundle.CPU, nestedZygoteSamples=3)
             for k, p in (("original", bundle.DISPLAY), ("upgraded", bundle.CPU), ("restored", bundle.DISPLAY))
         ])
@@ -56,7 +56,7 @@ class SignedDesktop(unittest.TestCase):
                     dict(nestedZygoteSamples={**cpu["nestedZygoteSamples"], "kill-engine": 2})):
             with self.assertRaises(ValueError):
                 observer.observations(dict(cpu, **bad), update)
-        for bad in (dict(stableDesktop=""), dict(launches=update["launches"][::-1]), dict(retained=False),
+        for bad in (dict(stableProfile=""), dict(stableDesktop=""), dict(launches=update["launches"][::-1]), dict(retained=False),
                     dict(fixtureReleased=True), dict(sandboxGatePassed=True)):
             with self.assertRaises(ValueError):
                 observer.observations(cpu, dict(update, **bad))

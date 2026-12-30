@@ -47,6 +47,9 @@ def transitions(data: dict) -> tuple:
                 "wrong active version, data loss or changed rollback interval")
     desktops = [stage["desktop"] for stage in data["stages"]]
     expected = [bundle.DISPLAY.inventory, bundle.CPU.inventory]
+    require(sha(data["profileState"]) and all(
+        stage["launch"]["profileState"] == data["profileState"] for stage in data["stages"]),
+        "changed Core profile during SDK replacement")
     require(sha(data["linked"]) and all(
         item["owner"] == data["linked"] and item["inventories"] == expected
         and item == dict(desktops[0], inventory=pin.inventory)
@@ -72,7 +75,7 @@ def review(directory: Path, expected: str) -> dict:
         info = stage["desktop"]
         sdk.check_desktop(info, pin, pair=True)
         launch = stage["launch"]
-        sdk.evidence(launch, pin, until=expiry)
+        sdk.evidence(launch, pin, until=expiry, profile=data["profileState"])
         require(launch["action"] == "close" and "reopened" not in launch,
                 "unexpected upgrade or rollback interruption")
         label = "sdk-" + stage["stage"]
@@ -93,8 +96,8 @@ def review(directory: Path, expected: str) -> dict:
                              desktopReadPixels=launch["desktopReadPixels"], nestedZygoteSamples=nested))
     require(len(starts) == 3 and starts == sorted(set(starts)), "replayed SDK version")
     archive.finish()
-    return dict(files=len(archive.names), launches=launches, stableDesktop=data["linked"], sandboxGatePassed=False,
-                fixtureReleased=False, retained=True)
+    return dict(files=len(archive.names), launches=launches, stableDesktop=data["linked"],
+                stableProfile=data["profileState"], sandboxGatePassed=False, fixtureReleased=False, retained=True)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 """Exercise two signed SDK versions with the real Linux desktop, offline.
 
-One private installer profile. Link one QA desktop before installation and
-restart that same image in fresh profiles. No live update or renderer API.
+One private installer profile and a separate, retained Core profile. Link
+one QA desktop before installation, then restart that same image twice.
 """
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ import time
 import run_sdk
 import sdk_bundle as bundle
 import build_owner
+import cold_profile
 import installer_binary
 import installer_inputs
 import runtime_tree
@@ -30,9 +31,9 @@ from runtime_image import CLIENT, HOST, check_root
 from signed_package import ROOT, Signer, _archive, check_version, private_directory, reviewed_candidate
 
 
-SCHEMA = "taomni-linux-cef-sdk-upgrade-v2"
+SCHEMA = "taomni-linux-cef-sdk-upgrade-v3"
 WINDOW = 7 * 86400
-STAGES = ("original", "upgraded", "restored")
+STAGES = cold_profile.STAGES
 
 
 def changed(old: dict, new: dict) -> bool:
@@ -82,7 +83,7 @@ def confirm(old, new, marker, old_runtime, new_runtime):
 
 
 def exercise_stage(stage: str, package, runtime, target: Path, linked: dict, resources: Path,
-                   output: Path, info: dict):
+                   output: Path, info: dict, shared: cold_profile.Shared):
     pin = package.pin
     require(stage in STAGES and (stage == "upgraded") == (pin == bundle.CPU)
             and (stage == "original") == (package.rollback_until is None),
@@ -95,7 +96,7 @@ def exercise_stage(stage: str, package, runtime, target: Path, linked: dict, res
     require(digest(target) == linked["owner"] and pin.inventory in linked["inventories"],
             "changed desktop or unknown SDK inventory")
     desktop = dict(linked, inventory=pin.inventory)
-    result = run_sdk.take(package, runtime, stamp, target, resources, output, "close", stage=stage)
+    result = run_sdk.take(package, runtime, stamp, target, resources, output, "close", stage=stage, shared=shared)
     require(digest(target) == linked["owner"] and result["guardsComplete"] is True
             and result["activation"] == stamp and result["exited"] == result["tracked"]
             and result["profileReleased"] is True and result["unrelatedSurvived"] is True
@@ -135,7 +136,8 @@ def exercise(root: Path, cache: Path, display: Path, cpu: Path, output: Path):
             target, linked = build_owner.build(root, cache, Path(folder), sdk_package=old, update=new)
             owner_file = target.stat()
             info["linked"] = linked["owner"]
-            launch = (target, linked, app.parent / "resources", output, info)
+            shared = cold_profile.Shared(Path(folder))
+            launch = (target, linked, app.parent / "resources", output, info, shared)
             info.update(base=old.base, update=new.base,
                         qaPublicKeySha256=hashlib.sha256(old.public.encode()).hexdigest())
             info["install"] = bundle.install(old, output, "install", runner)
@@ -165,11 +167,13 @@ def exercise(root: Path, cache: Path, display: Path, cpu: Path, output: Path):
             require(os.path.samestat(first.stat(), original), "restored runtime changed")
             info["uninstall"] = bundle.install(restored, output, "remove", runner)
             sentinel(old, marker)
+            info["profileState"] = shared.final()
             require(os.path.samestat(owner_file, target.stat()) and digest(target) == info["linked"],
                     "replaced desktop between SDK activations")
             require(not any(os.path.lexists(old.module / name) for name in ("versions", "runtime")),
                     "SDK removal left code")
         stable()
+        require(not os.path.lexists(folder), "leftover cold desktop profile")
         info["complete"] = True
     finally:
         info["cleanup"] = profile is not None and not os.path.lexists(profile)

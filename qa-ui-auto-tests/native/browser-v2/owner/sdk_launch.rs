@@ -1,6 +1,7 @@
 //! Exercise the shipping RPC supervisor in the isolated desktop only.
 //! The test build has no path from the renderer to this module.
 use super::{activation, ensure, kernel, pinned};
+use sha2::{Digest, Sha256};
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read};
 use std::os::fd::AsRawFd;
@@ -44,6 +45,10 @@ fn expect(peer: &UnixDatagram, expected: &[u8]) -> io::Result<()> {
 }
 
 fn generation(root: &ProfileRoot) -> io::Result<ProfileGeneration> {
+    read_generation(root).map(|(value, _)| value)
+}
+
+fn read_generation(root: &ProfileRoot) -> io::Result<(ProfileGeneration, String)> {
     // Look up only the current desktop's existing state. This observer
     // cannot create a missing generation or repair the profile.
     let _lease = ProfileStateLease::try_acquire(root).map_err(io::Error::other)?;
@@ -63,7 +68,13 @@ fn generation(root: &ProfileRoot) -> io::Result<ProfileGeneration> {
     ensure(bytes.len() as u64 == meta.len())?;
     let state: serde_json::Value = serde_json::from_slice(&bytes)?;
     ensure(state.as_object().is_some_and(|o| o.len() == 2) && state["formatVersion"] == 1)?;
-    ProfileGeneration::parse(state["generation"].as_str().unwrap_or("")).map_err(io::Error::other)
+    let value = ProfileGeneration::parse(state["generation"].as_str().unwrap_or(""))
+        .map_err(io::Error::other)?;
+    let digest = Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    Ok((value, digest))
 }
 
 fn host_pid(pid: u32) -> io::Result<()> {
@@ -209,7 +220,10 @@ fn launch(
     pinned::check()?;
     active.current()?;
     send(peer, b"sdk-verified")?;
-    ensure(generation(profile)? == *original)?;
+    let (current, _stamp) = read_generation(profile)?;
+    ensure(current == *original)?;
+    #[cfg(qa_sdk_switch)]
+    send(peer, format!("sdk-profile/{_stamp}").as_bytes())?;
     let slug = PluginSlug::parse(manifest.slug.clone()).map_err(io::Error::other)?;
     drop(PluginDataLease::try_acquire(profile, &slug).map_err(io::Error::other)?);
     let config = HostSupervisorConfig {
