@@ -16,6 +16,8 @@ export interface Protected extends ArchiveTarget {
 }
 
 interface Bound extends ArchiveTarget {
+  checkpointAtMs?: number;
+  gitStatusChecked?: false;
   worktreeId: string;
   quarantined: true;
   gitLocked: boolean;
@@ -40,6 +42,7 @@ export interface Inspection extends Bound {
 interface Quantities { files: number; bytes: number }
 
 export interface Measurement extends Bound, Quantities {
+  omittedDirectories?: number;
   status: "matched" | "different" | "same" | "attributesChanged" | "lockChanged";
   inspection: string;
   review: string | null;
@@ -62,11 +65,11 @@ export type RetainedAction =
   | { type: "dismiss"; review: string }
   | { type: "compare" | "keep"; worktreeId: string; review: string; confirmed: true };
 
-async function ask<T>(target: ArchiveTarget, action: RetainedAction) {
+async function ask<T>(target: ArchiveTarget, tree: boolean, action: RetainedAction) {
   if (!validId(target.runId) || !target.generation) throw new Error();
   const result = await invoke<T & ArchiveTarget>("orchestration_artifact_retirement", {
     request: { runId: target.runId, generation: target.generation,
-      command: { type: "cleanup", operation: { type: "retained", action } } },
+      command: { type: "cleanup", operation: { type: tree ? "retainedTree" : "retained", action } } },
   });
   if (!result || !bound(target, result)) throw new Error();
   return result;
@@ -86,9 +89,16 @@ function local(value: string) {
     && !value.slice(1).split("/").some((part) => !part || part === "." || part === "..");
 }
 
-function validate(target: ArchiveTarget, view: Inspection) {
+function basis(view: Bound, tree: boolean, sameAs?: Inspection) {
+  if (!tree) return !("checkpointAtMs" in view || "gitStatusChecked" in view);
+  return view.gitStatusChecked === false && typeof view.checkpointAtMs === "number" && time(view.checkpointAtMs)
+    && (!sameAs || view.checkpointAtMs === sameAs.checkpointAtMs);
+}
+
+function validate(target: ArchiveTarget, view: Inspection, tree: boolean) {
   const now = Date.now();
-  if (!fields(view, 18) || view.status !== "inspection" || !bound(target, view)
+  if (!fields(view, tree ? 20 : 18) || !basis(view, tree)
+    || (tree && (view.checkpointAtMs ?? Infinity) > view.startedAtMs) || view.status !== "inspection" || !bound(target, view)
     || !validId(view.taskId) || !validId(view.dispatchId) || !validId(view.worktreeId)
     || view.worktreeId !== "wt-" + view.dispatchId || view.quarantined !== true
     || view.limitEntries !== 128 || view.limitBytes !== 16777216 || typeof view.gitLocked !== "boolean"
@@ -104,8 +114,12 @@ function validate(target: ArchiveTarget, view: Inspection) {
     || !/^[0-9a-f]{40}$/.test(view.head) || /^0+$/.test(view.head)) throw new Error();
 }
 
-function validateMeasurement(view: Inspection, data: Measurement) {
-  if (!fields(data, 12) || !bound(view, data) || data.worktreeId !== view.worktreeId
+function validateMeasurement(view: Inspection, data: Measurement, tree: boolean) {
+  if (!fields(data, tree ? 15 : 12) || !basis(data, tree, view)
+    || (tree ? (typeof data.omittedDirectories !== "number" || !Number.isSafeInteger(data.omittedDirectories)
+      || data.omittedDirectories < 0 || data.omittedDirectories + data.files > view.limitEntries
+      || (data.omittedDirectories > 0 && data.status !== "different")) : "omittedDirectories" in data)
+    || !bound(view, data) || data.worktreeId !== view.worktreeId
     || data.inspection !== view.review || data.gitLocked !== view.gitLocked || data.quarantined !== true
     || data.expiresAtMs !== view.expiresAtMs || data.previousAtMs !== view.previousAtMs
     || data.expiresAtMs <= Date.now()
@@ -120,35 +134,35 @@ function validateMeasurement(view: Inspection, data: Measurement) {
   }
 }
 
-export async function inspectRetained(target: ArchiveTarget, item: Checkout) {
+export async function inspectRetained(target: ArchiveTarget, item: Checkout, tree = false) {
   if (!validId(item.worktreeId) || !validId(item.taskId)) throw new Error();
-  const view = await ask<Inspection | Protected>(target, { type: "inspect", worktreeId: item.worktreeId });
+  const view = await ask<Inspection | Protected>(target, tree, { type: "inspect", worktreeId: item.worktreeId });
   if (view.status === "protected") return blocked(view, item.worktreeId);
-  validate(target, view);
+  validate(target, view, tree);
   if (!item.quarantined || view.worktreeId !== item.worktreeId || view.taskId !== item.taskId
     || item.state === "observed") throw new Error();
   return view;
 }
 
-export async function compareRetained(target: ArchiveTarget, view: Inspection) {
-  validate(target, view);
-  const data = await ask<Measurement | Protected>(target, {
+export async function compareRetained(target: ArchiveTarget, view: Inspection, tree = false) {
+  validate(target, view, tree);
+  const data = await ask<Measurement | Protected>(target, tree, {
     type: "compare", worktreeId: view.worktreeId, review: view.review, confirmed: true,
   });
   if (data.status === "protected") return blocked(data, view.worktreeId);
-  validateMeasurement(view, data);
+  validateMeasurement(view, data, tree);
   return data;
 }
 
-export async function keepRetained(target: ArchiveTarget, view: Inspection, data: Measurement) {
-  validate(target, view);
-  validateMeasurement(view, data);
+export async function keepRetained(target: ArchiveTarget, view: Inspection, data: Measurement, tree = false) {
+  validate(target, view, tree);
+  validateMeasurement(view, data, tree);
   if (data.status !== "matched" || !data.review) throw new Error();
-  const result = await ask<Receipt | Protected>(target, {
+  const result = await ask<Receipt | Protected>(target, tree, {
     type: "keep", worktreeId: view.worktreeId, review: data.review, confirmed: true,
   });
   if (result.status === "protected") return blocked(result, view.worktreeId);
-  if (!fields(result, 14) || result.status !== "kept" || result.review !== data.review
+  if (!fields(result, tree ? 16 : 14) || !basis(result, tree, view) || result.status !== "kept" || result.review !== data.review
     || result.worktreeId !== view.worktreeId || result.taskId !== view.taskId || result.dispatchId !== view.dispatchId
     || result.filesChanged !== false || result.cleanupPending !== true || result.quarantined !== true
     || result.gitLocked !== view.gitLocked || result.files !== data.files || result.bytes !== data.bytes
@@ -157,8 +171,8 @@ export async function keepRetained(target: ArchiveTarget, view: Inspection, data
   return result;
 }
 
-export async function dismissRetained(target: ArchiveTarget, review: string) {
+export async function dismissRetained(target: ArchiveTarget, review: string, tree = false) {
   if (!uuid(review)) throw new Error();
-  const result = await ask<{ status: "dismissed"; review: string }>(target, { type: "dismiss", review });
+  const result = await ask<{ status: "dismissed"; review: string }>(target, tree, { type: "dismiss", review });
   if (!fields(result, 4) || result.status !== "dismissed" || result.review !== review) throw new Error();
 }

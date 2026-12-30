@@ -18217,6 +18217,22 @@ controls:
   selector: '[data-testid="fleet-registration-confirm"]'
   kind: interactive
   optional: true
+- id: fleet-retained-tree
+  selector: '[data-testid="fleet-retained-tree"]'
+  kind: interactive
+  optional: true
+- id: fleet-retained-tree-scope
+  selector: '[data-testid="fleet-retained-tree-scope"]'
+  kind: display
+  optional: true
+- id: fleet-retained-tree-date
+  selector: '[data-testid="fleet-retained-tree-date"]'
+  kind: display
+  optional: true
+- id: fleet-retained-tree-empty
+  selector: '[data-testid="fleet-retained-tree-empty"]'
+  kind: display
+  optional: true
 - id: fleet-retained-open
   selector: '[data-testid="fleet-retained-open"]'
   kind: interactive
@@ -20759,6 +20775,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R666–R670 的 TC-AGENT-164 单独核对含未提交改动的原文件树、无效来源、空目录拒绝、两次同意和重开只读核对。真实 Git、隔离、锁定、取消、重启和审计须有托管证据。
 
 R661–R665 的 TC-AGENT-163 核对本人新建公开笔记的逐版正文更新和上版恢复。覆盖原决定、编辑器保护、分开同意、撤销、回执丢失、历史翻页和普通笔记搜索。真实 SQLite、窗口、备份和重启另需托管验收。
 

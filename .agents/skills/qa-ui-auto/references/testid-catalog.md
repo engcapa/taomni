@@ -4374,6 +4374,10 @@
 - `[data-testid="fleet-registration-outcome"]` — display [optional] — F-WS-6.fleet-registration-outcome
 - `[data-testid="fleet-registration-expired"]` — display [optional] — F-WS-6.fleet-registration-expired
 - `[data-testid="fleet-registration-confirm"]` — interactive [optional] — F-WS-6.fleet-registration-confirm
+- `[data-testid="fleet-retained-tree"]` — interactive [optional] — F-WS-6.fleet-retained-tree
+- `[data-testid="fleet-retained-tree-scope"]` — display [optional] — F-WS-6.fleet-retained-tree-scope
+- `[data-testid="fleet-retained-tree-date"]` — display [optional] — F-WS-6.fleet-retained-tree-date
+- `[data-testid="fleet-retained-tree-empty"]` — display [optional] — F-WS-6.fleet-retained-tree-empty
 - `[data-testid="fleet-retained-open"]` — interactive [optional] — F-WS-6.fleet-retained-open
 - `[data-testid="fleet-retained-error"]` — display [optional] — F-WS-6.fleet-retained-error
 - `[data-testid="fleet-retained-receipt"]` — display [optional] — F-WS-6.fleet-retained-receipt

@@ -386,3 +386,6 @@ fn r481_backups_strip_the_source_review_and_measurement_but_leave_the_original_i
 
 #[path = "unregistered_tests.rs"]
 mod unregistered;
+
+#[path = "retained_tree_tests.rs"]
+mod tree;

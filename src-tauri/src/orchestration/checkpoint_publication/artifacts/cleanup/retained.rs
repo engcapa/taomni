@@ -6,6 +6,9 @@ use crate::orchestration::git_branch_read::retained::{
 };
 use std::time::Instant;
 
+#[path = "retained_tree.rs"]
+mod tree;
+pub(super) use tree::Basis;
 #[path = "retained_record.rs"]
 mod record;
 #[path = "registration.rs"]
@@ -38,6 +41,7 @@ pub(in crate::orchestration) enum Action {
 }
 
 struct Candidate {
+    artifact: Option<Entry>,
     item: Item,
     generation: String,
     run: String,
@@ -93,17 +97,26 @@ fn obstruction(s: &OrchestrationStore, run: &str, id: &str) -> Result<Option<&'s
 }
 
 impl Candidate {
-    fn load(s: &OrchestrationStore, run: &str, key: &str, now: i64) -> Result<Self> {
+    fn load(s: &OrchestrationStore, run: &str, key: &str, now: i64, basis: Basis) -> Result<Self> {
         if registered(s, key)? {
             return Err(changed());
         }
-        Self::source(s, run, key, now)
+        Self::read_source(s, run, key, now, basis)
     }
     fn source(s: &OrchestrationStore, run: &str, key: &str, now: i64) -> Result<Self> {
+        Self::read_source(s, run, key, now, Basis::Fingerprint)
+    }
+    fn read_source(
+        s: &OrchestrationStore,
+        run: &str,
+        key: &str,
+        now: i64,
+        basis: Basis,
+    ) -> Result<Self> {
         if obstruction(s, run, key)?.is_some() {
             return Err(changed());
         }
-        let item = Item::bound(s, run, key, now, true)?;
+        let mut item = Item::bound(s, run, key, now, true)?;
         let source = &item.receipt.origin;
         if !item.quarantine
             || item.receipt.verified_at_ms.is_some()
@@ -115,8 +128,13 @@ impl Candidate {
             return Err(changed());
         }
         let raw: Intent = serde_json::from_str(&item.raw).map_err(|_| changed())?;
-        let prior = record::load(s, &item, now)?;
+        let artifact = match basis {
+            Basis::Fingerprint => None,
+            Basis::Checkpoint => Some(tree::original(s, run, &mut item, &raw.fingerprint)?),
+        };
+        let prior = record::load(s, &item, now, artifact.as_ref().map(|v| v.preserved))?;
         Ok(Self {
+            artifact,
             item,
             generation: s.generation().to_owned(),
             run: run.to_owned(),
@@ -142,11 +160,20 @@ impl Candidate {
         }
     }
 
-    fn current(&self, s: &OrchestrationStore, run: &str, now: i64, probe: &Probe) -> Result<()> {
-        let fresh = Self::load(s, run, &self.item.key, now)?;
+    fn current(
+        &self,
+        s: &OrchestrationStore,
+        run: &str,
+        now: i64,
+        probe: &Probe,
+        expected: &str,
+    ) -> Result<()> {
+        let fresh = Self::load(s, run, &self.item.key, now, self.basis())?;
+        let loaded = self.anchor().open().map_err(|_| changed())?;
         if fresh.item.stamp != self.item.stamp
             || fresh.prior != self.prior
-            || self.anchor().open().map_err(|_| changed())?.stamp != probe.stamp
+            || loaded.stamp != probe.stamp
+            || self.stamp(&loaded)? != expected
         {
             return Err(changed());
         }
@@ -156,6 +183,7 @@ impl Candidate {
     fn stamp(&self, probe: &Probe) -> Result<String> {
         digest(&(
             "worktree.retained.review.v1",
+            self.witness(probe).map_err(|_| changed())?,
             &self.item.stamp,
             &probe.stamp,
             &self.prior,
@@ -193,8 +221,8 @@ struct Claim<'a, 'b> {
 }
 
 impl<'a, 'b> Claim<'a, 'b> {
-    fn new(context: &'a Context<'b>, id: String, start: i64) -> Result<Self> {
-        let marker = json!({"retainedBusy":id,"target":context.target()?});
+    fn new(context: &'a Context<'b>, id: String, start: i64, basis: Basis) -> Result<Self> {
+        let marker = json!({"retainedBusy":id,"target":basis.target(context)?});
         Ok(Self {
             context,
             id,
@@ -234,7 +262,7 @@ impl<'a, 'b> Claim<'a, 'b> {
             .commit_admitted(COMMAND, self.context.epoch, |s| {
                 let now = self.check(s)?;
                 let key = &candidate.item.key;
-                let fresh = Candidate::load(s, self.context.run, key, now)?;
+                let fresh = Candidate::load(s, self.context.run, key, now, candidate.basis())?;
                 if fresh.item.stamp != candidate.item.stamp || fresh.prior != candidate.prior {
                     return Err(changed());
                 }
@@ -258,8 +286,8 @@ fn clear(s: &OrchestrationStore) -> Result<()> {
     Ok(())
 }
 
-fn inspect(ctx: &Context<'_>, key: &str) -> Result<Value> {
-    let claim = Claim::new(ctx, Uuid::new_v4().to_string(), now_ms())?;
+fn inspect(ctx: &Context<'_>, key: &str, basis: Basis) -> Result<Value> {
+    let claim = Claim::new(ctx, Uuid::new_v4().to_string(), now_ms(), basis)?;
     let initial = ctx.service.commit_admitted(COMMAND, ctx.epoch, |s| {
         owned(s, ctx.run, claim.start)?;
         write(s, TICKET, &claim.marker, claim.start)?;
@@ -273,7 +301,7 @@ fn inspect(ctx: &Context<'_>, key: &str) -> Result<Value> {
             clear(s)?;
             return Ok(Err(protected(key, "otherReceipt")));
         }
-        match Candidate::load(s, ctx.run, key, claim.start) {
+        match Candidate::load(s, ctx.run, key, claim.start, basis) {
             Ok(candidate) => Ok(Ok(candidate)),
             Err(_) => {
                 clear(s)?;
@@ -289,27 +317,34 @@ fn inspect(ctx: &Context<'_>, key: &str) -> Result<Value> {
         Ok(probe) => probe,
         Err(issue) => return claim.reject(&candidate, issue),
     };
+    if let Err(issue) = candidate.witness(&probe) {
+        return claim.reject(&candidate, issue);
+    }
+    let stamp = candidate.stamp(&probe)?;
     ctx.service.commit_admitted(COMMAND, ctx.epoch, |s| {
         let now = claim.check(s)?;
-        candidate.current(s, ctx.run, now, &probe)?;
+        candidate.current(s, ctx.run, now, &probe, &stamp)?;
         let ticket = Ticket {
             id: claim.id.clone(),
             worktree: key.to_owned(),
-            target: ctx.target()?,
+            target: basis.target(ctx)?,
             created: claim.start,
-            stamp: candidate.stamp(&probe)?,
+            stamp,
             sample: None,
         };
         write(s, TICKET, &json!(ticket), now)?;
-        Ok(candidate.view(&probe, &ticket.id, ticket.created + TTL))
+        Ok(candidate.project(
+            candidate.view(&probe, &ticket.id, ticket.created + TTL),
+            None,
+        ))
     })
 }
 
-fn consume(ctx: &Context<'_>, id: &str) -> Result<(Ticket, Value)> {
+fn consume(ctx: &Context<'_>, id: &str, basis: Basis) -> Result<(Ticket, Value)> {
     ctx.service.commit_admitted(COMMAND, ctx.epoch, |s| {
         let value = read(s, TICKET)?.ok_or_else(changed)?;
         let ticket: Ticket = serde_json::from_value(value).map_err(|_| changed())?;
-        if ticket.id != id || ticket.target != ctx.target()? || !valid_token(id) {
+        if ticket.id != id || ticket.target != basis.target(ctx)? || !valid_token(id) {
             return Err(changed());
         }
         let marker = json!({"retainedBusy":id,"target":ticket.target});
@@ -318,18 +353,25 @@ fn consume(ctx: &Context<'_>, id: &str) -> Result<(Ticket, Value)> {
     })
 }
 
-fn sample(ctx: &Context<'_>, id: &str, key: &str, confirmed: bool, keep: bool) -> Result<Value> {
-    let (ticket, marker) = consume(ctx, id)?;
+fn sample(
+    ctx: &Context<'_>,
+    id: &str,
+    key: &str,
+    confirmed: bool,
+    keep: bool,
+    basis: Basis,
+) -> Result<Value> {
+    let (ticket, marker) = consume(ctx, id, basis)?;
     if !confirmed || ticket.worktree != key || ticket.sample.is_some() != keep {
         return Err(changed());
     }
-    let claim = Claim::new(ctx, id.to_owned(), ticket.created)?;
+    let claim = Claim::new(ctx, id.to_owned(), ticket.created, basis)?;
     if claim.marker != marker {
         return Err(changed());
     }
     let candidate = {
         let s = ctx.service.store_guard()?;
-        Candidate::load(&s, ctx.run, key, claim.check(&s)?)?
+        Candidate::load(&s, ctx.run, key, claim.check(&s)?, basis)?
     };
     let source = candidate.anchor();
     let probe = match source.verify(&mut || claim.live()) {
@@ -339,7 +381,11 @@ fn sample(ctx: &Context<'_>, id: &str, key: &str, confirmed: bool, keep: bool) -
     if candidate.stamp(&probe)? != ticket.stamp {
         return Err(changed());
     }
-    let sample = match probe.sample(source.head, &mut || claim.live()) {
+    let measured = match basis {
+        Basis::Fingerprint => probe.sample(source.head, &mut || claim.live()),
+        Basis::Checkpoint => probe.sample_tree(source.head, &mut || claim.live()),
+    };
+    let sample = match measured {
         Ok(sample) => sample,
         Err(issue) => return claim.reject(&candidate, issue),
     };
@@ -354,7 +400,7 @@ fn sample(ctx: &Context<'_>, id: &str, key: &str, confirmed: bool, keep: bool) -
     }
     ctx.service.commit_admitted(COMMAND, ctx.epoch, |s| {
         let now = claim.check(s)?;
-        candidate.current(s, ctx.run, now, &probe)?;
+        candidate.current(s, ctx.run, now, &probe, &ticket.stamp)?;
         sample.recheck(&probe).map_err(|_| changed())?;
         let now = claim.check(s)?;
         let seal = digest(&(
@@ -363,13 +409,13 @@ fn sample(ctx: &Context<'_>, id: &str, key: &str, confirmed: bool, keep: bool) -
             sample.bytes,
             sample.files,
         ))?;
-        let matched = sample.content == candidate.fingerprint;
+        let matched = candidate.matches(&sample)?;
         if keep {
             if !matched || candidate.prior.is_some() || ticket.sample.as_ref() != Some(&seal) {
                 return Err(changed());
             }
             clear(s)?;
-            return record::keep(s, &candidate.item, &probe, &sample, id, now);
+            return record::keep(s, &candidate, &probe, &sample, id, now);
         }
         let (status, next) = if !matched {
             ("different", None)
@@ -397,20 +443,21 @@ fn sample(ctx: &Context<'_>, id: &str, key: &str, confirmed: bool, keep: bool) -
         } else {
             clear(s)?;
         }
-        Ok(
+        Ok(candidate.project(
             json!({"status":status,"worktreeId":key,"inspection":id,"review":next,
             "expiresAtMs":claim.start+TTL,"files":sample.files,"bytes":sample.bytes,
             "gitLocked":probe.locked,"previousAtMs":candidate.prior.as_ref().map(|p|p.time),
             "quarantined":true}),
-        )
+            Some(sample.omitted),
+        ))
     })
 }
 
-fn dismiss(ctx: &Context<'_>, id: &str) -> Result<Value> {
+fn dismiss(ctx: &Context<'_>, id: &str, basis: Basis) -> Result<Value> {
     ctx.service.commit_admitted(COMMAND, ctx.epoch, |s| {
         let raw = read(s, TICKET)?.ok_or_else(changed)?;
         if !valid_token(id)
-            || raw["target"] != ctx.target()?
+            || raw["target"] != basis.target(ctx)?
             || (raw["retainedBusy"] != id
                 && !serde_json::from_value::<Ticket>(raw.clone()).is_ok_and(|t| t.id == id))
         {
@@ -421,22 +468,26 @@ fn dismiss(ctx: &Context<'_>, id: &str) -> Result<Value> {
     })
 }
 
-pub(super) fn execute(ctx: &Context<'_>, action: Action) -> Result<Value> {
+pub(super) fn execute(ctx: &Context<'_>, action: Action, basis: Basis) -> Result<Value> {
     match action {
         Action::Inspect { worktree_id } if refs::segment(&worktree_id) => {
-            inspect(ctx, &worktree_id)
+            inspect(ctx, &worktree_id, basis)
         }
         Action::Compare {
             worktree_id,
             review,
             confirmed,
-        } if refs::segment(&worktree_id) => sample(ctx, &review, &worktree_id, confirmed, false),
+        } if refs::segment(&worktree_id) => {
+            sample(ctx, &review, &worktree_id, confirmed, false, basis)
+        }
         Action::Keep {
             worktree_id,
             review,
             confirmed,
-        } if refs::segment(&worktree_id) => sample(ctx, &review, &worktree_id, confirmed, true),
-        Action::Dismiss { review } => dismiss(ctx, &review),
+        } if refs::segment(&worktree_id) => {
+            sample(ctx, &review, &worktree_id, confirmed, true, basis)
+        }
+        Action::Dismiss { review } => dismiss(ctx, &review, basis),
         _ => Err(invalid()),
     }
 }

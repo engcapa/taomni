@@ -323,3 +323,155 @@ it("discards a pending local inspection while refreshing even when the same subs
   expect(query("keep")).toBeNull();
   expect(actions().some((v) => v.type === "keep")).toBe(false);
 });
+
+const checkpointActions = () => commands().filter((v) => v.type === "retainedTree").map((v) => v.action);
+function allowCheckpoint() {
+  window.history.replaceState({}, "", window.location.href + "&retainedTree=1&unregistered=1");
+}
+
+it("offers the separate checkpoint only for the new capability and resets an existing selection", async () => {
+  await open();
+  expect(query("tree")).toBeNull();
+  await click("cancel");
+  cleanup();
+  allowCheckpoint();
+  await open();
+  expect(id("tree")).not.toBeChecked();
+  select(5);
+  expect(id("inspect")).toBeEnabled();
+  await click("tree");
+  expect(id("inspect")).toBeDisabled();
+  expect(id("choice")).toHaveValue("");
+  expect(id("tree-scope")).toHaveTextContent("original checkout already had changes");
+  select(7);
+  await click("inspect");
+  expect(id("block")).toHaveTextContent("could not be verified");
+  expect(query("evidence")).toBeNull();
+  await click("tree");
+  expect(query("block")).toBeNull();
+  expect(id("inspect")).toBeDisabled();
+  expect(actions()).toHaveLength(0);
+});
+
+it("separates the dirty publication from a clean fingerprint and preserves one local observation", async () => {
+  allowCheckpoint();
+  await open();
+  await click("tree");
+  await prepare();
+  expect(query("tree")).toBeNull();
+  expect(id("tree-date")).toHaveTextContent("does not verify Git status");
+  expect(id("modal")).toHaveTextContent("128 entries, 12 levels or 16 MiB");
+  await click("confirm");
+  await click("compare");
+  expect(id("outcome")).toHaveTextContent("raw file tree matches");
+  expect(query("link-evidence")).toBeNull();
+  expect(id("confirm")).not.toBeChecked();
+  expect(id("keep")).toBeDisabled();
+  await click("confirm");
+  await click("keep");
+  expect(id("receipt")).toHaveTextContent("Git status remains unverified");
+  await waitFor(() => expect(id("open")).toHaveFocus());
+  const [first, read, saved] = checkpointActions();
+  expect(first).toEqual({ type: "inspect", worktreeId: "wt-d-05" });
+  for (const op of [read, saved]) expect(op).toEqual({
+    type: op === read ? "compare" : "keep", worktreeId: "wt-d-05", review: expect.any(String), confirmed: true,
+  });
+  expect(read.review).not.toBe(saved.review);
+  expect(actions()).toHaveLength(0);
+  await click("open");
+  await measure();
+  expect(id("outcome")).toHaveTextContent("recorded file attributes still match");
+  expect(query("confirm")).toBeNull();
+  expect(query("keep")).toBeNull();
+  await click("back");
+  await click("tree");
+  select(5);
+  await click("inspect");
+  expect(id("block")).toHaveTextContent("could not be verified");
+  expect(query("compare")).toBeNull();
+  expect(checkpointActions().filter((v) => v.type === "keep")).toHaveLength(1);
+});
+
+it("keeps omitted directories distinct from an explained match and offers no decision in Chinese", async () => {
+  allowCheckpoint();
+  act(() => setLocale("zh-CN"));
+  await open();
+  await click("tree");
+  await measure(6);
+  expect(id("tree-empty")).toHaveTextContent("2 个 Git 无法记录的空目录");
+  expect(id("outcome")).toHaveTextContent("文件树无法确认相符");
+  expect(query("keep")).toBeNull();
+  expect(query("confirm")).toBeNull();
+  expect(query("link-evidence")).toBeNull();
+  await click("cancel");
+  expect(checkpointActions().map((v) => v.type)).toEqual(["inspect", "compare"]);
+});
+
+
+it("withdraws the tree approval on losing capability and ignores late responses across windows", async () => {
+  allowCheckpoint();
+  await open();
+  await click("tree");
+  await prepare();
+  await click("confirm");
+  let resume!: () => void;
+  const wait = new Promise<void>((resolve) => { resume = resolve; });
+  invoke.mockImplementationOnce(async (cmd, args) => {
+    await wait;
+    return invokeOrchestration(cmd, args);
+  });
+  await click("compare");
+  expect(id("compare")).toBeDisabled();
+  act(() => fleet.setState({ capabilities: fleet.getState().capabilities.filter((c) => c !== "worktree.retainedTree") }));
+  const [, read, dismissed] = checkpointActions();
+  expect(dismissed).toEqual({ type: "dismiss", review: read.review });
+  expect(query("modal")).toBeNull();
+  await click("open");
+  await prepare();
+  await act(async () => resume());
+  expect(query("tree-date")).toBeNull();
+  expect(query("outcome")).toBeNull();
+  expect(id("compare")).toBeDisabled();
+  expect(query("error")).toBeNull();
+  act(() => vault.setState({ requiresUnlock: true, securityEpoch: 3 }));
+  expect(query("modal")).toBeNull();
+  expect(actions().at(-1).type).toBe("dismiss");
+});
+
+it("rejects transferred approval identities, substituted checkpoint dates, extra Git claims and broken receipts", async () => {
+  allowCheckpoint();
+  const item = (await listCheckouts(binding)).items[4];
+  const view = await inspectRetained(binding, item, true) as Inspection;
+  for (const patch of [
+    { gitStatusChecked: true }, { checkpointAtMs: view.startedAtMs + 1 }, { checkpointAtMs: "yesterday" },
+    { branch: "main" }, { extra: "raw" }, { checkpointAtMs: 0 },
+  ]) {
+    invoke.mockResolvedValueOnce({ ...view, ...patch });
+    await expect(inspectRetained(binding, item, true)).rejects.toThrow();
+  }
+  const calls = invoke.mock.calls.length;
+  await expect(compareRetained(binding, view)).rejects.toThrow();
+  expect(invoke.mock.calls).toHaveLength(calls);
+  const measured = await compareRetained(binding, view, true) as Measurement;
+  for (const patch of [
+    { gitStatusChecked: true }, { checkpointAtMs: view.startedAtMs }, { omittedDirectories: 0.5 },
+    { omittedDirectories: -1 }, { omittedDirectories: 1 }, { status: "different", omittedDirectories: 127, review: null },
+    { gitLocked: false }, { files: 129 }, { status: "same", review: null }, { review: view.review },
+  ]) {
+    invoke.mockResolvedValueOnce({ ...measured, ...patch });
+    await expect(compareRetained(binding, view, true)).rejects.toThrow();
+  }
+  const receipt = await keepRetained(binding, view, measured, true);
+  for (const patch of [
+    { gitStatusChecked: true }, { checkpointAtMs: view.startedAtMs }, { filesChanged: true },
+    { quarantined: false }, { cleanupPending: false }, { taskId: "other" }, { linked: true },
+  ]) {
+    invoke.mockResolvedValueOnce({ ...receipt, ...patch });
+    await expect(keepRetained(binding, view, measured, true)).rejects.toThrow();
+  }
+  const attempts = invoke.mock.calls.length;
+  await expect(keepRetained(binding, view, measured)).rejects.toThrow();
+  await expect(keepRetained(binding, view, { ...measured, omittedDirectories: 2 }, true)).rejects.toThrow();
+  await expect(compareRetained(binding, { ...view, expiresAtMs: Date.now() }, true)).rejects.toThrow();
+  expect(invoke.mock.calls).toHaveLength(attempts);
+});

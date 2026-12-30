@@ -12,6 +12,8 @@ struct Walker {
     entries: BTreeMap<String, (bool, Stamp)>,
     files: BTreeMap<String, String>,
     total: u64,
+    compare_tree: bool,
+    omitted: usize,
 }
 
 pub(in crate::orchestration) struct Sample {
@@ -19,6 +21,8 @@ pub(in crate::orchestration) struct Sample {
     pub bytes: u64,
     pub content: String,
     pub metadata: String,
+    pub tree: Option<String>,
+    pub omitted: usize,
     entries: BTreeMap<String, (bool, Stamp)>,
 }
 
@@ -45,6 +49,10 @@ impl Sample {
 }
 
 impl Probe {
+    pub fn sample_tree(&self, head: &str, check: &mut impl FnMut() -> bool) -> Result<Sample> {
+        walk(&self.checkout, head, check, true)
+    }
+
     pub fn sample(&self, head: &str, check: &mut impl FnMut() -> bool) -> Result<Sample> {
         sample(&self.checkout, head, check)
     }
@@ -55,8 +63,20 @@ pub(super) fn sample(
     head: &str,
     check: &mut impl FnMut() -> bool,
 ) -> Result<Sample> {
-    let mut state = Walker::default();
-    state.visit(checkout, "", 0, check)?;
+    walk(checkout, head, check, false)
+}
+
+fn walk(
+    checkout: &File,
+    head: &str,
+    check: &mut impl FnMut() -> bool,
+    compare_tree: bool,
+) -> Result<Sample> {
+    let mut state = Walker {
+        compare_tree,
+        ..Default::default()
+    };
+    let tree = state.visit(checkout, "", 0, check)?.map(hex::encode);
     // Match the original worktree fingerprint only in its clean-status
     // form. Never invoke Git status or an index/filter while inspecting
     // a quarantined tree. A mismatch is inconclusive, not permission.
@@ -77,6 +97,8 @@ pub(super) fn sample(
         bytes: state.total,
         content: hex::encode(digest.finalize()),
         metadata: hash(&state.entries)?,
+        tree,
+        omitted: state.omitted,
         entries: state.entries,
     };
     if !check() {
@@ -93,7 +115,8 @@ impl Walker {
         prefix: &str,
         depth: usize,
         check: &mut impl FnMut() -> bool,
-    ) -> Result<()> {
+    ) -> Result<Option<tree::Oid>> {
+        let mut tree = self.compare_tree.then(tree::Tree::default);
         if depth > MAX_DEPTH {
             return Err(Issue::Limit);
         }
@@ -149,16 +172,24 @@ impl Walker {
             {
                 return Err(Issue::Identity);
             }
-            if folder {
-                self.visit(&file, &path, depth + 1, check)?;
+            let object = if folder {
+                self.visit(&file, &path, depth + 1, check)?
             } else {
                 self.total = self
                     .total
                     .checked_add(mark.2)
                     .filter(|n| *n <= MAX_BYTES)
                     .ok_or(Issue::Limit)?;
-                let content = read_content(&mut file, mark.2, check)?;
+                let (content, id) = read_content(&mut file, mark.2, check, self.compare_tree)?;
                 self.files.insert(path, content);
+                id
+            };
+            if let Some(tree) = tree.as_mut() {
+                match object {
+                    Some(id) => tree.insert(name, mark.7, folder, id)?,
+                    None if folder => self.omitted += 1,
+                    _ => return Err(Issue::Identity),
+                }
             }
             if stamp(&file, folder)? != mark || stamp(&open()?, folder)? != mark {
                 return Err(Issue::Identity);
@@ -167,7 +198,7 @@ impl Walker {
         if (depth == 0 && !pointer) || stamp(dir, true)? != before {
             return Err(Issue::Identity);
         }
-        Ok(())
+        Ok(tree.and_then(|t| t.finish(depth == 0)))
     }
 }
 
@@ -175,7 +206,9 @@ fn read_content(
     file: &mut File,
     expected: u64,
     check: &mut impl FnMut() -> bool,
-) -> Result<String> {
+    compare_tree: bool,
+) -> Result<(String, Option<tree::Oid>)> {
+    let mut blob = compare_tree.then(|| tree::blob(expected));
     let mut digest = Sha256::new();
     let mut buffer = [0u8; 65536];
     let mut total = 0u64;
@@ -192,9 +225,15 @@ fn read_content(
             return Err(Issue::Identity);
         }
         digest.update(&buffer[..received]);
+        if let Some(blob) = &mut blob {
+            blob.update(&buffer[..received]);
+        }
     }
     if total != expected {
         return Err(Issue::Identity);
     }
-    Ok(hex::encode(digest.finalize()))
+    Ok((
+        hex::encode(digest.finalize()),
+        blob.map(|v| v.finalize().into()),
+    ))
 }

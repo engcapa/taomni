@@ -24,24 +24,48 @@ pub(super) struct Saved {
         deserialize_with = "present"
     )]
     pub(super) linked: Option<Linked>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    checkpoint: Option<TreeObservation>,
 }
 
-fn present<'de, D: serde::Deserializer<'de>>(
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TreeObservation {
+    time: i64,
+    content: String,
+}
+
+fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
     d: D,
-) -> std::result::Result<Option<Linked>, D::Error> {
-    Linked::deserialize(d).map(Some)
+) -> std::result::Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
 }
 
 impl Saved {
     fn receipt(&self, item: &Item) -> Value {
-        json!({"status":"kept","worktreeId":item.key,"taskId":item.task,
+        let mut result = json!({"status":"kept","worktreeId":item.key,"taskId":item.task,
             "dispatchId":item.dispatch,"review":self.review,"quarantined":true,
             "cleanupPending":true,"filesChanged":false,"files":self.files,
-            "bytes":self.bytes,"recordedAtMs":self.time,"gitLocked":self.locked})
+            "bytes":self.bytes,"recordedAtMs":self.time,"gitLocked":self.locked});
+        if let Some(proof) = &self.checkpoint {
+            result["checkpointAtMs"] = json!(proof.time);
+            result["gitStatusChecked"] = json!(false);
+        }
+        result
     }
 
     pub(super) fn matches(&self, sample: &Sample) -> bool {
-        self.files == sample.files && self.bytes == sample.bytes && self.metadata == sample.metadata
+        self.files == sample.files
+            && self.bytes == sample.bytes
+            && self.metadata == sample.metadata
+            && self
+                .checkpoint
+                .as_ref()
+                .is_none_or(|p| p.content == sample.content)
     }
 
     pub(super) fn exact(&self, s: &OrchestrationStore, id: &str) -> Result<bool> {
@@ -61,7 +85,12 @@ fn key(s: &OrchestrationStore, item: &Item) -> Result<String> {
     digest(&(POLICY, s.generation(), &item.key))
 }
 
-pub(super) fn load(s: &OrchestrationStore, item: &Item, now: i64) -> Result<Option<Saved>> {
+pub(super) fn load(
+    s: &OrchestrationStore,
+    item: &Item,
+    now: i64,
+    checkpoint: Option<i64>,
+) -> Result<Option<Saved>> {
     let existing = read(s, &format!("{PREFIX}{}", item.key))?;
     let mut query=s.conn.prepare(
         "SELECT result,created_at,actor,policy,decision FROM audit_log WHERE operation_id=?1 LIMIT 2"
@@ -90,6 +119,11 @@ pub(super) fn load(s: &OrchestrationStore, item: &Item, now: i64) -> Result<Opti
         return Err(changed());
     };
     if saved.stamp != item.stamp
+        || saved.checkpoint.as_ref().map(|v| v.time) != checkpoint
+        || saved.checkpoint.as_ref().is_some_and(|v| {
+            saved.linked.is_some() || !refs::oid(&v.content) || v.content.len() != 64
+        })
+        || (checkpoint.is_some() && !saved.exact(s, &item.key)?)
         || !valid_token(&saved.review)
         || saved.time < item.created
         || saved.time > now
@@ -110,13 +144,19 @@ pub(super) fn load(s: &OrchestrationStore, item: &Item, now: i64) -> Result<Opti
 
 pub(super) fn keep(
     s: &OrchestrationStore,
-    item: &Item,
+    candidate: &Candidate,
     probe: &Probe,
     sample: &Sample,
     review: &str,
     now: i64,
 ) -> Result<Value> {
-    if s.conn.is_autocommit() || load(s, item, now)?.is_some() || !valid_token(review) {
+    let item = &candidate.item;
+    let checkpoint = candidate.artifact.as_ref().map(|row| row.preserved);
+    if s.conn.is_autocommit()
+        || !candidate.matches(sample)?
+        || load(s, item, now, checkpoint)?.is_some()
+        || !valid_token(review)
+    {
         return Err(changed());
     }
     let record = Saved {
@@ -127,7 +167,11 @@ pub(super) fn keep(
         files: sample.files,
         bytes: sample.bytes,
         locked: probe.locked,
-        linked: Some(probe.linked.clone()),
+        linked: checkpoint.is_none().then(|| probe.linked.clone()),
+        checkpoint: checkpoint.map(|time| TreeObservation {
+            time,
+            content: sample.content.clone(),
+        }),
     };
     let inserted=s.conn.execute(
         "INSERT INTO settings(key,value_json,updated_at) VALUES(?1,?2,?3) ON CONFLICT(key) DO NOTHING",
@@ -145,7 +189,7 @@ pub(super) fn keep(
         .map_err(|_| changed())?;
     // Return only the committed shape, never the local object names,
     // filesystem identities, path, hash list, branch or Git lock reason.
-    let stored = load(s, item, now)?
+    let stored = load(s, item, now, checkpoint)?
         .filter(|current| current == &record)
         .ok_or_else(changed)?;
     Ok(stored.receipt(item))

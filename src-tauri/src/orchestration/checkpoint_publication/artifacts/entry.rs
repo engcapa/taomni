@@ -35,15 +35,24 @@ struct Cleanup {
 
 impl Entry {
     pub(super) fn read(s: &OrchestrationStore, id: &str) -> Result<Self> {
+        Self::read_in(s, id, false)
+    }
+
+    #[cfg(unix)]
+    pub(super) fn retained(s: &OrchestrationStore, id: &str) -> Result<Self> {
+        Self::read_in(s, id, true)
+    }
+
+    fn read_in(s: &OrchestrationStore, id: &str, quarantined: bool) -> Result<Self> {
         let row=s.conn.query_row(
             "SELECT w.id,w.task_id,w.owner_dispatch_id,a.artifact_ref,a.tree_oid,a.dirty_preserved,
                     a.preserved_at_ms,w.repo_root,w.worktree_path,a.status_fingerprint,
                     w.run_id,a.snapshot_id,w.branch,w.base_commit,w.setup_digest,w.created_at
              FROM worktrees w JOIN worktree_artifacts a ON a.worktree_id=w.id
                AND a.dispatch_id=w.owner_dispatch_id AND w.task_id=a.task_id
-             WHERE w.id=?1 AND w.quarantined=0 AND a.completeness='complete'
+             WHERE w.id=?1 AND w.quarantined=?2 AND a.completeness='complete'
                AND json(a.skipped_json)='[]' AND a.dirty_preserved IN (0,1)",
-            [id], |r|Ok(Self{
+            params![id,quarantined], |r|Ok(Self{
                 worktree:r.get(0)?,task:r.get(1)?,dispatch:r.get(2)?,reference:r.get(3)?,
                 tree:r.get(4)?,dirty:r.get(5)?,preserved:r.get(6)?,root:r.get(7)?,
                 checkout:r.get(8)?,fingerprint:r.get(9)?,run:r.get(10)?,snapshot:r.get(11)?,

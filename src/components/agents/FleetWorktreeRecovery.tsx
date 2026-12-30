@@ -21,6 +21,7 @@ export function FleetWorktreeRecovery({ epoch, ...target }: ArchiveTarget & { ep
   // Unlock refreshes the private subscription. Do not let the previous
   // snapshot offer a new inspection while its ownership is being replaced.
   const subscription = fleet((s) => !s.loading && s.capabilities.includes("worktree.retained") && s.subscriptionId);
+  const allowTree = fleet((s) => s.capabilities.includes("worktree.retainedTree"));
   const registration = fleet((s) => !s.loading && s.capabilities.includes("worktree.registration") && s.subscriptionId);
   const unregistered = fleet((s) => !s.loading && s.capabilities.includes("worktree.unregistered")
     && s.capabilities.includes("worktree.retained") && s.subscriptionId);
@@ -139,7 +140,7 @@ export function FleetWorktreeRecovery({ epoch, ...target }: ArchiveTarget & { ep
   return <>
     <Button data-testid="fleet-checkout-open" ref={opener} busy={busy === "open"} disabled={!!busy || !!page || !!reviewing}
       onClick={() => void act("open")}>{t("orchestration.recoveryOpen")}</Button>
-    {subscription && <FleetRetainedCheckout key={"retained-" + subscription} {...target} epoch={epoch}
+    {subscription && <FleetRetainedCheckout key={"retained-" + subscription + "-" + allowTree} allowTree={allowTree} {...target} epoch={epoch}
       recordLinks={!!unregistered} begin={() => begin("retained")} subscription={subscription}
       disabled={!!busy || !!page || (!!reviewing && reviewing !== "retained")} />}
     {registration && <FleetRegistration key={"registration-" + registration} {...target} epoch={epoch}

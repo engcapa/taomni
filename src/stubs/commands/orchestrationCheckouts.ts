@@ -5,15 +5,16 @@ import type { Operation } from "../../lib/orchestration/worktreeRecovery";
 
 // Browser preview data only. No filesystem, real Git or native evidence.
 type Command = Operation | { type: "retained"; action: RetainedAction }
+  | { type: "retainedTree"; action: RetainedAction }
   | { type: "registration"; action: RegistrationAction }
   | { type: "unregistered"; action: RegistrationAction };
-type Ticket = { unregistered: boolean; generation: string; review: string; worktreeId: string; expiresAtMs: number;
+type Ticket = { tree: boolean; unregistered: boolean; generation: string; review: string; worktreeId: string; expiresAtMs: number;
   purpose: "cleanup" | "compare" | "keep" | "verify" | "record" };
 
 let bound: Ticket | undefined;
 const preserved = new Map<string, number>();
 let observed: { generation: string; recordedAtMs: number } | undefined;
-let saved: { worktreeId: string; generation: string; recordedAtMs: number } | undefined;
+let saved: { tree: boolean; worktreeId: string; generation: string; recordedAtMs: number } | undefined;
 
 export function resetCheckoutFixture() {
   bound = undefined;
@@ -22,15 +23,15 @@ export function resetCheckoutFixture() {
   observed = undefined;
 }
 
-function issue(generation: string, worktreeId: string, purpose: Ticket["purpose"], expiresAtMs = Date.now() + 60000, unregistered = false) {
+function issue(generation: string, worktreeId: string, purpose: Ticket["purpose"], expiresAtMs = Date.now() + 60000, unregistered = false, tree = false) {
   const review = crypto.randomUUID();
-  bound = { unregistered, generation, worktreeId, purpose, expiresAtMs, review };
+  bound = { tree, unregistered, generation, worktreeId, purpose, expiresAtMs, review };
   return { review, expiresAtMs };
 }
 
-function claim(generation: string, review: string, kind: "cleanup" | "retained" | "registration" | "unregistered") {
+function claim(generation: string, review: string, kind: "cleanup" | "retained" | "retainedTree" | "registration" | "unregistered") {
   const ticket = bound;
-  const scope = ticket?.unregistered ? "unregistered" : ticket?.purpose === "cleanup" ? "cleanup"
+  const scope = ticket?.tree ? "retainedTree" : ticket?.unregistered ? "unregistered" : ticket?.purpose === "cleanup" ? "cleanup"
     : ticket?.purpose === "verify" || ticket?.purpose === "record" ? "registration" : "retained";
   if (!ticket || ticket.review !== review || ticket.generation !== generation || scope !== kind) {
     throw new Error();
@@ -39,16 +40,18 @@ function claim(generation: string, review: string, kind: "cleanup" | "retained" 
   return ticket;
 }
 
-function retainedFixture(target: ArchiveTarget, action: RetainedAction) {
+function retainedFixture(target: ArchiveTarget, action: RetainedAction, tree: boolean) {
+  const purpose = tree ? "retainedTree" : "retained";
   const { generation } = target;
   if (action.type === "dismiss") {
-    claim(generation, action.review, "retained");
+    claim(generation, action.review, purpose);
     return { ...target, status: "dismissed", review: action.review };
   }
   const { worktreeId } = action;
   const dispatchId = worktreeId.slice(3);
   const taskId = "T-" + (140 + Number(worktreeId.slice(-2)));
-  const evidence = { ...target, worktreeId, gitLocked: true, quarantined: true };
+  const evidence = { ...target, worktreeId, gitLocked: true, quarantined: true,
+    ...(tree ? { checkpointAtMs: 1699999990000, gitStatusChecked: false } : {}) };
   const previousAtMs = saved?.generation === generation && saved.worktreeId === worktreeId ? saved.recordedAtMs : null;
   const data = { files: 2, bytes: 1536 };
   const reject = (reason: string) => ({ ...target, status: "protected", worktreeId, reason });
@@ -64,24 +67,27 @@ function retainedFixture(target: ArchiveTarget, action: RetainedAction) {
       if (worktreeId === "wt-d-08" || worktreeId === "wt-d-10") return reject("partial");
     }
     if (worktreeId === "wt-d-11") return reject("missing");
+    if (previousAtMs !== null && saved?.tree !== tree) return reject("unverified");
+    if (tree && worktreeId === "wt-d-07") return reject("unverified");
     if (!["wt-d-05", "wt-d-06", "wt-d-07"].includes(worktreeId)) return reject("busy");
-    return { ...evidence, status: "inspection", taskId, dispatchId, ...issue(generation, worktreeId, "compare"),
+    return { ...evidence, status: "inspection", taskId, dispatchId, ...issue(generation, worktreeId, "compare", undefined, false, tree),
       previousAtMs, startedAtMs: 1700000000000, limitEntries: 128, limitBytes: 16777216,
       repoRoot: "/disposable/source", checkout: "/disposable/trees/" + target.runId + "/" + dispatchId,
       branch: "taomni/attempt/" + dispatchId, head: "b".repeat(40) };
   }
-  const ticket = claim(generation, action.review, "retained");
+  const ticket = claim(generation, action.review, purpose);
   if (ticket.worktreeId !== worktreeId || !action.confirmed || action.type !== ticket.purpose
     || ticket.expiresAtMs <= Date.now()) throw new Error();
   if (action.type === "compare") {
     if (worktreeId === "wt-d-07") return reject("unsafeEntry");
     const status = worktreeId === "wt-d-06" ? "different" : previousAtMs === null ? "matched" : "same";
-    const review = status === "matched" ? issue(generation, worktreeId, "keep", ticket.expiresAtMs).review : null;
-    return { ...evidence, ...data, status, previousAtMs, inspection: action.review, review, expiresAtMs: ticket.expiresAtMs };
+    const review = status === "matched" ? issue(generation, worktreeId, "keep", ticket.expiresAtMs, false, tree).review : null;
+    return { ...evidence, ...data, status, previousAtMs, inspection: action.review, review, expiresAtMs: ticket.expiresAtMs,
+      ...(tree ? { omittedDirectories: worktreeId === "wt-d-06" ? 2 : 0 } : {}) };
   }
   if (worktreeId !== "wt-d-05" || previousAtMs !== null) throw new Error();
   const recordedAtMs = Date.now();
-  saved = { generation, worktreeId, recordedAtMs };
+  saved = { tree, generation, worktreeId, recordedAtMs };
   return { ...evidence, ...data, taskId, dispatchId, status: "kept", review: action.review,
     cleanupPending: true, filesChanged: false, recordedAtMs };
 }
@@ -191,9 +197,10 @@ export function checkoutFixture(request: ArchiveTarget & { command: { operation:
     if (!registration) throw new Error();
     return registrationFixture(target, operation.action);
   }
-  if (operation.type === "retained") {
-    if (!retained) throw new Error();
-    return retainedFixture(target, operation.action);
+  if (operation.type === "retained" || operation.type === "retainedTree") {
+    const tree = operation.type === "retainedTree";
+    if (!retained || (tree && new URLSearchParams(location.search).get("retainedTree") !== "1")) throw new Error();
+    return retainedFixture(target, operation.action, tree);
   }
   const row = (i: number) => ({
     worktreeId: "wt-d-" + String(i).padStart(2, "0"), taskId: "T-" + (140 + i),

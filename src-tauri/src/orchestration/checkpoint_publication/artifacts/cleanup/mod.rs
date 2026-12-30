@@ -32,6 +32,10 @@ pub(in crate::orchestration) enum Operation {
         action: retained::registration::Action,
     },
     #[cfg(unix)]
+    RetainedTree {
+        action: retained::Action,
+    },
+    #[cfg(unix)]
     Retained {
         action: retained::Action,
     },
@@ -435,7 +439,13 @@ pub(super) fn execute(context: &Context<'_>, op: Operation) -> Result<Value> {
             retained::registration::execute(context, action, Side::Unregistered)
         }
         #[cfg(unix)]
-        Operation::Retained { action } => retained::execute(context, action),
+        Operation::Retained { action } => {
+            retained::execute(context, action, retained::Basis::Fingerprint)
+        }
+        #[cfg(unix)]
+        Operation::RetainedTree { action } => {
+            retained::execute(context, action, retained::Basis::Checkpoint)
+        }
         Operation::List { after } => {
             let store = context.service.store_guard()?;
             list(&store, context.run, after.as_deref(), now_ms())

@@ -1,0 +1,631 @@
+id: TC-AGENT-164
+title: Compare a retained checkout to its original publication with uncommitted changes
+description: Check the owner's separate comparison choice, explicit file consent and one local observation. The browser fixture
+  never reads Git, verifies staging or authorizes cleanup.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&retained=1&retainedTree=1&unregistered=1
+- vault_first_run: qa-agent-164
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-retained-open"]'
+- assert_focus_on: '[data-testid="fleet-retained-cancel"]'
+- assert_disabled: '[data-testid="fleet-retained-inspect"]'
+- select_option:
+    selector: '[data-testid="fleet-retained-choice"]'
+    value: wt-d-05
+- assert_enabled: '[data-testid="fleet-retained-inspect"]'
+- press:
+    selector: '[data-testid="fleet-retained-tree"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-retained-tree-scope"]'
+    contains: original checkout already had changes
+- assert_disabled: '[data-testid="fleet-retained-inspect"]'
+- select_option:
+    selector: '[data-testid="fleet-retained-choice"]'
+    value: wt-d-07
+- click: '[data-testid="fleet-retained-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-retained-block"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-retained-evidence"]'
+- assert_not_visible: '[data-testid="fleet-retained-compare"]'
+- select_option:
+    selector: '[data-testid="fleet-retained-choice"]'
+    value: wt-d-08
+- click: '[data-testid="fleet-retained-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-retained-block"]'
+    contains: without removing lock files
+- assert_not_visible: '[data-testid="fleet-retained-evidence"]'
+- assert_not_visible: '[data-testid="fleet-retained-compare"]'
+- select_option:
+    selector: '[data-testid="fleet-retained-choice"]'
+    value: wt-d-03
+- click: '[data-testid="fleet-retained-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-retained-block"]'
+    contains: missing or unreadable
+- assert_not_visible: '[data-testid="fleet-retained-evidence"]'
+- assert_not_visible: '[data-testid="fleet-retained-compare"]'
+- select_option:
+    selector: '[data-testid="fleet-retained-choice"]'
+    value: wt-d-06
+- click: '[data-testid="fleet-retained-inspect"]'
+- assert_focus_on: '[data-testid="fleet-retained-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-retained-tree-date"]'
+    contains: does not verify Git status
+- assert_text:
+    selector: '[data-testid="fleet-retained-evidence"]'
+    contains: /disposable/trees/run-billing-1/d-06
+- assert_text:
+    selector: '[data-testid="fleet-retained-modal"]'
+    contains: 128 entries, 12 levels or 16 MiB
+- assert_disabled: '[data-testid="fleet-retained-compare"]'
+- assert_not_visible: '[data-testid="fleet-retained-tree"]'
+- press:
+    selector: '[data-testid="fleet-retained-confirm"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-retained-compare"]'
+- click: '[data-testid="fleet-retained-compare"]'
+- assert_focus_on: '[data-testid="fleet-retained-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-retained-outcome"]'
+    contains: 2 · 1536 bytes
+- assert_not_visible: '[data-testid="fleet-retained-link-evidence"]'
+- assert_text:
+    selector: '[data-testid="fleet-retained-outcome"]'
+    contains: could not be matched
+- assert_text:
+    selector: '[data-testid="fleet-retained-tree-empty"]'
+    contains: 2 empty directories
+- assert_not_visible: '[data-testid="fleet-retained-confirm"]'
+- assert_not_visible: '[data-testid="fleet-retained-keep"]'
+- click: '[data-testid="fleet-retained-back"]'
+- assert_not_visible: '[data-testid="fleet-retained-outcome"]'
+- select_option:
+    selector: '[data-testid="fleet-retained-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-retained-inspect"]'
+- assert_focus_on: '[data-testid="fleet-retained-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-retained-tree-date"]'
+    contains: does not verify Git status
+- assert_text:
+    selector: '[data-testid="fleet-retained-evidence"]'
+    contains: /disposable/trees/run-billing-1/d-05
+- assert_text:
+    selector: '[data-testid="fleet-retained-modal"]'
+    contains: 128 entries, 12 levels or 16 MiB
+- assert_disabled: '[data-testid="fleet-retained-compare"]'
+- assert_not_visible: '[data-testid="fleet-retained-tree"]'
+- press:
+    selector: '[data-testid="fleet-retained-confirm"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-retained-compare"]'
+- click: '[data-testid="fleet-retained-compare"]'
+- assert_focus_on: '[data-testid="fleet-retained-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-retained-outcome"]'
+    contains: 2 · 1536 bytes
+- assert_not_visible: '[data-testid="fleet-retained-link-evidence"]'
+- assert_text:
+    selector: '[data-testid="fleet-retained-outcome"]'
+    contains: raw file tree matches
+- assert_disabled: '[data-testid="fleet-retained-keep"]'
+- press:
+    selector: '[data-testid="fleet-retained-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-retained-modal"]'
+- assert_focus_on: '[data-testid="fleet-retained-open"]'
+- assert_not_visible: '[data-testid="fleet-retained-receipt"]'
+- click: '[data-testid="fleet-retained-open"]'
+- select_option:
+    selector: '[data-testid="fleet-retained-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-retained-inspect"]'
+- assert_focus_on: '[data-testid="fleet-retained-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-retained-tree-date"]'
+    contains: does not verify Git status
+- assert_text:
+    selector: '[data-testid="fleet-retained-evidence"]'
+    contains: /disposable/trees/run-billing-1/d-05
+- assert_text:
+    selector: '[data-testid="fleet-retained-modal"]'
+    contains: 128 entries, 12 levels or 16 MiB
+- assert_disabled: '[data-testid="fleet-retained-compare"]'
+- assert_not_visible: '[data-testid="fleet-retained-tree"]'
+- assert_text:
+    selector: '[data-testid="fleet-retained-evidence"]'
+    contains: No successful removal
+- press:
+    selector: '[data-testid="fleet-retained-confirm"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-retained-compare"]'
+- click: '[data-testid="fleet-retained-compare"]'
+- assert_focus_on: '[data-testid="fleet-retained-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-retained-outcome"]'
+    contains: 2 · 1536 bytes
+- assert_not_visible: '[data-testid="fleet-retained-link-evidence"]'
+- assert_disabled: '[data-testid="fleet-retained-keep"]'
+- press:
+    selector: '[data-testid="fleet-retained-confirm"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-retained-keep"]'
+- click: '[data-testid="fleet-retained-keep"]'
+- assert_text:
+    selector: '[data-testid="fleet-retained-receipt"]'
+    contains: T-145 · wt-d-05
+- assert_text:
+    selector: '[data-testid="fleet-retained-receipt"]'
+    contains: Git status remains unverified
+- assert_text:
+    selector: '[data-testid="fleet-retained-receipt"]'
+    contains: Quarantine and cleanup stay pending
+- assert_focus_on: '[data-testid="fleet-retained-open"]'
+- click: '[data-testid="fleet-retained-open"]'
+- select_option:
+    selector: '[data-testid="fleet-retained-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-retained-inspect"]'
+- assert_focus_on: '[data-testid="fleet-retained-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-retained-tree-date"]'
+    contains: does not verify Git status
+- assert_text:
+    selector: '[data-testid="fleet-retained-evidence"]'
+    contains: /disposable/trees/run-billing-1/d-05
+- assert_text:
+    selector: '[data-testid="fleet-retained-modal"]'
+    contains: 128 entries, 12 levels or 16 MiB
+- assert_disabled: '[data-testid="fleet-retained-compare"]'
+- assert_not_visible: '[data-testid="fleet-retained-tree"]'
+- assert_text:
+    selector: '[data-testid="fleet-retained-evidence"]'
+    contains: Baseline recorded
+- press:
+    selector: '[data-testid="fleet-retained-confirm"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-retained-compare"]'
+- click: '[data-testid="fleet-retained-compare"]'
+- assert_focus_on: '[data-testid="fleet-retained-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-retained-outcome"]'
+    contains: 2 · 1536 bytes
+- assert_not_visible: '[data-testid="fleet-retained-link-evidence"]'
+- assert_text:
+    selector: '[data-testid="fleet-retained-outcome"]'
+    contains: recorded file attributes still match
+- assert_not_visible: '[data-testid="fleet-retained-keep"]'
+- assert_not_visible: '[data-testid="fleet-retained-confirm"]'
+- click: '[data-testid="fleet-retained-back"]'
+- press:
+    selector: '[data-testid="fleet-retained-tree"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-retained-inspect"]'
+- select_option:
+    selector: '[data-testid="fleet-retained-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-retained-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-retained-block"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-retained-compare"]'
+- click: '[data-testid="fleet-retained-cancel"]'
+- assert_focus_on: '[data-testid="fleet-retained-open"]'
+- assert_enabled: '[data-testid="fleet-checkout-open"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Choose a different basis and reject unverified or busy publications without reading a file.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-BTN-04
+    - UI-FOC-02
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 10
+    - 12
+    - 15
+    - 16
+    - 20
+    - 21
+    - 25
+    - 26
+    checkpoints:
+    - step: 3
+      expectation: The isolated profile has loaded.
+    - step: 5
+      expectation: A task of the archived run is present.
+    - step: 8
+      expectation: The review opens on the safe choice.
+    - step: 9
+      expectation: A concrete checkout must be selected.
+    - step: 11
+      expectation: One original candidate was chosen.
+    - step: 13
+      expectation: Explain when to use the published file tree.
+    - step: 14
+      expectation: Changing the basis clears the prior choice.
+    - step: 17
+      expectation: Offer a safe remedy without revealing a path.
+    - step: 18
+      expectation: A rejected publication reveals no location.
+    - step: 19
+      expectation: A rejected publication cannot be scanned.
+    - step: 22
+      expectation: Offer a safe remedy without revealing a path.
+    - step: 23
+      expectation: A rejected publication reveals no location.
+    - step: 24
+      expectation: A rejected publication cannot be scanned.
+    - step: 27
+      expectation: Offer a safe remedy without revealing a path.
+    - step: 28
+      expectation: A rejected publication reveals no location.
+    - step: 29
+      expectation: A rejected publication cannot be scanned.
+    results:
+    - 3
+    - 5
+    - 8
+    - 9
+    - 11
+    - 13
+    - 14
+    - 17
+    - 18
+    - 19
+    - 22
+    - 23
+    - 24
+    - 27
+    - 28
+    - 29
+  - id: R2
+    requirement: An incomplete comparison cannot save a baseline or release quarantine.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-BTN-04
+    - UI-FOC-02
+    actions:
+    - 30
+    - 31
+    - 38
+    - 40
+    - 48
+    checkpoints:
+    - step: 32
+      expectation: Cancellation is initially focused.
+    - step: 33
+      expectation: The evidence cannot establish a clean index.
+    - step: 34
+      expectation: Only the selected checkout is presented.
+    - step: 35
+      expectation: The read is bounded before any consent.
+    - step: 36
+      expectation: No read was preapproved.
+    - step: 37
+      expectation: Freeze the comparison basis throughout both decisions.
+    - step: 39
+      expectation: A new owner decision permits one comparison.
+    - step: 41
+      expectation: Return focus to Cancel for the measured result.
+    - step: 42
+      expectation: Display the measured count and byte total.
+    - step: 43
+      expectation: No missing-registration evidence is created.
+    - step: 44
+      expectation: Report the difference without inferring a new local edit.
+    - step: 45
+      expectation: Explicitly count directories absent from a Git tree.
+    - step: 46
+      expectation: No retention approval for omitted entries.
+    - step: 47
+      expectation: No way to store an incomplete result.
+    - step: 49
+      expectation: Changing target clears the previous result.
+    results:
+    - 32
+    - 33
+    - 34
+    - 35
+    - 36
+    - 37
+    - 39
+    - 41
+    - 42
+    - 43
+    - 44
+    - 45
+    - 46
+    - 47
+    - 49
+  - id: R3
+    requirement: Dismiss the second decision and require separate new consent after reopening.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-BTN-04
+    - UI-FOC-02
+    actions:
+    - 50
+    - 51
+    - 58
+    - 60
+    - 66
+    - 70
+    - 71
+    - 72
+    - 80
+    - 82
+    - 87
+    - 89
+    checkpoints:
+    - step: 52
+      expectation: Cancellation is initially focused.
+    - step: 53
+      expectation: The evidence cannot establish a clean index.
+    - step: 54
+      expectation: Only the selected checkout is presented.
+    - step: 55
+      expectation: The read is bounded before any consent.
+    - step: 56
+      expectation: No read was preapproved.
+    - step: 57
+      expectation: Freeze the comparison basis throughout both decisions.
+    - step: 59
+      expectation: A new owner decision permits one comparison.
+    - step: 61
+      expectation: Return focus to Cancel for the measured result.
+    - step: 62
+      expectation: Display the measured count and byte total.
+    - step: 63
+      expectation: No missing-registration evidence is created.
+    - step: 64
+      expectation: Equality applies only to the byte tree.
+    - step: 65
+      expectation: The first decision cannot save the observation.
+    - step: 67
+      expectation: Closing the dialog withdraws the current ticket.
+    - step: 68
+      expectation: Return focus to the opening control.
+    - step: 69
+      expectation: Cancellation published nothing.
+    - step: 73
+      expectation: Cancellation is initially focused.
+    - step: 74
+      expectation: The evidence cannot establish a clean index.
+    - step: 75
+      expectation: Only the selected checkout is presented.
+    - step: 76
+      expectation: The read is bounded before any consent.
+    - step: 77
+      expectation: No read was preapproved.
+    - step: 78
+      expectation: Freeze the comparison basis throughout both decisions.
+    - step: 79
+      expectation: No local observation was retained.
+    - step: 81
+      expectation: A new owner decision permits one comparison.
+    - step: 83
+      expectation: Return focus to Cancel for the measured result.
+    - step: 84
+      expectation: Display the measured count and byte total.
+    - step: 85
+      expectation: No missing-registration evidence is created.
+    - step: 86
+      expectation: A separate confirmation is mandatory.
+    - step: 88
+      expectation: Allow this exact observation only.
+    - step: 90
+      expectation: Receipt belongs to the original task and checkout.
+    - step: 91
+      expectation: The result does not overclaim status equality.
+    - step: 92
+      expectation: Cleanup has not run.
+    - step: 93
+      expectation: Focus returns to the same owner after storing.
+    results:
+    - 52
+    - 53
+    - 54
+    - 55
+    - 56
+    - 57
+    - 59
+    - 61
+    - 62
+    - 63
+    - 64
+    - 65
+    - 67
+    - 68
+    - 69
+    - 73
+    - 74
+    - 75
+    - 76
+    - 77
+    - 78
+    - 79
+    - 81
+    - 83
+    - 84
+    - 85
+    - 86
+    - 88
+    - 90
+    - 91
+    - 92
+    - 93
+  - id: R4
+    requirement: Read the saved observation again without repeating the write or reusing the old verification path.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-BTN-04
+    - UI-FOC-02
+    actions:
+    - 94
+    - 95
+    - 96
+    - 104
+    - 106
+    - 113
+    - 114
+    - 116
+    - 117
+    - 120
+    checkpoints:
+    - step: 97
+      expectation: Cancellation is initially focused.
+    - step: 98
+      expectation: The evidence cannot establish a clean index.
+    - step: 99
+      expectation: Only the selected checkout is presented.
+    - step: 100
+      expectation: The read is bounded before any consent.
+    - step: 101
+      expectation: No read was preapproved.
+    - step: 102
+      expectation: Freeze the comparison basis throughout both decisions.
+    - step: 103
+      expectation: The original observation is still present.
+    - step: 105
+      expectation: A new owner decision permits one comparison.
+    - step: 107
+      expectation: Return focus to Cancel for the measured result.
+    - step: 108
+      expectation: Display the measured count and byte total.
+    - step: 109
+      expectation: No missing-registration evidence is created.
+    - step: 110
+      expectation: Recheck the file tree and separate local metadata.
+    - step: 111
+      expectation: Rechecking cannot replace the first observation.
+    - step: 112
+      expectation: No second decision is requested on readback.
+    - step: 115
+      expectation: Returning to the clean mode also discards the choice.
+    - step: 118
+      expectation: The tree receipt grants no clean fingerprint baseline.
+    - step: 119
+      expectation: The other comparison cannot reuse the observation.
+    - step: 121
+      expectation: The original window retains focus.
+    - step: 122
+      expectation: The separate recovery workflow is available after cancellation.
+    - step: 123
+      expectation: All actions completed without a renderer error.
+    results:
+    - 97
+    - 98
+    - 99
+    - 100
+    - 101
+    - 102
+    - 103
+    - 105
+    - 107
+    - 108
+    - 109
+    - 110
+    - 111
+    - 112
+    - 115
+    - 118
+    - 119
+    - 121
+    - 122
+    - 123
+  visual:
+  - check: Inspect both languages, themes and font endpoints
+    method: manual
+    reason: Use long paths and a narrow main window. Confirm line wrapping, keyboard focus, time labels, visible lock and quarantine
+      guidance and that an incomplete result hides confirmation.
+  native:
+  - check: Run orchestration_native_retained_tree_keeps_one_original_dirty_publication
+    method: external
+    reason: Use a disposable Linux linked checkout with a locked removal, changed tracked file, executable and binary file. Keep
+      raw references, index and registration before and after the comparison, reopen and executable flag change. A supplied exit
+      fixture cannot prove process cleanup.
+  - check: Verify the original desktop owner on Linux and both Mac architectures
+    method: external
+    reason: Require a matching native release and isolated profile. Verify revocation on Vault lock, secondary windows, stale tickets
+      and cancellation. Exercise packed refs, missing ownership, unreadable files, ignored additions, line ending conversions, empty
+      folders and changed registration. Confirm no hooks, ref edits, follow-up deletion, removal or quarantine change.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-FOC-02
+- UI-I18N-01
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

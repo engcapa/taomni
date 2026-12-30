@@ -15,7 +15,7 @@ export interface CheckoutReviewProps extends ArchiveTarget {
 }
 
 interface Actions<I, M, R, P> {
-  capability: "worktree.retained" | "worktree.registration" | "worktree.unregistered";
+  capability: "worktree.retained" | "worktree.retainedTree" | "worktree.registration" | "worktree.unregistered";
   inspect: (target: ArchiveTarget, choice: Checkout) => Promise<I | P>;
   compare: (target: ArchiveTarget, view: I) => Promise<M | P>;
   keep: (target: ArchiveTarget, view: I, proof: M) => Promise<R | P>;
@@ -41,7 +41,9 @@ export function useCheckoutReview<
   const opener = useRef<HTMLButtonElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const version = useRef(0);
-  const ticket = useRef<string | undefined>(undefined);
+  // The user can select another comparison method after opening the
+  // inventory. Retain the exact IPC route that issued this approval.
+  const ticket = useRef<(() => Promise<void>) | undefined>(undefined);
   const pending = useRef<Step | undefined>(undefined);
   const release = useRef<(() => void) | undefined>(undefined);
   const restore = useRef(false);
@@ -56,7 +58,8 @@ export function useCheckoutReview<
     return request === version.current && state.connected && !state.loading && state.windowLabel === "main"
       && state.subscriptionId === subscription && state.generation === target.generation
       && state.capabilities.includes("worktree.recovery") && state.capabilities.includes(api.capability)
-      && (api.capability !== "worktree.unregistered" || state.capabilities.includes("worktree.retained"))
+      && ((api.capability !== "worktree.unregistered" && api.capability !== "worktree.retainedTree")
+        || state.capabilities.includes("worktree.retained"))
       && state.runs.some((r) => r.id === target.runId && r.state === "archived")
       && !auth.transitionPending && !auth.requiresUnlock && auth.state === "unlocked" && auth.securityEpoch === epoch;
   }
@@ -72,7 +75,7 @@ export function useCheckoutReview<
 
   useLayoutEffect(() => () => {
     ++version.current;
-    revoke(ticket.current);
+    void ticket.current?.().catch(() => {});
     ticket.current = undefined;
     relinquish();
   }, [target.generation, target.runId, epoch, subscription]);
@@ -143,7 +146,7 @@ export function useCheckoutReview<
           if (!blocked(view)) revoke(view.review);
         } else if (blocked(view)) protect(view);
         else {
-          ticket.current = view.review;
+          ticket.current = () => api.dismiss(target, view.review);
           setInspection(view);
         }
       } else if (step === "compare" && inspection) {
@@ -152,7 +155,8 @@ export function useCheckoutReview<
           if (!blocked(result)) revoke(result.review);
         } else if (blocked(result)) protect(result);
         else {
-          ticket.current = result.review ?? undefined;
+          const id = result.review;
+          ticket.current = id ? () => api.dismiss(target, id) : undefined;
           setMeasured(result);
         }
       } else if (step === "keep" && inspection && measured) {
@@ -161,15 +165,14 @@ export function useCheckoutReview<
         if (blocked(receipt)) protect(receipt);
         else close(receipt);
       } else if (step === "cancel" || step === "back") {
-        const id = ticket.current;
-        if (id) await api.dismiss(target, id);
+        await ticket.current?.();
         if (!current(request)) return;
         if (step === "cancel") close();
         else reset();
       }
     } catch {
       if (current(request)) {
-        if (step === "compare" || step === "keep") revoke(ticket.current);
+        if (step === "compare" || step === "keep") void ticket.current?.().catch(() => {});
         close(step === "keep" || active === "keep" ? "uncertain" : "changed");
       }
     } finally {

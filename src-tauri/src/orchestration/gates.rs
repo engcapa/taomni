@@ -342,6 +342,8 @@ impl OrchestrationStore {
                 #[cfg(unix)]
                 "worktree.retained".into(),
                 #[cfg(unix)]
+                "worktree.retainedTree".into(),
+                #[cfg(unix)]
                 "worktree.registration".into(),
                 #[cfg(unix)]
                 "worktree.unregistered".into(),

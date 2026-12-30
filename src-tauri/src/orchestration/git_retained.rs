@@ -15,6 +15,8 @@ pub(in crate::orchestration) use registration::{
 
 #[path = "git_retained_files.rs"]
 mod files;
+#[path = "git_retained_tree.rs"]
+mod tree;
 pub(in crate::orchestration) use files::{MAX_BYTES, MAX_ENTRIES, Sample};
 
 #[derive(Debug, Copy, Clone, Serialize, PartialEq, Eq)]
