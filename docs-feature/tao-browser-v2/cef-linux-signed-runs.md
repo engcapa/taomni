@@ -304,13 +304,13 @@ export TAOMNI_QA_CEF_LINUX="matrix=${matrix}@${matrix_sha},replacement=${replace
 
 新增独立的 Linux x86_64 原型 `0.0.3-qa.1`，不写入产品目录、用户资料、菜单或注册表。两次独立 Cargo 构建使用工作区锁、Rust 1.94.0 和同一 SDK。两份宿主均为 1,850,584 字节，SHA-256 为 `7fef3d7a6df47d1c1b2a9a2559eb8ba613677a5e269c247db417378e75e42f9a`。比较 234 个文件，唯一变化为 `taomni_cef_host_qa`。固定清单 `e16cd88bfdaae2486ec6b0e34dd91f4463fcdb235822ee5744d7fd47e79fd23d`，未签名 ZIP 为 1,608,994,853 字节，SHA-256 为 `73813ccb2b12b4022291b84f54f5a8cb05bc345e6ed706130d7b2778c4d914d7`。只有此清单及此 ZIP 可在专用安装用例内使用一次性密钥签名。
 
-构建和复核入口位于 `qa-ui-auto-tests/native/browser-v2/sdk/`。以下命令沿用[桌面运行](#linux-desktop-owner)的隔离显示、只读输入、离线 Cargo 和全新输出目录。两个 Cargo 目录须独立且仅对当前非特权用户可写。先检查本地工具链、空间和 CEF 候选，再执行。
+构建和复核入口位于 `qa-ui-auto-tests/native/browser-v2/sdk/`。以下命令沿用[桌面运行](#linux-desktop-owner)的隔离显示、只读输入、离线 Cargo 和全新输出目录。两个 Cargo 目录须独立且仅对当前非特权用户可写。使用同一个虚拟环境中的 Python 与 Python 3，设置 CARGO_NET_OFFLINE=true。先检查本地工具链、空间和 CEF 候选，再执行。双显示入口自动分配隔离的 X 服务器与各自的认证文件，宿主使用相同的签名包和固定命令。无窗口模式下不向引擎挂入任一显示服务。
 
 ```sh
 python -B host_build.py "$cargo_a" "$output_a"
 python -B host_build.py "$cargo_b" "$output_b"
 python -B review_build.py "$cache" "$output_a" "$output_b"
-python -B run_sdk.py "$desktop_checkout" "$cache" "$output_a" "$report"
+bash ../owner/dual_display.sh --sdk "$desktop_checkout" "$cache" "$output_a" "$report"
 python -B review_sdk.py "$report" "$receipt_sha256"
 ```
 
@@ -371,3 +371,12 @@ SDK v4 要求三种操作和四次独立启动。出现宿主丢失时，禁止�
 用 Linux [nsfs](https://man7.org/linux/man-pages/man2/ioctl_nsfs.2.html) 的只读接口核对控制器、两个 zygote、renderer 和存储服务的命名空间亲缘。先检查映像、启动时刻、线程、过滤层数、身份映射和原有拒绝项，在检查前后复查进程表。既不加入目标空间，也不传递这些描述符。内核关系只分为证据不全、不可读、不一致、符合双层结构。最后一种要求初始 PID 与网络空间的所有者为第一层私有用户空间，工作进程在第二层，且派生服务各自在第二层用户空间所有的独立 PID 空间。通用 zygote 的工作进程独有一项能力，必须保留原有拒绝。不能据此把额外的过滤器记为 Chromium 自己的角色过滤器。
 
 [Chromium 创建进程](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/sandbox/linux/services/namespace_sandbox.cc#142)和[工作进程保留权限](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/sandbox/policy/linux/sandbox_linux.cc#646)解释了预期结构。SDK 复核时重算可确认的样本数，历史记录不回填。
+
+<a id="linux-sdk-2"></a>
+### 02B · 首轮 Desktop SDK 安装与退出
+
+本轮 `cef-sdk2` 使用 `461cb4399` 的安装器和 SDK 观察器，配同一份 `b717d6c96` 桌面 Release。重编后的测试程序 SHA-256 为 `4fb6782e6cbc3721b15d5d539df9ed49f010f02b17c446d1b056a884f117d636`，1,660 个本地输入均属于当前安装器快照。SDK 宿主版本 `0.0.3-qa.1`，ZIP 与[前置双构建复核值](#linux-windowless)一致。Core 拒绝用正式发布密钥验证本次测试包，临时签名安装、重新打开、激活与保留数据的断言通过，74.66 秒。
+
+v3 回执 `498085cafb2335cae09bc17b01c5731276e567b887c4dcb1a22f9dc6b903c4eb`。独立复核 14 份文件。Taomni 的三次签名与指针复核、真实 SDK 握手及资料锁争用检查成功。正常关闭、强退桌面、强退宿主各自跟踪并回收 18 个进程，未影响无关进程。两次桌面存活的操作均确认主窗可用并重新取得资料锁。卸载验证通过，移除安装版本和运行树，保留数据。每轮均观察三次心跳，GPU 与网络各九次确认守护进程及分离的套接字。三张 800 × 500 X11 白色截图的摘要相同。引擎控制器收到空白事件分别为 3,280、2,399、1,271 毫秒，未计入安装、验签和桌面启动，不能当作网页首帧预算。
+
+此轮未启用 v4 的重开实验或内核亲缘采样。GPU 驱动和致命失败选项尚未确认，服务与未分类进程共享命名空间，通用 zygote 仍被能力和过滤器条件拒绝。未向 Taomni 发送 BGRA、未加载测试文档、未授权真实流量。
