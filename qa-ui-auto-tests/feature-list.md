@@ -20008,6 +20008,18 @@ controls:
   selector: '[data-testid="fleet-db-indexes"]'
   kind: display
   optional: true
+- id: fleet-redis-hash-hint
+  selector: '[data-testid="fleet-redis-hash-hint"]'
+  kind: display
+  optional: true
+- id: fleet-redis-hash-fields
+  selector: '[data-testid="fleet-redis-hash-fields"]'
+  kind: display
+  optional: true
+- id: fleet-redis-hash-consent
+  selector: '[data-testid="fleet-redis-hash-consent"]'
+  kind: interactive
+  optional: true
 - id: fleet-db-selection
   selector: '[data-testid="fleet-db-selection"]'
   kind: display
@@ -20064,6 +20076,10 @@ controls:
   selector: '[data-testid="fleet-request-redis-keys"]'
   kind: interactive
   optional: true
+- id: fleet-request-redis-hash-flags
+  selector: '[data-testid="fleet-request-redis-hash-flags"]'
+  kind: interactive
+  optional: true
 - id: fleet-request-redis-counters
   selector: '[data-testid="fleet-request-redis-counters"]'
   kind: interactive
@@ -20078,6 +20094,10 @@ controls:
   optional: true
 - id: fleet-approve-redis-keys
   selector: '[data-testid="fleet-approve-redis-keys"]'
+  kind: interactive
+  optional: true
+- id: fleet-approve-redis-hash-flags
+  selector: '[data-testid="fleet-approve-redis-hash-flags"]'
   kind: interactive
   optional: true
 - id: fleet-approve-redis-counters
@@ -21584,6 +21604,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R796–R800 的 TC-AGENT-190 覆盖主窗口本人按独立任务申请、逐项确认指定 Redis 公开哈希字段和专用连接，拒绝换序，取消、撤回及核对未知回执。Linux 受控 Redis TLS、原租约和真实 CLI 单次领取另需托管证据。
 
 R791–R795 的 TC-AGENT-189 核对既有下级协调员及其只读任务、未分配任务的额度、逐次确认、切换后清空与旧能力拒绝。真实 CLI 的两条授权链、独立预留和停止后撤权需另取同源证据。
 

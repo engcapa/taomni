@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { FleetSshAuthentication } from "./FleetSshAuthentication";
 import { FleetSftpTextReview } from "./FleetSftpTextReview";
 import { startPublicText, textStatus } from "../../lib/orchestration/sftpPublicText";
+import { useHashConsent } from "./useHashConsent";
 import { useHbaseReader } from "./useHbaseReader";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useLocale, useT } from "../../lib/i18n";
 import {
-  bindHbaseReader, cancelDatabase, databaseStates, databaseTask, decideDatabase, liveRecord, readDatabaseCatalog, readDatabaseHistory,
+  isPublicHash, redisHashAction, startHashRead, bindHbaseReader, cancelDatabase, databaseStates, databaseTask, decideDatabase, liveRecord, readDatabaseCatalog, readDatabaseHistory,
   reviewDatabase, validDatabaseRoute, pgIndexesAction, mysqlIndexesAction, sshRevisionAction, databaseOptions, hbaseAction, redisAction, selectedDatabase, objectAction, objectFieldsAction, objectListAction, remoteAction, sftpReleaseAction, sftpTextAction, type DatabaseRecord, type DatabaseRoute, type DatabaseTarget,
 } from "../../lib/orchestration/databaseSession";
 import {
@@ -97,7 +98,7 @@ function Picker({ targets, selected, onChange }: {
 
 export function FleetDatabaseSession(props: Props) {
   const action = selectedDatabase(props.task.requestedScope);
-  const release = action === sftpReleaseAction || action === sftpTextAction;
+  const release = action === sftpReleaseAction || action === sftpTextAction || action === redisHashAction;
   const owner = useOrchestrationStore((s) => release || action === sshRevisionAction ? s.subscriptionId : null);
   const unlocked = useVaultStore((s) => !release || (s.state === "unlocked" && !s.transitionPending && !s.requiresUnlock));
   if (release && (!owner || !unlocked)) return null;
@@ -131,7 +132,8 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
   const ownerReady = useVaultStore((s) => revisionCheck && !!releaseOwner && s.state === "unlocked" && !s.transitionPending && !s.requiresUnlock);
   const release = action === sftpReleaseAction;
   const text = action === sftpTextAction;
-  const publication = release || text;
+  const hashing = action === redisHashAction;
+  const publication = release || text || hashing;
   const storage = objectAction(action);
   const listing = action === objectListAction;
   const readingFields = action === objectFieldsAction;
@@ -145,12 +147,14 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
   const published = release && target && "ssh" in target && isPublicRelease(target) ? target : undefined;
   const bulletin = text && target && "ssh" in target && isPublicText(target) ? target : undefined;
   const publicTarget = published ?? bulletin;
+  const hash = hashing && target?.engine === "redis" && isPublicHash(target) ? target : undefined;
+  const hashApproval = useHashConsent(hash, task, consentInput, !!busy || !validDatabaseRoute(route));
   const stamp = published?.ssh.publicRelease ?? bulletin?.ssh.publicText;
   const publicTimes = stamp && {
     root: new Date(stamp.rootModifiedSeconds * 1000).toISOString(),
     file: new Date(stamp.fileModifiedSeconds * 1000).toISOString(),
   };
-  const canDisclose = enrolled ? ownerReady : !publication || (!!publicTarget && publicTarget.targetRef === publicConsent);
+  const canDisclose = hashing ? hashApproval.ready : enrolled ? ownerReady : !publication || (!!publicTarget && publicTarget.targetRef === publicConsent);
   const indexes = target && !("object" in target) && !("ssh" in target) && target.engine !== "hbase" && !target.redis
     ? target.mysqlIndexes?.map(({ name, keyParts }) => t("orchestration.mysqlIndexWidth", { name, keyParts }))
       ?? target.indexes : undefined;
@@ -172,6 +176,7 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
 
   function clear() {
     setPublicConsent(undefined);
+    hashApproval.reset();
     setTargets([]);
     select("");
     setRoute({ mode: "settings" });
@@ -210,6 +215,7 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
     if (pending.current || !live(kind === "list" || kind === "read")) return;
     if (kind === "read" && !canDisclose) return;
     if (publication) setPublicConsent(undefined);
+    if (hashing) hashApproval.reset();
     pending.current = true;
     setBusy(kind);
     setNotice(undefined);
@@ -229,7 +235,7 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
         if (!action || remote !== ("ssh" in target) || storage !== ("object" in target)) throw new Error();
         const ticket = "object" in target ? await reviewStorage(binding, target, route, action)
           : "ssh" in target ? await reviewRemote(binding, target, route, action)
-          : { ...await reviewDatabase(binding, target, route), hostChanged: false };
+          : { ...await reviewDatabase(binding, target, route, hash ? releaseOwner ?? undefined : undefined), hostChanged: false };
         if (!live(true)) return;
         const via = route.mode === "custom" ? route.url
           : t(route.mode === "settings" ? "orchestration.usageProxySettings" : "orchestration.usageProxyDirect");
@@ -279,6 +285,10 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
               ...common, ...publicTimes, bytes: published.ssh.bytes, digest: published.ssh.fileSha256,
             })
             : t("orchestration.sftpVerifyConsent", { ...common, bytes: target.ssh.bytes, digest: target.ssh.fileSha256 })
+          : hash ? t("orchestration.redisHashConsent", {
+            ...common, key: hash.redis.keys[0], fields: hash.redis.publicHash.fields.join(", "),
+            digest: hash.targetRef, run: task.runId, dispatch: binding.dispatchId ?? "",
+          })
           : target.engine === "hbase"
           ? t("orchestration.hbaseConsent", { ...common, cell: table(target), digest: target.scopeSha256 })
           : !target.redis && indexes
@@ -301,7 +311,7 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
             ok = await confirmAppDialog({
               signal: controller.signal, title: t("orchestration.dbReview"),
               message: enrolled ? message + "\n\n" + t("orchestration.sshAuthNecessary") : message,
-              confirmLabel: t(text ? "orchestration.sftpTextConfirm" : release ? "orchestration.sftpReleaseConfirm" : remote || storage ? "orchestration.remoteConfirm" : "orchestration.dbConfirm"), danger: true,
+              confirmLabel: t(hashing ? "orchestration.redisHashConfirm" : text ? "orchestration.sftpTextConfirm" : release ? "orchestration.sftpReleaseConfirm" : remote || storage ? "orchestration.remoteConfirm" : "orchestration.dbConfirm"), danger: true,
             });
           }
         } finally {
@@ -311,6 +321,7 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
         if (!live(true)) return;
         if (Date.now() >= ticket.expiresAtMs) throw new Error();
         started = storage ? await decideStorage(binding, ticket.review, ok)
+          : ok && hash && releaseOwner ? await startHashRead(binding, ticket.review, releaseOwner, hash)
           : ok && bulletin ? await startPublicText(binding, ticket.review, bulletin, ticket.hostChanged)
           : ok && published ? await startRelease(binding, ticket.review, published, ticket.hostChanged)
           : remote ? await decideRemote(binding, ticket.review, ok, ok && ticket.hostChanged)
@@ -362,6 +373,7 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
       : readingFields ? "orchestration.objectFieldsHint" : listing ? "orchestration.objectListHint" : storage ? "orchestration.objectTaskHint"
       : text ? "orchestration.sftpTextHint"
       : release ? "orchestration.sftpReleaseHint"
+      : hashing ? "orchestration.redisHashHint"
       : remote ? "orchestration.remoteSessionHint" : redis ? "orchestration.redisHint"
       : hbase ? "orchestration.hbaseHint"
       : action === mysqlIndexesAction ? "orchestration.mysqlIndexesHint"
@@ -377,13 +389,16 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
     </div>
     {notice && <p role={uncertain ? "alert" : "status"} data-testid="fleet-db-notice">
       {t(notice === "authUnknown" ? "orchestration.sshAuthUnknown" : notice === "readerBound" ? "orchestration.hbaseBound" : notice === "readerUnknown"
-        ? "orchestration.hbaseUnknown" : publication && notice === "dismissed" ? "orchestration.sftpReleaseDismissed"
+        ? "orchestration.hbaseUnknown" : hashing && notice === "dismissed" ? "orchestration.redisHashDismissed"
+        : hashing && notice === "invalid" ? "orchestration.redisHashUnknown"
+        : publication && notice === "dismissed" ? "orchestration.sftpReleaseDismissed"
         : text && notice === "invalid" ? "orchestration.sftpTextUnknown"
         : notice === "invalid" ? "orchestration.dbInvalid" : "orchestration.dbDismissed")}
     </p>}
     {runnable && !active && targets.length > 0 && <fieldset disabled={!!busy} className="min-w-0 space-y-2">
       <Picker targets={targets} selected={target} onChange={(value) => {
         setPublicConsent(undefined);
+        hashApproval.reset();
         select(value);
       }} />
       {target && <>
@@ -432,11 +447,13 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
         <AcpProxyFields mode={mode} includeSession={false} testIdPrefix="fleet-db-route"
           proxyUrl={route.mode === "custom" ? route.url : ""} onChange={(patch) => {
             setPublicConsent(undefined);
+            hashApproval.reset();
             if (patch.proxy_mode === "app") setRoute({ mode: "settings" });
             else if (patch.proxy_mode === "direct") setRoute({ mode: "direct" });
             else setRoute({ mode: "custom", url: patch.proxy_url ?? "" });
           }} />
         {!validDatabaseRoute(route) && <p role="alert">{t("orchestration.dbRouteInvalid")}</p>}
+        {hashApproval.controls}
         {publicTarget && <label className="flex min-h-6 items-start gap-2">
           <input ref={consentInput} type="checkbox" className="taomni-checkbox" data-testid={text ? "fleet-sftp-text-consent" : "fleet-sftp-release-consent"}
             checked={canDisclose} disabled={!!busy || !validDatabaseRoute(route)}
@@ -479,6 +496,8 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
           : item.authentication === "awaitingAuthentication" ? "orchestration.sshAuthWaiting"
           : item.authentication === "authenticating" ? "orchestration.sshAuthSubmitting"
           : revisionCheck && item.state === "permissions" ? "orchestration.sshAuthPermissions"
+          : hashing && item.state === "failed" ? "orchestration.redisHashFailed"
+          : hashing && item.state === "permissions" ? "orchestration.redisHashPermissions"
           : remote ? remoteStatus(item.state, release) : redis && item.state === "reading" ? "orchestration.redisReading" : redis && item.state === "failed" ? "orchestration.redisFailed"
           : hbase && item.state === "permissions" ? "orchestration.hbasePermissions"
           : hbase && item.state === "reading" ? "orchestration.hbaseReading"

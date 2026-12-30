@@ -94,6 +94,7 @@ pub(super) const HBASE_GET: &str = "hbase.get";
 pub(super) const REDIS_KEYS: &str = "redis.list_keys";
 pub(super) const REDIS_GET: &str = "redis.get";
 pub(super) const REDIS_COUNTERS: &str = "redis.get_counters";
+pub(super) const REDIS_HASH_FLAGS: &str = "redis.get_hash_flags";
 pub(super) fn restricted_action(name: &str) -> bool {
     Scope::from_action(name).is_some()
 }
@@ -351,6 +352,20 @@ impl Operation {
             .while_current(|| {
                 owner.commit_admitted(review.access.scope.command(), review.access.vault, |s| {
                     review.verify(owner, s)?;
+                    if review.access.scope == Scope::RedisHashFlags {
+                        let grant = review
+                            .remote()
+                            .map_err(|_| denied())?
+                            .hash_grant
+                            .as_ref()
+                            .ok_or_else(denied)?;
+                        // Establish the non-transferable operation under
+                        // the same live owner that acknowledged the fields.
+                        return owner.with_owner_subscription(grant.subscriber(), || {
+                            self.open(s)?;
+                            owner.worker_sessions.reserve(self.clone())
+                        });
+                    }
                     self.open(s)?;
                     owner.worker_sessions.reserve(self.clone())
                 })
@@ -369,7 +384,14 @@ impl Operation {
         if self.stop.is_cancelled() || now_ms() >= self.expires {
             return Err(denied());
         }
-        self.approval.check()
+        self.approval.check()?;
+        if self.approval.access.scope == Scope::RedisHashFlags {
+            let owner = self.approval.owner.upgrade().ok_or_else(denied)?;
+            let store = owner.store_guard()?;
+            let ready = self.data.lock().map_err(|_| denied())?.is_some();
+            self.verify_hash_receipt(&store, ready)?;
+        }
+        Ok(())
     }
 
     fn publish(&self, projection: Projection) -> Result<()> {
@@ -378,6 +400,7 @@ impl Operation {
         review.while_current(|| {
             owner.commit_admitted(review.access.scope.command(), review.access.vault, |s| {
                 review.verify(&owner, s)?;
+                self.verify_hash_receipt(s,false)?;
                 let mut data = self.data.lock().map_err(|_| denied())?;
                 if data.is_some() || self.stop.is_cancelled()
                     || (review.access.scope==Scope::SftpPublicText&&review.resource.trust().is_none()) {
@@ -392,6 +415,9 @@ impl Operation {
                 #[cfg(target_os="linux")]
                 if let Projection::Web(snapshot)=&projection && snapshot.review!=review.token {return Err(denied());}
                 if let Projection::HbaseFlag(value)=&projection && !value.belongs_to(review) {
+                    return Err(denied());
+                }
+                if let Projection::HashFlags(values)=&projection && !values.belongs_to(review) {
                     return Err(denied());
                 }
                 if let Projection::Counters(values)=&projection && !values.belongs_to(review) {

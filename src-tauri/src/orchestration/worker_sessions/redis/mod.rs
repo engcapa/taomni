@@ -13,9 +13,14 @@ use tokio_native_tls::TlsStream;
 use tokio_util::sync::CancellationToken;
 
 mod counters;
+mod hash_flags;
 pub(super) use counters::Counters;
 #[cfg(all(test, target_os = "linux"))]
 pub(super) use counters::sample;
+pub(super) use hash_flags::authorization as hash_approval;
+pub(super) use hash_flags::{HashFlags, HashSpec, dedicated, hash_scope, public_hash};
+#[cfg(all(test, target_os = "linux"))]
+pub(super) use hash_flags::{conflict, sample_hash};
 mod permissions;
 mod wire;
 use wire::{Scalar, exchange};
@@ -34,6 +39,12 @@ fn tls(t: &Target) -> Result<tokio_native_tls::TlsConnector> {
     let pin = t.redis.as_ref().ok_or(Failed)?;
     let mut builder = native_tls::TlsConnector::builder();
     builder.min_protocol_version(Some(Protocol::Tlsv12));
+    if pin.projection == RedisProjection::HashFlags {
+        if pin.root_sha256.is_none() {
+            return Err(Failed);
+        }
+        builder.disable_built_in_roots(true);
+    }
     if let Some(expected) = &pin.root_sha256 {
         let pem = std::env::var("TAOMNI_ORCH_REDIS_CA_PEM").map_err(|_| Failed)?;
         if pem.len() > 32 * 1024
@@ -53,10 +64,18 @@ fn tls(t: &Target) -> Result<tokio_native_tls::TlsConnector> {
     ))
 }
 
+fn live(review: &Review) -> Result<()> {
+    if review.access.scope == super::Scope::RedisHashFlags {
+        hash_flags::current(review)
+    } else {
+        review.check().map_err(|_| Revoked)
+    }
+}
+
 async fn connect(review: &Review) -> Result<Connection> {
     let target = &review.remote()?.source.target;
     let ssl = tls(target)?;
-    review.check().map_err(|_| Revoked)?;
+    live(review)?;
     let stream = review
         .remote()?
         .route
@@ -72,7 +91,7 @@ async fn connect(review: &Review) -> Result<Connection> {
         let _gate = review.gate.lock().map_err(|_| Revoked)?;
         review.remote()?.source.credential().map_err(|_| Revoked)?
     };
-    review.check().map_err(|_| Revoked)?;
+    live(review)?;
     let response = exchange(
         &mut socket,
         &["AUTH", &target.principal, password.as_str()],
@@ -112,6 +131,7 @@ async fn inspect(review: &Review) -> Result<Projection> {
             Projection::Keys(present)
         }
         RedisProjection::Counters => counters::read(&mut socket, review).await?,
+        RedisProjection::HashFlags => hash_flags::read(&mut socket, review).await?,
         RedisProjection::Boolean => {
             let [key] = pin.keys.as_slice() else {
                 return Err(Failed);

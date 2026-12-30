@@ -6,6 +6,7 @@ pub(super) struct Remote {
     pub source: Source,
     pub route: Route,
     pub trust: Option<ssh::Trust>,
+    pub hash_grant: Option<redis::hash_approval::Grant>,
 }
 
 pub(super) enum Resource {
@@ -27,6 +28,7 @@ impl Resource {
         owner: &OrchestrationService,
         source: Source,
         route: Route,
+        hash_owner: Option<String>,
     ) -> Result<Self> {
         let trust = if source.target.engine.remote() {
             let s = owner.store_guard()?;
@@ -34,7 +36,9 @@ impl Resource {
         } else {
             None
         };
+        let hash_grant = redis::hash_approval::Grant::new(owner, &source.target, hash_owner)?;
         Ok(Self::Connection(Box::new(Remote {
+            hash_grant,
             source,
             route,
             trust,
@@ -172,6 +176,9 @@ impl Resource {
             #[cfg(target_os = "linux")]
             Self::Web(input) => input.save(s, now),
             Self::Connection(remote) => {
+                if let Some(grant) = &remote.hash_grant {
+                    grant.opened(id)?;
+                }
                 remote.route.choice.save_for(s, self.scope().command(), now)
             }
             #[cfg(target_os = "linux")]
@@ -206,6 +213,14 @@ impl Review {
         s: &OrchestrationStore,
     ) -> Result<()> {
         self.access.verify(owner, s)?;
+        if self.access.scope == Scope::RedisHashFlags {
+            self.remote()
+                .map_err(|_| denied())?
+                .hash_grant
+                .as_ref()
+                .ok_or_else(denied)?
+                .verify(owner)?;
+        }
         #[cfg(target_os = "linux")]
         if let Resource::Workspace(input) = &self.resource {
             input.verify_pair_authority(owner, s, &self.access, self.receipt_policy())?;
@@ -279,6 +294,9 @@ impl Review {
             Resource::Connection(remote) => {
                 if remote.source.needs_reader {
                     view["status"] = json!("readerTokenRequired");
+                }
+                if let Some(grant) = &remote.hash_grant {
+                    view["hashOwner"] = json!(grant.subscriber());
                 }
                 view["target"] = remote.source.target.preview();
                 view["route"] = json!(remote.route.choice);

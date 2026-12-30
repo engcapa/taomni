@@ -102,6 +102,8 @@ pub(super) enum RedisProjection {
     Keys,
     Boolean,
     Counters,
+    #[serde(rename = "hashFlags")]
+    HashFlags,
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Eq, Clone)]
@@ -112,6 +114,12 @@ pub(super) struct RedisPin {
     pub run_id: String,
     pub keys: Vec<String>,
     pub database_index: u8,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "super::redis::public_hash"
+    )]
+    pub public_hash: Option<super::redis::HashSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub root_sha256: Option<String>,
 }
@@ -120,6 +128,7 @@ impl RedisPin {
         let version = self.server_version.split('.').collect::<Vec<_>>();
         (7..=8).contains(&major)
             && self.database_index == 0
+            && super::redis::hash_scope(self)
             && version.len() == 3
             && version[0] == major.to_string()
             && version
@@ -183,6 +192,7 @@ impl Target {
             Engine::Mysql => Scope::MysqlColumns,
             Engine::Redis => match self.redis.as_ref().map(|pin| pin.projection) {
                 Some(RedisProjection::Counters) => Scope::RedisCounters,
+                Some(RedisProjection::HashFlags) => Scope::RedisHashFlags,
                 Some(RedisProjection::Keys) => Scope::RedisKeys,
                 Some(RedisProjection::Boolean) | None => Scope::RedisFlag,
             },
@@ -253,6 +263,7 @@ impl Target {
                     && self.table.is_empty()
                     && self.columns.is_empty()
                     && self.principal != "default"
+                    && (self.scope() != Scope::RedisHashFlags || super::redis::dedicated(self))
                     && self
                         .redis
                         .as_ref()
@@ -274,7 +285,10 @@ impl Target {
         qualified
             && matches!(self.environment.as_str(), "development" | "test")
             && self.classification
-                == if matches!(self.scope(), Scope::SftpRelease | Scope::SftpPublicText) {
+                == if matches!(
+                    self.scope(),
+                    Scope::SftpRelease | Scope::SftpPublicText | Scope::RedisHashFlags
+                ) {
                     "public"
                 } else {
                     "internal"
@@ -355,8 +369,12 @@ impl Target {
             return pin.preview(self);
         }
         if let Some(pin) = &self.redis {
-            return json!({"id":self.id,"targetRef":self.digest(),"engine":self.engine,"environment":self.environment,
+            let mut view = json!({"id":self.id,"targetRef":self.digest(),"engine":self.engine,"environment":self.environment,
                 "host":self.host,"port":self.port,"serverMajor":self.server_major,"principal":self.principal,"redis":pin});
+            if self.scope() == Scope::RedisHashFlags {
+                view["classification"] = json!(self.classification);
+            }
+            return view;
         }
         let mut preview = json!({"id":self.id,"targetRef":self.digest(),"engine":self.engine,
             "environment":self.environment,"host":self.host,"port":self.port,"serverMajor":self.server_major,
@@ -466,6 +484,24 @@ pub(super) fn parse(raw: &str) -> Result<Vec<Target>> {
     }
     for target in &rows {
         if !target.valid() || !ids.insert(&target.id) {
+            return Err(unavailable());
+        }
+        if target.scope() == Scope::RedisHashFlags
+            && rows.iter().any(|other| {
+                other.id != target.id
+                    && ([&other.session_id, &other.credential_id]
+                        .into_iter()
+                        .any(|id| id == &target.session_id || id == &target.credential_id)
+                        || (other.principal.eq_ignore_ascii_case(&target.principal)
+                            && ((other.host.eq_ignore_ascii_case(&target.host)
+                                && other.port == target.port)
+                                || other
+                                    .redis
+                                    .as_ref()
+                                    .zip(target.redis.as_ref())
+                                    .is_some_and(|(a, b)| a.run_id == b.run_id))))
+            })
+        {
             return Err(unavailable());
         }
         // Public text and MFA each need a dedicated account. Never offer

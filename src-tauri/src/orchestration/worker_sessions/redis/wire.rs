@@ -12,7 +12,7 @@ pub(super) enum Scalar {
     Bulk(Zeroizing<Vec<u8>>),
 }
 
-fn encode(fields: &[&str]) -> Result<Zeroizing<Vec<u8>>> {
+pub(super) fn encode(fields: &[&str]) -> Result<Zeroizing<Vec<u8>>> {
     if fields.is_empty() || fields.len() > 12 || fields.iter().any(|s| s.len() > 4096) {
         return Err(Failed);
     }
@@ -28,7 +28,7 @@ fn encode(fields: &[&str]) -> Result<Zeroizing<Vec<u8>>> {
     Ok(out)
 }
 
-async fn receive(reader: &mut (impl AsyncRead + Unpin), max: usize) -> Result<Scalar> {
+pub(super) async fn receive(reader: &mut (impl AsyncRead + Unpin), max: usize) -> Result<Scalar> {
     if max > 65536 {
         return Err(Failed);
     }

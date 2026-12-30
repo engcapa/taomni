@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 mod chat;
 mod counters;
+mod hash_flags;
 mod routing;
 pub(crate) mod web;
 mod workspace;
@@ -40,6 +41,7 @@ const PROJECT_BUILD: &str = "workspace.build_project";
 const FLAG: &str = "redis.get";
 const HBASE: &str = "hbase.get";
 const COUNTERS: &str = "redis.get_counters";
+const HASH_FLAGS: &str = "redis.get_hash_flags";
 const MYSQL: &str = "db.mysql.describe";
 const MYSQL_INDEXES: &str = "db.mysql.indexes";
 const PG_INDEXES: &str = "db.postgres.indexes";
@@ -139,6 +141,13 @@ pub(super) fn parse(
         }
         ("sftp-verify", Some(id)) => json!({"action":VERIFY,"operationId":id}),
         ("redis-list-keys", Some(id)) => json!({"action":KEYS,"operationId":id}),
+        ("redis-hash-flags", Some(id))
+            if seen.contains("--json")
+                && !seen.contains("--retry-request")
+                && hash_flags::id(id) =>
+        {
+            json!({"action":HASH_FLAGS,"operationId":id})
+        }
         ("redis-counters", Some(id)) => json!({"action":COUNTERS,"operationId":id}),
         ("hbase-flag", Some(id)) => json!({"action":HBASE,"operationId":id}),
         ("redis-flag", Some(id)) => json!({"action":FLAG,"operationId":id}),
@@ -164,6 +173,7 @@ pub(super) fn expected(params: &Value) -> Option<Value> {
                 | KEYS
                 | FLAG
                 | COUNTERS
+                | HASH_FLAGS
                 | HBASE
                 | BUILD
                 | TEST
@@ -223,6 +233,7 @@ fn status(item: &Value) -> bool {
                     | KEYS
                     | FLAG
                     | COUNTERS
+                    | HASH_FLAGS
                     | HBASE
                     | BUILD
                     | TEST
@@ -312,6 +323,7 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
                 })
         }
         Some(COUNTERS) => counters::valid(expected, body),
+        Some(HASH_FLAGS) => hash_flags::valid(expected, body),
         Some(HBASE) => {
             size(body, 3)
                 && body["action"] == HBASE

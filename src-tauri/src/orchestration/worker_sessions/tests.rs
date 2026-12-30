@@ -206,7 +206,12 @@ impl Fixture {
     fn review(&self) -> Result<Value> {
         let list = self.command(json!({"type":"list"}))?;
         let target = &list["targets"][0];
-        self.command(json!({"type":"review","targetRef":target["targetRef"],"route":list["route"]}))
+        let mut command =
+            json!({"type":"review","targetRef":target["targetRef"],"route":list["route"]});
+        if target["engine"] == "redis" && target["redis"]["projection"] == "hashFlags" {
+            command["hashOwner"] = json!(self.owner.subscribe("main")?.subscription_id);
+        }
+        self.command(command)
     }
 
     fn operation(&self) -> Arc<Operation> {
@@ -221,6 +226,15 @@ impl Fixture {
                 self.owner.vault_epoch(),
             )
             .unwrap();
+        if cached.access.scope == Scope::RedisHashFlags {
+            let target = &review["target"];
+            let decision = serde_json::from_value(json!({"confirmed":true,
+                "hashOwner":review["hashOwner"],"targetRef":target["targetRef"],
+                "key":target["redis"]["keys"][0],"fields":target["redis"]["publicHash"]["fields"]
+            }))
+            .unwrap();
+            redis::hash_approval::confirm(&self.owner, &cached, Some(&decision)).unwrap();
+        }
         let op = Operation::new(cached).unwrap();
         op.start(&self.owner).unwrap();
         op
@@ -604,6 +618,9 @@ mod redis_flows;
 
 #[path = "redis_counter_flows.rs"]
 mod redis_counter_flows;
+#[cfg(target_os = "linux")]
+#[path = "redis_hash_flows.rs"]
+mod redis_hash_flows;
 
 #[path = "hbase_flows.rs"]
 mod hbase_flows;

@@ -67,6 +67,8 @@ enum Command {
         consent: text_handoff::Consent,
     },
     Review {
+        #[serde(default, deserialize_with = "redis::hash_approval::subscriber")]
+        hash_owner: Option<String>,
         target_ref: String,
         route: route::Choice,
     },
@@ -82,6 +84,8 @@ enum Command {
         acknowledge_public_release: Option<ReleaseConsent>,
         #[serde(default, deserialize_with = "release_consent")]
         acknowledge_public_text: Option<ReleaseConsent>,
+        #[serde(default, deserialize_with = "redis::hash_approval::consent")]
+        acknowledge_public_hash: Option<redis::hash_approval::Consent>,
         project_digest: Option<String>,
     },
     Cancel {
@@ -302,7 +306,11 @@ impl Request {
                 operation_id,
                 consent,
             } => text_handoff::decision(owner, access()?, &operation_id, Some(consent))?,
-            Command::Review { target_ref, route } => {
+            Command::Review {
+                target_ref,
+                route,
+                hash_owner,
+            } => {
                 if !matches!(endpoint, COMMAND | REMOTE | STORAGE) {
                     return Err(denied());
                 }
@@ -312,7 +320,10 @@ impl Request {
                     return Err(denied());
                 }
                 let route = route.resolve(owner)?;
-                approve(access, Resource::connection(owner, source, route)?)?
+                approve(
+                    access,
+                    Resource::connection(owner, source, route, hash_owner)?,
+                )?
             }
             #[cfg(target_os = "linux")]
             Command::PublicHeader { pair } => {
@@ -349,6 +360,7 @@ impl Request {
                 acknowledge_public_link,
                 acknowledge_public_release,
                 acknowledge_public_text,
+                acknowledge_public_hash,
                 project_digest,
             } => {
                 let approved = take(&review)?;
@@ -379,9 +391,17 @@ impl Request {
                 {
                     return Err(denied());
                 }
+                let hash_target = redis::hash_approval::confirm(
+                    owner,
+                    &approved,
+                    acknowledge_public_hash.as_ref(),
+                )?;
                 let op = Operation::new(approved)?;
                 op.start(owner)?;
                 let mut view = json!({"status":"started","operationId":op.id,"review":review,"expiresAtMs":op.expires});
+                if let Some(reference) = hash_target {
+                    view["publicHashTarget"] = json!(reference);
+                }
                 if let Some(reference) = text_target {
                     view["publicTextTarget"] = json!(reference);
                 }

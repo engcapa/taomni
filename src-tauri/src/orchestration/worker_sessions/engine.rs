@@ -48,6 +48,7 @@ pub(super) enum Scope {
     RedisKeys,
     RedisFlag,
     RedisCounters,
+    RedisHashFlags,
     HbaseFlag,
     SshRevision,
     SftpVerify,
@@ -144,6 +145,7 @@ impl Scope {
             super::REDIS_KEYS => Some(Self::RedisKeys),
             super::REDIS_GET => Some(Self::RedisFlag),
             super::REDIS_COUNTERS => Some(Self::RedisCounters),
+            super::REDIS_HASH_FLAGS => Some(Self::RedisHashFlags),
             super::HBASE_GET => Some(Self::HbaseFlag),
             _ => None,
         }
@@ -180,6 +182,7 @@ impl Scope {
             Self::SftpPublicText => super::SFTP_TEXT,
             Self::RedisFlag => super::REDIS_GET,
             Self::RedisCounters => super::REDIS_COUNTERS,
+            Self::RedisHashFlags => super::REDIS_HASH_FLAGS,
             Self::HbaseFlag => super::HBASE_GET,
         }
     }
@@ -194,7 +197,9 @@ impl Scope {
             Self::Definition | Self::References | Self::Rename => "local:language",
             Self::PostgresColumns | Self::PostgresIndexes => "session:postgresql",
             Self::MysqlColumns | Self::MysqlIndexes => "session:mysql",
-            Self::RedisKeys | Self::RedisFlag | Self::RedisCounters => "session:redis",
+            Self::RedisKeys | Self::RedisFlag | Self::RedisCounters | Self::RedisHashFlags => {
+                "session:redis"
+            }
             Self::HbaseFlag => "session:hbase",
             Self::SshRevision => "session:ssh",
             Self::SftpVerify => "session:sftp",
@@ -233,6 +238,7 @@ impl Scope {
             Self::RedisKeys => "worker.session.redis.keys.v1",
             Self::RedisFlag => "worker.session.redis.flag.v1",
             Self::RedisCounters => "worker.session.redis.counters.v1",
+            Self::RedisHashFlags => "worker.session.redis.hash-flags.v1",
             Self::HbaseFlag => "worker.session.hbase.flag.v1",
             Self::SshRevision => "worker.session.ssh.revision.v1",
             Self::SftpVerify => "worker.session.sftp.verify.v1",
@@ -291,6 +297,10 @@ pub(super) async fn read(
         Scope::MysqlColumns | Scope::MysqlIndexes => super::mysql::read(review, stop).await,
         #[cfg(not(target_os = "linux"))]
         Scope::MysqlColumns | Scope::MysqlIndexes => Err(Failure::Revoked),
+        #[cfg(target_os = "linux")]
+        Scope::RedisHashFlags => super::redis::read(review, stop).await,
+        #[cfg(not(target_os = "linux"))]
+        Scope::RedisHashFlags => Err(Failure::Revoked),
         Scope::RedisKeys | Scope::RedisFlag | Scope::RedisCounters => {
             super::redis::read(review, stop).await
         }

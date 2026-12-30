@@ -21,6 +21,7 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                     | REDIS_KEYS
                     | REDIS_GET
                     | REDIS_COUNTERS
+                    | REDIS_HASH_FLAGS
                     | HBASE_GET
                     | REVISION
                     | SFTP_VERIFY
@@ -111,6 +112,7 @@ impl OrchestrationService {
                 approval.access.worker(actor)?;
                 let mut data=op.data.lock().map_err(|_|denied())?;
                 if op.stop.is_cancelled()||op.expires<=now_ms(){return Err(denied());}
+                op.verify_hash_receipt(s,data.is_some())?;
                 #[cfg(target_os="linux")]
                 if data.is_some() {
                     op.authentication.check_delivery(&op,s,true)?;
@@ -137,6 +139,9 @@ impl OrchestrationService {
                 #[cfg(target_os="linux")]
                 if access.scope==Scope::SftpPublicText {
                     op.public_text_current(s,output,true)?;
+                }
+                if let Projection::HashFlags(values)=output && !values.belongs_to(approval) {
+                    return Err(denied());
                 }
                 if let Projection::Counters(values)=output && !values.belongs_to(approval) {
                     return Err(denied());

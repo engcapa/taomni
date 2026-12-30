@@ -38,6 +38,7 @@ pub(super) enum Projection {
     Flag(bool),
     HbaseFlag(super::hbase::Flag),
     Counters(super::redis::Counters),
+    HashFlags(super::redis::HashFlags),
     RevisionMatch(bool),
     FileMatch(bool),
     #[cfg(target_os = "linux")]
@@ -99,6 +100,7 @@ impl Projection {
             (Self::FileMatch(same), Scope::SftpVerify) => {
                 Ok(json!({"operationId":id,"action":action,"matches":same}))
             }
+            (Self::HashFlags(values), Scope::RedisHashFlags) => values.response(t, id),
             (Self::Counters(values), Scope::RedisCounters) => values.response(t, id),
             (Self::HbaseFlag(value), Scope::HbaseFlag) => value.response(t, id),
             (Self::Flag(value), Scope::RedisFlag) => {

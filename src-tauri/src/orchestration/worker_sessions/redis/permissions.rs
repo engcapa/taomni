@@ -36,7 +36,7 @@ fn denied(response: Scalar) -> Result<()> {
     }
 }
 
-async fn decision(
+pub(super) async fn decision(
     channel: &mut Connection,
     t: &Target,
     command: &[&str],
@@ -71,6 +71,9 @@ pub(super) async fn check(channel: &mut Connection, review: &Review) -> Result<(
     };
     identity(&info, pin)?;
     drop(info);
+    if pin.projection == RedisProjection::HashFlags {
+        super::hash_flags::check(channel, review).await?;
+    }
     // The key prefix is explicitly reserved outside every catalog entry.
     // A second check tests for undesired access via the same namespace.
     let outside = format!("taomni-deny-{}", uuid::Uuid::new_v4().simple());
@@ -82,6 +85,7 @@ pub(super) async fn check(channel: &mut Connection, review: &Review) -> Result<(
     for key in &pin.keys {
         review.check().map_err(|_| Revoked)?;
         let permission = match pin.projection {
+            RedisProjection::HashFlags => vec!["WATCH", key.as_str()],
             RedisProjection::Keys => vec!["EXISTS", key.as_str()],
             RedisProjection::Counters => super::counters::command(key).to_vec(),
             RedisProjection::Boolean => vec!["GETRANGE", key.as_str(), "0", "5"],

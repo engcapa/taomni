@@ -1,7 +1,7 @@
 import { geminiAgent, safeGeminiText } from "./geminiReview";
 import { canPlanLocal, chat, publicCells, publicProfile, documentOutline, followChapter, canPlanNotes, type NoteAction } from "./localPlan";
 import { canPlanJob, type WorkspaceAction } from "./workspaceJob";
-import { canPlanDatabase, objectAction, remoteAction, databaseAction, pgIndexesAction, mysqlAction, mysqlIndexesAction, redisKeysAction, redisFlagAction, redisCountersAction, hbaseAction } from "./databaseSession";
+import { canPlanDatabase, objectAction, remoteAction, databaseAction, pgIndexesAction, mysqlAction, mysqlIndexesAction, redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction, hbaseAction } from "./databaseSession";
 import { canDelegate, validDelegateBudget, type DelegateBudget } from "./delegatePlan";
 import { canPlanPeer, type AcpPeer } from "./acpPeer";
 import { canReviewModel } from "./modelReview";
@@ -24,7 +24,7 @@ export interface RunPlan {
   indexAction?: typeof pgIndexesAction | typeof mysqlIndexesAction;
   requestMysql?: boolean;
   requestHbaseFlag?: boolean;
-  redisProjection?: "keys" | "boolean" | "counters";
+  redisProjection?: "keys" | "boolean" | "counters" | "hashFlags";
   requestRedisVersion?: boolean;
   requestSqliteDescription?: boolean;
   requestDocxRead?: boolean;
@@ -96,10 +96,11 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
   }
   if (database) {
     if (input.indexAction !== undefined && input.indexAction !== pgIndexesAction && input.indexAction !== mysqlIndexesAction) return null;
-    if (input.redisProjection !== undefined && !["keys", "boolean", "counters"].includes(input.redisProjection)) return null;
+    if (input.redisProjection !== undefined && !["keys", "boolean", "counters", "hashFlags"].includes(input.redisProjection)) return null;
     if (input.requestHbaseFlag !== undefined && input.requestHbaseFlag !== true) return null;
     const action = input.requestHbaseFlag ? hbaseAction : input.redisProjection === "keys" ? redisKeysAction : input.redisProjection === "boolean"
-      ? redisFlagAction : input.redisProjection === "counters" ? redisCountersAction : input.indexAction ?? (input.requestMysql ? mysqlAction : databaseAction);
+      ? redisFlagAction : input.redisProjection === "counters" ? redisCountersAction
+      : input.redisProjection === "hashFlags" ? redisHashAction : input.indexAction ?? (input.requestMysql ? mysqlAction : databaseAction);
     if ([input.requestMysql, input.requestPostgres, input.requestHbaseFlag, input.redisProjection, input.indexAction].filter(Boolean).length !== 1) return null;
     if (!main || input.continuationOf || ptyPeerRef !== undefined || input.delegateBudget || allowWrite
       || requestModel || optional.length || !canPlanDatabase(leadAgent, capabilities, action)) return null;

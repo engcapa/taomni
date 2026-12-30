@@ -464,6 +464,12 @@ jobs:
           for scenario in valid denied missing prefix negative_zero overflow empty; do
             grep -Fx "Redis counter case $scenario" ../evidence/redis-session.log
           done
+          test "$(grep -Fc 'orchestration_native_redis_hash_flags_bound_fields_and_watch_are_required_for_one_claim ... ok' ../evidence/redis-session.log)" -eq 10
+          for scenario in valid denied broader_acl missing empty oversized trailing untyped wrong_type changed; do
+            reads=0
+            case "$scenario" in valid) reads=4 ;; untyped) reads=2 ;; esac
+            grep -Fx "Verified public hash case $scenario executed $reads HGET" ../evidence/redis-session.log
+          done
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/redis-session.log
           timeout 10m cargo test --locked --lib orchestration_native_delegate_stdio_rotation_replay_and_cancel -- --ignored --test-threads=1 2>&1 | tee ../evidence/delegate-stdio.log
           grep -F 'orchestration_native_delegate_stdio_rotation_replay_and_cancel ... ok' ../evidence/delegate-stdio.log
