@@ -7,7 +7,6 @@ type Failure = (cause: unknown) => { message: string; retryable: boolean };
 interface ActionOwner {
   documentKey: string;
   generation: number;
-  session: string;
   readOnlyReason?: string | null;
   available: boolean;
 }

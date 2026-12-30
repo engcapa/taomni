@@ -70,13 +70,34 @@ export function localPreviewHref(href: string, session: LocalHtmlSession, curren
   } catch { return null; }
 }
 
+/** Keep the active preview capability out of local history, diagnostics
+ * and external proposals. Check local routes after validating the root. */
+export function includesPreviewToken(text: string, token: string): boolean {
+  if (!token) return false;
+  const needle = token.toLowerCase();
+  let value = text.toLowerCase();
+  for (let pass = 0; pass <= 4; pass++) {
+    if (value.includes(needle)) return true;
+    if (!value.includes("%")) return false;
+    // Decode only bytes. A malformed escape elsewhere cannot mask a match.
+    const decoded = value.replace(/%([\da-f]{2})/g, (_match, pair: string) =>
+      String.fromCharCode(Number.parseInt(pair, 16)).toLowerCase());
+    if (decoded === value) return false;
+    value = decoded;
+  }
+  // Deeper quoting is ambiguous in an exposed route.
+  return true;
+}
+
 export function previewRoute(href: string, session: LocalHtmlSession): string | null {
   const safe = localPreviewHref(href, session);
-  if (safe && browserPreviewSession(session)) return new URL(safe).hash;
-  return safe ? safe.slice(previewRoot(session).href.length) : null;
+  if (!safe) return null;
+  const route = browserPreviewSession(session) ? new URL(safe).hash : safe.slice(previewRoot(session).href.length);
+  return includesPreviewToken(route, session.token) ? null : route;
 }
 
 export function previewRouteUrl(route: string, session: LocalHtmlSession): string | null {
+  if (includesPreviewToken(route, session.token)) return null;
   if (browserPreviewSession(session)) return route === "" || route.startsWith("#") ? session.url.split("#")[0] + route : null;
   return localPreviewHref(route, session, previewRoot(session).href);
 }
@@ -105,12 +126,19 @@ export function readHtmlBridgeMessage(event: MessageEvent, frame: Window | null,
   if (!frame || event.source !== frame || !event.data || typeof event.data !== "object") return null;
   const data = event.data as Partial<LocalHtmlBridgeMessage>;
   if (data.type !== "taomni-html-preview" || data.token !== session.token ||
-    !["console", "navigate", "external", "blocked"].includes(String(data.kind))) return null;
+    typeof data.kind !== "string" || !["console", "navigate", "external", "blocked"].includes(data.kind)) return null;
   if (data.href !== undefined && (typeof data.href !== "string" || data.href.length > 16384)) return null;
   if (data.message !== undefined && typeof data.message !== "string") return null;
-  return { type: "taomni-html-preview", token: session.token, kind: data.kind!,
-    href: data.href, message: data.message?.slice(0, 8192),
-    level: ["log", "info", "warn", "error", "debug"].includes(String(data.level)) ? data.level : "log" };
+  const diagnostic = (text?: string) => {
+    if (!text) return text;
+    const bounded = text.slice(0, 16384);
+    return includesPreviewToken(bounded, session.token) ? "…" : bounded.slice(0, 8192);
+  };
+  return { type: "taomni-html-preview", token: session.token, kind: data.kind,
+    href: data.kind === "console" || data.kind === "blocked" ? diagnostic(data.href) : data.href,
+    message: diagnostic(data.message),
+    level: typeof data.level === "string" && ["log", "info", "warn", "error", "debug"].includes(data.level)
+      ? data.level : "log" };
 }
 
 export function htmlFileAddress(path: string, route?: string, initialRoute?: string): string {

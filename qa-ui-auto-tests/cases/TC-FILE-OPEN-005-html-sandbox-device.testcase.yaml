@@ -69,6 +69,9 @@ steps:
 - eval_readonly: {expression: 'document.querySelector(".html-frame").contentDocument === null && document.querySelector(".html-frame").referrerPolicy === "no-referrer"', expect_truthy: true}
 - assert_text: {selector: '[data-testid="html-network-banner"]', contains: 'Page scripts are disabled'}
 - eval_readonly: {expression: '!document.querySelector(".html-console-lines").textContent.includes("FILE_OPEN_")', expect_truthy: true}
+- eval_readonly:
+    expression: '!/(?:taomni-preview:\/\/localhost|taomni-preview\.localhost|127\.0\.0\.1:\d+)\/[a-f\d]{32}\//i.test(document.querySelector(".html-console-lines").textContent)'
+    expect_truthy: true
 - click: '[data-testid="html-device-mobile"]'
 - assert_attribute:
     selector: '[data-testid="html-device-mobile"][role="radio"]'
@@ -109,6 +112,9 @@ steps:
 - assert_html_local_assets: refreshed
 - eval_readonly: {expression: 'document.querySelector(".html-frame").contentDocument === null && document.querySelector(".html-frame").referrerPolicy === "no-referrer"', expect_truthy: true}
 - eval_readonly: {expression: '!document.querySelector(".html-console-lines").textContent.includes("FILE_OPEN_")', expect_truthy: true}
+- eval_readonly:
+    expression: '!/(?:taomni-preview:\/\/localhost|taomni-preview\.localhost|127\.0\.0\.1:\d+)\/[a-f\d]{32}\//i.test(document.querySelector(".html-console-lines").textContent)'
+    expect_truthy: true
 - assert_file_open_bytes:
     path: ${fixture.file_open_root}/report.html
     sha256: ${fixture.file_open_html_sha}
@@ -142,36 +148,38 @@ verification:
     - {step: 23, expectation: 'The parent cannot access the opaque document and the referrer policy is no-referrer.'}
     - {step: 24, expectation: 'The independent document disables author scripts.'}
     - {step: 25, expectation: 'No file-authored success, failure, parent access or network marker reached the console.'}
-    results: [15, 16, 18, 19, 21, 22, 23, 24, 25]
+    - {step: 26, expectation: 'The console displays no private preview resource URL after the initial CSS, PNG and SVG load.'}
+    results: [15, 16, 18, 19, 21, 22, 23, 24, 25, 26]
   - id: R2
     requirement: 'Device sizes, zoom, source, refresh and a new owner after close preserve the offline policy and original bytes.'
     ui_standard: [UI-BTN-09, UI-SRF-01, UI-TAB-03]
-    actions: [26, 29, 31, 33, 34, 38, 40, 42, 50, 54]
+    actions: [27, 30, 32, 34, 35, 39, 41, 43, 52, 56]
     checkpoints:
-    - {step: 27, expectation: 'The mobile device radio exposes its selected state.'}
-    - {step: 28, expectation: 'The mobile frame measures 390 CSS pixels.'}
-    - {step: 30, expectation: 'The tablet frame measures 768 CSS pixels.'}
-    - {step: 32, expectation: 'The tablet at 75 percent zoom measures 576 CSS pixels.'}
-    - {step: 36, expectation: 'The source contains the original author code.'}
-    - {step: 37, expectation: 'The split view retains the sandbox.'}
-    - {step: 39, expectation: 'Preview-only mode hides the source.'}
-    - {step: 41, expectation: 'Clear removes current console entries.'}
-    - {step: 44, expectation: 'Refresh runs the bridge again.'}
-    - {step: 45, expectation: 'The same owner gains a new generation, paints all three local resources and makes zero requests.'}
-    - {step: 46, expectation: 'The refreshed document remains opaque.'}
-    - {step: 47, expectation: 'No author message appears after refresh.'}
-    - {step: 48, expectation: 'The entire source remains unchanged.'}
-    - {step: 49, expectation: 'No per-tab allow, proxy, origin or review control remains.'}
-    - {step: 51, expectation: 'Closing the last document returns to Explorer.'}
-    - {step: 52, expectation: 'The old frame, tab, side entry and any online browser tab are absent.'}
-    - {step: 53, expectation: 'Closing preserves the exact source digest.'}
-    - {step: 55, expectation: 'Double-clicking the report completes a fresh load.'}
-    - {step: 56, expectation: 'The new owner blocks network access.'}
-    - {step: 57, expectation: 'The author script remains disabled.'}
-    - {step: 58, expectation: 'The closed document leaves no grant controls behind.'}
-    - {step: 59, expectation: 'A fresh document ID and later generation produce the same three patches with only the control request.'}
-    - {step: 60, expectation: 'No uncaught error occurred throughout the lifecycle.'}
-    results: [27, 28, 30, 32, 36, 37, 39, 41, 44, 45, 46, 47, 48, 49, 51, 52, 53, 55, 56, 57, 58, 59, 60]
+    - {step: 28, expectation: 'The mobile device radio exposes its selected state.'}
+    - {step: 29, expectation: 'The mobile frame measures 390 CSS pixels.'}
+    - {step: 31, expectation: 'The tablet frame measures 768 CSS pixels.'}
+    - {step: 33, expectation: 'The tablet at 75 percent zoom measures 576 CSS pixels.'}
+    - {step: 37, expectation: 'The source contains the original author code.'}
+    - {step: 38, expectation: 'The split view retains the sandbox.'}
+    - {step: 40, expectation: 'Preview-only mode hides the source.'}
+    - {step: 42, expectation: 'Clear removes current console entries.'}
+    - {step: 45, expectation: 'Refresh runs the bridge again.'}
+    - {step: 46, expectation: 'The same owner gains a new generation, paints all three local resources and makes zero requests.'}
+    - {step: 47, expectation: 'The refreshed document remains opaque.'}
+    - {step: 48, expectation: 'No author message appears after refresh.'}
+    - {step: 49, expectation: 'The refreshed console displays no private preview resource URL after the generation changes.'}
+    - {step: 50, expectation: 'The entire source remains unchanged.'}
+    - {step: 51, expectation: 'No per-tab allow, proxy, origin or review control remains.'}
+    - {step: 53, expectation: 'Closing the last document returns to Explorer.'}
+    - {step: 54, expectation: 'The old frame, tab, side entry and any online browser tab are absent.'}
+    - {step: 55, expectation: 'Closing preserves the exact source digest.'}
+    - {step: 57, expectation: 'Double-clicking the report completes a fresh load.'}
+    - {step: 58, expectation: 'The new owner blocks network access.'}
+    - {step: 59, expectation: 'The author script remains disabled.'}
+    - {step: 60, expectation: 'The closed document leaves no grant controls behind.'}
+    - {step: 61, expectation: 'A fresh document ID and later generation produce the same three patches with only the control request.'}
+    - {step: 62, expectation: 'No uncaught error occurred throughout the lifecycle.'}
+    results: [28, 29, 31, 33, 37, 38, 40, 42, 45, 46, 47, 48, 49, 50, 51, 53, 54, 55, 57, 58, 59, 60, 61, 62]
   visual:
   - {check: Toolbar and split view, method: manual, reason: Verify the device controls and code surface remain legible at both font endpoints.}
   native:

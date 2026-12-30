@@ -66,7 +66,7 @@ afterEach(() => {
 
 describe("Vault suspension of an offline window", () => {
   it("retires the real prompt, tab history and capability before the cover acknowledgement", async () => {
-    saveLocalHtmlUiState(ref.id, { ...defaultLocalHtmlUiState(), lastToken: file.token, split: true });
+    saveLocalHtmlUiState(ref.id, { ...defaultLocalHtmlUiState(), lastGeneration: file.generation, split: true });
     const result = closeHtmlSelection(owner, owner.getSnapshot(), [file.id], "close");
     expect(useHtmlClosePromptStore.getState().active).toBe(true);
     let atConfirmation: unknown;

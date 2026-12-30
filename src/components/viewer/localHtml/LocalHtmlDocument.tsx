@@ -11,7 +11,7 @@ import { registerZoomTarget } from "../../../lib/pageZoom";
 import { useT } from "../../../lib/i18n";
 import { EditorSurface } from "../EditorSurface";
 import {
-  browserPreviewSession, entryPreviewRoute, htmlFileAddress, localPreviewHref,
+  browserPreviewSession, entryPreviewRoute, htmlFileAddress, includesPreviewToken, localPreviewHref,
   previewRoute, previewRouteUrl, pruneHtmlHistory, pushHtmlHistory, readHtmlBridgeMessage, validatePreviewSession,
   type LocalHtmlHistory, type LocalHtmlSession,
 } from "../../../lib/openFile/localHtmlBridge";
@@ -67,12 +67,13 @@ export function LocalHtmlDocument({
     catch { return undefined; }
   }, [preview?.url, preview?.token]);
   const sessionError = preview && !session ? (invalidSession ?? t("html.loadFailed")) : "";
-  const tokenKey = session ? `${session.url}|${session.token}` : "";
   const readOnly = Boolean(readOnlyReason);
   const associated = source === "local" || source === "workspace";
 
   const [ui, setUi] = useState(() => loadLocalHtmlUiState(id));
-  const { device, zoom, split, showConsole, consoleEntries, history } = ui;
+  const { device, zoom, split, showConsole, history } = ui;
+  const version = session ? generation : 0;
+  const consoleEntries = ui.lastGeneration === version ? ui.consoleEntries : [];
   useEffect(() => { saveLocalHtmlUiState(id, ui); }, [id, ui]);
 
   const document = useDocumentStore((state) => state.documents[docKey]);
@@ -83,12 +84,12 @@ export function LocalHtmlDocument({
   const previewRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  const consoleId = useRef(0);
+  const consoleId = useRef(consoleEntries.at(-1)?.id ?? 0);
   const visible = active && pageVisible;
   const actionOwner = useMemo(() => ({
-    documentKey: docKey, session: tokenKey, generation,
+    documentKey: docKey, generation,
     readOnlyReason, available: visible && !transferLocked,
-  }), [docKey, tokenKey, generation, readOnlyReason, visible, transferLocked]);
+  }), [docKey, session, generation, readOnlyReason, visible, transferLocked]);
   const { action, actionError, runAction } = useLocalHtmlActions(actionOwner);
   const initialRoute = session ? entryPreviewRoute(session) : "";
   const currentRoute = history.entries[history.index] ?? initialRoute;
@@ -143,19 +144,18 @@ export function LocalHtmlDocument({
   }, [split, active]);
 
   const lastRoot = useRef(rootIdentity);
-  // New token/url: rebuild the iframe, clear transient console and error
-  // state and keep only approved routes that remain valid in the new session.
-  useEffect(() => {
+  // A new native generation rotates the token. Keep only the generation
+  // in tab state and reset diagnostics before the new frame can send messages.
+  useLayoutEffect(() => {
     const rootChanged = lastRoot.current !== rootIdentity;
     lastRoot.current = rootIdentity;
     setFrameLoading(true);
     setFrameError("");
     setUi((current) => {
-      const tokenChanged = current.lastToken !== tokenKey;
       const next = {
         ...current,
-        lastToken: tokenKey,
-        consoleEntries: tokenChanged && !rootChanged ? [] as LocalHtmlConsoleEntry[] : current.consoleEntries,
+        lastGeneration: version,
+        consoleEntries: current.lastGeneration === version && !rootChanged ? current.consoleEntries : [],
       };
       if (!session) return next;
       if (rootChanged) return { ...next, history: { entries: [entryPreviewRoute(session)], index: 0 } };
@@ -168,7 +168,7 @@ export function LocalHtmlDocument({
       }
       return { ...next, history: nextHistory };
     });
-  }, [tokenKey, session, rootIdentity, setUi]);
+  }, [version, session, rootIdentity, setUi]);
 
   useEffect(() => {
     if (!src) return;
@@ -186,11 +186,13 @@ export function LocalHtmlDocument({
   }, [src, visible, frameLoading, t]);
 
   const appendConsole = useCallback((level: LocalHtmlConsoleEntry["level"], message: string) => {
-    setUi((current) => ({
+    const text = session && includesPreviewToken(message, session.token) ? "…" : message;
+    const entry = { id: ++consoleId.current, level, message: text };
+    setUi((current) => current.lastGeneration === version ? {
       ...current,
-      consoleEntries: [...current.consoleEntries, { id: ++consoleId.current, level, message }].slice(-HTML_CONSOLE_LIMIT),
-    }));
-  }, [setUi]);
+      consoleEntries: [...current.consoleEntries, entry].slice(-HTML_CONSOLE_LIMIT),
+    } : current);
+  }, [session, version, setUi]);
 
   useLayoutEffect(() => {
     if (!session) return;
@@ -408,7 +410,7 @@ export function LocalHtmlDocument({
             : <div className="html-source-readonly" role="status">{t("html.loading")}</div>}
         </div>
         <LocalHtmlStage
-          sessionToken={session?.token}
+          sessionVersion={version}
           src={src}
           device={device}
           zoom={zoom}

@@ -35,7 +35,7 @@ beforeEach(() => {
   useDocumentStore.setState({ ...original, documents: {} }, true);
   const text = useDocumentStore.getState().createUntitled(doc.path, { content: "private", dirty: false });
   useDocumentStore.setState({ documents: { [key]: { ...text, readOnly: true, readOnlyReason: "Mail" } } });
-  saveLocalHtmlUiState(doc.id, { ...defaultLocalHtmlUiState(), lastToken: doc.token, split: true });
+  saveLocalHtmlUiState(doc.id, { ...defaultLocalHtmlUiState(), lastGeneration: doc.generation, split: true });
 });
 
 afterEach(() => {
@@ -56,7 +56,7 @@ describe("Mail permission wakeups", () => {
       expect(service.getSnapshot()).toEqual({ activeId: ordinary.id, documents: [ordinary] });
       expect(release).toHaveBeenCalledExactlyOnceWith(doc.path, { temporaryOwner: "native" });
       expect(useDocumentStore.getState().documents[key]).toBeUndefined();
-      expect(loadLocalHtmlUiState(doc.id).lastToken).toBe("");
+      expect(loadLocalHtmlUiState(doc.id).lastGeneration).toBe(0);
     } finally {
       release.mockRestore();
     }
@@ -107,7 +107,7 @@ describe("Mail permission wakeups", () => {
     snapshot.mockImplementationOnce(async () => { active = false; return []; });
     await refreshMailPreviews(service, () => active);
     expect(service.getSnapshot()).toBe(original);
-    expect(loadLocalHtmlUiState(doc.id).lastToken).toBe(doc.token);
+    expect(loadLocalHtmlUiState(doc.id).lastGeneration).toBe(doc.generation);
     expect(useDocumentStore.getState().documents[key].content).toBe("private");
   });
 

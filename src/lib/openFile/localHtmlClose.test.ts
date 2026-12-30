@@ -197,7 +197,7 @@ describe("offline HTML transfer rollback", () => {
     const { run, detach, discard, release } = await setup(a);
     draft();
     saveLocalHtmlUiState(a.id, {
-      ...defaultLocalHtmlUiState(), device: "mobile", split: true, lastToken: "sensitive",
+      ...defaultLocalHtmlUiState(), device: "mobile", split: true, lastGeneration: a.generation,
       consoleEntries: [{ id: 1, level: "error", message: "private" }],
     });
     detach.mockRejectedValueOnce({ code: "UNAVAILABLE" });

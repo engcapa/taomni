@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../../lib/i18n";
-import { externalPreviewHref } from "../../../lib/openFile/localHtmlBridge";
+import { externalPreviewHref, includesPreviewToken } from "../../../lib/openFile/localHtmlBridge";
 
 export interface LocalHtmlLinkProvider {
   openWebLink(request: {
@@ -61,7 +61,7 @@ export function useLocalHtmlConsent(
 
   const propose = useCallback((input: string) => {
     const href = externalPreviewHref(input);
-    if (!href) return false;
+    if (!href || (token && (includesPreviewToken(input, token) || includesPreviewToken(href, token)))) return false;
     // A burst from an author script cannot replace the visible destination.
     if (!token || !src || !visible || document.hidden || pending.current || Date.now() < cooldown.current) return true;
     const request: Consent = {

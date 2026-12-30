@@ -82,6 +82,32 @@ describe("opaque sandbox bridge authentication", () => {
     expect(message?.message).toHaveLength(8192);
   });
 
+  it.each(["abc-123", "ABC-123", "%61bc-123", "%2561bc-123", "%notvalid%61bc-123"])(
+    "keeps the private root out of console entries and history (%s)", marker => {
+      const route = "report.html?ref=" + marker;
+      for (const kind of ["console", "blocked"]) {
+        const payload = { ...data, kind, message: "Reading " + route, href: route };
+        const message = readHtmlBridgeMessage(event(frame, payload), frame, session);
+        expect(message).toMatchObject({ kind, message: "…", href: "…", level: "warn" });
+      }
+      const destination = localPreviewHref(route, session);
+      expect(destination).toBeTruthy();
+      expect(previewRoute(destination!, session)).toBeNull();
+      expect(previewRouteUrl(route, session)).toBeNull();
+      expect(pruneHtmlHistory({ entries: ["safe.html", route], index: 1 }, session))
+        .toEqual({ entries: ["safe.html"], index: 0 });
+    });
+
+  it("keeps the private root only on the actual navigation message", () => {
+    const href = "taomni-preview://localhost/abc-123/dir/chapter.html?q=100%25#first";
+    const payload = { ...data, kind: "navigate", href };
+    const message = readHtmlBridgeMessage(event(frame, payload), frame, session);
+    expect(message?.href).toBe(href);
+    expect(previewRoute(message!.href!, session)).toBe("dir/chapter.html?q=100%25#first");
+    expect(readHtmlBridgeMessage(event(frame, { ...data, kind: ["console"] }), frame, session)).toBeNull();
+    expect(readHtmlBridgeMessage(event(frame, { ...data, level: ["error"] }), frame, session)?.level).toBe("log");
+  });
+
   it("accepts the full bridge kind set including navigate/external/blocked", () => {
     for (const kind of ["navigate", "external", "blocked"] as const) {
       const message = readHtmlBridgeMessage(event(frame, { type: "taomni-html-preview", token: "abc-123", kind, href: "x.html", message: "m" }), frame, session);

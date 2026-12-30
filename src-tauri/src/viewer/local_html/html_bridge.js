@@ -4,7 +4,15 @@
   const token = __VIEWER_TOKEN__;
   const root = __VIEWER_ROOT__;
   const sendMessage = parent.postMessage.bind(parent);
-  const send = (kind, fields) => sendMessage({ type: "taomni-html-preview", token, kind, ...fields }, "*");
+  // The envelope and in-root navigation need the live capability. A
+  // diagnostic payload or a console mirror never needs it.
+  const diagnostic = text => text?.includes(token) ? text.split(token).join("…") : text;
+  const send = (kind, fields) => {
+    if (kind === "console" || kind === "blocked") {
+      fields = { ...fields, message: diagnostic(fields.message), href: diagnostic(fields.href) };
+    }
+    sendMessage({ type: "taomni-html-preview", token, kind, ...fields }, "*");
+  };
   const stringify = value => {
     try { return typeof value === "string" ? value : JSON.stringify(value) ?? String(value); }
     catch { return "[unserializable]"; }
@@ -12,8 +20,11 @@
   for (const level of ["log", "info", "warn", "error", "debug"]) {
     const original = console[level].bind(console);
     console[level] = (...args) => {
-      send("console", { level, message: args.map(stringify).join(" ").slice(0, 16384) });
-      original(...args);
+      const message = args.map(stringify).join(" ");
+      const safe = diagnostic(message);
+      send("console", { level, message: safe.slice(0, 16384) });
+      if (safe === message) original(...args);
+      else original(safe);
     };
   }
   addEventListener("error", event => send("console", {

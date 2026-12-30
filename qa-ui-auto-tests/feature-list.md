@@ -23644,7 +23644,7 @@ TC-BROWSER-070 opens an ordinary report through the independent offline owner wi
 
 TC-BROWSER-071 checks native rejection of unsupported network, origin, proxy and script options on an active offline preview. Closing and cancelling preserve the invalid source text and generation. Discard and reopen use a fresh owner, unchanged disk bytes and zero preview requests.
 
-TC-FILE-OPEN-005 verifies real CSS, PNG and SVG pixels before and after a refresh and a new open. Device width, zoom, source visibility, blocked networking and the console are observed without trusting author code.
+TC-FILE-OPEN-005 verifies real CSS, PNG and SVG pixels before and after a refresh and a new open. Device width, zoom, source visibility, blocked networking and the console are observed without trusting author code. The initial and refreshed console must omit private preview URLs. The recorder receives only the boolean result.
 
 TC-BROWSER-004 transfers three web tabs separately from a group of offline documents. Main may receive an ordered, inactive set of references from its registered child. Only deliberate activation renders a file. TC-BROWSER-017 exercises native close and merge while a separate pending document remains unchanged.
 

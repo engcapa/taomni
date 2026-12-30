@@ -33,8 +33,8 @@ export interface LocalHtmlTabUiState {
   showConsole: boolean;
   consoleEntries: LocalHtmlConsoleEntry[];
   history: LocalHtmlHistory;
-  /** Token identity of the last rendered preview session; console resets when it changes. */
-  lastToken: string;
+  /** Only the owner-validated generation survives a same-window tab switch. */
+  lastGeneration: number;
 }
 
 export const HTML_ZOOM_VALUES = [50, 67, 75, 90, 100, 110, 125, 150, 175, 200] as const;
@@ -42,7 +42,7 @@ export const HTML_CONSOLE_LIMIT = 300;
 const MAX_TRACKED_TABS = 64;
 
 export function defaultLocalHtmlUiState(): LocalHtmlTabUiState {
-  return { device: "desktop", zoom: 100, split: false, showConsole: false, consoleEntries: [], history: { entries: [], index: -1 }, lastToken: "" };
+  return { device: "desktop", zoom: 100, split: false, showConsole: false, consoleEntries: [], history: { entries: [], index: -1 }, lastGeneration: 0 };
 }
 
 const states = new Map<string, LocalHtmlTabUiState>();
@@ -81,7 +81,8 @@ export function saveLocalHtmlUiState(tabId: string, state: LocalHtmlTabUiState):
   // Retain the selected route even if the user has gone back before a save.
   const start = Math.max(0, Math.min(index, entries.length - 100));
   states.set(tabId, {
-    ...state,
+    device: state.device, zoom: state.zoom, split: state.split, showConsole: state.showConsole,
+    lastGeneration: state.lastGeneration,
     consoleEntries: state.consoleEntries.slice(-HTML_CONSOLE_LIMIT),
     history: { entries: entries.slice(start, start + 100), index: index - start },
   });

@@ -3,7 +3,7 @@ import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "../../../lib/i18n";
 import { zoomFromMenu } from "../../../lib/pageZoom";
-import { resetLocalHtmlTabUiState } from "../../../lib/openFile/localHtmlTransferState";
+import { loadLocalHtmlUiState, resetLocalHtmlTabUiState } from "../../../lib/openFile/localHtmlTransferState";
 import { LocalHtmlDocument } from "./LocalHtmlDocument";
 
 const state = vi.hoisted(() => ({
@@ -170,6 +170,37 @@ describe("Core HTML document without a browser tab", () => {
     handled.preventDefault();
     fireEvent(panel, handled);
     expect(state.save).not.toHaveBeenCalled();
+  });
+
+  it("keeps useful messages across a remount without retaining private preview addresses", () => {
+    const props = properties();
+    const view = render(<LocalHtmlDocument {...props} />);
+    fireEvent.click(screen.getByTestId("html-console-toggle"));
+    const frame = screen.getByTestId("html-frame") as HTMLIFrameElement;
+    const tell = (kind: string, fields: Record<string, string>) => act(() => {
+      window.dispatchEvent(new MessageEvent("message", {
+        source: frame.contentWindow,
+        data: { type: "taomni-html-preview", token: "first", kind, ...fields },
+      }));
+    });
+    tell("console", { message: "Local sandbox ready" });
+    tell("console", { message: "Read " + props.preview.url });
+    tell("blocked", { href: props.preview.url, message: "Blocked" });
+    tell("external", { href: "https://pages.example/?ref=%2566irst" });
+    expect(screen.queryByTestId("html-external-dialog")).toBeNull();
+    expect(props.links.openWebLink).not.toHaveBeenCalled();
+    expect(screen.getByTestId("html-console")).toHaveTextContent("Local sandbox ready");
+    const cached = loadLocalHtmlUiState(props.id);
+    expect(cached.lastGeneration).toBe(1);
+    expect(JSON.stringify(cached)).not.toMatch(/first|taomni-preview|%2566irst/);
+    expect(cached.consoleEntries).toHaveLength(4);
+    view.unmount();
+    const next = render(<LocalHtmlDocument {...props} />);
+    expect(screen.getByTestId("html-console")).toHaveTextContent("Local sandbox ready");
+    const newer = { token: "second", url: "http://taomni-preview.localhost/second/main.html" };
+    next.rerender(<LocalHtmlDocument {...props} generation={2} preview={newer} />);
+    expect(loadLocalHtmlUiState(props.id)).toMatchObject({ lastGeneration: 2, consoleEntries: [] });
+    expect(screen.getByTestId("html-console")).not.toHaveTextContent("Local sandbox ready");
   });
 
   it("does not reload a newer generation when an earlier save completes", async () => {

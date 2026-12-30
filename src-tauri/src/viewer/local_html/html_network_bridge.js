@@ -13,14 +13,14 @@ window.fetch = async (input, options = {}) => {
   if (method !== "GET") throw new TypeError("HTML preview supports GET resources only");
   const href = sourceUrl(input);
   const sequence = ++requestCount;
-  send("console", { level: "info", message: `Connecting resource ${sequence}: ${href}` });
+  send("console", { level: "info", message: `Connecting resource ${sequence}` });
   try {
     const result = await originalFetch(mediate(href), { method: "GET", credentials: "omit", signal: options.signal });
     const length = result.headers.get("Content-Length");
     send("console", { level: result.ok ? "info" : "error", message: `Resource ${sequence}: HTTP ${result.status}${length ? `, ${length} bytes` : ""}` });
     return result;
   } catch (error) {
-    send("console", { level: "error", message: `Resource ${sequence} failed: ${String(error)}` });
+    send("console", { level: "error", message: `Resource ${sequence} failed` });
     throw error;
   }
 };
@@ -63,6 +63,6 @@ for (const [type, property] of [
 addEventListener("load", event => {
   const target = event.target;
   if (target instanceof Element && ["IMG", "SCRIPT", "LINK", "SOURCE"].includes(target.tagName)) {
-    send("console", { level: "info", message: `Completed resource: ${target.getAttribute("src") || target.getAttribute("href") || target.tagName}`.slice(0, 4096) });
+    send("console", { level: "info", message: `Completed resource: ${target.tagName}` });
   }
 }, true);

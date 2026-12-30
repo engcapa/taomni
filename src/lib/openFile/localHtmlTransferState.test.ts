@@ -22,16 +22,19 @@ afterEach(() => {
 describe("local HTML transfer state", () => {
   it("hands device/zoom/split/console visibility to the target window without tokens or console output", () => {
     const state = loadLocalHtmlUiState("tab-1");
+    const legacy = { ...state, lastToken: "session-secret" };
     saveLocalHtmlUiState("tab-1", {
-      ...state,
+      ...legacy,
       device: "tablet",
       zoom: 150,
       split: true,
       showConsole: true,
       consoleEntries: [{ id: 1, level: "warn", message: "secret" }],
       history: { entries: ["sub/two.html"], index: 0 },
-      lastToken: "session-secret",
+      lastGeneration: 37,
     });
+    expect(loadLocalHtmlUiState("tab-1")).not.toHaveProperty("lastToken");
+    expect(loadLocalHtmlUiState("tab-1").lastGeneration).toBe(37);
     stashLocalHtmlTransferUiState(["tab-1"]);
 
     // The target window has no in-memory state yet, so it consumes the stash.
@@ -40,7 +43,8 @@ describe("local HTML transfer state", () => {
     expect(target).toMatchObject({ device: "tablet", zoom: 150, split: true, showConsole: true });
     expect(target.consoleEntries).toEqual([]);
     expect(target.history).toEqual({ entries: [], index: -1 });
-    expect(target.lastToken).toBe("");
+    expect(target.lastGeneration).toBe(0);
+    expect(target).not.toHaveProperty("lastToken");
     // The stash is consumed once.
     expect(takeLocalHtmlTransferUiState("tab-1")).toBeNull();
   });

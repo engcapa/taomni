@@ -4,7 +4,7 @@ import { useT } from "../../../lib/i18n";
 import type { LocalHtmlDevice } from "../../../lib/openFile/localHtmlTransferState";
 
 export interface LocalHtmlStageProps {
-  sessionToken?: string;
+  sessionVersion: number;
   src?: string;
   device: LocalHtmlDevice;
   zoom: number;
@@ -33,7 +33,7 @@ export function LocalHtmlStage(props: LocalHtmlStageProps) {
       {props.src && !props.error && (
         <div className="html-page-shell" data-device={device} style={{ width: typeof desktopWidth === "number" ? desktopWidth * zoom / 100 : desktopWidth }}>
           <iframe
-            key={props.sessionToken}
+            key={props.sessionVersion}
             ref={props.iframeRef}
             className="html-frame"
             data-testid="html-frame"
