@@ -39,6 +39,7 @@ pub(super) enum Projection {
     HbaseFlag(super::hbase::Flag),
     Counters(super::redis::Counters),
     HashFlags(super::redis::HashFlags),
+    Health(super::tunnel::Health),
     RevisionMatch(bool),
     FileMatch(bool),
     #[cfg(target_os = "linux")]
@@ -75,6 +76,7 @@ impl Projection {
                     .collect::<super::Result<Vec<_>>>()?;
                 Ok(json!({"operationId":id,"action":action,"keys":items}))
             }
+            (Self::Health(value), Scope::TunnelHealth) => value.response(t, id),
             (Self::RevisionMatch(same), Scope::SshRevision) => {
                 Ok(json!({"operationId":id,"action":action,"matches":same,"exitCode":0}))
             }

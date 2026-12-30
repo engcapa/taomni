@@ -24,6 +24,7 @@ pub(crate) fn is_optional_plan_scope(scope: &str) -> bool {
                     | "hbase.get"
                     | "redis.list_keys"
                     | "terminal.run"
+                    | "tunnel.read_health"
                     | "sftp.verify_file"
                     | "sftp.read_release"
                     | "sftp.read_public_text"
@@ -100,7 +101,7 @@ impl OrchestrationStore {
                     "SELECT EXISTS(SELECT 1 FROM tasks t, json_each(t.requested_scope_json) a
                  WHERE t.run_id=?1 AND json_extract(t.spec_json,'$.planOnly')=1
                    AND a.value IN ('redis.info_readonly','db.describe_table','viewer.read_docx',
-                     'fs.stat','fs.list','git.list_branches','document.edit','model.request','pty.review','delegate.task','delegate.status','db.postgres.describe','db.postgres.indexes','db.mysql.describe','db.mysql.indexes','redis.get','redis.list_keys','redis.get_counters','redis.get_hash_flags','hbase.get','terminal.run','sftp.verify_file','sftp.read_release','sftp.read_public_text','storage.object_size','storage.verify_object','storage.read_fields','storage.list_prefix','llm.chat','browser.snapshot','browser.click','notes.search','notes.read','viewer.read_public_xlsx','session.read_public_profile','workspace.build','workspace.test','workspace.build_project','workspace.test_project','lsp.definition','lsp.references','lsp.rename'))",
+                     'fs.stat','fs.list','git.list_branches','document.edit','model.request','pty.review','delegate.task','delegate.status','db.postgres.describe','db.postgres.indexes','db.mysql.describe','db.mysql.indexes','redis.get','redis.list_keys','redis.get_counters','redis.get_hash_flags','hbase.get','terminal.run','tunnel.read_health','sftp.verify_file','sftp.read_release','sftp.read_public_text','storage.object_size','storage.verify_object','storage.read_fields','storage.list_prefix','llm.chat','browser.snapshot','browser.click','notes.search','notes.read','viewer.read_public_xlsx','session.read_public_profile','workspace.build','workspace.test','workspace.build_project','workspace.test_project','lsp.definition','lsp.references','lsp.rename'))",
                     [run_id],
                     |r| r.get(0),
                 )
@@ -147,6 +148,7 @@ impl OrchestrationStore {
                     | "hbase.get"
                     | "redis.list_keys"
                     | "terminal.run"
+                    | "tunnel.read_health"
                     | "sftp.verify_file"
                     | "sftp.read_release"
                     | "sftp.read_public_text"

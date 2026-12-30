@@ -435,6 +435,12 @@ jobs:
           for outcome in size match mismatch forbidden list list-limited list-forbidden fields fields-changed fields-denied fields-missing fields-duplicate cancel; do
             grep -F "Verified restricted storage $outcome" ../evidence/storage-session.log
           done
+          python tests/fixtures/ssh-ready.py 2>&1 | tee ../evidence/ssh-ready.log
+          test "$(grep -Fc 'orchestration_native_tunnel_releases_one_public_readiness_value ... ok' ../evidence/ssh-ready.log)" -eq 8
+          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/ssh-ready.log)" -eq 8
+          for outcome in ready waiting surplus redirect host stop expire slow; do
+            test "$(grep -Fxc "Verified one-shot readiness $outcome" ../evidence/ssh-ready.log)" -eq 1
+          done
           python tests/fixtures/ssh-session.py 2>&1 | tee ../evidence/ssh-session.log
           test "$(grep -Fc 'orchestration_native_independent_ssh_revision_and_sftp_file ... ok' ../evidence/ssh-session.log)" -eq 7
           test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/ssh-session.log)" -eq 7

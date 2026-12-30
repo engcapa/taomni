@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { FleetHealthTunnel } from "./FleetHealthTunnel";
 import { FleetSshAuthentication } from "./FleetSshAuthentication";
 import { FleetSftpTextReview } from "./FleetSftpTextReview";
 import { startPublicText, textStatus } from "../../lib/orchestration/sftpPublicText";
@@ -7,7 +8,7 @@ import { useHbaseReader } from "./useHbaseReader";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useLocale, useT } from "../../lib/i18n";
 import {
-  isPublicHash, redisHashAction, startHashRead, bindHbaseReader, cancelDatabase, databaseStates, databaseTask, decideDatabase, liveRecord, readDatabaseCatalog, readDatabaseHistory,
+  healthAction, isPublicHash, redisHashAction, startHashRead, bindHbaseReader, cancelDatabase, databaseStates, databaseTask, decideDatabase, liveRecord, readDatabaseCatalog, readDatabaseHistory,
   reviewDatabase, validDatabaseRoute, pgIndexesAction, mysqlIndexesAction, sshRevisionAction, databaseOptions, hbaseAction, redisAction, selectedDatabase, objectAction, objectFieldsAction, objectListAction, remoteAction, sftpReleaseAction, sftpTextAction, type DatabaseRecord, type DatabaseRoute, type DatabaseTarget,
 } from "../../lib/orchestration/databaseSession";
 import {
@@ -98,10 +99,12 @@ function Picker({ targets, selected, onChange }: {
 
 export function FleetDatabaseSession(props: Props) {
   const action = selectedDatabase(props.task.requestedScope);
-  const release = action === sftpReleaseAction || action === sftpTextAction || action === redisHashAction;
+  const release = action === healthAction || action === sftpReleaseAction || action === sftpTextAction || action === redisHashAction;
   const owner = useOrchestrationStore((s) => release || action === sshRevisionAction ? s.subscriptionId : null);
   const unlocked = useVaultStore((s) => !release || (s.state === "unlocked" && !s.transitionPending && !s.requiresUnlock));
   if (release && (!owner || !unlocked)) return null;
+  if (action === healthAction && owner) return <FleetHealthTunnel {...props} subscriber={owner}
+    key={JSON.stringify([owner, props.generation, props.epoch, props.task.id, props.task.activeDispatchId, props.task.revision])} />;
   return <SessionPanel key={owner} {...props} releaseOwner={owner} />;
 }
 

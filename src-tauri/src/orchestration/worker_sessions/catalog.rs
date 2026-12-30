@@ -197,6 +197,9 @@ impl Target {
                 Some(RedisProjection::Boolean) | None => Scope::RedisFlag,
             },
             Engine::Hbase => Scope::HbaseFlag,
+            Engine::Ssh if self.ssh.as_ref().is_some_and(|pin| pin.health.is_some()) => {
+                Scope::TunnelHealth
+            }
             Engine::Ssh => Scope::SshRevision,
             Engine::Sftp
                 if self
@@ -249,6 +252,7 @@ impl Target {
                     && !matches!(self.principal.as_str(), "root" | "admin" | "administrator")
                     && self.principal.len() <= 32
                     && self.ssh.as_ref().is_some_and(|pin| pin.valid(self.engine))
+                    && (self.scope() != Scope::TunnelHealth || self.principal == "taomni_preview")
                     && self.authenticator_id().is_none_or(|id| {
                         id != self.credential_id
                             && id != self.session_id
@@ -287,7 +291,10 @@ impl Target {
             && self.classification
                 == if matches!(
                     self.scope(),
-                    Scope::SftpRelease | Scope::SftpPublicText | Scope::RedisHashFlags
+                    Scope::SftpRelease
+                        | Scope::SftpPublicText
+                        | Scope::TunnelHealth
+                        | Scope::RedisHashFlags
                 ) {
                     "public"
                 } else {
@@ -354,7 +361,10 @@ impl Target {
             return pin.preview(self);
         }
         if let Some(pin) = &self.ssh {
-            if matches!(self.scope(), Scope::SftpRelease | Scope::SftpPublicText) {
+            if matches!(
+                self.scope(),
+                Scope::SftpRelease | Scope::SftpPublicText | Scope::TunnelHealth
+            ) {
                 return json!({"id":self.id,"targetRef":self.digest(),"engine":self.engine,"environment":self.environment,
                     "host":self.host,"port":self.port,"principal":self.principal,"ssh":pin,"classification":self.classification});
             }
@@ -518,7 +528,8 @@ pub(super) fn parse(raw: &str) -> Result<Vec<Target>> {
         {
             return Err(unavailable());
         }
-        if (target.scope() == Scope::SftpPublicText || target.authenticator_id().is_some())
+        if (matches!(target.scope(), Scope::SftpPublicText | Scope::TunnelHealth)
+            || target.authenticator_id().is_some())
             && rows.iter().any(|other| {
                 other.id != target.id
                     && (other.session_id == target.session_id

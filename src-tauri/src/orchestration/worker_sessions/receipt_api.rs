@@ -18,6 +18,10 @@ pub(crate) struct Request {
     deny_unknown_fields
 )]
 enum Command {
+    #[cfg(target_os = "linux")]
+    Tunnel {
+        action: tunnel::Command,
+    },
     History {},
     List {},
     #[cfg(target_os = "linux")]
@@ -185,6 +189,15 @@ impl Request {
             Ok(view)
         };
         let mut response = match self.command {
+            #[cfg(target_os = "linux")]
+            Command::Tunnel { action } => {
+                if endpoint != REMOTE {
+                    return Err(denied());
+                }
+                action.apply(owner, access()?, approve, take, |operation| {
+                    tokio::spawn(operation.run());
+                })?
+            }
             Command::History {} if endpoint == WEB => {
                 let store = owner.store_guard()?;
                 json!({"status":"history","items":receipts::web_history(&store,task)?})
@@ -320,7 +333,7 @@ impl Request {
                 }
                 let access = access()?;
                 let source = Source::capture_for(owner, &target_ref, endpoint)?;
-                if source.target.scope() != access.scope {
+                if source.target.scope() != access.scope || access.scope == Scope::TunnelHealth {
                     return Err(denied());
                 }
                 let route = route.resolve(owner)?;
@@ -375,7 +388,9 @@ impl Request {
                 project_digest,
             } => {
                 let approved = take(&review)?;
-                if approved.resource.header_digest().is_some() {
+                if approved.resource.header_digest().is_some()
+                    || approved.access.scope == Scope::TunnelHealth
+                {
                     return Err(denied());
                 }
                 let needs_ack = approved.resource.trust().is_some_and(ssh::Trust::blocked);
@@ -429,7 +444,10 @@ impl Request {
             Command::Cancel { operation_id } => {
                 let op = manager.find(dispatch)?.ok_or_else(denied)?;
                 if op.approval.access.scope.command() != endpoint
-                    || op.approval.access.scope == Scope::PublicProfile
+                    || matches!(
+                        op.approval.access.scope,
+                        Scope::PublicProfile | Scope::TunnelHealth
+                    )
                     || op.id != operation_id
                     || op.approval.access.task != *task
                     || op.approval.access.vault != vault

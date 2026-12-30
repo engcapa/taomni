@@ -221,3 +221,9 @@ mod text;
 #[cfg(target_os = "linux")]
 #[path = "ssh_text_hosted.rs"]
 mod text_hosted;
+#[cfg(target_os = "linux")]
+#[path = "tunnel_flows.rs"]
+mod tunnel_flows;
+#[cfg(target_os = "linux")]
+#[path = "tunnel_hosted.rs"]
+mod tunnel_hosted;

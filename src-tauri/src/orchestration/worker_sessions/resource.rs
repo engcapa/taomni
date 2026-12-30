@@ -6,6 +6,7 @@ pub(super) struct Remote {
     pub source: Source,
     pub route: Route,
     pub trust: Option<ssh::Trust>,
+    pub tunnel: Option<Box<tunnel::Grant>>,
     pub hash_grant: Option<redis::hash_approval::Grant>,
 }
 
@@ -39,6 +40,7 @@ impl Resource {
         let hash_grant = redis::hash_approval::Grant::new(owner, &source.target, hash_owner)?;
         Ok(Self::Connection(Box::new(Remote {
             hash_grant,
+            tunnel: None,
             source,
             route,
             trust,
@@ -193,6 +195,9 @@ impl Resource {
                 if let Some(grant) = &remote.hash_grant {
                     grant.opened(id)?;
                 }
+                if let Some(tunnel) = &remote.tunnel {
+                    tunnel.opened(id)?;
+                }
                 remote.route.choice.save_for(s, self.scope().command(), now)
             }
             #[cfg(target_os = "linux")]
@@ -234,6 +239,9 @@ impl Review {
         s: &OrchestrationStore,
     ) -> Result<()> {
         self.access.verify(owner, s)?;
+        if self.access.scope == Scope::TunnelHealth {
+            self.tunnel()?.verify(owner)?;
+        }
         if self.access.scope == Scope::RedisHashFlags {
             self.remote()
                 .map_err(|_| denied())?
@@ -318,6 +326,9 @@ impl Review {
                 }
                 if let Some(grant) = &remote.hash_grant {
                     view["hashOwner"] = json!(grant.subscriber());
+                }
+                if let Some(tunnel) = &remote.tunnel {
+                    view["tunnelOwner"] = json!(tunnel.subscriber());
                 }
                 view["target"] = remote.source.target.preview();
                 view["route"] = json!(remote.route.choice);

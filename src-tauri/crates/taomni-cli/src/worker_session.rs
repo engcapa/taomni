@@ -29,6 +29,7 @@ const OBJECT_LIST: &str = "storage.list_prefix";
 const OBJECT_SIZE: &str = "storage.object_size";
 const OBJECT_FIELDS: &str = "storage.read_fields";
 const OBJECT_VERIFY: &str = "storage.verify_object";
+const TUNNEL_HEALTH: &str = "tunnel.read_health";
 const REVISION: &str = "terminal.run";
 const VERIFY: &str = "sftp.verify_file";
 const PUBLIC_TEXT: &str = "sftp.read_public_text";
@@ -134,6 +135,11 @@ pub(super) fn parse(
         ("references-result", Some(id)) => json!({"action":REFERENCES,"operationId":id}),
         ("rename-preview", Some(id)) => json!({"action":RENAME,"operationId":id}),
         ("test-result", Some(id)) => json!({"action":TEST,"operationId":id}),
+        ("tunnel-health", Some(id))
+            if seen.contains("--json") && !seen.contains("--retry-request") =>
+        {
+            json!({"action":TUNNEL_HEALTH,"operationId":id})
+        }
         ("ssh-revision", Some(id)) => json!({"action":REVISION,"operationId":id}),
         ("notes-search", Some(id)) => json!({"action":NOTE_SEARCH,"operationId":id}),
         ("workbook-cells", Some(id)) => json!({"action":CELLS,"operationId":id}),
@@ -196,6 +202,7 @@ pub(super) fn expected(params: &Value) -> Option<Value> {
                 | REFERENCES
                 | RENAME
                 | REVISION
+                | TUNNEL_HEALTH
                 | VERIFY
                 | RELEASE
                 | PUBLIC_TEXT
@@ -258,6 +265,7 @@ fn status(item: &Value) -> bool {
                     | REFERENCES
                     | RENAME
                     | REVISION
+                    | TUNNEL_HEALTH
                     | VERIFY
                     | RELEASE
                     | PUBLIC_TEXT
@@ -317,6 +325,14 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
                 && body["bytes"]
                     .as_u64()
                     .is_some_and(|v| v <= 5 * 1024 * 1024 * 1024 * 1024u64)
+        }
+        Some(TUNNEL_HEALTH) => {
+            size(expected, 2)
+                && size(body, 3)
+                && body["action"] == TUNNEL_HEALTH
+                && body["operationId"] == expected["operationId"]
+                && body["operationId"].as_str().is_some_and(operation)
+                && body["ready"].is_boolean()
         }
         Some(REVISION | VERIFY | OBJECT_VERIFY) => {
             let exec = expected["action"] == REVISION;
@@ -496,6 +512,47 @@ mod tests {
                 let mut bad = good.clone();
                 bad["result"][key] = value;
                 assert!(!valid(&params, &bad, "req"));
+            }
+        }
+    }
+
+    #[test]
+    fn r861_only_the_approved_tunnel_flag_can_be_claimed_once_without_any_network_arguments() {
+        let args = format!("tunnel-health --operation-id {ID} --lease-stdin --json");
+        let (method, params) = command(&args).unwrap();
+        assert_eq!(method, "domain.execute");
+        assert_eq!(params, json!({"operationId":ID,"action":TUNNEL_HEALTH}));
+        assert_eq!(expected(&params), Some(params.clone()));
+        for extra in [
+            "--host localhost",
+            "--port 48117",
+            "--bind 0.0.0.0",
+            "--path /other",
+            "--retry-request previous",
+            "--operation-id other",
+            "--ttl 30",
+            "--auth dummy",
+        ] {
+            assert!(command(&format!("{args} {extra}")).is_err());
+        }
+        for missing in ["--lease-stdin", "--json", "--operation-id"] {
+            assert!(command(&args.replace(missing, "")).is_err());
+        }
+        for ready in [false, true] {
+            let good = json!({"ok":true,"requestId":"request","seq":"51","result":{
+                "operationId":ID,"action":TUNNEL_HEALTH,"ready":ready}});
+            assert!(valid(&params, &good, "request"));
+            assert!(!valid(&params, &good, "other"));
+            for (field, value) in [
+                ("operationId", json!("wrong")),
+                ("action", json!(REVISION)),
+                ("ready", json!("true")),
+                ("port", json!(48117)),
+                ("header", json!("value")),
+            ] {
+                let mut altered = good.clone();
+                altered["result"][field] = value;
+                assert!(!valid(&params, &altered, "request"));
             }
         }
     }

@@ -20444,6 +20444,14 @@ controls:
   selector: '[data-testid="fleet-acp-cancel"]'
   kind: interactive
   optional: true
+- id: fleet-request-ssh-health
+  selector: '[data-testid="fleet-request-ssh-health"]'
+  kind: interactive
+  optional: true
+- id: fleet-approve-ssh-health
+  selector: '[data-testid="fleet-approve-ssh-health"]'
+  kind: interactive
+  optional: true
 - id: fleet-request-ssh-revision
   selector: '[data-testid="fleet-request-ssh-revision"]'
   kind: interactive
@@ -20482,6 +20490,78 @@ controls:
   optional: true
 - id: fleet-sftp-text-review
   selector: '[data-testid="fleet-sftp-text-review"]'
+  kind: display
+  optional: true
+- id: fleet-health-list
+  selector: '[data-testid="fleet-health-list"]'
+  kind: interactive
+  optional: true
+- id: fleet-health-target
+  selector: '[data-testid="fleet-health-target"]'
+  kind: interactive
+  optional: true
+- id: fleet-health-agree
+  selector: '[data-testid="fleet-health-agree"]'
+  kind: interactive
+  optional: true
+- id: fleet-health-start
+  selector: '[data-testid="fleet-health-start"]'
+  kind: interactive
+  optional: true
+- id: fleet-health-read
+  selector: '[data-testid="fleet-health-read"]'
+  kind: interactive
+  optional: true
+- id: fleet-health-stop
+  selector: '[data-testid="fleet-health-stop"]'
+  kind: interactive
+  optional: true
+- id: fleet-health-refresh
+  selector: '[data-testid="fleet-health-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-health-route-app
+  selector: '[data-testid="fleet-health-route-app"]'
+  kind: interactive
+  optional: true
+- id: fleet-health-route-direct
+  selector: '[data-testid="fleet-health-route-direct"]'
+  kind: interactive
+  optional: true
+- id: fleet-health-route-manual
+  selector: '[data-testid="fleet-health-route-manual"]'
+  kind: interactive
+  optional: true
+- id: fleet-health-route-manual-url
+  selector: '[data-testid="fleet-health-route-manual-url"]'
+  kind: interactive
+  optional: true
+- id: fleet-health-panel
+  selector: '[data-testid="fleet-health-panel"]'
+  kind: display
+  optional: true
+- id: fleet-health-notice
+  selector: '[data-testid="fleet-health-notice"]'
+  kind: display
+  optional: true
+- id: fleet-health-identity
+  selector: '[data-testid="fleet-health-identity"]'
+  kind: display
+  optional: true
+- id: fleet-health-current
+  selector: '[data-testid="fleet-health-current"]'
+  kind: display
+  optional: true
+- id: fleet-health-bound
+  selector: '[data-testid="fleet-health-bound"]'
+  kind: display
+  optional: true
+- id: fleet-health-history
+  selector: '[data-testid="fleet-health-history"]'
+  kind: display
+  optional: true
+- id: fleet-health-offline
+  selector: '[data-testid="fleet-health-offline"]'
   kind: display
   optional: true
 - id: fleet-sftp-text-open
@@ -22282,6 +22362,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R861–R865 的 TC-AGENT-203 只允许复核专用 SSH 开发服务的单次就绪查询。计划、主机密钥、代理、开启、查询、停止、回执与撤销分开，托管 OpenSSH、实际 TTL 和 CLI 需逐项取证。
 
 R856–R860 的 TC-AGENT-202 覆盖Linux 主窗口本人对同目录的 2 至 8 份公开 C++ 头文件逐份复核，只在另外同意后供本次 Worker 核对定义和分文件引用。覆盖原单文件和单头入口、撤回、失效和未知回执。TC-UIC-DLG-agent-public-headers-browser 检查复核框的名称、视口和键盘焦点。真实隔离及单次领取须另附受控托管证据。
 

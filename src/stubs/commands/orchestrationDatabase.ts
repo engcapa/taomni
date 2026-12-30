@@ -1,3 +1,4 @@
+import { healthFixture } from "./orchestrationHealth";
 import { redisHashFixture } from "./orchestrationRedisHash";
 
 // Renderer-only example. Never open a socket or return a successful read.
@@ -208,6 +209,9 @@ export function remoteFixture(args: Record<string, unknown>, generation: string)
     || (!sftp && (taskId !== "T-141" || dispatchId !== "disp-141")) || generation !== request.generation) throw new Error();
   const selection = new URLSearchParams(window.location.search).get("publicRelease");
   const text = sftp && selection === null ? new URLSearchParams(window.location.search).get("publicText") : null;
+  if (!sftp && new URLSearchParams(location.search).has("publicHealth")) {
+    return healthFixture({ generation, taskId, dispatchId }, command);
+  }
   const auth = !sftp ? new URLSearchParams(window.location.search).get("sshAuth") : null;
   const target = auth ? authenticationTarget() : text !== null ? publicTextTarget() : sftp && selection !== null ? publicReleaseTarget() : remoteTarget(sftp);
   const binding = { generation, taskId, dispatchId };

@@ -464,6 +464,8 @@ impl OrchestrationStore {
                     && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::OBJECT_VERIFY),
                 "objectFields":allow_main_private && window_label=="main"
                     && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::OBJECT_FIELDS),
+                "sshHealth":allow_main_private && window_label=="main"
+                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::TUNNEL_HEALTH),
                 "sshRevision":allow_main_private && window_label=="main"
                     && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::REVISION),
                 "sftpVerify":allow_main_private && window_label=="main"

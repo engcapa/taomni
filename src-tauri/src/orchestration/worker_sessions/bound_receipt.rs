@@ -1,0 +1,65 @@
+//! Match the live operation and its durable approval before accessing a
+//! remote service. Each scope proves its own non-transferable decision.
+use super::{Operation, OrchestrationStore, Result, Scope, denied, now_ms};
+
+impl Operation {
+    pub(super) fn verify_bound_receipt(
+        &self,
+        store: &OrchestrationStore,
+        ready: bool,
+    ) -> Result<()> {
+        let review = &self.approval;
+        let access = &review.access;
+        if access.scope == Scope::TunnelHealth {
+            if !review.tunnel()?.matches(&self.id) {
+                return Err(denied());
+            }
+            return self.verify_receipt_pair(store, ready);
+        }
+        if access.scope != Scope::RedisHashFlags {
+            return Ok(());
+        }
+        if !review
+            .remote()
+            .map_err(|_| denied())?
+            .hash_grant
+            .as_ref()
+            .is_some_and(|grant| grant.belongs_to(&self.id))
+        {
+            return Err(denied());
+        }
+        self.verify_receipt_pair(store, ready)
+    }
+
+    // Both operations require the original local row and audit decision at
+    // every network boundary. Their own grants remain strictly disjoint.
+    fn verify_receipt_pair(&self, store: &OrchestrationStore, ready: bool) -> Result<()> {
+        let review = &self.approval;
+        let access = &review.access;
+        let now = now_ms();
+        if self.stop.is_cancelled()
+            || now >= self.expires
+            || review.token.is_empty()
+            || review.resource.scope() != access.scope
+        {
+            return Err(denied());
+        }
+        let state = if ready { "ready" } else { "reading" };
+        let exact:bool=store.conn.query_row(
+            "SELECT count(*)=1 AND count(CASE WHEN a.actor='desktop:main' AND a.policy=?2
+             AND a.decision='confirmed' AND a.result=?3 AND a.created_at=r.started_at
+             AND r.state=?3 AND r.generation=?4 AND r.task_id=?5 AND r.dispatch_id=?6 AND r.epoch=?7
+             AND r.action=?8 AND r.target_digest=?9 AND r.expires_at=?10
+             AND r.started_at<=r.updated_at AND r.updated_at<=?11 AND r.expires_at-r.started_at<=90000
+             THEN 1 END)=1 FROM worker_session_receipts r JOIN audit_log a USING(operation_id)
+             WHERE r.operation_id=?1",
+            rusqlite::params![self.id,access.scope.policy(),state,access.generation,access.task,access.dispatch,
+                access.epoch,access.scope.action(),review.resource.digest(),self.expires,now],
+            |row|row.get(0)
+        ).map_err(|_|denied())?;
+        if !exact {
+            return Err(denied());
+        }
+        Ok(())
+    }
+}

@@ -176,6 +176,7 @@ export interface OrchestrationSubscriptionSnapshot {
     ownerWorkbook?: boolean;
     personalVoice?: boolean;
     wslInventory?: boolean;
+    sshHealth?: boolean;
     sshRevision?: boolean;
     objectList?: boolean;
     objectSize?: boolean;

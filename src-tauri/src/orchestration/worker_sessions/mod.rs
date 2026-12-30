@@ -17,6 +17,7 @@ use uuid::Uuid;
 mod access;
 #[cfg(target_os = "linux")]
 pub(crate) mod authentication;
+mod bound_receipt;
 mod catalog;
 #[cfg(target_os = "linux")]
 mod chat;
@@ -47,6 +48,7 @@ mod route;
 mod ssh;
 #[cfg(target_os = "linux")]
 mod text_handoff;
+mod tunnel;
 #[cfg(target_os = "linux")]
 mod web;
 pub(crate) mod workbook;
@@ -85,6 +87,7 @@ pub(super) const OBJECT_LIST: &str = "storage.list_prefix";
 pub(super) const OBJECT_FIELDS: &str = "storage.read_fields";
 pub(super) const OBJECT_VERIFY: &str = "storage.verify_object";
 pub(crate) const REMOTE: &str = "orchestration_remote_session";
+pub(super) const TUNNEL_HEALTH: &str = "tunnel.read_health";
 pub(super) const REVISION: &str = "terminal.run";
 pub(super) const SFTP_TEXT: &str = "sftp.read_public_text";
 pub(super) const SFTP_RELEASE: &str = "sftp.read_release";
@@ -322,7 +325,9 @@ impl Operation {
     fn new(review: Arc<Review>) -> Result<Arc<Self>> {
         let now = now_ms();
         let expires = review.access.deadline.min(now.saturating_add(90_000));
-        let expires = if review.access.scope == Scope::PublicProfile {
+        let expires = if review.access.scope == Scope::TunnelHealth {
+            expires.min(now.saturating_add(tunnel::TTL_MS))
+        } else if review.access.scope == Scope::PublicProfile {
             expires.min(review.expires)
         } else if let Resource::Workbook(book) = &review.resource {
             expires.min(book.deadline())
@@ -352,6 +357,13 @@ impl Operation {
             .while_current(|| {
                 owner.commit_admitted(review.access.scope.command(), review.access.vault, |s| {
                     review.verify(owner, s)?;
+                    if review.access.scope == Scope::TunnelHealth {
+                        let grant = review.tunnel()?;
+                        return owner.with_owner_subscription(grant.subscriber(), || {
+                            self.open(s)?;
+                            owner.worker_sessions.reserve(self.clone())
+                        });
+                    }
                     if review.access.scope == Scope::RedisHashFlags {
                         let grant = review
                             .remote()
@@ -385,11 +397,14 @@ impl Operation {
             return Err(denied());
         }
         self.approval.check()?;
-        if self.approval.access.scope == Scope::RedisHashFlags {
+        if matches!(
+            self.approval.access.scope,
+            Scope::RedisHashFlags | Scope::TunnelHealth
+        ) {
             let owner = self.approval.owner.upgrade().ok_or_else(denied)?;
             let store = owner.store_guard()?;
             let ready = self.data.lock().map_err(|_| denied())?.is_some();
-            self.verify_hash_receipt(&store, ready)?;
+            self.verify_bound_receipt(&store, ready)?;
         }
         Ok(())
     }
@@ -400,7 +415,7 @@ impl Operation {
         review.while_current(|| {
             owner.commit_admitted(review.access.scope.command(), review.access.vault, |s| {
                 review.verify(&owner, s)?;
-                self.verify_hash_receipt(s,false)?;
+                self.verify_bound_receipt(s,false)?;
                 let mut data = self.data.lock().map_err(|_| denied())?;
                 if data.is_some() || self.stop.is_cancelled()
                     || (review.access.scope==Scope::SftpPublicText&&review.resource.trust().is_none()) {
@@ -414,6 +429,10 @@ impl Operation {
                 }
                 #[cfg(target_os="linux")]
                 if let Projection::Web(snapshot)=&projection && snapshot.review!=review.token {return Err(denied());}
+                if review.access.scope==Scope::TunnelHealth &&
+                    !matches!(&projection, Projection::Health(value) if value.belongs_to(self)) {
+                    return Err(denied());
+                }
                 if let Projection::HbaseFlag(value)=&projection && !value.belongs_to(review) {
                     return Err(denied());
                 }
@@ -510,7 +529,15 @@ impl Operation {
         };
         let state = match outcome {
             Err(Failure::Revoked)
-                if self.approval.access.scope == Scope::SftpPublicText
+                if matches!(
+                    self.approval.access.scope,
+                    Scope::SftpPublicText | Scope::TunnelHealth
+                ) && now_ms() >= self.expires =>
+            {
+                "expired"
+            }
+            Err(Failure::Cancelled)
+                if self.approval.access.scope == Scope::TunnelHealth
                     && now_ms() >= self.expires =>
             {
                 "expired"

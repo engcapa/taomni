@@ -1,0 +1,526 @@
+id: TC-AGENT-203
+title: Review a dedicated public readiness tunnel without exposing arbitrary SSH requests
+description: Check an independent public health plan and the owner's exact server, proxy and fixed endpoint. Exercise rejection,
+  uncertain replies, a pre-existing listener and hostile binding metadata.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=ssh-session&publicHealth=host
+- vault_first_run: qa-agent-203
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-health-panel"]'
+- assert_text:
+    selector: '[data-testid="fleet-health-panel"]'
+    contains: 127.0.0.1:48117
+- assert_text:
+    selector: '[data-testid="fleet-health-panel"]'
+    contains: GET /ready
+- wait_for: '[data-testid="fleet-health-list"]'
+- press:
+    selector: '[data-testid="fleet-health-list"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-health-target"]'
+- assert_focus_on: '[data-testid="fleet-health-target"]'
+- assert_not_visible: '[data-testid="fleet-health-start"]'
+- select_option:
+    selector: '[data-testid="fleet-health-target"]'
+    value: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="fleet-health-identity"]'
+    contains: taomni_preview@preview.invalid:2222
+- assert_text:
+    selector: '[data-testid="fleet-health-identity"]'
+    contains: SHA256:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE
+- assert_text:
+    selector: '[data-testid="fleet-health-identity"]'
+    contains: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_disabled: '[data-testid="fleet-health-start"]'
+- press:
+    selector: '[data-testid="fleet-health-agree"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-health-start"]'
+- click: '[data-testid="fleet-health-route-manual"]'
+- assert_disabled: '[data-testid="fleet-health-agree"]'
+- fill:
+    selector: '[data-testid="fleet-health-route-manual-url"]'
+    value: http://proxy.invalid:8080
+- assert_disabled: '[data-testid="fleet-health-start"]'
+- click: '[data-testid="fleet-health-route-app"]'
+- click: '[data-testid="fleet-health-route-direct"]'
+- assert_disabled: '[data-testid="fleet-health-start"]'
+- press:
+    selector: '[data-testid="fleet-health-agree"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-health-start"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Check the configured fingerprint
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 30-second tunnel
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: disp-141
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: T-141
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: GET /ready
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: taomni_preview@preview.invalid:2222
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-health-start"]'
+- assert_text:
+    selector: '[data-testid="fleet-health-notice"]'
+    contains: No tunnel started
+- press:
+    selector: '[data-testid="fleet-health-start"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Check the configured fingerprint
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 30-second tunnel
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-health-notice"]'
+    contains: No automatic retry
+- assert_not_visible: '[data-testid="fleet-health-list"]'
+- assert_not_visible: '[data-testid="fleet-health-current"]'
+- press:
+    selector: '[data-testid="fleet-health-refresh"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-health-list"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: sample
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Review public readiness
+- press:
+    selector: '[data-testid="fleet-request-ssh-health"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: tunnel.read_health
+- assert_disabled: '[data-testid="fleet-request-ssh-revision"]'
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-ssh-health"]:not(:checked)'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-ssh-health"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-ssh-health"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-approve-ssh-health"]'
+- open: ${cfg.app.base_url}/?fleetFixture=ssh-session&publicHealth=listening
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-health-panel"]'
+- assert_text:
+    selector: '[data-testid="fleet-health-panel"]'
+    contains: 127.0.0.1:48117
+- assert_text:
+    selector: '[data-testid="fleet-health-panel"]'
+    contains: GET /ready
+- wait_for: '[data-testid="fleet-health-bound"]'
+- assert_text:
+    selector: '[data-testid="fleet-health-bound"]'
+    contains: 127.0.0.1:53249
+- assert_text:
+    selector: '[data-testid="fleet-health-bound"]'
+    contains: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_not_visible: '[data-testid="fleet-health-start"]'
+- assert_enabled: '[data-testid="fleet-health-stop"]'
+- press:
+    selector: '[data-testid="fleet-health-read"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-health-notice"]'
+    contains: No automatic retry
+- assert_not_visible: '[data-testid="fleet-health-read"]'
+- assert_enabled: '[data-testid="fleet-health-stop"]'
+- press:
+    selector: '[data-testid="fleet-health-stop"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-health-notice"]'
+    contains: Refresh the original operation
+- open: ${cfg.app.base_url}/?fleetFixture=ssh-session&publicHealth=mismatch
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-health-panel"]'
+- assert_text:
+    selector: '[data-testid="fleet-health-panel"]'
+    contains: 127.0.0.1:48117
+- assert_text:
+    selector: '[data-testid="fleet-health-panel"]'
+    contains: GET /ready
+- wait_for: '[data-testid="fleet-health-notice"]'
+- assert_not_visible: '[data-testid="fleet-health-read"]'
+- assert_not_visible: '[data-testid="fleet-health-bound"]'
+- assert_not_visible: '[data-testid="fleet-health-start"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Require the original host and proxy decisions separately. Dismiss approval and require a new status after a lost
+      start receipt.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-SEL-01
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-INP-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 11
+    - 15
+    - 20
+    - 22
+    - 24
+    - 26
+    - 27
+    - 29
+    - 30
+    - 32
+    - 39
+    - 42
+    - 44
+    - 46
+    - 50
+    checkpoints:
+    - step: 3
+      expectation: Use the disposable profile.
+    - step: 5
+      expectation: The task has one original worker.
+    - step: 7
+      expectation: The main subscriber owns this readiness check.
+    - step: 8
+      expectation: Only the pinned loopback service is available.
+    - step: 9
+      expectation: The caller cannot edit the path or method.
+    - step: 10
+      expectation: Review is available after reading history.
+    - step: 12
+      expectation: Dedicated development and test accounts only.
+    - step: 13
+      expectation: The selected server is not assumed.
+    - step: 14
+      expectation: No default account.
+    - step: 16
+      expectation: Show the dedicated principal and SSH port.
+    - step: 17
+      expectation: Show the entire pinned fingerprint.
+    - step: 18
+      expectation: Bind the configured target.
+    - step: 19
+      expectation: The target needs separate consent.
+    - step: 21
+      expectation: The Settings route uses the explicit consent.
+    - step: 23
+      expectation: An empty custom proxy is invalid.
+    - step: 25
+      expectation: Changing the route clears consent.
+    - step: 28
+      expectation: Direct mode also needs new consent.
+    - step: 31
+      expectation: The identity change is independently confirmed.
+    - step: 33
+      expectation: Verify the precise original task and service before approval.
+    - step: 34
+      expectation: Verify the precise original task and service before approval.
+    - step: 35
+      expectation: Verify the precise original task and service before approval.
+    - step: 36
+      expectation: Verify the precise original task and service before approval.
+    - step: 37
+      expectation: Verify the precise original task and service before approval.
+    - step: 38
+      expectation: Verify the precise original task and service before approval.
+    - step: 40
+      expectation: Return to the requesting control.
+    - step: 41
+      expectation: Cancellation is not success.
+    - step: 43
+      expectation: Do not reuse the earlier host acknowledgement.
+    - step: 45
+      expectation: Request the same time-limited service.
+    - step: 47
+      expectation: No real SSH operation can be started in the browser.
+    - step: 48
+      expectation: Withhold new decisions until refreshed.
+    - step: 49
+      expectation: Do not claim a binding.
+    - step: 51
+      expectation: The owner may re-read the catalog.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 10
+    - 12
+    - 13
+    - 14
+    - 16
+    - 17
+    - 18
+    - 19
+    - 21
+    - 23
+    - 25
+    - 28
+    - 31
+    - 33
+    - 34
+    - 35
+    - 36
+    - 37
+    - 38
+    - 40
+    - 41
+    - 43
+    - 45
+    - 47
+    - 48
+    - 49
+    - 51
+  - id: R2
+    requirement: Review the exclusive one-flag grant and withdraw the draft before authorizing any dispatch.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-SEL-01
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-INP-01
+    actions:
+    - 52
+    - 54
+    - 55
+    - 56
+    - 60
+    - 63
+    - 65
+    - 67
+    checkpoints:
+    - step: 53
+      expectation: Use the main window.
+    - step: 57
+      expectation: The read-only plan receives only the public flag.
+    - step: 58
+      expectation: Revision access is separate.
+    - step: 59
+      expectation: No write scope is available.
+    - step: 61
+      expectation: No implicit approval.
+    - step: 62
+      expectation: The owner must opt in.
+    - step: 64
+      expectation: Only the original grant is selected.
+    - step: 66
+      expectation: Withdraw the decision.
+    - step: 68
+      expectation: The cancelled plan cannot start an SSH session.
+    results:
+    - 53
+    - 57
+    - 58
+    - 59
+    - 61
+    - 62
+    - 64
+    - 66
+    - 68
+  - id: R3
+    requirement: Require explicit use of an existing listener, keep cancellation available after uncertainty and reject a wildcard
+      substitution.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-SEL-01
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-INP-01
+    actions:
+    - 69
+    - 71
+    - 73
+    - 82
+    - 86
+    - 88
+    - 90
+    - 92
+    checkpoints:
+    - step: 70
+      expectation: Use the disposable profile.
+    - step: 72
+      expectation: The task has one original worker.
+    - step: 74
+      expectation: The main subscriber owns this readiness check.
+    - step: 75
+      expectation: Only the pinned loopback service is available.
+    - step: 76
+      expectation: The caller cannot edit the path or method.
+    - step: 77
+      expectation: The pre-existing operation is linked to the current dispatch.
+    - step: 78
+      expectation: Only an observed loopback address may be used.
+    - step: 79
+      expectation: The target matches the exact review.
+    - step: 80
+      expectation: A second connection cannot be opened.
+    - step: 81
+      expectation: An active operation can be cancelled.
+    - step: 83
+      expectation: An unavailable response cannot be submitted again.
+    - step: 84
+      expectation: No automatic second read.
+    - step: 85
+      expectation: The original identity is retained for withdrawal only.
+    - step: 87
+      expectation: Do not claim a confirmed cancellation.
+    - step: 89
+      expectation: Use the disposable profile.
+    - step: 91
+      expectation: The task has one original worker.
+    - step: 93
+      expectation: The main subscriber owns this readiness check.
+    - step: 94
+      expectation: Only the pinned loopback service is available.
+    - step: 95
+      expectation: The caller cannot edit the path or method.
+    - step: 96
+      expectation: Reject a non-loopback response.
+    - step: 97
+      expectation: No health request.
+    - step: 98
+      expectation: Do not show the substituted address.
+    - step: 99
+      expectation: No implicit restart.
+    - step: 100
+      expectation: No uncaught renderer errors.
+    results:
+    - 70
+    - 72
+    - 74
+    - 75
+    - 76
+    - 77
+    - 78
+    - 79
+    - 80
+    - 81
+    - 83
+    - 84
+    - 85
+    - 87
+    - 89
+    - 91
+    - 93
+    - 94
+    - 95
+    - 96
+    - 97
+    - 98
+    - 99
+    - 100
+  visual:
+  - check: Inspect server identity, route, loopback port, focus and status feedback
+    method: manual
+    reason: Check English and Chinese, both themes and font-size limits. Verify focus after cancellation, keyboard completion,
+      IME, locking, the owning window and changed dispatch.
+  native:
+  - check: Verify the fixed public endpoint and independent SSH and CLI lifecycle on hosted Linux
+    method: external
+    reason: Run all eight isolated OpenSSH scenarios. Record the actual address, authorization, expiry and service request counts.
+      Require no remote request on stop before use, a changed key or idle expiry. Reject surplus and redirect responses. Verify
+      one CLI receipt, replay refusal and no residual listener.
+  - check: Verify account, Vault, proxy and process revocation
+    method: external
+    reason: Record independent configured targets, Settings and custom routes, direct mode, no fallback on proxy failure, loss
+      of the original owner, replacement, interrupted operations, Vault revocation, process cleanup and no credentials or raw headers
+      in logs.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

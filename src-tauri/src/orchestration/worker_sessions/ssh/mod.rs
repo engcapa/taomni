@@ -1,5 +1,5 @@
 //! One non-interactive worker connection. No SSH agents, interactive
-//! fallbacks, forwarded channels or user-supplied commands. Equality
+//! fallbacks, unrestricted forwards or user-supplied commands. Equality
 //! results and public release metadata have separate one-time grants.
 use super::{Failure, Projection, Review, Scope, catalog, unavailable};
 use Failure::*;
@@ -28,6 +28,8 @@ mod release;
 pub(super) use release::Release;
 #[cfg(all(test, target_os = "linux"))]
 pub(super) use release::sample;
+#[cfg(target_os = "linux")]
+mod ready;
 mod revision;
 mod sftp;
 mod trust;
@@ -107,10 +109,16 @@ async fn accepted(channel: &mut SessionChannel) -> Result<()> {
 
 async fn current(review: &Arc<Review>) -> Result<()> {
     let review = review.clone();
-    tokio::task::spawn_blocking(move || review.check())
-        .await
-        .map_err(|_| Revoked)?
-        .map_err(|_| Revoked)
+    tokio::task::spawn_blocking(move || {
+        if review.access.scope == Scope::TunnelHealth {
+            review.current_tunnel()
+        } else {
+            review.check()
+        }
+    })
+    .await
+    .map_err(|_| Revoked)?
+    .map_err(|_| Revoked)
 }
 
 async fn exchange(review: &Arc<Review>) -> Result<Projection> {
@@ -138,11 +146,15 @@ async fn exchange(review: &Arc<Review>) -> Result<Projection> {
         checked: checked.clone(),
     };
     let config = Arc::new(client::Config {
-        inactivity_timeout: Some(Duration::from_secs(if pin.authenticator.is_some() {
-            45
-        } else {
-            8
-        })),
+        inactivity_timeout: Some(Duration::from_secs(
+            if review.access.scope == Scope::TunnelHealth {
+                31
+            } else if pin.authenticator.is_some() {
+                45
+            } else {
+                8
+            },
+        )),
         channel_buffer_size: 8,
         window_size: 256 * 1024,
         ..Default::default()
@@ -155,7 +167,11 @@ async fn exchange(review: &Arc<Review>) -> Result<Projection> {
     }
     let active = review.clone();
     let mut secret = tokio::task::spawn_blocking(move || {
-        active.check().map_err(|_| Revoked)?;
+        if active.access.scope == Scope::TunnelHealth {
+            active.current_tunnel().map_err(|_| Revoked)?;
+        } else {
+            active.check().map_err(|_| Revoked)?;
+        }
         active.remote()?.source.credential().map_err(|_| Revoked)
     })
     .await
@@ -178,6 +194,12 @@ async fn exchange(review: &Arc<Review>) -> Result<Projection> {
     }
     current(review).await?;
     if !checked.load(Ordering::Acquire) {
+        return Err(Revoked);
+    }
+    if review.access.scope == Scope::TunnelHealth {
+        #[cfg(target_os = "linux")]
+        return ready::listen(review, &session, &checked).await;
+        #[cfg(not(target_os = "linux"))]
         return Err(Revoked);
     }
     let channel = session
@@ -207,6 +229,12 @@ async fn exchange(review: &Arc<Review>) -> Result<Projection> {
 pub(super) async fn read(review: Arc<Review>, stop: CancellationToken) -> Result<Projection> {
     if stop.is_cancelled() {
         return Err(Cancelled);
+    }
+    if review.access.scope == Scope::TunnelHealth {
+        #[cfg(target_os = "linux")]
+        return ready::run(review, stop).await;
+        #[cfg(not(target_os = "linux"))]
+        return Err(Revoked);
     }
     let seconds = if review.remote()?.source.target.authenticator_id().is_some() {
         60

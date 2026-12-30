@@ -35,6 +35,12 @@ pub(in crate::orchestration::worker_sessions) struct Pin {
         deserialize_with = "authenticator"
     )]
     pub authenticator: Option<Authenticator>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "health"
+    )]
+    pub health: Option<super::super::tunnel::Service>,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
@@ -42,6 +48,12 @@ pub(in crate::orchestration::worker_sessions) struct Pin {
 pub(in crate::orchestration::worker_sessions) struct Authenticator {
     pub scheme: String,
     pub account_id: String,
+}
+
+fn health<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<super::super::tunnel::Service>, D::Error> {
+    super::super::tunnel::Service::deserialize(d).map(Some)
 }
 
 fn authenticator<'de, D: serde::Deserializer<'de>>(
@@ -95,6 +107,19 @@ impl Pin {
                 }))
         {
             return false;
+        }
+        if let Some(service) = &self.health {
+            return cfg!(target_os = "linux")
+                && engine == Engine::Ssh
+                && self.root == "/"
+                && service.valid()
+                && self.authenticator.is_none()
+                && self.public_release.is_none()
+                && self.public_text.is_none()
+                && self.expected_revision.is_none()
+                && self.file_name.is_none()
+                && self.file_sha256.is_none()
+                && self.bytes.is_none();
         }
         match engine {
             Engine::Ssh if self.public_release.is_some() || self.public_text.is_some() => false,

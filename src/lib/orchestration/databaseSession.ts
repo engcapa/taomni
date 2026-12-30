@@ -11,6 +11,7 @@ export const redisKeysAction = "redis.list_keys";
 export const redisFlagAction = "redis.get";
 export const redisCountersAction = "redis.get_counters";
 export const redisHashAction = "redis.get_hash_flags";
+export const healthAction = "tunnel.read_health";
 export const sshRevisionAction = "terminal.run";
 export const sftpTextAction = "sftp.read_public_text";
 export const sftpReleaseAction = "sftp.read_release";
@@ -35,6 +36,10 @@ export const databaseOptions = {
   [objectVerifyAction]: {
     setting: "objectVerify", capability: "storage.verify", id: "object-verify", plan: "orchestration.objectVerifyPlan",
     approve: "orchestration.objectVerifyApprove", title: "orchestration.objectVerifyTitle",
+  },
+  [healthAction]: {
+    setting: "sshHealth", capability: "ssh.health", id: "ssh-health", plan: "orchestration.healthPlan",
+    approve: "orchestration.healthApprove", title: "orchestration.healthTitle",
   },
   [sshRevisionAction]: {
     setting: "sshRevision", capability: "ssh.revision", id: "ssh-revision", plan: "orchestration.sshRevisionPlan",
@@ -92,7 +97,7 @@ export const databaseOptions = {
 export type DatabaseAction = keyof typeof databaseOptions;
 export const databaseActions = Object.keys(databaseOptions) as DatabaseAction[];
 export const objectAction = (v: DatabaseAction | undefined) => v === objectListAction || v === objectSizeAction || v === objectVerifyAction || v === objectFieldsAction;
-export const remoteAction = (v: DatabaseAction | undefined) => v === sshRevisionAction || v === sftpVerifyAction || v === sftpReleaseAction || v === sftpTextAction;
+export const remoteAction = (v: DatabaseAction | undefined) => v === healthAction || v === sshRevisionAction || v === sftpVerifyAction || v === sftpReleaseAction || v === sftpTextAction;
 export const redisAction = (v: DatabaseAction | undefined) => v === redisKeysAction || v === redisFlagAction || v === redisCountersAction || v === redisHashAction;
 
 export function selectedDatabase(scope?: string[]): DatabaseAction | undefined {
@@ -104,6 +109,7 @@ export function databaseCapabilities(capabilities: string[], window: string | un
   objectSize?: boolean;
   objectFields?: boolean;
   objectVerify?: boolean;
+  sshHealth?: boolean;
   sshRevision?: boolean;
   sftpVerify?: boolean;
   sftpText?: boolean;
