@@ -1,4 +1,4 @@
-import { useEffect, useCallback } from "react";
+import { useEffect, useCallback, useRef } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { Tab } from "../../types";
 import { exitApp } from "../../lib/ipc";
@@ -6,7 +6,7 @@ import { listQueryTabs } from "../../lib/queryRegistry";
 import { t as tr } from "../../lib/i18n";
 import { saveBackupSettingsBeforeExit } from "../../stores/backupSettingsStore";
 import { confirmViewerExit } from "../../lib/openFile/closeGuard";
-import { prepareDocumentExitApproval, type DocumentExitApproval } from "../../lib/openFile/documentExit";
+import { prepareDocumentExitApproval } from "../../lib/openFile/documentExit";
 import { useExplorerStore } from "../../stores/explorerStore";
 import { useWorkspacePlatformStore } from "../../stores/workspacePlatformStore";
 
@@ -47,76 +47,92 @@ export function useApplicationExit(context: UseApplicationExitContext) {
     });
   }, [confirmAppExit]);
 
+  const mounted = useRef(false);
+
+  // The native side can revoke the reservation on any rejected exit.
+  // Return a reason only for IPC failure. A cancellation or a committed
+  // exit must never be submitted again by the retry loop.
+  const attemptExit = useCallback(async (): Promise<string | null> => {
+    const approval = await prepareDocumentExitApproval();
+    if (!approval) return null;
+    let committed = false;
+    try {
+      if (!mounted.current) return null;
+      const openTabs = [
+        ...tabsRef.current,
+        ...useExplorerStore.getState().tabs,
+        ...useWorkspacePlatformStore.getState().workspaces.flatMap((workspace) => workspace.openTabs),
+      ];
+      if (!(await confirmViewerExit(openTabs.flatMap((tab) => tab.fileViewer ? [tab.fileViewer] : [])))) return null;
+      if (!(await confirmExitWithOpenTabs())) return null;
+      if (!await saveBackupSettingsBeforeExit(() => confirmAppExit({
+        title: tr("backupUnified.unsavedTitle"),
+        message: tr("backupUnified.unsavedExit"),
+        confirmLabel: tr("backupUnified.retrySave"),
+        cancelLabel: tr("exit.cancelExit"),
+      }))) return null;
+      await Promise.allSettled(
+        listQueryTabs().map((entry) => entry.flushWorkspace?.()),
+      );
+      const operation = approval.operationId();
+      if (!mounted.current || !operation || !approval.isCurrent()) return null;
+      try {
+        await exitApp(operation);
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+      }
+      committed = true;
+      await approval.finalize();
+      return null;
+    } finally {
+      if (!committed) await approval.release();
+    }
+  }, [confirmAppExit, confirmExitWithOpenTabs, tabsRef]);
+
   const requestAppExit = useCallback(() => {
-    if (exitRequestInFlightRef.current) return;
+    if (!mounted.current || exitRequestInFlightRef.current) return;
     exitRequestInFlightRef.current = true;
     void (async () => {
-      // Core owns the document-exit receipt across every remaining exit step.
-      // Cancellation releases the original participant and preserves its drafts.
-      let approval: DocumentExitApproval | null = null;
       try {
-        approval = await prepareDocumentExitApproval();
-        if (!approval) return;
-        const openTabs = [
-          ...tabsRef.current,
-          ...useExplorerStore.getState().tabs,
-          ...useWorkspacePlatformStore.getState().workspaces.flatMap((workspace) => workspace.openTabs),
-        ];
-        if (!(await confirmViewerExit(openTabs.flatMap((tab) => tab.fileViewer ? [tab.fileViewer] : [])))) return;
-        if (!(await confirmExitWithOpenTabs())) return;
-        if (!await saveBackupSettingsBeforeExit(() => confirmAppExit({
-          title: tr("backupUnified.unsavedTitle"),
-          message: tr("backupUnified.unsavedExit"),
-          confirmLabel: tr("backupUnified.retrySave"),
-          cancelLabel: tr("exit.cancelExit"),
-        }))) return;
-        await Promise.allSettled(
-          listQueryTabs().map((entry) => entry.flushWorkspace?.()),
-        );
-        for (;;) {
-          if (!approval?.isCurrent()) return;
-          try {
-            await exitApp(approval.operationId());
-            // Exit committed: only now release deferred discards.
-            const committed = approval;
-            approval = null;
-            await committed.finalize();
-            return;
-          } catch (error) {
-            const reason = error instanceof Error ? error.message : String(error);
-            const documentCheck = reason === "browser-exit-window-timeout" || reason === "browser-exit-stale";
-            const retry = await confirmAppExit({
-              title: documentCheck ? tr("html.exitCheckTitle") : tr("exit.cleanupFailedTitle"),
-              message: documentCheck ? tr("html.exitCheckMessage") : tr("exit.cleanupFailedMessage", { error: reason }),
-              confirmLabel: documentCheck ? tr("html.retryExit") : tr("exit.retryCleanup"),
-              cancelLabel: tr("exit.cancelExit"),
-              danger: true,
-            });
-            if (!retry) return;
-          }
+        while (mounted.current) {
+          const reason = await attemptExit();
+          if (!mounted.current || reason === null) return;
+          const documentCheck = reason === "browser-exit-window-timeout" || reason === "browser-exit-stale";
+          const retry = await confirmAppExit({
+            title: documentCheck ? tr("html.exitCheckTitle") : tr("exit.cleanupFailedTitle"),
+            message: documentCheck ? tr("html.exitCheckMessage") : tr("exit.cleanupFailedMessage", { error: reason }),
+            confirmLabel: documentCheck ? tr("html.retryExit") : tr("exit.retryCleanup"),
+            cancelLabel: tr("exit.cancelExit"),
+            danger: true,
+          });
+          if (!retry) return;
         }
       } finally {
-        try {
-          await approval?.release();
-        } finally {
-          exitRequestInFlightRef.current = false;
-        }
+        exitRequestInFlightRef.current = false;
       }
     })();
-  }, [confirmAppExit, confirmExitWithOpenTabs, exitRequestInFlightRef, tabsRef]);
+  }, [attemptExit, confirmAppExit, exitRequestInFlightRef]);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   useEffect(() => {
     const appWindow = getCurrentWindow();
+    let disposed = false;
     let unlisten: (() => void) | undefined;
 
     void appWindow.onCloseRequested((event) => {
       event.preventDefault();
-      requestAppExit();
+      if (!disposed) requestAppExit();
     }).then((fn) => {
-      unlisten = fn;
+      if (disposed) fn();
+      else unlisten = fn;
     });
 
     return () => {
+      disposed = true;
       unlisten?.();
     };
   }, [requestAppExit]);

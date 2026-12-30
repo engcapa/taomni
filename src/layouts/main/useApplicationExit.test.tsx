@@ -15,7 +15,11 @@ const { prepareExit, releaseExit, finalizeExit, checkExit } = vi.hoisted(() => (
   finalizeExit: vi.fn(async () => {}),
   checkExit: vi.fn(() => true),
 }));
-const windowMocks = { onCloseRequested: vi.fn(() => Promise.resolve(() => undefined)) };
+type CloseListener = (event: { preventDefault(): void }) => void;
+const windowMocks = {
+  onCloseRequested: vi.fn<(_listener: CloseListener) => Promise<() => void>>()
+    .mockImplementation(async () => () => undefined),
+};
 
 vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: () => windowMocks,
@@ -34,9 +38,11 @@ vi.mock("../../lib/openFile/closeGuard", () => ({
 }));
 
 vi.mock("../../lib/openFile/documentExit", () => ({
-  prepareDocumentExitApproval: async () => await prepareExit() ? {
-    operationId: () => "prepared-operation", isCurrent: checkExit, release: releaseExit, finalize: finalizeExit,
-  } : null,
+  prepareDocumentExitApproval: async () => {
+    if (!await prepareExit()) return null;
+    const operation = "prepared-operation-" + prepareExit.mock.calls.length;
+    return { operationId: () => operation, isCurrent: checkExit, release: releaseExit, finalize: finalizeExit };
+  },
 }));
 
 vi.mock("../../stores/backupSettingsStore", () => ({
@@ -69,8 +75,8 @@ function exitProbe(tabs: Tab[], confirmed: boolean) {
     exit = app.requestAppExit;
     return null;
   }
-  render(<Probe />);
-  return { confirmAppExit, request: () => exit!() };
+  const { unmount } = render(<Probe />);
+  return { unmount, confirmAppExit, request: () => exit!() };
 }
 
 describe("useApplicationExit open-tab guard", () => {
@@ -84,7 +90,7 @@ describe("useApplicationExit open-tab guard", () => {
     const { confirmAppExit, request } = exitProbe([], true);
     await act(async () => { await request(); });
     expect(confirmAppExit).not.toHaveBeenCalled();
-    expect(exitApp).toHaveBeenCalledWith("prepared-operation");
+    expect(exitApp).toHaveBeenCalledWith("prepared-operation-1");
   });
 
   it.each(["browser-exit-window-timeout", "browser-exit-stale"])(
@@ -98,9 +104,59 @@ describe("useApplicationExit open-tab guard", () => {
         message: t("html.exitCheckMessage"),
         confirmLabel: t("html.retryExit"),
       }));
-      expect(exitApp).toHaveBeenCalledTimes(2);
+      expect(exitApp.mock.calls).toEqual([["prepared-operation-1"], ["prepared-operation-2"]]);
+      expect(releaseExit).toHaveBeenCalledOnce();
+      expect(releaseExit.mock.invocationCallOrder[0]).toBeLessThan(confirmAppExit.mock.invocationCallOrder[0]);
+      expect(prepareExit.mock.invocationCallOrder[1]).toBeGreaterThan(confirmAppExit.mock.invocationCallOrder[0]);
+      expect(finalizeExit).toHaveBeenCalledOnce();
     },
   );
+
+  it("checks work opened after a rejected cleanup and lets the user cancel the new exit", async () => {
+    exitApp.mockRejectedValueOnce(new Error("cleanup failed"));
+    const { confirmAppExit, request } = exitProbe([], false);
+    confirmAppExit.mockImplementationOnce(async () => {
+      useExplorerStore.getState().openTab(browserTab("after-cleanup"));
+      request(); // Reentrant close requests cannot start a second retry.
+      return true;
+    });
+    await act(async () => { request(); });
+    expect(confirmAppExit.mock.calls[0][0].title).toBe(t("exit.cleanupFailedTitle"));
+    expect(confirmAppExit.mock.calls[1][0].title).toBe(t("ribbon.exit"));
+    expect(prepareExit).toHaveBeenCalledTimes(2);
+    expect(confirmViewerExit).toHaveBeenCalledTimes(2);
+    expect(exitApp).toHaveBeenCalledOnce();
+    expect(releaseExit).toHaveBeenCalledTimes(2);
+    expect(finalizeExit).not.toHaveBeenCalled();
+  });
+
+  it("never reuses a rejected receipt if renewal is cancelled", async () => {
+    exitApp.mockRejectedValueOnce("browser-exit-stale");
+    prepareExit.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    const { request } = exitProbe([], true);
+    await act(async () => { request(); });
+    expect(prepareExit).toHaveBeenCalledTimes(2);
+    expect(releaseExit).toHaveBeenCalledOnce();
+    expect(exitApp).toHaveBeenCalledOnce();
+    expect(finalizeExit).not.toHaveBeenCalled();
+  });
+
+  it("drops a late window registration and releases an approval received after unmount", async () => {
+    const unlisten = vi.fn();
+    windowMocks.onCloseRequested.mockResolvedValueOnce(unlisten);
+    const { request, unmount } = exitProbe([], true);
+    const listener = windowMocks.onCloseRequested.mock.calls[0][0];
+    await act(async () => {
+      request();
+      unmount();
+      listener({ preventDefault: vi.fn() });
+    });
+    expect(unlisten).toHaveBeenCalledOnce();
+    expect(prepareExit).toHaveBeenCalledOnce();
+    expect(releaseExit).toHaveBeenCalledOnce();
+    expect(confirmViewerExit).not.toHaveBeenCalled();
+    expect(exitApp).not.toHaveBeenCalled();
+  });
 
   it("confirms once when only a dedicated Explorer tab is open", async () => {
     useExplorerStore.getState().openTab(browserTab("e1"));
