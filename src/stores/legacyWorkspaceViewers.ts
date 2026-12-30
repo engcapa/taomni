@@ -2,8 +2,7 @@ import { relativePathWithinRoot, looseIdForPath } from "../components/editor/wor
 import { workspaceFileTabId, workspaceFileTabRef } from "../lib/workspaceFileTarget";
 import { isUntitledKey } from "../lib/openFile/pathIdentity";
 import {
-  commitWorkspacePendingLocalHtml, isRetiredPreviewViewer, rollbackWorkspacePendingLocalHtml,
-  stageWorkspacePendingLocalHtml, workspacePendingRef,
+  enqueuePendingLocalHtml, isRetiredPreviewViewer, type PendingLocalHtmlRef, workspacePendingRef,
 } from "../lib/openFile/localHtmlRecovery";
 import type { PlatformWorkspace, WorkspaceIsolatedTab } from "./workspacePlatformStore";
 
@@ -35,6 +34,7 @@ export function hasLegacyWorkspaceViewer(workspace: PlatformWorkspace): boolean 
 export function migrateLocalViewerTabs(workspace: PlatformWorkspace): PlatformWorkspace {
   if (!hasLegacyWorkspaceViewer(workspace)) return workspace;
   const openTabs: WorkspaceIsolatedTab[] = [];
+  const references: PendingLocalHtmlRef[] = [];
   const seen = new Set<string>();
   let activeTabId = workspace.activeTabId;
   let removedActive = false;
@@ -56,7 +56,7 @@ export function migrateLocalViewerTabs(workspace: PlatformWorkspace): PlatformWo
           source,
           readOnlyReason: viewer.readOnlyReason,
         });
-        if (pending) stageWorkspacePendingLocalHtml(pending);
+        if (pending) references.push(pending);
       }
       if (tab.id === workspace.activeTabId) removedActive = true;
       continue;
@@ -93,10 +93,9 @@ export function migrateLocalViewerTabs(workspace: PlatformWorkspace): PlatformWo
     }
     openTabs.push(item);
   }
-  if (!commitWorkspacePendingLocalHtml()) {
+  if (!enqueuePendingLocalHtml(references)) {
     // Pending references could not be stored; keep the old workspace record so
     // the conversion is retried on the next launch instead of losing the paths.
-    rollbackWorkspacePendingLocalHtml();
     return workspace;
   }
   if (removedActive && !openTabs.some((tab) => tab.id === activeTabId)) {

@@ -4,8 +4,7 @@ import type { CodeWorkspaceFileRef } from "../../../../types";
 import { fileKey } from "../model/paths";
 import { validateLayoutTree, validateTreeGroupConsistency, type LayoutNode } from "../recursiveLayoutTree";
 import {
-  commitWorkspacePendingLocalHtml, rollbackWorkspacePendingLocalHtml, stageWorkspacePendingLocalHtml,
-  workspacePendingRef,
+  enqueuePendingLocalHtml, type PendingLocalHtmlRef, workspacePendingRef,
 } from "../../../../lib/openFile/localHtmlRecovery";
 import type { WorkspaceLayoutSnapshotV2 } from "../workspaceLayoutPersistence";
 
@@ -28,8 +27,7 @@ export function layoutEntries(
   for (const key of Object.values(groups).flatMap((group) => group.openOrder)) {
     const entry = entries[key];
     if (!entry || (entry.source && entry.source !== "local")) continue;
-    // HTML entries are never written again: local HTML previews live in the
-    // browser and old entries migrate to explicit pending references.
+    // Offline previews require an explicit reopen. A layout cannot grant access.
     if (entry.editor === "html") continue;
     const { ref, editor, explicitEditor } = entry;
     result[key] = {
@@ -44,8 +42,8 @@ export function layoutEntries(
 }
 
 function decode(raw: string): WorkspaceLayoutSnapshotV2 {
-  const snapshot = JSON.parse(raw);
-  const { entries, views, layoutTreeV2, editorGroups, activeEditorGroupId } = snapshot;
+  const { views, ...snapshot } = JSON.parse(raw);
+  const { entries, layoutTreeV2, editorGroups, activeEditorGroupId } = snapshot;
   if (snapshot.version !== 3 || !entries || !views || !Object.hasOwn(editorGroups, activeEditorGroupId)
     || !validateLayoutTree(layoutTreeV2).valid
     || !validateTreeGroupConsistency(layoutTreeV2, editorGroups).consistent) throw Error("Invalid mixed layout");
@@ -131,50 +129,85 @@ export function stripHtmlLayoutEntries(snapshot: WorkspaceLayoutSnapshotV2): Str
 
 export type LayoutPathResolver = (ref: CodeWorkspaceFileRef) => string | null;
 
-function persistStrippedLayout(id: string, snapshot: WorkspaceLayoutSnapshotV2): void {
-  try {
-    writeMixedLayout(id, snapshot, (snapshot.entries ?? {}) as LayoutEntries);
-  } catch {
-    // The original record stays for the next read; the in-memory snapshot is
-    // already HTML-free so nothing auto-opens in this session.
+interface LayoutSource {
+  fallback?: string;
+  snapshot: WorkspaceLayoutSnapshotV2;
+}
+
+function readSource(key: string, raw: string): LayoutSource | undefined {
+  try { return { snapshot: decode(raw) }; } catch { /* Try the last good layout. */ }
+  const fallback = localStorage.getItem(key + ".previous");
+  if (!fallback) return;
+  try { return { fallback, snapshot: decode(fallback) }; } catch { return; }
+}
+
+function preservePreviews(removed: RemovedHtmlLayoutEntry[], resolvePath?: LayoutPathResolver): void {
+  const pending: PendingLocalHtmlRef[] = [];
+  for (const { ref, readOnly } of removed) {
+    const path = ref.kind === "loose" ? ref.path : resolvePath?.(ref);
+    const item = path && workspacePendingRef(path, "workspace-layout", { readOnlyReason: readOnly ? "Read only" : undefined });
+    if (!item) throw Error("Unresolved HTML preview in saved workspace");
+    pending.push(item);
   }
+  if (!enqueuePendingLocalHtml(pending)) throw Error("Pending HTML references could not be saved");
 }
 
 export function readMixedLayout(id: string, resolvePath?: LayoutPathResolver): WorkspaceLayoutSnapshotV2 | null {
   const key = mixedLayoutKey(id);
   const raw = localStorage.getItem(key);
   if (!raw) return null;
-  try {
-    const decoded = decode(raw);
-    const stripped = stripHtmlLayoutEntries(decoded);
-    if (!stripped.removed.length) return decoded;
-    for (const entry of stripped.removed) {
-      const path = resolvePath?.(entry.ref) ?? (entry.ref.kind === "loose" ? entry.ref.path : null);
-      if (!path) continue;
-      const pending = workspacePendingRef(path, "workspace-layout", { readOnlyReason: entry.readOnly ? "Read only" : undefined });
-      if (pending) stageWorkspacePendingLocalHtml(pending);
+  const source = readSource(key, raw);
+  if (!source) throw Error("No valid mixed layout");
+  const { snapshot, removed } = stripHtmlLayoutEntries(source.snapshot);
+  if (removed.length) {
+    try {
+      const data = encode(snapshot, snapshot.entries ?? {});
+      preservePreviews(removed, resolvePath);
+      publishLayout(key, data, raw, source);
+    } catch {
+      // Always return the sanitized layout. A later read or write retries
+      // migration against the original source, including a valid fallback.
     }
-    if (commitWorkspacePendingLocalHtml()) persistStrippedLayout(id, stripped.snapshot);
-    else rollbackWorkspacePendingLocalHtml();
-    return stripped.snapshot;
-  } catch (error) {
-    const last = localStorage.getItem(key + ".previous");
-    if (!last) throw error;
-    return { ...decode(last), layoutRecovered: true };
   }
+  return source.fallback ? { ...snapshot, layoutRecovered: true } : snapshot;
 }
 
-export function writeMixedLayout(id: string, snapshot: WorkspaceLayoutSnapshotV2, entries: LayoutEntries) {
-  const key = mixedLayoutKey(id);
+function encode(snapshot: WorkspaceLayoutSnapshotV2, entries: LayoutEntries) {
   const { viewStates, tabPolicyBackup: _backup, ...layout } = snapshot;
   const data = JSON.stringify({ ...layout, version: 3, entries, views: viewStates ?? {} });
   decode(data);
-  const old = localStorage.getItem(key);
-  if (old === data) return;
+  return data;
+}
+
+export function writeMixedLayout(
+  id: string,
+  snapshot: WorkspaceLayoutSnapshotV2,
+  entries: LayoutEntries | undefined,
+  resolvePath?: LayoutPathResolver,
+): void {
+  const key = mixedLayoutKey(id);
+  const raw = localStorage.getItem(key);
+  const source = raw ? readSource(key, raw) : undefined;
+  const current = source && stripHtmlLayoutEntries(source.snapshot);
+  // Use one snapshot for inherited entries and the write guard. Reading via
+  // readMixedLayout here would notify listeners before we capture the guard.
+  const saved = entries ?? current?.snapshot.entries ?? {};
+  const keys = new Set(Object.values(snapshot.editorGroups).flatMap((group) => group.openOrder));
+  const data = encode(snapshot, Object.fromEntries(Object.entries(saved).filter(([key]) => keys.has(key))));
+  if (raw === data) return;
+  // Autosave must not overwrite the last retryable copy, even with explicit entries.
+  if (current) preservePreviews(current.removed, resolvePath);
+  publishLayout(key, data, raw, source);
+}
+
+function publishLayout(key: string, data: string, old: string | null, source?: LayoutSource): void {
+  // Posting the pending-list event can switch profiles synchronously.
+  if (localStorage.getItem(key) !== old
+    || (source?.fallback !== undefined && localStorage.getItem(key + ".previous") !== source.fallback)) {
+    throw Error("Mixed layout changed during recovery");
+  }
   if (old) {
-    let valid = true;
-    try { decode(old); } catch { valid = false; }
-    localStorage.setItem(key + (valid ? ".previous" : ".corrupt"), old);
+    localStorage.setItem(key + (source && !source.fallback ? ".previous" : ".corrupt"), old);
   }
   localStorage.setItem(key, data);
   if (localStorage.getItem(key) !== data) {

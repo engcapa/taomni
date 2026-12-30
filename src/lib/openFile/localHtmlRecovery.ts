@@ -283,28 +283,6 @@ export function convertLegacyExplorerTabs<T extends {
 // Workspace collector (used by legacyWorkspaceViewers and mixedLayout)
 // ---------------------------------------------------------------------------
 
-const workspacePendingBuffer: PendingLocalHtmlRef[] = [];
-
-/**
- * Stage a converted workspace HTML reference. Callers must commit with
- * `commitWorkspacePendingLocalHtml()` after the cleaned workspace/layout record
- * has been persisted; `rollbackWorkspacePendingLocalHtml()` drops the staging
- * buffer when the write failed.
- */
-export function stageWorkspacePendingLocalHtml(ref: PendingLocalHtmlRef): void {
-  workspacePendingBuffer.push(ref);
-}
-
-export function commitWorkspacePendingLocalHtml(): boolean {
-  if (!workspacePendingBuffer.length) return true;
-  const staged = workspacePendingBuffer.splice(0, workspacePendingBuffer.length);
-  return enqueuePendingLocalHtml(staged);
-}
-
-export function rollbackWorkspacePendingLocalHtml(): void {
-  workspacePendingBuffer.length = 0;
-}
-
 /** Build a pending ref for a workspace path (returns null for temp/read-only attachment copies). */
 export function workspacePendingRef(
   path: string,

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   clearPendingLocalHtml, convertLegacyExplorerTabs, convertLegacyViewerTabs, enqueuePendingLocalHtml,
-  isRetiredPreviewViewer, PENDING_LOCAL_HTML_KEY, readPendingLocalHtml, removePendingLocalHtml,
+  isRetiredPreviewViewer, PENDING_LOCAL_HTML_EVENT, PENDING_LOCAL_HTML_KEY, readPendingLocalHtml, removePendingLocalHtml,
 } from "./localHtmlRecovery";
 import { defaultWorkspaceLayoutSnapshot } from "../../components/editor/workspace/workspaceLayoutPersistence";
 import { createSingleLeafLayout } from "../../components/editor/workspace/recursiveLayoutTree";
@@ -142,6 +142,64 @@ describe("pending local reference store", () => {
 });
 
 describe("mixed workspace layout conversion", () => {
+  function legacyRoot(id: string) {
+    const key = "root:atlas:report.html";
+    const ref = { kind: "root", rootId: "atlas", path: "report.html" } as const;
+    const snapshot = defaultWorkspaceLayoutSnapshot();
+    snapshot.layoutTreeV2 = createSingleLeafLayout("primary", [key], key);
+    snapshot.editorGroups.primary = { openOrder: [key], activeKey: key, pinnedKeys: [key], previewKey: key };
+    writeMixedLayout(id, snapshot, { [key]: { ref, editor: "html", readOnly: true } });
+    return localStorage.getItem(mixedLayoutKey(id))!;
+  }
+
+  it("retires HTML from the last valid backup and keeps the damaged primary for diagnosis", () => {
+    const key = mixedLayoutKey("recovered");
+    const previous = legacyRoot("recovered");
+    localStorage.setItem(key + ".previous", previous);
+    localStorage.setItem(key, "broken");
+    const restored = readMixedLayout("recovered", () => "/atlas/report.html")!;
+    expect(restored.layoutRecovered).toBe(true);
+    expect(restored.entries).toEqual({});
+    expect(restored.editorGroups.primary).toMatchObject({ openOrder: [], pinnedKeys: [], activeKey: null, previewKey: null });
+    expect(restored.layoutTreeV2).toMatchObject({ openFileKeys: [], activeKey: null });
+    expect(readPendingLocalHtml()).toEqual([expect.objectContaining({
+      origin: "workspace-layout", path: "/atlas/report.html", readOnlyReason: "Read only",
+    })]);
+    expect(localStorage.getItem(key + ".corrupt")).toBe("broken");
+    expect(localStorage.getItem(key + ".previous")).toBe(previous);
+    expect(localStorage.getItem(key)).not.toContain("report.html");
+    expect(readMixedLayout("recovered")!.entries).toEqual({});
+    expect(readPendingLocalHtml()).toHaveLength(1);
+  });
+
+  it("preserves unresolved and unwritable sources during autosave and retries once the root is available", () => {
+    const key = mixedLayoutKey("retry");
+    const original = legacyRoot("retry");
+    expect(readMixedLayout("retry")!.entries).toEqual({});
+    expect(() => writeMixedLayout("retry", defaultWorkspaceLayoutSnapshot(), {})).toThrow(/Unresolved/);
+    expect(localStorage.getItem(key)).toBe(original);
+    expect(readPendingLocalHtml()).toEqual([]);
+    const resolve = () => "/atlas/report.html";
+    localStorage.setItem(PENDING_LOCAL_HTML_KEY, "{}");
+    expect(readMixedLayout("retry", resolve)!.editorGroups.primary.openOrder).toEqual([]);
+    expect(() => writeMixedLayout("retry", defaultWorkspaceLayoutSnapshot(), {}, resolve)).toThrow(/Pending/);
+    expect(localStorage.getItem(key)).toBe(original);
+    expect(localStorage.getItem(PENDING_LOCAL_HTML_KEY)).toBe("{}");
+    localStorage.setItem(PENDING_LOCAL_HTML_KEY, "[]");
+    writeMixedLayout("retry", defaultWorkspaceLayoutSnapshot(), {}, resolve);
+    expect(localStorage.getItem(key)).not.toContain("report.html");
+    expect(readPendingLocalHtml()).toEqual([expect.objectContaining({ path: "/atlas/report.html" })]);
+  });
+
+  it("does not replace an imported layout when the pending list changes synchronously", () => {
+    const key = mixedLayoutKey("incoming");
+    legacyRoot("incoming");
+    window.addEventListener(PENDING_LOCAL_HTML_EVENT, () => localStorage.setItem(key, "imported"), { once: true });
+    expect(readMixedLayout("incoming", () => "/atlas/report.html")!.entries).toEqual({});
+    expect(localStorage.getItem(key)).toBe("imported");
+    expect(localStorage.getItem(key + ".previous")).toBeNull();
+  });
+
   it("strips HTML entries, enqueues resolved pending refs, rewrites a valid layout and excludes them from restore", () => {
     const key = "root:atlas:report.html";
     const ref = { kind: "root", rootId: "atlas", path: "report.html" } as const;
