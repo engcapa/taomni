@@ -28,7 +28,7 @@ class Credentials(unittest.TestCase):
         self.link.peer = os.getpid()
         self.owner.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 0)
         self.client.send(b"hello")
-        with self.assertRaisesRegex(ValueError, "bad-packet"):
+        with self.assertRaisesRegex(ValueError, "credential-count"):
             self.link.read(1)
 
     def test_nonce_binding_and_replays(self):

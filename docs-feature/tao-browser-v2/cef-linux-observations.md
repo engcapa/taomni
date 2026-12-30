@@ -548,3 +548,12 @@ The [controls](../../qa-ui-auto-tests/native/browser-v2/linux/test_waited_childr
 4. The [reader](../../qa-ui-auto-tests/native/browser-v2/linux/native_receipts.py) verifies the experiment inputs and the full raw evidence. The package case compares the three installer identities, independent QA signers, actual installed browser and host mappings on X11, signed replacement, rollback, failed updates and retained data. It also runs the private storage and mount controls anew. The engine case requires every launch and supervision result. A consistent refusal still fails that case. Neither case reissues the original engine commands or awards G-CEF-01.
 
 The original TC-MODULES-006, TC-MODULES-007, TC-MODULES-053 and TC-BROWSER-077 assertions retain their own scope. These cases add isolated Linux evidence. They cannot prove production distribution, other platforms, a complete process history or embedded input.
+
+<a id="linux-control-cause"></a>
+### 02B · 控制通道退出的归因
+
+此前小宿主在 XWayland 回传 `accepted`、`engine` 后中断。旧控制端把截断、空消息、凭据条数异常和连接关闭一律记为 `bad-packet`，无法从这个字段认定宿主空闲超时。保留原回执与结论。
+
+Linux 控制端只在空载荷、无附属记录且内核确认挂断时记录 `channel-closed`。带凭据的空消息、载荷或附属记录截断、意外句柄、发送者不匹配、非 ASCII 数据各自拒绝。及时关闭内核已安装的意外描述符，诊断不回显外来字节。启动期间 50 ms 的短轮询仍按原时限重试，总时限 25 秒、心跳 3 秒、宿主空闲 10 秒和逐条凭据校验均不变。
+
+离线复核同时校对失败原因、空白窗口、脚本事件和强制清理前的残留。失败的组合也必须与原始观测一致。私有套接字用例覆盖半关闭前的剩余消息、发送空消息后关闭、超长与读取超时，以及附属数据截断后管道写端是否全部释放。下一轮使用同步后的控制端和安装器独立核对。

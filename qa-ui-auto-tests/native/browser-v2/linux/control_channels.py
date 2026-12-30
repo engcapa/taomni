@@ -1,17 +1,76 @@
 """Account for every end of the private Linux QA control connections."""
 from __future__ import annotations
 
+import array
 from itertools import islice
 import os
 from pathlib import Path
 import re
+import select
 import socket
+import struct
 
 
 MAX_HANDLES = 4096
 SOCKET = re.compile(r"socket:\[([1-9][0-9]*)\]")
 PRIMARY = {"controller", "entry"}
 INTERNAL = {"host", "client"}
+
+
+CREDENTIALS = struct.Struct("3i")
+MAX_PACKET = 160
+
+
+class ChannelReadTimeout(TimeoutError):
+    """Startup polls may expire before a full read deadline."""
+
+
+def discard_handles(records: list) -> bool:
+    # MSG_CMSG_CLOEXEC does not release descriptors already installed by
+    # recvmsg. Drop all complete integers, including on ancillary truncation.
+    found = False
+    for level, kind, payload in records:
+        if (level, kind) != (socket.SOL_SOCKET, socket.SCM_RIGHTS):
+            continue
+        found = True
+        handles = array.array("i")
+        handles.frombytes(payload[:len(payload) - len(payload) % handles.itemsize])
+        for descriptor in handles:
+            os.close(descriptor)
+    return found
+
+
+def read_packet(endpoint: socket.socket, peer: int, timeout: float) -> str:
+    endpoint.settimeout(timeout)
+    try:
+        packet, records, flags, _ = endpoint.recvmsg(
+            MAX_PACKET, socket.CMSG_SPACE(CREDENTIALS.size), socket.MSG_CMSG_CLOEXEC)
+    except TimeoutError:
+        raise ChannelReadTimeout from None
+    if discard_handles(records):
+        raise ValueError("unexpected-handles")
+    if flags & socket.MSG_CTRUNC:
+        raise ValueError("ancillary-truncated")
+    if flags & socket.MSG_TRUNC:
+        raise ValueError("packet-oversize")
+    if not packet and not records:
+        closed = select.POLLHUP | select.POLLRDHUP
+        watch = select.poll()
+        watch.register(endpoint, closed)
+        if any(events & closed for _, events in watch.poll(0)):
+            raise ValueError("channel-closed")
+    if len(records) != 1:
+        raise ValueError("credential-count")
+    level, kind, value = records[0]
+    if ((level, kind) != (socket.SOL_SOCKET, socket.SCM_CREDENTIALS)
+            or len(value) != CREDENTIALS.size
+            or CREDENTIALS.unpack(value) != (peer, os.getuid(), os.getgid())):
+        raise ValueError("wrong-peer")
+    if not packet:
+        raise ValueError("empty-packet")
+    if not packet.isascii():
+        raise ValueError("packet-encoding")
+    return packet.decode("ascii")
 
 
 def pair(controller: socket.socket, entry: socket.socket) -> dict[str, str]:

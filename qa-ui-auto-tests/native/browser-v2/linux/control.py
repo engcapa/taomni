@@ -9,14 +9,13 @@ import re
 import secrets
 import signal
 import socket
-import struct
 import subprocess
 import sys
 import tempfile
 import time
 
 import control_diagnostics as diagnostics
-from control_channels import pair
+from control_channels import pair, read_packet
 from control_clock import Clock
 from control_spawn import entry_guard
 from control_history import History
@@ -28,7 +27,6 @@ from sandbox_observer import (
 
 
 STATE = Path("/run/taomni-cef-qa")
-CREDENTIALS = struct.Struct("3i")
 
 
 class Link:
@@ -42,16 +40,7 @@ class Link:
         self.incoming = 0
 
     def read(self, timeout: float) -> str:
-        self.endpoint.settimeout(timeout)
-        packet, records, flags, _ = self.endpoint.recvmsg(
-            160, socket.CMSG_SPACE(CREDENTIALS.size), socket.MSG_CMSG_CLOEXEC)
-        require(packet and not flags & (socket.MSG_TRUNC | socket.MSG_CTRUNC)
-                and len(records) == 1, "bad-packet")
-        level, kind, credential = records[0]
-        require((level, kind) == (socket.SOL_SOCKET, socket.SCM_CREDENTIALS)
-                and len(credential) == CREDENTIALS.size
-                and CREDENTIALS.unpack(credential) == (self.peer, os.getuid(), os.getgid()), "wrong-peer")
-        return packet.decode("ascii")
+        return read_packet(self.endpoint, self.peer, timeout)
 
     def write(self, packet: str):
         self.endpoint.settimeout(1)

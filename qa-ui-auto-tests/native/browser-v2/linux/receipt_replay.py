@@ -157,6 +157,16 @@ def installation(directory: Archive, record: dict):
             and matrix["rejected"] == faults, "incomplete fault controls")
 
 
+def check_control(item: dict, raw: dict):
+    failure = raw.get("failure")
+    require((failure is None or isinstance(failure, str))
+            and "failure" in item and item["failure"] == failure
+            and type(raw["blankWindow"]) is bool and item["blank"] is raw["blankWindow"]
+            and item["script"] is ("script" in raw["events"])
+            and item["clean"] is (not raw["residueBeforeCleanup"] and not raw["forcedOwnerCleanup"]),
+            "control summary mismatch")
+
+
 def check_disruption(item: dict, raw: dict, passed: bool):
     require(item.get("passed") is passed, "loss outcome mismatch")
     for key in ("action", "topology", "scope", "stoppedEntry", "stoppedClient", "stoppedThreads", "timeout",
@@ -199,6 +209,7 @@ def reconcile(directory: Path, expected: str) -> dict:
         for item in entries:
             stem = ("" if backend == "Xvfb" else backend + "-") + item["topology"]
             raw = case(archive, stem, item, pointers, backend)
+            check_control(item, raw)
             reasons = review(raw)
             require(raw["refusals"] == item["blockers"] == reasons
                     and raw["fixtureReleased"] is item["fixtureReleased"]

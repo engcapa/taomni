@@ -6,7 +6,9 @@ import unittest
 
 from control_scenarios import actions
 from installer_binary import PREFIX
-from receipt_replay import Archive, check_disruption, check_frame, check_log, controls, parse
+from receipt_replay import (
+    Archive, check_control, check_disruption, check_frame, check_log, controls, parse,
+)
 from x11_surface import FRAME, GREEN, WHITE, png
 
 
@@ -66,6 +68,21 @@ class Evidence(unittest.TestCase):
                     valid + "TAOMNI_CEF_QA_REFUSED link"):
             with self.assertRaises(ValueError):
                 check_log(bad, "install", "a"*64, "b"*64)
+
+    def test_blocked_control_cannot_hide_why_it_stopped(self):
+        raw = dict(blankWindow=False, events=["accepted"], failure="channel-closed",
+                   residueBeforeCleanup=[], forcedOwnerCleanup=True)
+        summary = dict(blank=False, script=False, clean=False, failure="channel-closed")
+        check_control(summary, raw)
+        for key, value in [("failure", None), ("failure", "heartbeat-deadline"),
+                           ("script", True), ("clean", True), ("blank", 0)]:
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "control summary"):
+                check_control({**summary, key: value}, raw)
+        raw.pop("failure")
+        raw.update(blankWindow=True, events=["blank", "script"], forcedOwnerCleanup=False)
+        check_control(dict(blank=True, script=True, clean=True, failure=None), raw)
+        with self.assertRaisesRegex(ValueError, "control summary"):
+            check_control(dict(blank=True, script=True, clean=True), raw)
 
     def test_summary_cannot_claim_a_different_disruption_or_hide_its_measurements(self):
         raw = dict(action="stopped-owner-loss", topology="direct", scope="authenticated-startup",
