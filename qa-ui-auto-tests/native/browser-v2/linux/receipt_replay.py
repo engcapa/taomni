@@ -18,6 +18,7 @@ import zlib
 from control_diagnostics import tokens
 from control_review import authorized_release, review
 from offline_traffic import calibrated
+import launch_scope
 import offline_profile
 from control_scenarios import accepted, actions
 from distribution import regular, require
@@ -250,11 +251,16 @@ def verify_display(archive: Archive, data: dict, item: dict, raw: dict, stem: st
     return reasons
 
 
+def verify_harness(data: dict) -> None:
+    require(calibrated(data.get("loopbackControl")), "missing traffic control")
+    require(launch_scope.valid(data.get("launchScopeControl")), "invalid process creation control")
+
+
 def reconcile(directory: Path, expected: str) -> dict:
     archive = Archive(directory)
     data = parse(archive.read("receipt.json", expected))
     installation(archive, data)
-    require(calibrated(data.get("loopbackControl")), "missing traffic control")
+    verify_harness(data)
     pointers = set()
     decisions = {}
     for backend in MODES:

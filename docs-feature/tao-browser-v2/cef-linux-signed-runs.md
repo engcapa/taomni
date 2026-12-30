@@ -105,3 +105,18 @@ Linux x86_64，glibc 2.41，`4b6ba41e4` 的 3,243 项输入。与上面的初始
 在直接入口增加仅空白页的 `--display-blank`。控制端使用独立认证挑战。固定的只读标记必须和本包非可执行的 ICD 描述文件为同一设备、同一 inode。拒绝别的 inode、可写绑定和小宿主。该试验要求 Chromium 在独立 GPU 子进程保留沙箱，失败即终止，仅让合成器走软件路径，禁止 GL、WebGL 和 WebGPU。不允许普通入口回退到该命令。常规六组、ANGLE 初始化顺序和无 GL 诊断的三种收据不能互换。后两种都无权下发文档。
 
 两次本地构建得到清单 `6390586ca2cae5d2765ba6fb4abaa089f4dd886251ea08540fff2d8d63dd790e`，234 个文件，共 1,607,088,193 字节。两版完整包摘要分别为 `b0d22fcd764229c922ebfa34539ef49cecc51f45d1eefd617e7be1ace03965e4` 和 `b6e2c28f400013aba485d0d9a46c29228c8accb90c36468b1e3a216d7694d3e9`。重建十份故障包摘要，未更改签名信任范围。CycloneDX 269 项组件，静态接收端记录 `bb07fd491b04bef0c24b7575b4ab155d444731d6546245a1bfab7c2621d0d8b8`。惰性入口 19 项挂载拒绝和正常重试、Linux 原型 240 项本地检查通过。使用 `python -B gpu_order_receipt.py REPORT PIN --display-blank` 核对这类诊断。签名实测另记。
+
+<a id="linux-clone"></a>
+## 02B · 进程创建时的 PID 隔离和父进程丢失 · 2026-12-30
+
+使用 `python -B launch_scope.py` 在独立的空白命名空间运行。只挂载只读的惰性进程、观测器和系统依赖，不挂载 CEF、工作区、显示服务或用户资料。固定版 [NamespaceSandbox 的创建参数](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/sandbox/linux/services/namespace_sandbox.cc#142)包括 USER、PID、NET。校准要求三者都成功。每轮同时创建两个独立的子进程，第三个在创建后才申请相同的隔离。
+
+| 父进程条件 | 创建时隔离（两个） | 进入后再 unshare（一个） | 外部观察 |
+| --- | --- | --- | --- |
+| 有序退出 | 各为独立 PID 1，内部父 PID 为 0 | 仍可见父进程 | 三个子进程在 exec 后均收到 SIGKILL |
+| 强制终止 | 同上 | 同上 | 三个子进程在 exec 后均收到 SIGKILL |
+| 登记终止信号之前强制终止 | 同上 | 同上 | 三个进程均由父进程 pidfd 查出丢失，未 exec，退出 113 |
+
+`linux-scope95c` JSON 行含换行 SHA-256 `3caa2d5fdfec5d5c9fcdc1acd9a5a44ad4f15c2c8995430bd16a369dc4227b01`。外部观察器用逐包内核凭据定位进程，交叉核对 pidfd、启动时间、父子关系、映像、权限、线程、命名空间和流量。三轮均观察到两个不同的内层 PID 空间，深度为 2。后申请的进程深度仍为 1。每个子进程的用户和网络空间都与其他进程隔离，映射仅含原非零身份，禁止 setgroups，无能力，无流量。退出时按 pidfd 复核并回收，无残留。仅保留分类与数量。
+
+此对照没有启动 Chromium，也没有验证其专用过滤器。真正的私有 PID 入口无法在内部用 `getppid()` 校验外层父进程，不能删除或绕过现有检查。需由创建者在 exec 前建立父进程绑定并在外部验证完整进程树。固定 CEF 的回调只提供命令行，不接受进程创建参数。修改上游或切换发行构建仍需评审。当前签名对照将此校准列为必要证据，未更改 CEF 二进制或任何准入条件。244 项 Linux 原型本地检查通过。

@@ -14,6 +14,7 @@ from control_scenarios import actions
 from distribution import regular, require
 import installer_binary
 import installer_inputs
+import launch_scope
 from runtime_image import check_root
 from runtime_tree import materialized, refusal_matrix
 from signed_package import ROOT, check_install, installer, signed_run
@@ -53,6 +54,7 @@ def run(cache: Path, output: Path, *, matrix: bool, x11: bool, loss: bool = Fals
     try:
         if x11 or comparison:
             from offline import check_harness, check_nested, run_control, run_loss
+            report["launchScopeControl"] = launch_scope.run()
             report["loopbackControl"] = check_harness()
             if nested or comparison:
                 check_nested()

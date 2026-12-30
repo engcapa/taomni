@@ -6,8 +6,7 @@ import json
 from pathlib import Path
 
 from distribution import require
-from offline_traffic import calibrated
-from receipt_replay import Archive, MODES, case, parse, verify_display, verify_packages
+from receipt_replay import Archive, MODES, case, parse, verify_display, verify_harness, verify_packages
 
 
 SCHEMA = "linux-cef-qa-gpu-order-blank-v1"
@@ -59,7 +58,7 @@ def reconcile(directory: Path, expected: str, *, display=False) -> dict:
     archive = Archive(directory)
     data = parse(archive.read("receipt.json", expected))
     check_selection(data, display=display)
-    require(calibrated(data.get("loopbackControl")), "missing traffic control")
+    verify_harness(data)
     verify_packages(archive, data)
     pointers = set()
     sessions = {}

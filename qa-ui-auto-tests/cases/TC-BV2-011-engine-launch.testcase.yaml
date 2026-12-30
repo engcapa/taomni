@@ -9,7 +9,12 @@ description: >-
   Cross-check namespace membership with kernel PID depth and namespace init
   identity. For each private user namespace, require a single non-root
   mapping of the caller's UID and GID in both directions and deny setgroups.
-  Reject missing or unreadable mappings. Reject all retained capabilities
+  Reject missing or unreadable mappings. Separately compare two inert
+  children created in new PID namespaces against a late unshare. Require
+  the outer observer to verify actual parents, credentials and distinct
+  namespaces. Check owner exit, forced loss and death before registration.
+  This calibration never authorizes a CEF process.
+  Reject all retained capabilities
   and any premature exit, including
   a zombie whose termination signal or exit status cannot be read.
   Check a positive loopback transfer outside the engine, then require zero
