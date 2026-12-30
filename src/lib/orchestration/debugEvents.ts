@@ -3,7 +3,7 @@
 // The panel reads authoritative status separately. Never infer a grant,
 // a debugger result or a change of task state from a notification.
 import type { OrchestrationResponse, OrchestrationRun, OrchestrationTask } from "./ipc";
-import { canApproveLocal, debugStep, headerNavigation, localAction } from "./localPlan";
+import { canApproveLocal, debugStep, headerNavigation, headerRename, localAction } from "./localPlan";
 import { fields, time, uuid } from "./workerOperation";
 
 interface Snapshot {
@@ -61,9 +61,10 @@ export function debugEventCursor(
   const selected = snapshot.tasks.filter((task) => task.id === snapshot.selectedTaskId);
   const task = selected[0];
   const action = localAction(task?.requestedScope);
-  if (action !== debugStep && action !== "lsp.definition" && action !== "lsp.references") return;
+  const preview = action === "lsp.rename";
+  if (!preview && action !== debugStep && action !== "lsp.definition" && action !== "lsp.references") return;
   const headerJob = action !== debugStep;
-  if (headerJob && !snapshot.capabilities.includes(headerNavigation)) return;
+  if (headerJob && !snapshot.capabilities.includes(preview ? headerRename : headerNavigation)) return;
   if (selected.length !== 1 || !task || task.planOnly || task.state !== "running" || task.dispatchState !== "active"
     || task.slotHeld !== true || !task.activeDispatchId || !task.runId || task.operationId || !canApproveLocal(task, snapshot.capabilities, action)
     || snapshot.tasks.some((item) => item !== task && item.activeDispatchId === task.activeDispatchId)
@@ -86,7 +87,8 @@ export function debugEventCursor(
       || (operation && operation !== item.operationId) || typeof item.state !== "string" || !transitions.has(item.state)
       || (previous && !transitions.get(previous)?.includes(item.state))) return;
     if (headerJob) {
-      if ((item.view !== "publicHeader" && item.view !== "publicHeaders") || (view && view !== item.view)
+      if (preview ? item.view !== "publicRename" : item.view !== "publicHeader" && item.view !== "publicHeaders") return;
+      if (typeof item.view !== "string" || (view && view !== item.view)
         || !snapshot.capabilities.includes("lsp." + item.view)) return;
       view = item.view;
     }

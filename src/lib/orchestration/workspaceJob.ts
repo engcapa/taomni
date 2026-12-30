@@ -86,7 +86,7 @@ export const jobStates = {
 } as const;
 
 export interface JobRecord {
-  view?: "publicHeader" | "publicHeaders";
+  view?: "publicHeader" | "publicHeaders" | "publicRename";
   operationId: string;
   dispatchId: string;
   action: WorkspaceAction;
@@ -156,7 +156,8 @@ export function activeJob(row: JobRecord) {
 
 function validJob(r: JobRecord, action: WorkspaceAction) {
   if (!fields(r, r?.view === undefined ? 9 : 10)
-    || (r.view !== undefined && ((r.view !== "publicHeader" && r.view !== "publicHeaders")
+    || (r.view !== undefined && (r.view === "publicRename" ? action !== "lsp.rename"
+      : (r.view !== "publicHeader" && r.view !== "publicHeaders")
       || (action !== "lsp.definition" && action !== "lsp.references")))
     || !uuid(r.operationId) || r.action !== action || typeof r.dispatchId !== "string"
     || !/^[a-zA-Z0-9_-]{1,128}$/.test(r.dispatchId) || !recipes.some((v) => v.recipe === r.recipe && v.action === action)

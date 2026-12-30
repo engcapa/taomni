@@ -46,5 +46,6 @@ pub(crate) fn supports(command: &str) -> bool {
             | "definition-result"
             | "references-result"
             | "rename-preview"
+            | "rename-with-headers-preview"
     )
 }

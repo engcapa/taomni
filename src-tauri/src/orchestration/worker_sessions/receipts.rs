@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 pub(in crate::orchestration) fn recover(conn: &rusqlite::Connection, now: i64) -> Result<()> {
     conn.execute(
         "UPDATE audit_log SET result=CASE WHEN result='ready' THEN 'revoked' ELSE 'interrupted' END
-         WHERE policy IN ('worker.session.postgres.v1','worker.session.postgres.indexes.v1','worker.session.postgres.foreign-key.v1','worker.session.mysql.v1','worker.session.mysql.indexes.v1','worker.session.redis.keys.v1','worker.session.redis.flag.v1','worker.session.redis.counters.v1','worker.session.redis.hash-flags.v1','worker.session.redis.set-members.v1','worker.session.hbase.flag.v1','worker.workbook.cells.v1','worker.workbook.differences.v1','worker.session.public-profile.v1','worker.session.public-profiles.v1','worker.notes.read.v1','worker.notes.search.v1','worker.workspace.build.v1','worker.workspace.test.v1','worker.workspace.project.build.v1','worker.workspace.project.test.v1','worker.language.definition.v1','worker.language.references.v1','worker.language.header.definition.v1','worker.language.header.references.v1','worker.language.headers.definition.v1','worker.language.headers.references.v1','worker.language.rename.v1','worker.debug.c-step.v1','worker.debug.c-steps.v1','worker.session.ssh.revision.v1','worker.session.ssh.tunnel.health.v1','worker.session.sftp.verify.v1','worker.session.sftp.release.v1','worker.session.sftp.public-text.v1','worker.session.object.size.v1','worker.session.object.verify.v1','worker.session.object.fields.v1','worker.session.object.list.v1','worker.local.chat.v1','worker.browser.document.v1','worker.browser.link.v1') AND operation_id IN (
+         WHERE policy IN ('worker.session.postgres.v1','worker.session.postgres.indexes.v1','worker.session.postgres.foreign-key.v1','worker.session.mysql.v1','worker.session.mysql.indexes.v1','worker.session.redis.keys.v1','worker.session.redis.flag.v1','worker.session.redis.counters.v1','worker.session.redis.hash-flags.v1','worker.session.redis.set-members.v1','worker.session.hbase.flag.v1','worker.workbook.cells.v1','worker.workbook.differences.v1','worker.session.public-profile.v1','worker.session.public-profiles.v1','worker.notes.read.v1','worker.notes.search.v1','worker.workspace.build.v1','worker.workspace.test.v1','worker.workspace.project.build.v1','worker.workspace.project.test.v1','worker.language.definition.v1','worker.language.references.v1','worker.language.header.definition.v1','worker.language.header.references.v1','worker.language.headers.definition.v1','worker.language.headers.references.v1','worker.language.headers.rename-preview.v1','worker.language.rename.v1','worker.debug.c-step.v1','worker.debug.c-steps.v1','worker.session.ssh.revision.v1','worker.session.ssh.tunnel.health.v1','worker.session.sftp.verify.v1','worker.session.sftp.release.v1','worker.session.sftp.public-text.v1','worker.session.object.size.v1','worker.session.object.verify.v1','worker.session.object.fields.v1','worker.session.object.list.v1','worker.local.chat.v1','worker.browser.document.v1','worker.browser.link.v1') AND operation_id IN (
             SELECT operation_id FROM worker_session_receipts WHERE state IN ('reading','cancelling','ready'))", []
     ).map_err(|e|store_err("close interrupted session audit records",e))?;
     conn.execute(
@@ -235,7 +235,10 @@ pub(super) fn jobs(s: &OrchestrationStore, task: &str) -> Result<Vec<Value>> {
             EXISTS(SELECT 1 FROM audit_log h WHERE h.operation_id=r.operation_id
                 AND h.actor='desktop:main' AND h.decision='confirmed' AND h.created_at=r.started_at
                 AND ((r.action='lsp.definition' AND h.policy='worker.language.headers.definition.v1')
-                  OR (r.action='lsp.references' AND h.policy='worker.language.headers.references.v1')))
+                  OR (r.action='lsp.references' AND h.policy='worker.language.headers.references.v1'))),
+            EXISTS(SELECT 1 FROM audit_log p WHERE p.operation_id=r.operation_id
+                AND p.actor='desktop:main' AND p.decision='confirmed' AND p.created_at=r.started_at
+                AND r.action='lsp.rename' AND p.policy='worker.language.headers.rename-preview.v1')
          FROM worker_session_receipts r JOIN workspace_jobs j USING(operation_id)
          WHERE r.generation=?1 AND r.task_id=?2 AND r.action IN ('workspace.build','workspace.test','workspace.build_project','workspace.test_project','lsp.definition','lsp.references','lsp.rename')
          ORDER BY r.updated_at DESC,r.rowid DESC LIMIT 20",
@@ -248,11 +251,12 @@ pub(super) fn jobs(s: &OrchestrationStore, task: &str) -> Result<Vec<Value>> {
             "updatedAtMs":row.get::<_,i64>(4)?,"expiresAtMs":row.get::<_,i64>(5)?,
             "action":row.get::<_,String>(6)?,"recipe":row.get::<_,String>(7)?,
             "exitCode":row.get::<_,Option<u8>>(8)?});
-            match (row.get::<_,bool>(9)?,row.get::<_,bool>(10)?) {
-                (true,false)=>result["view"]=json!("publicHeader"),
-                (false,true)=>result["view"]=json!("publicHeaders"),
-                (true,true)=>return Err(rusqlite::Error::InvalidQuery),
-                (false,false)=>(),
+            match (row.get::<_,bool>(9)?,row.get::<_,bool>(10)?,row.get::<_,bool>(11)?) {
+                (true,false,false)=>result["view"]=json!("publicHeader"),
+                (false,true,false)=>result["view"]=json!("publicHeaders"),
+                (false,false,true)=>result["view"]=json!("publicRename"),
+                (false,false,false)=>(),
+                _=>return Err(rusqlite::Error::InvalidQuery),
             }
             Ok(result)
         })

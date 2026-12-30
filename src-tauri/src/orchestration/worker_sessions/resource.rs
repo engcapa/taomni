@@ -104,11 +104,15 @@ impl Resource {
         if let Self::Workspace(input) = self
             && input.header_digest().is_some()
         {
-            return Some(if input.has_headers() {
-                "publicHeaders"
-            } else {
-                "publicHeader"
-            });
+            return Some(
+                if input.has_headers() && input.recipe.scope() == Scope::Rename {
+                    "publicRename"
+                } else if input.has_headers() {
+                    "publicHeaders"
+                } else {
+                    "publicHeader"
+                },
+            );
         }
         None
     }
@@ -245,6 +249,10 @@ impl Review {
     pub(super) fn receipt_policy(&self) -> &'static str {
         if self.access.scope == Scope::Debug && self.resource.claim_view() == Some("debugSteps") {
             return "worker.debug.c-steps.v1";
+        }
+        if self.access.scope == Scope::Rename && self.resource.header_view() == Some("publicRename")
+        {
+            return "worker.language.headers.rename-preview.v1";
         }
         if self.resource.header_view() == Some("publicHeaders") {
             match self.access.scope {

@@ -390,6 +390,7 @@ export function subscriptionFixture(
         publicHeaders: new URLSearchParams(window.location.search).get("headers") === "1",
         headerNavigation: navigateHeaders,
         headerDiscovery: discoverHeaders,
+        publicRename: new URLSearchParams(window.location.search).get("renameHeaders") === "1",
         workspaceActions: ["lsp.definition", "lsp.references", "lsp.rename"] }
         : document ? { publicDocuments: true, publicLinks: link }
         : profileNames ? { publicProfile: true, publicProfiles: true }

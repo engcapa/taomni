@@ -2,6 +2,7 @@
 import { projectBuild, projectRecipes, projectTest } from "../../lib/orchestration/workspaceProject";
 
 import { debugExample } from "./orchestrationDebug";
+import { renameExample } from "./orchestrationHeaderRename";
 import { discoverExample } from "./orchestrationHeaderDiscovery";
 import { publicHeadersExample } from "./orchestrationHeaders";
 import { publicHeaderExample } from "./orchestrationHeader";
@@ -29,6 +30,8 @@ export function workspaceJobFixture(args: Record<string, unknown>, generation: s
   if (language) {
     if (generation !== request.generation) throw new Error();
     if (command.type === "headerDiscovery") return discoverExample(lifecycle, binding, command);
+    const renameResult = renameExample(lifecycle, binding, command);
+    if (renameResult) return renameResult;
     const tree = publicHeadersExample(lifecycle, binding, command);
     if (tree) return tree;
     const header = publicHeaderExample(lifecycle, binding, command);

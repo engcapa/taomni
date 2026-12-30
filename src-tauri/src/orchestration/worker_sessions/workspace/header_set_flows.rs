@@ -333,3 +333,6 @@ mod navigation;
 
 #[path = "header_discovery_flows.rs"]
 mod discovery;
+
+#[path = "header_rename_flows.rs"]
+mod rename;

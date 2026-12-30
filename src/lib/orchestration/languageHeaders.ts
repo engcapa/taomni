@@ -56,7 +56,7 @@ export async function headersDigest(t: HeadersPreview) {
   return Array.from(new Uint8Array(value), (v) => v.toString(16).padStart(2, "0")).join("");
 }
 
-function matchesTree(target: HeadersPreview, names: string[]) {
+export function matchesTree(target: HeadersPreview, names: string[]) {
   const { headerSet, query } = target;
   if (!fields(headerSet, 2) || !hash(headerSet.manifestDigest) || !Array.isArray(headerSet.members)
     || headerSet.members.length !== names.length) return false;

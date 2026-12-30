@@ -157,8 +157,10 @@ export function FleetTaskDetail({
   const headerAllowed = headerEnabled && (job === "lsp.definition" || job === "lsp.references");
   const headersEnabled = useOrchestrationStore((s) => s.capabilities.includes("lsp.publicHeaders"));
   const headersAllowed = headersEnabled && (job === "lsp.definition" || job === "lsp.references");
+  const renameEnabled = useOrchestrationStore((s) => s.capabilities.includes("lsp.publicRename"));
+  const renameAllowed = renameEnabled && job === "lsp.rename";
   const jobPlan = connected && task && jobAllowed && label === "main" && !locked && !dbFailed
-    ? JSON.stringify([generation, epoch, task.runId, task.id, task.revision, task.agentId, job, headerAllowed, headersAllowed, stepsAllowed]) : null;
+    ? JSON.stringify([generation, epoch, task.runId, task.id, task.revision, task.agentId, job, headerAllowed, headersAllowed, stepsAllowed, renameAllowed]) : null;
   const jobPending = job && (!jobPlan || jobPlan !== jobTarget);
   useEffect(() => { setJobTarget(null); }, [jobPlan]);
   const dbPlan = connected && task && dbAllowed && label === "main" && !locked && !dbFailed
@@ -434,6 +436,7 @@ export function FleetTaskDetail({
               checked={jobTarget === jobPlan} disabled={Boolean(busyAction)}
               onChange={(event) => setJobTarget(event.target.checked ? jobPlan : null)} />
             {t(stepsAllowed ? "orchestration.stepsApproval"
+              : renameAllowed ? "orchestration.headerRenameApproval"
               : headersAllowed ? "orchestration.headersApproval"
               : headerAllowed ? "orchestration.headerApproval" : localApprovals[job])}
           </label> : <p role="alert">{t("orchestration.jobChanged")}</p>)}

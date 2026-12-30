@@ -6,6 +6,8 @@ use serde_json::Value;
 mod header;
 #[path = "language_headers.rs"]
 mod headers;
+#[path = "language_rename.rs"]
+mod rename_preview;
 
 pub(super) const DEFINITION: &str = "lsp.definition";
 pub(super) const REFERENCES: &str = "lsp.references";
@@ -24,6 +26,9 @@ fn position(raw: &Value) -> Option<(u64, u64)> {
 }
 
 pub(super) fn valid(expected: &Value, body: &Value) -> bool {
+    if expected["view"] == "publicRename" {
+        return rename_preview::valid(expected, body);
+    }
     if expected["view"] == "publicHeaders" {
         return headers::valid(expected, body);
     }

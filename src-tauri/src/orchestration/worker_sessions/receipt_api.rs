@@ -48,6 +48,11 @@ enum Command {
         pair: header_handoff::Request,
     },
     #[cfg(target_os = "linux")]
+    PublicRename {
+        preview_only: bool,
+        preview: header_handoff::SetRequest,
+    },
+    #[cfg(target_os = "linux")]
     HeaderDiscovery {
         discovery: header_discovery::Request,
     },
@@ -385,6 +390,16 @@ impl Request {
                         hash_owner.or(set_owner).or(foreign_key_owner),
                     )?,
                 )?
+            }
+            #[cfg(target_os = "linux")]
+            Command::PublicRename {
+                preview_only,
+                preview,
+            } => {
+                if endpoint != workspace::COMMAND || !preview_only {
+                    return Err(denied());
+                }
+                preview.apply_rename(owner, access()?, approve)?
             }
             #[cfg(target_os = "linux")]
             Command::HeaderDiscovery { discovery } => {

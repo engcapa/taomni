@@ -84,6 +84,7 @@ Commands:
 - `taomni-cli orchestration definition-result --operation-id <uuid> --lease-stdin --json` consumes verified same-file definition ranges for the owner-selected C++ identifier.
 - `taomni-cli orchestration references-result --operation-id <uuid> --lease-stdin --json` consumes same-file reference ranges, including declarations if returned. Positions use zero-based UTF-16 units.
 - `taomni-cli orchestration rename-preview --operation-id <uuid> --lease-stdin --json` consumes a dry run only. Ranges refer to the reviewed file digest. This does not approve a write.
+- `taomni-cli orchestration rename-with-headers-preview --operation-id <uuid> --lease-stdin --json` consumes one authorized C++ header rename preview. It returns verified UTF-16 ranges and before/after digests by file number. It never writes files.
 - `taomni-cli orchestration file-list --path <relative-dir-or-.> [--offset <nextOffset> --review <review>] --lease-stdin --json` returns up to 32 safe direct names and kinds per page (Unix, fs.list plus worktree:read). Use a fresh request ID for each read. Restart at page one if the directory changed.
 - `taomni-cli orchestration file-stat --path <worktree-relative-file> --lease-stdin --json` inspects one regular file without reading its contents (Unix; requires fs.stat and worktree:read).
 - `taomni-cli orchestration git-branch --lease-stdin --json` reads only the live worker's registered branch and current HEAD reference (supported Unix linked worktrees; requires git.branch scope).

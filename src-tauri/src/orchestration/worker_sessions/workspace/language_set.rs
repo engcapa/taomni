@@ -5,6 +5,9 @@ use super::*;
 use std::collections::BTreeSet;
 use zeroize::Zeroizing;
 
+#[path = "language_rename.rs"]
+mod rename;
+
 type Files = [(String, Zeroizing<Vec<u8>>)];
 const MAX_FILES: usize = 8;
 const MAX_BYTES: usize = 512 * 1024;
@@ -97,6 +100,10 @@ impl Query {
         {
             return Err(denied());
         }
+        self.verified_tree(recipe, source, files)
+    }
+
+    fn verified_tree(&self, recipe: Recipe, source: &[u8], files: &Files) -> Result<Vec<usize>> {
         let code = bounded(source)?;
         self.verify(recipe, code)?;
         let root = includes(code, false)?;
@@ -164,13 +171,25 @@ impl Query {
         binding: String,
     ) -> Result<Answer> {
         self.verify_headers(recipe, source, files)?;
+        self.checked_locations(recipe, source, files, definition, references, binding)
+    }
+
+    fn checked_locations(
+        &self,
+        recipe: Recipe,
+        source: &[u8],
+        files: &Files,
+        definition: &Value,
+        references: Option<&Value>,
+        binding: String,
+    ) -> Result<Answer> {
         let text = bounded(source)?;
         let (ordinal, reference) = self.header_location(files, definition)?;
         let mut ranges = Vec::new();
         let mut grouped = vec![Vec::new(); files.len()];
         match (recipe.scope(), references) {
             (Scope::Definition, None) => (),
-            (Scope::References, Some(value)) => {
+            (Scope::References | Scope::Rename, Some(value)) => {
                 let list = value
                     .as_array()
                     .filter(|rows| (1..=LIMIT).contains(&rows.len()))
@@ -203,6 +222,7 @@ impl Query {
                 ordinal,
                 definition: reference,
                 references: grouped,
+                after: None,
                 hashes: files
                     .iter()
                     .map(|(_, data)| hex::encode(Sha256::digest(data.as_slice())))
@@ -216,6 +236,7 @@ pub(in super::super) struct SetAnswer {
     ordinal: usize,
     definition: Span,
     references: Vec<Vec<Span>>,
+    after: Option<Vec<String>>,
     hashes: Vec<String>,
 }
 
@@ -228,7 +249,13 @@ impl SetAnswer {
         hashes: &[&str],
         id: &str,
     ) -> Result<Value> {
-        if !(2..=MAX_FILES).contains(&self.hashes.len())
+        let minimum = if answer.recipe.scope() == Scope::Rename {
+            1
+        } else {
+            2
+        };
+        if !(minimum..=MAX_FILES).contains(&self.hashes.len())
+            || self.after.is_some() != (answer.recipe.scope() == Scope::Rename)
             || self.hashes.len() != self.references.len()
             || self
                 .hashes
@@ -253,6 +280,19 @@ impl SetAnswer {
             }
             Scope::References if !answer.ranges.is_empty() => {
                 result["references"] = json!({"source":answer.ranges,"headers":self.references});
+            }
+            Scope::Rename if !answer.ranges.is_empty() => {
+                let after = self.after.as_ref().ok_or_else(denied)?;
+                if after.len() != hashes.len() + 1
+                    || !self.references[self.ordinal - 1].contains(&self.definition)
+                    || !query.dry_run
+                    || query.replacement.is_none()
+                {
+                    return Err(denied());
+                }
+                result["view"] = json!("publicRename");
+                result["changes"] = json!({"source":answer.ranges,"headers":self.references});
+                result["candidateDigests"] = json!(after);
             }
             _ => return Err(denied()),
         }

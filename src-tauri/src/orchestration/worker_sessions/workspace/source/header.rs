@@ -21,6 +21,7 @@ struct Receipt {
 pub(super) struct Header {
     name: String,
     extra: Vec<set::Extra>,
+    rename: bool,
     relative: String,
     sha: String,
     stamp: Stamp,
@@ -157,6 +158,7 @@ impl Input {
         source.header = Some(Header {
             name,
             extra: Vec::new(),
+            rename: false,
             relative: header_path,
             sha,
             stamp,
@@ -176,8 +178,13 @@ impl Input {
         };
         let root = &self.target.worktree;
         let dev = self.file.device;
+        let purpose = if header.rename {
+            self.recipe.scope() == Scope::Rename
+        } else {
+            matches!(self.recipe.scope(), Scope::Definition | Scope::References)
+        };
         if self.project.is_some()
-            || !matches!(self.recipe.scope(), Scope::Definition | Scope::References)
+            || !purpose
             || parents(root, &self.relative, dev)? != header.directories
             || member(root, &self.relative, dev)? != self.file
             || member(root, &header.relative, dev)? != header.stamp

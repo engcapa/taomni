@@ -34,6 +34,13 @@ fn slot(source: &str, names: &[String]) -> Result<Vec<String>> {
         .collect()
 }
 
+fn reviewed_paths(source: &str, names: &[String], rename: bool) -> Result<Vec<String>> {
+    if rename && let [one] = names {
+        return Ok(vec![path(source, one)?]);
+    }
+    slot(source, names)
+}
+
 fn stamps(root: &Path, source: &Stamp, paths: &[String]) -> Result<Vec<Stamp>> {
     let mut size = source.size;
     let mut identities = BTreeSet::from([source.inode]);
@@ -55,7 +62,7 @@ fn stamps(root: &Path, source: &Stamp, paths: &[String]) -> Result<Vec<Stamp>> {
 
 impl Header {
     pub(in super::super) fn multiple(&self) -> bool {
-        !self.extra.is_empty()
+        self.rename || !self.extra.is_empty()
     }
 
     fn members(&self) -> impl Iterator<Item = (&str, &str, &Stamp, &str, usize)> {
@@ -112,7 +119,7 @@ impl Header {
             .members()
             .map(|(name, _, _, _, _)| name.to_owned())
             .collect::<Vec<_>>();
-        let paths = slot(&input.relative, &names)?;
+        let paths = reviewed_paths(&input.relative, &names, self.rename)?;
         let captured = stamps(&input.target.worktree, &input.file, &paths)?;
         for (n, (_, relative, stamp, _, parent)) in self.members().enumerate() {
             if paths[n] != relative || captured[n] != *stamp || parent > n {
@@ -132,15 +139,43 @@ impl Input {
         query: Query,
         subscriber: String,
     ) -> Result<Self> {
-        if !matches!(recipe.scope(), Scope::Definition | Scope::References)
-            || access.scope != recipe.scope()
+        if !matches!(recipe.scope(), Scope::Definition | Scope::References) {
+            return Err(denied());
+        }
+        Self::capture_group(access, recipe, relative, names, query, subscriber)
+    }
+
+    pub(in crate::orchestration::worker_sessions) fn capture_rename(
+        access: &Access,
+        recipe: Recipe,
+        relative: String,
+        names: Vec<String>,
+        query: Query,
+        subscriber: String,
+    ) -> Result<Self> {
+        if recipe.scope() != Scope::Rename {
+            return Err(denied());
+        }
+        Self::capture_group(access, recipe, relative, names, query, subscriber)
+    }
+
+    fn capture_group(
+        access: &Access,
+        recipe: Recipe,
+        relative: String,
+        names: Vec<String>,
+        query: Query,
+        subscriber: String,
+    ) -> Result<Self> {
+        if access.scope != recipe.scope()
             || subscriber.is_empty()
             || subscriber.len() > 128
             || !recipe.accepts(&relative)
         {
             return Err(denied());
         }
-        let paths = slot(&relative, &names)?;
+        let rename = recipe.scope() == Scope::Rename;
+        let paths = reviewed_paths(&relative, &names, rename)?;
         let mut input = Self::capture(access, recipe, relative, Some(query), None)?;
         let query = input.query.as_ref().ok_or_else(denied)?;
         let root = &input.target.worktree;
@@ -159,7 +194,7 @@ impl Input {
             }
             data.push((names[i].clone(), content));
         }
-        let links = query.verify_headers(recipe, &code, &data)?;
+        let links = query.verify_group(recipe, &code, &data)?;
         let mut all = data.into_iter().zip(paths).zip(marks).zip(links).map(
             |((((name, body), relative), stamp), parent)| Extra {
                 name,
@@ -174,6 +209,7 @@ impl Input {
             return Err(denied());
         }
         let mut set = Header {
+            rename,
             name: first.name,
             relative: first.relative,
             stamp: first.stamp,
@@ -201,15 +237,23 @@ impl Input {
                 ])
             })
             .collect::<Vec<_>>();
+        let (domain, selection) = if rename {
+            (
+                "taomni.public-clangd-rename-preview.v1",
+                query.rename_selection()?,
+            )
+        } else {
+            ("taomni.public-clangd-headers.v1", query.selection())
+        };
         let wire = json!([
-            "taomni.public-clangd-headers.v1",
+            domain,
             recipe.id(),
             input.target.base,
             input.head,
             input.relative,
             input.file.size,
             input.sha,
-            query.selection(),
+            selection,
             manifest
         ]);
         set.digest = hex::encode(Sha256::digest(wire.to_string().as_bytes()));
@@ -254,7 +298,7 @@ impl Input {
             self.query
                 .as_ref()
                 .ok_or_else(denied)?
-                .verify_headers(self.recipe, source, &data)?;
+                .verify_group(self.recipe, source, &data)?;
         if links
             .into_iter()
             .ne(set.members().map(|(_, _, _, _, position)| position))

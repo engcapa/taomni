@@ -5347,6 +5347,14 @@
 - `[data-testid="fleet-discover-discard"]` — interactive [optional] — F-WS-6.fleet-discover-discard
 - `[data-testid="fleet-discover-pending"]` — display [optional] — F-WS-6.fleet-discover-pending
 - `[data-testid="fleet-discover-notice"]` — display [optional] — F-WS-6.fleet-discover-notice
+- `[data-testid="fleet-rename-proposal"]` — display [optional] — F-WS-6.fleet-rename-proposal
+- `[data-testid="fleet-rename-preview"]` — interactive [optional] — F-WS-6.fleet-rename-preview
+- `[data-testid="fleet-rename-summary"]` — display [optional] — F-WS-6.fleet-rename-summary
+- `[data-testid="fleet-rename-file"]` — interactive [optional] — F-WS-6.fleet-rename-file
+- `[data-testid="fleet-rename-edit"]` — display [optional] — F-WS-6.fleet-rename-edit
+- `[data-testid="fleet-rename-prev"]` — interactive [optional] — F-WS-6.fleet-rename-prev
+- `[data-testid="fleet-rename-next"]` — interactive [optional] — F-WS-6.fleet-rename-next
+- `[data-testid="fleet-rename-unavailable"]` — display [optional] — F-WS-6.fleet-rename-unavailable
 - `[data-testid="fleet-job-review"]` — interactive [optional] — F-WS-6.fleet-job-review
 - `[data-testid="fleet-job"]` — display [optional] — F-WS-6.fleet-job
 - `[data-testid="fleet-job-history"]` — display [optional] — F-WS-6.fleet-job-history

@@ -10,6 +10,7 @@ export const debugStep = "dap.start";
 export const debugSeries = "dap.debugSteps";
 export const headerNavigation = "lsp.headerNavigation";
 export const headerDiscovery = "lsp.headerDiscovery";
+export const headerRename = "lsp.publicRename";
 export const chat = "llm.chat";
 export const publicProfiles = "session.read_public_profiles";
 export const publicProfile = "session.read_public_profile";
@@ -76,7 +77,7 @@ export function localCapabilities(
     && item !== publicCells && item !== workbookDifferences && item !== publicProfile && item !== publicProfiles && item !== "viewer.ownerWorkbook"
     && item !== "viewer.ownerWordTable"
     && item !== "voice.ownerTranscribe" && item !== "lsp.publicHeader" && item !== "lsp.publicHeaders" && item !== headerNavigation
-    && item !== headerDiscovery
+    && item !== headerDiscovery && item !== headerRename
     && item !== "personal.calendar" && item !== "wsl.list" && item !== "ocr.recognize"), label, settings.workspaceActions);
   if (label === "main" && settings.publicHeader === true && (list.includes(definition) || list.includes(references))) {
     list.push("lsp.publicHeader");
@@ -88,6 +89,7 @@ export function localCapabilities(
   if (label === "main" && settings.publicHeaders === true && (list.includes(definition) || list.includes(references))) {
     list.push("lsp.publicHeaders");
   }
+  if (label === "main" && settings.publicRename === true && list.includes(rename)) list.push(headerRename);
   if (label === "main" && settings.headerNavigation === true
     && (list.includes("lsp.publicHeaders") || list.includes("lsp.publicHeader"))) list.push(headerNavigation);
   if (label === "main" && settings.headerDiscovery === true

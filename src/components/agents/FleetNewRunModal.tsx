@@ -321,6 +321,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
             ? "orchestration.headersPlan"
           : (job === "lsp.definition" || job === "lsp.references") && capabilities.includes("lsp.publicHeader")
             ? "orchestration.headerPlan"
+          : job === "lsp.rename" && capabilities.includes("lsp.publicRename") ? "orchestration.headerRenamePlan"
           : isLanguage(job) ? "orchestration.languagePlanHint" : "orchestration.jobPlanHint" : "orchestration.jobChanged")}</p>}
         {databaseActions.map((action) => (canRequestDatabase(action) || dbDraft?.action === action)
           && <label key={action} className="flex min-h-6 items-center gap-2">

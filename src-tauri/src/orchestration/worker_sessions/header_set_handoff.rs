@@ -51,12 +51,38 @@ impl SetRequest {
         access: Access,
         approve: impl FnOnce(Access, Resource) -> Result<Value>,
     ) -> Result<Value> {
+        if !matches!(access.scope, Scope::Definition | Scope::References) {
+            return Err(denied());
+        }
+        self.run(owner, access, approve, false)
+    }
+
+    pub(in super::super) fn apply_rename(
+        self,
+        owner: &Arc<OrchestrationService>,
+        access: Access,
+        approve: impl FnOnce(Access, Resource) -> Result<Value>,
+    ) -> Result<Value> {
+        if access.scope != Scope::Rename {
+            return Err(denied());
+        }
+        self.run(owner, access, approve, true)
+    }
+
+    fn run(
+        self,
+        owner: &Arc<OrchestrationService>,
+        access: Access,
+        approve: impl FnOnce(Access, Resource) -> Result<Value>,
+        rename: bool,
+    ) -> Result<Value> {
         let sub = &self.subscription_id;
-        if !matches!(access.scope, Scope::Definition | Scope::References)
-            || sub.is_empty()
-            || sub.len() > 128
-            || owner.is_read_only()
-        {
+        let view = if rename {
+            "publicRename"
+        } else {
+            "publicHeaders"
+        };
+        if sub.is_empty() || sub.len() > 128 || owner.is_read_only() {
             return Err(denied());
         }
         owner.with_owner_subscription(sub, || Ok(()))?;
@@ -71,14 +97,25 @@ impl SetRequest {
                 if owner.worker_sessions.find(&access.dispatch)?.is_some() {
                     return Err(denied());
                 }
-                let input = workspace::Input::capture_headers(
-                    &access,
-                    recipe,
-                    relative_path,
-                    header_names,
-                    query,
-                    sub.clone(),
-                )?;
+                let input = if rename {
+                    workspace::Input::capture_rename(
+                        &access,
+                        recipe,
+                        relative_path,
+                        header_names,
+                        query,
+                        sub.clone(),
+                    )
+                } else {
+                    workspace::Input::capture_headers(
+                        &access,
+                        recipe,
+                        relative_path,
+                        header_names,
+                        query,
+                        sub.clone(),
+                    )
+                }?;
                 let agent = access.agent.clone();
                 let run = access.run.clone();
                 let mut preview = approve(access, Resource::Workspace(Box::new(input)))?;
@@ -101,7 +138,12 @@ impl SetRequest {
                     workspace::COMMAND,
                 )?;
                 approved.access.verify_current(access)?;
-                if !confirmed || !public_sources || !(2..=8).contains(&reviewed_headers.len()) {
+                let minimum = if rename { 1 } else { 2 };
+                if !confirmed
+                    || !public_sources
+                    || !(minimum..=8).contains(&reviewed_headers.len())
+                    || approved.resource.header_view() != Some(view)
+                {
                     return Err(denied());
                 }
                 let checked = reviewed_headers
@@ -123,7 +165,7 @@ impl SetRequest {
                 let op = Operation::new(approved)?;
                 op.start(owner)?;
                 let receipt = json!({"status":"started","operationId":op.id,"review":review,
-                    "expiresAtMs":op.expires,"manifestDigest":manifest_digest,"view":"publicHeaders"});
+                    "expiresAtMs":op.expires,"manifestDigest":manifest_digest,"view":view});
                 tokio::spawn(op.run());
                 receipt
             }
@@ -133,12 +175,13 @@ impl SetRequest {
                     .find(&access.dispatch)?
                     .ok_or_else(denied)?;
                 if op.id != operation_id
+                    || op.approval.resource.header_view() != Some(view)
                     || !op.approval.input().map_err(|_| denied())?.group_owner(sub)
                 {
                     return Err(denied());
                 }
                 op.approval.access.verify_current(access)?;
-                locations(owner, &op, "publicHeaders")?
+                locations(owner, &op, view)?
             }
         };
         let _guard = owner.authority_guard(workspace::COMMAND, vault)?;

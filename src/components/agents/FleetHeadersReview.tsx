@@ -13,6 +13,7 @@ interface Draft {
 interface Fields {
   publicBox: Ref<HTMLInputElement>;
   multiple: boolean;
+  renaming?: boolean;
   pair: boolean;
   pairAllowed: boolean;
   discovery?: { enabled: boolean; selected: boolean };
@@ -27,7 +28,7 @@ interface Fields {
 }
 
 export function FleetHeadersFields({
-  publicBox, multiple, pair, pairAllowed, choose, draft, stale, eligible, agent, accepted, change, consent, discovery,
+  publicBox, multiple, pair, pairAllowed, choose, draft, stale, eligible, agent, accepted, change, consent, discovery, renaming,
 }: Fields) {
   const t = useT();
   const hint = useId();
@@ -53,7 +54,7 @@ export function FleetHeadersFields({
       <label className="flex min-h-6 items-center gap-2">
         <input data-testid="fleet-headers-select" type="radio" className="taomni-radio" name={mode}
           checked={!!draft} disabled={stale} onChange={() => choose("group")} />
-        {t("orchestration.headersSelect")}
+        {t(renaming ? "orchestration.headerRenameSelect" : "orchestration.headersSelect")}
       </label>
       {discovery && <label className="flex min-h-6 items-center gap-2">
         <input data-testid="fleet-discover-select" type="radio" className="taomni-radio" name={mode}
@@ -69,7 +70,7 @@ export function FleetHeadersFields({
           onChange={(e) => change({ ...draft, names: e.target.value })} />
       </label>
       <p className="text-[var(--taomni-text-muted)]" id={hint}>{t("orchestration.headersOrder")}</p>
-      {invalid && <p id={error} role="alert" data-testid="fleet-headers-invalid">{t("orchestration.headersInvalid")}</p>}
+      {invalid && <p id={error} role="alert" data-testid="fleet-headers-invalid">{t(renaming ? "orchestration.headerRenameInvalid" : "orchestration.headersInvalid")}</p>}
       <label className="flex min-h-6 items-center gap-2">
         <input ref={publicBox} data-testid="fleet-headers-public" className="taomni-checkbox" type="checkbox"
           disabled={!eligible} checked={accepted} onChange={(e) => consent(e.target.checked)} />
@@ -111,6 +112,7 @@ function HeadersDialog({ receipt, settle }: Decision) {
   const { taskId, runId, dispatchId, agentId, target } = receipt;
   const { members, manifestDigest } = target.headerSet;
   const { query } = target;
+  const renaming = target.action === "lsp.rename";
   const [index, setIndex] = useState(0);
   const [checked, setChecked] = useState<HeaderProof[]>([]);
   const [share, setShare] = useState(false);
@@ -130,11 +132,11 @@ function HeadersDialog({ receipt, settle }: Decision) {
     });
   };
   const cancel = () => settle(null);
-  return <Modal title={t("orchestration.headersReview")} testId="fleet-headers-review" size="wide"
+  return <Modal title={t(renaming ? "orchestration.headerRenameReview" : "orchestration.headersReview")} testId="fleet-headers-review" size="wide"
     initialFocus='[data-testid="fleet-headers-review-cancel"]' onCancel={cancel} footer={<>
       <Button data-testid="fleet-headers-review-cancel" onClick={cancel}>{t("orchestration.batchCancel")}</Button>
       <Button data-testid="fleet-headers-review-confirm" variant="danger" disabled={!finished || !share}
-        onClick={() => { if (finished && share) settle(checked); }}>{t("orchestration.headersRun")}</Button>
+        onClick={() => { if (finished && share) settle(checked); }}>{t(renaming ? "orchestration.headerRenameRun" : "orchestration.headersRun")}</Button>
     </>}>
     <div className="min-w-0 space-y-2 break-words">
       <p>{t("orchestration.headersAudience", {
@@ -147,6 +149,9 @@ function HeadersDialog({ receipt, settle }: Decision) {
       <p>{t("orchestration.headerSelected", {
         identifier: query.identifier, line: query.position.line + 1, column: query.position.character + 1,
       })}</p>
+      {renaming && <p className="font-medium" data-testid="fleet-rename-proposal">
+        {t("orchestration.headerRenameProposal", { original: query.identifier, replacement: query.replacement ?? "" })}
+      </p>}
       <section className="space-y-2 rounded border border-[var(--taomni-card-border)] p-3">
         <div aria-live="polite" aria-atomic="true" data-testid="fleet-headers-member" className="space-y-2 break-all">
           <p className="font-medium">{t("orchestration.headersMember", {
@@ -174,11 +179,11 @@ function HeadersDialog({ receipt, settle }: Decision) {
       <p className="break-all font-mono">{t("orchestration.headersCommits", { base: target.base, head: target.head })}</p>
       <p className="break-all font-mono">{[target.program, ...target.args].join(" ")}</p>
       <p>{t("orchestration.headersLimit", { expires: new Date(receipt.expiresAtMs).toLocaleTimeString() })}</p>
-      {!finished && <p>{t("orchestration.headersPending")}</p>}
+      {!finished && <p>{t(renaming ? "orchestration.headerRenamePending" : "orchestration.headersPending")}</p>}
       <label className="flex min-h-6 items-center gap-2">
         <input data-testid="fleet-headers-share" className="taomni-checkbox" type="checkbox" disabled={!finished}
           checked={share} onChange={(e) => setShare(e.target.checked)} />
-        {t("orchestration.headersShare", { agent: agentId })}
+        {t(renaming ? "orchestration.headerRenameShare" : "orchestration.headersShare", { agent: agentId })}
       </label>
     </div>
   </Modal>;

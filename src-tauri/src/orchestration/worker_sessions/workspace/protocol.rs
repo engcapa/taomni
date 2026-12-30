@@ -36,6 +36,7 @@ struct Messages<R> {
     remaining: usize,
     received: usize,
     paired: bool,
+    renaming: bool,
 }
 impl<R: AsyncRead + Unpin> Messages<R> {
     fn new(reader: R) -> Self {
@@ -44,6 +45,7 @@ impl<R: AsyncRead + Unpin> Messages<R> {
             remaining: MAX_TRAFFIC,
             received: 0,
             paired: false,
+            renaming: false,
         }
     }
 
@@ -93,6 +95,17 @@ impl<R: AsyncRead + Unpin> Messages<R> {
             if row.get("method").is_some() {
                 if row.get("id").is_some() || row.get("result").is_some() {
                     return Err(Failed);
+                }
+                if self.renaming && row["method"] == "textDocument/publishDiagnostics" {
+                    let args = &row["params"];
+                    if args.get("version").is_some_and(|v| *v != 1)
+                        || args["diagnostics"].as_array().is_none_or(|list| {
+                            list.iter()
+                                .any(|d| !matches!(d["severity"].as_u64(), Some(2..=4)))
+                        })
+                    {
+                        return Err(Failed);
+                    }
                 }
                 match row["method"].as_str() {
                     Some("textDocument/publishDiagnostics" | "textDocument/clangd.fileStatus")
@@ -191,7 +204,7 @@ pub(super) async fn exchange_unit(
         }
         Some(Headers::Tree(files)) => {
             query
-                .verify_headers(recipe, source, files)
+                .verify_group(recipe, source, files)
                 .map_err(|_| Failed)?;
             Scope::Definition
         }
@@ -200,6 +213,8 @@ pub(super) async fn exchange_unit(
     let (method, params) = query.request(first).map_err(|_| Failed)?;
     let mut messages = Messages::new(output);
     messages.paired = header.is_some();
+    let renaming = matches!(header, Some(Headers::Tree(_))) && recipe.scope() == Scope::Rename;
+    messages.renaming = renaming;
     send(&mut input,json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
         "processId":null,"rootUri":"file:///review",
         "capabilities":{"general":{"positionEncodings":["utf-16"]},"offsetEncoding":["utf-16"],
@@ -207,7 +222,10 @@ pub(super) async fn exchange_unit(
         "initializationOptions":{"fallbackFlags":["-std=c++17","-nostdinc","-nostdinc++","-fno-modules"]}
     }})).await?;
     let capabilities = messages.result(1).await?;
-    if !initialized(&capabilities, recipe.scope()) || !initialized(&capabilities, first) {
+    if !initialized(&capabilities, recipe.scope())
+        || !initialized(&capabilities, first)
+        || (renaming && !initialized(&capabilities, Scope::References))
+    {
         return Err(Failed);
     }
     send(
@@ -234,7 +252,7 @@ pub(super) async fn exchange_unit(
             Headers::Tree(files) => query.confirm_set_definition(files, &result),
         }
         .map_err(|_| Failed)?;
-        let references = if recipe.scope() == Scope::References {
+        let references = if recipe.scope() == Scope::References || renaming {
             let (method, params) = query.request(Scope::References).map_err(|_| Failed)?;
             send(
                 &mut input,
@@ -249,12 +267,41 @@ pub(super) async fn exchange_unit(
             Headers::One(file) => {
                 query.parse_pair(recipe, source, file, &result, references.as_ref(), binding)
             }
+            Headers::Tree(files) if renaming => {
+                let checked = query
+                    .rename_evidence(
+                        recipe,
+                        source,
+                        files,
+                        &result,
+                        references.as_ref().ok_or(Failed)?,
+                        binding,
+                    )
+                    .map_err(|_| Failed)?;
+                let (method, params) = query.request(Scope::Rename).map_err(|_| Failed)?;
+                send(
+                    &mut input,
+                    json!({"jsonrpc":"2.0","id":4,"method":method,"params":params}),
+                )
+                .await?;
+                let edits = messages.result(4).await?;
+                query.confirm_rename(checked, source, files, &edits)
+            }
             Headers::Tree(files) => {
                 query.parse_headers(recipe, source, files, &result, references.as_ref(), binding)
             }
         }
         .map_err(|_| Failed)?;
-        (answer, if references.is_some() { 4 } else { 3 })
+        (
+            answer,
+            if renaming {
+                5
+            } else if references.is_some() {
+                4
+            } else {
+                3
+            },
+        )
     } else {
         (
             query
@@ -297,6 +344,10 @@ mod pair_tests;
 #[cfg(test)]
 #[path = "protocol_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "protocol_rename_tests.rs"]
+mod rename_tests;
 
 #[cfg(test)]
 #[path = "protocol_set_tests.rs"]

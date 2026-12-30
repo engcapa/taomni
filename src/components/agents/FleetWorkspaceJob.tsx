@@ -8,7 +8,7 @@ import {
 } from "../../lib/orchestration/workspaceJob";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
-import { isLanguage, languageQuery, emptyToken } from "../../lib/orchestration/languageJob";
+import { isLanguage, languageQuery, emptyToken, rename } from "../../lib/orchestration/languageJob";
 import { isProject, startProject, validMembers } from "../../lib/orchestration/workspaceProject";
 import { FleetHeaderDiscovery, eligibleDiscovery } from "./FleetHeaderDiscovery";
 import type { DiscoveredHeaders } from "../../lib/orchestration/headerDiscovery";
@@ -16,6 +16,8 @@ import { localTitles } from "../../lib/orchestration/localPlan";
 import { headerAction, inspectHeader, startHeader, validHeader, validHeaderSelection } from "../../lib/orchestration/languageHeader";
 import { inspectHeaders, startHeaders, validHeaders, type HeadersReceipt } from "../../lib/orchestration/languageHeaders";
 import { FleetHeadersFields, useHeadersReview } from "./FleetHeadersReview";
+import { inspectRename, startRename, validRenameSelection } from "../../lib/orchestration/languageHeaderRename";
+import { eligibleRename, FleetHeaderRenamePreview } from "./FleetHeaderRenamePreview";
 import { FleetHeaderLocations } from "./FleetHeaderLocations";
 import { FleetLanguageFields } from "./FleetLanguageFields";
 import { Button } from "../ui/Button";
@@ -42,8 +44,10 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
   const pairAllowed = ready && allowed && !!subscription && headerAction(action);
   const [pair, setPair] = useState<{ name: string; subscriber: string }>();
   const treeEnabled = useOrchestrationStore((s) => s.windowLabel === "main" && s.capabilities.includes("lsp.publicHeaders"));
-  const headersAllowed = ready && treeEnabled && !!subscription && headerAction(action);
-  const [group, setGroup] = useState<{ names: string; subscriber: string }>();
+  const renaming = action === rename;
+  const canRename = useOrchestrationStore((s) => renaming && eligibleRename(s, binding, subscription));
+  const headersAllowed = ready && !!subscription && (renaming ? canRename : treeEnabled && headerAction(action));
+  const [group, setGroup] = useState<{ names: string; subscriber: string; revoked?: boolean }>();
   const [discover, setDiscover] = useState<{ subscriber: string; revoked: boolean }>();
   const [finding, setFinding] = useState(false);
   const enabled = useOrchestrationStore((s) => eligibleDiscovery(s, binding, action, subscription));
@@ -51,7 +55,7 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
   const staleDiscovery = !!discover && (!canDiscover || discover.subscriber !== subscription || discover.revoked);
   const [receipt, setReceipt] = useState<HeadersReceipt>();
   const { ask, modal } = useHeadersReview();
-  const staleGroup = !!group && (!headersAllowed || group.subscriber !== subscription);
+  const staleGroup = !!group && (!headersAllowed || group.subscriber !== subscription || !!group.revoked);
   const [publicSources, setPublicSources] = useState(false);
   const stalePair = !!pair && (!pairAllowed || pair.subscriber !== subscription);
   const [token, setToken] = useState(emptyToken);
@@ -76,12 +80,14 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
   const validFiles = !project || (!!recipe && validMembers(recipe.recipe, path, files));
   const headerValid = !!pair && validHeader(path, pair.name) && validHeaderSelection(query);
   const names = group ? group.names.replace(/\n$/, "").split("\n") : [];
-  const headersValid = pathValid && validHeaders(path, names) && validHeaderSelection(query);
+  const headersValid = pathValid && (renaming ? validRenameSelection(path, names, query)
+    : validHeaders(path, names) && validHeaderSelection(query));
   const valid = pathValid && validFiles && (!language || !!query)
     && (!pair || (!group && !stalePair && publicSources && headerValid))
     && (!group || (!staleGroup && publicSources && headersValid));
 
   const lost = useRef<typeof discover>(undefined);
+  const withdrawn = useRef<typeof group>(undefined);
 
   function current(launch = false) {
     const fleet = useOrchestrationStore.getState();
@@ -96,8 +102,9 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
         && fleet.subscriptionId === pair.subscriber))
       && (!launch || !discover || (!discover.revoked && lost.current !== discover && !staleDiscovery && vault.state === "unlocked"
         && eligibleDiscovery(fleet, binding, action, discover.subscriber)))
-      && (!launch || !group || (headersAllowed && fleet.capabilities.includes("lsp.publicHeaders")
-        && fleet.subscriptionId === group.subscriber))
+      && (!launch || !group || (headersAllowed && !staleGroup && (renaming
+        ? withdrawn.current !== group && vault.state === "unlocked" && eligibleRename(fleet, binding, group.subscriber)
+        : fleet.capabilities.includes("lsp.publicHeaders") && fleet.subscriptionId === group.subscriber)))
       && (!launch || (ready && now.state === "running" && now.dispatchState === "active"
         && canApproveJob(now, fleet.capabilities, action) && fleet.runs.some((r) => r.id === task.runId && r.state === "active")));
   }
@@ -105,12 +112,19 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
   // Invalidate synchronously, even if a second store notification restores
   // exactly the old labels and dispatch before React has rendered the first.
   useLayoutEffect(() => {
-    if (!discover || discover.revoked) return;
+    const renameGroup = renaming && group;
+    if ((!discover || discover.revoked) && (!renameGroup || renameGroup.revoked)) return;
     const guard = () => {
       if (current(true) && !document.hidden) return;
-      lost.current = discover;
+      if (discover) {
+        lost.current = discover;
+        setDiscover((mode) => mode === discover ? { ...mode, revoked: true } : mode);
+      }
+      if (renameGroup) {
+        withdrawn.current = renameGroup;
+        setGroup((mode) => mode === renameGroup ? { ...mode, revoked: true } : mode);
+      }
       abort.current?.abort();
-      setDiscover((mode) => mode === discover ? { ...mode, revoked: true } : mode);
     };
     const off = useOrchestrationStore.subscribe(guard);
     const offVault = useVaultStore.subscribe(guard);
@@ -121,7 +135,7 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
       offVault();
       document.removeEventListener("visibilitychange", guard);
     };
-  }, [discover, staleDiscovery]);
+  }, [discover, staleDiscovery, group, renaming, staleGroup]);
 
   function clear() {
     setDiscover(undefined);
@@ -200,7 +214,7 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
     serial.current++;
     setBusy(verb);
     setIssue(undefined);
-    if (verb === "refresh" && staleDiscovery) clear();
+    if (verb === "refresh" && (staleDiscovery || (renaming && staleGroup))) clear();
     try {
       let started: string | undefined;
       let confirmed: HeadersReceipt | undefined;
@@ -211,7 +225,8 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
         setTools(options);
       } else if (verb === "inspect" && recipe && valid && (group || indexed?.view === "publicHeaders")) {
         const checked = indexed?.view === "publicHeaders" ? indexed.approval
-          : await inspectHeaders(binding, group!.subscriber, task.runId, task.agentId, recipe, path, query, names);
+          : await (renaming ? inspectRename : inspectHeaders)(
+            binding, group!.subscriber, task.runId, task.agentId, recipe, path, query, names);
         const { review, expiresAtMs, target } = checked;
         const withdraw = () => { void decideJob(binding, review, false).catch(() => undefined); };
         if (!current(true)) { withdraw(); return; }
@@ -222,7 +237,7 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
         if (!current(true)) { withdraw(); return; }
         if (controller.signal.aborted || Date.now() >= expiresAtMs) { withdraw(); throw new Error(); }
         if (decision) {
-          started = await startHeaders(binding, checked.subscriptionId, checked, decision);
+          started = await (renaming ? startRename : startHeaders)(binding, checked.subscriptionId, checked, decision);
           if (!current(true)) return;
           confirmed = { operationId: started, subscriptionId: checked.subscriptionId, source: target.sha256,
             query: target.query, members: target.headerSet.members.map((m) => m.sha256) };
@@ -282,7 +297,7 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
       const history = await readJobHistory(binding, action);
       if (!current()) return;
       if (started && !history.some((r) => r.operationId === started && r.dispatchId === binding.dispatchId && r.recipe === recipe?.recipe
-        && r.view === (indexed?.view ?? (group ? "publicHeaders" : pair ? "publicHeader" : undefined)))) throw new Error();
+        && r.view === (indexed?.view ?? (group ? renaming ? "publicRename" : "publicHeaders" : pair ? "publicHeader" : undefined)))) throw new Error();
       if (confirmed) setReceipt(confirmed);
       setRows(history);
     } catch {
@@ -302,8 +317,9 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
 
   return <section data-testid="fleet-job" className="min-w-0 space-y-2 rounded border border-[var(--taomni-card-border)] p-3 text-xs">
     <h4 className="font-semibold">{t(localTitles[action])}</h4>
-    <p className="text-[var(--taomni-text-muted)]">{t(ready ? project ? "orchestration.projectHint" : group
-      ? "orchestration.headersHint" : pair ? "orchestration.headerHint" : language ? "orchestration.languageHint" : "orchestration.jobHint" : "orchestration.jobInactive")}</p>
+    <p className="text-[var(--taomni-text-muted)]">{t(ready ? project ? "orchestration.projectHint"
+      : group && renaming ? "orchestration.headerRenameHint" : headersAllowed && renaming ? "orchestration.headerRenamePlan"
+      : group ? "orchestration.headersHint" : pair ? "orchestration.headerHint" : language ? "orchestration.languageHint" : "orchestration.jobHint" : "orchestration.jobInactive")}</p>
     <div className="flex flex-wrap gap-2">
       <Button data-testid="fleet-job-refresh" ref={refresh} disabled={!!busy || finding} busy={busy === "refresh"}
         onClick={() => void perform("refresh")}>{t("orchestration.dbRefresh")}</Button>
@@ -398,7 +414,7 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
         </>}
         {language && <FleetLanguageFields key={recipe.recipe} action={action} value={token}
           onChange={(draft) => { setToken(draft); setPublicSources(false); setIssue(undefined); }} />}
-        {(headersAllowed || group || pairAllowed || pair) && <FleetHeadersFields publicBox={publicBox}
+        {(headersAllowed || group || pairAllowed || pair) && <FleetHeadersFields publicBox={publicBox} renaming={renaming}
           multiple={!!group || (headersAllowed && !stalePair)} pairAllowed={pairAllowed} pair={!!pair} draft={group}
           discovery={canDiscover || discover ? { enabled: canDiscover, selected: !!discover } : undefined}
           choose={(mode) => {
@@ -433,7 +449,8 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
         {discover ? <p className="text-[var(--taomni-text-muted)]" data-testid="fleet-discover-hint">
           {t(staleDiscovery ? "orchestration.jobChanged" : "orchestration.discoverHint")}
         </p> : <Button data-testid="fleet-job-review" variant="primary" disabled={!!busy || !valid} busy={busy === "inspect"}
-          onClick={() => void perform("inspect")}>{t(group ? "orchestration.headersReview" : pair ? "orchestration.headerReview" : project ? "orchestration.projectReview" : "orchestration.jobReview")}</Button>}
+          onClick={() => void perform("inspect")}>{t(group && renaming ? "orchestration.headerRenameReview"
+            : group ? "orchestration.headersReview" : pair ? "orchestration.headerReview" : project ? "orchestration.projectReview" : "orchestration.jobReview")}</Button>}
       </>}
     </fieldset>}
     {discover && !staleDiscovery && query && validHeaderSelection(query) && recipe && valid && !pair && !group
@@ -450,11 +467,16 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
       <FleetHeaderLocations key={JSON.stringify([generation, epoch, task.revision, subscription, active.operationId])}
         binding={binding} subscription={subscription} row={active} receipt={receipt} current={() => current(true)} />
     )}
+    {subscription && active?.state === "ready" && !busy && headersAllowed && renaming && active.view === "publicRename" && (
+      <FleetHeaderRenamePreview key={JSON.stringify([generation, epoch, task.revision, subscription, active.operationId, active.expiresAtMs])}
+        binding={binding} subscription={subscription} row={active} receipt={receipt} current={() => current(true)} />
+    )}
     <h5 className="font-medium">{t("orchestration.jobHistory")}</h5>
     {!!rows && !rows.length && <p>{t("orchestration.jobEmpty")}</p>}
     <ol className="space-y-2" data-testid="fleet-job-history">
       {rows?.map((row) => <li key={row.operationId}>
         <p className="text-[var(--taomni-text-muted)]">{new Date(row.updatedAtMs).toLocaleString()} · {t(recipeNames[row.recipe])}</p>
+        {row.view === "publicRename" && <p>{t("orchestration.headerRenameHistory")}</p>}
         {row.view === "publicHeaders" && <p>{t("orchestration.headersHistory")}</p>}
         {row.view === "publicHeader" && <p>{t("orchestration.headerHistory")}</p>}
         <p role={row === active ? "status" : undefined}>{t(language && row.state === "ready" ? "orchestration.languageReady"

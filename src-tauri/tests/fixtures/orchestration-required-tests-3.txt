@@ -68,6 +68,16 @@ orchestration::worker_sessions::workspace::debug::session_tests::multistep::r996
 orchestration::worker_sessions::workspace::debug::session_tests::multistep::r996_legacy_and_series_arguments_are_disjoint_and_cannot_add_adapter_controls
 orchestration::worker_sessions::workspace::debug::session_tests::multistep::r996_one_breakpoint_and_two_to_four_next_commands_require_every_inspection_and_disconnect
 orchestration::worker_sessions::workspace::debug::session_tests::multistep::r996_revocation_at_any_later_frame_or_inexact_sequence_cannot_release_a_prefix
+orchestration::worker_sessions::workspace::language::pair::set::rename::tests::r1026_group_rename_checks_the_same_semantics_in_both_workspace_edit_encodings
+orchestration::worker_sessions::workspace::language::pair::set::rename::tests::r1026_rename_cannot_publish_only_references_or_manufacture_a_definition_edit
+orchestration::worker_sessions::workspace::language::pair::set::rename::tests::r1026_rename_evidence_cannot_be_rebound_to_a_different_source_or_replacement
+orchestration::worker_sessions::workspace::language::pair::set::rename::tests::r1026_rename_prohibits_hidden_text_and_bounds_the_projected_content_too
+orchestration::worker_sessions::workspace::language::pair::set::rename::tests::r1026_rename_rejects_reserved_sensitive_collision_and_ambiguous_symbols
+orchestration::worker_sessions::workspace::language::pair::set::rename::tests::r1026_rename_rejects_resource_edits_aliases_unknown_fields_repeated_files_and_stale_versions
+orchestration::worker_sessions::workspace::language::pair::set::rename::tests::r1026_single_header_rename_keeps_crlf_utf16_coordinates_and_unchanged_bytes
+orchestration::worker_sessions::workspace::protocol::rename_tests::r1026_preview_opens_only_the_selected_source_then_checks_definition_references_and_rename
+orchestration::worker_sessions::workspace::protocol::rename_tests::r1026_preview_stops_before_rename_for_incomplete_capabilities_or_mismatched_earlier_answers
+orchestration::worker_sessions::workspace::protocol::rename_tests::r1026_rename_rejects_unsolicited_work_duplicates_partial_edits_and_late_protocol_errors
 orchestration::worker_sessions::workspace::source::header::set::discovery::tests::r1016_discovery_bounds_all_declared_edges_and_denies_reused_or_sensitive_names_before_lookup
 orchestration::worker_sessions::workspace::source::header::set::discovery::tests::r1016_discovery_rejects_path_resolution_macros_invisible_marks_hidden_directives_and_large_inputs
 orchestration::worker_sessions::workspace::source::header::set::discovery::tests::r1016_frontier_returns_one_exact_depth_first_sibling_and_no_unverified_descendant
@@ -87,3 +97,7 @@ orchestration::worker_sessions::workspace::tests::header_flows::tree::navigation
 orchestration::worker_sessions::workspace::tests::header_flows::tree::navigation::r1006_no_foreign_selection_permission_endpoint_or_old_ticket_can_approve_the_display
 orchestration::worker_sessions::workspace::tests::header_flows::tree::navigation::r1006_owner_navigates_a_precise_use_and_definition_without_changing_any_worker_projection
 orchestration::worker_sessions::workspace::tests::header_flows::tree::navigation::r1006_ready_receipt_and_audit_commit_are_required_and_events_carry_only_the_view
+orchestration::worker_sessions::workspace::tests::header_flows::tree::rename::r1026_only_original_rename_scope_can_review_a_closed_set_of_one_to_eight_headers
+orchestration::worker_sessions::workspace::tests::header_flows::tree::rename::r1026_rename_does_not_accept_legacy_starts_missing_member_checks_or_subscriber_substitution
+orchestration::worker_sessions::workspace::tests::header_flows::tree::rename::r1026_rename_preview_requires_the_explicit_read_only_command_and_never_a_write_or_path_list
+orchestration::worker_sessions::workspace::tests::header_flows::tree::rename::r1026_rename_receipt_preserves_private_ownership_and_cannot_survive_restart_or_audit_changes

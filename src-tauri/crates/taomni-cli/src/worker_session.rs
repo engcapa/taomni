@@ -158,6 +158,11 @@ pub(super) fn parse(
         ("definition-result", Some(id)) => json!({"action":DEFINITION,"operationId":id}),
         ("references-result", Some(id)) => json!({"action":REFERENCES,"operationId":id}),
         ("rename-preview", Some(id)) => json!({"action":RENAME,"operationId":id}),
+        ("rename-with-headers-preview", Some(id))
+            if seen.contains("--json") && !seen.contains("--retry-request") && debug::id(id) =>
+        {
+            json!({"action":RENAME,"operationId":id,"view":"publicRename"})
+        }
         ("test-result", Some(id)) => json!({"action":TEST,"operationId":id}),
         ("tunnel-health", Some(id))
             if seen.contains("--json") && !seen.contains("--retry-request") =>
@@ -289,6 +294,9 @@ fn status(item: &Value) -> bool {
     let paired = item.get("view").is_some();
     (!paired
         || debug_steps::status(item)
+        || (item["view"] == "publicRename"
+            && item["action"] == RENAME
+            && item["operationId"].as_str().is_some_and(debug::id))
         || (matches!(
             item["view"].as_str(),
             Some("publicHeader" | "publicHeaders")
