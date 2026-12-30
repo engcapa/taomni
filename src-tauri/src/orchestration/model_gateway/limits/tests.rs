@@ -2,7 +2,7 @@ use super::*;
 use crate::orchestration::billing_identity::Identity;
 use axum::http::HeaderMap;
 
-fn login(provider: &str, account: &str, generation: i64) -> Login {
+pub(super) fn login(provider: &str, account: &str, generation: i64) -> Login {
     Login {
         identity: Identity {
             provider: provider.into(),

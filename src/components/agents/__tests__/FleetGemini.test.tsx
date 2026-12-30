@@ -35,6 +35,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.restoreAllMocks();
   vault.setState(vault.getInitialState(), true);
   setLocale(locale);
   window.history.replaceState({}, "", url);
@@ -405,4 +406,70 @@ it("does not offer a second question when the signed one-call protocol is used",
   absent(next("followup"));
   expect(el(next("accept"))).toBeEnabled();
   expect(el(next("fail"))).toBeEnabled();
+});
+
+async function limited(mode: string) {
+  await open("gemini-result&googleLimit=" + mode);
+  click("fleet-settings-btn");
+  fireEvent.change(await screen.findByTestId("fleet-login-provider"), { target: { value: "google-gemini" } });
+  click("fleet-login-read");
+  return screen.findByTestId(mode === "early" ? "fleet-login-result" : "fleet-limit-current");
+}
+
+it.each(["waiting", "reading", "early"])("will not authorize a Google request while %s", async (phase) => {
+  const row = await limited(phase);
+  expect(row).toHaveTextContent(phase === "reading" ? "Checking the wait time"
+    : phase === "early" ? "Could not verify" : "Wait until at least");
+  if (phase === "waiting") {
+    expect(row).toHaveTextContent("Google reported a quota limit");
+    expect(row).toHaveTextContent("does not reset those limits");
+    act(() => setLocale("zh-CN"));
+    expect(row).toHaveTextContent("同一项目更换密钥不会重置限额");
+  }
+  absent("fleet-limit-arm");
+  absent("fleet-limit-withdraw");
+  expect(calls()).toHaveLength(0);
+});
+
+it("keeps Google's quota decision personal, separate from delivery and one-shot on a lost reply", async () => {
+  const row = await limited("review");
+  expect(row).toHaveTextContent("Google reported a quota limit");
+  el("fleet-limit-arm").focus();
+  click("fleet-limit-arm");
+  const message = await screen.findByTestId("confirm-dialog-message");
+  for (const part of ["google-gemini", "b".repeat(16), "No request is sent now", "same project"]) {
+    expect(message).toHaveTextContent(part);
+  }
+  await act(async () => click("confirm-dialog-cancel"));
+  await waitFor(() => expect(el("fleet-limit-arm")).toHaveFocus());
+  click("fleet-limit-arm");
+  const approve = await screen.findByTestId(confirm);
+  await act(async () => { fireEvent.click(approve); fireEvent.click(approve); });
+  expect(await screen.findByTestId("fleet-login-result")).toHaveTextContent("Change not confirmed");
+  absent("fleet-limit-current");
+  absent("fleet-limit-arm");
+  const decisions = invoke.mock.calls.filter(([name, params]) =>
+    name === "orchestration_provider_accounts" && params.request.recheck);
+  expect(decisions).toHaveLength(1);
+  expect(decisions[0][1].request.recheck).toEqual({
+    slotRef: "c".repeat(64), review: "a".repeat(64), allow: true, confirmed: true,
+  });
+  expect(calls()).toHaveLength(0);
+});
+
+it.each(["lock", "hidden", "right"])("withdraws quota review on %s before any IPC decision", async (cause) => {
+  await limited("review");
+  click("fleet-limit-arm");
+  const approve = await screen.findByTestId(confirm);
+  act(() => {
+    if (cause === "lock") vault.setState({ state: "locked", securityEpoch: vault.getState().securityEpoch + 1 });
+    else if (cause === "right") fleet.setState({ capabilities: ["provider.accounts"] });
+    else {
+      vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+      document.dispatchEvent(new Event("visibilitychange"));
+    }
+  });
+  await waitFor(() => absent(confirm));
+  fireEvent.click(approve);
+  expect(invoke.mock.calls.filter(([name]) => name === "orchestration_provider_accounts")).toHaveLength(1);
 });

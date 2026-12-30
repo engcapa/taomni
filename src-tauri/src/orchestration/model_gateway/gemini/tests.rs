@@ -6,6 +6,8 @@ use rusqlite::params;
 
 #[path = "dialog_tests.rs"]
 pub(super) mod dialog_tests;
+#[path = "quota_tests.rs"]
+mod quota_tests;
 #[path = "stream_tests.rs"]
 mod stream_tests;
 

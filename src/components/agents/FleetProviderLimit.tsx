@@ -15,9 +15,11 @@ export function FleetProviderLimit({ limit, busy, onDecision }: Props) {
     : limit.phase === "waiting" ? limit.retryAtMs ?? limit.observedAtMs : null);
   const waiting = limit.phase === "waiting";
   const armed = limit.phase === "armed";
-  const reason = t(limit.cause === "quota" ? "orchestration.limitQuota"
+  const reason = limit.phase === "reading" ? "" : t(limit.cause === "resourceQuota" ? "orchestration.limitGoogleQuota"
+    : limit.cause === "quota" ? "orchestration.limitQuota"
     : limit.cause === "rate" ? "orchestration.limitRate" : "orchestration.limitUnknown");
   const info = elapsed ? t("orchestration.limitRefresh")
+    : limit.phase === "reading" ? t("orchestration.limitGoogleReading")
     : waiting ? t("orchestration.limitWait", { time: new Date(limit.retryAtMs ?? limit.observedAtMs).toLocaleString() })
     : armed && limit.expiresAtMs ? t("orchestration.limitArmed", { time: new Date(limit.expiresAtMs).toLocaleString() })
     : t(limit.phase === "checking" ? "orchestration.limitChecking" : "orchestration.limitReview");

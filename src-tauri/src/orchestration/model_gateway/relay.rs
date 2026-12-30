@@ -199,10 +199,24 @@ pub(super) async fn record_limit(
     receipt.classify(&revision, reason)
 }
 
-pub(super) fn gemini_limit(receipt: &mut Receipt, headers: &axum::http::HeaderMap) -> Result<()> {
+pub(super) fn gemini_limit(
+    receipt: &mut Receipt,
+    headers: &axum::http::HeaderMap,
+) -> Result<String> {
     let signal = super::limits::signal::Signal::read(headers, false, now_ms());
-    let revision = receipt.limited(&signal)?;
-    receipt.classify(&revision, super::limits::signal::Kind::Unknown)
+    receipt.limited(&signal)
+}
+
+pub(super) async fn google_limit(
+    receipt: &mut Receipt,
+    response: &mut reqwest::Response,
+) -> Result<()> {
+    if response.status() != StatusCode::TOO_MANY_REQUESTS {
+        return Err(denied());
+    }
+    let revision = gemini_limit(receipt, response.headers())?;
+    let details = super::limits::google::details(response).await;
+    receipt.google_details(&revision, details)
 }
 
 async fn forward(registration: Registration, permit: Arc<Permit>) -> Result<Response<Body>> {
@@ -227,9 +241,7 @@ async fn forward(registration: Registration, permit: Arc<Permit>) -> Result<Resp
         .map_err(|_| denied())?;
     if response.status() == StatusCode::TOO_MANY_REQUESTS {
         if manifest.gemini() {
-            // Respect Retry-After seconds but do not parse a Google error
-            // as a Messages or Responses classification or retry a turn.
-            gemini_limit(&mut receipt, response.headers())?;
+            google_limit(&mut receipt, &mut response).await?;
         } else {
             record_limit(&mut receipt, &mut response, manifest.responses()).await?;
         }

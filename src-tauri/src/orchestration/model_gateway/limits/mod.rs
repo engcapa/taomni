@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+pub(super) mod google;
 pub(super) mod signal;
 use signal::{Kind, Signal};
 #[cfg(test)]
@@ -45,6 +46,9 @@ struct Hold {
     // shorter cooldown. Neither can an unrelated successful request.
     manual: bool,
     trial: Option<String>,
+    // Expiring local reads, never provider request identifiers or bodies.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    google_reads: std::collections::BTreeMap<String, i64>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -103,7 +107,10 @@ impl Hold {
     fn bump(&mut self) {
         self.revision = Uuid::new_v4().to_string();
     }
-    fn checking(&self, s: &OrchestrationStore) -> Result<bool> {
+    fn checking(&self, s: &OrchestrationStore, now: i64) -> Result<bool> {
+        if self.google_reads.values().any(|&expires| now < expires) {
+            return Ok(true);
+        }
         let Some(op) = &self.trial else {
             return Ok(false);
         };
@@ -130,7 +137,7 @@ pub(in crate::orchestration) fn waiting(
     if hold.expired(now) {
         return Ok(false);
     }
-    if hold.waiting(now) || hold.checking(s)? {
+    if hold.waiting(now) || hold.checking(s, now)? {
         return Ok(true);
     }
     Ok(
@@ -177,6 +184,11 @@ impl Scope {
             h.observed <= 0
                 || h.retry_at.is_some_and(|t| t <= h.observed)
                 || Uuid::parse_str(&h.revision).is_err()
+                || (self.source != "generateContent"
+                    && (h.cause == Kind::ResourceQuota || !h.google_reads.is_empty()))
+                || (self.source == "generateContent"
+                    && !matches!(h.cause, Kind::ResourceQuota | Kind::Unknown))
+                || (!h.google_reads.is_empty() && (!h.manual || h.trial.is_some()))
                 || (!h.manual && h.cause == Kind::Rate && h.retry_at.is_none())
         }) {
             return Err(denied());
@@ -218,7 +230,9 @@ impl Scope {
             });
         };
         let trial = !h.expired(now);
-        if trial && (h.waiting(now) || h.checking(s)? || self.grant(s, owner, &h, now)?.is_none()) {
+        if trial
+            && (h.waiting(now) || h.checking(s, now)? || self.grant(s, owner, &h, now)?.is_none())
+        {
             return Err(blocked());
         }
         Ok(Stamp {
@@ -313,13 +327,30 @@ impl Scope {
             .filter(|h| !h.expired(signal.at) && h.trial.as_deref() != Some(op));
         let retry_at = signal.after.max(prior.as_ref().and_then(|h| h.retry_at));
         let observed = signal.at;
+        let revision = Uuid::new_v4().to_string();
+        let google = self.source == "generateContent";
+        let mut google_reads = prior
+            .as_ref()
+            .map(|h| h.google_reads.clone())
+            .unwrap_or_default();
+        if google {
+            google_reads.retain(|_, expires| *expires > observed);
+            google_reads.insert(
+                revision.clone(),
+                observed
+                    .checked_add(google::READ_FENCE_MS)
+                    .ok_or_else(denied)?,
+            );
+        }
         let hold = Hold {
             observed,
             retry_at,
             cause: Kind::Unknown,
-            revision: Uuid::new_v4().to_string(),
+            revision,
+            google_reads,
             trial: None,
-            manual: signal.after.is_none()
+            manual: google
+                || signal.after.is_none()
                 || prior
                     .is_some_and(|h| h.manual || h.cause != Kind::Rate || h.observed > observed),
         };
@@ -339,6 +370,9 @@ impl Scope {
         let Some(mut h) = self.hold(s)? else {
             return Ok(());
         };
+        if self.source == "generateContent" || kind == Kind::ResourceQuota {
+            return Err(denied());
+        }
         if kind == Kind::Unknown || h.revision != revision || h.cause != Kind::Unknown {
             return Ok(());
         }
@@ -373,7 +407,9 @@ impl Scope {
         let ready = self.grant(s, Some(owner), &h, now)?;
         let phase = if h.waiting(now) {
             "waiting"
-        } else if h.checking(s)? {
+        } else if h.google_reads.values().any(|&expires| now < expires) {
+            "reading"
+        } else if h.checking(s, now)? {
             "checking"
         } else if ready.is_some() {
             "armed"
@@ -401,11 +437,12 @@ impl Scope {
             .hold(s)?
             .filter(|h| !h.expired(now) && !h.waiting(now))
             .ok_or_else(blocked)?;
-        if h.checking(s)? || self.grant(s, Some(owner), &h, now)?.is_some() == allow {
+        if h.checking(s, now)? || self.grant(s, Some(owner), &h, now)?.is_some() == allow {
             return Err(blocked());
         }
         h.bump();
         h.trial = None;
+        h.google_reads.clear();
         remove(s, &self.permit())?;
         if allow {
             let grant = Permit {

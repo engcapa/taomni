@@ -66,6 +66,26 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
       revoke();
     };
   }, [disabled, passed]);
+  const checking = useRef<AbortController | null>(null);
+  useLayoutEffect(() => {
+    const cancel = () => { if (document.hidden || disabled) checking.current?.abort(); };
+    cancel();
+    document.addEventListener("visibilitychange", cancel);
+    return () => {
+      document.removeEventListener("visibilitychange", cancel);
+      checking.current?.abort();
+    };
+  }, [disabled]);
+
+  function accountLive(controller: AbortController) {
+    const state = useOrchestrationStore.getState();
+    const vault = useVaultStore.getState();
+    return active.current && !disabled && !document.hidden && !controller.signal.aborted
+      && state.connected && state.generation === generation && state.windowLabel === "main"
+      && state.capabilities.includes("provider.accounts")
+      && (provider !== "google-gemini" || state.capabilities.includes("model.gemini"))
+      && vault.securityEpoch === sourceEpoch && vault.state !== "locked" && !vault.requiresUnlock && !vault.transitionPending;
+  }
   const describe = (item: Identity) => t("orchestration.loginIdentity", {
     alias: item.accountAlias, instance: item.instanceAlias, generation: item.credentialGeneration,
   }) + (item.modelBroker ? " · " + t("orchestration.modelAccount") + " · " + (item.ceiling
@@ -135,17 +155,21 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
     if (pending.current || disabled || !report || !current?.limit
       || current.limit.phase !== (allow ? "review" : "armed")) return;
     const controller = new AbortController();
-    decision.current = controller;
+    if (!accountLive(controller)) return;
+    checking.current = controller;
     pending.current = true;
     const title = t(allow ? "orchestration.limitAllow" : "orchestration.limitCancel");
     try {
       const confirmed = await confirmAppDialog({
         title, danger: true, confirmLabel: title, signal: controller.signal,
-        message: t(allow ? "orchestration.limitAllowConfirm" : "orchestration.limitCancelConfirm", {
-          alias: current.accountAlias, version: current.credentialGeneration, provider,
-        }),
+        message: [
+          t(allow ? "orchestration.limitAllowConfirm" : "orchestration.limitCancelConfirm", {
+            alias: current.accountAlias, version: current.credentialGeneration, provider,
+          }),
+          allow && current.limit.cause === "resourceQuota" && t("orchestration.limitGoogleQuota"),
+        ].filter(Boolean).join("\n"),
       });
-      if (!confirmed || !active.current || controller.signal.aborted) return;
+      if (!confirmed || !accountLive(controller)) return;
       setBusy("limit");
       setStatus(undefined);
       const recheck = { review: report.review, slotRef: current.slotRef, allow, confirmed };
@@ -153,14 +177,14 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
         request: { generation, provider, recheck },
       });
       if (!active.current) return;
-      if (!recheckApplied(report, reply, current, allow)) throw new Error();
+      if (!accountLive(controller) || !recheckApplied(report, reply, current, allow)) throw new Error();
       setReport(reply);
       setStatus(allow ? "armed" : "withdrawn");
     } catch {
       if (active.current) { reset(); setStatus("unknown"); }
     } finally {
       pending.current = false;
-      decision.current = null;
+      checking.current = null;
       if (active.current) setBusy(undefined);
     }
   }
@@ -177,14 +201,7 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
     const controller = new AbortController();
     nextDecision.current = controller;
     pending.current = true;
-    const usable = () => {
-      const state = useOrchestrationStore.getState();
-      const vault = useVaultStore.getState();
-      return active.current && !document.hidden && !controller.signal.aborted
-        && state.connected && state.generation === generation && state.windowLabel === "main"
-        && state.capabilities.includes("provider.accounts") && state.capabilities.includes("provider.nextWindow")
-        && vault.securityEpoch === sourceEpoch && vault.state !== "locked" && !vault.requiresUnlock && !vault.transitionPending;
-    };
+    const usable = () => accountLive(controller) && useOrchestrationStore.getState().capabilities.includes("provider.nextWindow");
     const title = t("orchestration.loginFutureBook");
     let submitted = false;
     try {

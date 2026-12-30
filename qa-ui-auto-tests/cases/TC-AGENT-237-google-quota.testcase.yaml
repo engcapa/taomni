@@ -1,0 +1,453 @@
+id: TC-AGENT-237
+title: Review a Google project quota hold before allowing one new check
+description: Read a bounded Gemini hold in the owner window. Keep checks unavailable while details are pending or the retry time
+  is in the future. Do not resend an earlier request or assume a permission survived a missing receipt.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 210
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=gemini-result&googleLimit=reading
+- vault_first_run: qa-agent-237
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-login-provider"]'
+- select_option:
+    selector: '[data-testid="fleet-login-provider"]'
+    value: google-gemini
+- assert_text:
+    selector: '[data-testid="fleet-gemini-account"]'
+    contains: signed Gemini API account
+- press:
+    selector: '[data-testid="fleet-login-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limit-current"]'
+- assert_text:
+    selector: '[data-testid="fleet-limit-current"]'
+    contains: Checking the wait time in Google
+- assert_text:
+    selector: '[data-testid="fleet-limit-current"]'
+    contains: No request will be retried
+- assert_not_visible: '[data-testid="fleet-limit-arm"]'
+- assert_not_visible: '[data-testid="fleet-limit-withdraw"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=gemini-result&googleLimit=waiting
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-login-provider"]'
+- select_option:
+    selector: '[data-testid="fleet-login-provider"]'
+    value: google-gemini
+- assert_text:
+    selector: '[data-testid="fleet-gemini-account"]'
+    contains: signed Gemini API account
+- press:
+    selector: '[data-testid="fleet-login-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limit-current"]'
+- assert_text:
+    selector: '[data-testid="fleet-limit-current"]'
+    contains: Google reported a quota limit
+- assert_text:
+    selector: '[data-testid="fleet-limit-current"]'
+    contains: same project does not reset
+- assert_text:
+    selector: '[data-testid="fleet-limit-current"]'
+    contains: Gemini generateContent and streamGenerateContent
+- assert_text:
+    selector: '[data-testid="fleet-limit-current"]'
+    contains: Wait until at least
+- assert_text:
+    selector: '[data-testid="fleet-limit-current"]'
+    contains: Earlier requests will not be replayed
+- assert_not_visible: '[data-testid="fleet-limit-arm"]'
+- assert_not_visible: '[data-testid="fleet-limit-withdraw"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=gemini-result&googleLimit=early
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-login-provider"]'
+- select_option:
+    selector: '[data-testid="fleet-login-provider"]'
+    value: google-gemini
+- assert_text:
+    selector: '[data-testid="fleet-gemini-account"]'
+    contains: signed Gemini API account
+- press:
+    selector: '[data-testid="fleet-login-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-login-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-result"]'
+    contains: Could not verify
+- assert_not_visible: '[data-testid="fleet-limit-current"]'
+- assert_not_visible: '[data-testid="fleet-limit-arm"]'
+- assert_not_visible: '[data-testid="fleet-limit-withdraw"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=gemini-result&googleLimit=review
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-login-provider"]'
+- select_option:
+    selector: '[data-testid="fleet-login-provider"]'
+    value: google-gemini
+- assert_text:
+    selector: '[data-testid="fleet-gemini-account"]'
+    contains: signed Gemini API account
+- press:
+    selector: '[data-testid="fleet-login-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limit-arm"]'
+- assert_text:
+    selector: '[data-testid="fleet-limit-current"]'
+    contains: Google reported a quota limit
+- press:
+    selector: '[data-testid="fleet-limit-arm"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: google-gemini
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: bbbbbbbbbbbbbbbb
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: credential revision 1
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: No request is sent now
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: same project
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-limit-arm"]'
+- assert_not_visible: '[data-testid="fleet-login-result"]'
+- press:
+    selector: '[data-testid="fleet-limit-arm"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-confirm"]'
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-login-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-result"]'
+    contains: Change not confirmed
+- assert_not_visible: '[data-testid="fleet-limit-current"]'
+- assert_not_visible: '[data-testid="fleet-limit-arm"]'
+- assert_not_visible: '[data-testid="fleet-limit-withdraw"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Read the hold while checking the structured provider details without treating that read as a new send.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 9
+    - 11
+    checkpoints:
+    - step: 3
+      expectation: Use the isolated owner profile.
+    - step: 5
+      expectation: Select the original task.
+    - step: 8
+      expectation: Use the real provider settings entry point.
+    - step: 10
+      expectation: Require the dedicated Google credential.
+    - step: 12
+      expectation: Read the active account only.
+    - step: 13
+      expectation: Do not infer an allowance before reading the response.
+    - step: 14
+      expectation: The original effect remains failed.
+    - step: 15
+      expectation: Do not offer a new availability check.
+    - step: 16
+      expectation: No permission is armed.
+    - step: 17
+      expectation: The owner can read a fresh account state.
+    results:
+    - 3
+    - 5
+    - 8
+    - 10
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 17
+  - id: R2
+    requirement: Separate a Google project limit from billing and keep the later time.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 18
+    - 20
+    - 22
+    - 23
+    - 25
+    - 27
+    checkpoints:
+    - step: 19
+      expectation: Use the isolated owner profile.
+    - step: 21
+      expectation: Select the original task.
+    - step: 24
+      expectation: Use the real provider settings entry point.
+    - step: 26
+      expectation: Require the dedicated Google credential.
+    - step: 28
+      expectation: The project quota is visible.
+    - step: 29
+      expectation: Explain the exact provider, account boundary and wait.
+    - step: 30
+      expectation: Explain the exact provider, account boundary and wait.
+    - step: 31
+      expectation: Explain the exact provider, account boundary and wait.
+    - step: 32
+      expectation: Explain the exact provider, account boundary and wait.
+    - step: 33
+      expectation: Explain the exact provider, account boundary and wait.
+    - step: 34
+      expectation: Do not offer a new availability check.
+    - step: 35
+      expectation: No permission is armed.
+    - step: 36
+      expectation: The owner can read a fresh account state.
+    results:
+    - 19
+    - 21
+    - 24
+    - 26
+    - 28
+    - 29
+    - 30
+    - 31
+    - 32
+    - 33
+    - 34
+    - 35
+    - 36
+  - id: R3
+    requirement: Reject an early release even if the account projection requests manual review.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 37
+    - 39
+    - 41
+    - 42
+    - 44
+    - 46
+    checkpoints:
+    - step: 38
+      expectation: Use the isolated owner profile.
+    - step: 40
+      expectation: Select the original task.
+    - step: 43
+      expectation: Use the real provider settings entry point.
+    - step: 45
+      expectation: Require the dedicated Google credential.
+    - step: 47
+      expectation: An inconsistent receipt cannot be used.
+    - step: 48
+      expectation: A later retry time takes precedence.
+    - step: 49
+      expectation: Discard the unverified projection.
+    - step: 50
+      expectation: Do not offer a new availability check.
+    - step: 51
+      expectation: No permission is armed.
+    - step: 52
+      expectation: The owner can read a fresh account state.
+    results:
+    - 38
+    - 40
+    - 43
+    - 45
+    - 47
+    - 48
+    - 49
+    - 50
+    - 51
+    - 52
+  - id: R4
+    requirement: After the wait require personal approval, check cancellation and refuse a missing receipt.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 53
+    - 55
+    - 57
+    - 58
+    - 60
+    - 62
+    - 65
+    - 72
+    - 75
+    - 77
+    checkpoints:
+    - step: 54
+      expectation: Use the isolated owner profile.
+    - step: 56
+      expectation: Select the original task.
+    - step: 59
+      expectation: Use the real provider settings entry point.
+    - step: 61
+      expectation: Require the dedicated Google credential.
+    - step: 63
+      expectation: Use a new decision after the hold.
+    - step: 64
+      expectation: Do not forget the original reason.
+    - step: 66
+      expectation: The owner window holds the decision.
+    - step: 67
+      expectation: Verify the alias, project quota and separated delivery.
+    - step: 68
+      expectation: Verify the alias, project quota and separated delivery.
+    - step: 69
+      expectation: Verify the alias, project quota and separated delivery.
+    - step: 70
+      expectation: Verify the alias, project quota and separated delivery.
+    - step: 71
+      expectation: Verify the alias, project quota and separated delivery.
+    - step: 73
+      expectation: Cancellation returns to the same account.
+    - step: 74
+      expectation: No writer was called on cancellation.
+    - step: 76
+      expectation: Require another decision.
+    - step: 78
+      expectation: A browser fixture cannot attest a native account permission.
+    - step: 79
+      expectation: Do not assume success or repeat the request.
+    - step: 80
+      expectation: A fresh read is necessary.
+    - step: 81
+      expectation: Do not offer a new availability check.
+    - step: 82
+      expectation: No permission is armed.
+    - step: 83
+      expectation: The owner can read a fresh account state.
+    results:
+    - 54
+    - 56
+    - 59
+    - 61
+    - 63
+    - 64
+    - 66
+    - 67
+    - 68
+    - 69
+    - 70
+    - 71
+    - 73
+    - 74
+    - 76
+    - 78
+    - 79
+    - 80
+    - 81
+    - 82
+    - 83
+  visual:
+  - check: Review translated project limits, local times, focus and window ownership
+    method: manual
+    reason: Verify keyboard navigation, both themes, IME and narrow font-size endpoints for the account review.
+  native:
+  - check: Verify a real Gemini hold and independent permission
+    method: external
+    reason: With an explicitly authorized disposable Google project, capture redacted HTTP status, delay and quota detail for normal
+      and streaming requests. Verify a single failed effect with no retry or synthetic payment.
+  - check: Verify a real Gemini hold and independent permission
+    method: external
+    reason: Test concurrent limits, credential changes, cancellation, restart and Vault lock. Require explicit separate approval
+      before any new availability check or billed model request.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

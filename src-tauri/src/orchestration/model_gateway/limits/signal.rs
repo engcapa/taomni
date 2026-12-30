@@ -8,6 +8,7 @@ use std::time::Duration;
 #[serde(rename_all = "camelCase")]
 pub(in crate::orchestration::model_gateway) enum Kind {
     Unknown,
+    ResourceQuota,
     Quota,
     Rate,
 }
@@ -121,6 +122,15 @@ pub(in crate::orchestration::model_gateway) async fn reason(
     response: &mut reqwest::Response,
     responses: bool,
 ) -> Kind {
+    body(response)
+        .await
+        .as_deref()
+        .map_or(Kind::Unknown, |bytes| classify(bytes, responses))
+}
+
+// Both paths use the same byte limit, MIME check and deadline. The
+// response is never logged, forwarded, or deserialized as an API success.
+pub(super) async fn body(response: &mut reqwest::Response) -> Option<zeroize::Zeroizing<Vec<u8>>> {
     const MAX: usize = 16 * 1024;
     if response.headers().contains_key("content-encoding")
         || single(response.headers(), "content-type")
@@ -129,19 +139,20 @@ pub(in crate::orchestration::model_gateway) async fn reason(
             .content_length()
             .is_some_and(|size| size > MAX as u64)
     {
-        return Kind::Unknown;
+        return None;
     }
     let read = async {
         let mut buf = zeroize::Zeroizing::new(Vec::new());
         loop {
             match response.chunk().await {
                 Ok(Some(chunk)) if buf.len() + chunk.len() <= MAX => buf.extend_from_slice(&chunk),
-                Ok(None) => return classify(&buf, responses),
-                _ => return Kind::Unknown,
+                Ok(None) => return Some(buf),
+                _ => return None,
             }
         }
     };
     tokio::time::timeout(Duration::from_secs(2), read)
         .await
-        .unwrap_or(Kind::Unknown)
+        .ok()
+        .flatten()
 }

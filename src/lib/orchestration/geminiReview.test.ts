@@ -5,6 +5,7 @@ import { accepted, canReviewModel, validReport, type ModelPreview, type ModelRep
 import { accountProvider } from "./periodRollover";
 import { readAccountEvidence } from "./providerAccountEvidence";
 import { matches, type Catalog } from "./providerAccounts";
+import { validLimit } from "./providerLimit";
 import { planScope } from "./runPlan";
 
 const invoke = vi.hoisted(() => vi.fn());
@@ -194,4 +195,22 @@ it("does not turn an ordinary acceptance or another plan into a follow-up receip
     { question: "Different" }, { expiresAtMs: 1 }, { review }, { contextReview: review }, { limitNano: "3100" },
     { taskId: target.taskId }, { runId: "run" }, { status: "started" }, { answer: follow.text },
   ]) expect(nextReceipt({ ...record, next: { ...next, ...change } }, follow, question)).toBeNull();
+});
+
+it("accepts quota details only for the verified Google endpoint and never an early release", () => {
+  const limit = { phase: "waiting" as const, cause: "resourceQuota" as const, revision: operationId,
+    source: "generateContent" as const, observedAtMs: Date.now() - 2000, retryAtMs: Date.now() + 60000,
+    expiresAtMs: null };
+  expect(matches({ ...catalog, items: [{ ...entry, limit }] }, "gen", provider)).toBe(true);
+  expect(validLimit(limit, provider, false)).toBe(false);
+  for (const phase of ["review", "checking", "reading", "armed"] as const) {
+    expect(validLimit({ ...limit, phase }, provider, true)).toBe(false);
+  }
+  for (const source of ["messages", "responses"] as const) {
+    const agent = source === "messages" ? "claude-code" : "codex";
+    expect(validLimit({ ...limit, source }, agent, true)).toBe(false);
+    expect(validLimit({ ...limit, source, cause: "unknown", phase: "reading" }, agent, true)).toBe(false);
+  }
+  expect(validLimit({ ...limit, phase: "review", retryAtMs: Date.now() - 100 }, provider, true)).toBe(true);
+  expect(validLimit({ ...limit, phase: "reading", cause: "unknown", retryAtMs: null }, provider, true)).toBe(true);
 });

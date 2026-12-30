@@ -279,6 +279,15 @@ impl Receipt {
         self.owner
             .commit(|store| self.limits.classify(store, revision, kind, now_ms()))
     }
+    pub(super) fn google_details(
+        &self,
+        revision: &str,
+        details: Option<super::limits::google::Details>,
+    ) -> Result<()> {
+        self.owner
+            .commit(|s| self.limits.google_details(s, revision, details, now_ms()))
+    }
+
     fn finish(
         &mut self,
         status: &str,

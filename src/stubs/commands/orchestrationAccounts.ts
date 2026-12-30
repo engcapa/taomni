@@ -14,9 +14,17 @@ export function accountFixture(args: Record<string, unknown>, generation: string
   const mode = new URLSearchParams(window.location.search).get("fleetFixture");
   if ((mode === "gemini-review" || mode === "gemini-result") && request?.generation === generation
     && request.provider === "google-gemini" && Object.keys(request).length === 2) {
+    const quota = new URLSearchParams(location.search).get("googleLimit");
+    const held = quota === "waiting" || quota === "review" || quota === "reading" || quota === "early";
+    const limit = {
+      phase: quota === "early" ? "review" : quota, source: "generateContent", revision: crypto.randomUUID(),
+      cause: quota === "reading" ? "unknown" : "resourceQuota",
+      observedAtMs: Date.now() - 60000, expiresAtMs: null,
+      retryAtMs: quota === "reading" ? null : quota === "review" ? Date.now() - 1000 : Date.now() + 120000,
+    };
     return { generation, provider: request.provider, unavailable: 0, requiresSelection: false, review: "a".repeat(64),
       items: [{ slotRef: "c".repeat(64), accountAlias: "b".repeat(16), instanceAlias: "a".repeat(16),
-        credentialGeneration: "1", active: false, modelBroker: true,
+        credentialGeneration: "1", active: held, modelBroker: true, ...(held ? { limit } : {}),
         ceiling: { requestNanoUsd: "20000000", requests: 1, totalNanoUsd: "20000000" } }] };
   }
   if ((mode !== "account-review" && mode !== "account-rotation" && mode !== "account-limits")
