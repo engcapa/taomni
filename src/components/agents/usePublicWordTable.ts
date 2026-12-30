@@ -43,7 +43,9 @@ export function usePublicWordTable(props: Session) {
   const pending = useRef<Action | undefined>(undefined);
   const selection = useRef<Audience | undefined>(undefined);
   const checking = useRef<Promise<void> | undefined>(undefined);
-  const expired = useDeadline((view ?? file)?.expiresAtMs);
+  const deadline = (view ?? file)?.expiresAtMs;
+  const expired = useDeadline(deadline);
+  const pastDeadline = () => deadline != null && Date.now() >= deadline;
   const open = history?.find((item) => item.dispatchId === task.activeDispatchId && unclaimed(item));
   const complete = consent.content && consent.recipient;
 
@@ -142,13 +144,19 @@ export function usePublicWordTable(props: Session) {
     let timer: number;
     const inspect = async () => {
       if (stopped || !current(id, true)) return;
+      // On resume the inspection timer can run before the deadline timer.
+      // Compare the original clock before checking and again on return.
+      if (pastDeadline()) return discard("expired");
       const operation = checkWord(target, file, view);
       checking.current = operation;
       try {
         await operation;
-        if (!stopped && current(id, true)) timer = window.setTimeout(() => void inspect(), 1800);
+        if (!stopped && current(id, true)) {
+          if (pastDeadline()) return discard("expired");
+          timer = window.setTimeout(() => void inspect(), 1800);
+        }
       } catch {
-        if (!stopped && current(id)) discard("failed");
+        if (!stopped && current(id)) discard(pastDeadline() ? "expired" : "failed");
       } finally {
         if (checking.current === operation) checking.current = undefined;
       }
@@ -160,6 +168,7 @@ export function usePublicWordTable(props: Session) {
   async function perform(kind: Action) {
     const opening = kind === "choose" || kind === "preview" || kind === "deliver";
     if (pending.current || !current(request.current, opening) || (opening && (!history || open))) return;
+    if (opening && pastDeadline()) return discard("expired");
     if (kind === "choose" && selection.current) return;
     if (kind === "preview" && (!file || view || !publicWordArea(range, file.file.tables[Number(table) - 1]))) {
       setInvalid(true);
@@ -185,8 +194,20 @@ export function usePublicWordTable(props: Session) {
         setFocus("table");
         return;
       }
-      if (checking.current) await checking.current;
+      if (checking.current) {
+        try {
+          await checking.current;
+        } catch {
+          if (!current(id, opening)) return;
+          pending.current = undefined;
+          return discard(pastDeadline() ? "expired" : "failed");
+        }
+      }
       if (!current(id, opening)) return;
+      if (opening && pastDeadline()) {
+        pending.current = undefined;
+        return discard("expired");
+      }
       const original = selection.current;
       if (kind === "preview" && original && file) {
         const offer = await reviewWord(original, file, Number(table), range);

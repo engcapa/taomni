@@ -347,3 +347,83 @@ it("keeps the same recipient and raw text when the owner switches languages", as
   expect(id("choose")).toHaveTextContent("选择要分享的 DOCX");
   expect(requests("startPublicTable")).toEqual([]);
 });
+
+it("treats a poll waking after the review deadline as expired and erases the original table", async () => {
+  await open("&wordShort=1");
+  const timers = vi.spyOn(window, "setTimeout");
+  try {
+    await preview();
+    click("recipient-check");
+    const before = requests("check").length;
+    const pending = timers.mock.calls.filter(([, delay]) => delay === 1800).at(-1)?.[0];
+    if (typeof pending !== "function") throw new Error("Missing review check");
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 5000);
+    try {
+      await act(async () => { await pending(); });
+    } finally {
+      now.mockRestore();
+    }
+    expect(requests("check")).toHaveLength(before);
+  } finally {
+    timers.mockRestore();
+  }
+  expect(id("notice")).toHaveTextContent("The review ended");
+  expect(absent("values")).toBeNull();
+  expect(absent("source")).toBeNull();
+  expect(requests("dismiss")).toHaveLength(1);
+  expect(requests("startPublicTable")).toEqual([]);
+});
+
+it("expires a checked table before delivery if the window resumes after its deadline", async () => {
+  await open("&wordShort=1");
+  await preview();
+  click("content");
+  click("recipient-check");
+  expect(id("allow")).toBeEnabled();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 5000);
+  try {
+    await act(async () => { click("allow"); });
+  } finally {
+    clock.mockRestore();
+  }
+  expect(id("notice")).toHaveTextContent("The review ended");
+  expect(absent("values")).toBeNull();
+  expect(absent("source")).toBeNull();
+  expect(requests("dismiss")).toHaveLength(1);
+  expect(requests("startPublicTable")).toEqual([]);
+});
+
+it("keeps a delivery waiting for the original check from becoming an uncertain write after expiry", async () => {
+  await open("&wordShort=1");
+  const timers = vi.spyOn(window, "setTimeout");
+  try {
+    await preview();
+    click("content");
+    click("recipient-check");
+    const inspect = timers.mock.calls.filter(([, delay]) => delay === 1800).at(-1)?.[0];
+    if (typeof inspect !== "function") throw new Error("Missing review check");
+    let deny!: () => void;
+    const hold = new Promise<never>((_, reject) => {
+      deny = () => reject(new Error("Review no longer valid"));
+    });
+    invoke.mockImplementationOnce(() => hold);
+    const pending = inspect();
+    expect(invoke.mock.calls.at(-1)?.[1].request.command.type).toBe("check");
+    click("allow");
+    expect(requests("startPublicTable")).toHaveLength(0);
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 5000);
+    try {
+      await act(async () => { deny(); await pending; });
+    } finally {
+      clock.mockRestore();
+    }
+    expect(id("notice")).toHaveTextContent("The review ended");
+    expect(requests("startPublicTable")).toHaveLength(0);
+    expect(requests("dismiss")).toHaveLength(1);
+    expect(absent("values")).toBeNull();
+    expect(absent("source")).toBeNull();
+    expect(id("choose")).toHaveFocus();
+  } finally {
+    timers.mockRestore();
+  }
+});

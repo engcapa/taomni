@@ -1,7 +1,7 @@
 id: TC-AGENT-WORD-01
 title: Retire stale public DOCX reviews and reconcile uncertain Worker delivery
-description: Exercise independent task changes, pending cancellation, malformed area, expiry, source changes, lost replies
-  and irreversible collection. Keep new authority separate from any retired selection.
+description: Exercise independent task changes, pending cancellation, malformed area, expiry, source changes, lost replies and
+  irreversible collection. Keep new authority separate from any retired selection.
 modes:
 - browser
 covers:
@@ -149,11 +149,18 @@ steps:
     value: B1:B2
 - click: '[data-testid="fleet-word-public-preview"]'
 - wait_for: '[data-testid="fleet-word-public-values"]'
+- press:
+    selector: '[data-testid="fleet-word-public-recipient-check"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-word-public-allow"]'
 - wait_for: '[data-testid="fleet-word-public-notice"]'
 - assert_text:
     selector: '[data-testid="fleet-word-public-notice"]'
     contains: The review ended
 - assert_not_visible: '[data-testid="fleet-word-public-values"]'
+- assert_not_visible: '[data-testid="fleet-word-public-source"]'
+- assert_not_visible: '[data-testid="fleet-word-public-allow"]'
+- assert_focus_on: '[data-testid="fleet-word-public-choose"]'
 - assert_no_runtime_errors: null
 - open: ${cfg.app.base_url}/?fleetFixture=public-word-table&wordLost=1&wordRevokeLost=1
 - click: '[data-testid="home-open-agents"]'
@@ -348,7 +355,8 @@ verification:
     - 59
     - 60
   - id: R2
-    requirement: Withhold forged or changed cells and require fresh selection after expiry.
+    requirement: Reject changed cells. Erase the original selection and consent at expiry, even if the verification timer runs
+      first.
     ui_standard:
     - UI-A11Y-02
     - UI-A11Y-03
@@ -358,6 +366,9 @@ verification:
     - UI-I18N-01
     - UI-KEY-01
     - UI-INP-01
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
     actions:
     - 61
     - 62
@@ -380,6 +391,7 @@ verification:
     - 94
     - 95
     - 96
+    - 98
     checkpoints:
     - step: 63
       expectation: The public DOCX task is available.
@@ -413,13 +425,21 @@ verification:
       expectation: The original selection appears.
     - step: 97
       expectation: The chosen cells are visible for review.
-    - step: 98
-      expectation: The short review expires automatically.
     - step: 99
-      expectation: A fresh selection is required.
+      expectation: Recipient agreement alone cannot deliver the table.
     - step: 100
-      expectation: The expired cells are gone.
+      expectation: The short review expires automatically.
     - step: 101
+      expectation: A fresh selection is required.
+    - step: 102
+      expectation: The expired cells are gone.
+    - step: 103
+      expectation: The expired source label is gone.
+    - step: 104
+      expectation: No stale delivery control survives.
+    - step: 105
+      expectation: The original file chooser can be opened again.
+    - step: 106
       expectation: No runtime errors or unhandled stale replies.
     results:
     - 63
@@ -438,10 +458,14 @@ verification:
     - 91
     - 93
     - 97
-    - 98
     - 99
     - 100
     - 101
+    - 102
+    - 103
+    - 104
+    - 105
+    - 106
   - id: R3
     requirement: Reconcile unknown start and withdrawal replies by reading history, then distinguish a consumed result.
     ui_standard:
@@ -456,114 +480,115 @@ verification:
     - UI-CHK-02
     - UI-CHK-03
     actions:
-    - 102
-    - 103
-    - 105
     - 107
-    - 109
-    - 110
-    - 111
-    - 113
-    - 115
-    - 116
-    - 120
-    - 122
-    - 125
-    - 127
-    - 128
-    - 130
-    - 132
-    - 134
-    - 135
-    - 136
-    - 138
-    - 140
-    - 141
-    checkpoints:
-    - step: 104
-      expectation: The public DOCX task is available.
-    - step: 106
-      expectation: The active Worker can receive one new review.
-    - step: 108
-      expectation: The original selection appears.
-    - step: 112
-      expectation: The chosen cells are visible for review.
-    - step: 114
-      expectation: Content approval alone is insufficient.
-    - step: 117
-      expectation: The start response was lost.
-    - step: 118
-      expectation: An explicit readback is required.
-    - step: 119
-      expectation: A lost receipt cannot be retried.
-    - step: 121
-      expectation: History resolves the original operation.
-    - step: 123
-      expectation: The withdrawal response was lost.
-    - step: 124
-      expectation: Withdrawal also requires readback.
-    - step: 126
-      expectation: Readback proves withdrawal without authorizing a second request.
-    - step: 129
-      expectation: The public DOCX task is available.
-    - step: 131
-      expectation: The active Worker can receive one new review.
-    - step: 133
-      expectation: The original selection appears.
-    - step: 137
-      expectation: The chosen cells are visible for review.
-    - step: 139
-      expectation: Content approval alone is insufficient.
-    - step: 142
-      expectation: The result was collected and cannot be recalled.
-    - step: 143
-      expectation: Consumed cells cannot be withdrawn.
-    - step: 144
-      expectation: History never replays the disclosure.
-    - step: 145
-      expectation: No runtime errors or unhandled stale replies.
-    results:
-    - 104
-    - 106
     - 108
+    - 110
     - 112
     - 114
-    - 117
+    - 115
+    - 116
     - 118
-    - 119
+    - 120
     - 121
+    - 125
+    - 127
+    - 130
+    - 132
+    - 133
+    - 135
+    - 137
+    - 139
+    - 140
+    - 141
+    - 143
+    - 145
+    - 146
+    checkpoints:
+    - step: 109
+      expectation: The public DOCX task is available.
+    - step: 111
+      expectation: The active Worker can receive one new review.
+    - step: 113
+      expectation: The original selection appears.
+    - step: 117
+      expectation: The chosen cells are visible for review.
+    - step: 119
+      expectation: Content approval alone is insufficient.
+    - step: 122
+      expectation: The start response was lost.
+    - step: 123
+      expectation: An explicit readback is required.
+    - step: 124
+      expectation: A lost receipt cannot be retried.
+    - step: 126
+      expectation: History resolves the original operation.
+    - step: 128
+      expectation: The withdrawal response was lost.
+    - step: 129
+      expectation: Withdrawal also requires readback.
+    - step: 131
+      expectation: Readback proves withdrawal without authorizing a second request.
+    - step: 134
+      expectation: The public DOCX task is available.
+    - step: 136
+      expectation: The active Worker can receive one new review.
+    - step: 138
+      expectation: The original selection appears.
+    - step: 142
+      expectation: The chosen cells are visible for review.
+    - step: 144
+      expectation: Content approval alone is insufficient.
+    - step: 147
+      expectation: The result was collected and cannot be recalled.
+    - step: 148
+      expectation: Consumed cells cannot be withdrawn.
+    - step: 149
+      expectation: History never replays the disclosure.
+    - step: 150
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 109
+    - 111
+    - 113
+    - 117
+    - 119
+    - 122
     - 123
     - 124
     - 126
+    - 128
     - 129
     - 131
-    - 133
-    - 137
-    - 139
+    - 134
+    - 136
+    - 138
     - 142
-    - 143
     - 144
-    - 145
+    - 147
+    - 148
+    - 149
+    - 150
   visual:
   - check: Check the existing plan and inline owner panel in English and Chinese
     method: manual
-    reason: Use both themes and font-size endpoints of 10 and 18 px. Check narrow detail widths, digest and cell wrapping,
-      24 px targets and labels. Use Tab, Shift+Tab, arrows, Space, Enter, Escape and IME. Check focus after cancellation,
-      readback and approval. No new dialog or accelerator.
+    reason: Use both themes and font-size endpoints of 10 and 18 px. Check narrow detail widths, digest and cell wrapping, 24 px
+      targets and labels. Use Tab, Shift+Tab, arrows, Space, Enter, Escape and IME. Check focus after cancellation, readback and
+      approval. No new dialog or accelerator.
   native:
   - check: Verify real native selection and continued owner authority
     method: external
     reason: Use an isolated signed com.taomni.app.qa Linux build and disposable public files. Exercise the actual DOCX chooser
       cancellation and selection in main. Confirm the original picker source, row order, two separate acknowledgements, expiry,
-      changes outside the selected area, same-name replacements and rejection of links or hidden fields. Test visibility,
-      detached windows, IME, Vault lock and owner loss independently. Verify no public capability on macOS or Windows.
+      changes outside the selected area, same-name replacements and rejection of links or hidden fields. Test visibility, detached
+      windows, IME, Vault lock and owner loss independently. Verify no public capability on macOS or Windows. Suspend and resume
+      across expiry. Verify the same deadline during a pending inspection, no delivery and one dismissal.
   - check: Claim through the real original Worker and verify storage after interruption
     method: external
     reason: Run orchestration_native_public_docx_only_delivers_the_exact_approved_region_once on Linux with the matching companion
-      CLI, isolated local socket and disposable public fixture. Record exact build, runner, source SHA and sanitized test
-      receipts for all branches. Inspect real preview, changed grants, revocation, lost replies, expiry, interrupted reader,
-      backup and restart. Confirm only the approved cells are returned once. Never archive source values, paths or credentials.
-      The transport fixture cannot verify the OS dialog.
+      CLI, isolated local socket and disposable public fixture. Record exact build, runner, source SHA and sanitized test receipts
+      for all branches. Inspect real preview, changed grants, revocation, lost replies, expiry, interrupted reader, backup and
+      restart. Confirm only the approved cells are returned once. Never archive source values, paths or credentials. The transport
+      fixture cannot verify the OS dialog.
 ui_standard:
 - UI-A11Y-02
 - UI-A11Y-03
