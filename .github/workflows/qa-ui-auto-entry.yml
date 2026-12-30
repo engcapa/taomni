@@ -35,7 +35,7 @@ defaults:
 jobs:
   entry:
     name: >-
-      ${{ matrix.browsers_first && format('{0} + {1} + {2} + {3}', matrix.followup.id, matrix.next_pair.followup.id, matrix.id, matrix.next_pair.id)
+      ${{ matrix.allocation_label || matrix.browsers_first && format('{0} + {1} + {2} + {3}', matrix.followup.id, matrix.next_pair.followup.id, matrix.id, matrix.next_pair.id)
       || matrix.next_pair.id && format('{0} + {1} + {2} + {3}', matrix.id, matrix.followup.id, matrix.next_pair.id, matrix.next_pair.followup.id)
       || matrix.followup.id && format('{0} + {1}', matrix.id, matrix.followup.id) || matrix.id }}
     strategy:
@@ -178,7 +178,7 @@ jobs:
       - name: Native runtime cache miss
         if: env.QA_DO_BUILD == 'true' && steps.reusable-runtime.outputs.available != 'true'
         run: echo 'No reusable runtime for this source and recipe.'
-      - name: Run both independent Mac browser shards before native services
+      - name: Run independent Mac browser shards before native services
         if: ${{ matrix.browsers_first && runner.os == 'macOS' && inputs.operation == 'run' && !inputs.inline_macos_build && inputs.first_release_run == '' && env.QA_BRANCH_ARTIFACTS == 'true' && inputs.head == github.workflow_sha }}
         uses: ./.github/actions/qa-macos-browser-first
         with: &macos-browser-pair

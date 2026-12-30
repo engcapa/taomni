@@ -226,23 +226,23 @@ artifacts, including after a producer fails. If there is no intersection, the
 original bounded matrix runs without an unrelated barrier. Failures stay in
 the strict infrastructure gate. Native execution is serial inside each VM.
 
-On same-commit `all` runs with one ARM64 core and multiple hosts, one
-unprivileged producer checks the runtime helpers and compiles unsigned hosts
-in separate Cargo targets. Each module uses its standalone build action and
-uploads its current, previous and roster variants. On pinned manual full
-runs the producer can then run the first unsigned native and browser pair
-from clean checkouts. A bounded Linux check verifies the runtime and candidate
-uploads for this invocation, releasing consumers before those tests finish.
+On same-commit ARM64 `all` runs one unprivileged producer checks the runtime
+helpers and builds unsigned hosts in separate Cargo targets. Each standalone
+action uploads current, previous and roster variants. On pinned manual full
+runs the producer then runs native tests from a clean checkout. Bounded
+Linux checks release consumers on verified exports before those tests finish.
 When all four Apple hosts share this plan, one isolated signer checks every
 candidate and UI receipt before importing the fixed certificate. Each module
 keeps separate signed packages and Apple evidence. All exports, signatures and
 uploads must succeed. Lifecycle hosts are distinct. Handshakes use the current host.
 Pinned full runs without a release roster can share one keyless ARM64 VM for the
 two signed pairs (three-hour estimate). With a matching runtime and a five-hour
-budget including build time, each early Mac takes one signed pair instead. The
-runtime releases the second Mac to run both preview-only browser shards before
-native services. All 15 host uploads still gate signing. Each shard keeps its own
-checkout, inputs and report. Frontend checkouts retain history and retry stalls.
+budget including build time, the producer runs the legacy pair. On macOS 26
+with all four Linux profiles the runtime releases two consumers. They run
+independent previews before native services, and the first-upgrade consumer
+waits for its own signed inputs. Other eligible layouts use one consumer.
+All 15 host uploads still gate signing. Every shard retains its own checkout,
+inputs, execution and receipt. Frontend checkouts retain history and retry stalls.
 
 When GitHub confirms an ARM64 allocation failure, the summary can include
 `macos-capacity.json`. Each `inputs_by_shard` record is an exact manual dispatch

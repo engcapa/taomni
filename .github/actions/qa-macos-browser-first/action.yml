@@ -1,11 +1,11 @@
-name: Run the two ARM64 peer previews before native services
+name: Run ARM64 peer previews before native services
 description: Run independent browser shards on separate checkouts with their own uploads
 inputs:
   head:
     description: Source and workflow commit
     required: true
   pair:
-    description: Verified peer assignment with two native and two browser entries
+    description: Verified peer assignment including its independent previews
     required: true
   artifact_key:
     description: Artifact key for this invocation
@@ -13,7 +13,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Verify both preview-only entries against the original selection
+    - name: Verify preview-only entries against the original selection
       shell: bash
       env:
         QA_BROWSER_PAIR: ${{ inputs.pair }}
@@ -34,13 +34,15 @@ runs:
         QA_PREVIEW_ID: ${{ fromJSON(inputs.pair).followup.id }}
       run: bash "$GITHUB_ACTION_PATH/retain.sh"
     - name: Run the peer's second independent browser shard
+      if: fromJSON(inputs.pair).next_pair.followup.id != '' || fromJSON(inputs.pair).followup.followup.id != ''
       uses: ./.github/actions/qa-macos-browser-next
       with:
         head: ${{ inputs.head }}
         artifact_key: ${{ inputs.artifact_key }}
-        pair: ${{ toJSON(fromJSON(inputs.pair).next_pair) }}
+        pair: ${{ toJSON(fromJSON(inputs.pair).next_pair || fromJSON(inputs.pair).followup) }}
     - name: Keep the second report and screenshots separate from native execution
+      if: fromJSON(inputs.pair).next_pair.followup.id != '' || fromJSON(inputs.pair).followup.followup.id != ''
       shell: bash
       env:
-        QA_PREVIEW_ID: ${{ fromJSON(inputs.pair).next_pair.followup.id }}
+        QA_PREVIEW_ID: ${{ fromJSON(inputs.pair).next_pair.followup.id || fromJSON(inputs.pair).followup.followup.id }}
       run: bash "$GITHUB_ACTION_PATH/retain.sh"

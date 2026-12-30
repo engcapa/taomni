@@ -116,7 +116,8 @@ class AllocationTests(unittest.TestCase):
         self.assertIn("verify-first", sequence[0]["run"])
         calls = [s for s in sequence if s.get("uses") == late["uses"]]
         self.assertEqual(calls, [sequence[1], sequence[3]])
-        for i, pair in enumerate(("${{ inputs.pair }}", "${{ toJSON(fromJSON(inputs.pair).next_pair) }}")):
+        second = "${{ toJSON(fromJSON(inputs.pair).next_pair || fromJSON(inputs.pair).followup) }}"
+        for i, pair in enumerate(("${{ inputs.pair }}", second)):
             self.assertEqual(calls[i]["with"], dict(head="${{ inputs.head }}",
                              artifact_key="${{ inputs.artifact_key }}", pair=pair))
             cleanup = sequence[2*i + 2]

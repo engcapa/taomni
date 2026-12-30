@@ -8,6 +8,7 @@ import re
 import sys
 
 from ci_live_shards import GitHubArtifacts
+from .ci_macos_distribution import balance_previews
 from .ci_sharding import MATRIX_FIELDS, validate_partition
 from .ci_signed_inputs import MODULES, input_paths
 from .ci_wait_exports import wait_for_exports
@@ -163,7 +164,7 @@ def signed_sequence(plan, sha):
     return dict(first, next_pair=second)
 
 
-def host_sequences(plan, sha):
+def initial_sequences(plan, sha):
     """Attach the two signed pairs to separate unprivileged ARM64 allocations."""
     sequence = signed_sequence(plan, sha)
     if not sequence:
@@ -189,6 +190,10 @@ def host_sequences(plan, sha):
     return result
 
 
+def host_sequences(plan, sha):
+    return balance_previews(plan, initial_sequences(plan, sha))
+
+
 def expected_producer(plan, sha, matrix):
     if "next_pair" in matrix:
         sequences = host_sequences(plan, sha)
@@ -197,8 +202,11 @@ def expected_producer(plan, sha, matrix):
 
 
 def verify_pair(plan, pair, sha, run, attempt):
-    if "next_pair" in pair:
+    if "next_pair" in pair or pair.get("browsers_first"):
         expected = [signed_sequence(plan, sha), *(host_sequences(plan, sha) or ())]
+    elif pair.get("additional_preview"):
+        expected = [row["followup"] for row in (host_sequences(plan, sha) or ())
+                    if row.get("followup", {}).get("additional_preview")]
     elif "build_capabilities" in pair:
         expected = [producer_pair(plan, sha)]
     else:
@@ -218,27 +226,33 @@ def wait_previews(client: GitHubArtifacts, plan: dict, shard: dict, key: str, *,
     wait_for_exports(client, plan, required, timeout=timeout, **options)
 
 
-def verify_sequence(pair, env):
-    if ("next_pair" not in pair or env["RUNNER_OS"] != "macOS" or env["RUNNER_ARCH"] != "ARM64"
+def verify_context(env):
+    if (env["RUNNER_OS"] != "macOS" or env["RUNNER_ARCH"] != "ARM64"
             or env["QA_WORKFLOW_SHA"] != env["GITHUB_SHA"] or env.get("QA_FIRST_RELEASE_RUN")
             or not re.fullmatch(r"[a-f0-9]{32}", env["QA_ARTIFACT_KEY"])):
         raise ValueError("expected a same-source ARM64 signed sequence")
 
 
 def verify_first(pair, env):
-    """Only a verified two-host peer can move two preview-only browsers forward."""
-    verify_sequence(pair, env)
-    if pair.get("browsers_first") is not True or pair["id"] != "macos-native-shard-2":
-        raise ValueError("expected the ARM64 peer with both previews first")
-    for row in (pair, pair["next_pair"]):
-        preview = row["followup"]
+    """Only verified peers may run independent previews before native services."""
+    verify_context(env)
+    if pair.get("browsers_first") is not True or pair["id"] not in {"macos-native-shard-2", "macos-native-shard-3"}:
+        raise ValueError("expected an ARM64 consumer with previews first")
+    previews = [pair["followup"]]
+    if "next_pair" in pair:
+        previews.append(pair["next_pair"]["followup"])
+    elif "followup" in pair["followup"]:
+        previews.append(pair["followup"]["followup"])
+    for preview in previews:
         if preview["workers"] != 2 or not set(preview["capabilities"]) <= _PREVIEWS:
             raise ValueError("early browsers must not own shared service fixtures")
 
 
 def verify_next(pair, env, root):
     """Check that every module and fixture will be downloaded into a clean directory."""
-    verify_sequence(pair, env)
+    verify_context(env)
+    if "next_pair" not in pair:
+        raise ValueError("expected a second native entry after the clean checkout")
     paths = input_paths(root)
     paths["QA_LEGACY_INSTALLER_DIR"] = root / "legacy-installer-input"
     # An unsigned initial shard has no module paths. Only a verified
@@ -267,7 +281,7 @@ def main():
         return
     if sys.argv[1:]:
         raise SystemExit("expected no arguments, verify-first or verify-next")
-    if pair["mode"] == "native":
+    if pair["mode"] == "native" or pair.get("additional_preview"):
         client = GitHubArtifacts(env["GITHUB_REPOSITORY"], plan["run_id"])
         wait_previews(client, plan, pair["followup"], env["QA_ARTIFACT_KEY"])
 

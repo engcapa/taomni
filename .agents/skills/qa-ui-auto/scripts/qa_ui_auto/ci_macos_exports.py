@@ -9,6 +9,7 @@ import re
 from ci_live_shards import GitHubArtifacts
 from .ci_lanes import macos_batch
 from .ci_macos_browser import expected_producer
+from .ci_macos_distribution import allocation_ids
 from .ci_wait_exports import wait_for_exports
 
 
@@ -24,10 +25,7 @@ def verify_selection(plan, *, sha, run, attempt, key, producer):
     if producer is not None:
         if producer != expected_producer(plan, sha, producer):
             raise ValueError("unexpected producer or browser follow-up")
-        pairs = [producer]
-        if "next_pair" in producer:
-            pairs.append(producer["next_pair"])
-        label = " + ".join(row["id"] for pair in pairs for row in (pair, pair["followup"]))
+        label = " + ".join(allocation_ids(producer))
     hosts = {f"unsigned-module-{recipe['platform']}-{recipe['key']}" for recipe in batch.values()}
     if len(hosts) != len(batch):
         raise ValueError("duplicate ARM64 candidate artifact name")

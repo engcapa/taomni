@@ -6,30 +6,26 @@ import sys
 
 
 def distributed_shards(plan, outputs):
-    """Only retire the extra job for two exact, independently verifiable assignments."""
+    """Require every row of both exact matrices before retiring the late job."""
     if (not plan or outputs.get("macos_native_browser") != "true" or outputs.get("macos_extra")
             or outputs.get("macos_apple_batch") != "true" or not outputs.get("macos_batch")
             or not outputs.get("macos_shared") or not outputs.get("macos_independent")):
         return {}
     from .ci_macos_browser import host_sequences
+    from .ci_macos_distribution import allocation_ids
     assignments = host_sequences(plan, os.environ["GITHUB_SHA"])
     if not assignments:
         return {}
     result = {}
-    for field, job, pair in zip(("macos_host_matrix", "macos_early"),
-                                ("macos-hosts", "execute-macos-native"), assignments, strict=True):
+    for field, job, expected in (("macos_host_matrix", "macos-hosts", [assignments[0]]),
+                                 ("macos_early", "execute-macos-native", list(assignments[1:]))):
         try:
             matrix = json.loads(outputs.get(field) or "null")
         except (TypeError, ValueError):
             return {}
-        if matrix != {"include": [pair]}:
+        if matrix != {"include": expected}:
             return {}
-        native = [pair, pair["next_pair"]]
-        if pair.get("browsers_first"):
-            order = [p["followup"] for p in native] + native
-        else:
-            order = [row for p in native for row in (p, p["followup"])]
-        result[job] = [row["id"] for row in order]
+        result[job] = [name for row in expected for name in allocation_ids(row)]
     return result
 
 
@@ -81,7 +77,7 @@ def main():
     checks = {"macos-hosts": ("runtime_ready", "hosts_built"),
               "macos-exports": ("runtime_ready", "hosts_ready")}
     if distributed:
-        # The first gate releases the unsigned peer. The package workflow
+        # The first gate releases the preview consumers. The package workflow
         # must independently verify the runtime AND all candidate uploads.
         checks["packages-macos-shared"] = checks["macos-exports"]
         checks["macos-exports"] = ("runtime_ready",)
