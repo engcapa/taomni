@@ -632,6 +632,7 @@ jobs:
             orchestration::cli_test::scoped_cli_pipe_status_question_and_revocation \
             orchestration::worker_sessions::tests::workbook_flows::orchestration_native_public_workbook_pairs_the_real_cli_and_refuses_replacement_or_replay \
             orchestration::worker_sessions::tests::workbook_flows::comparisons::hosted::orchestration_native_workbook_differences_use_one_bound_lease_and_no_source_values \
+            orchestration::worker_sessions::tests::workbook_flows::word_table::hosted::orchestration_native_public_docx_only_delivers_the_exact_approved_region_once \
             orchestration::file_stat::tests::listing::limit_tests::hosted::orchestration_native_file_list_restricts_the_exact_inventory_then_withdraws_only_listing \
             orchestration::sqlite_object_service::tests::owner_tests::hosted::orchestration_native_sqlite_worker_withdraw_and_consumption_have_distinct_owner_receipts \
             orchestration::worker_sessions::tests::public_profile_flows::hosted::orchestration_native_public_session_name_cli_uses_the_original_editor_and_one_lease_only \

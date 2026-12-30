@@ -674,3 +674,6 @@ async fn orchestration_native_public_workbook_pairs_the_real_cli_and_refuses_rep
 
 #[path = "workbook_compare_tests.rs"]
 mod comparisons;
+
+#[path = "word_table_flows.rs"]
+mod word_table;

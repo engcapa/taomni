@@ -84,6 +84,7 @@ pub(super) const CHAT: &str = "llm.chat";
 pub(crate) const WORKBOOK: &str = "orchestration_workbook_session";
 pub(super) const PUBLIC_PROFILE: &str = "session.read_public_profile";
 pub(super) const PUBLIC_PROFILES: &str = "session.read_public_profiles";
+pub(super) const WORD_TABLE: &str = "viewer.read_public_docx_table";
 pub(super) const CELL_DIFFERENCES: &str = "viewer.compare_public_xlsx";
 pub(super) const CELLS: &str = "viewer.read_public_xlsx";
 pub(crate) const NOTES: &str = "orchestration_note_session";
@@ -163,6 +164,7 @@ pub(super) fn configured(action: &str) -> bool {
             scope,
             Scope::Workbook
                 | Scope::WorkbookDifferences
+                | Scope::WordTable
                 | Scope::PublicProfile
                 | Scope::PublicProfiles
         )
@@ -325,6 +327,7 @@ impl Manager {
                     | Scope::Link
                     | Scope::Workbook
                     | Scope::WorkbookDifferences
+                    | Scope::WordTable
                     | Scope::PublicProfile
                     | Scope::PublicProfiles
             ) && active.values().any(|other| {

@@ -8,6 +8,7 @@ const PREVIEW: Duration = Duration::from_secs(60);
 pub(super) enum Preview {
     Single(Rectangle),
     Compared(differences::Comparison),
+    WordTable(word::Approval),
 }
 
 pub(super) struct Offer {
@@ -256,12 +257,16 @@ impl Pending {
             return Ok(json!({"status":"cancelled"}));
         };
         self.publish(owner, false, || Ok(()))?;
-        let file = PublicFile::new(
-            owner.data_dir().ok_or_else(denied)?,
-            path,
-            self.access.vault,
-            &|| self.live(),
-        )?;
+        let root = owner.data_dir().ok_or_else(denied)?;
+        let file = match self.access.scope {
+            Scope::WordTable => {
+                PublicFile::word_table(root, path, self.access.vault, &|| self.live())?
+            }
+            Scope::Workbook | Scope::WorkbookDifferences => {
+                PublicFile::new(root, path, self.access.vault, &|| self.live())?
+            }
+            _ => return Err(denied()),
+        };
         let details = file.details();
         if self.access.scope == Scope::WorkbookDifferences
             && !details["sheets"]
@@ -271,6 +276,9 @@ impl Pending {
             return Err(denied());
         }
         self.publish(owner,false,||{
+            if self.access.scope == Scope::WordTable {
+                file.unchanged()?;
+            }
             self.selection.set(file).map_err(|_|denied())?;
             Ok(json!({"status":"chosen","review":self.id,"expiresAtMs":self.expires,"file":details}))
         })
@@ -303,6 +311,40 @@ impl Pending {
             Ok(response)
         })
     }
+    pub(super) fn review_table(
+        self: &Arc<Self>,
+        owner: &OrchestrationService,
+        index: u32,
+        range: String,
+    ) -> Result<Value> {
+        if self.access.scope != Scope::WordTable || self.offer.get().is_some() {
+            return Err(denied());
+        }
+        self.publish(owner, false, || Ok(()))?;
+        let file = self.selection.get().ok_or_else(denied)?;
+        let (table, cells) = file.table(index, &range, &|| self.live())?;
+        let id = fresh();
+        let expires = self.expires.min(now_ms() + PREVIEW.as_millis() as i64);
+        let until = self.limit.min(Instant::now() + PREVIEW);
+        let proof = word::Approval::new(self, &id, expires, table, range, &cells)?;
+        let answer = proof.review(self, &id, expires, &cells)?;
+        let offer = Offer {
+            id,
+            expires,
+            until,
+            projection: Preview::WordTable(proof),
+        };
+        drop(cells);
+        self.publish(owner, false, || {
+            file.unchanged()?;
+            if !offer.live() {
+                return Err(denied());
+            }
+            self.offer.set(offer).map_err(|_| denied())?;
+            Ok(answer)
+        })
+    }
+
     pub(super) fn compare(
         self: &Arc<Self>,
         owner: &OrchestrationService,
@@ -353,7 +395,10 @@ impl Pending {
         }
         let file = self.selection.get().ok_or_else(denied)?;
         file.unchanged()?;
-        if self.access.scope == Scope::WorkbookDifferences {
+        if matches!(
+            self.access.scope,
+            Scope::WorkbookDifferences | Scope::WordTable
+        ) {
             file.recheck(&|| self.live())?;
         }
         self.publish(owner, false, || {
@@ -374,6 +419,12 @@ impl Pending {
             .filter(|o| o.id == proposal && o.live())
             .ok_or_else(denied)?;
         match &target.projection {
+            Preview::WordTable(proof) if self.access.scope == Scope::WordTable => {
+                if !proof.accepts(projection_digest) {
+                    return Err(denied());
+                }
+                drop(proof.read(self, &|| self.live() && target.live())?);
+            }
             Preview::Compared(value) if self.access.scope == Scope::WorkbookDifferences => {
                 if !value.accepts(projection_digest) {
                     return Err(denied());

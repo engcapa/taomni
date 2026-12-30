@@ -100,6 +100,7 @@ export function subscriptionFixture(
   const localChat = fixture === "local-chat";
   const profileNames = fixture === "public-profiles";
   const profileName = fixture === "public-profile";
+  const publicWord = fixture === "public-word-table";
   const compareBook = fixture === "workbook-differences";
   const publicBook = fixture === "public-workbook";
   const notes = fixture === "note-session";
@@ -108,7 +109,7 @@ export function subscriptionFixture(
   const debug = fixture === "debug-step";
   const language = fixture === "language-job";
   const projectJob = fixture === "workspace-job" && !!new URLSearchParams(location.search).get("projectInputs");
-  const job = debug || fixture === "workspace-job" || profileNames || profileName || compareBook || publicBook || notes || localChat || document || language;
+  const job = debug || fixture === "workspace-job" || profileNames || profileName || publicWord || compareBook || publicBook || notes || localChat || document || language;
   const pgIndexes = fixture === "postgres-indexes";
   const foreignKey = fixture === "postgres-foreign-key";
   const mysqlIndexes = fixture === "mysql-indexes";
@@ -276,6 +277,7 @@ export function subscriptionFixture(
           : localChat ? "llm.chat"
           : profileNames ? "session.read_public_profiles"
           : profileName ? "session.read_public_profile"
+          : publicWord ? "viewer.read_public_docx_table"
           : compareBook ? "viewer.compare_public_xlsx"
           : publicBook ? "viewer.read_public_xlsx"
           : notes ? (task.id === "T-141" ? "notes.search" : "notes.read")
@@ -304,7 +306,7 @@ export function subscriptionFixture(
         ? { dispatchState: "active" as const, requestedScope: [...(task.requestedScope ?? []), "redis.info_readonly", "viewer.read_docx", "fs.stat", "document.edit", ...(directory ? ["fs.list"] : [])] } : {}),
       ...(fixture === "frozen-run" && task.id === "T-141"
         ? { state: "failed" as const, dispatchState: "fenced" as const, failureReason: "EXIT_UNVERIFIED" } : {}),
-      slotHeld: (task.state === "running" || ((navigateHeaders || discoverHeaders) && task.id === "T-142"))
+      slotHeld: (task.state === "running" || ((navigateHeaders || discoverHeaders || publicWord) && task.id === "T-142"))
         && !(fixture === "gemini-result" && task.id === "T-141"),
       ...(output && task.id === "T-141" ? {
         agentId: "acp-v2", requestedScope: ["worktree:read"], acpOutputPeerRef: textPeer,
@@ -395,6 +397,7 @@ export function subscriptionFixture(
         : document ? { publicDocuments: true, publicLinks: link }
         : profileNames ? { publicProfile: true, publicProfiles: true }
         : profileName ? { publicProfile: true }
+        : publicWord ? { publicWordTable: true, publicWorkbook: true, workbookDifferences: true }
         : compareBook ? { publicWorkbook: true, workbookDifferences: true }
         : publicBook ? { publicWorkbook: true }
         : localChat ? { localChat: true } : notes ? { publicNotes: true } : job ? { workspaceActions: projectJob

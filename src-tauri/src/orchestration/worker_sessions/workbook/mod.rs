@@ -6,9 +6,11 @@ use crate::orchestration::local_workbook::public_projection::{PublicFile, Rectan
 use serde::Deserialize;
 use std::{path::PathBuf, sync::OnceLock, time::Instant};
 
+mod control;
 mod differences;
 mod input;
 mod pending;
+mod word;
 pub(super) use input::{Input, read};
 pub(super) use pending::Slot;
 use pending::{Offer, Pending, Preview};
@@ -19,12 +21,15 @@ enum Purpose {
     #[default]
     Cells,
     Differences,
+    WordTable,
 }
 impl TryFrom<String> for Purpose {
     type Error = &'static str;
     fn try_from(value: String) -> std::result::Result<Self, Self::Error> {
         if value == "differences" {
             Ok(Self::Differences)
+        } else if value == "publicWordTable" {
+            Ok(Self::WordTable)
         } else {
             Err("unsupported workbook operation")
         }
@@ -35,6 +40,7 @@ impl Purpose {
         match self {
             Self::Cells => Scope::Workbook,
             Self::Differences => Scope::WorkbookDifferences,
+            Self::WordTable => Scope::WordTable,
         }
     }
 }
@@ -69,6 +75,19 @@ enum Command {
         review: String,
         sheet: u32,
         range: String,
+    },
+    ReviewPublicTable {
+        review: String,
+        table: u32,
+        range: String,
+    },
+    StartPublicTable {
+        review: String,
+        proposal: String,
+        projection_digest: String,
+        confirmed: bool,
+        acknowledge_public_table: bool,
+        acknowledge_recipient: bool,
     },
     Compare {
         review: String,
@@ -140,14 +159,17 @@ pub(crate) async fn execute(
     let version = crate::webview_recovery::output_generation(&app, "main").ok_or_else(denied)?;
     let renderer = Renderer::Main(app, version);
     let vault = owner.capture_request_epoch(WORKBOOK)?;
+    let word = matches!(request.purpose, Purpose::WordTable);
     tokio::task::spawn_blocking(move || {
         request.apply(&owner, vault, renderer, || {
             // No application-supplied path and no private-picker fixture.
-            window
-                .dialog()
-                .file()
-                .set_parent(&window)
-                .add_filter("XLSX", &["xlsx"])
+            let picker = window.dialog().file().set_parent(&window);
+            let picker = if word {
+                picker.add_filter("DOCX", &["docx"])
+            } else {
+                picker.add_filter("XLSX", &["xlsx"])
+            };
+            picker
                 .blocking_pick_file()
                 .map(|p| p.into_path().map_err(|_| denied()))
                 .transpose()
@@ -181,6 +203,7 @@ impl Request {
         if matches!(self.purpose, Purpose::Cells) {
             return self.proceed(owner, vault, renderer, choose);
         }
+        let purpose = self.purpose;
         let is_dismiss = matches!(&self.command, Command::Dismiss { .. });
         let sub = self.subscription_id.clone();
         let mut reply = self.proceed(owner, vault, renderer.clone(), choose)?;
@@ -191,7 +214,11 @@ impl Request {
                 return Err(denied());
             }
         }
-        reply["purpose"] = json!("differences");
+        reply["purpose"] = json!(match purpose {
+            Purpose::Differences => "differences",
+            Purpose::WordTable => "publicWordTable",
+            Purpose::Cells => return Err(denied()),
+        });
         reply["subscriptionId"] = json!(sub);
         Ok(reply)
     }
@@ -218,7 +245,7 @@ impl Request {
                 dispatch,
                 review.as_deref(),
             );
-            if scope == Scope::WorkbookDifferences {
+            if matches!(scope, Scope::WorkbookDifferences | Scope::WordTable) {
                 return Ok(
                     json!({"status":"dismissed","context":self.context,"generation":self.generation,
                     "taskId":self.task_id,"dispatchId":self.dispatch_id,"review":review}),
@@ -239,8 +266,8 @@ impl Request {
             } else {
                 None
             };
-            if scope == Scope::WorkbookDifferences {
-                let mut result = differences::control(owner, &self, vault, cancel.as_deref())?;
+            if matches!(scope, Scope::WorkbookDifferences | Scope::WordTable) {
+                let mut result = control::control(owner, &self, vault, cancel.as_deref())?;
                 result["generation"] = json!(self.generation);
                 result["context"] = json!(self.context);
                 result["taskId"] = json!(self.task_id);
@@ -287,6 +314,8 @@ impl Request {
                 | Command::Review { review, .. }
                 | Command::Compare { review, .. }
                 | Command::StartComparison { review, .. }
+                | Command::ReviewPublicTable { review, .. }
+                | Command::StartPublicTable { review, .. }
                 | Command::Start { review, .. } => review,
                 _ => return Err(denied()),
             };
@@ -296,6 +325,17 @@ impl Request {
                 Command::Review { sheet, range, .. } if scope == Scope::Workbook => {
                     item.review(owner, sheet, range)
                 }
+                Command::ReviewPublicTable { table, range, .. } if scope == Scope::WordTable => {
+                    item.review_table(owner, table, range)
+                }
+                Command::StartPublicTable {
+                    proposal,
+                    projection_digest,
+                    confirmed: true,
+                    acknowledge_public_table: true,
+                    acknowledge_recipient: true,
+                    ..
+                } if scope == Scope::WordTable => item.start(owner, &proposal, &projection_digest),
                 Command::Compare {
                     baseline,
                     candidate,

@@ -19,6 +19,7 @@ import { ocrFixture } from "./orchestrationOcr";
 import { voiceFixture } from "./orchestrationVoice";
 import { publicProfilesFixture } from "./orchestrationPublicProfiles";
 import { publicProfileFixture } from "./orchestrationPublicProfile";
+import { publicWordFixture } from "./orchestrationPublicWord";
 import { workbookDifferenceFixture } from "./orchestrationWorkbookDifferences";
 import { publicWorkbookFixture } from "./orchestrationPublicWorkbook";
 import { workbookFixture } from "./orchestrationWorkbook";
@@ -81,6 +82,9 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
   }
   if (cmd === "orchestration_browser_session" && (args.request as { profile?: { type?: string } })?.profile?.type === "share") {
     return publicProfileFixture(args, state) as T;
+  }
+  if (cmd === "orchestration_workbook_session" && (args.request as { purpose?: string })?.purpose === "publicWordTable") {
+    return publicWordFixture(args, state) as T;
   }
   if (cmd === "orchestration_workbook_session" && (args.request as { purpose?: string })?.purpose === "differences") {
     return workbookDifferenceFixture(args, state) as T;

@@ -25,9 +25,37 @@ impl PublicFile {
             epoch,
         })
     }
+    pub fn word_table(
+        profile: &Path,
+        path: PathBuf,
+        epoch: u64,
+        live: &dyn Fn() -> bool,
+    ) -> Result<Self> {
+        let selected = source::Source::choose_kind(
+            profile,
+            Selection::Native(path),
+            epoch,
+            live,
+            Format::WordTable,
+        )?;
+        selected.read(profile, live)?;
+        Ok(Self {
+            selected,
+            profile: profile.to_owned(),
+            epoch,
+        })
+    }
+
     pub fn details(&self) -> Value {
         let file = &self.selected;
-        json!({"name":file.name,"bytes":file.size(),"digest":file.digest,"sheets":file.sheets})
+        match file.kind {
+            Format::Workbook => {
+                json!({"name":file.name,"bytes":file.size(),"digest":file.digest,"sheets":file.sheets})
+            }
+            Format::WordTable => {
+                json!({"name":file.name,"bytes":file.size(),"digest":file.digest,"tables":file.tables})
+            }
+        }
     }
     pub fn unchanged(&self) -> Result<()> {
         self.selected.same_object()
@@ -97,8 +125,49 @@ impl PublicFile {
         cells: Vec<viewer::Cell>,
         live: &dyn Fn() -> bool,
     ) -> Result<Rectangle> {
+        self.public_cells(&cells, live)?;
+        Ok(Rectangle {
+            sheet: target.sheet,
+            range: target.reference,
+            cells,
+        })
+    }
+
+    pub fn table(
+        &self,
+        index: u32,
+        reference: &str,
+        live: &dyn Fn() -> bool,
+    ) -> Result<(viewer::word::Table, Vec<viewer::Cell>)> {
+        if self.selected.kind != Format::WordTable || !live() {
+            return Err(denied());
+        }
+        let area = viewer::Area::parse(reference).map_err(|_| denied())?;
+        let table = self
+            .selected
+            .tables
+            .iter()
+            .find(|t| t.index == index && t.fits(area))
+            .copied()
+            .ok_or_else(denied)?;
+        if area.height() > 8 {
+            return Err(denied());
+        }
+        let raw = self.selected.read(&self.profile, live)?;
+        let cells = viewer::word::project(&raw, table, area, live).map_err(|_| denied())?;
+        drop(raw);
+        Format::WordTable.check_output(&cells, self.epoch)?;
+        self.public_cells(&cells, live)?;
+        guard_word_text(&cells, area.width() as usize, self.epoch)?;
+        if !live() {
+            return Err(denied());
+        }
+        Ok((table, cells))
+    }
+
+    fn public_cells(&self, cells: &[viewer::Cell], live: &dyn Fn() -> bool) -> Result<()> {
         let mut size = 0;
-        for c in &cells {
+        for c in cells {
             size += c.value.len();
             let lower = Zeroizing::new(c.value.to_ascii_lowercase());
             if [
@@ -141,11 +210,161 @@ impl PublicFile {
                 return Err(denied());
             }
         }
-        self.unchanged()?;
-        Ok(Rectangle {
-            sheet: target.sheet,
-            range: target.reference,
-            cells,
-        })
+        self.unchanged()
+    }
+}
+
+// Plain text and blanks only. A label can be split across runs, empty
+// cells, rows or a single column even when the per-cell checks succeed.
+fn guard_word_text(cells: &[viewer::Cell], width: usize, epoch: u64) -> Result<()> {
+    fn joined<'a>(cells: impl Iterator<Item = &'a viewer::Cell>, epoch: u64) -> Result<()> {
+        let mut text = Zeroizing::new(String::new());
+        let mut previous = Zeroizing::new(String::new());
+        for cell in cells {
+            match cell.kind {
+                viewer::Kind::Text
+                    if !cell.value.trim().is_empty()
+                        && cell.value.len() <= 256
+                        && !cell.value.trim_start().starts_with(['=', '+', '-', '@']) =>
+                {
+                    ()
+                }
+                viewer::Kind::Blank if cell.value.is_empty() => (),
+                _ => return Err(denied()),
+            }
+            let plain = Zeroizing::new(
+                cell.value
+                    .chars()
+                    .filter(|c| !c.is_whitespace())
+                    .collect::<String>(),
+            );
+            if !plain.is_empty() {
+                previous.push_str(&plain);
+                if !source::permitted(&previous, epoch) {
+                    return Err(denied());
+                }
+                previous = plain;
+            }
+            text.extend(
+                cell.value
+                    .chars()
+                    .filter(|c| c.is_alphanumeric())
+                    .map(|c| c.to_ascii_lowercase()),
+            );
+        }
+        let mut digits = 0;
+        for c in text.chars() {
+            digits = if c.is_numeric() { digits + 1 } else { 0 };
+            if digits >= 8 {
+                return Err(denied());
+            }
+        }
+        if [
+            "password",
+            "passcode",
+            "passphrase",
+            "passwd",
+            "bearer",
+            "token",
+            "secret",
+            "credential",
+            "privatekey",
+            "accesskey",
+            "apikey",
+            "authorization",
+            "密钥",
+            "密码",
+            "验证码",
+            "令牌",
+            "口令",
+        ]
+        .iter()
+        .any(|w| text.contains(*w))
+        {
+            return Err(denied());
+        }
+        Ok(())
+    }
+    if !(1..=8).contains(&width)
+        || !(1..=64).contains(&cells.len())
+        || !cells.len().is_multiple_of(width)
+        || cells.len() / width > 8
+        || !cells.iter().any(|v| v.kind == viewer::Kind::Text)
+    {
+        return Err(denied());
+    }
+    joined(cells.iter(), epoch)?;
+    for col in 0..width {
+        joined(cells.iter().skip(col).step_by(width), epoch)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use viewer::{Cell, Kind};
+    fn cell(s: &str) -> Cell {
+        Cell {
+            address: "A1".to_owned(),
+            kind: if s.is_empty() {
+                Kind::Blank
+            } else {
+                Kind::Text
+            },
+            value: s.to_owned(),
+        }
+    }
+    #[test]
+    fn r1036_public_docx_blocks_split_private_labels_across_rows_columns_and_blanks() {
+        for (left, right) in [
+            ("pass", "word"),
+            ("A p i", "K e Y"),
+            ("口", "令"),
+            ("1234", "5678"),
+            ("123456789abc", "testdata0001"),
+            ("验", "证码"),
+            ("Ｔo", "ken"),
+        ] {
+            let mut cells = [
+                cell(left),
+                cell("first"),
+                cell(""),
+                cell("next"),
+                cell(right),
+                cell("last"),
+            ];
+            assert!(
+                guard_word_text(&cells, 2, 3).is_err()
+                    || Format::WordTable.check_output(&cells, 3).is_err()
+            );
+            cells.swap(1, 4);
+            assert!(
+                guard_word_text(&cells, 2, 3).is_err()
+                    || Format::WordTable.check_output(&cells, 3).is_err()
+            );
+        }
+        guard_word_text(
+            &[cell("状态"), cell(""), cell("planned"), cell("approved")],
+            2,
+            3,
+        )
+        .unwrap();
+    }
+    #[test]
+    fn r1036_public_docx_never_releases_formula_like_blank_only_or_typed_spreadsheet_results() {
+        for s in ["", "  ", " =1", "+2", "@X", "-X", &"測".repeat(86)] {
+            assert!(guard_word_text(&[cell(s)], 1, 3).is_err());
+        }
+        for kind in [Kind::Number, Kind::Boolean, Kind::Blank] {
+            let mut c = cell("1");
+            c.kind = kind;
+            assert!(guard_word_text(&[c], 1, 3).is_err());
+        }
+        let rows = (0..64).map(|_| cell("ok")).collect::<Vec<_>>();
+        guard_word_text(&rows, 8, 3).unwrap();
+        assert!(guard_word_text(&rows, 4, 3).is_err());
+        assert!(guard_word_text(&rows[..63], 8, 3).is_err());
+        assert!(guard_word_text(&rows[..9], 9, 3).is_err());
     }
 }

@@ -1,14 +1,13 @@
 // Independent Linux Worker comparison. Source names and both typed grids
 // stay in the owner's review. No private reader or single-range ticket fits.
-import { invoke } from "@tauri-apps/api/core";
-import { readDatabaseHistory } from "./databaseSession";
+import { current, officeWorkerApi } from "./officeWorkerApi";
 import { checkedCells, workbookDetails, type Cell, type Sheet, type WorkbookDetails } from "./localWorkbook";
-import { publicArea, receiptStates, type Audience, type Chosen, type WorkbookRecord } from "./publicWorkbook";
-import { fields, time, uuid, type OperationBinding } from "./workerOperation";
+import { publicArea, type Audience, type Chosen } from "./publicWorkbook";
+import { fields, uuid } from "./workerOperation";
 
-const endpoint = "orchestration_workbook_session";
+const { send, dismiss: dismissComparison, history: comparisonHistory, revoke: revokeComparison } = officeWorkerApi("differences");
+export { dismissComparison, comparisonHistory, revokeComparison };
 const encoder = new TextEncoder();
-const purpose = "differences";
 type Change = "same" | "added" | "removed" | "typeChanged" | "valueChanged";
 export type Difference = { address: string; change: Change };
 export interface Comparison extends Chosen {
@@ -27,33 +26,6 @@ export interface Acknowledgements {
   baseline: boolean;
   candidate: boolean;
   differences: boolean;
-}
-
-type Envelope = OperationBinding & {
-  purpose: string;
-  status: string;
-  context: string;
-  subscriptionId: string;
-};
-type Command = { type: string; [key: string]: unknown };
-
-async function send<T>(b: Audience, command: Command, extra: number) {
-  const { generation, taskId, dispatchId, subscriptionId, context } = b;
-  if (!generation || !subscriptionId || !taskId || !uuid(context)
-    || (!dispatchId && command.type !== "history")) throw new Error();
-  const reply = await invoke<T & Envelope>(endpoint, {
-    request: { generation, taskId, dispatchId, subscriptionId, context, purpose, command },
-  });
-  const count = command.type === "choose" && reply?.status === "cancelled" ? 0 : extra;
-  if (!fields(reply, 7 + count) || reply.purpose !== purpose || reply.context !== context
-    || reply.subscriptionId !== subscriptionId || reply.generation !== generation
-    || reply.taskId !== taskId || reply.dispatchId !== dispatchId) throw new Error();
-  return reply;
-}
-
-function current(expires: number, seconds: number) {
-  const now = Date.now();
-  return time(expires) && expires > now && expires <= now + seconds * 1000;
 }
 
 function selected(b: Audience, file: Chosen) {
@@ -176,28 +148,4 @@ export async function approveComparison(
   if (reply.status !== "started" || reply.review !== review || reply.proposal !== proposal || !uuid(reply.operationId)
     || !current(reply.expiresAtMs, 60) || reply.expiresAtMs > expiresAtMs) throw new Error();
   return reply.operationId;
-}
-
-export async function dismissComparison(b: Audience, review?: string) {
-  if (review !== undefined && !uuid(review)) throw new Error();
-  const reply = await send<{ review: string | null }>(b, review ? { type: "dismiss", review } : { type: "dismiss" }, 1);
-  if (reply.status !== "dismissed" || reply.review !== (review ?? null)) throw new Error();
-}
-
-export async function comparisonHistory(b: Audience) {
-  const rows = await readDatabaseHistory(b, async <T>(_binding: OperationBinding, command: Command, count: number) => {
-    if (command.type !== "history" || count !== 2) throw new Error();
-    return send<T>(b, command, 1);
-  });
-  if (!rows.every((item): item is WorkbookRecord => Object.hasOwn(receiptStates, item.state)
-    && item.updatedAtMs >= item.startedAtMs && item.expiresAtMs - item.startedAtMs <= 60000
-    && (item.state !== "ready" || item.updatedAtMs < item.expiresAtMs))) throw new Error();
-  return rows;
-}
-
-export async function revokeComparison(b: Audience, operationId: string) {
-  if (!uuid(operationId)) throw new Error();
-  const reply = await send<{ operationId: string }>(b, { type: "cancel", operationId }, 1);
-  if (reply.operationId !== operationId || (reply.status !== "revoked" && reply.status !== "cancelling")) throw new Error();
-  return reply.status;
 }

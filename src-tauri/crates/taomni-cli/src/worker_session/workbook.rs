@@ -62,7 +62,7 @@ fn literal(s: &str) -> bool {
         .iter()
         .any(|p| lower.contains(*p))
 }
-fn projection(range: &str, values: &[Value]) -> Option<()> {
+pub(super) fn projection(range: &str, values: &[Value]) -> Option<()> {
     if range.len() > 21 {
         return None;
     }

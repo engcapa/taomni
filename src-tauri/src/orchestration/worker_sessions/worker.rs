@@ -40,6 +40,7 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                     | CHAT
                     | CELLS
                     | CELL_DIFFERENCES
+                    | WORD_TABLE
                     | NOTE_READ
                     | NOTE_SEARCH
                     | workspace::BUILD
@@ -161,6 +162,16 @@ impl OrchestrationService {
                     data.take();
                     return Ok(consumed);
                 }
+                if access.scope==Scope::WordTable {
+                    let Resource::Workbook(plan)=&approval.resource else{return Err(denied())};
+                    let consumed=self.with_owner_subscription(plan.subscriber(),||{
+                        let answer=approval.resource.response(&op.id,output)?;
+                        let seq=op.transition(s,"consumed")?;
+                        Ok((seq,answer))
+                    })?;
+                    data.take();
+                    return Ok(consumed);
+                }
                 if access.scope==Scope::TunnelHealth &&
                     !matches!(output, Projection::Health(value) if value.belongs_to(&op)) {
                     return Err(denied());
@@ -200,6 +211,13 @@ impl OrchestrationService {
         #[cfg(target_os = "linux")]
         if access.scope == Scope::Debug {
             approval.debug_sample()?.verify_owner(self)?;
+        }
+        if access.scope == Scope::WordTable {
+            let Resource::Workbook(input) = &approval.resource else {
+                return Err(denied());
+            };
+            input.check()?;
+            return self.with_owner_subscription(input.subscriber(), || Ok(response));
         }
         Ok(response)
     }

@@ -21860,6 +21860,82 @@ controls:
   selector: '[data-testid="fleet-compare-book-values"]'
   kind: display
   optional: true
+- id: fleet-word-public-scope
+  selector: '[data-testid="fleet-word-public-scope"]'
+  kind: display
+  optional: true
+- id: fleet-word-public-choose
+  selector: '[data-testid="fleet-word-public-choose"]'
+  kind: interactive
+  optional: true
+- id: fleet-word-public-refresh
+  selector: '[data-testid="fleet-word-public-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-word-public-revoke
+  selector: '[data-testid="fleet-word-public-revoke"]'
+  kind: interactive
+  optional: true
+- id: fleet-word-public-source
+  selector: '[data-testid="fleet-word-public-source"]'
+  kind: display
+  optional: true
+- id: fleet-word-public-table
+  selector: '[data-testid="fleet-word-public-table"]'
+  kind: interactive
+  optional: true
+- id: fleet-word-public-range
+  selector: '[data-testid="fleet-word-public-range"]'
+  kind: interactive
+  optional: true
+- id: fleet-word-public-invalid
+  selector: '[data-testid="fleet-word-public-invalid"]'
+  kind: display
+  optional: true
+- id: fleet-word-public-recipient
+  selector: '[data-testid="fleet-word-public-recipient"]'
+  kind: display
+  optional: true
+- id: fleet-word-public-values
+  selector: '[data-testid="fleet-word-public-values"]'
+  kind: display
+  optional: true
+- id: fleet-word-public-deadline
+  selector: '[data-testid="fleet-word-public-deadline"]'
+  kind: display
+  optional: true
+- id: fleet-word-public-content
+  selector: '[data-testid="fleet-word-public-content"]'
+  kind: interactive
+  optional: true
+- id: fleet-word-public-recipient-check
+  selector: '[data-testid="fleet-word-public-recipient-check"]'
+  kind: interactive
+  optional: true
+- id: fleet-word-public-discard
+  selector: '[data-testid="fleet-word-public-discard"]'
+  kind: interactive
+  optional: true
+- id: fleet-word-public-preview
+  selector: '[data-testid="fleet-word-public-preview"]'
+  kind: interactive
+  optional: true
+- id: fleet-word-public-allow
+  selector: '[data-testid="fleet-word-public-allow"]'
+  kind: interactive
+  optional: true
+- id: fleet-word-public-progress
+  selector: '[data-testid="fleet-word-public-progress"]'
+  kind: display
+  optional: true
+- id: fleet-word-public-notice
+  selector: '[data-testid="fleet-word-public-notice"]'
+  kind: display
+  optional: true
+- id: fleet-word-public-history
+  selector: '[data-testid="fleet-word-public-history"]'
+  kind: display
+  optional: true
 - id: fleet-compare-book-scope
   selector: '[data-testid="fleet-compare-book-scope"]'
   kind: display
@@ -23594,6 +23670,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1036–R1040 的 TC-AGENT-238 验证 Linux 本人独立批准后，原 Worker 仅能领取公开 DOCX 一张正文表格中经核对的区域一次。TC-AGENT-WORD-01 验证更换任务、取消、失效、原件变化、回执不明和精确撤回。原生选择器、权限、真实 CLI 和跨进程交付另验。
 
 R1031–R1035 的 TC-AGENT-237 核实 Gemini 项目配额提示、最早检查时间、读回执期间禁用、取消及回执不明。原有请求不重发。真实 429 与恢复、一次性手动许可另需托管。
 

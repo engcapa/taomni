@@ -1,0 +1,505 @@
+id: TC-AGENT-238
+title: Approve a public DOCX table range for the original Worker once
+description: Review a public DOCX task, inspect the chosen grid and destination, withdraw an unclaimed result and verify its
+  receipt. See TC-AGENT-WORD-01 for cancellation, interruption and recovery. The browser checks rendering with synthetic data.
+  Native file and Worker evidence remain separate.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=public-word-table
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-agent-238
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-word-public-choose"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-word-public-scope"]'
+    contains: up to 4 MiB
+- assert_text:
+    selector: '[data-testid="fleet-word-public-history"]'
+    contains: No deliveries
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: example
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Verify public statuses
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: edit
+- assert_disabled: '[data-testid="fleet-request-job"]'
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: read
+- click: '[data-testid="fleet-request-workbook"]'
+- assert_not_visible: '[data-testid="fleet-request-job"]'
+- click: '[data-testid="fleet-request-workbook"]'
+- select_option:
+    selector: '[data-testid="fleet-request-job"]'
+    value: viewer.read_public_docx_table
+- assert_disabled: '[data-testid="fleet-request-workbook"]'
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: viewer.read_public_docx_table
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-job"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-job"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-approve-job"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-word-public-choose"]:enabled'
+- assert_no_runtime_errors: null
+- press:
+    selector: '[data-testid="fleet-word-public-choose"]'
+    key: Space
+- wait_for: '[data-testid="fleet-word-public-source"]'
+- assert_text:
+    selector: '[data-testid="fleet-word-public-source"]'
+    contains: planning-notes.docx
+- assert_text:
+    selector: '[data-testid="fleet-word-public-source"]'
+    contains: 35c10a4762e536a56fb0c6d031b28ab7a9698b24faaea65600bb83c0b622fef8
+- assert_focus_on: '[data-testid="fleet-word-public-table"]'
+- assert_disabled: '[data-testid="fleet-word-public-range"]'
+- assert_count:
+    selector: '[data-testid="fleet-word-public-table"] option'
+    equal: 2
+- select_option:
+    selector: '[data-testid="fleet-word-public-table"]'
+    value: '1'
+- fill:
+    selector: '[data-testid="fleet-word-public-range"]'
+    value: B1:C2
+- press:
+    selector: '[data-testid="fleet-word-public-range"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-word-public-invalid"]'
+    contains: inside this table
+- assert_focus_on: '[data-testid="fleet-word-public-range"]'
+- fill:
+    selector: '[data-testid="fleet-word-public-range"]'
+    value: B2
+- press:
+    selector: '[data-testid="fleet-word-public-range"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-word-public-values"]'
+- assert_text:
+    selector: '[data-testid="fleet-word-public-values"]'
+    contains: Table 1 · B2
+- assert_focus_on: '[data-testid="fleet-word-public-discard"]'
+- press:
+    selector: '[data-testid="fleet-word-public-content"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-word-public-recipient-check"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-word-public-values"]'
+- assert_focus_on: '[data-testid="fleet-word-public-choose"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-word-public-choose"]'
+- wait_for: '[data-testid="fleet-word-public-source"]'
+- select_option:
+    selector: '[data-testid="fleet-word-public-table"]'
+    value: '1'
+- fill:
+    selector: '[data-testid="fleet-word-public-range"]'
+    value: B1:B2
+- click: '[data-testid="fleet-word-public-preview"]'
+- wait_for: '[data-testid="fleet-word-public-values"]'
+- assert_text:
+    selector: '[data-testid="fleet-word-public-recipient"]'
+    contains: Claude Code · Run run-billing-1 · Task T-141 · Dispatch disp-141
+- assert_text:
+    selector: '[data-testid="fleet-word-public-deadline"]'
+    contains: cannot recall
+- assert_text:
+    selector: '[data-testid="fleet-word-public-values"]'
+    contains: Table 1 · B1:B2
+- assert_count:
+    selector: '[data-testid="fleet-word-public-values"] tbody tr'
+    equal: 2
+- assert_text:
+    selector: '[data-testid="fleet-word-public-values"] tbody tr:nth-child(1) th'
+    contains: B1
+- assert_text:
+    selector: '[data-testid="fleet-word-public-values"] tbody tr:nth-child(1) td'
+    contains: Status
+- assert_text:
+    selector: '[data-testid="fleet-word-public-values"] tbody tr:nth-child(2) th'
+    contains: B2
+- assert_text:
+    selector: '[data-testid="fleet-word-public-values"] tbody tr:nth-child(2) td'
+    contains: Ready
+- assert_disabled: '[data-testid="fleet-word-public-allow"]'
+- press:
+    selector: '[data-testid="fleet-word-public-recipient-check"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-word-public-allow"]'
+- press:
+    selector: '[data-testid="fleet-word-public-content"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-word-public-allow"]'
+- press:
+    selector: '[data-testid="fleet-word-public-allow"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-word-public-revoke"]'
+- assert_text:
+    selector: '[data-testid="fleet-word-public-history"]'
+    contains: Waiting for the original Worker
+- assert_not_visible: '[data-testid="fleet-word-public-values"]'
+- assert_not_visible: '[data-testid="fleet-word-public-source"]'
+- assert_disabled: '[data-testid="fleet-word-public-choose"]'
+- click: '[data-testid="fleet-word-public-refresh"]'
+- wait_for: '[data-testid="fleet-word-public-revoke"]:enabled'
+- click: '[data-testid="fleet-word-public-revoke"]'
+- assert_text:
+    selector: '[data-testid="fleet-word-public-history"]'
+    contains: Access ended before release
+- assert_not_visible: '[data-testid="fleet-word-public-revoke"]'
+- wait_for: '[data-testid="fleet-word-public-choose"]:enabled'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Request only the public Word table action, approve its scope separately and cancel that plan.
+    ui_standard:
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-SEL-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-DLG-06
+    - UI-CHK-01
+    - UI-CHK-05
+    - UI-BTN-03
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 13
+    - 15
+    - 19
+    - 21
+    - 22
+    - 23
+    - 25
+    - 26
+    - 28
+    - 29
+    - 33
+    - 36
+    - 38
+    - 40
+    checkpoints:
+    - step: 2
+      expectation: The isolated profile is ready.
+    - step: 7
+      expectation: The empty QA profile can start the Vault.
+    - step: 9
+      expectation: The existing Vault setup opens.
+    - step: 11
+      expectation: The QA Vault is unlocked.
+    - step: 14
+      expectation: The public DOCX task is available.
+    - step: 16
+      expectation: The active Worker can receive one new review.
+    - step: 17
+      expectation: The public file limit and destination warning are visible.
+    - step: 18
+      expectation: This task has no previous delivery.
+    - step: 20
+      expectation: The existing task dialog opens.
+    - step: 24
+      expectation: Editing cannot request a public table.
+    - step: 27
+      expectation: The XLSX checkbox excludes a DOCX job.
+    - step: 30
+      expectation: No XLSX access is selected.
+    - step: 31
+      expectation: The public DOCX action is the requested operation.
+    - step: 32
+      expectation: The selected plan stays read-only.
+    - step: 34
+      expectation: The planned task requests separate approval.
+    - step: 35
+      expectation: No approval is implicit.
+    - step: 37
+      expectation: Only the plan could be approved now.
+    - step: 39
+      expectation: The cancelled task cannot disclose a file.
+    - step: 41
+      expectation: The active Worker can receive one new review.
+    - step: 42
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 14
+    - 16
+    - 17
+    - 18
+    - 20
+    - 24
+    - 27
+    - 30
+    - 31
+    - 32
+    - 34
+    - 35
+    - 37
+    - 39
+    - 41
+    - 42
+  - id: R2
+    requirement: Validate the file and table dimensions, reject an out-of-bounds range and discard a keyboard review.
+    ui_standard:
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-SEL-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-FRM-01
+    - UI-FRM-02
+    - UI-FRM-03
+    - UI-INP-07
+    - UI-INP-09
+    - UI-KEY-01
+    actions:
+    - 43
+    - 50
+    - 51
+    - 52
+    - 55
+    - 56
+    - 60
+    - 61
+    checkpoints:
+    - step: 44
+      expectation: The original file is named before any decision.
+    - step: 45
+      expectation: Only the chosen name appears in the file summary.
+    - step: 46
+      expectation: The checked-in public fixture digest matches.
+    - step: 47
+      expectation: The table selector has focus.
+    - step: 48
+      expectation: A specific table must be chosen.
+    - step: 49
+      expectation: Only a placeholder and one table are offered.
+    - step: 53
+      expectation: The chosen table has only two columns.
+    - step: 54
+      expectation: Focus returns to the invalid range.
+    - step: 57
+      expectation: Enter previews only the exact requested cell.
+    - step: 58
+      expectation: The area and table number identify the selection.
+    - step: 59
+      expectation: A decision cannot be triggered by a repeated Enter key.
+    - step: 62
+      expectation: The discarded cell clears on Escape.
+    - step: 63
+      expectation: The initial button regains focus.
+    - step: 64
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 44
+    - 45
+    - 46
+    - 47
+    - 48
+    - 49
+    - 53
+    - 54
+    - 57
+    - 58
+    - 59
+    - 62
+    - 63
+    - 64
+  - id: R3
+    requirement: Check every address, exact target and expiry, require separate disclosures, then withdraw the unclaimed result.
+    ui_standard:
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-KEY-01
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-FOC-02
+    - UI-PAT-06
+    - UI-CHK-05
+    - UI-A11Y-02
+    - UI-BTN-04
+    actions:
+    - 65
+    - 67
+    - 68
+    - 69
+    - 80
+    - 82
+    - 84
+    - 90
+    - 92
+    checkpoints:
+    - step: 66
+      expectation: The original selection appears.
+    - step: 70
+      expectation: The chosen cells are visible for review.
+    - step: 71
+      expectation: The recipient is the task that requested the range.
+    - step: 72
+      expectation: The owner is warned about an irreversible claim.
+    - step: 73
+      expectation: Only the chosen range is displayed.
+    - step: 74
+      expectation: Both selected rows are present.
+    - step: 75
+      expectation: The approved coordinate and literal are in row order.
+    - step: 76
+      expectation: The approved coordinate and literal are in row order.
+    - step: 77
+      expectation: The approved coordinate and literal are in row order.
+    - step: 78
+      expectation: The approved coordinate and literal are in row order.
+    - step: 79
+      expectation: Both unchecked recipient and content decisions are required.
+    - step: 81
+      expectation: Recipient approval alone does not release text.
+    - step: 83
+      expectation: Both decisions enable the one-time transfer.
+    - step: 85
+      expectation: The result is waiting for a claim.
+    - step: 86
+      expectation: History reports a pending retrieval.
+    - step: 87
+      expectation: The grid clears immediately.
+    - step: 88
+      expectation: No source name remains in the panel.
+    - step: 89
+      expectation: The current receipt must be resolved first.
+    - step: 91
+      expectation: Readback still offers an exact withdrawal.
+    - step: 93
+      expectation: Withdrawal is confirmed by the original history.
+    - step: 94
+      expectation: A completed withdrawal cannot be replayed.
+    - step: 95
+      expectation: The active Worker can receive one new review.
+    - step: 96
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 66
+    - 70
+    - 71
+    - 72
+    - 73
+    - 74
+    - 75
+    - 76
+    - 77
+    - 78
+    - 79
+    - 81
+    - 83
+    - 85
+    - 86
+    - 87
+    - 88
+    - 89
+    - 91
+    - 93
+    - 94
+    - 95
+    - 96
+  visual:
+  - check: Check the existing plan and inline owner panel in English and Chinese
+    method: manual
+    reason: Use both themes and font-size endpoints of 10 and 18 px. Check narrow detail widths, digest and cell wrapping,
+      24 px targets and labels. Use Tab, Shift+Tab, arrows, Space, Enter, Escape and IME. Check focus after cancellation,
+      readback and approval. No new dialog or accelerator.
+  native:
+  - check: Verify real native selection and continued owner authority
+    method: external
+    reason: Use an isolated signed com.taomni.app.qa Linux build and disposable public files. Exercise the actual DOCX chooser
+      cancellation and selection in main. Confirm the original picker source, row order, two separate acknowledgements, expiry,
+      changes outside the selected area, same-name replacements and rejection of links or hidden fields. Test visibility,
+      detached windows, IME, Vault lock and owner loss independently. Verify no public capability on macOS or Windows.
+  - check: Claim through the real original Worker and verify storage after interruption
+    method: external
+    reason: Run orchestration_native_public_docx_only_delivers_the_exact_approved_region_once on Linux with the matching companion
+      CLI, isolated local socket and disposable public fixture. Record exact build, runner, source SHA and sanitized test
+      receipts for all branches. Inspect real preview, changed grants, revocation, lost replies, expiry, interrupted reader,
+      backup and restart. Confirm only the approved cells are returned once. Never archive source values, paths or credentials.
+      The transport fixture cannot verify the OS dialog.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CHK-05
+- UI-CTL-01
+- UI-DLG-06
+- UI-FOC-02
+- UI-FRM-01
+- UI-FRM-02
+- UI-FRM-03
+- UI-I18N-01
+- UI-I18N-04
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-INP-09
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

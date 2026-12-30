@@ -549,6 +549,7 @@ impl Request {
                             | Scope::PublicProfiles
                             | Scope::TunnelHealth
                             | Scope::WorkbookDifferences
+                            | Scope::WordTable
                             | Scope::Debug
                     )
                     || op.id != operation_id

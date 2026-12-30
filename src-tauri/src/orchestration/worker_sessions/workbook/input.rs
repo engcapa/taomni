@@ -59,6 +59,7 @@ impl Input {
             (Preview::Single(rectangle), Scope::Workbook) => {
                 commitment(&original, &salt, rectangle)?
             }
+            (Preview::WordTable(proof), Scope::WordTable) => proof.commitment(&original, &salt)?,
             (Preview::Compared(compared), Scope::WorkbookDifferences) => {
                 compared.commitment(&original, &salt)?
             }
@@ -84,7 +85,7 @@ impl Input {
         self.original.access.scope
     }
     pub(in crate::orchestration::worker_sessions) fn deadline(&self) -> i64 {
-        if self.scope() == Scope::WorkbookDifferences {
+        if matches!(self.scope(), Scope::WorkbookDifferences | Scope::WordTable) {
             return self
                 .offer()
                 .map_or(0, |offer| offer.expires.min(self.original.expires));
@@ -96,7 +97,8 @@ impl Input {
     }
     pub(in crate::orchestration::worker_sessions) fn check(&self) -> Result<()> {
         if !self.original.live()
-            || (self.scope() == Scope::WorkbookDifferences && !self.offer()?.live())
+            || (matches!(self.scope(), Scope::WorkbookDifferences | Scope::WordTable)
+                && !self.offer()?.live())
         {
             return Err(denied());
         }
@@ -147,7 +149,10 @@ impl Input {
         self.check()?;
         let p = &self.original;
         if access != &p.access
-            || !matches!(access.scope, Scope::Workbook | Scope::WorkbookDifferences)
+            || !matches!(
+                access.scope,
+                Scope::Workbook | Scope::WorkbookDifferences | Scope::WordTable
+            )
         {
             return Err(denied());
         }
@@ -160,6 +165,9 @@ impl Input {
             }
             return owner.with_owner_subscription(&p.subscription, || Ok(()));
         };
+        if access.scope == Scope::WordTable {
+            owner.with_owner_subscription(&p.subscription, || Ok(()))?;
+        }
         if !(receipt.created..receipt.expires).contains(&now_ms()) {
             return Err(denied());
         }
@@ -191,6 +199,11 @@ impl Input {
             return Err(denied());
         }
         match (&self.offer()?.projection, self.scope(), projection) {
+            (Preview::WordTable(proof), Scope::WordTable, Projection::WordTable(cells))
+                if proof.commitment(&self.original, &self.salt)? == self.digest =>
+            {
+                proof.response(&self.original, id, cells)
+            }
             (Preview::Single(view), Scope::Workbook, Projection::Workbook(hash))
                 if hash == &self.digest
                     && commitment(&self.original, &self.salt, view)? == self.digest =>
@@ -212,6 +225,13 @@ impl Input {
 
     fn project(&self, offer: &Offer, live: &dyn Fn() -> bool) -> Result<Projection> {
         match (&offer.projection, self.scope()) {
+            (Preview::WordTable(proof), Scope::WordTable) => {
+                let observed = proof.read(&self.original, live)?;
+                if proof.commitment(&self.original, &self.salt)? != self.digest {
+                    return Err(denied());
+                }
+                Ok(Projection::WordTable(observed))
+            }
             (Preview::Single(view), Scope::Workbook) => {
                 let checked = self
                     .file()?
@@ -254,7 +274,8 @@ pub(in crate::orchestration::worker_sessions) async fn read(
         let live = || {
             !stop.is_cancelled()
                 && input.original.live()
-                && (input.scope() != Scope::WorkbookDifferences || offer.live())
+                && (!matches!(input.scope(), Scope::WorkbookDifferences | Scope::WordTable)
+                    || offer.live())
         };
         let checked = input.project(offer, &live).map_err(|_| {
             if stop.is_cancelled() {

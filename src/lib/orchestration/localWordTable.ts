@@ -50,10 +50,15 @@ function matches(a: WordTable, b: WordTable) {
 
 const encoder = new TextEncoder();
 
+export type WordFile = Pick<DocumentTables, "name" | "digest" | "bytes" | "tables">;
+
 function valid(owner: Owner, file: DocumentTables) {
-  if (!fields(file, 8) || file.kind !== "wordTable" || owner.context !== file.context
-    || !uuid(file.review) || file.review === file.context || !current(file.expiresAtMs)
-    || !safeWorkbookText(file.name) || !/\.docx$/i.test(file.name) || encoder.encode(file.name).length > 160
+  return fields(file, 8) && file.kind === "wordTable" && owner.context === file.context
+    && uuid(file.review) && file.review !== file.context && current(file.expiresAtMs) && wordFileInfo(file);
+}
+
+export function wordFileInfo(file: WordFile) {
+  if (!safeWorkbookText(file.name) || !/\.docx$/i.test(file.name) || encoder.encode(file.name).length > 160
     || /^[. ]|^~\$|[\\/?:*"|]/.test(file.name) || !Number.isSafeInteger(file.bytes)
     || file.bytes <= 0 || file.bytes > 4194304 || typeof file.digest !== "string" || !/^[0-9a-f]{64}$/.test(file.digest)
     || !Array.isArray(file.tables) || file.tables.length < 1 || file.tables.length > 8) return false;
@@ -116,7 +121,7 @@ export async function checkDocument(owner: Owner, file: DocumentTables, choice?:
     || reply.visible !== shown) throw new Error();
 }
 
-function literals(cells: Cell[], addresses: string[]) {
+export function wordLiterals(cells: Cell[], addresses: string[]) {
   const result = checkedCells(cells, addresses);
   let previous = "";
   for (const cell of result) {
@@ -145,7 +150,7 @@ export async function readTable(owner: Owner, file: DocumentTables, choice: Tabl
   );
   if (signal.aborted || !fields(reply, 8) || !bound(file, reply) || reply.decision !== decision
     || !matches(reply.table, table) || reply.range !== range) throw new Error();
-  const cells = literals(reply.cells, area.addresses);
+  const cells = wordLiterals(reply.cells, area.addresses);
   await checkDocument(owner, file, choice, true);
   if (signal.aborted || !current(file.expiresAtMs)) throw new Error();
   return cells;

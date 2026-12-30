@@ -1,0 +1,579 @@
+id: TC-AGENT-WORD-01
+title: Retire stale public DOCX reviews and reconcile uncertain Worker delivery
+description: Exercise independent task changes, pending cancellation, malformed area, expiry, source changes, lost replies
+  and irreversible collection. Keep new authority separate from any retired selection.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=public-word-table
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-agent-word-01
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-word-public-choose"]:enabled'
+- click: '[data-testid="fleet-word-public-choose"]'
+- wait_for: '[data-testid="fleet-word-public-source"]'
+- select_option:
+    selector: '[data-testid="fleet-word-public-table"]'
+    value: '1'
+- fill:
+    selector: '[data-testid="fleet-word-public-range"]'
+    value: B1:B2
+- click: '[data-testid="fleet-word-public-preview"]'
+- wait_for: '[data-testid="fleet-word-public-values"]'
+- click: '[data-testid="fleet-word-public-content"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- wait_for: '[data-testid="fleet-word-public-choose"]:enabled'
+- assert_not_visible: '[data-testid="fleet-word-public-values"]'
+- click: '[data-testid="fleet-word-public-choose"]'
+- wait_for: '[data-testid="fleet-word-public-source"]'
+- select_option:
+    selector: '[data-testid="fleet-word-public-table"]'
+    value: '1'
+- fill:
+    selector: '[data-testid="fleet-word-public-range"]'
+    value: B1:B2
+- click: '[data-testid="fleet-word-public-preview"]'
+- wait_for: '[data-testid="fleet-word-public-values"]'
+- assert_text:
+    selector: '[data-testid="fleet-word-public-recipient"]'
+    contains: Codex
+- assert_disabled: '[data-testid="fleet-word-public-allow"]'
+- click: '[data-testid="fleet-word-public-discard"]'
+- assert_text:
+    selector: '[data-testid="fleet-word-public-notice"]'
+    contains: Selection discarded
+- open: ${cfg.app.base_url}/?fleetFixture=public-word-table&wordCancel=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-word-public-choose"]:enabled'
+- click: '[data-testid="fleet-word-public-choose"]'
+- assert_text:
+    selector: '[data-testid="fleet-word-public-notice"]'
+    contains: Selection discarded
+- assert_not_visible: '[data-testid="fleet-word-public-source"]'
+- open: ${cfg.app.base_url}/?fleetFixture=public-word-table&wordDelay=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-word-public-choose"]:enabled'
+- click: '[data-testid="fleet-word-public-choose"]'
+- wait_for: '[data-testid="fleet-word-public-source"]'
+- select_option:
+    selector: '[data-testid="fleet-word-public-table"]'
+    value: '1'
+- fill:
+    selector: '[data-testid="fleet-word-public-range"]'
+    value: B1:B2
+- click: '[data-testid="fleet-word-public-preview"]'
+- wait_for: '[data-testid="fleet-word-public-progress"]'
+- assert_disabled: '[data-testid="fleet-word-public-preview"]'
+- click: '[data-testid="fleet-word-public-discard"]'
+- assert_text:
+    selector: '[data-testid="fleet-word-public-notice"]'
+    contains: Selection discarded
+- assert_not_visible: '[data-testid="fleet-word-public-values"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=public-word-table&wordCorrupt=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-word-public-choose"]:enabled'
+- click: '[data-testid="fleet-word-public-choose"]'
+- wait_for: '[data-testid="fleet-word-public-source"]'
+- select_option:
+    selector: '[data-testid="fleet-word-public-table"]'
+    value: '1'
+- fill:
+    selector: '[data-testid="fleet-word-public-range"]'
+    value: B1:B2
+- click: '[data-testid="fleet-word-public-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-word-public-notice"]'
+    contains: Cannot verify this range
+- assert_not_visible: '[data-testid="fleet-word-public-values"]'
+- open: ${cfg.app.base_url}/?fleetFixture=public-word-table&wordChanged=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-word-public-choose"]:enabled'
+- click: '[data-testid="fleet-word-public-choose"]'
+- wait_for: '[data-testid="fleet-word-public-source"]'
+- select_option:
+    selector: '[data-testid="fleet-word-public-table"]'
+    value: '1'
+- fill:
+    selector: '[data-testid="fleet-word-public-range"]'
+    value: B1:B2
+- click: '[data-testid="fleet-word-public-preview"]'
+- wait_for: '[data-testid="fleet-word-public-values"]'
+- wait_for: '[data-testid="fleet-word-public-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-word-public-notice"]'
+    contains: Cannot verify this range
+- assert_not_visible: '[data-testid="fleet-word-public-allow"]'
+- open: ${cfg.app.base_url}/?fleetFixture=public-word-table&wordShort=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-word-public-choose"]:enabled'
+- click: '[data-testid="fleet-word-public-choose"]'
+- wait_for: '[data-testid="fleet-word-public-source"]'
+- select_option:
+    selector: '[data-testid="fleet-word-public-table"]'
+    value: '1'
+- fill:
+    selector: '[data-testid="fleet-word-public-range"]'
+    value: B1:B2
+- click: '[data-testid="fleet-word-public-preview"]'
+- wait_for: '[data-testid="fleet-word-public-values"]'
+- wait_for: '[data-testid="fleet-word-public-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-word-public-notice"]'
+    contains: The review ended
+- assert_not_visible: '[data-testid="fleet-word-public-values"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=public-word-table&wordLost=1&wordRevokeLost=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-word-public-choose"]:enabled'
+- click: '[data-testid="fleet-word-public-choose"]'
+- wait_for: '[data-testid="fleet-word-public-source"]'
+- select_option:
+    selector: '[data-testid="fleet-word-public-table"]'
+    value: '1'
+- fill:
+    selector: '[data-testid="fleet-word-public-range"]'
+    value: B1:B2
+- click: '[data-testid="fleet-word-public-preview"]'
+- wait_for: '[data-testid="fleet-word-public-values"]'
+- click: '[data-testid="fleet-word-public-content"]'
+- assert_disabled: '[data-testid="fleet-word-public-allow"]'
+- click: '[data-testid="fleet-word-public-recipient-check"]'
+- click: '[data-testid="fleet-word-public-allow"]'
+- wait_for: '[data-testid="fleet-word-public-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-word-public-notice"]'
+    contains: The result is uncertain
+- assert_disabled: '[data-testid="fleet-word-public-choose"]'
+- click: '[data-testid="fleet-word-public-refresh"]'
+- wait_for: '[data-testid="fleet-word-public-revoke"]'
+- click: '[data-testid="fleet-word-public-revoke"]'
+- wait_for: '[data-testid="fleet-word-public-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-word-public-notice"]'
+    contains: The result is uncertain
+- click: '[data-testid="fleet-word-public-refresh"]'
+- assert_text:
+    selector: '[data-testid="fleet-word-public-history"]'
+    contains: Access ended before release
+- open: ${cfg.app.base_url}/?fleetFixture=public-word-table&wordConsumed=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-word-public-choose"]:enabled'
+- click: '[data-testid="fleet-word-public-choose"]'
+- wait_for: '[data-testid="fleet-word-public-source"]'
+- select_option:
+    selector: '[data-testid="fleet-word-public-table"]'
+    value: '1'
+- fill:
+    selector: '[data-testid="fleet-word-public-range"]'
+    value: B1:B2
+- click: '[data-testid="fleet-word-public-preview"]'
+- wait_for: '[data-testid="fleet-word-public-values"]'
+- click: '[data-testid="fleet-word-public-content"]'
+- assert_disabled: '[data-testid="fleet-word-public-allow"]'
+- click: '[data-testid="fleet-word-public-recipient-check"]'
+- click: '[data-testid="fleet-word-public-allow"]'
+- assert_text:
+    selector: '[data-testid="fleet-word-public-history"]'
+    contains: Claim recorded
+- assert_not_visible: '[data-testid="fleet-word-public-revoke"]'
+- assert_not_visible: '[data-testid="fleet-word-public-values"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Revoke the review when the selected task changes or the picker or read is cancelled.
+    ui_standard:
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-FOC-02
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-CHK-01
+    - UI-INP-06
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 13
+    - 15
+    - 17
+    - 19
+    - 20
+    - 21
+    - 23
+    - 24
+    - 27
+    - 29
+    - 30
+    - 31
+    - 35
+    - 37
+    - 38
+    - 40
+    - 42
+    - 45
+    - 46
+    - 48
+    - 50
+    - 52
+    - 53
+    - 54
+    - 57
+    checkpoints:
+    - step: 2
+      expectation: The isolated profile is ready.
+    - step: 7
+      expectation: The empty QA profile can start the Vault.
+    - step: 9
+      expectation: The existing Vault setup opens.
+    - step: 11
+      expectation: The QA Vault is unlocked.
+    - step: 14
+      expectation: The public DOCX task is available.
+    - step: 16
+      expectation: The active Worker can receive one new review.
+    - step: 18
+      expectation: The original selection appears.
+    - step: 22
+      expectation: The chosen cells are visible for review.
+    - step: 25
+      expectation: The active Worker can receive one new review.
+    - step: 26
+      expectation: The old task cannot populate the new panel.
+    - step: 28
+      expectation: The original selection appears.
+    - step: 32
+      expectation: The chosen cells are visible for review.
+    - step: 33
+      expectation: The second task has a different recipient.
+    - step: 34
+      expectation: No previous consent was adopted.
+    - step: 36
+      expectation: The second review ends without delivery.
+    - step: 39
+      expectation: The public DOCX task is available.
+    - step: 41
+      expectation: The active Worker can receive one new review.
+    - step: 43
+      expectation: Cancelling the chooser creates no proposal.
+    - step: 44
+      expectation: The cancelled chooser has no file metadata.
+    - step: 47
+      expectation: The public DOCX task is available.
+    - step: 49
+      expectation: The active Worker can receive one new review.
+    - step: 51
+      expectation: The original selection appears.
+    - step: 55
+      expectation: The delayed table check is pending.
+    - step: 56
+      expectation: A pending check cannot run twice.
+    - step: 58
+      expectation: Cancelling the read suppresses its late reply.
+    - step: 59
+      expectation: The delayed selection stays hidden.
+    - step: 60
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 14
+    - 16
+    - 18
+    - 22
+    - 25
+    - 26
+    - 28
+    - 32
+    - 33
+    - 34
+    - 36
+    - 39
+    - 41
+    - 43
+    - 44
+    - 47
+    - 49
+    - 51
+    - 55
+    - 56
+    - 58
+    - 59
+    - 60
+  - id: R2
+    requirement: Withhold forged or changed cells and require fresh selection after expiry.
+    ui_standard:
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-FOC-02
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-INP-01
+    actions:
+    - 61
+    - 62
+    - 64
+    - 66
+    - 68
+    - 69
+    - 70
+    - 73
+    - 74
+    - 76
+    - 78
+    - 80
+    - 81
+    - 82
+    - 87
+    - 88
+    - 90
+    - 92
+    - 94
+    - 95
+    - 96
+    checkpoints:
+    - step: 63
+      expectation: The public DOCX task is available.
+    - step: 65
+      expectation: The active Worker can receive one new review.
+    - step: 67
+      expectation: The original selection appears.
+    - step: 71
+      expectation: One incorrect address prevents disclosure of the whole area.
+    - step: 72
+      expectation: No partial grid was displayed.
+    - step: 75
+      expectation: The public DOCX task is available.
+    - step: 77
+      expectation: The active Worker can receive one new review.
+    - step: 79
+      expectation: The original selection appears.
+    - step: 83
+      expectation: The chosen cells are visible for review.
+    - step: 84
+      expectation: The original selection became unavailable on refresh.
+    - step: 85
+      expectation: A changed source cannot retain approval.
+    - step: 86
+      expectation: The grant control is removed.
+    - step: 89
+      expectation: The public DOCX task is available.
+    - step: 91
+      expectation: The active Worker can receive one new review.
+    - step: 93
+      expectation: The original selection appears.
+    - step: 97
+      expectation: The chosen cells are visible for review.
+    - step: 98
+      expectation: The short review expires automatically.
+    - step: 99
+      expectation: A fresh selection is required.
+    - step: 100
+      expectation: The expired cells are gone.
+    - step: 101
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 63
+    - 65
+    - 67
+    - 71
+    - 72
+    - 75
+    - 77
+    - 79
+    - 83
+    - 84
+    - 85
+    - 86
+    - 89
+    - 91
+    - 93
+    - 97
+    - 98
+    - 99
+    - 100
+    - 101
+  - id: R3
+    requirement: Reconcile unknown start and withdrawal replies by reading history, then distinguish a consumed result.
+    ui_standard:
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-FOC-02
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    actions:
+    - 102
+    - 103
+    - 105
+    - 107
+    - 109
+    - 110
+    - 111
+    - 113
+    - 115
+    - 116
+    - 120
+    - 122
+    - 125
+    - 127
+    - 128
+    - 130
+    - 132
+    - 134
+    - 135
+    - 136
+    - 138
+    - 140
+    - 141
+    checkpoints:
+    - step: 104
+      expectation: The public DOCX task is available.
+    - step: 106
+      expectation: The active Worker can receive one new review.
+    - step: 108
+      expectation: The original selection appears.
+    - step: 112
+      expectation: The chosen cells are visible for review.
+    - step: 114
+      expectation: Content approval alone is insufficient.
+    - step: 117
+      expectation: The start response was lost.
+    - step: 118
+      expectation: An explicit readback is required.
+    - step: 119
+      expectation: A lost receipt cannot be retried.
+    - step: 121
+      expectation: History resolves the original operation.
+    - step: 123
+      expectation: The withdrawal response was lost.
+    - step: 124
+      expectation: Withdrawal also requires readback.
+    - step: 126
+      expectation: Readback proves withdrawal without authorizing a second request.
+    - step: 129
+      expectation: The public DOCX task is available.
+    - step: 131
+      expectation: The active Worker can receive one new review.
+    - step: 133
+      expectation: The original selection appears.
+    - step: 137
+      expectation: The chosen cells are visible for review.
+    - step: 139
+      expectation: Content approval alone is insufficient.
+    - step: 142
+      expectation: The result was collected and cannot be recalled.
+    - step: 143
+      expectation: Consumed cells cannot be withdrawn.
+    - step: 144
+      expectation: History never replays the disclosure.
+    - step: 145
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 104
+    - 106
+    - 108
+    - 112
+    - 114
+    - 117
+    - 118
+    - 119
+    - 121
+    - 123
+    - 124
+    - 126
+    - 129
+    - 131
+    - 133
+    - 137
+    - 139
+    - 142
+    - 143
+    - 144
+    - 145
+  visual:
+  - check: Check the existing plan and inline owner panel in English and Chinese
+    method: manual
+    reason: Use both themes and font-size endpoints of 10 and 18 px. Check narrow detail widths, digest and cell wrapping,
+      24 px targets and labels. Use Tab, Shift+Tab, arrows, Space, Enter, Escape and IME. Check focus after cancellation,
+      readback and approval. No new dialog or accelerator.
+  native:
+  - check: Verify real native selection and continued owner authority
+    method: external
+    reason: Use an isolated signed com.taomni.app.qa Linux build and disposable public files. Exercise the actual DOCX chooser
+      cancellation and selection in main. Confirm the original picker source, row order, two separate acknowledgements, expiry,
+      changes outside the selected area, same-name replacements and rejection of links or hidden fields. Test visibility,
+      detached windows, IME, Vault lock and owner loss independently. Verify no public capability on macOS or Windows.
+  - check: Claim through the real original Worker and verify storage after interruption
+    method: external
+    reason: Run orchestration_native_public_docx_only_delivers_the_exact_approved_region_once on Linux with the matching companion
+      CLI, isolated local socket and disposable public fixture. Record exact build, runner, source SHA and sanitized test
+      receipts for all branches. Inspect real preview, changed grants, revocation, lost replies, expiry, interrupted reader,
+      backup and restart. Confirm only the approved cells are returned once. Never archive source values, paths or credentials.
+      The transport fixture cannot verify the OS dialog.
+ui_standard:
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-06
+- UI-KEY-01

@@ -1,5 +1,5 @@
 import { geminiAgent, safeGeminiText } from "./geminiReview";
-import { canPlanLocal, debugStep, chat, workbookDifferences, publicCells, publicProfile, publicProfiles, documentOutline, followChapter, canPlanNotes, type NoteAction } from "./localPlan";
+import { canPlanLocal, debugStep, chat, publicWordTable, workbookDifferences, publicCells, publicProfile, publicProfiles, documentOutline, followChapter, canPlanNotes, type NoteAction } from "./localPlan";
 import { canPlanJob, type WorkspaceAction } from "./workspaceJob";
 import { canPlanDatabase, objectAction, remoteAction, databaseAction, pgForeignKeyAction, pgIndexesAction, mysqlAction, mysqlIndexesAction, redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction, redisSetAction, hbaseAction } from "./databaseSession";
 import { canDelegate, validDelegateBudget, type DelegateBudget } from "./delegatePlan";
@@ -17,7 +17,8 @@ export interface RunPlan {
   ptyPeerRef?: string;
   delegateBudget?: DelegateBudget;
   allowWrite?: boolean;
-  workspaceAction?: WorkspaceAction | typeof debugStep | typeof publicProfiles | typeof publicProfile | typeof workbookDifferences | typeof publicCells | typeof chat | typeof documentOutline | typeof followChapter;
+  workspaceAction?: WorkspaceAction | typeof debugStep | typeof publicProfiles | typeof publicProfile | typeof publicWordTable
+    | typeof workbookDifferences | typeof publicCells | typeof chat | typeof documentOutline | typeof followChapter;
   noteAction?: NoteAction;
   remoteCheck?: "tunnel.read_health" | "terminal.run" | "sftp.verify_file" | "sftp.read_public_text" | "sftp.read_release" | "storage.object_size" | "storage.verify_object" | "storage.list_prefix" | "storage.read_fields";
   requestPostgres?: boolean;
@@ -90,7 +91,8 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
   if (input.workspaceAction !== undefined) {
     if (!main || input.continuationOf || ptyPeerRef !== undefined || input.delegateBudget || allowWrite
       || database || requestModel
-      || optional.length || !(input.workspaceAction === debugStep || input.workspaceAction === workbookDifferences || input.workspaceAction === publicCells || input.workspaceAction === chat || input.workspaceAction === documentOutline
+      || optional.length || !(input.workspaceAction === debugStep || input.workspaceAction === publicWordTable
+        || input.workspaceAction === workbookDifferences || input.workspaceAction === publicCells || input.workspaceAction === chat || input.workspaceAction === documentOutline
         || input.workspaceAction === followChapter || input.workspaceAction === publicProfile || input.workspaceAction === publicProfiles
         ? canPlanLocal(leadAgent, capabilities, input.workspaceAction)
         : canPlanJob(leadAgent, capabilities, input.workspaceAction))) return null;

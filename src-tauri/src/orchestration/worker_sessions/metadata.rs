@@ -24,6 +24,7 @@ pub(super) enum Projection {
     PublicProfiles([u8; 32]),
     Workbook([u8; 32]),
     WorkbookDifferences([u8; 32]),
+    WordTable(Vec<crate::viewer::workbook_projection::Cell>),
     #[cfg(target_os = "linux")]
     Chat(super::chat::Answer),
     #[cfg(target_os = "linux")]
