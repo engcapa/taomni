@@ -298,7 +298,7 @@ jobs:
           persist-credentials: false
       - name: Verify the workflow revision's macOS allocation contracts
         if: ${{ !cancelled() && steps.tool-deps.outcome == 'success' }}
-        run: python -m unittest test_ci_macos_peer test_ci_macos_browser test_ci_macos_exports test_ci_apple_signing test_ci_macos_sequence test_ci_macos_allocations
+        run: python -m unittest test_ci_macos_peer test_ci_macos_browser test_ci_macos_exports test_ci_apple_signing test_ci_macos_sequence test_ci_macos_allocations test_ci_macos_distribution
 
   plan:
     runs-on: ubuntu-24.04

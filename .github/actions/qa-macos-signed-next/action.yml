@@ -1,5 +1,5 @@
 name: Run a second signed macOS pair
-description: Reuse an unprivileged ARM64 machine after the previous two reports were uploaded
+description: Reuse an unprivileged ARM64 machine after its previous reports were uploaded
 inputs:
   head:
     required: true
@@ -43,7 +43,7 @@ runs:
       with:
         name: qa-selection-${{ inputs.artifact_key }}
         path: qa-ui-auto-report
-    - name: Verify all four original entries and their new input paths
+    - name: Verify the assigned entries and their new input paths
       id: verify
       shell: bash
       env:
@@ -146,8 +146,10 @@ runs:
         if-no-files-found: warn
         retention-days: 14
     - name: Run the independent serial browser fixture last
-      if: ${{ !cancelled() && steps.verify.outcome == 'success' }}
+      if: ${{ !cancelled() && steps.verify.outcome == 'success' && !fromJSON(inputs.sequence).browsers_first }}
       uses: ./.github/actions/qa-macos-browser-next
+      env:
+        QA_MACOS_PNPM_READY: ${{ fromJSON(inputs.sequence).build_capabilities && 'true' || env.QA_MACOS_PNPM_READY }}
       with:
         head: ${{ inputs.head }}
         artifact_key: ${{ inputs.artifact_key }}

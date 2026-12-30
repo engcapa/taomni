@@ -8,8 +8,9 @@ from pathlib import Path
 import re
 
 from .ci_macos_browser import (
-    HOSTED_PREVIEWS, host_sequences, pair_browser, pair_native_browser, producer_pair, signed_sequence,
+    HOSTED_PREVIEWS, initial_sequences, pair_browser, pair_native_browser, producer_pair, signed_sequence,
 )
+from .ci_macos_distribution import balance_previews
 from .ci_sharding import MATRIX_FIELDS, retained_arm64_runtime
 from .ci_signed_inputs import MODULES
 
@@ -207,20 +208,22 @@ def combine_signed_pairs(plan, sha, groups, first_release_run):
 
 
 def attach_signed_pairs(plan, sha, groups, primary, recipes):
-    """Only reuse both VMs when a matching branch runtime is available for this plan."""
+    """Use early consumers only with a matching branch runtime and exact assignments."""
     if not recipes or len(groups["early"]) != 1 or len(groups["extra"]) != 1:
         return None
     if not retained_arm64_runtime({"capabilities": primary["build_capabilities"]}, recipes):
         return None
-    assignments = host_sequences(plan, sha)
+    assignments = initial_sequences(plan, sha)
     if not assignments:
         return None
     build, peer = assignments
     original = groups["extra"][0].copy()
     second = original.pop("next_pair", None)
-    if build != dict(primary, next_pair=second) or peer != dict(groups["early"][0], next_pair=original):
+    expected_peer = dict(groups["early"][0], next_pair=original, browsers_first=True)
+    if build != dict(primary, next_pair=second) or peer != expected_peer:
         return None
-    groups["early"] = [peer]
+    build, *consumers = balance_previews(plan, assignments)
+    groups["early"] = consumers
     groups["extra"] = []
     return build
 

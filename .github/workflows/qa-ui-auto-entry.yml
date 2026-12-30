@@ -35,7 +35,8 @@ defaults:
 jobs:
   entry:
     name: >-
-      ${{ matrix.next_pair.id && format('{0} + {1} + {2} + {3}', matrix.id, matrix.followup.id, matrix.next_pair.id, matrix.next_pair.followup.id)
+      ${{ matrix.allocation_label || matrix.browsers_first && format('{0} + {1} + {2} + {3}', matrix.followup.id, matrix.next_pair.followup.id, matrix.id, matrix.next_pair.id)
+      || matrix.next_pair.id && format('{0} + {1} + {2} + {3}', matrix.id, matrix.followup.id, matrix.next_pair.id, matrix.next_pair.followup.id)
       || matrix.followup.id && format('{0} + {1}', matrix.id, matrix.followup.id) || matrix.id }}
     strategy:
       fail-fast: false
@@ -64,8 +65,9 @@ jobs:
       QA_TRUSTED_CACHE: ${{ inputs.trusted_cache != 'false' && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
-        with:
+        with: &qa-entry-source
           ref: ${{ inputs.head }}
+          clean: true
           persist-credentials: false
       - name: Configure Windows Defender exclusions for CI workspace
         if: runner.os == 'Windows' && !contains(matrix.capabilities, 'signed-taoffice-video')
@@ -176,6 +178,13 @@ jobs:
       - name: Native runtime cache miss
         if: env.QA_DO_BUILD == 'true' && steps.reusable-runtime.outputs.available != 'true'
         run: echo 'No reusable runtime for this source and recipe.'
+      - name: Run independent Mac browser shards before native services
+        if: ${{ matrix.browsers_first && runner.os == 'macOS' && inputs.operation == 'run' && !inputs.inline_macos_build && inputs.first_release_run == '' && env.QA_BRANCH_ARTIFACTS == 'true' && inputs.head == github.workflow_sha }}
+        uses: ./.github/actions/qa-macos-browser-first
+        with: &macos-browser-pair
+          head: ${{ inputs.head }}
+          artifact_key: ${{ inputs.artifact_key }}
+          pair: ${{ toJSON(matrix) }}
       - name: Mobile Chromium cache
         id: mobile-chromium-cache
         if: inputs.operation == 'run' && matrix.mode == 'native' && contains(matrix.capabilities, 'mobile')
@@ -541,7 +550,7 @@ jobs:
         # The installer owns capability selection, including a POSIX-only SSH
         # shard. Keep this entry free of a second, drifting service allowlist.
         if: inputs.operation == 'run' && !inputs.inline_macos_build
-        env:
+        env: &qa-entry-capabilities
           QA_CAPABILITIES: ${{ toJSON(matrix.capabilities) }}
         run: python .agents/skills/qa-ui-auto/scripts/ci_services.py install
       - name: Windows mstsc startup diagnostic
@@ -583,16 +592,14 @@ jobs:
         run: python -m unittest test_ci_portal_application
       - name: Verify owned Wayland desktop before expensive native checks
         if: (runner.os == 'Linux' && matrix.mode == 'native' && matrix.linux_profile == 'ubuntu-26.04-wayland') && inputs.operation == 'run'
-        env:
-          QA_CAPABILITIES: ${{ toJSON(matrix.capabilities) }}
+        env: *qa-entry-capabilities
         run: >-
           dbus-run-session -- python .agents/skills/qa-ui-auto/scripts/ci_desktop_preflight.py
           --profile ubuntu-26.04-wayland --capabilities "$QA_CAPABILITIES"
           --report 'qa-ui-auto-report/${{ matrix.id }}/desktop-preflight'
       - name: Verify owned X11 or VNC dual-output desktop before compilation
         if: (runner.os == 'Linux' && matrix.mode == 'native' && matrix.linux_profile != 'ubuntu-26.04-wayland' && contains(matrix.capabilities, 'dual-display')) && inputs.operation == 'run'
-        env:
-          QA_CAPABILITIES: ${{ toJSON(matrix.capabilities) }}
+        env: *qa-entry-capabilities
         run: >-
           dbus-run-session --
           python .agents/skills/qa-ui-auto/scripts/ci_desktop_preflight.py
@@ -812,10 +819,7 @@ jobs:
       - name: Start the serial macOS consumer from the clean pinned checkout
         if: inputs.inline_macos_build
         uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.head }}
-          clean: true
-          persist-credentials: false
+        with: *qa-entry-source
       - name: Verify that no previous product or report survived the clean checkout
         if: inputs.inline_macos_build
         env:
@@ -829,8 +833,7 @@ jobs:
         with: *qa-entry-selection
       - name: Prepare selected services in the clean serial macOS consumer
         if: inputs.inline_macos_build
-        env:
-          QA_CAPABILITIES: ${{ toJSON(matrix.capabilities) }}
+        env: *qa-entry-capabilities
         run: python .agents/skills/qa-ui-auto/scripts/ci_services.py install
       # Both normal and inline consumers wait on their own invocation inputs.
       # The inline path must finish the clean checkout before downloading them.
@@ -963,12 +966,9 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
       - name: Run the next independent macOS browser shard
-        if: ${{ !cancelled() && runner.os == 'macOS' && (matrix.mode == 'browser' || matrix.mode == 'native') && matrix.followup.mode == 'browser' && matrix.followup.id != '' && inputs.operation == 'run' && (!inputs.inline_macos_build || steps.runtime-upload.outcome == 'success') }}
+        if: ${{ !cancelled() && !matrix.browsers_first && runner.os == 'macOS' && (matrix.mode == 'browser' || matrix.mode == 'native') && matrix.followup.mode == 'browser' && matrix.followup.id != '' && inputs.operation == 'run' && (!inputs.inline_macos_build || steps.runtime-upload.outcome == 'success') }}
         uses: ./.github/actions/qa-macos-browser-next
-        with:
-          head: ${{ inputs.head }}
-          artifact_key: ${{ inputs.artifact_key }}
-          pair: ${{ toJSON(matrix) }}
+        with: *macos-browser-pair
       - name: Run the second signed macOS pair
         if: ${{ !cancelled() && matrix.next_pair.id != '' && runner.os == 'macOS' && inputs.operation == 'run' && (!inputs.inline_macos_build || (steps.runtime-upload.outcome == 'success' && inputs.macos_hosts != '')) && inputs.first_release_run == '' && env.QA_BRANCH_ARTIFACTS == 'true' && inputs.head == github.workflow_sha }}
         uses: ./.github/actions/qa-macos-signed-next

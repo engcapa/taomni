@@ -71,6 +71,106 @@ class AllocationTests(unittest.TestCase):
         stale["entries"][5]["capabilities"].append("legacy-installer")
         self.assertIsNone(host_sequences(sync_build(stale), HEAD))
 
+    def test_browser_first_preflight_requires_a_same_attempt_arm64_peer(self):
+        plan = example()
+        first, peer = host_sequences(plan, HEAD)
+        env = dict(GITHUB_SHA=HEAD, GITHUB_RUN_ID="23", GITHUB_RUN_ATTEMPT="1", QA_WORKFLOW_SHA=HEAD,
+                   QA_BROWSER_PAIR=json.dumps(peer), QA_FIRST_RELEASE_RUN="", QA_ARTIFACT_KEY=KEY,
+                   RUNNER_OS="macOS", RUNNER_ARCH="ARM64")
+        with TemporaryDirectory() as tmp, chdir(tmp), patch.dict(os.environ, env), patch.object(
+                sys, "argv", ["browser", "verify-first"]):
+            write_plan(plan)
+            ci_macos_browser.main()
+            for changes in (dict(RUNNER_ARCH="X64"), dict(RUNNER_OS="Linux"), dict(QA_FIRST_RELEASE_RUN="1"),
+                            dict(GITHUB_RUN_ATTEMPT="2"), dict(GITHUB_RUN_ID="24"), dict(QA_WORKFLOW_SHA="b"*40),
+                            dict(QA_ARTIFACT_KEY="wrong"), dict(QA_BROWSER_PAIR=json.dumps(first))):
+                with self.subTest(changes=changes), patch.dict(os.environ, changes), self.assertRaises(ValueError):
+                    ci_macos_browser.main()
+            for preview in (peer["followup"], peer["next_pair"]["followup"]):
+                with patch.dict(preview, capabilities=["ssh"]), self.assertRaisesRegex(ValueError, "shared service"):
+                    ci_macos_browser.verify_first(peer, env)
+
+    def test_browser_first_call_is_pinned_and_does_not_duplicate_either_upload(self):
+        task = workflow("entry")["entry"]
+        self.assertIn("matrix.browsers_first && format", task["name"])
+        steps = task["steps"]
+        def call(name):
+            step, = [s for s in steps if s.get("uses") == "./.github/actions/" + name]
+            return step
+        early = call("qa-macos-browser-first")
+        late = call("qa-macos-browser-next")
+        self.assertEqual(early["with"], late["with"])
+        self.assertIn("!matrix.browsers_first", late["if"])
+        self.assertNotIn("continue-on-error", early)
+        for guard in ("matrix.browsers_first", "runner.os == 'macOS'", "inputs.operation == 'run'",
+                      "!inputs.inline_macos_build", "inputs.first_release_run == ''",
+                      "env.QA_BRANCH_ARTIFACTS == 'true'", "inputs.head == github.workflow_sha"):
+            self.assertIn(guard, early["if"])
+        self.assertLess(steps.index(call("qa-runtime")), steps.index(early))
+        for name in ("Mobile Chromium cache", "Prepare local service packages", "Run selected cases"):
+            step = next(s for s in steps if s.get("name") == name)
+            self.assertLess(steps.index(early), steps.index(step))
+        sequence = action("qa-macos-browser-first")
+        self.assertNotIn("secrets.", str(sequence))
+        self.assertFalse(any("continue-on-error" in step for step in sequence))
+        self.assertIn("verify-first", sequence[0]["run"])
+        calls = [s for s in sequence if s.get("uses") == late["uses"]]
+        self.assertEqual(calls, [sequence[1], sequence[3]])
+        second = "${{ toJSON(fromJSON(inputs.pair).next_pair || fromJSON(inputs.pair).followup) }}"
+        for i, pair in enumerate(("${{ inputs.pair }}", second)):
+            self.assertEqual(calls[i]["with"], dict(head="${{ inputs.head }}",
+                             artifact_key="${{ inputs.artifact_key }}", pair=pair))
+            cleanup = sequence[2*i + 2]
+            self.assertIn("retain.sh", cleanup["run"])
+            self.assertIn("followup.id", cleanup["env"]["QA_PREVIEW_ID"])
+            self.assertEqual("next_pair" in cleanup["env"]["QA_PREVIEW_ID"], bool(i))
+        signed = action("qa-macos-signed-next")
+        self.assertIn("!fromJSON(inputs.sequence).browsers_first", signed[-1]["if"])
+
+    def test_early_checkout_retention_needs_the_original_selection_and_one_receipt(self):
+        import subprocess
+        from test_ci_macos_exports import ROOT
+        script = ROOT / ".github/actions/qa-macos-browser-first/retain.sh"
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            temp = root / "temp"
+            temp.mkdir()
+            report = root / "qa-ui-auto-report"
+            report.mkdir()
+            (report / "selection.json").write_text("original")
+            for n in (3, 2):
+                label = f"macos-browser-shard-{n}"
+                env = dict(os.environ, RUNNER_TEMP=str(temp), QA_PREVIEW_ID=label)
+                def retain():
+                    return subprocess.run(["bash", str(script)], env=env, cwd=root, capture_output=True)
+                second = report / "second-checkout"
+                nested = second / "qa-ui-auto-report"
+                folder = nested / label / "run-1"
+                folder.mkdir(parents=True)
+                (nested / "selection.json").write_text("other")
+                (folder / "runner_receipt.json").write_text("test")
+                self.assertNotEqual(retain().returncode, 0)
+                (nested / "selection.json").write_text("original")
+                other = folder.with_name("run-2")
+                other.mkdir()
+                (other / "runner_receipt.json").write_text("duplicate")
+                self.assertNotEqual(retain().returncode, 0)
+                (other / "runner_receipt.json").unlink()
+                (folder / "runner_receipt.json").unlink()
+                self.assertNotEqual(retain().returncode, 0)
+                (folder / "runner_receipt.json").write_text(label)
+                screenshots = temp / "taomni-qa-artifacts"
+                screenshots.mkdir()
+                (screenshots / "fixture.txt").write_text(label)
+                result = retain()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertFalse(second.exists())
+                self.assertFalse(screenshots.exists())
+                self.assertEqual((report / "selection.json").read_text(), "original")
+                saved, = temp.glob(f"*/second-checkout/qa-ui-auto-report/{label}/run-1/runner_receipt.json")
+                self.assertEqual(saved.read_text(), label)
+                self.assertEqual((saved.parents[4] / "taomni-qa-artifacts/fixture.txt").read_text(), label)
+
     def test_budget_includes_the_build_and_both_browser_followups(self):
         for idx in (4, 5):
             plan = example()
@@ -166,6 +266,32 @@ class AllocationTests(unittest.TestCase):
 
 
 class GateTests(unittest.TestCase):
+    def test_only_the_peer_stages_its_two_independent_previews_before_native_services(self):
+        plan = example()
+        first, peer = host_sequences(plan, HEAD)
+        self.assertNotIn("browsers_first", first)
+        self.assertIs(peer["browsers_first"], True)
+        self.assertNotIn("browsers_first", peer["next_pair"])
+        for pair in (peer, peer["next_pair"]):
+            verify_pair(plan, pair, HEAD, "23", "1")
+            self.assertEqual(pair["followup"]["workers"], 2)
+        for altered in (dict(first, browsers_first=True), dict(peer, browsers_first=False),
+                        {k: v for k, v in peer.items() if k != "browsers_first"}):
+            with self.assertRaises(ValueError):
+                verify_pair(plan, altered, HEAD, "23", "1")
+        jobs = self.jobs(plan)
+        with patch.dict(os.environ, GITHUB_SHA=HEAD):
+            layout = ci_job_results.distributed_shards(plan, jobs["plan"]["outputs"])
+        labels = [row["id"] for row in original_rows(peer)]
+        order = [labels[i] for i in (1, 3, 0, 2)]
+        self.assertEqual(layout["execute-macos-native"], order)
+        self.assertEqual(layout["macos-hosts"], [row["id"] for row in original_rows(first)])
+        job = dict(name="execute-macos-native / " + " + ".join(order), status="in_progress")
+        entries = {e["id"]: e for e in plan["entries"]}
+        self.assertFalse(blocked_entries(entries, [job]))
+        job["status"] = "completed"
+        self.assertEqual(blocked_entries(entries, [job]), set(order))
+
     def jobs(self, plan):
         producer, peer = host_sequences(plan, HEAD)
         outputs = dict(macos_batch="required", macos_native_browser="true", macos_apple_batch="true",
