@@ -86,7 +86,7 @@ inline int inherited_socket(const char* expected) {
 // Only the directly controlled client can enter it. No ambient switch or file
 // can downgrade a session that was opened with the normal challenge.
 inline bool blank_order_challenge(std::string_view role, std::string_view packet, bool display = false) {
-  const auto prefix = display ? "QA2/display-blank/" : "QA2/gpu-order/";
+  const auto prefix = display ? "QA2/pid-blank/" : "QA2/gpu-order/";
   if (display) check(packet.starts_with(prefix));
   if (!packet.starts_with(prefix)) return false;
   check(role == "client");
@@ -98,7 +98,7 @@ inline bool blank_order_challenge(std::string_view role, std::string_view packet
 // this blank-only comparison have distinct, role-specific challenges.
 inline std::string_view hosted_prefix(std::string_view role) {
   check(role == "host" || role == "client");
-  return role == "host" ? "QA2/host-display/" : "QA2/host-client-display/";
+  return role == "host" ? "QA2/host-pid/" : "QA2/host-client-pid/";
 }
 
 class Channel {
@@ -118,7 +118,7 @@ class Channel {
     write_packet(std::string("QA2/") + role + "/" + mine);
     auto packet = read_packet(kStartupMs);
     const bool blank_only = blank_order_challenge(role, packet, display);
-    const auto prefix = display ? "QA2/display-blank/" : blank_only ? "QA2/gpu-order/" : "QA2/owner/";
+    const auto prefix = display ? "QA2/pid-blank/" : blank_only ? "QA2/gpu-order/" : "QA2/owner/";
     auto theirs = parse_challenge(packet, prefix);
     check(theirs != mine);
     session_ = mine + theirs + "/";

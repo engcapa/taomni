@@ -12,6 +12,7 @@ import tempfile
 import time
 
 import broker_scope
+import service_view
 import control
 import control_diagnostics as diagnostics
 import offline_profile
@@ -52,7 +53,11 @@ def blank(link, process, history, clock, report, log):
     for index in range(3):
         clock.heartbeat(link)
         control.take_sample(report, history, process.pid, clock, desktop_target=target)
-        sockets.sample(report["samples"][-1], browser, report["baseline"]["filters"])
+        sample = report["samples"][-1]
+        floor = report["baseline"]["filters"]
+        if report["mode"] in ("host-display-blank", "display-blank"):
+            sample["pidGuards"] = service_view.observe(sample, browser, floor)
+        sockets.sample(sample, browser, floor)
         clock.check()
         if index < 2:
             for _ in range(5):
@@ -96,7 +101,7 @@ def run(mode: str) -> None:
     for name in ("home", "config", "cache", "data", "xdg", "profile"):
         (STATE / name).mkdir(mode=0o700)
     topology = "host" if mode in ("host", "host-display-blank") else "direct"
-    report = {"schema": "taomni-linux-qa-blank-owner-v3", "mode": mode, "topology": topology,
+    report = {"schema": "taomni-linux-qa-blank-owner-v4", "mode": mode, "topology": topology,
               "events": [], "samples": [], "baseline": baseline, "forcedOwnerCleanup": False,
               "offlineProfile": offline_profile.observe(), "startTraffic": offline_traffic.sample(),
               "sandboxGatePassed": False}

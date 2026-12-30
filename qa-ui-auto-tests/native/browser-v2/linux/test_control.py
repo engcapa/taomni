@@ -46,7 +46,7 @@ class Credentials(unittest.TestCase):
         self.client.send(prefix + b"1/host-display-blank")
         with patch("control.secrets.token_hex", return_value=parent):
             self.link.accept("host", hosted_display=True)
-        self.assertEqual(self.client.recv(100), b"QA2/host-display/" + parent.encode())
+        self.assertEqual(self.client.recv(100), b"QA2/host-pid/" + parent.encode())
         with self.assertRaisesRegex(ValueError, "unsupported-command"):
             self.link.send("fixture")
         self.link.send("close")

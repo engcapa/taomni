@@ -25,7 +25,7 @@ class OrderComparison(unittest.TestCase):
         writer.sendall((theirs + mine + "/1/" + answer).encode())
         with patch("control.secrets.token_hex", return_value=mine):
             link.accept("client", gpu_order=study, display_blank=display)
-        expected = "QA2/display-blank/" if display else "QA2/gpu-order/" if study else "QA2/owner/"
+        expected = "QA2/pid-blank/" if display else "QA2/gpu-order/" if study else "QA2/owner/"
         self.assertEqual(writer.recv(160), (expected + mine).encode())
         return link, writer, (theirs + mine + "/").encode()
 

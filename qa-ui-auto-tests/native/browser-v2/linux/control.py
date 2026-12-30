@@ -68,9 +68,9 @@ class Link:
         require(mine != peer, "duplicate-challenge")
         clock.check()
         if hosted_display:
-            prefix, expected = "QA2/host-display/", "host-display-blank"
+            prefix, expected = "QA2/host-pid/", "host-display-blank"
         elif display_blank:
-            prefix, expected = "QA2/display-blank/", "display-blank"
+            prefix, expected = "QA2/pid-blank/", "display-blank"
         elif gpu_order:
             prefix, expected = "QA2/gpu-order/", "gpu-order-blank"
         else:

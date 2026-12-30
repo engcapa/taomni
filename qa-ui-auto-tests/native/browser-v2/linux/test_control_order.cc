@@ -80,14 +80,15 @@ void messages() {
   constexpr auto display = "--use-gl=disabled";
   assert(display_scope() == DisplayScope::Ordinary);
   assert(!parent_is_host());
-  assert(qa::hosted_prefix("host") == "QA2/host-display/");
-  assert(qa::hosted_prefix("client") == "QA2/host-client-display/");
+  assert(qa::hosted_prefix("host") == "QA2/host-pid/");
+  assert(qa::hosted_prefix("client") == "QA2/host-client-pid/");
   for (auto role : {"host", "client"}) {
     auto prefix = qa::hosted_prefix(role);
     auto other = qa::hosted_prefix(std::string_view(role) == "host" ? "client" : "host");
     const std::string nonce = "0123456789abcdef0123456789abcdef";
     assert(qa::parse_challenge(std::string(prefix) + nonce, prefix) == nonce);
-    for (auto mode : {other, std::string_view("QA2/display-blank/"), std::string_view("QA2/owner/")}) {
+    for (auto mode : {other, std::string_view("QA2/pid-blank/"), std::string_view("QA2/owner/"),
+                      std::string_view("QA2/host-display/"), std::string_view("QA2/host-client-display/")}) {
       try {
         qa::parse_challenge(std::string(mode) + nonce, prefix);
         assert(false);
@@ -230,10 +231,11 @@ int main() {
   assert(refuses("client", "QA2/gpu-order/short"));
   assert(refuses("client", std::string(order) + "0"));
   assert(refuses("client", "QA2/gpu-order/0123456789abcdef0123456789abcdeg"));
-  constexpr auto display = "QA2/display-blank/0123456789abcdef0123456789abcdef";
+  constexpr auto display = "QA2/pid-blank/0123456789abcdef0123456789abcdef";
   assert(qa::blank_order_challenge("client", display, true));
   assert(!qa::blank_order_challenge("client", display));
-  for (auto bad : {order, "QA2/owner/0123456789abcdef0123456789abcdef", "QA2/display-blank/"}) {
+  for (auto bad : {order, "QA2/owner/0123456789abcdef0123456789abcdef", "QA2/pid-blank/",
+                   "QA2/display-blank/0123456789abcdef0123456789abcdef"}) {
     try {
       qa::blank_order_challenge("client", bad, true);
       assert(false);

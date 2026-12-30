@@ -13,6 +13,8 @@ import time
 
 import build_owner
 import broker_scope
+import service_view
+import service_scope
 from desktop_box import desktop_command
 from owner_tree import contained, desktop, inner, read_packet, shutdown_fd, stopped, track, window
 from distribution import digest, regular, require
@@ -117,6 +119,7 @@ def check(data: dict, mode: str, phase: str):
                 require(row["imageKnown"] is True and row["mappedExpectedCef"] is True
                         and row["loaderOverride"] is False, "unverified entry image")
     require_surface(data)
+    service_view.checked(data, data["desktopBlank"]["owner"])
     broker_scope.check(data, data["desktopBlank"]["owner"])
     if phase == "closed":
         require(offline_profile.valid(data["endProfile"]), "unexpected final resolver")
@@ -125,7 +128,7 @@ def check(data: dict, mode: str, phase: str):
                 and not data["residueAfterCleanup"] and offline_traffic.silent(data["endTraffic"]),
                 "missing clean shutdown")
     require(mode in ("host", "direct", "display-blank", "host-display-blank") and phase in ("blank", "closed")
-            and data["schema"] == "taomni-linux-qa-blank-owner-v3"
+            and data["schema"] == "taomni-linux-qa-blank-owner-v4"
             and data["mode"] == mode and data["events"] == expected
             and data["topology"] == ("host" if hosted else "direct")
             and data.get("displayBlankControl", False) is (mode == "display-blank")
@@ -219,12 +222,13 @@ def exercise(app_root: Path, cache: Path, output: Path, *, display_only=False):
     check_root(output, executable=False)
     sources = source_digests()
     files = build_owner.sources(app_root)
-    info = {"schema": "taomni-linux-owner-v3", "inventory": REVIEWED, "sources": sources,
+    info = {"schema": "taomni-linux-owner-v4", "inventory": REVIEWED, "sources": sources,
             "runs": [], "sandboxGatePassed": False, "fixtureReleased": False,
             "displayOnly": display_only, "cleanup": False, "complete": False}
     root = None
     failures = []
     try:
+        info["guardKernel"] = service_scope.run()
         print("Checking desktop release and linking isolated owner", flush=True)
         app, _ = build_owner.desktop(app_root)
         with tempfile.TemporaryDirectory(dir=cache, prefix="owner-") as folder:

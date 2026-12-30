@@ -13,6 +13,7 @@ import re
 
 import control_channels
 import role_namespaces
+import service_view
 import thread_evidence
 from sandbox_observer import CLIENT, PROC, processes, require
 
@@ -59,7 +60,11 @@ def split(known: frozenset[str], parent: Path, child: Path) -> tuple[str, str]:
     return tuple(handles)
 
 
-def pair(rows: list[dict], role: str, browser: int, floor: int) -> tuple[dict, dict]:
+def pair(rows: list[dict], role: str, browser: int, floor: int, *, guarded=False) -> tuple[dict, dict]:
+    if guarded:
+        guard, service = service_view.chain(rows, role, browser, floor)
+        rows = [r for r in rows if r is not guard]
+        browser = guard["pid"]
     services = [r for r in rows if r["role"] == role]
     require(role in SERVICES and len(services) == 1 and services[0]["parent"] == browser,
             "missing service")
@@ -84,6 +89,9 @@ def pair(rows: list[dict], role: str, browser: int, floor: int) -> tuple[dict, d
             and all(r is child or r is parent or all(r["namespaceGroups"][k] != groups[k]
                                                      for k in ("user", "net")) for r in rows),
             "unexpected service group")
+    if guarded:
+        require(parent is service and child["pidDepth"] == 2 and child["pidInit"] is False,
+                "unexpected guardian service helper")
     return parent, child
 
 
@@ -132,7 +140,9 @@ class Session:
             result = "incomplete"
             try:
                 if not sample["gaps"] and len(sample["roles"]) == sample["processCount"]:
-                    family = pair(sample["roles"], role, browser, floor)
+                    guarded = "pidGuards" in sample
+                    require(not guarded or sample["pidGuards"][role], "missing guardian")
+                    family = pair(sample["roles"], role, browser, floor, guarded=guarded)
                     result = "different"
                     current = measure(*family)
                     result = "split" if self.first.setdefault(role, current) == current else "unstable"
@@ -154,7 +164,9 @@ def check(data: dict, browser: int) -> bool:
                 continue
             require(not sample["gaps"] and len(sample["roles"]) == sample["processCount"]
                     and "unclassified-role" in sample["blockers"], "missing broker refusal")
-            family = pair(sample["roles"], role, browser, data["baseline"]["filters"])
+            guarded = "pidGuards" in sample
+            require(not guarded or sample["pidGuards"][role], "no live guardian")
+            family = pair(sample["roles"], role, browser, data["baseline"]["filters"], guarded=guarded)
             current = [identity(r) + (r["namespaceGroups"],) for r in family]
             require(previous is None or previous == current, "changed service family")
             previous = current

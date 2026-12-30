@@ -1,0 +1,113 @@
+"""Corroborate the two wait-only CEF guardians. This is never admission."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import offline_traffic
+import role_namespaces
+import service_scope
+import thread_evidence
+from sandbox_observer import CLIENT, PROC, processes, require
+
+
+SERVICES = ("gpu-process", "network")
+
+
+def clean(item: dict, floor: int) -> None:
+    require(role_namespaces.valid(item) and role_namespaces.valid_scope(item)
+            and item["uidMatches"] is item["gidMatches"] is True
+            and item["imageKnown"] is True and item["mappedExpectedCef"] is True
+            and item["noNewPrivileges"] is True and item["capable"] is False
+            and item["loaderOverride"] is False and item["identityScope"] == "single"
+            and item["inheritedControl"] is item["inheritedInternal"] is item["controlVariable"] is False
+            and item["seccomp"] == 2 and item["filters"] > floor and item["privateNet"] and item["privateUser"]
+            and offline_traffic.silent(item["traffic"]) and not thread_evidence.validate(item),
+            "unverified service")
+
+
+def chain(rows: list[dict], role: str, browser: int, floor: int) -> tuple[dict, dict]:
+    """A guard also has the service arguments. Distinguish them by kernel facts."""
+    direct = [r for r in rows if r["role"] == role]
+    guards = [r for r in direct if r["parent"] == browser]
+    require(role in SERVICES and len(direct) == 2 and len(guards) == 1, "expected guarded service")
+    guard = guards[0]
+    nested = [r for r in rows if r["parent"] == guard["pid"]]
+    require(len(nested) == 1 and nested[0]["role"] == role, "unverified guardian child")
+    inner = nested[0]
+    for item in (guard, inner):
+        clean(item, floor)
+        if role == "gpu-process":
+            require(item["displayProbeCommand"] is True, "wrong GPU entry")
+        else:
+            require(item["displayNetworkCommand"] is True and item["serviceSandbox"] == "network",
+                    "wrong network entry")
+    require(guard["argumentFormat"] == "argv" and guard["pidDepth"] == 1
+            and guard["filters"] == floor + 1 and guard["threads"]["total"] == 1 and guard["fdCount"] == 1
+            and guard["start"] <= inner["start"] and inner["pidDepth"] == 2
+            and inner["pidInit"] is True, "invalid guardian scope")
+    for other in rows:
+        if other is guard:
+            continue
+        for key in ("user", "net"):
+            require(other["namespaceGroups"][key] != guard["namespaceGroups"][key], "shared guardian group")
+        if other is not inner and other["parent"] != inner["pid"]:
+            require(all(other["namespaceGroups"][k] != inner["namespaceGroups"][k]
+                        for k in ("pid", "user", "net")), "shared service group")
+    return guard, inner
+
+
+def identity(rows):
+    return tuple((row["pid"], row["start"], row["parent"],
+                  *(row["namespaceGroups"][k] for k in ("pid", "user", "net"))) for row in rows)
+
+
+def live(guard: dict, service: dict):
+    entries = [PROC / str(row["pid"]) for row in (guard, service)]
+    local = role_namespaces.read(PROC / "self")
+    before = [role_namespaces.read(entry) for entry in entries]
+    for _ in range(2):
+        tasks = processes()
+        require({p for p, row in tasks.items() if row[1] == guard["pid"]} == {service["pid"]},
+                "changed guardian children")
+        for entry, row, observed in zip(entries, (guard, service), before, strict=True):
+            require(tasks[row["pid"]][:2] == (row["start"], row["parent"])
+                    and tasks[row["pid"]][2] not in ("X", "Z")
+                    and os.path.samestat(Path(CLIENT).lstat(), (entry / "exe").stat())
+                    and role_namespaces.read(entry) == observed, "changed guardian membership")
+        require(before[0]["pid"] == local["pid"] and before[1]["pid"] != local["pid"]
+                and all(len({local[k], before[0][k], before[1][k]}) == 3 for k in ("user", "net")),
+                "changed private namespace")
+        require((entries[0] / "comm").read_bytes() == b"tao-pid-guard\n", "missing guardian name")
+        service_scope.held(entries[0], service["pid"])
+
+
+def observe(sample: dict, browser: int, floor: int) -> dict[str, bool]:
+    result = dict.fromkeys(SERVICES, False)
+    for role in SERVICES:
+        try:
+            pair = chain(sample["roles"], role, browser, floor)
+            live(*pair)
+            result[role] = True
+        except (OSError, ValueError, KeyError, IndexError):
+            pass
+    return result
+
+
+def checked(data: dict, browser: int) -> bool:
+    guarded = data["mode"] in ("host-display-blank", "display-blank")
+    previous = {}
+    for sample in data["samples"]:
+        require(("pidGuards" in sample) == guarded, "wrong PID experiment")
+        if not guarded:
+            continue
+        guards = sample["pidGuards"]
+        require(guards.keys() == set(SERVICES) and all(type(v) is bool for v in guards.values()),
+                "missing service checks")
+        for role in SERVICES:
+            if guards[role]:
+                pair = chain(sample["roles"], role, browser, data["baseline"]["filters"])
+                now = identity(pair)
+                require(previous.setdefault(role, now) == now, "changed service identities")
+    return guarded and len(data["samples"]) == 3 and all(
+        all(s["pidGuards"].values()) for s in data["samples"])

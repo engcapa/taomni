@@ -21,7 +21,7 @@ HERE = Path(__file__).resolve().parent
 SOURCES = (
     "channel.h", "control_order.h", "launch_counts.h", "network_policy.h", "role_policy.h", "direct_service.h",
     "browser_options.h", "cef_handlers.h", "document_policy.h", "offline_requests.h",
-    "wayland_policy.h", "wayland_window.h", "zygote_guard.h",
+    "wayland_policy.h", "wayland_window.h", "zygote_guard.h", "service_guard.h", "service_filter.h",
     "host.cc", "client.cc",
     "build_candidate.py", "distribution.py", "runtime_image.py",
 )

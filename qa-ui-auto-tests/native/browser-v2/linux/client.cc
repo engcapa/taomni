@@ -4,7 +4,7 @@
 #include "browser_options.h"
 #include "offline_requests.h"
 #include "zygote_guard.h"
-#include "direct_service.h"
+#include "service_guard.h"
 #include "wayland_window.h"
 
 #include "include/capi/cef_app_capi.h"
@@ -391,7 +391,9 @@ int main(int argc, char** argv) {
     }
     if (role != Entry::Browser) qa::check(getenv(qa::kControl) == nullptr);
     if (role == Entry::Gpu || role == Entry::Network || role == Entry::DisplayProbe) {
-      if (!qa::roles::isolate_service()) {
+      // Only the mutually authenticated software blank experiment uses
+      // an extra guardian. Unmodified launches keep their direct path.
+      if (!(display_probe ? qa::scope::service() : qa::roles::isolate_service())) {
         std::fputs("CEF QA direct service isolation failed\n", stderr);
         _exit(119);
       }

@@ -23,7 +23,7 @@ def blank():
     app = dict(pid=3, start=27, parent=2, role="browser", inheritedControl=True,
                imageKnown=True, mappedExpectedCef=True, loaderOverride=False,
                desktopHold={"threads": 7, "durationNs": 1000})
-    return dict(schema="taomni-linux-qa-blank-owner-v3", mode="display-blank", topology="direct",
+    return dict(schema="taomni-linux-qa-blank-owner-v4", mode="display-blank", topology="direct",
                 serviceSockets={role: ["incomplete"] * 3 for role in ("gpu-process", "network")},
                 desktopBlank=dict(owner=3, observed=True, marker=False, xid=123, x=0, y=0,
                                   bytes=len(blank_image()), sha256=hashlib.sha256(blank_image()).hexdigest()),
@@ -32,7 +32,8 @@ def blank():
                                                          "desktopModules": 0},
                 displayBlankControl=True, pongs=3, requestGuards=[True] * 3,
                 heartbeatMs=[1, 2, 3], samples=[
-                    {"ms": i, "roles": [app.copy()], "blockers": ["desktop-ownership-only"]} for i in range(4, 7)
+                    {"ms": i, "roles": [app.copy()], "blockers": ["desktop-ownership-only"],
+                     "pidGuards": {"gpu-process": False, "network": False}} for i in range(4, 7)
                 ],
                 timeline=[{"event": name, "ms": i} for i, name in enumerate(events)],
                 startTraffic=dict.fromkeys(offline_traffic.FIELDS, 0),
@@ -133,7 +134,7 @@ class DesktopOwnerTests(unittest.TestCase):
         closed["samples"][0]["ms"] += 1
         with self.assertRaises(ValueError):
             pair(data, closed)
-        capture = {"schema": "taomni-linux-owner-v3", "displayOnly": True,
+        capture = {"schema": "taomni-linux-owner-v4", "displayOnly": True,
                    "complete": True, "cleanup": True, "fixtureReleased": False,
                    "sandboxGatePassed": False,
                    "runs": [{"mode": m, "action": a} for m in ("host-display-blank", "display-blank")

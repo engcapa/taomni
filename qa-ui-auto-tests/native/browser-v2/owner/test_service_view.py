@@ -1,0 +1,106 @@
+"""A guardian is additional evidence, never an authorization or a GPU sample."""
+from copy import deepcopy
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import build_owner  # Set the observer import path before using its helpers.
+import broker_scope
+import offline_traffic
+import service_scope
+import service_view
+from test_broker_scope import family
+
+
+def group(role, index, group_id):
+    service, helper = family(role, index, group_id)
+    for row in service, helper:
+        row.update(uidMatches=True, gidMatches=True, capabilitySet="none", privatePid=True,
+                   pidDepth=2, pidInit=row is service, traffic=dict.fromkeys(offline_traffic.FIELDS, 0))
+        row["namespaceGroups"]["pid"] = group_id
+    service.update(displayProbeCommand=role == "gpu-process", displayNetworkCommand=role == "network",
+                   serviceSandbox="network" if role == "network" else "", argumentFormat="title")
+    guard = deepcopy(service)
+    guard.update(pid=index-1, argumentFormat="argv", fdCount=1, pidDepth=1, privatePid=False,
+                 pidInit=False, namespaceGroups=dict(user=index, net=index, pid=0))
+    service["parent"] = guard["pid"]
+    return [guard, service, helper]
+
+
+def sample():
+    rows = group("gpu-process", 5, 1) + group("network", 8, 2)
+    return dict(roles=rows, gaps=[], processCount=len(rows), blockers=["unclassified-role"],
+                pidGuards={"gpu-process": True, "network": True})
+
+
+class GuardEvidence(unittest.TestCase):
+    def test_calibration(self):
+        results = {"exit": 61, "kill-owner": -9, "kill-guardian": 99, "kill-service": 137}
+        self.assertTrue(service_scope.valid(results))
+        for key in results:
+            self.assertFalse(service_scope.valid(results | {key: 0}))
+        self.assertFalse(service_scope.valid(results | {"extra": 3}))
+        self.assertFalse(service_scope.valid(results | {"exit": 61.0}))
+
+    def test_guard_not_included_in_service_pair(self):
+        data = sample()
+        for role in service_view.SERVICES:
+            guardian, service = service_view.chain(data["roles"], role, 3, 1)
+            pair = broker_scope.pair(data["roles"], role, 3, 1, guarded=True)
+            self.assertIs(pair[0], service)
+            self.assertNotIn(guardian, pair)
+            with self.assertRaises(ValueError):
+                broker_scope.pair(data["roles"], role, 3, 1)
+
+    def test_reject_missing_process_or_bad_credentials(self):
+        for index, change in ((0, {"fdCount": 2}), (0, {"uidMatches": False}), (0, {"filters": 3}),
+                              (0, {"loaderOverride": True}), (0, {"capable": True}),
+                              (0, {"argumentFormat": "title"}), (1, {"parent": 3}), (1, {"pidInit": False}),
+                              (1, {"privatePid": False}), (1, {"pidDepth": 1}), (1, {"pidDepth": 3}),
+                              (1, {"inheritedInternal": True}), (1, {"displayProbeCommand": False}),
+                              (3, {"namespaceGroups": dict(net=5, user=1, pid=0)})):
+            rows = sample()["roles"]
+            rows[index].update(change)
+            with self.subTest(delta=change), self.assertRaises(ValueError):
+                service_view.chain(rows, "gpu-process", 3, 1)
+        rows = sample()["roles"]
+        with self.assertRaises(ValueError):
+            service_view.chain(rows[1:], "gpu-process", 3, 1)
+        with self.assertRaises(ValueError):
+            service_view.chain(rows + [rows[2] | {"parent": 4}], "gpu-process", 3, 1)
+
+    def test_pidfd_binding_or_failure_must_be_reported(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "fd").mkdir()
+            (root / "fdinfo").mkdir()
+            (root / "fd/3").symlink_to("anon_inode:[pidfd]")
+            for content in ("Pid:\t64\n", "Pid:\t65\nPid:\t65\n", "Pid:\t65\n" + "a" * 1024):
+                (root / "fdinfo/3").write_text(content)
+                with self.assertRaises(ValueError):
+                    service_scope.held(root, 65)
+            (root / "fdinfo/3").write_text("Pid:\t65\n")
+            service_scope.held(root, 65)
+            (root / "fd/6").touch()
+            with self.assertRaises(ValueError):
+                service_scope.held(root, 65)
+
+        with patch.object(service_view, "live", side_effect=[ValueError(), None]):
+            result = service_view.observe(sample(), 3, 1)
+        self.assertEqual(result, {"gpu-process": False, "network": True})
+
+    def test_replay_binds_all_three_starts(self):
+        rows = [sample() for _ in range(3)]
+        data = dict(samples=rows, mode="host-display-blank", baseline={"filters": 1})
+        self.assertTrue(service_view.checked(data, 3))
+        with self.assertRaises(ValueError):
+            service_view.checked(data | {"mode": "host"}, 3)
+        rows[1]["roles"][1]["start"] += 1
+        with self.assertRaises(ValueError):
+            service_view.checked(data, 3)
+        rows[1]["pidGuards"]["gpu-process"] = False
+        self.assertFalse(service_view.checked(data, 3))
+        rows[1]["pidGuards"]["gpu-process"] = 1
+        with self.assertRaises(ValueError):
+            service_view.checked(data, 3)

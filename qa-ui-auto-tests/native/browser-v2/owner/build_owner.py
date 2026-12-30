@@ -14,7 +14,8 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
 LINUX = HERE.parent / "linux"
-OWNER_SCRIPTS = ("desktop_control.py", "broker_scope.py")
+OWNER_SCRIPTS = (HERE / "desktop_control.py", HERE / "broker_scope.py",
+                 HERE / "service_view.py", LINUX / "service_scope.py")
 sys.path.insert(0, str(LINUX))
 
 from distribution import digest, index_hash, regular, relative, require
@@ -88,7 +89,7 @@ def harness() -> dict:
         root = Path(directory)
         private_mounts(root)
         deployed = {p.name: p for p in (root / "harness").iterdir()}
-        deployed.update({name: HERE / name for name in OWNER_SCRIPTS})
+        deployed.update({path.name: path for path in OWNER_SCRIPTS})
         return {name: {"bytes": regular(p).st_size, "sha256": digest(p)}
                 for name, p in deployed.items()}
 

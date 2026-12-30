@@ -106,11 +106,30 @@ inline bool same_parent(pid_t pid) {
          pid == getppid();
 }
 
+// The isolated desktop comparison can reserve a new PID namespace
+// for exactly one subsequent child. The current process never counts
+// as a member of such a namespace.
+inline bool enter_private_scope(uid_t uid, gid_t gid, bool reserve_pid) {
+  if (!uid || !gid || uid != getuid() || gid != getgid() ||
+      uid != geteuid() || gid != getegid() || !unprivileged() || !single_thread()) return false;
+  const auto uid_map = identity_mapping(uid);
+  const auto gid_map = identity_mapping(gid);
+
+  if (unshare(CLONE_NEWUSER | CLONE_NEWNET | (reserve_pid ? CLONE_NEWPID : 0)) != 0 ||
+      !map_file("/proc/self/setgroups", "deny\n") ||
+      !map_file("/proc/self/uid_map", uid_map) ||
+      !map_file("/proc/self/gid_map", gid_map)) return false;
+  __user_cap_header_struct version{_LINUX_CAPABILITY_VERSION_3, 0};
+  __user_cap_data_struct empty[_LINUX_CAPABILITY_U32S_3]{};
+  if (syscall(SYS_capset, &version, empty) != 0 || !unprivileged()) return false;
+  return uid == getuid() && uid == geteuid() && gid == getgid() && gid == getegid();
+}
+
 // A private user namespace holds only the caller's own non-root identity.
 // Its new network namespace has no host interfaces. No mount, routes,
 // device setup, re-parenting or persistent user/group changes are needed.
 // All failures after unshare terminate this child before entering CEF.
-inline bool isolate_service() {
+inline bool isolate_service(bool reserve_pid = false) {
   const auto uid = getuid();
   const auto gid = getgid();
   const auto parent = getppid();
@@ -118,16 +137,7 @@ inline bool isolate_service() {
   if (!uid || !gid || uid != geteuid() || gid != getegid() ||
       !same_parent(parent) || !single_thread() || !unprivileged() ||
       prctl(PR_GET_PDEATHSIG, &death_signal, 0, 0, 0) != 0) return false;
-  const auto uid_map = identity_mapping(uid);
-  const auto gid_map = identity_mapping(gid);
-
-  if (unshare(CLONE_NEWUSER | CLONE_NEWNET) != 0 ||
-      !map_file("/proc/self/setgroups", "deny\n") ||
-      !map_file("/proc/self/uid_map", uid_map) ||
-      !map_file("/proc/self/gid_map", gid_map)) return false;
-  __user_cap_header_struct version{_LINUX_CAPABILITY_VERSION_3, 0};
-  __user_cap_data_struct empty[_LINUX_CAPABILITY_U32S_3]{};
-  if (syscall(SYS_capset, &version, empty) != 0 || !unprivileged()) return false;
+  if (!enter_private_scope(uid, gid, reserve_pid)) return false;
   if (death_signal && prctl(PR_SET_PDEATHSIG, death_signal, 0, 0, 0) != 0) return false;
   return uid == getuid() && uid == geteuid() && gid == getgid() && gid == getegid() &&
          parent == getppid() && single_thread();

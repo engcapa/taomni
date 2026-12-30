@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 import build_owner
+import service_scope
 from run_owner import blank_image, check
 from distribution import require
 from receipt_replay import (ARCHIVE, BASE_SHA, NEXT_SHA, Archive, check_installer,
@@ -17,7 +18,7 @@ def sha(value: str):
 
 
 def selection(data: dict) -> list:
-    require(data["schema"] == "taomni-linux-owner-v3" and type(data["displayOnly"]) is bool
+    require(data["schema"] == "taomni-linux-owner-v4" and type(data["displayOnly"]) is bool
             and data["complete"] is True and data["cleanup"] is True
             and data["fixtureReleased"] is False and data["sandboxGatePassed"] is False
             and not {"refused", "controls", "blankOnly", "loss", "compositors", "installationPassed",
@@ -32,6 +33,7 @@ def selection(data: dict) -> list:
 
 def installation(archive: Archive, data: dict):
     check_installer(archive, data)
+    require(service_scope.valid(data["guardKernel"]), "missing guardian calibration")
     require(sha(data["qaPublicKeySha256"]) and data["inventory"] == REVIEWED, "unknown QA build")
     for name, expected, version in (("base", BASE_SHA, VERSION), ("update", NEXT_SHA, NEXT)):
         entry = data[name]
@@ -68,6 +70,7 @@ def review(directory: Path, expected: str):
     pointers = set()
     seen = set()
     sockets = {}
+    guardians = {}
     for row in rows:
         mode = row["mode"]
         normal = row["action"] == "close"
@@ -90,6 +93,9 @@ def review(directory: Path, expected: str):
         opened = parse(archive.read(stem + "-blank.json", row["blank"]))
         check(opened, mode, "blank")
         sockets[stem] = {k: v.count("split") for k, v in opened["serviceSockets"].items()}
+        if mode in ("host-display-blank", "display-blank"):
+            guardians[stem] = {role: sum(s["pidGuards"][role] for s in opened["samples"])
+                               for role in ("gpu-process", "network")}
         require(archive.read(stem + "-blank.png", opened["desktopBlank"]["sha256"]) == blank_image(),
                 "incorrect observed desktop QA frame")
         if normal:
@@ -98,7 +104,8 @@ def review(directory: Path, expected: str):
             pair(opened, closed)
     require(len(pointers) == 1, "activation changed across launches")
     archive.finish()
-    return {"serviceObservations": sockets, "files": len(archive.names), "launches": len(rows), "displayOnly": data["displayOnly"],
+    return {"guardedObservations": guardians, "serviceObservations": sockets,
+            "files": len(archive.names), "launches": len(rows), "displayOnly": data["displayOnly"],
             "fixtureReleased": False, "sandboxGatePassed": False,
             "tracked": [row["tracked"] for row in rows]}
 

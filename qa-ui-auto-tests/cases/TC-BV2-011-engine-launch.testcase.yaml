@@ -37,6 +37,11 @@ description: >-
   Require a unique child, stable private group and distinct unnamed
   sequenced-packet endpoints for the split observation. Reject duplicate
   and extra endpoints. Never infer a role or authorize a request from it.
+  For the two private PID experiments refuse older challenges. First run
+  the inert owner, guardian and service failure controls. Require the
+  guardian's only fd to point to the live service, which must be PID 1 in
+  a different namespace. Check user and network separation and reaping.
+  A guardian cannot count as a GPU sample or an ordinary launch.
   Reject all retained capabilities and any premature exit, including
   a zombie whose termination signal or exit status cannot be read.
   Check a positive loopback transfer outside the engine, then require zero
