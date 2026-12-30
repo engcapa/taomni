@@ -14,6 +14,7 @@ from distribution import digest, regular, require
 from nested_display import CLIENT_BASE, isolated_display
 from weston_evidence import WHITE, SHAPE, check_output, settled_from
 from weston_monitor import Monitor
+import weston_calibration
 
 HERE = Path(__file__).resolve().parent
 HEADER = "226cf3bc0f4e29e7e7752702172edbb3216b8db31762b27084034c527e6c2cd3"
@@ -119,7 +120,7 @@ def calibrate(tools: Tools):
                        "/opt/libwayland-client.so.0", "--setenv", "LD_LIBRARY_PATH", "/opt",
                        "--perms", "0700", "--dir", "/run/test", "--setenv", "XDG_RUNTIME_DIR", "/run/test",
                        "--ro-bind", str(tools.client), "/opt/test-client", "/opt/test-client", style]
-            child = monitor.run(command, ENV, timeout=15, client=True, reference=reference)
+            child = weston_calibration.calibrate(monitor, command, ENV, reference, CLIENT_BASE)
             rows = monitor.record["frames"]
             print("Calibration", style, "exit", child.returncode, "frames", len(rows),
                   "error", monitor.record["error"], flush=True)

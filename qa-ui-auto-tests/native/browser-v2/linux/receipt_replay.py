@@ -248,7 +248,7 @@ def reconcile(directory: Path, expected: str) -> dict:
                 check_observation(raw)
                 require(raw["weston"]["tool"] == data["westonTools"], "changed compositor observer")
             else:
-                require("weston" not in raw, "unexpected observer")
+                require("weston" not in raw and "seatProof" not in raw, "unexpected observer")
             for phase, frame in raw["frames"].items():
                 require(phase in ("blank", "fixture"), "wrong frame name")
                 if frame["observed"]:

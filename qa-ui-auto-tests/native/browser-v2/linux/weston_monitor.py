@@ -10,13 +10,16 @@ import stat
 import struct
 import subprocess
 import threading
+import time
+
+import weston_live
 
 from distribution import require
 from sandbox_observer import identity
 from weston_evidence import assess, check_observation, matching_output, output_blank
 from weston_pixels import SIZE, differences
 
-PACKET = struct.Struct("=14I")
+PACKET = struct.Struct("=14IQ")
 FIELDS = ("seq", "roots", "main", "object", "width", "height",
           "bufferWidth", "bufferHeight", "outputs")
 CREDENTIAL = struct.Struct("=iII")
@@ -93,10 +96,11 @@ def receive(connection: socket.socket, sender: int, launcher: int, image: Path) 
         credentials = [data for layer, key, data in ancillary
                        if (layer, key) == (socket.SOL_SOCKET, socket.SCM_CREDENTIALS)]
         require(credentials == [CREDENTIAL.pack(sender, os.getuid(), os.getgid())], "foreign compositor")
-        version, *values, status, window, x, y = PACKET.unpack(body)
-        require(version == 2 and (len(rights) == 3) == (status == 0), "bad observation version or rights")
+        version, *values, status, window, x, y, stamp = PACKET.unpack(body)
+        require(0 < stamp <= time.monotonic_ns(), "invalid capture time")
+        require(version == 3 and (len(rights) == 3) == (status == 0), "bad observation version or rights")
         row = dict(zip(FIELDS, values, strict=True))
-        row.update(check_process(rights[0], launcher, image))
+        row.update(check_process(rights[0], launcher, image), monotonicNs=stamp)
         row["difference"] = None
         row["sha256"] = frame_digest(rights[1], row) if len(rights) >= 2 else None
         output = {"status": status, "window": window, "x": x, "y": y, "sha256": None, "difference": None}
@@ -117,7 +121,8 @@ class Monitor:
         self.work = work
         self.module = module
         self.image = image
-        self.record = {"version": 3, "tool": tool, "error": None, "frames": []}
+        self.writer = None
+        self.record = {"version": 4, "tool": tool, "error": None, "frames": []}
         self.endpoint = work / "pixels.sock"
         self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
         self.connection = None
@@ -148,11 +153,16 @@ class Monitor:
     def collect(self, launcher: int, done: threading.Event):
         frames = self.record["frames"]
         while not done.is_set():
-            if len(frames) == 256:
+            if len(frames) == weston_live.MAX_FRAMES:
                 self.record["error"] = "overflow"
                 return
             try:
-                frames.append(receive(self.connection, self.record["compositorPid"], launcher, self.image))
+                row = receive(self.connection, self.record["compositorPid"], launcher, self.image)
+                require(not frames or frames[-1]["monotonicNs"] < row["monotonicNs"], "repeated capture")
+                frames.append(row)
+                if self.writer is not None:
+                    packet = weston_live.packet(row).encode("ascii")
+                    require(self.writer.send(packet) == len(packet), "short seat record")
             except TimeoutError:
                 continue
             except (ValueError, OSError) as exc:
@@ -163,10 +173,27 @@ class Monitor:
                 self.record["error"] = "lost"
                 return
 
-    def run(self, command: list[str], environment: dict, timeout=100, *, client=False, reference=None):
+    def run(self, command: list[str], environment: dict, timeout=100, *, client=False, reference=None, verify=None):
         require(self.connection is not None, "no compositor")
-        with subprocess.Popen(command, env=environment, stdin=subprocess.PIPE if client else subprocess.DEVNULL,
+        if client:
+            return self._run(command, environment, timeout, subprocess.PIPE, reference, verify)
+        require(verify is None, "calibration requires an inert client")
+        # Create the channel before starting either private controller. There
+        # is no listening name. Only this observer keeps the writing endpoint.
+        writer, reader = weston_live.pair()
+        with writer, reader:
+            self.writer = writer
+            try:
+                return self._run(command, environment, timeout, reader, None, None)
+            finally:
+                self.writer = None
+
+    def _run(self, command: list[str], environment: dict, timeout: float, incoming, reference, verify):
+        client = incoming == subprocess.PIPE
+        with subprocess.Popen(command, env=environment, stdin=incoming,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
+            if not client:
+                incoming.close()
             done = threading.Event()
             worker = threading.Thread(target=self.collect, args=(child.pid, done))
 
@@ -190,6 +217,8 @@ class Monitor:
                     # Keep the synthetic owner alive while the last PID and
                     # buffer are checked. Never drive CEF through this pipe.
                     finish_recording()
+                    if verify is not None:
+                        verify()
                 out, err = child.communicate(input=b"\n" if client else None, timeout=timeout)
             except BaseException:
                 if child.poll() is None:

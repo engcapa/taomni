@@ -23,6 +23,7 @@ def white_digest():
 
 def blank():
     return {
+        "seatProof": {"state": "unverified"},
         "backend": "wayland",
         "fixtureReleased": False,
         "events": ["accepted", "initialized", "blank", "close-sent", "stopped", "exited"],
@@ -34,11 +35,11 @@ def blank():
             ]} for _ in range(3)
         ],
         "weston": {
-            "version": 3, "readySeq": 3, "compositorPid": 582, "compositorStart": 33,
+            "version": 4, "readySeq": 3, "compositorPid": 582, "compositorStart": 33,
             "tool": {"module": "1" * 64, "client": "2" * 64, "header": "3" * 64},
             "error": None,
             "frames": [
-                {"seq": n, "roots": 1, "main": 1, "object": 6,
+                {"seq": n, "monotonicNs": n * 100000000, "roots": 1, "main": 1, "object": 6,
                  "width": 800, "height": 500, "bufferWidth": 800, "bufferHeight": 500, "outputs": 1,
                  "output": {"status": 2, "x": 0, "y": 0, "window": 0, "sha256": None, "difference": None},
                  "pid": 601, "local": 5, "start": 44, "sha256": white_digest(),

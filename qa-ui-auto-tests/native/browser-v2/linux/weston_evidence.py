@@ -5,18 +5,17 @@ desktop. These post-run facts never grant permission to load the document.
 """
 from __future__ import annotations
 
-import hashlib
 import re
 
+import weston_live
 from distribution import require
+from weston_pixels import check_differences
 
-from weston_pixels import SIZE, check_differences
-
-WHITE = hashlib.sha256(b"\xff" * SIZE).hexdigest()
+WHITE = weston_live.WHITE
 SHAPE = {"roots": 1, "main": 1, "width": 800, "height": 500,
          "bufferWidth": 800, "bufferHeight": 500, "outputs": 1}
 OWNER = ("pid", "local", "start", "object")
-INTEGER_FIELDS = set(SHAPE) | set(OWNER) | {"seq"}
+INTEGER_FIELDS = set(SHAPE) | set(OWNER) | {"seq", "monotonicNs"}
 
 
 def assess(report: dict) -> bool:
@@ -92,6 +91,32 @@ def check_output(row: dict) -> None:
     check_differences(output, WHITE)
 
 
+def check_live(report: dict) -> None:
+    """Replay the exact prefix delivered before shutdown, including earlier mismatches."""
+    proof = report.get("seatProof")
+    if proof == {"state": "unverified"}:
+        return
+    keys = {"originNs", "checkedNs", "frames", "fresh", "last"}
+    require(isinstance(proof, dict) and proof.keys() == keys | {"state", "sha256"}
+            and proof["state"] == "observed" and is_digest(proof["sha256"])
+            and all(type(proof[k]) is int and 0 < proof[k] < 2**64 for k in keys),
+            "invalid seat proof")
+    timeline = report["timeline"]
+    blank, = [entry for entry in timeline if entry["event"] == "blank"]
+    duration = (proof["checkedNs"] - proof["originNs"]) / 1_000_000
+    require(len(report["samples"]) == 3
+            and 0 <= blank["ms"] <= report["samples"][0]["ms"] <= report["samples"][-1]["ms"]
+            <= duration <= report["controlMs"] <= report["controlLimitMs"]
+            and all(entry["ms"] >= duration for entry in timeline[timeline.index(blank) + 1:]),
+            "late seat evidence")
+    opened = proof["originNs"] + round(blank["ms"] * 1_000_000)
+    rows = report["weston"]["frames"][:proof["frames"]]
+    require(len({row["pid"] for row in rows}) == 1, "changed global seat owner")
+    expected = weston_live.prove([weston_live.packet(row) for row in rows],
+                                 weston_live.owner(report), opened, proof["checkedNs"])
+    require(all(proof[k] == v for k, v in expected.items()), "unbound live observation")
+
+
 def check_observation(report: dict) -> None:
     require(report["backend"] == report["display"]["backend"] == "wayland"
             and report["fixtureReleased"] is False and not report.get("frames")
@@ -102,22 +127,26 @@ def check_observation(report: dict) -> None:
     compositor = report["display"]["peers"]["weston"]
     require(set(meta) == {"version", "tool", "compositorPid", "compositorStart", "error", "frames",
                           "consistentBlank", "outputBlank", "readySeq"}
-            and type(meta["version"]) is int and meta["version"] == 3
+            and type(meta["version"]) is int and meta["version"] == 4
             and type(meta["readySeq"]) is int and 3 <= meta["readySeq"] <= 600
             and type(meta["compositorPid"]) is int and meta["compositorPid"] == compositor["pid"] > 1
             and type(meta["compositorStart"]) is int and meta["compositorStart"] == compositor["start"] > 0
             and meta["error"] in (None, "lost", "rejected", "overflow")
-            and isinstance(meta["frames"], list) and len(meta["frames"]) <= 256,
+            and isinstance(meta["frames"], list) and len(meta["frames"]) <= weston_live.MAX_FRAMES,
             "invalid observer identity")
     require(set(meta["tool"]) == {"header", "module", "client"}
             and all(is_digest(v) for v in meta["tool"].values()), "invalid observer inputs")
+    previous = 0
     for row in meta["frames"]:
         require(set(row) == INTEGER_FIELDS | {"sha256", "difference", "output"}
                 and all(type(row[k]) is int and row[k] >= 0 for k in INTEGER_FIELDS)
-                and row["seq"] > meta["readySeq"]
+                and meta["readySeq"] < row["seq"] <= 1850
+                and previous < row["monotonicNs"] < 2**64
                 and (row["sha256"] is None or is_digest(row["sha256"])),
                 "invalid buffer record")
         check_differences(row, WHITE)
         check_output(row)
+        previous = row["monotonicNs"]
+    check_live(report)
     require(meta["outputBlank"] is output_blank(report), "inconsistent desktop observation")
     require(meta["consistentBlank"] is assess(report), "inconsistent compositor observation")

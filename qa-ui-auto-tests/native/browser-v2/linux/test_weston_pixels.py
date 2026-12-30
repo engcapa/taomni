@@ -5,8 +5,8 @@ import hashlib
 import unittest
 
 from test_weston import blank
-from weston_evidence import SIZE, check_observation
-from weston_pixels import differences
+from weston_evidence import check_observation
+from weston_pixels import SIZE, differences
 
 
 class Differences(unittest.TestCase):

@@ -62,7 +62,7 @@ def private_mounts(root: Path) -> list[str]:
                  "control_loss.py", "control_outcomes.py", "control_spawn.py", "control_spawn_check.py",
                  "control_targets.py", "control_diagnostics.py", "launch_evidence.py",
                  "control_scenarios.py", "control_review.py", "thread_evidence.py",
-                 "sandbox_observer.py", "role_namespaces.py", "mapped_system.py", "x11_surface.py", "x11_selfcheck.py"):
+                 "sandbox_observer.py", "role_namespaces.py", "mapped_system.py", "weston_live.py", "x11_surface.py", "x11_selfcheck.py"):
         source = HERE / name
         regular(source)
         shutil.copyfile(source, harness / name)
@@ -221,10 +221,12 @@ def execute(package: Package, runtime: Path, output: Path, topology: str, action
         if monitor:
             child = monitor.run(cmd, environment)
         else:
-            child = subprocess.run(cmd, env=environment, capture_output=True, timeout=100)
+            child = subprocess.run(cmd, env=environment, stdin=subprocess.DEVNULL,
+                                   capture_output=True, timeout=100)
         require(child.returncode == 0 and 0 < len(child.stdout) < 1024**2,
                 "private CEF control did not complete")
         result = json.loads(child.stdout)
+        require(("seatProof" in result) == (monitor is not None), "unexpected compositor channel")
         require(result["topology"] == topology and result["onlyLoopback"], "unexpected session")
         require(("gpuOrderControl" in result) == gpu_order, "wrong graphics control")
         if gpu_order:

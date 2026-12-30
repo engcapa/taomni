@@ -33,6 +33,12 @@ description: >-
   acknowledgement after navigation to accept the final evidence.
   Check the read-only local host table, files-only resolver, and empty
   desktop extension directory at entry and after cleanup for every control.
+  For a private Weston observation, use a one-way controller-only socket.
+  Reconcile the entire live prefix with compositor and output frame hashes,
+  authenticated owner identity, geometry, monotonic time and message order.
+  Reject stale, mismatched and altered frames and any observer endpoint in
+  the supervised process tree. Live white frames alone cannot authorize
+  loading the document or substitute for a Wayland fixture and shutdown.
   Raw prototype observations are a pinned prerequisite. Replaying them does not
   start a new CEF process or qualify a platform for release.
 modes: [native]

@@ -9,6 +9,7 @@ import re
 import secrets
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -185,6 +186,12 @@ def session(report, process, link: Link, clock: Clock, history: History, log):
     report["phase"] = "starting"
     startup(report, link, history, clock, process.pid)
     report["phase"] = "checking"
+    if "seatProof" in report:
+        # Outside observer to controller only. Any copy in the supervised
+        # tree is an unexpected endpoint under the normal descriptor rules.
+        seat = os.readlink("/proc/self/fd/0")
+        require(seat not in history.channels, "duplicate-seat-channel")
+        history.channels[seat] = "observer"
     for number in range(3):
         clock.heartbeat(link)
         take_sample(report, history, process.pid, clock)
@@ -205,6 +212,11 @@ def session(report, process, link: Link, clock: Clock, history: History, log):
                 history.sample()
                 time.sleep(min(clock.remaining(), 0.05))
     report["phase"] = "deciding"
+    if "seatProof" in report:
+        import weston_live
+        with socket.socket(fileno=os.dup(0)) as reader:
+            report["seatProof"] = weston_live.observe(report, clock.start, reader)
+        clock.check()
     report["history"] = history.receipt()
     report["onlyLoopback"] = loopback_only()
     report["startupDiagnostics"] = diagnostics.snapshot(log, STATE / "cef.log")
@@ -279,6 +291,10 @@ def main(topology: str, *extra: str):
         (STATE / name).mkdir(mode=0o700)
     report = {"topology": topology, "events": [], "baseline": baseline, "samples": [],
               "frames": {}, "blankWindow": False, "forcedOwnerCleanup": False, "onlyLoopback": True}
+    if stat.S_ISSOCK(os.fstat(0).st_mode):
+        require("WAYLAND_DISPLAY" in os.environ, "unexpected-seat-channel")
+        os.set_inheritable(0, False)
+        report["seatProof"] = {"state": "unverified"}
     if extra:
         report["gpuOrderControl"] = True
     report["offlineProfile"] = offline_profile.observe()

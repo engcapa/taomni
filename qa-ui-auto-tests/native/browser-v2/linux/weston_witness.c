@@ -3,6 +3,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
+#include <time.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
@@ -54,6 +55,10 @@ fail:
 }
 
 static int send_record(struct weston_view *view, unsigned int roots, int main) {
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0 || now.tv_sec < 0)
+        return -1;
+    uint64_t stamp = (uint64_t)now.tv_sec * UINT64_C(1000000000) + now.tv_nsec;
     struct weston_surface *surface = view->surface;
     struct wl_client *client = wl_resource_get_client(surface->resource);
     int fds[3] = {-1, -1, -1};
@@ -64,19 +69,19 @@ static int send_record(struct weston_view *view, unsigned int roots, int main) {
     weston_surface_get_content_size(surface, &w, &h);
     if (roots == 1 && w == width && h == height)
         fds[1] = capture(surface);
-    uint32_t row[] = {2, sequence, roots, main, wl_resource_get_id(surface->resource),
+    uint32_t row[] = {3, sequence, roots, main, wl_resource_get_id(surface->resource),
                       surface->width, surface->height, w, h, surface->output_mask, SHAPE, 0, 0, 0};
     if (main && fds[1] >= 0 && surface->width == width && surface->height == height &&
         surface->output_mask == 1)
         row[10] = read_seat(view, &row[11], &fds[2]);
     size_t n = sizeof(int) * (fds[2] >= 0 ? 3 : fds[1] >= 0 ? 2 : 1);
-    struct iovec body = {row, sizeof(row)};
+    struct iovec body[] = {{row, sizeof(row)}, {&stamp, sizeof(stamp)}};
     union {
         uint8_t bytes[CMSG_SPACE(sizeof(fds))];
         struct cmsghdr align;
     } control = {0};
     struct msghdr msg = {
-        .msg_iov = &body, .msg_iovlen = 1,
+        .msg_iov = body, .msg_iovlen = 2,
         .msg_control = control.bytes, .msg_controllen = CMSG_SPACE(n)
     };
     struct cmsghdr *hdr = CMSG_FIRSTHDR(&msg);
@@ -90,7 +95,7 @@ static int send_record(struct weston_view *view, unsigned int roots, int main) {
         close(fds[1]);
     if (fds[2] >= 0)
         close(fds[2]);
-    return sent == sizeof(row) ? 0 : -1;
+    return sent == sizeof(row) + sizeof(stamp) ? 0 : -1;
 }
 
 static bool is_top(struct weston_surface *surface) {
