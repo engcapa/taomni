@@ -23,16 +23,16 @@ from signed_package import REVIEWED, ROOT
 
 PACKAGE = "TC-BV2-010"
 ENGINE = "TC-BV2-011"
-RUNS = {PACKAGE: ("matrix", "replacement", "faults"), ENGINE: ("matrix",)}
+RUNS = {PACKAGE: ("matrix", "replacement", "faults"), ENGINE: ("matrix", "desktop")}
 EVIDENCE = ROOT / "qa-ui-auto-report/_local"
 
 
 def selection(case: str, pins: str) -> dict:
-    """A matrix can be checked by itself for the launch case."""
+    """Require independent desktop and ordinary launch receipts for the engine."""
     require(case in RUNS and 0 < len(pins) <= 512, "unexpected Linux case or input")
     result = {}
     for item in pins.split(","):
-        match = re.fullmatch(r"(matrix|replacement|faults)=(cef-[a-z0-9-]{1,60})@([a-f0-9]{64})", item)
+        match = re.fullmatch(r"(matrix|replacement|faults|desktop)=(cef-[a-z0-9-]{1,60})@([a-f0-9]{64})", item)
         require(match is not None and match[1] not in result, "invalid or repeated receipt")
         result[match[1]] = (match[2], match[3])
     require(set(RUNS[case]) <= result.keys()
@@ -71,13 +71,21 @@ def verify_owner(row: dict, layout: str) -> None:
             and (layout == "direct" or owners["browser"][2] == primary[0]), "unrelated entry")
 
 
-def verify_displays(folder: Path, data: dict) -> None:
+def verify_displays(folder: Path, data: dict) -> list[str]:
     # Full replay has verified every callback, digest, role and refusal.
     # Require actual mounted library observations independently for TASK-02A.
     archive = receipts.Archive(folder)
+    verified = []
     for item in data["controls"]:
         raw = receipts.parse(archive.read(item["topology"] + ".json", item["receipt"]))
-        verify_owner(raw, item["topology"])
+        try:
+            verify_owner(raw, item["topology"])
+        except ValueError:
+            # An early failure can leave fewer than three samples. Retain
+            # reconciliation for diagnosis but never pass either case.
+            continue
+        verified.append(item["topology"])
+    return sorted(verified)
 
 
 def assess_engine(matrix: dict) -> dict:
@@ -90,6 +98,43 @@ def assess_engine(matrix: dict) -> dict:
             "passed": not any(counts.values()) and not matrix["failedDisruptions"]}
 
 
+def desktop_summary(report: dict, native: dict) -> dict:
+    """Count blank-only lifetimes separately. No ordinary launch credit."""
+    labels = {mode + "-" + action for mode in ("host-display-blank", "display-blank")
+              for action in ("close", "kill", "recover", "recover-again")}
+    expected = 8 if report["displayOnly"] else 12
+    counts = report["guardedObservations"]
+    tracked = report["tracked"]
+    require(report["launches"] == expected and report["reopened"] == 2
+            and len(tracked) == expected and all(type(n) is int and 4 <= n <= 128 for n in tracked)
+            and counts.keys() == labels and report["fixtureReleased"] is False
+            and report["sandboxGatePassed"] is False, "missing desktop recovery evidence")
+    for row in counts.values():
+        require(row.keys() == {"gpu-process", "network"}
+                and all(type(n) is int and 0 <= n <= 3 for n in row.values()),
+                "inconsistent guardian counts")
+    return {"binarySha256": native["binary_sha256"], "sourceSha256": native["source_sha256"],
+            "launches": expected, "reopened": 2, "tracked": tracked,
+            "guardedObservations": counts, "socketHints": report["serviceObservations"],
+            "guardsComplete": all(n == 3 for row in counts.values() for n in row.values()),
+            "fixtureReleased": False}
+
+
+def desktop_replay(directory: Path, pin: str) -> dict:
+    # The owner is a fixed sibling in the checkout. An evidence directory
+    # must never be on the module search path.
+    owner = Path(__file__).resolve().parent.parent / "owner"
+    require(owner.resolve() == owner and (owner / "review_owner.py").is_file(), "missing owner reviewer")
+    saved = sys.path[:]
+    try:
+        sys.path.insert(0, str(owner))
+        import review_owner
+        require(Path(review_owner.__file__).resolve() == owner / "review_owner.py", "wrong owner reviewer")
+        return review_owner.review(directory, pin)
+    finally:
+        sys.path[:] = saved
+
+
 def replay(case: str, pins: str) -> dict:
     inputs = selection(case, pins)
     sources = {}
@@ -100,10 +145,12 @@ def replay(case: str, pins: str) -> dict:
         directory = EVIDENCE / name
         data = read_receipt(directory, pin)
         checker = {"matrix": receipts.reconcile, "faults": fault_records.replay,
-                   "replacement": review_replacement.replay}[kind]
+                   "replacement": review_replacement.replay, "desktop": desktop_replay}[kind]
         results[kind] = checker(directory, pin)
         if kind == "matrix":
-            verify_displays(directory, data)
+            mappings = verify_displays(directory, data)
+        if kind == "desktop":
+            desktop = desktop_summary(results[kind], data["desktop"]["qaDesktop"])
         key = data["qaPublicKeySha256"]
         require(re.fullmatch(r"[0-9a-f]{64}", key) and key not in key_ids, "invalid or reused QA signer")
         key_ids.add(key)
@@ -113,15 +160,18 @@ def replay(case: str, pins: str) -> dict:
             "mixed installer or source identity")
     proof = {"case": case, "inventory": REVIEWED, "installer": installers.pop(),
              "receipts": {key: digest for key, (_, digest) in inputs.items()},
-             "sourceInputs": len(sources["matrix"]), "offlineMappings": ["direct", "host"],
+             "sourceInputs": len(sources["matrix"]), "offlineMappings": mappings,
              "scriptSha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
              "sandboxGatePassed": False}
+    mapped = mappings == ["direct", "host"]
     if case == ENGINE:
-        return {**proof, **assess_engine(results["matrix"])}
+        engine = assess_engine(results["matrix"])
+        return {**proof, **engine, "desktop": desktop,
+                "passed": mapped and engine["passed"] and desktop["guardsComplete"]}
     # Run the two real filesystem controls now. Neither touches the installed
     # application or the supplied evidence. Missing private mounts must fail.
     return {**proof, "replacement": results["replacement"], "faults": results["faults"],
-            "storage": storage_controls.run(), "mounts": mount_controls.run(), "passed": True}
+            "storage": storage_controls.run(), "mounts": mount_controls.run(), "passed": mapped}
 
 
 if __name__ == "__main__":

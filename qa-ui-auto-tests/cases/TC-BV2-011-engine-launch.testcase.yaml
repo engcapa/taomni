@@ -88,6 +88,10 @@ description: >-
   Reject stale, mismatched and altered frames and any observer endpoint in
   the supervised process tree. Live white frames alone cannot authorize
   loading the document or substitute for a Wayland fixture and shutdown.
+  Require two distinct matrix and desktop receipt digests, independent QA
+  signers and the same installer and source inputs. Match the desktop release
+  and source digests to the Core under test. Keep missing mapping evidence
+  as a failure even when all desktop processes exited as expected.
   Raw prototype observations are a pinned prerequisite. Replaying them does not
   start a new CEF process or qualify a platform for release.
 modes: [native]
@@ -119,7 +123,7 @@ verification:
     - {step: 6, expectation: 'Core reaches its normal shell after an actual restart.'}
     - {step: 7, expectation: 'A new owner runs the same verified image. The module is absent and the retained bytes remain unchanged.'}
     - {step: 8, expectation: 'The restarted renderer has no runtime errors.'}
-    - {step: 9, expectation: 'The same Core still owns its window. All six launch observations prove role isolation, the protected process tree, stable namespace groups, admission, script, pixels and shutdown. Every interruption control passed. All authenticated heartbeats confirm a bound request handler without a refusal. The positive transfer was visible. Signed runs have complete, zero traffic counters.'}
+    - {step: 9, expectation: 'The same Core still owns its window. Both pinned receipts match. This build proves eight guarded blank sessions including two reopenings. All six ordinary launch observations prove role isolation, the protected process tree, stable namespace groups, admission, script, pixels and shutdown. Every interruption control passed. All authenticated heartbeats confirm a bound request handler without a refusal. The positive transfer was visible. Signed runs have complete, zero traffic counters.'}
     results: [2, 3, 4, 6, 7, 8, 9]
   native:
   - {check: Live Core independence, method: automated, reason: Check the exact Linux image and children across a real application restart.}

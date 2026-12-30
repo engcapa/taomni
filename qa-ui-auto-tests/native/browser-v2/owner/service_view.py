@@ -138,3 +138,73 @@ def checked(data: dict, browser: int) -> bool:
                 require(previous.setdefault(role, now) == now, "changed service identities")
     return guarded and len(data["samples"]) == 3 and all(
         all(s["pidGuards"].values()) for s in data["samples"])
+
+
+def started(rows: list[dict], browser: int, at: float) -> dict | None:
+    """A readiness hint, never a substitute for any of the three samples."""
+    by_pid = {r["pid"]: r for r in rows}
+    require(len(by_pid) == len(rows), "ambiguous startup process")
+    result = {}
+    for role in SERVICES:
+        matches = [r for r in rows if r.get("roleHint") == role
+                   and by_pid.get(r["parent"], {}).get("parent") == browser]
+        require(len(matches) <= 1, "ambiguous service startup")
+        if not matches:
+            return None
+        item = matches[0]
+        forks = [r for r in rows if r["parent"] == item["pid"]]
+        require(len(forks) <= 1, "unexpected service descendants")
+        if not forks:
+            return None
+        for row in (by_pid[item["parent"]], item, forks[0]):
+            require(row["firstMs"] <= at <= row["lastMs"] and "exit" not in row
+                    and all(type(row[k]) is int and row[k] > 0 for k in ("pid", "start", "parent")),
+                    "service startup history gap")
+        result[role] = [item["pid"], item["start"], item["parent"]]
+    return result
+
+
+def await_start(history, clock, browser: int) -> dict:
+    """The first blank and the first service fork are independent events."""
+    import time
+    from control_clock import HEARTBEAT_MS
+
+    blank = clock.report["timeline"][-1]["ms"]
+    while True:
+        table = processes()
+        history.sample(table)
+        rows = list(history.observed.values())
+        first = started(rows, browser, history.last)
+        now = clock.elapsed(clock.check())
+        require(0 <= now - blank < HEARTBEAT_MS, "service startup deadline")
+        if first:
+            return {"ms": history.last, "services": first}
+        time.sleep(min(0.025, clock.remaining()))
+
+
+def check_start(data: dict, browser: int) -> None:
+    from control_clock import HEARTBEAT_MS
+    from control_review import milliseconds
+
+    display = data["mode"] in ("host-display-blank", "display-blank")
+    require(("serviceStart" in data) == display, "unexpected service startup scope")
+    if not display:
+        return
+    first = data["serviceStart"]
+    events = [item["ms"] for item in data["timeline"] if item["event"] == "blank"]
+    require(len(events) == 1, "missing blank before service startup")
+    blank = events[0]
+    now = first["ms"]
+    require(type(now) in (int, float) and milliseconds(now - blank, HEARTBEAT_MS)
+            and now <= data["samples"][0]["ms"], "service check outside startup")
+    rows = data["history"]["processes"]
+    expected = started(rows, browser, now)
+    require(expected and first["services"] == expected
+            and all(type(n) is int for key in SERVICES for n in first["services"][key]),
+            "changed startup evidence")
+    for sample in data["samples"]:
+        for role in SERVICES:
+            if sample["pidGuards"][role]:
+                _, service = chain(sample["roles"], role, browser, data["baseline"]["filters"])
+                require(expected[role] == [service["pid"], service["start"], service["parent"]],
+                        "changed service since startup")

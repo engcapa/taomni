@@ -82,6 +82,8 @@ def blank(link, process, history, clock, report, log):
         browser = process.pid
         require(table[browser][1] == os.getpid(), "unknown browser parent")
     target = (browser, *table[browser][:2])
+    if report["mode"] in ("host-display-blank", "display-blank"):
+        report["serviceStart"] = service_view.await_start(history, clock, browser)
     sockets = broker_scope.Session()
     report["serviceSockets"] = sockets.observed
     for index in range(3):
@@ -140,7 +142,7 @@ def run(mode: str) -> None:
     for name in ("home", "config", "cache", "data", "xdg", "profile"):
         (STATE / name).mkdir(mode=0o700)
     topology = "host" if mode in ("host", "host-display-blank") else "direct"
-    report = {"schema": "taomni-linux-qa-blank-owner-v5", "mode": mode, "topology": topology,
+    report = {"schema": "taomni-linux-qa-blank-owner-v6", "mode": mode, "topology": topology,
               "events": [], "samples": [], "baseline": baseline, "forcedOwnerCleanup": False,
               "offlineProfile": offline_profile.observe(), "startTraffic": offline_traffic.sample(),
               "sandboxGatePassed": False}

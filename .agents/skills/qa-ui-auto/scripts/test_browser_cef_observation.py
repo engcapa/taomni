@@ -31,7 +31,11 @@ class LinuxPrototype(unittest.TestCase):
             self.addCleanup(mocked.stop)
 
     def prepare(self):
-        with patch.object(fixture, "candidate", return_value={"proof": "fixture"}), \
+        def bind(owner, scope):
+            scope.binary_digest = "1" * 64
+            return {"proof": "fixture"}
+
+        with patch.object(fixture, "candidate", side_effect=bind), \
                 patch.object(fixture, "retired_commands", return_value=("retired",)):
             fixture.setup(self.owner)
 
@@ -73,7 +77,11 @@ class LinuxPrototype(unittest.TestCase):
         live = [{"pid": 11, "created": birth} for birth in (92, 93, 93)]
         with patch.object(probe, "retained_marker", return_value="held"), \
                 patch.object(probe, "observe_linux_core", side_effect=live), \
-                patch.object(probe, "review", return_value={"passed": False, "failedDisruptions": 1}):
+                patch.object(probe, "source_identity", return_value="2" * 64), \
+                patch.object(probe, "review", return_value={
+                    "passed": False, "failedDisruptions": 1, "offlineMappings": [],
+                    "desktop": {"binarySha256": "1" * 64, "sourceSha256": "2" * 64,
+                                "fixtureReleased": False, "guardsComplete": True}}):
             probe.run(self.context, "startup")
             probe.run(self.context, "restart")
             with self.assertRaises(StepError):
@@ -84,3 +92,28 @@ class LinuxPrototype(unittest.TestCase):
             record = json.loads((self.directory / f"cef-{name}.json").read_bytes())
             self.assertIs(record["passed"], name != "engine")
         self.assertEqual(record["prototype"]["failedDisruptions"], 1)
+        self.assertEqual(record["prototype"]["offlineMappings"], [])
+        self.assertIs(record["prototype"]["desktop"]["guardsComplete"], True)
+
+    def test_independent_desktop_must_match_the_verified_application(self):
+        self.prepare()
+        proof = {"binarySha256": "1" * 64, "sourceSha256": "2" * 64,
+                 "fixtureReleased": False, "guardsComplete": True}
+        live = [{"pid": 11, "created": birth} for birth in (92, 93, 93, 93, 93, 93, 93)]
+        with patch.object(probe, "retained_marker", return_value="held"), \
+                patch.object(probe, "observe_linux_core", side_effect=live), \
+                patch.object(probe, "source_identity", return_value="2" * 64), \
+                patch.object(probe, "review") as review:
+            probe.run(self.context, "startup")
+            probe.run(self.context, "restart")
+            for changed in ({"binarySha256": "3" * 64}, {"sourceSha256": "4" * 64},
+                            {"fixtureReleased": True}, {"guardsComplete": False}):
+                review.return_value = {"passed": True, "desktop": {**proof, **changed}}
+                with self.subTest(changed=changed), self.assertRaisesRegex(StepError, "desktop"):
+                    probe.run(self.context, "engine")
+                file = self.directory / "cef-engine.json"
+                self.assertFalse(json.loads(file.read_bytes())["passed"])
+                file.unlink()
+            review.return_value = {"passed": True, "desktop": proof}
+            probe.run(self.context, "engine")
+            review.assert_called_with("TC-BV2-011", fixture.configured())

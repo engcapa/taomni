@@ -18,7 +18,7 @@ def sha(value: str):
 
 
 def selection(data: dict) -> list:
-    require(data["schema"] == "taomni-linux-owner-v5" and type(data["displayOnly"]) is bool
+    require(data["schema"] == "taomni-linux-owner-v6" and type(data["displayOnly"]) is bool
             and data["complete"] is True and data["cleanup"] is True
             and data["fixtureReleased"] is False and data["sandboxGatePassed"] is False
             and not {"refused", "controls", "blankOnly", "loss", "compositors", "installationPassed",

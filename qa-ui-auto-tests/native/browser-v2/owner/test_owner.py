@@ -18,15 +18,24 @@ from review_owner import order, selection
 from run_owner import blank_image, bound, check, pair, save_blank, start_time
 
 
+def startup_rows():
+    table = [(4, 3, "unknown"), (5, 4, "gpu-process"), (6, 5, "unknown"),
+             (7, 3, "unknown"), (8, 7, "network"), (9, 8, "unknown")]
+    return [dict(pid=p, parent=parent, start=10+p, roleHint=role, firstMs=2, lastMs=6)
+            for p, parent, role in table]
+
+
 def blank():
     events = ["display-blank", "initialized", "blank"]
     app = dict(pid=3, start=27, parent=2, role="browser", inheritedControl=True,
                imageKnown=True, mappedExpectedCef=True, loaderOverride=False,
                desktopHold={"threads": 7, "durationNs": 1000})
-    return dict(schema="taomni-linux-qa-blank-owner-v5", mode="display-blank", topology="direct",
+    return dict(schema="taomni-linux-qa-blank-owner-v6", mode="display-blank", topology="direct",
                 serviceSockets={role: ["incomplete"] * 3 for role in ("gpu-process", "network")},
                 desktopBlank=dict(owner=3, observed=True, marker=False, xid=123, x=0, y=0,
                                   bytes=len(blank_image()), sha256=hashlib.sha256(blank_image()).hexdigest()),
+                history={"processes": startup_rows()},
+                serviceStart={"ms": 3, "services": {"gpu-process": [5, 15, 4], "network": [8, 18, 7]}},
                 controller=2, owner=3, events=events, fixtureReleased=False, sandboxGatePassed=False,
                 forcedOwnerCleanup=False, offlineProfile={"hosts": "files", "readOnlyFiles": 2,
                                                          "desktopModules": 0},
@@ -41,6 +50,40 @@ def blank():
 
 
 class DesktopOwnerTests(unittest.TestCase):
+    def test_service_census_precedes_every_formal_check(self):
+        from service_view import started
+        rows = startup_rows()
+        self.assertIsNone(started(rows[:5], 3, 3))
+        self.assertIsNone(started(rows[:4], 3, 3))
+        self.assertEqual(started(rows, 3, 3), blank()["serviceStart"]["services"])
+        for change in ({"exit": {}}, {"lastMs": 2.9}, {"firstMs": 3.1}, {"start": False}):
+            data = blank()
+            data["history"]["processes"][4].update(change)
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                check(data, "display-blank", "blank")
+        for stamp in (True, 1, 4.1, 3002):
+            data = blank()
+            data["serviceStart"]["ms"] = stamp
+            with self.assertRaises(ValueError):
+                check(data, "display-blank", "blank")
+        with self.assertRaises(ValueError):
+            started(rows + [rows[4] | {"pid": 10}], 3, 3)
+        with self.assertRaises(ValueError):
+            started(rows + [rows[5] | {"pid": 10}], 3, 3)
+
+    def test_service_start_has_its_own_bound_within_the_original_deadline(self):
+        from unittest.mock import Mock
+        from service_view import await_start
+
+        clock = Mock(report=blank())
+        clock.elapsed.return_value = 3002
+        history = Mock(last=4)
+        history.observed = {r["pid"]: r for r in startup_rows()}
+        with patch("service_view.processes", return_value={}):
+            with self.assertRaisesRegex(ValueError, "deadline"):
+                await_start(history, clock, 3)
+            history.sample.assert_called_once_with({})
+
     def test_requires_white_surface_bound_to_single_owner(self):
         for delta in ({"owner": 4}, {"observed": False}, {"marker": True}, {"bytes": 0},
                       {"xid": False}, {"sha256": "a" * 64}, {"y": -1}):
@@ -176,7 +219,7 @@ class DesktopOwnerTests(unittest.TestCase):
         closed["samples"][0]["ms"] += 1
         with self.assertRaises(ValueError):
             pair(data, closed)
-        capture = {"schema": "taomni-linux-owner-v5", "displayOnly": True,
+        capture = {"schema": "taomni-linux-owner-v6", "displayOnly": True,
                    "complete": True, "cleanup": True, "fixtureReleased": False,
                    "sandboxGatePassed": False,
                    "runs": [{"mode": m, "action": a} for m in ("host-display-blank", "display-blank")

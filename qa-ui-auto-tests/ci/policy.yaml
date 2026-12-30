@@ -249,7 +249,7 @@ requires_plugin:
 opt_in:
   browser_cef_linux:
     env: [TAOMNI_QA_CEF_LINUX]
-    reason: Requires pinned Linux x86_64 signed CEF QA runs matching the current sources, an isolated X11 QA release and private Linux mounts.
+    reason: Requires pinned Linux x86_64 signed CEF QA runs matching the current sources, an isolated X11 QA release and private Linux mounts. TC-BV2-011 also binds both desktop recoveries to that release.
   browser_pre_v2:
     env: [TAOMNI_QA_BROWSER_PRE_V2]
     reason: Requires a clean 36fd55db9 checkout with its verified QA release and private windows on Windows or Linux X11. Linux needs bwrap and an isolated loopback-only network.

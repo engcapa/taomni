@@ -120,6 +120,7 @@ def check(data: dict, mode: str, phase: str):
                         and row["loaderOverride"] is False, "unverified entry image")
     require_surface(data)
     service_view.checked(data, data["desktopBlank"]["owner"])
+    service_view.check_start(data, data["desktopBlank"]["owner"])
     broker_scope.check(data, data["desktopBlank"]["owner"])
     if phase in ("closed", "lost"):
         require(phase != "lost" or mode in ("host-display-blank", "display-blank"),
@@ -132,7 +133,7 @@ def check(data: dict, mode: str, phase: str):
                 and offline_traffic.silent(data["endTraffic"]),
                 "missing clean shutdown")
     require(mode in ("host", "direct", "display-blank", "host-display-blank") and phase in ("blank", "closed", "lost")
-            and data["schema"] == "taomni-linux-qa-blank-owner-v5"
+            and data["schema"] == "taomni-linux-qa-blank-owner-v6"
             and data["mode"] == mode and data["events"] == expected
             and data["topology"] == ("host" if hosted else "direct")
             and data.get("displayBlankControl", False) is (mode == "display-blank")
@@ -275,7 +276,7 @@ def exercise(app_root: Path, cache: Path, output: Path, *, display_only=False):
     check_root(output, executable=False)
     sources = source_digests()
     files = build_owner.sources(app_root)
-    info = {"schema": "taomni-linux-owner-v5", "inventory": REVIEWED, "sources": sources,
+    info = {"schema": "taomni-linux-owner-v6", "inventory": REVIEWED, "sources": sources,
             "runs": [], "sandboxGatePassed": False, "fixtureReleased": False,
             "displayOnly": display_only, "cleanup": False, "complete": False}
     root = None

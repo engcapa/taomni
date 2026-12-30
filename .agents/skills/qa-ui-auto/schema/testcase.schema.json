@@ -3524,7 +3524,7 @@
         },
         "assert_linux_cef_prototype": {
           "enum": ["startup", "package", "engine", "restart"],
-          "description": "Linux x86_64 Native TC-BV2-010 and TC-BV2-011 only. Check the real Core separately from the pinned, isolated signed CEF experiments. A refused launch fails the engine case."
+          "description": "Linux x86_64 Native TC-BV2-010 and TC-BV2-011 only. Check the real Core separately from the pinned, isolated signed CEF experiments. The engine case requires separate desktop recovery evidence from this QA build. A missing mapping or refused launch fails the case."
         },
         "assert_browser_residue": {
           "enum": ["startup", "restart", "before-agent", "after-agent"],
