@@ -18,6 +18,10 @@ description: >-
   IPC in an inert control. Exclude it from Chromium's independent filter
   count for the zygote, renderer and storage. Keep the capability veto.
   This calibration never authorizes a CEF process.
+  For windowless entries also reject a new executable, opaque clone
+  requests and unexpected namespace combinations. Require ordinary
+  thread creation, Unix communication and the private PID 1 fork to
+  work with the same additional filter. Preserve the capability veto.
   In a separate offline desktop run, link the verified QA desktop library
   with the Linux plugin containment adapter. Match the visible application's
   PID to kernel credentials and bind the supervised launcher by pidfd.

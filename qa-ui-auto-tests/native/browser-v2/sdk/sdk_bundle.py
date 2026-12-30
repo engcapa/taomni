@@ -41,13 +41,13 @@ DISPLAY = Pin(SDK,
               "77b345ae4386a6bd4a0c8e1115f8da022b98c06e8f3590c764dafa5923735371",
               1609002620, "display-blank")
 OFFSCREEN = Pin(WINDOWLESS,
-                "247dd2afc639dd226f34ceb24b11e76c6b285616db79edec990f8628cea8ad8e",
-                "ec192b1a570b62214d3e6a0239b74fa76e6c697bd427e1cac7451dbef03ca8d6",
-                1608996086, "windowless")
+                "3e317ae0785891cbe012d96ac92faa7f50629c16f743a5b1541e65bc3e4f3bc4",
+                "9cadfe8f2a24285ae0a48c6ee18a5979169604d69bfd163eb85ca4619be3a71b",
+                1608996196, "windowless")
 CPU = Pin(CPU_VIEW,
-          "81a54dc336f7e899a7fb2974ab18d3c4881079e2eeecc3009cda685a2e5f1c8f",
-          "42be0b6729dc05dede0fed07c44cd1b8e65bde9b559645d0a7c456112ff61f37",
-          1608996166, "cpu-view")
+          "ac851f4f59f68c43e13b46c609bbe5a5ac9dde01da6d6fa90b1dd57cfad56899",
+          "937dc4863cab589c9eda25c06506438f6acef9c2bdeb513c7ee88cd1e2738ccf",
+          1608996276, "cpu-view")
 
 
 def pinned(inventory: str) -> Pin:

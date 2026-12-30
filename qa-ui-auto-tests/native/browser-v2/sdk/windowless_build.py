@@ -15,7 +15,8 @@ SOURCE = HERE.parent / "windowless"
 
 def sources() -> dict:
     return {str(f.relative_to(HERE.parent)): digest(f) for f in
-            [Path(__file__).resolve(), SOURCE / "entry.cc", SOURCE / "view.h", SOURCE / "paint.h"]}
+            [Path(__file__).resolve(), SOURCE / "entry.cc", SOURCE / "view.h", SOURCE / "paint.h",
+             SOURCE / "fork_policy.h"]}
 
 
 def command(cache: Path, out: Path, *, cpu_view: bool = False) -> list[str]:

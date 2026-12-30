@@ -265,7 +265,10 @@ impl Active {
         // bounded timestamp varies between runs. Do not copy the deadline
         // or select the runtime from a plugin, mounted pointer or the UI.
         let bytes = serde_json::to_vec_pretty(&history.expected(stage.version))?;
-        let pointer = format!("{:x}", Sha256::digest(bytes));
+        let pointer: String = Sha256::digest(bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
         if stage.previous.is_none() {
             ensure(pointer == pins.get("pointer")?)?;
         }

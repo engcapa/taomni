@@ -2,7 +2,7 @@
 // has a message for navigation. The ordinary display matrix is unchanged.
 #include "../linux/control_order.h"
 #include "../linux/service_guard.h"
-#include "../linux/zygote_guard.h"
+#include "fork_policy.h"
 #include "view.h"
 
 #include "include/capi/cef_app_capi.h"
@@ -205,7 +205,7 @@ int run(int argc, char** argv) {
   if (role == Entry::Gpu || role == Entry::DisplayProbe || role == Entry::Network) {
     check(scope::service());
   }
-  if (role == Entry::Zygote) check(zygote::install());
+  if (role == Entry::Zygote) check(fork_policy::install());
   verify_abi();
   cef_main_args_t args{argc, argv};
   if (role != Entry::Browser) {
