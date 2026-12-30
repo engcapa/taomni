@@ -17107,6 +17107,10 @@ controls:
   selector: '[data-testid="fleet-limited-original-group"]'
   kind: display
   optional: true
+- id: fleet-expired-roster-check
+  selector: '[data-testid="fleet-expired-roster-check"]'
+  kind: interactive
+  optional: true
 - id: fleet-expired-payer-check
   selector: '[data-testid="fleet-expired-payer-check"]'
   kind: interactive
@@ -23498,6 +23502,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1011–R1015 的 TC-AGENT-233 分别核对本期付款后个人限额到期者和本期未付款者，逐户确认并限定继续出资的余额。真实账本与授权撤回另取托管证据。
 
 R1006–R1010 的 TC-AGENT-232 核对 Linux 独立 clangd 单头与多头查询返回的确切位置。原主窗口本人另行同意后可短时查看一行公开源码，逐项检查定义、同一行多处引用和头文件引用，支持取消、隐藏与撤回。变更后不披露，原 Worker 仍只领取位置。真实工具、IPC、身份和授权时序另取托管证据。
 

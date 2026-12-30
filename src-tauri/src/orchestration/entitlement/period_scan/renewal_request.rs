@@ -66,6 +66,16 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         retire: Retirement,
         terms: Terms,
     },
+    RecheckExpiredRoster {
+        run_id: String,
+        scope_key: String,
+        renewal_review: String,
+        previous_funding: String,
+        previous_accounts: usize,
+        exiting_accounts: Vec<String>,
+        retire: Retirement,
+        terms: Terms,
+    },
     RecheckExpiredPayers {
         run_id: String,
         scope_key: String,
@@ -171,6 +181,17 @@ impl Operation {
                 *previous_accounts,
                 exiting_accounts,
                 *retire,
+            )?),
+            Operation::RecheckExpiredRoster {
+                previous_funding,
+                previous_accounts,
+                exiting_accounts,
+                retire,
+                ..
+            } => Some(Previous::expired_roster(
+                previous_funding,
+                *previous_accounts,
+                Some((exiting_accounts, *retire)),
             )?),
             Operation::RecheckExpiredPayers {
                 previous_funding,

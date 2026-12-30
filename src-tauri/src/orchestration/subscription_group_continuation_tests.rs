@@ -5,6 +5,8 @@ use crate::orchestration::budget_cycles::restricted::OriginalFunding;
 
 #[path = "subscription_expired_payer_tests.rs"]
 mod expired_payers;
+#[path = "subscription_expired_roster_tests.rs"]
+mod expired_roster;
 #[path = "subscription_inactive_tests.rs"]
 mod inactive;
 #[path = "subscription_lapsed_tests.rs"]

@@ -1,4 +1,8 @@
 export const directLimitEN = {
+  expiredRosterCheck: "Check expired payers and accounts with no payment this period",
+  expiredRosterVerified: "{paid} accounts paid this period. Personal limits expired for {count} of them. Review those exits and every account without a payment. Previous approval {review}",
+  expiredRosterNext: "Review both groups before renewing",
+  expiredRosterScope: "Of the {paid} payers, confirm only those with expired limits. Review the other {skipped} accounts separately. They had no payment this period.",
   paidExpiryCheck: "Check paid accounts with expired personal limits",
   paidExpiryVerified: "All {paid} original accounts paid this period. Personal limits expired for {count}. Confirm their exit before renewing. Previous approval {review}",
   paidExpiryAccount: "Personal limit for {account} expired at {end}. The subscription is still active.",
@@ -89,6 +93,10 @@ export const directLimitEN = {
 };
 
 export const directLimitZHCN: typeof directLimitEN = {
+  expiredRosterCheck: "同时核对限额已到期的付款户与本期未付款户",
+  expiredRosterVerified: "本期有 {paid} 个账户付款，其中 {count} 个账户的个人限额已到期。请复核到期付款户的退出及每个未付款户。上次批准 {review}",
+  expiredRosterNext: "核对两组账户后续订",
+  expiredRosterScope: "请从本期付款的 {paid} 户中逐一确认个人限额已到期的账户。其余 {skipped} 户本期未付款，请另行逐户核对。",
   paidExpiryCheck: "核对本期已付款且个人限额已到期的账户",
   paidExpiryVerified: "原有 {paid} 个账户本期均已付款，其中 {count} 个账户的个人限额已到期。续订前须逐户确认退出。上次批准 {review}",
   paidExpiryAccount: "账户 {account} 的个人限额已于 {end} 到期，订阅仍有效。",

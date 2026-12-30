@@ -164,7 +164,7 @@ export async function inspectRestricted(generation: string, source: Rebuild, pre
   const mixed = !!(exits && departures(evidence));
   const r = await request<Page & IndependentEvidence & RestrictedReview>(generation, previous
     ? { type: "advance", ticket: previous.ticket, checked: previous.checked }
-    : mixed ? { type: "recheckMixed", runId, scopeKey, renewalReview, terms, previousFunding: prior,
+    : mixed ? { type: evidence.expiredRoster ? "recheckExpiredRoster" : "recheckMixed", runId, scopeKey, renewalReview, terms, previousFunding: prior,
       previousAccounts: group, exitingAccounts: exits, retire: evidence.lapsedAccounts ? "lapsed" : evidence.inactiveAccounts ? "inactive" : "unused" }
     : departures(evidence) ? { type: evidence.lapsedAccounts ? "recheckLapsed"
       : evidence.inactiveAccounts ? "recheckInactive" : "recheckUnused", runId, scopeKey, renewalReview, terms, previousFunding: prior, previousAccounts: group }
@@ -178,10 +178,10 @@ export async function inspectRestricted(generation: string, source: Rebuild, pre
     || r.turns < (prior ? 1 : 2) || !same(r.terms, terms)) throw new Error();
   const progress = checkedProgress(r, previous);
   if (r.status === "scanning" && r.checked < r.turns && fields(r, mixed ? 13 : exits ? 12 : 11)) return { progress };
-  if (!previous || r.status !== "review" || !fields(r, (mixed ? 26 : evidence.expiredPayers ? 25 : exits || departures(evidence) ? 24 : group ? 23 : prior ? 22 : 21) + Number(!!evidence.priorUsage))
+  if (!previous || r.status !== "review" || !fields(r, (evidence.expiredRoster ? 28 : mixed ? 26 : evidence.expiredPayers ? 25 : exits || departures(evidence) ? 24 : group ? 23 : prior ? 22 : 21) + Number(!!evidence.priorUsage))
     || !identical(evidence.inactiveAccounts, r.inactiveAccounts)
     || !identical(evidence.lapsedAccounts, r.lapsedAccounts)
-    || !identical(evidence.expiredPayers, r.expiredPayers)
+    || evidence.expiredRoster !== r.expiredRoster || !identical(evidence.expiredPayers, r.expiredPayers)
     || !identical(evidence.payerHistory, r.payerHistory) || !identical(evidence.unusedAccounts, r.unusedAccounts)
     || r.previousFunding !== prior || !identical(evidence.priorUsage, r.priorUsage) || r.checked !== r.turns || r.asOfMs < evidence.asOfMs
     || !validIndependentEvidence(r, source.resetAtMs, r.turns) || !eligibleForRebuild(r)
@@ -213,7 +213,7 @@ export async function confirmRestricted<T>(generation: string, source: Rebuild, 
     ...(retireLapsed ? { retireLapsed: true } : {}),
     ...(retireExpiredPayers ? { retireExpiredPayers: true } : {}),
   });
-  if (!fields(r, mixed ? 14 : retireExpiredPayers ? 13 : source.exitingAccounts || retireInactive || retireUnused || retireLapsed ? 12 : previousAccounts ? 11 : previousFunding ? 10 : 9)
+  if (!fields(r, source.evidence.expiredRoster ? 15 : mixed ? 14 : retireExpiredPayers ? 13 : source.exitingAccounts || retireInactive || retireUnused || retireLapsed ? 12 : previousAccounts ? 11 : previousFunding ? 10 : 9)
     || Object.hasOwn(r, "retireExpiredPayers") !== retireExpiredPayers || (retireExpiredPayers && r.retireExpiredPayers !== true)
     || Object.hasOwn(r, "retireLapsed") !== retireLapsed || (retireLapsed && r.retireLapsed !== true)
     || Object.hasOwn(r, "retireInactive") !== retireInactive || (retireInactive && r.retireInactive !== true)

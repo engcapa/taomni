@@ -258,7 +258,7 @@ export function FleetRestrictedRenewal({ subset, generation, source, prior, evid
         {due && <p data-testid="fleet-expired-payer-notice">{t("orchestration.paidExpiryNotice", {
           count: due.length, payers: due.map((p) => p.accountAlias).join(", "),
         })}</p>}
-        {inactiveRows && <p data-testid="fleet-mixed-scope">{t("orchestration.mixedScope", {
+        {inactiveRows && <p data-testid="fleet-mixed-scope">{t(evidence.expiredRoster ? "orchestration.expiredRosterScope" : "orchestration.mixedScope", {
           paid: evidence.accounts.length, skipped: inactiveRows.length,
         })}</p>}
         {evidence.accounts.map((row, index) => <label key={row.accountAlias} className="flex min-h-6 items-start gap-2">

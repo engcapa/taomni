@@ -24,6 +24,7 @@ const elapsed = (header: Header, alias: string) => ({
 const mixed = () => new URLSearchParams(location.search).has("mixedExits");
 export const threePayers = () => mixed() && new URLSearchParams(location.search).has("thirdPayer");
 const groupSize = () => threePayers() ? 4 : mixed() ? 3 : 2;
+const expiredRoster = () => mixed() && paidExpiry() && new URLSearchParams(location.search).has("expiredRoster");
 
 let pending: { group: boolean; phase: "reading" | "ready" | "checking"; header: Header; account: string } | undefined;
 
@@ -86,6 +87,7 @@ function evidence(header: Header, account: Budget, mode: string, group = false):
       ? { inactiveAccounts: [{ ...retiring, earlier: { settledNano: "1500000000", remainingNano: "2500000001", turns: 2, periods: 1 } }] }
       : { unusedAccounts: [retiring] };
     return { accounts: payers, ...idle, gap, ambiguous, frozen, allCurrent: true, previousFunding: "6".repeat(64),
+      ...(expiredRoster() ? { expiredRoster: true as const } : {}),
       ...(paidExpiry() ? { expiredPayers: [{ accountAlias: payers[1].accountAlias, resetAtMs: header.resetAtMs }] } : {}),
       payerHistory, asOfMs: Date.now(), comparison };
   }
@@ -125,9 +127,11 @@ export function independentFixture(operation: Record<string, unknown>, run: Budg
   if (!mode || run.resetAtMs > Date.now()) throw new Error();
   const retiring = operation.type === "recheckUnused" || operation.type === "recheckInactive" || operation.type === "recheckLapsed";
   if (retiring && operation.type !== retirement()) throw new Error();
-  const group = operation.type === "recheckGroup" || operation.type === "recheckExpiredPayers" || retiring;
-  if (group && paidExpiry() !== (operation.type === "recheckExpiredPayers")) throw new Error();
-  if (group && retiring !== new URLSearchParams(location.search).has("unusedLimit")) throw new Error();
+  const roster = operation.type === "recheckExpiredRoster";
+  const group = roster || operation.type === "recheckGroup" || operation.type === "recheckExpiredPayers" || retiring;
+  if (group && roster !== expiredRoster()) throw new Error();
+  if (group && paidExpiry() !== (roster || operation.type === "recheckExpiredPayers")) throw new Error();
+  if (group && (roster || retiring) !== new URLSearchParams(location.search).has("unusedLimit")) throw new Error();
   if (operation.type === "begin" || operation.type === "recheck" || group) {
     if (group && (!run.restrictedFunding || operation.previousFunding !== run.restrictedFunding.review
       || operation.previousAccounts !== groupSize() || run.restrictedFunding.accounts !== groupSize())) throw new Error();
@@ -231,13 +235,14 @@ let limited: { exitingAccounts?: string[]; group: boolean; header: Header; terms
 export function restrictedFixture(op: Record<string, unknown>, run: Budget, account: Budget) {
   // Three paying accounts exercise the selection boundary only.
   if (threePayers() || independentMode() !== "restricted" || run.resetAtMs > Date.now()) throw new Error();
-  const combined = op.type === "recheckMixed";
+  const roster = op.type === "recheckExpiredRoster";
+  const combined = roster || op.type === "recheckMixed";
   if (combined && (!mixed() || op.retire !== departure())) throw new Error();
   const retiring = combined || op.type === "recheckUnused" || op.type === "recheckInactive" || op.type === "recheckLapsed";
   if (!combined && retiring && op.type !== retirement()) throw new Error();
-  const expired = op.type === "recheckExpiredPayers";
+  const expired = roster || op.type === "recheckExpiredPayers";
   if (expired || op.type === "begin" || op.type === "recheck" || op.type === "recheckGroup" || op.type === "recheckSubset" || retiring) {
-    if (retiring !== new URLSearchParams(location.search).has("unusedLimit")) throw new Error();
+    if (roster !== expiredRoster() || retiring !== new URLSearchParams(location.search).has("unusedLimit")) throw new Error();
     const subset = expired || combined || op.type === "recheckSubset";
     if (expired !== paidExpiry() || (expired && (!Array.isArray(op.exitingAccounts)
       || op.exitingAccounts[0] !== "e".repeat(16)))) throw new Error();

@@ -214,10 +214,14 @@ impl Offer {
             members.push(member);
         }
         let unused = if let Some(kind) = predecessor.as_ref().and_then(Previous::retirement) {
-            let unused = original
-                .as_ref()
-                .ok_or_else(changed)?
-                .retiring(&s, &scopes, &members, kind, now)?;
+            let unused = original.as_ref().ok_or_else(changed)?.retiring(
+                &s,
+                &scopes,
+                &members,
+                kind,
+                now,
+                paid_expiry,
+            )?;
             if view[super::joint::account_field(kind)] != json!(unused) {
                 return Err(changed());
             }
@@ -334,10 +338,11 @@ impl Offer {
                 return Err(changed());
             }
             let original = fresh.predecessor.as_ref().map(|p|p.read(s,scope,fresh.previous,now)).transpose()?;
+            let paid_expiry=fresh.predecessor.as_ref().is_some_and(|p|p.paid_expiry);
             if let Some(prior) = &original {
                 if fresh.unused.is_empty() {
                     prior.verify_members(s,&fresh.scopes,&fresh.members)?;
-                } else if prior.retiring(s,&fresh.scopes,&fresh.members,fresh.retirement()?,now)?!=fresh.unused {
+                } else if prior.retiring(s,&fresh.scopes,&fresh.members,fresh.retirement()?,now,paid_expiry)?!=fresh.unused {
                     return Err(changed());
                 }
             }
@@ -373,7 +378,7 @@ impl Offer {
                 original.as_ref().ok_or_else(changed)?.verify_members(s, &fresh.scopes, &fresh.members)?;
             }
             if !fresh.unused.is_empty()
-                && original.as_ref().ok_or_else(changed)?.retiring(s,&fresh.scopes,&fresh.members,fresh.retirement()?,now)?!=fresh.unused {
+                && original.as_ref().ok_or_else(changed)?.retiring(s,&fresh.scopes,&fresh.members,fresh.retirement()?,now,paid_expiry)?!=fresh.unused {
                 return Err(changed());
             }
             let current = run_budget::status(s, scope)?;
@@ -457,6 +462,13 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
             ..
         }
         | Operation::RecheckMixed {
+            run_id,
+            scope_key,
+            renewal_review,
+            terms,
+            ..
+        }
+        | Operation::RecheckExpiredRoster {
             run_id,
             scope_key,
             renewal_review,

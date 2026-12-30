@@ -268,6 +268,39 @@ impl Member {
 }
 
 impl OriginalFunding {
+    /// Classify only identities missing from the signed closing payments.
+    /// Classification alone grants nothing. The caller must authenticate
+    /// every absent participant via retiring() before disclosing any row.
+    pub(in crate::orchestration) fn absent_class(
+        &self,
+        members: &[Member],
+        now: i64,
+    ) -> Result<Retirement> {
+        let paid: BTreeSet<_> = members.iter().map(|m| &m.key).collect();
+        let missing: Vec<_> = self
+            .members
+            .iter()
+            .filter(|m| !paid.contains(&m.key))
+            .collect();
+        if missing.is_empty()
+            || members.len() < 2
+            || paid.len() != members.len()
+            || missing.len() + paid.len() != self.members.len()
+            || members.iter().all(|m| m.end <= now)
+            || members.iter().all(|m| m.end > now)
+            || members.iter().any(|m| m.paid_summary().is_none())
+        {
+            return Err(reset_required());
+        }
+        Ok(if missing.iter().any(|m| m.end <= now) {
+            Retirement::Lapsed
+        } else if missing.iter().any(|m| m.opening.is_some()) {
+            Retirement::Inactive
+        } else {
+            Retirement::Unused
+        })
+    }
+
     pub(in crate::orchestration) fn retiring(
         &self,
         s: &OrchestrationStore,
@@ -275,7 +308,11 @@ impl OriginalFunding {
         members: &[Member],
         kind: Retirement,
         now: i64,
+        expired_payers: bool,
     ) -> Result<Vec<Unused>> {
+        if expired_payers && self.absent_class(members, now)? != kind {
+            return Err(reset_required());
+        }
         let run = self.scope.strip_prefix("run:").ok_or_else(reset_required)?;
         let paid: BTreeSet<_> = members.iter().map(|m| m.key.as_str()).collect();
         if paid.is_empty()
@@ -323,7 +360,7 @@ impl OriginalFunding {
         let elapsed = result.iter().any(|row| row.lapsed == Some(true));
         if (kind == Retirement::Lapsed) != elapsed
             || (!elapsed && (kind == Retirement::Inactive) != history)
-            || members.iter().any(|m| m.end <= now)
+            || (!expired_payers && members.iter().any(|m| m.end <= now))
             || result.len() + members.len() != self.members.len()
             || result
                 .windows(2)

@@ -12,6 +12,9 @@ pub(super) struct Previous {
     exits: Option<Vec<String>>,
     retirement: Option<Retirement>,
     pub(super) paid_expiry: bool,
+    // Read-only discovery computes the absent class from the original
+    // member evidence. The second, independent scan must name that class.
+    expired_roster: bool,
 }
 
 pub(in crate::orchestration::billing_receipts::entitlement) use crate::orchestration::budget_cycles::restricted::Retirement;
@@ -40,6 +43,7 @@ impl Previous {
             exits: None,
             retirement: None,
             paid_expiry: false,
+            expired_roster: false,
         })
     }
 
@@ -104,8 +108,25 @@ impl Previous {
         Ok(prior)
     }
 
+    pub(super) fn expired_roster(
+        review: &str,
+        count: usize,
+        choice: Option<(&[String], Retirement)>,
+    ) -> Result<Self> {
+        if count < 3 {
+            return Err(invalid());
+        }
+        let mut prior = match choice {
+            None => Self::confirmed(review, Some(count))?,
+            Some((aliases, kind)) => Self::combined(review, count, aliases, kind)?,
+        };
+        prior.paid_expiry = true;
+        prior.expired_roster = true;
+        Ok(prior)
+    }
+
     pub(super) fn retiring(&self) -> bool {
-        self.retirement.is_some()
+        self.retirement.is_some() || self.expired_roster
     }
 
     pub(super) fn remove_inactive(review: &str, count: usize) -> Result<Self> {
@@ -146,7 +167,7 @@ impl Previous {
     pub(super) fn accepts(&self, count: usize) -> bool {
         if self.retiring() {
             let leaving = self.exits().map_or(0, Vec::len);
-            count > leaving && count < self.count
+            count > leaving && count < self.count && (!self.expired_roster || count >= 2)
         } else {
             self.count == count
         }
@@ -237,13 +258,26 @@ impl Previous {
             }
         }
         if self.paid_expiry {
-            if expired.is_empty() || expired.len() >= accounts.len() || self.retiring() {
+            if expired.is_empty()
+                || expired.len() >= accounts.len()
+                || self.retiring() != self.expired_roster
+            {
                 return Err(changed());
             }
             view["expiredPayers"] = json!(expired);
         }
-        if let Some(kind) = self.retirement {
-            let unused = source.retiring(s, &scopes, &paying, kind, now)?;
+        let retirement = if self.expired_roster {
+            view["expiredRoster"] = json!(true);
+            let kind = source.absent_class(&paying, now)?;
+            if self.retirement.is_some_and(|p| p != kind) {
+                return Err(changed());
+            }
+            Some(kind)
+        } else {
+            self.retirement
+        };
+        if let Some(kind) = retirement {
+            let unused = source.retiring(s, &scopes, &paying, kind, now, self.expired_roster)?;
             if unused.iter().any(|entry| {
                 accounts
                     .iter()
