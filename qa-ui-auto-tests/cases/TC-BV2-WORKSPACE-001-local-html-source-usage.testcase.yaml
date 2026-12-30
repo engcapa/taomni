@@ -5,6 +5,8 @@ description: >-
   Check the same 704-line report used by TC-WS-070 without changing its frame
   limits. Require all usage marks in the report, no stale text or stripe highlights in
   the five-line HTML source, and the complete set after returning to text.
+  On repeated open, wait for the HTML grammar and verify that deferred work
+  has not restored the report's usage highlights or changed the active tab.
 modes: [browser, native]
 covers: [F-WS-2, F25.1, F25.3, F11.2, F-BROWSER-1]
 fixtures: [reset_db, workspace_language_files]
@@ -104,6 +106,12 @@ steps:
 - assert_text: {selector: '[data-testid="code-workspace-editor"] .cm-content', contains: Ordinary HTML document}
 - assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-preview"], [data-testid="browser-workspace"]', equal: 0}
 - assert_no_runtime_errors: null
+- wait_for: '[data-testid="code-workspace-editor"] .cm-content > .cm-line:nth-child(2) span'
+- assert_text: {selector: '[data-testid="code-workspace-editor"] .cm-content > .cm-line:nth-child(2)', contains: '<html lang="en">'}
+- assert_count: {selector: '[data-testid="code-workspace-editor"] .cm-lsp-usage-text', equal: 0}
+- assert_count: {selector: '[data-testid="code-workspace-error-stripe-mark"][data-kind="usage"]', equal: 0}
+- assert_count: {selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$="/page.html"][data-active="true"]', equal: 1}
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -160,7 +168,13 @@ verification:
     - {step: 54, expectation: The HTML document still contains its source text.}
     - {step: 55, expectation: Opening source cannot launch a browser or a preview.}
     - {step: 56, expectation: The repeated open emitted no runtime errors.}
-    results: [50, 51, 52, 54, 55, 56]
+    - {step: 57, expectation: Deferred syntax highlighting reaches the second HTML line.}
+    - {step: 58, expectation: That line belongs to the original HTML file.}
+    - {step: 59, expectation: No usage text from the report appears after the grammar applies.}
+    - {step: 60, expectation: No delayed report marks appear on the HTML stripe.}
+    - {step: 61, expectation: The HTML tab stays selected after pending work.}
+    - {step: 62, expectation: The later work reported no runtime errors.}
+    results: [50, 51, 52, 54, 55, 56, 57, 58, 59, 60, 61, 62]
   native:
   - {check: Native reads and WebView usage markers, method: automated, reason: Only the packaged desktop can read the actual workspace files.}
   visual:

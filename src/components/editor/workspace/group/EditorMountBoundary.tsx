@@ -1,11 +1,11 @@
 import { startTransition, useEffect, useState, type ReactNode } from "react";
-import { scheduleAfterEditorPaint } from "../scheduleAfterEditorPaint";
+import { scheduleEditorMount } from "../scheduleAfterEditorPaint";
 
 /** Separate the first editor's construction from the workspace activation commit. */
 export function EditorMountBoundary({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    return scheduleAfterEditorPaint(() => {
+    return scheduleEditorMount(() => {
       startTransition(() => setReady(true));
     });
   }, []);
