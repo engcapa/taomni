@@ -57,6 +57,7 @@ export function createOpenFile(controllerContext: OpenFileContext) {
         activate?: boolean;
         restoring?: boolean;
         isCurrent?: () => boolean;
+        beforeGroupPublish?: () => void;
       } = {},
     ): Promise<OpenFileResult | null> => {
       const isCurrent = options.isCurrent ?? (() => true);
@@ -95,6 +96,7 @@ export function createOpenFile(controllerContext: OpenFileContext) {
       const publishGroup = (key: string) => {
         if (published) return;
         published = true;
+        options.beforeGroupPublish?.();
         const latestUi = selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), controllerContext.workspaceInstanceId);
         activated = shouldActivate && activationRequests.get(groupId) === activationRequest
           && latestUi.editorGroups[groupId]?.activeKey === currentUi.editorGroups[groupId]?.activeKey;

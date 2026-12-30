@@ -152,6 +152,94 @@ describe("workspace direct-open HTML → offline document", () => {
     expect(after.workspaceEntries[`root:${rootId}:assoc-code.html`]?.editor).toBe("code");
   });
 
+  it("leaves no source association behind when the first HTML read is cancelled", async () => {
+    const controller = new AbortController();
+    const target = { kind: "root" as const, rootId, path: "page.html" };
+    const ui = () => selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), instanceId);
+    let entered!: () => void;
+    let release!: () => void;
+    const reading = new Promise<void>((resolve) => { entered = resolve; });
+    const finish = new Promise<void>((resolve) => { release = resolve; });
+    const open = createWorkspaceDocumentOpener({
+      getRoots: () => [{ id: rootId, kind: "folder", path: "/atlas", name: "atlas" }],
+      openCodeFile: async (_file, options) => {
+        entered();
+        await finish;
+        expect(options.isCurrent?.()).toBe(false);
+        return null;
+      },
+    });
+    const request = { workspaceId, workspaceInstanceId: instanceId, target, origin: "tree" as const };
+    const pending = open({ ...request, editor: "code", signal: controller.signal });
+    await reading;
+    expect(ui().workspaceEntries).toEqual({});
+    expect(workspaceDocumentSessions.list()).toEqual([]);
+    controller.abort();
+    release();
+    expect(await pending).toEqual({ kind: "cancelled" });
+    expect(ui().openOrder).toEqual([]);
+    expect(ui().workspaceEntries).toEqual({});
+    expect(workspaceDocumentSessions.list()).toEqual([]);
+    expect(await open(request)).toMatchObject({ kind: "html-preview", ownerId: "tab-html" });
+    expect(mocks.openOfflineHtml).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["notepad", "code"] as const)("keeps a concurrent read-only %s owner", async (editor) => {
+    const open = createWorkspaceDocumentOpener({
+      getRoots: () => [{ id: rootId, kind: "folder", path: "/atlas", name: "atlas" }],
+      openCodeFile: async (_file, options) => {
+        expect(options.isCurrent?.()).toBe(true);
+        workspaceDocumentSessions.claim({
+          path: "/atlas/page.html", docKey: "/atlas/page.html", editor, readOnlyReason: "attachment",
+        });
+        expect(options.isCurrent?.()).toBe(false);
+        return null;
+      },
+    });
+    const result = await open({
+      workspaceId, workspaceInstanceId: instanceId, origin: "tree", editor: "code",
+      target: { kind: "root", rootId, path: "page.html" },
+    });
+    expect(result.kind).toBe("stale");
+    expect(selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), instanceId).workspaceEntries).toEqual({});
+    expect(workspaceDocumentSessions.list()).toMatchObject([{ editor, readOnlyReason: "attachment" }]);
+  });
+
+  it("publishes the first claim with the code tab and keeps its view on reuse", async () => {
+    let published = 0;
+    const key = `root:${rootId}:page.html`;
+    const ui = () => selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), instanceId);
+    const open = createWorkspaceDocumentOpener({
+      getRoots: () => [{ id: rootId, kind: "folder", path: "/atlas", name: "atlas" }],
+      openCodeFile: async (_file, options) => {
+        if (!published) {
+          expect(ui().workspaceEntries[key]).toBeUndefined();
+          expect(options.isCurrent?.()).toBe(true);
+          options.beforeGroupPublish?.();
+          expect(ui().workspaceEntries[key]?.editor).toBe("code");
+          expect(workspaceDocumentSessions.get("/atlas/page.html")?.getSnapshot().editor).toBe("code");
+          useCodeWorkspaceStore.getState().updateEditorGroup(instanceId, "primary", (group) => ({
+            ...group, activeKey: key, openOrder: [key],
+          }));
+        }
+        published++;
+        return { canonicalFileKey: key, groupId: "primary", error: null };
+      },
+    });
+    const request = {
+      workspaceId, workspaceInstanceId: instanceId, origin: "tree" as const,
+      target: { kind: "root" as const, rootId, path: "page.html" },
+    };
+    const first = await open({ ...request, editor: "code" });
+    expect(first.kind).toBe("opened");
+    const viewId = ui().workspaceEntries[key]?.viewIdByGroup?.primary;
+    expect(viewId).toBeTruthy();
+    expect(await open(request)).toMatchObject({ kind: "reused", viewId });
+    expect(ui().openOrder).toEqual([key]);
+    expect(workspaceDocumentSessions.list()).toHaveLength(1);
+    expect(mocks.openOfflineHtml).not.toHaveBeenCalled();
+  });
+
   it("reports stale without opening when the request is no longer current", async () => {
     const opener = createWorkspaceDocumentOpener();
     const outcome = await opener({

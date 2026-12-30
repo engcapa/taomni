@@ -96,6 +96,14 @@ steps:
 - assert_attribute: {selector: '[data-testid="code-workspace-error-stripe-mark"][data-kind="usage"][data-line="704"]', name: title, equals: '704: Usage'}
 - assert_no_runtime_errors: null
 - screenshot: report-usage-after.png
+- dblclick: '[data-testid="code-workspace-tree-file"][data-path="Documents/page.html"]'
+- wait_for: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$="/page.html"][data-active="true"]'
+- assert_count: {selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$="/page.html"]', equal: 1}
+- assert_count: {selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$="/report.txt"]', equal: 1}
+- wait_for: '[data-testid="code-workspace-editor"] .cm-content > .cm-line:nth-child(5)'
+- assert_text: {selector: '[data-testid="code-workspace-editor"] .cm-content', contains: Ordinary HTML document}
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-preview"], [data-testid="browser-workspace"]', equal: 0}
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -141,6 +149,18 @@ verification:
     - {step: 46, expectation: 'The final mark has a current tooltip for line 704.'}
     - {step: 47, expectation: 'No runtime errors occurred.'}
     results: [35, 37, 38, 40, 41, 42, 43, 44, 45, 46, 47]
+  - id: V-01-REOPEN
+    requirement: Reopening the same HTML file from the tree reuses the editor tab and keeps the report open.
+    ui_standard: [UI-SRF-01, UI-TAB-01]
+    actions: [49]
+    checkpoints:
+    - {step: 50, expectation: Opening the path again selects page.html.}
+    - {step: 51, expectation: Exactly one HTML source tab exists.}
+    - {step: 52, expectation: The report still has one tab.}
+    - {step: 54, expectation: The HTML document still contains its source text.}
+    - {step: 55, expectation: Opening source cannot launch a browser or a preview.}
+    - {step: 56, expectation: The repeated open emitted no runtime errors.}
+    results: [50, 51, 52, 54, 55, 56]
   native:
   - {check: Native reads and WebView usage markers, method: automated, reason: Only the packaged desktop can read the actual workspace files.}
   visual:

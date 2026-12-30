@@ -44,6 +44,8 @@ export interface WorkspaceCodeFileOpener {
       activate?: boolean;
       restoring?: boolean;
       isCurrent?: () => boolean;
+      /** Commit the first document claim in the same turn as its ready, loading or error tab. */
+      beforeGroupPublish?: () => void;
     },
   ) => Promise<{ canonicalFileKey: string; groupId: string; error: string | null } | null>;
   revealCodeLocation?: (fileKeyValue: string, location: Extract<Location, { kind: "text" }>, focus: boolean) => void;
@@ -386,16 +388,24 @@ export function createWorkspaceDocumentOpener(
         : existingByDoc?.pendingLocation,
     };
     const switchingToCode = resolved.editor === "code" && existingByDoc && existingByDoc.editor !== "code" && adapter;
-    if (!switchingToCode) useCodeWorkspaceStore.getState().upsertWorkspaceEntry(request.workspaceInstanceId, entry);
-
-    const session = workspaceDocumentSessions.claim({
-      docKey,
-      path: canonicalPath,
-      editor: resolved.editor,
-      providerSlug: resolved.providerSlug,
-      readOnlyReason: resolved.readOnlyReason,
-    });
-    if (!switchingToCode) session.setEditor(resolved.editor, resolved.providerSlug);
+    // A read can be superseded before its first tab exists. An eager claim
+    // would force later HTML opens into Code even after the read was cancelled.
+    const firstCodeRead = resolved.editor === "code" && adapter && !existingByDoc && !existingSession;
+    let published = false;
+    const publishEntry = () => {
+      if (published) return;
+      published = true;
+      useCodeWorkspaceStore.getState().upsertWorkspaceEntry(request.workspaceInstanceId, entry);
+      const session = workspaceDocumentSessions.claim({
+        docKey,
+        path: canonicalPath,
+        editor: resolved.editor,
+        providerSlug: resolved.providerSlug,
+        readOnlyReason: resolved.readOnlyReason,
+      });
+      session.setEditor(resolved.editor, resolved.providerSlug);
+    };
+    if (!switchingToCode && !firstCodeRead) publishEntry();
 
     // Foreground opens activate the workspace unless restoring in background.
     if (request.origin !== "restore" && request.workspaceId) {
@@ -409,20 +419,32 @@ export function createWorkspaceDocumentOpener(
     }
 
     if (resolved.editor === "code" && adapter?.openCodeFile) {
+      const canPublish = () => {
+        if (!isStillValid()) return false;
+        if (!firstCodeRead || published) return true;
+        const live = selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), request.workspaceInstanceId);
+        const incumbent = live.workspaceEntries[entryKey];
+        const owner = workspaceDocumentSessions.get(docKey)?.getSnapshot();
+        return !!findLeafNode(live.layoutTreeV2, targetGroupId)
+          && (!incumbent || (incumbent.docKey === docKey && incumbent.editor === "code"
+            && incumbent.source === entry.source && incumbent.readOnlyReason === entry.readOnlyReason))
+          && (!owner || (owner.editor === "code" && !owner.dirty
+            && owner.readOnlyReason === entry.readOnlyReason));
+      };
       const codeResult = await adapter.openCodeFile(ref, {
         groupId: targetGroupId,
         preview: request.preview ?? false,
         activate: request.origin !== "restore",
         restoring: request.origin === "restore",
-        isCurrent: isStillValid,
+        isCurrent: canPublish,
+        beforeGroupPublish: firstCodeRead ? publishEntry : undefined,
       });
       if (!codeResult) {
         return request.signal?.aborted ? { kind: "cancelled" } : { kind: "stale" };
       }
-      if (switchingToCode && !codeResult.error) {
-        if (!isStillValid()) return { kind: "stale" };
-        useCodeWorkspaceStore.getState().upsertWorkspaceEntry(request.workspaceInstanceId, entry);
-        session.setEditor(resolved.editor, resolved.providerSlug);
+      if (!published && (firstCodeRead || !codeResult.error)) {
+        if (!canPublish()) return request.signal?.aborted ? { kind: "cancelled" } : { kind: "stale" };
+        publishEntry();
       }
       if (!codeResult.error && isStillValid() && request.location?.kind === "text") {
         adapter.revealCodeLocation?.(codeResult.canonicalFileKey, request.location, request.origin !== "restore");

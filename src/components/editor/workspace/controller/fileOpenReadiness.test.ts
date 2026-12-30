@@ -165,3 +165,36 @@ it("activates a ready dirty buffer immediately without rereading or discarding i
   expect(ui().openFiles[key]).toBe(buffer);
   expect(fs.workspaceReadFile).not.toHaveBeenCalled();
 });
+
+it.each(["ready", "loading", "error", "cancelled"] as const)(
+  "commits metadata once immediately before the first %s group publication",
+  async (mode) => {
+    const h = harness();
+    const key = fileKey(ref("page.html"));
+    let finish!: () => void;
+    fs.workspaceReadFile.mockImplementationOnce(() => new Promise((resolve, reject) => {
+      finish = () => mode === "error" ? reject(new Error("denied")) : resolve(diskFile("page.html"));
+    }));
+    let current = true;
+    const beforeGroupPublish = vi.fn(() => ({
+      order: [...ui().openOrder],
+      loading: ui().openFiles[key]?.loading,
+      failed: Boolean(ui().openFiles[key]?.error),
+    }));
+    const pending = h.open(ref("page.html"), { isCurrent: () => current, beforeGroupPublish });
+    await vi.advanceTimersByTimeAsync(79);
+    expect(beforeGroupPublish).not.toHaveBeenCalled();
+    if (mode === "cancelled") current = false;
+    if (mode === "loading") await vi.advanceTimersByTimeAsync(1);
+    finish();
+    await pending;
+    h.unsubscribe();
+    expect(beforeGroupPublish).toHaveBeenCalledTimes(mode === "cancelled" ? 0 : 1);
+    if (mode !== "cancelled") {
+      expect(beforeGroupPublish.mock.results[0]?.value).toEqual({
+        order: [], loading: mode === "loading", failed: mode === "error",
+      });
+    }
+    expect(ui().openOrder).toEqual(mode === "cancelled" ? [] : [key]);
+  },
+);
