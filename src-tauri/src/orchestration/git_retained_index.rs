@@ -1,9 +1,12 @@
-//! A deliberately narrow, read-only ordinary stage-0 Git index v2.
+//! Separate, bounded stage-0 readers for DIRC v2 and explicitly requested v3.
 //! The trailing SHA-1 and object IDs are Git format checks. Independent
 //! SHA-256 seals bind the exact bytes and the canonical stage entries.
 use super::*;
 use sha1::Sha1;
 use std::collections::{BTreeMap, BTreeSet};
+
+#[path = "git_retained_extended.rs"]
+mod extended;
 
 pub(super) type Rows = BTreeMap<String, (u32, tree::Oid)>;
 pub(in crate::orchestration) const MAX_INDEX_BYTES: usize = 128 * 1024;
@@ -71,6 +74,7 @@ struct Folder<'a> {
 }
 
 struct Cache {
+    contains_intent: bool,
     entries: usize,
     oid: tree::Oid,
     children: BTreeMap<String, Cache>,
@@ -106,6 +110,7 @@ impl Folder<'_> {
             children.insert(name.to_owned(), child);
         }
         Ok(Cache {
+            contains_intent: false,
             entries,
             oid: current.finish(true).ok_or(Issue::Unsupported)?,
             children,
@@ -139,7 +144,8 @@ impl Cache {
         let n = token(data, b' ', 4)?;
         let children = count(token(data, b'\n', 3)?)?;
         let valid = n != "-1";
-        if (parent_valid && !valid)
+        if (valid && self.contains_intent)
+            || (parent_valid && !valid)
             || children > self.children.len()
             || (valid
                 && (count(n)? != self.entries
@@ -166,13 +172,24 @@ impl Cache {
 pub(super) struct Parsed {
     pub(super) entries: Rows,
     pub(super) tree: String,
+    extended: Option<extended::Flags>,
 }
 
 pub(super) fn parse(bytes: &[u8], check: &mut impl FnMut() -> bool) -> Result<Parsed> {
+    // The original reader never upgrades an old approval to another format.
+    decode(bytes, false, check)
+}
+
+pub(super) fn parse_v3(bytes: &[u8], check: &mut impl FnMut() -> bool) -> Result<Parsed> {
+    decode(bytes, true, check)
+}
+
+fn decode(bytes: &[u8], v3: bool, check: &mut impl FnMut() -> bool) -> Result<Parsed> {
+    let version = if v3 { 3 } else { 2 };
     if bytes.len() > MAX_INDEX_BYTES {
         return Err(Issue::Limit);
     }
-    if bytes.len() < 32 || &bytes[..4] != b"DIRC" || number(&bytes[4..8])? != 2 {
+    if bytes.len() < 32 || &bytes[..4] != b"DIRC" || number(&bytes[4..8])? != version {
         return Err(Issue::Unsupported);
     }
     let (body, trailer) = bytes.split_at(bytes.len() - 20);
@@ -185,6 +202,7 @@ pub(super) fn parse(bytes: &[u8], check: &mut impl FnMut() -> bool) -> Result<Pa
     }
     let mut data = &body[12..];
     let mut entries = Rows::new();
+    let mut extended = v3.then(extended::Flags::default);
     for _ in 0..n {
         if !check() {
             return Err(Issue::Interrupted);
@@ -192,15 +210,30 @@ pub(super) fn parse(bytes: &[u8], check: &mut impl FnMut() -> bool) -> Result<Pa
         let record = take(&mut data, 62)?;
         let mode = number(&record[24..28])? as u32;
         let oid: tree::Oid = record[40..60].try_into().map_err(|_| Issue::Unsupported)?;
-        let flags = u16::from_be_bytes([record[60], record[61]]);
-        // Reject CE_VALID, extended flags, all conflict stages and the
-        // 0xfff long-name escape. Do not infer entries from the stat cache.
-        if flags == 0 || flags >= 0xfff || oid == [0; 20] || !matches!(mode, 0o100644 | 0o100755) {
+        let raw = u16::from_be_bytes([record[60], record[61]]);
+        let size = usize::from(raw & 0x0fff);
+        // CE_VALID and every conflict stage are unsupported. Never
+        // treat the pathname escape as a literal length.
+        if raw & 0xb000 != 0
+            || size == 0
+            || size == 0xfff
+            || oid == [0; 20]
+            || !matches!(mode, 0o100644 | 0o100755)
+        {
             return Err(Issue::Unsupported);
         }
-        let size = usize::from(flags);
+        let extra = if raw & 0x4000 != 0 {
+            if !v3 {
+                return Err(Issue::Unsupported);
+            }
+            let bytes = take(&mut data, 2)?;
+            Some(u16::from_be_bytes([bytes[0], bytes[1]]))
+        } else {
+            None
+        };
         let path = std::str::from_utf8(take(&mut data, size)?).map_err(|_| Issue::Unsupported)?;
-        let padding = 8 - ((62 + size) % 8);
+        let base = if extra.is_some() { 64 } else { 62 };
+        let padding = 8 - ((base + size) % 8);
         if take(&mut data, padding)?.iter().any(|b| *b != 0)
             || entries
                 .last_key_value()
@@ -208,9 +241,18 @@ pub(super) fn parse(bytes: &[u8], check: &mut impl FnMut() -> bool) -> Result<Pa
         {
             return Err(Issue::Unsupported);
         }
+        if let Some(bits) = extra {
+            extended
+                .as_mut()
+                .ok_or(Issue::Unsupported)?
+                .insert(path, mode, oid, bits)?;
+        }
         entries.insert(path.to_owned(), (mode, oid));
     }
-    let tree = build(&entries)?;
+    let mut tree = build(&entries)?;
+    if let Some(flags) = &extended {
+        flags.invalidate(&mut tree)?;
+    }
     if !data.is_empty() {
         if take(&mut data, 4)? != b"TREE" {
             return Err(Issue::Unsupported);
@@ -227,7 +269,17 @@ pub(super) fn parse(bytes: &[u8], check: &mut impl FnMut() -> bool) -> Result<Pa
     if !check() {
         return Err(Issue::Interrupted);
     }
+    if let Some(flags) = &extended
+        && !flags.intent.is_empty()
+    {
+        // Intent-to-add has a Git placeholder, never a staged blob.
+        for path in flags.intent.keys() {
+            entries.remove(path).ok_or(Issue::Identity)?;
+        }
+        tree = build(&entries)?;
+    }
     Ok(Parsed {
+        extended,
         entries,
         tree: hex::encode(tree.oid),
     })
@@ -246,6 +298,9 @@ pub(in crate::orchestration) struct Difference {
 
 impl Parsed {
     pub(super) fn compare(&self, disk: &Rows) -> Result<Difference> {
+        if self.extended.is_some() {
+            return Err(Issue::Unsupported);
+        }
         names(disk.keys(), MAX_ENTRIES)?;
         let union: BTreeSet<_> = self.entries.keys().chain(disk.keys()).collect();
         names(union.into_iter(), MAX_ENTRIES * 2)?;

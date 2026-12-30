@@ -1,15 +1,21 @@
-//! A separate read-only decision. No retention, registration, cleanup,
-//! stage replacement or file restoration operation accepts this ticket.
+//! V2 stays read-only. A v3 verification receipt needs a distinct
+//! owner decision. Neither can authorize restoration or cleanup.
 use super::*;
 use crate::orchestration::{
     artifact_retirement::staging,
     git_branch_read::retained::{Index, IndexWitness, MAX_INDEX_BYTES},
 };
 
+#[path = "index_observation.rs"]
+mod history;
+
 #[derive(Serialize, PartialEq, Eq)]
 pub(super) struct Evidence {
     prior: Option<IndexWitness>,
     hold: Option<String>,
+    // Omitted for v2. Preserve the old evidence shape and fingerprint.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    v3: Option<history::History>,
 }
 
 impl Evidence {
@@ -17,19 +23,54 @@ impl Evidence {
         s: &OrchestrationStore,
         candidate: &Candidate,
         hold: Option<String>,
+        basis: Basis,
+        now: i64,
     ) -> Result<Self> {
         let artifact = candidate.artifact.as_ref().ok_or_else(changed)?;
         let prior = staging::load(s, artifact)?;
         if let Some(proof) = &prior
-            && !proof.valid(&candidate.anchor()).map_err(|_| changed())?
+            && (proof.v3() != (basis == Basis::IndexV3)
+                || !proof.valid(&candidate.anchor()).map_err(|_| changed())?)
         {
             return Err(changed());
         }
-        Ok(Self { prior, hold })
+        let v3 = if basis == Basis::IndexV3 {
+            Some(history::load(s, candidate, prior.as_ref(), now)?)
+        } else {
+            None
+        };
+        Ok(Self { prior, hold, v3 })
+    }
+
+    pub(super) fn basis(&self) -> Basis {
+        if self.v3.is_some() {
+            Basis::IndexV3
+        } else {
+            Basis::Index
+        }
+    }
+
+    fn read(
+        &self,
+        probe: &Probe,
+        anchor: &Anchor<'_>,
+        live: &mut impl FnMut() -> bool,
+    ) -> std::result::Result<Index, Issue> {
+        if self.v3.is_some() {
+            probe.read_index_v3(anchor, live)
+        } else {
+            probe.read_index(anchor, live)
+        }
     }
 
     pub(super) fn scope(&self) -> Value {
-        json!({"recorded":self.prior.is_some(),"hold":self.hold,"limitBytes":MAX_INDEX_BYTES})
+        let mut scope =
+            json!({"recorded":self.prior.is_some(),"hold":self.hold,"limitBytes":MAX_INDEX_BYTES});
+        if let Some(history) = &self.v3 {
+            scope["format"] = json!(3);
+            scope["observedAtMs"] = json!(history.time());
+        }
+        scope
     }
 }
 
@@ -47,13 +88,13 @@ fn observe(
     claim: &Claim<'_, '_>,
 ) -> std::result::Result<Observed, Issue> {
     let mut live = || claim.live();
-    let index = probe.read_index(anchor, &mut live)?;
+    let index = evidence.read(probe, anchor, &mut live)?;
     let sample = probe.sample_tree(anchor.head, &mut live)?;
     let current = anchor.verify(&mut live)?;
     if current.stamp != probe.stamp {
         return Err(Issue::Identity);
     }
-    let fresh = current.read_index(anchor, &mut live)?;
+    let fresh = evidence.read(&current, anchor, &mut live)?;
     if !index.same(&fresh) {
         return Err(Issue::Identity);
     }
@@ -76,9 +117,9 @@ pub(super) fn compare(
 ) -> Result<Value> {
     let evidence = candidate.index.as_ref().ok_or_else(changed)?;
     let artifact = candidate.artifact.as_ref().ok_or_else(changed)?;
-    if ticket.sample.is_some()
+    if (ticket.sample.is_some() && evidence.v3.is_none())
         || ticket.worktree != candidate.item.key
-        || ticket.target != Basis::Index.target(claim.context)?
+        || ticket.target != evidence.basis().target(claim.context)?
     {
         return Err(changed());
     }
@@ -86,6 +127,9 @@ pub(super) fn compare(
         Ok(v) => v,
         Err(issue) => return claim.reject(candidate, issue),
     };
+    if let Some(history) = &evidence.v3 {
+        return history::finish(candidate, history, probe, claim, ticket, observed);
+    }
     let ctx = claim.context;
     // Only identity and metadata are revalidated under the writer.
     // Both complete index reads and all file bytes were inspected above.

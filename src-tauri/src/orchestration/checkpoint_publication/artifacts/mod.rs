@@ -77,6 +77,8 @@ struct Context<'a> {
     service: &'a OrchestrationService,
     epoch: u64,
     run: &'a str,
+    #[cfg(unix)]
+    index_owner: Option<&'a str>,
 }
 
 impl Context<'_> {
@@ -234,6 +236,9 @@ pub(crate) fn execute(
         &req.command,
         Action::Cleanup {
             operation: cleanup::Operation::Retained { .. }
+                | cleanup::Operation::RetainedTree { .. }
+                | cleanup::Operation::RetainedIndex { .. }
+                | cleanup::Operation::RetainedIndexV3 { .. }
                 | cleanup::Operation::Registration { .. }
                 | cleanup::Operation::Unregistered { .. }
         }
@@ -251,7 +256,25 @@ pub(crate) fn execute(
     {
         return Err(changed());
     }
+    #[cfg(unix)]
+    let subscriber = match &req.command {
+        Action::Cleanup {
+            operation:
+                cleanup::Operation::RetainedIndexV3 {
+                    subscription_id, ..
+                },
+        } => {
+            if subscription_id.is_empty() || subscription_id.len() > 128 {
+                return Err(invalid());
+            }
+            service.with_owner_subscription(subscription_id, || Ok(()))?;
+            Some(subscription_id.clone())
+        }
+        _ => None,
+    };
     let ctx = Context {
+        #[cfg(unix)]
+        index_owner: subscriber.as_deref(),
         service,
         epoch,
         run: &req.run_id,
@@ -259,6 +282,11 @@ pub(crate) fn execute(
     drop(service.authority_guard(COMMAND, epoch)?);
     let mut view = ctx.handle(req.command)?;
     let _release = service.authority_guard(COMMAND, epoch)?;
+    #[cfg(unix)]
+    if let Some(sub) = subscriber {
+        service.with_owner_subscription(&sub, || Ok(()))?;
+        view["subscriptionId"] = json!(sub);
+    }
     view["runId"] = json!(req.run_id);
     view["generation"] = json!(req.generation);
     Ok(view)

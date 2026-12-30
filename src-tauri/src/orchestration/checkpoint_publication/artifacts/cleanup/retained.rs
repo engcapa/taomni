@@ -131,12 +131,12 @@ impl Candidate {
             return Err(changed());
         }
         let raw: Intent = serde_json::from_str(&item.raw).map_err(|_| changed())?;
-        if raw.stage_hold.is_some() && basis != Basis::Index {
+        if raw.stage_hold.is_some() && !basis.staging() {
             return Err(changed());
         }
         let artifact = match basis {
             Basis::Fingerprint => None,
-            Basis::Checkpoint | Basis::Index => {
+            Basis::Checkpoint | Basis::Index | Basis::IndexV3 => {
                 Some(tree::original(s, run, &mut item, &raw.fingerprint)?)
             }
         };
@@ -150,8 +150,14 @@ impl Candidate {
             fingerprint: raw.fingerprint,
             prior,
         };
-        if basis == Basis::Index {
-            candidate.index = Some(index::Evidence::load(s, &candidate, raw.stage_hold)?);
+        if basis.staging() {
+            candidate.index = Some(index::Evidence::load(
+                s,
+                &candidate,
+                raw.stage_hold,
+                basis,
+                now,
+            )?);
         }
         Ok(candidate)
     }
@@ -252,6 +258,9 @@ impl<'a, 'b> Claim<'a, 'b> {
     fn check(&self, s: &OrchestrationStore) -> Result<i64> {
         let now = now_ms();
         let owner = self.context.service;
+        if let Some(sub) = self.context.index_owner {
+            owner.with_owner_subscription(sub, || Ok(()))?;
+        }
         if !(self.start..self.start.saturating_add(TTL)).contains(&now)
             || self.since.elapsed().as_millis() >= TTL as u128
             || owner.is_vault_locked()
@@ -311,7 +320,12 @@ fn inspect(ctx: &Context<'_>, key: &str, basis: Basis) -> Result<Value> {
     let claim = Claim::new(ctx, Uuid::new_v4().to_string(), now_ms(), basis)?;
     let initial = ctx.service.commit_admitted(COMMAND, ctx.epoch, |s| {
         owned(s, ctx.run, claim.start)?;
-        write(s, TICKET, &claim.marker, claim.start)?;
+        if let Some(sub) = ctx.index_owner {
+            ctx.service
+                .with_owner_subscription(sub, || write(s, TICKET, &claim.marker, claim.start))?;
+        } else {
+            write(s, TICKET, &claim.marker, claim.start)?;
+        }
         if let Some(reason) = obstruction(s, ctx.run, key)? {
             clear(s)?;
             return Ok(Err(protected(key, reason)));
@@ -405,7 +419,9 @@ fn sample(
     let measured = match basis {
         Basis::Fingerprint => probe.sample(source.head, &mut || claim.live()),
         Basis::Checkpoint => probe.sample_tree(source.head, &mut || claim.live()),
-        Basis::Index => return index::compare(&candidate, &source, &probe, &claim, &ticket),
+        Basis::Index | Basis::IndexV3 => {
+            return index::compare(&candidate, &source, &probe, &claim, &ticket);
+        }
     };
     let sample = match measured {
         Ok(sample) => sample,

@@ -1,0 +1,794 @@
+id: TC-AGENT-192
+title: Verify flagged Git v3 entries independently before recording a local observation
+description: Review one archived checkout and its independent v3 evidence. Distinguish skipped files from ordinary ones, withhold
+  claims for intent-to-add placeholders and preserve quarantine. Renderer examples provide no filesystem or Git evidence.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 250
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&retained=1&retainedTree=1&retainedIndex=1&retainedIndexV3=1
+- vault_first_run: qa-agent-192
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-index-v3-open"]'
+- assert_focus_on: '[data-testid="fleet-index-v3-cancel"]'
+- assert_disabled: '[data-testid="fleet-index-v3-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-modal"]'
+    contains: Git status can miss files marked skip-worktree
+- assert_disabled: '[data-testid="fleet-staging-open"]'
+- assert_disabled: '[data-testid="fleet-retained-open"]'
+- assert_disabled: '[data-testid="fleet-checkout-open"]'
+- select_option:
+    selector: '[data-testid="fleet-index-v3-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-index-v3-inspect"]'
+- assert_focus_on: '[data-testid="fleet-index-v3-cancel"]'
+- assert_disabled: '[data-testid="fleet-index-v3-compare"]'
+- assert_not_visible: '[data-testid="fleet-index-v3-report"]'
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-source"]'
+    contains: T-145
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-source"]'
+    contains: /disposable/trees/run-billing-1/d-05
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-source"]'
+    contains: Git has a worktree lock
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-evidence"]'
+    contains: Cleanup is blocked
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-evidence"]'
+    contains: digests only
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-modal"]'
+    contains: 128 KiB
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-modal"]'
+    contains: hidden and ignored files
+- press:
+    selector: '[data-testid="fleet-index-v3-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-index-v3-compare"]'
+- click: '[data-testid="fleet-index-v3-back"]'
+- assert_not_visible: '[data-testid="fleet-index-v3-source"]'
+- select_option:
+    selector: '[data-testid="fleet-index-v3-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-index-v3-inspect"]'
+- assert_disabled: '[data-testid="fleet-index-v3-compare"]'
+- press:
+    selector: '[data-testid="fleet-index-v3-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-index-v3-modal"]'
+- assert_focus_on: '[data-testid="fleet-index-v3-open"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-index-v3-open"]'
+- select_option:
+    selector: '[data-testid="fleet-index-v3-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-index-v3-inspect"]'
+- press:
+    selector: '[data-testid="fleet-index-v3-consent"]'
+    key: Space
+- click: '[data-testid="fleet-index-v3-compare"]'
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-original"]'
+    contains: match the record from publication
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-report"]'
+    contains: differs from the publication
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-report"]'
+    contains: raw files on disk match
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-ordinary"]'
+    contains: Same bytes and executable flag · 2
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-ordinary"]'
+    contains: Different executable flag only · 1
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-skipped"]'
+    contains: Different content only · 1
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-skipped"]'
+    contains: Only in the index · 1
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-uncovered"]'
+    contains: 1 present on disk · 1 absent
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-uncovered"]'
+    contains: no staged copy
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-uncovered"]'
+    contains: Only on disk · 1
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-uncovered"]'
+    contains: same location on disk · 2
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-report"]'
+    contains: Cleanup remains blocked
+- assert_focus_on: '[data-testid="fleet-index-v3-cancel"]'
+- assert_disabled: '[data-testid="fleet-index-v3-save"]'
+- press:
+    selector: '[data-testid="fleet-index-v3-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-index-v3-save"]'
+- click: '[data-testid="fleet-index-v3-back"]'
+- assert_not_visible: '[data-testid="fleet-index-v3-report"]'
+- select_option:
+    selector: '[data-testid="fleet-index-v3-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-index-v3-inspect"]'
+- press:
+    selector: '[data-testid="fleet-index-v3-consent"]'
+    key: Space
+- click: '[data-testid="fleet-index-v3-compare"]'
+- assert_disabled: '[data-testid="fleet-index-v3-save"]'
+- press:
+    selector: '[data-testid="fleet-index-v3-consent"]'
+    key: Space
+- click: '[data-testid="fleet-index-v3-save"]'
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-receipt"]'
+    contains: Local observation saved for T-145
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-receipt"]'
+    contains: Quarantine remains in effect
+- assert_focus_on: '[data-testid="fleet-index-v3-open"]'
+- click: '[data-testid="fleet-index-v3-open"]'
+- select_option:
+    selector: '[data-testid="fleet-index-v3-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-index-v3-inspect"]'
+- press:
+    selector: '[data-testid="fleet-index-v3-consent"]'
+    key: Space
+- click: '[data-testid="fleet-index-v3-compare"]'
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-evidence"]'
+    contains: Previous local observation
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-history"]'
+    contains: matches the one saved here
+- assert_not_visible: '[data-testid="fleet-index-v3-save"]'
+- press:
+    selector: '[data-testid="fleet-index-v3-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-index-v3-modal"]'
+- assert_focus_on: '[data-testid="fleet-index-v3-open"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-index-v3-open"]'
+- select_option:
+    selector: '[data-testid="fleet-index-v3-choice"]'
+    value: wt-d-03
+- click: '[data-testid="fleet-index-v3-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-block"]'
+    contains: missing or unreadable
+- assert_not_visible: '[data-testid="fleet-index-v3-source"]'
+- select_option:
+    selector: '[data-testid="fleet-index-v3-choice"]'
+    value: wt-d-06
+- click: '[data-testid="fleet-index-v3-inspect"]'
+- press:
+    selector: '[data-testid="fleet-index-v3-consent"]'
+    key: Space
+- click: '[data-testid="fleet-index-v3-compare"]'
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-original"]'
+    contains: original staging state is unknown
+- assert_not_visible: '[data-testid="fleet-index-v3-save"]'
+- click: '[data-testid="fleet-index-v3-back"]'
+- select_option:
+    selector: '[data-testid="fleet-index-v3-choice"]'
+    value: wt-d-07
+- click: '[data-testid="fleet-index-v3-inspect"]'
+- press:
+    selector: '[data-testid="fleet-index-v3-consent"]'
+    key: Space
+- click: '[data-testid="fleet-index-v3-compare"]'
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-original"]'
+    contains: differ from the original staging record
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-report"]'
+    contains: Empty directories omitted by Git · 1
+- assert_not_visible: '[data-testid="fleet-index-v3-save"]'
+- click: '[data-testid="fleet-index-v3-back"]'
+- select_option:
+    selector: '[data-testid="fleet-index-v3-choice"]'
+    value: wt-d-08
+- click: '[data-testid="fleet-index-v3-inspect"]'
+- press:
+    selector: '[data-testid="fleet-index-v3-consent"]'
+    key: Space
+- click: '[data-testid="fleet-index-v3-compare"]'
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-block"]'
+    contains: unsupported flags or extensions
+- assert_not_visible: '[data-testid="fleet-index-v3-report"]'
+- click: '[data-testid="fleet-index-v3-next"]'
+- assert_disabled: '[data-testid="fleet-index-v3-inspect"]'
+- select_option:
+    selector: '[data-testid="fleet-index-v3-choice"]'
+    value: wt-d-11
+- click: '[data-testid="fleet-index-v3-inspect"]'
+- press:
+    selector: '[data-testid="fleet-index-v3-consent"]'
+    key: Space
+- click: '[data-testid="fleet-index-v3-compare"]'
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-history"]'
+    contains: The original record is unchanged
+- assert_not_visible: '[data-testid="fleet-index-v3-save"]'
+- press:
+    selector: '[data-testid="fleet-index-v3-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-index-v3-modal"]'
+- assert_focus_on: '[data-testid="fleet-index-v3-open"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-index-v3-open"]'
+- select_option:
+    selector: '[data-testid="fleet-index-v3-choice"]'
+    value: wt-d-10
+- click: '[data-testid="fleet-index-v3-inspect"]'
+- wait_for: '[data-testid="fleet-index-v3-expired"]'
+- assert_disabled: '[data-testid="fleet-index-v3-compare"]'
+- assert_disabled: '[data-testid="fleet-index-v3-consent"]'
+- click: '[data-testid="fleet-index-v3-back"]'
+- select_option:
+    selector: '[data-testid="fleet-index-v3-choice"]'
+    value: wt-d-09
+- click: '[data-testid="fleet-index-v3-inspect"]'
+- press:
+    selector: '[data-testid="fleet-index-v3-consent"]'
+    key: Space
+- click: '[data-testid="fleet-index-v3-compare"]'
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-error"]'
+    contains: original approval or evidence changed
+- assert_not_visible: '[data-testid="fleet-index-v3-modal"]'
+- assert_focus_on: '[data-testid="fleet-index-v3-open"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&retained=1&retainedTree=1&retainedIndex=1&retainedIndexV3=1&indexLoss=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-index-v3-open"]'
+- select_option:
+    selector: '[data-testid="fleet-index-v3-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-index-v3-inspect"]'
+- press:
+    selector: '[data-testid="fleet-index-v3-consent"]'
+    key: Space
+- click: '[data-testid="fleet-index-v3-compare"]'
+- press:
+    selector: '[data-testid="fleet-index-v3-consent"]'
+    key: Space
+- click: '[data-testid="fleet-index-v3-save"]'
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-error"]'
+    contains: Could not confirm the local record
+- assert_not_visible: '[data-testid="fleet-index-v3-receipt"]'
+- click: '[data-testid="fleet-index-v3-open"]'
+- select_option:
+    selector: '[data-testid="fleet-index-v3-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-index-v3-inspect"]'
+- press:
+    selector: '[data-testid="fleet-index-v3-consent"]'
+    key: Space
+- click: '[data-testid="fleet-index-v3-compare"]'
+- assert_text:
+    selector: '[data-testid="fleet-index-v3-history"]'
+    contains: matches the one saved here
+- assert_not_visible: '[data-testid="fleet-index-v3-save"]'
+- press:
+    selector: '[data-testid="fleet-index-v3-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-index-v3-modal"]'
+- assert_focus_on: '[data-testid="fleet-index-v3-open"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&retained=1&retainedTree=1&retainedIndex=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- wait_for: '[data-testid="fleet-staging-open"]'
+- assert_not_visible: '[data-testid="fleet-index-v3-open"]'
+- assert_enabled: '[data-testid="fleet-staging-open"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Select only one archived checkout and its original v3 source. Withhold both reads and writes until the appropriate
+      decision.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 5
+    - 6
+    - 8
+    - 9
+    - 16
+    - 17
+    - 28
+    - 30
+    - 32
+    - 33
+    - 35
+    checkpoints:
+    - step: 3
+      expectation: The disposable workspace is ready.
+    - step: 7
+      expectation: The archived task is visible.
+    - step: 10
+      expectation: Begin with a safe focus target.
+    - step: 11
+      expectation: No automatic selection.
+    - step: 12
+      expectation: Explain the hidden change risk.
+    - step: 13
+      expectation: Other recovery actions cannot use the approval slot.
+    - step: 14
+      expectation: Other recovery actions cannot use the approval slot.
+    - step: 15
+      expectation: Other recovery actions cannot use the approval slot.
+    - step: 18
+      expectation: Move to the new stage without focusing confirmation.
+    - step: 19
+      expectation: Require a separate read decision.
+    - step: 20
+      expectation: Do not show a result before reading.
+    - step: 21
+      expectation: Verify the original task.
+    - step: 22
+      expectation: Verify the selected checkout.
+    - step: 23
+      expectation: Preserve an independent Git lock.
+    - step: 24
+      expectation: No permission to clean up.
+    - step: 25
+      expectation: Explain the historical evidence.
+    - step: 26
+      expectation: Explain the index size limit.
+    - step: 27
+      expectation: Explain the raw disk read.
+    - step: 29
+      expectation: An explicit decision can enable a read.
+    - step: 31
+      expectation: Revoke the read ticket.
+    - step: 34
+      expectation: A prior decision cannot carry to the new ticket.
+    - step: 36
+      expectation: Dismiss only the original v3 review.
+    - step: 37
+      expectation: Restore the original button.
+    - step: 38
+      expectation: No unhandled late work or runtime error.
+    results:
+    - 3
+    - 7
+    - 10
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+    - 23
+    - 24
+    - 25
+    - 26
+    - 27
+    - 29
+    - 31
+    - 34
+    - 36
+    - 37
+    - 38
+  - id: R2
+    requirement: Compare skipped files and intent placeholders separately. Do not infer that their contents were staged or
+      archived.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 39
+    - 40
+    - 41
+    - 42
+    - 43
+    - 58
+    - 60
+    - 62
+    - 63
+    - 64
+    - 65
+    - 67
+    - 68
+    - 72
+    - 73
+    - 74
+    - 75
+    - 76
+    - 80
+    checkpoints:
+    - step: 44
+      expectation: A v3 witness was matched exactly.
+    - step: 45
+      expectation: The original stage can differ from published files.
+    - step: 46
+      expectation: Report independent disk evidence.
+    - step: 47
+      expectation: Ordinary matches have their own count.
+    - step: 48
+      expectation: Separate mode-only changes.
+    - step: 49
+      expectation: Include changed raw files hidden by skip-worktree.
+    - step: 50
+      expectation: A skipped file may be absent on disk.
+    - step: 51
+      expectation: Separate intent placeholders from staged objects.
+    - step: 52
+      expectation: A placeholder is not a staged version.
+    - step: 53
+      expectation: Exclude the present intent file from the outside count.
+    - step: 54
+      expectation: Count stages without matching contents.
+    - step: 55
+      expectation: Never lift quarantine.
+    - step: 56
+      expectation: Do not default to saving.
+    - step: 57
+      expectation: A read never authorizes a receipt.
+    - step: 59
+      expectation: The second decision is explicit.
+    - step: 61
+      expectation: Withdraw the second ticket.
+    - step: 66
+      expectation: Start unchecked on a new report.
+    - step: 69
+      expectation: Read back only the approved local receipt.
+    - step: 70
+      expectation: Files and repository remain protected.
+    - step: 71
+      expectation: Return to the original review button.
+    - step: 77
+      expectation: The saved record can be checked.
+    - step: 78
+      expectation: Verify against the original evidence.
+    - step: 79
+      expectation: No replacement or second write.
+    - step: 81
+      expectation: Dismiss only the original v3 review.
+    - step: 82
+      expectation: Restore the original button.
+    - step: 83
+      expectation: No unhandled late work or runtime error.
+    results:
+    - 44
+    - 45
+    - 46
+    - 47
+    - 48
+    - 49
+    - 50
+    - 51
+    - 52
+    - 53
+    - 54
+    - 55
+    - 56
+    - 57
+    - 59
+    - 61
+    - 66
+    - 69
+    - 70
+    - 71
+    - 77
+    - 78
+    - 79
+    - 81
+    - 82
+    - 83
+  - id: R3
+    requirement: Keep original and current evidence separate, reject unresolved flags and inspect a later page without replacing
+      old observations.
+    ui_standard:
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-DLG-04
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 84
+    - 85
+    - 86
+    - 89
+    - 90
+    - 91
+    - 92
+    - 95
+    - 96
+    - 97
+    - 98
+    - 99
+    - 103
+    - 104
+    - 105
+    - 106
+    - 107
+    - 110
+    - 112
+    - 113
+    - 114
+    - 115
+    - 118
+    checkpoints:
+    - step: 87
+      expectation: Explain a missing ownership record.
+    - step: 88
+      expectation: Do not disclose an unverified path.
+    - step: 93
+      expectation: No historical backfill.
+    - step: 94
+      expectation: No original witness means no new observation.
+    - step: 100
+      expectation: Report the actual change.
+    - step: 101
+      expectation: Describe omitted data.
+    - step: 102
+      expectation: A mismatch cannot authorize retention.
+    - step: 108
+      expectation: Reject unsupported content.
+    - step: 109
+      expectation: No partial counts.
+    - step: 111
+      expectation: No implicit target after pagination.
+    - step: 116
+      expectation: Do not overwrite drifted evidence.
+    - step: 117
+      expectation: No replacement on drift.
+    - step: 119
+      expectation: Dismiss only the original v3 review.
+    - step: 120
+      expectation: Restore the original button.
+    - step: 121
+      expectation: No unhandled late work or runtime error.
+    results:
+    - 87
+    - 88
+    - 93
+    - 94
+    - 100
+    - 101
+    - 102
+    - 108
+    - 109
+    - 111
+    - 116
+    - 117
+    - 119
+    - 120
+    - 121
+  - id: R4
+    requirement: Expire or invalidate a changed selection before showing its data.
+    ui_standard:
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-DLG-04
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 122
+    - 123
+    - 124
+    - 128
+    - 129
+    - 130
+    - 131
+    - 132
+    checkpoints:
+    - step: 125
+      expectation: Wait until the original read deadline passes.
+    - step: 126
+      expectation: Refuse an expired read.
+    - step: 127
+      expectation: Renew by starting again.
+    - step: 133
+      expectation: Recheck the original checkout upon failure.
+    - step: 134
+      expectation: Clear details and late results.
+    - step: 135
+      expectation: Return to the original owner button.
+    - step: 136
+      expectation: No unhandled late work or runtime error.
+    results:
+    - 125
+    - 126
+    - 127
+    - 133
+    - 134
+    - 135
+    - 136
+  - id: R5
+    requirement: Check for a saved observation after a lost write receipt. Do not replay a verification or a write.
+    ui_standard:
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-DLG-04
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 137
+    - 139
+    - 141
+    - 142
+    - 143
+    - 144
+    - 145
+    - 146
+    - 147
+    - 148
+    - 151
+    - 152
+    - 153
+    - 154
+    - 155
+    - 158
+    checkpoints:
+    - step: 138
+      expectation: The disposable workspace is ready.
+    - step: 140
+      expectation: The archived task is visible.
+    - step: 149
+      expectation: The immediate outcome is unknown.
+    - step: 150
+      expectation: Never infer a successful save.
+    - step: 156
+      expectation: Reread the original record separately.
+    - step: 157
+      expectation: Do not resubmit a saved observation.
+    - step: 159
+      expectation: Dismiss only the original v3 review.
+    - step: 160
+      expectation: Restore the original button.
+    - step: 161
+      expectation: No unhandled late work or runtime error.
+    results:
+    - 138
+    - 140
+    - 149
+    - 150
+    - 156
+    - 157
+    - 159
+    - 160
+    - 161
+  - id: R6
+    requirement: Preserve the original v2 flow and never infer v3 authority from it.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-PAT-06
+    actions:
+    - 162
+    - 164
+    - 166
+    checkpoints:
+    - step: 163
+      expectation: The disposable workspace is ready.
+    - step: 165
+      expectation: The archived task is visible.
+    - step: 167
+      expectation: The original staging entry remains available.
+    - step: 168
+      expectation: A separate v3 permission is required.
+    - step: 169
+      expectation: Retain the original action.
+    - step: 170
+      expectation: No unhandled late work or runtime error.
+    results:
+    - 163
+    - 165
+    - 167
+    - 168
+    - 169
+    - 170
+  visual:
+  - check: Review both themes, font-size endpoints and the focus order of both approval steps
+    method: manual
+    reason: Inspect Chinese, English, 40 percent longer labels, long nested paths, dark and light themes, 10 and 18 px font-size
+      endpoints, keyboard focus and visible busy, disabled and error feedback. Verify Tab, Space, Enter, Escape, pointer and
+      IME cannot duplicate a decision. Verify native key and menu delivery separately.
+  native:
+  - check: Protect real versions hidden by the Git index and preserve the original checkout before and after restart
+    method: external
+    reason: Require the hosted Linux orchestration_native_git_v3_hidden_copies_stay_quarantined_and_verifiable and orchestration_native_git_v3_intent_placeholders_do_not_become_staged_blobs.
+      Use isolated Git-generated skip-worktree and intent-to-add including hidden, missing, mixed, intent and withdrawn. Verify
+      DIRC v3, actual status, stopped cleanup, untouched registration, local and primary index bytes, branches, unchanged
+      disk files, object counts, matching prior observation and proof after restart. Retain the six original v2 controls.
+      A supplied exit proof never establishes a real Worker exit.
+  - check: Prove main-window ownership, independent approval and refusal of stale recovery credentials
+    method: external
+    reason: Use disposable com.taomni.app.qa on matching Linux and macOS releases with an actual supervised Worker exit, SQLite
+      ownership, Unix directory handles, Vault and main subscription. Verify cancellation and replacement during each phase,
+      expiry, lock, concurrent changes, audit rollback, restart, backup detachment, unsupported flags, protected v4, different
+      volume, links and missing objects. Check Windows does not offer this route. Never rebuild or delete data. Record source
+      SHA, runner, case digest, binary identity, original and final fingerprints, and redacted receipts. Do not record real
+      names, bodies, object bytes or approval tokens.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CHK-05
+- UI-DLG-04
+- UI-DLG-06
+- UI-FOC-02
+- UI-I18N-01
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

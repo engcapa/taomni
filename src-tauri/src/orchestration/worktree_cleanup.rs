@@ -175,6 +175,26 @@ impl WorktreeManager {
             self.quarantine_worktree(service, worktree_id);
             return Err(conflict("orch.error.worktreeStatusCheckFailed"));
         }
+        #[cfg(unix)]
+        let inspect_index = || {
+            crate::orchestration::git_branch_read::retained::IndexGuard::inspect(&canon_repo, &wt)
+                .map_err(|_| conflict("orch.error.worktreeStatusCheckFailed"))
+        };
+        #[cfg(unix)]
+        let initial =
+            inspect_index().inspect_err(|_| self.quarantine_worktree(service, worktree_id))?;
+        #[cfg(unix)]
+        let extended = initial.hold()
+            || service
+                .commit(|s| {
+                    crate::orchestration::artifact_retirement::staging::requires_hold(
+                        s,
+                        worktree_id,
+                    )
+                })
+                .inspect_err(|_| self.quarantine_worktree(service, worktree_id))?;
+        #[cfg(not(unix))]
+        let extended = false;
         // R4-05 / R3-02: Status, HEAD, readability, ref-OID, AND live-tree checks MUST ALL match!
         let status_bytes = Self::run_safe_git_bytes(
             &wt,
@@ -232,8 +252,10 @@ impl WorktreeManager {
                 "orch.error.worktreeArtifactIncomplete",
             ));
         }
-        let dirty = !status_bytes.is_empty();
-        let staged = staging::reason(&status_bytes);
+        let dirty = !status_bytes.is_empty() || extended;
+        // Extended indexes never qualify for automatic removal, even if
+        // an ignored entry or "skip-worktree" masks a different disk copy.
+        let staged = staging::reason(&status_bytes).or(extended.then_some("unresolved"));
         let ahead = head != row.base;
         if dirty || ahead {
             let art: Option<(String, String, String, String, String)> = service
@@ -325,6 +347,10 @@ impl WorktreeManager {
         }
         let verify = || {
             verify_linked_checkout(&canon_repo, &wt, &row.branch)?;
+            #[cfg(unix)]
+            if inspect_index()? != initial {
+                return Err(conflict("orch.error.worktreeModifiedAfterCapture"));
+            }
             inputs_unchanged()?;
             if compute_worktree_content_fingerprint(&wt)? != current_fp {
                 return Err(conflict("orch.error.worktreeModifiedAfterCapture"));
@@ -333,12 +359,21 @@ impl WorktreeManager {
         };
         verify().inspect_err(|_| self.quarantine_worktree(service, worktree_id))?;
 
-        // Preserve the original eligibility rules for checkouts outside the
-        // narrow recovery profile. Only a verified local checkout can ever
-        // obtain a receipt that permits an interrupted cleanup to be closed.
+        // Only a verified local checkout can obtain a receipt that
+        // permits an interrupted cleanup to be closed. A held index
+        // cannot be closed through that separate recovery path.
         let origin = Origin::observe(&canon_repo, &wt, &row.branch, &head, exit_proof).ok();
         let intent = service
             .commit(|s| {
+                #[cfg(unix)]
+                if staged.is_none()
+                    && crate::orchestration::artifact_retirement::staging::requires_hold(
+                        s,
+                        worktree_id,
+                    )?
+                {
+                    return Err(conflict("orch.error.worktreeModifiedAfterCapture"));
+                }
                 let pending = reserve(s, worktree_id, &row, &current_fp)?;
                 let intent = match staged {
                     Some(reason) => staging::mark(s, worktree_id, &row, &pending, reason)?,
@@ -362,6 +397,10 @@ impl WorktreeManager {
             verify()?;
             if let Some(origin) = &origin {
                 origin.before_removal()?;
+            }
+            #[cfg(unix)]
+            if inspect_index()? != initial {
+                return Err(conflict("orch.error.worktreeModifiedAfterCapture"));
             }
             let mut args = vec!["worktree", "remove"];
             if dirty {

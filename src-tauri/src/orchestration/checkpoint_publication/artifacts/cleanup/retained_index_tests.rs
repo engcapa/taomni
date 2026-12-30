@@ -380,3 +380,6 @@ fn r741_disposal_of_index_metadata_requires_the_exact_existing_pair_and_preserve
 #[cfg(target_os = "linux")]
 #[path = "retained_index_hosted.rs"]
 mod hosted;
+
+#[path = "extended_index_tests.rs"]
+mod extended;

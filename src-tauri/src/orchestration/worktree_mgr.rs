@@ -346,7 +346,18 @@ impl WorktreeManager {
             &worktree.worktree_path,
             &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
         )?;
-        let dirty = !status_bytes.is_empty();
+        // DIRC v3 can hide tracked changes from porcelain. Request the
+        // normal complete publication and its independent staging witness
+        // even when status is empty. Lack of a header never grants cleanup.
+        #[cfg(unix)]
+        let extra = super::git_branch_read::retained::IndexGuard::inspect(
+            &worktree.repo_root,
+            &worktree.worktree_path,
+        )
+        .is_ok_and(|guard| guard.hold());
+        #[cfg(not(unix))]
+        let extra = false;
+        let dirty = !status_bytes.is_empty() || extra;
         let pre_fp = compute_worktree_content_fingerprint(&worktree.worktree_path);
 
         #[cfg(unix)]

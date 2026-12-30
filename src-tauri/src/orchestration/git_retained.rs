@@ -15,6 +15,9 @@ pub(in crate::orchestration) use registration::{
 
 #[path = "git_retained_files.rs"]
 mod files;
+#[path = "git_retained_guard.rs"]
+mod guard;
+pub(in crate::orchestration) use guard::IndexGuard;
 #[path = "git_retained_index.rs"]
 mod index;
 #[path = "git_retained_staging.rs"]

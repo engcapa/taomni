@@ -85,6 +85,7 @@ impl Capture {
         let epoch = service.vault_epoch();
         let live = || {
             service.is_primary_writer()
+                && !service.is_frozen()
                 && !service.is_vault_locked()
                 && service.vault_epoch() == epoch
         };
@@ -152,6 +153,7 @@ impl Capture {
     ) -> Result<()> {
         if service.generation() != s.generation()
             || !service.is_primary_writer()
+            || service.is_frozen()
             || service.is_vault_locked()
             || service.vault_epoch() != self.epoch
         {
@@ -237,6 +239,27 @@ pub(super) fn load(s: &OrchestrationStore, row: &Entry) -> Result<Option<IndexWi
         return Err(changed());
     }
     Ok(Some(proof))
+}
+
+// A later external rewrite to v2 cannot make a previously witnessed
+// v3 attempt eligible for removal. Absence of both halves preserves
+// legacy behavior. Damage to either half cannot supply clearance.
+pub(in crate::orchestration) fn requires_hold(s: &OrchestrationStore, id: &str) -> Result<bool> {
+    let recorded: bool = s
+        .conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM settings WHERE key=?1)
+             OR EXISTS(SELECT 1 FROM audit_log WHERE operation_id=?2)",
+            params![format!("{PREFIX}{id}"), audit_id(s, id)?],
+            |row| row.get(0),
+        )
+        .map_err(|_| changed())?;
+    if !recorded {
+        return Ok(false);
+    }
+    let row = Entry::read(s, id)?;
+    let proof = load(s, &row)?.ok_or_else(changed)?;
+    Ok(proof.v3())
 }
 
 // Called only by the pre-existing, separately approved artifact retirement.

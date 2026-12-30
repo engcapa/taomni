@@ -8,14 +8,23 @@ pub(in super::super) enum Basis {
     Fingerprint,
     Checkpoint,
     Index,
+    IndexV3,
 }
 
 impl Basis {
+    pub(super) fn staging(self) -> bool {
+        matches!(self, Self::Index | Self::IndexV3)
+    }
     pub(super) fn target(self, ctx: &Context<'_>) -> Result<String> {
         match self {
             Self::Fingerprint => ctx.target(),
             Self::Checkpoint => digest(&("retained.checkpoint.v1", ctx.target()?)),
             Self::Index => digest(&("retained.index.v1", ctx.target()?)),
+            Self::IndexV3 => {
+                let sub = ctx.index_owner.ok_or_else(changed)?;
+                ctx.service.with_owner_subscription(sub, || Ok(()))?;
+                digest(&("retained.index.v3", ctx.target()?, sub))
+            }
         }
     }
 }
@@ -73,8 +82,8 @@ pub(super) fn original(
 
 impl Candidate {
     pub(super) fn basis(&self) -> Basis {
-        if self.index.is_some() {
-            Basis::Index
+        if let Some(index) = &self.index {
+            index.basis()
         } else if self.artifact.is_some() {
             Basis::Checkpoint
         } else {

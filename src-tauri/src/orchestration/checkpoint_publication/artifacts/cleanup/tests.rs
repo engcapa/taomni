@@ -236,6 +236,8 @@ fn r346_invalid_decisions_are_consumed_and_audit_failures_leave_the_original_pen
     let item = f.item().unwrap();
     let id = Uuid::new_v4().to_string();
     let ctx = Context {
+        #[cfg(unix)]
+        index_owner: None,
         service: &f.owner,
         epoch: f.owner.vault_epoch(),
         run: &f.run,
