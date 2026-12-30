@@ -60,7 +60,8 @@ def desktop_command(target: Path, resources: Path, work: Path, runtime: Path) ->
     inputs = work / "input"
     inputs.mkdir(mode=0o700)
     offline.private_mounts(inputs)
-    shutil.copyfile(build_owner.HERE / "desktop_control.py", inputs / "harness/desktop_control.py")
+    for name in build_owner.OWNER_SCRIPTS:
+        shutil.copyfile(build_owner.HERE / name, inputs / "harness" / name)
     expected = build_owner.harness()
     require({p.name: {"bytes": regular(p).st_size, "sha256": digest(p)}
              for p in (inputs / "harness").iterdir()} == expected, "unexpected observer content")

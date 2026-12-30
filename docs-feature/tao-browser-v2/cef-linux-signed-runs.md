@@ -207,3 +207,33 @@ python -B "$owner/review_owner.py" "$report" "$receipt_sha256"
 - Linux x86_64 的通用 zygote 入口额外安装系统调用过滤器，限制挂载、命名空间切换、内核模块、进程间读写和非 Unix 套接字创建。保留 Chromium 创建隔离子进程所需的机制。[固定 Chromium 的实现](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/sandbox/policy/linux/sandbox_linux.cc#646)保留内层 SYS_ADMIN 以创建子进程的 PID 命名空间。补充过滤并不消除此能力，也不能单独构成 Chromium 的沙箱。zygote、renderer 和存储进程的准入复核在基线之外先扣除这一层，再要求 Chromium 自身的保护。
 
 仅在隔离的惰性进程检查 IPv4 套接字的创建，不绑定、不连接。原本可以创建，补充过滤后本进程和其子进程均被拒绝，Unix 消息通道仍可创建。37 种错误挂载均被拒绝。249 项 Linux 原型单测和八项桌面监管单测通过。两次隔离构建生成相同的清单 `02668788558230ee4fc6e26e36d4857917b87236b78db3e3261cdc0e3815ad8b`，含 234 个文件，1,607,100,953 字节。实际签名复验另记。
+
+<a id="linux-desktop-both"></a>
+## 02B · 桌面两条入口正常关闭与强制退出 · 2026-12-30
+
+`7019912e9`，独立 QA 桌面链接 `5fd0ff296` 的 Taomni 库和同版 Linux 插件监管实现。两个归档来自同一份锁定的 234 项清单，本组启动只用基础包 `2177f8be601708ebf65ccd66662a485c5bd944f9622a6024f8fd34cef2363df5`。`cef-owner5` 的 v2 收据 `870e712454c2f951eeaeaf2fc40f6668b68343d00667dd0ad42f6dde5239a48a`，独立复核 14 份文件，使用上文的 `--display-only` 命令。
+
+| 独立 CEF 软件合成控制 | 正常关闭后回收 | 强停桌面后回收 |
+| --- | --- | --- |
+| 小型宿主启动客户端 | 16/16 | 16/16 |
+| 直接启动客户端 | 15/15 | 15/15 |
+
+每次确认 1280 × 800 的 Taomni 主窗、逐包发送者、进程监管和三次请求保护应答。正常关闭后桌面仍可用，每次无关进程均存活。12 次进程表无缺口，GPU 和 NetworkService 各 12 次为两层过滤，均与控制端共享 PID 空间。另有 22 个未分类的角色样本。12 个通用 zygote 工作进程样本保留内层 SYS_ADMIN，两个 zygote 各有两层过滤，renderer 的 36 次和存储进程的 12 次均为三层。新增的一层可见，原有拒绝条件仍成立。不代表常规启动、可嵌入、可导航或发布。
+
+<a id="linux-owner-pixels"></a>
+### 02B · 独立空白画面和服务子进程的通信观察
+
+桌面 v3 收据增加另一块隔离 X 屏幕的原始空白画面。三次采样必须属于同一浏览器和启动时刻，抓取前后核对唯一可见的 800 × 500 窗口及其进程，完整像素必须与纯白对照一致。先核对实际文件再复制，复核时重新比对摘要和字节。桌面与 CEF 显示服务器、资料目录和认证文件分离。
+
+固定版 Chromium 的 [BrokerProcess](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/sandbox/linux/syscall_broker/broker_process.cc#61) 在调用 fork 前建立 [Unix 消息通道](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/sandbox/linux/syscall_broker/broker_channel.cc#17)。仅在本次受控的私有命名空间中读取已核对映像、线程、权限和父子关系的服务与唯一子进程。检查相同的私有用户和网络空间、两个单独持有的无名已连接 SOCK_SEQPACKET 端点、重复采样与进程身份。只输出分类，不传出内核地址、套接字编号、路径或内容。独立内核校准确认一对端点，拒绝重复持有及额外端点，结束后无残留。此信号只能佐证进程关系，不能确认内核对端和程序角色。保留 unknown 和全部拒绝条件。
+
+`cef-owner6` 的 v3 收据 `a0337cd3232c930474c7be01ec82d248fcf41abcd8c1b88fbe7c0c31480704bc`。相同桌面和相同归档下独立复核 18 份文件。四次白色窗口 PNG 均为 2,335 字节，SHA-256 `dec44580513c164bd9dcee06929266a6be0dac77f30dc40263bce934acbcf027`。正常和强制退出分别回收 16、16、15、15 个进程。12 个网络服务样本和 11 个 GPU 样本符合上述端点分布。直启正常关闭时首次 GPU 采样标为 incomplete，不能以后两次的结果补足。23 个对应子进程样本仍未分类。14 项桌面单测通过。未放行测试页。
+
+在 owner 目录复验惰性套接字对照。只挂载观察器和系统文件。对照不加载 CEF。
+
+```sh
+/usr/bin/bwrap --unshare-all --clearenv --new-session --die-with-parent --cap-drop ALL \
+  --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --proc /proc --dev /dev --tmpfs /tmp \
+  --ro-bind "$PWD" /qa/native/browser-v2/owner \
+  --ro-bind "$(cd ../linux && pwd)" /qa/native/browser-v2/linux --chdir /qa/native/browser-v2/owner /usr/bin/python3 -B -S test_broker_scope.py --kernel
+```

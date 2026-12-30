@@ -31,8 +31,13 @@ description: >-
   only, verify the exact browser's group stop and resumption around each
   descriptor snapshot. Reject paused observations for page admission and
   performance measurements. Keep the original heartbeat and session limits.
-  Reject all retained capabilities
-  and any premature exit, including
+  On the isolated engine display require a white 800 by 500 pixel frame,
+  the same browser identity in each sample and an exact image replay.
+  Record isolated GPU and network service socket observations separately.
+  Require a unique child, stable private group and distinct unnamed
+  sequenced-packet endpoints for the split observation. Reject duplicate
+  and extra endpoints. Never infer a role or authorize a request from it.
+  Reject all retained capabilities and any premature exit, including
   a zombie whose termination signal or exit status cannot be read.
   Check a positive loopback transfer outside the engine, then require zero
   observed traffic before admission, within each role sample and at shutdown.

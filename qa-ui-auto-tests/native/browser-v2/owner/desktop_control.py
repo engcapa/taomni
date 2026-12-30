@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 
+import broker_scope
 import control
 import control_diagnostics as diagnostics
 import offline_profile
@@ -46,13 +47,20 @@ def blank(link, process, history, clock, report, log):
         browser = process.pid
         require(table[browser][1] == os.getpid(), "unknown browser parent")
     target = (browser, *table[browser][:2])
+    sockets = broker_scope.Session()
+    report["serviceSockets"] = sockets.observed
     for index in range(3):
         clock.heartbeat(link)
         control.take_sample(report, history, process.pid, clock, desktop_target=target)
+        sockets.sample(report["samples"][-1], browser, report["baseline"]["filters"])
+        clock.check()
         if index < 2:
             for _ in range(5):
                 history.sample()
                 time.sleep(min(0.05, clock.remaining()))
+    # Only the second, engine-only X server is mounted in this namespace.
+    # Bind the pixels to the same live browser after the third guarded pong.
+    report["desktopBlank"] = control.capture("blank", browser)
     report["history"] = history.receipt()
     report["decisionTraffic"] = offline_traffic.sample()
     report["startupDiagnostics"] = diagnostics.snapshot(log, STATE / "cef.log")
@@ -88,7 +96,7 @@ def run(mode: str) -> None:
     for name in ("home", "config", "cache", "data", "xdg", "profile"):
         (STATE / name).mkdir(mode=0o700)
     topology = "host" if mode in ("host", "host-display-blank") else "direct"
-    report = {"schema": "taomni-linux-qa-blank-owner-v2", "mode": mode, "topology": topology,
+    report = {"schema": "taomni-linux-qa-blank-owner-v3", "mode": mode, "topology": topology,
               "events": [], "samples": [], "baseline": baseline, "forcedOwnerCleanup": False,
               "offlineProfile": offline_profile.observe(), "startTraffic": offline_traffic.sample(),
               "sandboxGatePassed": False}

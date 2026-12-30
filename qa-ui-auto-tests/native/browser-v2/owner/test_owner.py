@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from contextlib import ExitStack
 from copy import deepcopy
+import hashlib
 import os
 from pathlib import Path
 import socket
@@ -14,15 +15,18 @@ import build_owner
 import offline_traffic
 import owner_tree
 from review_owner import pair, selection
-from run_owner import bound, check
+from run_owner import blank_image, bound, check, save_blank
 
 
 def blank():
     events = ["display-blank", "initialized", "blank"]
-    app = dict(pid=3, parent=2, role="browser", inheritedControl=True,
+    app = dict(pid=3, start=27, parent=2, role="browser", inheritedControl=True,
                imageKnown=True, mappedExpectedCef=True, loaderOverride=False,
                desktopHold={"threads": 7, "durationNs": 1000})
-    return dict(schema="taomni-linux-qa-blank-owner-v2", mode="display-blank", topology="direct",
+    return dict(schema="taomni-linux-qa-blank-owner-v3", mode="display-blank", topology="direct",
+                serviceSockets={role: ["incomplete"] * 3 for role in ("gpu-process", "network")},
+                desktopBlank=dict(owner=3, observed=True, marker=False, xid=123, x=0, y=0,
+                                  bytes=len(blank_image()), sha256=hashlib.sha256(blank_image()).hexdigest()),
                 controller=2, owner=3, events=events, fixtureReleased=False, sandboxGatePassed=False,
                 forcedOwnerCleanup=False, offlineProfile={"hosts": "files", "readOnlyFiles": 2,
                                                          "desktopModules": 0},
@@ -36,6 +40,30 @@ def blank():
 
 
 class DesktopOwnerTests(unittest.TestCase):
+    def test_requires_white_surface_bound_to_single_owner(self):
+        for delta in ({"owner": 4}, {"observed": False}, {"marker": True}, {"bytes": 0},
+                      {"xid": False}, {"sha256": "a" * 64}, {"y": -1}):
+            row = blank()
+            row["desktopBlank"].update(delta)
+            with self.subTest(delta=delta), self.assertRaises(ValueError):
+                check(row, "display-blank", "blank")
+        row = blank()
+        row["samples"][1]["roles"][0]["start"] += 1
+        with self.assertRaises(ValueError):
+            check(row, "display-blank", "blank")
+
+    def test_captured_surface_file_is_rechecked_before_copy(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            image = blank_image()
+            (root / "blank.png").write_bytes(image[:-1] + bytes([image[-1] ^ 1]))
+            with self.assertRaises(ValueError):
+                save_blank(root, root, "case")
+            self.assertFalse((root / "case-blank.png").exists())
+            (root / "blank.png").write_bytes(image)
+            save_blank(root, root, "case")
+            self.assertEqual((root / "case-blank.png").read_bytes(), image)
+
     def test_fixed_input_paths(self):
         item = dict(bytes=123, sha256="a" * 64)
         self.assertIn('"locales/en-US.pak"', build_owner.launch_table({"locales/en-US.pak": item}))
@@ -105,7 +133,7 @@ class DesktopOwnerTests(unittest.TestCase):
         closed["samples"][0]["ms"] += 1
         with self.assertRaises(ValueError):
             pair(data, closed)
-        capture = {"schema": "taomni-linux-owner-v2", "displayOnly": True,
+        capture = {"schema": "taomni-linux-owner-v3", "displayOnly": True,
                    "complete": True, "cleanup": True, "fixtureReleased": False,
                    "sandboxGatePassed": False,
                    "runs": [{"mode": m, "action": a} for m in ("host-display-blank", "display-blank")

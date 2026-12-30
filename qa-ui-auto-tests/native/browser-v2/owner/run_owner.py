@@ -12,6 +12,7 @@ import tempfile
 import time
 
 import build_owner
+import broker_scope
 from desktop_box import desktop_command
 from owner_tree import contained, desktop, inner, read_packet, shutdown_fd, stopped, track, window
 from distribution import digest, regular, require
@@ -24,7 +25,39 @@ from probe import source_digests
 import offline_traffic
 import offline_profile
 from control_clock import CONTROL_MS, HEARTBEAT_MS
-from control_review import milliseconds
+from control_review import milliseconds, valid_frame
+from x11_surface import HEIGHT, WHITE, WIDTH, png
+
+
+def blank_image() -> bytes:
+    return png(WHITE * (WIDTH * HEIGHT))
+
+
+def require_surface(data: dict):
+    frame = data["desktopBlank"]
+    expected = blank_image()
+    require(valid_frame(frame, False) and frame["sha256"] == hashlib.sha256(expected).hexdigest()
+            and frame["bytes"] == len(expected) and 0 <= frame["x"] and 0 <= frame["y"],
+            "not the expected white QA surface")
+    identities = [(r["pid"], r["start"]) for sample in data["samples"]
+                  for r in sample["roles"] if r["role"] == "browser"]
+    require(len(identities) == 3 and len(set(identities)) == 1
+            and identities[0][0] == frame["owner"] and type(identities[0][1]) is int
+            and identities[0][1] > 0, "missing window owner or changed browser")
+
+
+def save_blank(state: Path, output: Path, label: str):
+    image = state / "blank.png"
+    expected = blank_image()
+    info = regular(image)
+    require(image.resolve() == image and info.st_uid == os.getuid() and info.st_size == len(expected),
+            "unexpected QA surface file")
+    with image.open("rb") as file:
+        captured = file.read(len(expected) + 1)
+        require(os.path.samestat(info, os.fstat(file.fileno())) and captured == expected
+                and os.path.samestat(info, regular(image)), "changed desktop QA surface")
+    with (output / f"{label}-blank.png").open("xb") as file:
+        file.write(captured)
 
 
 def observation(state: Path, output: Path, label: str, phase: str, mode: str) -> tuple[dict, str]:
@@ -83,6 +116,8 @@ def check(data: dict, mode: str, phase: str):
             if row["role"] in ("supervisor", "browser"):
                 require(row["imageKnown"] is True and row["mappedExpectedCef"] is True
                         and row["loaderOverride"] is False, "unverified entry image")
+    require_surface(data)
+    broker_scope.check(data, data["desktopBlank"]["owner"])
     if phase == "closed":
         require(offline_profile.valid(data["endProfile"]), "unexpected final resolver")
         expected.extend(["close-sent", "stopped", "exited"])
@@ -90,7 +125,7 @@ def check(data: dict, mode: str, phase: str):
                 and not data["residueAfterCleanup"] and offline_traffic.silent(data["endTraffic"]),
                 "missing clean shutdown")
     require(mode in ("host", "direct", "display-blank", "host-display-blank") and phase in ("blank", "closed")
-            and data["schema"] == "taomni-linux-qa-blank-owner-v2"
+            and data["schema"] == "taomni-linux-qa-blank-owner-v3"
             and data["mode"] == mode and data["events"] == expected
             and data["topology"] == ("host" if hosted else "direct")
             and data.get("displayBlankControl", False) is (mode == "display-blank")
@@ -136,6 +171,7 @@ def take(package, runtime, target, resources, output, mode: str, kill: bool) -> 
             print("Bound isolated process handle", flush=True)
             require(read_packet(primary, pid, 55) == "blank", "desktop rejected startup")
             blank, sha = observation(state, output, label, "blank", mode)
+            save_blank(state, output, label)
             handles, process = track(stack, pid, target, runtime, blank, root, lease)
             row = {"mode": mode, "action": "kill" if kill else "close", "blank": sha,
                    "view": view, **process, "activation": pointer, "fixtureReleased": False}
@@ -150,7 +186,8 @@ def take(package, runtime, target, resources, output, mode: str, kill: bool) -> 
                         "missing desktop stop receipt")
                 finished, row["closed"] = observation(state, output, label, "closed", mode)
                 require(all(blank[field] == finished[field] for field in (
-                    "samples", "baseline", "history", "controller", "owner", "heartbeatMs", "launchCounts")),
+                    "samples", "baseline", "history", "controller", "owner", "heartbeatMs", "launchCounts",
+                    "desktopBlank", "serviceSockets")),
                     "engine changed before close")
                 require(not stopped(owner_fd, 0) and window(inner(pid)[-1]) == view,
                         "desktop unavailable after closing the plugin")
@@ -182,7 +219,7 @@ def exercise(app_root: Path, cache: Path, output: Path, *, display_only=False):
     check_root(output, executable=False)
     sources = source_digests()
     files = build_owner.sources(app_root)
-    info = {"schema": "taomni-linux-owner-v2", "inventory": REVIEWED, "sources": sources,
+    info = {"schema": "taomni-linux-owner-v3", "inventory": REVIEWED, "sources": sources,
             "runs": [], "sandboxGatePassed": False, "fixtureReleased": False,
             "displayOnly": display_only, "cleanup": False, "complete": False}
     root = None

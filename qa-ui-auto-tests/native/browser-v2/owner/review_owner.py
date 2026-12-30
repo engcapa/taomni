@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 import build_owner
-from run_owner import check
+from run_owner import blank_image, check
 from distribution import require
 from receipt_replay import (ARCHIVE, BASE_SHA, NEXT_SHA, Archive, check_installer,
                             check_log, parse)
@@ -17,7 +17,7 @@ def sha(value: str):
 
 
 def selection(data: dict) -> list:
-    require(data["schema"] == "taomni-linux-owner-v2" and type(data["displayOnly"]) is bool
+    require(data["schema"] == "taomni-linux-owner-v3" and type(data["displayOnly"]) is bool
             and data["complete"] is True and data["cleanup"] is True
             and data["fixtureReleased"] is False and data["sandboxGatePassed"] is False
             and not {"refused", "controls", "blankOnly", "loss", "compositors", "installationPassed",
@@ -67,6 +67,7 @@ def review(directory: Path, expected: str):
     installation(archive, data)
     pointers = set()
     seen = set()
+    sockets = {}
     for row in rows:
         mode = row["mode"]
         normal = row["action"] == "close"
@@ -88,13 +89,16 @@ def review(directory: Path, expected: str):
         seen.add(row["blank"])
         opened = parse(archive.read(stem + "-blank.json", row["blank"]))
         check(opened, mode, "blank")
+        sockets[stem] = {k: v.count("split") for k, v in opened["serviceSockets"].items()}
+        require(archive.read(stem + "-blank.png", opened["desktopBlank"]["sha256"]) == blank_image(),
+                "incorrect observed desktop QA frame")
         if normal:
             closed = parse(archive.read(stem + "-closed.json", row["closed"]))
             check(closed, mode, "closed")
             pair(opened, closed)
     require(len(pointers) == 1, "activation changed across launches")
     archive.finish()
-    return {"files": len(archive.names), "launches": len(rows), "displayOnly": data["displayOnly"],
+    return {"serviceObservations": sockets, "files": len(archive.names), "launches": len(rows), "displayOnly": data["displayOnly"],
             "fixtureReleased": False, "sandboxGatePassed": False,
             "tracked": [row["tracked"] for row in rows]}
 
