@@ -12,6 +12,35 @@ use sha2::{Digest, Sha256};
 
 type Result<T> = std::result::Result<T, OrchestrationError>;
 
+// Do not consult a login directory or let an existing paid dispatch
+// change its accounting identity while the offline program is resident.
+#[cfg(any(target_os = "linux", test))]
+pub(in crate::orchestration) fn unbilled(
+    store: &OrchestrationStore,
+    dispatch: &str,
+    needs_login: bool,
+    broker: bool,
+    indirect: bool,
+) -> Result<()> {
+    if dispatch.is_empty() || needs_login || broker || indirect {
+        return Err(unavailable());
+    }
+    let paid: bool = store
+        .conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM dispatch_billing_pins WHERE dispatch_id=?1)
+            OR EXISTS(SELECT 1 FROM billing_identities WHERE dispatch_id=?1)
+            OR EXISTS(SELECT 1 FROM settings WHERE key='provider.slot.v1.'||?1)",
+            [dispatch],
+            |row| row.get(0),
+        )
+        .map_err(|_| unavailable())?;
+    if paid {
+        return Err(unavailable());
+    }
+    Ok(())
+}
+
 fn key(task: &str) -> String {
     format!("acp.text.plan.v1.{task}")
 }
@@ -24,7 +53,7 @@ pub(in crate::orchestration) fn remember(
     reference: Option<&Value>,
     now: i64,
 ) -> Result<()> {
-    if !cfg!(any(windows, target_os = "macos")) && reference.is_none() {
+    if !cfg!(any(windows, target_os = "macos", target_os = "linux")) && reference.is_none() {
         return Ok(());
     }
     let agent: String = store
@@ -42,7 +71,12 @@ pub(in crate::orchestration) fn remember(
     }
     let pin = Pin::configured()?;
     if !pin.text_only() {
-        return Err(unavailable());
+        // Regular Linux peers still use the original worker contract.
+        return if cfg!(target_os = "linux") && reference.is_none() {
+            Ok(())
+        } else {
+            Err(unavailable())
+        };
     }
     pin.record_text_approval(store, principal, run, approved, reference, now)
 }
@@ -127,7 +161,7 @@ impl Pin {
     }
 }
 
-#[cfg(any(windows, target_os = "macos", test))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
 pub(in crate::orchestration) fn project(store: &OrchestrationStore, tasks: &mut Value) {
     let Some(rows) = tasks.as_array_mut() else {
         return;

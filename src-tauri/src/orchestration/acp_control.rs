@@ -93,6 +93,7 @@ impl Session {
             return Err(stale());
         };
         if worker.pending_resume.is_some()
+            || actor.is_offline_text()
             || !acp_peer::requested(&worker.agent_id)
             || worker.claim.task_id != request.task_id
             || worker.claim.dispatch_id != request.dispatch_id

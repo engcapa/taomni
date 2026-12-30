@@ -6,7 +6,7 @@ use super::*;
 mod background;
 #[path = "acp_entities.rs"]
 mod entities;
-#[cfg(any(windows, target_os = "macos", test))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
 #[path = "acp_output.rs"]
 pub(super) mod output;
 #[cfg(target_os = "linux")]
@@ -23,7 +23,7 @@ pub(super) use interrupt::Interruption;
 
 #[derive(Default)]
 pub(super) struct State {
-    #[cfg(any(windows, target_os = "macos", test))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
     output: Option<output::Capture>,
     pub(super) stdio: bool,
     opening: Option<Opening>,
@@ -148,7 +148,7 @@ impl State {
                 if bound.is_none() || bound != nonempty(&params["sessionId"]) {
                     return Err(invalid());
                 }
-                #[cfg(any(windows, target_os = "macos", test))]
+                #[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
                 self.clear_text();
                 self.closing = Some(id);
             }
@@ -161,7 +161,7 @@ impl State {
                 {
                     return Err(invalid());
                 }
-                #[cfg(any(windows, target_os = "macos", test))]
+                #[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
                 if let Some(output) = &mut self.output {
                     output.begin(id);
                 }
@@ -278,7 +278,7 @@ impl State {
         if self.closed {
             return Err(invalid());
         }
-        #[cfg(any(windows, target_os = "macos", test))]
+        #[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
         if let Some(output) = &mut self.output {
             let running = self
                 .turn
@@ -312,7 +312,7 @@ impl State {
                 };
                 let was_pending = !self.background.quiet();
                 self.background.replace(update, session)?;
-                #[cfg(any(windows, target_os = "macos", test))]
+                #[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
                 if !self.background.quiet()
                     || !matches!(state, Foreground::Running | Foreground::Idle)
                     || (self.opening.is_none() && self.turn.is_none() && state != Foreground::Idle)
@@ -409,12 +409,12 @@ impl State {
     }
 
     pub(super) fn disconnect(&mut self) {
-        #[cfg(any(windows, target_os = "macos", test))]
+        #[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
         self.clear_text();
         self.failed = true;
     }
 
-    #[cfg(any(windows, target_os = "macos", test))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
     pub(super) fn awaiting_snapshot(&self) -> bool {
         !self.failed
             && !self.closed
@@ -467,7 +467,7 @@ impl State {
                 #[cfg(target_os = "linux")]
                 self.history
                     .complete(turn.inserted.as_deref(), turn.interrupt.attempted());
-                #[cfg(any(windows, target_os = "macos", test))]
+                #[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
                 if let Some(output) = &mut self.output {
                     if let Some(message) = turn.inserted.as_deref() {
                         output.complete(message, &stop_reason);

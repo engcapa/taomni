@@ -5,13 +5,13 @@ mod context;
 pub(in crate::orchestration) use context::{Evidence, Original};
 mod release;
 mod source;
-#[cfg(any(windows, target_os = "macos", test))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
 pub(in crate::orchestration) mod turn;
 mod workspace;
 #[cfg(windows)]
 use taomni_agent_isolation::text::Revocation as SnapshotRevocation;
 use workspace::Material;
-#[cfg(any(target_os = "macos", all(test, not(windows))))]
+#[cfg(any(target_os = "macos", target_os = "linux", all(test, not(windows))))]
 pub(super) use workspace::SnapshotRevocation;
 #[cfg(test)]
 mod tests;
@@ -168,17 +168,17 @@ impl Review {
 
 #[derive(Default)]
 pub(super) struct Reviews {
-    #[cfg(any(windows, target_os = "macos", test))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
     turns: turn::Slots,
     pending: Mutex<BTreeMap<String, Review>>,
-    #[cfg(any(windows, target_os = "macos", test))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
     published: Mutex<Vec<std::sync::Weak<SnapshotRevocation>>>,
     picking: std::sync::atomic::AtomicBool,
 }
 
 impl Reviews {
     pub(super) fn revoke(&self) {
-        #[cfg(any(windows, target_os = "macos", test))]
+        #[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
         {
             self.turns.revoke();
             self.stop_snapshots();
@@ -316,7 +316,7 @@ pub(crate) fn choose(
     req: Request,
 ) -> Result<Value> {
     use tauri_plugin_dialog::DialogExt;
-    if !cfg!(any(windows, target_os = "macos")) || window.label() != "main" {
+    if !cfg!(any(windows, target_os = "macos", target_os = "linux")) || window.label() != "main" {
         return Err(denied());
     }
     let pin = Pin::configured()?;
@@ -401,7 +401,7 @@ pub(super) fn approve(
     let Some(value) = req.params.get("acpDocumentReview") else {
         return Ok(());
     };
-    if !cfg!(any(windows, target_os = "macos"))
+    if !cfg!(any(windows, target_os = "macos", target_os = "linux"))
         || host.vault_locked
         || req.params["decision"] != "approve"
         || req.params["approvedScope"] != json!(["worktree:read"])
@@ -469,15 +469,15 @@ impl Reviews {
     }
 }
 
-#[cfg(all(test, any(windows, target_os = "macos")))]
+#[cfg(all(test, any(windows, target_os = "macos", target_os = "linux")))]
 mod hosted;
-#[cfg(all(test, any(windows, target_os = "macos")))]
+#[cfg(all(test, any(windows, target_os = "macos", target_os = "linux")))]
 pub(super) use hosted::hosted_preview;
 
 /// Do not release a suspended Windows worker or start the signed helper if
 /// an approved attachment has expired, already been attempted, or changed.
 /// Do not apply this to an established session after the file was consumed.
-#[cfg(any(windows, target_os = "macos", test))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
 pub(super) fn before_start(
     owner: &OrchestrationService,
     epoch: u64,

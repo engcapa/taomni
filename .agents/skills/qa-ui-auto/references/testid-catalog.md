@@ -4689,6 +4689,7 @@
 - `[data-testid="fleet-output-accept"]` — interactive [optional] — F-WS-6.fleet-output-accept
 - `[data-testid="fleet-output-fail"]` — interactive [optional] — F-WS-6.fleet-output-fail
 - `[data-testid="fleet-output-status"]` — display [optional] — F-WS-6.fleet-output-status
+- `[data-testid="fleet-acp-linux-boundary"]` — display [optional] — F-WS-6.fleet-acp-linux-boundary
 - `[data-testid="fleet-acp-text-approval"]` — display [optional] — F-WS-6.fleet-acp-text-approval
 - `[data-testid="fleet-acp-peer"]` — display [optional] — F-WS-6.fleet-acp-peer
 - `[data-testid="fleet-pty-interrupted-exit"]` — display [optional] — F-WS-6.fleet-pty-interrupted-exit

@@ -10,7 +10,7 @@ impl WorkerActor {
         lease: &Path,
         text: &str,
     ) -> Result<(), OrchestrationError> {
-        #[cfg(any(windows, target_os = "macos"))]
+        #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
         if let Self::Acp(actor) = self
             && actor.is_offline_text()
         {
@@ -28,11 +28,11 @@ impl WorkerActor {
                     |r| r.get(0),
                 )
                 .map_err(|_| super::super::provider_private::unavailable())?;
-            if conversation || !text.starts_with("ANSWER:") {
+            if cfg!(target_os = "linux") || conversation || !text.starts_with("ANSWER:") {
                 return actor.submit_offline(runtime, claim, lease, text).await;
             }
         }
-        #[cfg(not(any(windows, target_os = "macos")))]
+        #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
         let _ = (runtime, claim, lease);
         match self {
             Self::Claude(a) => a.submit_prompt(text).await.map(|_| ()),

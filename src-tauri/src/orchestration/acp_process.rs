@@ -7,6 +7,9 @@ use super::{
 use crate::orchestration::{acp_peer::Pin, actor_process::ActorProcess};
 use tokio::process::{ChildStderr, ChildStdin, ChildStdout};
 
+#[cfg(target_os = "linux")]
+#[path = "acp_linux.rs"]
+mod linux;
 #[cfg(target_os = "macos")]
 #[path = "acp_macos.rs"]
 mod macos;
@@ -20,6 +23,8 @@ pub(super) enum Process {
     Text(windows::Text),
     #[cfg(target_os = "macos")]
     Text(macos::Text),
+    #[cfg(target_os = "linux")]
+    Text(linux::Text),
 }
 
 pub(super) struct Transport {
@@ -39,7 +44,9 @@ impl Transport {
             return windows::open(plan, peer).await;
             #[cfg(target_os = "macos")]
             return macos::open(plan, peer).await;
-            #[cfg(not(any(windows, target_os = "macos")))]
+            #[cfg(target_os = "linux")]
+            return linux::open(plan, peer).await;
+            #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
             {
                 let _ = peer;
                 return Err(crate::orchestration::provider_private::unavailable());
@@ -90,7 +97,7 @@ impl Process {
             Self::Standard(child) => child.try_wait().is_ok_and(|s| s.is_none()),
             #[cfg(windows)]
             Self::Text(child) => child.session.running(),
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
             Self::Text(child) => child.session.try_wait().is_ok_and(|s| s.is_none()),
         }
     }
@@ -100,7 +107,7 @@ impl Process {
             Self::Standard(child) => child.stop().await,
             #[cfg(windows)]
             Self::Text(child) => child.stop().await,
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
             Self::Text(child) => child.session.stop().await,
         }
     }
@@ -110,16 +117,16 @@ impl Process {
             Self::Standard(child) => child.terminate_now(),
             #[cfg(windows)]
             Self::Text(child) => child.session.terminate(),
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
             Self::Text(child) => child.session.terminate_now(),
         }
     }
 
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     pub(super) fn cwd(&self) -> Result<String, OrchestrationError> {
         match self {
             Self::Standard(_) => Err(crate::orchestration::provider_private::unavailable()),
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
             Self::Text(_) => Ok("/".into()),
             #[cfg(windows)]
             Self::Text(child) => child

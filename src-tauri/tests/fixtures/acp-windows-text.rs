@@ -30,6 +30,7 @@ fn send(frame: &str) {
 }
 const SNAPSHOT: &str = "reviewed-workspace.json";
 
+#[cfg(windows)]
 fn reviewed_workspace(prompt: &str) {
     use std::os::windows::fs::OpenOptionsExt;
     assert!(prompt.contains("untrustedReadOnlyWorkspace"));
@@ -79,36 +80,76 @@ fn main() {
     ] {
         assert!(env::var_os(key).is_none());
     }
-    assert_eq!(
-        fs::read("granted.sample").unwrap(),
-        b"taomni-isolation-fixture-v1"
-    );
-    assert_eq!(
-        fs::read("sealed.sample").unwrap_err().raw_os_error(),
-        Some(5)
-    );
-    assert_eq!(
-        fs::write("granted.sample", "changed")
-            .unwrap_err()
-            .raw_os_error(),
-        Some(5)
-    );
-    assert_eq!(
-        fs::write("new.txt", "changed").unwrap_err().raw_os_error(),
-        Some(5)
-    );
+    #[cfg(target_os = "linux")]
+    {
+        assert_eq!(env::current_dir().unwrap(), std::path::Path::new("/"));
+        assert_eq!(env::var("HOME").as_deref(), Ok("/home/worker"));
+        for key in env::vars_os().map(|(k, _)| k) {
+            assert!(!key.to_string_lossy().starts_with("TAOMNI_"));
+        }
+        for path in [
+            "/workspace",
+            "/etc/hosts",
+            "/etc/resolv.conf",
+            "/usr/bin",
+            "/bin",
+            "/root",
+            "/run/taomni/broker.sock",
+        ] {
+            assert!(fs::symlink_metadata(path).is_err(), "visible {path}");
+        }
+        assert_eq!(fs::read_dir("/home/worker").unwrap().count(), 0);
+        assert!(fs::write("/home/worker/new", "no").is_err());
+        assert!(fs::write("/run/taomni/provider", "no").is_err());
+        let devices = fs::read_to_string("/proc/net/dev").unwrap();
+        assert_eq!(
+            devices
+                .lines()
+                .skip(2)
+                .map(|l| l.split(':').next().unwrap().trim())
+                .collect::<Vec<_>>(),
+            ["lo"]
+        );
+    }
+    #[cfg(windows)]
+    {
+        assert_eq!(
+            fs::read("granted.sample").unwrap(),
+            b"taomni-isolation-fixture-v1"
+        );
+        assert_eq!(
+            fs::read("sealed.sample").unwrap_err().raw_os_error(),
+            Some(5)
+        );
+        assert_eq!(
+            fs::write("granted.sample", "changed")
+                .unwrap_err()
+                .raw_os_error(),
+            Some(5)
+        );
+        assert_eq!(
+            fs::write("new.txt", "changed").unwrap_err().raw_os_error(),
+            Some(5)
+        );
+    }
     assert!(receive("initialize", 1).contains(r#""protocolVersion":2"#));
     send(
         r#"{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":2,"capabilities":{"session":{}},"info":{"name":"offline.qa","version":"1.0"}}}"#,
     );
     let opened = receive("session/new", 2);
     assert!(fs::read(SNAPSHOT).is_err());
+    #[cfg(target_os = "linux")]
+    assert!(opened.contains(r#""cwd":"/""#) && opened.contains(r#""mcpServers":[]"#));
+    #[cfg(windows)]
     assert!(opened.contains("taomni-agent-") && opened.contains(r#""mcpServers":[]"#));
     send(r#"{"jsonrpc":"2.0","id":2,"result":{"sessionId":"root"}}"#);
     let prompt = receive("session/prompt", 3);
     let attached = prompt.contains(" attach-sample\"");
     let workspace = prompt.contains(" attach-workspace\"");
     if workspace {
+        #[cfg(target_os = "linux")]
+        panic!("Linux text peers never receive a workspace");
+        #[cfg(windows)]
         reviewed_workspace(&prompt);
     } else {
         assert!(!prompt.contains("untrustedReadOnlyWorkspace") && fs::read(SNAPSHOT).is_err());
@@ -158,6 +199,9 @@ fn main() {
         Duration::from_millis(500),
     )
     .unwrap_err();
+    #[cfg(target_os = "linux")]
+    assert!(matches!(denied.raw_os_error(), Some(101 | 111 | 113)));
+    #[cfg(windows)]
     assert_eq!(denied.raw_os_error(), Some(10013));
     send(
         r#"{"jsonrpc":"2.0","id":"tool","method":"session/request_permission","params":{"sessionId":"root","options":[]}}"#,

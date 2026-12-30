@@ -1,11 +1,11 @@
 //! Hosted native process, private SQLite, restricted stdio transport and
 //! supervisor. The external test program is an offline protocol fixture.
 use super::*;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 use crate::orchestration::listener::Listener;
 #[cfg(windows)]
 use crate::orchestration::listener_win::WindowsPipeListener as Listener;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 use crate::orchestration::provider_private::ensure_private_directory as create_sqlite_directory;
 use crate::orchestration::{
     acp_peer::Pin,
@@ -15,7 +15,7 @@ use crate::orchestration::{
     supervisor::{OrchestrationSupervisor, SupervisorConfig},
     supervisor_actors::WorkerActor,
 };
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 use std::net::{Ipv4Addr, TcpListener};
 #[cfg(windows)]
 use taomni_profile_locks::windows_private_files::create_sqlite_directory;
@@ -54,6 +54,14 @@ async fn orchestration_native_macos_signed_wasi_workspace_review_and_teardown() 
     exercise("wasi.qa", true, true).await;
 }
 
+#[cfg(target_os = "linux")]
+#[tokio::test]
+#[ignore = "Hosted Linux with the paired offline peer, CLI and unprivileged user namespaces"]
+async fn orchestration_native_linux_offline_text_release_and_cleanup() {
+    assert!(Pin::configured().unwrap().linux_text());
+    hosted("offline.qa").await;
+}
+
 async fn hosted(name: &str) {
     for with_document in [false, true] {
         exercise(name, with_document, false).await;
@@ -64,6 +72,7 @@ async fn exercise(name: &str, with_document: bool, revoke: bool) {
     scenario(name, with_document, revoke, None).await
 }
 
+#[cfg(not(target_os = "linux"))]
 #[tokio::test]
 #[ignore = "requires the original paired offline worker, physical isolation and supervisor"]
 async fn orchestration_native_offline_acp_review_binds_ack_idle_and_physical_stop() {
@@ -89,6 +98,7 @@ async fn orchestration_native_offline_document_context_preserves_the_original_tu
     trial(&pin.name, true, false, Some(true), true, false).await;
 }
 
+#[cfg(not(target_os = "linux"))]
 #[tokio::test]
 #[ignore = "requires the original physical snapshot and real rotated worker lease"]
 async fn orchestration_native_offline_snapshot_context_preserves_the_original_turn() {
@@ -131,7 +141,7 @@ async fn trial(
     create_sqlite_directory(&profile).unwrap();
     let owner = Arc::new(OrchestrationService::open_persistent(&profile, "text").unwrap());
     let listener = Listener::start(&owner).unwrap();
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     let (control, objective) = {
         let control = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         control.set_nonblocking(true).unwrap();
@@ -289,7 +299,7 @@ async fn trial(
     };
     let stage = PathBuf::from(actor.child.lock().await.cwd().unwrap());
     assert!(stage.is_dir() && !stage.starts_with(&profile) && lease.is_file());
-    #[cfg(target_os = "macos")]
+    #[cfg(unix)]
     assert_eq!(stage, PathBuf::from("/"));
     let mut accepted = false;
     tokio::time::timeout(Duration::from_secs(15), async {
@@ -361,7 +371,7 @@ async fn trial(
             json!({"status":"releaseAuthorized","count":2,"readOnlySnapshot":true})
         );
     }
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     assert_eq!(
         control.accept().unwrap_err().kind(),
         std::io::ErrorKind::WouldBlock

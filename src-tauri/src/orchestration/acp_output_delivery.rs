@@ -1,7 +1,7 @@
 //! Delivery is confined to the same managed LPAC or sandboxed WASI
 //! process. The scheduler and the rotated lease are mandatory even for
 //! a follow-up that uses no new files or credentials.
-#![cfg(any(windows, target_os = "macos"))]
+#![cfg(any(windows, target_os = "macos", target_os = "linux"))]
 use super::{
     AcpActor,
     output_review::{follow::Sending, live::current},

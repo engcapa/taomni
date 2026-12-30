@@ -8,13 +8,13 @@
 //! - v2: separate capability negotiation rejecting v1 masquerading; idle is driven by real-time
 //!   `state_update` notifications rather than v1 prompt return.
 
-#[cfg(any(windows, target_os = "macos", test))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
 #[path = "acp_output_delivery.rs"]
 mod output_delivery;
-#[cfg(any(windows, target_os = "macos", test))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
 #[path = "acp_output_review.rs"]
 pub(crate) mod output_review;
-#[cfg(any(windows, target_os = "macos", test))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
 #[path = "acp_output_wire.rs"]
 mod output_wire;
 #[path = "acp_reader.rs"]
@@ -38,10 +38,10 @@ use super::actor_io::{
 };
 #[path = "acp_process.rs"]
 mod process;
-#[cfg(any(windows, target_os = "macos", test))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
 #[path = "acp_text_binding.rs"]
 mod text_binding;
-#[cfg(all(any(windows, target_os = "macos"), test))]
+#[cfg(all(any(windows, target_os = "macos", target_os = "linux"), test))]
 #[path = "acp_text_hosted.rs"]
 mod text_hosted;
 use super::adapters::{
@@ -77,6 +77,9 @@ use writer::AcpWrite;
 #[cfg(target_os = "linux")]
 #[path = "acp_control.rs"]
 pub(crate) mod control;
+#[cfg(target_os = "linux")]
+#[path = "acp_decision.rs"]
+pub(crate) mod decision;
 
 struct SharedAcp {
     #[cfg(target_os = "linux")]
@@ -171,7 +174,7 @@ impl AcpActor {
             pending_permissions: HashMap::new(),
             source_seq: 0,
         }));
-        #[cfg(any(windows, target_os = "macos", test))]
+        #[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
         if text_only {
             shared
                 .lock()

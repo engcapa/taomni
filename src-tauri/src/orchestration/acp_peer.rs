@@ -53,6 +53,7 @@ fn background_opt_in<'de, D: serde::Deserializer<'de>>(value: D) -> Result<Optio
 #[path = "acp_text_plan.rs"]
 pub(super) mod text_plan;
 
+const LINUX_TEXT: &str = "linux-bwrap-text-v1";
 const MAC_TEXT: &str = "macos-wasi-text-v1";
 const MAC_WORKSPACE: &str = "macos-wasi-workspace-v1";
 const WINDOWS_TEXT: &str = "windows-lpac-text-v1";
@@ -77,6 +78,27 @@ fn digest(s: &str) -> bool {
     s.len() == 64
         && s.bytes()
             .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
+
+pub(super) fn offline_capabilities(peer: Option<&Value>) -> impl Iterator<Item = String> {
+    (cfg!(target_os = "linux") && peer.is_some_and(|p| p["isolation"] == LINUX_TEXT))
+        .then_some([
+            "acp.document",
+            "acp.textOutput",
+            "acp.textFollowup",
+            "acp.contextFollowup",
+            "acp.turnDocument",
+            "acp.turnDocumentSeries",
+        ])
+        .into_iter()
+        .flatten()
+        .map(str::to_owned)
+}
+
+pub(super) fn offline(agent: &str) -> bool {
+    requested(agent)
+        && (cfg!(any(windows, target_os = "macos"))
+            || Pin::configured().is_ok_and(|pin| pin.linux_text()))
 }
 
 pub(super) fn requested(agent: &str) -> bool {
@@ -148,9 +170,14 @@ impl Pin {
     }
 
     pub(super) fn text_only(&self) -> bool {
-        self.mac_text()
+        self.linux_text()
+            || self.mac_text()
             || self.isolation.as_deref() == Some(WINDOWS_TEXT)
             || self.windows_workspace()
+    }
+
+    pub(super) fn linux_text(&self) -> bool {
+        self.isolation.as_deref() == Some(LINUX_TEXT)
     }
 
     pub(super) fn windows_workspace(&self) -> bool {
@@ -311,7 +338,9 @@ impl Pin {
 
     fn supported(&self) -> bool {
         if self.text_only() {
-            let native = if self.mac_text() {
+            let native = if self.linux_text() {
+                cfg!(target_os = "linux")
+            } else if self.mac_text() {
                 cfg!(target_os = "macos")
             } else {
                 cfg!(all(windows, target_arch = "x86_64"))
@@ -364,7 +393,8 @@ impl<'a> Mount<'a> {
         let cli = cli.ok_or_else(unavailable)?;
         let configured = std::env::var("TAOMNI_ORCH_ACP_BIN").map_err(|_| unavailable())?;
         let mount = Path::new("/run/taomni");
-        if provider != "acp"
+        if pin.text_only()
+            || provider != "acp"
             || program != Path::new(&configured)
             || [root, profile, program, cli]
                 .iter()
@@ -395,6 +425,59 @@ mod tests {
     use serde_json::json;
     fn pin() -> Value {
         json!({"name":"demo.agent","version":"1.0.2-beta+3","workerSha256":"a".repeat(64),"cliSha256":"b".repeat(64)})
+    }
+
+    #[test]
+    fn r941_linux_text_requires_explicit_isolation_without_resumption_or_launch_options() {
+        let mut input = pin();
+        let regular = Pin::parse(&input.to_string()).unwrap();
+        input["isolation"] = json!(LINUX_TEXT);
+        let text = Pin::parse(&input.to_string()).unwrap();
+        assert!(text.linux_text() && text.text_only() && !text.workspace_snapshot());
+        assert_ne!(text.binding(), regular.binding());
+        assert_eq!(text.preview()["isolation"], LINUX_TEXT);
+        assert!(text.check_options("acp-v2", &[]).is_ok());
+        assert!(text.check_options("acp-v2:alias", &[]).is_err());
+        assert!(text.check_options("acp-v2", &["--model".into()]).is_err());
+        for key in [
+            "activeResume",
+            "residentResume",
+            "backgroundResume",
+            "backgroundTreeResume",
+        ] {
+            let mut other = input.clone();
+            other[key] = json!(true);
+            assert!(Pin::parse(&other.to_string()).is_err());
+        }
+        input["isolation"] = json!("linux-bwrap-text-v2");
+        assert!(Pin::parse(&input.to_string()).is_err());
+    }
+
+    #[test]
+    fn r941_linux_output_controls_only_cover_the_text_pin_in_a_private_subscription() {
+        let mut input = pin();
+        let peer = Pin::parse(&input.to_string()).unwrap();
+        assert_eq!(offline_capabilities(None).count(), 0);
+        assert_eq!(offline_capabilities(Some(&peer.preview())).count(), 0);
+        for (kind, supported) in [
+            (WINDOWS_TEXT, false),
+            (MAC_TEXT, false),
+            (LINUX_TEXT, cfg!(target_os = "linux")),
+        ] {
+            input["isolation"] = json!(kind);
+            let peer = Pin::parse(&input.to_string()).unwrap();
+            let caps: Vec<_> = offline_capabilities(Some(&peer.preview())).collect();
+            assert_eq!(caps.len(), if supported { 6 } else { 0 });
+            assert_eq!(
+                caps.iter().any(|v| v == "acp.turnDocumentSeries"),
+                supported
+            );
+            assert!(
+                !caps
+                    .iter()
+                    .any(|v| v.contains("Workspace") || v.contains("Snapshot"))
+            );
+        }
     }
 
     #[test]

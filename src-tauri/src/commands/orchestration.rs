@@ -590,7 +590,7 @@ pub(crate) async fn orchestration_pty_review(
 }
 
 #[cfg(target_os = "linux")]
-type AcpDecision = crate::orchestration::acp_actor::control::Request;
+type AcpDecision = crate::orchestration::acp_actor::decision::Decision;
 #[cfg(any(windows, target_os = "macos"))]
 type AcpDecision = crate::orchestration::acp_actor::output_review::Request;
 #[cfg(not(any(target_os = "linux", windows, target_os = "macos")))]
@@ -623,8 +623,8 @@ pub(crate) async fn orchestration_acp_background(
     }
     #[cfg(target_os = "linux")]
     {
-        use crate::orchestration::acp_actor::control;
-        control::execute(&state.core.orchestration, window.label(), request)
+        use crate::orchestration::acp_actor::decision;
+        decision::execute(&state.core.orchestration, window, request)
             .await
             .map_err(|_| "orch.error.acpUnsynchronized".to_owned())
     }

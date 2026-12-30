@@ -19768,6 +19768,10 @@ controls:
   selector: '[data-testid="fleet-output-status"]'
   kind: display
   optional: true
+- id: fleet-acp-linux-boundary
+  selector: '[data-testid="fleet-acp-linux-boundary"]'
+  kind: display
+  optional: true
 - id: fleet-acp-text-approval
   selector: '[data-testid="fleet-acp-text-approval"]'
   kind: display
@@ -23098,6 +23102,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R941–R945 的 TC-AGENT-219 核对 Linux 离线 ACP v2 的主窗口配对标识、只读审批、公开文本与后续追问，覆盖撤销、错配和回执不明。真实命名空间、文件选择、配套 CLI、输入和退出证明须托管。
 
 R936–R940 的 TC-AGENT-218 覆盖本人在主窗口选择本机 DOCX、核对正文表格行列数、单独批准一个区域和取消、清除。原生仅以受控公开样本替代选择器，真实系统对话框、文件替换和授权中断仍须独立托管取证。
 

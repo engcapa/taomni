@@ -6,9 +6,10 @@ const expiry = new WeakMap<StubState, number>();
 export function offlineOutputFixture(args: Record<string, unknown>, state: StubState) {
   const query = new URLSearchParams(location.search);
   const mac = query.get("fleetFixture") === "acp-macos";
-  if ((!mac && query.get("fleetFixture") !== "acp-text") || query.get("output") !== "1") return undefined;
+  const linuxText = query.get("fleetFixture") === "acp-linux" && !query.has("workspace");
+  if ((!linuxText && !mac && query.get("fleetFixture") !== "acp-text") || query.get("output") !== "1") return undefined;
   const workspace = query.get("workspace") === "1";
-  const peerRef = (workspace ? (mac ? "8" : "9") : mac ? "e" : "d").repeat(64);
+  const peerRef = (workspace ? (mac ? "8" : "9") : mac ? "e" : linuxText ? "3" : "d").repeat(64);
   const request = args.request as Record<string, unknown> | undefined;
   const action = request?.action as Record<string, unknown> | undefined;
   const target = { generation: state.generation, runId: "run-billing-1", taskId: "T-141",

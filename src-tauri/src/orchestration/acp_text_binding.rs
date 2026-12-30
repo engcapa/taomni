@@ -93,7 +93,7 @@ impl Binding {
         })
     }
 
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     pub(super) fn verify_document(&self, owner: &OrchestrationService) -> Result<()> {
         crate::orchestration::acp_document::before_start(
             owner,
@@ -128,7 +128,7 @@ impl Binding {
             serde_json::from_slice(&discovery).map_err(|_| unavailable())?;
         if record.protocol != ORCHESTRATION_PROTOCOL_V1
             || record.transport
-                != if self.pin.mac_text() {
+                != if self.pin.mac_text() || self.pin.linux_text() {
                     "uds"
                 } else {
                     "named_pipe"
@@ -193,6 +193,16 @@ impl Binding {
             return Err(unavailable());
         }
         grant_lineage::dispatch_binding(&store, &self.run, &self.dispatch, now)?;
+        #[cfg(target_os = "linux")]
+        if self.pin.linux_text() {
+            crate::orchestration::acp_peer::text_plan::unbilled(
+                &store,
+                &self.dispatch,
+                false,
+                false,
+                false,
+            )?;
+        }
         self.pin.verify_text_plan(&store, &self.task, "acp-v2")
     }
 }

@@ -122,14 +122,14 @@ it("keeps all text and paths local to the review and withdraws a discarded selec
   expect(el("fleet-follow-text")).toHaveFocus();
 });
 
-it.each(["acp-text", "acp-macos&workspace=1"])("reviews all three decisions and never fakes successful delivery on %s", async (mode) => {
+it.each(["acp-text", "acp-linux", "acp-macos&workspace=1"])("reviews all three decisions and never fakes successful delivery on %s", async (mode) => {
   await open(mode + "&original=1&turnFile=pick");
   await select();
   await confirm(true);
   click(submit);
   expect(await screen.findByTestId(status)).toHaveTextContent("File delivery could not be verified");
   const workspace = mode.includes("workspace");
-  expect(calls("followTurnFile")).toEqual([{ ...target, peerRef: (workspace ? "8" : "d").repeat(64), action: {
+  expect(calls("followTurnFile")).toEqual([{ ...target, peerRef: (workspace ? "8" : mode === "acp-linux" ? "3" : "d").repeat(64), action: {
     type: "followTurnFile", review, text: prompt, confirmed: true, useOriginal: true,
     original: { kind: workspace ? "snapshot" : "document", files: workspace ? 3 : 1, release: "c".repeat(64) },
     approval: { kind: "add", added, digest, confirmed: true },

@@ -68,10 +68,11 @@ export function subscriptionFixture(
   const claudeResident = fixture === "claude-resident";
   const approvalDelivery = claudeResident || codexResident || fixture === "acp-resident";
   const mac = fixture === "acp-macos";
-  const textOnly = fixture === "acp-text" || mac;
+  const linuxText = fixture === "acp-linux" && !new URLSearchParams(location.search).has("workspace");
+  const textOnly = fixture === "acp-text" || mac || linuxText;
   const output = textOnly && new URLSearchParams(location.search).get("output") === "1";
   const workspace = textOnly && new URLSearchParams(location.search).get("workspace") === "1";
-  const textPeer = (workspace ? (mac ? "8" : "9") : mac ? "e" : "d").repeat(64);
+  const textPeer = (workspace ? (mac ? "8" : "9") : mac ? "e" : linuxText ? "3" : "d").repeat(64);
   const ptyReview = fixture === "pty-review" || fixture === "pty-follow";
   const ptyExit = fixture === "pty-interrupted-exit";
   const multiLine = fixture === "pty-follow" && ptyViewportFixture() ? {
@@ -382,8 +383,8 @@ export function subscriptionFixture(
         mysqlMetadata: mysql || mysqlIndexes, mysqlIndexes, redisKeys: redis || counters || hbase, redisFlag: redis || counters || hbase, redisCounters: counters || hbase } : {}),
       ...(ptyReview ? { ptyPresets: [fixture === "pty-follow" ? multiLine : ptyPreset] } : {}),
       ...(textOnly ? { acpV2Peer: {
-        name: mac ? "wasi-example" : "offline-example", version: "1.0", peerRef: textPeer,
-        isolation: workspace ? (mac ? "macos-wasi-workspace-v1" : "windows-lpac-workspace-v1")
+        name: linuxText ? "linux-example" : mac ? "wasi-example" : "offline-example", version: "1.0", peerRef: textPeer,
+        isolation: linuxText ? "linux-bwrap-text-v1" : workspace ? (mac ? "macos-wasi-workspace-v1" : "windows-lpac-workspace-v1")
           : mac ? "macos-wasi-text-v1" : "windows-lpac-text-v1",
       } } : {}),
       ...(recovery ? { acpV2Peer: { name: "review-example", version: "2.1.0", peerRef: treeHistory

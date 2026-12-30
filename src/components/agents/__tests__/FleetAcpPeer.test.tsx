@@ -203,6 +203,37 @@ it("can cancel an offline plan after its provisioned peer has changed", async ()
   }]);
 });
 
+it("pairs the offline Linux peer with an explicit read-only owner decision", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=acp-linux");
+  await open();
+  change("acp-v2");
+  const peerView = screen.getByTestId("fleet-acp-peer");
+  expect(peerView).toHaveTextContent("Linux offline ACP v2 · linux-example · 1.0");
+  expect(peerView).toHaveTextContent("no project folder, login or external network");
+  expect(el("scope")).toBeDisabled();
+  expect(el("scope")).toHaveValue("read");
+  fireEvent.click(el("submit"));
+  const approval = await screen.findByTestId("fleet-acp-text-approval");
+  expect(approval).toHaveTextContent("Only approved public text");
+  expect(screen.getByTestId("fleet-acp-linux-boundary")).toHaveTextContent("3".repeat(64));
+  expect(requests()[0].acpPeerRef).toBe("3".repeat(64));
+  act(() => setLocale("zh-CN"));
+  expect(approval).toHaveTextContent("每次会话前核对配套程序");
+  expect(approval).toHaveTextContent("请核对配对标识");
+  act(() => fleet.setState({ acpV2Peer: text }));
+  expect(screen.getByTestId("fleet-plan-approve")).toBeDisabled();
+  expect(screen.getByTestId("fleet-plan-cancel")).toBeEnabled();
+  expect(decisions()).toEqual([]);
+});
+
+it("rejects implicit Linux workspace and background recovery", () => {
+  const linux = { ...peer, isolation: "linux-bwrap-text-v1" };
+  expect(readAcpPeer(linux)).toEqual(linux);
+  expect(readAcpPeer({ ...linux, activeResume: true })).toBeNull();
+  expect(readAcpPeer({ ...linux, isolation: "linux-bwrap-workspace-v1" })).toBeNull();
+  expect(readAcpPeer({ ...linux, tool: "shell" })).toBeNull();
+});
+
 it("reviews a sandboxed macOS module without allowing the Windows peer to approve it", async () => {
   window.history.replaceState({}, "", "/?fleetFixture=acp-macos");
   await open();

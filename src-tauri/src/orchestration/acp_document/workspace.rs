@@ -215,7 +215,7 @@ pub(in crate::orchestration) fn receipt(params: &Value, result: &mut Value) {
     }
 }
 
-#[cfg(any(windows, target_os = "macos", test))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
 impl super::Reviews {
     // Register under the admission guard immediately before delivery.
     // A later Vault lock can signal this process without waiting for a pipe
@@ -249,13 +249,13 @@ impl super::Reviews {
     }
 }
 
-#[cfg(any(target_os = "macos", all(test, not(windows))))]
+#[cfg(any(target_os = "macos", target_os = "linux", all(test, not(windows))))]
 pub(in crate::orchestration) struct SnapshotRevocation {
     stopped: std::sync::Arc<std::sync::atomic::AtomicBool>,
     sender: std::sync::Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
 }
 
-#[cfg(any(target_os = "macos", all(test, not(windows))))]
+#[cfg(any(target_os = "macos", target_os = "linux", all(test, not(windows))))]
 impl SnapshotRevocation {
     pub(in crate::orchestration) fn pair(
         stopped: std::sync::Arc<std::sync::atomic::AtomicBool>,

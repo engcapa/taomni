@@ -28,7 +28,7 @@ impl std::ops::DerefMut for PreparedCommand {
 }
 impl PreparedCommand {
     #[cfg(target_os = "linux")]
-    pub(super) fn isolated_terminal(command: Command) -> Self {
+    pub(super) fn isolated_process(command: Command) -> Self {
         Self {
             command,
             rollback: Rollback(None),

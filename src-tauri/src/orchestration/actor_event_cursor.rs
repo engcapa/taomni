@@ -49,7 +49,7 @@ impl ActorEventCursor {
             && matches!(&env.event, AdapterEvent::Disconnected{reason} if reason=="acp_transport_closed")
     }
 
-    #[cfg(any(windows, target_os = "macos", test))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
     pub(super) fn ended(&self, epoch: u64, session: &str, turn: &str) -> bool {
         self.launch_epoch == epoch
             && self.generation == epoch
@@ -59,7 +59,7 @@ impl ActorEventCursor {
             && self.ended_turns.contains(turn)
     }
 
-    #[cfg(any(windows, target_os = "macos", test))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
     pub(super) fn ended_conversation(
         &self,
         session: &str,

@@ -15,6 +15,7 @@ async fn orchestration_native_offline_turn_file_flows_only_to_the_original_progr
     trial(&pin.name, true, false, Some(true), true, true).await;
 }
 
+#[cfg(not(target_os = "linux"))]
 #[tokio::test]
 #[ignore = "Requires the original reviewed snapshot and a later inline transfer on the same actor"]
 async fn orchestration_native_offline_turn_file_keeps_the_original_snapshot_unchanged() {

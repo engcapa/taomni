@@ -415,3 +415,51 @@ fn r186_wasi_rechecks_the_exact_lease_file_prior_to_release() {
 
 #[path = "acp_output_owner_tests.rs"]
 mod output;
+
+#[test]
+fn r941_linux_offline_text_checks_the_private_socket_and_requires_its_own_approval() {
+    let f = Fixture::mode("linux-bwrap-text-v1");
+    let binding = f.bind(&f.plan).unwrap();
+    let mut record = f.discovery();
+    assert!(binding.pin.linux_text());
+    assert!(!binding.pin.workspace_snapshot());
+    assert!(f.verify(&binding, &record, &f.lease.token).is_err());
+    record.transport = "uds".into();
+    f.verify(&binding, &record, &f.lease.token).unwrap();
+    let previous = binding.pin.binding();
+    for other in ["windows-lpac-text-v1", "macos-wasi-text-v1"] {
+        let mut wrong = binding.clone();
+        wrong.pin = Fixture::mode(other).pin.clone();
+        assert_ne!(previous, wrong.pin.binding());
+        assert!(f.verify(&wrong, &record, &f.lease.token).is_err());
+    }
+    f.owner.on_vault_locked(now_ms()).unwrap();
+    assert!(f.verify(&binding, &record, &f.lease.token).is_err());
+}
+
+#[test]
+fn r941_offline_claim_rejects_a_login_requirement_automation_and_paid_dispatch_evidence() {
+    use crate::orchestration::acp_peer::text_plan::unbilled;
+    let f = Fixture::mode("linux-bwrap-text-v1");
+    let dispatch = &f.claim.dispatch_id;
+    let check = |login, broker, indirect| {
+        let s = f.owner.store_guard().unwrap();
+        unbilled(&s, dispatch, login, broker, indirect)
+    };
+    check(false, false, false).unwrap();
+    assert!(check(true, false, false).is_err());
+    assert!(check(false, true, false).is_err());
+    assert!(check(false, false, true).is_err());
+    f.owner.store_guard().unwrap().conn.execute(
+        "INSERT INTO settings(key,value_json,updated_at) VALUES('provider.slot.v1.'||?1,'null',?2)",
+        rusqlite::params![dispatch, now_ms()]
+    ).unwrap();
+    assert!(check(false, false, false).is_err());
+    #[cfg(target_os = "linux")]
+    {
+        let binding = f.bind(&f.plan).unwrap();
+        let mut record = f.discovery();
+        record.transport = "uds".into();
+        assert!(f.verify(&binding, &record, &f.lease.token).is_err());
+    }
+}

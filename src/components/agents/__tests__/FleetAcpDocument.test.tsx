@@ -38,8 +38,8 @@ afterEach(() => {
   window.history.replaceState({}, "", url);
 });
 
-async function open(project = root, mac = false) {
-  window.history.replaceState({}, "", "/?document=1&fleetFixture=" + (mac ? "acp-macos" : "acp-text"));
+async function open(project = root, mac: boolean | "linux" = false) {
+  window.history.replaceState({}, "", "/?document=1&fleetFixture=" + (mac === "linux" ? "acp-linux" : mac ? "acp-macos" : "acp-text"));
   render(<AgentsPlatformView />);
   await screen.findByTestId("fleet-task-item-T-141");
   fireEvent.click(screen.getByTestId("agents-dispatch-open"));
@@ -55,8 +55,9 @@ async function open(project = root, mac = false) {
   return { task, target };
 }
 
-it("shows a literal UTF-8 preview with native-only selection and sends just the confirmed ticket", async () => {
-  const { task, target } = await open();
+it.each([false, "linux"] as const)("shows a literal UTF-8 preview and sends only a confirmed ticket on %s", async (mode) => {
+  const { task, target } = await open(root, mode);
+  expect(target.peerRef).toBe((mode === "linux" ? "3" : "d").repeat(64));
   expect(button()).toBeEnabled();
   select();
   expect(button()).toBeDisabled();

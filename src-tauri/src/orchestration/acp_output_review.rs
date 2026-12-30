@@ -140,6 +140,16 @@ impl Source<'_> {
         }
         self.verify_turn(s, owner, answer, &turn)?;
         self.pin.verify_text_plan(s, &c.task_id, "acp-v2")?;
+        #[cfg(target_os = "linux")]
+        if self.pin.linux_text() {
+            crate::orchestration::acp_peer::text_plan::unbilled(
+                s,
+                &c.dispatch_id,
+                false,
+                false,
+                false,
+            )?;
+        }
         let grant = grant_lineage::dispatch_binding(s, &c.run_id, &c.dispatch_id, now_ms())?;
         let valid:bool=s.conn.query_row(
             "SELECT EXISTS(
@@ -327,8 +337,8 @@ impl Source<'_> {
     }
 }
 
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 #[path = "acp_output_live.rs"]
 pub(super) mod live;
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 pub(crate) use live::execute;

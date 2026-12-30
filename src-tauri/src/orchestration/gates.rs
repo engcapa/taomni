@@ -285,9 +285,12 @@ impl OrchestrationStore {
             super::managed_pty::exit_record::project(self, &mut tasks)?;
             #[cfg(any(windows, target_os = "macos"))]
             super::acp_peer::text_plan::project(self, &mut tasks);
-            super::acp_peer::Pin::configured()
-                .ok()
-                .map(|pin| pin.preview())
+            let configured = super::acp_peer::Pin::configured().ok();
+            #[cfg(target_os = "linux")]
+            if configured.as_ref().is_some_and(|pin| pin.linux_text()) {
+                super::acp_peer::text_plan::project(self, &mut tasks);
+            }
+            configured.map(|pin| pin.preview())
         } else {
             None
         };
@@ -411,6 +414,7 @@ impl OrchestrationStore {
                 "delegate.additionalCoordinator".into(),
             ]
             .into_iter()
+            .chain(super::acp_peer::offline_capabilities(acp_peer.as_ref()))
             .chain(
                 (allow_main_private
                     && window_label == "main"

@@ -16,7 +16,7 @@ const answer = (): OfflineAnswer => ({ ...target, status: "textReady", messages:
 const receipt = { ...target, status: "reportAccepted", outcome: "succeeded", review };
 
 it("requires a first, approved, single-scope dispatch and the exact offline peer on either platform", () => {
-  for (const isolation of ["macos-wasi-text-v1", "macos-wasi-workspace-v1", "windows-lpac-text-v1", "windows-lpac-workspace-v1"]) {
+  for (const isolation of ["linux-bwrap-text-v1", "macos-wasi-text-v1", "macos-wasi-workspace-v1", "windows-lpac-text-v1", "windows-lpac-workspace-v1"]) {
     expect(outputTarget("gen", task, { ...peer, isolation })).toEqual(target);
   }
   for (const changed of [null, {}, { ...peer, isolation: undefined }, { ...peer, peerRef: "1".repeat(64) },

@@ -32,7 +32,7 @@ type Owner = { generation: string; task: OrchestrationTask; epoch: number };
 function followMode(capabilities: string[], isolation?: string) {
   if (!capabilities.includes("acp.textFollowup")) return undefined;
   const hasContext = capabilities.includes("acp.contextFollowup") && capabilities.includes("acp.document");
-  if (isolation === "windows-lpac-text-v1" || isolation === "macos-wasi-text-v1") {
+  if (isolation === "linux-bwrap-text-v1" || isolation === "windows-lpac-text-v1" || isolation === "macos-wasi-text-v1") {
     return hasContext ? "document" : "plain";
   }
   if (hasContext && capabilities.includes("acp.workspaceSnapshot") && (isolation === "windows-lpac-workspace-v1"

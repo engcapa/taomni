@@ -11,7 +11,7 @@ export interface AcpPeer {
   backgroundHistoryResume?: true;
   backgroundTreeResume?: true;
   backgroundTreeHistoryResume?: true;
-  isolation?: "windows-lpac-text-v1" | "windows-lpac-workspace-v1" | "macos-wasi-text-v1" | "macos-wasi-workspace-v1";
+  isolation?: "linux-bwrap-text-v1" | "windows-lpac-text-v1" | "windows-lpac-workspace-v1" | "macos-wasi-text-v1" | "macos-wasi-workspace-v1";
 }
 
 export function readAcpPeer(value: unknown): AcpPeer | null {
@@ -22,7 +22,7 @@ export function readAcpPeer(value: unknown): AcpPeer | null {
   } = value as Partial<AcpPeer>;
   const valid = (label: unknown): label is string => typeof label === "string"
     && /^[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,95}$/.test(label);
-  const offline = isolation === "windows-lpac-text-v1" || isolation === "windows-lpac-workspace-v1"
+  const offline = isolation === "linux-bwrap-text-v1" || isolation === "windows-lpac-text-v1" || isolation === "windows-lpac-workspace-v1"
     || isolation === "macos-wasi-text-v1" || isolation === "macos-wasi-workspace-v1";
   const expected = 3 + Number(offline) + Number(!!activeResume) + Number(!!residentResume)
     + Number(!!backgroundResume) + Number(!!backgroundHistoryResume) + Number(!!backgroundTreeResume)
@@ -67,6 +67,7 @@ export function peerDescription(peer: AcpPeer) {
   if (peer.activeResume) return "orchestration.acpRecoveryPeer";
   if (peer.isolation === "windows-lpac-workspace-v1") return "orchestration.acpWorkspacePeer";
   if (peer.isolation === "macos-wasi-workspace-v1") return "orchestration.acpMacWorkspacePeer";
+  if (peer.isolation === "linux-bwrap-text-v1") return "orchestration.acpLinuxPeer";
   if (peer.isolation === "macos-wasi-text-v1") return "orchestration.acpMacPeer";
   return peer.isolation ? "orchestration.acpTextPeer" : "orchestration.acpPeer";
 }

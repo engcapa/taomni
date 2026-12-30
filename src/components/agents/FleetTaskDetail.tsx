@@ -444,6 +444,9 @@ export function FleetTaskDetail({
             {textPending || !textPeer ? t("orchestration.acpPeerChanged") : <>
               {t(peerDescription(textPeer), { name: textPeer.name, version: textPeer.version })}{" "}
               {t(workspacePeer(textPeer) ? "orchestration.acpWorkspaceScope" : "orchestration.acpTextScope")}
+              {textPeer.isolation === "linux-bwrap-text-v1" && <span className="block" data-testid="fleet-acp-linux-boundary">
+                {t("orchestration.acpLinuxPair")} <bdi className="select-text break-all font-mono">{textPeer.peerRef}</bdi>
+              </span>}
             </>}
           </p>}
           {sample.control}

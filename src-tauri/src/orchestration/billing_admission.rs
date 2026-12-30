@@ -517,6 +517,18 @@ impl OrchestrationStore {
         }
         super::acp_peer::check_claim(self, task, agent)?;
         #[cfg(target_os = "linux")]
+        if super::acp_peer::offline(agent) {
+            // The text transport never uses the regular ACP login, even
+            // if one has been configured for the same provider instance.
+            return super::acp_peer::text_plan::unbilled(
+                self,
+                dispatch,
+                account_limit || required.is_some(),
+                needs_broker,
+                !automation.is_empty() || assignment.is_some(),
+            );
+        }
+        #[cfg(target_os = "linux")]
         if needs_broker && super::model_gateway::limits::waiting(self, task, now)? {
             return Err(OrchestrationError::new(
                 super::contract::ErrorCode::ScopeDenied,

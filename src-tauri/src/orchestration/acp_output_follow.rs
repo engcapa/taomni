@@ -229,6 +229,16 @@ impl History {
             grant_lineage::dispatch_binding(s, &claim.run_id, &claim.dispatch_id, now_ms())?;
         self.verify(s, owner, claim, pin, session, &grant)?;
         pin.verify_text_plan(s, &claim.task_id, "acp-v2")?;
+        #[cfg(target_os = "linux")]
+        if pin.linux_text() {
+            crate::orchestration::acp_peer::text_plan::unbilled(
+                s,
+                &claim.dispatch_id,
+                false,
+                false,
+                false,
+            )?;
+        }
         let revision = self
             .decisions
             .last()

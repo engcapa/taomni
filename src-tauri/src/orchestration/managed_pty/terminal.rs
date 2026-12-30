@@ -117,7 +117,7 @@ pub(super) fn command(
         .stderr(Stdio::from(slave))
         .kill_on_drop(true)
         .process_group(0);
-    Ok(PreparedCommand::isolated_terminal(cmd))
+    Ok(PreparedCommand::isolated_process(cmd))
 }
 
 pub(super) enum ReadStatus {

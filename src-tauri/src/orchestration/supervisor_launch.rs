@@ -119,8 +119,7 @@ impl OrchestrationSupervisor {
         let strict = serde_json::from_str::<Value>(&spec_raw)
             .ok()
             .is_some_and(|spec| spec["turnMode"] == "strict");
-        #[cfg(any(windows, target_os = "macos"))]
-        if self.managed && agent_id == "acp-v2" && (!had_resident || strict) {
+        if self.managed && super::acp_peer::offline(&agent_id) && (!had_resident || strict) {
             self.finalize_wake_delivery(&wake_ids, "delivery_unknown");
             self.fence_failed_resume(&claim, None).await?;
             return Err(super::provider_private::unavailable());
@@ -496,9 +495,7 @@ impl OrchestrationSupervisor {
         };
 
         // R3-01: Adopt any pre-provisioned unowned worktree (e.g. from `race.create`) first!
-        let offline_text = cfg!(any(windows, target_os = "macos"))
-            && self.managed
-            && super::acp_peer::requested(&agent_id);
+        let offline_text = self.managed && super::acp_peer::offline(&agent_id);
         let pre_provisioned: Option<ProvisionedWorktree> = self
             .service
             .commit(|s| {

@@ -28,7 +28,7 @@ pub(super) fn start(
                 Ok(LineRead::Truncated) | Err(_) => break,
                 Ok(LineRead::Line) => {
                     let val = if v2 {
-                        #[cfg(any(windows, target_os = "macos", test))]
+                        #[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
                         if text_only && !output_wire::unique(&buf) {
                             break;
                         }
