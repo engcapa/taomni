@@ -330,3 +330,6 @@ mod hosted;
 
 #[path = "header_navigation_flows.rs"]
 mod navigation;
+
+#[path = "header_discovery_flows.rs"]
+mod discovery;

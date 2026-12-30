@@ -86,6 +86,16 @@ export async function inspectHeaders(binding: OperationBinding, subscriptionId: 
   const approved = await api.request<HeadersReview>(binding, command(subscriptionId, {
     type: "inspect", recipe: recipe.recipe, relativePath, headerNames: names, query,
   }), 7);
+  return verifyHeadersReview(binding, subscriptionId, runId, agentId, recipe, relativePath, query, names, approved);
+}
+
+export async function verifyHeadersReview(binding: OperationBinding, subscriptionId: string, runId: string, agentId: string,
+  recipe: Recipe, relativePath: string, query: LanguageQuery, names: string[], approved: HeadersReview) {
+  if (!fields(approved, 10) || approved.generation !== binding.generation || approved.taskId !== binding.taskId
+    || approved.dispatchId !== binding.dispatchId) throw new Error();
+  if (!validSub(subscriptionId) || !binding.dispatchId || !runId || !agentId || !headerAction(recipe.action)
+    || !languageRecipes.some((v) => matchesRecipe(v, recipe)) || !validQuery(recipe.action, query)
+    || !validHeaderSelection(query) || !validJobPath(relativePath, recipe) || !validHeaders(relativePath, names)) throw new Error();
   const { target, review, expiresAtMs } = approved;
   if (approved.status !== "review" || !uuid(review) || approved.subscriptionId !== subscriptionId
     || approved.runId !== runId || approved.agentId !== agentId || !time(expiresAtMs) || expiresAtMs <= Date.now()

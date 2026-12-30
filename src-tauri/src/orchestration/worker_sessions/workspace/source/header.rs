@@ -8,6 +8,7 @@ use crate::orchestration::worker_sessions::{
 use std::sync::OnceLock;
 #[path = "header_set.rs"]
 mod set;
+pub(super) use set::Index;
 
 #[derive(PartialEq, Eq)]
 struct Receipt {
@@ -292,6 +293,9 @@ impl Input {
         access: &Access,
         policy: &str,
     ) -> Result<()> {
+        if let Some(index) = &self.discovery {
+            return index.authority(self, owner, access);
+        }
         let Some(header) = &self.header else {
             return Ok(());
         };

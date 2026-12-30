@@ -1,6 +1,6 @@
 //! A single translation unit and an explicitly numbered include tree.
-//! The host opens only owner-supplied names. Directives validate those
-//! choices and must never be used for filesystem lookup.
+//! Manual review only validates owner-supplied names. A separate owner
+//! review can present an unopened name and require its own next decision.
 use super::*;
 use std::collections::BTreeSet;
 use zeroize::Zeroizing;
@@ -57,6 +57,32 @@ fn edges(index: usize, links: &[Vec<&str>], files: &Files, parents: &mut Vec<usi
 }
 
 impl Query {
+    // No filesystem access here. Reuse the same strict grammar during
+    // discovery and during the final verification of the selected tree.
+    pub(in crate::orchestration::worker_sessions::workspace) fn dependency_names(
+        &self,
+        recipe: Recipe,
+        bytes: &[u8],
+        header: bool,
+    ) -> Result<Vec<String>> {
+        if !matches!(recipe.scope(), Scope::Definition | Scope::References)
+            || forbidden_prefix(&self.identifier)
+            || self.dry_run
+            || self.replacement.is_some()
+        {
+            return Err(denied());
+        }
+        let code = bounded(bytes)?;
+        let names = includes(code, header)?;
+        if !header {
+            self.verify(recipe, code)?;
+            if (self.position.line as usize) < names.len() {
+                return Err(denied());
+            }
+        }
+        Ok(names.into_iter().map(str::to_owned).collect())
+    }
+
     pub(in crate::orchestration::worker_sessions::workspace) fn verify_headers(
         &self,
         recipe: Recipe,

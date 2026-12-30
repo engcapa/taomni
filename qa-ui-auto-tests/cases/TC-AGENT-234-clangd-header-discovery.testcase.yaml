@@ -1,0 +1,765 @@
+id: TC-AGENT-234
+title: Discover public C++ dependencies one at a time before a separate language query
+description: Select an entry point, limit the include tree and authorize each public header only after seeing its name. Discard,
+  exceed the cap, recover, cancel execution and approve one exact tree and a separate single-header query. The browser uses
+  synthetic data. No real filesystem or process runs in this case.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=language-job&header=1&headers=1&discover=1&navigate=1
+- vault_first_run: qa-agent-234
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-142"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- wait_for: '[data-testid="fleet-job-tools"]:enabled'
+- click: '[data-testid="fleet-job-tools"]'
+- wait_for: '[data-testid="fleet-job-recipe"]'
+- select_option:
+    selector: '[data-testid="fleet-job-recipe"]'
+    value: cpp-references
+- fill:
+    selector: '[data-testid="fleet-job-path"]'
+    value: src/example.cpp
+- fill:
+    selector: '[data-testid="fleet-language-line"]'
+    value: '2'
+- fill:
+    selector: '[data-testid="fleet-language-column"]'
+    value: '21'
+- fill:
+    selector: '[data-testid="fleet-language-identifier"]'
+    value: total
+- click: '[data-testid="fleet-discover-select"]'
+- wait_for: '[data-testid="fleet-discover"]'
+- assert_text:
+    selector: '[data-testid="fleet-discover-hint"]'
+    contains: same directory
+- assert_text:
+    selector: '[data-testid="fleet-discover-source"]'
+    contains: Codex
+- assert_text:
+    selector: '[data-testid="fleet-discover-source"]'
+    contains: src/example.cpp
+- assert_not_visible: '[data-testid="fleet-job-review"]'
+- assert_disabled: '[data-testid="fleet-discover-continue"]'
+- click: '[data-testid="fleet-discover-public"]'
+- assert_enabled: '[data-testid="fleet-discover-continue"]'
+- select_option:
+    selector: '[data-testid="fleet-discover-limit"]'
+    value: '8'
+- assert_disabled: '[data-testid="fleet-discover-continue"]'
+- assert_not_visible: '[data-testid="fleet-discover-index"]'
+- assert_no_runtime_errors: null
+- press:
+    selector: '[data-testid="fleet-discover-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-discover-continue"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-discover-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-discover-next"]'
+    contains: bridge.hpp
+- assert_text:
+    selector: '[data-testid="fleet-discover-index"]'
+    contains: be1050ea
+- assert_disabled: '[data-testid="fleet-job-path"]'
+- assert_disabled: '[data-testid="fleet-discover-limit"]'
+- assert_disabled: '[data-testid="fleet-discover-continue"]'
+- assert_focus_on: '[data-testid="fleet-discover-public"]'
+- press:
+    selector: '[data-testid="fleet-discover-public"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-discover-notice"]'
+    contains: discarded
+- assert_focus_on: '[data-testid="fleet-discover-public"]'
+- assert_not_visible: '[data-testid="fleet-discover-index"]'
+- press:
+    selector: '[data-testid="fleet-discover-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-discover-continue"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-discover-next"]'
+- click: '[data-testid="fleet-discover-discard"]'
+- assert_text:
+    selector: '[data-testid="fleet-discover-notice"]'
+    contains: discarded
+- assert_enabled: '[data-testid="fleet-job-path"]'
+- assert_no_runtime_errors: null
+- select_option:
+    selector: '[data-testid="fleet-discover-limit"]'
+    value: '1'
+- press:
+    selector: '[data-testid="fleet-discover-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-discover-continue"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-discover-next"]'
+- press:
+    selector: '[data-testid="fleet-discover-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-discover-continue"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-discover-notice"]'
+    contains: file limit
+- assert_not_visible: '[data-testid="fleet-discover-pending"]'
+- assert_not_visible: '[data-testid="fleet-headers-review"]'
+- assert_enabled: '[data-testid="fleet-discover-limit"]'
+- select_option:
+    selector: '[data-testid="fleet-discover-limit"]'
+    value: '2'
+- assert_disabled: '[data-testid="fleet-discover-continue"]'
+- assert_no_runtime_errors: null
+- press:
+    selector: '[data-testid="fleet-discover-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-discover-continue"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-discover-next"]'
+- press:
+    selector: '[data-testid="fleet-discover-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-discover-continue"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-discover-next"]'
+    contains: math.hpp
+- assert_text:
+    selector: '[data-testid="fleet-discover-next"]'
+    contains: '#1 bridge.hpp'
+- assert_text:
+    selector: '[data-testid="fleet-discover-members"]'
+    contains: 56022b74
+- assert_disabled: '[data-testid="fleet-discover-continue"]'
+- press:
+    selector: '[data-testid="fleet-discover-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-discover-continue"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-discover-complete"]'
+- assert_text:
+    selector: '[data-testid="fleet-discover-members"]'
+    contains: 24ddf2b4
+- assert_text:
+    selector: '[data-testid="fleet-discover-index"]'
+    contains: 181 bytes
+- assert_not_visible: '[data-testid="fleet-discover-next"]'
+- assert_not_visible: '[data-testid="fleet-headers-review"]'
+- press:
+    selector: '[data-testid="fleet-discover-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-discover-continue"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-headers-review"]'
+- assert_focus_on: '[data-testid="fleet-headers-review-cancel"]'
+- assert_disabled: '[data-testid="fleet-headers-review-confirm"]'
+- click: '[data-testid="fleet-headers-review-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-job-notice"]'
+    contains: dismissed
+- assert_disabled: '[data-testid="fleet-discover-continue"]'
+- assert_no_runtime_errors: null
+- press:
+    selector: '[data-testid="fleet-discover-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-discover-continue"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-discover-next"]'
+- press:
+    selector: '[data-testid="fleet-discover-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-discover-continue"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-discover-next"]'
+    contains: math.hpp
+- press:
+    selector: '[data-testid="fleet-discover-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-discover-continue"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-discover-complete"]'
+- press:
+    selector: '[data-testid="fleet-discover-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-discover-continue"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-headers-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-headers-member"]'
+    contains: bridge.hpp
+- press:
+    selector: '[data-testid="fleet-headers-ack"]'
+    key: Space
+- click: '[data-testid="fleet-headers-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-headers-member"]'
+    contains: math.hpp
+- press:
+    selector: '[data-testid="fleet-headers-ack"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-headers-review-confirm"]'
+- press:
+    selector: '[data-testid="fleet-headers-share"]'
+    key: Space
+- click: '[data-testid="fleet-headers-review-confirm"]'
+- wait_for: '[data-testid="fleet-header-locations"]:enabled'
+- press:
+    selector: '[data-testid="fleet-header-locations"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-headers-snapshot"]'
+- assert_text:
+    selector: '[data-testid="fleet-job-history"]'
+    contains: multiple public headers
+- assert_visible: '[data-testid="fleet-line-group"]'
+- assert_not_visible: '[data-testid="fleet-line-code"]'
+- click: '[data-testid="fleet-job-stop"]'
+- assert_not_visible: '[data-testid="fleet-headers-snapshot"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=language-job&header=1&headers=1&discover=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- wait_for: '[data-testid="fleet-job-tools"]:enabled'
+- click: '[data-testid="fleet-job-tools"]'
+- wait_for: '[data-testid="fleet-job-recipe"]'
+- select_option:
+    selector: '[data-testid="fleet-job-recipe"]'
+    value: cpp-definition
+- fill:
+    selector: '[data-testid="fleet-job-path"]'
+    value: src/example.cpp
+- fill:
+    selector: '[data-testid="fleet-language-line"]'
+    value: '2'
+- fill:
+    selector: '[data-testid="fleet-language-column"]'
+    value: '21'
+- fill:
+    selector: '[data-testid="fleet-language-identifier"]'
+    value: total
+- click: '[data-testid="fleet-discover-select"]'
+- wait_for: '[data-testid="fleet-discover"]'
+- press:
+    selector: '[data-testid="fleet-discover-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-discover-continue"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-discover-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-discover-next"]'
+    contains: math.hpp
+- press:
+    selector: '[data-testid="fleet-discover-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-discover-continue"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-discover-complete"]'
+- assert_text:
+    selector: '[data-testid="fleet-discover-index"]'
+    contains: 107 bytes
+- press:
+    selector: '[data-testid="fleet-discover-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-discover-continue"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-confirm"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-header-locations"]:enabled'
+- press:
+    selector: '[data-testid="fleet-header-locations"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-header-snapshot"]'
+- assert_text:
+    selector: '[data-testid="fleet-job-history"]'
+    contains: one public header
+- assert_not_visible: '[data-testid="fleet-line-group"]'
+- click: '[data-testid="fleet-job-stop"]'
+- assert_not_visible: '[data-testid="fleet-header-snapshot"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Choose the original entry, limit and purpose without consenting to any read.
+    ui_standard:
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-SEL-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-CHK-01
+    - UI-CHK-04
+    - UI-CHK-05
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 8
+    - 10
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 22
+    - 24
+    checkpoints:
+    - step: 3
+      expectation: The disposable profile is ready.
+    - step: 5
+      expectation: The original leased task is visible.
+    - step: 7
+      expectation: The authorized lookup is available.
+    - step: 9
+      expectation: The fixed language recipe is available.
+    - step: 16
+      expectation: Only the owner sees the new review.
+    - step: 17
+      expectation: The mode explains its read boundary.
+    - step: 18
+      expectation: The original recipient is named.
+    - step: 19
+      expectation: The owner sees the exact source.
+    - step: 20
+      expectation: The single-source review cannot bypass this mode.
+    - step: 21
+      expectation: A source decision is required.
+    - step: 23
+      expectation: The entry checkbox applies only to the current cap.
+    - step: 25
+      expectation: Changing the cap clears consent.
+    - step: 26
+      expectation: No file has been opened.
+    - step: 27
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 3
+    - 5
+    - 7
+    - 9
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+    - 23
+    - 25
+    - 26
+    - 27
+  - id: R2
+    requirement: Review only the source and discard twice without starting a query.
+    ui_standard:
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-KEY-01
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-FOC-02
+    - UI-PAT-06
+    - UI-CHK-05
+    actions:
+    - 28
+    - 29
+    - 37
+    - 41
+    - 42
+    - 44
+    checkpoints:
+    - step: 30
+      expectation: The first unopened dependency is offered for review.
+    - step: 31
+      expectation: Only an unopened immediate include is proposed.
+    - step: 32
+      expectation: The source fingerprint is displayed.
+    - step: 33
+      expectation: The reviewed path cannot be edited.
+    - step: 34
+      expectation: The reviewed limit cannot be edited.
+    - step: 35
+      expectation: The next file requires a new decision.
+    - step: 36
+      expectation: Focus moves to the next independent consent.
+    - step: 38
+      expectation: Escape released the incomplete review.
+    - step: 39
+      expectation: Focus returns to the entry decision.
+    - step: 40
+      expectation: Old evidence disappears.
+    - step: 43
+      expectation: The first unopened dependency is offered for review.
+    - step: 45
+      expectation: The explicit discard button also works.
+    - step: 46
+      expectation: The original editor is available again.
+    - step: 47
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 30
+    - 31
+    - 32
+    - 33
+    - 34
+    - 35
+    - 36
+    - 38
+    - 39
+    - 40
+    - 43
+    - 45
+    - 46
+    - 47
+  - id: R3
+    requirement: Enforce the owner cap even after the first read and allow a fresh attempt.
+    ui_standard:
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-FOC-02
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-SEL-01
+    - UI-CHK-05
+    actions:
+    - 48
+    - 49
+    - 50
+    - 52
+    - 53
+    - 58
+    checkpoints:
+    - step: 51
+      expectation: The first unopened dependency is offered for review.
+    - step: 54
+      expectation: An incomplete index cannot become a query.
+    - step: 55
+      expectation: The failed read has stopped.
+    - step: 56
+      expectation: A partial tree never opens an execution review.
+    - step: 57
+      expectation: A new review can choose a larger limit.
+    - step: 59
+      expectation: No earlier permission was reused.
+    - step: 60
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 51
+    - 54
+    - 55
+    - 56
+    - 57
+    - 59
+    - 60
+  - id: R4
+    requirement: Verify parent relationships and cumulative bytes, then dismiss the separate run review.
+    ui_standard:
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-KEY-01
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-FOC-02
+    - UI-PAT-06
+    - UI-DLG-06
+    actions:
+    - 61
+    - 62
+    - 64
+    - 65
+    - 70
+    - 71
+    - 77
+    - 78
+    - 82
+    checkpoints:
+    - step: 63
+      expectation: The first unopened dependency is offered for review.
+    - step: 66
+      expectation: The nested file is presented only after the first grant.
+    - step: 67
+      expectation: The second name is linked to its previously checked parent.
+    - step: 68
+      expectation: The first measured digest is visible.
+    - step: 69
+      expectation: No recursive approval is implied.
+    - step: 72
+      expectation: The bounded list is complete.
+    - step: 73
+      expectation: Both read header digests are recorded.
+    - step: 74
+      expectation: The displayed budget includes the original source.
+    - step: 75
+      expectation: No extra candidate remains.
+    - step: 76
+      expectation: Completing the index did not authorize the query.
+    - step: 79
+      expectation: The existing multi-file confirmation is required.
+    - step: 80
+      expectation: The initial focus is the safe dismissal.
+    - step: 81
+      expectation: No member is approved for execution yet.
+    - step: 83
+      expectation: No command was started.
+    - step: 84
+      expectation: An entirely fresh review is required.
+    - step: 85
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 63
+    - 66
+    - 67
+    - 68
+    - 69
+    - 72
+    - 73
+    - 74
+    - 75
+    - 76
+    - 79
+    - 80
+    - 81
+    - 83
+    - 84
+    - 85
+  - id: R5
+    requirement: Approve both original member checks and the explicit result recipient, then withdraw unclaimed positions.
+    ui_standard:
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-KEY-01
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-FOC-02
+    - UI-PAT-06
+    - UI-DLG-06
+    - UI-A11Y-03
+    actions:
+    - 86
+    - 87
+    - 89
+    - 90
+    - 92
+    - 93
+    - 95
+    - 96
+    - 99
+    - 100
+    - 102
+    - 104
+    - 105
+    - 107
+    - 112
+    checkpoints:
+    - step: 88
+      expectation: The first unopened dependency is offered for review.
+    - step: 91
+      expectation: Only the second header is proposed.
+    - step: 94
+      expectation: No sibling is outstanding.
+    - step: 97
+      expectation: The separate execution decision has opened.
+    - step: 98
+      expectation: The original first header is named in the execution review.
+    - step: 101
+      expectation: The original nested header is retained.
+    - step: 103
+      expectation: File approvals do not authorize sharing positions.
+    - step: 106
+      expectation: The original unclaimed result is available.
+    - step: 108
+      expectation: The exact position projection is available.
+    - step: 109
+      expectation: The original history distinguishes the tree.
+    - step: 110
+      expectation: Previously authorized navigation remains available.
+    - step: 111
+      expectation: No source line is disclosed automatically.
+    - step: 113
+      expectation: Withdrawing the result retires the locations.
+    - step: 114
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 88
+    - 91
+    - 94
+    - 97
+    - 98
+    - 101
+    - 103
+    - 106
+    - 108
+    - 109
+    - 110
+    - 111
+    - 113
+    - 114
+  - id: R6
+    requirement: Confirm a single discovered definition through the existing two-file dialog without granting navigation.
+    ui_standard:
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-SEL-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-KEY-01
+    - UI-DLG-06
+    - UI-CHK-03
+    - UI-PAT-06
+    actions:
+    - 115
+    - 117
+    - 119
+    - 121
+    - 123
+    - 124
+    - 125
+    - 126
+    - 127
+    - 128
+    - 130
+    - 131
+    - 134
+    - 135
+    - 138
+    - 139
+    - 141
+    - 143
+    - 147
+    checkpoints:
+    - step: 116
+      expectation: The disposable profile is ready.
+    - step: 118
+      expectation: The original leased task is visible.
+    - step: 120
+      expectation: The authorized lookup is available.
+    - step: 122
+      expectation: The fixed language recipe is available.
+    - step: 129
+      expectation: Only the owner sees the new review.
+    - step: 132
+      expectation: The first unopened dependency is offered for review.
+    - step: 133
+      expectation: The one-header source has a different first include.
+    - step: 136
+      expectation: The one-header selection ends after a single read.
+    - step: 137
+      expectation: This list is separate from the previous task.
+    - step: 140
+      expectation: The original single-header approval is required.
+    - step: 142
+      expectation: The original unclaimed result is available.
+    - step: 144
+      expectation: The exact position projection is available.
+    - step: 145
+      expectation: The history retains its original single-header type.
+    - step: 146
+      expectation: There is no navigation grant for this session.
+    - step: 148
+      expectation: The owner can revoke the one-header result too.
+    - step: 149
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 116
+    - 118
+    - 120
+    - 122
+    - 129
+    - 132
+    - 133
+    - 136
+    - 137
+    - 140
+    - 142
+    - 144
+    - 145
+    - 146
+    - 148
+    - 149
+  visual:
+  - check: Inspect the discovery mode and its focus flow in English and Chinese
+    method: manual
+    reason: Use both themes, font-size endpoints of 10 and 18 px and a narrow task panel. Confirm that long digests and paths
+      wrap. Check 24 px checkbox targets and labels, Tab and Shift+Tab, arrows within the radio group, Space, Enter, Escape,
+      focus return and IME composition without duplicate submission. Ensure the choice and source are frozen during review
+      and unlocked on discard. Verify no new shortcut or dialog.
+  native:
+  - check: Reverify all entry, header and tool evidence before any real execution or delivery
+    method: external
+    reason: In an isolated Linux QA profile, run orchestration_native_clangd_discovered_members_need_a_second_approval_before_the_exact_worker_claim
+      with a disposable original worktree, pinned clangd 18, namespaces, bwrap and the real broker and CLI. Check each chosen
+      name, member audit and newly issued execution proof, exactly one original Worker claim and refusal of another subscriber.
+      Retain matching runner, build, source SHA and sanitized results. No path, source line, fallback search, compile or network
+      access.
+  - check: Keep changed or unauthorized inputs out of the language process
+    method: external
+    reason: Run orchestration_native_clangd_discovery_stops_on_permission_or_file_changes_before_execution and separately
+      verify the desktop against the matching Linux QA release. Test same-byte replacement, links, locks, subscriber changes,
+      expiry, denied access, cancellation and lost acknowledgements. Confirm no partial result or automatic retry, no launch
+      on incomplete or rejected review and no stale reuse after restart. Verify no discovery capability on Windows and macOS.
+      Distinguish hosted evidence from browser coverage.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CHK-04
+- UI-CHK-05
+- UI-CTL-01
+- UI-DLG-06
+- UI-FOC-02
+- UI-I18N-01
+- UI-I18N-04
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

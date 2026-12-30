@@ -15,7 +15,8 @@ interface Fields {
   multiple: boolean;
   pair: boolean;
   pairAllowed: boolean;
-  choose: (mode: "single" | "pair" | "group") => void;
+  discovery?: { enabled: boolean; selected: boolean };
+  choose: (mode: "single" | "pair" | "group" | "discover") => void;
   draft?: Draft;
   stale: boolean;
   eligible: boolean;
@@ -26,7 +27,7 @@ interface Fields {
 }
 
 export function FleetHeadersFields({
-  publicBox, multiple, pair, pairAllowed, choose, draft, stale, eligible, agent, accepted, change, consent,
+  publicBox, multiple, pair, pairAllowed, choose, draft, stale, eligible, agent, accepted, change, consent, discovery,
 }: Fields) {
   const t = useT();
   const hint = useId();
@@ -45,7 +46,7 @@ export function FleetHeadersFields({
       <p id={mode}>{t("orchestration.headersScope")}</p>
       <label className="flex min-h-6 items-center gap-2">
         <input data-testid="fleet-headers-source" type="radio" className="taomni-radio" name={mode}
-          checked={!pair && !draft} onChange={() => choose("single")} />
+          checked={!pair && !draft && !discovery?.selected} onChange={() => choose("single")} />
         {t("orchestration.headersSingle")}
       </label>
       {singleHeader}
@@ -54,6 +55,11 @@ export function FleetHeadersFields({
           checked={!!draft} disabled={stale} onChange={() => choose("group")} />
         {t("orchestration.headersSelect")}
       </label>
+      {discovery && <label className="flex min-h-6 items-center gap-2">
+        <input data-testid="fleet-discover-select" type="radio" className="taomni-radio" name={mode}
+          checked={discovery.selected} disabled={!discovery.enabled} onChange={() => choose("discover")} />
+        {t("orchestration.discoverSelect")}
+      </label>}
     </div>
     {draft && (stale ? <p role="alert">{t("orchestration.jobChanged")}</p> : <>
       <label className="block">{t("orchestration.headersNames")}

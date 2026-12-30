@@ -10,6 +10,8 @@ import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { isLanguage, languageQuery, emptyToken } from "../../lib/orchestration/languageJob";
 import { isProject, startProject, validMembers } from "../../lib/orchestration/workspaceProject";
+import { FleetHeaderDiscovery, eligibleDiscovery } from "./FleetHeaderDiscovery";
+import type { DiscoveredHeaders } from "../../lib/orchestration/headerDiscovery";
 import { localTitles } from "../../lib/orchestration/localPlan";
 import { headerAction, inspectHeader, startHeader, validHeader, validHeaderSelection } from "../../lib/orchestration/languageHeader";
 import { inspectHeaders, startHeaders, validHeaders, type HeadersReceipt } from "../../lib/orchestration/languageHeaders";
@@ -42,6 +44,11 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
   const treeEnabled = useOrchestrationStore((s) => s.windowLabel === "main" && s.capabilities.includes("lsp.publicHeaders"));
   const headersAllowed = ready && treeEnabled && !!subscription && headerAction(action);
   const [group, setGroup] = useState<{ names: string; subscriber: string }>();
+  const [discover, setDiscover] = useState<{ subscriber: string; revoked: boolean }>();
+  const [finding, setFinding] = useState(false);
+  const enabled = useOrchestrationStore((s) => eligibleDiscovery(s, binding, action, subscription));
+  const canDiscover = pairAllowed && headersAllowed && enabled;
+  const staleDiscovery = !!discover && (!canDiscover || discover.subscriber !== subscription || discover.revoked);
   const [receipt, setReceipt] = useState<HeadersReceipt>();
   const { ask, modal } = useHeadersReview();
   const staleGroup = !!group && (!headersAllowed || group.subscriber !== subscription);
@@ -74,6 +81,8 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
     && (!pair || (!group && !stalePair && publicSources && headerValid))
     && (!group || (!staleGroup && publicSources && headersValid));
 
+  const lost = useRef<typeof discover>(undefined);
+
   function current(launch = false) {
     const fleet = useOrchestrationStore.getState();
     const vault = useVaultStore.getState();
@@ -85,13 +94,37 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
       && now.activeDispatchId === task.activeDispatchId && jobAction(now.requestedScope) === action
       && (!launch || !pair || (pairAllowed && fleet.capabilities.includes("lsp.publicHeader")
         && fleet.subscriptionId === pair.subscriber))
+      && (!launch || !discover || (!discover.revoked && lost.current !== discover && !staleDiscovery && vault.state === "unlocked"
+        && eligibleDiscovery(fleet, binding, action, discover.subscriber)))
       && (!launch || !group || (headersAllowed && fleet.capabilities.includes("lsp.publicHeaders")
         && fleet.subscriptionId === group.subscriber))
       && (!launch || (ready && now.state === "running" && now.dispatchState === "active"
         && canApproveJob(now, fleet.capabilities, action) && fleet.runs.some((r) => r.id === task.runId && r.state === "active")));
   }
 
+  // Invalidate synchronously, even if a second store notification restores
+  // exactly the old labels and dispatch before React has rendered the first.
+  useLayoutEffect(() => {
+    if (!discover || discover.revoked) return;
+    const guard = () => {
+      if (current(true) && !document.hidden) return;
+      lost.current = discover;
+      abort.current?.abort();
+      setDiscover((mode) => mode === discover ? { ...mode, revoked: true } : mode);
+    };
+    const off = useOrchestrationStore.subscribe(guard);
+    const offVault = useVaultStore.subscribe(guard);
+    document.addEventListener("visibilitychange", guard);
+    guard();
+    return () => {
+      off();
+      offVault();
+      document.removeEventListener("visibilitychange", guard);
+    };
+  }, [discover, staleDiscovery]);
+
   function clear() {
+    setDiscover(undefined);
     setAdditional("");
     setPair(undefined);
     setGroup(undefined);
@@ -155,13 +188,19 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
     if (change && !busy && document.activeElement === document.body) refresh.current?.focus({ preventScroll: true });
   }, [busy, change]);
 
-  async function perform(verb: NonNullable<typeof busy>) {
+  async function perform(verb: NonNullable<typeof busy>, indexed?: DiscoveredHeaders) {
     const launch = verb === "inspect" || verb === "load";
-    if ((verb === "inspect" && composing.current) || pending.current || !current(launch) || (launch && (!rows || !!active || issue === "invalid"))) return;
+    if ((verb === "inspect" && (composing.current || !!discover !== !!indexed)) || (finding && !indexed)
+      || (indexed && (!discover || indexed.approval.subscriptionId !== discover.subscriber || !valid || !recipe || pair || group))
+      || pending.current || !current(launch) || (launch && (!rows || !!active || issue === "invalid"))) {
+      if (indexed) void decideJob(binding, indexed.approval.review, false).catch(() => undefined);
+      return;
+    }
     pending.current = true;
     serial.current++;
     setBusy(verb);
     setIssue(undefined);
+    if (verb === "refresh" && staleDiscovery) clear();
     try {
       let started: string | undefined;
       let confirmed: HeadersReceipt | undefined;
@@ -170,8 +209,9 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
         const options = await readRecipes(binding, action);
         if (!current(true)) return;
         setTools(options);
-      } else if (verb === "inspect" && recipe && valid && group) {
-        const checked = await inspectHeaders(binding, group.subscriber, task.runId, task.agentId, recipe, path, query, names);
+      } else if (verb === "inspect" && recipe && valid && (group || indexed?.view === "publicHeaders")) {
+        const checked = indexed?.view === "publicHeaders" ? indexed.approval
+          : await inspectHeaders(binding, group!.subscriber, task.runId, task.agentId, recipe, path, query, names);
         const { review, expiresAtMs, target } = checked;
         const withdraw = () => { void decideJob(binding, review, false).catch(() => undefined); };
         if (!current(true)) { withdraw(); return; }
@@ -182,9 +222,9 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
         if (!current(true)) { withdraw(); return; }
         if (controller.signal.aborted || Date.now() >= expiresAtMs) { withdraw(); throw new Error(); }
         if (decision) {
-          started = await startHeaders(binding, group.subscriber, checked, decision);
+          started = await startHeaders(binding, checked.subscriptionId, checked, decision);
           if (!current(true)) return;
-          confirmed = { operationId: started, subscriptionId: group.subscriber, source: target.sha256,
+          confirmed = { operationId: started, subscriptionId: checked.subscriptionId, source: target.sha256,
             query: target.query, members: target.headerSet.members.map((m) => m.sha256) };
           clear();
         } else {
@@ -195,7 +235,7 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
           setIssue("dismissed");
         }
       } else if (verb === "inspect" && recipe && valid) {
-        const checked = pair
+        const checked = indexed?.view === "publicHeader" ? indexed.approval : pair
           ? await inspectHeader(binding, pair.subscriber, task.runId, task.agentId, recipe, path, query, pair.name)
           : undefined;
         const { target, review, expiresAtMs } = checked ?? await inspectJob(binding, recipe, path, query, files);
@@ -226,7 +266,7 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
         }).finally(() => { clearTimeout(timeout); abort.current = null; });
         if (!current(true)) { withdraw(); return; }
         if (controller.signal.aborted || Date.now() >= expiresAtMs) { withdraw(); throw new Error(); }
-        started = allow && checked && pair ? await startHeader(binding, pair.subscriber, checked)
+        started = allow && checked ? await startHeader(binding, checked.subscriptionId, checked)
           : allow && target.project ? await startProject(binding, review, target.project.sha256)
           : await decideJob(binding, review, allow);
         if (!current(true)) return;
@@ -242,7 +282,7 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
       const history = await readJobHistory(binding, action);
       if (!current()) return;
       if (started && !history.some((r) => r.operationId === started && r.dispatchId === binding.dispatchId && r.recipe === recipe?.recipe
-        && r.view === (group ? "publicHeaders" : pair ? "publicHeader" : undefined))) throw new Error();
+        && r.view === (indexed?.view ?? (group ? "publicHeaders" : pair ? "publicHeader" : undefined)))) throw new Error();
       if (confirmed) setReceipt(confirmed);
       setRows(history);
     } catch {
@@ -265,9 +305,9 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
     <p className="text-[var(--taomni-text-muted)]">{t(ready ? project ? "orchestration.projectHint" : group
       ? "orchestration.headersHint" : pair ? "orchestration.headerHint" : language ? "orchestration.languageHint" : "orchestration.jobHint" : "orchestration.jobInactive")}</p>
     <div className="flex flex-wrap gap-2">
-      <Button data-testid="fleet-job-refresh" ref={refresh} disabled={!!busy} busy={busy === "refresh"}
+      <Button data-testid="fleet-job-refresh" ref={refresh} disabled={!!busy || finding} busy={busy === "refresh"}
         onClick={() => void perform("refresh")}>{t("orchestration.dbRefresh")}</Button>
-      {ready && !active && <Button data-testid="fleet-job-tools" disabled={!!busy || !rows || issue === "invalid"}
+      {ready && !active && <Button data-testid="fleet-job-tools" disabled={!!busy || finding || staleDiscovery || !rows || issue === "invalid"}
         busy={busy === "load"} onClick={() => void perform("load")}>{t("orchestration.jobTools")}</Button>}
       {active && active.state !== "cancelling" && <Button data-testid="fleet-job-stop" variant="danger" disabled={!!busy}
         busy={busy === "cancel"} onClick={() => void perform("cancel")}>
@@ -277,9 +317,9 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
     {issue && <p role={issue === "invalid" ? "alert" : "status"} data-testid="fleet-job-notice">
       {t(issue === "invalid" ? "orchestration.jobInvalid" : "orchestration.jobDismissed")}
     </p>}
-    {ready && !active && tools.length > 0 && <fieldset disabled={!!busy} className="min-w-0 space-y-2"
+    {ready && !active && tools.length > 0 && <fieldset disabled={!!busy || finding} className="min-w-0 space-y-2"
       onDrop={(event) => {
-        if (project || pair || group) { event.preventDefault(); event.stopPropagation(); }
+        if (project || pair || group || discover) { event.preventDefault(); event.stopPropagation(); }
       }}
       onCompositionStart={() => { composing.current = true; }}
       onCompositionEnd={() => { composing.current = false; }}
@@ -294,10 +334,11 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
         if (e.key === "Enter" && (!multiline || e.ctrlKey || e.metaKey)) {
           e.preventDefault();
           e.stopPropagation();
-          if (!e.repeat && valid && !busy) void perform("inspect");
-        } else if (e.key === "Escape" && (pair || group || additional || path || Object.values(token).some(Boolean))) {
+          if (!e.repeat && valid && !busy && !discover) void perform("inspect");
+        } else if (e.key === "Escape" && (pair || group || discover || additional || path || Object.values(token).some(Boolean))) {
           e.preventDefault();
           e.stopPropagation();
+          setDiscover(undefined);
           if (multiline && additional) { setAdditional(""); return; }
           setAdditional("");
           setPath("");
@@ -311,6 +352,7 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
         {t("orchestration.jobRecipe")}
         <select data-testid="fleet-job-recipe" className="taomni-input w-full" value={selected}
           onChange={(e) => {
+            setDiscover(undefined);
             setSelected(e.target.value);
             setPair(undefined);
             setGroup(undefined);
@@ -358,7 +400,9 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
           onChange={(draft) => { setToken(draft); setPublicSources(false); setIssue(undefined); }} />}
         {(headersAllowed || group || pairAllowed || pair) && <FleetHeadersFields publicBox={publicBox}
           multiple={!!group || (headersAllowed && !stalePair)} pairAllowed={pairAllowed} pair={!!pair} draft={group}
+          discovery={canDiscover || discover ? { enabled: canDiscover, selected: !!discover } : undefined}
           choose={(mode) => {
+            setDiscover(mode === "discover" && subscription ? { subscriber: subscription, revoked: false } : undefined);
             setPair(mode === "pair" && subscription ? { name: "", subscriber: subscription } : undefined);
             setGroup(mode === "group" && subscription ? { names: "", subscriber: subscription } : undefined);
             setPublicSources(false);
@@ -386,10 +430,20 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
             {t("orchestration.headerPublic", { agent: task.agentId })}
           </label>
         </>)}
-        <Button data-testid="fleet-job-review" variant="primary" disabled={!!busy || !valid} busy={busy === "inspect"}
-          onClick={() => void perform("inspect")}>{t(group ? "orchestration.headersReview" : pair ? "orchestration.headerReview" : project ? "orchestration.projectReview" : "orchestration.jobReview")}</Button>
+        {discover ? <p className="text-[var(--taomni-text-muted)]" data-testid="fleet-discover-hint">
+          {t(staleDiscovery ? "orchestration.jobChanged" : "orchestration.discoverHint")}
+        </p> : <Button data-testid="fleet-job-review" variant="primary" disabled={!!busy || !valid} busy={busy === "inspect"}
+          onClick={() => void perform("inspect")}>{t(group ? "orchestration.headersReview" : pair ? "orchestration.headerReview" : project ? "orchestration.projectReview" : "orchestration.jobReview")}</Button>}
       </>}
     </fieldset>}
+    {discover && !staleDiscovery && query && validHeaderSelection(query) && recipe && valid && !pair && !group
+      && rows && !active && issue !== "invalid" && <FleetHeaderDiscovery
+        key={JSON.stringify([generation, epoch, task.id, task.runId, task.agentId, task.revision, binding.dispatchId,
+          discover.subscriber, recipe.recipe, path, token])}
+        source={{ binding, subscriptionId: discover.subscriber, runId: task.runId, agentId: task.agentId,
+          recipe, relativePath: path, query }}
+        current={() => current(true) && !composing.current} hold={setFinding} busy={!!busy}
+        confirm={(selection) => perform("inspect", selection)} />}
     {modal}
     {subscription && active?.state === "ready" && !busy
       && ((pairAllowed && active.view === "publicHeader") || (headersAllowed && active.view === "publicHeaders")) && (

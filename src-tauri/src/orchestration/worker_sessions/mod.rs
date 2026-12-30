@@ -29,6 +29,8 @@ mod engine;
 mod foreign_key;
 mod hbase;
 #[cfg(target_os = "linux")]
+mod header_discovery;
+#[cfg(target_os = "linux")]
 mod header_handoff;
 #[cfg(target_os = "linux")]
 mod header_navigation;
@@ -264,10 +266,15 @@ impl Manager {
     }
 
     fn retain_review(&self, review: Arc<Review>) -> Result<()> {
+        self.store_review(review, true)
+    }
+
+    fn store_review(&self, review: Arc<Review>, replace: bool) -> Result<()> {
         let now = now_ms();
         let mut reviews = self.reviews.lock().map_err(|_| denied())?;
         reviews.retain(|_, old| old.expires > now);
         if review.expires <= now
+            || (!replace && reviews.contains_key(&review.access.dispatch))
             || (reviews.len() >= MAX_PARALLEL && !reviews.contains_key(&review.access.dispatch))
         {
             return Err(denied());
@@ -291,6 +298,10 @@ impl Manager {
     ) -> Result<Arc<Review>> {
         let mut reviews = self.reviews.lock().map_err(|_| denied())?;
         let review = reviews.get(dispatch).ok_or_else(denied)?;
+        #[cfg(target_os = "linux")]
+        if review.indexing() {
+            return Err(denied());
+        }
         if review.access.scope.command() != endpoint
             || review.access.task != task
             || review.access.vault != vault
@@ -354,6 +365,10 @@ impl Manager {
 
 impl Operation {
     fn new(review: Arc<Review>) -> Result<Arc<Self>> {
+        #[cfg(target_os = "linux")]
+        if review.indexing() {
+            return Err(denied());
+        }
         let now = now_ms();
         let expires = review.access.deadline.min(now.saturating_add(90_000));
         let expires = if review.access.scope == Scope::TunnelHealth {

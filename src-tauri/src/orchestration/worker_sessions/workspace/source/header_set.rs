@@ -3,6 +3,10 @@
 use super::*;
 use std::collections::BTreeSet;
 
+#[path = "header_discovery.rs"]
+mod discovery;
+pub(in super::super) use discovery::Index;
+
 #[derive(PartialEq, Eq)]
 pub(super) struct Extra {
     name: String,

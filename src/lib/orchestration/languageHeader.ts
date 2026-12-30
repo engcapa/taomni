@@ -43,7 +43,7 @@ export async function headerDigest(t: HeaderPreview) {
   return Array.from(new Uint8Array(value), (v) => v.toString(16).padStart(2, "0")).join("");
 }
 
-interface ReviewReply extends OperationBinding {
+export interface ReviewReply extends OperationBinding {
   status: "review";
   target: HeaderPreview;
   review: string;
@@ -61,6 +61,16 @@ export async function inspectHeader(binding: OperationBinding, subscriptionId: s
   const reply = await api.request<ReviewReply>(binding, command(subscriptionId, {
     type: "inspect", recipe: recipe.recipe, relativePath, headerName, query,
   }), 7);
+  return verifyHeaderReview(binding, subscriptionId, runId, agentId, recipe, relativePath, query, headerName, reply);
+}
+
+export async function verifyHeaderReview(binding: OperationBinding, subscriptionId: string, runId: string, agentId: string,
+  recipe: Recipe, relativePath: string, query: LanguageQuery, headerName: string, reply: ReviewReply) {
+  if (!fields(reply, 10) || reply.generation !== binding.generation || reply.taskId !== binding.taskId
+    || reply.dispatchId !== binding.dispatchId) throw new Error();
+  if (!validSub(subscriptionId) || !binding.dispatchId || !runId || !agentId || !headerAction(recipe.action)
+    || !languageRecipes.some((v) => matchesRecipe(v, recipe)) || !validQuery(recipe.action, query) || !validHeaderSelection(query)
+    || !validJobPath(relativePath, recipe) || !validHeader(relativePath, headerName)) throw new Error();
   const { target, review, expiresAtMs } = reply;
   if (reply.status !== "review" || !uuid(review) || reply.subscriptionId !== subscriptionId
     || reply.runId !== runId || reply.agentId !== agentId || !time(expiresAtMs) || expiresAtMs <= Date.now()

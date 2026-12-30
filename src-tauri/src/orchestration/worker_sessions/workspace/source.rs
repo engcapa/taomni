@@ -113,16 +113,29 @@ pub(in crate::orchestration::worker_sessions) struct Input {
     pub(super) query: Option<super::Query>,
     project: Option<project::Project>,
     header: Option<header::Header>,
+    discovery: Option<header::Index>,
 }
 
 fn read_file(root: &Path, relative: &str, epoch: u64) -> Result<(Stamp, Zeroizing<Vec<u8>>)> {
+    read_checked(root, relative, epoch, None)
+}
+
+fn read_checked(
+    root: &Path,
+    relative: &str,
+    epoch: u64,
+    expected: Option<&Stamp>,
+) -> Result<(Stamp, Zeroizing<Vec<u8>>)> {
     let name = root.join(relative);
     let current = || open_log(root, &name).map_err(|_| denied());
     let file = current()?;
     let original = Stamp::file(&file)?;
+    if expected.is_some_and(|wanted| wanted != &original) {
+        return Err(denied());
+    }
     let mut data = Zeroizing::new(Vec::with_capacity(original.size as usize));
     (&file)
-        .take(MAX_INPUT + 1)
+        .take(expected.map_or(MAX_INPUT, |stamp| stamp.size) + 1)
         .read_to_end(&mut data)
         .map_err(|_| denied())?;
     if original.size != data.len() as u64
@@ -159,10 +172,21 @@ impl Input {
         query: Option<super::Query>,
         project: Option<Vec<String>>,
     ) -> Result<Self> {
+        Self::capture_checked(access, recipe, relative, query, project, None)
+    }
+
+    fn capture_checked(
+        access: &Access,
+        recipe: Recipe,
+        relative: String,
+        query: Option<super::Query>,
+        project: Option<Vec<String>>,
+        expected: Option<&Stamp>,
+    ) -> Result<Self> {
         recipe.require(access.scope, &relative)?;
         let target = access.worktree.clone().ok_or_else(denied)?;
         let head = read_head(&target)?;
-        let (file, bytes) = read_file(&target.worktree, &relative, access.vault)?;
+        let (file, bytes) = read_checked(&target.worktree, &relative, access.vault, expected)?;
         if recipe.scope().language() != query.is_some() {
             return Err(denied());
         }
@@ -183,6 +207,7 @@ impl Input {
         };
         let input = Self {
             header: None,
+            discovery: None,
             project,
             query,
             tool: system_program(recipe.program())?,
@@ -203,6 +228,9 @@ impl Input {
             project.check(&self.target.worktree)?;
         }
         self.check_header()?;
+        if let Some(index) = &self.discovery {
+            index.check(self)?;
+        }
         let path = self.target.worktree.join(&self.relative);
         if read_head(&self.target)? != self.head
             || system_program(self.recipe.program())? != self.tool
@@ -243,6 +271,9 @@ impl Input {
         data["bytes"] = json!(self.file.size);
         data["sha256"] = json!(self.sha);
         data["timeoutMs"] = json!(super::TIMEOUT_MS);
+        if let Some(index) = &self.discovery {
+            data["discovery"] = index.preview();
+        }
         if let Some(project) = &self.project {
             data["project"] = project.preview();
         }

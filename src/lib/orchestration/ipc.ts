@@ -167,6 +167,7 @@ export interface OrchestrationSubscriptionSnapshot {
     publicHeader?: boolean;
     publicHeaders?: boolean;
     headerNavigation?: boolean;
+    headerDiscovery?: boolean;
     debugCStep?: boolean;
     debugCSteps?: boolean;
     workspaceActions?: string[];

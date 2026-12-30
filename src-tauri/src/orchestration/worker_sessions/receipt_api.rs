@@ -48,6 +48,10 @@ enum Command {
         pair: header_handoff::Request,
     },
     #[cfg(target_os = "linux")]
+    HeaderDiscovery {
+        discovery: header_discovery::Request,
+    },
+    #[cfg(target_os = "linux")]
     HeaderNavigation {
         navigation: header_navigation::Request,
     },
@@ -178,8 +182,15 @@ impl Request {
             let value = manager.take_for(dispatch, task, token, vault, endpoint)?;
             Ok(value)
         };
-        let approve = |access: Access, resource: Resource| -> Result<Value> {
+        let publish = |access: Access, resource: Resource, exclusive: bool| -> Result<Value> {
             let expires = access.deadline.min(now_ms().saturating_add(60_000));
+            #[cfg(target_os = "linux")]
+            let expires = match &resource {
+                Resource::Workspace(input) => {
+                    input.discovery_deadline().unwrap_or(expires).min(expires)
+                }
+                _ => expires,
+            };
             let pending = Arc::new(Review {
                 gate: Mutex::new(()),
                 owner: Arc::downgrade(owner),
@@ -191,7 +202,11 @@ impl Request {
             pending.check()?;
             let view = pending.preview();
             let _guard = owner.authority_guard(endpoint, vault)?;
-            manager.retain_review(pending.clone())?;
+            if exclusive {
+                manager.store_review(pending.clone(), false)?;
+            } else {
+                manager.retain_review(pending.clone())?;
+            }
             let weak = Arc::downgrade(&pending);
             tokio::spawn(async move {
                 tokio::time::sleep(Duration::from_secs(60)).await;
@@ -204,6 +219,7 @@ impl Request {
             });
             Ok(view)
         };
+        let approve = |access, resource| publish(access, resource, false);
         let mut response = match self.command {
             #[cfg(target_os = "linux")]
             Command::Tunnel { action } => {
@@ -369,6 +385,15 @@ impl Request {
                         hash_owner.or(set_owner).or(foreign_key_owner),
                     )?,
                 )?
+            }
+            #[cfg(target_os = "linux")]
+            Command::HeaderDiscovery { discovery } => {
+                if endpoint != workspace::COMMAND {
+                    return Err(denied());
+                }
+                discovery.apply(owner, access()?, |access, resource| {
+                    publish(access, resource, true)
+                })?
             }
             #[cfg(target_os = "linux")]
             Command::HeaderNavigation { navigation } => {
