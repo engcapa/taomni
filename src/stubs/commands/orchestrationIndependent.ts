@@ -8,6 +8,8 @@ type Header = Pick<Budget, "scopeKey" | "resetAtMs" | "renewalReview"> & {
   target: { runId: string }; checked: number; turns: number; ticket: string; expiresAtMs: number; limit: number;
 };
 
+const inactive = () => new URLSearchParams(location.search).get("unusedLimit") === "inactive";
+
 let pending: { group: boolean; phase: "reading" | "ready" | "checking"; header: Header; account: string } | undefined;
 
 export function resetIndependentExample() {
@@ -61,6 +63,14 @@ function evidence(header: Header, account: Budget, mode: string, group = false):
   }
   if (header.turns === 1 && mode === "restricted" && !frozen) {
     const row: IndependentAccount = { ...rows[1], state: "current" };
+    if (inactive()) {
+      return { accounts: [row], gap, ambiguous, frozen, allCurrent: true, previousFunding: "6".repeat(64),
+        payerHistory: [{ accountAlias: row.accountAlias, earlier: null }],
+        inactiveAccounts: [{ accountAlias: "1".repeat(16), provider: "claude-code", issuerAlias: "2".repeat(16),
+          earlier: { settledNano: "1500000000", remainingNano: "2500000001", turns: 2, periods: 1 },
+          limitNano: "4000000001", resetAtMs: Date.UTC(2098, 6, 1), sourceReview: "7".repeat(64) }],
+        asOfMs: Date.now(), comparison: { ...comparison, accounts: 1, windows: [{ ...comparison.windows[1], turns: 1 }] } };
+    }
     if (new URLSearchParams(window.location.search).has("unusedLimit")) {
       return { accounts: [row], gap, ambiguous, frozen, allCurrent: true, previousFunding: "6".repeat(64),
         payerHistory: [{ accountAlias: row.accountAlias, earlier: null }],
@@ -80,7 +90,8 @@ function evidence(header: Header, account: Budget, mode: string, group = false):
 export function independentFixture(operation: Record<string, unknown>, run: Budget, account: Budget) {
   const mode = independentMode();
   if (!mode || run.resetAtMs > Date.now()) throw new Error();
-  const retiring = operation.type === "recheckUnused";
+  const retiring = operation.type === "recheckUnused" || operation.type === "recheckInactive";
+  if (retiring && (operation.type === "recheckInactive") !== inactive()) throw new Error();
   const group = operation.type === "recheckGroup" || retiring;
   if (group && retiring !== new URLSearchParams(location.search).has("unusedLimit")) throw new Error();
   if (operation.type === "begin" || operation.type === "recheck" || group) {
@@ -185,7 +196,8 @@ let limited: { exitingAccounts?: string[]; group: boolean; header: Header; terms
 // the real writer and is deliberately unavailable to a browser example.
 export function restrictedFixture(op: Record<string, unknown>, run: Budget, account: Budget) {
   if (independentMode() !== "restricted" || run.resetAtMs > Date.now()) throw new Error();
-  const retiring = op.type === "recheckUnused";
+  const retiring = op.type === "recheckUnused" || op.type === "recheckInactive";
+  if (retiring && (op.type === "recheckInactive") !== inactive()) throw new Error();
   if (op.type === "begin" || op.type === "recheck" || op.type === "recheckGroup" || op.type === "recheckSubset" || retiring) {
     if (retiring !== new URLSearchParams(location.search).has("unusedLimit")) throw new Error();
     const subset = op.type === "recheckSubset";
@@ -221,11 +233,12 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
   }
   limited = { group, header, terms, exitingAccounts };
   const view = evidence(header, account, "restricted", group);
-  if (view.unusedAccounts) return { ...header, terms, ...view, status: "review", review: "8".repeat(64),
+  const leaving = view.inactiveAccounts ?? view.unusedAccounts;
+  if (leaving) return { ...header, terms, ...view, status: "review", review: "8".repeat(64),
     validUntilMs: end, consents: [
       { type: "continue", accountAlias: view.accounts[0].accountAlias, reference: "f".repeat(64),
         limitNano: "4000000001", settledNano: "1000000000", remainingNano: "3000000001", turns: 1, resetAtMs: end },
-      { type: "unused", original: view.unusedAccounts[0], reference: "a".repeat(64) },
+      { type: view.inactiveAccounts ? "inactive" : "unused", original: leaving[0], reference: "a".repeat(64) },
     ] };
   return { ...header, terms, ...view, ...(exitingAccounts ? { exitingAccounts } : {}),
     status: "review", review: "8".repeat(64), validUntilMs: end,

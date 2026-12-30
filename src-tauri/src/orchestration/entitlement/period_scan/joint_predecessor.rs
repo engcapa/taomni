@@ -10,7 +10,13 @@ pub(super) struct Previous {
     pub(super) review: String,
     count: usize,
     exits: Option<Vec<String>>,
-    retire_unused: bool,
+    retirement: Option<Retirement>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Retirement {
+    Unused,
+    Inactive,
 }
 
 impl Previous {
@@ -27,7 +33,7 @@ impl Previous {
             review: review.to_owned(),
             count: group.unwrap_or(1),
             exits: None,
-            retire_unused: false,
+            retirement: None,
         })
     }
 
@@ -57,12 +63,22 @@ impl Previous {
 
     pub(super) fn remove_unused(review: &str, count: usize) -> Result<Self> {
         let mut prior = Self::confirmed(review, Some(count))?;
-        prior.retire_unused = true;
+        prior.retirement = Some(Retirement::Unused);
         Ok(prior)
     }
 
     pub(super) fn retiring(&self) -> bool {
-        self.retire_unused
+        self.retirement.is_some()
+    }
+
+    pub(super) fn remove_inactive(review: &str, count: usize) -> Result<Self> {
+        let mut prior = Self::confirmed(review, Some(count))?;
+        prior.retirement = Some(Retirement::Inactive);
+        Ok(prior)
+    }
+
+    pub(super) fn inactive(&self) -> bool {
+        self.retirement == Some(Retirement::Inactive)
     }
 
     pub(super) fn exits(&self) -> Option<&Vec<String>> {
@@ -161,7 +177,7 @@ impl Previous {
             }
         }
         if self.retiring() {
-            let unused = source.retiring(s, &scopes, &paying, now)?;
+            let unused = source.retiring(s, &scopes, &paying, self.inactive(), now)?;
             if unused.iter().any(|entry| {
                 accounts
                     .iter()
@@ -169,7 +185,11 @@ impl Previous {
             }) {
                 return Err(changed());
             }
-            view["unusedAccounts"] = json!(unused);
+            view[if self.inactive() {
+                "inactiveAccounts"
+            } else {
+                "unusedAccounts"
+            }] = json!(unused);
         }
         if self.group().is_some() {
             view["payerHistory"] = json!(history);

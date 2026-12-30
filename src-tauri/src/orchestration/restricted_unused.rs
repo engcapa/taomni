@@ -1,7 +1,7 @@
-//! Removing a completely unused original ceiling does not require a new
-//! provider report for that login. It can never make the login eligible.
-//! Verify the original private approval and the absence of every debit,
-//! reservation, pending actor and competing account policy separately.
+//! A member with no closing turn cannot receive a new grant. Reconcile
+//! its original approval, login and private ledger independently. The
+//! never-used route refuses any past payment. The separate history route
+//! verifies every earlier pair against the immutable opening record.
 use super::*;
 use crate::orchestration::{billing_identity, budget_store::build_budget_scope_key};
 use rusqlite::params;
@@ -18,6 +18,27 @@ pub(in crate::orchestration) struct Unused {
     limit_nano: String,
     pub(in crate::orchestration) reset_at_ms: i64,
     source_review: String,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_history"
+    )]
+    earlier: Option<EarlierUse>,
+}
+
+#[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct EarlierUse {
+    settled_nano: String,
+    remaining_nano: String,
+    turns: usize,
+    periods: usize,
+}
+
+fn present_history<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<EarlierUse>, D::Error> {
+    EarlierUse::deserialize(d).map(Some)
 }
 
 // The original proof key is a full login identity, not an account label.
@@ -93,12 +114,17 @@ impl Member {
     fn unused(
         &self,
         s: &OrchestrationStore,
-        run: &str,
+        prior: &OriginalFunding,
         identity: &Identity,
         proof: &[String],
+        with_history: bool,
         now: i64,
     ) -> Result<Unused> {
-        if self.opening.is_some()
+        let run = prior
+            .scope
+            .strip_prefix("run:")
+            .ok_or_else(reset_required)?;
+        if (self.opening.is_some() && !with_history)
             || self.end <= now
             || proof.is_empty()
             || billing_admission::proof_key(identity)? != self.key
@@ -130,6 +156,56 @@ impl Member {
         if applicable != [scope.clone()] || s.budget_scope_has_unresolved_actor(&scope)? {
             return Err(reset_required());
         }
+        let earlier = if self.opening.is_some() {
+            // The prior approval was issued for the period now ending.
+            // Its opening refers to the previous close. Check that earlier
+            // period and its complete ancestry, including account row count.
+            self.recheck_opening(s, &scope, &prior.scope, prior.previous, true)?;
+            let (settled_nano, turns, periods) = self.opening_history()?;
+            Some(EarlierUse {
+                settled_nano,
+                remaining_nano: self.capacity()?.to_string(),
+                turns,
+                periods,
+            })
+        } else {
+            self.never_used(s, &scope, now)?;
+            None
+        };
+        let issuer = hash(
+            &json!([
+                "taomni.subscription.issuer-alias.v1",
+                s.generation(),
+                identity.provider,
+                identity.issuer
+            ])
+            .to_string(),
+        );
+        Ok(Unused {
+            account_alias: identity.account_alias(s.generation()),
+            provider: identity.provider.clone(),
+            issuer_alias: issuer[..16].to_owned(),
+            limit_nano: self.limit.clone(),
+            reset_at_ms: self.end,
+            earlier,
+            source_review: hash(
+                &json!([
+                    if with_history {
+                        "taomni.restricted.inactive.v1"
+                    } else {
+                        "taomni.restricted.unused.v1"
+                    },
+                    s.generation(),
+                    run,
+                    self,
+                    proof
+                ])
+                .to_string(),
+            ),
+        })
+    }
+
+    fn never_used(&self, s: &OrchestrationStore, scope: &str, now: i64) -> Result<()> {
         let isolated: bool = s
             .conn
             .query_row(
@@ -162,32 +238,7 @@ impl Member {
         {
             return Err(reset_required());
         }
-        let issuer = hash(
-            &json!([
-                "taomni.subscription.issuer-alias.v1",
-                s.generation(),
-                identity.provider,
-                identity.issuer
-            ])
-            .to_string(),
-        );
-        Ok(Unused {
-            account_alias: identity.account_alias(s.generation()),
-            provider: identity.provider.clone(),
-            issuer_alias: issuer[..16].to_owned(),
-            limit_nano: self.limit.clone(),
-            reset_at_ms: self.end,
-            source_review: hash(
-                &json!([
-                    "taomni.restricted.unused.v1",
-                    s.generation(),
-                    run,
-                    self,
-                    proof
-                ])
-                .to_string(),
-            ),
-        })
+        Ok(())
     }
 }
 
@@ -197,6 +248,7 @@ impl OriginalFunding {
         s: &OrchestrationStore,
         accounts: &[String],
         members: &[Member],
+        with_history: bool,
         now: i64,
     ) -> Result<Vec<Unused>> {
         let run = self.scope.strip_prefix("run:").ok_or_else(reset_required)?;
@@ -230,12 +282,20 @@ impl OriginalFunding {
         let keys = missing.iter().map(|m| m.key.as_str()).collect();
         let identities = witnesses(s, run, &keys, now)?;
         let mut result = Vec::new();
+        let mut turns = 0usize;
+        for m in members.iter().chain(missing.iter().copied()) {
+            turns = turns
+                .checked_add(m.billed_turns()?)
+                .filter(|n| *n <= 1024)
+                .ok_or_else(reset_required)?;
+        }
         for member in missing {
             let (identity, proof) = identities.get(&member.key).ok_or_else(reset_required)?;
-            result.push(member.unused(s, run, identity, proof, now)?);
+            result.push(member.unused(s, self, identity, proof, with_history, now)?);
         }
         result.sort_by(|a, b| a.account_alias.cmp(&b.account_alias));
-        if result.len() + members.len() != self.members.len()
+        if result.iter().any(|item| item.earlier.is_some()) != with_history
+            || result.len() + members.len() != self.members.len()
             || result
                 .windows(2)
                 .any(|rows| rows[0].account_alias == rows[1].account_alias)

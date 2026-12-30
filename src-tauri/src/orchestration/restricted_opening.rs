@@ -321,6 +321,12 @@ impl Member {
         Ok(())
     }
 
+    pub(super) fn opening_history(&self) -> Result<(String, usize, usize)> {
+        let opening = self.opening.as_ref().ok_or_else(reset_required)?;
+        let (total, turns) = opening.totals()?;
+        Ok((total.to_string(), turns, opening.earlier.len() + 1))
+    }
+
     pub(in crate::orchestration) fn billed_turns(&self) -> Result<usize> {
         self.opening
             .as_ref()

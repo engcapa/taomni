@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useT } from "../../lib/i18n";
-import { originalPayers, type IndependentEvidence, type IndependentTarget } from "../../lib/orchestration/independentPeriods";
+import { retiringMember, retirementSummary } from "./retiringMembers";
+import { departures, originalPayers, type IndependentEvidence, type IndependentTarget } from "../../lib/orchestration/independentPeriods";
 import { nanoUsd } from "../../lib/orchestration/nanoUsd";
 import type { PeriodProgress } from "../../lib/orchestration/periodScan";
 import {
@@ -54,7 +55,7 @@ export function FleetRestrictedRenewal({ subset, generation, source, prior, evid
   const progress = "progress" in stage ? stage.progress : undefined;
   const pending = stage.step === "scanning" || stage.step === "sending";
   const until = Math.min(...evidence.accounts.filter((a) => a.current).map((a) => a.reports.at(-1)!.endMs),
-    ...(evidence.unusedAccounts ?? []).map((a) => a.resetAtMs));
+    ...(departures(evidence) ?? []).map((a) => a.resetAtMs));
   const exitingAccounts = evidence.accounts.map((row) => row.accountAlias).filter((alias) => leaving.includes(alias));
   const selectionReady = !subset || (!!evidence.payerHistory && exitingAccounts.length > 0 && exitingAccounts.length < evidence.accounts.length);
   const valid = selectionReady && !!limitNano && resetAtMs > Date.now() && resetAtMs <= until;
@@ -158,10 +159,8 @@ export function FleetRestrictedRenewal({ subset, generation, source, prior, evid
 
   function decision(proposal: RestrictedReview) {
     return proposal.consents.map((item, i) => {
-      if (item.type === "unused") {
-        const account = item.original;
-        return t("orchestration.unusedMember", { provider: account.provider, account: account.accountAlias,
-          issuer: account.issuerAlias, amount: usd(account.limitNano), end: time(account.resetAtMs) });
+      if (item.type === "unused" || item.type === "inactive") {
+        return retiringMember(t, item.original, time(item.original.resetAtMs));
       }
       const a = evidence.accounts[i];
       const who = { account: a.accountAlias, issuer: a.issuerAlias, provider: a.provider };
@@ -185,10 +184,7 @@ export function FleetRestrictedRenewal({ subset, generation, source, prior, evid
     });
   }
 
-  const earlier = evidence.unusedAccounts ? t("orchestration.unusedVerified", {
-    count: originalPayers(evidence)!, paid: evidence.accounts.length, unused: evidence.unusedAccounts.length,
-    review: evidence.previousFunding!,
-  }) : subset ? t("orchestration.limitedReduced", {
+  const earlier = departures(evidence) ? retirementSummary(t, evidence) : subset ? t("orchestration.limitedReduced", {
     review: evidence.previousFunding!, remaining: evidence.accounts.length - exitingAccounts.length,
     leaving: exitingAccounts.length, count: evidence.accounts.length,
   }) : evidence.payerHistory
@@ -214,7 +210,7 @@ export function FleetRestrictedRenewal({ subset, generation, source, prior, evid
       setStage({ step: "sending" });
       const result = await confirmRestricted<Budget>(generation, review.selected, offer);
       const restricted = result.budget?.restrictedFunding;
-      if (!restricted || restricted.review !== offer.review || restricted.accounts !== offer.consents.filter((c) => c.type !== "exclude" && c.type !== "leave" && c.type !== "unused").length
+      if (!restricted || restricted.review !== offer.review || restricted.accounts !== offer.consents.filter((c) => c.type !== "exclude" && c.type !== "leave" && c.type !== "unused" && c.type !== "inactive").length
         || !matchingRenewal(result.budget, source.scopeKey, prior, resetAtMs, limitNano)) throw new Error();
       if (current(id)) onRenewed(result);
     } catch {
@@ -276,7 +272,7 @@ export function FleetRestrictedRenewal({ subset, generation, source, prior, evid
       onClick={() => void inspect(progress)}>{t("orchestration.periodScanStart")}</Button>}
     {offer && <>
       <p role="status" data-testid="fleet-limited-summary">{summary}</p>
-      {(subset || evidence.unusedAccounts) && <p data-testid="fleet-limited-reduced">{earlier}</p>}
+      {(subset || departures(evidence)) && <p data-testid="fleet-limited-reduced">{earlier}</p>}
       {decision(offer).map((text, i) => {
         const key = offer.consents[i].reference;
         return <label className="flex min-h-6 items-start gap-2" key={key}>

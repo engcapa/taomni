@@ -53,6 +53,10 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Consent {
         original: super::Unused,
         reference: String,
     },
+    Inactive {
+        original: super::Unused,
+        reference: String,
+    },
     Exclude {
         account_alias: String,
         reference: String,

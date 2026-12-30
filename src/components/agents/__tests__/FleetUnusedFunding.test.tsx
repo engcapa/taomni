@@ -51,7 +51,6 @@ async function entry(mode = "restricted", held = false) {
   expect(calls()).toHaveLength(0);
 }
 
-
 // Both historical periods and exact amounts must survive a positive receipt.
 function acknowledgement(operation: Record<string, unknown>) {
   const previous = Date.UTC(2020, 0, 1);
@@ -187,6 +186,116 @@ it.each(["missing", "retained", "false"])("requires the exit and reduced group o
       ...r, previousAccounts: 2, previousFunding: "6".repeat(64), ...(reason === "missing" ? {} : { retireUnused: reason !== "false" }),
     } };
   });
+  await act(async () => { fireEvent.click(confirm()); });
+  expect(await ready("tools-error")).toHaveTextContent("could not be verified");
+  absent("limited-active");
+  expect(writes()).toHaveLength(1);
+});
+
+async function earlierOnly(amount = "3.000000001") {
+  await entry(mode.replace("unusedLimit=1", "unusedLimit=inactive"));
+  click("inactive-check");
+  expect(await ready("inactive-exclusion")).toHaveTextContent("Earlier payments still count");
+  expect(el("unused-evidence")).toHaveTextContent("Earlier charges total USD 1.5 · Billing periods 1 · Turns 2");
+  expect(el("unused-evidence")).toHaveTextContent("remaining USD 2.500000001");
+  expect(el("unused-evidence")).not.toHaveTextContent("No reservation or payment has used");
+  absent("limited-subset");
+  click("limited-open");
+  edit("limited-amount", amount);
+  edit("limited-end", deadline);
+}
+
+async function selectEarlier() {
+  await earlierOnly();
+  click("limited-review");
+  await ready("limited-summary");
+  expect(el("limited-member-1")).toHaveFocus();
+  expect(el("limited-reduced")).toHaveTextContent("keep all earlier charges");
+  expect(el("limited-member-2").parentElement).toHaveTextContent("No payment this period");
+  click("limited-member-1");
+  expect(el("limited-agree")).toBeDisabled();
+  click("limited-member-2");
+  click("limited-agree");
+  click("limited-apply");
+  const dialog = await screen.findByTestId("confirm-dialog-message");
+  for (const part of ["Only 1 paid", "Earlier charges total USD 1.5", "remaining USD 2.500000001",
+    "3.000000001", "1".repeat(16), "6".repeat(64)]) expect(dialog).toHaveTextContent(part);
+}
+
+it("keeps original historical charges and requests only the remaining payer's capacity", async () => {
+  await selectEarlier();
+  expect(calls()[0]).toMatchObject({ type: "recheckInactive", previousAccounts: 2, previousFunding: "6".repeat(64) });
+  invoke.mockImplementationOnce(async (_, { request }) => ({
+    generation: request.generation,
+    result: { ...acknowledgement(request.action.operation), previousAccounts: 2, previousFunding: "6".repeat(64), retireInactive: true },
+  }));
+  await act(async () => { fireEvent.click(confirm()); });
+  expect(await ready("limited-active")).toHaveTextContent("1 approved");
+  expect(writes()).toHaveLength(1);
+  expect(writes()[0]).toMatchObject({ retireInactive: true, previousAccounts: 2, consents: [
+    { type: "continue", remainingNano: "3000000001" },
+    { type: "inactive", original: { earlier: { settledNano: "1500000000", remainingNano: "2500000001", periods: 1, turns: 2 } } },
+  ] });
+  expect(writes()[0]).not.toHaveProperty("retireUnused");
+});
+
+it("refuses even a single excess nanodollar and returns to the exact historical action", async () => {
+  await earlierOnly("3.000000002");
+  act(() => setLocale("zh-CN"));
+  expect(el("unused-evidence")).toHaveTextContent("已支付 1.5 美元");
+  expect(el("unused-evidence")).toHaveTextContent("剩余 2.500000001 美元");
+  click("limited-review");
+  await ready("limited-error");
+  click("limited-close");
+  await waitFor(() => expect(el("inactive-check")).toHaveFocus());
+  expect(writes()).toHaveLength(0);
+});
+
+it.each(["missing", "amount", "turns", "period", "null", "unknown", "unused"])(
+  "refuses a changed historical receipt with %s", async (reason) => {
+    await earlierOnly("1");
+    invoke.mockImplementation(async (cmd, args) => {
+      const result = await invokeOrchestration(cmd, args) as { result?: { status: string;
+        inactiveAccounts?: { earlier?: Record<string, unknown> | null }[]; consents: { type: string }[] } };
+      const r = result.result;
+      if (r?.status === "review" && r.inactiveAccounts) {
+        const row = r.inactiveAccounts[0];
+        if (reason === "missing") delete row.earlier;
+        if (reason === "amount") row.earlier!.remainingNano = "2500000002";
+        if (reason === "turns") row.earlier!.turns = 1024;
+        if (reason === "period") row.earlier!.periods = 3;
+        if (reason === "null") row.earlier = null;
+        if (reason === "unknown") row.earlier!.reference = "unexpected";
+        if (reason === "unused") r.consents[1].type = "unused";
+      }
+      return result;
+    });
+    click("limited-review");
+    await ready("limited-error");
+    absent("limited-apply");
+    expect(writes()).toHaveLength(0);
+  },
+);
+
+it.each(["permission", "vault"])("withdraws historical approval when losing %s", async (reason) => {
+  await selectEarlier();
+  const stale = confirm();
+  act(() => {
+    if (reason === "vault") vault.setState({ state: "locked", requiresUnlock: true, securityEpoch: 9 });
+    else fleet.setState({ capabilities: fleet.getState().capabilities.filter((v) => v !== "billing.restrictedInactive") });
+  });
+  await waitFor(() => expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull());
+  fireEvent.click(stale);
+  absent("limited-apply");
+  expect(writes()).toHaveLength(0);
+});
+
+it("does not accept the old never-used flag on a historical retirement receipt", async () => {
+  await selectEarlier();
+  invoke.mockImplementationOnce(async (_, { request }) => ({
+    generation: request.generation,
+    result: { ...acknowledgement(request.action.operation), previousAccounts: 2, previousFunding: "6".repeat(64), retireUnused: true },
+  }));
   await act(async () => { fireEvent.click(confirm()); });
   expect(await ready("tools-error")).toHaveTextContent("could not be verified");
   absent("limited-active");

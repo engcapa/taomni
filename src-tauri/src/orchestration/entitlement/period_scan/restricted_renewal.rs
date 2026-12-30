@@ -61,6 +61,14 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         previous_accounts: usize,
         terms: Terms,
     },
+    RecheckInactive {
+        run_id: String,
+        scope_key: String,
+        renewal_review: String,
+        previous_funding: String,
+        previous_accounts: usize,
+        terms: Terms,
+    },
     RecheckGroup {
         run_id: String,
         scope_key: String,
@@ -99,6 +107,8 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         exiting_accounts: Option<Vec<String>>,
         #[serde(default, deserialize_with = "explicit_retirement")]
         retire_unused: Option<bool>,
+        #[serde(default, deserialize_with = "explicit_retirement")]
+        retire_inactive: Option<bool>,
         consents: Vec<Consent>,
         confirmed: bool,
         restrict_dispatch: bool,
@@ -307,25 +317,42 @@ impl Offer {
             members.push(member);
         }
         let unused = if predecessor.as_ref().is_some_and(Previous::retiring) {
+            let inactive = predecessor.as_ref().is_some_and(Previous::inactive);
             let unused = original
                 .as_ref()
                 .ok_or_else(changed)?
-                .retiring(&s, &scopes, &members, now)?;
-            if view["unusedAccounts"] != json!(unused) {
+                .retiring(&s, &scopes, &members, inactive, now)?;
+            if view[if inactive {
+                "inactiveAccounts"
+            } else {
+                "unusedAccounts"
+            }] != json!(unused)
+            {
                 return Err(changed());
             }
             for account in &unused {
                 until = until.min(account.reset_at_ms);
                 let reference = hex::encode(fingerprint(&json!([
-                    "taomni.renewal.unused.v1",
+                    if inactive {
+                        "taomni.renewal.inactive.v1"
+                    } else {
+                        "taomni.renewal.unused.v1"
+                    },
                     lease.id,
                     snapshot.proof,
                     account,
                     terms
                 ])));
-                consents.push(Consent::Unused {
-                    original: account.clone(),
-                    reference,
+                consents.push(if inactive {
+                    Consent::Inactive {
+                        original: account.clone(),
+                        reference,
+                    }
+                } else {
+                    Consent::Unused {
+                        original: account.clone(),
+                        reference,
+                    }
                 });
             }
             unused
@@ -368,12 +395,17 @@ impl Offer {
         })
     }
 
+    fn inactive(&self) -> bool {
+        self.predecessor.as_ref().is_some_and(Previous::inactive)
+    }
+
     fn approved(&self, op: &Operation) -> bool {
         matches!(op,Operation::Confirm{scope_key,renewal_review,terms,consents,confirmed:true,
-              restrict_dispatch:true,review, previous_funding,previous_accounts,exiting_accounts,retire_unused,..}
+              restrict_dispatch:true,review, previous_funding,previous_accounts,exiting_accounts,retire_unused,retire_inactive,..}
               if previous_funding.as_ref()==self.predecessor.as_ref().map(|p|&p.review)
               && *previous_accounts==self.predecessor.as_ref().and_then(Previous::group)
-              && *retire_unused==(!self.unused.is_empty()).then_some(true)
+              && *retire_unused==(!self.unused.is_empty() && !self.inactive()).then_some(true)
+              && *retire_inactive==(!self.unused.is_empty() && self.inactive()).then_some(true)
               && exiting_accounts.as_ref()==self.predecessor.as_ref().and_then(Previous::exits)
               && scope_key==&self.intent.scope && renewal_review==&self.intent.renewal
               && terms==&self.terms && consents==&self.consents && review==&self.review)
@@ -436,7 +468,7 @@ impl Offer {
             if let Some(prior) = &original {
                 if fresh.unused.is_empty() {
                     prior.verify_members(s,&fresh.scopes,&fresh.members)?;
-                } else if prior.retiring(s,&fresh.scopes,&fresh.members,now)?!=fresh.unused {
+                } else if prior.retiring(s,&fresh.scopes,&fresh.members,fresh.inactive(),now)?!=fresh.unused {
                     return Err(changed());
                 }
             }
@@ -469,7 +501,7 @@ impl Offer {
                 original.as_ref().ok_or_else(changed)?.verify_members(s, &fresh.scopes, &fresh.members)?;
             }
             if !fresh.unused.is_empty()
-                && original.as_ref().ok_or_else(changed)?.retiring(s,&fresh.scopes,&fresh.members,now)?!=fresh.unused {
+                && original.as_ref().ok_or_else(changed)?.retiring(s,&fresh.scopes,&fresh.members,fresh.inactive(),now)?!=fresh.unused {
                 return Err(changed());
             }
             let current = run_budget::status(s, scope)?;
@@ -486,7 +518,7 @@ impl Offer {
             let mut receipt = json!({"status":"applied","ticket":lease.id,"review":fresh.review,"scopeKey":scope,
                 "renewalReview":fresh.intent.renewal,"terms":fresh.terms,"consents":fresh.consents,
                 "operationId":operation,"budget":current});
-            if !fresh.unused.is_empty(){receipt["retireUnused"]=json!(true);}
+            if !fresh.unused.is_empty(){receipt[if fresh.inactive(){"retireInactive"}else{"retireUnused"}]=json!(true);}
             if let Some(previous) = fresh.predecessor {
                 previous.publish_selection(&mut receipt);
                 receipt["previousFunding"] = json!(previous.review);
@@ -558,6 +590,13 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
             terms,
             ..
         }
+        | Operation::RecheckInactive {
+            run_id,
+            scope_key,
+            renewal_review,
+            terms,
+            ..
+        }
         | Operation::RecheckGroup {
             run_id,
             scope_key,
@@ -584,6 +623,14 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
                     previous_accounts,
                     ..
                 } => Some(Previous::remove_unused(
+                    previous_funding,
+                    *previous_accounts,
+                )?),
+                Operation::RecheckInactive {
+                    previous_funding,
+                    previous_accounts,
+                    ..
+                } => Some(Previous::remove_inactive(
                     previous_funding,
                     *previous_accounts,
                 )?),

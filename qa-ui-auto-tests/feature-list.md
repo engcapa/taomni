@@ -16939,6 +16939,14 @@ controls:
   selector: '[data-testid="fleet-limited-original-group"]'
   kind: display
   optional: true
+- id: fleet-inactive-check
+  selector: '[data-testid="fleet-inactive-check"]'
+  kind: interactive
+  optional: true
+- id: fleet-inactive-exclusion
+  selector: '[data-testid="fleet-inactive-exclusion"]'
+  kind: display
+  optional: true
 - id: fleet-unused-check
   selector: '[data-testid="fleet-unused-check"]'
   kind: interactive
@@ -22530,6 +22538,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R891–R895 的 TC-AGENT-209 核对历史付款与本期无出资的原组成员。本人逐个复核历史和原额度，本期出资者单独决定总额上界。真实账单、登录、退出、并发与撤权另需托管。
 
 R886–R890 的 TC-AGENT-208 覆盖独立只读任务在一个已登记的 Redis 公开集合中核对固定名称，逐项同意并绑定原任务、派发、订阅、TLS 和路由。核验取消、换序拒绝、未知回执和撤回。真实 Linux ACL、监听冲突和原 Worker 一次领取另需托管证据。
 

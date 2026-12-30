@@ -3,6 +3,8 @@
 use super::*;
 use crate::orchestration::budget_cycles::restricted::OriginalFunding;
 
+#[path = "subscription_inactive_tests.rs"]
+mod inactive;
 #[path = "subscription_subset_tests.rs"]
 mod subset;
 #[path = "subscription_unused_tests.rs"]
@@ -271,6 +273,10 @@ impl Joint {
     }
 
     fn advance(&mut self) {
+        self.advance_members(true);
+    }
+
+    fn advance_members(&mut self, second: bool) {
         let d = &self.d;
         d.owner
             .commit(|s| {
@@ -297,7 +303,9 @@ impl Joint {
             })
             .unwrap();
         self.payers[0].settle(d, 10, true);
-        self.payers[1].settle(d, 13, true);
+        if second {
+            self.payers[1].settle(d, 13, true);
+        }
         self.review = NEXT;
     }
 }

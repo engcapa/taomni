@@ -1,4 +1,8 @@
 export const directLimitEN = {
+  inactiveCheck: "Check accounts that paid only in earlier periods",
+  inactiveVerified: "Checked all {count} original accounts. Only {paid} paid in this period. Remove the other {unused} from future funding and keep all earlier charges. Previous approval {review}",
+  inactiveLimit: "Earlier payments still count. A departing account’s remaining balance cannot fund the next period.",
+  inactiveMember: "Exclude {provider} account {account} with issuer {issuer}. Earlier charges total USD {settled} · Billing periods {periods} · Turns {turns}. No payment this period. The USD {amount} limit and the remaining USD {remaining} stay with this account through {end}.",
   unusedCheck: "Check for unused original limits",
   unusedNext: "Renew with paying accounts only",
   unusedVerified: "Checked {count} original accounts. Only {paid} paid in this period. Exclude all unused limits ({unused}) from future funding. Prior approval {review}",
@@ -69,6 +73,10 @@ export const directLimitEN = {
 };
 
 export const directLimitZHCN: typeof directLimitEN = {
+  inactiveCheck: "核对仅在以往账期付款的账户",
+  inactiveVerified: "已核对原有 {count} 个账户。本期付款 {paid} 户，其余 {unused} 户下一期不再出资，保留全部历史付款。上次批准记录 {review}",
+  inactiveLimit: "本期没有付款不影响以往的扣费。退出账户的剩余额度不能用于下一期。",
+  inactiveMember: "下一期排除 {provider} 账户 {account}，签发方 {issuer}。以往 {periods} 个账期共 {turns} 回合，已支付 {settled} 美元。本期没有付款。个人限额 {amount} 美元，剩余 {remaining} 美元，仅原账户保留至 {end}。",
   unusedCheck: "核对从未动用的原个人限额",
   unusedNext: "仅使用本期出资户的余额续期",
   unusedVerified: "已核对原有 {count} 个账户，本期实际付款 {paid} 户。移除其余 {unused} 户从未动用的出资额度。上次批准记录 {review}",
