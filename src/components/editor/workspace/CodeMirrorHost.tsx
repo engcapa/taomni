@@ -36,7 +36,7 @@ export const CodeMirrorHost = memo(function CodeMirrorHost({
   fileKey = path,
   retainedFileKeys,
   viewId,
-  transactionOwner = null,
+  transactionOwner: workspaceOwner = null,
   onWorkspaceHistoryClaim,
   historyReplay = false,
   documentRevision = 0,
@@ -51,7 +51,7 @@ export const CodeMirrorHost = memo(function CodeMirrorHost({
   gitChanges = EMPTY_GIT_CHANGES,
   gitBlame = null,
   reveal,
-  readOnly = false,
+  readOnly: requestedReadOnly = false,
   onChange,
   onSave,
   onHover,
@@ -113,6 +113,11 @@ export const CodeMirrorHost = memo(function CodeMirrorHost({
   onToggleRenderedDocRaw,
   workspaceActionHost = null,
 }: CodeMirrorHostProps) {
+  // A slow open may switch tabs before its first disk snapshot arrives.
+  // Publishing the placeholder would retain an empty shared document for
+  // that key, taking precedence over the real text on the next activation.
+  const transactionOwner = documentReady ? workspaceOwner : null;
+  const readOnly = !documentReady || requestedReadOnly;
   const editor = useEditorHostRefs({
     completionController,
     viewId,
@@ -301,6 +306,7 @@ export const CodeMirrorHost = memo(function CodeMirrorHost({
   };
   useEditorViewLifetime({
     editor,
+    workspaceOwner,
     doc,
     documentReady,
     documentRevision,

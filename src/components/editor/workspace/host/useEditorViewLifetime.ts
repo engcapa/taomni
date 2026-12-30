@@ -51,6 +51,7 @@ import { editorActionGeometry } from "./editorActionGeometry";
 
 export interface UseEditorViewLifetimeContext {
   editor: ReturnType<typeof useEditorHostRefs>;
+  workspaceOwner: import("../workspaceDocumentTransactionOwner").WorkspaceDocumentTransactionOwner | null;
   doc: string;
   documentReady: boolean;
   documentRevision: number;
@@ -148,7 +149,10 @@ export function useEditorViewLifetime(context: UseEditorViewLifetimeContext) {
   } = context;
   const stateCache = useRef(new EditorStateCache());
   const ownerAtRender = editor.transactionOwnerRef.current;
-  const cacheOwner = useRef({ owner: ownerAtRender, workspaceId: clipboardWorkspaceId });
+  // A loading view has no transaction lease. The workspace still owns
+  // cached selections, folds and history for its other open documents.
+  const { workspaceOwner } = context;
+  const cacheOwner = useRef({ owner: workspaceOwner, workspaceId: clipboardWorkspaceId });
   const stateCallback = useRef({ fileKey, callback: editor.onViewStateChangeRef.current });
   if (stateCallback.current.fileKey === fileKey) stateCallback.current.callback = editor.onViewStateChangeRef.current;
 
@@ -159,11 +163,11 @@ export function useEditorViewLifetime(context: UseEditorViewLifetimeContext) {
     const sharedFileKey = editor.fileKeyRef.current;
     const sharedViewId = editor.viewIdRef.current;
     const documentPath = editor.pathRef.current;
-    if (cacheOwner.current.owner !== owner || cacheOwner.current.workspaceId !== clipboardWorkspaceId) {
+    if (cacheOwner.current.owner !== workspaceOwner || cacheOwner.current.workspaceId !== clipboardWorkspaceId) {
       stateCache.current.clear();
     }
-    cacheOwner.current = { owner, workspaceId: clipboardWorkspaceId };
-    const cached = stateCache.current.take(sharedFileKey, documentPath);
+    cacheOwner.current = { owner: workspaceOwner, workspaceId: clipboardWorkspaceId };
+    const cached = documentReady ? stateCache.current.take(sharedFileKey, documentPath) : undefined;
     const initialLanguage = cached ? context.languageCompartment.current.get(cached.state) : undefined;
     const callback = { fileKey, callback: editor.onViewStateChangeRef.current };
     stateCallback.current = callback;
@@ -690,7 +694,7 @@ export function useEditorViewLifetime(context: UseEditorViewLifetimeContext) {
       }
       if (owner && sharedFileKey) owner.releaseView(sharedFileKey, sharedViewId);
     };
-  }, [fileKey, viewId, ownerAtRender, workspaceActionHost, clipboardWorkspaceId]);
+  }, [fileKey, viewId, ownerAtRender, workspaceOwner, workspaceActionHost, clipboardWorkspaceId]);
   useEffect(() => stateCache.current.retain(context.retainedFileKeys), [context.retainedFileKeys, fileKey]);
   useEffect(() => () => {
     editor.viewRef.current?.destroy();

@@ -4,6 +4,8 @@ description: >-
   TASK-00B and TASK-01C. Delay a real HTML file open with a Linux kernel
   lease. Open notes while the HTML read is pending. Both files must settle
   once, and the later selection must stay active until the user returns.
+  Switch back to notes and return to the HTML source a second time. Both
+  tabs must retain their own text without opening either file again.
 modes: [native]
 native_platforms: [Linux]
 covers: [F-WS-2, F25.1, F25.3, F11.2, F-BROWSER-1]
@@ -64,6 +66,21 @@ steps:
 - wait_for: '[data-testid="code-workspace-editor"] .cm-content > .cm-line:nth-child(5)'
 - assert_text_equals: {selector: '[data-testid="code-workspace-editor"] .cm-content > .cm-line:nth-child(4)', equals: '<body><h1>Ordinary HTML document</h1></body>'}
 - assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-preview"], [data-testid="browser-workspace"]', equal: 0}
+- assert_text_equals: {selector: '[data-testid="code-workspace-editor"] .cm-content > .cm-line:first-child', equals: '<!doctype html>'}
+- assert_text_equals: {selector: '[data-testid="code-workspace-editor"] .cm-content > .cm-line:nth-child(5)', equals: '</html>'}
+- click: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$="/notes.txt"] [role="tab"]'
+- wait_for: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$="/notes.txt"][data-active="true"]'
+- wait_for: '[data-testid="code-workspace-editor"] .cm-content > .cm-line:nth-child(2)'
+- assert_text_equals: {selector: '[data-testid="code-workspace-editor"] .cm-content > .cm-line:first-child', equals: Weekly notes}
+- assert_text_equals: {selector: '[data-testid="code-workspace-editor"] .cm-content > .cm-line:nth-child(2)', equals: 'Meeting at 10:30'}
+- click: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$="/page.html"] [role="tab"]'
+- wait_for: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$="/page.html"][data-active="true"]'
+- wait_for: '[data-testid="code-workspace-editor"] .cm-content > .cm-line:nth-child(5)'
+- assert_text_equals: {selector: '[data-testid="code-workspace-editor"] .cm-content > .cm-line:nth-child(2)', equals: '<html lang="en">'}
+- assert_text_equals: {selector: '[data-testid="code-workspace-editor"] .cm-content > .cm-line:nth-child(3)', equals: '<head><title>Public page</title></head>'}
+- assert_text_equals: {selector: '[data-testid="code-workspace-editor"] .cm-content > .cm-line:nth-child(4)', equals: '<body><h1>Ordinary HTML document</h1></body>'}
+- assert_text_equals: {selector: '[data-testid="code-workspace-editor"] .cm-content > .cm-line:nth-child(5)', equals: '</html>'}
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-preview"], [data-testid="browser-workspace"]', equal: 0}
 - linux_workspace_html_read: settled
 - screenshot: completed-html-source.png
 - assert_no_runtime_errors: null
@@ -85,7 +102,7 @@ verification:
   - id: V-01-SETTLED
     requirement: Completion cannot steal selection or strand the source editor on a loading state.
     ui_standard: [UI-SRF-01, UI-TAB-01]
-    actions: [19, 28]
+    actions: [19, 28, 35, 40]
     checkpoints:
     - {step: 24, expectation: Notes remain active after the HTML callback.}
     - {step: 25, expectation: The original notes text survives background completion.}
@@ -93,9 +110,20 @@ verification:
     - {step: 29, expectation: User selection returns to that document.}
     - {step: 31, expectation: The body line is the original HTML source including literal tags.}
     - {step: 32, expectation: No HTML preview or online engine was opened.}
-    - {step: 33, expectation: Both original IPC reads succeeded without retry and disk bytes match.}
-    - {step: 35, expectation: No renderer error or crash occurred.}
-    results: [24, 25, 26, 29, 31, 32, 33, 35]
+    - {step: 33, expectation: The first line is the original doctype.}
+    - {step: 34, expectation: The closing tag is present.}
+    - {step: 36, expectation: Selection returns to notes on request.}
+    - {step: 38, expectation: The notes heading remains intact.}
+    - {step: 39, expectation: The second note line remains intact.}
+    - {step: 41, expectation: The same HTML tab becomes active again.}
+    - {step: 43, expectation: The HTML tag retains its language attribute.}
+    - {step: 44, expectation: The literal head and title are visible.}
+    - {step: 45, expectation: The body survives a second tab switch.}
+    - {step: 46, expectation: The closing tag is still present.}
+    - {step: 47, expectation: Both switches stayed in the source editor.}
+    - {step: 48, expectation: Both original IPC reads succeeded without retry and disk bytes match.}
+    - {step: 50, expectation: No renderer error or crash occurred.}
+    results: [24, 25, 26, 29, 31, 32, 33, 34, 36, 38, 39, 41, 43, 44, 45, 46, 47, 48, 50]
   native:
   - {check: Real Linux file lease and callback order, method: automated, reason: The browser VFS cannot exercise kernel leases or native read workers.}
   visual:
