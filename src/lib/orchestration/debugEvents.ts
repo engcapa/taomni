@@ -1,9 +1,10 @@
-// Verified directory, DOCX, DAP and marked header events update private receipts. Replacing the
+// Verified HBase flags, directory, DOCX, DAP and marked header events update private receipts. Replacing the
 // subscription in response to that very receipt would revoke its owner.
 // The panel reads authoritative status separately. Never infer a grant,
 // a debugger result or a change of task state from a notification.
 import type { OrchestrationResponse, OrchestrationRun, OrchestrationTask } from "./ipc";
 import { canApproveLocal, debugStep, headerNavigation, headerRename, localAction, publicDirectory, publicWordTable } from "./localPlan";
+import { databaseTask, hbaseFlagsAction, selectedDatabase } from "./databaseSession";
 import { fields, time, uuid } from "./workerOperation";
 
 interface Snapshot {
@@ -60,13 +61,16 @@ export function debugEventCursor(
     || BigInt(snapshot.watermarkSeq) + BigInt(events.length) !== BigInt(response.seq)) return;
   const selected = snapshot.tasks.filter((task) => task.id === snapshot.selectedTaskId);
   const task = selected[0];
-  const action = localAction(task?.requestedScope);
+  const flags = selectedDatabase(task?.requestedScope) === hbaseFlagsAction;
+  const action = flags ? hbaseFlagsAction : localAction(task?.requestedScope);
   const preview = action === "lsp.rename";
-  if (!preview && action !== publicDirectory && action !== publicWordTable && action !== debugStep && action !== "lsp.definition" && action !== "lsp.references") return;
-  const headerJob = action !== debugStep && action !== publicWordTable && action !== publicDirectory;
+  if (action !== hbaseFlagsAction && !preview && action !== publicDirectory && action !== publicWordTable && action !== debugStep && action !== "lsp.definition" && action !== "lsp.references") return;
+  const headerJob = action !== hbaseFlagsAction && action !== debugStep && action !== publicWordTable && action !== publicDirectory;
   if (headerJob && !snapshot.capabilities.includes(preview ? headerRename : headerNavigation)) return;
   if (selected.length !== 1 || !task || task.planOnly || task.state !== "running" || task.dispatchState !== "active"
-    || task.slotHeld !== true || !task.activeDispatchId || !task.runId || task.operationId || !canApproveLocal(task, snapshot.capabilities, action)
+    || task.slotHeld !== true || !task.activeDispatchId || !task.runId || task.operationId
+    || !(action === hbaseFlagsAction ? databaseTask(task, snapshot.capabilities)
+      : canApproveLocal(task, snapshot.capabilities, action))
     || snapshot.tasks.some((item) => item !== task && item.activeDispatchId === task.activeDispatchId)
     || snapshot.runs.filter((run) => run.id === task.runId).length !== 1
     || !snapshot.runs.some((run) => run.id === task.runId && run.state === "active")) return;

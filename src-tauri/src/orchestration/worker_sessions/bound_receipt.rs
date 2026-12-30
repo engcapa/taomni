@@ -67,6 +67,10 @@ impl Operation {
     pub(super) fn verify_oracle_stop(&self, store: &OrchestrationStore) -> Result<()> {
         self.verify_http_stop(store, Scope::OracleColumns)
     }
+    #[cfg(target_os = "linux")]
+    pub(super) fn verify_hbase_flags_stop(&self, store: &OrchestrationStore) -> Result<()> {
+        self.verify_http_stop(store, Scope::HbaseFlags)
+    }
 
     #[cfg(target_os = "linux")]
     fn verify_http_stop(&self, store: &OrchestrationStore, scope: Scope) -> Result<()> {

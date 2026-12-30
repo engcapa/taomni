@@ -22,6 +22,7 @@ pub(crate) fn supports(command: &str) -> bool {
             | "presto-describe"
             | "sqlserver-describe"
             | "oracle-describe"
+            | "hbase-flags"
             | "browser-follow"
             | "browser-snapshot"
             | "local-chat-result"

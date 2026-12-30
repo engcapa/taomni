@@ -1,3 +1,5 @@
+import { checkAssignment, validFlagAssignment, type HbaseFlagsTarget } from "./hbaseFlagsTarget";
+export type { HbaseFlagsTarget };
 import { engineValid, type ForeignKeyTarget, type MariaTarget, type ClickhouseTarget, type StarrocksTarget, type TrinoTarget, type PrestoTarget, type SqlserverTarget, type OracleTarget, type PanweiTarget, type PgStatsTarget, type SqlTarget } from "./sqlTargets";
 import { fields, operationApi, time, uuid, type OperationBinding } from "./workerOperation";
 import type { OrchestrationTask } from "./ipc";
@@ -10,13 +12,13 @@ export { type ForeignKeyTarget, type MariaTarget, type ClickhouseTarget, type St
 import {
   databaseAction, pgStatsAction, pgForeignKeyAction, pgIndexesAction, mysqlIndexesAction,
   mariaAction, panweiAction, clickhouseAction, starrocksAction, trinoAction, prestoAction, sqlserverAction, oracleAction, mysqlAction,
-  hbaseAction, redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction,
+  hbaseAction, hbaseFlagsAction, redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction,
   redisSetAction, type DatabaseAction, selectedDatabase, canPlanDatabase,
 } from "./databaseActions";
 export {
   databaseAction, pgStatsAction, pgForeignKeyAction, pgIndexesAction, mysqlIndexesAction,
   mariaAction, panweiAction, clickhouseAction, starrocksAction, trinoAction, prestoAction, sqlserverAction, oracleAction, mysqlAction,
-  hbaseAction, redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction,
+  hbaseAction, hbaseFlagsAction, redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction,
   redisSetAction, healthAction, sshRevisionAction, sftpTextAction, sftpReleaseAction,
   sftpVerifyAction, objectListAction, objectSizeAction, objectFieldsAction, objectVerifyAction,
   databaseOptions, type DatabaseAction, databaseActions, objectAction, remoteAction,
@@ -51,7 +53,7 @@ interface HbaseTarget extends Omit<DatabaseEndpoint, "serverMajor"> {
   };
 }
 
-export type DatabaseTarget = SqlTarget | RedisTarget | HbaseTarget;
+export type DatabaseTarget = SqlTarget | RedisTarget | HbaseTarget | HbaseFlagsTarget;
 
 export interface DatabaseCatalog {
   targets: DatabaseTarget[];
@@ -118,6 +120,7 @@ function hbaseValid(t: HbaseTarget) {
 
 async function checkStatusCell(target: DatabaseTarget) {
   if (target.engine !== "hbase") return;
+  if ("hbaseFlags" in target) throw new Error();
   const pin = target.hbase;
   const scope = ["taomni.hbase.flag.v1", pin.serviceId, target.environment, target.principal, pin.namespace,
     pin.table, pin.row, pin.family, pin.qualifier].join("\0");
@@ -126,7 +129,7 @@ async function checkStatusCell(target: DatabaseTarget) {
 }
 
 function actionOf(t: DatabaseTarget) {
-  if (t.engine === "hbase") return hbaseAction;
+  if (t.engine === "hbase") return "hbaseFlags" in t ? hbaseFlagsAction : hbaseAction;
   if (t.engine === "redis") {
     if (t.redis.projection === "setMembers") return redisSetAction;
     if (t.redis.projection === "hashFlags") return redisHashAction;
@@ -151,13 +154,17 @@ function targetValid(t: DatabaseTarget) {
     || typeof t.targetRef !== "string" || !/^[a-f0-9]{64}$/.test(t.targetRef)
     || !hostname(t.host) || !port(t.port)
     || !identifier(t.id) || !identifier(t.principal) || t.principal.startsWith("pg_") || t.principal === "postgres") return false;
-  if (t.engine === "hbase") return hbaseValid(t);
+  if (t.engine === "hbase") return "hbaseFlags" in t ? validFlagAssignment(t) : hbaseValid(t);
   if (!Number.isInteger(t.serverMajor)) return false;
   if (t.engine === "redis") return redisValid(t);
   return engineValid(t, hostname) && [t.database, t.schema, t.table].every(identifier)
     && !t.schema.startsWith("pg_") && t.schema !== "information_schema"
     && Array.isArray(t.columns) && (!!t.relationStats || t.columns.length > 0) && t.columns.length <= 128
     && t.columns.every(identifier) && new Set(t.columns).size === t.columns.length;
+}
+
+export function validHbaseFlags(t: DatabaseTarget): t is HbaseFlagsTarget {
+  return targetValid(t) && t.engine === "hbase" && "hbaseFlags" in t;
 }
 
 export function validPanwei(target: DatabaseTarget): target is PanweiTarget {
@@ -349,13 +356,27 @@ export async function readDatabaseCatalog(binding: DatabaseBinding, action: Data
     }
   }
   if (action === hbaseAction) await Promise.all(targets.map(checkStatusCell));
+  if (action === hbaseFlagsAction) {
+    const unique = new Set<string>();
+    await Promise.all(targets.map(async (target) => {
+      if (!validHbaseFlags(target)) throw new Error();
+      const p = target.hbaseFlags;
+      [target.host, target.principal, p.serviceId, p.clusterId, p.certificateSha256, p.principalSha256, p.tokenSha256]
+        .forEach((key, i) => {
+          const item = JSON.stringify([i, key]);
+          if (unique.has(item)) throw new Error();
+          unique.add(item);
+        });
+      await checkAssignment(target);
+    }));
+  }
   return { targets, route };
 }
 
 export async function reviewDatabase(binding: DatabaseBinding, selected: DatabaseTarget, route: DatabaseRoute, hashOwner?: string) {
   if (!targetValid(selected) || !validDatabaseRoute(route)) throw new Error();
   const action = actionOf(selected);
-  if (action === oracleAction || action === sqlserverAction || action === prestoAction || action === trinoAction || action === starrocksAction || action === clickhouseAction || action === panweiAction || action === mariaAction || action === pgStatsAction
+  if (action === hbaseFlagsAction || action === oracleAction || action === sqlserverAction || action === prestoAction || action === trinoAction || action === starrocksAction || action === clickhouseAction || action === panweiAction || action === mariaAction || action === pgStatsAction
     || action === redisSetAction || action === pgForeignKeyAction) throw new Error();
   const hash = actionOf(selected) === redisHashAction;
   if (hash ? (!hashOwner || hashOwner.length > 128 || !binding.dispatchId) : hashOwner !== undefined) throw new Error();

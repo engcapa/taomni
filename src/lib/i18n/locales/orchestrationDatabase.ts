@@ -6,6 +6,7 @@ import { trinoEN, trinoZHCN } from "./orchestrationTrino";
 import { prestoEN, prestoZHCN } from "./orchestrationPresto";
 import { sqlserverEN, sqlserverZHCN } from "./orchestrationSqlserver";
 import { oracleEN, oracleZHCN } from "./orchestrationOracle";
+import { hbaseFlagsEN, hbaseFlagsZHCN } from "./orchestrationHbaseFlags";
 import { pgStatsEN, pgStatsZHCN } from "./orchestrationPgStats";
 
 export const databaseEN = {
@@ -17,6 +18,7 @@ export const databaseEN = {
   ...prestoEN,
   ...sqlserverEN,
   ...oracleEN,
+  ...hbaseFlagsEN,
   ...pgStatsEN,
   sqliteTitle: "SQLite table approvals",
   sqliteHint: "Select one approval to check its use. This check does not reopen the file or request another read. Only approvals with local evidence are listed.",
@@ -196,6 +198,7 @@ export const databaseZHCN: Record<keyof typeof databaseEN, string> = {
   ...prestoZHCN,
   ...sqlserverZHCN,
   ...oracleZHCN,
+  ...hbaseFlagsZHCN,
   ...pgStatsZHCN,
   sqliteTitle: "SQLite 表结构授权",
   sqliteHint: "请选择一项授权核对使用情况。核对时不会打开文件或重新申请读取。仅列出带有本机核对记录的授权。",

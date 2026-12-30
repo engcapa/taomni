@@ -36,6 +36,7 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                     | REDIS_HASH_FLAGS
                     | REDIS_SET_MEMBERS
                     | HBASE_GET
+                    | HBASE_FLAGS
                     | REVISION
                     | TUNNEL_HEALTH
                     | SFTP_VERIFY
@@ -212,7 +213,8 @@ impl OrchestrationService {
                     || !trino::bound(approval,output)
                     || !presto::bound(approval,output)
                     || !sqlserver::bound(approval,output)
-                    || !oracle::bound(approval,output) {
+                    || !oracle::bound(approval,output)
+                    || !hbase_flags::bound(approval,output) {
                     return Err(denied());
                 }
                 if access.scope==Scope::PostgresForeignKey &&
@@ -271,6 +273,20 @@ impl OrchestrationService {
         #[cfg(target_os = "linux")]
         if access.scope == Scope::Debug {
             approval.debug_sample()?.verify_owner(self)?;
+        }
+        if access.scope == Scope::HbaseFlags {
+            // Never release even a ready response to a replacement owner.
+            // A consumed result lost at this boundary cannot be replayed.
+            let grant = approval
+                .remote()
+                .map_err(|_| denied())?
+                .selection_grant
+                .as_ref()
+                .ok_or_else(denied)?;
+            if !grant.belongs_to(access.scope, &op.id) {
+                return Err(denied());
+            }
+            return self.with_owner_subscription(grant.subscriber(), || Ok(response));
         }
         if access.scope == Scope::WordTable {
             let Resource::Workbook(input) = &approval.resource else {

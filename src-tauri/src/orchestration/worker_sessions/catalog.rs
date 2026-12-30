@@ -78,6 +78,12 @@ pub(super) struct Target {
     pub redis: Option<RedisPin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hbase: Option<super::hbase::Pin>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "super::hbase_flags::requested"
+    )]
+    pub hbase_flags: Option<super::hbase_flags::Pin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ssh: Option<super::ssh::Pin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -225,6 +231,9 @@ fn uuid(s: &str) -> bool {
     uuid::Uuid::parse_str(s).is_ok_and(|id| !id.is_nil() && id.to_string() == s)
 }
 
+#[path = "catalog_preview.rs"]
+mod preview;
+
 impl Target {
     pub(super) fn scope(&self) -> Scope {
         match self.engine {
@@ -249,6 +258,7 @@ impl Target {
                 Some(RedisProjection::Keys) => Scope::RedisKeys,
                 Some(RedisProjection::Boolean) | None => Scope::RedisFlag,
             },
+            Engine::Hbase if self.hbase_flags.is_some() => Scope::HbaseFlags,
             Engine::Hbase => Scope::HbaseFlag,
             Engine::Ssh if self.ssh.as_ref().is_some_and(|pin| pin.health.is_some()) => {
                 Scope::TunnelHealth
@@ -287,7 +297,9 @@ impl Target {
                 && (self.engine != Engine::Mysql || !super::indexes::mysql_supported(self)))
             || self.engine.remote() != self.ssh.is_some()
             || self.engine.storage() != self.object.is_some()
-            || (self.engine == Engine::Hbase) != self.hbase.is_some()
+            || (self.engine == Engine::Hbase)
+                != (self.hbase.is_some() || self.hbase_flags.is_some())
+            || self.hbase.is_some() && self.hbase_flags.is_some()
             || (self.engine == Engine::Mariadb) != self.mariadb.is_some()
             || (self.engine == Engine::Panweidb) != self.panwei.is_some()
             || (self.engine == Engine::Clickhouse) != self.clickhouse.is_some()
@@ -327,6 +339,9 @@ impl Target {
                             && id != self.session_id
                             && self.account_label().len() <= 256
                     })
+            }
+            Engine::Hbase if self.hbase_flags.is_some() => {
+                super::hbase_flags::approved(self).is_ok()
             }
             Engine::Hbase => self.hbase.as_ref().is_some_and(|p| p.valid(self)),
             Engine::Redis => {
@@ -374,6 +389,7 @@ impl Target {
                         | Scope::TunnelHealth
                         | Scope::RedisHashFlags
                         | Scope::RedisSetMembers
+                        | Scope::HbaseFlags
                 ) {
                     "public"
                 } else {
@@ -447,82 +463,6 @@ impl Target {
         }
     }
 
-    pub(super) fn preview(&self) -> Value {
-        if let Some(pin) = &self.object {
-            return pin.preview(self);
-        }
-        if let Some(pin) = &self.ssh {
-            if matches!(
-                self.scope(),
-                Scope::SftpRelease | Scope::SftpPublicText | Scope::TunnelHealth
-            ) {
-                return json!({"id":self.id,"targetRef":self.digest(),"engine":self.engine,"environment":self.environment,
-                    "host":self.host,"port":self.port,"principal":self.principal,"ssh":pin,"classification":self.classification});
-            }
-            let mut ssh = json!(pin);
-            if let Some(auth) = &pin.authenticator {
-                ssh["authenticator"] = json!(auth.scheme);
-            }
-            return json!({"id":self.id,"targetRef":self.digest(),"engine":self.engine,"environment":self.environment,
-                "host":self.host,"port":self.port,"principal":self.principal,"ssh":ssh});
-        }
-        if let Some(pin) = &self.hbase {
-            return pin.preview(self);
-        }
-        if let Some(pin) = &self.redis {
-            let mut view = json!({"id":self.id,"targetRef":self.digest(),"engine":self.engine,"environment":self.environment,
-                "host":self.host,"port":self.port,"serverMajor":self.server_major,"principal":self.principal,"redis":pin});
-            if self.scope().reviewed_redis() {
-                view["classification"] = json!(self.classification);
-            }
-            return view;
-        }
-        let mut preview = json!({"id":self.id,"targetRef":self.digest(),"engine":self.engine,
-            "environment":self.environment,"host":self.host,"port":self.port,"serverMajor":self.server_major,
-            "database":self.database,"schema":self.schema,"table":self.table,
-            "principal":self.principal,"columns":self.columns});
-        if let Some(stats) = &self.relation_stats {
-            preview["relationStats"] = json!(stats);
-        }
-        if let Some(key) = &self.foreign_key {
-            preview["foreignKey"] = json!(key);
-        }
-        if !self.indexes.is_empty() {
-            preview["indexes"] = json!(self.indexes);
-        }
-        if !self.mysql_indexes.is_empty() {
-            preview["mysqlIndexes"] = json!(self.mysql_indexes);
-        }
-        if let Some(pin) = &self.mysql {
-            preview["mysql"] = json!(pin)
-        }
-        if let Some(pin) = &self.mariadb {
-            preview["mariadb"] = json!(pin)
-        }
-        if let Some(pin) = &self.panwei {
-            preview["panwei"] = json!(pin)
-        }
-        if let Some(pin) = &self.clickhouse {
-            preview["clickhouse"] = json!(pin)
-        }
-        if let Some(pin) = &self.starrocks {
-            preview["starrocks"] = json!(pin)
-        }
-        if let Some(pin) = &self.trino {
-            preview["trino"] = json!(pin)
-        }
-        if let Some(pin) = &self.presto {
-            preview["presto"] = json!(pin)
-        }
-        if let Some(pin) = &self.sqlserver {
-            preview["sqlserver"] = json!(pin)
-        }
-        if let Some(pin) = &self.oracle {
-            preview["oracle"] = json!(pin)
-        }
-        preview
-    }
-
     fn reference(&self) -> String {
         format!("vault:{}", self.credential_id)
     }
@@ -556,6 +496,7 @@ pub(super) fn parse(raw: &str) -> Result<Vec<Target>> {
                         || super::presto::overlaps(target, other)
                         || super::sqlserver::overlaps(target, other)
                         || super::oracle::overlaps(target, other)
+                        || super::hbase_flags::overlaps(target, other)
                         || (other.principal.eq_ignore_ascii_case(&target.principal)
                             && ((other.host.eq_ignore_ascii_case(&target.host)
                                 && other.port == target.port)
@@ -710,7 +651,11 @@ impl Source {
             && !vault
                 .has_oracle_reader(&target.digest())
                 .map_err(|_| denied())?)
-            || target.engine == Engine::Hbase
+            || target.hbase_flags.is_some()
+                && !vault
+                    .has_hbase_flags_reader(&target.digest())
+                    .map_err(|_| denied())?
+            || target.hbase.is_some()
                 && !vault
                     .has_hbase_reader(&target.digest())
                     .map_err(|_| denied())?;

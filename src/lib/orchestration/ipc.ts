@@ -212,6 +212,7 @@ export interface OrchestrationSubscriptionSnapshot {
     oracleMetadata?: boolean;
     mysqlIndexes?: boolean;
     hbaseFlag?: boolean;
+    hbaseFlags?: boolean;
     redisKeys?: boolean;
     redisFlag?: boolean;
     redisCounters?: boolean;

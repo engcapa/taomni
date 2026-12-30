@@ -447,6 +447,7 @@ jobs:
             "$jdk/bin/javac" --release 17 -proc:none -d "$reader_dir" ../scripts/agent-hbase/FlagPolicy{,Test}.java
             "$jdk/bin/java" -ea -cp "$reader_dir" com.taomni.agent.hbase.FlagPolicyTest | tee ../evidence/hbase-policy.log
             grep -Fx 'HBase flag policy, grants and framing passed' ../evidence/hbase-policy.log
+            bash ../.github/scripts/qa-orchestration-hbase-policy.sh
           )
           timeout 10m python tests/fixtures/hbase-session.py 2>&1 | tee ../evidence/hbase-session.log
           grep -F 'orchestration_native_hbase_leaf_mismatch_exposes_no_http_request ... ok' ../evidence/hbase-session.log

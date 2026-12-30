@@ -30,6 +30,7 @@ pub(super) fn status(item: &Value) -> bool {
                     | presto::ACTION
                     | sqlserver::ACTION
                     | oracle::ACTION
+                    | hbase_flags::ACTION
                     | MYSQL
                     | KEYS
                     | FLAG

@@ -52,6 +52,7 @@ pub(super) enum Projection {
     PrestoColumns(super::presto::Observation),
     SqlserverColumns(super::sqlserver::Observation),
     OracleColumns(super::oracle::Observation),
+    HbaseFlags(super::hbase_flags::Observation),
     Keys(Vec<usize>),
     Flag(bool),
     HbaseFlag(super::hbase::Flag),
@@ -84,6 +85,7 @@ impl Projection {
             (Self::PrestoColumns(value), Scope::PrestoColumns) => value.response(t, id),
             (Self::SqlserverColumns(value), Scope::SqlserverColumns) => value.response(t, id),
             (Self::OracleColumns(value), Scope::OracleColumns) => value.response(t, id),
+            (Self::HbaseFlags(value), Scope::HbaseFlags) => value.response(t, id),
             (Self::Indexes(rows), Scope::PostgresIndexes | Scope::MysqlIndexes) => {
                 super::indexes::response(rows, t, id)
             }

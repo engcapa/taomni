@@ -12,6 +12,9 @@ impl Source {
             }
             let token = match self.target.engine {
                 Engine::Oracle => vault.oracle_reader(&self.target.digest()),
+                Engine::Hbase if self.target.hbase_flags.is_some() => {
+                    vault.hbase_flags_reader(&self.target.digest())
+                }
                 Engine::Hbase => vault.hbase_reader(&self.target.digest()),
                 _ => return Err(denied()),
             }

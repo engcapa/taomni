@@ -29,6 +29,7 @@ pub(crate) mod dev_profiles;
 mod engine;
 mod foreign_key;
 mod hbase;
+mod hbase_flags;
 #[cfg(target_os = "linux")]
 mod header_discovery;
 #[cfg(target_os = "linux")]
@@ -53,6 +54,8 @@ mod oracle;
 mod owner_db;
 mod panwei;
 mod presto;
+#[cfg(target_os = "linux")]
+mod reader_http;
 mod relation_stats;
 mod selection_approval;
 mod sqlserver;
@@ -124,6 +127,7 @@ pub(super) const SFTP_RELEASE: &str = "sftp.read_release";
 pub(super) const SFTP_VERIFY: &str = "sftp.verify_file";
 pub(crate) const COMMAND: &str = "orchestration_database_session";
 pub(super) const HBASE_GET: &str = "hbase.get";
+pub(super) const HBASE_FLAGS: &str = "hbase.get_flags";
 pub(super) const REDIS_KEYS: &str = "redis.list_keys";
 pub(super) const REDIS_GET: &str = "redis.get";
 pub(super) const REDIS_COUNTERS: &str = "redis.get_counters";
@@ -559,7 +563,8 @@ impl Operation {
                     || !trino::bound(review,&projection)
                     || !presto::bound(review,&projection)
                     || !sqlserver::bound(review,&projection)
-                    || !oracle::bound(review,&projection) {
+                    || !oracle::bound(review,&projection)
+                    || !hbase_flags::bound(review,&projection) {
                     return Err(denied());
                 }
                 if review.access.scope==Scope::PostgresForeignKey &&

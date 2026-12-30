@@ -23,6 +23,7 @@ pub(super) use routing::supports;
 use web::{FOLLOW, SNAPSHOT};
 pub(crate) mod directory;
 mod foreign_key;
+mod hbase_flags;
 mod indexes;
 mod language;
 mod listing;
@@ -245,6 +246,7 @@ pub(super) fn parse(
         ("presto-describe", Some(id)) => presto::request(id, &seen).ok_or_else(invalid)?,
         ("sqlserver-describe", Some(id)) => sqlserver::request(id, &seen).ok_or_else(invalid)?,
         ("oracle-describe", Some(id)) => oracle::request(id, &seen).ok_or_else(invalid)?,
+        ("hbase-flags", Some(id)) => hbase_flags::request(id, &seen).ok_or_else(invalid)?,
         ("mysql-indexes", Some(id)) => json!({"action":MYSQL_INDEXES,"operationId":id}),
         ("postgres-indexes", Some(id)) => json!({"action":PG_INDEXES,"operationId":id}),
         ("postgres-stats", Some(id)) => relation_stats::request(id, &seen).ok_or_else(invalid)?,
@@ -280,6 +282,7 @@ pub(super) fn expected(params: &Value) -> Option<Value> {
                 | presto::ACTION
                 | sqlserver::ACTION
                 | oracle::ACTION
+                | hbase_flags::ACTION
                 | MYSQL
                 | KEYS
                 | FLAG
@@ -434,6 +437,7 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
         Some(presto::ACTION) => presto::valid(expected, body),
         Some(sqlserver::ACTION) => sqlserver::valid(expected, body),
         Some(oracle::ACTION) => oracle::valid(expected, body),
+        Some(hbase_flags::ACTION) => hbase_flags::valid(expected, body),
         Some(PG_INDEXES | MYSQL_INDEXES) => indexes::valid(expected, body),
         Some(DESCRIBE | MYSQL) => {
             let mut names = std::collections::HashSet::new();

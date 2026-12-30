@@ -6,6 +6,8 @@ use super::*;
 mod clickhouse_cases;
 #[path = "foreign_key_hosted.rs"]
 mod foreign_key_cases;
+#[path = "hbase_flags_hosted.rs"]
+mod hbase_flags_cases;
 #[path = "maria_hosted.rs"]
 mod maria_cases;
 #[path = "oracle_hosted.rs"]

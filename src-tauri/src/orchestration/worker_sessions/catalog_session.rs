@@ -60,6 +60,8 @@ impl Target {
             pin.session(self, &options)
         } else if let Some(pin) = &self.oracle {
             pin.session(self, &options)
+        } else if let Some(pin) = &self.hbase_flags {
+            pin.session(&options)
         } else if let Some(pin) = &self.hbase {
             pin.session(&options)
         } else if self.engine == Engine::Redis {

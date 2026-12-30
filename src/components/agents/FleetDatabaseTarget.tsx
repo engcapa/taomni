@@ -12,6 +12,10 @@ export function table(target: Target) {
   if ("object" in target) return target.object.bucket + "/" + (target.object.key ?? target.object.prefix);
   if ("ssh" in target) return target.engine === "ssh" ? target.ssh.root : "/" + target.ssh.fileName;
   if (target.engine === "hbase") {
+    if ("hbaseFlags" in target) {
+      const p = target.hbaseFlags;
+      return [p.namespace + ":" + p.table, p.family + ":" + p.qualifier, p.cells.map((cell) => cell.name).join(", ")].join(" · ");
+    }
     const p = target.hbase;
     return p.namespace + ":" + p.table + "/" + p.row + "/" + p.family + ":" + p.qualifier;
   }
@@ -34,6 +38,7 @@ export function endpoint(target: Target) {
   if ("ssh" in target) return [target.engine.toUpperCase(), target.principal + "@" + host + ":" + target.port,
     target.ssh.hostKeySha256, table(target)].join(" · ");
   if (target.engine === "hbase") {
+    if ("hbaseFlags" in target) return ["HBase", target.principal + "@" + host + ":" + target.port].join(" · ");
     const pin = target.hbase;
     return ["HBase", target.principal + "@" + host + ":" + target.port, pin.serviceId,
       "TLS SHA-256 " + pin.certificateSha256, pin.rootSha256 && "CA SHA-256 " + pin.rootSha256].filter(Boolean).join(" · ");
@@ -85,6 +90,7 @@ export function Picker({ targets, selected, onChange }: {
   const t = useT();
   const options = [{ value: "", label: t(targets[0] && "object" in targets[0] ? targets[0].object.list ? "orchestration.objectListChoose" : "orchestration.objectChoose"
     : targets[0] && "ssh" in targets[0] ? "orchestration.remoteChoose"
+    : targets[0]?.engine === "hbase" && "hbaseFlags" in targets[0] ? "orchestration.hbaseFlagsChoose"
     : targets[0]?.engine === "hbase" ? "orchestration.hbaseChoose"
     : targets[0]?.redis ? "orchestration.redisChoose" : "orchestration.dbTargetHint") }, ...targets.map((target) => ({
     value: target.targetRef, label: target.id + " · " + table(target),

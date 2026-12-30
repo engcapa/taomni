@@ -1,7 +1,7 @@
 import { geminiAgent, safeGeminiText } from "./geminiReview";
 import { canPlanLocal, debugStep, chat, publicWordTable, workbookDifferences, publicCells, publicProfile, publicProfiles, publicDirectory, documentOutline, followChapter, canPlanNotes, type NoteAction } from "./localPlan";
 import { canPlanJob, type WorkspaceAction } from "./workspaceJob";
-import { canPlanDatabase, objectAction, remoteAction, databaseAction, pgStatsAction, pgForeignKeyAction, pgIndexesAction, mariaAction, panweiAction, clickhouseAction, starrocksAction, trinoAction, prestoAction, sqlserverAction, oracleAction, mysqlAction, mysqlIndexesAction, redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction, redisSetAction, hbaseAction } from "./databaseSession";
+import { canPlanDatabase, objectAction, remoteAction, databaseAction, pgStatsAction, pgForeignKeyAction, pgIndexesAction, mariaAction, panweiAction, clickhouseAction, starrocksAction, trinoAction, prestoAction, sqlserverAction, oracleAction, mysqlAction, mysqlIndexesAction, redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction, redisSetAction, hbaseAction, hbaseFlagsAction } from "./databaseSession";
 import { canDelegate, validDelegateBudget, type DelegateBudget } from "./delegatePlan";
 import { canPlanPeer, workspaceAvailable, type AcpPeer } from "./acpPeer";
 import { canReviewModel } from "./modelReview";
@@ -35,6 +35,7 @@ export interface RunPlan {
   requestSqlserver?: boolean;
   requestOracle?: boolean;
   requestHbaseFlag?: boolean;
+  requestHbaseFlags?: boolean;
   redisProjection?: "keys" | "boolean" | "counters" | "hashFlags" | "setMembers";
   requestRedisVersion?: boolean;
   requestSqliteDescription?: boolean;
@@ -77,7 +78,8 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
     || input.requestTrino !== undefined
     || input.requestPresto !== undefined
     || input.requestSqlserver !== undefined
-    || input.requestOracle !== undefined;
+    || input.requestOracle !== undefined
+    || input.requestHbaseFlags !== undefined;
   if (input.requestBranches && (!main || !capabilities.includes("git.list_branches") || optional.length !== 1
     || allowWrite || input.continuationOf || !input.projectId.trim().startsWith("/")
     || (leadAgent !== "Claude Code" && leadAgent !== "Codex"))) return null;
@@ -128,7 +130,9 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
     if (input.requestPresto !== undefined && input.requestPresto !== true) return null;
     if (input.requestSqlserver !== undefined && input.requestSqlserver !== true) return null;
     if (input.requestOracle !== undefined && input.requestOracle !== true) return null;
-    const action = input.requestOracle ? oracleAction
+    if (input.requestHbaseFlags !== undefined && input.requestHbaseFlags !== true) return null;
+    const action = input.requestHbaseFlags ? hbaseFlagsAction
+      : input.requestOracle ? oracleAction
       : input.requestSqlserver ? sqlserverAction
       : input.requestPresto ? prestoAction
       : input.requestTrino ? trinoAction
@@ -141,7 +145,7 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
       ? redisFlagAction : input.redisProjection === "counters" ? redisCountersAction
       : input.redisProjection === "setMembers" ? redisSetAction
       : input.redisProjection === "hashFlags" ? redisHashAction : input.indexAction ?? (input.requestMysql ? mysqlAction : databaseAction);
-    if ([input.requestMysql, input.requestMariadb, input.requestPanwei, input.requestClickhouse, input.requestStarrocks, input.requestTrino, input.requestPresto, input.requestSqlserver, input.requestOracle, input.requestPostgres, input.requestPostgresStats, input.requestPostgresForeignKey, input.requestHbaseFlag, input.redisProjection, input.indexAction].filter(Boolean).length !== 1) return null;
+    if ([input.requestMysql, input.requestMariadb, input.requestPanwei, input.requestClickhouse, input.requestStarrocks, input.requestTrino, input.requestPresto, input.requestSqlserver, input.requestOracle, input.requestPostgres, input.requestPostgresStats, input.requestPostgresForeignKey, input.requestHbaseFlag, input.requestHbaseFlags, input.redisProjection, input.indexAction].filter(Boolean).length !== 1) return null;
     if (!main || input.continuationOf || ptyPeerRef !== undefined || input.delegateBudget || allowWrite
       || requestModel || optional.length || !canPlanDatabase(leadAgent, capabilities, action)) return null;
     return [...requested, action];

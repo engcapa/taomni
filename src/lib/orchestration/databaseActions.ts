@@ -16,6 +16,7 @@ export const sqlserverAction = "db.sqlserver.describe";
 export const oracleAction = "db.oracle.describe";
 export const mysqlAction = "db.mysql.describe";
 export const hbaseAction = "hbase.get";
+export const hbaseFlagsAction = "hbase.get_flags";
 export const redisKeysAction = "redis.list_keys";
 export const redisFlagAction = "redis.get";
 export const redisCountersAction = "redis.get_counters";
@@ -127,6 +128,10 @@ export const databaseOptions = {
     setting: "hbaseFlag", capability: "hbase.flag", id: "hbase-flag",
     plan: "orchestration.hbasePlan", approve: "orchestration.hbaseApprove", title: "orchestration.hbaseTitle",
   },
+  [hbaseFlagsAction]: {
+    setting: "hbaseFlags", capability: hbaseFlagsAction, id: "hbase-flags",
+    plan: "orchestration.hbaseFlagsPlan", approve: "orchestration.hbaseFlagsApprove", title: "orchestration.hbaseFlagsTitle",
+  },
   [redisKeysAction]: {
     setting: "redisKeys", capability: "redis.keys", id: "redis-keys",
     plan: "orchestration.redisKeysPlan", approve: "orchestration.redisKeysApprove", title: "orchestration.redisKeysTitle",
@@ -183,6 +188,7 @@ export function databaseCapabilities(capabilities: string[], window: string | un
   mysqlMetadata?: boolean;
   mysqlIndexes?: boolean;
   hbaseFlag?: boolean;
+  hbaseFlags?: boolean;
   redisKeys?: boolean;
   redisFlag?: boolean;
   redisCounters?: boolean;

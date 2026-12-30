@@ -5,6 +5,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.hbase.Cell;
 import org.apache.hadoop.hbase.CellUtil;
@@ -97,14 +99,15 @@ final class HBaseReader {
         return List.copyOf(requested);
     }
 
-    private void authorize(Admin admin) throws IOException {
+    private void authorize(Admin admin, boolean strict) throws IOException {
         checkUser();
         List<SecurityCapability> supported = admin.getSecurityCapabilities();
         if (!supported.contains(SecurityCapability.SECURE_AUTHENTICATION)
-                || !supported.contains(SecurityCapability.AUTHORIZATION)
-                || !FlagPolicy.permits(admin.hasUserPermissions(checks))) {
+                || !supported.contains(SecurityCapability.AUTHORIZATION)) {
             throw denied();
         }
+        List<Boolean> results = admin.hasUserPermissions(checks);
+        if (!(strict ? FlagPolicy.qualifierOnly(results) : FlagPolicy.permits(results))) throw denied();
     }
 
     boolean read() throws IOException {
@@ -112,26 +115,67 @@ final class HBaseReader {
         // A fresh native connection is scoped to this call and always closed.
         try (Connection connection = ConnectionFactory.createConnection(config);
                 Admin admin = connection.getAdmin()) {
-            authorize(admin);
+            authorize(admin, false);
             boolean value;
             try (Table source = connection.getTable(table)) {
-                Get get = new Get(key).addColumn(family, qualifier)
-                        .readVersions(1).setCacheBlocks(false);
-                Result result = source.get(get);
-                if (result == null || result.isStale() || result.mayHaveMoreCellsInRow()
-                        || result.size() != 1 || !Arrays.equals(key, result.getRow())) {
-                    throw denied();
-                }
-                Cell cell = result.rawCells()[0];
-                if (!Arrays.equals(CellUtil.cloneRow(cell), key) || !CellUtil.matchingColumn(cell, family, qualifier)
-                        || cell.getTimestamp() < 0 || cell.getTimestamp() == HConstants.LATEST_TIMESTAMP
-                        || cell.getValueLength() < 4 || cell.getValueLength() > 5) {
-                    throw denied();
-                }
-                value = FlagPolicy.flag(CellUtil.cloneValue(cell));
+                value = cell(source, key).value();
             }
-            authorize(admin);
+            authorize(admin, false);
             return value;
+        }
+    }
+
+    private FlagPolicy.Sample cell(Table source, byte[] key) throws IOException {
+        Get get = new Get(key).addColumn(family, qualifier)
+                .readVersions(1).setCacheBlocks(false);
+        Result result = source.get(get);
+        if (result == null || result.isStale() || result.mayHaveMoreCellsInRow()
+                || result.size() != 1 || !Arrays.equals(key, result.getRow())) {
+            throw denied();
+        }
+        Cell cell = result.rawCells()[0];
+        if (!Arrays.equals(CellUtil.cloneRow(cell), key) || !CellUtil.matchingColumn(cell, family, qualifier)
+                || cell.getTimestamp() < 0 || cell.getTimestamp() == HConstants.LATEST_TIMESTAMP
+                || cell.getValueLength() < 4 || cell.getValueLength() > 5) {
+            throw denied();
+        }
+        return new FlagPolicy.Sample(FlagPolicy.flag(CellUtil.cloneValue(cell)), cell.getTimestamp());
+    }
+
+    private void verify(Connection connection, Admin admin, String cluster,
+            Function<Connection, String> clusterId, BooleanSupplier current)
+            throws IOException {
+        if (!current.getAsBoolean() || !cluster.equals(clusterId.apply(connection))) throw denied();
+        authorize(admin, true);
+        if (!current.getAsBoolean()) throw denied();
+    }
+
+    // Only the operator's registered keys in one dedicated qualifier can
+    // be requested. No client, REST route or Worker supplies a row.
+    String group(List<FlagPolicy> fixed, String cluster,
+            Function<Connection, String> clusterId, BooleanSupplier current) throws IOException {
+        if (!current.getAsBoolean() || fixed.isEmpty() || !policy.equals(fixed.get(0))) throw denied();
+        for (FlagPolicy row : fixed) {
+            var sameColumn = new FlagPolicy(policy.service(), policy.environment(), policy.principal(),
+                    policy.namespace(), policy.table(), row.row(), policy.family(), policy.qualifier());
+            if (!sameColumn.equals(row)) throw denied();
+        }
+        checkUser();
+        if (!current.getAsBoolean()) throw denied();
+        try (Connection connection = ConnectionFactory.createConnection(config);
+                Admin admin = connection.getAdmin()) {
+            verify(connection, admin, cluster, clusterId, current);
+            String bits;
+            try (Table source = connection.getTable(table)) {
+                bits = FlagPolicy.collect(fixed, row -> {
+                    verify(connection, admin, cluster, clusterId, current);
+                    FlagPolicy.Sample value = cell(source, ascii(row.row()));
+                    if (!current.getAsBoolean()) throw denied();
+                    return value;
+                });
+            }
+            verify(connection, admin, cluster, clusterId, current);
+            return bits;
         }
     }
 }

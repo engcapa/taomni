@@ -13,6 +13,11 @@ const HBASE: Reader = Reader {
     kind: "hbase-status-token",
     label: "HBase",
 };
+const HBASE_FLAGS: Reader = Reader {
+    prefix: "agent.hbase.flags.",
+    kind: "hbase-public-flags-token",
+    label: "HBase public flags",
+};
 const ORACLE: Reader = Reader {
     prefix: "agent.oracle.metadata.",
     kind: "oracle-catalog-token",
@@ -20,11 +25,13 @@ const ORACLE: Reader = Reader {
 };
 
 pub(super) fn reserved(id: &str) -> bool {
-    id.starts_with(HBASE.prefix) || id.starts_with(ORACLE.prefix)
+    [HBASE, HBASE_FLAGS, ORACLE]
+        .iter()
+        .any(|r| id.starts_with(r.prefix))
 }
 
 pub(super) fn accepts(id: &str, kind: Option<&str>) -> bool {
-    [HBASE, ORACLE]
+    [HBASE, HBASE_FLAGS, ORACLE]
         .iter()
         .all(|r| !id.starts_with(r.prefix) || kind == Some(r.kind))
 }
@@ -150,11 +157,50 @@ impl Vault {
         }
         ORACLE.bind(self, digest, token, authorize)
     }
+    pub(crate) fn has_hbase_flags_reader(&self, digest: &str) -> Result<bool, String> {
+        HBASE_FLAGS.exists(self, digest)
+    }
+    pub(crate) fn hbase_flags_reader(&self, digest: &str) -> Result<Zeroizing<String>, String> {
+        HBASE_FLAGS.resolve(self, digest)
+    }
+    #[cfg(target_os = "linux")]
+    pub(crate) fn bind_hbase_flags_reader(
+        &self,
+        digest: &str,
+        token: &str,
+        authorize: impl FnOnce(&mut dyn FnMut() -> Result<(), String>) -> Result<(), String>,
+    ) -> Result<(), String> {
+        if token.len() != 64
+            || token.bytes().all(|b| b == b'0')
+            || !token
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        {
+            return Err(ERR_VAULT_ENTRY_PROTECTED.into());
+        }
+        HBASE_FLAGS.bind(self, digest, token, authorize)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn r1146_reserved_service_tokens_do_not_share_a_resolver_or_kind() {
+        let digest = "b".repeat(64);
+        for source in [HBASE, HBASE_FLAGS, ORACLE] {
+            let entry = source.entry(&digest).unwrap();
+            assert!(reserved(&entry));
+            assert!(!accepts(&entry, None));
+            for reader in [HBASE, HBASE_FLAGS, ORACLE] {
+                assert_eq!(
+                    accepts(&entry, Some(reader.kind)),
+                    source.prefix == reader.prefix
+                );
+            }
+            assert!(!accepts(&entry, Some("db-password")));
+        }
+    }
     #[test]
     fn r1136_oracle_service_and_legacy_hbase_cell_demands_are_disjoint() {
         let digest = "b".repeat(64);

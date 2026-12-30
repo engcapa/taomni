@@ -78,6 +78,7 @@ pub(super) enum Scope {
     RedisHashFlags,
     RedisSetMembers,
     HbaseFlag,
+    HbaseFlags,
     SshRevision,
     TunnelHealth,
     SftpVerify,
@@ -123,6 +124,7 @@ impl Scope {
                     | Self::PrestoColumns
                     | Self::SqlserverColumns
                     | Self::OracleColumns
+                    | Self::HbaseFlags
             )
     }
     pub(super) fn reviewed_redis(self) -> bool {
@@ -231,6 +233,7 @@ impl Scope {
             super::REDIS_HASH_FLAGS => Some(Self::RedisHashFlags),
             super::REDIS_SET_MEMBERS => Some(Self::RedisSetMembers),
             super::HBASE_GET => Some(Self::HbaseFlag),
+            super::HBASE_FLAGS => Some(Self::HbaseFlags),
             _ => None,
         }
     }
@@ -285,6 +288,7 @@ impl Scope {
             Self::RedisHashFlags => super::REDIS_HASH_FLAGS,
             Self::RedisSetMembers => super::REDIS_SET_MEMBERS,
             Self::HbaseFlag => super::HBASE_GET,
+            Self::HbaseFlags => super::HBASE_FLAGS,
         }
     }
     pub(super) fn destination(self) -> &'static str {
@@ -320,6 +324,7 @@ impl Scope {
             | Self::RedisHashFlags
             | Self::RedisSetMembers => "session:redis",
             Self::HbaseFlag => "session:hbase",
+            Self::HbaseFlags => "session:hbase-flags",
             Self::SshRevision => "session:ssh",
             Self::TunnelHealth => "session:ssh-ready",
             Self::SftpVerify => "session:sftp",
@@ -376,6 +381,7 @@ impl Scope {
             Self::RedisHashFlags => "worker.session.redis.hash-flags.v1",
             Self::RedisSetMembers => "worker.session.redis.set-members.v1",
             Self::HbaseFlag => "worker.session.hbase.flag.v1",
+            Self::HbaseFlags => "worker.session.hbase.flags.v1",
             Self::SshRevision => "worker.session.ssh.revision.v1",
             Self::TunnelHealth => "worker.session.ssh.tunnel.health.v1",
             Self::SftpVerify => "worker.session.sftp.verify.v1",
@@ -424,6 +430,10 @@ pub(super) async fn read(
         Scope::HbaseFlag => super::hbase::read(review, stop).await,
         #[cfg(not(target_os = "linux"))]
         Scope::HbaseFlag => Err(Failure::Revoked),
+        #[cfg(target_os = "linux")]
+        Scope::HbaseFlags => super::hbase_flags::read(review, stop).await,
+        #[cfg(not(target_os = "linux"))]
+        Scope::HbaseFlags => Err(Failure::Revoked),
         #[cfg(target_os = "linux")]
         Scope::SftpRelease | Scope::SftpPublicText => super::ssh::read(review, stop).await,
         #[cfg(not(target_os = "linux"))]

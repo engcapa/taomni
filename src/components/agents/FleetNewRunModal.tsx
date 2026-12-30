@@ -2,7 +2,7 @@ import { peerDescription, workspaceAvailable, workspacePeer } from "../../lib/or
 import { canPlanLocal, debugSeries, debugStep, chat, publicWordTable, workbookDifferences, publicCells, publicProfile, publicProfiles, publicDirectory, documentOutline, followChapter, isNote, localTitles, localActions, type LocalAction } from "../../lib/orchestration/localPlan";
 import {
   healthAction, canPlanDatabase, databaseAction, databaseActions, databaseOptions, mariaAction, panweiAction, clickhouseAction, starrocksAction, trinoAction, prestoAction, sqlserverAction, oracleAction, pgStatsAction, pgForeignKeyAction, pgIndexesAction, mysqlIndexesAction, mysqlAction, objectAction, sftpReleaseAction, sftpTextAction, objectFieldsAction, objectListAction, redisAction, remoteAction,
-  redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction, redisSetAction, hbaseAction, type DatabaseAction,
+  redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction, redisSetAction, hbaseAction, hbaseFlagsAction, type DatabaseAction,
 } from "../../lib/orchestration/databaseSession";
 import { useDelegateDraft } from "./FleetDelegatePlan";
 import { canDelegate } from "../../lib/orchestration/delegatePlan";
@@ -151,6 +151,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
         ...(database && (dbDraft?.action === pgIndexesAction || dbDraft?.action === mysqlIndexesAction)
           ? { indexAction: dbDraft.action } : {}),
         ...(database && dbDraft?.action === hbaseAction ? { requestHbaseFlag: true } : {}),
+        ...(database && dbDraft?.action === hbaseFlagsAction ? { requestHbaseFlags: true } : {}),
         ...(database && dbDraft?.action === mysqlAction ? { requestMysql: true } : {}),
         ...(database && dbDraft?.action === mariaAction ? { requestMariadb: true } : {}),
         ...(database && dbDraft?.action === panweiAction ? { requestPanwei: true } : {}),
@@ -356,6 +357,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
             : dbDraft.action === sftpReleaseAction ? "orchestration.sftpReleaseHint"
             : objectAction(dbDraft.action) ? "orchestration.objectTaskHint" : remoteAction(dbDraft.action) ? "orchestration.remoteSessionHint"
             : dbDraft.action === hbaseAction ? "orchestration.hbaseHint"
+            : dbDraft.action === hbaseFlagsAction ? "orchestration.hbaseFlagsHint"
             : dbDraft.action === mysqlIndexesAction ? "orchestration.mysqlIndexesHint"
             : dbDraft.action === pgForeignKeyAction ? "orchestration.pgForeignKeyHint"
             : dbDraft.action === pgStatsAction ? "orchestration.pgStatsHint"

@@ -21672,6 +21672,94 @@ controls:
   selector: '[data-testid="fleet-pg-stats-start"]'
   kind: interactive
   optional: true
+- id: fleet-hbase-flags
+  selector: '[data-testid="fleet-hbase-flags"]'
+  kind: display
+  optional: true
+- id: fleet-hbase-flags-identity
+  selector: '[data-testid="fleet-hbase-flags-identity"]'
+  kind: display
+  optional: true
+- id: fleet-hbase-flags-order
+  selector: '[data-testid="fleet-hbase-flags-order"]'
+  kind: display
+  optional: true
+- id: fleet-hbase-flags-cluster
+  selector: '[data-testid="fleet-hbase-flags-cluster"]'
+  kind: display
+  optional: true
+- id: fleet-hbase-flags-scope
+  selector: '[data-testid="fleet-hbase-flags-scope"]'
+  kind: display
+  optional: true
+- id: fleet-hbase-flags-service
+  selector: '[data-testid="fleet-hbase-flags-service"]'
+  kind: display
+  optional: true
+- id: fleet-hbase-flags-token
+  selector: '[data-testid="fleet-hbase-flags-token"]'
+  kind: interactive
+  optional: true
+- id: fleet-hbase-flags-format
+  selector: '[data-testid="fleet-hbase-flags-format"]'
+  kind: display
+  optional: true
+- id: fleet-hbase-flags-bind-confirm
+  selector: '[data-testid="fleet-hbase-flags-bind-confirm"]'
+  kind: interactive
+  optional: true
+- id: fleet-hbase-flags-bind
+  selector: '[data-testid="fleet-hbase-flags-bind"]'
+  kind: interactive
+  optional: true
+- id: fleet-hbase-flags-saved
+  selector: '[data-testid="fleet-hbase-flags-saved"]'
+  kind: display
+  optional: true
+- id: fleet-hbase-flags-history
+  selector: '[data-testid="fleet-hbase-flags-history"]'
+  kind: display
+  optional: true
+- id: fleet-hbase-flags-refresh
+  selector: '[data-testid="fleet-hbase-flags-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-hbase-flags-list
+  selector: '[data-testid="fleet-hbase-flags-list"]'
+  kind: interactive
+  optional: true
+- id: fleet-hbase-flags-cancel
+  selector: '[data-testid="fleet-hbase-flags-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-hbase-flags-notice
+  selector: '[data-testid="fleet-hbase-flags-notice"]'
+  kind: display
+  optional: true
+- id: fleet-hbase-flags-recipient
+  selector: '[data-testid="fleet-hbase-flags-recipient"]'
+  kind: display
+  optional: true
+- id: fleet-hbase-flags-role
+  selector: '[data-testid="fleet-hbase-flags-role"]'
+  kind: interactive
+  optional: true
+- id: fleet-hbase-flags-projection
+  selector: '[data-testid="fleet-hbase-flags-projection"]'
+  kind: interactive
+  optional: true
+- id: fleet-hbase-flags-dismiss
+  selector: '[data-testid="fleet-hbase-flags-dismiss"]'
+  kind: interactive
+  optional: true
+- id: fleet-hbase-flags-start
+  selector: '[data-testid="fleet-hbase-flags-start"]'
+  kind: interactive
+  optional: true
+- id: fleet-hbase-flags-review
+  selector: '[data-testid="fleet-hbase-flags-review"]'
+  kind: interactive
+  optional: true
 - id: fleet-oracle
   selector: '[data-testid="fleet-oracle"]'
   kind: display
@@ -23492,6 +23580,10 @@ controls:
   selector: '[data-testid="fleet-request-mysql-indexes"]'
   kind: interactive
   optional: true
+- id: fleet-request-hbase-flags
+  selector: '[data-testid="fleet-request-hbase-flags"]'
+  kind: interactive
+  optional: true
 - id: fleet-request-oracle
   selector: '[data-testid="fleet-request-oracle"]'
   kind: interactive
@@ -23530,6 +23622,10 @@ controls:
   optional: true
 - id: fleet-approve-mysql-indexes
   selector: '[data-testid="fleet-approve-mysql-indexes"]'
+  kind: interactive
+  optional: true
+- id: fleet-approve-hbase-flags
+  selector: '[data-testid="fleet-approve-hbase-flags"]'
   kind: interactive
   optional: true
 - id: fleet-approve-oracle
@@ -24652,6 +24748,8 @@ R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
 
 R1151–R1155 的 TC-AGENT-261 覆盖主窗口显示器选择、坐标变动、区域捕获与本地识别的单独确认、取消、失败恢复和清除。TC-MODULES-061 另核对原生选区和签名模块回执。
+
+R1146–R1150 的 TC-AGENT-260 覆盖 Linux 主窗口独立申请、复核和撤回 2～8 项 HBase 公开状态组。在 hbase.get_flags 下逐行核对固定键、名称、集群和服务，独立批准专用凭据与原执行者的整组一次性领取。TC-AGENT-HBASE-FLAGS-01 覆盖服务和单元替换，TC-AGENT-HBASE-FLAGS-02 覆盖过期、晚到、断线和未知撤回，TC-AGENT-HBASE-FLAGS-03 覆盖仅保存令牌和重新复核。保留 hbase.get 的原单元范围。真实 HTTPS、Kerberos、HBase 限定符读权限、双次 Get 和原执行者领取另验。
 
 R1141–R1145 的 TC-AGENT-259 检查完整清理后的两代 Windows Agent 备份、三份独立凭据、文件与原始数量重选、未知结果和逐项权限复核。保留已有编号及残余暂存入口。实际权限、撤销、同源 CLI 和重启另验。
 

@@ -82,3 +82,33 @@ it("never keeps a stale snapshot, a new vault epoch, another window or a changed
     expect(debugEventCursor(invalid, invalid, unlocked, unlocked, batch, requestId)).toBeUndefined();
   }
 });
+
+it("keeps the HBase group owner for its own state receipts and refreshes for a changed boundary", () => {
+  const action = "hbase.get_flags";
+  const source = snapshot();
+  source.capabilities = ["run.plan", action];
+  source.tasks[0].requestedScope = ["worktree:read", action];
+  const row = (seq: string, state: string) => ({ ...event(seq), projection: { operationId, action, state } });
+  const read = row("101", "reading");
+  const ready = row("102", "ready");
+  const report = response([read, ready, row("103", "consumed")], "103");
+  const cursor = (value: ReturnType<typeof response>) =>
+    debugEventCursor(source, source, unlocked, unlocked, value, requestId);
+  expect(cursor(report)).toBe("103");
+  expect(cursor(response([read, row("102", "cancelling"), row("103", "unconfirmed")], "103"))).toBe("103");
+  for (const changed of [
+    { ...ready, entityId: "another" }, { ...ready, runId: "other" }, { ...ready, revision: "2" },
+    { ...ready, projection: { ...ready.projection, action: "hbase.get" } },
+    { ...ready, projection: { ...ready.projection, action: debugStep } },
+    { ...ready, projection: { ...ready.projection, flags: [] } },
+    { ...ready, projection: { ...ready.projection, operationId: "4" + operationId.slice(1) } },
+  ]) expect(cursor(response([read, changed], "102"))).toBeUndefined();
+  source.tasks[0].requestedScope.push("delegate.task");
+  expect(cursor(report)).toBeUndefined();
+  source.tasks[0].requestedScope.pop();
+  source.capabilities = ["run.plan", "hbase.flag"];
+  expect(cursor(report)).toBeUndefined();
+  source.capabilities.push(action);
+  source.tasks[0].parentTaskId = "parent";
+  expect(cursor(report)).toBeUndefined();
+});

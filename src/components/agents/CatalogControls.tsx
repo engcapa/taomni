@@ -133,7 +133,7 @@ export function CatalogReviewPanel({ task, readOnly, runnable, view, identity, i
           agent: task.agentId, task: task.id, run: task.runId, dispatch: task.activeDispatchId ?? "", route: via,
           time: new Date(ticket.expiresAtMs).toLocaleTimeString(locale),
         })}</p>
-        {ticket.needsOracleReader ? enrollment?.fields : <>
+        {ticket.needsOracleReader || ticket.needsFlagsReader ? enrollment?.fields : <>
           <label className="flex min-h-6 items-start gap-2">
             <input className="taomni-checkbox" type="checkbox" data-testid={ids.role}
               checked={view.exactAuthority} onChange={(e) => view.checkAuthority(e.target.checked)} />
@@ -150,7 +150,7 @@ export function CatalogReviewPanel({ task, readOnly, runnable, view, identity, i
       <div className="flex flex-wrap items-center gap-2">
         <Button ref={dismiss} data-testid={ids.dismiss} disabled={busy === "start" || busy === "bind"}
           onClick={view.dismiss}>{t(labels.dismiss)}</Button>
-        {ticket?.needsOracleReader ? enrollment?.submit : ticket ? <Button data-testid={ids.start} variant="primary" disabled={locked || !view.ready}
+        {ticket?.needsOracleReader || ticket?.needsFlagsReader ? enrollment?.submit : ticket ? <Button data-testid={ids.start} variant="primary" disabled={locked || !view.ready}
           busy={busy === "start"} onClick={() => void act("start")}>{t("orchestration.dbConfirm")}</Button>
           : catalog.length > 0 && <Button data-testid={ids.review}
             disabled={locked || !target || !validDatabaseRoute(route)} busy={busy === "review"}

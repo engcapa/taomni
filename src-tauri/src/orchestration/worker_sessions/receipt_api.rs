@@ -79,6 +79,10 @@ enum Command {
         decision: oracle::Binding,
     },
     #[cfg(target_os = "linux")]
+    BindHbaseFlagsReader {
+        decision: hbase_flags::Binding,
+    },
+    #[cfg(target_os = "linux")]
     BindHbaseReader {
         review: String,
         target_ref: String,
@@ -120,6 +124,8 @@ enum Command {
         sqlserver_owner: Option<String>,
         #[serde(default, deserialize_with = "selection_approval::subscriber")]
         oracle_owner: Option<String>,
+        #[serde(default, deserialize_with = "selection_approval::subscriber")]
+        flags_owner: Option<String>,
         target_ref: String,
         route: route::Choice,
     },
@@ -159,6 +165,8 @@ enum Command {
         acknowledge_sqlserver: Option<sqlserver::Consent>,
         #[serde(default, deserialize_with = "oracle::consent")]
         acknowledge_oracle: Option<oracle::Consent>,
+        #[serde(default, deserialize_with = "hbase_flags::consent")]
+        acknowledge_flags: Option<hbase_flags::Consent>,
         project_digest: Option<String>,
     },
     Cancel {
@@ -386,6 +394,14 @@ impl Request {
                 oracle::bind(owner, &pending, decision)?
             }
             #[cfg(target_os = "linux")]
+            Command::BindHbaseFlagsReader { decision } => {
+                if endpoint != COMMAND {
+                    return Err(denied());
+                }
+                let pending = take(&decision.review)?;
+                hbase_flags::bind(owner, &pending, decision)?
+            }
+            #[cfg(target_os = "linux")]
             Command::BindHbaseReader {
                 review,
                 target_ref,
@@ -423,6 +439,7 @@ impl Request {
                 presto_owner,
                 sqlserver_owner,
                 oracle_owner,
+                flags_owner,
             } => {
                 if !matches!(endpoint, COMMAND | REMOTE | STORAGE) {
                     return Err(denied());
@@ -443,6 +460,7 @@ impl Request {
                     || (access.scope == Scope::PrestoColumns) != presto_owner.is_some()
                     || (access.scope == Scope::SqlserverColumns) != sqlserver_owner.is_some()
                     || (access.scope == Scope::OracleColumns) != oracle_owner.is_some()
+                    || (access.scope == Scope::HbaseFlags) != flags_owner.is_some()
                 {
                     return Err(denied());
                 }
@@ -464,7 +482,8 @@ impl Request {
                             .or(trino_owner)
                             .or(presto_owner)
                             .or(sqlserver_owner)
-                            .or(oracle_owner),
+                            .or(oracle_owner)
+                            .or(flags_owner),
                     )?,
                 )?
             }
@@ -557,6 +576,7 @@ impl Request {
                 acknowledge_presto,
                 acknowledge_sqlserver,
                 acknowledge_oracle,
+                acknowledge_flags,
                 project_digest,
             } => {
                 let approved = take(&review)?;
@@ -604,6 +624,7 @@ impl Request {
                 let sqlserver =
                     sqlserver::confirm(owner, &approved, acknowledge_sqlserver.as_ref())?;
                 let oracle = oracle::confirm(owner, &approved, acknowledge_oracle.as_ref())?;
+                let flags = hbase_flags::confirm(owner, &approved, acknowledge_flags.as_ref())?;
                 let hash_target = redis::hash_approval::confirm(
                     owner,
                     &approved,
@@ -646,6 +667,9 @@ impl Request {
                 }
                 if let Some(reference) = oracle {
                     view["oracleTarget"] = json!(reference);
+                }
+                if let Some(reference) = flags {
+                    view["flagsTarget"] = json!(reference);
                 }
                 if let Some(reference) = set_target {
                     view["publicSetTarget"] = json!(reference);
@@ -706,61 +730,12 @@ impl Request {
     }
 }
 
-pub(crate) async fn execute(
-    owner: Arc<OrchestrationService>,
-    window: &str,
-    request: Request,
-) -> Result<Value> {
-    execute_for(owner, window, request, COMMAND).await
-}
-
-pub(crate) async fn execute_storage(
-    owner: Arc<OrchestrationService>,
-    window: &str,
-    request: Request,
-) -> Result<Value> {
-    execute_for(owner, window, request, STORAGE).await
-}
-
-pub(crate) async fn execute_remote(
-    owner: Arc<OrchestrationService>,
-    window: &str,
-    request: Request,
-) -> Result<Value> {
-    execute_for(owner, window, request, REMOTE).await
-}
-
-pub(crate) async fn execute_web(
-    owner: Arc<OrchestrationService>,
-    window: &str,
-    request: Request,
-) -> Result<Value> {
-    execute_for(owner, window, request, WEB).await
-}
-
-pub(crate) async fn execute_chat(
-    owner: Arc<OrchestrationService>,
-    window: &str,
-    request: Request,
-) -> Result<Value> {
-    execute_for(owner, window, request, LOCAL_CHAT).await
-}
-
-pub(crate) async fn execute_notes(
-    owner: Arc<OrchestrationService>,
-    window: &str,
-    request: Request,
-) -> Result<Value> {
-    execute_for(owner, window, request, NOTES).await
-}
-
-pub(crate) async fn execute_workspace(
-    owner: Arc<OrchestrationService>,
-    window: &str,
-    request: Request,
-) -> Result<Value> {
-    execute_for(owner, window, request, workspace::COMMAND).await
-}
+#[path = "receipt_endpoints.rs"]
+mod endpoints;
+pub(crate) use endpoints::{
+    execute, execute_chat, execute_notes, execute_remote, execute_storage, execute_web,
+    execute_workspace,
+};
 
 async fn execute_for(
     owner: Arc<OrchestrationService>,

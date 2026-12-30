@@ -1,8 +1,10 @@
 package com.taomni.agent.hbase;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
@@ -82,5 +84,35 @@ record FlagPolicy(
     byte[] response(String nonce, boolean enabled) {
         if (!validNonce(nonce)) throw new IllegalArgumentException("Invalid request");
         return (nonce + " " + digest() + (enabled ? " 1\n" : " 0\n")).getBytes(StandardCharsets.US_ASCII);
+    }
+
+    // The group service never accepts the family-wide READ supported
+    // by the standalone cell endpoint.
+    static boolean qualifierOnly(List<Boolean> results) {
+        return permits(results) && !results.get(15);
+    }
+
+    record Sample(boolean value, long timestamp) {
+        Sample {
+            if (timestamp < 0 || timestamp == Long.MAX_VALUE) throw new IllegalArgumentException();
+        }
+    }
+    interface Reader {
+        Sample read(FlagPolicy fixed) throws IOException;
+    }
+
+    // Each second read must match both value and version. This detects a
+    // changed observation, without claiming a multi-row atomic snapshot.
+    static String collect(List<FlagPolicy> fixed, Reader reader) throws IOException {
+        if (fixed.size() < 2 || fixed.size() > 8) throw new IOException();
+        var first = new ArrayList<Sample>(fixed.size());
+        for (FlagPolicy cell : fixed) first.add(reader.read(cell));
+        StringBuilder result = new StringBuilder(fixed.size());
+        for (int i = 0; i < fixed.size(); i++) {
+            Sample item = first.get(i);
+            if (item == null || !item.equals(reader.read(fixed.get(i)))) throw new IOException();
+            result.append(item.value() ? '1' : '0');
+        }
+        return result.toString();
     }
 }

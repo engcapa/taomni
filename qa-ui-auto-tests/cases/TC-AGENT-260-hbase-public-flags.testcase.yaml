@@ -1,0 +1,699 @@
+id: TC-AGENT-260
+title: Review and release an exact set of public HBase flags once
+description: Confirm the HTTPS reader, cluster, column, every fixed key and public name. Require two separate decisions, handle
+  a simulated permission refusal and withdraw one unread result. No live service or Worker is used by this browser case.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=hbase-flags
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-agent-260
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-hbase-flags-list"]:enabled'
+- click: '[data-testid="fleet-hbase-flags-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags"]'
+    contains: Public HBase statuses
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags-history"]'
+    contains: No recorded reads
+- assert_disabled: '[data-testid="fleet-hbase-flags-review"]'
+- assert_focus_on: '[data-testid="fleet-db-target"]'
+- assert_not_visible: '[data-testid="fleet-db-session"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags-identity"]'
+    contains: hb_watch@flags.invalid:9443
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags-identity"]'
+    contains: public_qa:flags_demo / pub:enabled
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags-identity"]'
+    contains: Approved mapping in read order (2)
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags-identity"]'
+    contains: The service reads each cell twice
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags-identity"]'
+    contains: results may come from different moments
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags-identity"]'
+    contains: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags-identity"]'
+    contains: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags-identity"]'
+    contains: a077fd1d532b1662d5830c045548d9e14b8dcfcd623b6095ea1b8bfc491d38b3
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags-identity"]'
+    contains: ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags-identity"]'
+    contains: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags-service"]'
+    contains: 25b6d9671f6c460d9d1f921bdf8051db
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags-cluster"]'
+    contains: 1d85eaa6-a721-4d08-b497-9896982434ea
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags-scope"]'
+    contains: 6d05ba33f374c9707de2b6413a613fd45b25b18be9462b6ceb2dde2655e66e63
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags-order"]'
+    contains: Row flag_alpha → shared name status_build
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags-order"]'
+    contains: Row flag_beta → shared name status_tests
+- assert_enabled: '[data-testid="fleet-hbase-flags-review"]'
+- assert_not_visible: '[data-testid="fleet-hbase-flags-start"]'
+- click: '[data-testid="fleet-db-route-direct"]'
+- click: '[data-testid="fleet-db-route-app"]'
+- click: '[data-testid="fleet-db-route-manual"]'
+- fill:
+    selector: '[data-testid="fleet-db-route-manual-url"]'
+    value: http://proxy.invalid/unapproved
+- assert_disabled: '[data-testid="fleet-hbase-flags-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags"]'
+    contains: without credentials or a path
+- fill:
+    selector: '[data-testid="fleet-db-route-manual-url"]'
+    value: socks5h://proxy.invalid:1080
+- assert_enabled: '[data-testid="fleet-hbase-flags-review"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-hbase-flags-review"]'
+- wait_for: '[data-testid="fleet-hbase-flags-recipient"]'
+- assert_focus_on: '[data-testid="fleet-hbase-flags-dismiss"]'
+- assert_not_visible: '[data-testid="fleet-db-target"]'
+- assert_not_visible: '[data-testid="fleet-db-route-manual-url"]'
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags-recipient"]'
+    contains: socks5h://proxy.invalid:1080
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags-recipient"]'
+    contains: Claude Code
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags-recipient"]'
+    contains: T-141
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags-recipient"]'
+    contains: run-billing-1
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags-recipient"]'
+    contains: disp-141
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags-recipient"]'
+    contains: One retrieval
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags-recipient"]'
+    contains: Confirm by
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags"]'
+    contains: entire column contains public flags
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags"]'
+    contains: Vault service token
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags"]'
+    contains: names and true or false values together
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags"]'
+    contains: Keep row keys, timestamps, table, account and cluster private
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags"]'
+    contains: status_build
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags"]'
+    contains: status_tests
+- assert_disabled: '[data-testid="fleet-hbase-flags-start"]'
+- press:
+    selector: '[data-testid="fleet-hbase-flags-role"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-hbase-flags-start"]'
+- click: '[data-testid="fleet-hbase-flags-projection"]'
+- assert_enabled: '[data-testid="fleet-hbase-flags-start"]'
+- click: '[data-testid="fleet-hbase-flags-role"]'
+- assert_disabled: '[data-testid="fleet-hbase-flags-start"]'
+- press:
+    selector: '[data-testid="fleet-hbase-flags-dismiss"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags-notice"]'
+    contains: No connection was opened
+- assert_not_visible: '[data-testid="fleet-hbase-flags-recipient"]'
+- assert_focus_on: '[data-testid="fleet-hbase-flags-list"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-hbase-flags-list"]:enabled'
+- click: '[data-testid="fleet-hbase-flags-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+- click: '[data-testid="fleet-db-route-direct"]'
+- click: '[data-testid="fleet-hbase-flags-review"]'
+- wait_for: '[data-testid="fleet-hbase-flags-recipient"]'
+- press:
+    selector: '[data-testid="fleet-hbase-flags-projection"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-hbase-flags-start"]'
+- press:
+    selector: '[data-testid="fleet-hbase-flags-role"]'
+    key: Space
+- click: '[data-testid="fleet-hbase-flags-start"]'
+- wait_for: '[data-testid="fleet-hbase-flags-list"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags-history"]'
+    contains: qualifier-only grant
+- assert_not_visible: '[data-testid="fleet-hbase-flags-identity"]'
+- assert_focus_on: '[data-testid="fleet-hbase-flags-refresh"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- wait_for: '[data-testid="fleet-hbase-flags-cancel"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags-history"]'
+    contains: original worker can collect all names and booleans once
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags-cancel"]'
+    contains: Withdraw result
+- assert_disabled: '[data-testid="fleet-hbase-flags-list"]'
+- click: '[data-testid="fleet-hbase-flags-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-hbase-flags-history"]'
+    contains: Access ended before release
+- assert_not_visible: '[data-testid="fleet-hbase-flags-cancel"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: repo
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Review public release flags
+- press:
+    selector: '[data-testid="fleet-request-hbase-flag"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-request-hbase-flags"]'
+- press:
+    selector: '[data-testid="fleet-request-hbase-flag"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-request-hbase-flags"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-request-hbase-flag"]'
+- assert_disabled: '[data-testid="fleet-request-postgres"]'
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: hbase.get_flags
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-hbase-flags"]'
+- assert_not_visible: '[data-testid="fleet-approve-hbase-flag"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- press:
+    selector: '[data-testid="fleet-approve-hbase-flags"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- press:
+    selector: '[data-testid="fleet-approve-hbase-flags"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-approve-hbase-flags"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Choose a registered public set and check every identity before the role or projection can be approved.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-BTN-06
+    - UI-CHK-04
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 13
+    - 15
+    - 17
+    - 24
+    - 42
+    - 43
+    - 44
+    - 45
+    - 48
+    checkpoints:
+    - step: 2
+      expectation: The isolated workspace is ready.
+    - step: 7
+      expectation: Set up the disposable Vault.
+    - step: 9
+      expectation: Complete the ordinary setup.
+    - step: 11
+      expectation: The main owner has unlocked this Vault.
+    - step: 14
+      expectation: The HBase status task is present.
+    - step: 16
+      expectation: The original task can select its public set after history loads.
+    - step: 18
+      expectation: Choose a registered assignment.
+    - step: 19
+      expectation: Show the dedicated operation.
+    - step: 20
+      expectation: No earlier read appears for this task.
+    - step: 21
+      expectation: An assignment is required.
+    - step: 22
+      expectation: The picker receives initial focus.
+    - step: 23
+      expectation: The earlier one-cell operation is separate.
+    - step: 25
+      expectation: Match the reader, object, fingerprints, scope or consistency limit.
+    - step: 26
+      expectation: Match the reader, object, fingerprints, scope or consistency limit.
+    - step: 27
+      expectation: Match the reader, object, fingerprints, scope or consistency limit.
+    - step: 28
+      expectation: Match the reader, object, fingerprints, scope or consistency limit.
+    - step: 29
+      expectation: Match the reader, object, fingerprints, scope or consistency limit.
+    - step: 30
+      expectation: Match the reader, object, fingerprints, scope or consistency limit.
+    - step: 31
+      expectation: Match the reader, object, fingerprints, scope or consistency limit.
+    - step: 32
+      expectation: Match the reader, object, fingerprints, scope or consistency limit.
+    - step: 33
+      expectation: Match the reader, object, fingerprints, scope or consistency limit.
+    - step: 34
+      expectation: Match the reader, object, fingerprints, scope or consistency limit.
+    - step: 35
+      expectation: Confirm the independent HTTPS service.
+    - step: 36
+      expectation: Compare the HBase cluster ID.
+    - step: 37
+      expectation: Bind the ordered mapping to this assignment.
+    - step: 38
+      expectation: Verify the first key and disclosed name.
+    - step: 39
+      expectation: Verify the second key and disclosed name.
+    - step: 40
+      expectation: The owner may now review the assignment.
+    - step: 41
+      expectation: No connection is authorized yet.
+    - step: 46
+      expectation: Do not allow a proxy path.
+    - step: 47
+      expectation: Offer actionable correction.
+    - step: 49
+      expectation: Explicit proxy selection is valid.
+    - step: 50
+      expectation: No runtime error or unhandled late result.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 14
+    - 16
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+    - 23
+    - 25
+    - 26
+    - 27
+    - 28
+    - 29
+    - 30
+    - 31
+    - 32
+    - 33
+    - 34
+    - 35
+    - 36
+    - 37
+    - 38
+    - 39
+    - 40
+    - 41
+    - 46
+    - 47
+    - 49
+    - 50
+  - id: R2
+    requirement: Require separate checks of the role and ordered status projection. Discard both on Escape.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    - UI-BTN-06
+    - UI-PAT-06
+    actions:
+    - 51
+    - 70
+    - 72
+    - 74
+    - 76
+    checkpoints:
+    - step: 52
+      expectation: Review the exact recipient without opening a connection.
+    - step: 53
+      expectation: Focus the safe action.
+    - step: 54
+      expectation: The subject can no longer change.
+    - step: 55
+      expectation: Freeze the route.
+    - step: 56
+      expectation: Confirm the route, owner, task, run, original dispatch and pickup window.
+    - step: 57
+      expectation: Confirm the route, owner, task, run, original dispatch and pickup window.
+    - step: 58
+      expectation: Confirm the route, owner, task, run, original dispatch and pickup window.
+    - step: 59
+      expectation: Confirm the route, owner, task, run, original dispatch and pickup window.
+    - step: 60
+      expectation: Confirm the route, owner, task, run, original dispatch and pickup window.
+    - step: 61
+      expectation: Confirm the route, owner, task, run, original dispatch and pickup window.
+    - step: 62
+      expectation: Confirm the route, owner, task, run, original dispatch and pickup window.
+    - step: 63
+      expectation: Explain the grant and exact allowed projection.
+    - step: 64
+      expectation: Explain the grant and exact allowed projection.
+    - step: 65
+      expectation: Explain the grant and exact allowed projection.
+    - step: 66
+      expectation: Explain the grant and exact allowed projection.
+    - step: 67
+      expectation: Explain the grant and exact allowed projection.
+    - step: 68
+      expectation: Explain the grant and exact allowed projection.
+    - step: 69
+      expectation: A verified service does not count as consent.
+    - step: 71
+      expectation: The reader restriction alone is insufficient.
+    - step: 73
+      expectation: Both statements have been accepted.
+    - step: 75
+      expectation: Unchecking one condition removes authorization.
+    - step: 77
+      expectation: Dismiss without a connection.
+    - step: 78
+      expectation: Remove the recipient and previous choice.
+    - step: 79
+      expectation: Return focus to the status entry point.
+    - step: 80
+      expectation: No runtime error or unhandled late result.
+    results:
+    - 52
+    - 53
+    - 54
+    - 55
+    - 56
+    - 57
+    - 58
+    - 59
+    - 60
+    - 61
+    - 62
+    - 63
+    - 64
+    - 65
+    - 66
+    - 67
+    - 68
+    - 69
+    - 71
+    - 73
+    - 75
+    - 77
+    - 78
+    - 79
+    - 80
+  - id: R3
+    requirement: Review the grant denial against a fresh selection, then withdraw a pending release on another task.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    actions:
+    - 81
+    - 83
+    - 85
+    - 86
+    - 87
+    - 89
+    - 91
+    - 92
+    - 97
+    - 102
+    checkpoints:
+    - step: 82
+      expectation: The original task can select its public set after history loads.
+    - step: 84
+      expectation: Choose a registered assignment.
+    - step: 88
+      expectation: Review the exact recipient without opening a connection.
+    - step: 90
+      expectation: The previous role approval cannot be reused.
+    - step: 93
+      expectation: The operation has been read back from history.
+    - step: 94
+      expectation: Provide a targeted correction for a rejected identity or grant.
+    - step: 95
+      expectation: Remove the status assignment from the active panel.
+    - step: 96
+      expectation: Restore focus to the history action.
+    - step: 98
+      expectation: This dispatch has an unread release.
+    - step: 99
+      expectation: Do not claim delivery.
+    - step: 100
+      expectation: Revoke a result that is ready.
+    - step: 101
+      expectation: Do not start overlapping reads.
+    - step: 103
+      expectation: The original release cannot be collected.
+    - step: 104
+      expectation: A terminal release cannot be withdrawn twice.
+    - step: 105
+      expectation: No runtime error or unhandled late result.
+    results:
+    - 82
+    - 84
+    - 88
+    - 90
+    - 93
+    - 94
+    - 95
+    - 96
+    - 98
+    - 99
+    - 100
+    - 101
+    - 103
+    - 104
+    - 105
+  - id: R4
+    requirement: Request the independent public HBase status permission from the existing plan dialog. Preserve old permissions.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    - UI-FRM-01
+    - UI-FRM-02
+    - UI-FRM-03
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-07
+    - UI-INP-09
+    - UI-DLG-06
+    - UI-DLG-04
+    - UI-INP-05
+    actions:
+    - 106
+    - 108
+    - 109
+    - 110
+    - 112
+    - 113
+    - 118
+    - 122
+    - 124
+    - 126
+    checkpoints:
+    - step: 107
+      expectation: Use the real plan surface.
+    - step: 111
+      expectation: The original one-cell action cannot approve the group.
+    - step: 114
+      expectation: A status set cannot grant another projection or write access.
+    - step: 115
+      expectation: A status set cannot grant another projection or write access.
+    - step: 116
+      expectation: A status set cannot grant another projection or write access.
+    - step: 117
+      expectation: Check the actual action.
+    - step: 119
+      expectation: The plan requires its own approval.
+    - step: 120
+      expectation: The one-cell approval is separate.
+    - step: 121
+      expectation: No automatic approval.
+    - step: 123
+      expectation: An explicitly authorized plan can proceed.
+    - step: 125
+      expectation: Withdrawing approval is effective immediately.
+    - step: 127
+      expectation: Discard only the plan.
+    - step: 128
+      expectation: No runtime error or unhandled late result.
+    results:
+    - 107
+    - 111
+    - 114
+    - 115
+    - 116
+    - 117
+    - 119
+    - 120
+    - 121
+    - 123
+    - 125
+    - 127
+    - 128
+  visual:
+  - check: Review the inline HBase panel and existing plan dialog at both font-size endpoints under both themes
+    method: manual
+    reason: Check Chinese and English, 10 and 18 px, 2 and 8 assignments, long hashes, row wrapping, 24 px targets, focus
+      return, disabled and busy reasons, Tab, Shift+Tab, Space, Escape and IME. Check keyboard access to the searchable selector
+      with 12 or more registrations. No new modal or global shortcut.
+  native:
+  - check: Verify desktop service scenarios, then verify Kerberos and only the approved HBase qualifier separately
+    method: external
+    reason: Use isolated com.taomni.app.qa Linux with the exact 16-case runner orchestration_native_hbase_public_flags_https_kerberos_cancel_and_lock
+      and the HBase 2.5 service in docs-feature/taomni-agent-platform/hbase-public-flags.md. Confirm no row or token in receipts.
+      Check the root, leaf, DNS, route, initial cluster ID and service role. Verify two Get passes in order and recheck timestamps.
+      Deny alternate authorities, broader grants, a missing or changed cell, losing the service and a late cancel. Capture
+      both service and HBase evidence. Browser replies do not confirm any network, database or ACL behavior.
+  - check: Validate the original dispatch, Vault, single pickup, OS input and recovery on the native package
+    method: external
+    reason: Use the dedicated reader token and original Linux Worker with an isolated test profile. Test Vault lock and token
+      replacement during an active read, expiry, restart, revocation, a lost receipt, original dispatch and lease replacement.
+      Confirm that ordered status-only events keep the original subscription. Unsubscribe before or after the reader responds
+      and open a new main subscription. Neither a live result nor a new credential exchange may escape to the new owner.
+      Check only names and booleans reach the original companion once. Verify gate refusal on Windows and macOS and check
+      keyboard, IME and focus delivery separately. Record source, platform, runner and case and binary digests without credentials,
+      row keys or results.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-BTN-06
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CHK-04
+- UI-CHK-05
+- UI-CTL-01
+- UI-DLG-04
+- UI-DLG-06
+- UI-FOC-02
+- UI-FRM-01
+- UI-FRM-02
+- UI-FRM-03
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-05
+- UI-INP-06
+- UI-INP-07
+- UI-INP-09
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

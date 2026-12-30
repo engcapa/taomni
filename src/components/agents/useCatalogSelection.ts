@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   cancelDatabase, databaseTask, liveRecord, selectedDatabase, validDatabaseRoute,
   type DatabaseBinding, type DatabaseRecord, type DatabaseRoute, type MariaTarget, type PanweiTarget, type ClickhouseTarget, type StarrocksTarget, type TrinoTarget,
-  type PrestoTarget, type SqlserverTarget, type OracleTarget, type PgStatsTarget,
-  type pgStatsAction, type mariaAction, type panweiAction, type clickhouseAction, type starrocksAction, type trinoAction, type prestoAction, type sqlserverAction, type oracleAction,
+  type PrestoTarget, type SqlserverTarget, type OracleTarget, type HbaseFlagsTarget, type PgStatsTarget,
+  type pgStatsAction, type mariaAction, type panweiAction, type clickhouseAction, type starrocksAction, type trinoAction, type prestoAction, type sqlserverAction, type oracleAction, type hbaseFlagsAction,
 } from "../../lib/orchestration/databaseSession";
 import { selectionHistory, type Selection, type SelectionTicket } from "../../lib/orchestration/catalogSelection";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
@@ -12,7 +12,7 @@ import { active, security, type DisclosureTask } from "./useDisclosureOwner";
 import { useDeadline } from "./FleetApproval";
 
 export type SelectionProps = DisclosureTask & { owner: string };
-type Projection = typeof pgStatsAction | typeof mariaAction | typeof panweiAction | typeof clickhouseAction | typeof starrocksAction | typeof trinoAction | typeof prestoAction | typeof sqlserverAction | typeof oracleAction;
+type Projection = typeof pgStatsAction | typeof mariaAction | typeof panweiAction | typeof clickhouseAction | typeof starrocksAction | typeof trinoAction | typeof prestoAction | typeof sqlserverAction | typeof oracleAction | typeof hbaseFlagsAction;
 export interface Authority<T> {
   action: Projection;
   list(binding: DatabaseBinding): Promise<{ targets: T[]; route: DatabaseRoute }>;
@@ -47,7 +47,7 @@ export function useSelectionOwner(props: DisclosureTask, action: Projection) {
   return { owner: unlocked ? owner : null, runnable };
 }
 
-export function useCatalogSelection<T extends MariaTarget | PanweiTarget | ClickhouseTarget | StarrocksTarget | TrinoTarget | PrestoTarget | SqlserverTarget | OracleTarget | PgStatsTarget>(props: SelectionProps, api: Authority<T>) {
+export function useCatalogSelection<T extends MariaTarget | PanweiTarget | ClickhouseTarget | StarrocksTarget | TrinoTarget | PrestoTarget | SqlserverTarget | OracleTarget | HbaseFlagsTarget | PgStatsTarget>(props: SelectionProps, api: Authority<T>) {
   const { owner, generation, task, epoch } = props;
   const binding = { generation, taskId: task.id, dispatchId: task.activeDispatchId ?? null };
   const [history, setHistory] = useState<DatabaseRecord[]>();
@@ -68,7 +68,7 @@ export function useCatalogSelection<T extends MariaTarget | PanweiTarget | Click
   const serial = useRef(0);
   const live = history?.find((item) => item.dispatchId === binding.dispatchId && liveRecord(item));
   const expired = useDeadline(ticket?.expiresAtMs);
-  const ready = !!target && !!ticket && !ticket.needsOracleReader && !expired && exactAuthority && exactProjection;
+  const ready = !!target && !!ticket && !ticket.needsOracleReader && !ticket.needsFlagsReader && !expired && exactAuthority && exactProjection;
 
   function current(id: number, authorize = false) {
     const now = fleet.getState();
@@ -150,7 +150,9 @@ export function useCatalogSelection<T extends MariaTarget | PanweiTarget | Click
     const authorizing = kind !== "refresh" && kind !== "cancel";
     if (pending.current || !current(serial.current, authorizing) || (authorizing && (!history || live))) return;
     if (kind === "review" && (!target || ticket || !validDatabaseRoute(route))) return;
-    if (kind === "bind" && (!api.bindReader || !target || target.engine !== "oracle" || !ticket?.needsOracleReader
+    const enrollment = (target?.engine === "oracle" && ticket?.needsOracleReader)
+      || (target?.engine === "hbase" && ticket?.needsFlagsReader);
+    if (kind === "bind" && (!api.bindReader || !enrollment
       || !token || expired || props.readOnly)) return;
     if (kind === "start" && (!ready || !target || !ticket)) return;
     if (kind === "cancel" && (!live || live.state === "cancelling" || props.readOnly)) return;

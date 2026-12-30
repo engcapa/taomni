@@ -78,6 +78,7 @@ fn project_worker_availability(settings: &mut Value, private_main: bool) {
         ("prestoMetadata", workers::PRESTO),
         ("sqlserverMetadata", workers::SQLSERVER),
         ("oracleMetadata", workers::ORACLE),
+        ("hbaseFlags", workers::HBASE_FLAGS),
         ("mysqlIndexes", workers::MYSQL_INDEXES),
         ("hbaseFlag", workers::HBASE_GET),
         ("redisKeys", workers::REDIS_KEYS),

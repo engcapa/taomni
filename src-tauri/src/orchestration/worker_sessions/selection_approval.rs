@@ -74,10 +74,10 @@ impl Grant {
     }
 
     pub(super) fn verify(&self, owner: &OrchestrationService) -> Result<()> {
-        // Once the original authorization is committed, a normal refresh
-        // must not transfer or duplicate that operation. Its own receipt,
-        // confirmed decision and the exact lease govern publication.
-        if self.operation.get().is_none() {
+        // The grouped HBase reader requires the same main subscription
+        // through delivery and cancellation. Existing metadata operations
+        // retain their reviewed lease across ordinary catalog refreshes.
+        if self.scope == Scope::HbaseFlags || self.operation.get().is_none() {
             owner.with_owner_subscription(&self.subscriber, || Ok(()))?;
         }
         Ok(())

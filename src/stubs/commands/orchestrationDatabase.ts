@@ -6,6 +6,7 @@ import { trinoFixture } from "./orchestrationTrino";
 import { prestoFixture } from "./orchestrationPresto";
 import { sqlserverFixture } from "./orchestrationSqlserver";
 import { oracleFixture } from "./orchestrationOracle";
+import { hbaseFlagsFixture } from "./orchestrationHbaseFlags";
 import { statsFixture } from "./orchestrationPgStats";
 import { foreignKeyFixture } from "./orchestrationForeignKey";
 import { healthFixture } from "./orchestrationHealth";
@@ -70,6 +71,7 @@ export function databaseFixture(args: Record<string, unknown>, generation: strin
   if (fixture === "presto-session") return prestoFixture(args, generation, lifecycle);
   if (fixture === "sqlserver-session") return sqlserverFixture(args, generation, lifecycle);
   if (fixture === "oracle-session") return oracleFixture(args, generation, lifecycle);
+  if (fixture === "hbase-flags") return hbaseFlagsFixture(args, generation, lifecycle);
   if (fixture === "postgres-stats") return statsFixture(args, generation, lifecycle);
   if (fixture === "postgres-foreign-key") return foreignKeyFixture(args, generation, lifecycle);
   if (fixture === "redis-set-members") return redisSetFixture(args, generation, lifecycle);

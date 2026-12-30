@@ -83,33 +83,7 @@ impl Fixture {
         vault: Arc<Vault>,
     ) -> Self {
         let source: catalog::Target = serde_json::from_value(target.clone()).unwrap();
-        if source.engine == Engine::Oracle {
-            if !password.is_empty() {
-                vault
-                    .bind_oracle_reader(&source.digest(), password, |insert| insert())
-                    .unwrap();
-            }
-        } else if source.engine == Engine::Hbase {
-            if !password.is_empty() {
-                vault
-                    .bind_hbase_reader(&source.digest(), password, || Some(()))
-                    .unwrap();
-            }
-        } else {
-            vault
-                .put_fixed(
-                    CREDENTIAL,
-                    match source.engine {
-                        Engine::Ssh | Engine::Sftp => "ssh-password",
-                        Engine::S3 => "s3-secret-key",
-                        Engine::Azure => "azure-bearer",
-                        _ => "db-password",
-                    },
-                    "session",
-                    password,
-                )
-                .unwrap();
-        }
+        fixture_credentials::install(&vault, &source, password);
         let path = temp.path().join("sessions.db");
         let db = Connection::open(&path).unwrap();
         crate::session::db::init_db(&db).unwrap();
@@ -149,6 +123,16 @@ impl Fixture {
                 "UPDATE sessions SET options_json=json_set(json_remove(options_json,'$.dbRedisIndex'),'$.dbCatalog',?1,'$.dbDatabase',?2,'$.dbPrestoDialect','presto') WHERE id=?3",
                 params![source.database,source.schema,SESSION],
             ).unwrap();
+        }
+        if let Some(pin) = &source.hbase_flags {
+            let options = json!({"dbSsl":true,"hbaseConnectionMode":"rest","hbaseRestPath":hbase_flags::PATH,
+                "hbaseNamespace":pin.namespace,"hbaseAuthMethod":"simple",
+                "networkSettings":{"proxyKind":"none","localForwards":[],"jumpSessionId":""}});
+            db.execute(
+                "UPDATE sessions SET options_json=?1 WHERE id=?2",
+                params![options.to_string(), SESSION],
+            )
+            .unwrap();
         }
         if let Some(pin) = &source.hbase {
             let options = json!({"dbSsl":true,"hbaseConnectionMode":"rest","hbaseRestPath":"/taomni/hbase/v1/flag",
@@ -759,8 +743,12 @@ mod index_flows;
 
 #[path = "clickhouse_flows.rs"]
 mod clickhouse_flows;
+#[path = "fixture_credentials.rs"]
+mod fixture_credentials;
 #[path = "foreign_key_flows.rs"]
 mod foreign_key_flows;
+#[path = "hbase_flags_flows.rs"]
+mod hbase_flags_flows;
 #[path = "maria_flows.rs"]
 mod maria_flows;
 #[path = "oracle_flows.rs"]
