@@ -60,7 +60,7 @@
 | [01B](#task-01b) | 应用代理与其他消费者解耦 | 01A | V-03、V-14 | R-04 | IN_PROGRESS（`feat/browser-v2`，Core 独立授权应用代理，已移除旧页面复核，Windows 应用与模块代理联测通过。Linux 修正用户名逐字覆盖，Browser 键盘与 Native 重启、锁定通过，[语音设置误点](linux-core-checkpoints.md#linux-voice-scroll)已定位并修复，完整 Native 复测待完成） |
 | [01C](#task-01c) | 独立本地预览与授权 | 00B | V-01、V-02 | R-03 | IN_PROGRESS（`feat/browser-v2`，恢复与文件选择、工作区、File 会话、ZIP、SFTP 双窗共享与 Mail 附件源码已实测，Explorer 首次打开、分离窗交还与 Mail 分配置审批已接入，签名包真实审批及最终 Core-only 待验证） |
 | [01D](#task-01d) | 本地策略与备份兼容 | 01C | V-02、V-10 | R-02、R-03 | IN_PROGRESS（`feat/browser-v2`，旧写入者已停用。Windows 两版真实升级、一次性提交、热备过滤、独立校验和混合恢复通过。Linux v0.6.13 与改造前版本均已验证迁移和两次重启，完整验收待完成） |
-| [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | IN_PROGRESS（`feat/browser-v2`，书签分派、最近连接及 JSON/CSV 往返已接入，移动端和 IM 旧入口已关闭，默认询问、系统目标、书签与终端菜单已接入，签名模块交付和最终 Core-only 待验证） |
+| [01E](#task-01e) | 链接、Browser 会话与旧远控入口 | 01A、01C、01D | V-02、V-03、V-16 | R-02、R-15 | IN_PROGRESS（`feat/browser-v2`，书签分派、最近连接及 [Linux JSON/CSV 延迟导入](linux-core-checkpoints.md#linux-release-4)通过，移动端和 IM 旧入口已关闭，默认询问、系统目标、书签与终端菜单已接入，签名模块交付和最终 Core-only 待验证） |
 | [01F](#task-01f) | Core Settings 与预览 UI | 01B、01C、01D、01E | V-01、V-02、V-13 | R-03 | IN_PROGRESS（`feat/browser-v2`，本地 HTML 与网页链接设置已迁至常规，离线设置及分离窗实测通过，009、010 文件边界及旧在线设置退役后本地复验通过，已补 XWayland 与原生 Wayland 对照，[GNOME 分离窗锁定、解锁与重启](linux-core-checkpoints.md#linux-gnome-report-exit)复验通过，完整验收待完成） |
 | [01G](#task-01g) | 删除在线运行链并验证 Core-only | 01A～01F、01H | V-00、V-01、V-02、V-03、V-13 | R-01、R-04 | IN_PROGRESS（`feat/browser-v2`，旧在线链已摘除。Windows 已验证旧档 UI、跨版本升级、离线整组移交与链接。Linux 退役用例 Native 在三种显示环境通过。新构建已复核链接、终端、工作区、冷启动和两版身份升级，最终组合、跨平台及托管待验收） |
 | [01H](#task-01h) | 抽取出口转发适配库 | 00A | V-03、V-09 | R-08 | IN_REVIEW（`feat/browser-v2`，Windows 实测通过，Linux 共享库 52 项通过，[抽取前的原生对照](linux-core-checkpoints.md#linux-retained-before-removal)有 1 项失败，前置及托管未验收） |
@@ -105,7 +105,7 @@
 - **隐私窗口实测**　新增 TC-BV2-UPGRADE-002，从设计基线 `36fd55db9` 独立构建 QA Release。普通与隐私 WebView 均有原生绑定证据，旧版实际确认关闭并完成待处理的清理。候选两次启动均未重放页面或图标，原普通身份、历史、密钥和草稿保持不变，只有主窗可见。两项跨版本用例与 4 项相邻回归通过，见[原始记录与范围](development-checkpoints.md#cp-00a--pre-refactor-private-window-2026-12-28)。
 - **工作区与进程复核**　`1ffcb32c7` 修复后台工作区未命名草稿被误转为磁盘文档并抢占记事本的问题。TC-BV2-DRAFT-001 验证相邻旧 HTML 预览保持待重新打开状态，草稿在原工作区修改和二次恢复。两条 Windows 升级用例新增实际进程身份、WebView2 根、映像和进程树检查。最终 Browser 5/5、Native 7/7 通过，[记录](development-checkpoints.md#cp-00a--workspace-draft-and-core-process-ownership-2026-12-28)含失败和复验。安装包及最终 Core-only 独立验收仍开放。
 
-- **Linux 旧写入者**　TC-BV2-UPGRADE-001/002 复用两版原始检出与各自的 QA Release 校验，限定 X11、独立 PID 空间与回环网络。已验证真实夹具的同源存储正反例和沙箱空白页。[v0.6.13 到新 Core 的普通身份迁移](linux-core-checkpoints.md#linux-release-2)通过，改造前临时身份和最终候选待验证。见[环境和记录](linux-core-checkpoints.md#linux-upgrades)。
+- **Linux 旧写入者**　TC-BV2-UPGRADE-001/002 复用两版原始检出与各自的 QA Release 校验，限定 X11、独立 PID 空间与回环网络。已验证真实夹具的同源存储正反例和沙箱空白页。[v0.6.13 到新 Core 的普通身份迁移](linux-core-checkpoints.md#linux-release-2)通过，[改造前普通和临时身份](linux-core-checkpoints.md#linux-release-3)复核通过，最终候选待验证。见[环境和记录](linux-core-checkpoints.md#linux-upgrades)。
 
 - **Linux 公开发行物**　[两版历史清单与冷启动](linux-core-checkpoints.md#linux-signed-history)。逐一核对已发布 Linux x86-64 包、目录签名、更新通道和 ELF。旧版 Deb 均在无外网临时环境显示 Home 并正常退出。后续在临时系统[用 dpkg 安装、升级和移除](linux-core-checkpoints.md#linux-dpkg)，两次显示稳定主窗并正常退出。同机[两版 AppImage 与 RPM](linux-core-checkpoints.md#linux-packaged-history)已补验，限解包运行及 Debian 兼容模式。最终 Core-only 数据升级与托管仍缺，00A 维持 BLOCKED。
 
@@ -219,6 +219,8 @@
 
 - **Linux 离线历史**　[相邻用例和失败保留](linux-core-checkpoints.md#linux-offline-history)记录旧网络配置、导出及导航。TC-FILE-OPEN-009 在相同加载与网络检查完成后读取按钮，保留 155 步和帧归属，Linux X11 Native 全部通过。外链确认仍需复测新程序。
 
+- **Linux 系统文件交接**　[无驱动 QA Release](linux-core-checkpoints.md#linux-release-4)使用独立桌面，绝对路径冷启动、含特殊字符的文件 URI 单实例交接、取消退出、切回两页和正常关闭均通过。五次检查真实选中、源码、剪贴板、WebKit 归属和文件未修改。仅覆盖默认源码编辑器，尚需最终构建与安装关联验收。
+
 <a id="task-01d"></a>
 ### TASK-01D　本地策略与备份兼容
 
@@ -256,7 +258,7 @@
 
 - **Linux 主窗根地址**　[实测与修复](linux-core-checkpoints.md#linux-link-root)发现 Linux 首次进入网页链接设置失败，预览确认后也未能交付。补齐无尾斜杠的精确打包主窗地址，保留活动窗口、来源、租约、Vault、文档与目标检查。TC-BV2-LINK-001 在首次读取和两次重载均拒绝把回退值记为成功。[新构建的六条链接与相邻用例](linux-core-checkpoints.md#linux-release-2)均已通过。
 
-- **Linux 书签导入导出**　[TC-BV2-SESSION-002 和独立导入观察](linux-core-checkpoints.md#linux-bookmark-picker)核对系统保存取消、JSON/CSV 完整落盘、长地址和真实选择框。保留前一次 17 项通过及延迟选取后预览缺失的记录。[修复选择框存活期](linux-core-checkpoints.md#linux-picker-lifetime)后独立 GTK 与 64 步 Browser 往返通过，完整应用导入待重跑。
+- **Linux 书签导入导出**　[TC-BV2-SESSION-002 和独立导入观察](linux-core-checkpoints.md#linux-bookmark-picker)核对系统保存取消、JSON/CSV 完整落盘、长地址和真实选择框。保留前一次 17 项通过及延迟选取后预览缺失的记录。[修复选择框存活期](linux-core-checkpoints.md#linux-picker-lifetime)后独立 GTK 与 64 步 Browser 往返通过，[完整应用的延迟选择、取消和两种格式重新导入](linux-core-checkpoints.md#linux-release-4)连续两次通过。
 
 <a id="task-01f"></a>
 ### TASK-01F　重整 Core Settings 与预览 UI

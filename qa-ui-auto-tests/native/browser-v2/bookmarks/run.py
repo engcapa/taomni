@@ -5,7 +5,6 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 
@@ -14,55 +13,13 @@ from portable import CSV_NAME, JSON_NAME, NAME, URL, document, require
 
 
 HERE = Path(__file__).resolve().parent
-INNER = ("desktop.py", "import_bookmarks.py", "observe.sh", "portable.py")
+SHARED = HERE.parent / "x11"
+sys.path.insert(0, str(SHARED))
+from bv2_x11 import launch  # noqa: E402
 
-
-def layer(path, overlay):
-    if not overlay:
-        return ["--ro-bind", path, path]
-    # This is a trusted local desktop sysroot supplied by the operator,
-    # never from a test case, an imported document or a run receipt.
-    require(overlay.is_absolute() and overlay.resolve() == overlay and overlay.is_dir()
-            and len(overlay.parts) > 2, "Invalid desktop sysroot")
-    if path == "/usr":
-        require(overlay.name == "usr" and (overlay / "lib").is_dir(), "Expected a /usr tree")
-    else:
-        require(regular(overlay / "taomni-qa-fonts.conf", overlay), "Expected QA font config")
-    return ["--overlay-src", path, "--overlay-src", str(overlay), "--ro-overlay", path]
-
-
-def launch(args, binary, stage, out, expected):
-    command = [
-        "/usr/bin/bwrap", "--clearenv", "--unshare-all", "--die-with-parent",
-        "--new-session", "--hostname", "bv2-dialog", "--cap-drop", "ALL",
-        *layer("/usr", args.usr_overlay),
-        "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib",
-        "--symlink", "usr/lib64", "/lib64", "--symlink", "usr/sbin", "/sbin",
-        "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", "/run",
-        "--tmpfs", "/home", "--dir", "/home/qa", "--perms", "0700", "--dir", "/run/qa",
-        *layer("/etc/fonts", args.fonts_overlay),
-    ]
-    for name in ("ld.so.cache", "passwd", "group", "ssl/certs", "xdg", "alternatives"):
-        command += ["--ro-bind", "/etc/" + name, "/etc/" + name]
-    for name in ("taomni", "resources", "rdp-probe"):
-        path = binary.parent / name
-        require(path.resolve() == path and path.exists(), "Missing QA payload")
-        command += ["--ro-bind", str(path), "/opt/qa/" + name]
-    command += [
-        "--ro-bind", str(stage), "/opt/case", "--bind", str(out), "/output",
-        "--setenv", "HOME", "/home/qa", "--setenv", "PATH", "/usr/bin:/bin",
-        "--setenv", "LANG", "C.UTF-8", "--setenv", "XDG_RUNTIME_DIR", "/run/qa",
-        "--setenv", "XDG_CURRENT_DESKTOP", "XFCE", "--setenv", "XDG_SESSION_TYPE", "x11",
-        "--setenv", "GDK_BACKEND", "x11", "--setenv", "GTK_MODULES", "atk-bridge",
-        "--setenv", "NO_AT_BRIDGE", "0", "--chdir", "/home/qa",
-    ]
-    if args.fonts_overlay:
-        command += ["--setenv", "FONTCONFIG_FILE", "/etc/fonts/taomni-qa-fonts.conf"]
-    command += [
-        "dbus-run-session", "--", "xvfb-run", "-a", "-s", "-screen 0 1440x900x24 -nolisten tcp",
-        "bash", "/opt/case/observe.sh", expected,
-    ]
-    subprocess.run(command, check=True, timeout=420, env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"})
+INNER = ("desktop.py", "import_bookmarks.py", "observe.sh", "portable.py", "window_controls.py")
+OBSERVER = {f: HERE / f for f in (*INNER, "exports.py", "run.py")}
+OBSERVER.update({f: SHARED / f for f in ("bv2_x11.py", "window_controls.py")})
 
 
 def digest(path):
@@ -125,7 +82,7 @@ def main():
     base.mkdir(exist_ok=True)
     out = Path(tempfile.mkdtemp(prefix="linux-bookmarks-", dir=base))
     print("Driverless Linux evidence:", out, flush=True)
-    sources = {f: digest(HERE / f) for f in (*INNER, "exports.py", "run.py")}
+    sources = {f: digest(path) for f, path in OBSERVER.items()}
     with tempfile.TemporaryDirectory(prefix="bv2-exports-") as dirname:
         stage = Path(dirname)
         (stage / "inputs").mkdir()
@@ -133,11 +90,11 @@ def main():
             (stage / "inputs" / item.path.name).write_bytes(item.body)
         for name in INNER:
             target = stage / name
-            target.write_bytes((HERE / name).read_bytes())
+            target.write_bytes(OBSERVER[name].read_bytes())
             require(digest(target) == sources[name], "Test source changed")
-        launch(args, binary, stage, out, record["binary"])
+        launch(args, binary, stage, out, record["binary"], with_rdp=True)
     require(checked_exports(root, args.run.absolute())[2] == record, "Changed inputs")
-    require(all(digest(HERE / f) == h for f, h in sources.items()), "Changed observer")
+    require(all(digest(OBSERVER[f]) == h for f, h in sources.items()), "Changed observer")
     result = {"native": record, "sources": sources, "evidence": validate_output(out)}
     report = out / "driverless.json"
     with report.open("x") as stream:
