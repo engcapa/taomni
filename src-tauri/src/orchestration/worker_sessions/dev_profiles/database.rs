@@ -69,6 +69,15 @@ fn catalog(conn: &Connection) -> Result<Vec<(String, String, Option<String>)>> {
 
 impl Database {
     pub(super) fn open(ctx: &Owner<'_>) -> Result<Self> {
+        Self::connect(ctx, false)
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn read_only(ctx: &Owner<'_>) -> Result<Self> {
+        Self::connect(ctx, true)
+    }
+
+    fn connect(ctx: &Owner<'_>, read_only: bool) -> Result<Self> {
         let root = ctx.service.data_dir().ok_or_else(denied)?;
         if !root.is_absolute() || root.canonicalize().map_err(|_| denied())? != root {
             return Err(denied());
@@ -77,11 +86,13 @@ impl Database {
         let scope = profile(&directory, root, ctx.service.generation())?;
         let path = root.join("taomni.db");
         at_original_path(ctx.main, &path)?;
-        let conn = Connection::open_with_flags(
-            &path,
-            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NOFOLLOW,
-        )
-        .map_err(|_| denied())?;
+        let flags = if read_only {
+            OpenFlags::SQLITE_OPEN_READ_ONLY
+        } else {
+            OpenFlags::SQLITE_OPEN_READ_WRITE
+        };
+        let conn = Connection::open_with_flags(&path, flags | OpenFlags::SQLITE_OPEN_NOFOLLOW)
+            .map_err(|_| denied())?;
         conn.busy_timeout(Duration::ZERO).map_err(|_| denied())?;
         for (key, enabled) in [
             (DbConfig::SQLITE_DBCONFIG_DEFENSIVE, true),
@@ -100,6 +111,13 @@ impl Database {
             "PRAGMA foreign_keys=ON;PRAGMA temp_store=MEMORY;PRAGMA synchronous=FULL;",
         )
         .map_err(|_| denied())?;
+        if read_only {
+            conn.execute_batch("PRAGMA query_only=ON;")
+                .map_err(|_| denied())?;
+            if !conn.is_readonly("main").map_err(|_| denied())? {
+                return Err(denied());
+            }
+        }
         let mode: String = conn
             .query_row("PRAGMA journal_mode", [], |r| r.get(0))
             .map_err(|_| denied())?;
@@ -128,6 +146,34 @@ impl Database {
         }
         at_original_path(ctx.main, &self.path)?;
         at_original_path(&self.conn, &self.path)
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn observed(&self, generation: &str) -> Result<()> {
+        let root = self.path.parent().ok_or_else(denied)?;
+        if self.scope != profile(&self.directory, root, generation)?
+            || !self.conn.is_readonly("main").map_err(|_| denied())?
+            || !self.conn.is_autocommit()
+            || version(&self.conn)? != self.version
+        {
+            return Err(denied());
+        }
+        at_original_path(&self.conn, &self.path)
+    }
+
+    // Called only for a validated original grant. Absence can be shown
+    // to its owner. No caller-supplied session ID reaches this query.
+    #[cfg(target_os = "linux")]
+    pub(super) fn never_opened(&self, grant: &Grant) -> Result<Option<bool>> {
+        use rusqlite::OptionalExtension;
+        self.conn
+            .query_row(
+                "SELECT last_connected_at IS NULL FROM main.sessions WHERE id=?1",
+                [&grant.session],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|_| denied())
     }
 
     pub(super) fn restart_budget(&self) -> Result<()> {

@@ -671,6 +671,8 @@ async fn r139_only_terminal_failures_can_carry_a_fixed_reason_and_recovery_prese
 mod note_flows;
 #[path = "object_flows.rs"]
 mod object_flows;
+#[path = "public_profile_flows.rs"]
+mod public_profile_flows;
 #[path = "workbook_flows.rs"]
 mod workbook_flows;
 

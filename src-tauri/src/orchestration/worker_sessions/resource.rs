@@ -14,6 +14,8 @@ pub(super) enum Resource {
     #[cfg(target_os = "linux")]
     Web(Box<web::Input>),
     Connection(Box<Remote>),
+    #[cfg(target_os = "linux")]
+    PublicProfile(Box<dev_profiles::disclosure::Input>),
     Workbook(Box<workbook::Input>),
     Notes(Box<notes::Input>),
     #[cfg(target_os = "linux")]
@@ -44,7 +46,7 @@ impl Resource {
             Self::Notes(_) | Self::Workbook(_) => None,
             Self::Connection(remote) => remote.trust.as_ref(),
             #[cfg(target_os = "linux")]
-            Self::Chat(_) | Self::Web(_) | Self::Workspace(_) => None,
+            Self::Chat(_) | Self::Web(_) | Self::Workspace(_) | Self::PublicProfile(_) => None,
         }
     }
 
@@ -76,6 +78,8 @@ impl Resource {
 
     pub(super) fn digest(&self) -> String {
         match self {
+            #[cfg(target_os = "linux")]
+            Self::PublicProfile(input) => input.digest(),
             Self::Workbook(input) => input.digest(),
             Self::Notes(input) => input.digest(),
             Self::Connection(remote) => remote.source.target.digest(),
@@ -90,6 +94,8 @@ impl Resource {
 
     pub(super) fn scope(&self) -> Scope {
         match self {
+            #[cfg(target_os = "linux")]
+            Self::PublicProfile(_) => Scope::PublicProfile,
             Self::Workbook(_) => Scope::Workbook,
             Self::Notes(input) => input.scope,
             Self::Connection(remote) => remote.source.target.scope(),
@@ -118,6 +124,8 @@ impl Resource {
             (Self::Chat(input), Projection::Chat(answer)) => input.response(id, answer),
             #[cfg(target_os = "linux")]
             (Self::Web(input), Projection::Web(snapshot)) => input.response(id, snapshot),
+            #[cfg(target_os = "linux")]
+            (Self::PublicProfile(input), _) => input.response(id, output),
             (Self::Workbook(input), _) => input.response(id, output),
             (Self::Notes(input), _) => input.response(id, output),
             (Self::Connection(remote), _) => output.response(&remote.source.target, id),
@@ -128,6 +136,8 @@ impl Resource {
 
     pub(super) fn check(&self) -> Result<()> {
         match self {
+            #[cfg(target_os = "linux")]
+            Self::PublicProfile(input) => input.check(),
             Self::Workbook(input) => input.check(),
             Self::Notes(input) => input.check(),
             Self::Connection(remote) => {
@@ -145,6 +155,8 @@ impl Resource {
 
     pub(super) fn opened(&self, s: &OrchestrationStore, id: &str, now: i64) -> Result<()> {
         match self {
+            #[cfg(target_os = "linux")]
+            Self::PublicProfile(input) => input.opened(s, id, now),
             Self::Workbook(input) => input.opened(s, id, now),
             Self::Notes(_) => Ok(()),
             #[cfg(target_os = "linux")]
@@ -175,6 +187,10 @@ impl Review {
         s: &OrchestrationStore,
     ) -> Result<()> {
         self.access.verify(owner, s)?;
+        #[cfg(target_os = "linux")]
+        if let Resource::PublicProfile(input) = &self.resource {
+            input.verify(owner, s, &self.access)?;
+        }
         if let Resource::Workbook(input) = &self.resource {
             input.verify(owner, s, &self.access)?;
         }
@@ -189,7 +205,10 @@ impl Review {
             Resource::Notes(_) | Resource::Workbook(_) => Err(Failure::Revoked),
             Resource::Connection(remote) => Ok(remote.as_ref()),
             #[cfg(target_os = "linux")]
-            Resource::Chat(_) | Resource::Web(_) | Resource::Workspace(_) => Err(Failure::Revoked),
+            Resource::Chat(_)
+            | Resource::Web(_)
+            | Resource::Workspace(_)
+            | Resource::PublicProfile(_) => Err(Failure::Revoked),
         }
     }
     #[cfg(target_os = "linux")]
@@ -205,6 +224,8 @@ impl Review {
             return Err(denied());
         }
         match &self.resource {
+            #[cfg(target_os = "linux")]
+            Resource::PublicProfile(input) => input.while_current(action),
             Resource::Workbook(input) => input.while_current(action),
             Resource::Notes(input) => input.while_current(action),
             Resource::Connection(remote) => remote.route.while_current(&remote.source, action),
@@ -227,6 +248,8 @@ impl Review {
         let mut view = json!({"status":"review","review":self.token,"expiresAtMs":self.expires});
         match &self.resource {
             // Private selections use their dedicated, subscription-bound main window.
+            #[cfg(target_os = "linux")]
+            Resource::PublicProfile(_) => return Value::Null,
             Resource::Workbook(_) => return Value::Null,
             Resource::Notes(input) => view["target"] = input.preview(),
             Resource::Connection(remote) => {

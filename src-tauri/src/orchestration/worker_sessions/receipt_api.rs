@@ -384,6 +384,7 @@ impl Request {
             Command::Cancel { operation_id } => {
                 let op = manager.find(dispatch)?.ok_or_else(denied)?;
                 if op.approval.access.scope.command() != endpoint
+                    || op.approval.access.scope == Scope::PublicProfile
                     || op.id != operation_id
                     || op.approval.access.task != *task
                     || op.approval.access.vault != vault

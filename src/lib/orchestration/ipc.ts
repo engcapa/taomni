@@ -163,6 +163,7 @@ export interface OrchestrationSubscriptionSnapshot {
     publicDocuments?: boolean;
     publicLinks?: boolean;
     workspaceActions?: string[];
+    publicProfile?: boolean;
     publicWorkbook?: boolean;
     publicNotes?: boolean;
     personalMail?: boolean;

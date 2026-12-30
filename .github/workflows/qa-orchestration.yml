@@ -679,6 +679,7 @@ jobs:
             orchestration::cli_test::d6_cli_negative_matrix_rejects_wrong_profile_generation_epoch_audience_and_argv_token \
             orchestration::cli_test::scoped_cli_pipe_status_question_and_revocation \
             orchestration::worker_sessions::tests::workbook_flows::orchestration_native_public_workbook_pairs_the_real_cli_and_refuses_replacement_or_replay \
+            orchestration::worker_sessions::tests::public_profile_flows::hosted::orchestration_native_public_session_name_cli_uses_the_original_editor_and_one_lease_only \
             orchestration::git_branch_read::tests::git_branch_real_linked_worktree \
             orchestration::p0a_tests::task05_08_09a_supervisor_lead_delegation_worktree_approval_and_settlement; do
             logfile="../evidence/${scenario##*::}.log"

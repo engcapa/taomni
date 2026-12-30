@@ -1,6 +1,6 @@
 //! Personal development Browser profiles in the normal session library.
-//! A saved configuration opens nothing. Workers keep their existing
-//! document-only endpoint and cannot enumerate the desktop's sessions.
+//! A saved configuration opens nothing. Workers never enumerate the
+//! desktop library. Each public name requires a separate owner decision.
 use super::{OrchestrationService, OrchestrationStore, Result, denied, now_ms};
 use crate::orchestration::{
     command_authority::verify_live_mutation,
@@ -21,6 +21,8 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 mod database;
+#[cfg(target_os = "linux")]
+pub(super) mod disclosure;
 mod ledger;
 #[cfg(test)]
 mod tests;
@@ -58,6 +60,10 @@ pub(crate) struct Request {
     deny_unknown_fields
 )]
 enum Action {
+    #[cfg(target_os = "linux")]
+    Share {
+        request: disclosure::Request,
+    },
     #[serde(rename = "session.list")]
     List {
         after: Option<String>,
@@ -152,10 +158,16 @@ struct Plan {
 pub(super) struct Slot {
     busy: Mutex<()>,
     review: Mutex<Option<Plan>>,
+    #[cfg(target_os = "linux")]
+    public_name: Mutex<Option<Arc<super::Review>>>,
 }
 
 impl Slot {
     pub(super) fn clear(&self) {
+        #[cfg(target_os = "linux")]
+        if let Ok(mut pending) = self.public_name.lock() {
+            *pending = None;
+        }
         if let Ok(mut pending) = self.review.lock() {
             *pending = None;
         }
@@ -346,6 +358,8 @@ impl Request {
         let _busy = slot.busy.try_lock().map_err(|_| denied())?;
         ctx.live()?;
         let mut response = match self.profile {
+            #[cfg(target_os = "linux")]
+            Action::Share { request } => request.execute(&ctx, slot)?,
             Action::Confirm {
                 review,
                 operation_id,

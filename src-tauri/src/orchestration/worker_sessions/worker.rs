@@ -13,6 +13,7 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
             Some(
                 "session.list"
                     | "session.get"
+                    | PUBLIC_PROFILE
                     | ACTION
                     | PG_INDEXES
                     | MYSQL
@@ -72,10 +73,14 @@ impl OrchestrationService {
             let caller = crate::orchestration::authority::resolve_bound_caller(&s, actor)?;
             let access = Access::load(self, &s, &caller.task_id, dispatch, vault)?;
             access.worker(actor)?;
-            if !list
-                && !get
-                && request.params != json!({"action":access.scope.action(),"operationId":op_id})
-            {
+            // The generic get remains a status query. Only the exact,
+            // explicit projection can consume this dispatch's one decision.
+            let claim = if access.scope == Scope::PublicProfile {
+                json!({"action":"session.get","operationId":op_id,"view":"publicDevelopment"})
+            } else {
+                json!({"action":access.scope.action(),"operationId":op_id})
+            };
+            if !list && !get && request.params != claim {
                 return Err(denied());
             }
             let Some(op) = self.worker_sessions.find(dispatch)? else {

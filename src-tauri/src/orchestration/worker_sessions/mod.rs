@@ -72,6 +72,7 @@ pub(super) const WEB_HOST: &str = "browser:host:doc.rust-lang.org";
 pub(crate) const LOCAL_CHAT: &str = "orchestration_local_chat";
 pub(super) const CHAT: &str = "llm.chat";
 pub(crate) const WORKBOOK: &str = "orchestration_workbook_session";
+pub(super) const PUBLIC_PROFILE: &str = "session.read_public_profile";
 pub(super) const CELLS: &str = "viewer.read_public_xlsx";
 pub(crate) const NOTES: &str = "orchestration_note_session";
 pub(super) const NOTE_READ: &str = "notes.read";
@@ -141,7 +142,7 @@ pub(super) fn configured(action: &str) -> bool {
         #[cfg(not(target_os = "linux"))]
         return false;
     }
-    if scope.notes() || scope == Scope::Workbook {
+    if scope.notes() || matches!(scope, Scope::Workbook | Scope::PublicProfile) {
         return cfg!(target_os = "linux");
     }
     if scope.workspace() {
@@ -277,7 +278,7 @@ impl Manager {
             || active.contains_key(key)
             || (matches!(
                 op.approval.access.scope,
-                Scope::Chat | Scope::Web | Scope::Link | Scope::Workbook
+                Scope::Chat | Scope::Web | Scope::Link | Scope::Workbook | Scope::PublicProfile
             ) && active.values().any(|other| {
                 other.approval.access.scope.command() == op.approval.access.scope.command()
             }))
@@ -318,7 +319,9 @@ impl Operation {
     fn new(review: Arc<Review>) -> Result<Arc<Self>> {
         let now = now_ms();
         let expires = review.access.deadline.min(now.saturating_add(90_000));
-        let expires = if let Resource::Workbook(book) = &review.resource {
+        let expires = if review.access.scope == Scope::PublicProfile {
+            expires.min(review.expires)
+        } else if let Resource::Workbook(book) = &review.resource {
             expires.min(book.deadline())
         } else {
             expires

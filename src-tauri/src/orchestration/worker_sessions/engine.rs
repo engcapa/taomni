@@ -54,6 +54,7 @@ pub(super) enum Scope {
     SftpRelease,
     SftpPublicText,
     Workbook,
+    PublicProfile,
     NoteRead,
     NoteSearch,
     Chat,
@@ -87,7 +88,7 @@ impl Scope {
             )
     }
     pub(super) fn command(self) -> &'static str {
-        if matches!(self, Self::Web | Self::Link) {
+        if matches!(self, Self::Web | Self::Link | Self::PublicProfile) {
             super::WEB
         } else if self == Self::Chat {
             super::LOCAL_CHAT
@@ -116,6 +117,7 @@ impl Scope {
             super::CHAT => Some(Self::Chat),
             super::SNAPSHOT => Some(Self::Web),
             super::FOLLOW => Some(Self::Link),
+            super::PUBLIC_PROFILE => Some(Self::PublicProfile),
             super::CELLS => Some(Self::Workbook),
             super::NOTE_READ => Some(Self::NoteRead),
             super::NOTE_SEARCH => Some(Self::NoteSearch),
@@ -155,6 +157,7 @@ impl Scope {
             Self::Chat => super::CHAT,
             Self::Web => super::SNAPSHOT,
             Self::Link => super::FOLLOW,
+            Self::PublicProfile => super::PUBLIC_PROFILE,
             Self::Workbook => super::CELLS,
             Self::NoteRead => super::NOTE_READ,
             Self::NoteSearch => super::NOTE_SEARCH,
@@ -184,6 +187,7 @@ impl Scope {
         match self {
             Self::Chat => "local:model",
             Self::Web | Self::Link => "browser:sandbox",
+            Self::PublicProfile => "local:public-session-name",
             Self::Workbook => "local:public-workbook",
             Self::NoteRead | Self::NoteSearch => "local:notes",
             Self::Build | Self::Test | Self::ProjectBuild | Self::ProjectTest => "local:execution",
@@ -210,6 +214,7 @@ impl Scope {
             Self::Chat => "worker.local.chat.v1",
             Self::Web => "worker.browser.document.v1",
             Self::Link => "worker.browser.link.v1",
+            Self::PublicProfile => "worker.session.public-profile.v1",
             Self::Workbook => "worker.workbook.cells.v1",
             Self::NoteRead => "worker.notes.read.v1",
             Self::NoteSearch => "worker.notes.search.v1",
@@ -248,7 +253,9 @@ pub(super) async fn read(
         #[cfg(target_os = "linux")]
         Scope::Chat => super::chat::run(review, stop).await,
         #[cfg(not(target_os = "linux"))]
-        Scope::Chat | Scope::Web | Scope::Link => Err(Failure::Revoked),
+        Scope::Chat | Scope::Web | Scope::Link | Scope::PublicProfile => Err(Failure::Revoked),
+        #[cfg(target_os = "linux")]
+        Scope::PublicProfile => super::dev_profiles::disclosure::read(review, stop).await,
         #[cfg(target_os = "linux")]
         Scope::Web | Scope::Link => super::web::run(review, stop).await,
         #[cfg(target_os = "linux")]

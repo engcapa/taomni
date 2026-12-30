@@ -20148,6 +20148,78 @@ controls:
   selector: '[data-testid="fleet-worker-book-notice"]'
   kind: display
   optional: true
+- id: fleet-profile-name
+  selector: '[data-testid="fleet-profile-name"]'
+  kind: display
+  optional: true
+- id: fleet-profile-open
+  selector: '[data-testid="fleet-profile-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-profile-refresh
+  selector: '[data-testid="fleet-profile-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-profile-withdraw
+  selector: '[data-testid="fleet-profile-withdraw"]'
+  kind: interactive
+  optional: true
+- id: fleet-profile-empty
+  selector: '[data-testid="fleet-profile-empty"]'
+  kind: display
+  optional: true
+- id: fleet-profile-choice
+  selector: '[data-testid="fleet-profile-choice"]'
+  kind: interactive
+  optional: true
+- id: fleet-profile-older
+  selector: '[data-testid="fleet-profile-older"]'
+  kind: interactive
+  optional: true
+- id: fleet-profile-newest
+  selector: '[data-testid="fleet-profile-newest"]'
+  kind: interactive
+  optional: true
+- id: fleet-profile-preview
+  selector: '[data-testid="fleet-profile-preview"]'
+  kind: interactive
+  optional: true
+- id: fleet-profile-source
+  selector: '[data-testid="fleet-profile-source"]'
+  kind: display
+  optional: true
+- id: fleet-profile-recipient
+  selector: '[data-testid="fleet-profile-recipient"]'
+  kind: display
+  optional: true
+- id: fleet-profile-projection
+  selector: '[data-testid="fleet-profile-projection"]'
+  kind: display
+  optional: true
+- id: fleet-profile-public
+  selector: '[data-testid="fleet-profile-public"]'
+  kind: interactive
+  optional: true
+- id: fleet-profile-dismiss
+  selector: '[data-testid="fleet-profile-dismiss"]'
+  kind: interactive
+  optional: true
+- id: fleet-profile-allow
+  selector: '[data-testid="fleet-profile-allow"]'
+  kind: interactive
+  optional: true
+- id: fleet-profile-progress
+  selector: '[data-testid="fleet-profile-progress"]'
+  kind: display
+  optional: true
+- id: fleet-profile-notice
+  selector: '[data-testid="fleet-profile-notice"]'
+  kind: display
+  optional: true
+- id: fleet-profile-history
+  selector: '[data-testid="fleet-profile-history"]'
+  kind: display
+  optional: true
 - id: fleet-worker-book-history
   selector: '[data-testid="fleet-worker-book-history"]'
   kind: display
@@ -21456,6 +21528,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R766–R770 的 TC-AGENT-184 覆盖 Linux 本机开发会话名称的独立只读计划。本人选择已核实的记录、核对公开名称及接收者、取消和撤回，来源变化或未知回执不得重放。浏览器仅核对界面。实际 CLI、编辑器、凭证撤销和一次领取另需匹配的托管环境。
 
 R761–R765 的 TC-AGENT-183 分开复核首轮快照、多次追加内容、新文件及问题。覆盖丢失回执、撤回、编辑重置和第八轮。实机应见原进程收到两份分别确认的公开文本，后续追问不重发任何旧文件。
 

@@ -158,7 +158,38 @@ pub(super) fn read(ctx: &Owner<'_>, db: &Database, id: &str) -> Result<(Grant, E
     Ok((grant, entry))
 }
 
+enum Display {
+    Available(String),
+    #[cfg(target_os = "linux")]
+    Missing,
+    Unavailable,
+}
+
 pub(super) fn page(ctx: &Owner<'_>, db: &Database, after: Option<&str>) -> Result<Value> {
+    select(ctx, db, after, |_, entry| {
+        Ok(entry.map_or(Display::Unavailable, |e| Display::Available(e.name())))
+    })
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn candidates(ctx: &Owner<'_>, db: &Database, after: Option<&str>) -> Result<Value> {
+    select(ctx, db, after, |g, entry| {
+        Ok(match (db.never_opened(g)?, entry) {
+            (None, _) => Display::Missing,
+            (Some(true), Some(entry)) if disclosure::eligible(&entry) => {
+                Display::Available(entry.name())
+            }
+            _ => Display::Unavailable,
+        })
+    })
+}
+
+fn select(
+    ctx: &Owner<'_>,
+    db: &Database,
+    after: Option<&str>,
+    display: impl Fn(&Grant, Option<Entry>) -> Result<Display>,
+) -> Result<Value> {
     let s = ctx.service.store_guard()?;
     let cursor = after.map(|id| Grant::load(&s, &db.scope, id)).transpose()?;
     let mut query=s.conn.prepare(
@@ -182,9 +213,14 @@ pub(super) fn page(ctx: &Owner<'_>, db: &Database, after: Option<&str>) -> Resul
         let grant = Grant::load(&s, &db.scope, id)?;
         let mut item = json!({"operationId":id,"action":grant.action(),"authorizedAtMs":grant.at,
             "status":"unavailable"});
-        if let Ok(entry) = db.exact(&grant, ctx.vault) {
-            item["name"] = json!(entry.name());
-            item["status"] = json!("matches");
+        match display(&grant, db.exact(&grant, ctx.vault).ok())? {
+            #[cfg(target_os = "linux")]
+            Display::Missing => item["status"] = json!("missing"),
+            Display::Available(name) => {
+                item["name"] = json!(name);
+                item["status"] = json!("matches");
+            }
+            Display::Unavailable => {}
         }
         items.push(item);
     }

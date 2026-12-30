@@ -1,0 +1,792 @@
+id: TC-AGENT-184
+title: Approve one local development session name for a single Worker
+description: Keep the original local Browser profile private until a separate exact plan and one owner decision. Review the
+  name and audience, dismiss or withdraw it, and check an uncertain result without replay. Browser fixtures exercise the owner
+  interface only.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 260
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=public-profile
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-agent-184
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-profile-open"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-profile-name"]'
+    contains: any provider it uses
+- assert_text:
+    selector: '[data-testid="fleet-profile-name"]'
+    contains: No port, URL, session ID or credential is shared
+- assert_text:
+    selector: '[data-testid="fleet-profile-history"]'
+    contains: No decisions for this task
+- press:
+    selector: '[data-testid="fleet-profile-open"]'
+    key: Space
+- wait_for: '[data-testid="fleet-profile-choice"]'
+- assert_focus_on: '[data-testid="fleet-profile-choice"]'
+- assert_disabled: '[data-testid="fleet-profile-preview"]'
+- assert_count:
+    selector: '[data-testid="fleet-profile-choice"] option'
+    equal: 11
+- assert_text:
+    selector: '[data-testid="fleet-profile-choice"]'
+    contains: Original session missing
+- assert_text:
+    selector: '[data-testid="fleet-profile-choice"]'
+    contains: Changed, used or unavailable
+- assert_count:
+    selector: '[data-testid="fleet-profile-choice"] option:disabled'
+    equal: 2
+- select_option:
+    selector: '[data-testid="fleet-profile-choice"]'
+    value: fd0507ec-a7db-45f2-96d7-000000001000
+- click: '[data-testid="fleet-profile-older"]'
+- wait_for: '[data-testid="fleet-profile-newest"]'
+- assert_count:
+    selector: '[data-testid="fleet-profile-choice"] option'
+    equal: 3
+- assert_disabled: '[data-testid="fleet-profile-preview"]'
+- click: '[data-testid="fleet-profile-newest"]'
+- wait_for: '[data-testid="fleet-profile-older"]'
+- assert_count:
+    selector: '[data-testid="fleet-profile-choice"] option'
+    equal: 11
+- assert_focus_on: '[data-testid="fleet-profile-choice"]'
+- select_option:
+    selector: '[data-testid="fleet-profile-choice"]'
+    value: fd0507ec-a7db-45f2-96d7-000000001000
+- assert_enabled: '[data-testid="fleet-profile-preview"]'
+- click: '[data-testid="fleet-profile-preview"]'
+- wait_for: '[data-testid="fleet-profile-projection"]'
+- assert_focus_on: '[data-testid="fleet-profile-dismiss"]'
+- assert_disabled: '[data-testid="fleet-profile-allow"]'
+- assert_text:
+    selector: '[data-testid="fleet-profile-recipient"]'
+    contains: Claude Code
+- assert_text:
+    selector: '[data-testid="fleet-profile-recipient"]'
+    contains: run-billing-1
+- assert_text:
+    selector: '[data-testid="fleet-profile-recipient"]'
+    contains: Task T-141
+- assert_text:
+    selector: '[data-testid="fleet-profile-recipient"]'
+    contains: Dispatch disp-141
+- assert_text:
+    selector: '[data-testid="fleet-profile-source"]'
+    contains: fd0507ec-a7db-45f2-96d7-000000001000
+- assert_text:
+    selector: '[data-testid="fleet-profile-projection"]'
+    contains: Dev · Atlas sandbox
+- assert_text:
+    selector: '[data-testid="fleet-profile-projection"]'
+    contains: Browser · Development only · No credentials
+- press:
+    selector: '[data-testid="fleet-profile-public"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-profile-allow"]'
+- press:
+    selector: '[data-testid="fleet-profile-public"]'
+    key: Escape
+- wait_for: '[data-testid="fleet-profile-open"]'
+- assert_focus_on: '[data-testid="fleet-profile-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-profile-notice"]'
+    contains: No name was released
+- assert_not_visible: '[data-testid="fleet-profile-projection"]'
+- click: '[data-testid="fleet-profile-open"]'
+- wait_for: '[data-testid="fleet-profile-choice"]'
+- select_option:
+    selector: '[data-testid="fleet-profile-choice"]'
+    value: fd0507ec-a7db-45f2-96d7-000000001000
+- click: '[data-testid="fleet-profile-preview"]'
+- wait_for: '[data-testid="fleet-profile-projection"]'
+- assert_disabled: '[data-testid="fleet-profile-allow"]'
+- press:
+    selector: '[data-testid="fleet-profile-public"]'
+    key: Space
+- click: '[data-testid="fleet-profile-allow"]'
+- wait_for: '[data-testid="fleet-profile-withdraw"]'
+- assert_disabled: '[data-testid="fleet-profile-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-profile-history"]'
+    contains: Ready for this Worker to collect once
+- assert_not_visible: '[data-testid="fleet-profile-projection"]'
+- click: '[data-testid="fleet-profile-refresh"]'
+- wait_for: '[data-testid="fleet-profile-withdraw"]'
+- click: '[data-testid="fleet-profile-withdraw"]'
+- wait_for: '[data-testid="fleet-profile-open"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-profile-history"]'
+    contains: Access withdrawn
+- assert_not_visible: '[data-testid="fleet-profile-withdraw"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: example
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Inspect one approved display name
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: edit
+- assert_disabled: '[data-testid="fleet-request-job"]'
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: read
+- select_option:
+    selector: '[data-testid="fleet-request-job"]'
+    value: session.read_public_profile
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: session.read_public_profile
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-job"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-job"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-approve-job"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=public-profile&profileChanged=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-profile-open"]:enabled'
+- click: '[data-testid="fleet-profile-open"]'
+- wait_for: '[data-testid="fleet-profile-choice"]'
+- select_option:
+    selector: '[data-testid="fleet-profile-choice"]'
+    value: fd0507ec-a7db-45f2-96d7-000000001000
+- click: '[data-testid="fleet-profile-preview"]'
+- wait_for: '[data-testid="fleet-profile-projection"]'
+- assert_disabled: '[data-testid="fleet-profile-allow"]'
+- press:
+    selector: '[data-testid="fleet-profile-public"]'
+    key: Space
+- click: '[data-testid="fleet-profile-allow"]'
+- wait_for: '[data-testid="fleet-profile-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-profile-notice"]'
+    contains: original session or approval changed
+- assert_not_visible: '[data-testid="fleet-profile-projection"]'
+- assert_not_visible: '[data-testid="fleet-profile-withdraw"]'
+- assert_focus_on: '[data-testid="fleet-profile-open"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=public-profile&profileLost=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-profile-open"]:enabled'
+- click: '[data-testid="fleet-profile-open"]'
+- wait_for: '[data-testid="fleet-profile-choice"]'
+- select_option:
+    selector: '[data-testid="fleet-profile-choice"]'
+    value: fd0507ec-a7db-45f2-96d7-000000001000
+- click: '[data-testid="fleet-profile-preview"]'
+- wait_for: '[data-testid="fleet-profile-projection"]'
+- assert_disabled: '[data-testid="fleet-profile-allow"]'
+- press:
+    selector: '[data-testid="fleet-profile-public"]'
+    key: Space
+- click: '[data-testid="fleet-profile-allow"]'
+- wait_for: '[data-testid="fleet-profile-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-profile-notice"]'
+    contains: Never repeat the approval
+- assert_disabled: '[data-testid="fleet-profile-open"]'
+- assert_focus_on: '[data-testid="fleet-profile-refresh"]'
+- click: '[data-testid="fleet-profile-refresh"]'
+- wait_for: '[data-testid="fleet-profile-withdraw"]'
+- click: '[data-testid="fleet-profile-withdraw"]'
+- wait_for: '[data-testid="fleet-profile-open"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-profile-history"]'
+    contains: Access withdrawn
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=public-profile&profileEmpty=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-profile-open"]:enabled'
+- click: '[data-testid="fleet-profile-open"]'
+- wait_for: '[data-testid="fleet-profile-empty"]'
+- assert_not_visible: '[data-testid="fleet-profile-choice"]'
+- assert_disabled: '[data-testid="fleet-profile-preview"]'
+- assert_focus_on: '[data-testid="fleet-profile-dismiss"]'
+- press:
+    selector: '[data-testid="fleet-profile-dismiss"]'
+    key: Space
+- assert_focus_on: '[data-testid="fleet-profile-open"]'
+- open: ${cfg.app.base_url}/?fleetFixture=public-profile&profileSlow=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-profile-open"]:enabled'
+- press:
+    selector: '[data-testid="fleet-profile-open"]'
+    key: Space
+- wait_for: '[data-testid="fleet-profile-choice"]'
+- assert_focus_on: '[data-testid="fleet-profile-choice"]'
+- assert_disabled: '[data-testid="fleet-profile-preview"]'
+- select_option:
+    selector: '[data-testid="fleet-profile-choice"]'
+    value: fd0507ec-a7db-45f2-96d7-000000001000
+- click: '[data-testid="fleet-profile-preview"]'
+- wait_for: '[data-testid="fleet-profile-progress"]'
+- assert_disabled: '[data-testid="fleet-profile-preview"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- wait_for: '[data-testid="fleet-profile-open"]:enabled'
+- assert_not_visible: '[data-testid="fleet-profile-projection"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Show only the original user decisions. Separate missing, unavailable and current records and discard old
+      selections while paging.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 13
+    - 15
+    - 20
+    - 28
+    - 29
+    - 33
+    checkpoints:
+    - step: 2
+      expectation: The isolated workspace is ready.
+    - step: 7
+      expectation: Set up an isolated Vault.
+    - step: 9
+      expectation: The ordinary Vault setup is open.
+    - step: 11
+      expectation: The current owner has unlocked the Vault.
+    - step: 14
+      expectation: Open the active task with the explicit public-name grant.
+    - step: 16
+      expectation: History is available and no active delivery exists.
+    - step: 17
+      expectation: Name the disclosure boundary before listing profiles.
+    - step: 18
+      expectation: No connection capability is included.
+    - step: 19
+      expectation: No previous incoming grant.
+    - step: 21
+      expectation: Only eligible original owner decisions appear.
+    - step: 22
+      expectation: Keyboard focus moves to the empty selector.
+    - step: 23
+      expectation: No session is automatically selected.
+    - step: 24
+      expectation: The page has the exact number of decisions and one blank choice.
+    - step: 25
+      expectation: A known source can be missing.
+    - step: 26
+      expectation: Other unavailable entries remain opaque.
+    - step: 27
+      expectation: Neither missing nor changed entries are selectable.
+    - step: 30
+      expectation: An original cursor can move to older decisions.
+    - step: 31
+      expectation: The page has the exact number of decisions and one blank choice.
+    - step: 32
+      expectation: Never inherit a selection across pages.
+    - step: 34
+      expectation: Return to the latest page.
+    - step: 35
+      expectation: The page has the exact number of decisions and one blank choice.
+    - step: 36
+      expectation: Keep keyboard focus on the original selector.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 14
+    - 16
+    - 17
+    - 18
+    - 19
+    - 21
+    - 22
+    - 23
+    - 24
+    - 25
+    - 26
+    - 27
+    - 30
+    - 31
+    - 32
+    - 34
+    - 35
+    - 36
+  - id: R2
+    requirement: Preview all and only public fields for the exact original task. Require independent consent and support Escape
+      before release.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    actions:
+    - 37
+    - 39
+    - 50
+    - 52
+    - 57
+    - 59
+    - 60
+    - 63
+    - 64
+    - 69
+    - 71
+    checkpoints:
+    - step: 38
+      expectation: This current original decision is eligible.
+    - step: 40
+      expectation: The owner can review the complete public projection.
+    - step: 41
+      expectation: Default to leaving the decision unapproved.
+    - step: 42
+      expectation: The exact source needs separate consent.
+    - step: 43
+      expectation: Check the actual Worker.
+    - step: 44
+      expectation: Check the exact Run.
+    - step: 45
+      expectation: Check the original task.
+    - step: 46
+      expectation: Check the current dispatch.
+    - step: 47
+      expectation: Match the original owner authorization.
+    - step: 48
+      expectation: Review the exact display name as plain text.
+    - step: 49
+      expectation: Show all fixed properties.
+    - step: 51
+      expectation: One approval could now be submitted.
+    - step: 53
+      expectation: The review was discarded.
+    - step: 54
+      expectation: Return to the original control.
+    - step: 55
+      expectation: Dismissal must never disclose the name.
+    - step: 56
+      expectation: Clear the original name.
+    - step: 58
+      expectation: Return to the current catalog.
+    - step: 61
+      expectation: The exact profile and recipient are shown again.
+    - step: 62
+      expectation: Prior decisions are never carried forward.
+    - step: 65
+      expectation: Withdrawal remains possible while the name is held.
+    - step: 66
+      expectation: Never permit two active decisions for this dispatch.
+    - step: 67
+      expectation: An approved operation alone does not establish collection.
+    - step: 68
+      expectation: History does not keep the reviewed name.
+    - step: 70
+      expectation: Read back the same pending operation.
+    - step: 72
+      expectation: No active release remains.
+    - step: 73
+      expectation: The withdrawal has a separate confirmed state.
+    - step: 74
+      expectation: A terminal operation cannot be withdrawn again.
+    - step: 75
+      expectation: No renderer errors during the owner workflow.
+    results:
+    - 38
+    - 40
+    - 41
+    - 42
+    - 43
+    - 44
+    - 45
+    - 46
+    - 47
+    - 48
+    - 49
+    - 51
+    - 53
+    - 54
+    - 55
+    - 56
+    - 58
+    - 61
+    - 62
+    - 65
+    - 66
+    - 67
+    - 68
+    - 70
+    - 72
+    - 73
+    - 74
+    - 75
+  - id: R3
+    requirement: Require a distinct independent read-only plan without write or other optional privileges.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    - UI-FRM-01
+    - UI-FRM-02
+    - UI-FRM-03
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-07
+    - UI-INP-09
+    - UI-DLG-06
+    actions:
+    - 76
+    - 78
+    - 79
+    - 80
+    - 82
+    - 83
+    - 86
+    - 89
+    - 91
+    checkpoints:
+    - step: 77
+      expectation: Open the ordinary planning dialog.
+    - step: 81
+      expectation: Do not combine this request with write permission.
+    - step: 84
+      expectation: Show the dedicated requested permission.
+    - step: 85
+      expectation: Prevent silent scope widening.
+    - step: 87
+      expectation: The owner must separately decide whether to grant this capability.
+    - step: 88
+      expectation: The request alone is insufficient.
+    - step: 90
+      expectation: A fresh decision is required.
+    - step: 92
+      expectation: Cancellation does not issue a release.
+    - step: 93
+      expectation: No renderer errors during the owner workflow.
+    results:
+    - 77
+    - 81
+    - 84
+    - 85
+    - 87
+    - 88
+    - 90
+    - 92
+    - 93
+  - id: R4
+    requirement: Recheck the exact saved source and clear consent when it changes before release.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    actions:
+    - 94
+    - 95
+    - 96
+    - 98
+    - 100
+    - 101
+    - 104
+    - 105
+    checkpoints:
+    - step: 97
+      expectation: History is available and no active delivery exists.
+    - step: 99
+      expectation: Return to the current catalog.
+    - step: 102
+      expectation: The exact profile and recipient are shown again.
+    - step: 103
+      expectation: Prior decisions are never carried forward.
+    - step: 106
+      expectation: The changed original blocks disclosure.
+    - step: 107
+      expectation: Do not reuse a stale decision.
+    - step: 108
+      expectation: The expired name is no longer shown.
+    - step: 109
+      expectation: No release is implied by a failed recheck.
+    - step: 110
+      expectation: Choose the original again before reconsidering.
+    - step: 111
+      expectation: No renderer errors during the owner workflow.
+    results:
+    - 97
+    - 99
+    - 102
+    - 103
+    - 106
+    - 107
+    - 108
+    - 109
+    - 110
+    - 111
+  - id: R5
+    requirement: Recover a lost start acknowledgement only by reading history and permit an explicit withdrawal.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    actions:
+    - 112
+    - 113
+    - 114
+    - 116
+    - 118
+    - 119
+    - 122
+    - 123
+    - 128
+    - 130
+    checkpoints:
+    - step: 115
+      expectation: History is available and no active delivery exists.
+    - step: 117
+      expectation: Return to the current catalog.
+    - step: 120
+      expectation: The exact profile and recipient are shown again.
+    - step: 121
+      expectation: Prior decisions are never carried forward.
+    - step: 124
+      expectation: An uncertain result has an independent recovery path.
+    - step: 125
+      expectation: No blind replay.
+    - step: 126
+      expectation: Require history readback before continuing.
+    - step: 127
+      expectation: Focus the safe readback action.
+    - step: 129
+      expectation: Read back the original pending operation.
+    - step: 131
+      expectation: The operation has been withdrawn.
+    - step: 132
+      expectation: Preserve the terminal state.
+    - step: 133
+      expectation: No renderer errors during the owner workflow.
+    results:
+    - 115
+    - 117
+    - 120
+    - 121
+    - 124
+    - 125
+    - 126
+    - 127
+    - 129
+    - 131
+    - 132
+    - 133
+  - id: R6
+    requirement: Handle an empty authorized catalog and a delayed response after a change of task without revealing a stale
+      name.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    actions:
+    - 134
+    - 135
+    - 136
+    - 138
+    - 143
+    - 145
+    - 146
+    - 147
+    - 149
+    - 153
+    - 154
+    - 157
+    checkpoints:
+    - step: 137
+      expectation: History is available and no active delivery exists.
+    - step: 139
+      expectation: Explain how to create a separate local shortcut.
+    - step: 140
+      expectation: No arbitrary session can be entered.
+    - step: 141
+      expectation: No session is available.
+    - step: 142
+      expectation: The owner may leave with the keyboard.
+    - step: 144
+      expectation: Return after an empty list.
+    - step: 148
+      expectation: History is available and no active delivery exists.
+    - step: 150
+      expectation: Only eligible original owner decisions appear.
+    - step: 151
+      expectation: Keyboard focus moves to the empty selector.
+    - step: 152
+      expectation: No session is automatically selected.
+    - step: 155
+      expectation: Keep a visible busy state while the owner selection is checked.
+    - step: 156
+      expectation: Reject duplicate requests while busy.
+    - step: 158
+      expectation: The second task has its own independent review.
+    - step: 159
+      expectation: No proposal transfers between tasks.
+    - step: 160
+      expectation: No renderer errors during the owner workflow.
+    results:
+    - 137
+    - 139
+    - 140
+    - 141
+    - 142
+    - 144
+    - 148
+    - 150
+    - 151
+    - 152
+    - 155
+    - 156
+    - 158
+    - 159
+    - 160
+  visual:
+  - check: Inspect the main window, disclosure text and keyboard at both theme and font-size endpoints
+    method: manual
+    reason: Use English and Chinese, both themes, narrow layouts, 40 percent label expansion and font-size 10 and 18. Check
+      long IDs wrap and the original decision and audience remain visible. Confirm Tab, Space, IME, Escape, focus return,
+      busy, stale and disabled controls. Verify native delivery of OS keys separately.
+  native:
+  - check: Prove the approved Worker can claim only the public name through a matching Linux companion and a real original
+      editor
+    method: external
+    reason: On a disposable Linux QA profile run orchestration_native_public_session_name_cli_uses_the_original_editor_and_one_lease_only.
+      Check normal, ordinary editor change, changed then restored, revoked source decision, replacement lease and last-connected
+      update. Inspect session-list and session-get status, one session-public-name claim and replay refusal. Keep source SHA,
+      runner, build, case digest and sanitized output. No real credential, browser, provider or remote service.
+  - check: Verify the owner-side IPC and catalog on a matching isolated native build
+    method: external
+    reason: Use com.taomni.app.qa with synthetic local development entries and no running service. Check fresh main-window
+      subscription and Vault, second window refusal, plan scope, 10-entry paging, no unapproved IDs, source missing versus
+      denied, edit before claim, release uncertainty, cancel, restore and interruption. Check backup, history and events for
+      absence of names, addresses, credentials and reusable decisions. Only Linux offers the Worker scope. Preserve the separate
+      personal shortcuts on macOS.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CHK-05
+- UI-CTL-01
+- UI-DLG-06
+- UI-FOC-02
+- UI-FRM-01
+- UI-FRM-02
+- UI-FRM-03
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-INP-09
+- UI-KEY-01
+- UI-SEL-01

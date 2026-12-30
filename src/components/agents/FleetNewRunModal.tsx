@@ -1,5 +1,5 @@
 import { peerDescription, workspacePeer } from "../../lib/orchestration/acpPeer";
-import { canPlanLocal, chat, publicCells, documentOutline, followChapter, isNote, localTitles, localActions, type LocalAction } from "../../lib/orchestration/localPlan";
+import { canPlanLocal, chat, publicCells, publicProfile, documentOutline, followChapter, isNote, localTitles, localActions, type LocalAction } from "../../lib/orchestration/localPlan";
 import {
   canPlanDatabase, databaseAction, databaseActions, databaseOptions, pgIndexesAction, mysqlIndexesAction, mysqlAction, objectAction, sftpReleaseAction, sftpTextAction, objectFieldsAction, objectListAction, redisAction, remoteAction,
   redisKeysAction, redisFlagAction, redisCountersAction, hbaseAction, type DatabaseAction,
@@ -287,7 +287,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
           </label>
         )}
         {!workbookRequested && (otherJobs.length > 0 || jobDraft) && <label className="block">
-          {t(jobOptions.some(isNote) || jobOptions.includes(chat) || jobOptions.includes(documentOutline) || jobOptions.includes(followChapter) ? "orchestration.localPlan" : "orchestration.jobPlan")}
+          {t(jobOptions.includes(publicProfile) || jobOptions.some(isNote) || jobOptions.includes(chat) || jobOptions.includes(documentOutline) || jobOptions.includes(followChapter) ? "orchestration.localPlan" : "orchestration.jobPlan")}
           <select className="taomni-input w-full" data-testid="fleet-request-job"
             disabled={submitting || branches || !!dbDraft || delegation.selected || selectedModel || write || redis || sqlite || docx || fileStat || directory || documentEdit}
             value={jobDraft?.action ?? ""} onChange={(event) => {
@@ -302,6 +302,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
           </select>
         </label>}
         {jobDraft && <p role={job ? "status" : "alert"}>{t(job ? job === chat ? "orchestration.offlinePlanHint"
+          : job === publicProfile ? "orchestration.publicProfilePlanHint"
           : job === publicCells ? "orchestration.publicCellsPlanHint"
           : job === followChapter ? "orchestration.webLinkPlan"
           : job === documentOutline ? "orchestration.webPlanHint"
