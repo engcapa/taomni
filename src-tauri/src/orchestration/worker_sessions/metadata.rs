@@ -44,6 +44,7 @@ pub(super) enum Projection {
     Indexes(Vec<super::indexes::Index>),
     ForeignKey(super::foreign_key::Observation),
     RelationStats(super::relation_stats::Observation),
+    MariaColumns(super::mariadb::Observation),
     Keys(Vec<usize>),
     Flag(bool),
     HbaseFlag(super::hbase::Flag),
@@ -68,6 +69,7 @@ impl Projection {
         match (self, t.scope()) {
             (Self::ForeignKey(fk), Scope::PostgresForeignKey) => fk.response(t, id),
             (Self::RelationStats(values), Scope::PostgresStats) => values.response(t, id),
+            (Self::MariaColumns(value), Scope::MariaColumns) => value.response(t, id),
             (Self::Indexes(rows), Scope::PostgresIndexes | Scope::MysqlIndexes) => {
                 super::indexes::response(rows, t, id)
             }

@@ -26,6 +26,12 @@ pub(super) struct Target {
     pub engine: Engine,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mysql: Option<MysqlPin>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "super::mariadb::requested"
+    )]
+    pub mariadb: Option<super::mariadb::Pin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub redis: Option<RedisPin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -75,38 +81,9 @@ pub(super) struct Target {
     pub relation_stats: Option<super::relation_stats::Pin>,
 }
 
-#[derive(Serialize, Deserialize, PartialEq, Eq, Clone)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(super) struct MysqlPin {
-    pub account_host: String,
-    pub server_uuid: String,
-    pub server_version: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub root_sha256: Option<String>,
-}
-impl MysqlPin {
-    fn valid(&self) -> bool {
-        host(&self.account_host)
-            && uuid(&self.server_uuid)
-            && (self.server_version.starts_with("8.0.") || self.server_version.starts_with("8.4."))
-            && self
-                .server_version
-                .as_bytes()
-                .get(4)
-                .is_some_and(u8::is_ascii_digit)
-            && self.server_version.len() <= 96
-            && self
-                .server_version
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'+' | b'_'))
-            && !self.server_version.to_ascii_lowercase().contains("mariadb")
-            && self.root_sha256.as_deref().is_none_or(|v| {
-                v.len() == 64
-                    && v.bytes()
-                        .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-            })
-    }
-}
+#[path = "mysql_pin.rs"]
+mod mysql_pin;
+use mysql_pin::MysqlPin;
 
 #[derive(Serialize, Deserialize, PartialEq, Eq, Clone, Copy)]
 #[serde(rename_all = "lowercase")]
@@ -213,6 +190,7 @@ impl Target {
             Engine::Postgresql => Scope::PostgresColumns,
             Engine::Mysql if !self.mysql_indexes.is_empty() => Scope::MysqlIndexes,
             Engine::Mysql => Scope::MysqlColumns,
+            Engine::Mariadb => Scope::MariaColumns,
             Engine::Redis => match self.redis.as_ref().map(|pin| pin.projection) {
                 Some(RedisProjection::Counters) => Scope::RedisCounters,
                 Some(RedisProjection::HashFlags) => Scope::RedisHashFlags,
@@ -259,6 +237,7 @@ impl Target {
             || self.engine.remote() != self.ssh.is_some()
             || self.engine.storage() != self.object.is_some()
             || (self.engine == Engine::Hbase) != self.hbase.is_some()
+            || (self.engine == Engine::Mariadb) != self.mariadb.is_some()
         {
             return false;
         }
@@ -307,6 +286,7 @@ impl Target {
                         .is_some_and(|pin| pin.valid(self.server_major))
             }
             Engine::Postgresql => self.mysql.is_none() && (14..=18).contains(&self.server_major),
+            Engine::Mariadb => super::mariadb::approved(self).is_ok(),
             Engine::Mysql => {
                 self.server_major == 8
                     && self.schema == self.database
@@ -369,6 +349,7 @@ impl Target {
                     Engine::Postgresql => "worker.session.pg.v1",
                     Engine::Mysql if !self.mysql_indexes.is_empty() => self.scope().policy(),
                     Engine::Mysql => "worker.session.mysql.v1",
+                    Engine::Mariadb => self.scope().policy(),
                     Engine::Hbase
                     | Engine::Redis
                     | Engine::Ssh
@@ -442,6 +423,9 @@ impl Target {
         }
         if let Some(pin) = &self.mysql {
             preview["mysql"] = json!(pin)
+        }
+        if let Some(pin) = &self.mariadb {
+            preview["mariadb"] = json!(pin)
         }
         preview
     }
@@ -549,6 +533,7 @@ pub(super) fn parse(raw: &str) -> Result<Vec<Target>> {
                         || (other.principal.eq_ignore_ascii_case(&target.principal)
                             && ((other.host.eq_ignore_ascii_case(&target.host)
                                 && other.port == target.port)
+                                || super::mariadb::same_instance(target, other)
                                 || other
                                     .redis
                                     .as_ref()

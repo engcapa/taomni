@@ -217,6 +217,9 @@ impl Fixture {
         if target["engine"] == "redis" && target["redis"]["projection"] == "setMembers" {
             command["setOwner"] = json!(self.owner.subscribe("main")?.subscription_id);
         }
+        if target.get("mariadb").is_some() {
+            command["mariadbOwner"] = json!(self.owner.subscribe("main")?.subscription_id);
+        }
         if target.get("relationStats").is_some() {
             command["statsOwner"] = json!(self.owner.subscribe("main")?.subscription_id);
         }
@@ -246,6 +249,10 @@ impl Fixture {
             }))
             .unwrap();
             redis::hash_approval::confirm(&self.owner, &cached, Some(&decision)).unwrap();
+        }
+        if cached.access.scope == Scope::MariaColumns {
+            let decision = serde_json::from_value(maria_flows::consent(&review)).unwrap();
+            mariadb::confirm(&self.owner, &cached, Some(&decision)).unwrap();
         }
         if cached.access.scope == Scope::PostgresStats {
             let decision = serde_json::from_value(stats_flows::consent(&review)).unwrap();
@@ -779,6 +786,8 @@ mod index_flows;
 
 #[path = "foreign_key_flows.rs"]
 mod foreign_key_flows;
+#[path = "maria_flows.rs"]
+mod maria_flows;
 #[path = "relation_stats_flows.rs"]
 mod stats_flows;
 

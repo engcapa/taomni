@@ -21516,6 +21516,62 @@ controls:
   selector: '[data-testid="fleet-pg-stats-start"]'
   kind: interactive
   optional: true
+- id: fleet-maria
+  selector: '[data-testid="fleet-maria"]'
+  kind: display
+  optional: true
+- id: fleet-maria-identity
+  selector: '[data-testid="fleet-maria-identity"]'
+  kind: display
+  optional: true
+- id: fleet-maria-order
+  selector: '[data-testid="fleet-maria-order"]'
+  kind: display
+  optional: true
+- id: fleet-maria-history
+  selector: '[data-testid="fleet-maria-history"]'
+  kind: display
+  optional: true
+- id: fleet-maria-refresh
+  selector: '[data-testid="fleet-maria-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-maria-list
+  selector: '[data-testid="fleet-maria-list"]'
+  kind: interactive
+  optional: true
+- id: fleet-maria-cancel
+  selector: '[data-testid="fleet-maria-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-maria-notice
+  selector: '[data-testid="fleet-maria-notice"]'
+  kind: display
+  optional: true
+- id: fleet-maria-recipient
+  selector: '[data-testid="fleet-maria-recipient"]'
+  kind: display
+  optional: true
+- id: fleet-maria-role
+  selector: '[data-testid="fleet-maria-role"]'
+  kind: interactive
+  optional: true
+- id: fleet-maria-columns
+  selector: '[data-testid="fleet-maria-columns"]'
+  kind: interactive
+  optional: true
+- id: fleet-maria-dismiss
+  selector: '[data-testid="fleet-maria-dismiss"]'
+  kind: interactive
+  optional: true
+- id: fleet-maria-start
+  selector: '[data-testid="fleet-maria-start"]'
+  kind: interactive
+  optional: true
+- id: fleet-maria-review
+  selector: '[data-testid="fleet-maria-review"]'
+  kind: interactive
+  optional: true
 - id: fleet-pg-stats-review
   selector: '[data-testid="fleet-pg-stats-review"]'
   kind: interactive
@@ -22852,12 +22908,20 @@ controls:
   selector: '[data-testid="fleet-request-mysql-indexes"]'
   kind: interactive
   optional: true
+- id: fleet-request-mariadb
+  selector: '[data-testid="fleet-request-mariadb"]'
+  kind: interactive
+  optional: true
 - id: fleet-request-mysql
   selector: '[data-testid="fleet-request-mysql"]'
   kind: interactive
   optional: true
 - id: fleet-approve-mysql-indexes
   selector: '[data-testid="fleet-approve-mysql-indexes"]'
+  kind: interactive
+  optional: true
+- id: fleet-approve-mariadb
+  selector: '[data-testid="fleet-approve-mariadb"]'
   kind: interactive
   optional: true
 - id: fleet-approve-mysql
@@ -23934,6 +23998,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1066–R1070 的 TC-AGENT-244 覆盖 Linux 主窗口单独申请 MariaDB 列目录、核对版本和实例、表标记、账号权限、领取方、列顺序和线路，分开同意后查看拒绝回执，撤回尚未领取的结果。TC-AGENT-MARIADB-01 覆盖替换、重排列、超时、晚到、未知回执、取消及禁止重发。真实 MariaDB TLS、权限和原 Worker 单次领取须单列验证。
 
 R1061–R1065 的 TC-AGENT-243 复核原程序接收的公开源码组、逐份确认、后续沿用、撤回、错误格式和未知结果。保留原普通文档入口，三端真实隔离程序、系统选择器、租约及销毁另验。
 

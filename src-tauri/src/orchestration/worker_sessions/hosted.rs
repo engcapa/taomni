@@ -4,6 +4,8 @@ use super::*;
 
 #[path = "foreign_key_hosted.rs"]
 mod foreign_key_cases;
+#[path = "maria_hosted.rs"]
+mod maria_cases;
 #[path = "relation_stats_hosted.rs"]
 mod stats_cases;
 

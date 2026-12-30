@@ -438,6 +438,7 @@ jobs:
           for name in by_name hidden_key short_name invisible_by_name with_expression missing_key changed_width; do
             grep -Fx "Verified MySQL named index case $name" ../evidence/mysql-session.log
           done
+          bash ../.github/scripts/qa-orchestration-mariadb.sh
           (
             set -euo pipefail
             reader_dir="$(mktemp -d "$RUNNER_TEMP/agent-hbase.XXXXXXXX")"

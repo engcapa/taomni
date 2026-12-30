@@ -1,7 +1,7 @@
 import { peerDescription, workspaceAvailable, workspacePeer } from "../../lib/orchestration/acpPeer";
 import { canPlanLocal, debugSeries, debugStep, chat, publicWordTable, workbookDifferences, publicCells, publicProfile, publicProfiles, publicDirectory, documentOutline, followChapter, isNote, localTitles, localActions, type LocalAction } from "../../lib/orchestration/localPlan";
 import {
-  healthAction, canPlanDatabase, databaseAction, databaseActions, databaseOptions, pgStatsAction, pgForeignKeyAction, pgIndexesAction, mysqlIndexesAction, mysqlAction, objectAction, sftpReleaseAction, sftpTextAction, objectFieldsAction, objectListAction, redisAction, remoteAction,
+  healthAction, canPlanDatabase, databaseAction, databaseActions, databaseOptions, mariaAction, pgStatsAction, pgForeignKeyAction, pgIndexesAction, mysqlIndexesAction, mysqlAction, objectAction, sftpReleaseAction, sftpTextAction, objectFieldsAction, objectListAction, redisAction, remoteAction,
   redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction, redisSetAction, hbaseAction, type DatabaseAction,
 } from "../../lib/orchestration/databaseSession";
 import { useDelegateDraft } from "./FleetDelegatePlan";
@@ -150,6 +150,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
           ? { indexAction: dbDraft.action } : {}),
         ...(database && dbDraft?.action === hbaseAction ? { requestHbaseFlag: true } : {}),
         ...(database && dbDraft?.action === mysqlAction ? { requestMysql: true } : {}),
+        ...(database && dbDraft?.action === mariaAction ? { requestMariadb: true } : {}),
         ...(database && dbDraft?.action === redisKeysAction ? { redisProjection: "keys" as const } : {}),
         ...(database && dbDraft?.action === redisSetAction ? { redisProjection: "setMembers" as const } : {}),
         ...(database && dbDraft?.action === redisHashAction ? { redisProjection: "hashFlags" as const } : {}),
@@ -348,6 +349,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
             : dbDraft.action === mysqlIndexesAction ? "orchestration.mysqlIndexesHint"
             : dbDraft.action === pgForeignKeyAction ? "orchestration.pgForeignKeyHint"
             : dbDraft.action === pgStatsAction ? "orchestration.pgStatsHint"
+            : dbDraft.action === mariaAction ? "orchestration.mariaHint"
             : dbDraft.action === pgIndexesAction ? "orchestration.dbIndexesHint"
             : dbDraft.action === redisSetAction ? "orchestration.redisSetHint"
             : dbDraft.action === redisHashAction ? "orchestration.redisHashHint"

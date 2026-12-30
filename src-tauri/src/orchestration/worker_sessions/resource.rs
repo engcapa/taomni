@@ -378,6 +378,7 @@ impl Review {
                         Scope::RedisHashFlags => "hashOwner",
                         Scope::PostgresForeignKey => "foreignKeyOwner",
                         Scope::PostgresStats => "statsOwner",
+                        Scope::MariaColumns => "mariadbOwner",
                         _ => return Value::Null,
                     };
                     view[key] = json!(grant.subscriber());

@@ -70,6 +70,7 @@ fn project_worker_availability(settings: &mut Value, private_main: bool) {
         ("postgresForeignKey", workers::PG_FOREIGN_KEY),
         ("postgresStats", workers::PG_STATS),
         ("mysqlMetadata", workers::MYSQL),
+        ("mariadbMetadata", workers::MARIADB),
         ("mysqlIndexes", workers::MYSQL_INDEXES),
         ("hbaseFlag", workers::HBASE_GET),
         ("redisKeys", workers::REDIS_KEYS),

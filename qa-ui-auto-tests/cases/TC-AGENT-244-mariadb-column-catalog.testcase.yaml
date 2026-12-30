@@ -1,0 +1,671 @@
+id: TC-AGENT-244
+title: Verify one MariaDB column catalog for one authorized Worker
+description: Check the server, role, table and route, approve an ordered projection, read a simulated denial and withdraw
+  an unread result. No browser action opens a database or delivers real Worker data.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=mariadb-session
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-agent-244
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-maria-list"]:enabled'
+- click: '[data-testid="fleet-maria-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- assert_text:
+    selector: '[data-testid="fleet-maria"]'
+    contains: MariaDB column catalog
+- assert_text:
+    selector: '[data-testid="fleet-maria-history"]'
+    contains: No recorded reads
+- assert_disabled: '[data-testid="fleet-maria-review"]'
+- assert_focus_on: '[data-testid="fleet-db-target"]'
+- assert_not_visible: '[data-testid="fleet-db-session"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="fleet-maria-identity"]'
+    contains: 10.11.11-MariaDB-0ubuntu0.24.04.2
+- assert_text:
+    selector: '[data-testid="fleet-maria-identity"]'
+    contains: shape_reader@127.0.0.1
+- assert_text:
+    selector: '[data-testid="fleet-maria-identity"]'
+    contains: columns.invalid:3306/geometry.shapes
+- assert_text:
+    selector: '[data-testid="fleet-maria-identity"]'
+    contains: Server ID 1717
+- assert_text:
+    selector: '[data-testid="fleet-maria-identity"]'
+    contains: '2026-02-02T02:40:00.000Z'
+- assert_text:
+    selector: '[data-testid="fleet-maria-identity"]'
+    contains: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="fleet-maria-identity"]'
+    contains: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+- assert_text:
+    selector: '[data-testid="fleet-maria-identity"]'
+    contains: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+- assert_text:
+    selector: '[data-testid="fleet-maria-identity"]'
+    contains: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- assert_text:
+    selector: '[data-testid="fleet-maria-identity"]'
+    contains: Columns in delivery order (2)
+- assert_text:
+    selector: '[data-testid="fleet-maria-order"]'
+    contains: shape_id
+- assert_text:
+    selector: '[data-testid="fleet-maria-order"]'
+    contains: name
+- assert_enabled: '[data-testid="fleet-maria-review"]'
+- assert_not_visible: '[data-testid="fleet-maria-start"]'
+- click: '[data-testid="fleet-db-route-direct"]'
+- click: '[data-testid="fleet-db-route-app"]'
+- click: '[data-testid="fleet-db-route-manual"]'
+- fill:
+    selector: '[data-testid="fleet-db-route-manual-url"]'
+    value: http://proxy.invalid/unapproved
+- assert_disabled: '[data-testid="fleet-maria-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-maria"]'
+    contains: without credentials or a path
+- fill:
+    selector: '[data-testid="fleet-db-route-manual-url"]'
+    value: socks5h://proxy.invalid:1080
+- assert_enabled: '[data-testid="fleet-maria-review"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-maria-review"]'
+- wait_for: '[data-testid="fleet-maria-recipient"]'
+- assert_focus_on: '[data-testid="fleet-maria-dismiss"]'
+- assert_not_visible: '[data-testid="fleet-db-target"]'
+- assert_not_visible: '[data-testid="fleet-db-route-manual-url"]'
+- assert_text:
+    selector: '[data-testid="fleet-maria-recipient"]'
+    contains: socks5h://proxy.invalid:1080
+- assert_text:
+    selector: '[data-testid="fleet-maria-recipient"]'
+    contains: Claude Code
+- assert_text:
+    selector: '[data-testid="fleet-maria-recipient"]'
+    contains: T-141
+- assert_text:
+    selector: '[data-testid="fleet-maria-recipient"]'
+    contains: run-billing-1
+- assert_text:
+    selector: '[data-testid="fleet-maria-recipient"]'
+    contains: disp-141
+- assert_text:
+    selector: '[data-testid="fleet-maria-recipient"]'
+    contains: 90 seconds
+- assert_text:
+    selector: '[data-testid="fleet-maria"]'
+    contains: account can read values
+- assert_text:
+    selector: '[data-testid="fleet-maria"]'
+    contains: PUBLIC access
+- assert_text:
+    selector: '[data-testid="fleet-maria"]'
+    contains: broad types
+- assert_text:
+    selector: '[data-testid="fleet-maria"]'
+    contains: no business rows
+- assert_text:
+    selector: '[data-testid="fleet-maria"]'
+    contains: comments, defaults or credentials
+- assert_disabled: '[data-testid="fleet-maria-start"]'
+- press:
+    selector: '[data-testid="fleet-maria-role"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-maria-start"]'
+- click: '[data-testid="fleet-maria-columns"]'
+- assert_enabled: '[data-testid="fleet-maria-start"]'
+- click: '[data-testid="fleet-maria-role"]'
+- assert_disabled: '[data-testid="fleet-maria-start"]'
+- press:
+    selector: '[data-testid="fleet-maria-dismiss"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-maria-notice"]'
+    contains: No connection was opened
+- assert_not_visible: '[data-testid="fleet-maria-recipient"]'
+- assert_focus_on: '[data-testid="fleet-maria-list"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-maria-list"]:enabled'
+- click: '[data-testid="fleet-maria-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- click: '[data-testid="fleet-db-route-direct"]'
+- click: '[data-testid="fleet-maria-review"]'
+- wait_for: '[data-testid="fleet-maria-recipient"]'
+- press:
+    selector: '[data-testid="fleet-maria-columns"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-maria-start"]'
+- press:
+    selector: '[data-testid="fleet-maria-role"]'
+    key: Space
+- click: '[data-testid="fleet-maria-start"]'
+- wait_for: '[data-testid="fleet-maria-list"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-maria-history"]'
+    contains: all grants, including PUBLIC
+- assert_not_visible: '[data-testid="fleet-maria-identity"]'
+- assert_focus_on: '[data-testid="fleet-maria-refresh"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- wait_for: '[data-testid="fleet-maria-cancel"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-maria-history"]'
+    contains: ready for one retrieval by the original worker
+- assert_text:
+    selector: '[data-testid="fleet-maria-cancel"]'
+    contains: Withdraw result
+- assert_disabled: '[data-testid="fleet-maria-list"]'
+- click: '[data-testid="fleet-maria-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-maria-history"]'
+    contains: Access ended before release
+- assert_not_visible: '[data-testid="fleet-maria-cancel"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: repo
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Review the columns of a MariaDB table
+- press:
+    selector: '[data-testid="fleet-request-mysql"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-request-mariadb"]'
+- press:
+    selector: '[data-testid="fleet-request-mysql"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-request-mariadb"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-request-postgres"]'
+- assert_disabled: '[data-testid="fleet-request-mysql-indexes"]'
+- assert_disabled: '[data-testid="fleet-request-mysql"]'
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: db.mariadb.describe
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-mariadb"]'
+- assert_not_visible: '[data-testid="fleet-approve-mysql"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- press:
+    selector: '[data-testid="fleet-approve-mariadb"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- press:
+    selector: '[data-testid="fleet-approve-mariadb"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-approve-mariadb"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Choose a registered object and check every identity before the role or projection can be approved.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-BTN-06
+    - UI-CHK-04
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 13
+    - 15
+    - 17
+    - 24
+    - 39
+    - 40
+    - 41
+    - 42
+    - 45
+    checkpoints:
+    - step: 2
+      expectation: The isolated workspace is ready.
+    - step: 7
+      expectation: Set up the disposable Vault.
+    - step: 9
+      expectation: Complete the ordinary setup.
+    - step: 11
+      expectation: The main owner has unlocked this Vault.
+    - step: 14
+      expectation: The MariaDB inspection task is present.
+    - step: 16
+      expectation: Only the original task may choose a table after history loads.
+    - step: 18
+      expectation: Choose an explicitly registered table.
+    - step: 19
+      expectation: Offer the dedicated operation.
+    - step: 20
+      expectation: No previous disclosure is shown for this task.
+    - step: 21
+      expectation: An object is required.
+    - step: 22
+      expectation: The table selector starts focused.
+    - step: 23
+      expectation: Do not offer the single-table metadata panel.
+    - step: 25
+      expectation: Verify the saved role, target, registered object identity and digest.
+    - step: 26
+      expectation: Verify the saved role, target, registered object identity and digest.
+    - step: 27
+      expectation: Verify the saved role, target, registered object identity and digest.
+    - step: 28
+      expectation: Verify the saved role, target, registered object identity and digest.
+    - step: 29
+      expectation: Verify the saved role, target, registered object identity and digest.
+    - step: 30
+      expectation: Verify the saved role, target, registered object identity and digest.
+    - step: 31
+      expectation: Verify the saved role, target, registered object identity and digest.
+    - step: 32
+      expectation: Verify the saved role, target, registered object identity and digest.
+    - step: 33
+      expectation: Verify the saved role, target, registered object identity and digest.
+    - step: 34
+      expectation: Bind both column names to the proposed order.
+    - step: 35
+      expectation: Show the first column by its registered name.
+    - step: 36
+      expectation: Show the other selected column.
+    - step: 37
+      expectation: Only the review step can be requested.
+    - step: 38
+      expectation: No connection can be opened yet.
+    - step: 43
+      expectation: Do not allow a proxy path.
+    - step: 44
+      expectation: Offer actionable correction.
+    - step: 46
+      expectation: Explicit proxy selection is valid.
+    - step: 47
+      expectation: No runtime error or unhandled late result.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 14
+    - 16
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+    - 23
+    - 25
+    - 26
+    - 27
+    - 28
+    - 29
+    - 30
+    - 31
+    - 32
+    - 33
+    - 34
+    - 35
+    - 36
+    - 37
+    - 38
+    - 43
+    - 44
+    - 46
+    - 47
+  - id: R2
+    requirement: Require separate checks of the role and ordered column projection. Discard both on Escape.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    - UI-BTN-06
+    - UI-PAT-06
+    actions:
+    - 48
+    - 65
+    - 67
+    - 69
+    - 71
+    checkpoints:
+    - step: 49
+      expectation: Review the exact recipient without opening a connection.
+    - step: 50
+      expectation: Focus the safe action.
+    - step: 51
+      expectation: The subject can no longer change.
+    - step: 52
+      expectation: Freeze the route.
+    - step: 53
+      expectation: Confirm the route, owner, recipient, task, run, original dispatch and pickup window.
+    - step: 54
+      expectation: Confirm the route, owner, recipient, task, run, original dispatch and pickup window.
+    - step: 55
+      expectation: Confirm the route, owner, recipient, task, run, original dispatch and pickup window.
+    - step: 56
+      expectation: Confirm the route, owner, recipient, task, run, original dispatch and pickup window.
+    - step: 57
+      expectation: Confirm the route, owner, recipient, task, run, original dispatch and pickup window.
+    - step: 58
+      expectation: Confirm the route, owner, recipient, task, run, original dispatch and pickup window.
+    - step: 59
+      expectation: Show the role restrictions and the restricted projection.
+    - step: 60
+      expectation: Show the role restrictions and the restricted projection.
+    - step: 61
+      expectation: Show the role restrictions and the restricted projection.
+    - step: 62
+      expectation: Show the role restrictions and the restricted projection.
+    - step: 63
+      expectation: Show the role restrictions and the restricted projection.
+    - step: 64
+      expectation: A verified target does not count as consent.
+    - step: 66
+      expectation: The reader restriction alone is insufficient.
+    - step: 68
+      expectation: Both statements have been accepted.
+    - step: 70
+      expectation: Unchecking one condition removes authorization.
+    - step: 72
+      expectation: Dismiss without a connection.
+    - step: 73
+      expectation: Remove the recipient and previous choice.
+    - step: 74
+      expectation: Return focus to the table entry point.
+    - step: 75
+      expectation: No runtime error or unhandled late result.
+    results:
+    - 49
+    - 50
+    - 51
+    - 52
+    - 53
+    - 54
+    - 55
+    - 56
+    - 57
+    - 58
+    - 59
+    - 60
+    - 61
+    - 62
+    - 63
+    - 64
+    - 66
+    - 68
+    - 70
+    - 72
+    - 73
+    - 74
+    - 75
+  - id: R3
+    requirement: Review the grant denial against a fresh selection, then withdraw a pending release on another task.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    actions:
+    - 76
+    - 78
+    - 80
+    - 81
+    - 82
+    - 84
+    - 86
+    - 87
+    - 92
+    - 97
+    checkpoints:
+    - step: 77
+      expectation: Only the original task may choose a table after history loads.
+    - step: 79
+      expectation: Choose an explicitly registered table.
+    - step: 83
+      expectation: Review the exact recipient without opening a connection.
+    - step: 85
+      expectation: The previous role approval cannot be reused.
+    - step: 88
+      expectation: The operation has been read back from history.
+    - step: 89
+      expectation: Provide a targeted correction for an overprivileged role.
+    - step: 90
+      expectation: Remove table registration from the active panel.
+    - step: 91
+      expectation: Restore focus to the history action.
+    - step: 93
+      expectation: This dispatch has an unread release.
+    - step: 94
+      expectation: Do not claim delivery.
+    - step: 95
+      expectation: Revoke a result that is ready.
+    - step: 96
+      expectation: Do not start overlapping reads.
+    - step: 98
+      expectation: The original release cannot be collected.
+    - step: 99
+      expectation: A terminal release cannot be withdrawn twice.
+    - step: 100
+      expectation: No runtime error or unhandled late result.
+    results:
+    - 77
+    - 79
+    - 83
+    - 85
+    - 88
+    - 89
+    - 90
+    - 91
+    - 93
+    - 94
+    - 95
+    - 96
+    - 98
+    - 99
+    - 100
+  - id: R4
+    requirement: Request the independent MariaDB permission from the existing plan dialog. Preserve old permissions.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    - UI-FRM-01
+    - UI-FRM-02
+    - UI-FRM-03
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-07
+    - UI-INP-09
+    - UI-DLG-06
+    - UI-DLG-04
+    - UI-INP-05
+    actions:
+    - 101
+    - 103
+    - 104
+    - 105
+    - 107
+    - 108
+    - 114
+    - 118
+    - 120
+    - 122
+    checkpoints:
+    - step: 102
+      expectation: Use the real plan surface.
+    - step: 106
+      expectation: A MySQL grant cannot authorize MariaDB.
+    - step: 109
+      expectation: A column catalog cannot grant another projection or write access.
+    - step: 110
+      expectation: A column catalog cannot grant another projection or write access.
+    - step: 111
+      expectation: A column catalog cannot grant another projection or write access.
+    - step: 112
+      expectation: A column catalog cannot grant another projection or write access.
+    - step: 113
+      expectation: Check the actual action.
+    - step: 115
+      expectation: The plan requires its own approval.
+    - step: 116
+      expectation: Keep the MySQL approval separate.
+    - step: 117
+      expectation: No automatic approval.
+    - step: 119
+      expectation: An explicitly authorized plan can proceed.
+    - step: 121
+      expectation: Withdrawing approval is effective immediately.
+    - step: 123
+      expectation: Discard only the plan.
+    - step: 124
+      expectation: No runtime error or unhandled late result.
+    results:
+    - 102
+    - 106
+    - 109
+    - 110
+    - 111
+    - 112
+    - 113
+    - 115
+    - 116
+    - 117
+    - 119
+    - 121
+    - 123
+    - 124
+  visual:
+  - check: Review the inline column catalog and the existing plan dialog under both themes and font-size endpoints
+    method: manual
+    reason: Check English and Chinese at 10 and 18 px, long endpoints, full SHA-256 wrapping and narrow detail widths. Check
+      24 px targets, disabled and busy reasons, focus after readback, Tab and Shift+Tab, Escape and IME. Verify keyboard access
+      to the searchable selector with 12 or more registered targets. No new dialog or global shortcut.
+  native:
+  - check: Require all sixteen MariaDB TLS cases in an independent Linux environment
+    method: external
+    reason: Use mariadb-session.py with orchestration_native_mariadb_separate_column_authority_identity_and_query_id_cancel
+      in the isolated Ubuntu workflow. Require all sixteen independent receipts, original denial of unlisted column and INSERT,
+      TLS, original query interrupted by query ID and a fresh read. Check incorrect credentials, extra grants, role grants,
+      PUBLIC, table replacement, credential rotation and cancellation outside the browser. Keep every original MySQL and PostgreSQL
+      check.
+  - check: Require the Linux main window, real companion CLI, isolated credentials and separate owner evidence
+    method: external
+    reason: Only in a disposable com.taomni.app.qa environment authorized for testing, use the paired original Worker and
+      one lease. Verify stored role, route, TLS, settings proxy, separate manual proxy, direct mode, blocked fallback, task,
+      expiry, duplicate or cross-lease pickup, loss of receipt, revocation, backup, restart and Vault lock. Confirm MariaDB
+      10.11 enrollment and refusal of MySQL or an unsupported release, Windows and macOS gating and OS keyboard delivery separately.
+      Retain redacted source, runner, build and case digests. Never include business rows, login data or raw catalog values.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-BTN-06
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CHK-04
+- UI-CHK-05
+- UI-CTL-01
+- UI-DLG-04
+- UI-DLG-06
+- UI-FOC-02
+- UI-FRM-01
+- UI-FRM-02
+- UI-FRM-03
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-05
+- UI-INP-06
+- UI-INP-07
+- UI-INP-09
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

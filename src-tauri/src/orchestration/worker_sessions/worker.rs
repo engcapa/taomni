@@ -22,6 +22,7 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                     | PG_STATS
                     | MYSQL
                     | MYSQL_INDEXES
+                    | MARIADB
                     | REDIS_KEYS
                     | REDIS_GET
                     | REDIS_COUNTERS
@@ -197,7 +198,7 @@ impl OrchestrationService {
                     !matches!(output, Projection::Health(value) if value.belongs_to(&op)) {
                     return Err(denied());
                 }
-                if !relation_stats::bound(approval,output) {
+                if !relation_stats::bound(approval,output) || !mariadb::bound(approval,output) {
                     return Err(denied());
                 }
                 if access.scope==Scope::PostgresForeignKey &&

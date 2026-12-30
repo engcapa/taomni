@@ -4,7 +4,16 @@ import { identifier, type DatabaseEndpoint } from "./redisTargets";
 import { fields } from "./workerOperation";
 
 export interface SqlTarget extends DatabaseEndpoint {
-  engine: "postgresql" | "mysql";
+  engine: "postgresql" | "mysql" | "mariadb";
+  mariadb?: {
+    serverVersion: string;
+    accountHost: string;
+    serverUidSha256: string;
+    serverId: number;
+    rootSha256: string;
+    createdUnix: number;
+    tableTagSha256: string;
+  };
   redis?: never;
   mysql?: {
     accountHost: string;
@@ -38,6 +47,36 @@ export type ForeignKeyTarget = SqlTarget & {
   engine: "postgresql";
   foreignKey: NonNullable<SqlTarget["foreignKey"]>;
 };
+
+export type MariaTarget = SqlTarget & {
+  engine: "mariadb";
+  mariadb: NonNullable<SqlTarget["mariadb"]>;
+};
+
+function mariaTarget(t: SqlTarget) {
+  const pin = t.mariadb;
+  if (t.engine !== "mariadb" || !fields(t, 13) || !pin || !fields(pin, 7) || t.serverMajor !== 10
+    || "mysql" in t || "mysqlIndexes" in t || "foreignKey" in t || "indexes" in t || "relationStats" in t
+    || t.targetRef === "0".repeat(64) || t.database !== t.schema
+    || ["mysql", "sys", "performance_schema", "information_schema"].includes(t.database)
+    || typeof t.principal !== "string" || t.principal.length > 32
+    || ["root", "admin", "mysql", "mariadb", "public"].includes(t.principal)
+    || !Array.isArray(t.columns) || t.columns.length < 1 || t.columns.length > 32
+    || !Array.from(t.columns).every(identifier) || typeof pin.accountHost !== "string"
+    || typeof pin.serverVersion !== "string" || pin.serverVersion.length > 96) return false;
+  const parts = pin.accountHost.split(".");
+  if (parts.length !== 4 || parts.some((v) => !/^(?:0|[1-9]\d{0,2})$/.test(v) || +v > 255)
+    || ["0.0.0.0", "255.255.255.255"].includes(pin.accountHost)
+    || (+parts[0] >= 224 && +parts[0] < 240)) return false;
+  const release = /^10\.11\.([1-9]\d{0,4})-MariaDB([-+][a-zA-Z0-9.+:_~-]*)?$/.exec(pin.serverVersion);
+  const hashes = [pin.serverUidSha256, pin.tableTagSha256, pin.rootSha256];
+  return !!release && Number(release[1]) >= 6 && Number(release[1]) <= 65535
+    && !/mariadb/i.test(release[2] ?? "")
+    && Number.isInteger(pin.serverId) && pin.serverId >= 2 && pin.serverId <= 4294967295
+    && Number.isInteger(pin.createdUnix) && pin.createdUnix >= 1000000000 && pin.createdUnix <= 4102444799
+    && new Set(hashes).size === 3
+    && hashes.every((d) => typeof d === "string" && /^[0-9a-f]{64}$/.test(d) && d !== "0".repeat(64));
+}
 
 export type PgStatsTarget = SqlTarget & {
   engine: "postgresql";
@@ -80,6 +119,7 @@ function relation(t: SqlTarget) {
 }
 
 export function engineValid(t: SqlTarget, hostname: (value: string) => boolean) {
+  if (t.engine === "mariadb" || "mariadb" in t) return mariaTarget(t);
   if (t.engine === "postgresql") {
     if ("mysql" in t || "mysqlIndexes" in t || t.serverMajor < 14 || t.serverMajor > 18) return false;
     if ("relationStats" in t) return plannerTarget(t);

@@ -201,6 +201,7 @@ export interface OrchestrationSubscriptionSnapshot {
     postgresForeignKey?: boolean;
     postgresStats?: boolean;
     mysqlMetadata?: boolean;
+    mariadbMetadata?: boolean;
     mysqlIndexes?: boolean;
     hbaseFlag?: boolean;
     redisKeys?: boolean;

@@ -14,6 +14,7 @@ pub(crate) fn supports(command: &str) -> bool {
             | "postgres-stats"
             | "mysql-indexes"
             | "mysql-describe"
+            | "mariadb-describe"
             | "browser-follow"
             | "browser-snapshot"
             | "local-chat-result"

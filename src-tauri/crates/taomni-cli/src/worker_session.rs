@@ -13,6 +13,7 @@ mod set_members;
 pub(crate) mod web;
 mod workspace;
 use chat::CHAT;
+use receipt_status::status;
 pub(super) use routing::supports;
 use web::{FOLLOW, SNAPSHOT};
 pub(crate) mod directory;
@@ -20,10 +21,12 @@ mod foreign_key;
 mod indexes;
 mod language;
 mod listing;
+mod mariadb;
 mod object_fields;
 mod public_name;
 mod public_names;
 mod public_text;
+mod receipt_status;
 mod relation_stats;
 mod release;
 use language::{DEFINITION, REFERENCES, RENAME};
@@ -227,6 +230,7 @@ pub(super) fn parse(
         ("hbase-flag", Some(id)) => json!({"action":HBASE,"operationId":id}),
         ("redis-flag", Some(id)) => json!({"action":FLAG,"operationId":id}),
         ("mysql-describe", Some(id)) => json!({"action":MYSQL,"operationId":id}),
+        ("mariadb-describe", Some(id)) => mariadb::request(id, &seen).ok_or_else(invalid)?,
         ("mysql-indexes", Some(id)) => json!({"action":MYSQL_INDEXES,"operationId":id}),
         ("postgres-indexes", Some(id)) => json!({"action":PG_INDEXES,"operationId":id}),
         ("postgres-stats", Some(id)) => relation_stats::request(id, &seen).ok_or_else(invalid)?,
@@ -254,6 +258,7 @@ pub(super) fn expected(params: &Value) -> Option<Value> {
                 | foreign_key::ACTION
                 | relation_stats::ACTION
                 | MYSQL_INDEXES
+                | mariadb::ACTION
                 | MYSQL
                 | KEYS
                 | FLAG
@@ -306,70 +311,6 @@ fn key(v: &Value) -> bool {
 fn size(value: &Value, n: usize) -> bool {
     value.as_object().is_some_and(|fields| fields.len() == n)
 }
-fn status(item: &Value) -> bool {
-    let paired = item.get("view").is_some();
-    (!paired
-        || debug_steps::status(item)
-        || (item["view"] == "publicRename"
-            && item["action"] == RENAME
-            && item["operationId"].as_str().is_some_and(debug::id))
-        || (matches!(
-            item["view"].as_str(),
-            Some("publicHeader" | "publicHeaders")
-        ) && matches!(item["action"].as_str(), Some(DEFINITION | REFERENCES))))
-        && size(item, if paired { 5 } else { 4 })
-        && item["operationId"].as_str().is_some_and(operation)
-        && matches!(
-            item["action"].as_str(),
-            Some(
-                DESCRIBE
-                    | PG_INDEXES
-                    | foreign_key::ACTION
-                    | relation_stats::ACTION
-                    | MYSQL_INDEXES
-                    | MYSQL
-                    | KEYS
-                    | FLAG
-                    | COUNTERS
-                    | HASH_FLAGS
-                    | SET_MEMBERS
-                    | HBASE
-                    | BUILD
-                    | TEST
-                    | PROJECT_BUILD
-                    | PROJECT_TEST
-                    | debug::ACTION
-                    | DEFINITION
-                    | REFERENCES
-                    | RENAME
-                    | REVISION
-                    | TUNNEL_HEALTH
-                    | VERIFY
-                    | RELEASE
-                    | PUBLIC_TEXT
-                    | public_name::ACTION
-                    | public_names::ACTION
-                    | directory::ACTION
-                    | OBJECT_SIZE
-                    | OBJECT_VERIFY
-                    | OBJECT_FIELDS
-                    | CELLS
-                    | differences::ACTION
-                    | word_table::ACTION
-                    | NOTE_READ
-                    | NOTE_SEARCH
-                    | CHAT
-                    | FOLLOW
-                    | SNAPSHOT
-                    | OBJECT_LIST
-            )
-        )
-        && matches!(item["state"].as_str(), Some("reading" | "ready"))
-        && item["expiresAtMs"]
-            .as_u64()
-            .is_some_and(|t| t > 0 && t <= 9_007_199_254_740_991)
-}
-
 pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> bool {
     if !size(response, 4)
         || response["ok"] != true
@@ -464,6 +405,7 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
         }
         Some(foreign_key::ACTION) => foreign_key::valid(expected, body),
         Some(relation_stats::ACTION) => relation_stats::valid(expected, body),
+        Some(mariadb::ACTION) => mariadb::valid(expected, body),
         Some(PG_INDEXES | MYSQL_INDEXES) => indexes::valid(expected, body),
         Some(DESCRIBE | MYSQL) => {
             let mut names = std::collections::HashSet::new();

@@ -10,6 +10,7 @@ use tokio_util::sync::CancellationToken;
 pub(super) enum Engine {
     Postgresql,
     Mysql,
+    Mariadb,
     Redis,
     Hbase,
     Ssh,
@@ -29,6 +30,9 @@ impl Engine {
         match self {
             Self::Postgresql => "PostgreSQL",
             Self::Mysql => "MySQL",
+            // The desktop importer persists MariaDB as a MySQL-wire endpoint.
+            // Only a separate registration and MariaDB probe qualify it.
+            Self::Mariadb => "MySQL",
             Self::Redis => "Redis",
             Self::Hbase => "HBaseShell",
             Self::Ssh => "SSH",
@@ -46,6 +50,7 @@ pub(super) enum Scope {
     PostgresForeignKey,
     PostgresStats,
     MysqlColumns,
+    MariaColumns,
     MysqlIndexes,
     RedisKeys,
     RedisFlag,
@@ -85,7 +90,11 @@ pub(super) enum Scope {
 
 impl Scope {
     pub(super) fn bound_selection(self) -> bool {
-        self.reviewed_redis() || matches!(self, Self::PostgresForeignKey | Self::PostgresStats)
+        self.reviewed_redis()
+            || matches!(
+                self,
+                Self::PostgresForeignKey | Self::PostgresStats | Self::MariaColumns
+            )
     }
     pub(super) fn reviewed_redis(self) -> bool {
         matches!(self, Self::RedisHashFlags | Self::RedisSetMembers)
@@ -173,6 +182,7 @@ impl Scope {
             super::PG_STATS => Some(Self::PostgresStats),
             super::PG_INDEXES => Some(Self::PostgresIndexes),
             super::MYSQL => Some(Self::MysqlColumns),
+            super::MARIADB => Some(Self::MariaColumns),
             super::MYSQL_INDEXES => Some(Self::MysqlIndexes),
             super::TUNNEL_HEALTH => Some(Self::TunnelHealth),
             super::REVISION => Some(Self::SshRevision),
@@ -219,6 +229,7 @@ impl Scope {
             Self::PostgresForeignKey => super::PG_FOREIGN_KEY,
             Self::PostgresStats => super::PG_STATS,
             Self::MysqlColumns => super::MYSQL,
+            Self::MariaColumns => super::MARIADB,
             Self::MysqlIndexes => super::MYSQL_INDEXES,
             Self::RedisKeys => super::REDIS_KEYS,
             Self::SshRevision => super::REVISION,
@@ -252,6 +263,7 @@ impl Scope {
             | Self::PostgresForeignKey
             | Self::PostgresStats => "session:postgresql",
             Self::MysqlColumns | Self::MysqlIndexes => "session:mysql",
+            Self::MariaColumns => "session:mariadb",
             Self::RedisKeys
             | Self::RedisFlag
             | Self::RedisCounters
@@ -299,6 +311,7 @@ impl Scope {
             Self::PostgresForeignKey => "worker.session.postgres.foreign-key.v1",
             Self::PostgresStats => "worker.session.postgres.relation-stats.v1",
             Self::MysqlColumns => "worker.session.mysql.v1",
+            Self::MariaColumns => "worker.session.mariadb.columns.v1",
             Self::MysqlIndexes => "worker.session.mysql.indexes.v1",
             Self::RedisKeys => "worker.session.redis.keys.v1",
             Self::RedisFlag => "worker.session.redis.flag.v1",
@@ -380,6 +393,10 @@ pub(super) async fn read(
         Scope::MysqlColumns | Scope::MysqlIndexes => super::mysql::read(review, stop).await,
         #[cfg(not(target_os = "linux"))]
         Scope::MysqlColumns | Scope::MysqlIndexes => Err(Failure::Revoked),
+        #[cfg(target_os = "linux")]
+        Scope::MariaColumns => super::mysql::read_mariadb(review, stop).await,
+        #[cfg(not(target_os = "linux"))]
+        Scope::MariaColumns => Err(Failure::Revoked),
         #[cfg(target_os = "linux")]
         Scope::RedisHashFlags | Scope::RedisSetMembers => super::redis::read(review, stop).await,
         #[cfg(not(target_os = "linux"))]

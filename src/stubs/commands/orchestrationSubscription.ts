@@ -118,6 +118,7 @@ export function subscriptionFixture(
   const stats = fixture === "postgres-stats";
   const mysqlIndexes = fixture === "mysql-indexes";
   const mysql = fixture === "mysql-session";
+  const maria = fixture === "mariadb-session";
   const redis = fixture === "redis-session";
   const hbase = fixture === "hbase-flag";
   const setMembers = fixture === "redis-set-members";
@@ -130,7 +131,7 @@ export function subscriptionFixture(
   const sftpRelease = remote && new URLSearchParams(window.location.search).has("publicRelease");
   const health = remote && new URLSearchParams(window.location.search).has("publicHealth");
   const sftpText = remote && !sftpRelease && new URLSearchParams(window.location.search).has("publicText");
-  const databaseReview = stats || foreignKey || setMembers || hashFlags || hbase || fixture === "postgres-session" || pgIndexes || mysqlIndexes || mysql || redis || counters || remote || storage;
+  const databaseReview = maria || stats || foreignKey || setMembers || hashFlags || hbase || fixture === "postgres-session" || pgIndexes || mysqlIndexes || mysql || redis || counters || remote || storage;
   const gemini = fixture === "gemini-review" || fixture === "gemini-result";
   const responsesReview = fixture === "responses-review";
   const modelReview = gemini || responsesReview || fixture === "model-stream" || fixture === "account-limits" || fixture === "model-review" || fixture === "model-exercise";
@@ -294,7 +295,7 @@ export function subscriptionFixture(
       ...(databaseReview && ["T-141", "T-142"].includes(task.id) ? {
         state: "running" as const, uiKind: "work" as const,
         dispatchState: "active" as const, requestedScope: ["worktree:read",
-          stats ? "db.postgres.relation_stats" : foreignKey ? "db.postgres.foreign_key" : setMembers ? "redis.check_set_members"
+          maria ? "db.mariadb.describe" : stats ? "db.postgres.relation_stats" : foreignKey ? "db.postgres.foreign_key" : setMembers ? "redis.check_set_members"
           : hashFlags ? "redis.get_hash_flags"
           : health && task.id === "T-141" ? "tunnel.read_health"
           : sftpText && task.id === "T-142" ? "sftp.read_public_text"
@@ -313,7 +314,7 @@ export function subscriptionFixture(
         ? { dispatchState: "active" as const, requestedScope: [...(task.requestedScope ?? []), "redis.info_readonly", "viewer.read_docx", "fs.stat", "document.edit", ...(directory ? ["fs.list"] : [])] } : {}),
       ...(fixture === "frozen-run" && task.id === "T-141"
         ? { state: "failed" as const, dispatchState: "fenced" as const, failureReason: "EXIT_UNVERIFIED" } : {}),
-      slotHeld: (task.state === "running" || ((navigateHeaders || discoverHeaders || publicWord || sessionDirectory || stats) && task.id === "T-142"))
+      slotHeld: (task.state === "running" || ((navigateHeaders || discoverHeaders || publicWord || sessionDirectory || stats || maria) && task.id === "T-142"))
         && !(fixture === "gemini-result" && task.id === "T-141"),
       ...(output && task.id === "T-141" ? {
         agentId: "acp-v2", requestedScope: ["worktree:read"], acpOutputPeerRef: textPeer,
@@ -411,7 +412,8 @@ export function subscriptionFixture(
         : localChat ? { localChat: true } : notes ? { publicNotes: true } : job ? { workspaceActions: projectJob
           ? ["workspace.build_project", "workspace.test_project"] : ["workspace.build", "workspace.test"] } : {}),
       ...(databaseReview ? { objectFields, objectList: storage, objectSize: storage, objectVerify: storage, sshHealth: health, sshRevision: remote, sftpVerify: remote, sftpText, sftpRelease, hbaseFlag: hbase, redisHashFlags: hashFlags, redisSetMembers: setMembers, postgresMetadata: !setMembers && !hashFlags && !hbase && !redis && !counters && !remote && !storage, postgresIndexes: stats || foreignKey || pgIndexes || mysqlIndexes, postgresForeignKey: stats || foreignKey, postgresStats: stats,
-        mysqlMetadata: mysql || mysqlIndexes, mysqlIndexes, redisKeys: redis || counters || hbase, redisFlag: redis || counters || hbase, redisCounters: counters || hbase } : {}),
+        mariadbMetadata: maria, mysqlMetadata: maria || mysql || mysqlIndexes, mysqlIndexes: maria || mysqlIndexes,
+        redisKeys: redis || counters || hbase, redisFlag: redis || counters || hbase, redisCounters: counters || hbase } : {}),
       ...(ptyReview ? { ptyPresets: [fixture === "pty-follow" ? multiLine : ptyPreset] } : {}),
       ...(textOnly ? { acpV2Peer: {
         name: linuxWorkspace || linuxText ? "linux-example" : mac ? "wasi-example" : "offline-example", version: "1.0", peerRef: textPeer,

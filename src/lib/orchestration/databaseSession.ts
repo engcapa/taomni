@@ -1,11 +1,11 @@
-import { engineValid, type ForeignKeyTarget, type PgStatsTarget, type SqlTarget } from "./sqlTargets";
+import { engineValid, type ForeignKeyTarget, type MariaTarget, type PgStatsTarget, type SqlTarget } from "./sqlTargets";
 import { fields, operationApi, time, uuid, type OperationBinding } from "./workerOperation";
 import type { OrchestrationTask } from "./ipc";
 import {
   identifier, isPublicHash, isPublicSet, redisValid,
   type DatabaseEndpoint, type PublicHashTarget, type PublicSetTarget, type RedisTarget,
 } from "./redisTargets";
-export { type ForeignKeyTarget, type PgStatsTarget, isPublicHash, type PublicHashTarget, type PublicSetTarget };
+export { type ForeignKeyTarget, type MariaTarget, type PgStatsTarget, isPublicHash, type PublicHashTarget, type PublicSetTarget };
 
 export const databaseAction = "db.postgres.describe";
 
@@ -13,6 +13,7 @@ export const pgStatsAction = "db.postgres.relation_stats";
 export const pgForeignKeyAction = "db.postgres.foreign_key";
 export const pgIndexesAction = "db.postgres.indexes";
 export const mysqlIndexesAction = "db.mysql.indexes";
+export const mariaAction = "db.mariadb.describe";
 export const mysqlAction = "db.mysql.describe";
 export const hbaseAction = "hbase.get";
 export const redisKeysAction = "redis.list_keys";
@@ -82,6 +83,10 @@ export const databaseOptions = {
     setting: "postgresIndexes", capability: "db.postgres.indexes", id: "postgres-indexes",
     plan: "orchestration.pgIndexesPlan", approve: "orchestration.pgIndexesApprove", title: "orchestration.pgIndexesTitle",
   },
+  [mariaAction]: {
+    setting: "mariadbMetadata", capability: mariaAction, id: "mariadb",
+    plan: "orchestration.mariaPlan", approve: "orchestration.mariaApprove", title: "orchestration.mariaTitle",
+  },
   [mysqlAction]: {
     setting: "mysqlMetadata", capability: "db.mysql", id: "mysql",
     plan: "orchestration.mysqlPlan", approve: "orchestration.mysqlPlanApprove", title: "orchestration.mysqlTitle",
@@ -139,6 +144,7 @@ export function databaseCapabilities(capabilities: string[], window: string | un
   postgresIndexes?: boolean;
   postgresForeignKey?: boolean;
   postgresStats?: boolean;
+  mariadbMetadata?: boolean;
   mysqlMetadata?: boolean;
   mysqlIndexes?: boolean;
   hbaseFlag?: boolean;
@@ -270,6 +276,7 @@ function actionOf(t: DatabaseTarget) {
     if (t.redis.projection === "counters") return redisCountersAction;
     return t.redis.projection === "keys" ? redisKeysAction : redisFlagAction;
   }
+  if (t.engine === "mariadb") return mariaAction;
   if (t.engine === "mysql") return t.mysqlIndexes ? mysqlIndexesAction : mysqlAction;
   if (t.relationStats) return pgStatsAction;
   return t.foreignKey ? pgForeignKeyAction : t.indexes ? pgIndexesAction : databaseAction;
@@ -287,6 +294,10 @@ function targetValid(t: DatabaseTarget) {
     && !t.schema.startsWith("pg_") && t.schema !== "information_schema"
     && Array.isArray(t.columns) && (!!t.relationStats || t.columns.length > 0) && t.columns.length <= 128
     && t.columns.every(identifier) && new Set(t.columns).size === t.columns.length;
+}
+
+export function validMaria(target: DatabaseTarget): target is MariaTarget {
+  return targetValid(target) && target.engine === "mariadb" && !!target.mariadb;
 }
 
 export function validPgStats(target: DatabaseTarget): target is PgStatsTarget {
@@ -361,13 +372,17 @@ export async function readDatabaseCatalog(binding: DatabaseBinding, action: Data
       readers.add(reader);
     }
   }
-  if (action === redisSetAction) {
+  if (action === redisSetAction || action === mariaAction) {
     const endpoints = new Set<string>();
     const instances = new Set<string>();
     for (const target of targets) {
-      if (!validSetTarget(target)) throw new Error();
-      const reader = JSON.stringify([target.principal, target.host, target.port]);
-      const instance = JSON.stringify([target.principal, target.redis.runId]);
+      const identity = action === mariaAction
+        ? validMaria(target) && target.mariadb.serverUidSha256
+        : validSetTarget(target) && target.redis.runId;
+      if (!identity) throw new Error();
+      const host = action === mariaAction ? target.host.toLowerCase() : target.host;
+      const reader = JSON.stringify([target.principal, host, target.port]);
+      const instance = JSON.stringify([target.principal, identity]);
       if (endpoints.has(reader) || instances.has(instance)) throw new Error();
       endpoints.add(reader);
       instances.add(instance);
@@ -379,7 +394,7 @@ export async function readDatabaseCatalog(binding: DatabaseBinding, action: Data
 
 export async function reviewDatabase(binding: DatabaseBinding, selected: DatabaseTarget, route: DatabaseRoute, hashOwner?: string) {
   if (!targetValid(selected) || !validDatabaseRoute(route)) throw new Error();
-  if (actionOf(selected) === pgStatsAction || actionOf(selected) === redisSetAction || actionOf(selected) === pgForeignKeyAction) throw new Error();
+  if (actionOf(selected) === mariaAction || actionOf(selected) === pgStatsAction || actionOf(selected) === redisSetAction || actionOf(selected) === pgForeignKeyAction) throw new Error();
   const hash = actionOf(selected) === redisHashAction;
   if (hash ? (!hashOwner || hashOwner.length > 128 || !binding.dispatchId) : hashOwner !== undefined) throw new Error();
   if (selected.engine === "hbase") await checkStatusCell(selected);

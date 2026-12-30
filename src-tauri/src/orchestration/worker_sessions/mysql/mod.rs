@@ -1,4 +1,4 @@
-//! MySQL 8.0/8.4 on Linux. Fixed column and named index metadata only. All identifiers
+//! MySQL 8.0/8.4. Only the TLS transport is shared with the independent MariaDB path. All identifiers
 //! are bound parameters. Never accept SQL or a connection ID from a caller.
 use super::{Failure, Projection, Review, catalog::Target, metadata::Column};
 use Failure::*;
@@ -11,6 +11,10 @@ use tokio_util::sync::CancellationToken;
 
 mod identity;
 mod indexes;
+mod maria;
+#[cfg(test)]
+pub(super) use maria::check_cancel as check_maria_cancel;
+pub(super) use maria::read as read_mariadb;
 mod transport;
 use identity::{Identity, authorize};
 use transport::Channel;
@@ -18,6 +22,11 @@ type Result<T> = std::result::Result<T, Failure>;
 
 const ROOT: &str = "TAOMNI_ORCH_MYSQL_CA_PEM";
 fn trusted_root(t: &Target) -> Result<Option<Vec<u8>>> {
+    if t.engine == super::Engine::Mariadb {
+        let pin = super::mariadb::approved(t)?;
+        let raw = std::env::var("TAOMNI_ORCH_MARIADB_CA_PEM").map_err(|_| Failed)?;
+        return root_pem(&raw, &pin.root_sha256).map(Some);
+    }
     let pin = t.mysql.as_ref().ok_or(Failed)?;
     let Some(expected) = &pin.root_sha256 else {
         return Ok(None);
@@ -141,6 +150,19 @@ async fn read_query(
         Output = std::result::Result<Vec<MySqlRow>, sqlx_core::error::Error>,
     >,
 ) -> Result<Vec<MySqlRow>> {
+    watch_query(review, stop, future, cancel(review, identity, marker)).await
+}
+
+// The transport deadline and positive cancellation receipt are identical.
+// Each product provides its own independent control and authority protocol.
+async fn watch_query(
+    review: &Review,
+    stop: &CancellationToken,
+    future: impl std::future::Future<
+        Output = std::result::Result<Vec<MySqlRow>, sqlx_core::error::Error>,
+    >,
+    control: impl std::future::Future<Output = Result<()>>,
+) -> Result<Vec<MySqlRow>> {
     if stop.is_cancelled() {
         return Err(Revoked);
     }
@@ -152,10 +174,7 @@ async fn read_query(
         outcome=&mut future=>return outcome.map_err(|_|Failed),
         _=tokio::time::sleep(Duration::from_secs(4))=>{},
     }
-    let sent = matches!(
-        timeout(Duration::from_secs(2), cancel(review, identity, marker)).await,
-        Ok(Ok(()))
-    );
+    let sent = matches!(timeout(Duration::from_secs(2), control).await, Ok(Ok(())));
     match timeout(Duration::from_secs(2), future).await {
         Ok(Err(e))
             if sent
