@@ -42,6 +42,26 @@ class Diagnostics(unittest.TestCase):
         result["samples"][0]["gaps"].append({"stage": "status"})
         self.assertFalse(admit(result))
 
+    def test_egl_backend_counts_are_disjoint_and_keep_paths_and_errors_private(self):
+        messages = [token + b"EGL_NOT_INITIALIZED, trying next display type" for token in diag.DISPLAY_ERRORS.values()]
+        messages += [b"eglInitialize other-backend failed with error secret",
+                     b"Could not dlopen native EGL: /not-for-receipts",
+                     b"Could not dlopen libGL.so.1: /not-for-receipts"]
+        record = diag.summarize(b"\n".join(messages))
+        self.assertTrue(diag.valid_summary(record))
+        self.assertNotIn("secret", str(record))
+        self.assertNotIn("other-backend", str(record))
+        self.assertNotIn("not-for-receipts", str(record))
+        counts = record["events"]
+        for name in (*diag.DISPLAY_ERRORS, "egl-library", "glx-library"):
+            self.assertEqual(counts[name], 1)
+        self.assertEqual(counts["egl-uninitialized"], len(diag.DISPLAY_ERRORS))
+        self.assertEqual(counts["egl"], len(diag.DISPLAY_ERRORS) + 1)
+        counts["egl"] -= 2
+        self.assertFalse(diag.valid_summary(record))
+        del counts["egl"]
+        self.assertFalse(diag.valid_summary(record))
+
     def test_malformed_counts_missing_summary_and_overflow_are_incomplete(self):
         data = diag.summarize(b"a" * (diag.LIMIT + 1))
         self.assertEqual(data["state"], "truncated")

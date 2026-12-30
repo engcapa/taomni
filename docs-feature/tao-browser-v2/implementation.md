@@ -385,7 +385,7 @@
 
 - **Linux 双入口协议与窗口**　[宿主和客户端共同限制消息顺序](cef-linux-observations.md#linux-views-order)，要求三次严格配对的心跳及控制端单独批准。Wayland 采用无边框对照并核对完整视图尺寸。已构建隔离候选 `ffbe56073bc6634e994d` 与两版一次性 QA 签名包，未新增产品入口，实际启动与验收留待最后统一执行。
 
-- **Linux 只读安装副本**　[单一受保护 zygote 对照](cef-linux-observations.md#linux-protected-launch)要求 GPU 与网络服务分别在独立的用户和网络命名空间内直接启动。两次构建得到相同清单。TC-BV2-011 同时核对三次观测中的进程树、服务分离、命名空间归属以及现有权限和过滤条件。[回环流量阳性对照与零收发检查](cef-linux-observations.md#linux-traffic-proof)及 [Alloy 请求上下文核对](cef-linux-observations.md#linux-request-guard)已加入 TC-BV2-011。[分阶段心跳复核](cef-linux-observations.md#linux-heartbeat-phases)通过。两个 X11 入口均测得 44 个回环包，[本地解析与桌面扩展隔离](cef-linux-observations.md#linux-sealed-profile)已完成无引擎对照，待用签名包重测。PID 隔离、进程代理归属和普通 zygote 的实测保护仍待核实，02B 不签收。
+- **Linux 只读安装副本**　[单一受保护 zygote 对照](cef-linux-observations.md#linux-protected-launch)要求 GPU 与网络服务分别在独立的用户和网络命名空间内直接启动。两次构建得到相同清单。TC-BV2-011 同时核对三次观测中的进程树、服务分离、命名空间归属以及现有权限和过滤条件。[回环流量阳性对照与零收发检查](cef-linux-observations.md#linux-traffic-proof)及 [Alloy 请求上下文核对](cef-linux-observations.md#linux-request-guard)已加入 TC-BV2-011。[分阶段心跳复核](cef-linux-observations.md#linux-heartbeat-phases)通过。[签名实测](cef-linux-observations.md#linux-signed-alloy-12)六个入口各有三次有效守卫应答，均未放行。两个 X11 入口均测得 44 个回环包，[本地解析与桌面扩展隔离](cef-linux-observations.md#linux-sealed-profile)已完成无引擎对照，待用签名包重测。GPU 与网络服务已分离用户及网络命名空间，仍与控制端共享 PID 命名空间，进程代理归属、通用 zygote 能力和过滤器仍未达标，02B 不签收。
 
 <a id="task-02c"></a>
 ### TASK-02C　画面呈现与真实输入

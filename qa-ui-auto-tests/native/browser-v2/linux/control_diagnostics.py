@@ -21,6 +21,9 @@ ERRORS = {
     "entry-refused": b"CEF QA client refused the session",
     "browser-policy-refused": b"CEF QA browser policy refused",
     "gpu-init": b"GPU process failed to initialize.",
+    # A lost process can also have emitted only the child's own exit
+    # message. Do not require a matching summary from the browser.
+    "gpu-init-error": b"Exiting GPU process due to errors during initialization",
     "gpu-launch": b"GPU process launch failed: error_code=",
     "gpu-exit": b"GPU process exited unexpectedly: exit_code=",
     "gpu-crash": b"The GPU process has crashed ",
@@ -30,8 +33,36 @@ ERRORS = {
     "namespace-failure": b"Failed to move to new namespace",
     "fatal": b"FATAL:",
 }
+# Chromium ui/gl/gl_display.cc and its pinned ANGLE 5325970247c1.
+# One backend can fail before the same process selects another display.
+# These details describe attempted paths, never a working GL context.
+DISPLAY_ERRORS = {
+    "egl-" + name.lower(): b"eglInitialize " + name.encode("ascii") + b" failed with error "
+    for name in ("Default", "SwiftShader", "OpenGL", "OpenGLES", "OpenGLEGL",
+                 "OpenGLESEGL", "Vulkan", "SwANGLE")
+}
 DETAILS = {
+    **DISPLAY_ERRORS,
     "egl": b"eglInitialize",
+    "angle-platform": b"ANGLE Platform initialization failed.",
+    "egl-exhausted": b") EGL display types failed.",
+    "egl-library": b"Could not dlopen native EGL:",
+    "egl-symbol": b"Could not find eglGetProcAddress",
+    "egl-entry": b"Could not load EGL entry point ",
+    "egl-screen": b"Failed to get system egl display",
+    "egl-api": b"Failed to bind API in system egl",
+    "egl-config": b"Failed to find a usable config.",
+    "egl-context": b"eglCreateContext failed",
+    "egl-version": b"Unsupported EGL version (require at least 1.4).",
+    "glx-display": b"Could not open the default X display.",
+    "glx-library": b"Could not dlopen libGL.so.1:",
+    "glx-symbol": b"Could not retrieve glXGetProcAddress",
+    "glx-version": b"Could not query the GLX version.",
+    "glx-config": b"Could not find a decent GLX FBConfig to create the context.",
+    "egl-uninitialized": b"EGL_NOT_INITIALIZED",
+    "egl-bad-display": b"EGL_BAD_DISPLAY",
+    "egl-bad-access": b"EGL_BAD_ACCESS",
+    "egl-bad-match": b"EGL_BAD_MATCH",
     "gl-bindings": b"gl::init::InitializeStaticGLBindingsOneOff failed",
     "gl-display": b"gl::init::InitializeGLNoExtensionsOneOff failed",
     "gl-extensions": b"gl::init::InitializeExtensionSettingsOneOffPlatform failed",
@@ -45,7 +76,6 @@ DETAILS = {
     "dawn": b"Failed to create Dawn context provider for Graphite",
     "contexts": b"All gr_context_type fallbacks exhausted",
     "no-device": b"No non-software renderer device available.",
-    "gpu-init-error": b"Exiting GPU process due to errors during initialization",
 }
 
 
@@ -111,6 +141,7 @@ def valid_summary(data: dict) -> bool:
             or names != [token for token in TOKENS if token in names]
             or any(name not in ERRORS and name not in DETAILS for name in events)
             or any(type(n) is not int or not 0 < n <= LIMIT for n in events.values())
+            or sum(events.get(key, 0) for key in DISPLAY_ERRORS) > events.get("egl", 0)
             or set(codes) != set(events).intersection(("gpu-exit", "gpu-launch"))):
         return False
     for label, buckets in codes.items():
