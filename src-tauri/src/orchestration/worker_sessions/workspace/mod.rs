@@ -34,6 +34,11 @@ pub(in crate::orchestration) const TEST: &str = "workspace.test";
 pub(in crate::orchestration) const DEFINITION: &str = "lsp.definition";
 pub(in crate::orchestration) const REFERENCES: &str = "lsp.references";
 pub(in crate::orchestration) const RENAME: &str = "lsp.rename";
+pub(in crate::orchestration) fn header_available() -> bool {
+    cfg!(target_os = "linux")
+        && Recipe::CppDefinition.available()
+        && Recipe::CppReferences.available()
+}
 pub(crate) const COMMAND: &str = "orchestration_workspace_job";
 pub(super) const TIMEOUT_MS: u64 = 30_000;
 

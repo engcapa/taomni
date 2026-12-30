@@ -9,6 +9,11 @@ use zeroize::Zeroize;
 pub(super) const PROGRAM: &str = "/usr/lib/llvm-18/bin/clangd";
 pub(super) const URI: &str = "file:///review/source.cpp";
 const LIMIT: usize = 128;
+#[cfg(target_os = "linux")]
+#[path = "language_pair.rs"]
+mod pair;
+#[cfg(target_os = "linux")]
+pub(super) use pair::public_header_name;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -202,6 +207,8 @@ impl Query {
             recipe,
             binding,
             ranges,
+            #[cfg(target_os = "linux")]
+            paired: None,
         })
     }
 }
@@ -210,6 +217,8 @@ pub(in crate::orchestration::worker_sessions) struct Answer {
     pub(in crate::orchestration::worker_sessions) recipe: Recipe,
     binding: String,
     ranges: Vec<Span>,
+    #[cfg(target_os = "linux")]
+    paired: Option<pair::HeaderAnswer>,
 }
 
 #[cfg(target_os = "linux")]
@@ -223,6 +232,14 @@ impl Answer {
             return Err(denied());
         }
         let query = input.query.as_ref().ok_or_else(denied)?;
+        match (&self.paired, input.header_sha()) {
+            (None, None) => {}
+            (Some(pair), Some(sha)) if sha == pair.sha => {
+                input.check()?;
+                return pair.response(self, query, &input.sha, operation);
+            }
+            _ => return Err(denied()),
+        }
         Ok(
             json!({"operationId":operation,"action":self.recipe.scope().action(),"recipe":self.recipe,
             "exitCode":0,"sha256":input.sha,"query":query,"ranges":self.ranges}),

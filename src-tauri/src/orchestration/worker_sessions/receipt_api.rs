@@ -39,6 +39,10 @@ enum Command {
     SelectNotes {
         query: String,
     },
+    #[cfg(target_os = "linux")]
+    PublicHeader {
+        pair: header_handoff::Request,
+    },
     Inspect {
         recipe: workspace::Recipe,
         relative_path: String,
@@ -310,6 +314,13 @@ impl Request {
                 let route = route.resolve(owner)?;
                 approve(access, Resource::connection(owner, source, route)?)?
             }
+            #[cfg(target_os = "linux")]
+            Command::PublicHeader { pair } => {
+                if endpoint != workspace::COMMAND {
+                    return Err(denied());
+                }
+                pair.apply(owner, access()?, approve)?
+            }
             Command::Inspect {
                 recipe,
                 relative_path,
@@ -341,6 +352,9 @@ impl Request {
                 project_digest,
             } => {
                 let approved = take(&review)?;
+                if approved.resource.header_digest().is_some() {
+                    return Err(denied());
+                }
                 let needs_ack = approved.resource.trust().is_some_and(ssh::Trust::blocked);
                 let target = (approved.access.scope == Scope::SftpRelease)
                     .then(|| approved.resource.digest());

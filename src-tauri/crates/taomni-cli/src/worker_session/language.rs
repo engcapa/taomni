@@ -2,6 +2,8 @@
 //! resource operations, server commands or filesystem paths.
 use super::{operation, size};
 use serde_json::Value;
+#[path = "language_header.rs"]
+mod header;
 
 pub(super) const DEFINITION: &str = "lsp.definition";
 pub(super) const REFERENCES: &str = "lsp.references";
@@ -20,6 +22,9 @@ fn position(raw: &Value) -> Option<(u64, u64)> {
 }
 
 pub(super) fn valid(expected: &Value, body: &Value) -> bool {
+    if expected.get("view").is_some() {
+        return header::valid(expected, body);
+    }
     let rename = expected["action"] == RENAME;
     let recipe = match expected["action"].as_str() {
         Some(DEFINITION) => "cpp-definition",

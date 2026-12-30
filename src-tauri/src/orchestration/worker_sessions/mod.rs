@@ -26,6 +26,8 @@ mod companion;
 pub(crate) mod dev_profiles;
 mod engine;
 mod hbase;
+#[cfg(target_os = "linux")]
+mod header_handoff;
 mod indexes;
 mod metadata;
 #[cfg(target_os = "linux")]
@@ -402,7 +404,7 @@ impl Operation {
                 if let Projection::ObjectFields(values)=&projection && !values.belongs_to(review) {
                     return Err(denied());
                 }
-                if matches!(review.access.scope.command(),COMMAND|STORAGE|NOTES|LOCAL_CHAT|WEB|WORKBOOK){
+                if review.resource.header_digest().is_some()||matches!(review.access.scope.command(),COMMAND|STORAGE|NOTES|LOCAL_CHAT|WEB|WORKBOOK){
                     review.resource.response(&self.id,&projection)?;
                 }
                 #[cfg(target_os = "linux")]

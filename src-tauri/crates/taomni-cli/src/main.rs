@@ -69,6 +69,8 @@ Commands:
 - `taomni-cli orchestration postgres-indexes --operation-id <uuid> --lease-stdin --json` consumes approved named B-tree index metadata once. Only the reviewed Worker may use this operation.
 - `taomni-cli orchestration postgres-describe --operation-id <uuid> --lease-stdin --json` consumes approved column metadata once. A retry returns only a receipt. Do not include database credentials, connection options, or SQL.
 - `taomni-cli orchestration redis-version --session-id <id> --lease-stdin --json` consumes a single version snapshot released by the desktop for this worker.
+- `taomni-cli orchestration definition-with-header-result --operation-id <uuid> --lease-stdin --json` consumes the verified header definition once for a separately approved C++ source and public header.
+- `taomni-cli orchestration references-with-header-result --operation-id <uuid> --lease-stdin --json` consumes the definition and grouped source and header references once for a separately approved C++ source and public header.
 - `taomni-cli orchestration definition-result --operation-id <uuid> --lease-stdin --json` consumes verified same-file definition ranges for the owner-selected C++ identifier.
 - `taomni-cli orchestration references-result --operation-id <uuid> --lease-stdin --json` consumes same-file reference ranges, including declarations if returned. Positions use zero-based UTF-16 units.
 - `taomni-cli orchestration rename-preview --operation-id <uuid> --lease-stdin --json` consumes a dry run only. Ranges refer to the reviewed file digest. This does not approve a write.

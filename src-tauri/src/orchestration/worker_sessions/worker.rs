@@ -75,14 +75,11 @@ impl OrchestrationService {
             access.worker(actor)?;
             // The generic get remains a status query. Only the exact,
             // explicit projection can consume this dispatch's one decision.
-            let claim = if access.scope == Scope::PublicProfile {
+            let mut claim = if access.scope == Scope::PublicProfile {
                 json!({"action":"session.get","operationId":op_id,"view":"publicDevelopment"})
             } else {
                 json!({"action":access.scope.action(),"operationId":op_id})
             };
-            if !list && !get && request.params != claim {
-                return Err(denied());
-            }
             let Some(op) = self.worker_sessions.find(dispatch)? else {
                 let _gate = self.authority_guard(access.scope.command(), vault)?;
                 if list {
@@ -94,6 +91,12 @@ impl OrchestrationService {
                 return Err(denied());
             };
             op.approval.access.verify_current(access)?;
+            if op.approval.resource.header_digest().is_some() {
+                claim["view"] = json!("publicHeader");
+            }
+            if !list && !get && request.params != claim {
+                return Err(denied());
+            }
             if !list && op_id != op.id {
                 return Err(denied());
             }
@@ -125,7 +128,8 @@ impl OrchestrationService {
                         None=>false
                     };
                     let state=if ready{"ready"}else{"reading"};
-                    let item=json!({"operationId":op.id,"action":approval.access.scope.action(),"state":state,"expiresAtMs":op.expires});
+                    let mut item=json!({"operationId":op.id,"action":approval.access.scope.action(),"state":state,"expiresAtMs":op.expires});
+                    if approval.resource.header_digest().is_some(){item["view"]=json!("publicHeader");}
                     let body=if list{json!({"items":[item]})}else{item};
                     return Ok((s.watermark_seq().map_err(|_|denied())?,body));
                 }

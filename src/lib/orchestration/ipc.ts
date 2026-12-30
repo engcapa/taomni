@@ -162,6 +162,7 @@ export interface OrchestrationSubscriptionSnapshot {
     localChat?: boolean;
     publicDocuments?: boolean;
     publicLinks?: boolean;
+    publicHeader?: boolean;
     workspaceActions?: string[];
     publicProfile?: boolean;
     publicWorkbook?: boolean;

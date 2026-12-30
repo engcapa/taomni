@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 pub(in crate::orchestration) fn recover(conn: &rusqlite::Connection, now: i64) -> Result<()> {
     conn.execute(
         "UPDATE audit_log SET result=CASE WHEN result='ready' THEN 'revoked' ELSE 'interrupted' END
-         WHERE policy IN ('worker.session.postgres.v1','worker.session.postgres.indexes.v1','worker.session.mysql.v1','worker.session.mysql.indexes.v1','worker.session.redis.keys.v1','worker.session.redis.flag.v1','worker.session.redis.counters.v1','worker.session.hbase.flag.v1','worker.workbook.cells.v1','worker.session.public-profile.v1','worker.notes.read.v1','worker.notes.search.v1','worker.workspace.build.v1','worker.workspace.test.v1','worker.workspace.project.build.v1','worker.workspace.project.test.v1','worker.language.definition.v1','worker.language.references.v1','worker.language.rename.v1','worker.session.ssh.revision.v1','worker.session.sftp.verify.v1','worker.session.sftp.release.v1','worker.session.sftp.public-text.v1','worker.session.object.size.v1','worker.session.object.verify.v1','worker.session.object.fields.v1','worker.session.object.list.v1','worker.local.chat.v1','worker.browser.document.v1','worker.browser.link.v1') AND operation_id IN (
+         WHERE policy IN ('worker.session.postgres.v1','worker.session.postgres.indexes.v1','worker.session.mysql.v1','worker.session.mysql.indexes.v1','worker.session.redis.keys.v1','worker.session.redis.flag.v1','worker.session.redis.counters.v1','worker.session.hbase.flag.v1','worker.workbook.cells.v1','worker.session.public-profile.v1','worker.notes.read.v1','worker.notes.search.v1','worker.workspace.build.v1','worker.workspace.test.v1','worker.workspace.project.build.v1','worker.workspace.project.test.v1','worker.language.definition.v1','worker.language.references.v1','worker.language.header.definition.v1','worker.language.header.references.v1','worker.language.rename.v1','worker.session.ssh.revision.v1','worker.session.sftp.verify.v1','worker.session.sftp.release.v1','worker.session.sftp.public-text.v1','worker.session.object.size.v1','worker.session.object.verify.v1','worker.session.object.fields.v1','worker.session.object.list.v1','worker.local.chat.v1','worker.browser.document.v1','worker.browser.link.v1') AND operation_id IN (
             SELECT operation_id FROM worker_session_receipts WHERE state IN ('reading','cancelling','ready'))", []
     ).map_err(|e|store_err("close interrupted session audit records",e))?;
     conn.execute(
@@ -46,7 +46,7 @@ impl Operation {
             .execute(
                 "INSERT INTO audit_log(operation_id,actor,policy,decision,result,created_at)
              VALUES(?1,'desktop:main',?3,'confirmed','reading',?2)",
-                params![self.id, now, access.scope.policy()],
+                params![self.id, now, self.approval.receipt_policy()],
             )
             .map_err(|e| store_err("audit independent session", e))?;
         self.event(s, "reading", now)?;
@@ -115,7 +115,7 @@ impl Operation {
         s.conn
             .execute(
                 "UPDATE audit_log SET result=?1 WHERE operation_id=?2 AND policy=?3",
-                params![next, self.id, access.scope.policy()],
+                params![next, self.id, self.approval.receipt_policy()],
             )
             .map_err(|e| store_err("record independent session outcome", e))?;
         self.event(s, next, now)
@@ -219,7 +219,11 @@ pub(super) fn jobs(s: &OrchestrationStore, task: &str) -> Result<Vec<Value>> {
         .conn
         .prepare(
             "SELECT r.operation_id,r.dispatch_id,r.state,r.started_at,r.updated_at,r.expires_at,
-            r.action,j.recipe,j.exit_code
+            r.action,j.recipe,j.exit_code,
+            EXISTS(SELECT 1 FROM audit_log a WHERE a.operation_id=r.operation_id
+                AND a.actor='desktop:main' AND a.decision='confirmed' AND a.created_at=r.started_at
+                AND ((r.action='lsp.definition' AND a.policy='worker.language.header.definition.v1')
+                  OR (r.action='lsp.references' AND a.policy='worker.language.header.references.v1')))
          FROM worker_session_receipts r JOIN workspace_jobs j USING(operation_id)
          WHERE r.generation=?1 AND r.task_id=?2 AND r.action IN ('workspace.build','workspace.test','workspace.build_project','workspace.test_project','lsp.definition','lsp.references','lsp.rename')
          ORDER BY r.updated_at DESC,r.rowid DESC LIMIT 20",
@@ -227,13 +231,13 @@ pub(super) fn jobs(s: &OrchestrationStore, task: &str) -> Result<Vec<Value>> {
         .map_err(|_| denied())?;
     let rows = stmt
         .query_map(params![s.generation(), task], |row| {
-            Ok(
-                json!({"operationId":row.get::<_,String>(0)?,"dispatchId":row.get::<_,String>(1)?,
+            let mut result=json!({"operationId":row.get::<_,String>(0)?,"dispatchId":row.get::<_,String>(1)?,
             "state":row.get::<_,String>(2)?,"startedAtMs":row.get::<_,i64>(3)?,
             "updatedAtMs":row.get::<_,i64>(4)?,"expiresAtMs":row.get::<_,i64>(5)?,
             "action":row.get::<_,String>(6)?,"recipe":row.get::<_,String>(7)?,
-            "exitCode":row.get::<_,Option<u8>>(8)?}),
-            )
+            "exitCode":row.get::<_,Option<u8>>(8)?});
+            if row.get::<_,bool>(9)? {result["view"]=json!("publicHeader");}
+            Ok(result)
         })
         .map_err(|_| denied())?;
     rows.collect::<rusqlite::Result<_>>().map_err(|_| denied())

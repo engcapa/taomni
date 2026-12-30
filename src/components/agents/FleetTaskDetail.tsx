@@ -149,8 +149,10 @@ export function FleetTaskDetail({
   const dbFailed = useOrchestrationStore((s) => s.error === "orch.error.sessionReadUnavailable");
   const job = localAction(task?.requestedScope);
   const jobAllowed = useOrchestrationStore((s) => !!task && !!job && canApproveLocal(task, s.capabilities, job));
+  const headerEnabled = useOrchestrationStore((s) => s.capabilities.includes("lsp.publicHeader"));
+  const headerAllowed = headerEnabled && (job === "lsp.definition" || job === "lsp.references");
   const jobPlan = connected && task && jobAllowed && label === "main" && !locked && !dbFailed
-    ? JSON.stringify([generation, epoch, task.runId, task.id, task.revision, task.agentId, job]) : null;
+    ? JSON.stringify([generation, epoch, task.runId, task.id, task.revision, task.agentId, job, headerAllowed]) : null;
   const jobPending = job && (!jobPlan || jobPlan !== jobTarget);
   useEffect(() => { setJobTarget(null); }, [jobPlan]);
   const dbPlan = connected && task && dbAllowed && label === "main" && !locked && !dbFailed
@@ -425,7 +427,7 @@ export function FleetTaskDetail({
             <input className="taomni-checkbox" type="checkbox" data-testid="fleet-approve-job"
               checked={jobTarget === jobPlan} disabled={Boolean(busyAction)}
               onChange={(event) => setJobTarget(event.target.checked ? jobPlan : null)} />
-            {t(localApprovals[job])}
+            {t(headerAllowed ? "orchestration.headerApproval" : localApprovals[job])}
           </label> : <p role="alert">{t("orchestration.jobChanged")}</p>)}
           {database && (dbPlan ? <label className="flex min-h-6 items-center gap-2">
             <input className="taomni-checkbox" type="checkbox" data-testid={"fleet-approve-" + databaseOptions[database].id}

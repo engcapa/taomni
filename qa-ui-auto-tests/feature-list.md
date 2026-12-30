@@ -20428,6 +20428,30 @@ controls:
   selector: '[data-testid="fleet-language-replacement"]'
   kind: interactive
   optional: true
+- id: fleet-header-select
+  selector: '[data-testid="fleet-header-select"]'
+  kind: interactive
+  optional: true
+- id: fleet-header-name
+  selector: '[data-testid="fleet-header-name"]'
+  kind: interactive
+  optional: true
+- id: fleet-header-invalid
+  selector: '[data-testid="fleet-header-invalid"]'
+  kind: display
+  optional: true
+- id: fleet-header-public
+  selector: '[data-testid="fleet-header-public"]'
+  kind: interactive
+  optional: true
+- id: fleet-header-locations
+  selector: '[data-testid="fleet-header-locations"]'
+  kind: interactive
+  optional: true
+- id: fleet-header-snapshot
+  selector: '[data-testid="fleet-header-snapshot"]'
+  kind: display
+  optional: true
 - id: fleet-language-hint
   selector: '[data-testid="fleet-language-hint"]'
   kind: display
@@ -21532,6 +21556,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R776–R780 的 TC-AGENT-186 覆盖主窗口另选一个同目录公开头文件。本人复核所选两个文件和接收者、独立确认或取消，只读查看定义和分文件引用，撤回或核对不确定回执。Linux 固定 clangd、真实 Worker CLI 和隔离进程的验证另由受控托管环境提供。
 
 R771–R775 的 TC-AGENT-185 核对上一次受限批准、唯一原账户、已付回合与余额，验证过额、取消、同意重置、缺失回执与待决冻结。真实双账、本人审批、账户预留、重开与更正需同源托管证据。
 

@@ -68,6 +68,14 @@ impl Resource {
         }
     }
 
+    pub(super) fn header_digest(&self) -> Option<&str> {
+        #[cfg(target_os = "linux")]
+        if let Self::Workspace(input) = self {
+            return input.header_digest();
+        }
+        None
+    }
+
     pub(super) fn project_digest(&self) -> Option<&str> {
         #[cfg(target_os = "linux")]
         if let Self::Workspace(input) = self {
@@ -174,19 +182,34 @@ impl Resource {
                         rusqlite::params![id, input.recipe.id()],
                     )
                     .map_err(|_| denied())?;
-                Ok(())
+                input.header_opened(s, id, now)
             }
         }
     }
 }
 
 impl Review {
+    pub(super) fn receipt_policy(&self) -> &'static str {
+        if self.resource.header_digest().is_some() {
+            match self.access.scope {
+                Scope::Definition => return "worker.language.header.definition.v1",
+                Scope::References => return "worker.language.header.references.v1",
+                _ => {}
+            }
+        }
+        self.access.scope.policy()
+    }
+
     pub(super) fn verify(
         &self,
         owner: &OrchestrationService,
         s: &OrchestrationStore,
     ) -> Result<()> {
         self.access.verify(owner, s)?;
+        #[cfg(target_os = "linux")]
+        if let Resource::Workspace(input) = &self.resource {
+            input.verify_pair_authority(owner, s, &self.access, self.receipt_policy())?;
+        }
         #[cfg(target_os = "linux")]
         if let Resource::PublicProfile(input) = &self.resource {
             input.verify(owner, s, &self.access)?;
@@ -239,6 +262,7 @@ impl Review {
             #[cfg(target_os = "linux")]
             Resource::Workspace(input) => {
                 input.check()?;
+                input.recheck_pair()?;
                 action()
             }
         }

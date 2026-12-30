@@ -86,6 +86,7 @@ export const jobStates = {
 } as const;
 
 export interface JobRecord {
+  view?: "publicHeader";
   operationId: string;
   dispatchId: string;
   action: WorkspaceAction;
@@ -97,7 +98,7 @@ export interface JobRecord {
   exitCode: number | null;
 }
 
-interface Preview extends Recipe {
+export interface Preview extends Recipe {
   project?: Project;
   query?: LanguageQuery;
   relativePath: string;
@@ -107,7 +108,7 @@ interface Preview extends Recipe {
   bytes: number;
   timeoutMs: number;
 }
-const match = (tool: Recipe, item: Recipe) => !!item && item.recipe === tool.recipe && item.action === tool.action
+export const matchesRecipe = (tool: Recipe, item: Recipe) => !!item && item.recipe === tool.recipe && item.action === tool.action
   && item.program === tool.program && item.input === tool.input && JSON.stringify(item.args) === JSON.stringify(tool.args);
 const oid = (v: string) => typeof v === "string" && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(v);
 const api = operationApi("orchestration_workspace_job");
@@ -124,7 +125,7 @@ export function validJobPath(path: string, recipe: Recipe) {
 export async function readRecipes(binding: OperationBinding, action: WorkspaceAction) {
   const reply = await api.request<{ status: string; recipes: Recipe[] }>(binding, { type: "list" }, 2);
   if (reply.status !== "recipes" || !Array.isArray(reply.recipes) || !reply.recipes.length || reply.recipes.length > recipes.length
-    || !reply.recipes.every((r) => fields(r, 5) && r.action === action && recipes.some((v) => match(v, r)))
+    || !reply.recipes.every((r) => fields(r, 5) && r.action === action && recipes.some((v) => matchesRecipe(v, r)))
     || new Set(reply.recipes.map((r) => r.recipe)).size !== reply.recipes.length) throw new Error();
   return reply.recipes;
 }
@@ -133,12 +134,12 @@ export async function inspectJob(binding: OperationBinding, recipe: Recipe, rela
   projectFiles?: string[]) {
   if (isProject(recipe.action) ? !validMembers(recipe.recipe, relativePath, projectFiles) : projectFiles !== undefined) throw new Error();
   if (isLanguage(recipe.action) ? !validQuery(recipe.action, query) : query !== undefined) throw new Error();
-  if (!recipes.some((v) => match(v, recipe)) || !validJobPath(relativePath, recipe)) throw new Error();
+  if (!recipes.some((v) => matchesRecipe(v, recipe)) || !validJobPath(relativePath, recipe)) throw new Error();
   const reply = await api.request<{ status: string; review: string; expiresAtMs: number; target: Preview }>(
     binding, { type: "inspect", recipe: recipe.recipe, relativePath, ...(query ? { query } : {}), ...(projectFiles ? { projectFiles } : {}) }, 4);
   const { target, review, expiresAtMs } = reply;
   if (reply.status !== "review" || !uuid(review) || !time(expiresAtMs) || expiresAtMs <= Date.now()
-    || expiresAtMs > Date.now() + 60000 || !fields(target, query || projectFiles ? 12 : 11) || !match(recipe, target)
+    || expiresAtMs > Date.now() + 60000 || !fields(target, query || projectFiles ? 12 : 11) || !matchesRecipe(recipe, target)
     || (query && (!isLanguage(recipe.action) || !sameQuery(recipe.action, query, target.query)))
     || target.relativePath !== relativePath || !oid(target.head) || !oid(target.base)
     || typeof target.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(target.sha256)
@@ -154,7 +155,9 @@ export function activeJob(row: JobRecord) {
 }
 
 function validJob(r: JobRecord, action: WorkspaceAction) {
-  if (!fields(r, 9) || !uuid(r.operationId) || r.action !== action || typeof r.dispatchId !== "string"
+  if (!fields(r, r?.view === undefined ? 9 : 10)
+    || (r.view !== undefined && (r.view !== "publicHeader" || (action !== "lsp.definition" && action !== "lsp.references")))
+    || !uuid(r.operationId) || r.action !== action || typeof r.dispatchId !== "string"
     || !/^[a-zA-Z0-9_-]{1,128}$/.test(r.dispatchId) || !recipes.some((v) => v.recipe === r.recipe && v.action === action)
     || typeof r.state !== "string" || !Object.hasOwn(jobStates, r.state)
     || !time(r.startedAtMs) || !time(r.updatedAtMs) || !time(r.expiresAtMs)

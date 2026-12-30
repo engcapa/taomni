@@ -17,6 +17,7 @@ use std::{
 };
 use zeroize::Zeroizing;
 
+mod header;
 mod project;
 
 const MAX_INPUT: u64 = 512 * 1024;
@@ -109,6 +110,7 @@ pub(in crate::orchestration::worker_sessions) struct Input {
     pub(super) sha: String,
     pub(super) query: Option<super::Query>,
     project: Option<project::Project>,
+    header: Option<header::Header>,
 }
 
 fn read_file(root: &Path, relative: &str, epoch: u64) -> Result<(Stamp, Zeroizing<Vec<u8>>)> {
@@ -178,6 +180,7 @@ impl Input {
             _ => return Err(denied()),
         };
         let input = Self {
+            header: None,
             project,
             query,
             tool: system_program(recipe.program())?,
@@ -197,6 +200,7 @@ impl Input {
         if let Some(project) = &self.project {
             project.check(&self.target.worktree)?;
         }
+        self.check_header()?;
         let path = self.target.worktree.join(&self.relative);
         if read_head(&self.target)? != self.head
             || system_program(self.recipe.program())? != self.tool
@@ -240,6 +244,9 @@ impl Input {
         if let Some(project) = &self.project {
             data["project"] = project.preview();
         }
+        if let Some(header) = &self.header {
+            data["header"] = header.preview();
+        }
         if let Some(query) = &self.query {
             data["query"] = json!(query);
         }
@@ -247,6 +254,20 @@ impl Input {
     }
 
     pub(in crate::orchestration::worker_sessions) fn digest(&self) -> String {
+        if let Some(header) = &self.header {
+            return hex::encode(Sha256::digest(
+                json!([
+                    "taomni.workspace.clangd.header.v1",
+                    self.preview(),
+                    self.file.binding(),
+                    header.identity(),
+                    self.tool.stamp.binding(),
+                    self.sandbox.stamp.binding(),
+                    self.target.branch
+                ])
+                .to_string(),
+            ));
+        }
         if let Some(project) = &self.project {
             return hex::encode(Sha256::digest(
                 json!([

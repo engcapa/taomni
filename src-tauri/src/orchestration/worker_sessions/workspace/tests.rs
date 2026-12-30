@@ -38,7 +38,8 @@ impl Fixture {
         let local = common.join("worktrees/wt");
         fs::create_dir_all(&local).unwrap();
         fs::create_dir_all(common.join("refs/heads/taomni/attempt")).unwrap();
-        fs::create_dir(&tree).unwrap();
+        use std::os::unix::fs::DirBuilderExt;
+        fs::DirBuilder::new().mode(0o700).create(&tree).unwrap();
         let head = common.join("refs/heads").join(BRANCH);
         fs::write(tree.join(".git"), format!("gitdir: {}\n", local.display())).unwrap();
         fs::write(
@@ -250,3 +251,6 @@ mod hosted;
 
 #[path = "language_flows.rs"]
 mod language;
+
+#[path = "header_flows.rs"]
+mod header_flows;

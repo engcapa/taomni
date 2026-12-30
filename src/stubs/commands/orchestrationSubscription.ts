@@ -314,7 +314,8 @@ export function subscriptionFixture(
       ownerWorkbook: fixture === "owner-workbook",
       personalVoice: fixture === "private-voice",
       wslInventory: fixture === "wsl-list",
-      ...(language ? { workspaceActions: ["lsp.definition", "lsp.references", "lsp.rename"] }
+      ...(language ? { publicHeader: new URLSearchParams(window.location.search).get("header") === "1",
+        workspaceActions: ["lsp.definition", "lsp.references", "lsp.rename"] }
         : document ? { publicDocuments: true, publicLinks: link }
         : profileName ? { publicProfile: true }
         : publicBook ? { publicWorkbook: true }

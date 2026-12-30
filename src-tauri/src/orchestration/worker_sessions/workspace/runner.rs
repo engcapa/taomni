@@ -200,10 +200,15 @@ pub(super) fn isolated(
     cmd
 }
 
+struct Document {
+    source: Zeroizing<Vec<u8>>,
+    header: Option<(String, Zeroizing<Vec<u8>>)>,
+}
+
 async fn prepare(
     review: Arc<Review>,
     stop: CancellationToken,
-) -> Result<(Sources, Option<Zeroizing<Vec<u8>>>)> {
+) -> Result<(Sources, Option<Document>)> {
     tokio::task::spawn_blocking(move || {
         let live = || !stop.is_cancelled() && review.check().is_ok();
         if !live() {
@@ -225,6 +230,13 @@ async fn prepare(
             sealed(&code).map_err(|_| Failed)?,
         )];
         let additional = input.additional(review.access.vault).map_err(|_| Revoked)?;
+        let header = input.header_bytes(&code).map_err(|_| Revoked)?;
+        if let Some((name, data)) = &header {
+            if !additional.is_empty() || stop.is_cancelled() || input.query.is_none() {
+                return Err(Revoked);
+            }
+            sources.push((format!("/review/{name}"), sealed(data).map_err(|_| Failed)?));
+        }
         for (name, data) in additional {
             if stop.is_cancelled() {
                 return Err(Revoked);
@@ -234,7 +246,13 @@ async fn prepare(
         if !live() {
             return Err(Revoked);
         }
-        Ok((sources, input.query.is_some().then_some(code)))
+        Ok((
+            sources,
+            input.query.is_some().then_some(Document {
+                source: code,
+                header,
+            }),
+        ))
     })
     .await
     .map_err(|_| Failed)?
@@ -260,7 +278,7 @@ pub(super) async fn execute(review: Arc<Review>, stop: CancellationToken) -> Res
         // The same gate serializes Vault transitions and switching the
         // current active dispatch with the actual launch.
         let store = owner.store_guard().map_err(|_| Revoked)?;
-        review.access.verify(&owner, &store).map_err(|_| Revoked)?;
+        review.verify(&owner, &store).map_err(|_| Revoked)?;
         let _gate = owner
             .authority_guard(super::COMMAND, review.access.vault)
             .map_err(|_| Revoked)?;
@@ -277,11 +295,32 @@ pub(super) async fn execute(review: Arc<Review>, stop: CancellationToken) -> Res
     let communicate = async {
         match (pipes, document, input.query.as_ref()) {
             ((None, None), None, None) if !input.recipe.scope().language() => Ok(None),
-            ((Some(write), Some(read)), Some(bytes), Some(query)) => {
+            ((Some(write), Some(read)), Some(doc), Some(query)) => {
                 review.check().map_err(|_| Revoked)?;
-                super::protocol::exchange(read, write, input.recipe, query, &bytes, input.digest())
+                if let Some((name, data)) = &doc.header {
+                    super::protocol::exchange_files(
+                        read,
+                        write,
+                        input.recipe,
+                        query,
+                        &doc.source,
+                        Some((name, data)),
+                        input.digest(),
+                    )
                     .await
                     .map(Some)
+                } else {
+                    super::protocol::exchange(
+                        read,
+                        write,
+                        input.recipe,
+                        query,
+                        &doc.source,
+                        input.digest(),
+                    )
+                    .await
+                    .map(Some)
+                }
             }
             _ => Err(Failed),
         }

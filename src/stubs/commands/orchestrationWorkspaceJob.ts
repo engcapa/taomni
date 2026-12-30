@@ -1,6 +1,8 @@
 // Renderer-only history and review. This fixture never runs a command.
 import { projectBuild, projectRecipes, projectTest } from "../../lib/orchestration/workspaceProject";
 
+import { publicHeaderExample } from "./orchestrationHeader";
+
 export const jobFixtureRecipe = {
   action: "workspace.build", recipe: "python-bytecode", program: "/usr/bin/python3", input: "/review/source.py",
   args: ["-I", "-S", "-X", "pycache_prefix=/tmp/cache", "-m", "py_compile", "/review/source.py"],
@@ -20,6 +22,10 @@ export function workspaceJobFixture(args: Record<string, unknown>, generation: s
   const binding = { generation, taskId, dispatchId };
   const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
   const language = fixture === "language-job";
+  if (language) {
+    const header = publicHeaderExample(lifecycle, binding, command);
+    if (header) return header;
+  }
   const project = !language && new URLSearchParams(window.location.search).get("projectInputs");
   if ((!language && fixture !== "workspace-job") || generation !== request.generation) throw new Error();
   const definition = language && taskId === "T-143" && dispatchId === "disp-143";

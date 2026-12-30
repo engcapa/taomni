@@ -308,6 +308,8 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
           : job === documentOutline ? "orchestration.webPlanHint"
           : isNote(job) ? "orchestration.notesPlanHint"
           : isProject(job) ? "orchestration.projectPlanHint"
+          : (job === "lsp.definition" || job === "lsp.references") && capabilities.includes("lsp.publicHeader")
+            ? "orchestration.headerPlan"
           : isLanguage(job) ? "orchestration.languagePlanHint" : "orchestration.jobPlanHint" : "orchestration.jobChanged")}</p>}
         {databaseActions.map((action) => (canRequestDatabase(action) || dbDraft?.action === action)
           && <label key={action} className="flex min-h-6 items-center gap-2">

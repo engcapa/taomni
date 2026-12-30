@@ -4892,6 +4892,12 @@
 - `[data-testid="fleet-language-column"]` — interactive [optional] — F-WS-6.fleet-language-column
 - `[data-testid="fleet-language-identifier"]` — interactive [optional] — F-WS-6.fleet-language-identifier
 - `[data-testid="fleet-language-replacement"]` — interactive [optional] — F-WS-6.fleet-language-replacement
+- `[data-testid="fleet-header-select"]` — interactive [optional] — F-WS-6.fleet-header-select
+- `[data-testid="fleet-header-name"]` — interactive [optional] — F-WS-6.fleet-header-name
+- `[data-testid="fleet-header-invalid"]` — display [optional] — F-WS-6.fleet-header-invalid
+- `[data-testid="fleet-header-public"]` — interactive [optional] — F-WS-6.fleet-header-public
+- `[data-testid="fleet-header-locations"]` — interactive [optional] — F-WS-6.fleet-header-locations
+- `[data-testid="fleet-header-snapshot"]` — display [optional] — F-WS-6.fleet-header-snapshot
 - `[data-testid="fleet-language-hint"]` — display [optional] — F-WS-6.fleet-language-hint
 - `[data-testid="fleet-project-members"]` — interactive [optional] — F-WS-6.fleet-project-members
 - `[data-testid="fleet-project-help"]` — display [optional] — F-WS-6.fleet-project-help

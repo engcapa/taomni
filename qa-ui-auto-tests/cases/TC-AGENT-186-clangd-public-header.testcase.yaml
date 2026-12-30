@@ -1,0 +1,789 @@
+id: TC-AGENT-186
+title: Check C++ locations across an explicitly approved source and public header
+description: Use an existing task, distinguish the original single-file review, authorize only its exact sibling, review file-specific
+  positions, withdraw and reconcile an unknown start. Browser fixtures cover the main renderer only.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 260
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=language-job&header=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-agent-186
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-job-tools"]:enabled'
+- click: '[data-testid="fleet-job-tools"]'
+- wait_for: '[data-testid="fleet-job-recipe"]'
+- select_option:
+    selector: '[data-testid="fleet-job-recipe"]'
+    value: cpp-rename-preview
+- assert_not_visible: '[data-testid="fleet-header-select"]'
+- assert_visible: '[data-testid="fleet-language-replacement"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- wait_for: '[data-testid="fleet-job-tools"]:enabled'
+- click: '[data-testid="fleet-job-tools"]'
+- wait_for: '[data-testid="fleet-job-recipe"]'
+- select_option:
+    selector: '[data-testid="fleet-job-recipe"]'
+    value: cpp-definition
+- fill:
+    selector: '[data-testid="fleet-job-path"]'
+    value: src/example.cpp
+- fill:
+    selector: '[data-testid="fleet-language-line"]'
+    value: '2'
+- fill:
+    selector: '[data-testid="fleet-language-column"]'
+    value: '21'
+- fill:
+    selector: '[data-testid="fleet-language-identifier"]'
+    value: total
+- assert_enabled: '[data-testid="fleet-job-review"]'
+- press:
+    selector: '[data-testid="fleet-header-select"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-job-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-job-command"]'
+    contains: /usr/lib/llvm-18/bin/clangd
+- assert_text:
+    selector: '[data-testid="fleet-job"]'
+    contains: The first source line
+- fill:
+    selector: '[data-testid="fleet-header-name"]'
+    value: ../math.hpp
+- wait_for: '[data-testid="fleet-header-invalid"]'
+- assert_disabled: '[data-testid="fleet-header-public"]'
+- fill:
+    selector: '[data-testid="fleet-header-name"]'
+    value: math.hpp
+- fill:
+    selector: '[data-testid="fleet-language-line"]'
+    value: '1'
+- assert_disabled: '[data-testid="fleet-header-public"]'
+- fill:
+    selector: '[data-testid="fleet-language-line"]'
+    value: '2'
+- press:
+    selector: '[data-testid="fleet-header-public"]'
+    key: Space
+- fill:
+    selector: '[data-testid="fleet-language-column"]'
+    value: '31'
+- assert_disabled: '[data-testid="fleet-job-review"]'
+- fill:
+    selector: '[data-testid="fleet-language-column"]'
+    value: '21'
+- press:
+    selector: '[data-testid="fleet-header-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-header-name"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: ACP · Gemini
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Run run-billing-1 · Task T-143 · Dispatch disp-143
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: src/example.cpp → /review/source.cpp
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: src/math.hpp → /review/math.hpp
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Selected total on source line 2, column 21
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Selection SHA-256
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: File names and source text are withheld
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-job-notice"]'
+    contains: No command was started
+- assert_disabled: '[data-testid="fleet-job-review"]'
+- assert_no_runtime_errors: null
+- press:
+    selector: '[data-testid="fleet-header-public"]'
+    key: Space
+- click: '[data-testid="fleet-job-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: src/math.hpp → /review/math.hpp
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-header-locations"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-job-history"]'
+    contains: One source and one public header
+- assert_not_visible: '[data-testid="fleet-header-snapshot"]'
+- press:
+    selector: '[data-testid="fleet-header-locations"]'
+    key: Space
+- wait_for: '[data-testid="fleet-header-snapshot"]'
+- assert_text:
+    selector: '[data-testid="fleet-header-snapshot"]'
+    contains: Selected total on source line 2, column 21
+- assert_text:
+    selector: '[data-testid="fleet-header-snapshot"]'
+    contains: Definition in header · line 2, columns 12–16
+- assert_text:
+    selector: '[data-testid="fleet-header-snapshot"]'
+    contains: Source SHA-256
+- assert_text:
+    selector: '[data-testid="fleet-header-snapshot"]'
+    contains: Header SHA-256
+- assert_text:
+    selector: '[data-testid="fleet-job-history"]'
+    contains: can collect these positions once
+- press:
+    selector: '[data-testid="fleet-header-locations"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-header-snapshot"]'
+- assert_focus_on: '[data-testid="fleet-header-locations"]'
+- click: '[data-testid="fleet-job-stop"]'
+- assert_text:
+    selector: '[data-testid="fleet-job-history"]'
+    contains: Permission withdrawn
+- assert_not_visible: '[data-testid="fleet-header-locations"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-task-item-T-142"]'
+- wait_for: '[data-testid="fleet-job-tools"]:enabled'
+- click: '[data-testid="fleet-job-tools"]'
+- wait_for: '[data-testid="fleet-job-recipe"]'
+- select_option:
+    selector: '[data-testid="fleet-job-recipe"]'
+    value: cpp-references
+- fill:
+    selector: '[data-testid="fleet-job-path"]'
+    value: src/example.cpp
+- fill:
+    selector: '[data-testid="fleet-language-line"]'
+    value: '2'
+- fill:
+    selector: '[data-testid="fleet-language-column"]'
+    value: '21'
+- fill:
+    selector: '[data-testid="fleet-language-identifier"]'
+    value: total
+- press:
+    selector: '[data-testid="fleet-header-select"]'
+    key: Space
+- fill:
+    selector: '[data-testid="fleet-header-name"]'
+    value: math.hpp
+- press:
+    selector: '[data-testid="fleet-header-public"]'
+    key: Space
+- wait_for: '[data-testid="fleet-job-review"]:enabled'
+- click: '[data-testid="fleet-job-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: src/math.hpp → /review/math.hpp
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-header-locations"]:enabled'
+- click: '[data-testid="fleet-header-locations"]'
+- wait_for: '[data-testid="fleet-header-snapshot"]'
+- assert_text:
+    selector: '[data-testid="fleet-header-snapshot"]'
+    contains: Reported source references
+- assert_text:
+    selector: '[data-testid="fleet-header-snapshot"]'
+    contains: line 2, columns 21–25
+- assert_text:
+    selector: '[data-testid="fleet-header-snapshot"]'
+    contains: line 2, columns 31–35
+- assert_text:
+    selector: '[data-testid="fleet-header-snapshot"]'
+    contains: Reported header references
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-job-tools"]:enabled'
+- assert_not_visible: '[data-testid="fleet-header-snapshot"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=language-job&header=1&headerStale=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- wait_for: '[data-testid="fleet-job-tools"]:enabled'
+- click: '[data-testid="fleet-job-tools"]'
+- wait_for: '[data-testid="fleet-job-recipe"]'
+- select_option:
+    selector: '[data-testid="fleet-job-recipe"]'
+    value: cpp-definition
+- fill:
+    selector: '[data-testid="fleet-job-path"]'
+    value: src/example.cpp
+- fill:
+    selector: '[data-testid="fleet-language-line"]'
+    value: '2'
+- fill:
+    selector: '[data-testid="fleet-language-column"]'
+    value: '21'
+- fill:
+    selector: '[data-testid="fleet-language-identifier"]'
+    value: total
+- press:
+    selector: '[data-testid="fleet-header-select"]'
+    key: Space
+- fill:
+    selector: '[data-testid="fleet-header-name"]'
+    value: math.hpp
+- press:
+    selector: '[data-testid="fleet-header-public"]'
+    key: Space
+- wait_for: '[data-testid="fleet-job-review"]:enabled'
+- click: '[data-testid="fleet-job-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-job-notice"]'
+    contains: Could not verify
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- assert_disabled: '[data-testid="fleet-job-tools"]'
+- click: '[data-testid="fleet-job-refresh"]'
+- wait_for: '[data-testid="fleet-job-tools"]:enabled'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=language-job&header=1&headerLost=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- wait_for: '[data-testid="fleet-job-tools"]:enabled'
+- click: '[data-testid="fleet-job-tools"]'
+- wait_for: '[data-testid="fleet-job-recipe"]'
+- select_option:
+    selector: '[data-testid="fleet-job-recipe"]'
+    value: cpp-definition
+- fill:
+    selector: '[data-testid="fleet-job-path"]'
+    value: src/example.cpp
+- fill:
+    selector: '[data-testid="fleet-language-line"]'
+    value: '2'
+- fill:
+    selector: '[data-testid="fleet-language-column"]'
+    value: '21'
+- fill:
+    selector: '[data-testid="fleet-language-identifier"]'
+    value: total
+- press:
+    selector: '[data-testid="fleet-header-select"]'
+    key: Space
+- fill:
+    selector: '[data-testid="fleet-header-name"]'
+    value: math.hpp
+- press:
+    selector: '[data-testid="fleet-header-public"]'
+    key: Space
+- wait_for: '[data-testid="fleet-job-review"]:enabled'
+- click: '[data-testid="fleet-job-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: src/math.hpp → /review/math.hpp
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-job-notice"]'
+    contains: Refresh the history
+- click: '[data-testid="fleet-job-refresh"]'
+- wait_for: '[data-testid="fleet-job-stop"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-job-history"]'
+    contains: One source and one public header
+- click: '[data-testid="fleet-job-stop"]'
+- assert_text:
+    selector: '[data-testid="fleet-job-history"]'
+    contains: Permission withdrawn
+- assert_not_visible: '[data-testid="fleet-header-locations"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Keep rename and single-file queries distinct from an explicitly selected header.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    - UI-FRM-01
+    - UI-FRM-02
+    - UI-FRM-03
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-07
+    - UI-INP-09
+    - UI-DLG-06
+    - UI-DLG-04
+    - UI-INP-05
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 13
+    - 14
+    - 16
+    - 18
+    - 21
+    - 23
+    - 25
+    - 26
+    - 27
+    - 28
+    - 29
+    - 31
+    - 35
+    - 38
+    - 39
+    - 41
+    - 42
+    - 43
+    - 45
+    - 46
+    - 47
+    - 57
+    checkpoints:
+    - step: 2
+      expectation: The isolated workspace is ready.
+    - step: 7
+      expectation: Set up the disposable Vault.
+    - step: 9
+      expectation: Complete the ordinary setup.
+    - step: 11
+      expectation: The main owner has unlocked this Vault.
+    - step: 15
+      expectation: History was checked for this dispatch.
+    - step: 17
+      expectation: Only fixed tools are available.
+    - step: 19
+      expectation: Rename cannot use the header mode.
+    - step: 20
+      expectation: The old preview input is unchanged.
+    - step: 22
+      expectation: History was checked for this dispatch.
+    - step: 24
+      expectation: Only fixed tools are available.
+    - step: 30
+      expectation: The original single-file review needs no header.
+    - step: 32
+      expectation: A header needs a separate public decision.
+    - step: 33
+      expectation: The program is fixed.
+    - step: 34
+      expectation: The permitted literal include is explained.
+    - step: 36
+      expectation: Reject traversal before inspecting a file.
+    - step: 37
+      expectation: An invalid name cannot be approved.
+    - step: 40
+      expectation: Line one is the include directive.
+    - step: 44
+      expectation: A new position clears consent.
+    - step: 48
+      expectation: The owner must review both files.
+    - step: 49
+      expectation: Name the correct recipient.
+    - step: 50
+      expectation: Bind the active task, run and dispatch.
+    - step: 51
+      expectation: Verify the source role.
+    - step: 52
+      expectation: Verify the header role.
+    - step: 53
+      expectation: Use one-based input.
+    - step: 54
+      expectation: Display the two-file manifest.
+    - step: 55
+      expectation: Explain the receiving boundary.
+    - step: 56
+      expectation: No default approval.
+    - step: 58
+      expectation: Dismiss this specific review.
+    - step: 59
+      expectation: A new public decision is needed.
+    - step: 60
+      expectation: No runtime error or unhandled late result.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 15
+    - 17
+    - 19
+    - 20
+    - 22
+    - 24
+    - 30
+    - 32
+    - 33
+    - 34
+    - 36
+    - 37
+    - 40
+    - 44
+    - 48
+    - 49
+    - 50
+    - 51
+    - 52
+    - 53
+    - 54
+    - 55
+    - 56
+    - 58
+    - 59
+    - 60
+  - id: R2
+    requirement: Review and hide a verified header definition without spending the Worker claim, then withdraw it.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    - UI-DLG-04
+    - UI-DLG-06
+    actions:
+    - 61
+    - 62
+    - 64
+    - 68
+    - 75
+    - 78
+    checkpoints:
+    - step: 63
+      expectation: Review the original header role.
+    - step: 65
+      expectation: Only an available result can be reviewed.
+    - step: 66
+      expectation: The receipt identifies the mode.
+    - step: 67
+      expectation: Do not reveal a symbol automatically.
+    - step: 69
+      expectation: The snapshot is tied to the ready operation.
+    - step: 70
+      expectation: Use the original source position.
+    - step: 71
+      expectation: Display the exact inclusive range.
+    - step: 72
+      expectation: Identify the source without its path.
+    - step: 73
+      expectation: Identify the header separately.
+    - step: 74
+      expectation: Local inspection preserves the Worker claim.
+    - step: 76
+      expectation: Hide the selected symbol and all positions.
+    - step: 77
+      expectation: Return to the original toggle.
+    - step: 79
+      expectation: The original release was withdrawn.
+    - step: 80
+      expectation: No receipt can expose withdrawn positions.
+    - step: 81
+      expectation: No runtime error or unhandled late result.
+    results:
+    - 63
+    - 65
+    - 66
+    - 67
+    - 69
+    - 70
+    - 71
+    - 72
+    - 73
+    - 74
+    - 76
+    - 77
+    - 79
+    - 80
+    - 81
+  - id: R3
+    requirement: Keep source references and header references in separate lists. Leave no snapshot in another task.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-INP-01
+    - UI-DLG-04
+    - UI-CHK-01
+    actions:
+    - 82
+    - 84
+    - 86
+    - 87
+    - 88
+    - 89
+    - 90
+    - 91
+    - 92
+    - 93
+    - 95
+    - 97
+    - 99
+    - 105
+    checkpoints:
+    - step: 83
+      expectation: History was checked for this dispatch.
+    - step: 85
+      expectation: Only fixed tools are available.
+    - step: 94
+      expectation: Both decisions and the location are complete.
+    - step: 96
+      expectation: Review the original header role.
+    - step: 98
+      expectation: The references result is independently available.
+    - step: 100
+      expectation: The original references are shown.
+    - step: 101
+      expectation: Identify source positions.
+    - step: 102
+      expectation: Match the selected identifier.
+    - step: 103
+      expectation: Match the second use.
+    - step: 104
+      expectation: Use a distinct header group.
+    - step: 106
+      expectation: The task changed.
+    - step: 107
+      expectation: Never carry the locations to a rename.
+    - step: 108
+      expectation: No runtime error or unhandled late result.
+    results:
+    - 83
+    - 85
+    - 94
+    - 96
+    - 98
+    - 100
+    - 101
+    - 102
+    - 103
+    - 104
+    - 106
+    - 107
+    - 108
+  - id: R4
+    requirement: Reject an unverified manifest before approval and recover through a fresh history read.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-INP-01
+    - UI-CHK-01
+    actions:
+    - 109
+    - 110
+    - 111
+    - 113
+    - 115
+    - 116
+    - 117
+    - 118
+    - 119
+    - 120
+    - 121
+    - 122
+    - 124
+    - 128
+    checkpoints:
+    - step: 112
+      expectation: History was checked for this dispatch.
+    - step: 114
+      expectation: Only fixed tools are available.
+    - step: 123
+      expectation: Both decisions and the location are complete.
+    - step: 125
+      expectation: Do not ask to approve a changed pair.
+    - step: 126
+      expectation: A stale manifest never reaches the decision.
+    - step: 127
+      expectation: No immediate retry.
+    - step: 129
+      expectation: Read the current history before starting over.
+    - step: 130
+      expectation: No runtime error or unhandled late result.
+    results:
+    - 112
+    - 114
+    - 123
+    - 125
+    - 126
+    - 127
+    - 129
+    - 130
+  - id: R5
+    requirement: A lost start receipt can be reconciled and withdrawn without replay.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-INP-01
+    - UI-CHK-01
+    - UI-DLG-04
+    actions:
+    - 131
+    - 132
+    - 133
+    - 135
+    - 137
+    - 138
+    - 139
+    - 140
+    - 141
+    - 142
+    - 143
+    - 144
+    - 146
+    - 148
+    - 150
+    - 153
+    checkpoints:
+    - step: 134
+      expectation: History was checked for this dispatch.
+    - step: 136
+      expectation: Only fixed tools are available.
+    - step: 145
+      expectation: Both decisions and the location are complete.
+    - step: 147
+      expectation: Review the original header role.
+    - step: 149
+      expectation: The outcome is uncertain.
+    - step: 151
+      expectation: Recover the existing operation.
+    - step: 152
+      expectation: Only its original receipt is reused.
+    - step: 154
+      expectation: Withdraw the recovered operation.
+    - step: 155
+      expectation: No position is shown after withdrawal.
+    - step: 156
+      expectation: No runtime error or unhandled late result.
+    results:
+    - 134
+    - 136
+    - 145
+    - 147
+    - 149
+    - 151
+    - 152
+    - 154
+    - 155
+    - 156
+  visual:
+  - check: Inspect long paths, hashes, UTF-16 ranges and approvals under both theme and font-size endpoints
+    method: manual
+    reason: Check English and Chinese, narrow panels, font-size 10 and 18, long paths, coordinates, wrap, keyboard focus,
+      busy, inactive and error status. Verify IME, Tab, Space, Enter and Escape with no duplicate or premature confirmation.
+      Include 40 percent longer labels. Verify native key delivery and menu ownership separately.
+  native:
+  - check: Prove real isolated clangd and matching Worker return the selected locations once
+    method: external
+    reason: In a hosted Linux fixture run orchestration_native_clangd_public_header_requires_real_cross_file_resolution_and_one_claim.
+      Require the actual fixed clangd 18, bubblewrap, sealed read-only pair, no project mount, no network, no secondary compiler,
+      no access to unselected files, clean exit, exact file-specific UTF-16 ranges and one matching definition-with-header-result
+      or references-with-header-result through the real companion. Retain the original single-file case. Save source SHA,
+      binary identity, runner, case digest and redacted results.
+  - check: Prove cancellation, source identity and authority stay effective until release
+    method: external
+    reason: Run orchestration_native_clangd_public_header_withdrawal_source_swap_and_lock_never_publish_old_ranges. In com.taomni.app.qa
+      on a disposable linked attempt, also test real main IPC, renewed subscription, another window, wrong lease, time limits,
+      cancellation before and after completion, same-byte replacement, claim races, restart and backup. No stale result, path,
+      code, symbol, approval or transferable lease may survive in history, events, logs or backup. Confirm the source, header
+      and siblings remain unchanged. Windows and macOS never offer this check.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CHK-05
+- UI-CTL-01
+- UI-DLG-04
+- UI-DLG-06
+- UI-FOC-02
+- UI-FRM-01
+- UI-FRM-02
+- UI-FRM-03
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-05
+- UI-INP-06
+- UI-INP-07
+- UI-INP-09
+- UI-KEY-01
+- UI-SEL-01

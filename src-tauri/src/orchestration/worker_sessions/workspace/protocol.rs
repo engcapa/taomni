@@ -1,4 +1,5 @@
-//! Single-document LSP 3.17 client for the fixed offline clangd program.
+//! One open C++ translation unit for the fixed offline clangd program.
+//! A separately authorized header remains on the sealed virtual filesystem.
 //! Never service server-initiated requests, uploads, edits or command callbacks.
 //! Process completion and revocation are supervised separately in runner.rs.
 use super::{
@@ -10,6 +11,8 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use zeroize::{Zeroize, Zeroizing};
 
+#[path = "protocol_unique.rs"]
+mod unique;
 type Result<T> = std::result::Result<T, Failure>;
 const MAX_FRAME: usize = 256 * 1024;
 const MAX_TRAFFIC: usize = 512 * 1024;
@@ -32,6 +35,7 @@ struct Messages<R> {
     reader: BufReader<R>,
     remaining: usize,
     received: usize,
+    paired: bool,
 }
 impl<R: AsyncRead + Unpin> Messages<R> {
     fn new(reader: R) -> Self {
@@ -39,6 +43,7 @@ impl<R: AsyncRead + Unpin> Messages<R> {
             reader: BufReader::new(reader),
             remaining: MAX_TRAFFIC,
             received: 0,
+            paired: false,
         }
     }
 
@@ -72,6 +77,9 @@ impl<R: AsyncRead + Unpin> Messages<R> {
         self.remaining -= count;
         let mut raw = Zeroizing::new(vec![0; count]);
         self.reader.read_exact(&mut raw).await.map_err(|_| Failed)?;
+        if self.paired && !unique::valid(&raw) {
+            return Err(Failed);
+        }
         let row: Value = serde_json::from_slice(&raw).map_err(|_| Failed)?;
         if row["jsonrpc"] != "2.0" || row.get("error").is_some() {
             return Err(Failed);
@@ -127,23 +135,45 @@ fn initialized(data: &Value, scope: Scope) -> bool {
 
 pub(super) async fn exchange(
     output: impl AsyncRead + Unpin,
-    mut input: impl AsyncWrite + Unpin,
+    input: impl AsyncWrite + Unpin,
     recipe: Recipe,
     query: &Query,
     source: &[u8],
     binding: String,
 ) -> Result<Answer> {
+    exchange_files(output, input, recipe, query, source, None, binding).await
+}
+
+pub(super) async fn exchange_files(
+    output: impl AsyncRead + Unpin,
+    mut input: impl AsyncWrite + Unpin,
+    recipe: Recipe,
+    query: &Query,
+    source: &[u8],
+    header: Option<(&str, &[u8])>,
+    binding: String,
+) -> Result<Answer> {
     let text = std::str::from_utf8(source).map_err(|_| Failed)?;
     query.verify(recipe, text).map_err(|_| Failed)?;
-    let (method, params) = query.request(recipe.scope()).map_err(|_| Failed)?;
+    let first = if let Some((name, data)) = header {
+        query
+            .verify_pair(recipe, source, name, data)
+            .map_err(|_| Failed)?;
+        Scope::Definition
+    } else {
+        recipe.scope()
+    };
+    let (method, params) = query.request(first).map_err(|_| Failed)?;
     let mut messages = Messages::new(output);
+    messages.paired = header.is_some();
     send(&mut input,json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
         "processId":null,"rootUri":"file:///review",
         "capabilities":{"general":{"positionEncodings":["utf-16"]},"offsetEncoding":["utf-16"],
             "workspace":{"applyEdit":false,"workspaceEdit":{"documentChanges":false}}},
         "initializationOptions":{"fallbackFlags":["-std=c++17","-nostdinc","-nostdinc++","-fno-modules"]}
     }})).await?;
-    if !initialized(&messages.result(1).await?, recipe.scope()) {
+    let capabilities = messages.result(1).await?;
+    if !initialized(&capabilities, recipe.scope()) || !initialized(&capabilities, first) {
         return Err(Failed);
     }
     send(
@@ -164,16 +194,40 @@ pub(super) async fn exchange(
     )
     .await?;
     let result = messages.result(2).await?;
-    let answer = query
-        .parse(recipe, text, &result, binding)
-        .map_err(|_| Failed)?;
+    let (answer, shutdown) = if let Some(pair) = header {
+        query
+            .confirm_header_definition(pair, &result)
+            .map_err(|_| Failed)?;
+        let references = if recipe.scope() == Scope::References {
+            let (method, params) = query.request(Scope::References).map_err(|_| Failed)?;
+            send(
+                &mut input,
+                json!({"jsonrpc":"2.0","id":3,"method":method,"params":params}),
+            )
+            .await?;
+            Some(messages.result(3).await?)
+        } else {
+            None
+        };
+        let answer = query
+            .parse_pair(recipe, source, pair, &result, references.as_ref(), binding)
+            .map_err(|_| Failed)?;
+        (answer, if references.is_some() { 4 } else { 3 })
+    } else {
+        (
+            query
+                .parse(recipe, text, &result, binding)
+                .map_err(|_| Failed)?,
+            3,
+        )
+    };
     send(&mut input,json!({"jsonrpc":"2.0","method":"textDocument/didClose","params":{"textDocument":{"uri":URI}}})).await?;
     send(
         &mut input,
-        json!({"jsonrpc":"2.0","id":3,"method":"shutdown","params":null}),
+        json!({"jsonrpc":"2.0","id":shutdown,"method":"shutdown","params":null}),
     )
     .await?;
-    if !messages.result(3).await?.is_null() {
+    if !messages.result(shutdown).await?.is_null() {
         return Err(Failed);
     }
     send(
@@ -195,6 +249,9 @@ pub(super) async fn exchange(
     Ok(answer)
 }
 
+#[cfg(test)]
+#[path = "protocol_pair_tests.rs"]
+mod pair_tests;
 #[cfg(test)]
 #[path = "protocol_tests.rs"]
 mod tests;
