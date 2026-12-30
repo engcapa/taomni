@@ -14,7 +14,7 @@ tags:
 - regression
 timeout_sec: 260
 steps:
-- open: ${cfg.app.base_url}/?fleetFixture=language-job&header=1
+- open: ${cfg.app.base_url}/?fleetFixture=language-job&header=1&headers=1
 - wait_for: '[data-testid="welcome-panel"]'
 - click: '[data-testid="language-switcher"]'
 - click: '[data-testid="language-option-en"]'
@@ -336,6 +336,7 @@ verification:
     - UI-CHK-01
     - UI-CHK-02
     - UI-CHK-03
+    - UI-CHK-04
     - UI-CHK-05
     - UI-FRM-01
     - UI-FRM-02
@@ -561,6 +562,7 @@ verification:
     - UI-INP-01
     - UI-DLG-04
     - UI-CHK-01
+    - UI-CHK-04
     actions:
     - 82
     - 84
@@ -770,6 +772,7 @@ ui_standard:
 - UI-CHK-01
 - UI-CHK-02
 - UI-CHK-03
+- UI-CHK-04
 - UI-CHK-05
 - UI-CTL-01
 - UI-DLG-04

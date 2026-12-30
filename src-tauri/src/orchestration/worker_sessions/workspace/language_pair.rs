@@ -3,6 +3,9 @@
 //! the same source cursor. Never infer a missing reference from a definition.
 use super::*;
 use sha2::{Digest, Sha256};
+#[path = "language_set.rs"]
+mod set;
+pub(super) use set::SetAnswer;
 
 pub(in crate::orchestration::worker_sessions::workspace) fn public_header_name(name: &str) -> bool {
     let Some((stem, ext)) = name.rsplit_once('.') else {
@@ -220,6 +223,7 @@ impl Query {
             recipe,
             binding,
             ranges,
+            headers: None,
             paired: Some(HeaderAnswer {
                 definition,
                 references: in_header,

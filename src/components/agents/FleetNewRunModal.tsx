@@ -310,6 +310,8 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
           : job === documentOutline ? "orchestration.webPlanHint"
           : isNote(job) ? "orchestration.notesPlanHint"
           : isProject(job) ? "orchestration.projectPlanHint"
+          : (job === "lsp.definition" || job === "lsp.references") && capabilities.includes("lsp.publicHeaders")
+            ? "orchestration.headersPlan"
           : (job === "lsp.definition" || job === "lsp.references") && capabilities.includes("lsp.publicHeader")
             ? "orchestration.headerPlan"
           : isLanguage(job) ? "orchestration.languagePlanHint" : "orchestration.jobPlanHint" : "orchestration.jobChanged")}</p>}

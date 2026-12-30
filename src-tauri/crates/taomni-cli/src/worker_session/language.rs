@@ -4,6 +4,8 @@ use super::{operation, size};
 use serde_json::Value;
 #[path = "language_header.rs"]
 mod header;
+#[path = "language_headers.rs"]
+mod headers;
 
 pub(super) const DEFINITION: &str = "lsp.definition";
 pub(super) const REFERENCES: &str = "lsp.references";
@@ -22,6 +24,9 @@ fn position(raw: &Value) -> Option<(u64, u64)> {
 }
 
 pub(super) fn valid(expected: &Value, body: &Value) -> bool {
+    if expected["view"] == "publicHeaders" {
+        return headers::valid(expected, body);
+    }
     if expected.get("view").is_some() {
         return header::valid(expected, body);
     }

@@ -209,6 +209,8 @@ impl Query {
             ranges,
             #[cfg(target_os = "linux")]
             paired: None,
+            #[cfg(target_os = "linux")]
+            headers: None,
         })
     }
 }
@@ -219,6 +221,8 @@ pub(in crate::orchestration::worker_sessions) struct Answer {
     ranges: Vec<Span>,
     #[cfg(target_os = "linux")]
     paired: Option<pair::HeaderAnswer>,
+    #[cfg(target_os = "linux")]
+    headers: Option<pair::SetAnswer>,
 }
 
 #[cfg(target_os = "linux")]
@@ -232,6 +236,14 @@ impl Answer {
             return Err(denied());
         }
         let query = input.query.as_ref().ok_or_else(denied)?;
+        match (&self.headers, input.header_hashes()) {
+            (None, None) => (),
+            (Some(set), Some(hashes)) if self.paired.is_none() => {
+                input.check()?;
+                return set.response(self, query, &input.sha, &hashes, operation);
+            }
+            _ => return Err(denied()),
+        }
         match (&self.paired, input.header_sha()) {
             (None, None) => {}
             (Some(pair), Some(sha)) if sha == pair.sha => {

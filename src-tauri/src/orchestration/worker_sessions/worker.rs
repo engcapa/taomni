@@ -92,8 +92,8 @@ impl OrchestrationService {
                 return Err(denied());
             };
             op.approval.access.verify_current(access)?;
-            if op.approval.resource.header_digest().is_some() {
-                claim["view"] = json!("publicHeader");
+            if let Some(view) = op.approval.resource.header_view() {
+                claim["view"] = json!(view);
             }
             if !list && !get && request.params != claim {
                 return Err(denied());
@@ -131,7 +131,7 @@ impl OrchestrationService {
                     };
                     let state=if ready{"ready"}else{"reading"};
                     let mut item=json!({"operationId":op.id,"action":approval.access.scope.action(),"state":state,"expiresAtMs":op.expires});
-                    if approval.resource.header_digest().is_some(){item["view"]=json!("publicHeader");}
+                    if let Some(view)=approval.resource.header_view(){item["view"]=json!(view);}
                     let body=if list{json!({"items":[item]})}else{item};
                     return Ok((s.watermark_seq().map_err(|_|denied())?,body));
                 }

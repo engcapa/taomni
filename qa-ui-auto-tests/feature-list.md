@@ -21108,6 +21108,62 @@ controls:
   selector: '[data-testid="fleet-header-locations"]'
   kind: interactive
   optional: true
+- id: fleet-headers-source
+  selector: '[data-testid="fleet-headers-source"]'
+  kind: interactive
+  optional: true
+- id: fleet-headers-select
+  selector: '[data-testid="fleet-headers-select"]'
+  kind: interactive
+  optional: true
+- id: fleet-headers-names
+  selector: '[data-testid="fleet-headers-names"]'
+  kind: interactive
+  optional: true
+- id: fleet-headers-invalid
+  selector: '[data-testid="fleet-headers-invalid"]'
+  kind: display
+  optional: true
+- id: fleet-headers-public
+  selector: '[data-testid="fleet-headers-public"]'
+  kind: interactive
+  optional: true
+- id: fleet-headers-review
+  selector: '[data-testid="fleet-headers-review"]'
+  kind: display
+  optional: true
+- id: fleet-headers-member
+  selector: '[data-testid="fleet-headers-member"]'
+  kind: display
+  optional: true
+- id: fleet-headers-ack
+  selector: '[data-testid="fleet-headers-ack"]'
+  kind: interactive
+  optional: true
+- id: fleet-headers-prev
+  selector: '[data-testid="fleet-headers-prev"]'
+  kind: interactive
+  optional: true
+- id: fleet-headers-next
+  selector: '[data-testid="fleet-headers-next"]'
+  kind: interactive
+  optional: true
+- id: fleet-headers-share
+  selector: '[data-testid="fleet-headers-share"]'
+  kind: interactive
+  optional: true
+- id: fleet-headers-review-cancel
+  selector: '[data-testid="fleet-headers-review-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-headers-review-confirm
+  selector: '[data-testid="fleet-headers-review-confirm"]'
+  kind: interactive
+  optional: true
+- id: fleet-headers-snapshot
+  selector: '[data-testid="fleet-headers-snapshot"]'
+  kind: display
+  optional: true
 - id: fleet-header-snapshot
   selector: '[data-testid="fleet-header-snapshot"]'
   kind: display
@@ -22226,6 +22282,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R856–R860 的 TC-AGENT-202 覆盖Linux 主窗口本人对同目录的 2 至 8 份公开 C++ 头文件逐份复核，只在另外同意后供本次 Worker 核对定义和分文件引用。覆盖原单文件和单头入口、撤回、失效和未知回执。TC-UIC-DLG-agent-public-headers-browser 检查复核框的名称、视口和键盘焦点。真实隔离及单次领取须另附受控托管证据。
 
 R851–R855 的 TC-AGENT-201 要求原出资组逐户核销后单独选定退出方，保留其历史并核实剩余总额。撤销和无回执不允许重放，真实账户、并发及原生重启须托管。
 

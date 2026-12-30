@@ -146,22 +146,56 @@ pub(super) async fn exchange(
 
 pub(super) async fn exchange_files(
     output: impl AsyncRead + Unpin,
-    mut input: impl AsyncWrite + Unpin,
+    input: impl AsyncWrite + Unpin,
     recipe: Recipe,
     query: &Query,
     source: &[u8],
     header: Option<(&str, &[u8])>,
     binding: String,
 ) -> Result<Answer> {
+    exchange_unit(
+        output,
+        input,
+        recipe,
+        query,
+        source,
+        header.map(Headers::One),
+        binding,
+    )
+    .await
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Headers<'a> {
+    One((&'a str, &'a [u8])),
+    Tree(&'a [(String, zeroize::Zeroizing<Vec<u8>>)]),
+}
+
+pub(super) async fn exchange_unit(
+    output: impl AsyncRead + Unpin,
+    mut input: impl AsyncWrite + Unpin,
+    recipe: Recipe,
+    query: &Query,
+    source: &[u8],
+    header: Option<Headers<'_>>,
+    binding: String,
+) -> Result<Answer> {
     let text = std::str::from_utf8(source).map_err(|_| Failed)?;
     query.verify(recipe, text).map_err(|_| Failed)?;
-    let first = if let Some((name, data)) = header {
-        query
-            .verify_pair(recipe, source, name, data)
-            .map_err(|_| Failed)?;
-        Scope::Definition
-    } else {
-        recipe.scope()
+    let first = match header {
+        Some(Headers::One((name, data))) => {
+            query
+                .verify_pair(recipe, source, name, data)
+                .map_err(|_| Failed)?;
+            Scope::Definition
+        }
+        Some(Headers::Tree(files)) => {
+            query
+                .verify_headers(recipe, source, files)
+                .map_err(|_| Failed)?;
+            Scope::Definition
+        }
+        None => recipe.scope(),
     };
     let (method, params) = query.request(first).map_err(|_| Failed)?;
     let mut messages = Messages::new(output);
@@ -195,9 +229,11 @@ pub(super) async fn exchange_files(
     .await?;
     let result = messages.result(2).await?;
     let (answer, shutdown) = if let Some(pair) = header {
-        query
-            .confirm_header_definition(pair, &result)
-            .map_err(|_| Failed)?;
+        match pair {
+            Headers::One(file) => query.confirm_header_definition(file, &result),
+            Headers::Tree(files) => query.confirm_set_definition(files, &result),
+        }
+        .map_err(|_| Failed)?;
         let references = if recipe.scope() == Scope::References {
             let (method, params) = query.request(Scope::References).map_err(|_| Failed)?;
             send(
@@ -209,9 +245,15 @@ pub(super) async fn exchange_files(
         } else {
             None
         };
-        let answer = query
-            .parse_pair(recipe, source, pair, &result, references.as_ref(), binding)
-            .map_err(|_| Failed)?;
+        let answer = match pair {
+            Headers::One(file) => {
+                query.parse_pair(recipe, source, file, &result, references.as_ref(), binding)
+            }
+            Headers::Tree(files) => {
+                query.parse_headers(recipe, source, files, &result, references.as_ref(), binding)
+            }
+        }
+        .map_err(|_| Failed)?;
         (answer, if references.is_some() { 4 } else { 3 })
     } else {
         (
@@ -255,3 +297,7 @@ mod pair_tests;
 #[cfg(test)]
 #[path = "protocol_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "protocol_set_tests.rs"]
+mod set_tests;

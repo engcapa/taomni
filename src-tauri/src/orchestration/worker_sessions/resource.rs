@@ -80,6 +80,20 @@ impl Resource {
         None
     }
 
+    pub(super) fn header_view(&self) -> Option<&'static str> {
+        #[cfg(target_os = "linux")]
+        if let Self::Workspace(input) = self
+            && input.header_digest().is_some()
+        {
+            return Some(if input.has_headers() {
+                "publicHeaders"
+            } else {
+                "publicHeader"
+            });
+        }
+        None
+    }
+
     pub(super) fn project_digest(&self) -> Option<&str> {
         #[cfg(target_os = "linux")]
         if let Self::Workspace(input) = self {
@@ -197,7 +211,14 @@ impl Resource {
 
 impl Review {
     pub(super) fn receipt_policy(&self) -> &'static str {
-        if self.resource.header_digest().is_some() {
+        if self.resource.header_view() == Some("publicHeaders") {
+            match self.access.scope {
+                Scope::Definition => return "worker.language.headers.definition.v1",
+                Scope::References => return "worker.language.headers.references.v1",
+                _ => {}
+            }
+        }
+        if self.resource.header_view() == Some("publicHeader") {
             match self.access.scope {
                 Scope::Definition => return "worker.language.header.definition.v1",
                 Scope::References => return "worker.language.header.references.v1",

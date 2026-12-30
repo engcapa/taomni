@@ -346,6 +346,7 @@ export function subscriptionFixture(
       personalVoice: fixture === "private-voice",
       wslInventory: fixture === "wsl-list",
       ...(language ? { publicHeader: new URLSearchParams(window.location.search).get("header") === "1",
+        publicHeaders: new URLSearchParams(window.location.search).get("headers") === "1",
         workspaceActions: ["lsp.definition", "lsp.references", "lsp.rename"] }
         : document ? { publicDocuments: true, publicLinks: link }
         : profileName ? { publicProfile: true }

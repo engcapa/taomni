@@ -663,6 +663,8 @@ jobs:
             orchestration::worker_sessions::tests::public_profile_flows::hosted::orchestration_native_public_session_name_cli_uses_the_original_editor_and_one_lease_only \
             orchestration::worker_sessions::workspace::tests::header_flows::orchestration_native_clangd_public_header_requires_real_cross_file_resolution_and_one_claim \
             orchestration::worker_sessions::workspace::tests::header_flows::orchestration_native_clangd_public_header_withdrawal_source_swap_and_lock_never_publish_old_ranges \
+            orchestration::worker_sessions::workspace::tests::header_flows::tree::hosted::orchestration_native_clangd_header_tree_requires_one_real_definition_and_exact_grouped_worker_claim \
+            orchestration::worker_sessions::workspace::tests::header_flows::tree::hosted::orchestration_native_clangd_header_tree_rejects_stale_members_approvals_subscriptions_and_lease_rotations \
             orchestration::git_branch_read::tests::git_branch_real_linked_worktree \
             orchestration::p0a_tests::task05_08_09a_supervisor_lead_delegation_worktree_approval_and_settlement; do
             logfile="../evidence/${scenario##*::}.log"

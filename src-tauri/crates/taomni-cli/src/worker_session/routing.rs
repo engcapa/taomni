@@ -34,6 +34,8 @@ pub(crate) fn supports(command: &str) -> bool {
             | "project-test-result"
             | "definition-with-header-result"
             | "references-with-header-result"
+            | "definition-with-headers-result"
+            | "references-with-headers-result"
             | "definition-result"
             | "references-result"
             | "rename-preview"

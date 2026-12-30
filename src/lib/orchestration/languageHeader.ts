@@ -3,9 +3,9 @@ import { definition, references, languageRecipes, sameQuery, validQuery, type La
 import { matchesRecipe, validJobPath, type Preview, type JobRecord, type Recipe } from "./workspaceJob";
 
 const api = operationApi("orchestration_workspace_job");
-const hash = (v: string) => typeof v === "string" && /^[a-f0-9]{64}$/.test(v) && !/^0+$/.test(v);
-const oid = (v: string) => typeof v === "string" && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(v) && !/^0+$/.test(v);
-const bytes = (v: number) => Number.isInteger(v) && v > 0 && v <= 131072;
+export const hash = (v: string) => typeof v === "string" && /^[a-f0-9]{64}$/.test(v) && !/^0+$/.test(v);
+export const oid = (v: string) => typeof v === "string" && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(v) && !/^0+$/.test(v);
+export const bytes = (v: number) => Number.isInteger(v) && v > 0 && v <= 131072;
 const validSub = (v: string) => !!v && v.length <= 128;
 const command = (subscriptionId: string, action: { type: string; [k: string]: unknown }) =>
   ({ type: "publicHeader", pair: { subscriptionId, command: action } });
@@ -16,7 +16,7 @@ export function headerAction(value: string): value is Action {
   return value === definition || value === references;
 }
 
-function sibling(source: string, name: string) {
+export function sibling(source: string, name: string) {
   return source.slice(0, source.lastIndexOf("/") + 1) + name;
 }
 
@@ -105,7 +105,7 @@ export interface HeaderLocations {
   references?: { source: Span[]; header: Span[] };
 }
 
-function validSpan(row: Span, size: number, source: boolean) {
+export function validSpan(row: Span, size: number, source: boolean) {
   if (!fields(row, 2) || !fields(row.start, 2) || !fields(row.end, 2)) return false;
   const { start, end } = row;
   return Number.isInteger(start.line) && start.line >= Number(source) && start.line < 8192
@@ -113,7 +113,7 @@ function validSpan(row: Span, size: number, source: boolean) {
     && end.character === start.character + size && end.character <= 8192;
 }
 
-function ordered(rows: Span[], size: number, source: boolean) {
+export function ordered(rows: Span[], size: number, source: boolean) {
   return rows.every((v, i) => {
     if (!validSpan(v, size, source)) return false;
     if (!i) return true;

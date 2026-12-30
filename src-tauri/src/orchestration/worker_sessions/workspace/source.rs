@@ -245,7 +245,11 @@ impl Input {
             data["project"] = project.preview();
         }
         if let Some(header) = &self.header {
-            data["header"] = header.preview();
+            if header.multiple() {
+                data["headerSet"] = header.group_preview();
+            } else {
+                data["header"] = header.preview();
+            }
         }
         if let Some(query) = &self.query {
             data["query"] = json!(query);
@@ -255,6 +259,20 @@ impl Input {
 
     pub(in crate::orchestration::worker_sessions) fn digest(&self) -> String {
         if let Some(header) = &self.header {
+            if header.multiple() {
+                return hex::encode(Sha256::digest(
+                    json!([
+                        "taomni.workspace.clangd.headers.v1",
+                        self.preview(),
+                        self.file.binding(),
+                        header.group_identity(),
+                        self.tool.stamp.binding(),
+                        self.sandbox.stamp.binding(),
+                        self.target.branch
+                    ])
+                    .to_string(),
+                ));
+            }
             return hex::encode(Sha256::digest(
                 json!([
                     "taomni.workspace.clangd.header.v1",

@@ -2,8 +2,8 @@
 //! can only use the fixed source or header role. No URI is accepted.
 use super::*;
 
-type Point = (u64, u64);
-fn span(v: &Value, word: &str) -> Option<(Point, Point)> {
+pub(super) type Point = (u64, u64);
+pub(super) fn span(v: &Value, word: &str) -> Option<(Point, Point)> {
     let start = position(&v["start"])?;
     let end = position(&v["end"])?;
     if !size(v, 2) || start.0 != end.0 || start.1 + word.len() as u64 != end.1 {
@@ -12,7 +12,7 @@ fn span(v: &Value, word: &str) -> Option<(Point, Point)> {
     Some((start, end))
 }
 
-fn hash(value: &Value) -> bool {
+pub(super) fn hash(value: &Value) -> bool {
     value.as_str().is_some_and(|text| {
         text.len() == 64
             && text.bytes().any(|b| b != b'0')
@@ -22,7 +22,7 @@ fn hash(value: &Value) -> bool {
     })
 }
 
-fn check_rows(values: &[Value], word: &str, selection: Option<Point>) -> bool {
+pub(super) fn check_rows(values: &[Value], word: &str, selection: Option<Point>) -> bool {
     let mut found = selection.is_none();
     let mut previous = None;
     for row in values {

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { readHeaderLocations, type HeaderLocations, type Span } from "../../lib/orchestration/languageHeader";
+import { readHeadersLocations, type HeadersLocations, type HeadersReceipt } from "../../lib/orchestration/languageHeaders";
 import type { OperationBinding } from "../../lib/orchestration/workerOperation";
 import type { JobRecord } from "../../lib/orchestration/workspaceJob";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
@@ -9,14 +10,15 @@ import { useDeadline } from "./FleetApproval";
 
 interface Props {
   binding: OperationBinding;
+  receipt?: HeadersReceipt;
   subscription: string;
   row: JobRecord;
   current: () => boolean;
 }
 
-export function FleetHeaderLocations({ binding, subscription, row, current }: Props) {
+export function FleetHeaderLocations({ binding, subscription, row, current, receipt }: Props) {
   const t = useT();
-  const [snapshot, setSnapshot] = useState<HeaderLocations>();
+  const [snapshot, setSnapshot] = useState<HeaderLocations | HeadersLocations>();
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
   const serial = useRef(0);
@@ -24,8 +26,10 @@ export function FleetHeaderLocations({ binding, subscription, row, current }: Pr
   const toggle = useRef<HTMLButtonElement>(null);
   const expired = useDeadline(row.expiresAtMs);
   useLayoutEffect(() => () => { serial.current++; }, []);
+  const grouped = row.view === "publicHeaders";
   const live = () => current() && row.expiresAtMs > Date.now()
-    && useOrchestrationStore.getState().subscriptionId === subscription;
+    && useOrchestrationStore.getState().subscriptionId === subscription
+    && (!grouped || useOrchestrationStore.getState().capabilities.includes("lsp.publicHeaders"));
 
   function close() {
     serial.current++;
@@ -43,7 +47,8 @@ export function FleetHeaderLocations({ binding, subscription, row, current }: Pr
     setBusy(true);
     setError(false);
     try {
-      const view = await readHeaderLocations(binding, subscription, row);
+      const view = grouped ? await readHeadersLocations(binding, subscription, row, receipt)
+        : await readHeaderLocations(binding, subscription, row);
       if (attempt === serial.current && live()) setSnapshot(view);
     } catch {
       if (attempt === serial.current && live()) setError(true);
@@ -78,7 +83,30 @@ export function FleetHeaderLocations({ binding, subscription, row, current }: Pr
       {t(snapshot ? "orchestration.headerHide" : "orchestration.headerRead")}
     </Button>
     {error && <p role="alert">{t("orchestration.headerUnavailable")}</p>}
-    {snapshot && <div data-testid="fleet-header-snapshot" className="space-y-2 break-words">
+    {snapshot?.view === "publicHeaders" && <div data-testid="fleet-headers-snapshot" className="space-y-2 break-words">
+      <p role="status">{t("orchestration.headerSelected", {
+        identifier: snapshot.query.identifier, line: snapshot.query.position.line + 1, column: snapshot.query.position.character + 1,
+      })}</p>
+      <p>{t("orchestration.headersDefinition", {
+        ordinal: snapshot.headerDefinition.ordinal, range: position(snapshot.headerDefinition.range),
+      })}</p>
+      <p>{t("orchestration.headersProjection")}</p>
+      <p className="break-all font-mono">{t("orchestration.headerSourceHash", { sha: snapshot.sha256 })}</p>
+      {snapshot.references && <>
+        <h5 className="font-medium">{t("orchestration.headerSourceRanges")}</h5>
+        {ranges(snapshot.references.source)}
+      </>}
+      <ol className="space-y-2">
+        {snapshot.headerDigests.map((sha, index) => <li key={sha}>
+          <p className="break-all font-mono">{t("orchestration.headersHash", { ordinal: index + 1, sha })}</p>
+          {snapshot.references && <>
+            <h5 className="font-medium">{t("orchestration.headersRanges", { ordinal: index + 1 })}</h5>
+            {ranges(snapshot.references.headers[index])}
+          </>}
+        </li>)}
+      </ol>
+    </div>}
+    {snapshot?.view === "publicHeader" && <div data-testid="fleet-header-snapshot" className="space-y-2 break-words">
       <p role="status">{t("orchestration.headerSelected", {
         identifier: snapshot.query.identifier, line: snapshot.query.position.line + 1, column: snapshot.query.position.character + 1,
       })}</p>

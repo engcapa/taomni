@@ -6,6 +6,8 @@ use crate::orchestration::worker_sessions::{
     OrchestrationService, OrchestrationStore, Scope, now_ms,
 };
 use std::sync::OnceLock;
+#[path = "header_set.rs"]
+mod set;
 
 #[derive(PartialEq, Eq)]
 struct Receipt {
@@ -17,6 +19,7 @@ struct Receipt {
 #[derive(PartialEq, Eq)]
 pub(super) struct Header {
     name: String,
+    extra: Vec<set::Extra>,
     relative: String,
     sha: String,
     stamp: Stamp,
@@ -152,6 +155,7 @@ impl Input {
         let digest = hex::encode(Sha256::digest(wire.to_string().as_bytes()));
         source.header = Some(Header {
             name,
+            extra: Vec::new(),
             relative: header_path,
             sha,
             stamp,
@@ -176,6 +180,7 @@ impl Input {
             || parents(root, &self.relative, dev)? != header.directories
             || member(root, &self.relative, dev)? != self.file
             || member(root, &header.relative, dev)? != header.stamp
+            || header.recheck_group(self).is_err()
         {
             return Err(denied());
         }
@@ -187,7 +192,10 @@ impl Input {
     }
 
     pub(in crate::orchestration::worker_sessions::workspace) fn header_sha(&self) -> Option<&str> {
-        self.header.as_ref().map(|h| h.sha.as_str())
+        self.header
+            .as_ref()
+            .filter(|h| !h.multiple())
+            .map(|h| h.sha.as_str())
     }
 
     pub(in crate::orchestration::worker_sessions::workspace) fn header_bytes(
@@ -197,6 +205,9 @@ impl Input {
         let Some(header) = &self.header else {
             return Ok(None);
         };
+        if header.multiple() {
+            return Err(denied());
+        }
         self.check()?;
         let (stamp, bytes) = read_file(&self.target.worktree, &header.relative, header.epoch)?;
         if stamp != header.stamp
@@ -218,7 +229,11 @@ impl Input {
     pub(in crate::orchestration::worker_sessions) fn recheck_pair(&self) -> Result<()> {
         if let Some(header) = &self.header {
             let code = self.bytes(header.epoch)?;
-            self.header_bytes(&code)?.ok_or_else(denied)?;
+            if header.multiple() {
+                self.group_bytes(&code)?;
+            } else {
+                self.header_bytes(&code)?.ok_or_else(denied)?;
+            }
         }
         Ok(())
     }
@@ -229,7 +244,8 @@ impl Input {
         digest: &str,
     ) -> Result<()> {
         let header = self.header.as_ref().ok_or_else(denied)?;
-        if header.digest != digest
+        if header.multiple()
+            || header.digest != digest
             || header.subscriber != subscriber
             || header.receipt.get().is_some()
         {
@@ -284,6 +300,9 @@ impl Input {
             || access.worktree.as_ref() != Some(&self.target)
         {
             return Err(denied());
+        }
+        if header.multiple() {
+            owner.with_owner_subscription(&header.subscriber, || Ok(()))?;
         }
         let Some(receipt) = header.receipt.get() else {
             return owner.with_owner_subscription(&header.subscriber, || Ok(()));

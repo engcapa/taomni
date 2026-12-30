@@ -105,6 +105,19 @@ pub(super) fn parse(
         ("project-build-result", Some(id)) => json!({"action":PROJECT_BUILD,"operationId":id}),
         ("project-test-result", Some(id)) => json!({"action":PROJECT_TEST,"operationId":id}),
         ("build-result", Some(id)) => json!({"action":BUILD,"operationId":id}),
+        ("definition-with-headers-result" | "references-with-headers-result", Some(id))
+            if seen.contains("--json")
+                && !seen.contains("--retry-request")
+                && Uuid::parse_str(id)
+                    .is_ok_and(|x| x.get_version_num() == 4 && x.to_string() == id.as_str()) =>
+        {
+            let action = if name == "definition-with-headers-result" {
+                DEFINITION
+            } else {
+                REFERENCES
+            };
+            json!({"action":action,"operationId":id,"view":"publicHeaders"})
+        }
         ("definition-with-header-result" | "references-with-header-result", Some(id))
             if seen.contains("--json")
                 && !seen.contains("--retry-request")
@@ -219,8 +232,10 @@ fn size(value: &Value, n: usize) -> bool {
 fn status(item: &Value) -> bool {
     let paired = item.get("view").is_some();
     (!paired
-        || (item["view"] == "publicHeader"
-            && matches!(item["action"].as_str(), Some(DEFINITION | REFERENCES))))
+        || (matches!(
+            item["view"].as_str(),
+            Some("publicHeader" | "publicHeaders")
+        ) && matches!(item["action"].as_str(), Some(DEFINITION | REFERENCES))))
         && size(item, if paired { 5 } else { 4 })
         && item["operationId"].as_str().is_some_and(operation)
         && matches!(

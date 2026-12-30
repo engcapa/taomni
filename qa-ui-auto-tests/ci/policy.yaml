@@ -1113,6 +1113,7 @@ cases:
 - TC-AGENT-199
 - TC-AGENT-200
 - TC-AGENT-201
+- TC-AGENT-202
 - TC-WS-011
 - TC-WS-010
 - TC-WS-009
@@ -1793,6 +1794,7 @@ cases:
 - TC-SESSION-CREATE-001
 - TC-SESSION-CREATE-002
 - TC-BROWSER-017
+- TC-UIC-DLG-agent-public-headers-browser
 - TC-UIC-DLG-browser-data-clear
 - TC-UIC-DLG-browser-local-proxy
 - TC-UIC-DLG-browser-proxy

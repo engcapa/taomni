@@ -3,6 +3,9 @@
 //! Worker can never submit a path or open this desktop-only endpoint.
 use super::*;
 use serde::Deserialize;
+#[path = "header_set_handoff.rs"]
+mod set;
+pub(super) use set::SetRequest;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -111,11 +114,13 @@ impl Request {
                     .worker_sessions
                     .find(&access.dispatch)?
                     .ok_or_else(denied)?;
-                if op.id != operation_id || op.approval.resource.header_digest().is_none() {
+                if op.id != operation_id
+                    || op.approval.resource.header_view() != Some("publicHeader")
+                {
                     return Err(denied());
                 }
                 op.approval.access.verify_current(access)?;
-                locations(owner, &op)?
+                locations(owner, &op, "publicHeader")?
             }
         };
         let _guard = owner.authority_guard(workspace::COMMAND, vault)?;
@@ -128,7 +133,7 @@ impl Request {
 
 // Read-only, non-consuming and available only while the original ready
 // operation still exists. No location or symbol is persisted on either path.
-fn locations(owner: &OrchestrationService, op: &Operation) -> Result<Value> {
+fn locations(owner: &OrchestrationService, op: &Operation, view: &str) -> Result<Value> {
     let approval = &op.approval;
     approval.while_current(||{
         let s=owner.store_guard()?;
@@ -138,7 +143,7 @@ fn locations(owner: &OrchestrationService, op: &Operation) -> Result<Value> {
         let value=held.as_ref().ok_or_else(denied)?;
         if !matches!(value,Projection::Language(_)){return Err(denied());}
         let checked=approval.resource.response(&op.id,value)?;
-        if checked["view"]!="publicHeader"{return Err(denied());}
+        if checked["view"]!=view{return Err(denied());}
         Ok(json!({"status":"locations","operationId":op.id,"expiresAtMs":op.expires,"result":checked}))
     })
 }

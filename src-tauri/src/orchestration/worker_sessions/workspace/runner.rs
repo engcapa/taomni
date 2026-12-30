@@ -202,7 +202,7 @@ pub(super) fn isolated(
 
 struct Document {
     source: Zeroizing<Vec<u8>>,
-    header: Option<(String, Zeroizing<Vec<u8>>)>,
+    headers: Vec<(String, Zeroizing<Vec<u8>>)>,
 }
 
 async fn prepare(
@@ -230,8 +230,16 @@ async fn prepare(
             sealed(&code).map_err(|_| Failed)?,
         )];
         let additional = input.additional(review.access.vault).map_err(|_| Revoked)?;
-        let header = input.header_bytes(&code).map_err(|_| Revoked)?;
-        if let Some((name, data)) = &header {
+        let headers = if input.has_headers() {
+            input.group_bytes(&code).map_err(|_| Revoked)?
+        } else {
+            input
+                .header_bytes(&code)
+                .map_err(|_| Revoked)?
+                .into_iter()
+                .collect()
+        };
+        for (name, data) in &headers {
             if !additional.is_empty() || stop.is_cancelled() || input.query.is_none() {
                 return Err(Revoked);
             }
@@ -250,7 +258,7 @@ async fn prepare(
             sources,
             input.query.is_some().then_some(Document {
                 source: code,
-                header,
+                headers,
             }),
         ))
     })
@@ -297,7 +305,19 @@ pub(super) async fn execute(review: Arc<Review>, stop: CancellationToken) -> Res
             ((None, None), None, None) if !input.recipe.scope().language() => Ok(None),
             ((Some(write), Some(read)), Some(doc), Some(query)) => {
                 review.check().map_err(|_| Revoked)?;
-                if let Some((name, data)) = &doc.header {
+                if input.has_headers() {
+                    super::protocol::exchange_unit(
+                        read,
+                        write,
+                        input.recipe,
+                        query,
+                        &doc.source,
+                        Some(super::protocol::Headers::Tree(&doc.headers)),
+                        input.digest(),
+                    )
+                    .await
+                    .map(Some)
+                } else if let [(name, data)] = doc.headers.as_slice() {
                     super::protocol::exchange_files(
                         read,
                         write,

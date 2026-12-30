@@ -1,6 +1,7 @@
 // Renderer-only history and review. This fixture never runs a command.
 import { projectBuild, projectRecipes, projectTest } from "../../lib/orchestration/workspaceProject";
 
+import { publicHeadersExample } from "./orchestrationHeaders";
 import { publicHeaderExample } from "./orchestrationHeader";
 
 export const jobFixtureRecipe = {
@@ -23,6 +24,9 @@ export function workspaceJobFixture(args: Record<string, unknown>, generation: s
   const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
   const language = fixture === "language-job";
   if (language) {
+    if (generation !== request.generation) throw new Error();
+    const tree = publicHeadersExample(lifecycle, binding, command);
+    if (tree) return tree;
     const header = publicHeaderExample(lifecycle, binding, command);
     if (header) return header;
   }

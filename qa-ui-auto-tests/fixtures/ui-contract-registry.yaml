@@ -647,3 +647,74 @@ dialogs:
       - select_option: {selector: '[data-testid="browser-local-html-proxy-mode"]', value: custom}
       - wait_for: '[data-testid="browser-local-html-custom"]'
       - click: '[data-testid="browser-local-html-custom"]'
+  - slug: agent-public-headers-browser
+    title: Public header review keeps keyboard focus and returns to the owner disclosure
+    covers:
+    - F-WS-6
+    fixtures:
+    - reset_db
+    modes:
+    - browser
+    native_evidence: TC-AGENT-202 requires separate Linux owner, Vault, operating system key and worker checks. TC-UIC-DLG-explorer-global-search
+      covers the packaged ModalSurface.
+    tags:
+    - agents
+    - danger
+    timeout_sec: 130
+    panel: fleet-headers-review
+    heading: Review source and headers
+    initial: fleet-headers-review-cancel
+    first: fleet-headers-ack
+    to_first:
+    - Tab
+    last: fleet-headers-review-cancel
+    return_to: fleet-headers-public
+    open:
+    - open: ${cfg.app.base_url}/?fleetFixture=language-job&header=1&headers=1
+    - wait_for: '[data-testid="welcome-panel"]'
+    - click: '[data-testid="language-switcher"]'
+    - click: '[data-testid="language-option-en"]'
+    - click: '[data-testid="ribbon-settings"]'
+    - fill:
+        selector: '[data-testid="settings-search-input"]'
+        value: vault
+    - wait_for: '[data-testid="vault-init-button"]'
+    - click: '[data-testid="vault-init-button"]'
+    - wait_for: '[data-testid="vault-setup-dialog"]'
+    - vault_first_run: qa-agent-202
+    - wait_for: '[data-testid="vault-lock-button"]'
+    - click: '[data-testid="nav-mode-home"]'
+    - click: '[data-testid="home-open-agents"]'
+    - click: '[data-testid="fleet-task-item-T-143"]'
+    - wait_for: '[data-testid="fleet-job-tools"]:enabled'
+    - click: '[data-testid="fleet-job-tools"]'
+    - wait_for: '[data-testid="fleet-job-recipe"]'
+    - select_option:
+        selector: '[data-testid="fleet-job-recipe"]'
+        value: cpp-definition
+    - fill:
+        selector: '[data-testid="fleet-job-path"]'
+        value: src/example.cpp
+    - fill:
+        selector: '[data-testid="fleet-language-line"]'
+        value: '2'
+    - fill:
+        selector: '[data-testid="fleet-language-column"]'
+        value: '21'
+    - fill:
+        selector: '[data-testid="fleet-language-identifier"]'
+        value: total
+    - press:
+        selector: '[data-testid="fleet-headers-select"]'
+        key: Space
+    - wait_for: '[data-testid="fleet-headers-names"]'
+    - fill:
+        selector: '[data-testid="fleet-headers-names"]'
+        value: 'bridge.hpp
+
+          math.hpp'
+    - press:
+        selector: '[data-testid="fleet-headers-public"]'
+        key: Space
+    - wait_for: '[data-testid="fleet-job-review"]:enabled'
+    - click: '[data-testid="fleet-job-review"]'

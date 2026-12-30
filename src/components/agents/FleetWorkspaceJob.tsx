@@ -12,6 +12,8 @@ import { isLanguage, languageQuery, emptyToken } from "../../lib/orchestration/l
 import { isProject, startProject, validMembers } from "../../lib/orchestration/workspaceProject";
 import { localTitles } from "../../lib/orchestration/localPlan";
 import { headerAction, inspectHeader, startHeader, validHeader, validHeaderSelection } from "../../lib/orchestration/languageHeader";
+import { inspectHeaders, startHeaders, validHeaders, type HeadersReceipt } from "../../lib/orchestration/languageHeaders";
+import { FleetHeadersFields, useHeadersReview } from "./FleetHeadersReview";
 import { FleetHeaderLocations } from "./FleetHeaderLocations";
 import { FleetLanguageFields } from "./FleetLanguageFields";
 import { Button } from "../ui/Button";
@@ -37,6 +39,12 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
   const allowed = useOrchestrationStore((s) => s.windowLabel === "main" && s.capabilities.includes("lsp.publicHeader"));
   const pairAllowed = ready && allowed && !!subscription && headerAction(action);
   const [pair, setPair] = useState<{ name: string; subscriber: string }>();
+  const treeEnabled = useOrchestrationStore((s) => s.windowLabel === "main" && s.capabilities.includes("lsp.publicHeaders"));
+  const headersAllowed = ready && treeEnabled && !!subscription && headerAction(action);
+  const [group, setGroup] = useState<{ names: string; subscriber: string }>();
+  const [receipt, setReceipt] = useState<HeadersReceipt>();
+  const { ask, modal } = useHeadersReview();
+  const staleGroup = !!group && (!headersAllowed || group.subscriber !== subscription);
   const [publicSources, setPublicSources] = useState(false);
   const stalePair = !!pair && (!pairAllowed || pair.subscriber !== subscription);
   const [token, setToken] = useState(emptyToken);
@@ -52,14 +60,19 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
   const serial = useRef(0);
   const abort = useRef<AbortController | null>(null);
   const refresh = useRef<HTMLButtonElement>(null);
+  const publicBox = useRef<HTMLInputElement>(null);
+  const returnToChoice = useRef(false);
   const active = rows?.find((r) => r.dispatchId === binding.dispatchId && activeJob(r));
   const recipe = tools.find((tool) => tool.recipe === selected);
   const pathValid = !!recipe && validJobPath(path, recipe);
   const files = project ? additional.replace(/\n$/, "").split("\n") : undefined;
   const validFiles = !project || (!!recipe && validMembers(recipe.recipe, path, files));
   const headerValid = !!pair && validHeader(path, pair.name) && validHeaderSelection(query);
+  const names = group ? group.names.replace(/\n$/, "").split("\n") : [];
+  const headersValid = pathValid && validHeaders(path, names) && validHeaderSelection(query);
   const valid = pathValid && validFiles && (!language || !!query)
-    && (!pair || (!stalePair && publicSources && headerValid));
+    && (!pair || (!group && !stalePair && publicSources && headerValid))
+    && (!group || (!staleGroup && publicSources && headersValid));
 
   function current(launch = false) {
     const fleet = useOrchestrationStore.getState();
@@ -72,6 +85,8 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
       && now.activeDispatchId === task.activeDispatchId && jobAction(now.requestedScope) === action
       && (!launch || !pair || (pairAllowed && fleet.capabilities.includes("lsp.publicHeader")
         && fleet.subscriptionId === pair.subscriber))
+      && (!launch || !group || (headersAllowed && fleet.capabilities.includes("lsp.publicHeaders")
+        && fleet.subscriptionId === group.subscriber))
       && (!launch || (ready && now.state === "running" && now.dispatchState === "active"
         && canApproveJob(now, fleet.capabilities, action) && fleet.runs.some((r) => r.id === task.runId && r.state === "active")));
   }
@@ -79,6 +94,7 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
   function clear() {
     setAdditional("");
     setPair(undefined);
+    setGroup(undefined);
     setPublicSources(false);
     setTools([]);
     setSelected("");
@@ -93,11 +109,17 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
   }, []);
 
   useLayoutEffect(() => {
-    if (stalePair) {
+    if (stalePair || staleGroup) {
       abort.current?.abort();
       setPublicSources(false);
     }
-  }, [stalePair]);
+  }, [stalePair, staleGroup]);
+
+  useLayoutEffect(() => {
+    if (receipt && (receipt.operationId !== active?.operationId || receipt.subscriptionId !== subscription || !headersAllowed)) {
+      setReceipt(undefined);
+    }
+  }, [receipt, active?.operationId, headersAllowed, subscription]);
 
   useEffect(() => {
     let done = false;
@@ -123,6 +145,12 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
     return () => { done = true; clearTimeout(timer); };
   }, [change]);
 
+  useLayoutEffect(() => {
+    if (busy || !returnToChoice.current) return;
+    returnToChoice.current = false;
+    if (document.activeElement === document.body && current(true)) publicBox.current?.focus({ preventScroll: true });
+  }, [change, busy]);
+
   useEffect(() => {
     if (change && !busy && document.activeElement === document.body) refresh.current?.focus({ preventScroll: true });
   }, [busy, change]);
@@ -136,11 +164,36 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
     setIssue(undefined);
     try {
       let started: string | undefined;
+      let confirmed: HeadersReceipt | undefined;
       if (verb === "load") {
         clear();
         const options = await readRecipes(binding, action);
         if (!current(true)) return;
         setTools(options);
+      } else if (verb === "inspect" && recipe && valid && group) {
+        const checked = await inspectHeaders(binding, group.subscriber, task.runId, task.agentId, recipe, path, query, names);
+        const { review, expiresAtMs, target } = checked;
+        const withdraw = () => { void decideJob(binding, review, false).catch(() => undefined); };
+        if (!current(true)) { withdraw(); return; }
+        const controller = new AbortController();
+        abort.current = controller;
+        const timeout = setTimeout(() => controller.abort(), Math.max(0, expiresAtMs - Date.now()));
+        const decision = await ask(checked, controller.signal).finally(() => { clearTimeout(timeout); abort.current = null; });
+        if (!current(true)) { withdraw(); return; }
+        if (controller.signal.aborted || Date.now() >= expiresAtMs) { withdraw(); throw new Error(); }
+        if (decision) {
+          started = await startHeaders(binding, group.subscriber, checked, decision);
+          if (!current(true)) return;
+          confirmed = { operationId: started, subscriptionId: group.subscriber, source: target.sha256,
+            query: target.query, members: target.headerSet.members.map((m) => m.sha256) };
+          clear();
+        } else {
+          setPublicSources(false);
+          await decideJob(binding, review, false);
+          if (!current(true)) return;
+          returnToChoice.current = true;
+          setIssue("dismissed");
+        }
       } else if (verb === "inspect" && recipe && valid) {
         const checked = pair
           ? await inspectHeader(binding, pair.subscriber, task.runId, task.agentId, recipe, path, query, pair.name)
@@ -189,7 +242,8 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
       const history = await readJobHistory(binding, action);
       if (!current()) return;
       if (started && !history.some((r) => r.operationId === started && r.dispatchId === binding.dispatchId && r.recipe === recipe?.recipe
-        && (r.view === "publicHeader") === !!pair)) throw new Error();
+        && r.view === (group ? "publicHeaders" : pair ? "publicHeader" : undefined))) throw new Error();
+      if (confirmed) setReceipt(confirmed);
       setRows(history);
     } catch {
       if (current()) {
@@ -208,7 +262,8 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
 
   return <section data-testid="fleet-job" className="min-w-0 space-y-2 rounded border border-[var(--taomni-card-border)] p-3 text-xs">
     <h4 className="font-semibold">{t(localTitles[action])}</h4>
-    <p className="text-[var(--taomni-text-muted)]">{t(ready ? project ? "orchestration.projectHint" : pair ? "orchestration.headerHint" : language ? "orchestration.languageHint" : "orchestration.jobHint" : "orchestration.jobInactive")}</p>
+    <p className="text-[var(--taomni-text-muted)]">{t(ready ? project ? "orchestration.projectHint" : group
+      ? "orchestration.headersHint" : pair ? "orchestration.headerHint" : language ? "orchestration.languageHint" : "orchestration.jobHint" : "orchestration.jobInactive")}</p>
     <div className="flex flex-wrap gap-2">
       <Button data-testid="fleet-job-refresh" ref={refresh} disabled={!!busy} busy={busy === "refresh"}
         onClick={() => void perform("refresh")}>{t("orchestration.dbRefresh")}</Button>
@@ -224,14 +279,14 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
     </p>}
     {ready && !active && tools.length > 0 && <fieldset disabled={!!busy} className="min-w-0 space-y-2"
       onDrop={(event) => {
-        if (project || pair) { event.preventDefault(); event.stopPropagation(); }
+        if (project || pair || group) { event.preventDefault(); event.stopPropagation(); }
       }}
       onCompositionStart={() => { composing.current = true; }}
       onCompositionEnd={() => { composing.current = false; }}
       onKeyDown={(e) => {
         const multiline = e.target instanceof HTMLTextAreaElement;
         if ((!multiline && !(e.target instanceof HTMLInputElement)) || composing.current || e.nativeEvent.isComposing || e.keyCode === 229) return;
-        if (e.key === "Enter" && e.target instanceof HTMLInputElement && e.target.type === "checkbox") {
+        if (e.key === "Enter" && e.target instanceof HTMLInputElement && (e.target.type === "checkbox" || e.target.type === "radio")) {
           e.preventDefault();
           e.stopPropagation();
           return;
@@ -240,13 +295,14 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
           e.preventDefault();
           e.stopPropagation();
           if (!e.repeat && valid && !busy) void perform("inspect");
-        } else if (e.key === "Escape" && (pair || additional || path || Object.values(token).some(Boolean))) {
+        } else if (e.key === "Escape" && (pair || group || additional || path || Object.values(token).some(Boolean))) {
           e.preventDefault();
           e.stopPropagation();
           if (multiline && additional) { setAdditional(""); return; }
           setAdditional("");
           setPath("");
           setPair(undefined);
+          setGroup(undefined);
           setPublicSources(false);
           setToken(emptyToken);
         }
@@ -257,6 +313,7 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
           onChange={(e) => {
             setSelected(e.target.value);
             setPair(undefined);
+            setGroup(undefined);
             setPublicSources(false);
             setAdditional("");
             setPath("");
@@ -275,6 +332,7 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
             spellCheck={false} autoComplete="off" maxLength={512} value={path} aria-invalid={!!path && !pathValid}
             onChange={(e) => {
               if (pair) setPair({ ...pair, name: "" });
+              if (group) setGroup({ ...group, names: "" });
               setPublicSources(false);
               setAdditional("");
               setPath(e.target.value);
@@ -298,15 +356,17 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
         </>}
         {language && <FleetLanguageFields key={recipe.recipe} action={action} value={token}
           onChange={(draft) => { setToken(draft); setPublicSources(false); setIssue(undefined); }} />}
-        {(pairAllowed || pair) && <label className="flex min-h-6 items-center gap-2">
-          <input data-testid="fleet-header-select" className="taomni-checkbox" type="checkbox" checked={!!pair}
-            onChange={(event) => {
-              setPair(event.target.checked && subscription ? { subscriber: subscription, name: "" } : undefined);
-              setPublicSources(false);
-              setIssue(undefined);
-            }} />
-          {t("orchestration.headerSelect")}
-        </label>}
+        {(headersAllowed || group || pairAllowed || pair) && <FleetHeadersFields publicBox={publicBox}
+          multiple={!!group || (headersAllowed && !stalePair)} pairAllowed={pairAllowed} pair={!!pair} draft={group}
+          choose={(mode) => {
+            setPair(mode === "pair" && subscription ? { name: "", subscriber: subscription } : undefined);
+            setGroup(mode === "group" && subscription ? { names: "", subscriber: subscription } : undefined);
+            setPublicSources(false);
+            setIssue(undefined);
+          }}
+          stale={staleGroup} eligible={headersValid} agent={task.agentId} accepted={publicSources}
+          change={(next) => { setGroup(next); setPublicSources(false); setIssue(undefined); }}
+          consent={(accepted) => { setPublicSources(accepted); setIssue(undefined); }} />}
         {pair && (stalePair ? <p role="alert">{t("orchestration.jobChanged")}</p> : <>
           <label className="block">{t("orchestration.headerName")}
             <input data-testid="fleet-header-name" className="taomni-input taomni-mono w-full" type="text"
@@ -327,18 +387,21 @@ export function FleetWorkspaceJob({ generation, epoch, action, task, readOnly }:
           </label>
         </>)}
         <Button data-testid="fleet-job-review" variant="primary" disabled={!!busy || !valid} busy={busy === "inspect"}
-          onClick={() => void perform("inspect")}>{t(pair ? "orchestration.headerReview" : project ? "orchestration.projectReview" : "orchestration.jobReview")}</Button>
+          onClick={() => void perform("inspect")}>{t(group ? "orchestration.headersReview" : pair ? "orchestration.headerReview" : project ? "orchestration.projectReview" : "orchestration.jobReview")}</Button>
       </>}
     </fieldset>}
-    {pairAllowed && subscription && active?.view === "publicHeader" && active.state === "ready" && !busy && (
+    {modal}
+    {subscription && active?.state === "ready" && !busy
+      && ((pairAllowed && active.view === "publicHeader") || (headersAllowed && active.view === "publicHeaders")) && (
       <FleetHeaderLocations key={JSON.stringify([generation, epoch, task.revision, subscription, active.operationId])}
-        binding={binding} subscription={subscription} row={active} current={() => current(true)} />
+        binding={binding} subscription={subscription} row={active} receipt={receipt} current={() => current(true)} />
     )}
     <h5 className="font-medium">{t("orchestration.jobHistory")}</h5>
     {!!rows && !rows.length && <p>{t("orchestration.jobEmpty")}</p>}
     <ol className="space-y-2" data-testid="fleet-job-history">
       {rows?.map((row) => <li key={row.operationId}>
         <p className="text-[var(--taomni-text-muted)]">{new Date(row.updatedAtMs).toLocaleString()} · {t(recipeNames[row.recipe])}</p>
+        {row.view === "publicHeaders" && <p>{t("orchestration.headersHistory")}</p>}
         {row.view === "publicHeader" && <p>{t("orchestration.headerHistory")}</p>}
         <p role={row === active ? "status" : undefined}>{t(language && row.state === "ready" ? "orchestration.languageReady"
           : language && row.state === "consumed" ? "orchestration.languageCollected"

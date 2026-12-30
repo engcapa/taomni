@@ -43,6 +43,10 @@ enum Command {
     PublicHeader {
         pair: header_handoff::Request,
     },
+    #[cfg(target_os = "linux")]
+    PublicHeaders {
+        set: header_handoff::SetRequest,
+    },
     Inspect {
         recipe: workspace::Recipe,
         relative_path: String,
@@ -331,6 +335,13 @@ impl Request {
                     return Err(denied());
                 }
                 pair.apply(owner, access()?, approve)?
+            }
+            #[cfg(target_os = "linux")]
+            Command::PublicHeaders { set } => {
+                if endpoint != workspace::COMMAND {
+                    return Err(denied());
+                }
+                set.apply(owner, access()?, approve)?
             }
             Command::Inspect {
                 recipe,
