@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LocalHtmlOwner, ViewerSnapshot } from "./localHtmlOwner";
 import { trackHtmlReturns } from "./localHtmlReturn";
 
+type Selection = { activeSideTab: string; activeTabId: string };
+type Observe = (app: Selection, previous: Selection) => void;
+
 const harness = vi.hoisted(() => ({
+  subscribe: vi.fn<(listener: Observe) => () => void>(),
+  stopTracking: vi.fn(),
+  cancel: vi.fn(),
   label: "main",
   listen: vi.fn(),
   load: vi.fn(),
@@ -19,7 +25,10 @@ vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: () => ({ label: harness.label, listen: harness.listen }),
 }));
 vi.mock("../../stores/appStore", () => ({
-  useAppStore: { getState: () => ({ activeSideTab: harness.tab, setActiveSideTab: harness.switchTo }) },
+  useAppStore: {
+    getState: () => ({ activeSideTab: harness.tab, setActiveSideTab: harness.switchTo }),
+    subscribe: harness.subscribe,
+  },
 }));
 vi.mock("../../stores/vaultStore", () => ({
   useVaultStore: {
@@ -75,6 +84,8 @@ beforeEach(() => {
     callback = listener;
     return stop;
   });
+  harness.subscribe.mockReturnValue(harness.stopTracking);
+  vi.stubGlobal("cancelAnimationFrame", harness.cancel);
   frame = undefined;
   vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => { frame = fn; return 1; });
   state = { activeId: "second", documents: [], pending: docs, order: ["first", "second"] };
@@ -174,6 +185,55 @@ describe("receiving offline document groups in main", () => {
     await settle();
     expect(accept.mock.calls.map(([id]) => id)).toEqual([notice, other]);
     expect(harness.switchTo).toHaveBeenCalledExactlyOnceWith("html-preview");
+  });
+
+  it.each(["activeSideTab", "activeTabId", "focus"] as const)(
+    "accepts the group without replacing a newer %s round trip", async kind => {
+      install();
+      emit();
+      if (kind === "focus") {
+        const input = document.querySelector("input")!;
+        input.focus();
+        input.blur();
+      } else {
+        const notify = harness.subscribe.mock.calls[0][0];
+        const previous = { activeSideTab: "explorer", activeTabId: "first" };
+        const next = { ...previous, [kind]: kind === "activeSideTab" ? "sessions" : "other" };
+        notify(next, previous);
+        notify(previous, next);
+      }
+      await settle();
+      expect(harness.load.mock.calls).toEqual([["first"], ["second"]]);
+      expect(harness.switchTo).not.toHaveBeenCalled();
+      expect(frame).toBeUndefined();
+    },
+  );
+
+  it("ignores status updates but cancels focus after an intervening input blurs", async () => {
+    install();
+    emit();
+    const notify = harness.subscribe.mock.calls[0][0];
+    const previous = { activeSideTab: "explorer", activeTabId: "first" };
+    notify({ ...previous }, previous);
+    await settle();
+    expect(harness.switchTo).toHaveBeenCalledExactlyOnceWith("html-preview");
+    const input = document.querySelector("input")!;
+    input.focus();
+    input.blur();
+    frame!(0);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("releases the selection listener and pending focus on disposal", async () => {
+    install();
+    emit();
+    await settle();
+    dispose();
+    dispose();
+    expect(harness.stopTracking).toHaveBeenCalledTimes(1);
+    expect(harness.cancel).toHaveBeenCalledExactlyOnceWith(1);
+    frame!(0);
+    expect(document.activeElement).toBe(document.body);
   });
 
   it("keeps a newer side selection while retaining the returned tab presentation", async () => {

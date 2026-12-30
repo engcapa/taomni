@@ -26,6 +26,15 @@ export function trackHtmlReturns(owner: LocalHtmlOwner): () => void {
   // they enqueue another native claim, without retaining an unbounded log.
   const recent = new Set<string>();
   let disposed = false;
+  // Comparing just the final side tab cannot see a round trip or a new
+  // editor selection within that tab. Ownership and activation are separate.
+  let selection = 0;
+  const changed = () => { selection += 1; };
+  const stopTracking = useAppStore.subscribe((app, previous) => {
+    if (app.activeSideTab !== previous.activeSideTab || app.activeTabId !== previous.activeTabId) changed();
+  });
+  document.addEventListener("focusin", changed, true);
+  let focusFrame: number | undefined;
   let unsubscribe: (() => void) | undefined;
 
   async function accept(notice: unknown) {
@@ -34,6 +43,7 @@ export function trackHtmlReturns(owner: LocalHtmlOwner): () => void {
     recent.add(notice);
     if (recent.size > 64) recent.delete(recent.values().next().value!);
     const origin = useAppStore.getState().activeSideTab;
+    const startedAt = selection;
     const ready = available(owner);
     const docs = await owner.acceptReturn(notice, () => ready && !disposed && available(owner));
     if (disposed || !available(owner)) return;
@@ -43,11 +53,15 @@ export function trackHtmlReturns(owner: LocalHtmlOwner): () => void {
       item.id === doc.id && item.generation === doc.generation))) return;
     for (const doc of docs) loadLocalHtmlUiState(doc.id);
     const app = useAppStore.getState();
-    if (app.activeSideTab !== origin) return;
+    if (selection !== startedAt || app.activeSideTab !== origin) return;
     if (app.activeSideTab !== "html-preview") app.setActiveSideTab("html-preview");
-    requestAnimationFrame(() => {
+    const activatedAt = selection;
+    if (focusFrame !== undefined) cancelAnimationFrame(focusFrame);
+    focusFrame = requestAnimationFrame(() => {
+      focusFrame = undefined;
+      if (disposed || selection !== activatedAt || !available(owner)) return;
       const current = owner.getSnapshot();
-      if (!disposed && available(owner) && current.activeId === activeId &&
+      if (current.activeId === activeId &&
         current.pending?.some(item => item.id === activeId && item.generation === selected.generation) &&
         useAppStore.getState().activeSideTab === "html-preview" && document.activeElement === document.body) {
         document.getElementById(`html-tab-${activeId}`)?.focus();
@@ -68,6 +82,9 @@ export function trackHtmlReturns(owner: LocalHtmlOwner): () => void {
   return () => {
     if (disposed) return;
     disposed = true;
+    stopTracking();
+    document.removeEventListener("focusin", changed, true);
+    if (focusFrame !== undefined) cancelAnimationFrame(focusFrame);
     unsubscribe?.();
   };
 }
