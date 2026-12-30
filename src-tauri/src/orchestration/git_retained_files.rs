@@ -11,6 +11,7 @@ const MAX_DEPTH: usize = 12;
 struct Walker {
     entries: BTreeMap<String, (bool, Stamp)>,
     files: BTreeMap<String, String>,
+    blobs: index::Rows,
     total: u64,
     compare_tree: bool,
     omitted: usize,
@@ -23,12 +24,17 @@ pub(in crate::orchestration) struct Sample {
     pub metadata: String,
     pub tree: Option<String>,
     pub omitted: usize,
+    pub(super) blobs: index::Rows,
     entries: BTreeMap<String, (bool, Stamp)>,
 }
 
 impl Sample {
     // No payload reads at publication. A moved file, same-length edit,
     // recreated directory or relinked path must invalidate the decision.
+    pub fn stable_check(&self, probe: &Probe, check: &mut impl FnMut() -> bool) -> Result<()> {
+        self.stable(&probe.checkout, check)
+    }
+
     pub fn recheck(&self, probe: &Probe) -> Result<()> {
         self.stable(&probe.checkout, &mut || true)
     }
@@ -100,6 +106,7 @@ fn walk(
         tree,
         omitted: state.omitted,
         entries: state.entries,
+        blobs: state.blobs,
     };
     if !check() {
         return Err(Issue::Interrupted);
@@ -181,6 +188,14 @@ impl Walker {
                     .filter(|n| *n <= MAX_BYTES)
                     .ok_or(Issue::Limit)?;
                 let (content, id) = read_content(&mut file, mark.2, check, self.compare_tree)?;
+                if let Some(oid) = id {
+                    let mode = if mark.7 & 0o100 == 0 {
+                        0o100644
+                    } else {
+                        0o100755
+                    };
+                    self.blobs.insert(path.clone(), (mode, oid));
+                }
                 self.files.insert(path, content);
                 id
             };

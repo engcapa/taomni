@@ -15,10 +15,10 @@ export interface CheckoutReviewProps extends ArchiveTarget {
 }
 
 interface Actions<I, M, R, P> {
-  capability: "worktree.retained" | "worktree.retainedTree" | "worktree.registration" | "worktree.unregistered";
+  capability: "worktree.retained" | "worktree.retainedTree" | "worktree.retainedIndex" | "worktree.registration" | "worktree.unregistered";
   inspect: (target: ArchiveTarget, choice: Checkout) => Promise<I | P>;
   compare: (target: ArchiveTarget, view: I) => Promise<M | P>;
-  keep: (target: ArchiveTarget, view: I, proof: M) => Promise<R | P>;
+  keep?: (target: ArchiveTarget, view: I, proof: M) => Promise<R | P>;
   dismiss: (target: ArchiveTarget, review: string) => Promise<void>;
 }
 
@@ -60,6 +60,8 @@ export function useCheckoutReview<
       && state.capabilities.includes("worktree.recovery") && state.capabilities.includes(api.capability)
       && ((api.capability !== "worktree.unregistered" && api.capability !== "worktree.retainedTree")
         || state.capabilities.includes("worktree.retained"))
+      && (api.capability !== "worktree.retainedIndex"
+        || (state.capabilities.includes("worktree.retained") && state.capabilities.includes("worktree.retainedTree")))
       && state.runs.some((r) => r.id === target.runId && r.state === "archived")
       && !auth.transitionPending && !auth.requiresUnlock && auth.state === "unlocked" && auth.securityEpoch === epoch;
   }
@@ -119,6 +121,7 @@ export function useCheckoutReview<
     const active = pending.current;
     if (!current(version.current) || (disabled && !page)) return;
     if (active && (step !== "cancel" || active === "cancel" || active === "back")) return;
+    if (step === "keep" && !api.keep) return;
     if (step === "inspect" && (!choice || inspection)) return;
     if ((step === "compare" || step === "keep") && (!accepted || expired || !inspection
       || inspection.worktreeId !== selected || (step === "keep" ? !confirming : !!measured))) return;
@@ -159,7 +162,7 @@ export function useCheckoutReview<
           ticket.current = id ? () => api.dismiss(target, id) : undefined;
           setMeasured(result);
         }
-      } else if (step === "keep" && inspection && measured) {
+      } else if (step === "keep" && api.keep && inspection && measured) {
         const receipt = await api.keep(target, inspection, measured);
         if (!current(request)) return;
         if (blocked(receipt)) protect(receipt);

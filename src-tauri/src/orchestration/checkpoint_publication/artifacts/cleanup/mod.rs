@@ -32,6 +32,10 @@ pub(in crate::orchestration) enum Operation {
         action: retained::registration::Action,
     },
     #[cfg(unix)]
+    RetainedIndex {
+        action: retained::Action,
+    },
+    #[cfg(unix)]
     RetainedTree {
         action: retained::Action,
     },
@@ -71,6 +75,18 @@ struct Intent {
     generation: String,
     dispatch: String,
     fingerprint: String,
+    #[serde(default, rename = "stageHold", deserialize_with = "stage_hold")]
+    stage_hold: Option<String>,
+}
+
+fn stage_hold<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<String>, D::Error> {
+    let reason = String::deserialize(d)?;
+    if !matches!(reason.as_str(), "overlap" | "unresolved") {
+        return Err(serde::de::Error::custom("invalid status hold"));
+    }
+    Ok(Some(reason))
 }
 
 struct Item {
@@ -122,6 +138,7 @@ fn list(s: &OrchestrationStore, run: &str, after: Option<&str>, now: i64) -> Res
             WHEN c.key IS NULL OR NOT json_valid(c.value_json) THEN 'protected'
             WHEN json_extract(c.value_json,'$.state') IS NOT 'pending'
               OR json_extract(c.value_json,'$.generation') IS NOT ?3
+              OR json_type(c.value_json,'$.stageHold') IS NOT NULL
               OR json_type(c.value_json,'$.detached') IS NOT NULL
               OR a.key IS NULL THEN 'protected'
             ELSE 'check' END
@@ -218,6 +235,20 @@ impl Item {
                 .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
         {
             return Err(changed());
+        }
+        if let Some(reason) = &intent.stage_hold {
+            if !retained || !quarantine {
+                return Err(changed());
+            }
+            let recorded: bool = s.conn.query_row(
+                "SELECT COUNT(*)=1 AND COALESCE(MAX(actor='core:worktree' AND policy='worktree.staging.hold.v1'
+                   AND decision='quarantined' AND result=?2 AND created_at=?3),0)=1
+                 FROM audit_log WHERE operation_id=?1",
+                params![intent.id, reason, created], |r| r.get(0)
+            ).map_err(|_|changed())?;
+            if !recorded {
+                return Err(changed());
+            }
         }
         let receipt = origin::load(s, id, &raw)?;
         let path = &receipt.origin.checkout;
@@ -441,6 +472,10 @@ pub(super) fn execute(context: &Context<'_>, op: Operation) -> Result<Value> {
         #[cfg(unix)]
         Operation::Retained { action } => {
             retained::execute(context, action, retained::Basis::Fingerprint)
+        }
+        #[cfg(unix)]
+        Operation::RetainedIndex { action } => {
+            retained::execute(context, action, retained::Basis::Index)
         }
         #[cfg(unix)]
         Operation::RetainedTree { action } => {

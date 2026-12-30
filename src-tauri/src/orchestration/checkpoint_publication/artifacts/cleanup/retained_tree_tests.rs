@@ -400,3 +400,6 @@ fn r666_export_removes_the_tree_observation_and_original_local_authority() {
 #[cfg(target_os = "linux")]
 #[path = "retained_tree_hosted.rs"]
 mod hosted;
+
+#[path = "retained_index_tests.rs"]
+mod staging;

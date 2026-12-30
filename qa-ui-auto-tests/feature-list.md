@@ -18402,6 +18402,86 @@ controls:
   selector: '[data-testid="fleet-retained-tree-empty"]'
   kind: display
   optional: true
+- id: fleet-staging-open
+  selector: '[data-testid="fleet-staging-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-staging-modal
+  selector: '[data-testid="fleet-staging-modal"]'
+  kind: display
+  optional: true
+- id: fleet-staging-cancel
+  selector: '[data-testid="fleet-staging-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-staging-next
+  selector: '[data-testid="fleet-staging-next"]'
+  kind: interactive
+  optional: true
+- id: fleet-staging-choice
+  selector: '[data-testid="fleet-staging-choice"]'
+  kind: interactive
+  optional: true
+- id: fleet-staging-inspect
+  selector: '[data-testid="fleet-staging-inspect"]'
+  kind: interactive
+  optional: true
+- id: fleet-staging-back
+  selector: '[data-testid="fleet-staging-back"]'
+  kind: interactive
+  optional: true
+- id: fleet-staging-source
+  selector: '[data-testid="fleet-staging-source"]'
+  kind: display
+  optional: true
+- id: fleet-staging-block
+  selector: '[data-testid="fleet-staging-block"]'
+  kind: display
+  optional: true
+- id: fleet-staging-hold
+  selector: '[data-testid="fleet-staging-hold"]'
+  kind: display
+  optional: true
+- id: fleet-staging-baseline
+  selector: '[data-testid="fleet-staging-baseline"]'
+  kind: display
+  optional: true
+- id: fleet-staging-consent
+  selector: '[data-testid="fleet-staging-consent"]'
+  kind: interactive
+  optional: true
+- id: fleet-staging-compare
+  selector: '[data-testid="fleet-staging-compare"]'
+  kind: interactive
+  optional: true
+- id: fleet-staging-report
+  selector: '[data-testid="fleet-staging-report"]'
+  kind: display
+  optional: true
+- id: fleet-staging-original
+  selector: '[data-testid="fleet-staging-original"]'
+  kind: display
+  optional: true
+- id: fleet-staging-published
+  selector: '[data-testid="fleet-staging-published"]'
+  kind: display
+  optional: true
+- id: fleet-staging-disk
+  selector: '[data-testid="fleet-staging-disk"]'
+  kind: display
+  optional: true
+- id: fleet-staging-counts
+  selector: '[data-testid="fleet-staging-counts"]'
+  kind: display
+  optional: true
+- id: fleet-staging-expired
+  selector: '[data-testid="fleet-staging-expired"]'
+  kind: display
+  optional: true
+- id: fleet-staging-error
+  selector: '[data-testid="fleet-staging-error"]'
+  kind: display
+  optional: true
 - id: fleet-retained-open
   selector: '[data-testid="fleet-retained-open"]'
   kind: interactive
@@ -21308,6 +21388,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R741–R745 的 TC-AGENT-179 覆盖原始暂存与磁盘版本不一致时的清理保护、Unix 主窗口独立只读核对、历史见证、分项数量、撤回、过期和证据失效。真实 Git 与原始进程退出需匹配托管证据。
 
 R736–R740 的 TC-AGENT-178 核对签名 Gemini 流式端点、逐段核验进度、倒退、重新读取、拒绝和普通请求的兼容性。浏览器不接收密钥，真实网络、凭据、模型回答和账单需另验。
 

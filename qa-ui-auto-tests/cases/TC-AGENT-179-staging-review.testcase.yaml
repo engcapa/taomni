@@ -1,0 +1,733 @@
+id: TC-AGENT-179
+title: Compare the staging area of a quarantined checkout independently from the original publication
+description: The main-window owner approves one bounded read, distinguishes staged, disk and original evidence and cannot
+  remove or overwrite anything from this review. The browser provides examples only. Hosted native evidence is required for
+  original Git indexes and actual cleanup behavior.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&retained=1&retainedTree=1&retainedIndex=1
+- vault_first_run: qa-agent-179
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-staging-open"]'
+- assert_focus_on: '[data-testid="fleet-staging-cancel"]'
+- assert_disabled: '[data-testid="fleet-staging-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-staging-modal"]'
+    contains: cannot save a new baseline
+- assert_disabled: '[data-testid="fleet-retained-open"]'
+- assert_disabled: '[data-testid="fleet-checkout-open"]'
+- select_option:
+    selector: '[data-testid="fleet-staging-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-staging-inspect"]'
+- assert_focus_on: '[data-testid="fleet-staging-cancel"]'
+- assert_disabled: '[data-testid="fleet-staging-compare"]'
+- assert_not_visible: '[data-testid="fleet-staging-report"]'
+- assert_text:
+    selector: '[data-testid="fleet-staging-source"]'
+    contains: T-145
+- assert_text:
+    selector: '[data-testid="fleet-staging-source"]'
+    contains: /disposable/trees/run-billing-1/d-05
+- assert_text:
+    selector: '[data-testid="fleet-staging-source"]'
+    contains: Git has a worktree lock
+- assert_text:
+    selector: '[data-testid="fleet-staging-hold"]'
+    contains: both staged and later changes
+- assert_text:
+    selector: '[data-testid="fleet-staging-baseline"]'
+    contains: digests only
+- assert_text:
+    selector: '[data-testid="fleet-staging-modal"]'
+    contains: 128 KiB
+- assert_text:
+    selector: '[data-testid="fleet-staging-modal"]'
+    contains: hidden and ignored files
+- press:
+    selector: '[data-testid="fleet-staging-consent"]'
+    key: Space
+- click: '[data-testid="fleet-staging-back"]'
+- assert_not_visible: '[data-testid="fleet-staging-source"]'
+- select_option:
+    selector: '[data-testid="fleet-staging-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-staging-inspect"]'
+- assert_focus_on: '[data-testid="fleet-staging-cancel"]'
+- assert_disabled: '[data-testid="fleet-staging-compare"]'
+- assert_not_visible: '[data-testid="fleet-staging-report"]'
+- press:
+    selector: '[data-testid="fleet-staging-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-staging-modal"]'
+- assert_focus_on: '[data-testid="fleet-staging-open"]'
+- assert_enabled: '[data-testid="fleet-retained-open"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-staging-open"]'
+- assert_focus_on: '[data-testid="fleet-staging-cancel"]'
+- assert_disabled: '[data-testid="fleet-staging-inspect"]'
+- select_option:
+    selector: '[data-testid="fleet-staging-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-staging-inspect"]'
+- assert_focus_on: '[data-testid="fleet-staging-cancel"]'
+- assert_disabled: '[data-testid="fleet-staging-compare"]'
+- assert_not_visible: '[data-testid="fleet-staging-report"]'
+- press:
+    selector: '[data-testid="fleet-staging-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-staging-compare"]'
+- click: '[data-testid="fleet-staging-compare"]'
+- assert_focus_on: '[data-testid="fleet-staging-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-staging-report"]'
+    contains: Staged entries 5
+- assert_text:
+    selector: '[data-testid="fleet-staging-report"]'
+    contains: Disk files 6
+- assert_text:
+    selector: '[data-testid="fleet-staging-original"]'
+    contains: match the record from publication
+- assert_text:
+    selector: '[data-testid="fleet-staging-published"]'
+    contains: differs from the published
+- assert_text:
+    selector: '[data-testid="fleet-staging-disk"]'
+    contains: match the published tree
+- assert_text:
+    selector: '[data-testid="fleet-staging-counts"]'
+    contains: Same bytes and executable flag · 1
+- assert_text:
+    selector: '[data-testid="fleet-staging-counts"]'
+    contains: Different content only · 1
+- assert_text:
+    selector: '[data-testid="fleet-staging-counts"]'
+    contains: Different executable flag only · 1
+- assert_text:
+    selector: '[data-testid="fleet-staging-counts"]'
+    contains: Different content and executable flag · 1
+- assert_text:
+    selector: '[data-testid="fleet-staging-counts"]'
+    contains: Only in the index · 1
+- assert_text:
+    selector: '[data-testid="fleet-staging-counts"]'
+    contains: Only on disk · 2
+- assert_text:
+    selector: '[data-testid="fleet-staging-report"]'
+    contains: Cleanup remains blocked
+- assert_not_visible: '[data-testid="fleet-staging-consent"]'
+- assert_not_visible: '[data-testid="fleet-staging-compare"]'
+- assert_not_visible: '[data-testid="fleet-retained-keep"]'
+- assert_not_visible: '[data-testid="fleet-checkout-apply"]'
+- click: '[data-testid="fleet-staging-back"]'
+- select_option:
+    selector: '[data-testid="fleet-staging-choice"]'
+    value: wt-d-06
+- click: '[data-testid="fleet-staging-inspect"]'
+- assert_focus_on: '[data-testid="fleet-staging-cancel"]'
+- assert_disabled: '[data-testid="fleet-staging-compare"]'
+- assert_not_visible: '[data-testid="fleet-staging-report"]'
+- assert_text:
+    selector: '[data-testid="fleet-staging-baseline"]'
+    contains: no original staging record
+- assert_not_visible: '[data-testid="fleet-staging-hold"]'
+- press:
+    selector: '[data-testid="fleet-staging-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-staging-compare"]'
+- click: '[data-testid="fleet-staging-compare"]'
+- assert_text:
+    selector: '[data-testid="fleet-staging-original"]'
+    contains: original staging state is unknown
+- assert_text:
+    selector: '[data-testid="fleet-staging-published"]'
+    contains: matches the published
+- assert_text:
+    selector: '[data-testid="fleet-staging-counts"]'
+    contains: Same bytes and executable flag · 4
+- click: '[data-testid="fleet-staging-back"]'
+- select_option:
+    selector: '[data-testid="fleet-staging-choice"]'
+    value: wt-d-07
+- click: '[data-testid="fleet-staging-inspect"]'
+- assert_focus_on: '[data-testid="fleet-staging-cancel"]'
+- assert_disabled: '[data-testid="fleet-staging-compare"]'
+- assert_not_visible: '[data-testid="fleet-staging-report"]'
+- assert_text:
+    selector: '[data-testid="fleet-staging-hold"]'
+    contains: ambiguous or contained a conflict
+- press:
+    selector: '[data-testid="fleet-staging-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-staging-compare"]'
+- click: '[data-testid="fleet-staging-compare"]'
+- assert_text:
+    selector: '[data-testid="fleet-staging-original"]'
+    contains: differ from the original staging record
+- assert_text:
+    selector: '[data-testid="fleet-staging-disk"]'
+    contains: could not be matched
+- assert_text:
+    selector: '[data-testid="fleet-staging-report"]'
+    contains: Empty directories omitted by Git · 1
+- press:
+    selector: '[data-testid="fleet-staging-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-staging-modal"]'
+- assert_focus_on: '[data-testid="fleet-staging-open"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-staging-open"]'
+- assert_focus_on: '[data-testid="fleet-staging-cancel"]'
+- assert_disabled: '[data-testid="fleet-staging-inspect"]'
+- select_option:
+    selector: '[data-testid="fleet-staging-choice"]'
+    value: wt-d-03
+- click: '[data-testid="fleet-staging-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-staging-block"]'
+    contains: missing or unreadable
+- assert_not_visible: '[data-testid="fleet-staging-source"]'
+- select_option:
+    selector: '[data-testid="fleet-staging-choice"]'
+    value: wt-d-08
+- click: '[data-testid="fleet-staging-inspect"]'
+- assert_focus_on: '[data-testid="fleet-staging-cancel"]'
+- assert_disabled: '[data-testid="fleet-staging-compare"]'
+- assert_not_visible: '[data-testid="fleet-staging-report"]'
+- press:
+    selector: '[data-testid="fleet-staging-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-staging-compare"]'
+- click: '[data-testid="fleet-staging-compare"]'
+- assert_text:
+    selector: '[data-testid="fleet-staging-block"]'
+    contains: index format
+- assert_not_visible: '[data-testid="fleet-staging-report"]'
+- select_option:
+    selector: '[data-testid="fleet-staging-choice"]'
+    value: wt-d-09
+- click: '[data-testid="fleet-staging-inspect"]'
+- assert_focus_on: '[data-testid="fleet-staging-cancel"]'
+- assert_disabled: '[data-testid="fleet-staging-compare"]'
+- assert_not_visible: '[data-testid="fleet-staging-report"]'
+- press:
+    selector: '[data-testid="fleet-staging-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-staging-compare"]'
+- click: '[data-testid="fleet-staging-compare"]'
+- assert_text:
+    selector: '[data-testid="fleet-staging-error"]'
+    contains: original approval or evidence changed
+- assert_not_visible: '[data-testid="fleet-staging-modal"]'
+- click: '[data-testid="fleet-staging-open"]'
+- assert_focus_on: '[data-testid="fleet-staging-cancel"]'
+- assert_disabled: '[data-testid="fleet-staging-inspect"]'
+- select_option:
+    selector: '[data-testid="fleet-staging-choice"]'
+    value: wt-d-10
+- click: '[data-testid="fleet-staging-inspect"]'
+- wait_for: '[data-testid="fleet-staging-expired"]'
+- assert_disabled: '[data-testid="fleet-staging-consent"]'
+- assert_disabled: '[data-testid="fleet-staging-compare"]'
+- click: '[data-testid="fleet-staging-back"]'
+- click: '[data-testid="fleet-staging-next"]'
+- assert_disabled: '[data-testid="fleet-staging-inspect"]'
+- select_option:
+    selector: '[data-testid="fleet-staging-choice"]'
+    value: wt-d-11
+- click: '[data-testid="fleet-staging-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-staging-block"]'
+    contains: verify the absence separately
+- press:
+    selector: '[data-testid="fleet-staging-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-staging-modal"]'
+- assert_focus_on: '[data-testid="fleet-staging-open"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&retained=1&retainedTree=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- wait_for: '[data-testid="fleet-retained-open"]'
+- assert_not_visible: '[data-testid="fleet-staging-open"]'
+- assert_enabled: '[data-testid="fleet-checkout-open"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Choose an archived checkout. Explain withheld cleanup and make file and index access opt-in and cancellable.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 13
+    - 14
+    - 25
+    - 26
+    - 28
+    - 29
+    - 33
+    checkpoints:
+    - step: 3
+      expectation: Open a fresh owner fixture.
+    - step: 5
+      expectation: Select the archived task in the original main window.
+    - step: 8
+      expectation: The initial action is cancellation.
+    - step: 9
+      expectation: Selection starts empty.
+    - step: 10
+      expectation: Keep this comparison separate from retention or cleanup authority.
+    - step: 11
+      expectation: Hold the exclusive owner review slot.
+    - step: 12
+      expectation: Prevent a simultaneous cleanup decision.
+    - step: 15
+      expectation: Keep the initial action safe when the review opens.
+    - step: 16
+      expectation: Require manual confirmation of the read.
+    - step: 17
+      expectation: No counts appear before a complete read.
+    - step: 18
+      expectation: Match the originating task.
+    - step: 19
+      expectation: Identify the exact original checkout.
+    - step: 20
+      expectation: A worktree lock must survive this comparison.
+    - step: 21
+      expectation: Explain the risk of losing a staged-only version.
+    - step: 22
+      expectation: Distinguish original index evidence from a file backup.
+    - step: 23
+      expectation: Explain the separate index bound before confirmation.
+    - step: 24
+      expectation: Disclose the scope of local worktree reads.
+    - step: 27
+      expectation: Going back cancels the original ticket.
+    - step: 30
+      expectation: Keep the initial action safe when the review opens.
+    - step: 31
+      expectation: Require manual confirmation of the read.
+    - step: 32
+      expectation: No counts appear before a complete read.
+    - step: 34
+      expectation: Close only the original staging dialog.
+    - step: 35
+      expectation: Return focus to the original review action.
+    - step: 36
+      expectation: Restore the original independent retention button.
+    - step: 37
+      expectation: Check window behavior throughout the interaction.
+    results:
+    - 3
+    - 5
+    - 8
+    - 9
+    - 10
+    - 11
+    - 12
+    - 15
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+    - 23
+    - 24
+    - 27
+    - 30
+    - 31
+    - 32
+    - 34
+    - 35
+    - 36
+    - 37
+  - id: R2
+    requirement: Compare the current index, the files on disk and the original published tree without exposing paths or offering
+      a write.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 38
+    - 41
+    - 42
+    - 46
+    - 48
+    - 66
+    - 67
+    - 68
+    - 74
+    - 76
+    - 80
+    - 81
+    - 82
+    - 87
+    - 89
+    - 93
+    checkpoints:
+    - step: 39
+      expectation: The initial action is cancellation.
+    - step: 40
+      expectation: Selection starts empty.
+    - step: 43
+      expectation: Keep the initial action safe when the review opens.
+    - step: 44
+      expectation: Require manual confirmation of the read.
+    - step: 45
+      expectation: No counts appear before a complete read.
+    - step: 47
+      expectation: Only a fresh decision can read this checkout.
+    - step: 49
+      expectation: Restore safe focus after comparison.
+    - step: 50
+      expectation: State how many stage-zero entries were parsed.
+    - step: 51
+      expectation: Present disk counts separately.
+    - step: 52
+      expectation: The saved index identity and entries still match.
+    - step: 53
+      expectation: Do not equate the staged version with the worktree checkpoint.
+    - step: 54
+      expectation: The current raw files can still match independently.
+    - step: 55
+      expectation: Separate exact file matches.
+    - step: 56
+      expectation: Count a changed blob once.
+    - step: 57
+      expectation: Show mode-only differences.
+    - step: 58
+      expectation: Do not double count combined changes.
+    - step: 59
+      expectation: Warn about staging-only files.
+    - step: 60
+      expectation: Report files that appear only on disk.
+    - step: 61
+      expectation: Preserve both sources and the quarantine.
+    - step: 62
+      expectation: Successful comparison consumes the original consent.
+    - step: 63
+      expectation: Do not replay the comparison.
+    - step: 64
+      expectation: The diagnostic ticket cannot create a retention baseline.
+    - step: 65
+      expectation: Do not expose a cleanup control here.
+    - step: 69
+      expectation: Keep the initial action safe when the review opens.
+    - step: 70
+      expectation: Require manual confirmation of the read.
+    - step: 71
+      expectation: No counts appear before a complete read.
+    - step: 72
+      expectation: An older publication cannot be promoted to a staging baseline.
+    - step: 73
+      expectation: Do not invent a prior mixed-state hold.
+    - step: 75
+      expectation: Only a fresh decision can read this checkout.
+    - step: 77
+      expectation: Coincidence of current trees is insufficient evidence about the past.
+    - step: 78
+      expectation: Compare the current staged tree independently.
+    - step: 79
+      expectation: Check consistent totals.
+    - step: 83
+      expectation: Keep the initial action safe when the review opens.
+    - step: 84
+      expectation: Require manual confirmation of the read.
+    - step: 85
+      expectation: No counts appear before a complete read.
+    - step: 86
+      expectation: Explain why a prior ambiguous status stopped cleanup.
+    - step: 88
+      expectation: Only a fresh decision can read this checkout.
+    - step: 90
+      expectation: A semantic change is independent of current tree equality.
+    - step: 91
+      expectation: Do not ignore missing directories.
+    - step: 92
+      expectation: Disclose the omitted folder.
+    - step: 94
+      expectation: Close only the original staging dialog.
+    - step: 95
+      expectation: Return focus to the original review action.
+    - step: 96
+      expectation: Check window behavior throughout the interaction.
+    results:
+    - 39
+    - 40
+    - 43
+    - 44
+    - 45
+    - 47
+    - 49
+    - 50
+    - 51
+    - 52
+    - 53
+    - 54
+    - 55
+    - 56
+    - 57
+    - 58
+    - 59
+    - 60
+    - 61
+    - 62
+    - 63
+    - 64
+    - 65
+    - 69
+    - 70
+    - 71
+    - 72
+    - 73
+    - 75
+    - 77
+    - 78
+    - 79
+    - 83
+    - 84
+    - 85
+    - 86
+    - 88
+    - 90
+    - 91
+    - 92
+    - 94
+    - 95
+    - 96
+  - id: R3
+    requirement: Keep blocked and unknown sources safe across a failed read, stale evidence, expiry or paging.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 97
+    - 100
+    - 101
+    - 104
+    - 105
+    - 109
+    - 111
+    - 114
+    - 115
+    - 119
+    - 121
+    - 124
+    - 127
+    - 128
+    - 132
+    - 133
+    - 135
+    - 136
+    - 138
+    checkpoints:
+    - step: 98
+      expectation: The initial action is cancellation.
+    - step: 99
+      expectation: Selection starts empty.
+    - step: 102
+      expectation: Give a concrete remedy when no original receipt exists.
+    - step: 103
+      expectation: Do not disclose paths for an unknown owner.
+    - step: 106
+      expectation: Keep the initial action safe when the review opens.
+    - step: 107
+      expectation: Require manual confirmation of the read.
+    - step: 108
+      expectation: No counts appear before a complete read.
+    - step: 110
+      expectation: Only a fresh decision can read this checkout.
+    - step: 112
+      expectation: Explain why unsupported index details prevent the comparison.
+    - step: 113
+      expectation: Never show partial counts.
+    - step: 116
+      expectation: Keep the initial action safe when the review opens.
+    - step: 117
+      expectation: Require manual confirmation of the read.
+    - step: 118
+      expectation: No counts appear before a complete read.
+    - step: 120
+      expectation: Only a fresh decision can read this checkout.
+    - step: 122
+      expectation: Close a failed comparison and request a new review.
+    - step: 123
+      expectation: Do not keep a stale choice open.
+    - step: 125
+      expectation: The initial action is cancellation.
+    - step: 126
+      expectation: Selection starts empty.
+    - step: 129
+      expectation: A short-lived example expires while displayed.
+    - step: 130
+      expectation: Expire the old consent.
+    - step: 131
+      expectation: Prevent a late read.
+    - step: 134
+      expectation: Do not carry a choice between inventory pages.
+    - step: 137
+      expectation: Keep missing-location decisions in their own review.
+    - step: 139
+      expectation: Close only the original staging dialog.
+    - step: 140
+      expectation: Return focus to the original review action.
+    - step: 141
+      expectation: Check window behavior throughout the interaction.
+    results:
+    - 98
+    - 99
+    - 102
+    - 103
+    - 106
+    - 107
+    - 108
+    - 110
+    - 112
+    - 113
+    - 116
+    - 117
+    - 118
+    - 120
+    - 122
+    - 123
+    - 125
+    - 126
+    - 129
+    - 130
+    - 131
+    - 134
+    - 137
+    - 139
+    - 140
+    - 141
+  - id: R4
+    requirement: Do not add staging review to an older worktree grant.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 142
+    - 144
+    - 146
+    checkpoints:
+    - step: 143
+      expectation: Open a fresh owner fixture.
+    - step: 145
+      expectation: Select the archived task in the original main window.
+    - step: 147
+      expectation: Retain the independent original file review.
+    - step: 148
+      expectation: Require the new staging capability in addition to existing permissions.
+    - step: 149
+      expectation: Keep the previous reconciliation available.
+    - step: 150
+      expectation: Check window behavior throughout the interaction.
+    results:
+    - 143
+    - 145
+    - 147
+    - 148
+    - 149
+    - 150
+  visual:
+  - check: The index evidence, current disk comparison, historical limitations and next action remain readable in the original
+      window
+    method: manual
+    reason: Check long paths, labels and counts at narrow and wide layouts, both locales, themes and font-size endpoints.
+      Exercise Tab, Space, Escape, native focus return, IME and keyboard selection. Verify macOS menu shortcuts and window
+      controls separately.
+  native:
+  - check: Protect original staged objects and file contents with real Git under a matching disposable hosted Linux build
+    method: external
+    reason: Require orchestration_native_staging_protects_unpublished_versions_before_removal_and_after_restart and orchestration_native_staging_preserves_existing_eligible_single_version_cleanup.
+      Check isolated unlocked MM, AM, MD and ignored-file paths plus ordinary staged and working-only controls. Retain source
+      and binary identity, all six named results, original index, object, main checkout, linked checkout, branch and audit
+      evidence before and after reopen. The supplied process exit is a fixture. Verify real supervisor exit separately.
+  - check: Verify original main-window ownership, locks, withdrawal and read-only authority
+    method: external
+    reason: On isolated com.taomni.app.qa Linux and macOS builds, check owner and writer lease, secondary windows, Vault transition,
+      fresh launch, detached backups, cancellation between the two index reads, unsupported or split indexes, stage conflicts,
+      changed references, hidden files and permission changes. Preserve originals. Confirm no Git execution, hooks, checkout
+      removal, branch or index writes during review. Do not treat a browser result as native evidence.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-FOC-02
+- UI-I18N-01
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

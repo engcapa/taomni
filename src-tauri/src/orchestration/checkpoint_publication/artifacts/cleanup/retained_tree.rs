@@ -7,6 +7,7 @@ use super::*;
 pub(in super::super) enum Basis {
     Fingerprint,
     Checkpoint,
+    Index,
 }
 
 impl Basis {
@@ -14,6 +15,7 @@ impl Basis {
         match self {
             Self::Fingerprint => ctx.target(),
             Self::Checkpoint => digest(&("retained.checkpoint.v1", ctx.target()?)),
+            Self::Index => digest(&("retained.index.v1", ctx.target()?)),
         }
     }
 }
@@ -71,7 +73,9 @@ pub(super) fn original(
 
 impl Candidate {
     pub(super) fn basis(&self) -> Basis {
-        if self.artifact.is_some() {
+        if self.index.is_some() {
+            Basis::Index
+        } else if self.artifact.is_some() {
             Basis::Checkpoint
         } else {
             Basis::Fingerprint
@@ -86,6 +90,9 @@ impl Candidate {
     }
 
     pub(super) fn project(&self, mut view: Value, omitted: Option<usize>) -> Value {
+        if let Some(index) = &self.index {
+            view["indexScope"] = index.scope();
+        }
         if let Some(row) = &self.artifact {
             view["checkpointAtMs"] = json!(row.preserved);
             view["gitStatusChecked"] = json!(false);

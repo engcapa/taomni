@@ -114,6 +114,10 @@ function validate(target: ArchiveTarget, view: Inspection, tree: boolean) {
     || !/^[0-9a-f]{40}$/.test(view.head) || /^0+$/.test(view.head)) throw new Error();
 }
 
+// Separate read-only reviews share the original checkout identity
+// validation. Their receipt shapes and actions are deliberately distinct.
+export { blocked as protectedCheckout, validate as validateCheckoutInspection };
+
 function validateMeasurement(view: Inspection, data: Measurement, tree: boolean) {
   if (!fields(data, tree ? 15 : 12) || !basis(data, tree, view)
     || (tree ? (typeof data.omittedDirectories !== "number" || !Number.isSafeInteger(data.omittedDirectories)

@@ -6,6 +6,8 @@ use crate::orchestration::retention::document_window;
 pub(in crate::orchestration) mod cleanup;
 mod entry;
 mod retirement;
+#[cfg(unix)]
+pub(in crate::orchestration) mod staging;
 use entry::Entry;
 pub(in crate::orchestration) use entry::Publication;
 #[cfg(test)]

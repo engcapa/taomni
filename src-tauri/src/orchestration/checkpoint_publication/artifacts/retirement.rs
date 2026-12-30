@@ -97,6 +97,8 @@ fn receipt(
             "DELETE FROM worktree_artifacts WHERE worktree_id=?1 AND task_id=?2 AND dispatch_id=?3
               AND artifact_ref=?4 AND tree_oid=?5",
             params![row.worktree,row.task,row.dispatch,row.reference,row.tree]).map_err(|_|unknown())?;
+        #[cfg(unix)]
+        staging::forget(s, row).map_err(|_| unknown())?;
         if removed != 1
             || s.conn
                 .execute(

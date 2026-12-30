@@ -4,6 +4,8 @@ use super::*;
 use crate::orchestration::artifact_retirement::cleanup::Origin;
 use crate::orchestration::{checkpoint_git, store::OrchestrationStore};
 use rusqlite::OptionalExtension;
+#[path = "worktree_stage_hold.rs"]
+mod staging;
 
 pub(in crate::orchestration) fn verify_linked_checkout(
     repo: &Path,
@@ -123,7 +125,7 @@ fn finish(store: &OrchestrationStore, id: &str, intent: &str) -> Result<(), Orch
     let updated=store.conn.execute(
         "UPDATE settings SET value_json=json_set(value_json,'$.state','removed'),updated_at=?3
          WHERE key='worktree.cleanup.v1.'||?1 AND value_json=?2 AND json_extract(value_json,'$.state')='pending'
-         AND json_extract(value_json,'$.generation')=?4",params![id,intent,now_ms(),store.generation()])
+         AND json_type(value_json,'$.stageHold') IS NULL AND json_extract(value_json,'$.generation')=?4",params![id,intent,now_ms(),store.generation()])
         .map_err(|e|store_err("record worktree cleanup",e))?;
     if updated != 1 {
         return Err(OrchestrationError::new(
@@ -231,6 +233,7 @@ impl WorktreeManager {
             ));
         }
         let dirty = !status_bytes.is_empty();
+        let staged = staging::reason(&status_bytes);
         let ahead = head != row.base;
         if dirty || ahead {
             let art: Option<(String, String, String, String, String)> = service
@@ -289,18 +292,23 @@ impl WorktreeManager {
                     "orch.error.worktreeModifiedAfterCapture",
                 ));
             }
-            let (live_tree_oid, _, live_skipped) =
-                checkpoint_git::compute_live_worktree_tree_oid(&wt).map_err(|e| {
+            // A staged version that the worktree publication did not
+            // preserve must never reach removal. Avoid building another
+            // temporary index or writing any more shared Git objects.
+            if staged.is_none() {
+                let (live_tree_oid, _, live_skipped) =
+                    checkpoint_git::compute_live_worktree_tree_oid(&wt).map_err(|e| {
+                        self.quarantine_worktree(service, worktree_id);
+                        e
+                    })?;
+                if !live_skipped.is_empty() || live_tree_oid != saved_tree_oid {
                     self.quarantine_worktree(service, worktree_id);
-                    e
-                })?;
-            if !live_skipped.is_empty() || live_tree_oid != saved_tree_oid {
-                self.quarantine_worktree(service, worktree_id);
-                return Err(OrchestrationError::new(
-                    ErrorCode::Conflict,
-                    false,
-                    "orch.error.worktreeContentMismatch",
-                ));
+                    return Err(OrchestrationError::new(
+                        ErrorCode::Conflict,
+                        false,
+                        "orch.error.worktreeContentMismatch",
+                    ));
+                }
             }
         } else {
             let (tree, _, skipped) = checkpoint_git::compute_live_worktree_tree_oid(&wt)?;
@@ -329,13 +337,26 @@ impl WorktreeManager {
         // narrow recovery profile. Only a verified local checkout can ever
         // obtain a receipt that permits an interrupted cleanup to be closed.
         let origin = Origin::observe(&canon_repo, &wt, &row.branch, &head, exit_proof).ok();
-        let intent = service.commit(|s| {
-            let intent = reserve(s, worktree_id, &row, &current_fp)?;
-            if let Some(origin) = &origin {
-                origin.record(s, worktree_id, &intent, false)?;
-            }
-            Ok(intent)
-        })?;
+        let intent = service
+            .commit(|s| {
+                let pending = reserve(s, worktree_id, &row, &current_fp)?;
+                let intent = match staged {
+                    Some(reason) => staging::mark(s, worktree_id, &row, &pending, reason)?,
+                    None => pending,
+                };
+                if let Some(origin) = &origin {
+                    origin.record(s, worktree_id, &intent, false)?;
+                }
+                Ok(intent)
+            })
+            .inspect_err(|_| {
+                if staged.is_some() {
+                    staging::isolate(service, worktree_id, &row);
+                }
+            })?;
+        if staged.is_some() {
+            return Err(conflict("orch.error.worktreeArtifactIncomplete"));
+        }
         // Never prune the repository. Other linked checkouts can be offline.
         let result = (|| {
             verify()?;

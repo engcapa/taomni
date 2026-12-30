@@ -6,6 +6,8 @@ use crate::orchestration::git_branch_read::retained::{
 };
 use std::time::Instant;
 
+#[path = "retained_index.rs"]
+mod index;
 #[path = "retained_tree.rs"]
 mod tree;
 pub(super) use tree::Basis;
@@ -41,6 +43,7 @@ pub(in crate::orchestration) enum Action {
 }
 
 struct Candidate {
+    index: Option<index::Evidence>,
     artifact: Option<Entry>,
     item: Item,
     generation: String,
@@ -128,19 +131,29 @@ impl Candidate {
             return Err(changed());
         }
         let raw: Intent = serde_json::from_str(&item.raw).map_err(|_| changed())?;
+        if raw.stage_hold.is_some() && basis != Basis::Index {
+            return Err(changed());
+        }
         let artifact = match basis {
             Basis::Fingerprint => None,
-            Basis::Checkpoint => Some(tree::original(s, run, &mut item, &raw.fingerprint)?),
+            Basis::Checkpoint | Basis::Index => {
+                Some(tree::original(s, run, &mut item, &raw.fingerprint)?)
+            }
         };
         let prior = record::load(s, &item, now, artifact.as_ref().map(|v| v.preserved))?;
-        Ok(Self {
+        let mut candidate = Self {
+            index: None,
             artifact,
             item,
             generation: s.generation().to_owned(),
             run: run.to_owned(),
             fingerprint: raw.fingerprint,
             prior,
-        })
+        };
+        if basis == Basis::Index {
+            candidate.index = Some(index::Evidence::load(s, &candidate, raw.stage_hold)?);
+        }
+        Ok(candidate)
     }
 
     fn anchor(&self) -> Anchor<'_> {
@@ -172,6 +185,7 @@ impl Candidate {
         let loaded = self.anchor().open().map_err(|_| changed())?;
         if fresh.item.stamp != self.item.stamp
             || fresh.prior != self.prior
+            || fresh.index != self.index
             || loaded.stamp != probe.stamp
             || self.stamp(&loaded)? != expected
         {
@@ -181,13 +195,17 @@ impl Candidate {
     }
 
     fn stamp(&self, probe: &Probe) -> Result<String> {
-        digest(&(
+        let plain = digest(&(
             "worktree.retained.review.v1",
             self.witness(probe).map_err(|_| changed())?,
             &self.item.stamp,
             &probe.stamp,
             &self.prior,
-        ))
+        ))?;
+        match &self.index {
+            None => Ok(plain),
+            Some(evidence) => digest(&("worktree.retained.index.review.v1", plain, evidence)),
+        }
     }
 
     fn view(&self, probe: &Probe, review: &str, deadline: i64) -> Value {
@@ -263,7 +281,10 @@ impl<'a, 'b> Claim<'a, 'b> {
                 let now = self.check(s)?;
                 let key = &candidate.item.key;
                 let fresh = Candidate::load(s, self.context.run, key, now, candidate.basis())?;
-                if fresh.item.stamp != candidate.item.stamp || fresh.prior != candidate.prior {
+                if fresh.item.stamp != candidate.item.stamp
+                    || fresh.prior != candidate.prior
+                    || fresh.index != candidate.index
+                {
                     return Err(changed());
                 }
                 clear(s)?;
@@ -384,6 +405,7 @@ fn sample(
     let measured = match basis {
         Basis::Fingerprint => probe.sample(source.head, &mut || claim.live()),
         Basis::Checkpoint => probe.sample_tree(source.head, &mut || claim.live()),
+        Basis::Index => return index::compare(&candidate, &source, &probe, &claim, &ticket),
     };
     let sample = match measured {
         Ok(sample) => sample,
@@ -484,7 +506,7 @@ pub(super) fn execute(ctx: &Context<'_>, action: Action, basis: Basis) -> Result
             worktree_id,
             review,
             confirmed,
-        } if refs::segment(&worktree_id) => {
+        } if basis != Basis::Index && refs::segment(&worktree_id) => {
             sample(ctx, &review, &worktree_id, confirmed, true, basis)
         }
         Action::Dismiss { review } => dismiss(ctx, &review, basis),

@@ -15,6 +15,12 @@ pub(in crate::orchestration) use registration::{
 
 #[path = "git_retained_files.rs"]
 mod files;
+#[path = "git_retained_index.rs"]
+mod index;
+#[path = "git_retained_staging.rs"]
+mod staging;
+pub(in crate::orchestration) use index::MAX_INDEX_BYTES;
+pub(in crate::orchestration) use staging::{Index, IndexWitness};
 #[path = "git_retained_tree.rs"]
 mod tree;
 pub(in crate::orchestration) use files::{MAX_BYTES, MAX_ENTRIES, Sample};
@@ -38,6 +44,7 @@ pub(in crate::orchestration) enum Issue {
 type Result<T> = std::result::Result<T, Issue>;
 type Stamp = (u64, u64, u64, i64, i64, i64, i64, u32);
 
+#[derive(Serialize)]
 pub(in crate::orchestration) struct Anchor<'a> {
     pub repo: &'a Path,
     pub common: &'a Path,
@@ -56,6 +63,7 @@ pub(in crate::orchestration) struct Probe {
     checkout: File,
     common: File,
     worktrees: File,
+    local: File,
     pub stamp: String,
     pub locked: bool,
     pub linked: Linked,
@@ -269,6 +277,7 @@ impl Anchor<'_> {
             checkout: tree,
             common,
             worktrees,
+            local,
             stamp,
             locked: lock.is_some(),
         })

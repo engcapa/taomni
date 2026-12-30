@@ -1,3 +1,4 @@
+import type { IndexAction } from "../../lib/orchestration/retainedIndex";
 import type { ArchiveTarget } from "../../lib/orchestration/artifactRetirement";
 import type { RegistrationAction } from "../../lib/orchestration/registration";
 import type { RetainedAction } from "../../lib/orchestration/retainedCheckout";
@@ -6,9 +7,10 @@ import type { Operation } from "../../lib/orchestration/worktreeRecovery";
 // Browser preview data only. No filesystem, real Git or native evidence.
 type Command = Operation | { type: "retained"; action: RetainedAction }
   | { type: "retainedTree"; action: RetainedAction }
+  | { type: "retainedIndex"; action: IndexAction }
   | { type: "registration"; action: RegistrationAction }
   | { type: "unregistered"; action: RegistrationAction };
-type Ticket = { tree: boolean; unregistered: boolean; generation: string; review: string; worktreeId: string; expiresAtMs: number;
+type Ticket = { index?: boolean; tree: boolean; unregistered: boolean; generation: string; review: string; worktreeId: string; expiresAtMs: number;
   purpose: "cleanup" | "compare" | "keep" | "verify" | "record" };
 
 let bound: Ticket | undefined;
@@ -29,9 +31,9 @@ function issue(generation: string, worktreeId: string, purpose: Ticket["purpose"
   return { review, expiresAtMs };
 }
 
-function claim(generation: string, review: string, kind: "cleanup" | "retained" | "retainedTree" | "registration" | "unregistered") {
+function claim(generation: string, review: string, kind: "cleanup" | "retained" | "retainedTree" | "retainedIndex" | "registration" | "unregistered") {
   const ticket = bound;
-  const scope = ticket?.tree ? "retainedTree" : ticket?.unregistered ? "unregistered" : ticket?.purpose === "cleanup" ? "cleanup"
+  const scope = ticket?.index ? "retainedIndex" : ticket?.tree ? "retainedTree" : ticket?.unregistered ? "unregistered" : ticket?.purpose === "cleanup" ? "cleanup"
     : ticket?.purpose === "verify" || ticket?.purpose === "record" ? "registration" : "retained";
   if (!ticket || ticket.review !== review || ticket.generation !== generation || scope !== kind) {
     throw new Error();
@@ -90,6 +92,51 @@ function retainedFixture(target: ArchiveTarget, action: RetainedAction, tree: bo
   saved = { tree, generation, worktreeId, recordedAtMs };
   return { ...evidence, ...data, taskId, dispatchId, status: "kept", review: action.review,
     cleanupPending: true, filesChanged: false, recordedAtMs };
+}
+
+function stagingFixture(target: ArchiveTarget, action: IndexAction) {
+  const { generation } = target;
+  if (action.type === "dismiss") {
+    claim(generation, action.review, "retainedIndex");
+    return { ...target, status: "dismissed", review: action.review };
+  }
+  const { worktreeId } = action;
+  const dispatchId = worktreeId.slice(3);
+  const taskId = "T-" + (140 + Number(worktreeId.slice(-2)));
+  const reject = (reason: string) => ({ ...target, status: "protected", worktreeId, reason });
+  const legacy = worktreeId === "wt-d-06";
+  const changed = worktreeId === "wt-d-07";
+  const evidence = {
+    ...target, worktreeId, previousAtMs: null, gitLocked: true, quarantined: true,
+    checkpointAtMs: 1699999990000, gitStatusChecked: false,
+    indexScope: { recorded: !legacy, hold: legacy ? null : changed ? "unresolved" : "overlap", limitBytes: 131072 },
+  };
+  if (action.type === "inspect") {
+    bound = undefined;
+    if (worktreeId === "wt-d-01") return reject("notQuarantined");
+    if (worktreeId === "wt-d-03") return reject("noOrigin");
+    if (worktreeId === "wt-d-11") return reject("missing");
+    if (!["wt-d-05", "wt-d-06", "wt-d-07", "wt-d-08", "wt-d-09", "wt-d-10"].includes(worktreeId)) return reject("otherReceipt");
+    const review = crypto.randomUUID();
+    const expiresAtMs = Date.now() + (worktreeId === "wt-d-10" ? 2000 : 60000);
+    bound = { generation, review, expiresAtMs, worktreeId, purpose: "compare", index: true, tree: false, unregistered: false };
+    return { ...evidence, status: "inspection", taskId, dispatchId, review, expiresAtMs,
+      startedAtMs: 1700000000000, limitEntries: 128, limitBytes: 16777216,
+      repoRoot: "/disposable/source", checkout: "/disposable/trees/" + target.runId + "/" + dispatchId,
+      branch: "taomni/attempt/" + dispatchId, head: "b".repeat(40) };
+  }
+  const ticket = claim(generation, action.review, "retainedIndex");
+  if (ticket.worktreeId !== worktreeId || !action.confirmed || action.type !== ticket.purpose
+    || ticket.expiresAtMs <= Date.now()) throw new Error();
+  if (worktreeId === "wt-d-08") return reject("unsupported");
+  if (worktreeId === "wt-d-09") throw new Error("The original staging proof changed");
+  const counts = legacy || changed
+    ? { unchanged: 4, contentOnly: 0, modeOnly: 0, contentAndMode: 0, indexOnly: 0, diskOnly: 0 }
+    : { unchanged: 1, contentOnly: 1, modeOnly: 1, contentAndMode: 1, indexOnly: 1, diskOnly: 2 };
+  return { ...evidence, status: "indexReport", inspection: action.review, expiresAtMs: ticket.expiresAtMs,
+    bytes: 1024, files: legacy || changed ? 4 : 6, review: null, omittedDirectories: changed ? 1 : 0, comparedAtMs: Date.now(),
+    staging: { original: legacy ? "unavailable" : changed ? "changed" : "exact", entries: legacy || changed ? 4 : 5,
+      stagingMatchesPublished: legacy || changed, diskMatchesPublished: !changed, counts } };
 }
 
 function registrationFixture(target: ArchiveTarget, action: RegistrationAction) {
@@ -189,6 +236,12 @@ export function checkoutFixture(request: ArchiveTarget & { command: { operation:
   const retained = new URLSearchParams(location.search).get("retained") === "1";
   const registration = new URLSearchParams(location.search).get("registration") === "1";
   const unregistered = retained && new URLSearchParams(location.search).get("unregistered") === "1";
+  const staging = retained && new URLSearchParams(location.search).get("retainedIndex") === "1"
+    && new URLSearchParams(location.search).get("retainedTree") === "1";
+  if (operation.type === "retainedIndex") {
+    if (!staging) throw new Error();
+    return stagingFixture(target, operation.action);
+  }
   if (operation.type === "unregistered") {
     if (!unregistered) throw new Error();
     return unregisteredFixture(target, operation.action);
@@ -205,7 +258,7 @@ export function checkoutFixture(request: ArchiveTarget & { command: { operation:
   const row = (i: number) => ({
     worktreeId: "wt-d-" + String(i).padStart(2, "0"), taskId: "T-" + (140 + i),
     quarantined: i === 2 || ((retained || registration) && i >= 3),
-    state: i === 3 || (unregistered && i >= 12) || (retained && saved?.generation === generation && i === 5)
+    state: i === 3 || (staging && [5, 7, 8].includes(i)) || (unregistered && i >= 12) || (retained && saved?.generation === generation && i === 5)
       || (registration && (i === 8 || i === 9 || i === 11))
       ? "protected" : i === 4 ? "observed" : "check",
   });

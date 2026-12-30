@@ -10,6 +10,7 @@ import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 import { FleetUnregistered } from "./FleetUnregistered";
 import { FleetRegistration } from "./FleetRegistration";
+import { FleetStagingReview } from "./FleetStagingReview";
 import { FleetRetainedCheckout } from "./FleetRetainedCheckout";
 import { useDeadline } from "./FleetApproval";
 
@@ -21,11 +22,12 @@ export function FleetWorktreeRecovery({ epoch, ...target }: ArchiveTarget & { ep
   // Unlock refreshes the private subscription. Do not let the previous
   // snapshot offer a new inspection while its ownership is being replaced.
   const subscription = fleet((s) => !s.loading && s.capabilities.includes("worktree.retained") && s.subscriptionId);
+  const allowIndex = fleet((s) => s.capabilities.includes("worktree.retainedIndex"));
   const allowTree = fleet((s) => s.capabilities.includes("worktree.retainedTree"));
   const registration = fleet((s) => !s.loading && s.capabilities.includes("worktree.registration") && s.subscriptionId);
   const unregistered = fleet((s) => !s.loading && s.capabilities.includes("worktree.unregistered")
     && s.capabilities.includes("worktree.retained") && s.subscriptionId);
-  const [reviewing, setReviewing] = useState<"retained" | "registration" | "unregistered">();
+  const [reviewing, setReviewing] = useState<"retained" | "index" | "registration" | "unregistered">();
   const other = useRef<symbol | undefined>(undefined);
   const [page, setPage] = useState<Inventory>();
   const [selected, setSelected] = useState("");
@@ -140,6 +142,10 @@ export function FleetWorktreeRecovery({ epoch, ...target }: ArchiveTarget & { ep
   return <>
     <Button data-testid="fleet-checkout-open" ref={opener} busy={busy === "open"} disabled={!!busy || !!page || !!reviewing}
       onClick={() => void act("open")}>{t("orchestration.recoveryOpen")}</Button>
+    {subscription && allowTree && allowIndex &&
+      <FleetStagingReview key={"index-" + subscription} {...target} epoch={epoch}
+        begin={() => begin("index")} subscription={subscription}
+        disabled={!!busy || !!page || (!!reviewing && reviewing !== "index")} />}
     {subscription && <FleetRetainedCheckout key={"retained-" + subscription + "-" + allowTree} allowTree={allowTree} {...target} epoch={epoch}
       recordLinks={!!unregistered} begin={() => begin("retained")} subscription={subscription}
       disabled={!!busy || !!page || (!!reviewing && reviewing !== "retained")} />}

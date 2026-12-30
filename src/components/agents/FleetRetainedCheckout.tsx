@@ -6,27 +6,8 @@ import {
 } from "../../lib/orchestration/retainedCheckout";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
+import { reasonKeys } from "./retainedReasons";
 import { useCheckoutReview, type CheckoutReviewProps } from "./useCheckoutReview";
-
-const reasonKeys = {
-  noOrigin: "orchestration.retainedReasonNoOrigin",
-  detached: "orchestration.retainedReasonDetached",
-  otherReceipt: "orchestration.retainedReasonOtherReceipt",
-  notQuarantined: "orchestration.retainedReasonNotQuarantined",
-  dependency: "orchestration.retainedReasonDependency",
-  unverified: "orchestration.retainedReasonUnverified",
-  offline: "orchestration.retainedReasonOffline",
-  missing: "orchestration.retainedReasonMissing",
-  baselineMissing: "orchestration.retainedReasonBaselineMissing",
-  partial: "orchestration.retainedReasonPartial",
-  identity: "orchestration.retainedReasonIdentity",
-  busy: "orchestration.retainedReasonBusy",
-  linkage: "orchestration.retainedReasonLinkage",
-  unsupported: "orchestration.retainedReasonUnsupported",
-  conflict: "orchestration.retainedReasonConflict",
-  unsafeEntry: "orchestration.retainedReasonUnsafeEntry",
-  limit: "orchestration.retainedReasonLimit",
-} as const satisfies Record<Protected["reason"], string>;
 
 const resultKeys = {
   matched: "orchestration.retainedResultMatched",

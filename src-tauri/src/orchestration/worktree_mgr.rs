@@ -101,7 +101,13 @@ impl WorktreeManager {
     }
 
     pub fn run_safe_git_bytes(cwd: &Path, args: &[&str]) -> Result<Vec<u8>, OrchestrationError> {
-        let out = Self::git_command(cwd)
+        let mut command = Self::git_command(cwd);
+        // Status is an observation. Do not let Git refresh or replace
+        // a user's real index during preservation or cleanup.
+        if args.first() == Some(&"status") {
+            command.env("GIT_OPTIONAL_LOCKS", "0");
+        }
+        let out = command
             .args(args)
             .stdin(Stdio::null())
             .output()
@@ -343,6 +349,18 @@ impl WorktreeManager {
         let dirty = !status_bytes.is_empty();
         let pre_fp = compute_worktree_content_fingerprint(&worktree.worktree_path);
 
+        #[cfg(unix)]
+        let index_before = if dirty {
+            super::artifact_retirement::staging::Capture::start(
+                service,
+                worktree,
+                task_id,
+                dispatch_id,
+            )
+        } else {
+            None
+        };
+
         // Build the tree once. Attempt artifacts must never consume the
         // user's checkpoint quota or prune a similarly named thread.
         let cp =
@@ -419,6 +437,12 @@ impl WorktreeManager {
             }
         }
 
+        // The real linked index is separate from prepare_tree's
+        // temporary index. Record only stable, supported evidence.
+        #[cfg(unix)]
+        let index = index_before.filter(|before| {
+            fully_preserved && before.same(service, worktree, task_id, dispatch_id)
+        });
         let first_snap = snapshot_ids.first().cloned();
         let comp_str = match completeness {
             CheckpointCompleteness::Complete => "complete",
@@ -460,6 +484,10 @@ impl WorktreeManager {
                 .map_err(|e| store_err("record preserved worktree artifact", e))?;
             if fully_preserved {
                 publication.record(s, &worktree.worktree_id, now)?;
+                #[cfg(unix)]
+                if let Some(capture) = &index {
+                    capture.record(service, s, &worktree.worktree_id, now)?;
+                }
             } else {
                 s.conn
                     .execute(

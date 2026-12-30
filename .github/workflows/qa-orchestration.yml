@@ -375,6 +375,16 @@ jobs:
           timeout 5m cargo test --locked --lib orchestration_native_retained_tree_keeps_one_original_dirty_publication -- --ignored --test-threads=1 2>&1 | tee ../evidence/checkout-tree.log
           grep -F 'orchestration_native_retained_tree_keeps_one_original_dirty_publication ... ok' ../evidence/checkout-tree.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/checkout-tree.log
+          timeout 5m cargo test --locked --lib orchestration_native_staging_ -- --ignored --nocapture --test-threads=1 2>&1 | tee ../evidence/checkout-staging.log
+          grep -F 'orchestration_native_staging_protects_unpublished_versions_before_removal_and_after_restart' ../evidence/checkout-staging.log
+          grep -F 'orchestration_native_staging_preserves_existing_eligible_single_version_cleanup' ../evidence/checkout-staging.log
+          grep -F 'test result: ok. 2 passed; 0 failed; 0 ignored' ../evidence/checkout-staging.log
+          for outcome in MM AM MD ignored; do
+            test "$(grep -Fc "Verified isolated staging hold $outcome" ../evidence/checkout-staging.log)" -eq 1
+          done
+          for outcome in working index; do
+            test "$(grep -Fc "Verified isolated ordinary cleanup $outcome" ../evidence/checkout-staging.log)" -eq 1
+          done
           timeout 5m cargo test --locked --lib orchestration_native_worktree_input_copies_only_the_selected_public_sample_after_approval -- --ignored --test-threads=1 2>&1 | tee ../evidence/worktree-input.log
           grep -F 'orchestration_native_worktree_input_copies_only_the_selected_public_sample_after_approval ... ok' ../evidence/worktree-input.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/worktree-input.log
