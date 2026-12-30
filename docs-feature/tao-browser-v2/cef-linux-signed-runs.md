@@ -473,3 +473,20 @@ export TAOMNI_QA_CEF_SDK="cpu=${cpu_run}@${cpu_sha},upgrade=${switch_run}@${swit
 启动空白 Core 资料，实际重启，在原始进程、重启后的新进程和复核时确认 WebKitGTK、保留数据和 CEF 缺席。两组外部记录须匹配运行中的 QA 应用、全部本地编译输入、安装器、宿主工具和运行归档，签名者与桌面观察程序必须不同。要求六次 CPU 合成启动、两次明确恢复和三次冷启动，所有进程、签名、激活期限、服务隔离与内核亲缘证据完整。
 
 本项成功只记录 `lifecycleVerified`。拒绝附带网页放行、沙箱通过或普通启动成功的结论。它不替代 TC-BV2-010、TC-BV2-011、真实画面和平台验收。
+
+<a id="linux-sdk-seats"></a>
+### 无显示连接的 CPU 插件与两种 Linux 桌面
+
+用同一组固定 CEF 文件和独立 SDK 入口做了两次干净构建，逐文件及 ZIP 摘要一致。本次更新主机的挂载前置条件，旧摘要对应旧观察，禁止混用。
+
+| 模式 | 清单 SHA-256 | ZIP 字节及 SHA-256 |
+|---|---|---|
+| `0.0.3-qa.1` | `41a94c696a405e89e5504ba2db9f62638dcf40789a9fff26d33db08730fc47ad` | 1609002620，`77b345ae4386a6bd4a0c8e1115f8da022b98c06e8f3590c764dafa5923735371` |
+| `0.0.4-qa.1` | `247dd2afc639dd226f34ceb24b11e76c6b285616db79edec990f8628cea8ad8e` | 1608996086，`ec192b1a570b62214d3e6a0239b74fa76e6c697bd427e1cac7451dbef03ca8d6` |
+| `0.0.5-qa.1` | `81a54dc336f7e899a7fb2974ab18d3c4881079e2eeecc3009cda685a2e5f1c8f` | 1608996166，`42be0b6729dc05dede0fed07c44cd1b8e65bde9b559645d0a7c456112ff61f37` |
+
+- `owner/dual_display.sh --sdk-osr <桌面源码根> <私有缓存> <CPU SDK 构建目录> <新输出目录>` 只给 Taomni 自己的窗口建一台 Xvfb，控制器不传入第二个 DISPLAY。无窗口入口拒绝 /opt/screen、/opt/auth 及 QA_CHILD_SCREEN。原生窗口对照继续分开两个 X 服务器。
+- 将开关改为 `--sdk-platform`，使用普通矩阵相同的受固定版本约束的 Weston 头文件和 XCB 头文件环境。保持同一份安装及签名，独立启动 XWayland 和原生 Wayland 两个空资料桌面。每次核对私有服务端凭据和进程、授权文件或原生套接字，分别在首次启动、SDK 帧读回后和关闭后确认窗口仍由当前桌面持有。XWayland 仅挂载 X95 与临时授权，原生 Wayland 仅挂载单个客户端套接字。两路均用软件合成。
+- 用 `python3 -B sdk/review_seats.py <目录> <receipt.json 的 SHA-256>` 独立重放。核对固定签名包、安装器与桌面源码、两套进程、三个新增时序点、关闭、卸载及资料保留。原生 Wayland 通过校准过的 Weston、客户端 pidfd、启动时间及映射的唯一 xdg_toplevel 认定窗口，只保留窗口元数据。该窗口证明不包含 CEF 文档像素。空白帧来自隔离插件，不能用于 TC-BV2-011 的文档、普通矩阵、输入或性能验收。
+
+以上为观察协议与构建结果，真实启动另记。

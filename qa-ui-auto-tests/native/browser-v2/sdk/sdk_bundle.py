@@ -37,17 +37,17 @@ class Pin:
 
 
 DISPLAY = Pin(SDK,
-              "c8c98e3f60420b208a90b8edf1ad8a7d3b0749eace3e70a209ba55739d296765",
-              "eda705c1ed6a2afd0781a5b0c3e147cc335ee6c1ce7525b14368bda9db759a9f",
+              "41a94c696a405e89e5504ba2db9f62638dcf40789a9fff26d33db08730fc47ad",
+              "77b345ae4386a6bd4a0c8e1115f8da022b98c06e8f3590c764dafa5923735371",
               1609002620, "display-blank")
 OFFSCREEN = Pin(WINDOWLESS,
-                "5f7d201c51165f4a80e1659f3160ee1181bd01e43fd7c9091bc2896c1b55d25c",
-                "21344212eb15436b8f7adf6b02f96c3f0ba6509b3805ba229f27e393cad4218f",
-                1608994870, "windowless")
+                "247dd2afc639dd226f34ceb24b11e76c6b285616db79edec990f8628cea8ad8e",
+                "ec192b1a570b62214d3e6a0239b74fa76e6c697bd427e1cac7451dbef03ca8d6",
+                1608996086, "windowless")
 CPU = Pin(CPU_VIEW,
-          "1c2215e6ee1fe717d66047e49bcbe5a8699dbb7fb3eb170af3b91bdbc099b09c",
-          "a474d9a5f9371c26bf636e97f5b03371f6240337983d1408880923e2c171c3e4",
-          1608994934, "cpu-view")
+          "81a54dc336f7e899a7fb2974ab18d3c4881079e2eeecc3009cda685a2e5f1c8f",
+          "42be0b6729dc05dede0fed07c44cd1b8e65bde9b559645d0a7c456112ff61f37",
+          1608996166, "cpu-view")
 
 
 def pinned(inventory: str) -> Pin:

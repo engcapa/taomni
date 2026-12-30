@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 import hashlib
 import json
 import os
@@ -22,6 +22,7 @@ import installer_binary
 import installer_inputs
 import runtime_tree
 import service_scope
+import sdk_seats
 import service_view
 import zygote_scope
 from desktop_box import desktop_command
@@ -123,17 +124,20 @@ def retire(state: Path, retired: Path, blank: str, *, died: str | None = None) -
                 "incomplete SDK rotation")
 
 
-def take(package, runtime, pointer, target, resources, output, action: str, *, stage=None) -> dict:
+def take(package, runtime, pointer, target, resources, output, action: str, *, stage=None, seat=None) -> dict:
     require(action in ACTIONS and (stage is None or (
         action == "close" and stage in ("original", "upgraded", "restored"))), "unexpected SDK comparison")
-    label = "sdk-" + (stage or action)
+    if seat is not None:
+        require(seat.backend in ("wayland", "xwayland") and action == "close" and stage is None
+                and package.pin == bundle.CPU, "unexpected compositor comparison")
+    label = "sdk-" + (seat.backend if seat is not None else (stage or action))
     mode = package.pin.mode
     osr = mode in ("windowless", "cpu-view")
     print("Taomni SDK", action, flush=True)
     runtime_tree.check_files(runtime, package.candidate)
     with tempfile.TemporaryDirectory(dir=package.root, prefix="sdk-") as temp, ExitStack() as stack:
         work = Path(temp)
-        command = desktop_command(target, resources, work, runtime, sdk_version=package.pin.version)
+        command = desktop_command(target, resources, work, runtime, sdk_version=package.pin.version, seat=seat)
         state = work / "input/state"
         sibling = stack.enter_context(subprocess.Popen(
             ["/usr/bin/cat"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, cwd="/", env={}))
@@ -147,7 +151,12 @@ def take(package, runtime, pointer, target, resources, output, action: str, *, s
         peer.close()
         stem = label
         try:
-            pid, owner_fd, view = desktop(stack, primary, proc.pid, target, work / "profile")
+            if seat is not None:
+                seat.start(proc.pid)
+            pid, owner_fd, view = desktop(stack, primary, proc.pid, target, work / "profile", seat=seat)
+            def current():
+                return seat.window(pid) if seat is not None else window(inner(pid)[-1])
+
             previous = 0
             for index, phase in enumerate((action, "close") if action in LOSSES else (action,)):
                 if index:
@@ -176,7 +185,7 @@ def take(package, runtime, pointer, target, resources, output, action: str, *, s
                     require(not os.path.lexists(state / "windowless.bgra"), "unexpected windowless output")
                 handles, process = track(stack, pid, target, runtime, blank, host, lease)
                 browser_fd = check_group(stack, host, pid, runtime, blank)
-                require(window(inner(pid)[-1]) == view, "desktop window changed")
+                require(current() == view, "desktop window changed")
                 launch = {"action": phase, **process, "view": view, "activation": pointer,
                           "blank": sha, "profileLocked": True, "rpcOpen": True, "desktopReadPixels": osr,
                           "desktopVerified": True,
@@ -206,7 +215,7 @@ def take(package, runtime, pointer, target, resources, output, action: str, *, s
                                 "missing SDK close")
                         closed, launch["closed"] = observation(state, output, stem, "closed", mode)
                         pair(blank, closed)
-                    require(not stopped(owner_fd, 0) and window(inner(pid)[-1]) == view, "desktop unavailable")
+                    require(not stopped(owner_fd, 0) and current() == view, "desktop unavailable")
                     launch.update(desktopAvailable=True, profileReleased=True)
                 require(os.path.lexists(state / "closed.json") == (phase == "close")
                         and os.path.lexists(state / "died.json") == (phase == "kill-engine")
@@ -222,6 +231,8 @@ def take(package, runtime, pointer, target, resources, output, action: str, *, s
                     row = launch
             require(sibling.communicate(b"live", timeout=2)[0] == b"live" and sibling.returncode == 0,
                     "unrelated process did not survive")
+            if seat is not None:
+                row["seat"] = seat.report()
         finally:
             if proc.poll() is None:
                 proc.kill()
@@ -248,13 +259,13 @@ def site(error: BaseException) -> str:
     return point
 
 
-def exercise(desktop_root: Path, cache: Path, sdk_host: Path, output: Path):
+def exercise(desktop_root: Path, cache: Path, sdk_host: Path, output: Path, *, platform=False):
     require(os.getuid() != 0 and output.resolve() == output, "private output required")
     output.mkdir(mode=0o700)
     check_root(output, executable=False)
     inputs = source_digests()
     owner = build_owner.sources(desktop_root)
-    info = dict(schema=SCHEMA, sdk=sdk_sources(), sources=inputs,
+    info = dict(schema=sdk_seats.SCHEMA if platform else SCHEMA, sdk=sdk_sources(), sources=inputs,
                 runs=[], sandboxGatePassed=False, fixtureReleased=False, cleanup=False, complete=False)
     profile = None
     failures = []
@@ -262,7 +273,8 @@ def exercise(desktop_root: Path, cache: Path, sdk_host: Path, output: Path):
         info["guardKernel"] = service_scope.run()
         print("Building the QA installer", flush=True)
         app, _ = build_owner.desktop(desktop_root)
-        with tempfile.TemporaryDirectory(dir=cache, prefix="sdk-owner-") as folder:
+        with (tempfile.TemporaryDirectory(dir=cache, prefix="sdk-owner-") as folder,
+              sdk_seats.calibrate() if platform else nullcontext() as tools):
             runner, info["installer"] = installer_binary.build(ROOT / "src-tauri", output)
             info["installer"]["inputs"] = installer_inputs.compiled(ROOT, runner.file, inputs)
             require(inputs == source_digests() and owner == build_owner.sources(desktop_root)
@@ -270,6 +282,7 @@ def exercise(desktop_root: Path, cache: Path, sdk_host: Path, output: Path):
             print("Signing the separate SDK package", flush=True)
             with bundle.signed(cache, sdk_host) as package:
                 profile = package.root
+                require(not platform or package.pin == bundle.CPU, "platform run requires the CPU SDK")
                 print("Linking the QA desktop to the single signed activation", flush=True)
                 target, info["desktop"] = build_owner.build(desktop_root, cache, Path(folder), sdk_package=package)
                 info["inventory"] = info["desktop"]["inventory"]
@@ -280,9 +293,12 @@ def exercise(desktop_root: Path, cache: Path, sdk_host: Path, output: Path):
                 info["install"] = bundle.install(package, output, "install", runner)
                 try:
                     with bundle.materialized(package) as (runtime, pointer):
-                        for action in ACTIONS:
+                        for action in (sdk_seats.BACKENDS if platform else ACTIONS):
+                            print("SDK comparison", action, flush=True)
                             try:
-                                row = take(package, runtime, pointer, target, app.parent / "resources", output, action)
+                                with (sdk_seats.observe(action, target, tools) if platform else nullcontext()) as seat:
+                                    row = take(package, runtime, pointer, target, app.parent / "resources", output,
+                                               "close" if platform else action, seat=seat)
                             except (OSError, ValueError, subprocess.SubprocessError) as error:
                                 print("SDK refusal", action, type(error).__name__, site(error), flush=True)
                                 failures.append({"action": action, "class": type(error).__name__,
@@ -314,6 +330,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("desktop", "cache", "sdk_host", "output"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--platform", action="store_true")
     args = parser.parse_args()
     os.umask(0o077)
-    exercise(args.desktop, args.cache, args.sdk_host, args.output)
+    exercise(args.desktop, args.cache, args.sdk_host, args.output, platform=args.platform)

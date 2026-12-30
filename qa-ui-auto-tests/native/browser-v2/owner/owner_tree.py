@@ -61,6 +61,10 @@ def window(pid: int) -> dict | None:
         return subprocess.check_output(["/usr/bin/" + tool, *arguments], env=env, timeout=3,
                                        stderr=subprocess.DEVNULL, encoding="utf-8", errors="replace")
 
+    return x_window(pid, output)
+
+
+def x_window(pid: int, output) -> dict | None:
     tree = output("xwininfo", "-root", "-tree")
     matches = re.findall(r'^\s+(0x[0-9a-f]+) "Taomni": \("taomni" "Taomni"\)\s+(\d+)x(\d+)[+-]',
                          tree, re.MULTILINE)
@@ -87,7 +91,7 @@ def pinned(stack: ExitStack, pid: int) -> int:
     return fd
 
 
-def desktop(stack: ExitStack, channel: socket.socket, root: int, binary: Path, home: Path) -> tuple:
+def desktop(stack: ExitStack, channel: socket.socket, root: int, binary: Path, home: Path, *, seat=None) -> tuple:
     pid = credentials(channel)
     fd = pinned(stack, pid)
     entry = PROC / str(pid)
@@ -103,7 +107,9 @@ def desktop(stack: ExitStack, channel: socket.socket, root: int, binary: Path, h
         # Let GTK connect first. Closing the last X11 connection can reset
         # an X server and invalidate a socket bind-mounted into this namespace.
         profile = home / "data" / build_owner.PROFILE
-        view = window(vector[-1]) if profile.is_dir() else None
+        view = None
+        if profile.is_dir():
+            view = seat.window(pid) if seat is not None else window(vector[-1])
         if view:
             require(identity(entry)[:2] == start[:2] and (entry / "exe").samefile(binary)
                     and profile.resolve() == profile and not (home / "data/com.taomni.app").exists()

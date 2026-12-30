@@ -1,4 +1,4 @@
-"""Two Xvfb servers. Only a separate, offline namespace can see the signed engine."""
+"""Expose separate displays only to windowed entries. OSR gets no display."""
 from __future__ import annotations
 
 import os
@@ -13,10 +13,9 @@ import offline
 from runtime_image import check_root
 
 
-def displays():
-    mounts = offline.x11()
+def displays(*, windowless=False):
     number = os.environ.get("QA_DESKTOP_SCREEN", "")
-    require(re.fullmatch(r":[1-9][0-9]{1,4}", number) and number != os.environ["DISPLAY"],
+    require(re.fullmatch(r":[1-9][0-9]{1,4}", number) and (windowless or number != os.environ["DISPLAY"]),
             "separate Xvfb screens required")
     path = Path("/tmp/.X11-unix") / ("X" + number[1:])
     require(path.resolve() == path and stat.S_ISSOCK(path.lstat().st_mode)
@@ -28,8 +27,12 @@ def displays():
     check_root(auth.parent, executable=False)
     meta = regular(auth)
     require(meta.st_uid == os.getuid() and not meta.st_mode & 0o077
-            and 0 < meta.st_size <= 4096 and not auth.samefile(os.environ["XAUTHORITY"]),
+            and 0 < meta.st_size <= 4096 and (windowless or not auth.samefile(os.environ["XAUTHORITY"])),
             "unexpected desktop authorization")
+    if windowless:
+        return (["--ro-bind", str(path), str(path), "--ro-bind", str(auth), "/etc/desktop-auth"],
+                {"DISPLAY": number, "XAUTHORITY": "/etc/desktop-auth"})
+    mounts = offline.x11()
     require(mounts[0] == mounts[3] == "--ro-bind", "unexpected child display")
     return (["--ro-bind", str(path), str(path), "--ro-bind", str(auth), "/etc/desktop-auth",
              "--ro-bind", mounts[1], "/opt/screen", "--ro-bind", mounts[4], "/opt/auth"],
@@ -73,7 +76,7 @@ def signed_mounts(runtime: Path, version: str) -> list[str]:
 
 
 def desktop_command(target: Path, resources: Path, work: Path, runtime: Path,
-                    *, sdk_version: str | None = None) -> list[str]:
+                    *, sdk_version: str | None = None, seat=None) -> list[str]:
     check_root(work, executable=False)
     require(resources.resolve() == resources and resources.is_dir(), "no desktop resources")
     check_root(runtime, executable=True)
@@ -90,7 +93,15 @@ def desktop_command(target: Path, resources: Path, work: Path, runtime: Path,
     recovery = work / "recovery"
     recovery.mkdir(mode=0o700)
     (inputs / "images").mkdir(mode=0o700)
-    screens, screen_env = displays()
+    windowless = sdk_version in ("0.0.4-qa.1", "0.0.5-qa.1")
+    if seat is not None:
+        require(sdk_version == "0.0.5-qa.1", "nested desktop requires the CPU-only SDK")
+        screens, screen_env = seat.bindings()
+    else:
+        screens, screen_env = displays(windowless=windowless)
+    if windowless:
+        require("/opt/screen" not in screens and "/opt/auth" not in screens
+                and "QA_CHILD_SCREEN" not in screen_env, "unexpected child display")
     cmd = ["/usr/bin/bwrap", "--clearenv", "--unshare-all", "--die-with-parent",
            "--new-session", "--cap-drop", "ALL"]
     system(cmd)

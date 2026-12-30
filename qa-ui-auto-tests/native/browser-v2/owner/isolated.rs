@@ -23,12 +23,22 @@ pub(crate) fn command(entry: Entry, reopened: bool) -> io::Result<Command> {
     let windowless = false;
     let display = std::env::var("QA_CHILD_SCREEN").unwrap_or_default();
     let number = display.strip_prefix(':').unwrap_or("");
-    ensure(
-        (1..=5).contains(&number.len())
-            && !number.starts_with('0')
-            && number.bytes().all(|b| b.is_ascii_digit())
-            && std::env::var("DISPLAY").ok().as_deref() != Some(display.as_str()),
-    )?;
+    if windowless {
+        // This build neither needs nor receives another display, even
+        // from an X11 desktop. Reject mixed launch configurations early.
+        ensure(
+            std::env::var_os("QA_CHILD_SCREEN").is_none()
+                && !std::path::Path::new("/opt/screen").try_exists()?
+                && !std::path::Path::new("/opt/auth").try_exists()?,
+        )?;
+    } else {
+        ensure(
+            (1..=5).contains(&number.len())
+                && !number.starts_with('0')
+                && number.bytes().all(|b| b.is_ascii_digit())
+                && std::env::var("DISPLAY").ok().as_deref() != Some(display.as_str()),
+        )?;
+    }
     let mut cmd = Command::new("/usr/bin/bwrap");
     cmd.current_dir("/")
         .env_clear()
