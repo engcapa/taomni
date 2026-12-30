@@ -80,8 +80,18 @@ def unsafe_switches(argv: list[str]) -> list[str]:
     # Never retain values, study parameters or command lines in a receipt.
     names = {prefix for arg in argv for prefix in UNSAFE if arg.startswith(prefix)}
     protected = ("NetworkServiceSandbox", "NetworkServiceSyscallFilter", "NetworkServiceFileAllowlist")
+    required = {
+        "--gpu-sandbox-failures-fatal": "--gpu-sandbox-failures-fatal=yes",
+        "--gpu-sandbox-start-early": "--gpu-sandbox-start-early",
+    }
+    incompatible = {"--disable-gpu", "--in-process-gpu", "--gpu-launcher", "--utility-cmd-prefix",
+                    "--renderer-cmd-prefix", "--zygote-cmd-prefix"}
+    seen = set()
     for arg in argv:
         key, _, value = arg.partition("=")
+        if key in incompatible or (key in required and (key in seen or arg != required[key])):
+            names.add(key)
+        seen.add(key)
         if key == "--disable-features" and (not value or any(name in value for name in protected)):
             names.add(key)
         if key == "--enable-features" and (not value or "NetworkServiceInProcess" in value):
@@ -113,7 +123,14 @@ def describe_arguments(raw: bytes, executable: str | None = None) -> dict:
     role, service = classify(argv[1:], program)
     if executable is not None and executable != program:
         role, service = "unknown", ""
-    return {"role": role, "serviceSandbox": service, "argumentFormat": form,
+    # Chromium changes the title of a forked syscall broker. Classify only
+    # a fixed, value-free hint. Neither that label nor its parent grants entry.
+    hint = ""
+    if role == "unknown" and len(argv) == 2 and program == executable == CLIENT:
+        for name in ("broker", "utility-broker", "gpu-process-broker"):
+            if argv[1] == "--type=" + name:
+                hint = name
+    return {"role": role, "brokerHint": hint, "serviceSandbox": service, "argumentFormat": form,
             "argumentCount": len(argv), "unsafeOption": bool(option_names),
             "unsafeSwitches": option_names}
 

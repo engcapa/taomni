@@ -25,10 +25,10 @@ from signed_package import NEXT, REVIEWED, VERSION
 from x11_surface import HEIGHT, WIDTH, marker, png
 
 
-BASE_SHA = "b48dad8fb5f55fb4b3d261ade66436dfecaab6adfb07e7ab3ea0d80d119764ed"
-NEXT_SHA = "36892651a83a319ed8a5f77b35576089d154bc6d2721e33e9fabbbd9eb46cf58"
-PAYLOAD = 1_607_033_985
-ARCHIVE = 1_607_119_037
+BASE_SHA = "61e92c3332b6dfb4f1a8338bd9b62e8e7c364d6faf9acb6f6039096cc921892d"
+NEXT_SHA = "7f215287f3ae8f1849c4be99ff0dc9aed89adf861f8678fe17563280f3427fe0"
+PAYLOAD = 1_607_034_017
+ARCHIVE = 1_607_119_069
 LAYOUTS = ("host", "direct")
 MODES = ("Xvfb", "xwayland", "wayland")
 

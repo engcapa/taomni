@@ -107,6 +107,30 @@ void request_network_sandbox(cef_command_line_t* args) {
             feature_list(args, "disable-features") == disabled);
 }
 
+// Request early startup before Ozone/GL may create worker threads. Refuse
+// existing controls instead of overriding an ambiguous browser command line.
+// Only the independent observer can establish the effective GPU policy.
+void request_gpu_sandbox(cef_command_line_t* args) {
+  cef_string_t name{}, value{};
+  for (const auto* option : {"disable-gpu", "disable-gpu-sandbox", "in-process-gpu",
+                             "gpu-launcher", "gpu-sandbox-failures-fatal",
+                             "gpu-sandbox-start-early"}) {
+    assign(&name, option);
+    qa::check(!args->has_switch(args, &name));
+    cef_string_clear(&name);
+  }
+  assign(&name, "gpu-sandbox-start-early");
+  args->append_switch(args, &name);
+  qa::check(args->has_switch(args, &name));
+  cef_string_clear(&name);
+  assign(&name, "gpu-sandbox-failures-fatal");
+  assign(&value, "yes");
+  args->append_switch_with_value(args, &name, &value);
+  qa::check(consume(args->get_switch_value(args, &name), "yes"));
+  cef_string_clear(&value);
+  cef_string_clear(&name);
+}
+
 void require_wayland(cef_command_line_t* args) {
   cef_string_t name{}, backend{};
   assign(&name, "ozone-platform");
@@ -126,12 +150,13 @@ cef_app_t* browser_policy() {
     try {
       qa::check(!state.policyRequested && (!kind || !kind->length));
       request_network_sandbox(args);
+      request_gpu_sandbox(args);
       if (state.wayland) require_wayland(args);
       drop(args);
       state.policyRequested = true;
     } catch (...) {
       // No exception crosses CEF's C callback. Nothing can be released.
-      std::fputs("CEF QA network policy refused\n", stderr);
+      std::fputs("CEF QA browser policy refused\n", stderr);
       _exit(119);
     }
   };

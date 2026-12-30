@@ -253,3 +253,33 @@ All 18 network samples reported type `network` with the outer PID, user and netw
 The independent [v2 replay](#linux-control-matrix) checked 195 inputs and 32 output files against `cef-lifecycle5/receipt.json`, SHA-256 `1b8701f9b69841a2fb7a165ac76c165f994ed4ab2162786f22a25ce24c7efe21`. The empty-profile install, 11 refusal controls, signed update, three rollback refusals, exact rollback, uninstall and retention passed. The installer SHA-256 was `d4122aba825b26470a236204390780d4a14568931fffbd92459209e51e9d0dab`.
 
 **Supervision failed in this run.** Ten host controls and seven of eight direct controls passed. The host startup and heartbeat expiries were 25,041.89 and 3,013.53 ms. Direct recorded 25,039.24 and 3,003.79 ms. In `direct-blank-owner-loss`, the observer confirmed the controller was killed after authenticated startup, blank and pong. The entry exited 119. The required kernel parent-death signal was unconfirmed. No owned child survived at 151.79 ms and the unrelated process survived. These cleanup results cannot substitute for the missing signal. The probe exited 1 after uninstall. Keep this failure even if the next control passes.
+
+<a id="linux-gpu-early"></a>
+## Linux early GPU sandbox request · 2026-12-30
+
+The previous Wayland control observed only the outer filter on all GPU processes. The pinned [Chromium preference](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/content/public/browser/gpu_utils.cc#82) can [start GPU isolation before GL initialization](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/gpu/ipc/service/gpu_init.cc#549). Request `--gpu-sandbox-start-early` and `--gpu-sandbox-failures-fatal=yes` for both QA entries. [The fatal setting](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/sandbox/policy/linux/sandbox_linux.cc#386) governs a thread check. Neither setting demonstrates effective isolation. Reject conflicting or duplicate overrides and retain the network policy from the previous control.
+
+The [syscall broker title](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/sandbox/policy/linux/sandbox_linux.cc#137) can change after fork. Save only a bounded, fixed hint for an exact two-field match on the expected executable. Such rows remain unknown and deny admission. No arguments or environment values are exported.
+
+| Input or check | Local x86-64 evidence |
+| --- | --- |
+| Two offline builds | 234 files, 1,607,034,017 bytes, identical inventory `8ecbedfdabd1e296e8e1155a297293cf527a5962b61affa5a39fd20625bc9f2d` |
+| Changed runtime file | Only `taomni_cef_qa`, glibc 2.34, SHA-256 `0b0f6f083300d9618d8a0b1b0aab9da64d2fdc9e7c7b502ebb3ff338afaad90b` |
+| Base and update ZIPs | 1,607,119,069 bytes each, SHA-256 `61e92c3332b6dfb4f1a8338bd9b62e8e7c364d6faf9acb6f6039096cc921892d` and `7f215287f3ae8f1849c4be99ff0dc9aed89adf861f8678fe17563280f3427fe0` |
+| CycloneDX and notices | 267 components, 6 dependency records, 488 entries, 480 titles. SHA-256 `f9bc8b4acc7749da922fce4091081a0ef77297ac9101ed8c14f1ba31d3a6ccbc` and `34b642cf631f5e0db6e0c69fc4db1c2c9c43ecebfaf22bf872c2c69e99412125` |
+| QA controls | The new tests failed before implementation. Both subsequent runs passed 84/84. |
+
+| Path | Control ms | Pongs | Blank ownership and pixels | Fixture | Process exit |
+| --- | ---: | ---: | --- | --- | ---: |
+| X11 host | 4438.82 | 3 | verified | withheld | 0 |
+| X11 direct | 3542.41 | 3 | verified | withheld | 0 |
+| XWayland host | 2786.06 | 3 | verified | withheld | 0 |
+| XWayland direct | 3132.46 | 3 | verified | withheld | 0 |
+| Wayland host | 2714.72 | 3 | unverified | withheld | 0 |
+| Wayland direct | 2662.42 | 3 | unverified | withheld | 0 |
+
+All six acknowledged close and left no owned process before cleanup. Each of the 17 observed GPU rows and 18 network rows had two filters, one more than the outer observer. They all shared the outer PID, user and network namespaces. The XWayland host had one snapshot without verified GPU evidence. Across the matrix 53 process observations were incomplete, 32 unknown rows carried only the broker hint and 18 zygote rows carried an explicit sandbox exclusion. Three storage utility samples also had a rejected feature option. All six paths withheld the fixed page. No script, traffic or product isolation claim follows.
+
+[Independent replay](#linux-control-matrix) checked 196 source inputs and 33 files against the separately recorded digest of `cef-lifecycle6/receipt.json`, SHA-256 `46de330dbded6ec5c6759c0fa3b237ae9a90ef2db5fb7af895207e2ca440edec`. The installer SHA-256 remained `d4122aba825b26470a236204390780d4a14568931fffbd92459209e51e9d0dab`. Empty-profile install, 11 materialization refusals, signed update, three rollback refusals, exact rollback, uninstall and data retention passed.
+
+All 18 supervision controls passed in this run. The host startup and heartbeat deadlines fired at 25,026.35 and 3,010.73 ms. Direct recorded 25,037.45 and 3,015.63 ms. Preserve the earlier [unconfirmed direct parent-death signal](#linux-wayland-views). The probe exited 1 after cleanup. G-CEF-01 remains blocked.
