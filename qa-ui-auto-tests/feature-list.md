@@ -18631,6 +18631,58 @@ controls:
   selector: '[data-testid="fleet-login-provider"]'
   kind: interactive
   optional: true
+- id: fleet-login-series
+  selector: '[data-testid="fleet-login-series"]'
+  kind: display
+  optional: true
+- id: fleet-login-series-count
+  selector: '[data-testid="fleet-login-series-count"]'
+  kind: display
+  optional: true
+- id: fleet-login-series-row-1
+  selector: '[data-testid="fleet-login-series-row-1"]'
+  kind: interactive
+  optional: true
+- id: fleet-login-series-row-2
+  selector: '[data-testid="fleet-login-series-row-2"]'
+  kind: interactive
+  optional: true
+- id: fleet-login-series-row-3
+  selector: '[data-testid="fleet-login-series-row-3"]'
+  kind: interactive
+  optional: true
+- id: fleet-login-series-row-4
+  selector: '[data-testid="fleet-login-series-row-4"]'
+  kind: interactive
+  optional: true
+- id: fleet-login-series-row-5
+  selector: '[data-testid="fleet-login-series-row-5"]'
+  kind: interactive
+  optional: true
+- id: fleet-login-series-row-6
+  selector: '[data-testid="fleet-login-series-row-6"]'
+  kind: interactive
+  optional: true
+- id: fleet-login-series-row-7
+  selector: '[data-testid="fleet-login-series-row-7"]'
+  kind: interactive
+  optional: true
+- id: fleet-login-series-approve
+  selector: '[data-testid="fleet-login-series-approve"]'
+  kind: interactive
+  optional: true
+- id: fleet-login-series-scheduled
+  selector: '[data-testid="fleet-login-series-scheduled"]'
+  kind: display
+  optional: true
+- id: fleet-login-series-health
+  selector: '[data-testid="fleet-login-series-health"]'
+  kind: display
+  optional: true
+- id: fleet-login-series-cancel
+  selector: '[data-testid="fleet-login-series-cancel"]'
+  kind: interactive
+  optional: true
 - id: fleet-login-next-window
   selector: '[data-testid="fleet-login-next-window"]'
   kind: interactive
@@ -24062,6 +24114,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1081–R1085 的 TC-AGENT-247 覆盖逐段核准连续签名登录、缩短或撤销剩余预约、单次选择切换、原始日期与权限、缺失文件及错误回执。真实定时切换、凭据、重启和撤权另验。
 
 R1076–R1080 的 TC-AGENT-246 覆盖 Linux 主窗口单独申请 PanWeiDB 列目录，核对厂商版本、角色、证书、表与原列序号，分别批准账号和元数据，查看拒绝回执并撤回未领取结果。TC-AGENT-PANWEI-01 覆盖证书或列次序替换、超时、晚到、未知回执、取消和防重放。真实授权厂商部署、独立 TLS 取消和原 Worker 单次领取另验。
 

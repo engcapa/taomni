@@ -20,6 +20,7 @@ use std::{fs, path::Path};
 mod evidence;
 mod recheck;
 mod rotation;
+mod series;
 mod upcoming;
 pub(super) use rotation::{due, lineage};
 
@@ -287,6 +288,7 @@ fn inventory(
         .checked_sub(upcoming.count())
         .ok_or_else(invalid)?;
     let windows = upcoming.project(&rotation);
+    let series = upcoming.propose(&rotation);
     let review = hash(&json!([
         "taomni.account.review.v1",
         service.instance_id(),
@@ -297,12 +299,16 @@ fn inventory(
         rotation,
         items,
         windows,
+        series,
         rejected
     ]));
     let mut response = json!({
         "provider":provider,"generation":req.generation,"items":items,"review":review,
         "requiresSelection":prior.is_some()&&!active,"unavailable":rejected,"rotation":rotation
     });
+    if let Some(sequence) = series {
+        response["windowSeries"] = json!(sequence);
+    }
     if !windows.is_empty() {
         response["nextWindows"] = json!(windows);
     }

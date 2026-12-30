@@ -1,0 +1,739 @@
+id: TC-AGENT-247
+title: Review consecutive signed logins and cancel a pending series
+description: Select a consecutive prefix, reject shifted windows, withdraw an approval and cancel only the remaining approved windows.
+  The sample never reports a successful write.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 245
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=account-rotation&nextWindow=1&windowSeries=full
+- vault_first_run: qa-agent-247
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-login-read"]'
+- press:
+    selector: '[data-testid="fleet-login-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-login-series"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-active"]'
+    contains: Revision 3
+- assert_text:
+    selector: '[data-testid="fleet-login-series"]'
+    contains: two to seven revisions
+- assert_text:
+    selector: '[data-testid="fleet-login-series-count"]'
+    contains: Selected 0 of 7
+- assert_disabled: '[data-testid="fleet-login-next-schedule"]'
+- assert_not_visible: '[data-testid="fleet-login-choice"]'
+- assert_disabled: '[data-testid="fleet-login-series-row-2"]'
+- assert_enabled: '[data-testid="fleet-login-series-row-1"]'
+- press:
+    selector: '[data-testid="fleet-login-series-row-1"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-login-series-count"]'
+    contains: Selected 1 of 7
+- assert_disabled: '[data-testid="fleet-login-series-approve"]'
+- assert_enabled: '[data-testid="fleet-login-series-row-2"]'
+- press:
+    selector: '[data-testid="fleet-login-series-row-2"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-login-series-count"]'
+    contains: Selected 2 of 7
+- assert_enabled: '[data-testid="fleet-login-series-approve"]'
+- assert_disabled: '[data-testid="fleet-login-series-row-4"]'
+- press:
+    selector: '[data-testid="fleet-login-series-row-3"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-login-series-count"]'
+    contains: Selected 3 of 7
+- press:
+    selector: '[data-testid="fleet-login-series-row-4"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-login-series-count"]'
+    contains: Selected 4 of 7
+- press:
+    selector: '[data-testid="fleet-login-series-row-5"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-login-series-count"]'
+    contains: Selected 5 of 7
+- assert_disabled: '[data-testid="fleet-login-series-row-7"]'
+- press:
+    selector: '[data-testid="fleet-login-series-row-6"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-login-series-count"]'
+    contains: Selected 6 of 7
+- assert_enabled: '[data-testid="fleet-login-series-row-7"]'
+- press:
+    selector: '[data-testid="fleet-login-series-row-7"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-login-series-count"]'
+    contains: Selected 7 of 7
+- assert_enabled: '[data-testid="fleet-login-series-approve"]'
+- press:
+    selector: '[data-testid="fleet-login-series-row-2"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-login-series-count"]'
+    contains: Selected 1 of 7
+- assert_disabled: '[data-testid="fleet-login-series-row-7"]'
+- assert_disabled: '[data-testid="fleet-login-series-approve"]'
+- press:
+    selector: '[data-testid="fleet-login-series-row-2"]'
+    key: Space
+- select_option:
+    selector: '[data-testid="fleet-login-next-window"]'
+    value: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+- assert_not_visible: '[data-testid="fleet-login-series"]'
+- select_option:
+    selector: '[data-testid="fleet-login-next-window"]'
+    value: ''
+- assert_text:
+    selector: '[data-testid="fleet-login-series-count"]'
+    contains: Selected 0 of 7
+- press:
+    selector: '[data-testid="fleet-login-series-row-1"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-login-series-row-2"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-login-series-approve"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: claude-code
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Revision 3
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Revision 4
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Revision 5
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '2098-01-01T00:00:00.000Z'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '2100-01-01T00:00:00.000Z'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: all remaining signatures
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Existing dispatches keep their original login
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-login-series-approve"]'
+- assert_not_visible: '[data-testid="fleet-login-rotation"]'
+- press:
+    selector: '[data-testid="fleet-login-series-approve"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Revision 5
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-login-result"]'
+    contains: Change not confirmed
+- assert_not_visible: '[data-testid="fleet-login-series"]'
+- assert_not_visible: '[data-testid="fleet-login-series-scheduled"]'
+- press:
+    selector: '[data-testid="fleet-login-read"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-login-series-count"]'
+    contains: Selected 0 of 7
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=account-rotation&nextWindow=1&windowSeries=yes
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-login-read"]'
+- select_option:
+    selector: '[data-testid="fleet-login-provider"]'
+    value: codex
+- press:
+    selector: '[data-testid="fleet-login-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-login-series-scheduled"]'
+- assert_not_visible: '[data-testid="fleet-login-unschedule"]'
+- assert_not_visible: '[data-testid="fleet-login-series-approve"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-series-health"]'
+    contains: fresh check at expiry
+- assert_text:
+    selector: '[data-testid="fleet-login-series-scheduled"]'
+    contains: 3 remaining
+- press:
+    selector: '[data-testid="fleet-login-series-cancel"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: codex
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '2019-01-01T00:00:00.000Z'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Revision 4
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Revision 5
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Revision 6
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: leaves the current login unchanged
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-login-series-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-active"]'
+    contains: Revision 3
+- press:
+    selector: '[data-testid="fleet-login-series-cancel"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Revision 6
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-login-result"]'
+    contains: Change not confirmed
+- assert_not_visible: '[data-testid="fleet-login-series-cancel"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=account-rotation&nextWindow=1&windowSeries=changed
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-login-read"]'
+- select_option:
+    selector: '[data-testid="fleet-login-provider"]'
+    value: codex
+- press:
+    selector: '[data-testid="fleet-login-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-login-series-scheduled"]'
+- assert_not_visible: '[data-testid="fleet-login-unschedule"]'
+- assert_not_visible: '[data-testid="fleet-login-series-approve"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-series-health"]'
+    contains: could not be verified
+- assert_enabled: '[data-testid="fleet-login-series-cancel"]'
+- press:
+    selector: '[data-testid="fleet-login-series-cancel"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Revision 6
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-login-series-cancel"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=account-rotation&nextWindow=1&windowSeries=gap
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-login-read"]'
+- press:
+    selector: '[data-testid="fleet-login-read"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-login-result"]'
+    contains: Could not verify
+- assert_not_visible: '[data-testid="fleet-login-series"]'
+- assert_not_visible: '[data-testid="fleet-login-active"]'
+- assert_enabled: '[data-testid="fleet-login-read"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Choose only consecutive future logins. Withdrawing one invalidates all later approvals.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-BTN-03
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 8
+    - 17
+    - 21
+    - 25
+    - 27
+    - 29
+    - 32
+    - 35
+    - 38
+    - 42
+    - 43
+    - 45
+    checkpoints:
+    - step: 3
+      expectation: The isolated profile is ready.
+    - step: 5
+      expectation: Use the original owner window.
+    - step: 7
+      expectation: The owner has access to provider accounts.
+    - step: 9
+      expectation: A second, separate group review is offered.
+    - step: 10
+      expectation: Preserve the current identity.
+    - step: 11
+      expectation: Check the scope.
+    - step: 12
+      expectation: Start with no approval.
+    - step: 13
+      expectation: A group never preselects one appointment.
+    - step: 14
+      expectation: Future revisions are ineligible for immediate use.
+    - step: 15
+      expectation: No skipping ahead.
+    - step: 16
+      expectation: Only the next unapproved revision can be added.
+    - step: 18
+      expectation: Check the exact prefix length.
+    - step: 19
+      expectation: Require at least two approvals.
+    - step: 20
+      expectation: Only the next unapproved revision can be added.
+    - step: 22
+      expectation: Check the exact prefix length.
+    - step: 23
+      expectation: Require at least two approvals.
+    - step: 24
+      expectation: No skipping ahead.
+    - step: 26
+      expectation: Check the exact prefix length.
+    - step: 28
+      expectation: Check the exact prefix length.
+    - step: 30
+      expectation: Check the exact prefix length.
+    - step: 31
+      expectation: No skipping ahead.
+    - step: 33
+      expectation: Check the exact prefix length.
+    - step: 34
+      expectation: Only the next unapproved revision can be added.
+    - step: 36
+      expectation: Check the exact prefix length.
+    - step: 37
+      expectation: Require at least two approvals.
+    - step: 39
+      expectation: Remove all later approvals.
+    - step: 40
+      expectation: Previously checked later revisions cannot be used.
+    - step: 41
+      expectation: One approval is insufficient.
+    - step: 44
+      expectation: A single selection clears all group decisions.
+    - step: 46
+      expectation: Switching back requires fresh choices.
+    results:
+    - 3
+    - 5
+    - 7
+    - 9
+    - 10
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 18
+    - 19
+    - 20
+    - 22
+    - 23
+    - 24
+    - 26
+    - 28
+    - 30
+    - 31
+    - 33
+    - 34
+    - 36
+    - 37
+    - 39
+    - 40
+    - 41
+    - 44
+    - 46
+  - id: R2
+    requirement: Inspect two selected revisions, dismiss the dialog and handle an uncertain write without replay.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-BTN-03
+    actions:
+    - 47
+    - 48
+    - 49
+    - 60
+    - 63
+    - 66
+    - 70
+    checkpoints:
+    - step: 50
+      expectation: Inspect all selected windows before submission.
+    - step: 51
+      expectation: Check the provider, both replacements, start, end and failure rule.
+    - step: 52
+      expectation: Check the provider, both replacements, start, end and failure rule.
+    - step: 53
+      expectation: Check the provider, both replacements, start, end and failure rule.
+    - step: 54
+      expectation: Check the provider, both replacements, start, end and failure rule.
+    - step: 55
+      expectation: Check the provider, both replacements, start, end and failure rule.
+    - step: 56
+      expectation: Check the provider, both replacements, start, end and failure rule.
+    - step: 57
+      expectation: Check the provider, both replacements, start, end and failure rule.
+    - step: 58
+      expectation: Check the provider, both replacements, start, end and failure rule.
+    - step: 59
+      expectation: Start on cancel.
+    - step: 61
+      expectation: Dismissal restores the original review button.
+    - step: 62
+      expectation: No appointment is created by dismissing review.
+    - step: 64
+      expectation: Inspect all selected windows before submission.
+    - step: 65
+      expectation: The approved subset is unchanged.
+    - step: 67
+      expectation: An absent native receipt cannot confirm an appointment.
+    - step: 68
+      expectation: Clear the submitted group.
+    - step: 69
+      expectation: Do not claim successful scheduling.
+    - step: 71
+      expectation: A fresh read has no approvals.
+    - step: 72
+      expectation: The original window remains functional.
+    results:
+    - 50
+    - 51
+    - 52
+    - 53
+    - 54
+    - 55
+    - 56
+    - 57
+    - 58
+    - 59
+    - 61
+    - 62
+    - 64
+    - 65
+    - 67
+    - 68
+    - 69
+    - 71
+    - 72
+  - id: R3
+    requirement: Check the original date and all remaining windows when cancelling a verified series.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-BTN-03
+    actions:
+    - 73
+    - 75
+    - 77
+    - 79
+    - 80
+    - 86
+    - 94
+    - 97
+    - 100
+    checkpoints:
+    - step: 74
+      expectation: The isolated profile is ready.
+    - step: 76
+      expectation: Use the original owner window.
+    - step: 78
+      expectation: The owner has access to provider accounts.
+    - step: 81
+      expectation: The earlier approval is visible.
+    - step: 82
+      expectation: The ordinary single cancellation cannot cancel a group.
+    - step: 83
+      expectation: Do not stack another schedule.
+    - step: 84
+      expectation: New dispatches still require all matching signatures.
+    - step: 85
+      expectation: The list includes all remaining appointments.
+    - step: 87
+      expectation: Inspect every remaining replacement.
+    - step: 88
+      expectation: Check the original approval and scope before withdrawal.
+    - step: 89
+      expectation: Check the original approval and scope before withdrawal.
+    - step: 90
+      expectation: Check the original approval and scope before withdrawal.
+    - step: 91
+      expectation: Check the original approval and scope before withdrawal.
+    - step: 92
+      expectation: Check the original approval and scope before withdrawal.
+    - step: 93
+      expectation: Check the original approval and scope before withdrawal.
+    - step: 95
+      expectation: Return to the original group after dismissal.
+    - step: 96
+      expectation: The original login is still current.
+    - step: 98
+      expectation: Inspect every remaining replacement.
+    - step: 99
+      expectation: The cancellation includes the entire remaining group.
+    - step: 101
+      expectation: No automatic retry after an uncertain cancellation.
+    - step: 102
+      expectation: A new inspection is required.
+    - step: 103
+      expectation: The original window remains functional.
+    results:
+    - 74
+    - 76
+    - 78
+    - 81
+    - 82
+    - 83
+    - 84
+    - 85
+    - 87
+    - 88
+    - 89
+    - 90
+    - 91
+    - 92
+    - 93
+    - 95
+    - 96
+    - 98
+    - 99
+    - 101
+    - 102
+    - 103
+  - id: R4
+    requirement: Keep cancellation available if a later file can no longer be verified.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-BTN-03
+    actions:
+    - 104
+    - 106
+    - 108
+    - 110
+    - 111
+    - 117
+    - 120
+    checkpoints:
+    - step: 105
+      expectation: The isolated profile is ready.
+    - step: 107
+      expectation: Use the original owner window.
+    - step: 109
+      expectation: The owner has access to provider accounts.
+    - step: 112
+      expectation: The earlier approval is visible.
+    - step: 113
+      expectation: The ordinary single cancellation cannot cancel a group.
+    - step: 114
+      expectation: Do not stack another schedule.
+    - step: 115
+      expectation: Explain the risk before the first change.
+    - step: 116
+      expectation: The original approver may still withdraw the remainder.
+    - step: 118
+      expectation: Inspect every remaining replacement.
+    - step: 119
+      expectation: The cancellation includes the entire remaining group.
+    - step: 121
+      expectation: Keep the damaged schedule in view.
+    - step: 122
+      expectation: The original window remains functional.
+    results:
+    - 105
+    - 107
+    - 109
+    - 112
+    - 113
+    - 114
+    - 115
+    - 116
+    - 118
+    - 119
+    - 121
+    - 122
+  - id: R5
+    requirement: Refuse the entire list on a gap of one millisecond and leave the owner able to retry.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-SEL-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-BTN-03
+    actions:
+    - 123
+    - 125
+    - 127
+    - 129
+    checkpoints:
+    - step: 124
+      expectation: The isolated profile is ready.
+    - step: 126
+      expectation: Use the original owner window.
+    - step: 128
+      expectation: The owner has access to provider accounts.
+    - step: 130
+      expectation: Withhold invalid dates and identities.
+    - step: 131
+      expectation: No partial approval.
+    - step: 132
+      expectation: Invalid history cannot produce an active identity.
+    - step: 133
+      expectation: Allow another read.
+    - step: 134
+      expectation: The original window remains functional.
+    results:
+    - 124
+    - 126
+    - 128
+    - 130
+    - 131
+    - 132
+    - 133
+    - 134
+  visual:
+  - check: Review UTC dates and all seven keyboard controls in the main window.
+    method: manual
+    reason: Check English and Chinese, font endpoints, both themes, narrow wrapping, focus after cancellation, IME and menu ownership.
+  native:
+  - check: Verify the original account and each real transition.
+    method: external
+    reason: Run native_agent_approved_series_continues_after_reopen_without_changing_past_logins with a disposable Linux profile.
+      Retain the matched binaries, runner, profile restart, original approval, two distinct activations and all ordered events.
+      Signing authorities and seeds in the driver are fixtures.
+  - check: Verify the original account and each real transition.
+    method: external
+    reason: Recheck an independently provisioned account. Preserve existing pins, exact windows and main-window consent. Test lock,
+      removal, overlapping dates, slot substitution, scheduler delay, cancellation and a later write failing. Keep only safe audit
+      and release evidence.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

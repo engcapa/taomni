@@ -74,6 +74,7 @@ impl History {
                     next: item.clone(),
                     expires: start + 100,
                     window_start: None,
+                    series: None,
                 });
                 persist(&s, &chosen, start - 20, true).unwrap();
                 let seq = event(&s, PROVIDER, "provider.rotation_scheduled", start - 20).unwrap();
@@ -222,6 +223,7 @@ fn r556_manual_a_b_a_and_reselecting_the_same_identity_do_not_restore_an_old_app
         next: login(2),
         expires: 400,
         window_start: None,
+        series: None,
     });
     persist(&h.s, &pending, 270, true).unwrap();
     assert!(h.inspect().is_err());

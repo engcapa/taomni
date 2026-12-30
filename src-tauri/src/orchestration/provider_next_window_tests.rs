@@ -345,3 +345,6 @@ fn r821_failed_event_rolls_back_the_plan_its_target_pin_and_the_selection() {
 
 #[path = "provider_window_history_tests.rs"]
 mod history;
+
+#[path = "provider_series_tests.rs"]
+mod sequence;

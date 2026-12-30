@@ -586,6 +586,9 @@ jobs:
           timeout 5m cargo test --locked --lib native_agent_cross_project_login_rotation_rechecks_the_original_private_documents -- --ignored --test-threads=1 2>&1 | tee ../evidence/linux-account-rotations.log
           grep -F 'native_agent_cross_project_login_rotation_rechecks_the_original_private_documents ... ok' ../evidence/linux-account-rotations.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/linux-account-rotations.log
+          timeout 5m cargo test --locked --lib native_agent_approved_series_continues_after_reopen_without_changing_past_logins -- --ignored --test-threads=1 2>&1 | tee ../evidence/linux-account-successors.log
+          grep -F 'native_agent_approved_series_continues_after_reopen_without_changing_past_logins ... ok' ../evidence/linux-account-successors.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/linux-account-successors.log
           timeout 5m cargo test --locked --lib native_agent_scheduled_window_matches_real_rotation_and_both_period_layouts -- --ignored --test-threads=1 2>&1 | tee ../evidence/linux-account-future-start.log
           grep -F 'native_agent_scheduled_window_matches_real_rotation_and_both_period_layouts ... ok' ../evidence/linux-account-future-start.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/linux-account-future-start.log

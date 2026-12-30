@@ -2,7 +2,7 @@
 //! schedule and the actual successful substitution to their original
 //! selection revisions in the same transactions. Never retain credentials,
 //! signed documents, account names or slot names in this private history.
-use super::{Rollover, Selection, hash, instance_key, invalid};
+use super::{Rollover, Selection, hash, instance_key, invalid, series::Series};
 use crate::orchestration::{
     billing_admission::Login, contract::OrchestrationError, store::OrchestrationStore,
 };
@@ -36,6 +36,8 @@ struct Plan {
     window_start: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     window_review: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    series: Option<Series>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -87,7 +89,7 @@ fn selection_hash(selection: &Selection) -> String {
     hash(&json!(["taomni.provider.scheduled-login.v1", selection]))
 }
 
-pub(super) fn scheduled(
+pub(in super::super) fn scheduled(
     s: &OrchestrationStore,
     selection: &Selection,
     previous: Option<String>,
@@ -113,6 +115,7 @@ pub(super) fn scheduled(
         selection: selection_hash(selection),
         window_start: next.window_start,
         window_review: None,
+        series: next.series.clone(),
     };
     row.window_review = row.reviewed_window();
     put(s, &format!("{PLAN}{}", selection.revision), &row, now)
@@ -149,12 +152,12 @@ impl Pending {
         result: &Selection,
         now: i64,
         seq: u64,
-    ) -> Result<()> {
+    ) -> Result<Option<String>> {
         // A schedule made before this feature still activates normally.
         // It can never acquire a newly inferred historical witness.
         let Some((plan, when)) = read::<Plan>(s, &format!("{PLAN}{}", self.scheduled_id))? else {
             return if self.window_start.is_none() {
-                Ok(())
+                Ok(None)
             } else {
                 Err(invalid())
             };
@@ -176,7 +179,8 @@ impl Pending {
             at: now,
             seal: seal(&plan, result, seq, now),
         };
-        put(s, &format!("{APPLIED}{}", result.revision), &row, now)
+        put(s, &format!("{APPLIED}{}", result.revision), &row, now)?;
+        Ok(Some(row.seal))
     }
 }
 
@@ -385,6 +389,7 @@ pub(in crate::orchestration) fn review(
                 next: next.login.clone(),
                 expires: plan.expires,
                 window_start: plan.window_start,
+                series: plan.series.clone(),
             }),
         };
         if plan.scheduled_id != step.scheduled_id

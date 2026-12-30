@@ -192,18 +192,21 @@ pub(super) fn login_identity(
 
 /// For the dedicated succession review only. This must never be used by
 /// an active-login query or by dispatch admission.
-pub(super) fn next_login(
+pub(super) fn future_login(
     profile: &Path,
     provider: &str,
     slot: &str,
     now: i64,
     deadline: i64,
-) -> Result<SignedLogin, OrchestrationError> {
+) -> Result<(i64, SignedLogin), OrchestrationError> {
     let (path, revision) = login_seed(profile, provider, Some(slot))?.ok_or_else(unavailable)?;
     let bytes = read_seed(&path, &revision)?;
-    let (identity, witness, expires) =
-        super::billing_identity::next_seed_window(&path, provider, &bytes, now, deadline)?;
-    signed_login(provider, Some(slot), &bytes, identity, witness, expires)
+    let (identity, witness, start, expires) =
+        super::billing_identity::future_seed_window(&path, provider, &bytes, now, deadline)?;
+    Ok((
+        start,
+        signed_login(provider, Some(slot), &bytes, identity, witness, expires)?,
+    ))
 }
 
 fn signed_login(

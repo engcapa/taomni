@@ -5,21 +5,23 @@ import { useT } from "../../lib/i18n";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import {
-  matches, nextWindowApplied, recheckApplied, rotationApplied, sameIdentity,
+  matches, nextWindowApplied, recheckApplied, rotationApplied, sameIdentity, seriesApplied,
   type Catalog, type Identity, type NextWindow, type Provider,
 } from "../../lib/orchestration/providerAccounts";
 import { FleetAccountEvidence } from "./FleetAccountEvidence";
+import { FleetProviderSeries } from "./FleetProviderSeries";
 import { FleetProviderLimit } from "./FleetProviderLimit";
 import { useDeadline } from "./FleetApproval";
 import { usd } from "./budgetPeriod";
 import { Button } from "../ui/Button";
 
 export function FleetProviderAccounts({ disabled }: { disabled: boolean }) {
-  const { generation, connected, capabilities, windowLabel } = useOrchestrationStore();
+  const { generation, connected, capabilities, windowLabel, subscriptionId } = useOrchestrationStore();
   const epoch = useVaultStore((state) => state.securityEpoch);
   const locked = useVaultStore((s) => s.state === "locked" || s.requiresUnlock || s.transitionPending);
   if (locked || !connected || windowLabel !== "main" || !generation || !capabilities.includes("provider.accounts")) return null;
-  return <AccountSettings key={JSON.stringify([generation, epoch, capabilities.includes("model.gemini"), capabilities.includes("provider.nextWindow")])}
+  return <AccountSettings key={JSON.stringify([generation, epoch, subscriptionId, capabilities.includes("model.gemini"),
+    capabilities.includes("provider.nextWindow"), capabilities.includes("provider.windowSeries")])}
     generation={generation} disabled={disabled} />;
 }
 
@@ -28,6 +30,8 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
   const gemini = useOrchestrationStore((s) => s.capabilities.includes("model.gemini"));
   const evidence = useOrchestrationStore((s) => s.capabilities.includes("provider.accountEvidence"));
   const upcoming = useOrchestrationStore((s) => s.capabilities.includes("provider.nextWindow"));
+  const series = useOrchestrationStore((s) => s.capabilities.includes("provider.windowSeries"));
+  const subscription = useOrchestrationStore((s) => s.subscriptionId);
   const [future, setFuture] = useState("");
   const [provider, setProvider] = useState<Provider>("claude-code");
   const [report, setReport] = useState<Catalog>();
@@ -196,24 +200,38 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
     });
   }
 
-  async function scheduleNext() {
-    if (!report || !upcoming || !staged || !current || plan || pending.current || disabled || passed || document.hidden) return;
+  async function scheduleNext(rows?: NextWindow[], cancel = false) {
+    if (!report || !upcoming || pending.current || disabled || document.hidden || (rows && !series)) return;
+    const first = rows?.[0] ?? staged;
+    if (!first || (cancel ? !rows || !plan?.series : !current || plan || passed)) return;
     const controller = new AbortController();
     nextDecision.current = controller;
     pending.current = true;
-    const usable = () => accountLive(controller) && useOrchestrationStore.getState().capabilities.includes("provider.nextWindow");
-    const title = t("orchestration.loginFutureBook");
+    const usable = () => {
+      const state = useOrchestrationStore.getState();
+      return accountLive(controller) && state.subscriptionId === subscription
+        && state.capabilities.includes("provider.nextWindow")
+        && (!rows || state.capabilities.includes("provider.windowSeries"));
+    };
+    const title = t(cancel ? "orchestration.loginSeriesCancel" : rows
+      ? "orchestration.loginSeriesReview" : "orchestration.loginFutureBook");
     let submitted = false;
     try {
       const confirmed = await confirmAppDialog({
         signal: controller.signal, title, confirmLabel: title, danger: true,
-        message: t("orchestration.loginFutureDecision", {
-          provider, current: describe(current), window: windowText(staged),
+        message: cancel ? t("orchestration.loginSeriesWithdraw", {
+          provider, account: plan!.accountAlias, windows: rows!.map(windowText).join("\n"),
+          at: new Date(plan!.series!.approvedAtMs).toISOString(),
+        }) : rows ? t("orchestration.loginSeriesDecision", {
+          provider, current: describe(current!), windows: rows.map(windowText).join("\n"),
+        }) : t("orchestration.loginFutureDecision", {
+          provider, current: describe(current!), window: windowText(first),
         }),
       });
-      if (!confirmed || !usable() || staged.startsAtMs <= Date.now()) return;
-      const { slotRef, startsAtMs, expiresAtMs } = staged;
-      const action = { kind: "scheduleNext", slotRef, startsAtMs, expiresAtMs };
+      if (!confirmed || !usable() || (!cancel && first.startsAtMs <= Date.now())) return;
+      const { slotRef, startsAtMs, expiresAtMs } = first;
+      const action = cancel ? { kind: "cancelSeries", windows: rows, approvedAtMs: plan!.series!.approvedAtMs }
+        : rows ? { kind: "scheduleSeries", windows: rows } : { kind: "scheduleNext", slotRef, startsAtMs, expiresAtMs };
       setBusy("select");
       reset();
       submitted = true;
@@ -221,12 +239,13 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
         request: { generation, provider, rotate: { action, review: report.review, confirmed } },
       });
       if (!active.current) return;
-      if (!usable() || Date.now() >= startsAtMs || !nextWindowApplied(report, reply, staged)) {
+      if (!usable() || (!cancel && Date.now() >= startsAtMs)
+        || !(rows ? seriesApplied(report, reply, rows, cancel) : nextWindowApplied(report, reply, first))) {
         setStatus("unknown");
         return;
       }
       setReport(reply);
-      setStatus("planned");
+      setStatus(cancel ? "cancelled" : "planned");
     } catch {
       if (active.current) setStatus(submitted ? "unknown" : "failed");
     } finally {
@@ -237,7 +256,7 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
   }
 
   async function rotate(next?: Identity) {
-    if (!report || pending.current || disabled || (next ? !next.rotateAtMs || expired || plan : !plan)) return;
+    if (!report || plan?.series || pending.current || disabled || (next ? !next.rotateAtMs || expired || plan : !plan)) return;
     const at = next?.rotateAtMs ?? plan?.atMs;
     if (!at) return;
     const title = t(next ? "orchestration.loginSchedule" : "orchestration.loginUnschedule");
@@ -311,9 +330,9 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
         </p>}
         {!plan.available && !plan.nextWindow && <p role="alert">{t("orchestration.loginReplacementMissing")}</p>}
         {due && <p role="status">{t("orchestration.loginDue")}</p>}
-        <Button data-testid="fleet-login-unschedule" onClick={() => void rotate()}>
+        {!plan.series && <Button data-testid="fleet-login-unschedule" onClick={() => void rotate()}>
           {t("orchestration.loginUnschedule")}
-        </Button>
+        </Button>}
       </>}
       {!plan && report.items.some((item) => !item.active) && <>
         <label className="block">{t("orchestration.loginTarget")}
@@ -360,6 +379,9 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
           {t("orchestration.loginFutureBook")}
         </Button>
       </div>}
+      {series && upcoming && !selected && !future && <FleetProviderSeries
+        key={report.review} report={report} expired={passed} describe={windowText}
+        decide={(rows, cancel) => void scheduleNext(rows, cancel)} />}
       {evidence && !busy && !disabled && (current || candidate) && <FleetAccountEvidence
         key={JSON.stringify([report.review, candidate?.slotRef])} catalog={report} current={current} candidate={candidate} />}
     </>}

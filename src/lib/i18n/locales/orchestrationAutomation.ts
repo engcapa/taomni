@@ -1,3 +1,4 @@
+import { loginSeriesEN, loginSeriesZHCN } from "./orchestrationLoginSeries";
 import { devProfilesEN, devProfilesZHCN } from "./orchestrationDevProfiles";
 import { subCoordinatorEN, subCoordinatorZHCN } from "./orchestrationSubCoordinator";
 import { acpOutputEN, acpOutputZHCN } from "./orchestrationAcpOutput";
@@ -33,6 +34,7 @@ import { ptyEN, ptyZHCN } from "./orchestrationPty";
 
 export const automationEN = {
   ...limitEN,
+  ...loginSeriesEN,
   ...devProfilesEN,
   ...subCoordinatorEN,
   ...acpOutputEN,
@@ -314,6 +316,7 @@ export const automationEN = {
 
 export const automationZHCN = {
   ...limitZHCN,
+  ...loginSeriesZHCN,
   ...devProfilesZHCN,
   ...subCoordinatorZHCN,
   ...acpOutputZHCN,

@@ -233,6 +233,7 @@ export function subscriptionFixture(
         ...(new URLSearchParams(location.search).get("responsesJson") === "1" ? ["model.responsesJson"] : [])] : [])] } : {}),
     ...(fixture === "account-review" || fixture === "account-rotation" ? { windowLabel: "main",
       capabilities: ["provider.accounts", ...evidence,
+        ...(new URLSearchParams(window.location.search).has("windowSeries") ? ["provider.windowSeries"] : []),
         ...(new URLSearchParams(window.location.search).has("nextWindow") ? ["provider.nextWindow"] : [])] } : {}),
     ...(usagePricingFixture() ? { capabilities: ["usage-ledger",
       ...(new URLSearchParams(window.location.search).get("settlement") ? ["billing.settlement"] : [])] } : {}),

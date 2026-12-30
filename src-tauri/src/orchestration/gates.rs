@@ -434,6 +434,7 @@ impl OrchestrationStore {
                 "provider.accounts".into(),
                 #[cfg(target_os = "linux")]
                 "provider.nextWindow".into(),
+                "provider.windowSeries".into(),
                 #[cfg(target_os = "linux")]
                 "provider.accountEvidence".into(),
                 #[cfg(target_os = "linux")]

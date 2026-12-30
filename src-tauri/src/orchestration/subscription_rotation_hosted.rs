@@ -353,3 +353,73 @@ fn native_agent_cross_project_login_rotation_rechecks_the_original_private_docum
         assert!(!raw.contains(key));
     }
 }
+
+#[test]
+#[ignore = "Hosted Linux with actual time, private credentials and a persistent profile restart"]
+fn native_agent_approved_series_continues_after_reopen_without_changing_past_logins() {
+    assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+    let folder = tempfile::tempdir().unwrap();
+    let profile = folder.path().canonicalize().unwrap().join("profile");
+    crate::orchestration::store::snapshot::Directory::create(&profile).unwrap();
+    let f = Fixture::new();
+    let owner = OrchestrationService::open_persistent(&profile, "generation-a").unwrap();
+    let old = f.identity();
+    let mut b = old.clone();
+    b["generation"] = json!(4);
+    b["proofId"] = json!("replacement-4");
+    let mut c = old.clone();
+    c["generation"] = json!(5);
+    c["proofId"] = json!("replacement-5");
+    let start = now_ms() + 10_000;
+    let second = start + 12_000;
+    install(&profile, &f, &old, None, b"one", 0, start);
+    install(&profile, &f, &b, Some("future-b"), b"two", start, second);
+    install(
+        &profile,
+        &f,
+        &c,
+        Some("future-c"),
+        b"three",
+        second,
+        second + 600_000,
+    );
+    let before = choose(&owner, json!({}));
+    let windows = &before["windowSeries"];
+    assert_eq!(windows.as_array().unwrap().len(), 2);
+    let booked = choose(
+        &owner,
+        json!({"rotate":{"confirmed":true,"review":before["review"],
+        "action":{"kind":"scheduleSeries","windows":windows}}}),
+    );
+    let reviewed = &booked["rotation"]["series"];
+    assert_eq!(reviewed["windows"], *windows);
+    assert_eq!(reviewed["verified"], true);
+    assert_eq!(booked["items"][0]["credentialGeneration"], "3");
+    after(start);
+    owner
+        .commit(|s| billing_admission::claim(s, true, now_ms()).map(drop))
+        .unwrap();
+    drop(owner);
+    let owner = OrchestrationService::open_persistent(&profile, "generation-a").unwrap();
+    let middle = choose(&owner, json!({}));
+    assert_eq!(middle["items"][0]["credentialGeneration"], "4");
+    let plan = &middle["rotation"]["series"];
+    assert_eq!(plan["verified"], true);
+    assert_eq!(plan["windows"], json!([windows[1]]));
+    assert_eq!(plan["approvedAtMs"], reviewed["approvedAtMs"]);
+    after(second);
+    owner
+        .commit(|s| billing_admission::claim(s, true, now_ms()).map(drop))
+        .unwrap();
+    let end = choose(&owner, json!({}));
+    assert!(end["rotation"].is_null());
+    assert_eq!(end["items"][0]["credentialGeneration"], "5");
+    let s = owner.store_guard().unwrap();
+    let seq:String=s.conn.query_row("SELECT group_concat(event_type,',') FROM
+       (SELECT event_type FROM events WHERE entity_id=?1 AND event_type LIKE 'provider.rotation_%' ORDER BY seq)",
+      [PROVIDER],|r|r.get(0)).unwrap();
+    assert_eq!(
+        seq,
+        "provider.rotation_scheduled,provider.rotation_applied,provider.rotation_scheduled,provider.rotation_applied"
+    );
+}

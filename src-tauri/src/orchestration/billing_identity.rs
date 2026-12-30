@@ -228,26 +228,31 @@ pub(super) fn verify_seed_window(
     )))
 }
 
-// Only a schedule may inspect a not-yet-active proof. Its signed beginning
-// must be exactly the current proof's signed expiry. Never shift the clock
-// used by the active login, manifest reader, billing or dispatch paths.
+// Only succession review may inspect a future proof. Return its authenticated
+// start to the caller, which must join adjacent windows exactly. Never shift
+// the clock used for live login, manifest, billing or dispatch checks.
 #[cfg(target_os = "linux")]
-pub(super) fn next_seed_window(
+pub(super) fn future_seed_window(
     path: &Path,
     provider: &str,
     seed: &[u8],
     now: i64,
     deadline: i64,
-) -> Result<(Identity, String, i64), OrchestrationError> {
+) -> Result<(Identity, String, i64, i64), OrchestrationError> {
     let (credential, witness) = bound_document(path, provider, seed)?.ok_or_else(invalid)?;
     if now < 0
         || now >= deadline
-        || credential.valid_from_ms != deadline
+        || credential.valid_from_ms < deadline
         || credential.valid_until_ms > 8_640_000_000_000_000
     {
         return Err(invalid());
     }
-    Ok((credential.identity, witness, credential.valid_until_ms))
+    Ok((
+        credential.identity,
+        witness,
+        credential.valid_from_ms,
+        credential.valid_until_ms,
+    ))
 }
 
 #[cfg(target_os = "linux")]
