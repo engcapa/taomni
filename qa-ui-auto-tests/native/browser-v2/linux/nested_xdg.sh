@@ -51,7 +51,12 @@ peers+=("$parent")
 wait_x "$parent"
 bind_peer Xvfb "$parent"
 export WAYLAND_DISPLAY=wayland-qa XDG_SESSION_TYPE=wayland GDK_BACKEND=wayland
-weston --backend=x11 --renderer=pixman --width=1440 --height=900 --no-config \
+modules=()
+if test -e /opt/watch.so || test -e /run/observer; then
+  test "$1" = wayland && test -f /opt/watch.so && test -S /run/observer || exit 4
+  modules+=(--modules=/opt/watch.so)
+fi
+weston "${modules[@]}" --backend=x11 --renderer=pixman --width=1440 --height=900 --no-config \
   --socket="$WAYLAND_DISPLAY" --idle-time=0 --log=/run/qa/weston.log &
 compositor=$!
 peers+=("$compositor")

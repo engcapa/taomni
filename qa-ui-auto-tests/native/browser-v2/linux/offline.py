@@ -1,7 +1,7 @@
 """Launch only a verified QA runtime in an offline mount, network and PID namespace."""
 from __future__ import annotations
 
-from contextlib import nullcontext
+from contextlib import ExitStack, nullcontext
 import json
 import os
 from pathlib import Path
@@ -15,10 +15,11 @@ from build_candidate import HERE
 from control_review import review, save_frames
 from control_scenarios import accepted, actions
 from distribution import digest, regular, require
-from nested_display import isolated_display, MODES
+from nested_display import CLIENT_BASE, MODES, isolated_display
 from runtime_image import check_root
 from runtime_tree import check_tree
 from signed_package import Package, check_install
+from weston_build import observer
 
 
 FONT_POLICY = """<?xml version="1.0"?>
@@ -30,16 +31,6 @@ FONT_POLICY = """<?xml version="1.0"?>
   </selectfont>
 </fontconfig>
 """
-BASE = [
-    "/usr/bin/bwrap", "--unshare-all", "--new-session", "--die-with-parent", "--clearenv",
-    "--ro-bind", "/usr", "/usr",
-    "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
-    "--symlink", "usr/bin", "/bin", "--symlink", "usr/sbin", "/sbin",
-    "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", "/run",
-    "--dir", "/etc", "--ro-bind", "/etc/ld.so.cache", "/etc/ld.so.cache",
-    "--ro-bind", "/etc/fonts", "/etc/fonts", "--setenv", "LANG", "C.UTF-8",
-    "--dir", "/tmp/.X11-unix", "--dir", "/opt",
-]
 
 
 def x11() -> list[str]:
@@ -85,7 +76,7 @@ def private_mounts(root: Path) -> list[str]:
 def check_harness() -> None:
     """Exercise namespace and display setup without mounting or loading any QA image."""
     with tempfile.TemporaryDirectory(prefix="taomni-x11-") as temp:
-        cmd = [*BASE, *x11(), *private_mounts(Path(temp)), "/usr/bin/python3", "-B", "-S", "-c", """
+        cmd = [*CLIENT_BASE, *x11(), *private_mounts(Path(temp)), "/usr/bin/python3", "-B", "-S", "-c", """
 import os, sys
 sys.path.insert(0, '/probe')
 import sandbox_observer as observer
@@ -106,7 +97,7 @@ def check_nested() -> None:
     for mode in MODES:
         with (tempfile.TemporaryDirectory(prefix="taomni-display-") as temp,
               isolated_display(mode) as (mounts, peers)):
-            cmd = [*BASE, *mounts, *private_mounts(Path(temp)),
+            cmd = [*CLIENT_BASE, *mounts, *private_mounts(Path(temp)),
                    "/usr/bin/python3", "-B", "-S", "-c", """
 import ctypes
 import os
@@ -144,7 +135,7 @@ else:
 
 
 def execute(package: Package, runtime: Path, output: Path, topology: str, action: str,
-            backend: str = "Xvfb"):
+            backend: str = "Xvfb", *, tools=None):
     require(action == "control" or action in actions(topology), "unrecognized action")
     stem = topology if action == "control" else topology + "-" + action
     require(backend == "Xvfb" or (action == "control" and backend in MODES), "invalid backend")
@@ -158,14 +149,19 @@ def execute(package: Package, runtime: Path, output: Path, topology: str, action
     require(runtime == package.module / "runtime" / ("linux-" + package.base["sha256"][:20]),
             "not the installed QA runtime")
     check_tree(runtime, package)
-    display = nullcontext((x11(), None)) if backend == "Xvfb" else isolated_display(backend)
-    with (tempfile.TemporaryDirectory(dir=package.root, prefix="session-") as temp,
-          display as (mounts, peers)):
-        cmd = [*BASE, *mounts, *private_mounts(Path(temp)),
+    require(tools is None or backend == "wayland", "unexpected observation")
+    with tempfile.TemporaryDirectory(dir=package.root, prefix="session-") as temp, ExitStack() as stack:
+        monitor = stack.enter_context(observer(tools, runtime / "taomni_cef_qa"))
+        display = nullcontext((x11(), None)) if backend == "Xvfb" else isolated_display(backend, monitor)
+        mounts, peers = stack.enter_context(display)
+        cmd = [*CLIENT_BASE, *mounts, *private_mounts(Path(temp)),
                "--ro-bind", str(runtime), "/opt/taomni-cef-qa",
                "/usr/bin/python3", "-B", "-S", *target]
-        child = subprocess.run(cmd, env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"},
-                               capture_output=True, timeout=100)
+        environment = {"PATH": "/usr/bin:/bin", "LC_ALL": "C"}
+        if monitor:
+            child = monitor.run(cmd, environment)
+        else:
+            child = subprocess.run(cmd, env=environment, capture_output=True, timeout=100)
         require(child.returncode == 0 and 0 < len(child.stdout) < 1024**2,
                 "private CEF control did not complete")
         result = json.loads(child.stdout)
@@ -178,6 +174,8 @@ def execute(package: Package, runtime: Path, output: Path, topology: str, action
         if backend == "wayland":
             require(result["fixtureReleased"] is False and not result["frames"],
                     "unverified native Wayland surface")
+            if monitor:
+                monitor.finish(result)
         if action == "control":
             save_frames(result, Path(temp) / "state", output,
                         prefix="" if backend == "Xvfb" else backend + "-")
@@ -200,8 +198,8 @@ def execute(package: Package, runtime: Path, output: Path, topology: str, action
 
 
 def run_control(package: Package, runtime: Path, output: Path, topology: str,
-                backend: str = "Xvfb") -> dict:
-    result = execute(package, runtime, output, topology, "control", backend)
+                backend: str = "Xvfb", *, tools=None) -> dict:
+    result = execute(package, runtime, output, topology, "control", backend, tools=tools)
     return {
         "backend": backend,
         "topology": topology, "receipt": result["receipt"],

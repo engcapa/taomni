@@ -32,7 +32,7 @@ def source_digests() -> dict:
     }
     for tree in (api / "src", plugins):
         sources.update(tree.rglob("*.rs"))
-    sources.update(path for path in HERE.iterdir() if path.suffix in (".cc", ".h", ".py", ".sh"))
+    sources.update(path for path in HERE.iterdir() if path.suffix in (".c", ".cc", ".h", ".py", ".sh"))
     result = {}
     for path in sorted(sources):
         regular(path)
@@ -98,12 +98,15 @@ def run(cache: Path, output: Path, *, matrix: bool, x11: bool, loss: bool = Fals
                         if nested:
                             report["stage"] = "compositors"
                             report["compositors"] = []
-                            for mode in ("xwayland", "wayland"):
-                                for layout in ("host", "direct"):
-                                    print("Checking isolated compositor", mode, layout, flush=True)
-                                    row = run_control(package, runtime, output, layout, mode)
-                                    report["compositors"].append(row)
-                                    print("Events", row["events"], "blockers", row["blockers"], flush=True)
+                            from weston_build import optional_tools
+                            with optional_tools() as tools:
+                                report["westonTools"] = tools.checked() if tools else None
+                                for mode in ("xwayland", "wayland"):
+                                    for layout in ("host", "direct"):
+                                        print("Checking isolated compositor", mode, layout, flush=True)
+                                        row = run_control(package, runtime, output, layout, mode, tools=tools if mode == "wayland" else None)
+                                        report["compositors"].append(row)
+                                        print("Events", row["events"], "blockers", row["blockers"], flush=True)
                             report["compositorsPassed"] = all(
                                 not item["blockers"] for item in report["compositors"])
                         if loss:

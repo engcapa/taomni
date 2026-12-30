@@ -20,6 +20,7 @@ from control_scenarios import accepted, actions
 from distribution import regular, require
 from installer_binary import PREFIX, PROFILE, TESTS
 from probe import source_digests
+from weston_evidence import check_observation
 from runtime_image import CLIENT, HOST
 from signed_package import NEXT, REVIEWED, VERSION
 from x11_surface import HEIGHT, WIDTH, marker, png
@@ -194,6 +195,11 @@ def reconcile(directory: Path, expected: str) -> dict:
                 peers = {"Xvfb", "weston"} | ({"Xwayland"} if backend == "xwayland" else set())
                 require(raw["display"]["backend"] == backend and set(raw["display"]["peers"]) == peers,
                         "missing compositor evidence")
+            if backend == "wayland" and data["westonTools"] is not None:
+                check_observation(raw)
+                require(raw["weston"]["tool"] == data["westonTools"], "changed compositor observer")
+            else:
+                require("weston" not in raw, "unexpected observer")
             for phase, frame in raw["frames"].items():
                 require(phase in ("blank", "fixture"), "wrong frame name")
                 if frame["observed"]:

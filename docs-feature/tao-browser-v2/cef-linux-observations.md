@@ -283,3 +283,26 @@ All six acknowledged close and left no owned process before cleanup. Each of the
 [Independent replay](#linux-control-matrix) checked 196 source inputs and 33 files against the separately recorded digest of `cef-lifecycle6/receipt.json`, SHA-256 `46de330dbded6ec5c6759c0fa3b237ae9a90ef2db5fb7af895207e2ca440edec`. The installer SHA-256 remained `d4122aba825b26470a236204390780d4a14568931fffbd92459209e51e9d0dab`. Empty-profile install, 11 materialization refusals, signed update, three rollback refusals, exact rollback, uninstall and data retention passed.
 
 All 18 supervision controls passed in this run. The host startup and heartbeat deadlines fired at 25,026.35 and 3,010.73 ms. Direct recorded 25,037.45 and 3,015.63 ms. Preserve the earlier [unconfirmed direct parent-death signal](#linux-wayland-views). The probe exited 1 after cleanup. G-CEF-01 remains blocked.
+
+<a id="linux-weston-witness"></a>
+## Native Wayland buffer ownership · 2026-12-30
+
+The [Views control](#linux-wayland-views) acknowledged close without proof of its buffer contents. The optional observer now runs in a dedicated Weston 14.0.2 compositor outside the CEF namespace. Set `BV2_QA_WESTON_HEADERS` to the trusted `usr/include/libweston-14` directory. Here the headers came from Debian `libweston-14-dev 14.0.2-1` (package SHA-256 `c543a6784fedee000a4b6f4edf0cf8d38611574cc1cd4e3610eac0fb6374a45a`). Keep the QA sysroot and compiler prerequisites from the earlier [nested runs](#linux-control-matrix).
+
+The observer checks the compositor's credentials on a local packet socket, the client socket's pidfd, the owner's executable, start time and namespace PID, and a sealed 1,600,000-byte buffer. Each record includes the sequence number, geometry, surface multiplicity and digest. No CEF path receives the monitoring endpoint. The three browser samples have to agree with the local PID and start time. These are samples of the mapped client buffer. Final desktop composition and input delivery are separate checks. Even a matching digest leaves `wayland-surface-unverified` in effect.
+
+- The early second calibration lost evidence while shutting down. A regression reproduced an owner disappearing before the last read. The recorder now finishes before the synthetic client receives the stop command. The nine consecutive paired calibrations in `linux-weston-series-b` and all 92 local contract tests passed.
+- In `cef-lifecycle7`, the compositor module `dcf8c74d8351bd0149d6ca5e83386aef877cb7b72ecbd2c09833cdcdd977eef8` observed five solid-white frames and five one-pixel controls from `1d88e050647bf2d609c6bc346a8f06dcc6e2603990f869be26681004a5f978fb`. The two SHA-256 values were `f4898dae4a8147cb639ed7f53f0ba6a130d9283f51b7899123cc1e8f82a2bdd8` and `2a23969df5a1f684df911c1681d370ca5820ef8e699004cf2779d165b66e269d`.
+- With the unchanged [signed candidate](#linux-gpu-early), each Wayland entry had one mapped main surface, one output, and a stable client identity consistent with all three samples. Host recorded seven frames (28–34), all `48e70632a6dc2f7f2a93e9f3a867c469b2ff5e9ca4b326b2d5b3a298e1d5ff5e`. Direct recorded `7fc6d747fe8322fe1a127810fb23d30f2fbf48c1050357216c257a0fd4cb9c0c` at 26 followed by four frames matching the host. Neither sequence matched the expected white buffer. Both failed the pixel comparison. No changed reference or admission exception.
+
+| Display | Host ms | Direct ms | Three pongs each | White checks | Fixed page |
+| --- | ---: | ---: | --- | --- | --- |
+| X11 | 3431.20 | 4663.16 | yes | 2/2 | withheld |
+| XWayland | 2976.98 | 3086.79 | yes | 2/2 | withheld |
+| Wayland | 3287.58 | 2822.53 | yes | 0/2 | withheld |
+
+All six reported a normal stop and exit code 0 without pre-cleanup residue. Of 18 snapshots, 15 included a GPU row with an extra filter. One Wayland direct network observation had only the initial filter. The other 17 network observations recorded two. All GPU and network rows shared the outer PID, user and network namespaces. The 31 unknown roles, 18 explicit zygote exclusions, 12 renderer rows with a refused feature switch and incomplete histories still prevent fixture admission.
+
+The Wayland monitor never supplies the regular blank-frame authorization record. The independent check still reports `blank-owner` and `wayland-surface-unverified` where applicable. Distinguish a verified buffer owner from verified page contents.
+
+The independent replay of `774e5e31ed155a878e25922af1aaf187681ceec807ef591fc3dfabd711160eba` matched all 202 source inputs and 33 files. The QA signature and installation checks, update, rollback, retained data, uninstall and cleanup passed with installer `d4122aba825b26470a236204390780d4a14568931fffbd92459209e51e9d0dab`. All 18 supervision controls passed. For host and direct respectively, heartbeat stalls expired after 3,000.89 and 3,003.26 ms, startup stalls after 25,008.94 and 25,025.27 ms. The two live post-blank controller losses drained after 72.01 and 60.12 ms. This does not explain the previous [unconfirmed owner signal](#linux-wayland-views). Probe exit 1 is retained. G-CEF-01 remains blocked.

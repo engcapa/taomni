@@ -21,6 +21,18 @@ MODES = ("xwayland", "wayland")
 WAYLAND = "/run/bv2-wayland"
 
 
+CLIENT_BASE = [
+    "/usr/bin/bwrap", "--unshare-all", "--new-session", "--die-with-parent", "--clearenv",
+    "--ro-bind", "/usr", "/usr",
+    "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
+    "--symlink", "usr/bin", "/bin", "--symlink", "usr/sbin", "/sbin",
+    "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", "/run",
+    "--dir", "/etc", "--ro-bind", "/etc/ld.so.cache", "/etc/ld.so.cache",
+    "--ro-bind", "/etc/fonts", "/etc/fonts", "--setenv", "LANG", "C.UTF-8",
+    "--dir", "/tmp/.X11-unix", "--dir", "/opt",
+]
+
+
 def server_command(work: Path, mode: str) -> list[str]:
     require(mode in MODES and os.getuid() > 0, "unknown compositor or privileged user")
     runtime = ["--ro-bind", "/usr", "/usr"]
@@ -111,14 +123,19 @@ def bindings(work: Path, mode: str) -> list[str]:
 
 
 @contextmanager
-def isolated_display(mode: str):
+def isolated_display(mode: str, monitor=None):
     with tempfile.TemporaryDirectory(prefix="taomni-nested-", dir="/tmp") as temp:
         work = Path(temp)
         unit = work / "runtime"
         for folder in (unit, work / "x11"):
             folder.mkdir(mode=0o700)
+        command = server_command(work, mode)
+        if monitor is not None:
+            require(mode == "wayland", "observer requires Wayland")
+            slot = command.index("dbus-run-session")
+            command[slot:slot] = monitor.mounts()
         with tempfile.TemporaryFile() as log, subprocess.Popen(
-                server_command(work, mode), stdin=subprocess.PIPE, stdout=log, stderr=log,
+                command, stdin=subprocess.PIPE, stdout=log, stderr=log,
                 env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"}) as process:
             try:
                 deadline = time.monotonic() + 60
@@ -128,6 +145,8 @@ def isolated_display(mode: str):
                     time.sleep(0.1)
                 require(process.poll() is None and (unit / "ready").is_file(), "compositor not ready")
                 first = inspect(work, mode, process.pid)
+                if monitor is not None:
+                    monitor.attach(first["peers"]["weston"])
                 yield bindings(work, mode), first
                 require(process.poll() is None and inspect(work, mode, process.pid) == first,
                         "changed compositor")
