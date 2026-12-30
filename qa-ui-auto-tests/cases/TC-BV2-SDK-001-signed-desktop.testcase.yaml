@@ -1,0 +1,49 @@
+id: TC-BV2-SDK-001
+title: Reconcile signed Linux CEF SDK startup, current-version recovery and cold rollback
+description: >-
+  TASK-02A and TASK-02B. Start and restart a real Core-only QA desktop.
+  Bind its verified release and sources to two external signed SDK experiments.
+  The CPU compositor run must show independent on-paint verification in
+  Taomni, six fresh launches, loss of the SDK host and loss of the
+  engine itself, with a new explicit open after each. Verify signal,
+  channel and process evidence separately. The cold switch must change
+  both executable entries, preserve all vendor files and keep the original
+  rollback deadline. Require the same verified CPU payload, different
+  ephemeral signers and retained data after removal. Neither experiment
+  loads a document. This case does not satisfy TC-BV2-010 or TC-BV2-011.
+modes: [native]
+native_platforms: [Linux]
+covers: [F-BROWSER-1, F-Modules-1]
+fixtures: [reset_db, browser_cef_sdk]
+tags: [p0, modules, browser, lifecycle]
+timeout_sec: 600
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: '[data-testid="status-bar"]'
+- assert_linux_cef_prototype: startup
+- assert_no_runtime_errors: null
+- native_restart_app: null
+- wait_for: '[data-testid="status-bar"]'
+- assert_linux_cef_prototype: restart
+- assert_no_runtime_errors: null
+- assert_linux_cef_prototype: sdk
+verification:
+  review: reviewed
+  requirements:
+  - id: V-04-SDK
+    requirement: A verified Core remains independent while separate offline desktops use the signed SDK, detect failure and reopen only when asked.
+    actions: [1, 5]
+    checkpoints:
+    - {step: 2, expectation: 'The isolated Core-only QA application opens.'}
+    - {step: 3, expectation: 'The live verified release uses WebKitGTK. CEF and module directories are absent. Retained bytes match.'}
+    - {step: 4, expectation: 'The initial renderer has no runtime errors.'}
+    - {step: 6, expectation: 'The QA application reaches its shell again.'}
+    - {step: 7, expectation: 'A new process owns the same release and preserved profile without CEF.'}
+    - {step: 8, expectation: 'The restarted renderer has no runtime errors.'}
+    - {step: 9, expectation: 'Reconcile both signed runs against this desktop, installed archive and installer. Confirm six protected blank launches, independent engine and host recovery, three cold activations, rollback and removal. No document or sandbox admission is claimed.'}
+    results: [2, 3, 4, 6, 7, 8, 9]
+  native:
+  - {check: Current Core and retained state, method: automated, reason: Inspect the live Linux application before and after a real restart.}
+  - {check: Signed SDK and cold transition, method: external, reason: Verify pinned raw observations from both independently signed desktop runs.}
+  visual:
+  - {check: No change to the product renderer, method: not-applicable, reason: Raw software frames are independently verified as blank diagnostics.}

@@ -460,3 +460,16 @@ v5 观察器另外固定实际 CEF 主进程的镜像、启动时间、命名空
 | `0.0.3-qa.1` | `c8c98e3f60420b208a90b8edf1ad8a7d3b0749eace3e70a209ba55739d296765` | 1609002620，`eda705c1ed6a2afd0781a5b0c3e147cc335ee6c1ce7525b14368bda9db759a9f` |
 | `0.0.4-qa.1` | `5f7d201c51165f4a80e1659f3160ee1181bd01e43fd7c9091bc2896c1b55d25c` | 1608994870，`21344212eb15436b8f7adf6b02f96c3f0ba6509b3805ba229f27e393cad4218f` |
 | `0.0.5-qa.1` | `1c2215e6ee1fe717d66047e49bcbe5a8699dbb7fb3eb170af3b91bdbc099b09c` | 1608994934，`a474d9a5f9371c26bf636e97f5b03371f6240337983d1408880923e2c171c3e4` |
+
+<a id="linux-native-sdk"></a>
+### 02A / 02B · 在 Native 中联合复核真实 SDK 与冷升级
+
+[TC-BV2-SDK-001](../../qa-ui-auto-tests/cases/TC-BV2-SDK-001-signed-desktop.testcase.yaml) 单独核对 Linux x86_64 的插件生命周期。使用[新的 CPU 对照](#linux-sdk-child)和[独立版本切换](#linux-sdk-switch)，保留两份完整回执目录在 Native 工作区的 `qa-ui-auto-report/_local/`。按实验记录的摘要传入，不通过用例指定路径、程序或密钥。
+
+```sh
+export TAOMNI_QA_CEF_SDK="cpu=${cpu_run}@${cpu_sha},upgrade=${switch_run}@${switch_sha}"
+```
+
+启动空白 Core 资料，实际重启，在原始进程、重启后的新进程和复核时确认 WebKitGTK、保留数据和 CEF 缺席。两组外部记录须匹配运行中的 QA 应用、全部本地编译输入、安装器、宿主工具和运行归档，签名者与桌面观察程序必须不同。要求六次 CPU 合成启动、两次明确恢复和三次冷启动，所有进程、签名、激活期限、服务隔离与内核亲缘证据完整。
+
+本项成功只记录 `lifecycleVerified`。拒绝附带网页放行、沙箱通过或普通启动成功的结论。它不替代 TC-BV2-010、TC-BV2-011、真实画面和平台验收。

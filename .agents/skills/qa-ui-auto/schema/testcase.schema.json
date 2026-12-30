@@ -180,6 +180,7 @@
         "browser_core_only",
         "browser_residue",
         "browser_cef_linux",
+        "browser_cef_sdk",
         "browser_v0613",
         "browser_pre_v2",
           "file_open_entries",
@@ -3523,8 +3524,8 @@
           "description": "TC-BV2-009 only. Check the real Home selection and absence of online controls, 48 retired plus 2 transitional route rejections, and Windows or Linux Native QA process ownership and package observations."
         },
         "assert_linux_cef_prototype": {
-          "enum": ["startup", "package", "engine", "restart"],
-          "description": "Linux x86_64 Native TC-BV2-010 and TC-BV2-011 only. Check the real Core separately from the pinned, isolated signed CEF experiments. The engine case requires separate desktop recovery evidence from this QA build. A missing mapping or refused launch fails the case."
+          "enum": ["startup", "package", "engine", "restart", "sdk"],
+          "description": "Linux x86_64 Native TC-BV2-010, TC-BV2-011 and TC-BV2-SDK-001 only. Check the real Core separately from the pinned, isolated signed CEF experiments. The engine case requires separate desktop recovery evidence from this QA build. Missing installed mappings fail the ordinary cases. The separate SDK phase checks isolated lifetimes and cold rollback, and cannot establish ordinary engine admission."
         },
         "assert_browser_residue": {
           "enum": ["startup", "restart", "before-agent", "after-agent"],

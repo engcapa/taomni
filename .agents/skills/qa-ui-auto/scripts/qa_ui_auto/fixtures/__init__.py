@@ -263,6 +263,7 @@ REGISTRY: dict[str, Fixture] = {
     "browser_limited_process": Fixture("browser_limited_process", browser_limited_process.setup, browser_limited_process.teardown),
     "browser_rejected_tls": Fixture("browser_rejected_tls", browser_rejected_tls.setup, browser_rejected_tls.teardown),
     "browser_cef_linux": Fixture("browser_cef_linux", browser_cef_linux.setup),
+    "browser_cef_sdk": Fixture("browser_cef_sdk", browser_cef_linux.setup),
     "browser_core_only": Fixture("browser_core_only", browser_core_only.setup),
     "browser_residue": Fixture("browser_residue", browser_residue.setup),
     "browser_v0613": Fixture("browser_v0613", browser_upgrade.setup),

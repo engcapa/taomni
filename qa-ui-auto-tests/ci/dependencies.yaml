@@ -845,6 +845,8 @@ TC-BV2-009: []
 TC-BV2-010: []
 # The engine adds independent desktop evidence. The package case still needs only its three pins.
 TC-BV2-011: [TC-BV2-010]
+# Independent blank-only SDK proof. The ordinary launch cases still require full admission.
+TC-BV2-SDK-001: []
 TC-BV2-SETTINGS-STATE-001: []
 TC-BV2-027: []
 TC-BV2-AGENT-OFF-001: []

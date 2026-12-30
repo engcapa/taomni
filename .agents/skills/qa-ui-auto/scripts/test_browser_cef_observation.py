@@ -95,6 +95,39 @@ class LinuxPrototype(unittest.TestCase):
         self.assertEqual(record["prototype"]["offlineMappings"], [])
         self.assertIs(record["prototype"]["desktop"]["guardsComplete"], True)
 
+    def test_sdk_scope_cannot_use_the_ordinary_pins_or_claim_an_engine_result(self):
+        dest = self.directory.parent / fixture.SDK_CASE
+        dest.mkdir()
+        self.owner.case_id = fixture.SDK_CASE
+        self.owner.case_dir = self.context.case_dir = dest
+        with self.assertRaises(StepError):
+            self.prepare()
+        self.owner.fixtures = fixture.SDK_FIXTURES
+        pins = "cpu=cef-sdk@" + "a" * 64 + ",upgrade=cef-upgrade@" + "b" * 64
+        result = {"binarySha256": "1" * 64, "sourceSha256": "2" * 64, "lifecycleVerified": True}
+        live = [{"pid": 81, "created": birth} for birth in (21, 22, 22, 22)]
+        with patch.dict("os.environ", {fixture.SDK_ENV: pins}), \
+                patch.object(probe, "retained_marker", return_value="held"), \
+                patch.object(probe, "observe_linux_core", side_effect=live), \
+                patch.object(probe, "source_identity", return_value="2" * 64), \
+                patch.object(probe, "review") as review:
+            self.prepare()
+            probe.run(self.context, "startup")
+            probe.run(self.context, "restart")
+            with self.assertRaises(StepError):
+                probe.run(self.context, "engine")
+            review.return_value = dict(result, binarySha256="3" * 64)
+            with self.assertRaisesRegex(StepError, "current Linux desktop"):
+                probe.run(self.context, "sdk")
+            record = dest / "cef-sdk.json"
+            self.assertFalse(json.loads(record.read_bytes())["passed"])
+            record.unlink()
+            review.return_value = result
+            probe.run(self.context, "sdk")
+            review.assert_called_with(fixture.SDK_CASE, pins)
+            self.assertTrue(json.loads(record.read_bytes())["passed"])
+            self.assertNotIn("passed", json.loads(record.read_bytes())["prototype"])
+
     def test_independent_desktop_must_match_the_verified_application(self):
         self.prepare()
         proof = {"binarySha256": "1" * 64, "sourceSha256": "2" * 64,
