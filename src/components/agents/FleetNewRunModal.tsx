@@ -8,6 +8,7 @@ import { useDelegateDraft } from "./FleetDelegatePlan";
 import { canDelegate } from "../../lib/orchestration/delegatePlan";
 import type { RunPlan } from "../../lib/orchestration/runPlan";
 import { ThemedSelect } from "../ThemedSelect";
+import { usePtyProgramCheck } from "./usePtyProgramCheck";
 import { validPrompt } from "../../lib/orchestration/ptyReview";
 import { useVaultStore } from "../../stores/vaultStore";
 import { geminiAgent, safeGeminiText } from "../../lib/orchestration/geminiReview";
@@ -50,17 +51,17 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   const [listSelection, setListSelection] = useState<string>();
   const [branchSelection, setBranchSelection] = useState<string>();
   const builtIn = leadAgent === "Taomni Built-in";
-  const { connected, capabilities, error, generation, windowLabel, acpV2Peer, ptyPresets } = useOrchestrationStore();
+  const { connected, capabilities, error, generation, windowLabel, subscriptionId, acpV2Peer, ptyPresets } = useOrchestrationStore();
   const peer = windowLabel === "main" && !locked && connected && capabilities.includes("run.plan")
     && workspaceAvailable(acpV2Peer, capabilities) ? acpV2Peer : null;
-  const presets = !locked && connected && restoredObjective === undefined && capabilities.includes("run.plan")
+  const presets = subscriptionId && !locked && connected && restoredObjective === undefined && capabilities.includes("run.plan")
     && windowLabel === "main" ? ptyPresets : [];
   const terminal = leadAgent.startsWith("pty:");
   const findPreset = (agent: string) => presets.find((p) => "pty:" + p.id === agent);
   const preset = findPreset(leadAgent);
   const selection = (agent: string) => {
     const target = agent === "acp-v2" ? peer : findPreset(agent);
-    return target ? JSON.stringify([generation, vaultEpoch, target]) : undefined;
+    return target ? JSON.stringify([generation, vaultEpoch, target, agent.startsWith("pty:") ? subscriptionId : null]) : undefined;
   };
   const binding = selection(leadAgent);
   const v2 = leadAgent === "acp-v2";
@@ -69,6 +70,8 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
     ? "orchestration.acpWorkspaceReadOnly" : "orchestration.acpTextOnly";
   const stale = (terminal || v2) && (!binding || pinned !== binding);
   useEffect(() => { if (stale) setPinned(undefined); }, [stale]);
+  const [submitting, setSubmitting] = useState(false);
+  const program = usePtyProgramCheck(stale ? undefined : preset, submitting);
   const canRequestRedis = !builtIn && !terminal && !textOnly && windowLabel === "main" && capabilities.includes("run.plan") && capabilities.includes("run.tools");
   const canList = canRequestRedis && capabilities.includes("fs.list");
   const directoryPlan = canList && !locked && connected ? JSON.stringify([generation, vaultEpoch, leadAgent]) : undefined;
@@ -101,9 +104,8 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   const canPropose = canRequestRedis && capabilities.includes("document.proposals");
   const canInspect = capabilities.includes("local.inspect");
   const trimmedProject = projectId.trim();
-  const valid = connected && !locked && !invalidText && (!modelReview || selectedModel) && (!dbDraft || database) && (!jobDraft || !!job) && delegation.valid && !stale && (!terminal || validPrompt(objective)) && !!objective.trim() && !!trimmedProject && !!baseRef.trim() &&
+  const valid = connected && !locked && !invalidText && (!modelReview || selectedModel) && (!dbDraft || database) && (!jobDraft || !!job) && delegation.valid && !stale && (!terminal || (!program.blocked && validPrompt(objective))) && !!objective.trim() && !!trimmedProject && !!baseRef.trim() &&
     (!builtIn || (canInspect && trimmedProject.startsWith("/")));
-  const [submitting, setSubmitting] = useState(false);
 
   const chooseAgent = (agent: string) => {
     setLeadAgent(agent);
@@ -262,6 +264,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
         </div>
         {terminal && <div className="space-y-1" data-testid="fleet-pty-plan">
           <p>{t("orchestration.ptyPlan")}</p>
+          {program.control}
           {preset?.captureBytes && <p data-testid="fleet-pty-capture-plan">{t("orchestration.ptyCapturePlan")}</p>}
           {preset?.maxInputs && <p>{t("orchestration.ptyLimit", { max: preset.maxInputs })}</p>}
           {stale && <p role="alert">{t("orchestration.ptyChanged")}</p>}

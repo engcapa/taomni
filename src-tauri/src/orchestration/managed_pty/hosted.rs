@@ -45,6 +45,7 @@ fn orchestration_native_pty_dispatch_reads_reviews_and_exits_without_host_lease(
     let configured = json!([{"id":"aider","version":"fixture","maxInputs":2,"captureBytes":65536,"executable":program,
         "cliSha256":fingerprint(&cli).unwrap(),"workerSha256":fingerprint(&program).unwrap()}]);
     let _catalog = Catalog::use_config(configured.clone());
+    check_before_dispatch(&program, &cli);
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .on_thread_start(move || {
@@ -164,4 +165,50 @@ fn orchestration_native_pty_dispatch_reads_reviews_and_exits_without_host_lease(
             |r|r.get::<_,i64>(0)).unwrap(),2);
         assert!(!root.join("write-me").exists());
     });
+}
+
+fn check_before_dispatch(program: &Path, cli: &Path) {
+    use crate::orchestration::{OrchestrationClient, supervisor::SupervisorConfig};
+    let tmp = tempfile::tempdir().unwrap();
+    let profile = tmp.path().canonicalize().unwrap();
+    let owner = Arc::new(OrchestrationService::open_persistent(&profile, "g").unwrap());
+    let client = OrchestrationClient::new(owner.clone());
+    client.configure_supervisor(
+        SupervisorConfig {
+            claude_binary: String::new(),
+            cli_binary: Some(cli.to_owned()),
+            worktree_base_dir: profile.join("worktrees"),
+            default_repo_root: None,
+            proxy_url: None,
+        },
+        None,
+        None,
+    );
+    let sub = owner.subscribe("main").unwrap().subscription_id;
+    let peer = pty_catalog::target(AGENT).unwrap().binding();
+    let verify = || {
+        crate::orchestration::managed_pty::decide(
+            &client,
+            "main",
+            owner.vault_epoch(),
+            serde_json::from_value(json!({
+                "generation":"g","subscriptionId":sub,"verifyProgram":{
+                    "id":"aider","peerRef":peer,"version":"fixture"
+                }
+            }))
+            .unwrap(),
+        )
+    };
+    assert!(verify().is_err());
+    client.start_background_loops().unwrap();
+    let status = verify().unwrap();
+    assert_eq!(status["status"], "matched");
+    assert!(!status.to_string().contains(profile.to_str().unwrap()));
+    assert!(owner.pty_sessions.active.lock().unwrap().is_empty());
+    fs::write(program, b"untrusted").unwrap();
+    assert_eq!(verify().unwrap()["status"], "workerMismatch");
+    fs::write(program, WORKER).unwrap();
+    assert_eq!(verify().unwrap()["status"], "matched");
+    client.stop_background_loops();
+    assert!(verify().is_err());
 }

@@ -5,11 +5,11 @@ use axum::http::{HeaderMap, Method, Uri};
 use serde::Deserialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use std::{
-    io::Read,
-    os::unix::fs::{MetadataExt, OpenOptionsExt},
-    path::Path,
-};
+use std::path::Path;
+
+#[path = "program_identity.rs"]
+mod program_identity;
+pub(in crate::orchestration) use program_identity::{fingerprint, fingerprint_while, same_program};
 
 pub(super) const MAX_INPUT: usize = 512 * 1024;
 pub(super) const MAX_RESPONSE: u64 = 8 * 1024 * 1024;
@@ -53,48 +53,6 @@ fn hash_ok(s: &str) -> bool {
     s.len() == 64
         && s.bytes()
             .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-}
-
-pub(in crate::orchestration) fn fingerprint(path: &Path) -> Result<String> {
-    if !path.is_absolute() || path.canonicalize().map_err(|_| denied())? != path {
-        return Err(denied());
-    }
-    let mut file = std::fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_CLOEXEC | libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)
-        .map_err(|_| denied())?;
-    let m = file.metadata().map_err(|_| denied())?;
-    if !m.is_file()
-        || m.len() == 0
-        || m.len() > 1024 * 1024 * 1024
-        || m.mode() & 0o6022 != 0
-        || m.mode() & 0o111 == 0
-        || (m.uid() != 0 && m.uid() != unsafe { libc::geteuid() })
-    {
-        return Err(denied());
-    }
-    let mut bytes = [0u8; 64 * 1024];
-    let mut hash = Sha256::new();
-    let mut left = m.len();
-    while left > 0 {
-        let n = file.read(&mut bytes).map_err(|_| denied())?;
-        if n == 0 || n as u64 > left {
-            return Err(denied());
-        }
-        left -= n as u64;
-        hash.update(&bytes[..n]);
-    }
-    let current = path.symlink_metadata().map_err(|_| denied())?;
-    if m.dev() != current.dev()
-        || m.ino() != current.ino()
-        || m.len() != current.len()
-        || m.ctime() != current.ctime()
-        || m.ctime_nsec() != current.ctime_nsec()
-    {
-        return Err(denied());
-    }
-    Ok(hex::encode(hash.finalize()))
 }
 
 impl Manifest {

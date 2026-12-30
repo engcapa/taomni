@@ -555,7 +555,7 @@ pub(crate) async fn orchestration_model_review(
 }
 
 #[cfg(target_os = "linux")]
-type PtyDecision = crate::orchestration::managed_pty::Request;
+type PtyDecision = crate::orchestration::managed_pty::Decision;
 #[cfg(not(target_os = "linux"))]
 type PtyDecision = serde_json::Value;
 
@@ -572,17 +572,18 @@ pub(crate) async fn orchestration_pty_review(
     }
     #[cfg(target_os = "linux")]
     {
-        use crate::orchestration::managed_pty::{COMMAND, execute};
+        use crate::orchestration::managed_pty::{COMMAND, decide};
         let label = window.label().to_owned();
         if label != "main" {
             return Err("orch.error.scopeDenied".into());
         }
-        let service = state.core.orchestration.service().clone();
-        let epoch = service
+        let client = state.core.orchestration.clone();
+        let epoch = client
+            .service()
             .capture_request_epoch(COMMAND)
             .map_err(|e| e.message_key)?;
         tauri::async_runtime::spawn_blocking(move || {
-            execute(&service, &label, epoch, request).map_err(|e| e.message_key)
+            decide(&client, &label, epoch, request).map_err(|e| e.message_key)
         })
         .await
         .map_err(|_| "orch.error.runtimeUnavailable".to_owned())?

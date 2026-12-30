@@ -5574,6 +5574,9 @@
 - `[data-testid="fleet-acp-notice"]` — display [optional] — F-WS-6.fleet-acp-notice
 - `[data-testid="fleet-pty-capture-plan"]` — display [optional] — F-WS-6.fleet-pty-capture-plan
 - `[data-testid="fleet-pty-capture-notice"]` — display [optional] — F-WS-6.fleet-pty-capture-notice
+- `[data-testid="fleet-pty-program"]` — display [optional] — F-WS-6.fleet-pty-program
+- `[data-testid="fleet-pty-program-check"]` — interactive [optional] — F-WS-6.fleet-pty-program-check
+- `[data-testid="fleet-pty-program-status"]` — display [optional] — F-WS-6.fleet-pty-program-status
 - `[data-testid="fleet-pty-plan"]` — display [optional] — F-WS-6.fleet-pty-plan
 - `[data-testid="fleet-approve-pty"]` — interactive [optional] — F-WS-6.fleet-approve-pty
 - `[data-testid="fleet-claude-resident"]` — display [optional] — F-WS-6.fleet-claude-resident

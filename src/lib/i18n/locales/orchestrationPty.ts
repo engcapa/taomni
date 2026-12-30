@@ -1,4 +1,11 @@
 export const ptyEN = {
+  ptyProgramCheck: "Check program and CLI",
+  ptyProgramNote: "Compare the local files with the configured fingerprints without running them. The host checks them again at launch.",
+  ptyProgramReading: "Checking both files…",
+  ptyProgramMatched: "Both files matched at the last check. Program compatibility and isolation still need to be tested.",
+  ptyProgramWorker: "Could not verify the terminal program. Check the installed file, access permissions and configured fingerprint, then retry.",
+  ptyProgramCli: "Could not verify the companion CLI. Check the installation and configured fingerprint, then retry.",
+  ptyProgramUnavailable: "The check could not be confirmed. Refresh the selected preset and retry.",
   ptyCapturePlan: "This preset keeps up to 64 KiB of filtered terminal text in memory for the current session. The history may contain overwritten output.",
   ptyCaptureOpen: "Browse captured output",
   ptyCaptureNotice: "Read only. Searches stay on this device. Reading a page ends the current input review. Check the live terminal again before sending a line or deciding the result.",
@@ -64,6 +71,13 @@ export const ptyEN = {
 };
 
 export const ptyZHCN: typeof ptyEN = {
+  ptyProgramCheck: "检查程序和 CLI",
+  ptyProgramNote: "只读取本地文件，与配置的指纹对照。检查不会启动程序，实际启动时还会重新核验。",
+  ptyProgramReading: "正在检查两个文件…",
+  ptyProgramMatched: "上次检查时两个文件均匹配。程序兼容性和隔离效果仍需实际验证。",
+  ptyProgramWorker: "无法核验终端程序。请检查安装文件、访问权限和配置的指纹，然后重试。",
+  ptyProgramCli: "无法核验配套 CLI。请检查安装文件和配置的指纹，然后重试。",
+  ptyProgramUnavailable: "无法确认检查结果。请重新选择预设后重试。",
   ptyCapturePlan: "此预设会在本次会话内用内存保留最多 64 KiB 过滤后的终端文字，可能包含已被覆盖的输出。",
   ptyCaptureOpen: "分页回看终端输出",
   ptyCaptureNotice: "仅供阅读，搜索内容只在本机使用。读取历史页后，当前输入确认失效。发送新一行或决定结果前，请重新查看终端。",

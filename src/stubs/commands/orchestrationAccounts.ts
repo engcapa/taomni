@@ -150,6 +150,19 @@ export function ptyViewportFixture() {
 export function ptyFixture(args: Record<string, unknown>, generation: string) {
   const request = args.request as Record<string, unknown> | undefined;
   const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
+  if ((fixture === "pty-review" || fixture === "pty-follow") && request && "verifyProgram" in request) {
+    const selected = fixture === "pty-review" ? ptyPreset : ptyMultiple;
+    const { id, version, peerRef } = selected;
+    const program = request.verifyProgram as Record<string, unknown>;
+    if (Object.keys(request).length !== 3 || request.generation !== generation || !program
+      || typeof request.subscriptionId !== "string" || !request.subscriptionId.startsWith("sub-browser-")
+      || Object.keys(program).length !== 3 || program.id !== id || program.version !== version || program.peerRef !== peerRef) {
+      throw new Error("Invalid preset request");
+    }
+    const scenario = new URLSearchParams(window.location.search).get("program");
+    const status = scenario === "workerMismatch" || scenario === "cliMismatch" ? scenario : "matched";
+    return { generation, subscriptionId: request.subscriptionId, id, version, peerRef, status };
+  }
   if (fixture === "pty-follow" && request?.generation === generation && request.answer === undefined
     && request.taskId === "T-141" && request.dispatchId === "disp-141") {
     const capture = new URLSearchParams(window.location.search).get("capture");

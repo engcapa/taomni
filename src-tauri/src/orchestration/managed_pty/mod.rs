@@ -27,7 +27,9 @@ mod access;
 pub(in crate::orchestration) mod exit_record;
 mod input;
 pub(super) use input::ApprovedInput;
+mod program;
 mod review;
+pub(crate) use program::{Decision, decide};
 mod screen;
 mod terminal;
 #[cfg(test)]
@@ -38,11 +40,14 @@ pub(crate) const COMMAND: &str = "orchestration_pty_review";
 type Result<T> = std::result::Result<T, OrchestrationError>;
 
 #[derive(Default)]
-pub(super) struct Sessions(Mutex<HashMap<String, Weak<Session>>>);
+pub(super) struct Sessions {
+    active: Mutex<HashMap<String, Weak<Session>>>,
+    checking: Mutex<()>,
+}
 
 impl Sessions {
     fn register(&self, session: &Arc<Session>) -> Result<()> {
-        let mut sessions = self.0.lock().map_err(|_| denied())?;
+        let mut sessions = self.active.lock().map_err(|_| denied())?;
         sessions.retain(|_, session| session.strong_count() > 0);
         if sessions.len() >= 5 || sessions.contains_key(&session.dispatch) {
             return Err(denied());
@@ -51,7 +56,7 @@ impl Sessions {
         Ok(())
     }
     fn resolve(&self, dispatch: &str) -> Result<Arc<Session>> {
-        self.0
+        self.active
             .lock()
             .map_err(|_| denied())?
             .get(dispatch)
@@ -59,7 +64,7 @@ impl Sessions {
             .ok_or_else(denied)
     }
     pub(super) fn revoke(&self) {
-        if let Ok(mut sessions) = self.0.lock() {
+        if let Ok(mut sessions) = self.active.lock() {
             for (_, weak) in sessions.drain() {
                 if let Some(session) = weak.upgrade() {
                     session.cancel();

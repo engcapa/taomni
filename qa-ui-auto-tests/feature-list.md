@@ -23404,6 +23404,18 @@ controls:
   selector: '[data-testid="fleet-pty-capture-notice"]'
   kind: display
   optional: true
+- id: fleet-pty-program
+  selector: '[data-testid="fleet-pty-program"]'
+  kind: display
+  optional: true
+- id: fleet-pty-program-check
+  selector: '[data-testid="fleet-pty-program-check"]'
+  kind: interactive
+  optional: true
+- id: fleet-pty-program-status
+  selector: '[data-testid="fleet-pty-program-status"]'
+  kind: display
+  optional: true
 - id: fleet-pty-plan
   selector: '[data-testid="fleet-pty-plan"]'
   kind: display
@@ -24394,6 +24406,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1121–R1125 的 TC-AGENT-255 覆盖本人选择一个 PTY 程序后的指纹检查、CLI 缺失、程序不符、重新选择和独立启动审批。保留 TC-AGENT-048、061、145，原生文件替换、撤权、锁定、实际进程与逐版本兼容另验。
 
 R1116–R1120 的 TC-AGENT-254 覆盖主窗口发起 PrestoDB 0.300 Hive 列目录复核，核对唯一协调节点的登记 ID、连接器、证书、目录、模式和列定义，分别批准专用账号的只读事务与元数据披露，查看拒绝并撤回未领取结果。TC-AGENT-PRESTO-01 覆盖节点、连接器或策略变化、目标替换、过期、晚到、回执丢失和未确认中断。实际 TLS、事务、分页、权限、回滚、取消和原 Worker 单次领取另验。
 
