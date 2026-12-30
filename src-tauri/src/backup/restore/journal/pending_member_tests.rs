@@ -8,6 +8,9 @@ use taomni_profile_locks::windows_private_files::{
 #[path = "pending_companion_tests.rs"]
 mod companion;
 
+#[path = "pending_group_tests.rs"]
+mod group;
+
 fn stop(profile: &Path) -> RestoreJournal {
     interrupt_at_pending(profile, 8)
 }

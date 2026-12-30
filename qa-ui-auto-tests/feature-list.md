@@ -13945,6 +13945,82 @@ controls:
   selector: '[data-testid="backup-journal-phase"]'
   kind: interactive
   optional: true
+- id: backup-group-guide
+  selector: '[data-testid="backup-group-guide"]'
+  kind: display
+  optional: true
+- id: backup-group-stop
+  selector: '[data-testid="backup-group-stop"]'
+  kind: display
+  optional: true
+- id: backup-group-records
+  selector: '[data-testid="backup-group-records"]'
+  kind: display
+  optional: true
+- id: backup-group-missing
+  selector: '[data-testid="backup-group-missing"]'
+  kind: display
+  optional: true
+- id: backup-group-command
+  selector: '[data-testid="backup-group-command"]'
+  kind: display
+  optional: true
+- id: backup-group-order
+  selector: '[data-testid="backup-group-order"]'
+  kind: display
+  optional: true
+- id: backup-group-next
+  selector: '[data-testid="backup-group-next"]'
+  kind: display
+  optional: true
+- id: backup-group-mismatch
+  selector: '[data-testid="backup-group-mismatch"]'
+  kind: display
+  optional: true
+- id: backup-group-apply
+  selector: '[data-testid="backup-group-apply"]'
+  kind: display
+  optional: true
+- id: backup-group-layout
+  selector: '[data-testid="backup-group-layout"]'
+  kind: interactive
+  optional: true
+- id: backup-group-role
+  selector: '[data-testid="backup-group-role"]'
+  kind: interactive
+  optional: true
+- id: backup-group-source
+  selector: '[data-testid="backup-group-source"]'
+  kind: interactive
+  optional: true
+- id: backup-group-result
+  selector: '[data-testid="backup-group-result"]'
+  kind: interactive
+  optional: true
+- id: backup-group-shared
+  selector: '[data-testid="backup-group-shared"]'
+  kind: interactive
+  optional: true
+- id: backup-group-numbered
+  selector: '[data-testid="backup-group-numbered"]'
+  kind: interactive
+  optional: true
+- id: backup-group-previous
+  selector: '[data-testid="backup-group-previous"]'
+  kind: interactive
+  optional: true
+- id: backup-group-members
+  selector: '[data-testid="backup-group-members"]'
+  kind: interactive
+  optional: true
+- id: backup-group-journal
+  selector: '[data-testid="backup-group-journal"]'
+  kind: interactive
+  optional: true
+- id: backup-group-history
+  selector: '[data-testid="backup-group-history"]'
+  kind: interactive
+  optional: true
 - id: backup-tail-guide
   selector: '[data-testid="backup-tail-guide"]'
   kind: display
@@ -22730,6 +22806,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R911–R915 的 TC-AGENT-213 覆盖 Windows 原暂存组多份只读共享，逐项核实整组后仅收紧本人选择的一份。历史不明、缺少原记录或权限变动必须停止，真实 ACL、CLI 和重启另须托管。
 
 R906–R910 的 TC-AGENT-212 覆盖 Unix 受保护工作树中的公开冲突版本。本人在原恢复窗口中单独选择阶段，复核正文并另批一个全新私有副本。包括基线、当前侧、传入侧、缺失版本、撤回、变更、重启后重新核对的界面及未知回执处理，实际 Git、权限、重启和 Worker 退出另需托管证据。
 

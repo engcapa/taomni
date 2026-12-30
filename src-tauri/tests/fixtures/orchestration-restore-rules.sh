@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Linux portable restore rules. Run in src-tauri with the source-matched
+# toolchain. Native ACL and process tests run separately on Windows.
+set -euo pipefail
+
+cargo test --locked -p taomni-profile-locks --lib r566_ -- --test-threads=1 2>&1 | tee ../evidence/agent-committed-journal-rules.log
+grep -F 'test result: ok. 6 passed; 0 failed; 0 ignored' ../evidence/agent-committed-journal-rules.log
+cargo test --locked -p taomni-profile-locks --lib r596_ -- --test-threads=1 2>&1 | tee ../evidence/agent-partial-rotation-rules.log
+grep -F 'test result: ok. 4 passed; 0 failed; 0 ignored' ../evidence/agent-partial-rotation-rules.log
+cargo test --locked -p taomni-profile-locks --lib r626_ -- --test-threads=1 2>&1 | tee ../evidence/agent-complete-publication-rules.log
+grep -F 'test result: ok. 5 passed; 0 failed; 0 ignored' ../evidence/agent-complete-publication-rules.log
+cargo test --locked -p taomni-profile-locks --lib r651_ -- --test-threads=1 2>&1 | tee ../evidence/agent-uncommitted-rules.log
+grep -F 'test result: ok. 5 passed; 0 failed; 0 ignored' ../evidence/agent-uncommitted-rules.log
+cargo test --locked -p taomni-profile-locks --lib r681_ -- --test-threads=1 2>&1 | tee ../evidence/agent-replaced-rules.log
+grep -F 'test result: ok. 6 passed; 0 failed; 0 ignored' ../evidence/agent-replaced-rules.log
+cargo test --locked -p taomni-profile-locks --lib r711_ -- --test-threads=1 2>&1 | tee ../evidence/agent-closed-rules.log
+grep -F 'test result: ok. 4 passed; 0 failed; 0 ignored' ../evidence/agent-closed-rules.log
+grep -Fx 'test committed_journal::tests::closed::r711_closed_parser_requires_the_original_sorted_agent_and_compatibility_roles ... ok' ../evidence/agent-closed-rules.log
+grep -Fx 'test committed_journal::tests::closed::r711_closed_parser_rejects_a_guess_based_only_on_count_names_or_the_commit_bit ... ok' ../evidence/agent-closed-rules.log
+grep -Fx 'test committed_journal::tests::closed::r711_closed_compatibility_requires_every_numbered_guard_and_no_extra_file ... ok' ../evidence/agent-closed-rules.log
+grep -Fx 'test committed_journal::tests::closed::r711_closed_requires_both_full_rotation_sets_including_an_empty_previous_family ... ok' ../evidence/agent-closed-rules.log
+cargo test --locked -p taomni-profile-locks --lib r756_ -- --test-threads=1 2>&1 | tee ../evidence/agent-remainder-rules.log
+grep -F 'test result: ok. 3 passed; 0 failed; 0 ignored' ../evidence/agent-remainder-rules.log
+grep -Fx 'test committed_journal::tests::pending::r756_pending_roles_must_match_the_whole_journal_and_never_a_live_intent ... ok' ../evidence/agent-remainder-rules.log
+grep -Fx 'test committed_journal::tests::pending::r756_pending_gate_requires_direct_bounded_unambiguous_primary_evidence ... ok' ../evidence/agent-remainder-rules.log
+grep -Fx 'test committed_journal::tests::pending::r756_pending_retains_old_ordinal_and_closed_parser_boundaries ... ok' ../evidence/agent-remainder-rules.log
+cargo test --locked -p taomni-profile-locks --lib r786_ -- --test-threads=1 2>&1 | tee ../evidence/companion-remainder-rules.log
+grep -F 'test result: ok. 3 passed; 0 failed; 0 ignored' ../evidence/companion-remainder-rules.log
+grep -Fx 'test committed_journal::tests::pending::r786_companion_database_is_an_exact_primary_in_the_sorted_closed_original_list ... ok' ../evidence/companion-remainder-rules.log
+grep -Fx 'test committed_journal::tests::pending::r786_companion_never_admits_names_outside_the_original_role_set_or_unsorted_primaries ... ok' ../evidence/companion-remainder-rules.log
+grep -Fx 'test committed_journal::tests::pending::r786_companion_keeps_the_original_ordinal_generation_and_commit_requirements ... ok' ../evidence/companion-remainder-rules.log
+cargo test --locked -p taomni-profile-locks --lib r816_ -- --test-threads=1 2>&1 | tee ../evidence/staged-tail-rules.log
+grep -F 'test result: ok. 3 passed; 0 failed; 0 ignored' ../evidence/staged-tail-rules.log
+grep -Fx 'test committed_journal::tests::pending::r816_only_multi_primary_direct_commits_have_provable_partial_cleanup_steps ... ok' ../evidence/staged-tail-rules.log
+grep -Fx 'test committed_journal::tests::pending::r816_no_whole_cleaned_unknown_or_ambiguous_selection_can_become_a_partial_snapshot ... ok' ../evidence/staged-tail-rules.log
+grep -Fx 'test committed_journal::tests::pending::r816_only_the_original_closed_order_can_define_one_remaining_member ... ok' ../evidence/staged-tail-rules.log
+cargo test --locked -p taomni-profile-locks --lib r911_ -- --test-threads=1 2>&1 | tee ../evidence/staged-group-rules.log
+grep -F 'test result: ok. 3 passed; 0 failed; 0 ignored' ../evidence/staged-group-rules.log
+grep -Fx 'test committed_journal::staged_group::tests::r911_an_incomplete_reordered_or_oversized_group_cannot_authorize_a_member ... ok' ../evidence/staged-group-rules.log
+grep -Fx 'test committed_journal::staged_group::tests::r911_every_read_sharing_combination_only_permits_one_explicit_change ... ok' ../evidence/staged-group-rules.log
+grep -Fx 'test committed_journal::staged_group::tests::r911_only_the_full_two_or_three_primary_package_and_one_original_prefix_can_be_reviewed ... ok' ../evidence/staged-group-rules.log

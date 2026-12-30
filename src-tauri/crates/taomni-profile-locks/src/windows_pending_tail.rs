@@ -12,8 +12,8 @@ pub struct TailReview {
 
 pub(super) struct Tail {
     pub(super) record: [u8; 32],
-    phase: StagePrefix,
-    member: TailPrimary,
+    pub(super) phase: StagePrefix,
+    pub(super) member: TailPrimary,
 }
 
 pub(super) fn package_binding(

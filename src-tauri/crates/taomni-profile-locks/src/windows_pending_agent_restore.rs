@@ -5,8 +5,12 @@ use super::*;
 pub use crate::committed_journal::PendingCompanion as Companion;
 pub use crate::committed_journal::TailPrimary;
 use crate::committed_journal::{StagePrefix, pending_primaries};
+#[path = "windows_pending_group.rs"]
+mod group;
 #[path = "windows_pending_tail.rs"]
 mod verified_tail;
+pub use crate::committed_journal::staged_group::{Member, Primary};
+pub use group::{GroupReview, review_group};
 use verified_tail::Tail;
 pub use verified_tail::{TailReview, review_tail};
 

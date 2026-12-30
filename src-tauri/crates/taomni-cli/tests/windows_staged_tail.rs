@@ -9,49 +9,15 @@ mod pending_three;
 use fixture::*;
 use pending_three::*;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use std::{
     fs,
-    path::{Path, PathBuf},
+    path::Path,
     process::{Command, Stdio},
 };
-use taomni_profile_locks::windows_private_files::{
-    create_sqlite_directory, read_private, write_private_atomic,
-};
+use taomni_profile_locks::windows_private_files::{create_sqlite_directory, read_private};
 
 const PREVIEW: &str = "--staged-tail";
 const APPLY: &str = "--protect-staged-tail";
-
-fn start(profile: &Path, step: usize) -> ([String; 3], PathBuf) {
-    let (prepared, raw, saved) = establish(profile);
-    let (id, proof, handoff) = prepared.finish_direct(profile, &raw).unwrap();
-    assert_eq!(id, ID);
-    let commit = hex::encode(Sha256::digest(&raw));
-    let stage = hex::encode(proof);
-    let backup = profile.join("backups");
-    let record = |kind: &str| backup.join(format!("agent-{kind}-{ID}.sha256"));
-    for (kind, value) in [("commit", &commit), ("stage", &stage)] {
-        write_private_atomic(&record(kind), format!("{value}\n").as_bytes(), false).unwrap();
-    }
-    fs::remove_file(profile.join(INTENT)).unwrap();
-    let mut tail = None;
-    let result = handoff.unwrap().finish_cleanup(|observed, n, digest| {
-        assert_eq!(observed, ID);
-        if n == step {
-            tail = Some(hex::encode(digest));
-            return Err(std::io::Error::other("hosted interruption"));
-        }
-        assert!(n < step);
-        Ok(())
-    });
-    assert!(result.is_err());
-    // Remove the two copies in this disposable profile only. Offline
-    // authorization must require the owner's independent inputs.
-    for kind in ["commit", "stage"] {
-        fs::remove_file(record(kind)).unwrap();
-    }
-    ([commit, stage, tail.unwrap()], saved)
-}
 
 fn invoke_tail(
     root: &Path,

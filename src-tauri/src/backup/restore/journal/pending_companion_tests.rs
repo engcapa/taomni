@@ -7,7 +7,7 @@ use taomni_profile_locks::windows_private_files::pending_agent_restore::{
 
 type Witness = ([u8; 32], [u8; 32]);
 
-fn independently_keep(temp: &tempfile::TempDir, records: &[PathBuf; 2]) -> Witness {
+pub(super) fn independently_keep(temp: &tempfile::TempDir, records: &[PathBuf; 2]) -> Witness {
     let custody = temp.path().join("separate");
     fs::create_dir(&custody).unwrap();
     let [commit, stage] = records.each_ref().map(|path| {

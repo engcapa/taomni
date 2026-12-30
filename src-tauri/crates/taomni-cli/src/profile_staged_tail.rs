@@ -44,7 +44,7 @@ struct Action<'a> {
     selected: Option<Selection<'a>>,
 }
 
-fn absolute(value: &str) -> bool {
+pub(super) fn absolute(value: &str) -> bool {
     if value.starts_with("//?/") || (value.starts_with(r"\\?\") && value.contains('/')) {
         return false;
     }

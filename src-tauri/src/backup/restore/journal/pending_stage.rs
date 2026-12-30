@@ -18,6 +18,10 @@ const BLOCKED: &str = concat!(
     "If part of the staging group has already been removed, both records alone are insufficient. ",
     "Only with an independently kept matching agent-stage-tail record use --staged-tail ",
     "orchestration.db or --staged-tail taomni.db with the exact --cleared count and --tail-sha256. ",
+    "When two or three staged primaries remain and several have read-only sharing, ",
+    "preview --staged-group <primary> <id> with --staged-files <original-count> --cleared 0 ",
+    "and both original records. Use --cleared 1 only if Notes alone was removed first, with ",
+    "the matching independent --tail-sha256. Review every member again before each single change. ",
     "Never use a current file as its own proof. Stop if any history is unknown or writable."
 );
 
@@ -182,6 +186,43 @@ pub(super) fn clear_original(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn r911_group_refusal_only_points_to_a_fresh_offline_preview_with_all_original_records() {
+        let message = check(
+            true,
+            true,
+            || Ok(false),
+            || Ok(true),
+            || Err("case-secret".into()),
+        )
+        .unwrap_err();
+        for expected in [
+            "--staged-group <primary> <id>",
+            "--staged-files <original-count>",
+            "--cleared 0",
+            "--cleared 1",
+            "Notes alone was removed first",
+            "independent --tail-sha256",
+            "both original records",
+            "Review every member again",
+            "unknown or writable",
+        ] {
+            assert!(message.contains(expected), "{expected}");
+        }
+        for hidden in [
+            "case-secret",
+            "--protect-",
+            "--confirm-review",
+            "--verified-all-members",
+        ] {
+            assert!(!message.contains(hidden));
+        }
+        assert_eq!(
+            check(true, true, || Ok(false), || Ok(true), || Ok(())),
+            Ok(())
+        );
+    }
 
     #[test]
     fn r816_stage_tail_receipts_are_fixed_distinct_and_never_selectable_as_backups() {

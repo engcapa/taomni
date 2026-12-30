@@ -12,6 +12,7 @@ pub(super) struct Package {
     pub(super) subject: Option<Entry>,
     names: Vec<&'static str>,
     target_name: &'static str,
+    shared_peers: bool,
 }
 
 impl Package {
@@ -61,6 +62,7 @@ impl Package {
             subject: Some(subject),
             target_name,
             names,
+            shared_peers: false,
         })
     }
 
@@ -129,12 +131,16 @@ impl Package {
             &self.databases.path,
             self.names.iter().map(|v| (*v).to_owned()),
         )?;
-        guards::records(
-            &self.databases.folder.pin,
-            &self.databases.entries,
-            volume,
-            out,
-        )?;
+        if self.shared_peers {
+            self.group_peers(volume, out)?;
+        } else {
+            guards::records(
+                &self.databases.folder.pin,
+                &self.databases.entries,
+                volume,
+                out,
+            )?;
+        }
         let entry = self.target()?;
         entry.proof.verify(
             &owner.profile.pin.dir.identity,
@@ -212,5 +218,96 @@ impl Package {
             return Err(unsafe_object());
         }
         Ok(sink.finalize().into())
+    }
+}
+
+use crate::committed_journal::staged_group::Layout;
+
+impl Package {
+    // A group inspection pins every file without WRITE_DAC. Role::Target
+    // here validates legacy read sharing only. The selected subject alone
+    // can subsequently be reopened by upgrade for a descriptor change.
+    pub(super) fn group(path: &Path, volume: u32, layout: Layout) -> io::Result<Self> {
+        let pending = Region::open(path.join(STAGED), [], volume)?;
+        let mut databases = Region::open(pending.path.join(DATABASES), [], volume)?;
+        let target_name = layout.target.name();
+        let mut names = Vec::new();
+        for role in layout.primaries {
+            let name = role.name();
+            names.push(name);
+            if name != target_name {
+                let entry = Self::pin(&databases.folder, name, volume, false, false)?;
+                if databases.entries.insert(name, Some(entry)).is_some() {
+                    return Err(unsafe_object());
+                }
+            }
+        }
+        let subject = Self::pin(&databases.folder, target_name, volume, false, false)?;
+        Ok(Self {
+            pending,
+            databases,
+            subject: Some(subject),
+            target_name,
+            names,
+            shared_peers: true,
+        })
+    }
+
+    fn group_peers(&self, volume: u32, out: &mut Vec<u8>) -> io::Result<()> {
+        if self.databases.entries.len() + 1 != self.names.len() {
+            return Err(unsafe_object());
+        }
+        out.extend_from_slice(b"taomni.pending.shared-read.peers.v1\0");
+        for (name, row) in &self.databases.entries {
+            let entry = row.as_ref().ok_or_else(unsafe_object)?;
+            if *name == self.target_name
+                || !self.names.contains(name)
+                || named(&entry.file, false, name)?.volume_serial_number != volume
+            {
+                return Err(unsafe_object());
+            }
+            entry.proof.verify(
+                &self.databases.folder.pin.dir.identity,
+                &entry.file,
+                false,
+                Role::Target,
+            )?;
+            append_entry(out, name, Some(&entry.proof));
+            stamp(out, &entry.file)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn group_rows(&self, layout: Layout) -> io::Result<Vec<Member>> {
+        if !self.shared_peers
+            || layout.target.name() != self.target_name
+            || self
+                .names
+                .iter()
+                .copied()
+                .ne(layout.primaries.iter().map(|p| p.name()))
+        {
+            return Err(unsafe_object());
+        }
+        layout
+            .primaries
+            .iter()
+            .map(|&primary| {
+                let entry = if primary == layout.target {
+                    self.target()?
+                } else {
+                    self.databases
+                        .entries
+                        .get(primary.name())
+                        .and_then(Option::as_ref)
+                        .ok_or_else(unsafe_object)?
+                };
+                Ok(Member {
+                    primary,
+                    bytes: size(&entry.file)?,
+                    shared_read: entry.proof.change,
+                })
+            })
+            .collect()
     }
 }

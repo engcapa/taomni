@@ -226,3 +226,6 @@ mod companion;
 
 #[path = "windows_pending_tail_tests.rs"]
 mod tail;
+
+#[path = "windows_pending_group_tests.rs"]
+mod group;

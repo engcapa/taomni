@@ -24,6 +24,7 @@ backup::restore::journal::pending_stage::tests::r756_stage_record_is_opaque_and_
 backup::restore::journal::pending_stage::tests::r786_pending_startup_keeps_the_ordinary_private_restart_and_fails_before_touching_unauthorized_staging
 backup::restore::journal::pending_stage::tests::r786_pending_startup_only_points_to_offline_previews_for_the_two_original_companions
 backup::restore::journal::pending_stage::tests::r816_stage_tail_receipts_are_fixed_distinct_and_never_selectable_as_backups
+backup::restore::journal::pending_stage::tests::r911_group_refusal_only_points_to_a_fresh_offline_preview_with_all_original_records
 notes::db::schema::agent_receipt::tests::r661_damaged_legacy_guards_never_rearm_old_notes_and_leave_the_ordinary_editor_available
 notes::db::schema::agent_receipt::tests::r661_exact_v1_upgrade_is_repeatable_and_preserves_both_untouched_and_retired_receipts
 orchestration::acp_actor::output_wire::r611_offline_text_refuses_duplicate_keys_even_inside_escaped_or_nested_content

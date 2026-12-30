@@ -1,0 +1,723 @@
+id: TC-AGENT-213
+title: Review all read-shared Windows restore primaries before protecting one file
+description: Select one staged primary from independent original records. Compare the ordered sizes and sharing state. Require
+  separate decisions for every remaining target. Changing the selection or losing the result invalidates the command.
+modes:
+- browser
+covers:
+- F-WS-6
+- F-BACKUP-1
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- backup
+- regression
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}/?agentRestoreFixture=parents
+- vault_first_run: qa-agent-213
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: backup
+- wait_for: '[data-testid="backup-journal-toggle"]'
+- assert_not_visible: '[data-testid="backup-journal-guide"]'
+- press:
+    selector: '[data-testid="backup-journal-toggle"]'
+    key: Enter
+- wait_for: '[data-testid="backup-journal-guide"]'
+- assert_focus_on: '[data-testid="backup-journal-result"]'
+- assert_not_visible: '[data-testid="backup-journal-next"]'
+- select_option:
+    selector: '[data-testid="backup-journal-phase"]'
+    value: remainder
+- select_option:
+    selector: '[data-testid="backup-remainder-source"]'
+    value: pair
+- assert_text:
+    selector: '[data-testid="backup-remainder-command"]'
+    contains: --agent-staged-remainder --commit-sha256
+- select_option:
+    selector: '[data-testid="backup-journal-phase"]'
+    value: group
+- assert_text:
+    selector: '[data-testid="backup-group-stop"]'
+    contains: writable or unknown history
+- assert_not_visible: '[data-testid="backup-group-role"]'
+- assert_not_visible: '[data-testid="backup-group-command"]'
+- select_option:
+    selector: '[data-testid="backup-group-layout"]'
+    value: two
+- assert_text:
+    selector: '[data-testid="backup-group-records"]'
+    contains: agent-stage-<id>.sha256
+- assert_count:
+    selector: '[data-testid="backup-group-role"] option'
+    equal: 3
+- select_option:
+    selector: '[data-testid="backup-group-role"]'
+    value: sessions
+- select_option:
+    selector: '[data-testid="backup-group-source"]'
+    value: unknown
+- assert_text:
+    selector: '[data-testid="backup-group-missing"]'
+    contains: Stop and preserve all files
+- assert_not_visible: '[data-testid="backup-group-result"]'
+- select_option:
+    selector: '[data-testid="backup-group-source"]'
+    value: originals
+- assert_text:
+    selector: '[data-testid="backup-group-command"]'
+    contains: --staged-group taomni.db <id> --staged-files 2 --cleared 0 --commit-sha256 <commit> --stage-sha256 <stage> --verified-independent-record
+- assert_text:
+    selector: '[data-testid="backup-group-order"]'
+    contains: stagingComplete=true and tailMatched=false
+- assert_no_runtime_errors: null
+- select_option:
+    selector: '[data-testid="backup-group-result"]'
+    value: eligible
+- assert_count:
+    selector: '[data-testid="backup-group-shared"] option'
+    equal: 3
+- select_option:
+    selector: '[data-testid="backup-group-shared"]'
+    value: orchestration.db,taomni.db
+- select_option:
+    selector: '[data-testid="backup-group-numbered"]'
+    value: '9'
+- select_option:
+    selector: '[data-testid="backup-group-previous"]'
+    value: '0'
+- assert_text:
+    selector: '[data-testid="backup-group-mismatch"]'
+    contains: 2 to 8
+- assert_not_visible: '[data-testid="backup-group-members"]'
+- select_option:
+    selector: '[data-testid="backup-group-numbered"]'
+    value: '2'
+- assert_disabled: '[data-testid="backup-group-journal"]'
+- assert_disabled: '[data-testid="backup-group-history"]'
+- press:
+    selector: '[data-testid="backup-group-members"]'
+    key: Space
+- assert_disabled: '[data-testid="backup-group-history"]'
+- press:
+    selector: '[data-testid="backup-group-journal"]'
+    key: Space
+- assert_not_visible: '[data-testid="backup-group-apply"]'
+- press:
+    selector: '[data-testid="backup-group-history"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="backup-group-apply"]'
+    contains: --verified-all-members --verified-original-journal --verified-read-only-history
+- assert_text:
+    selector: '[data-testid="backup-group-apply"]'
+    contains: --confirm-review <review> --json
+- assert_text:
+    selector: '[data-testid="backup-group-apply"]'
+    contains: --protect-staged-group taomni.db <id> --staged-files 2 --cleared 0 --sizes <sizes> --read-shared orchestration.db,taomni.db
+      --numbered-files 2 --previous-files 0
+- select_option:
+    selector: '[data-testid="backup-group-shared"]'
+    value: taomni.db
+- assert_not_visible: '[data-testid="backup-group-apply"]'
+- assert_disabled: '[data-testid="backup-group-journal"]'
+- select_option:
+    selector: '[data-testid="backup-group-layout"]'
+    value: three
+- assert_count:
+    selector: '[data-testid="backup-group-role"] option'
+    equal: 4
+- assert_not_visible: '[data-testid="backup-group-source"]'
+- select_option:
+    selector: '[data-testid="backup-group-role"]'
+    value: notes
+- select_option:
+    selector: '[data-testid="backup-group-source"]'
+    value: originals
+- assert_text:
+    selector: '[data-testid="backup-group-order"]'
+    contains: notes.db, orchestration.db, taomni.db
+- select_option:
+    selector: '[data-testid="backup-group-result"]'
+    value: eligible
+- assert_count:
+    selector: '[data-testid="backup-group-shared"] option'
+    equal: 5
+- select_option:
+    selector: '[data-testid="backup-group-shared"]'
+    value: notes.db,taomni.db
+- select_option:
+    selector: '[data-testid="backup-group-numbered"]'
+    value: '12'
+- select_option:
+    selector: '[data-testid="backup-group-previous"]'
+    value: '4'
+- assert_disabled: '[data-testid="backup-group-journal"]'
+- assert_disabled: '[data-testid="backup-group-history"]'
+- press:
+    selector: '[data-testid="backup-group-members"]'
+    key: Space
+- assert_disabled: '[data-testid="backup-group-history"]'
+- press:
+    selector: '[data-testid="backup-group-journal"]'
+    key: Space
+- assert_not_visible: '[data-testid="backup-group-apply"]'
+- press:
+    selector: '[data-testid="backup-group-history"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="backup-group-apply"]'
+    contains: --verified-all-members --verified-original-journal --verified-read-only-history
+- assert_text:
+    selector: '[data-testid="backup-group-apply"]'
+    contains: --confirm-review <review> --json
+- assert_text:
+    selector: '[data-testid="backup-group-apply"]'
+    contains: --protect-staged-group notes.db <id> --staged-files 3 --cleared 0 --sizes <sizes> --read-shared notes.db,taomni.db
+      --numbered-files 12 --previous-files 4
+- select_option:
+    selector: '[data-testid="backup-group-previous"]'
+    value: '3'
+- assert_not_visible: '[data-testid="backup-group-apply"]'
+- assert_disabled: '[data-testid="backup-group-history"]'
+- assert_no_runtime_errors: null
+- select_option:
+    selector: '[data-testid="backup-group-layout"]'
+    value: partial
+- assert_text:
+    selector: '[data-testid="backup-group-records"]'
+    contains: agent-stage-tail-<id>-1.sha256
+- assert_count:
+    selector: '[data-testid="backup-group-role"] option'
+    equal: 3
+- select_option:
+    selector: '[data-testid="backup-group-role"]'
+    value: agent
+- select_option:
+    selector: '[data-testid="backup-group-source"]'
+    value: unknown
+- assert_text:
+    selector: '[data-testid="backup-group-missing"]'
+    contains: Never compute a replacement hash
+- assert_not_visible: '[data-testid="backup-group-command"]'
+- select_option:
+    selector: '[data-testid="backup-group-source"]'
+    value: originals
+- assert_text:
+    selector: '[data-testid="backup-group-command"]'
+    contains: --staged-group orchestration.db <id> --staged-files 3 --cleared 1
+- assert_text:
+    selector: '[data-testid="backup-group-command"]'
+    contains: --tail-sha256 <tail> --verified-independent-record
+- assert_text:
+    selector: '[data-testid="backup-group-order"]'
+    contains: stagingComplete=false and tailMatched=true
+- select_option:
+    selector: '[data-testid="backup-group-result"]'
+    value: eligible
+- select_option:
+    selector: '[data-testid="backup-group-shared"]'
+    value: orchestration.db,taomni.db
+- select_option:
+    selector: '[data-testid="backup-group-numbered"]'
+    value: '2'
+- select_option:
+    selector: '[data-testid="backup-group-previous"]'
+    value: '1'
+- assert_text:
+    selector: '[data-testid="backup-group-mismatch"]'
+    contains: 3 to 12
+- select_option:
+    selector: '[data-testid="backup-group-numbered"]'
+    value: '3'
+- assert_disabled: '[data-testid="backup-group-journal"]'
+- assert_disabled: '[data-testid="backup-group-history"]'
+- press:
+    selector: '[data-testid="backup-group-members"]'
+    key: Space
+- assert_disabled: '[data-testid="backup-group-history"]'
+- press:
+    selector: '[data-testid="backup-group-journal"]'
+    key: Space
+- assert_not_visible: '[data-testid="backup-group-apply"]'
+- press:
+    selector: '[data-testid="backup-group-history"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="backup-group-apply"]'
+    contains: --verified-all-members --verified-original-journal --verified-read-only-history
+- assert_text:
+    selector: '[data-testid="backup-group-apply"]'
+    contains: --confirm-review <review> --json
+- assert_text:
+    selector: '[data-testid="backup-group-apply"]'
+    contains: --protect-staged-group orchestration.db <id> --staged-files 3 --cleared 1
+- assert_text:
+    selector: '[data-testid="backup-group-apply"]'
+    contains: --tail-sha256 <tail> --verified-independent-record
+- press:
+    selector: '[data-testid="backup-group-members"]'
+    key: Space
+- assert_not_visible: '[data-testid="backup-group-apply"]'
+- assert_disabled: '[data-testid="backup-group-history"]'
+- select_option:
+    selector: '[data-testid="backup-group-result"]'
+    value: blocked
+- assert_text:
+    selector: '[data-testid="backup-group-next"]'
+    contains: Check the independent records
+- assert_not_visible: '[data-testid="backup-group-apply"]'
+- select_option:
+    selector: '[data-testid="backup-group-result"]'
+    value: changed
+- assert_text:
+    selector: '[data-testid="backup-group-next"]'
+    contains: Discard the old review
+- assert_not_visible: '[data-testid="backup-group-apply"]'
+- select_option:
+    selector: '[data-testid="backup-group-result"]'
+    value: incomplete
+- assert_text:
+    selector: '[data-testid="backup-group-next"]'
+    contains: Do not repeat the command
+- assert_not_visible: '[data-testid="backup-group-apply"]'
+- select_option:
+    selector: '[data-testid="backup-group-result"]'
+    value: applied
+- assert_text:
+    selector: '[data-testid="backup-group-next"]'
+    contains: membersAttested=true
+- assert_not_visible: '[data-testid="backup-group-apply"]'
+- select_option:
+    selector: '[data-testid="backup-group-result"]'
+    value: verified
+- assert_text:
+    selector: '[data-testid="backup-group-next"]'
+    contains: select one remaining role and obtain a new review
+- assert_not_visible: '[data-testid="backup-group-apply"]'
+- press:
+    selector: '[data-testid="backup-group-result"]'
+    key: Escape
+- assert_focus_on: '[data-testid="backup-journal-toggle"]'
+- assert_not_visible: '[data-testid="backup-group-guide"]'
+- press:
+    selector: '[data-testid="backup-journal-toggle"]'
+    key: Enter
+- select_option:
+    selector: '[data-testid="backup-journal-phase"]'
+    value: group
+- assert_not_visible: '[data-testid="backup-group-role"]'
+- select_option:
+    selector: '[data-testid="backup-journal-phase"]'
+    value: tail
+- select_option:
+    selector: '[data-testid="backup-tail-layout"]'
+    value: three-one
+- select_option:
+    selector: '[data-testid="backup-tail-role"]'
+    value: agent
+- select_option:
+    selector: '[data-testid="backup-tail-source"]'
+    value: originals
+- assert_text:
+    selector: '[data-testid="backup-tail-command"]'
+    contains: --staged-tail orchestration.db
+- assert_not_visible: '[data-testid="backup-group-command"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Select a full or partially cleared group and verify the original records before preview.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-CTL-01
+    - UI-INP-06
+    actions:
+    - 1
+    - 2
+    - 4
+    - 5
+    - 8
+    - 12
+    - 13
+    - 15
+    - 19
+    - 22
+    - 23
+    - 26
+    checkpoints:
+    - step: 3
+      expectation: The disposable desktop is ready.
+    - step: 6
+      expectation: The separate offline guide is reachable in Backup Settings.
+    - step: 7
+      expectation: No inspection or journal command appears automatically.
+    - step: 9
+      expectation: The guide is expanded.
+    - step: 10
+      expectation: Keyboard focus moves to the small native result selector.
+    - step: 11
+      expectation: No historical approval or selected result is inherited.
+    - step: 14
+      expectation: The complete Agent group retains its narrower entry.
+    - step: 16
+      expectation: Preserve every original if there is any doubt about historical writes.
+    - step: 17
+      expectation: No implicit original layout is selected.
+    - step: 18
+      expectation: Never generate an inspection with incomplete evidence.
+    - step: 20
+      expectation: Require two distinct independently kept values for the intact pair.
+    - step: 21
+      expectation: Only the Agent and session primaries are present.
+    - step: 24
+      expectation: Never reconstruct evidence using surviving data.
+    - step: 25
+      expectation: Do not let a user proceed without the independent records.
+    - step: 27
+      expectation: The complete two-member layout never uses a partial witness.
+    - step: 28
+      expectation: Verify the exact response type.
+    - step: 29
+      expectation: No unhandled runtime errors are reported.
+    results:
+    - 3
+    - 6
+    - 7
+    - 9
+    - 10
+    - 11
+    - 14
+    - 16
+    - 17
+    - 18
+    - 20
+    - 21
+    - 24
+    - 25
+    - 27
+    - 28
+    - 29
+  - id: R2
+    requirement: Choose one shared target. Match the ordered list, exact member counts and three non-transferable decisions.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-CTL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    actions:
+    - 30
+    - 32
+    - 33
+    - 34
+    - 37
+    - 40
+    - 42
+    - 44
+    - 48
+    - 51
+    - 54
+    - 55
+    - 57
+    - 59
+    - 60
+    - 61
+    - 64
+    - 66
+    - 68
+    - 72
+    checkpoints:
+    - step: 31
+      expectation: The selected target must be present in each offered list.
+    - step: 35
+      expectation: The original pair can have at most eight numbered copies.
+    - step: 36
+      expectation: A mismatched original count forbids consent.
+    - step: 38
+      expectation: Require the member list first.
+    - step: 39
+      expectation: Require verification of the originals before the historical declaration.
+    - step: 41
+      expectation: Reviewing member names alone is insufficient.
+    - step: 43
+      expectation: The final historical confirmation is independent.
+    - step: 45
+      expectation: Require all three acknowledgements in this order.
+    - step: 46
+      expectation: The approval must come from the same fresh preview.
+    - step: 47
+      expectation: Only the selected session file may be made private.
+    - step: 49
+      expectation: A changed peer requires a new decision for the selected target.
+    - step: 50
+      expectation: Even unchanged byte counts cannot preserve earlier consent.
+    - step: 52
+      expectation: The intact three-member layout includes Notes.
+    - step: 53
+      expectation: No previous independent witness carries across layouts.
+    - step: 56
+      expectation: Show the canonical order for all three file sizes.
+    - step: 58
+      expectation: Four valid subsets can include Notes.
+    - step: 62
+      expectation: Require the member list first.
+    - step: 63
+      expectation: Require verification of the originals before the historical declaration.
+    - step: 65
+      expectation: Reviewing member names alone is insufficient.
+    - step: 67
+      expectation: The final historical confirmation is independent.
+    - step: 69
+      expectation: Require all three acknowledgements in this order.
+    - step: 70
+      expectation: The approval must come from the same fresh preview.
+    - step: 71
+      expectation: Retain ordered roles when a private peer sits between them.
+    - step: 73
+      expectation: An earlier group count change invalidates the review.
+    - step: 74
+      expectation: The final declaration is cleared.
+    - step: 75
+      expectation: No unhandled runtime errors are reported.
+    results:
+    - 31
+    - 35
+    - 36
+    - 38
+    - 39
+    - 41
+    - 43
+    - 45
+    - 46
+    - 47
+    - 49
+    - 50
+    - 52
+    - 53
+    - 56
+    - 58
+    - 62
+    - 63
+    - 65
+    - 67
+    - 69
+    - 70
+    - 71
+    - 73
+    - 74
+    - 75
+  - id: R3
+    requirement: Require the independent first cleanup witness and forbid reusing consent, including across error and interruption
+      outcomes.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-CTL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    actions:
+    - 76
+    - 79
+    - 80
+    - 83
+    - 87
+    - 88
+    - 89
+    - 90
+    - 92
+    - 95
+    - 97
+    - 99
+    - 104
+    - 107
+    - 110
+    - 113
+    - 116
+    - 119
+    - 122
+    - 125
+    - 126
+    - 128
+    - 129
+    - 130
+    - 131
+    checkpoints:
+    - step: 77
+      expectation: Only the original first cleanup step qualifies.
+    - step: 78
+      expectation: The removed Notes database cannot be selected.
+    - step: 81
+      expectation: An unknown first step stops the inspection.
+    - step: 82
+      expectation: The two older proofs cannot cover an incomplete group.
+    - step: 84
+      expectation: Retain the original three-member count.
+    - step: 85
+      expectation: Require the extra independent witness.
+    - step: 86
+      expectation: Reject a response from either complete scope.
+    - step: 91
+      expectation: Check numbered copies against the full original group.
+    - step: 93
+      expectation: Require the member list first.
+    - step: 94
+      expectation: Require verification of the originals before the historical declaration.
+    - step: 96
+      expectation: Reviewing member names alone is insufficient.
+    - step: 98
+      expectation: The final historical confirmation is independent.
+    - step: 100
+      expectation: Require all three acknowledgements in this order.
+    - step: 101
+      expectation: The approval must come from the same fresh preview.
+    - step: 102
+      expectation: Only this remaining primary can change.
+    - step: 103
+      expectation: The extra proof is mandatory for the second decision too.
+    - step: 105
+      expectation: Withdrawing the first declaration immediately hides the command.
+    - step: 106
+      expectation: No later declaration survives withdrawal.
+    - step: 108
+      expectation: Preserve all evidence during a failed or busy inspection.
+    - step: 109
+      expectation: The previous confirmation cannot authorize a new change.
+    - step: 111
+      expectation: Treat even an identical byte count as a new review.
+    - step: 112
+      expectation: The previous confirmation cannot authorize a new change.
+    - step: 114
+      expectation: Never replay an uncertain change.
+    - step: 115
+      expectation: The previous confirmation cannot authorize a new change.
+    - step: 117
+      expectation: Identify the scope of an actual completed change.
+    - step: 118
+      expectation: The previous confirmation cannot authorize a new change.
+    - step: 120
+      expectation: Do not infer that a second file was made private.
+    - step: 121
+      expectation: The previous confirmation cannot authorize a new change.
+    - step: 123
+      expectation: Return focus to the original guide trigger.
+    - step: 124
+      expectation: Closing forgets all choices.
+    - step: 127
+      expectation: Reopening cannot restore the previous scope or role.
+    - step: 132
+      expectation: The existing private-peer scope retains its independent preview.
+    - step: 133
+      expectation: Never mix the scopes.
+    - step: 134
+      expectation: No unhandled runtime errors are reported.
+    results:
+    - 77
+    - 78
+    - 81
+    - 82
+    - 84
+    - 85
+    - 86
+    - 91
+    - 93
+    - 94
+    - 96
+    - 98
+    - 100
+    - 101
+    - 102
+    - 103
+    - 105
+    - 106
+    - 108
+    - 109
+    - 111
+    - 112
+    - 114
+    - 115
+    - 117
+    - 118
+    - 120
+    - 121
+    - 123
+    - 124
+    - 127
+    - 132
+    - 133
+    - 134
+  visual:
+  - check: Inspect bilingual full and partial group options and ordered comma-separated strings in Windows Backup Settings
+    method: manual
+    reason: Check dark and light themes, 10 and 18 px fonts, 40 percent longer labels, narrow settings and high contrast. Confirm
+      readable order and unabridged filenames. Verify Tab, Enter, Space, IME composition and Escape focus return in the actual
+      WebView. No real IDs, digests, account details, file sizes, local paths or approval tokens enter this guide. Changing windows
+      or Vault state hides the decision.
+  native:
+  - check: Observe an interrupted real direct SQLite restore through two ordinary restarts
+    method: external
+    reason: Run native_pending_group_requires_each_staged_primary_to_be_private_before_a_normal_restart on disposable Windows NTFS.
+      Capture the commit, stage and step evidence independently. Confirm startup blocks before each remaining original is private,
+      every unrelated file and generation are preserved and no new restore is granted.
+  - check: Verify explicit per-file authority with separate processes and NTFS handles
+    method: external
+    reason: Run native_pending_group_rechecks_all_original_roles_after_every_single_decision, native_pending_group_cannot_reinterpret_missing_or_untrusted_peers_as_read_only,
+      windows_cli_pending_group_binds_all_three_primaries_then_protects_one_at_a_time and windows_cli_pending_group_needs_a_distinct_independent_proof_for_the_two_remaining_primaries.
+      Check changed peer ACL, identical byte replacements, wrong roles, incomplete proofs, busy handles, sidecars, replay and lost
+      results. Use disposable accounts only. Retain sanitized SHA, build, case, runner and NTFS evidence.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CTL-01
+- UI-FOC-02
+- UI-I18N-01
+- UI-I18N-04
+- UI-INP-06
+- UI-KEY-01
+- UI-SEL-01

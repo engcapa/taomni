@@ -8,6 +8,9 @@ use std::{
     path::Path,
 };
 
+#[path = "staged_group.rs"]
+pub(crate) mod staged_group;
+
 pub(crate) const SESSION: [&str; 4] = [
     "taomni.db",
     "taomni.db-wal",
