@@ -1,5 +1,5 @@
 //! Only a personal main-window decision may assign a subordinate coordinator.
-//! Its dedicated pair can create one ordinary, same-adapter read-only child.
+//! Each dedicated pair can create one ordinary, same-adapter read-only child.
 //! The original root grant, budget and desktop approval remain authoritative.
 use super::{AUDIENCE, Result, amount, check_status, review, status_scope};
 use crate::orchestration::{
@@ -17,6 +17,9 @@ use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+
+#[path = "delegate_siblings.rs"]
+mod siblings;
 
 const SCOPE: [&str; 2] = ["worktree:read", "delegate.task"];
 const POLICY: &str = "delegate.subCoordinator.v1";
@@ -52,6 +55,7 @@ struct Root {
     lineage: String,
     decision: String,
     view: Value,
+    previous: Vec<String>,
 }
 
 fn available(s: &OrchestrationStore, parent: &str, now: i64) -> Result<Root> {
@@ -70,15 +74,13 @@ fn available(s: &OrchestrationStore, parent: &str, now: i64) -> Result<Root> {
             AND d.agent_id=t.agent_id AND d.environment_id='local' AND d.slot_held=1 AND d.state='active'
             AND d.submission='accepted' AND d.epoch=1 AND d.attempt_seq=1 AND d.fenced_at IS NULL
             AND g.parent_grant_id IS NULL AND g.revoked_at IS NULL AND g.expires_at>?2
-            AND NOT EXISTS (SELECT 1 FROM tasks x WHERE x.parent_task_id=t.id)
-            AND NOT EXISTS (SELECT 1 FROM settings WHERE key=?3)
             AND NOT EXISTS (SELECT 1 FROM approvals a WHERE a.dispatch_id=d.id AND a.state='open')
             AND NOT EXISTS (SELECT 1 FROM questions q WHERE q.dispatch_id=d.id AND q.status='open')
             AND NOT EXISTS (SELECT 1 FROM sessions a WHERE a.dispatch_id=d.id
                  AND (a.context_generation<>d.epoch OR a.liveness<>'live' OR a.foreground_state<>'running'))
             AND EXISTS (SELECT 1 FROM budget_reservations b WHERE b.scope_key='run:'||r.id
-                 AND b.dispatch_id=d.id AND turn_id='turn-1' AND state='reserved' AND reserved_nano=?4)",
-        params![parent,now,key(parent),original.budget.turn_nano],
+                 AND b.dispatch_id=d.id AND turn_id='turn-1' AND state='reserved' AND reserved_nano=?3)",
+        params![parent,now,original.budget.turn_nano],
         |r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?))
     ).map_err(|_|denied())?;
     if !status_scope(&serde_json::from_str::<Vec<String>>(&scope).map_err(|_| denied())?) {
@@ -104,6 +106,8 @@ fn available(s: &OrchestrationStore, parent: &str, now: i64) -> Result<Root> {
     {
         return Err(denied());
     }
+    let siblings = siblings::read(s, parent, &run, &agent, &original.budget.turn_nano, now)?;
+    siblings.require_capacity(limit, committed, turn)?;
     let signature = digest(json!([
         POLICY,
         s.generation(),
@@ -118,11 +122,12 @@ fn available(s: &OrchestrationStore, parent: &str, now: i64) -> Result<Root> {
         policy.total_committed_nano,
         expires
     ]));
-    let view = json!({
+    let mut view = json!({
         "review":signature,"parentTaskId":parent,"dispatchId":dispatch,"revision":revision,
         "agentId":agent,"runId":run,"expiresAtMs":expires,"turnNano":original.budget.turn_nano,
         "limitNano":original.budget.limit_nano,"committedNano":policy.total_committed_nano
     });
+    let previous = siblings.disclose(&mut view);
     Ok(Root {
         run,
         agent,
@@ -131,11 +136,22 @@ fn available(s: &OrchestrationStore, parent: &str, now: i64) -> Result<Root> {
         lineage,
         decision: original.digest,
         view,
+        previous,
     })
 }
 
-pub(super) fn preview(s: &OrchestrationStore, parent: &str, now: i64) -> Result<Value> {
-    Ok(available(s, parent, now)?.view)
+pub(super) fn preview(
+    s: &OrchestrationStore,
+    parent: &str,
+    now: i64,
+) -> Result<(&'static str, Value)> {
+    let root = available(s, parent, now)?;
+    let key = if root.previous.is_empty() {
+        "subCoordinator"
+    } else {
+        "additionalCoordinator"
+    };
+    Ok((key, root.view))
 }
 
 fn valid_title(title: &str) -> bool {
@@ -161,6 +177,8 @@ struct Record {
     child: String,
     specification: String,
     approval: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    previous: Vec<String>,
     at: i64,
 }
 
@@ -171,7 +189,19 @@ impl Record {
     }
 
     fn operation(&self) -> String {
-        format!("{POLICY}.{}", self.parent)
+        if self.previous.is_empty() {
+            format!("{POLICY}.{}", self.parent)
+        } else {
+            format!("{POLICY}.sibling.{}", self.child)
+        }
+    }
+
+    fn storage_key(&self) -> String {
+        if self.previous.is_empty() {
+            key(&self.parent)
+        } else {
+            siblings::key(&self.parent, &self.child)
+        }
     }
 }
 
@@ -202,8 +232,11 @@ pub(in crate::orchestration) fn create(
     }
     let parent = p.parent_task_id.as_deref().ok_or_else(denied)?;
     let root = available(s, parent, now)?;
-    let approved =
+    let mut approved =
         json!({"delegateUnder":{"review":root.view,"confirmed":true,"oneReadOnlyChild":true}});
+    if !root.previous.is_empty() {
+        approved["delegateUnder"]["reviewedSiblings"] = json!(true);
+    }
     if root.run != p.run_id || root.agent != p.agent_id || p.spec != approved {
         return Err(denied());
     }
@@ -232,12 +265,13 @@ pub(in crate::orchestration) fn create(
         child: created.0.clone(),
         at: now,
         approval: digest(approved),
+        previous: root.previous,
         specification: specification(s, &created.0, parent)?,
     };
     s.conn
         .execute(
             "INSERT INTO settings(key,value_json,updated_at) VALUES(?1,?2,?3)",
-            params![key(parent), json!(record).to_string(), now],
+            params![record.storage_key(), json!(record).to_string(), now],
         )
         .map_err(|_| denied())?;
     s.conn
@@ -276,9 +310,14 @@ pub(in crate::orchestration) fn verify(s: &OrchestrationStore, task: &str, now: 
     if !cfg!(target_os = "linux") {
         return Err(denied());
     }
-    let (raw,run,parent,agent):(String,String,String,String)=s.conn.query_row(
-        "SELECT a.value_json,c.run_id,c.parent_task_id,c.agent_id FROM tasks c
-         JOIN settings a ON a.key='delegate.plan.v1.branch.'||c.parent_task_id
+    verified(s, task, now).map(|_| ())
+}
+
+fn verified(s: &OrchestrationStore, task: &str, now: i64) -> Result<Record> {
+    let (raw,run,parent,agent,key):(String,String,String,String,String)=s.conn.query_row(
+        "SELECT a.value_json,c.run_id,c.parent_task_id,c.agent_id,a.key FROM tasks c
+         JOIN settings a ON a.key IN ('delegate.plan.v1.branch.'||c.parent_task_id,
+            'delegate.plan.v1.sibling.'||c.parent_task_id||'.'||c.id) AND json_extract(a.value_json,'$.child')=c.id
          JOIN delegated_tasks dt ON dt.task_id=c.id
          JOIN dispatches d ON d.task_id=c.parent_task_id AND d.id=json_extract(a.value_json,'$.dispatch')
          JOIN grants g ON g.id=d.grant_set_id AND g.dispatch_id=d.id AND g.id=dt.grant_id AND g.run_id=c.run_id
@@ -286,11 +325,13 @@ pub(in crate::orchestration) fn verify(s: &OrchestrationStore, task: &str, now: 
            AND d.submission='accepted' AND g.parent_grant_id IS NULL AND json_extract(a.value_json,'$.grant')=g.id
            AND a.updated_at=json_extract(a.value_json,'$.at') AND a.updated_at=c.created_at
            AND NOT EXISTS(SELECT 1 FROM dispatches x WHERE x.task_id=c.id AND (x.attempt_seq<>1 OR x.environment_id<>'local'))",
-        [task],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))
+        [task],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?))
     ).map_err(|_|denied())?;
     let record: Record = serde_json::from_str(&raw).map_err(|_| denied())?;
     check_status(s, &parent)?;
     if record.child != task
+        || record.storage_key() != key
+        || !siblings::valid_predecessors(&record)
         || record.parent != parent
         || record.at > now
         || record.at <= 0
@@ -320,7 +361,8 @@ pub(in crate::orchestration) fn verify(s: &OrchestrationStore, task: &str, now: 
         return Err(denied());
     }
     acp_peer::check_claim(s, &parent, &agent)?;
-    acp_peer::check_claim(s, task, &agent)
+    acp_peer::check_claim(s, task, &agent)?;
+    Ok(record)
 }
 
 pub(in crate::orchestration) fn leaf(

@@ -69,3 +69,62 @@ it("distinguishes a refusal from an ambiguous write and requires the original ne
   expect(classify(null)).toBe("uncertain");
   expect(classify({ ok: false, requestId: "create", error: { code: "IPC" } })).toBe("uncertain");
 });
+
+const branchTitle = "Read the public introduction";
+const prior = { taskId: "task-" + "c".repeat(32), state: "ready" as const, leaf: null };
+const leaf = { taskId: "task-" + "b".repeat(32), state: "ready" as const };
+const live = { taskId: "task-" + "a".repeat(32), state: "running" as const, leaf };
+const additional = { ...view, turnNano: "100000000000000001", committedNano: "400000000000000004",
+  limitNano: "700000000000000007", siblings: [live, prior] };
+const next = { ...root, subCoordinator: undefined, additionalCoordinator: additional };
+const extraCaps = [...caps, "delegate.additionalCoordinator"];
+const mutate = (changes: Record<string, unknown>) => subCoordinatorOffer({
+  ...next, additionalCoordinator: { ...additional, ...changes },
+}, extraCaps, now);
+
+it("separates the initial consent from a second appointment on the same root", () => {
+  expect(mutate({})).toEqual(additional);
+  expect(subCoordinatorOffer(next, extraCaps, now)).toBe(additional);
+  expect(subCoordinatorOffer(root, extraCaps, now)).toBe(view);
+  expect(subCoordinatorOffer({ ...root, additionalCoordinator: additional }, extraCaps, now)).toBeNull();
+  expect(subCoordinatorOffer({ ...root, subCoordinator: additional }, extraCaps, now)).toBeNull();
+  expect(subCoordinatorOffer({ ...next, additionalCoordinator: view }, extraCaps, now)).toBeNull();
+  for (const cap of extraCaps) expect(subCoordinatorOffer(next, extraCaps.filter((c) => c !== cap), now)).toBeNull();
+  expect(coordinatorParameters(additional, branchTitle).spec.delegateUnder).toEqual({
+    review: additional, confirmed: true, oneReadOnlyChild: true, reviewedSiblings: true,
+  });
+});
+
+it("counts all held turns once and includes room for earlier coordinators without a leaf", () => {
+  for (const changes of [
+    { limitNano: "700000000000000006" }, { committedNano: "400000000000000003" },
+    { committedNano: "400000000000000005" }, { siblings: [live, { ...prior, state: "running", leaf: { ...leaf, taskId: live.taskId } }] },
+  ]) expect(mutate(changes)).toBeNull();
+  const seven = Array.from({ length: 7 }, (_, index) => ({ ...prior, taskId: "task-" + String(index).repeat(32) }));
+  const funded = { siblings: seven, turnNano: "1", committedNano: "8", limitNano: "17" };
+  expect(mutate(funded)).toMatchObject(funded);
+  expect(mutate({ ...funded, limitNano: "16" })).toBeNull();
+  expect(mutate({ ...funded, committedNano: "9", limitNano: "19", siblings: [...seven, prior] })).toBeNull();
+});
+
+it("rejects partial, reused, displaced or ambiguous prior task identities", () => {
+  for (const siblings of [
+    null, {}, [], [null], [live, live], [live, { ...prior, taskId: leaf.taskId }],
+    [{ ...live, state: "ready" }, prior], [{ ...live, state: "other" }, prior],
+    [{ ...live, leaf: undefined }, prior], [{ ...live, leaf: { ...leaf, private: true } }, prior],
+    [{ ...live, leaf: { ...leaf, state: "failed" } }, prior], [{ ...live, leaf: live }, prior],
+    [{ ...live, taskId: leaf.taskId }, prior], [live, { ...prior, taskId: "task-" + "0".repeat(31) }],
+    [live, { ...prior, reason: "unexpected" }], [live, { ...prior, taskId: [prior.taskId] }],
+  ]) expect(mutate({ siblings })).toBeNull();
+  expect(mutate({ extra: true })).toBeNull();
+  expect(subCoordinatorOffer({ ...next, id: live.taskId,
+    additionalCoordinator: { ...additional, parentTaskId: live.taskId } }, extraCaps, now)).toBeNull();
+});
+
+it("never accepts a recycled coordinator or leaf as a new appointment", () => {
+  const classify = (taskId: string) => coordinatorReceipt({
+    requestId: "create", ok: true, seq: "4", result: { taskId, state: "ready" }, next: "claim_or_observe",
+  }, "create", view.parentTaskId, additional.siblings);
+  for (const row of [prior, live, leaf]) expect(classify(row.taskId)).toBe("uncertain");
+  expect(classify("task-" + "d".repeat(32))).toBe("created");
+});

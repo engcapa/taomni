@@ -14,7 +14,72 @@ fn orchestration_native_subcoordinator_gets_one_readonly_leaf_and_loses_access_w
     let branch = f.accept();
     let child = claim(&f.owner);
     assert_eq!(child.task_id, branch);
-    let (regular, token) = f.tokens(&child);
+    use_pair(&f, &child, |leaf| {
+        assert_eq!(f.count(), 3);
+        assert_eq!(f.reserve(), "240");
+        stop(&f);
+        cancelled(&f, leaf, &branch);
+    });
+    listener.stop();
+}
+
+#[test]
+#[ignore = "requires two independently paired CLI transports and an isolated Linux profile"]
+fn orchestration_native_sibling_coordinators_keep_their_own_leaves_until_the_root_is_stopped() {
+    let f = setup("Codex", "640");
+    let listener = Listener::start(&f.owner).unwrap();
+    let first = f.accept();
+    let second = super::siblings::appoint(&f);
+    let a = claim(&f.owner);
+    let b = claim(&f.owner);
+    assert_ne!(a.task_id, b.task_id);
+    assert!([&first, &second].contains(&&a.task_id));
+    assert!([&first, &second].contains(&&b.task_id));
+    use_pair(&f, &a, |one| {
+        assert_eq!(f.count(), 4);
+        assert_eq!(f.reserve(), "320");
+        use_pair(&f, &b, |two| {
+            assert_ne!(one, two);
+            assert_eq!(f.count(), 5);
+            assert_eq!(f.reserve(), "400");
+            stop(&f);
+            cancelled(&f, one, &a.task_id);
+            cancelled(&f, two, &b.task_id);
+        });
+    });
+    listener.stop();
+}
+
+fn stop(f: &Fixture) {
+    assert!(
+        call(
+            &f.owner,
+            "main",
+            "worker.stop",
+            json!({"taskId":f.root.task_id})
+        )
+        .ok
+    );
+}
+
+fn cancelled(f: &Fixture, leaf: &str, branch: &str) {
+    let state: String = f
+        .owner
+        .store_guard()
+        .unwrap()
+        .conn
+        .query_row(
+            "SELECT state FROM tasks WHERE id=?1 AND role='worker' AND parent_task_id=?2
+                AND depth=2 AND requested_scope_json='[\"worktree:read\"]'",
+            params![leaf, branch],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(state, "cancelled");
+}
+
+fn use_pair(f: &Fixture, child: &ClaimedDispatch, after: impl FnOnce(&str)) {
+    let (regular, token) = f.tokens(child);
     let pair =
         PublishedLease::publish_pair(f.dir.path(), &child.dispatch_id, &regular, Some(&token))
             .unwrap();
@@ -69,37 +134,13 @@ fn orchestration_native_subcoordinator_gets_one_readonly_leaf_and_loses_access_w
         assert_eq!(first["isError"], false);
         assert_eq!(rpc(request(4, "child"))["result"], first);
         assert_eq!(rpc(request(5, "second"))["result"]["isError"], true);
-        assert_eq!(f.count(), 3);
-        assert_eq!(f.reserve(), "240");
         let report: Value =
             serde_json::from_str(first["content"][0]["text"].as_str().unwrap()).unwrap();
         let leaf = report["taskId"].as_str().unwrap();
-        assert!(
-            call(
-                &f.owner,
-                "main",
-                "worker.stop",
-                json!({"taskId":f.root.task_id})
-            )
-            .ok
-        );
+        after(leaf);
         assert_eq!(rpc(request(6, "child"))["result"]["isError"], true);
-        let state: String = f
-            .owner
-            .store_guard()
-            .unwrap()
-            .conn
-            .query_row(
-                "SELECT state FROM tasks WHERE id=?1 AND role='worker' AND parent_task_id=?2
-                AND depth=2 AND requested_scope_json='[\"worktree:read\"]'",
-                params![leaf, branch],
-                |r| r.get(0),
-            )
-            .unwrap();
-        assert_eq!(state, "cancelled");
     }
     drop(input);
     let status = cli.wait_with_output().unwrap();
     assert!(status.status.success() && status.stderr.is_empty());
-    listener.stop();
 }

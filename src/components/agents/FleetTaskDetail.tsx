@@ -341,7 +341,7 @@ export function FleetTaskDetail({
         task.requestedScope?.includes("document.edit") &&
         <FleetDocumentHistory generation={generation} taskId={task.id} />}
 
-      {connected && !readOnly && !locked && label === "main" && run?.state === "active" && task.subCoordinator &&
+      {connected && !readOnly && !locked && label === "main" && run?.state === "active" && (task.subCoordinator || task.additionalCoordinator) &&
         <FleetSubCoordinator task={task} generation={generation} epoch={epoch} />}
       {connected && !readOnly && !locked && label === "main" && run?.state === "active" && task.acpOutputPeerRef &&
         <FleetAcpOutput task={task} generation={generation} epoch={epoch} />}

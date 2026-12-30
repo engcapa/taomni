@@ -181,3 +181,125 @@ it.each(["timeout", "wrong owner", "IPC"])("keeps a %s response uncertain withou
   expect(writes()).toHaveLength(1);
   missing("review");
 });
+
+function more(mode = "review") {
+  window.history.replaceState({}, "", "/?fleetFixture=sub-coordinator&coordinators=" + mode);
+  resetOrchestrationStub();
+}
+
+async function decideAgain() {
+  more();
+  await open();
+  input(title);
+  click("agree");
+  expect(field("review")).toBeDisabled();
+  click("checked-branches");
+  field("review").focus();
+  click("review");
+  await screen.findByTestId("confirm-dialog-confirm");
+}
+
+it("shows the approval order, pending turn and empty assignment in both locales", async () => {
+  more();
+  await open();
+  expect(field("budget")).toHaveTextContent("Run limit USD 0.875 · Committed USD 0.5");
+  expect(field("room")).toHaveTextContent("Keep USD 0.375 available");
+  expect(field("branches").children).toHaveLength(2);
+  expect(field("branches").children[0]).toHaveTextContent("Coordinator task-" + "a".repeat(32) + " (running)");
+  expect(field("branches").children[0]).toHaveTextContent("Read-only task task-" + "b".repeat(32) + " (queued)");
+  expect(field("branches").children[1]).toHaveTextContent("Read-only task not assigned yet");
+  expect(field("checked-branches")).toBeDisabled();
+  input(title);
+  click("checked-branches");
+  expect(field("review")).toBeDisabled();
+  click("agree");
+  expect(field("review")).toBeEnabled();
+  input(title + " again");
+  expect(field("agree")).not.toBeChecked();
+  expect(field("checked-branches")).not.toBeChecked();
+  act(() => setLocale("zh-CN"));
+  expect(field("room")).toHaveTextContent("留出 0.375 美元");
+  expect(field("branches")).toHaveTextContent("尚未分配只读任务");
+  click("checked-branches");
+  click("agree");
+  click("clear");
+  expect(field("title")).toHaveFocus();
+  expect(field("checked-branches")).not.toBeChecked();
+  expect(field("agree")).not.toBeChecked();
+  expect(writes()).toHaveLength(0);
+});
+
+it("reviews every previous identity in the final dialog and binds both acknowledgments to one write", async () => {
+  await decideAgain();
+  const view = fleet.getState().tasks.find((task) => task.id === "T-141")!.additionalCoordinator!;
+  const message = screen.getByTestId("confirm-dialog-message");
+  for (const row of view.siblings!) {
+    expect(message).toHaveTextContent(row.taskId);
+    if (row.leaf) expect(message).toHaveTextContent(row.leaf.taskId);
+  }
+  expect(message).toHaveTextContent("USD 0.375");
+  await act(async () => { fireEvent.click(screen.getByTestId("confirm-dialog-cancel")); });
+  await waitFor(() => expect(field("review")).toHaveFocus());
+  expect(writes()).toHaveLength(0);
+  click("review");
+  await screen.findByTestId("confirm-dialog-confirm");
+  const button = acceptance();
+  await act(async () => { fireEvent.click(button); fireEvent.click(button); });
+  expect(await screen.findByTestId(prefix + "status")).toHaveTextContent("refused");
+  expect(writes()).toHaveLength(1);
+  expect(writes()[0][1].request.params.spec.delegateUnder).toEqual({
+    review: view, confirmed: true, oneReadOnlyChild: true, reviewedSiblings: true,
+  });
+  missing("checked-branches");
+});
+
+it.each(["old", "short"])("withholds the additional offer when capability or funding is missing (%s)", async (mode) => {
+  more(mode);
+  render(<AppDialogProvider><AgentsPlatformView /></AppDialogProvider>);
+  fireEvent.click(await screen.findByTestId("fleet-task-item-T-141"));
+  await waitFor(() => expect(fleet.getState().selectedTaskId).toBe("T-141"));
+  expect(fleet.getState().tasks.find((task) => task.id === "T-141")!.additionalCoordinator).toBeTruthy();
+  missing("room");
+  missing("title");
+  expect(writes()).toHaveLength(0);
+});
+
+it.each(["order", "review", "capability", "vault", "leaf"])("withdraws the second approval on a change to %s", async (change) => {
+  await decideAgain();
+  const old = acceptance();
+  await act(async () => {
+    const state = fleet.getState();
+    if (change === "vault") vault.setState({ state: "locked", securityEpoch: vault.getState().securityEpoch + 1 });
+    else if (change === "capability") fleet.setState({
+      capabilities: state.capabilities.filter((c) => c !== "delegate.additionalCoordinator"),
+    });
+    else fleet.setState({ tasks: state.tasks.map((task) => {
+      if (!task.additionalCoordinator) return task;
+      const view = task.additionalCoordinator;
+      const siblings = [...view.siblings!];
+      if (change === "order") siblings.reverse();
+      if (change === "leaf") siblings[0] = { ...siblings[0], leaf: { ...siblings[0].leaf!, state: "running" } };
+      return { ...task, additionalCoordinator: {
+        ...view, siblings, review: change === "review" ? "b".repeat(64) : view.review,
+      } };
+    }) });
+  });
+  expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
+  fireEvent.click(old);
+  expect(writes()).toHaveLength(0);
+  expect(screen.queryByDisplayValue(title)).toBeNull();
+  if (screen.queryByTestId(prefix + "title")) expect(field("checked-branches")).not.toBeChecked();
+});
+
+it("reports an old leaf ID as an uncertain reply and never retries it", async () => {
+  await decideAgain();
+  const refresh = vi.spyOn(fleet.getState(), "refresh").mockResolvedValue();
+  invoke.mockImplementationOnce(async (_, { request }) => ({
+    ...receipt(request.requestId), result: { taskId: "task-" + "b".repeat(32), state: "ready" },
+  }));
+  await act(async () => { fireEvent.click(acceptance()); });
+  expect(field("status")).toHaveTextContent("unknown");
+  expect(writes()).toHaveLength(1);
+  expect(refresh).not.toHaveBeenCalled();
+  missing("title");
+});

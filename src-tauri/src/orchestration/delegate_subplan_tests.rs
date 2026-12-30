@@ -313,3 +313,6 @@ fn r636_approval_failure_rolls_back_role_grant_budget_and_personal_audit() {
 mod hosted;
 #[path = "delegate_subplan_security_tests.rs"]
 mod security;
+
+#[path = "delegate_sibling_tests.rs"]
+mod siblings;

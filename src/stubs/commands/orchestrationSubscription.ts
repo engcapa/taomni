@@ -32,6 +32,24 @@ interface SubscriptionState {
   questions: OrchestrationQuestion[];
 }
 
+function coordinatorPreview(task: OrchestrationTask, mode: string | null) {
+  const base = {
+    review: "d".repeat(64), parentTaskId: task.id, dispatchId: task.activeDispatchId!,
+    revision: task.revision, runId: task.runId, agentId: "Codex", turnNano: "125000000",
+    committedNano: "125000000", limitNano: "500000000", expiresAtMs: Date.now() + 600_000,
+  };
+  if (!mode) return { subCoordinator: base };
+  return { additionalCoordinator: {
+    ...base, review: "7".repeat(64), committedNano: "500000000",
+    limitNano: mode === "short" ? "874999999" : "875000000",
+    siblings: [
+      { taskId: "task-" + "a".repeat(32), state: "running" as const,
+        leaf: { taskId: "task-" + "b".repeat(32), state: "ready" as const } },
+      { taskId: "task-" + "c".repeat(32), state: "ready" as const, leaf: null },
+    ],
+  } };
+}
+
 export function subscriptionFixture(
   state: SubscriptionState,
   lines: NonNullable<OrchestrationTask["review"]>["lines"],
@@ -39,6 +57,7 @@ export function subscriptionFixture(
   const evidence = ["1", "stale"].includes(new URLSearchParams(window.location.search).get("accountEvidence") ?? "")
     ? ["provider.accountEvidence"] : [];
   const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
+  const coordinators = new URLSearchParams(location.search).get("coordinators");
   const codexResident = fixture === "codex-resident";
   const claudeResident = fixture === "claude-resident";
   const approvalDelivery = claudeResident || codexResident || fixture === "acp-resident";
@@ -145,7 +164,8 @@ export function subscriptionFixture(
     } : {}),
     ...(fixture === "usage-import" ? { windowLabel: "main", capabilities: ["usage.import.progress", "usage.import.source", "usage-ledger"] } : {}),
     ...(fixture === "sub-coordinator" ? { windowLabel: "main",
-      capabilities: ["delegate.plan", "delegate.status", "delegate.subCoordinator", "run.plan"] } : {}),
+      capabilities: ["delegate.plan", "delegate.status", "delegate.subCoordinator", "run.plan",
+        ...(coordinators && coordinators !== "old" ? ["delegate.additionalCoordinator"] : [])] } : {}),
     ...(fixture === "worktree-input" ? { windowLabel: "main", capabilities: ["worktree.input", "run.plan",
       ...(new URLSearchParams(location.search).has("generator") ? ["worktree.setup"] : [])] } : {}),
     ...(fixture === "delegate-plan" ? { windowLabel: "main", capabilities: ["delegate.plan", "delegate.status", "run.plan", "run.tools", "model.review"] } : {}),
@@ -240,9 +260,7 @@ export function subscriptionFixture(
       ...(fixture === "sub-coordinator" && task.id === "T-141" ? {
         agentId: "Codex", planOnly: false, dispatchState: "active" as const, attemptCount: 1,
         requestedScope: ["worktree:read", "delegate.task", "delegate.status"],
-        subCoordinator: { review: "d".repeat(64), parentTaskId: task.id, dispatchId: task.activeDispatchId!,
-          revision: task.revision, runId: task.runId, agentId: "Codex", turnNano: "125000000",
-          committedNano: "125000000", limitNano: "500000000", expiresAtMs: Date.now() + 600_000 },
+        ...coordinatorPreview(task, coordinators),
       } : {}),
       ...(approvalDelivery && ["T-141", "T-142", "T-143"].includes(task.id) ? {
         agentId: claudeResident ? "Claude Code" : codexResident ? "Codex" : "ACP · Gemini", state: "running" as const, uiKind: "work" as const,

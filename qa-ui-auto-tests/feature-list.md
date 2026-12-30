@@ -18868,6 +18868,18 @@ controls:
   selector: '[data-testid="fleet-sub-title"]'
   kind: interactive
   optional: true
+- id: fleet-sub-room
+  selector: '[data-testid="fleet-sub-room"]'
+  kind: display
+  optional: true
+- id: fleet-sub-branches
+  selector: '[data-testid="fleet-sub-branches"]'
+  kind: display
+  optional: true
+- id: fleet-sub-checked-branches
+  selector: '[data-testid="fleet-sub-checked-branches"]'
+  kind: interactive
+  optional: true
 - id: fleet-sub-agree
   selector: '[data-testid="fleet-sub-agree"]'
   kind: interactive
@@ -21572,6 +21584,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R791–R795 的 TC-AGENT-189 核对既有下级协调员及其只读任务、未分配任务的额度、逐次确认、切换后清空与旧能力拒绝。真实 CLI 的两条授权链、独立预留和停止后撤权需另取同源证据。
 
 R786–R790 的 TC-AGENT-188 在 Windows 直接还原指令已清除、已提交的日志和完整暂存组仍在时，从原始独立双记录核对会话库或笔记库。每轮一次只保护明确选定的原暂存主文件，不修改其他成员。角色、证据和计数变化均撤回示例。浏览器仅核对说明页，真实还原、Windows ACL、离线 CLI 与重启需单独托管证据。
 

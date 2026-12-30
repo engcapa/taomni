@@ -1,4 +1,12 @@
 export const subCoordinatorEN = {
+  branchAdd: "Assign another coordinator",
+  branchRoom: "Existing coordinators {count} · Keep USD {amount} available for the new coordinator and all unassigned read-only tasks. Each task reserves its first turn only when assigned.",
+  branchSummary: "{index}. Coordinator {id} ({state}) · {leaf}.",
+  branchChild: "Read-only task {id} ({state})",
+  branchUnassigned: "Read-only task not assigned yet",
+  branchReady: "queued",
+  branchLive: "running",
+  branchAgree: "I checked every coordinator and its read-only task. This assignment keeps their permissions and budget limit unchanged.",
   subLead: "Assign one subordinate coordinator",
   subOwner: "{agent} · Parent task {task} · Approval expires {time}",
   subScope: "This coordinator can read the worktree and give one read-only task to the same agent. It cannot write files, read child status or appoint another coordinator.",
@@ -20,6 +28,14 @@ export const subCoordinatorEN = {
 };
 
 export const subCoordinatorZHCN: typeof subCoordinatorEN = {
+  branchAdd: "追加一名下级协调员",
+  branchRoom: "已有 {count} 名下级协调员。请为本次追加和全部尚未分配的只读任务留出 {amount} 美元。每个任务分配时才会预留首回合费用。",
+  branchSummary: "{index}. 协调员 {id}（{state}）· {leaf}。",
+  branchChild: "只读任务 {id}（{state}）",
+  branchUnassigned: "尚未分配只读任务",
+  branchReady: "排队中",
+  branchLive: "运行中",
+  branchAgree: "我已逐一核对现有协调员及其只读任务。本次分配保留原有权限和预算上限。",
   subLead: "指定一名下级协调员",
   subOwner: "{agent} · 父任务 {task} · 授权于 {time} 到期",
   subScope: "下级协调员可以读取工作树，并给同一 Agent 分配一个只读任务。它不能写入文件、读取子任务状态或再指定协调员。",

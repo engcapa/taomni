@@ -38,7 +38,7 @@ export function FleetSubCoordinator({ generation, task, epoch }: Props) {
   const available = useVaultStore((s) => unlocked(s, epoch));
   const view = useOrchestrationStore((s) => offer(s, generation, task.id));
   const peer = useOrchestrationStore((s) => task.agentId === "acp-v2" ? s.acpV2Peer?.peerRef : undefined);
-  if (!available || !view || view !== task.subCoordinator) return null;
+  if (!available || !view || view !== (task.subCoordinator ?? task.additionalCoordinator)) return null;
   return <Assignment key={JSON.stringify([generation, epoch, view, peer])}
     view={view} generation={generation} epoch={epoch} peer={peer} />;
 }
@@ -48,11 +48,13 @@ type AssignmentProps = Omit<Props, "task"> & { view: SubCoordinator; peer?: stri
 function Assignment({ generation, view, epoch, peer }: AssignmentProps) {
   const t = useT();
   const [title, setTitle] = useState("");
+  const [reviewed, setReviewed] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [result, setResult] = useState<keyof typeof status>();
   const loading = useOrchestrationStore((s) => s.loading);
   const expired = useDeadline(view.expiresAtMs);
   const input = useRef<HTMLInputElement>(null);
+  const rosterConsent = useRef<HTMLInputElement>(null);
   const consent = useRef<HTMLInputElement>(null);
   const review = useRef<HTMLButtonElement>(null);
   const dialog = useRef<AbortController | null>(null);
@@ -61,6 +63,18 @@ function Assignment({ generation, view, epoch, peer }: AssignmentProps) {
   const valid = validCoordinatorTitle(title);
   const turn = usd(view.turnNano);
   const limit = usd(view.limitNano);
+  const siblings = view.siblings;
+  const needsReview = !!siblings && !reviewed;
+  const state = (s: "ready" | "running") => t(s === "ready" ? "orchestration.branchReady" : "orchestration.branchLive");
+  const branches = siblings?.map((row, index) => t("orchestration.branchSummary", {
+    index: index + 1, id: row.taskId, state: state(row.state),
+    leaf: row.leaf ? t("orchestration.branchChild", { id: row.leaf.taskId, state: state(row.leaf.state) })
+      : t("orchestration.branchUnassigned"),
+  }));
+  const capacity = siblings && t("orchestration.branchRoom", {
+    count: siblings.length,
+    amount: usd((BigInt(view.turnNano) * BigInt(2 + siblings.filter((row) => !row.leaf).length)).toString()),
+  });
 
   function current(id: number) {
     const fleet = useOrchestrationStore.getState();
@@ -75,6 +89,7 @@ function Assignment({ generation, view, epoch, peer }: AssignmentProps) {
     if (!sent.current) sequence.current++;
     setTitle("");
     setAgreed(false);
+    setReviewed(false);
   }
 
   useEffect(() => {
@@ -92,23 +107,26 @@ function Assignment({ generation, view, epoch, peer }: AssignmentProps) {
   }, [expired]);
 
   async function confirm() {
-    if (!valid || !agreed || loading || document.hidden || expired || sent.current || dialog.current || !current(sequence.current)) return;
+    if (!valid || !agreed || needsReview || loading || document.hidden || expired || sent.current || dialog.current || !current(sequence.current)) return;
     const id = ++sequence.current;
     const controller = new AbortController();
     dialog.current = controller;
     let timer: number | undefined;
     try {
       const label = t("orchestration.subConfirm");
+      const question = t("orchestration.subQuestion", { task: view.parentTaskId, agent: view.agentId, title, turn, limit });
       const accepted = await confirmAppDialog({
         title: label, confirmLabel: label, danger: true, signal: controller.signal,
-        message: t("orchestration.subQuestion", { task: view.parentTaskId, agent: view.agentId, title, turn, limit }),
+        message: branches ? [question, capacity, ...branches].join("\n") : question,
       });
       if (!accepted || controller.signal.aborted || !current(id) || document.hidden
-        || useOrchestrationStore.getState().loading || input.current?.value !== title || !consent.current?.checked) return;
+        || useOrchestrationStore.getState().loading || input.current?.value !== title || !consent.current?.checked
+        || (siblings && !rosterConsent.current?.checked)) return;
       const requestId = "task-create-" + crypto.randomUUID();
       sent.current = true;
       setTitle("");
       setAgreed(false);
+      setReviewed(false);
       setResult("sending");
       timer = window.setTimeout(() => {
         if (!current(id)) return;
@@ -117,7 +135,7 @@ function Assignment({ generation, view, epoch, peer }: AssignmentProps) {
       }, 15_000);
       const response = await orchestrationRequest("task.create", coordinatorParameters(view, title), requestId);
       if (!current(id)) return;
-      const outcome = coordinatorReceipt(response, requestId, view.parentTaskId);
+      const outcome = coordinatorReceipt(response, requestId, view.parentTaskId, siblings);
       setResult(outcome);
       if (outcome === "created") void useOrchestrationStore.getState().refresh();
     } catch {
@@ -131,7 +149,7 @@ function Assignment({ generation, view, epoch, peer }: AssignmentProps) {
 
   return <fieldset data-testid="fleet-sub" aria-busy={result === "sending"}
     className="min-w-0 space-y-2 rounded border border-[var(--taomni-card-border)] p-3 text-sm text-[var(--taomni-text)] [overflow-wrap:anywhere]">
-    <legend className="font-medium">{t("orchestration.subLead")}</legend>
+    <legend className="font-medium">{t(siblings ? "orchestration.branchAdd" : "orchestration.subLead")}</legend>
     {expired || result ? <>
       <p role="status" data-testid="fleet-sub-status">
         {t(result === "sending" && expired ? status.uncertain : result ? status[result] : "orchestration.subExpired")}
@@ -144,22 +162,33 @@ function Assignment({ generation, view, epoch, peer }: AssignmentProps) {
       })}</p>
       <p data-testid="fleet-sub-scope">{t("orchestration.subScope")}</p>
       <p data-testid="fleet-sub-budget">{t("orchestration.subBudget", { limit, turn, committed: usd(view.committedNano) })}</p>
+      {branches && <>
+        <p data-testid="fleet-sub-room">{capacity}</p>
+        <ol data-testid="fleet-sub-branches" className="space-y-1">
+          {branches.map((line) => <li key={line}>{line}</li>)}
+        </ol>
+      </>}
       <label className="block space-y-1">
         {t("orchestration.subPrompt")}
         <input ref={input} className="taomni-input w-full" data-testid="fleet-sub-title"
           autoComplete="off" spellCheck={false} value={title} maxLength={513} aria-invalid={!!title && !valid}
-          onChange={(e) => { setTitle(e.target.value); setAgreed(false); }} />
+          onChange={(e) => { setTitle(e.target.value); setAgreed(false); setReviewed(false); }} />
       </label>
       {title && !valid
         ? <p role="alert" data-testid="fleet-sub-invalid">{t("orchestration.subInvalid")}</p>
         : <p className="text-[var(--taomni-text-muted)]">{t("orchestration.subHint")}</p>}
+      {branches && <label className="flex min-h-6 items-center gap-2">
+        <input ref={rosterConsent} className="taomni-checkbox" type="checkbox" data-testid="fleet-sub-checked-branches"
+          disabled={!valid || loading} checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} />
+        {t("orchestration.branchAgree")}
+      </label>}
       <label className="flex min-h-6 items-center gap-2">
         <input ref={consent} className="taomni-checkbox" type="checkbox" data-testid="fleet-sub-agree"
           disabled={!valid || loading} checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
         {t("orchestration.subAgree")}
       </label>
       <div className="flex flex-wrap gap-2">
-        <Button ref={review} data-testid="fleet-sub-review" disabled={!valid || !agreed || loading}
+        <Button ref={review} data-testid="fleet-sub-review" disabled={!valid || !agreed || needsReview || loading}
           onClick={() => void confirm()}>{t("orchestration.subReview")}</Button>
         <Button variant="ghost" data-testid="fleet-sub-clear" disabled={!title && !agreed}
           onClick={() => { reset(); input.current?.focus(); }}>{t("orchestration.subCancel")}</Button>

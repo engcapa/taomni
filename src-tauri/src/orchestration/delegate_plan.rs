@@ -224,9 +224,9 @@ pub(super) fn project(s: &OrchestrationStore, tasks: &mut Value) {
                 .as_array()
                 .is_some_and(|v| v.iter().any(|s| s == STATUS))
             && let Some(id) = task["id"].as_str()
-            && let Ok(view) = subplan::preview(s, id, super::store::now_ms())
+            && let Ok((slot, view)) = subplan::preview(s, id, super::store::now_ms())
         {
-            task["subCoordinator"] = view;
+            task[slot] = view;
         }
         if task["planOnly"] == true
             && task["requestedScope"]
