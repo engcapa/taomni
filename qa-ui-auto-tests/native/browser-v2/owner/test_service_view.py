@@ -1,5 +1,7 @@
 """A guardian is additional evidence, never an authorization or a GPU sample."""
+import base64
 from copy import deepcopy
+import struct
 from pathlib import Path
 import tempfile
 import unittest
@@ -45,6 +47,43 @@ class GuardEvidence(unittest.TestCase):
             self.assertFalse(service_view.same_arguments(raw, title, 3))
         self.assertFalse(service_view.same_arguments(child, title + b"\0extra", 3))
         self.assertFalse(service_view.same_arguments(child, title, 4))
+
+    def test_gpu_sandbox_request_must_come_from_the_mojo_preferences(self):
+        prefix = b"/proc/self/exe\0--type=gpu-process\0--gpu-preferences="
+        encoded = struct.pack("<IIB7x", 16, 0, 0x10)
+        command = prefix + base64.b64encode(encoded)
+        self.assertTrue(service_view.early_gpu_request(command + b"\0"))
+        for bad in (command + b"!", command.replace(b"--gpu-pref", b"-gpu-pref"),
+                    command + b"\0--gpu-preferences=abc", command + b"\0-gpu-preferences",
+                    prefix + b"x" * 8193, b"client\0--gpu-sandbox-start-early"):
+            self.assertFalse(service_view.early_gpu_request(bad))
+        for bad in (encoded[:8], encoded[:-1], struct.pack("<IIB7x", 24, 0, 16),
+                    struct.pack("<IIB7x", 16, 1, 16), struct.pack("<IIB7x", 16, 0, 0xef)):
+            self.assertFalse(service_view.early_gpu_request(prefix + base64.b64encode(bad)))
+
+    def test_osr_filter_cannot_replace_chromium_service_or_broker_sandbox(self):
+        row = sample()
+        row["earlyGpuRequest"] = True
+        for i in (1, 2, 4, 5):
+            item = row["roles"][i]
+            item["filters"] = 3
+            item["threads"] = deepcopy(item["threads"])
+            item["threads"]["filters"] = [[2, 3, 1]]
+        data = dict(samples=[deepcopy(row) for _ in range(3)], mode="cpu-view", baseline={"filters": 1})
+        broker_scope.check_osr_services(data, 3)
+        for i in (1, 2, 4, 5):
+            bad = deepcopy(data)
+            item = bad["samples"][0]["roles"][i]
+            item["filters"] = 2
+            item["threads"]["filters"] = [[2, 2, 1]]
+            with self.assertRaises(ValueError):
+                broker_scope.check_osr_services(bad, 3)
+        for bad in (data | {"mode": "display-blank"},
+                    data | {"samples": [row, row | {"earlyGpuRequest": False}, row]},
+                    data | {"samples": [row, row, row | {"earlyGpuRequest": 1}]},
+                    data | {"samples": [sample(), row, row]}):
+            with self.assertRaises(ValueError):
+                broker_scope.check_osr_services(bad, 3)
 
     def test_calibration(self):
         results = {"exit": 61, "kill-owner": -9, "kill-guardian": 99, "kill-service": 137}

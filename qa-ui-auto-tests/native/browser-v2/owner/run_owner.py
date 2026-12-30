@@ -144,6 +144,7 @@ def check(data: dict, mode: str, phase: str):
     service_view.checked(data, data["desktopBlank"]["owner"])
     service_view.check_start(data, data["desktopBlank"]["owner"])
     broker_scope.check(data, data["desktopBlank"]["owner"])
+    broker_scope.check_osr_services(data, data["desktopBlank"]["owner"])
     if phase in TERMINAL:
         require(phase != "died" or mode in ("display-blank", *windowless_frame.MARKERS),
                 "unexpected engine death")

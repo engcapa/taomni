@@ -100,7 +100,7 @@ def blank(link, process, history, clock, report, log):
         sample = report["samples"][-1]
         floor = report["baseline"]["filters"]
         if windowless or report["mode"] in ("host-display-blank", "display-blank"):
-            sample["pidGuards"] = service_view.observe(sample, browser, floor, angle=angle)
+            sample["pidGuards"] = service_view.observe(sample, browser, floor, angle=angle, osr=windowless)
         sample["zygoteScope"] = zygote_scope.observe(sample, browser, floor)
         sockets.sample(sample, browser, floor, angle=angle)
         clock.check()
@@ -125,6 +125,7 @@ def blank(link, process, history, clock, report, log):
             stages = sorted(set(g.get("stage", "unattributed") for g in sample["gaps"]))
             print("Missing owner", i, "incomplete stages", stages, file=sys.stderr)
             raise ValueError("unverified engine owner")
+    broker_scope.check_osr_services(report, browser)
     clock.check()
     checkpoint(report, "blank")
     # The CEF client may die while the SDK host is still answering RPC

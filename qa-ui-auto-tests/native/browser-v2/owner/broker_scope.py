@@ -151,6 +151,25 @@ class Session:
             self.observed[role].append(result)
 
 
+def check_osr_services(data: dict, browser: int) -> None:
+    """Never credit the supplemental service filter as Chromium's own."""
+    osr = data["mode"] in ("windowless", "cpu-view")
+    require(len(data["samples"]) == 3, "missing service samples")
+    for sample in data["samples"]:
+        require(("earlyGpuRequest" in sample) == osr, "wrong GPU startup scope")
+        if not osr:
+            continue
+        require(sample["earlyGpuRequest"] is True and not sample["gaps"],
+                "incomplete GPU startup evidence")
+        floor = data["baseline"]["filters"]
+        for role in SERVICES:
+            require(sample["pidGuards"][role] is True, "missing service guardian")
+            service, helper = pair(sample["roles"], role, browser, floor, guarded=True,
+                                   angle=data["mode"] == "windowless")
+            for row in (service, helper):
+                require(row["filters"] >= floor + 2, "missing independent service filter")
+
+
 def check(data: dict, browser: int) -> bool:
     summary = data["serviceSockets"]
     require(summary.keys() == set(SERVICES) and len(data["samples"]) == 3, "missing socket scope")

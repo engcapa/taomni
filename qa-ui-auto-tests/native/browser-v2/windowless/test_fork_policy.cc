@@ -57,6 +57,25 @@ int main() {
   assert(getuid() != 0 && getgid() != 0 && prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) == 1);
   const int before = filters();
   assert(before >= 0 && syscall(SYS_unshare, 0) == 0);
+  auto service = fork();
+  if (service == 0) {
+    assert(install<Scope::Service>());
+    check(before + 1);
+    std::thread(check, before + 1).join();
+    assert(syscall(SYS_unshare, CLONE_NEWUSER) == -1 && errno == EPERM);
+    auto inner = syscall(SYS_clone, CLONE_NEWPID | SIGCHLD, nullptr, nullptr, nullptr, 0);
+    if (inner == 0) _exit(1);
+    assert(inner == -1 && errno == EPERM);
+    auto broker = fork();
+    if (broker == 0) {
+      check(before + 1);
+      assert(syscall(SYS_unshare, CLONE_NEWUSER) == -1 && errno == EPERM);
+      _exit(0);
+    }
+    finish(broker);
+    _exit(0);
+  }
+  finish(service);
   assert(install());
   check(before + 1);
   std::thread(check, before + 1).join();

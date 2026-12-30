@@ -108,7 +108,9 @@ cef_app_t* policy() {
       append(args, roles::kOnlySandboxedZygote);
       append(args, "ozone-platform", "headless");
       options::request_network_sandbox(args);
-      options::request_gpu_sandbox(args, kCpuView);
+      // Both OSR builds use headless Ozone. Neither needs the display
+    // connection which forces the X11 comparison to use the stock order.
+    options::request_gpu_sandbox(args, false);
       options::software_compositor(args, kCpuView);
       options::gpu_diagnostics(args);
       safe(args);
@@ -204,6 +206,9 @@ int run(int argc, char** argv) {
   if (role != Entry::Browser) check(!getenv(kControl));
   if (role == Entry::Gpu || role == Entry::DisplayProbe || role == Entry::Network) {
     check(scope::service());
+    // Only PID 1 returns here. Its wait-only guardian has a different
+    // policy. Chromium must still install the role-specific filter.
+    check(fork_policy::install<fork_policy::Scope::Service>());
   }
   if (role == Entry::Zygote) check(fork_policy::install());
   verify_abi();

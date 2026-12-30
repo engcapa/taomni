@@ -17,6 +17,11 @@ constexpr uint32_t kNamespaces = CLONE_NEWNS | CLONE_NEWCGROUP | CLONE_NEWUTS |
                                  CLONE_NEWIPC | CLONE_NEWUSER | CLONE_NEWPID |
                                  CLONE_NEWNET | CLONE_NEWTIME;
 
+// Inner GPU/Network services have already received their private namespaces.
+// Unlike the zygote, neither they nor their brokers may create more.
+enum class Scope { Zygote, Service };
+
+template <Scope scope = Scope::Zygote>
 constexpr auto rules() {
   constexpr auto inherited = zygote::rules();
   static_assert(inherited.back().code == (BPF_RET | BPF_K) &&
@@ -38,14 +43,14 @@ constexpr auto rules() {
       BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0, 1, 0),
       BPF_STMT(BPF_RET | BPF_K, deny),
       BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, args)),
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, CLONE_NEWUSER, 8, 0),
+      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, CLONE_NEWUSER, scope == Scope::Zygote ? 8 : 0, 0),
       BPF_STMT(BPF_RET | BPF_K, deny),
       BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_clone, 0, 6),
       BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, args) + 4),
       BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0, 1, 0),
       BPF_STMT(BPF_RET | BPF_K, deny),
       BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, args)),
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, CLONE_NEWPID | SIGCHLD, 1, 0),
+      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, CLONE_NEWPID | SIGCHLD, scope == Scope::Zygote ? 1 : 2, 0),
       BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, kNamespaces, 1, 0),
       BPF_STMT(BPF_RET | BPF_K, allow),
       BPF_STMT(BPF_RET | BPF_K, deny),
@@ -59,9 +64,10 @@ constexpr auto rules() {
   return result;
 }
 
+template <Scope scope = Scope::Zygote>
 inline bool install() {
   if (getuid() == 0 || getgid() == 0 || prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) != 1) return false;
-  constexpr auto filter = rules();
+  constexpr auto filter = rules<scope>();
   auto instructions = filter;
   sock_fprog program{static_cast<unsigned short>(instructions.size()), instructions.data()};
   return syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_TSYNC, &program) == 0 &&

@@ -1,7 +1,9 @@
 """Corroborate the two wait-only CEF guardians. This is never admission."""
 from __future__ import annotations
 
+import base64
 import os
+import struct
 from pathlib import Path
 
 import offline_traffic
@@ -96,7 +98,34 @@ def raw(entry: Path) -> bytes:
         return stream.read(MAX_COMMAND_BYTES + 1)
 
 
-def live(guard: dict, service: dict):
+def early_gpu_request(command: bytes) -> bool:
+    """Pinned Chromium 5ff9b21a serializes GpuPreferences with Mojo.
+
+    The fifth packed bool after the eight-byte struct header requests
+    sandbox startup before GL. This is intent only. Never retain the
+    switch value or infer that a particular filter was installed.
+    """
+    if not (0 < len(command) <= MAX_COMMAND_BYTES):
+        return False
+    args = command.rstrip(b"\0").split(b"\0")[1:]
+    values = [arg for arg in args if arg.lstrip(b"-").partition(b"=")[0] == b"gpu-preferences"]
+    prefix = b"--gpu-preferences="
+    if len(values) != 1 or not values[0].startswith(prefix):
+        return False
+    encoded = values[0][len(prefix):]
+    if not 0 < len(encoded) <= 8192:
+        return False
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except ValueError:
+        return False
+    if len(data) < 16 or len(data) % 8 or base64.b64encode(data) != encoded:
+        return False
+    size, version = struct.unpack_from("<II", data)
+    return version == 0 and 16 <= size <= len(data) and size % 8 == 0 and bool(data[8] & 0x10)
+
+
+def live(guard: dict, service: dict, *, early=False):
     entries = [PROC / str(row["pid"]) for row in (guard, service)]
     local = role_namespaces.read(PROC / "self")
     before = [role_namespaces.read(entry) for entry in entries]
@@ -114,16 +143,24 @@ def live(guard: dict, service: dict):
                 "changed private namespace")
         require((entries[0] / "comm").read_bytes() == b"tao-pid-guard\n", "missing guardian name")
         service_scope.held(entries[0], service["pid"])
-        require(same_arguments(raw(entries[0]), raw(entries[1]), service["argumentCount"]),
+        command = raw(entries[0])
+        if early:
+            require(early_gpu_request(command), "early GPU sandbox not requested")
+        require(same_arguments(command, raw(entries[1]), service["argumentCount"]),
                 "guardian arguments changed")
 
 
-def observe(sample: dict, browser: int, floor: int, *, angle=False) -> dict[str, bool]:
+def observe(sample: dict, browser: int, floor: int, *, angle=False, osr=False) -> dict[str, bool]:
     result = dict.fromkeys(SERVICES, False)
+    if osr:
+        sample["earlyGpuRequest"] = False
     for role in SERVICES:
         try:
             pair = chain(sample["roles"], role, browser, floor, angle=angle)
-            live(*pair)
+            early = osr and role == "gpu-process"
+            live(*pair, early=early)
+            if early:
+                sample["earlyGpuRequest"] = True
             result[role] = True
         except (OSError, ValueError, KeyError, IndexError):
             pass
