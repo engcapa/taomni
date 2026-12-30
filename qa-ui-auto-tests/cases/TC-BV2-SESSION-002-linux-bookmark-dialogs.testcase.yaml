@@ -66,6 +66,15 @@ steps:
 - assert_visible: '[data-testid="session-tree-item"][data-session-name="BV2 portable bookmark"]'
 - assert_not_visible: '[data-testid="browser-workspace"]'
 - assert_no_runtime_errors: null
+- activate_app_menu: {submenu: view, item: toggle-quick-connect, macos_action: toggle-quick-connect}
+- wait_for: '[data-testid="qc-recent"][data-session-type="Browser"]'
+- assert_count: {selector: '[data-testid="qc-recent"]', equal: 1}
+- click: '[data-testid="qc-refresh"]'
+- wait_for: '[data-testid="qc-refresh"]:enabled'
+- assert_count: {selector: '[data-testid="qc-recent"]', equal: 1}
+- assert_text_equals: {selector: '[data-testid="qc-recent"][data-session-type="Browser"][title="BV2 portable bookmark (Browser)"]', equals: 'BV2 portable bookmark'}
+- assert_system_open: {url: *destination, log: '${fixture.browser_site_system_log}', count: 1, timeout_sec: 3}
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -90,7 +99,7 @@ verification:
   - id: V-03-EXPLICIT
     requirement: Successful export leaves the original bookmark usable for exactly one external handoff.
     ui_standard: [UI-FRM-04, UI-FRM-05]
-    actions: [35, 37, 40, 42, 43]
+    actions: [35, 37, 40, 42, 43, 50, 53]
     checkpoints:
     - {step: 39, expectation: Web link settings load without a fallback or error.}
     - {step: 44, expectation: The receiver records the complete destination on explicit double-click.}
@@ -98,7 +107,12 @@ verification:
     - {step: 47, expectation: The saved bookmark remains visible.}
     - {step: 48, expectation: No internal browser opened.}
     - {step: 49, expectation: No runtime error occurred during handoff.}
-    results: [39, 44, 46, 47, 48, 49]
+    - {step: 52, expectation: 'Only explicit bookmark opens are recent.'}
+    - {step: 55, expectation: 'Refreshing sessions retains exactly the handoffs.'}
+    - {step: 56, expectation: 'Recent entry belongs to BV2 portable bookmark.'}
+    - {step: 57, expectation: 'Refreshing recents did not dispatch any URL.'}
+    - {step: 58, expectation: 'Reviewing the receipts caused no runtime errors.'}
+    results: [39, 44, 46, 47, 48, 49, 52, 55, 56, 57, 58]
   native:
   - {check: Two Save formats and system delivery, method: automated, reason: The QA desktop owns the visible native dialogs and the isolated receiver records the handoff.}
   - {check: Reimport of the saved files, method: external, reason: WebKitGTK skips the OS Open dialog during automation. Verify delayed opening and cancellation in the separate driverless Linux check.}

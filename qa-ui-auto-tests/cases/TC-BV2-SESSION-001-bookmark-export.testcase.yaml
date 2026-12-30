@@ -85,6 +85,16 @@ steps:
 - assert_visible: '[data-testid="session-tree-item"][data-session-name="BV2 portable bookmark"]'
 - assert_not_visible: '[data-testid="browser-workspace"]'
 - assert_no_runtime_errors: null
+- activate_app_menu: {submenu: view, item: toggle-quick-connect, macos_action: toggle-quick-connect}
+- wait_for: '[data-testid="qc-recent"][data-session-type="Browser"]'
+- assert_count: {selector: '[data-testid="qc-recent"]', equal: 2}
+- click: '[data-testid="qc-refresh"]'
+- wait_for: '[data-testid="qc-refresh"]:enabled'
+- assert_count: {selector: '[data-testid="qc-recent"]', equal: 2}
+- assert_text_equals: {selector: '[data-testid="qc-recent"][data-session-type="Browser"][title="BV2 portable bookmark (2) (Browser)"]', equals: 'BV2 portable bookmark (2)'}
+- assert_text_equals: {selector: '[data-testid="qc-recent"][data-session-type="Browser"][title="BV2 portable bookmark (3) (Browser)"]', equals: 'BV2 portable bookmark (3)'}
+- assert_system_open: {url: *destination, log: '${fixture.browser_site_system_log}', count: 2, timeout_sec: 3}
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -120,7 +130,7 @@ verification:
   - id: BOOKMARK-REOPEN
     ui_standard: [UI-FRM-04, UI-FRM-05]
     requirement: Each imported bookmark explicitly opens its entire original destination exactly once.
-    actions: [47, 49, 51, 53, 54, 58]
+    actions: [47, 49, 51, 53, 54, 58, 65, 68]
     checkpoints:
     - {step: 52, expectation: 'System is the selected link preference.'}
     - {step: 55, expectation: 'The JSON copy sends the entire URL once.'}
@@ -130,7 +140,13 @@ verification:
     - {step: 62, expectation: 'The original session remains visible.'}
     - {step: 63, expectation: 'The internal browser was not opened.'}
     - {step: 64, expectation: 'No runtime errors occurred during reopen.'}
-    results: [52, 55, 57, 59, 61, 62, 63, 64]
+    - {step: 67, expectation: 'Only explicit bookmark opens are recent.'}
+    - {step: 70, expectation: 'Refreshing sessions retains exactly the handoffs.'}
+    - {step: 71, expectation: 'Recent entry belongs to BV2 portable bookmark (2).'}
+    - {step: 72, expectation: 'Recent entry belongs to BV2 portable bookmark (3).'}
+    - {step: 73, expectation: 'Refreshing recents did not dispatch any URL.'}
+    - {step: 74, expectation: 'Reviewing the receipts caused no runtime errors.'}
+    results: [52, 55, 57, 59, 61, 62, 63, 64, 67, 70, 71, 72, 73, 74]
   visual:
   - {check: Export contents, method: automated, reason: The downloaded bytes contain the complete authored destination.}
   native:

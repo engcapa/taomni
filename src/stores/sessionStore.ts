@@ -1,3 +1,4 @@
+import { acceptsConnection, type MarkConnected } from "../lib/webLinks/bookmarkTarget";
 import { create, type StoreApi, type UseBoundStore } from "zustand";
 import {
   listSessions,
@@ -48,7 +49,7 @@ interface SessionState {
   updateSession: (config: SessionConfig) => Promise<void>;
   duplicateSession: (id: string) => Promise<void>;
   duplicateSessions: (ids: string[]) => Promise<void>;
-  markConnected: (id: string) => Promise<void>;
+  markConnected: MarkConnected;
   addGroup: (name: string, parentId?: string | null) => Promise<void>;
   createFolderPath: (path: string) => Promise<void>;
   renameFolderPath: (oldPath: string, newPath: string) => Promise<void>;
@@ -207,14 +208,19 @@ export const useSessionStore: UseBoundStore<StoreApi<SessionState>> = create<Ses
     });
   },
 
-  markConnected: async (id) => {
-    if (!useSessionStore.getState().sessions.some((s) => s.id === id)) return;
-    const ts = await markSessionConnected(id);
-    set((s) => ({
-      sessions: s.sessions.map((session) =>
-        session.id === id ? { ...session, last_connected_at: ts } : session,
-      ),
-    }));
+  markConnected: async (id, bookmark) => {
+    const original = useSessionStore.getState().sessions.find((s) => s.id === id);
+    if (!original || !acceptsConnection(original, bookmark)) return;
+    const ts = bookmark ? await markSessionConnected(id, bookmark) : await markSessionConnected(id);
+    if (ts === 0) return;
+    set((s) => {
+      const current = s.sessions.find((session) => session.id === id);
+      if (!current || current.created_at !== original.created_at || current.session_type !== original.session_type
+        || !acceptsConnection(current, bookmark)) return s;
+      return { sessions: s.sessions.map((session) =>
+        session === current ? { ...session, last_connected_at: ts } : session,
+      ) };
+    });
   },
 
   addGroup: async (name, parentId = null) => {

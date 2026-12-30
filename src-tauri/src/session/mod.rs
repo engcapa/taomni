@@ -5,7 +5,7 @@ pub mod models;
 pub mod resume;
 
 use crate::state::AppState;
-use models::{SessionConfig, SessionGroup};
+use models::{BookmarkTarget, SessionConfig, SessionGroup};
 use tauri::{AppHandle, Manager, State};
 
 #[tauri::command]
@@ -47,14 +47,19 @@ pub async fn delete_session(id: String, state: State<'_, AppState>) -> Result<()
 }
 
 #[tauri::command]
-pub async fn mark_session_connected(id: String, state: State<'_, AppState>) -> Result<i64, String> {
+pub async fn mark_session_connected(
+    id: String,
+    bookmark: Option<BookmarkTarget>,
+    state: State<'_, AppState>,
+) -> Result<i64, String> {
     let ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|e| e.to_string())?
         .as_secs() as i64;
     let db = state.core.db.lock().map_err(|e| e.to_string())?;
-    db::update_last_connected(&db, &id, ts).map_err(|e| e.to_string())?;
-    Ok(ts)
+    let updated =
+        db::record_connection(&db, &id, ts, bookmark.as_ref()).map_err(|e| e.to_string())?;
+    Ok(if updated { ts } else { 0 })
 }
 
 #[tauri::command]

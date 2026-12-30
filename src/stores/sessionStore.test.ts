@@ -9,7 +9,7 @@ const ipcMocks = vi.hoisted(() => ({
   deleteSession: vi.fn<(id: string) => Promise<void>>(async () => undefined),
   saveSessionGroup: vi.fn(async () => undefined),
   deleteSessionGroup: vi.fn(async () => undefined),
-  markSessionConnected: vi.fn(async () => 0),
+  markSessionConnected: vi.fn<typeof import("../lib/ipc").markSessionConnected>(async () => 0),
 }));
 
 vi.mock("../lib/ipc", () => ipcMocks);
@@ -242,5 +242,46 @@ describe("sessionStore batch operations", () => {
     expect(options.terminalProfile.theme).toBe("classic");
     expect(options.terminalProfile.fontFamily).toContain("JetBrains Mono");
     expect(options.terminalProfile.fontSize).toBe(16);
+  });
+});
+
+describe("bookmark connection receipts", () => {
+  const target = { host: "docs.test", port: 8443, created_at: 1 };
+  const bookmark: SessionConfig = { ...a, ...target, session_type: "Browser" };
+
+  it.each([
+    { host: "other.test" }, { port: 8000 }, { created_at: 2 }, { session_type: "SSH" },
+  ])("does not credit a replacement during IPC %o", async (change) => {
+    useSessionStore.setState({ sessions: [bookmark] });
+    ipcMocks.markSessionConnected.mockResolvedValueOnce(100);
+    const done = useSessionStore.getState().markConnected(bookmark.id, target);
+    expect(ipcMocks.markSessionConnected).toHaveBeenCalledExactlyOnceWith(bookmark.id, target);
+    const replaced = { ...bookmark, ...change };
+    useSessionStore.setState({ sessions: [replaced] });
+    await done;
+    expect(useSessionStore.getState().sessions[0]).toBe(replaced);
+  });
+
+  it("ignores a stale native result and never accepts a protocol-only event for a bookmark", async () => {
+    const { markConnected } = useSessionStore.getState();
+    useSessionStore.setState({ sessions: [bookmark] });
+    await markConnected(bookmark.id);
+    await markConnected(bookmark.id, { ...target, port: 7 });
+    expect(ipcMocks.markSessionConnected).not.toHaveBeenCalled();
+    ipcMocks.markSessionConnected.mockResolvedValueOnce(0);
+    await markConnected(bookmark.id, target);
+    expect(ipcMocks.markSessionConnected).toHaveBeenCalledTimes(1);
+    expect(useSessionStore.getState().sessions[0]).toBe(bookmark);
+  });
+
+  it("preserves a rename and reports only the original saved session as recent", async () => {
+    const other = { ...bookmark, id: "different" };
+    useSessionStore.setState({ sessions: [bookmark, other] });
+    ipcMocks.markSessionConnected.mockResolvedValueOnce(100);
+    const done = useSessionStore.getState().markConnected(bookmark.id, target);
+    const renamed = { ...bookmark, name: "New name" };
+    useSessionStore.setState({ sessions: [renamed, other] });
+    await done;
+    expect(useSessionStore.getState().sessions).toEqual([{ ...renamed, last_connected_at: 100 }, other]);
   });
 });

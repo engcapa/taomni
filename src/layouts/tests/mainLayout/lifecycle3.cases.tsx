@@ -436,7 +436,9 @@ export function registerMainLayoutLifecycle3Cases() {
     }));
     expect(tauriInvoke).not.toHaveBeenCalledWith("browser_request_open", expect.anything());
     expect(tauriInvoke).not.toHaveBeenCalledWith("open_external_url", expect.anything());
-    await waitFor(() => expect(markSessionConnected).toHaveBeenCalledWith("browser-1"));
+    await waitFor(() => expect(markSessionConnected).toHaveBeenCalledWith("browser-1", {
+      host: "docs.example.test", port: 8443, created_at: 0,
+    }));
     expect(markSessionConnected).toHaveBeenCalledTimes(1);
     expect(useAppStore.getState().tabs.some((tab) => tab.type === "placeholder")).toBe(false);
   });

@@ -5,6 +5,7 @@ import type { Tab } from "../../types";
 import { type SessionConfig } from "../../lib/ipc";
 import { getSessionTerminalProfile, loadTerminalDefaultProfile } from "../../lib/terminalProfile";
 import { t as tr } from "../../lib/i18n";
+import type { MarkConnected } from "../../lib/webLinks/bookmarkTarget";
 import { openBrowserBookmark } from "../../lib/webLinks/savedSession";
 import { useSessionStore } from "../../stores/sessionStore";
 import { commandTerminalFromSession } from "./sessionPolicy";
@@ -12,7 +13,7 @@ import { commandTerminalFromSession } from "./sessionPolicy";
 
 export interface UseShellSessionTabsContext {
   setStatusMessage: (message: string) => void;
-  markConnected: (id: string) => Promise<void>;
+  markConnected: MarkConnected;
   addTab: (tab: Tab) => void;
 }
 

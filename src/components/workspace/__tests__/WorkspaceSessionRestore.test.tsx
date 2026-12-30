@@ -118,7 +118,9 @@ it("restores Browser bookmarks passively and only records a successful explicit 
   expect(vi.mocked(openWebLink).mock.calls[0][0].isValid?.()).toBe(true);
   expect(markConnected).not.toHaveBeenCalled();
   fireEvent.click(button);
-  await waitFor(() => expect(markConnected).toHaveBeenCalledWith(session.id));
+  await waitFor(() => expect(markConnected).toHaveBeenCalledWith(session.id, {
+    host: session.host, port: session.port, created_at: session.created_at,
+  }));
   expect(markConnected).toHaveBeenCalledTimes(1);
   expect(openWebLink).toHaveBeenCalledTimes(2);
 });

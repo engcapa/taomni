@@ -1,3 +1,4 @@
+import type { BookmarkTarget } from "../webLinks/bookmarkTarget";
 import { invoke } from "@tauri-apps/api/core";
 
 // --- Session CRUD ---
@@ -117,8 +118,9 @@ export async function deleteSession(id: string): Promise<void> {
   return invoke("delete_session", { id });
 }
 
-export async function markSessionConnected(id: string): Promise<number> {
-  return invoke<number>("mark_session_connected", { id });
+/** Zero means the saved record no longer matches the original handoff. */
+export async function markSessionConnected(id: string, bookmark?: BookmarkTarget): Promise<number> {
+  return invoke<number>("mark_session_connected", bookmark ? { id, bookmark } : { id });
 }
 
 export async function listSessionGroups(): Promise<SessionGroup[]> {

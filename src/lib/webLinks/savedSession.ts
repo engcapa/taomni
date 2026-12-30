@@ -1,10 +1,8 @@
 import { t } from "../i18n";
+import { sameBookmark, type BookmarkTarget, type MarkConnected } from "./bookmarkTarget";
 
-interface BrowserBookmark {
+interface BrowserBookmark extends BookmarkTarget {
   id: string;
-  host: string;
-  port: number;
-  created_at: number;
 }
 
 type Source = "legacy-browser-session" | "workspace";
@@ -15,7 +13,7 @@ interface BookmarkActions {
   openWebLink: (request: { href: string; source: Source; isValid?: () => boolean }) => Promise<Receipt>;
   lookup: (id: string) => BrowserBookmark | undefined;
   transient?: boolean;
-  markConnected: (id: string) => Promise<void>;
+  markConnected: MarkConnected;
   setStatusMessage: (message: string) => void;
 }
 
@@ -36,7 +34,8 @@ export async function openBrowserBookmark(
   session: BrowserBookmark,
   { source, openWebLink, markConnected, setStatusMessage, lookup, transient }: BookmarkActions,
 ): Promise<void> {
-  const { id, created_at } = session;
+  const { id, created_at, host, port } = session;
+  const bookmark = { created_at, host, port };
   const href = browserUrlFromSession(session);
   if (!href) {
     setStatusMessage(t("status.browserSessionMissing"));
@@ -48,7 +47,7 @@ export async function openBrowserBookmark(
   // A deleted, edited or replaced bookmark is never a Quick Connect.
   const current = transient ? undefined : () => {
     const live = lookup(id);
-    return !!live && live.created_at === created_at && browserUrlFromSession(live) === href;
+    return !!live && sameBookmark(live, bookmark);
   };
   if (current && !current()) return;
   try {
@@ -64,7 +63,7 @@ export async function openBrowserBookmark(
   }
   if (transient) return;
   try {
-    await markConnected(id);
+    await markConnected(id, bookmark);
   } catch {
     // Retrying the handoff here would open the destination a second time.
     setStatusMessage(t("links.recentUpdateFailed"));

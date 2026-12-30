@@ -42,8 +42,11 @@ describe("saved Browser session handoff", () => {
     });
     expect(markConnected).not.toHaveBeenCalled();
     current.id = "replacement";
+    current.host = "replacement.test";
     confirm(success);
-    await waitFor(() => expect(markConnected).toHaveBeenCalledWith("original"));
+    await waitFor(() => expect(markConnected).toHaveBeenCalledWith("original", {
+      host: bookmark.host, port: bookmark.port, created_at: bookmark.created_at,
+    }));
     expect(markConnected).toHaveBeenCalledTimes(1);
   });
 
@@ -119,7 +122,9 @@ describe("saved Browser session handoff", () => {
     useSessionStore.setState({ sessions: [full] });
     open(full);
     expect(openWebLink).toHaveBeenCalledWith({ href, source: "legacy-browser-session", isValid: expect.any(Function) });
-    await waitFor(() => expect(markConnected).toHaveBeenCalledWith(bookmark.id));
+    await waitFor(() => expect(markConnected).toHaveBeenCalledWith(bookmark.id, {
+      host: full.host, port: full.port, created_at: full.created_at,
+    }));
   });
 
   it("keeps unexpected provider errors private", async () => {
