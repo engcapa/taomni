@@ -13,7 +13,8 @@ from distribution import digest, regular, require
 
 
 PREFIX = "plugin::verify::cef_linux_qa::"
-TESTS = {"install_signed_candidate", "verify_signed_update", "uninstall_signed_candidate"}
+TESTS = {"install_signed_candidate", "verify_signed_update", "uninstall_signed_candidate",
+         "replacement::activate_replacement", "replacement::rollback_replacement"}
 
 
 def select(messages: bytes, manifest: Path) -> Path:

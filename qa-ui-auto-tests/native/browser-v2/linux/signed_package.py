@@ -24,6 +24,7 @@ from runtime_image import EXECUTABLES, HOST, check_root, inspect_runtime
 
 ROOT = Path(__file__).resolve().parents[4]
 REVIEWED = "ffbe56073bc6634e994de371433b843f977588e92ab6996d27fac3c28983150c"
+PREVIOUS = "8ecbedfdabd1e296e8e1155a297293cf527a5962b61affa5a39fd20625bc9f2d"
 PROFILE = "com.taomni.app.qa"
 MODULE = "taomni-plugin-tao-browser"
 PLATFORM = "linux-x86_64"
@@ -107,6 +108,16 @@ def check_zip(path: Path, hashes: dict, checksums: bytes) -> None:
 
 def write_archive(candidate: Candidate, root: Path, signer: Signer, version: str) -> dict:
     require(index_hash(candidate.record) == REVIEWED, "not the reviewed Linux QA build")
+    return _archive(candidate, root, signer, version)
+
+
+def archive_predecessor(candidate: Candidate, root: Path, signer: Signer) -> dict:
+    # Historical input for installation only. It is never an executable candidate.
+    require(index_hash(candidate.record) == PREVIOUS, "unrecognized predecessor")
+    return _archive(candidate, root, signer, VERSION)
+
+
+def _archive(candidate: Candidate, root: Path, signer: Signer, version: str) -> dict:
     metadata = {"module.json": canonical(manifest(version)), "qa-inventory.json": canonical(candidate.record)}
     hashes = {"runtime/" + name: item["sha256"] for name, item in candidate.files.items()}
     hashes.update({name: hashlib.sha256(data).hexdigest() for name, data in metadata.items()})
@@ -147,20 +158,13 @@ class Package:
 
 
 @contextmanager
-def signed_run(cache: Path):
-    candidate = reviewed_candidate(cache)
+def private_directory(size: int):
     root = Path("/tmp") / (PREFIX + secrets.token_hex(16))
     root.mkdir(mode=0o700)
     original = root.stat()
     try:
-        size = sum(item["bytes"] for item in candidate.files.values())
         check_root(root, executable=True, needed=size * 12 + 1024**3)
-        signer = Signer()
-        base = write_archive(candidate, root, signer, VERSION)
-        update = write_archive(candidate, root, signer, NEXT)
-        public = signer.public
-        del signer
-        yield Package(root, candidate, public, base, update)
+        yield root
     finally:
         require(shutil.rmtree.avoids_symlink_attacks and root.resolve() == root
                 and os.path.samestat(original, root.lstat()), "refuse redirected cleanup")
@@ -168,16 +172,37 @@ def signed_run(cache: Path):
         require(not os.path.lexists(root), "QA root still present")
 
 
+@contextmanager
+def signed_run(cache: Path):
+    candidate = reviewed_candidate(cache)
+    size = sum(item["bytes"] for item in candidate.files.values())
+    with private_directory(size) as root:
+        signer = Signer()
+        base = write_archive(candidate, root, signer, VERSION)
+        update = write_archive(candidate, root, signer, NEXT)
+        public = signer.public
+        del signer
+        yield Package(root, candidate, public, base, update)
+
+
 def installer(package: Package, output: Path, action: str, runner: Installer) -> dict:
     case, required = {
         "install": ("install_signed_candidate", "ACTIVATED " + package.base["sha256"]),
         "update": ("verify_signed_update", "ROLLED_BACK " + package.update["sha256"]),
+        "replace": ("replacement::activate_replacement", "REPLACED " + package.update["sha256"]),
+        "restore": ("replacement::rollback_replacement", "RESTORED " + PREVIOUS),
         "remove": ("uninstall_signed_candidate", "REMOVED " + VERSION),
     }[action]
+    inventory = index_hash(package.candidate.record)
+    require(inventory in (PREVIOUS, REVIEWED), "untrusted QA inventory")
+    if action in ("replace", "restore"):
+        require(inventory == PREVIOUS, "expected previous QA installation")
+    if action == "update":
+        require(inventory == REVIEWED, "expected same-payload update")
     check_root(package.root, executable=True)
     log = output / (action + ".log")
     env = {**os.environ, "TAOMNI_CEF_QA_RUN": package.root.name.removeprefix(PREFIX),
-           "TAOMNI_CEF_QA_PUBLIC": package.public, "TAOMNI_CEF_QA_INVENTORY": REVIEWED,
+           "TAOMNI_CEF_QA_PUBLIC": package.public, "TAOMNI_CEF_QA_INVENTORY": inventory if action == "install" else REVIEWED,
            "TAOMNI_CEF_QA_SHA256": package.base["sha256"],
            "TAOMNI_CEF_QA_NEXT_SHA256": package.update["sha256"]}
     started = time.monotonic()
@@ -187,7 +212,8 @@ def installer(package: Package, output: Path, action: str, runner: Installer) ->
     require(result.returncode == 0 and "1 passed; 0 failed" in text
             and text.count("TAOMNI_CEF_QA_" + required) == 1, f"failed real installer: {action}")
     evidence = {"action": action, "elapsed": time.monotonic() - started,
-                "logSha256": digest(log), "archive": package.base["sha256"]}
+                "logSha256": digest(log),
+                "archive": (package.update if action == "replace" else package.base)["sha256"]}
     if action == "update":
         failures = ["missing", "changed", "link"]
         require(all(text.count("TAOMNI_CEF_QA_REFUSED " + kind) == 1 for kind in failures),
@@ -197,13 +223,22 @@ def installer(package: Package, output: Path, action: str, runner: Installer) ->
 
 
 def check_install(package: Package, *, updated: bool) -> str:
-    root = package.installed
     pointer = package.module / "active.json"
     require(regular(pointer).st_size < 1024**2, "oversized active pointer")
     active = json.loads(pointer.read_bytes())
     require(active.get("activeVersion") == VERSION
             and active.get("previousVersion") == (NEXT if updated else None), "wrong version")
-    for name, value in (("module.json", manifest(VERSION)), ("qa-inventory.json", package.candidate.record)):
+    require(package.base["version"] == VERSION, "wrong base version")
+    check_version(package.module, package.candidate, package.base)
+    return digest(pointer)
+
+
+def check_version(module: Path, candidate: Candidate, receipt: dict) -> None:
+    version = receipt["version"]
+    require(version in (VERSION, NEXT), "unexpected installed version")
+    root = module / "versions" / version
+    require(root.resolve() == root, "redirected installed version")
+    for name, value in (("module.json", manifest(version)), ("qa-inventory.json", candidate.record)):
         path = root / name
         expected = canonical(value)
         require(regular(path).st_size == len(expected) and path.read_bytes() == expected,
@@ -211,9 +246,9 @@ def check_install(package: Package, *, updated: bool) -> str:
     proof = root / ".taomni-trust"
     archive = proof / "package.taomni-plugin"
     signature = proof / "signature.minisig"
-    require(regular(archive).st_size == package.base["bytes"] and digest(archive) == package.base["sha256"]
-            and regular(signature).st_size < 1024**2 and digest(signature) == package.base["envelopeSha256"],
+    require(proof.resolve() == proof and regular(archive).st_size == receipt["bytes"]
+            and digest(archive) == receipt["sha256"]
+            and regular(signature).st_size < 1024**2 and digest(signature) == receipt["envelopeSha256"],
             "installation proof changed")
-    verify_tree(root / "runtime", package.candidate.files)
-    require(inspect_runtime(root / "runtime") == package.candidate.record["images"], "wrong runtime")
-    return digest(pointer)
+    verify_tree(root / "runtime", candidate.files)
+    require(inspect_runtime(root / "runtime") == candidate.record["images"], "wrong runtime")

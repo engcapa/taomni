@@ -8,6 +8,7 @@ import shutil
 import stat
 import tempfile
 
+from build_candidate import Candidate
 from distribution import digest, index_hash, regular, relative, require, verify_tree
 from runtime_image import CLIENT, EXECUTABLES, HOST, check_machine, check_root, inspect_runtime
 from publication import budget, copy_file, publish
@@ -15,9 +16,13 @@ from signed_package import Package, REVIEWED, check_install
 
 
 def check_tree(root: Path, package: Package) -> None:
-    check_root(root, executable=True)
     require(index_hash(package.candidate.record) == REVIEWED, "unknown QA package")
-    files = package.candidate.files
+    check_files(root, package.candidate)
+
+
+def check_files(root: Path, candidate: Candidate) -> None:
+    check_root(root, executable=True)
+    files = candidate.files
     for name in (HOST, CLIENT, "libcef.so", "libvulkan.so.1", "libvk_swiftshader.so"):
         check_machine(root / name)
     for name in files:
@@ -25,16 +30,20 @@ def check_tree(root: Path, package: Package) -> None:
         require(stat.S_IMODE(mode) == (0o500 if name in EXECUTABLES else 0o400),
                 "incorrect runtime file mode")
     verify_tree(root, files)
-    require(inspect_runtime(root) == package.candidate.record["images"], "untrusted runtime image")
+    require(inspect_runtime(root) == candidate.record["images"], "untrusted runtime image")
 
 
 def stage_files(package: Package, root: Path) -> None:
-    budget(root, package.candidate.files)
-    for name, metadata in package.candidate.files.items():
+    stage_payload(package.installed, package.candidate, root)
+
+
+def stage_payload(installed: Path, candidate: Candidate, root: Path) -> None:
+    budget(root, candidate.files)
+    for name, metadata in candidate.files.items():
         target = root / relative(name)
         target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         check_root(target.parent, executable=True)
-        copy_file(package.installed / "runtime" / name, target, metadata, name in EXECUTABLES)
+        copy_file(installed / "runtime" / name, target, metadata, name in EXECUTABLES)
     for folder in (root / "locales", root):
         fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
@@ -50,6 +59,11 @@ def runtime_parent(package: Package) -> Path:
     return parent
 
 
+def publish_active(package: Package, pointer: str, temporary: Path, target: Path):
+    require(digest(package.module / "active.json") == pointer, "stale active version")
+    publish(temporary, target)
+
+
 @contextmanager
 def materialized(package: Package, *, updated: bool):
     pointer = check_install(package, updated=updated)
@@ -59,8 +73,7 @@ def materialized(package: Package, *, updated: bool):
         temporary = Path(name)
         stage_files(package, temporary)
         check_tree(temporary, package)
-        require(digest(package.module / "active.json") == pointer, "stale active version")
-        publish(temporary, target)
+        publish_active(package, pointer, temporary, target)
     try:
         check_tree(target, package)
         yield target

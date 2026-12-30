@@ -18,6 +18,7 @@ class DirectInputs(unittest.TestCase):
         self.generated = base / "debug/build/taomni-0123456789abcdef/out"
         self.generated.mkdir(parents=True)
         self.local = ["src-tauri/src/lib.rs", "src-tauri/src/plugin/verify/cef_linux_qa.rs",
+                      "src-tauri/src/plugin/verify/cef_linux_qa/replacement.rs",
                       "src-tauri/src/plugin/install.rs", "src-tauri/src/plugin/verify.rs",
                       "src-tauri/src/plugin/installation.rs", "test file.json"]
         self.files = {p: "a" * 64 for p in self.local}

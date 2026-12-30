@@ -24,7 +24,7 @@ from installer_inputs import check_compiled
 from probe import source_digests
 from weston_evidence import check_observation
 from runtime_image import CLIENT, HOST
-from signed_package import NEXT, REVIEWED, VERSION
+from signed_package import NEXT, PREVIOUS, REVIEWED, VERSION
 from x11_surface import HEIGHT, WIDTH, marker, png
 
 
@@ -101,6 +101,8 @@ def check_log(text: str, action: str, base: str, update: str):
         "install": ("install_signed_candidate", ["ACTIVATED " + base]),
         "update": ("verify_signed_update", ["REFUSED missing", "REFUSED changed", "REFUSED link",
                                             "ROLLED_BACK " + update]),
+        "replace": ("replacement::activate_replacement", ["REPLACED " + update]),
+        "restore": ("replacement::rollback_replacement", ["RESTORED " + PREVIOUS]),
         "remove": ("uninstall_signed_candidate", ["REMOVED " + VERSION]),
     }[action]
     require(text.count("running 1 test") == 1 and text.count("test result:") == 1
@@ -108,6 +110,18 @@ def check_log(text: str, action: str, base: str, update: str):
             and text.count(PREFIX) == 1 and f"test {PREFIX}{name} ... " in text
             and re.findall(r"TAOMNI_CEF_QA_([^\r\n]+)", text) == markers
             and text.count("TAOMNI_CEF_QA_") == len(markers), "incomplete installer log")
+
+
+def check_installer(directory: Archive, record: dict):
+    source = source_digests()
+    require(record["sources"] == source, "runner changed since capture")
+    installer = record["installer"]
+    require(installer["profileOverrides"] == list(PROFILE) and installer["fixtures"] == sorted(TESTS)
+            and installer["manifestSha256"] == source["src-tauri/Cargo.toml"]
+            and installer["lockSha256"] == source["src-tauri/Cargo.lock"]
+            and re.fullmatch("[a-f0-9]{64}", installer["sha256"]), "installer build mismatch")
+    check_compiled(installer["inputs"], source)
+    directory.read("compile.log", installer["compileSha256"])
 
 
 def installation(directory: Archive, record: dict):
@@ -118,15 +132,7 @@ def installation(directory: Archive, record: dict):
     requested = ("matrix", "loss", "x11", "nested")
     require(set(record["requested"]) == set(requested)
             and all(record["requested"][key] is True for key in requested), "partial Linux selection")
-    source = source_digests()
-    require(record["sources"] == source, "runner changed since capture")
-    installer = record["installer"]
-    require(installer["profileOverrides"] == list(PROFILE) and installer["fixtures"] == sorted(TESTS)
-            and installer["manifestSha256"] == source["src-tauri/Cargo.toml"]
-            and installer["lockSha256"] == source["src-tauri/Cargo.lock"]
-            and re.fullmatch("[a-f0-9]{64}", installer["sha256"]), "installer build mismatch")
-    check_compiled(installer["inputs"], source)
-    directory.read("compile.log", installer["compileSha256"])
+    check_installer(directory, record)
     build = record["candidate"]
     require(build["inventorySha256"] == REVIEWED and build["files"] == 234
             and build["bytes"] == PAYLOAD and build["candidate"] == "candidate-" + REVIEWED[:20],

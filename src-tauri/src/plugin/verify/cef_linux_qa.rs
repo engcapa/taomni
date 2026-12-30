@@ -16,6 +16,8 @@ use crate::plugin::ModuleManifest;
 use crate::plugin::data_contract::{require_directory, require_file};
 use crate::plugin::install::{ModuleInstaller, UninstalledModule};
 
+mod replacement;
+
 const SLUG: &str = "tao-browser";
 const PLATFORM: &str = "linux-x86_64";
 const VERSION: &str = "0.0.1-qa.1";
@@ -85,8 +87,12 @@ fn image_is_x64(header: &[u8]) -> bool {
 }
 
 fn check_payload(root: &Path, hashes: &TreeDigests) {
-    let inventory = root.join(INVENTORY);
     let expected_hash = std::env::var("TAOMNI_CEF_QA_INVENTORY").unwrap();
+    check_inventory(root, hashes, &expected_hash);
+}
+
+fn check_inventory(root: &Path, hashes: &TreeDigests, expected_hash: &str) {
+    let inventory = root.join(INVENTORY);
     assert_eq!(hashes[INVENTORY], expected_hash);
     assert!(inventory.metadata().unwrap().len() < 1024 * 1024);
     let data: Value = serde_json::from_slice(&fs::read(inventory).unwrap()).unwrap();
@@ -136,6 +142,12 @@ fn check_payload(root: &Path, hashes: &TreeDigests) {
     }
 }
 
+fn check_retained(run: &Run) {
+    let path = run.installer.root().join(SLUG).join("data/sentinel");
+    require_file(&fs::symlink_metadata(&path).unwrap()).unwrap();
+    assert_eq!(fs::read(path).unwrap(), b"keep");
+}
+
 fn package(run: &Run, version: &str) -> VerifiedPackage {
     let (base, env) = match version {
         VERSION => ("test", "TAOMNI_CEF_QA_SHA256"),
@@ -176,6 +188,10 @@ fn install_signed_candidate() {
     assert_eq!(active.active_version.as_deref(), Some(VERSION));
     assert_eq!(active.previous_version, None);
     assert_eq!(run.installer.active_pointer(SLUG).unwrap(), active);
+    let retained = run.installer.root().join(SLUG).join("data");
+    fs::create_dir(&retained).unwrap();
+    fs::write(retained.join("sentinel"), b"keep").unwrap();
+    check_retained(&run);
     println!("TAOMNI_CEF_QA_ACTIVATED {}", package.archive_sha256());
 }
 
@@ -226,7 +242,9 @@ fn verify_signed_update() {
     let upgraded = run.installer.activate(SLUG, NEXT).unwrap();
     assert_eq!(upgraded.active_version.as_deref(), Some(NEXT));
     assert_eq!(upgraded.previous_version.as_deref(), Some(VERSION));
+    check_retained(&run);
     let back = run.installer.rollback(SLUG).unwrap();
+    check_retained(&run);
     assert_eq!(back.active_version.as_deref(), Some(VERSION));
     assert_eq!(back.previous_version.as_deref(), Some(NEXT));
     assert_eq!(run.installer.active_pointer(SLUG).unwrap(), back);
@@ -246,8 +264,7 @@ fn uninstall_signed_candidate() {
     assert_eq!(active.active_version.as_deref(), Some(VERSION));
     let owner = run.installer.root().join(SLUG);
     let retained = owner.join("data");
-    fs::create_dir(&retained).unwrap();
-    fs::write(retained.join("sentinel"), b"keep").unwrap();
+    check_retained(&run);
     run.installer
         .mark_uninstalled(
             SLUG,
