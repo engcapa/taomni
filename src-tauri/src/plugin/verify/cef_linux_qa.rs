@@ -26,6 +26,7 @@ const VERSION: &str = "0.0.1-qa.1";
 const NEXT: &str = "0.0.2-qa.1";
 const SDK: &str = "0.0.3-qa.1";
 const WINDOWLESS: &str = "0.0.4-qa.1";
+const CPU_VIEW: &str = "0.0.5-qa.1";
 const HOST: &str = "runtime/taomni_cef_host_qa";
 const CLIENT: &str = "runtime/taomni_cef_qa";
 const INVENTORY: &str = "qa-inventory.json";
@@ -75,7 +76,7 @@ fn open_run(create: bool) -> Run {
 fn expected(version: &str) -> ModuleManifest {
     let commands = match version {
         VERSION | NEXT => json!([]),
-        SDK | WINDOWLESS => json!(["cefqa/open", "cefqa/close"]),
+        SDK | WINDOWLESS | CPU_VIEW => json!(["cefqa/open", "cefqa/close"]),
         _ => panic!("unexpected test package"),
     };
     serde_json::from_value(json!({
@@ -115,6 +116,7 @@ fn package(run: &Run, version: &str) -> VerifiedPackage {
         NEXT => ("next", "TAOMNI_CEF_QA_NEXT_SHA256"),
         SDK => ("sdk", "TAOMNI_CEF_QA_SDK_SHA256"),
         WINDOWLESS => ("windowless", "TAOMNI_CEF_QA_SDK_SHA256"),
+        CPU_VIEW => ("cpu-view", "TAOMNI_CEF_QA_SDK_SHA256"),
         _ => unreachable!(),
     };
     let archive = run.root.join(format!("{base}.taomni-plugin"));
@@ -153,6 +155,7 @@ fn sdk_version() -> &'static str {
     match std::env::var("TAOMNI_CEF_QA_SDK_VERSION").unwrap().as_str() {
         SDK => SDK,
         WINDOWLESS => WINDOWLESS,
+        CPU_VIEW => CPU_VIEW,
         _ => panic!("unexpected SDK comparison"),
     }
 }

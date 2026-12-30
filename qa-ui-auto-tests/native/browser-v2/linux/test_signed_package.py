@@ -19,6 +19,18 @@ import signed_package as qa
 
 
 class Envelopes(unittest.TestCase):
+    def test_cpu_view_uses_a_distinct_signed_version_without_new_commands(self):
+        self.assertEqual(len(set(qa.ALL_VERSIONS)), 5)
+        for version in qa.HOSTED:
+            manifest = qa.manifest(version)
+            self.assertEqual(manifest["version"], version)
+            self.assertEqual(manifest["commands"], ["cefqa/open", "cefqa/close"])
+            self.assertEqual(manifest["permissions"], [])
+        for version in (qa.VERSION, qa.NEXT):
+            self.assertEqual(qa.manifest(version)["commands"], [])
+        with self.assertRaises(ValueError):
+            qa.manifest("0.0.5")
+
     def test_signer_is_ephemeral_and_binds_version_platform_and_bytes(self):
         signer = qa.Signer()
         self.assertNotEqual(signer.public, qa.Signer().public)

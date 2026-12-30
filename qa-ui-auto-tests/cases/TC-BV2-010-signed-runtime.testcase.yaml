@@ -20,6 +20,8 @@ description: >-
   Separately exercise the two-entry Rust ZIP writer and check that the
   release packaging path refuses the disposable payload. Require a distinct
   receipt for the compressed installation, rollback and removal.
+  Require a separate signed version for the CPU-only OSR comparison.
+  Refuse crossed archives and unrecognized versions before activation.
   Raw prototype observations are a pinned prerequisite. Replaying them does not
   start a new CEF process or qualify a platform for release.
 modes: [native]
