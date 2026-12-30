@@ -38,6 +38,7 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                     | FOLLOW
                     | CHAT
                     | CELLS
+                    | CELL_DIFFERENCES
                     | NOTE_READ
                     | NOTE_SEARCH
                     | workspace::BUILD

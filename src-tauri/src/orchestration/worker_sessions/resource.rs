@@ -125,7 +125,7 @@ impl Resource {
         match self {
             #[cfg(target_os = "linux")]
             Self::PublicProfile(input) => input.scope(),
-            Self::Workbook(_) => Scope::Workbook,
+            Self::Workbook(input) => input.scope(),
             Self::Notes(input) => input.scope,
             Self::Connection(remote) => remote.source.target.scope(),
             #[cfg(target_os = "linux")]

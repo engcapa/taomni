@@ -5,9 +5,14 @@ use std::collections::VecDeque;
 const SELECT: Duration = Duration::from_secs(120);
 const PREVIEW: Duration = Duration::from_secs(60);
 
+pub(super) enum Preview {
+    Single(Rectangle),
+    Compared(differences::Comparison),
+}
+
 pub(super) struct Offer {
     pub id: String,
-    pub rectangle: Rectangle,
+    pub projection: Preview,
     pub expires: i64,
     pub until: Instant,
 }
@@ -89,6 +94,7 @@ impl Slot {
     }
     pub(super) fn dismiss(
         &self,
+        scope: Scope,
         sub: &str,
         context: &str,
         task: &str,
@@ -97,7 +103,8 @@ impl Slot {
     ) {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         if state.item.as_ref().is_some_and(|p| {
-            p.context == context
+            p.access.scope == scope
+                && p.context == context
                 && p.subscription == sub
                 && p.access.task == task
                 && p.access.dispatch == dispatch
@@ -200,6 +207,9 @@ impl Pending {
         });
         Ok(pending)
     }
+    pub(super) fn context(&self) -> &str {
+        &self.context
+    }
     pub(super) fn live(&self) -> bool {
         !self.cancel.is_cancelled()
             && (self.start..self.expires).contains(&now_ms())
@@ -253,6 +263,13 @@ impl Pending {
             &|| self.live(),
         )?;
         let details = file.details();
+        if self.access.scope == Scope::WorkbookDifferences
+            && !details["sheets"]
+                .as_array()
+                .is_some_and(|rows| rows.len() >= 2)
+        {
+            return Err(denied());
+        }
         self.publish(owner,false,||{
             self.selection.set(file).map_err(|_|denied())?;
             Ok(json!({"status":"chosen","review":self.id,"expiresAtMs":self.expires,"file":details}))
@@ -264,24 +281,65 @@ impl Pending {
         sheet: u32,
         range: String,
     ) -> Result<Value> {
-        if self.offer.get().is_some() {
+        if self.access.scope != Scope::Workbook || self.offer.get().is_some() {
             return Err(denied());
         }
         let file = self.selection.get().ok_or_else(denied)?;
         let rectangle = file.project(sheet, range, &|| self.live())?;
         let offer = Offer {
             id: fresh(),
-            rectangle,
+            projection: Preview::Single(rectangle),
             expires: self.expires.min(now_ms() + PREVIEW.as_millis() as i64),
             until: self.limit.min(Instant::now() + PREVIEW),
         };
-        let projection = &offer.rectangle;
+        let Preview::Single(projection) = &offer.projection else {
+            return Err(denied());
+        };
         let response = json!({"status":"review","review":self.id,"proposal":offer.id,"expiresAtMs":offer.expires,
             "agentId":self.access.agent,"runId":self.access.run,"file":file.details(),"sheet":projection.sheet,
             "range":projection.range,"cells":projection.cells});
         self.publish(owner, false, || {
             self.offer.set(offer).map_err(|_| denied())?;
             Ok(response)
+        })
+    }
+    pub(super) fn compare(
+        self: &Arc<Self>,
+        owner: &OrchestrationService,
+        baseline: u32,
+        candidate: u32,
+        range: String,
+    ) -> Result<Value> {
+        if self.access.scope != Scope::WorkbookDifferences
+            || self.offer.get().is_some()
+            || baseline == candidate
+        {
+            return Err(denied());
+        }
+        self.publish(owner, false, || Ok(()))?;
+        let file = self.selection.get().ok_or_else(denied)?;
+        let (before, after) = file.pair(baseline, candidate, range, &|| self.live())?;
+        let id = fresh();
+        let expires = self.expires.min(now_ms() + PREVIEW.as_millis() as i64);
+        let until = self.limit.min(Instant::now() + PREVIEW);
+        let result = differences::Comparison::calculate(self, &id, expires, &before, &after)?;
+        let answer = result.review(self, &id, expires, &before, &after)?;
+        let offer = Offer {
+            id,
+            expires,
+            until,
+            projection: Preview::Compared(result),
+        };
+        // The desktop receives both rectangles for explicit review. The
+        // live operation retains no raw cells for this comparison.
+        drop((before, after));
+        self.publish(owner, false, || {
+            file.unchanged()?;
+            if !offer.live() {
+                return Err(denied());
+            }
+            self.offer.set(offer).map_err(|_| denied())?;
+            Ok(answer)
         })
     }
     pub(super) fn check(
@@ -293,7 +351,11 @@ impl Pending {
         if id != offered.map(|o| o.id.as_str()) {
             return Err(denied());
         }
-        self.selection.get().ok_or_else(denied)?.unchanged()?;
+        let file = self.selection.get().ok_or_else(denied)?;
+        file.unchanged()?;
+        if self.access.scope == Scope::WorkbookDifferences {
+            file.recheck(&|| self.live())?;
+        }
         self.publish(owner, false, || {
             Ok(json!({"status":"current","review":self.id,"proposal":id,
             "expiresAtMs":offered.map_or(self.expires,|p|p.expires)}))
@@ -311,40 +373,50 @@ impl Pending {
             .get()
             .filter(|o| o.id == proposal && o.live())
             .ok_or_else(denied)?;
-        // The renderer hashes the actual displayed selection and ordered
-        // values. This check prevents approval of substituted display data.
-        // This digest is never stored in the receipt or sent to the Worker.
-        let a = &self.access;
-        let file = self.selection.get().ok_or_else(denied)?.details();
-        let view = &target.rectangle;
-        let cells = view
-            .cells
-            .iter()
-            .map(|c| (&c.address, c.kind, &c.value))
-            .collect::<Vec<_>>();
-        let data = zeroize::Zeroizing::new(
-            serde_json::to_vec(&(
-                "public-workbook-review-v1",
-                &a.generation,
-                &a.run,
-                &a.task,
-                &a.dispatch,
-                &a.agent,
-                &self.context,
-                &self.id,
-                &target.id,
-                &file["name"],
-                &file["digest"],
-                &file["bytes"],
-                view.sheet.index,
-                &view.sheet.name,
-                &view.range,
-                cells,
-            ))
-            .map_err(|_| denied())?,
-        );
-        if projection_digest != hex::encode(Sha256::digest(data.as_slice())) {
-            return Err(denied());
+        match &target.projection {
+            Preview::Compared(value) if self.access.scope == Scope::WorkbookDifferences => {
+                if !value.accepts(projection_digest) {
+                    return Err(denied());
+                }
+            }
+            Preview::Single(view) if self.access.scope == Scope::Workbook => {
+                // The renderer hashes the actual displayed selection and ordered
+                // values. This check prevents approval of substituted display data.
+                // This digest is never stored in the receipt or sent to the Worker.
+                let a = &self.access;
+                let file = self.selection.get().ok_or_else(denied)?.details();
+
+                let cells = view
+                    .cells
+                    .iter()
+                    .map(|c| (&c.address, c.kind, &c.value))
+                    .collect::<Vec<_>>();
+                let data = zeroize::Zeroizing::new(
+                    serde_json::to_vec(&(
+                        "public-workbook-review-v1",
+                        &a.generation,
+                        &a.run,
+                        &a.task,
+                        &a.dispatch,
+                        &a.agent,
+                        &self.context,
+                        &self.id,
+                        &target.id,
+                        &file["name"],
+                        &file["digest"],
+                        &file["bytes"],
+                        view.sheet.index,
+                        &view.sheet.name,
+                        &view.range,
+                        cells,
+                    ))
+                    .map_err(|_| denied())?,
+                );
+                if projection_digest != hex::encode(Sha256::digest(data.as_slice())) {
+                    return Err(denied());
+                }
+            }
+            _ => return Err(denied()),
         }
         self.publish(owner, true, || Ok(()))?;
         let approved = Arc::new(Review {

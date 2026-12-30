@@ -55,7 +55,15 @@ impl Input {
             .get()
             .filter(|o| o.live())
             .ok_or_else(denied)?;
-        let digest = commitment(&original, &salt, &target.rectangle)?;
+        let digest = match (&target.projection, original.access.scope) {
+            (Preview::Single(rectangle), Scope::Workbook) => {
+                commitment(&original, &salt, rectangle)?
+            }
+            (Preview::Compared(compared), Scope::WorkbookDifferences) => {
+                compared.commitment(&original, &salt)?
+            }
+            _ => return Err(denied()),
+        };
         Ok(Self {
             original,
             salt,
@@ -69,14 +77,27 @@ impl Input {
     fn offer(&self) -> Result<&Offer> {
         self.original.offer.get().ok_or_else(denied)
     }
+    pub(in crate::orchestration::worker_sessions) fn subscriber(&self) -> &str {
+        &self.original.subscription
+    }
+    pub(in crate::orchestration::worker_sessions) fn scope(&self) -> Scope {
+        self.original.access.scope
+    }
     pub(in crate::orchestration::worker_sessions) fn deadline(&self) -> i64 {
+        if self.scope() == Scope::WorkbookDifferences {
+            return self
+                .offer()
+                .map_or(0, |offer| offer.expires.min(self.original.expires));
+        }
         self.original.expires
     }
     pub(in crate::orchestration::worker_sessions) fn digest(&self) -> String {
         hex::encode(self.digest)
     }
     pub(in crate::orchestration::worker_sessions) fn check(&self) -> Result<()> {
-        if !self.original.live() {
+        if !self.original.live()
+            || (self.scope() == Scope::WorkbookDifferences && !self.offer()?.live())
+        {
             return Err(denied());
         }
         self.file()?.unchanged()
@@ -102,7 +123,7 @@ impl Input {
             .query_row(
                 "SELECT expires_at FROM worker_session_receipts WHERE operation_id=?1 AND action=?2
                  AND target_digest=?3 AND started_at=?4 AND state='reading'",
-                rusqlite::params![id, CELLS, self.digest(), now],
+                rusqlite::params![id, self.scope().action(), self.digest(), now],
                 |row| row.get(0),
             )
             .map_err(|_| denied())?;
@@ -125,7 +146,9 @@ impl Input {
     ) -> Result<()> {
         self.check()?;
         let p = &self.original;
-        if access != &p.access || access.scope != Scope::Workbook {
+        if access != &p.access
+            || !matches!(access.scope, Scope::Workbook | Scope::WorkbookDifferences)
+        {
             return Err(denied());
         }
         let Some(receipt) = self.receipt.get() else {
@@ -148,8 +171,8 @@ impl Input {
                 AND r.started_at=?3 AND r.expires_at=?10 AND r.updated_at>=?3
                 AND r.updated_at<=?11 THEN 1 END)=1
              FROM audit_log a JOIN worker_session_receipts r USING(operation_id) WHERE a.operation_id=?1",
-            rusqlite::params![receipt.operation,Scope::Workbook.policy(),receipt.created,access.generation,
-            access.task,access.dispatch,access.epoch,CELLS,self.digest(),receipt.expires,now_ms()],
+            rusqlite::params![receipt.operation,access.scope.policy(),receipt.created,access.generation,
+            access.task,access.dispatch,access.epoch,access.scope.action(),self.digest(),receipt.expires,now_ms()],
             |row|row.get(0)
         ).map_err(|_|denied())?;
         if !exact {
@@ -163,16 +186,52 @@ impl Input {
         projection: &Projection,
     ) -> Result<Value> {
         self.check()?;
-        let view = &self.offer()?.rectangle;
         let receipt = self.receipt.get().ok_or_else(denied)?;
-        if receipt.operation != id
-            || now_ms() >= receipt.expires
-            || !matches!(projection,Projection::Workbook(hash) if hash==&self.digest)
-            || commitment(&self.original, &self.salt, view)? != self.digest
-        {
+        if receipt.operation != id || now_ms() >= receipt.expires {
             return Err(denied());
         }
-        Ok(json!({"operationId":id,"action":CELLS,"range":view.range,"cells":view.cells}))
+        match (&self.offer()?.projection, self.scope(), projection) {
+            (Preview::Single(view), Scope::Workbook, Projection::Workbook(hash))
+                if hash == &self.digest
+                    && commitment(&self.original, &self.salt, view)? == self.digest =>
+            {
+                Ok(json!({"operationId":id,"action":CELLS,"range":view.range,"cells":view.cells}))
+            }
+            (
+                Preview::Compared(compared),
+                Scope::WorkbookDifferences,
+                Projection::WorkbookDifferences(hash),
+            ) if hash == &self.digest
+                && compared.commitment(&self.original, &self.salt)? == self.digest =>
+            {
+                Ok(compared.response(id))
+            }
+            _ => Err(denied()),
+        }
+    }
+
+    fn project(&self, offer: &Offer, live: &dyn Fn() -> bool) -> Result<Projection> {
+        match (&offer.projection, self.scope()) {
+            (Preview::Single(view), Scope::Workbook) => {
+                let checked = self
+                    .file()?
+                    .project(view.sheet.index, view.range.clone(), live)?;
+                let observed = commitment(&self.original, &self.salt, &checked)?;
+                if observed != self.digest {
+                    return Err(denied());
+                }
+                Ok(Projection::Workbook(observed))
+            }
+            (Preview::Compared(value), Scope::WorkbookDifferences) => {
+                value.reproject(&self.original, live)?;
+                let observed = value.commitment(&self.original, &self.salt)?;
+                if observed != self.digest {
+                    return Err(denied());
+                }
+                Ok(Projection::WorkbookDifferences(observed))
+            }
+            _ => Err(denied()),
+        }
     }
 }
 
@@ -192,32 +251,23 @@ pub(in crate::orchestration::worker_sessions) async fn read(
         if offer.id != review.token {
             return Err(Failure::Revoked);
         }
-        let live = || !stop.is_cancelled() && input.original.live();
-        let checked = input
-            .file()
-            .map_err(|_| Failure::Revoked)?
-            .project(
-                offer.rectangle.sheet.index,
-                offer.rectangle.range.clone(),
-                &live,
-            )
-            .map_err(|_| {
-                if stop.is_cancelled() {
-                    Failure::Cancelled
-                } else {
-                    Failure::Revoked
-                }
-            })?;
-        let observed =
-            commitment(&input.original, &input.salt, &checked).map_err(|_| Failure::Revoked)?;
+        let live = || {
+            !stop.is_cancelled()
+                && input.original.live()
+                && (input.scope() != Scope::WorkbookDifferences || offer.live())
+        };
+        let checked = input.project(offer, &live).map_err(|_| {
+            if stop.is_cancelled() {
+                Failure::Cancelled
+            } else {
+                Failure::Revoked
+            }
+        })?;
         if stop.is_cancelled() {
             return Err(Failure::Cancelled);
         }
-        if observed != input.digest {
-            return Err(Failure::Revoked);
-        }
         review.check().map_err(|_| Failure::Revoked)?;
-        Ok(Projection::Workbook(observed))
+        Ok(checked)
     })
     .await
     .map_err(|_| Failure::Failed)?

@@ -57,6 +57,7 @@ pub(super) enum Scope {
     SftpRelease,
     SftpPublicText,
     Workbook,
+    WorkbookDifferences,
     PublicProfile,
     PublicProfiles,
     NoteRead,
@@ -102,7 +103,7 @@ impl Scope {
             super::WEB
         } else if self == Self::Chat {
             super::LOCAL_CHAT
-        } else if self == Self::Workbook {
+        } else if matches!(self, Self::Workbook | Self::WorkbookDifferences) {
             super::WORKBOOK
         } else if self.notes() {
             super::NOTES
@@ -134,6 +135,7 @@ impl Scope {
             super::PUBLIC_PROFILE => Some(Self::PublicProfile),
             super::PUBLIC_PROFILES => Some(Self::PublicProfiles),
             super::CELLS => Some(Self::Workbook),
+            super::CELL_DIFFERENCES => Some(Self::WorkbookDifferences),
             super::NOTE_READ => Some(Self::NoteRead),
             super::NOTE_SEARCH => Some(Self::NoteSearch),
             super::workspace::BUILD => Some(Self::Build),
@@ -178,6 +180,7 @@ impl Scope {
             Self::PublicProfile => super::PUBLIC_PROFILE,
             Self::PublicProfiles => super::PUBLIC_PROFILES,
             Self::Workbook => super::CELLS,
+            Self::WorkbookDifferences => super::CELL_DIFFERENCES,
             Self::NoteRead => super::NOTE_READ,
             Self::NoteSearch => super::NOTE_SEARCH,
             Self::Build => super::workspace::BUILD,
@@ -212,6 +215,7 @@ impl Scope {
             Self::PublicProfile => "local:public-session-name",
             Self::PublicProfiles => "local:public-session-names",
             Self::Workbook => "local:public-workbook",
+            Self::WorkbookDifferences => "local:public-workbook-differences",
             Self::NoteRead | Self::NoteSearch => "local:notes",
             Self::Build | Self::Test | Self::ProjectBuild | Self::ProjectTest => "local:execution",
             Self::Definition | Self::References | Self::Rename => "local:language",
@@ -245,6 +249,7 @@ impl Scope {
             Self::PublicProfile => "worker.session.public-profile.v1",
             Self::PublicProfiles => "worker.session.public-profiles.v1",
             Self::Workbook => "worker.workbook.cells.v1",
+            Self::WorkbookDifferences => "worker.workbook.differences.v1",
             Self::NoteRead => "worker.notes.read.v1",
             Self::NoteSearch => "worker.notes.search.v1",
             Self::Build => "worker.workspace.build.v1",
@@ -313,7 +318,7 @@ pub(super) async fn read(
         Scope::TunnelHealth | Scope::SshRevision | Scope::SftpVerify => {
             super::ssh::read(review, stop).await
         }
-        Scope::Workbook => super::workbook::read(review, stop).await,
+        Scope::Workbook | Scope::WorkbookDifferences => super::workbook::read(review, stop).await,
         Scope::NoteRead | Scope::NoteSearch => super::notes::read(review, stop).await,
         Scope::Build
         | Scope::Test

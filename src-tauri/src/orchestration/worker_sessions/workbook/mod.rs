@@ -6,15 +6,44 @@ use crate::orchestration::local_workbook::public_projection::{PublicFile, Rectan
 use serde::Deserialize;
 use std::{path::PathBuf, sync::OnceLock, time::Instant};
 
+mod differences;
 mod input;
 mod pending;
 pub(super) use input::{Input, read};
 pub(super) use pending::Slot;
-use pending::{Offer, Pending};
+use pending::{Offer, Pending, Preview};
+
+#[derive(Deserialize, Default, Clone, Copy)]
+#[serde(try_from = "String")]
+enum Purpose {
+    #[default]
+    Cells,
+    Differences,
+}
+impl TryFrom<String> for Purpose {
+    type Error = &'static str;
+    fn try_from(value: String) -> std::result::Result<Self, Self::Error> {
+        if value == "differences" {
+            Ok(Self::Differences)
+        } else {
+            Err("unsupported workbook operation")
+        }
+    }
+}
+impl Purpose {
+    fn scope(self) -> Scope {
+        match self {
+            Self::Cells => Scope::Workbook,
+            Self::Differences => Scope::WorkbookDifferences,
+        }
+    }
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Request {
+    #[serde(default)]
+    purpose: Purpose,
     generation: String,
     task_id: String,
     dispatch_id: Option<String>,
@@ -40,6 +69,21 @@ enum Command {
         review: String,
         sheet: u32,
         range: String,
+    },
+    Compare {
+        review: String,
+        baseline: u32,
+        candidate: u32,
+        range: String,
+    },
+    StartComparison {
+        review: String,
+        proposal: String,
+        projection_digest: String,
+        confirmed: bool,
+        acknowledge_baseline: bool,
+        acknowledge_candidate: bool,
+        acknowledge_differences: bool,
     },
     Check {
         review: String,
@@ -134,6 +178,32 @@ impl Request {
         {
             return Err(denied());
         }
+        if matches!(self.purpose, Purpose::Cells) {
+            return self.proceed(owner, vault, renderer, choose);
+        }
+        let is_dismiss = matches!(&self.command, Command::Dismiss { .. });
+        let sub = self.subscription_id.clone();
+        let mut reply = self.proceed(owner, vault, renderer.clone(), choose)?;
+        if !is_dismiss {
+            let _auth = owner.authority_guard(WORKBOOK, vault)?;
+            owner.with_owner_subscription(&sub, || Ok(()))?;
+            if !renderer.live() {
+                return Err(denied());
+            }
+        }
+        reply["purpose"] = json!("differences");
+        reply["subscriptionId"] = json!(sub);
+        Ok(reply)
+    }
+
+    fn proceed(
+        self,
+        owner: &Arc<OrchestrationService>,
+        vault: u64,
+        renderer: Renderer,
+        choose: impl FnOnce() -> Result<Option<PathBuf>>,
+    ) -> Result<Value> {
+        let scope = self.purpose.scope();
         let dispatch = self.dispatch_id.as_deref().unwrap_or_default();
         let slot = &owner.worker_sessions.workbook;
         if let Command::Dismiss { review } = &self.command {
@@ -141,12 +211,19 @@ impl Request {
                 return Err(denied());
             }
             slot.dismiss(
+                scope,
                 &self.subscription_id,
                 &self.context,
                 &self.task_id,
                 dispatch,
                 review.as_deref(),
             );
+            if scope == Scope::WorkbookDifferences {
+                return Ok(
+                    json!({"status":"dismissed","context":self.context,"generation":self.generation,
+                    "taskId":self.task_id,"dispatchId":self.dispatch_id,"review":review}),
+                );
+            }
             return Ok(json!({"status":"dismissed","context":self.context}));
         }
         {
@@ -154,14 +231,22 @@ impl Request {
             owner.with_owner_subscription(&self.subscription_id, || Ok(()))?;
         }
         if matches!(&self.command, Command::Cancel { .. } | Command::History {}) {
-            let cancel = if let Command::Cancel { operation_id } = self.command {
-                if !uuid(&operation_id) || dispatch.is_empty() {
+            let cancel = if let Command::Cancel { operation_id } = &self.command {
+                if !uuid(operation_id) || dispatch.is_empty() {
                     return Err(denied());
                 }
-                Some(operation_id)
+                Some(operation_id.clone())
             } else {
                 None
             };
+            if scope == Scope::WorkbookDifferences {
+                let mut result = differences::control(owner, &self, vault, cancel.as_deref())?;
+                result["generation"] = json!(self.generation);
+                result["context"] = json!(self.context);
+                result["taskId"] = json!(self.task_id);
+                result["dispatchId"] = json!(self.dispatch_id);
+                return Ok(result);
+            }
             let result = super::Request::workbook_control(
                 self.generation,
                 self.task_id,
@@ -177,7 +262,7 @@ impl Request {
         let access = {
             let store = owner.store_guard()?;
             let access = Access::load(owner, &store, &self.task_id, dispatch, vault)?;
-            if access.scope != Scope::Workbook {
+            if access.scope != scope {
                 return Err(denied());
             }
             access
@@ -200,13 +285,36 @@ impl Request {
             let id = match &self.command {
                 Command::Check { review, .. }
                 | Command::Review { review, .. }
+                | Command::Compare { review, .. }
+                | Command::StartComparison { review, .. }
                 | Command::Start { review, .. } => review,
                 _ => return Err(denied()),
             };
             let item = slot.find(&access, &self.subscription_id, &self.context, id)?;
             let _stage = item.gate.try_lock().map_err(|_| denied())?;
             let result = match self.command {
-                Command::Review { sheet, range, .. } => item.review(owner, sheet, range),
+                Command::Review { sheet, range, .. } if scope == Scope::Workbook => {
+                    item.review(owner, sheet, range)
+                }
+                Command::Compare {
+                    baseline,
+                    candidate,
+                    range,
+                    ..
+                } if scope == Scope::WorkbookDifferences => {
+                    item.compare(owner, baseline, candidate, range)
+                }
+                Command::StartComparison {
+                    proposal,
+                    projection_digest,
+                    confirmed: true,
+                    acknowledge_baseline: true,
+                    acknowledge_candidate: true,
+                    acknowledge_differences: true,
+                    ..
+                } if scope == Scope::WorkbookDifferences => {
+                    item.start(owner, &proposal, &projection_digest)
+                }
                 Command::Check { proposal, .. } => item.check(owner, proposal.as_deref()),
                 Command::Start {
                     proposal,
@@ -214,7 +322,7 @@ impl Request {
                     confirmed: true,
                     acknowledge_public_workbook: true,
                     ..
-                } => item.start(owner, &proposal, &projection_digest),
+                } if scope == Scope::Workbook => item.start(owner, &proposal, &projection_digest),
                 _ => Err(denied()),
             };
             if result.is_err() {

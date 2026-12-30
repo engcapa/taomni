@@ -35,6 +35,51 @@ impl PublicFile {
     pub fn recheck(&self, live: &dyn Fn() -> bool) -> Result<()> {
         self.selected.read(&self.profile, live).map(drop)
     }
+    pub fn pair(
+        &self,
+        baseline: u32,
+        candidate: u32,
+        range: String,
+        live: &dyn Fn() -> bool,
+    ) -> Result<(Rectangle, Rectangle)> {
+        if baseline == candidate || !live() {
+            return Err(denied());
+        }
+        let left = self.selected.range(baseline, range.clone())?;
+        let right = self.selected.range(candidate, range)?;
+        if left.area != right.area || left.area.height() > 8 || left.reference != right.reference {
+            return Err(denied());
+        }
+        let bytes = self.selected.read(&self.profile, live)?;
+        let (before, after) =
+            viewer::project_pair(&bytes, &left.sheet, &right.sheet, left.area, live)
+                .map_err(|_| denied())?;
+        drop(bytes);
+        let left = self.checked(left, before, live)?;
+        let right = self.checked(right, after, live)?;
+        // Do not combine two harmless fragments into a label or a key in
+        // the paired desktop preview. The Worker will receive neither value.
+        let ordered = left
+            .cells
+            .iter()
+            .zip(&right.cells)
+            .flat_map(|(a, b)| [a, b])
+            .filter(|c| !c.value.is_empty())
+            .collect::<Vec<_>>();
+        for adjacent in ordered.windows(2) {
+            let joined = Zeroizing::new(format!(
+                "{}{}",
+                adjacent[0].value.trim_end(),
+                adjacent[1].value.trim_start()
+            ));
+            if !live() || !source::permitted(&joined, self.epoch) {
+                return Err(denied());
+            }
+        }
+        self.unchanged()?;
+        Ok((left, right))
+    }
+
     pub fn project(&self, sheet: u32, range: String, live: &dyn Fn() -> bool) -> Result<Rectangle> {
         let target = self.selected.range(sheet, range)?;
         if target.area.height() > 8 {
@@ -44,6 +89,14 @@ impl PublicFile {
         let cells =
             viewer::project(&bytes, &target.sheet, target.area, live).map_err(|_| denied())?;
         drop(bytes);
+        self.checked(target, cells, live)
+    }
+    fn checked(
+        &self,
+        target: Decision,
+        cells: Vec<viewer::Cell>,
+        live: &dyn Fn() -> bool,
+    ) -> Result<Rectangle> {
         let mut size = 0;
         for c in &cells {
             size += c.value.len();

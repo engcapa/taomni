@@ -21408,6 +21408,90 @@ controls:
   selector: '[data-testid="fleet-profile-history"]'
   kind: display
   optional: true
+- id: fleet-compare-book-values
+  selector: '[data-testid="fleet-compare-book-values"]'
+  kind: display
+  optional: true
+- id: fleet-compare-book-scope
+  selector: '[data-testid="fleet-compare-book-scope"]'
+  kind: display
+  optional: true
+- id: fleet-compare-book-choose
+  selector: '[data-testid="fleet-compare-book-choose"]'
+  kind: interactive
+  optional: true
+- id: fleet-compare-book-refresh
+  selector: '[data-testid="fleet-compare-book-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-compare-book-revoke
+  selector: '[data-testid="fleet-compare-book-revoke"]'
+  kind: interactive
+  optional: true
+- id: fleet-compare-book-source
+  selector: '[data-testid="fleet-compare-book-source"]'
+  kind: display
+  optional: true
+- id: fleet-compare-book-baseline
+  selector: '[data-testid="fleet-compare-book-baseline"]'
+  kind: interactive
+  optional: true
+- id: fleet-compare-book-candidate
+  selector: '[data-testid="fleet-compare-book-candidate"]'
+  kind: interactive
+  optional: true
+- id: fleet-compare-book-range
+  selector: '[data-testid="fleet-compare-book-range"]'
+  kind: interactive
+  optional: true
+- id: fleet-compare-book-invalid
+  selector: '[data-testid="fleet-compare-book-invalid"]'
+  kind: display
+  optional: true
+- id: fleet-compare-book-recipient
+  selector: '[data-testid="fleet-compare-book-recipient"]'
+  kind: display
+  optional: true
+- id: fleet-compare-book-deadline
+  selector: '[data-testid="fleet-compare-book-deadline"]'
+  kind: display
+  optional: true
+- id: fleet-compare-book-base-consent
+  selector: '[data-testid="fleet-compare-book-base-consent"]'
+  kind: interactive
+  optional: true
+- id: fleet-compare-book-next-consent
+  selector: '[data-testid="fleet-compare-book-next-consent"]'
+  kind: interactive
+  optional: true
+- id: fleet-compare-book-result-consent
+  selector: '[data-testid="fleet-compare-book-result-consent"]'
+  kind: interactive
+  optional: true
+- id: fleet-compare-book-discard
+  selector: '[data-testid="fleet-compare-book-discard"]'
+  kind: interactive
+  optional: true
+- id: fleet-compare-book-preview
+  selector: '[data-testid="fleet-compare-book-preview"]'
+  kind: interactive
+  optional: true
+- id: fleet-compare-book-allow
+  selector: '[data-testid="fleet-compare-book-allow"]'
+  kind: interactive
+  optional: true
+- id: fleet-compare-book-progress
+  selector: '[data-testid="fleet-compare-book-progress"]'
+  kind: display
+  optional: true
+- id: fleet-compare-book-notice
+  selector: '[data-testid="fleet-compare-book-notice"]'
+  kind: display
+  optional: true
+- id: fleet-compare-book-history
+  selector: '[data-testid="fleet-compare-book-history"]'
+  kind: display
+  optional: true
 - id: fleet-worker-book-history
   selector: '[data-testid="fleet-worker-book-history"]'
   kind: display
@@ -22806,6 +22890,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R916–R920 的 TC-AGENT-214 覆盖 Linux 主窗口独立申请后选择一份公开工作簿中两张可见表的同一区域，逐项核对两侧原值与方向，分别同意后原 Worker 只能领取位置和变化类别一次。TC-AGENT-SHEETS-01 覆盖异步取消、文件或接收者变化、错误顺序、回执不明及撤回。真实系统选择器、原件和租约、CLI、备份与重启仍需托管证据。
 
 R911–R915 的 TC-AGENT-213 覆盖 Windows 原暂存组多份只读共享，逐项核实整组后仅收紧本人选择的一份。历史不明、缺少原记录或权限变动必须停止，真实 ACL、CLI 和重启另须托管。
 

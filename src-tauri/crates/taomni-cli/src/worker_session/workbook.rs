@@ -4,7 +4,7 @@ use super::{Value, operation, size};
 
 pub(super) const CELLS: &str = "viewer.read_public_xlsx";
 
-fn position(text: &str) -> Option<(usize, usize)> {
+pub(super) fn position(text: &str) -> Option<(usize, usize)> {
     if !(2..=10).contains(&text.len()) || !text.is_ascii() {
         return None;
     }

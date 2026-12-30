@@ -161,3 +161,32 @@ pub(crate) fn project(
     ensure(live() && actual == target)?;
     cells::project(&parts, path, area, live)
 }
+
+// Compare only two already resolved visible sheets in one immutable package.
+// Neither sheet selection can introduce a second path or package.
+pub(crate) fn project_pair(
+    raw: &[u8],
+    left: &Sheet,
+    right: &Sheet,
+    area: Area,
+    live: &dyn Fn() -> bool,
+) -> Result<(Vec<Cell>, Vec<Cell>)> {
+    ensure(live() && left.index != right.index && !left.name.eq_ignore_ascii_case(&right.name))?;
+    let parts = package::open(raw, live)?;
+    let sheets = book::metadata(&parts, live)?;
+    let (a, first) = sheets.get(&left.index).ok_or(Unsupported)?;
+    let (b, second) = sheets.get(&right.index).ok_or(Unsupported)?;
+    ensure(a == left && b == right && first != second && live())?;
+    let baseline = cells::project(&parts, first, area, live)?;
+    ensure(live())?;
+    let compared = cells::project(&parts, second, area, live)?;
+    ensure(
+        live()
+            && baseline.len() == compared.len()
+            && baseline
+                .iter()
+                .zip(&compared)
+                .all(|(l, r)| l.address == r.address),
+    )?;
+    Ok((baseline, compared))
+}

@@ -78,6 +78,7 @@ pub(super) const CHAT: &str = "llm.chat";
 pub(crate) const WORKBOOK: &str = "orchestration_workbook_session";
 pub(super) const PUBLIC_PROFILE: &str = "session.read_public_profile";
 pub(super) const PUBLIC_PROFILES: &str = "session.read_public_profiles";
+pub(super) const CELL_DIFFERENCES: &str = "viewer.compare_public_xlsx";
 pub(super) const CELLS: &str = "viewer.read_public_xlsx";
 pub(crate) const NOTES: &str = "orchestration_note_session";
 pub(super) const NOTE_READ: &str = "notes.read";
@@ -153,7 +154,10 @@ pub(super) fn configured(action: &str) -> bool {
     if scope.notes()
         || matches!(
             scope,
-            Scope::Workbook | Scope::PublicProfile | Scope::PublicProfiles
+            Scope::Workbook
+                | Scope::WorkbookDifferences
+                | Scope::PublicProfile
+                | Scope::PublicProfiles
         )
     {
         return cfg!(target_os = "linux");
@@ -295,6 +299,7 @@ impl Manager {
                     | Scope::Web
                     | Scope::Link
                     | Scope::Workbook
+                    | Scope::WorkbookDifferences
                     | Scope::PublicProfile
                     | Scope::PublicProfiles
             ) && active.values().any(|other| {
@@ -376,6 +381,12 @@ impl Operation {
                     if let Resource::PublicProfile(input) = &review.resource {
                         // A local refresh must not replace the original
                         // owner before reservation has actually committed.
+                        return owner.with_owner_subscription(input.subscriber(), || {
+                            self.open(s)?;
+                            owner.worker_sessions.reserve(self.clone())
+                        });
+                    }
+                    if let Resource::Workbook(input) = &review.resource {
                         return owner.with_owner_subscription(input.subscriber(), || {
                             self.open(s)?;
                             owner.worker_sessions.reserve(self.clone())

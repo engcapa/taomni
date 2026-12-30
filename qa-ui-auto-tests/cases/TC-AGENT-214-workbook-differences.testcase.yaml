@@ -1,0 +1,662 @@
+id: TC-AGENT-214
+title: Compare two public worksheets and authorize only ordered changes for the original Worker
+description: Use one explicit read-only plan to request the same bounded area from two visible sheets of one public XLSX.
+  Review both sources and every directional change, authorize once, then verify withdrawal and uncertain acknowledgements.
+  Browser examples test the renderer. Separate native evidence covers the picker and actual Worker.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 280
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=workbook-differences
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-agent-214
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-compare-book-choose"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-compare-book-scope"]'
+    contains: two different visible worksheets
+- assert_text:
+    selector: '[data-testid="fleet-compare-book-history"]'
+    contains: No deliveries recorded
+- assert_not_visible: '[data-testid="fleet-worker-book-choose"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: example
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Compare public worksheet changes
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: edit
+- assert_disabled: '[data-testid="fleet-request-job"]'
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: read
+- click: '[data-testid="fleet-request-workbook"]'
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: viewer.read_public_xlsx
+- assert_not_visible: '[data-testid="fleet-request-job"]'
+- click: '[data-testid="fleet-request-workbook"]'
+- select_option:
+    selector: '[data-testid="fleet-request-job"]'
+    value: viewer.compare_public_xlsx
+- assert_disabled: '[data-testid="fleet-request-workbook"]'
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: viewer.compare_public_xlsx
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-job"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-job"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-approve-job"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-compare-book-choose"]:enabled'
+- assert_no_runtime_errors: null
+- press:
+    selector: '[data-testid="fleet-compare-book-choose"]'
+    key: Space
+- wait_for: '[data-testid="fleet-compare-book-source"]'
+- assert_text:
+    selector: '[data-testid="fleet-compare-book-source"]'
+    contains: quarterly.xlsx
+- assert_text:
+    selector: '[data-testid="fleet-compare-book-source"]'
+    contains: a90c23459760adafb951109ce2d94fa9bd21ab758d6e86e39f2bed7ca6bbee5f
+- assert_focus_on: '[data-testid="fleet-compare-book-baseline"]'
+- assert_count:
+    selector: '[data-testid="fleet-compare-book-baseline"] option'
+    equal: 3
+- assert_disabled: '[data-testid="fleet-compare-book-candidate"]'
+- assert_disabled: '[data-testid="fleet-compare-book-range"]'
+- select_option:
+    selector: '[data-testid="fleet-compare-book-baseline"]'
+    value: '1'
+- assert_count:
+    selector: '[data-testid="fleet-compare-book-candidate"] option'
+    equal: 2
+- select_option:
+    selector: '[data-testid="fleet-compare-book-candidate"]'
+    value: '2'
+- fill:
+    selector: '[data-testid="fleet-compare-book-range"]'
+    value: A1:I2
+- press:
+    selector: '[data-testid="fleet-compare-book-range"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-compare-book-invalid"]'
+    contains: within 8 columns
+- assert_focus_on: '[data-testid="fleet-compare-book-range"]'
+- select_option:
+    selector: '[data-testid="fleet-compare-book-baseline"]'
+    value: '2'
+- assert_disabled: '[data-testid="fleet-compare-book-range"]'
+- select_option:
+    selector: '[data-testid="fleet-compare-book-candidate"]'
+    value: '1'
+- assert_disabled: '[data-testid="fleet-compare-book-preview"]'
+- fill:
+    selector: '[data-testid="fleet-compare-book-range"]'
+    value: A1:B4
+- press:
+    selector: '[data-testid="fleet-compare-book-range"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-compare-book-values"]'
+- assert_text:
+    selector: '[data-testid="fleet-compare-book-values"]'
+    contains: Changes from Inventory to Totals
+- assert_text:
+    selector: '[data-testid="fleet-compare-book-values"]'
+    contains: Added
+- assert_focus_on: '[data-testid="fleet-compare-book-discard"]'
+- click: '[data-testid="fleet-compare-book-next-consent"]'
+- click: '[data-testid="fleet-compare-book-discard"]'
+- assert_not_visible: '[data-testid="fleet-compare-book-values"]'
+- assert_focus_on: '[data-testid="fleet-compare-book-choose"]'
+- click: '[data-testid="fleet-compare-book-choose"]'
+- wait_for: '[data-testid="fleet-compare-book-source"]'
+- select_option:
+    selector: '[data-testid="fleet-compare-book-baseline"]'
+    value: '1'
+- select_option:
+    selector: '[data-testid="fleet-compare-book-candidate"]'
+    value: '2'
+- fill:
+    selector: '[data-testid="fleet-compare-book-range"]'
+    value: A1
+- press:
+    selector: '[data-testid="fleet-compare-book-range"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-compare-book-notice"]'
+    contains: Selection discarded
+- assert_focus_on: '[data-testid="fleet-compare-book-choose"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-compare-book-choose"]'
+- wait_for: '[data-testid="fleet-compare-book-source"]'
+- select_option:
+    selector: '[data-testid="fleet-compare-book-baseline"]'
+    value: '1'
+- select_option:
+    selector: '[data-testid="fleet-compare-book-candidate"]'
+    value: '2'
+- fill:
+    selector: '[data-testid="fleet-compare-book-range"]'
+    value: A1:B4
+- click: '[data-testid="fleet-compare-book-preview"]'
+- wait_for: '[data-testid="fleet-compare-book-values"]'
+- assert_text:
+    selector: '[data-testid="fleet-compare-book-recipient"]'
+    contains: Claude Code
+- assert_text:
+    selector: '[data-testid="fleet-compare-book-recipient"]'
+    contains: Task T-141
+- assert_text:
+    selector: '[data-testid="fleet-compare-book-recipient"]'
+    contains: Dispatch disp-141
+- assert_text:
+    selector: '[data-testid="fleet-compare-book-deadline"]'
+    contains: model provider
+- assert_text:
+    selector: '[data-testid="fleet-compare-book-values"]'
+    contains: Changes from Totals to Inventory in A1:B4
+- assert_count:
+    selector: '[data-testid="fleet-compare-book-values"] tbody tr'
+    equal: 8
+- assert_text:
+    selector: '[data-testid="fleet-compare-book-values"] tbody tr:nth-child(3) td:nth-child(2)'
+    contains: Keyboard
+- assert_text:
+    selector: '[data-testid="fleet-compare-book-values"] tbody tr:nth-child(3) td:nth-child(3)'
+    contains: 上海
+- assert_text:
+    selector: '[data-testid="fleet-compare-book-values"] tbody tr:nth-child(4) td:nth-child(2)'
+    contains: '12'
+- assert_text:
+    selector: '[data-testid="fleet-compare-book-values"] tbody tr:nth-child(4) td:nth-child(3)'
+    contains: 'true'
+- assert_text:
+    selector: '[data-testid="fleet-compare-book-values"] tbody tr:nth-child(1) td:last-child'
+    contains: Value changed
+- assert_text:
+    selector: '[data-testid="fleet-compare-book-values"] tbody tr:nth-child(2) td:last-child'
+    contains: Value changed
+- assert_text:
+    selector: '[data-testid="fleet-compare-book-values"] tbody tr:nth-child(3) td:last-child'
+    contains: Value changed
+- assert_text:
+    selector: '[data-testid="fleet-compare-book-values"] tbody tr:nth-child(4) td:last-child'
+    contains: Type changed
+- assert_text:
+    selector: '[data-testid="fleet-compare-book-values"] tbody tr:nth-child(5) td:last-child'
+    contains: Removed
+- assert_text:
+    selector: '[data-testid="fleet-compare-book-values"] tbody tr:nth-child(6) td:last-child'
+    contains: Removed
+- assert_text:
+    selector: '[data-testid="fleet-compare-book-values"] tbody tr:nth-child(7) td:last-child'
+    contains: Unchanged
+- assert_text:
+    selector: '[data-testid="fleet-compare-book-values"] tbody tr:nth-child(8) td:last-child'
+    contains: Unchanged
+- assert_disabled: '[data-testid="fleet-compare-book-allow"]'
+- press:
+    selector: '[data-testid="fleet-compare-book-base-consent"]'
+    key: Space
+- click: '[data-testid="fleet-compare-book-result-consent"]'
+- assert_disabled: '[data-testid="fleet-compare-book-allow"]'
+- click: '[data-testid="fleet-compare-book-next-consent"]'
+- assert_enabled: '[data-testid="fleet-compare-book-allow"]'
+- click: '[data-testid="fleet-compare-book-base-consent"]'
+- assert_disabled: '[data-testid="fleet-compare-book-allow"]'
+- click: '[data-testid="fleet-compare-book-base-consent"]'
+- click: '[data-testid="fleet-compare-book-allow"]'
+- wait_for: '[data-testid="fleet-compare-book-revoke"]'
+- assert_text:
+    selector: '[data-testid="fleet-compare-book-history"]'
+    contains: Waiting for the original Worker
+- assert_not_visible: '[data-testid="fleet-compare-book-values"]'
+- assert_not_visible: '[data-testid="fleet-compare-book-source"]'
+- assert_disabled: '[data-testid="fleet-compare-book-choose"]'
+- click: '[data-testid="fleet-compare-book-revoke"]'
+- wait_for: '[data-testid="fleet-compare-book-choose"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-compare-book-history"]'
+    contains: Access ended before release
+- assert_focus_on: '[data-testid="fleet-compare-book-choose"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Offer a separate read-only comparison without granting single-range access or choosing a file.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    - UI-FRM-01
+    - UI-FRM-02
+    - UI-FRM-03
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-07
+    - UI-INP-09
+    - UI-DLG-06
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 13
+    - 15
+    - 20
+    - 22
+    - 23
+    - 24
+    - 26
+    - 27
+    - 30
+    - 31
+    - 35
+    - 38
+    - 40
+    - 42
+    checkpoints:
+    - step: 2
+      expectation: The isolated workspace is ready.
+    - step: 7
+      expectation: Set up the isolated Vault.
+    - step: 9
+      expectation: Use the ordinary Vault setup.
+    - step: 11
+      expectation: The current owner has unlocked the Vault.
+    - step: 14
+      expectation: Use the current Worker with comparison permission.
+    - step: 16
+      expectation: History is available and no comparison is waiting for collection.
+    - step: 17
+      expectation: Describe the exact local operation before file selection.
+    - step: 18
+      expectation: No prior comparison is assumed.
+    - step: 19
+      expectation: An older single-range request cannot be used here.
+    - step: 21
+      expectation: Use the existing planning dialog.
+    - step: 25
+      expectation: Comparison is unavailable with write access.
+    - step: 28
+      expectation: The original checkbox still requests cell values.
+    - step: 29
+      expectation: A single-sheet plan cannot also compare two sheets.
+    - step: 32
+      expectation: The single-range checkbox is disabled during comparison planning.
+    - step: 33
+      expectation: Request the specific comparison permission.
+    - step: 34
+      expectation: The access scope cannot widen.
+    - step: 36
+      expectation: Plan approval is independent of content approval.
+    - step: 37
+      expectation: Explicit plan acknowledgement is required.
+    - step: 39
+      expectation: The owner can now approve this plan.
+    - step: 41
+      expectation: A cancelled plan confers no permission.
+    - step: 43
+      expectation: Return to the original comparison task.
+    - step: 44
+      expectation: No renderer errors during the owner workflow.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 14
+    - 16
+    - 17
+    - 18
+    - 19
+    - 21
+    - 25
+    - 28
+    - 29
+    - 32
+    - 33
+    - 34
+    - 36
+    - 37
+    - 39
+    - 41
+    - 43
+    - 44
+  - id: R2
+    requirement: Require two ordered visible sheets and a valid uppercase range, then discard by keyboard.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    - UI-FRM-01
+    - UI-FRM-02
+    - UI-FRM-03
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-07
+    - UI-INP-09
+    - UI-DLG-06
+    actions:
+    - 45
+    - 53
+    - 55
+    - 56
+    - 57
+    - 60
+    - 62
+    - 64
+    - 65
+    - 70
+    - 71
+    - 74
+    - 76
+    - 77
+    - 78
+    - 79
+    checkpoints:
+    - step: 46
+      expectation: The chooser returned a single workbook.
+    - step: 47
+      expectation: Review the local file name.
+    - step: 48
+      expectation: Verify the original public fixture digest.
+    - step: 49
+      expectation: Initial focus returns to the blank baseline selector.
+    - step: 50
+      expectation: Offer a blank option and exactly the two visible worksheets.
+    - step: 51
+      expectation: There is no implicit comparison sheet.
+    - step: 52
+      expectation: The rectangle needs a pair of sheets.
+    - step: 54
+      expectation: The candidate list excludes the chosen baseline.
+    - step: 58
+      expectation: Reject a nine-column range.
+    - step: 59
+      expectation: Keep the invalid range editable.
+    - step: 61
+      expectation: Changing the baseline clears the previous candidate.
+    - step: 63
+      expectation: Changing sheets clears the old area.
+    - step: 66
+      expectation: Inspect the reversed comparison before disclosure.
+    - step: 67
+      expectation: Identify the direction explicitly.
+    - step: 68
+      expectation: A previously empty position became populated.
+    - step: 69
+      expectation: The first focused action is safe cancellation.
+    - step: 72
+      expectation: No old values remain after discard.
+    - step: 73
+      expectation: Return to the initiating control.
+    - step: 75
+      expectation: The next selection is fresh.
+    - step: 80
+      expectation: Escape clears the pending file.
+    - step: 81
+      expectation: Escape returns focus to the original button.
+    - step: 82
+      expectation: No renderer errors during the owner workflow.
+    results:
+    - 46
+    - 47
+    - 48
+    - 49
+    - 50
+    - 51
+    - 52
+    - 54
+    - 58
+    - 59
+    - 61
+    - 63
+    - 66
+    - 67
+    - 68
+    - 69
+    - 72
+    - 73
+    - 75
+    - 80
+    - 81
+    - 82
+  - id: R3
+    requirement: Display every typed source and projected difference in order and require three decisions.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    actions:
+    - 83
+    - 85
+    - 86
+    - 87
+    - 88
+    - 109
+    - 110
+    - 112
+    - 114
+    - 116
+    - 117
+    - 123
+    checkpoints:
+    - step: 84
+      expectation: Show the chosen workbook before selecting either sheet.
+    - step: 89
+      expectation: Show both sides before any affirmative decision.
+    - step: 90
+      expectation: Identify the current Worker.
+    - step: 91
+      expectation: Bind the original task.
+    - step: 92
+      expectation: Bind the exact dispatch.
+    - step: 93
+      expectation: Explain inferences and downstream disclosure before approval.
+    - step: 94
+      expectation: Review the exact range and direction.
+    - step: 95
+      expectation: The four rows and two columns produce eight positions.
+    - step: 96
+      expectation: Check Keyboard at row 3 in the authorized order.
+    - step: 97
+      expectation: Check 上海 at row 3 in the authorized order.
+    - step: 98
+      expectation: Check 12 at row 4 in the authorized order.
+    - step: 99
+      expectation: Check true at row 4 in the authorized order.
+    - step: 100
+      expectation: Check Value changed at row 1 in the authorized order.
+    - step: 101
+      expectation: Check Value changed at row 2 in the authorized order.
+    - step: 102
+      expectation: Check Value changed at row 3 in the authorized order.
+    - step: 103
+      expectation: Check Type changed at row 4 in the authorized order.
+    - step: 104
+      expectation: Check Removed at row 5 in the authorized order.
+    - step: 105
+      expectation: Check Removed at row 6 in the authorized order.
+    - step: 106
+      expectation: Check Unchanged at row 7 in the authorized order.
+    - step: 107
+      expectation: Check Unchanged at row 8 in the authorized order.
+    - step: 108
+      expectation: The dismissed comparison did not preserve any approval.
+    - step: 111
+      expectation: The candidate still requires confirmation.
+    - step: 113
+      expectation: All three decisions address this comparison.
+    - step: 115
+      expectation: Any unchecked confirmation prevents release.
+    - step: 118
+      expectation: An unread operation can be withdrawn.
+    - step: 119
+      expectation: A recorded decision is distinct from collection.
+    - step: 120
+      expectation: Clear the actual cells on submission.
+    - step: 121
+      expectation: Do not retain the selected source after submission.
+    - step: 122
+      expectation: No second operation can replace the first.
+    - step: 124
+      expectation: Wait for withdrawal readback.
+    - step: 125
+      expectation: Show a terminal withdrawal receipt.
+    - step: 126
+      expectation: Focus the fresh selection after withdrawal.
+    - step: 127
+      expectation: No renderer errors during the owner workflow.
+    results:
+    - 84
+    - 89
+    - 90
+    - 91
+    - 92
+    - 93
+    - 94
+    - 95
+    - 96
+    - 97
+    - 98
+    - 99
+    - 100
+    - 101
+    - 102
+    - 103
+    - 104
+    - 105
+    - 106
+    - 107
+    - 108
+    - 111
+    - 113
+    - 115
+    - 118
+    - 119
+    - 120
+    - 121
+    - 122
+    - 124
+    - 125
+    - 126
+    - 127
+  visual:
+  - check: Review the main window in both languages, themes and font-size endpoints
+    method: manual
+    reason: Check English and Chinese, each theme, 10 and 18 point text, 40 percent expansion, a narrow pane and a full 8
+      by 8 result. Review addressed rows, wrapped sheet names, text direction, number spellings, blank cells and long IDs.
+      Check visible focus, Tab, Space, IME composition, Escape, disabled actions, progress and alerts. Check OS key delivery
+      separately.
+  native:
+  - check: Use Linux with an isolated profile, matching CLI and real public fixture
+    method: external
+    reason: Run orchestration_native_workbook_differences_use_one_bound_lease_and_no_source_values on the matching hosted
+      source. Verify all modes, status-only reads, one typed result, loss, replacement, ABA, changed workbook, withdrawn result
+      and expired authority. Inspect stdout and stderr for no file, labels, values, digest, token or path. Save source SHA,
+      build, case digest, runner and redacted outcomes.
+  - check: Verify native picker ownership, loss of approval or collection, backup, expiry and restart
+    method: external
+    reason: Use a disposable com.taomni.app.qa profile with a controlled Worker and no real provider. Open an explicit comparison
+      plan, choose the checked-in public XLSX and test escape in the picker and cancellation in the panel. Test hidden rows,
+      equal-width hidden columns, missing sheets, a secondary window, task switching, expired review, changed grants, revoked
+      lease, lock and restart. Test a real interrupted response separately. Inspect status and restored backups for no spreadsheet
+      content or reusable authority. No comparison grant on Windows or macOS.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CHK-05
+- UI-CTL-01
+- UI-DLG-06
+- UI-FOC-02
+- UI-FRM-01
+- UI-FRM-02
+- UI-FRM-03
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-INP-09
+- UI-KEY-01
+- UI-SEL-01

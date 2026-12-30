@@ -23,6 +23,7 @@ pub(super) enum Projection {
     #[cfg(target_os = "linux")]
     PublicProfiles([u8; 32]),
     Workbook([u8; 32]),
+    WorkbookDifferences([u8; 32]),
     #[cfg(target_os = "linux")]
     Chat(super::chat::Answer),
     #[cfg(target_os = "linux")]

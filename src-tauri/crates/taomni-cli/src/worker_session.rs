@@ -22,6 +22,7 @@ mod public_names;
 mod public_text;
 mod release;
 use language::{DEFINITION, REFERENCES, RENAME};
+mod differences;
 mod workbook;
 use workbook::CELLS;
 mod notes;
@@ -152,6 +153,13 @@ pub(super) fn parse(
         }
         ("ssh-revision", Some(id)) => json!({"action":REVISION,"operationId":id}),
         ("notes-search", Some(id)) => json!({"action":NOTE_SEARCH,"operationId":id}),
+        ("workbook-differences", Some(id))
+            if seen.contains("--json")
+                && !seen.contains("--retry-request")
+                && differences::id(id) =>
+        {
+            json!({"action":differences::ACTION,"operationId":id})
+        }
         ("workbook-cells", Some(id)) => json!({"action":CELLS,"operationId":id}),
         ("notes-read", Some(id)) => json!({"action":NOTE_READ,"operationId":id}),
         ("object-list", Some(id)) => json!({"action":OBJECT_LIST,"operationId":id}),
@@ -228,6 +236,7 @@ pub(super) fn expected(params: &Value) -> Option<Value> {
                 | OBJECT_VERIFY
                 | OBJECT_FIELDS
                 | CELLS
+                | differences::ACTION
                 | NOTE_READ
                 | NOTE_SEARCH
                 | CHAT
@@ -294,6 +303,7 @@ fn status(item: &Value) -> bool {
                     | OBJECT_VERIFY
                     | OBJECT_FIELDS
                     | CELLS
+                    | differences::ACTION
                     | NOTE_READ
                     | NOTE_SEARCH
                     | CHAT
@@ -334,6 +344,7 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
         Some(CHAT) => chat::valid(expected, body),
         Some(SNAPSHOT | FOLLOW) => web::valid(expected, body),
         Some(CELLS) => workbook::valid(expected, body),
+        Some(differences::ACTION) => differences::valid(expected, body),
         Some(NOTE_READ | NOTE_SEARCH) => notes::valid(expected, body),
         Some(DEFINITION | REFERENCES | RENAME) => language::valid(expected, body),
         Some(RELEASE) => release::valid(expected, body),

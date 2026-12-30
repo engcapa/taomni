@@ -9,16 +9,18 @@ export const documentOutline = "browser.snapshot";
 export const chat = "llm.chat";
 export const publicProfiles = "session.read_public_profiles";
 export const publicProfile = "session.read_public_profile";
+export const workbookDifferences = "viewer.compare_public_xlsx";
 export const publicCells = "viewer.read_public_xlsx";
 export const noteRead = "notes.read";
 export const noteSearch = "notes.search";
 export type NoteAction = typeof noteRead | typeof noteSearch;
-export const localActions = [build, test, projectBuild, projectTest, ...languageActions, noteSearch, noteRead, chat, documentOutline, followChapter, publicCells, publicProfile, publicProfiles] as const;
+export const localActions = [build, test, projectBuild, projectTest, ...languageActions, noteSearch, noteRead, chat, documentOutline, followChapter, publicCells, workbookDifferences, publicProfile, publicProfiles] as const;
 export type LocalAction = typeof localActions[number];
 
 export const localTitles = {
   [publicProfile]: "orchestration.publicProfileTitle",
   [publicProfiles]: "orchestration.publicProfilesTitle",
+  [workbookDifferences]: "orchestration.diffBookTitle",
   [publicCells]: "orchestration.publicCellsTitle",
   [followChapter]: "orchestration.webFollow",
   [documentOutline]: "orchestration.webOutline",
@@ -36,6 +38,7 @@ export const localTitles = {
 export const localApprovals = {
   [publicProfile]: "orchestration.publicProfilePlanApprove",
   [publicProfiles]: "orchestration.publicProfilesPlanApprove",
+  [workbookDifferences]: "orchestration.diffBookPlanApprove",
   [publicCells]: "orchestration.publicCellsPlanApprove",
   [followChapter]: "orchestration.webLinkApprove",
   [documentOutline]: "orchestration.webApprove",
@@ -64,7 +67,7 @@ export function localCapabilities(
 ) {
   const list = jobCapabilities(raw.filter((item) => !isNote(item) && item !== "personal.mail"
     && item !== followChapter && item !== documentOutline && item !== chat && item !== "personal.draft"
-    && item !== publicCells && item !== publicProfile && item !== publicProfiles && item !== "viewer.ownerWorkbook"
+    && item !== publicCells && item !== workbookDifferences && item !== publicProfile && item !== publicProfiles && item !== "viewer.ownerWorkbook"
     && item !== "voice.ownerTranscribe" && item !== "lsp.publicHeader" && item !== "lsp.publicHeaders"
     && item !== "personal.calendar" && item !== "wsl.list" && item !== "ocr.recognize"), label, settings.workspaceActions);
   if (label === "main" && settings.publicHeader === true && (list.includes(definition) || list.includes(references))) {
@@ -87,6 +90,7 @@ export function localCapabilities(
   if (label === "main" && settings.localChat === true) list.push(chat);
   if (label === "main" && settings.publicProfiles === true) list.push(publicProfiles);
   if (label === "main" && settings.publicProfile === true) list.push(publicProfile);
+  if (label === "main" && settings.workbookDifferences === true) list.push(workbookDifferences);
   if (label === "main" && settings.publicWorkbook === true) list.push(publicCells);
   if (label === "main" && settings.publicNotes === true) list.push(noteSearch, noteRead);
   return list;
@@ -98,13 +102,13 @@ export function canPlanNotes(agent: string, capabilities: string[], action: Note
 }
 
 export function canPlanLocal(agent: string, capabilities: string[], action: LocalAction) {
-  if (action === publicProfile || action === publicProfiles || action === publicCells || action === chat || action === documentOutline || action === followChapter) return capabilities.includes("run.plan") && capabilities.includes(action)
+  if (action === publicProfile || action === publicProfiles || action === workbookDifferences || action === publicCells || action === chat || action === documentOutline || action === followChapter) return capabilities.includes("run.plan") && capabilities.includes(action)
     && ["Codex", "Claude Code", "ACP · Gemini", "acp-v2"].includes(agent);
   return isNote(action) ? canPlanNotes(agent, capabilities, action) : canPlanJob(agent, capabilities, action);
 }
 
 export function canApproveLocal(task: OrchestrationTask, capabilities: string[], action: LocalAction) {
-  if (action !== publicProfile && action !== publicProfiles && action !== publicCells && action !== followChapter && action !== documentOutline && action !== chat && !isNote(action)) return canApproveJob(task, capabilities, action);
+  if (action !== publicProfile && action !== publicProfiles && action !== workbookDifferences && action !== publicCells && action !== followChapter && action !== documentOutline && action !== chat && !isNote(action)) return canApproveJob(task, capabilities, action);
   return !task.parentTaskId && canPlanLocal(task.agentId, capabilities, action)
     && task.requestedScope?.length === 2 && task.requestedScope.includes(action)
     && task.requestedScope.includes("worktree:read");

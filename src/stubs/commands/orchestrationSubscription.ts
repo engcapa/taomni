@@ -92,11 +92,12 @@ export function subscriptionFixture(
   const localChat = fixture === "local-chat";
   const profileNames = fixture === "public-profiles";
   const profileName = fixture === "public-profile";
+  const compareBook = fixture === "workbook-differences";
   const publicBook = fixture === "public-workbook";
   const notes = fixture === "note-session";
   const language = fixture === "language-job";
   const projectJob = fixture === "workspace-job" && !!new URLSearchParams(location.search).get("projectInputs");
-  const job = fixture === "workspace-job" || profileNames || profileName || publicBook || notes || localChat || document || language;
+  const job = fixture === "workspace-job" || profileNames || profileName || compareBook || publicBook || notes || localChat || document || language;
   const pgIndexes = fixture === "postgres-indexes";
   const mysqlIndexes = fixture === "mysql-indexes";
   const mysql = fixture === "mysql-session";
@@ -256,6 +257,7 @@ export function subscriptionFixture(
           : localChat ? "llm.chat"
           : profileNames ? "session.read_public_profiles"
           : profileName ? "session.read_public_profile"
+          : compareBook ? "viewer.compare_public_xlsx"
           : publicBook ? "viewer.read_public_xlsx"
           : notes ? (task.id === "T-141" ? "notes.search" : "notes.read")
           : projectJob ? (task.id === "T-141" ? "workspace.build_project" : "workspace.test_project")
@@ -369,6 +371,7 @@ export function subscriptionFixture(
         : document ? { publicDocuments: true, publicLinks: link }
         : profileNames ? { publicProfile: true, publicProfiles: true }
         : profileName ? { publicProfile: true }
+        : compareBook ? { publicWorkbook: true, workbookDifferences: true }
         : publicBook ? { publicWorkbook: true }
         : localChat ? { localChat: true } : notes ? { publicNotes: true } : job ? { workspaceActions: projectJob
           ? ["workspace.build_project", "workspace.test_project"] : ["workspace.build", "workspace.test"] } : {}),

@@ -14,6 +14,7 @@ pub(crate) fn supports(command: &str) -> bool {
             | "browser-snapshot"
             | "local-chat-result"
             | "workbook-cells"
+            | "workbook-differences"
             | "notes-search"
             | "notes-read"
             | "ssh-revision"
