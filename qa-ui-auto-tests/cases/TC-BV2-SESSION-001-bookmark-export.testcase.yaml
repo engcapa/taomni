@@ -6,7 +6,8 @@ description: >-
   query and fragment. Reimport the verified files through both real file choosers,
   cancel the first preview and confirm each format without a handoff. With the
   system target selected, explicitly open each imported copy once and check
-  the complete destination at the receiver.
+  the complete destination at the receiver. Each preview must release its
+  temporary file input, including the cancelled and retried JSON import.
 modes: [browser]
 covers: [F6.6, F-BROWSER-1]
 fixtures: [reset_db, browser_site]
@@ -44,18 +45,21 @@ steps:
 - right_click: {selector: '[data-testid="session-tree"]', position: {x: 16, y: 16}}
 - choose_session_export: {trigger: '[data-testid="context-menu"] >> text=/Import Taomni sessions/i', step: 14}
 - wait_for: '[data-testid="session-import-preview-table"]'
+- assert_count: {selector: 'body > input[type="file"][hidden]', equal: 0}
 - assert_text_equals: {selector: '[data-testid="session-import-preview-table"] tbody td:nth-child(4)', equals: *destination}
 - click: '[data-testid="session-import-preview-cancel"]'
 - assert_count: {selector: '[data-testid="session-tree-item"]', equal: 1}
 - right_click: {selector: '[data-testid="session-tree"]', position: {x: 16, y: 16}}
 - choose_session_export: {trigger: '[data-testid="context-menu"] >> text=/Import Taomni sessions/i', step: 14}
 - wait_for: '[data-testid="session-import-preview-table"]'
+- assert_count: {selector: 'body > input[type="file"][hidden]', equal: 0}
 - click: '[data-testid="session-import-preview-confirm"]'
 - wait_for: '[data-testid="session-tree-item"][data-session-name="BV2 portable bookmark (2)"]'
 - right_click: {selector: '[data-testid="session-tree"]', position: {x: 16, y: 16}}
 - hover: '[data-testid="context-menu"] >> text=/Import sessions from third-party programs/i'
 - choose_session_export: {trigger: '[data-testid="context-menu"] >> text=/Import sessions from a CSV file/i', step: 17}
 - wait_for: '[data-testid="session-import-preview-table"]'
+- assert_count: {selector: 'body > input[type="file"][hidden]', equal: 0}
 - assert_text_equals: {selector: '[data-testid="session-import-preview-table"] tbody td:nth-child(4)', equals: *destination}
 - click: '[data-testid="session-import-preview-confirm"]'
 - wait_for: '[data-testid="session-tree-item"][data-session-name="BV2 portable bookmark (3)"]'
@@ -97,33 +101,36 @@ verification:
     - {step: 21, expectation: 'There are no renderer errors.'}
     results: [11, 14, 17, 18, 19, 20, 21]
   - id: BOOKMARK-IMPORT
-    requirement: Cancel leaves one record. Both verified downloads import with their full destination without opening a web page.
-    actions: [22, 23, 26, 28, 29, 31, 33, 34, 35, 38]
+    requirement: Each chooser releases its input. Cancel leaves one record. Both verified downloads import with their full destination without opening a web page.
+    actions: [22, 23, 27, 29, 30, 33, 35, 36, 37, 41]
     checkpoints:
-    - {step: 25, expectation: 'The JSON preview shows the entire URL.'}
-    - {step: 27, expectation: 'Cancel leaves the original session alone.'}
-    - {step: 32, expectation: 'The imported JSON copy receives a distinct name.'}
-    - {step: 37, expectation: 'The CSV preview shows the entire URL.'}
-    - {step: 39, expectation: 'The imported CSV copy receives a distinct name.'}
-    - {step: 40, expectation: 'The tree contains the original and exactly two imports.'}
-    - {step: 41, expectation: 'Import and cancellation never dispatched a URL.'}
-    - {step: 42, expectation: 'No internal browser workspace was activated.'}
-    - {step: 43, expectation: 'The import flow produced no runtime errors.'}
-    results: [25, 27, 32, 37, 39, 40, 41, 42, 43]
+    - {step: 25, expectation: 'The first JSON chooser leaves no temporary input in the page.'}
+    - {step: 26, expectation: 'The JSON preview shows the entire URL.'}
+    - {step: 28, expectation: 'Cancel leaves the original session alone.'}
+    - {step: 32, expectation: 'The retried JSON chooser leaves no temporary input in the page.'}
+    - {step: 34, expectation: 'The imported JSON copy receives a distinct name.'}
+    - {step: 39, expectation: 'The CSV chooser leaves no temporary input in the page.'}
+    - {step: 40, expectation: 'The CSV preview shows the entire URL.'}
+    - {step: 42, expectation: 'The imported CSV copy receives a distinct name.'}
+    - {step: 43, expectation: 'The tree contains the original and exactly two imports.'}
+    - {step: 44, expectation: 'Import and cancellation never dispatched a URL.'}
+    - {step: 45, expectation: 'No internal browser workspace was activated.'}
+    - {step: 46, expectation: 'The import flow produced no runtime errors.'}
+    results: [25, 26, 28, 32, 34, 39, 40, 42, 43, 44, 45, 46]
   - id: BOOKMARK-REOPEN
     ui_standard: [UI-FRM-04, UI-FRM-05]
     requirement: Each imported bookmark explicitly opens its entire original destination exactly once.
-    actions: [44, 46, 48, 50, 51, 55]
+    actions: [47, 49, 51, 53, 54, 58]
     checkpoints:
-    - {step: 49, expectation: 'System is the selected link preference.'}
-    - {step: 52, expectation: 'The JSON copy sends the entire URL once.'}
-    - {step: 54, expectation: 'The JSON dispatch was not duplicated.'}
-    - {step: 56, expectation: 'The CSV copy sends the same complete URL again.'}
-    - {step: 58, expectation: 'The CSV dispatch was not duplicated.'}
-    - {step: 59, expectation: 'The original session remains visible.'}
-    - {step: 60, expectation: 'The internal browser was not opened.'}
-    - {step: 61, expectation: 'No runtime errors occurred during reopen.'}
-    results: [49, 52, 54, 56, 58, 59, 60, 61]
+    - {step: 52, expectation: 'System is the selected link preference.'}
+    - {step: 55, expectation: 'The JSON copy sends the entire URL once.'}
+    - {step: 57, expectation: 'The JSON dispatch was not duplicated.'}
+    - {step: 59, expectation: 'The CSV copy sends the same complete URL again.'}
+    - {step: 61, expectation: 'The CSV dispatch was not duplicated.'}
+    - {step: 62, expectation: 'The original session remains visible.'}
+    - {step: 63, expectation: 'The internal browser was not opened.'}
+    - {step: 64, expectation: 'No runtime errors occurred during reopen.'}
+    results: [52, 55, 57, 59, 61, 62, 63, 64]
   visual:
   - {check: Export contents, method: automated, reason: The downloaded bytes contain the complete authored destination.}
   native:

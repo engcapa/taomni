@@ -6,7 +6,9 @@ description: >-
   same fresh path on retry. Read both JSON and CSV from disk, then explicitly
   open the original through the isolated system receiver. WebKitGTK suppresses
   file input choosers under WebDriver. A separate driverless Linux check imports
-  these same bytes, including preview cancellation and both explicit deliveries.
+  these same bytes. Dismiss the first chooser and hold each subsequent
+  chooser open for at least eight seconds. Cancel the JSON preview then
+  import both formats and require two explicit deliveries.
 modes: [native]
 native_platforms: [Linux]
 covers: [F6.6, F-BROWSER-1]
@@ -99,6 +101,6 @@ verification:
     results: [39, 44, 46, 47, 48, 49]
   native:
   - {check: Two Save formats and system delivery, method: automated, reason: The QA desktop owns the visible native dialogs and the isolated receiver records the handoff.}
-  - {check: Reimport of the saved files, method: external, reason: WebKitGTK skips the OS Open dialog during automation. Use the separate driverless Linux check.}
+  - {check: Reimport of the saved files, method: external, reason: WebKitGTK skips the OS Open dialog during automation. Verify delayed opening and cancellation in the separate driverless Linux check.}
   visual:
   - {check: The original bookmark name remains legible, method: manual, reason: Inspect the retained exported-bookmark screenshot.}

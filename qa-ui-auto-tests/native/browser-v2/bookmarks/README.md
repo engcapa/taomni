@@ -5,7 +5,7 @@ routes a file input to the automation session under WebDriver. It cancels
 the chooser if no automation-supplied files are pending. See
 [WebPageProxy](https://github.com/WebKit/WebKit/blob/webkitgtk-2.52.6/Source/WebKit/UIProcess/WebPageProxy.cpp#L9826-L9832)
 and [WebAutomationSession](https://github.com/WebKit/WebKit/blob/webkitgtk-2.52.6/Source/WebKit/UIProcess/Automation/WebAutomationSession.cpp#L1300).
-Retain the 61-step Browser case and the real Linux Save case separately.
+Retain the 64-step Browser case and the real Linux Save case separately.
 
 Run **only on a trusted local QA checkout**. Use an unprivileged Linux
 account with a merged /usr, bubblewrap and nested user namespaces,
