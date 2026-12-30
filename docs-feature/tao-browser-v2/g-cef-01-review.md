@@ -152,3 +152,7 @@ The [CPU SDK display comparison](cef-linux-signed-runs.md#linux-sdk-seats) withh
 [Cold switch 2](cef-linux-signed-runs.md#linux-switch-2) completed all three signed activations with one executable. Its v2 receipt predates the Core generation check. The separate [v6 SDK lifetime protocol](cef-linux-signed-runs.md#linux-sdk-cycle) requires a fresh explicit open after a clean close, in addition to both failure recoveries. Neither test grants navigation.
 
 [Early OSR startup](cef-linux-signed-runs.md#linux-osr-early) now requests the GPU sandbox before GL for both headless clients. The independent observer checks the transmitted preference and rejects service or broker samples with only the extra application filter. Neither layer counts as role admission. The ordinary display matrix remains mandatory.
+
+The [offline controls](cef-linux-signed-runs.md#linux-staged-controls) now ship with the private QA desktop for the duration of each experiment. The desktop verifies the staged scripts and settings without retrieving new code during launch. This does not establish production distribution readiness.
+
+[CPU run 9](cef-linux-signed-runs.md#linux-sdk-9) verified the early request and three filter layers in 24 samples. Eight blank launches and three explicit reopens completed. No fixture was released. The process-role and generic zygote vetoes remain.

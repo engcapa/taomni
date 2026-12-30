@@ -142,7 +142,7 @@ def switch_request(stage: str, pin: bundle.Pin, expiry: int | None, pointer: str
     return b"switch/sdk/" + bytes([order.index(stage)]) + (expiry or 0).to_bytes(8, "big")
 
 
-def take(package, runtime, pointer, target, resources, output, action: str, *, stage=None, seat=None,
+def take(package, runtime, pointer, target, resources, output, action: str, *, support, stage=None, seat=None,
          shared: cold_profile.Shared | None = None) -> dict:
     require(action in ACTIONS and (stage is None) == (shared is None)
             and (stage is None or (action == "close" and stage in cold_profile.STAGES)),
@@ -158,8 +158,8 @@ def take(package, runtime, pointer, target, resources, output, action: str, *, s
     with tempfile.TemporaryDirectory(dir=package.root, prefix="sdk-") as temp, ExitStack() as stack:
         work = Path(temp)
         data = shared.prepare(stage, target) if shared is not None else None
-        command = desktop_command(target, resources, work, runtime, sdk_version=package.pin.version, seat=seat,
-                                  switch_data=data)
+        command = desktop_command(target, resources, work, runtime, support=support,
+                                  sdk_version=package.pin.version, seat=seat, switch_data=data)
         state = work / "input/state"
         sibling = stack.enter_context(subprocess.Popen(
             ["/usr/bin/cat"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, cwd="/", env={}))
@@ -273,6 +273,7 @@ def take(package, runtime, pointer, target, resources, output, action: str, *, s
             if proc.poll() is None:
                 proc.kill()
             proc.wait(timeout=10)
+            support.verify(target)
             refusal(state, output, stem)
         require(0 < regular(output / (label + ".log")).st_size <= 8 * 1024**2, "unbounded desktop log")
         row["desktopLog"] = digest(output / (label + ".log"))
@@ -322,7 +323,7 @@ def exercise(desktop_root: Path, cache: Path, sdk_host: Path, output: Path, *, p
                 profile = package.root
                 require(not platform or package.pin == bundle.CPU, "platform run requires the CPU SDK")
                 print("Linking the QA desktop to the single signed activation", flush=True)
-                target, info["desktop"] = build_owner.build(desktop_root, cache, Path(folder), sdk_package=package)
+                target, info["desktop"], support = build_owner.build(desktop_root, cache, Path(folder), sdk_package=package)
                 info["inventory"] = info["desktop"]["inventory"]
                 require(info["inventory"] == package.pin.inventory, "desktop and SDK package disagree")
                 info["bound"] = bundle.identity(package.pin, package.base["envelopeSha256"])
@@ -336,7 +337,7 @@ def exercise(desktop_root: Path, cache: Path, sdk_host: Path, output: Path, *, p
                             try:
                                 with (sdk_seats.observe(action, target, tools) if platform else nullcontext()) as seat:
                                     row = take(package, runtime, pointer, target, app.parent / "resources", output,
-                                               "close" if platform else action, seat=seat)
+                                               "close" if platform else action, support=support, seat=seat)
                             except (OSError, ValueError, subprocess.SubprocessError) as error:
                                 print("SDK refusal", action, type(error).__name__, site(error), flush=True)
                                 failures.append({"action": action, "class": type(error).__name__,

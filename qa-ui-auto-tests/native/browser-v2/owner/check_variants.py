@@ -40,7 +40,7 @@ def check(root: Path):
         table = work / "empty.inc"
         table.write_text("&[]")
         env = dict(os.environ)
-        for key in ("OWNER_INVENTORY", "OWNER_HARNESS", "OWNER_SIGNED_MODULE",
+        for key in ("OWNER_INVENTORY", "OWNER_HARNESS", "OWNER_OFFLINE_SETTINGS", "OWNER_SIGNED_MODULE",
                     "OWNER_UPDATE_INVENTORY", "OWNER_SIGNED_UPDATE"):
             env[key] = str(table)
         for mode, flags in MODES.items():

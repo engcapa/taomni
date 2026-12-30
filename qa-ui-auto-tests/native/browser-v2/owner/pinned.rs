@@ -12,7 +12,27 @@ type Table = &'static [(&'static str, u64, &'static str)];
 const IMAGES: Table = include!(env!("OWNER_INVENTORY"));
 const CONTROL: Table = include!(env!("OWNER_HARNESS"));
 
-fn entries(root: &Path, path: &Path, output: &mut BTreeSet<String>) -> io::Result<()> {
+const SETTINGS: Table = include!(env!("OWNER_OFFLINE_SETTINGS"));
+
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Images,
+    Scripts,
+    Settings,
+}
+
+fn readonly(file: &fs::File) -> io::Result<()> {
+    use std::os::fd::AsRawFd;
+    let mut info = std::mem::MaybeUninit::<libc::statvfs>::uninit();
+    // SAFETY: the descriptor is borrowed and the result is read only on success.
+    if unsafe { libc::fstatvfs(file.as_raw_fd(), info.as_mut_ptr()) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    ensure(unsafe { info.assume_init() }.f_flag & libc::ST_RDONLY != 0)
+}
+
+fn entries(root: &Path, path: &Path, output: &mut BTreeSet<String>, kind: Kind) -> io::Result<()> {
+    readonly(&fs::File::open(path)?)?;
     for child in fs::read_dir(path)? {
         let child = child?;
         let file = child.path();
@@ -22,8 +42,14 @@ fn entries(root: &Path, path: &Path, output: &mut BTreeSet<String>) -> io::Resul
             .and_then(|p| p.to_str())
             .unwrap_or("");
         if child.file_type()?.is_dir() {
-            ensure(name == "locales")?;
-            entries(root, &file, output)?;
+            if kind == Kind::Images {
+                ensure(name == "locales")?;
+                entries(root, &file, output, kind)?;
+            } else {
+                ensure(
+                    kind == Kind::Settings && matches!(name, "images" | "harness" | "empty-gio"),
+                )?;
+            }
         } else {
             ensure(
                 child.file_type()?.is_file()
@@ -36,10 +62,10 @@ fn entries(root: &Path, path: &Path, output: &mut BTreeSet<String>) -> io::Resul
     Ok(())
 }
 
-fn verify(root: &Path, table: Table, images: bool) -> io::Result<()> {
+fn verify(root: &Path, table: Table, kind: Kind) -> io::Result<()> {
     ensure(root.canonicalize()? == root)?;
     let mut actual = BTreeSet::new();
-    entries(root, root, &mut actual)?;
+    entries(root, root, &mut actual, kind)?;
     ensure(actual.len() == table.len())?;
     let mut buffer = vec![0; 512 * 1024];
     for &(name, expected, hash) in table {
@@ -56,9 +82,12 @@ fn verify(root: &Path, table: Table, images: bool) -> io::Result<()> {
                 && meta.len() == expected
                 && meta.uid() == unsafe { libc::getuid() },
         )?;
-        if images {
+        readonly(&file)?;
+        if kind == Kind::Images {
             let exec = matches!(name, "taomni_cef_host_qa" | "taomni_cef_qa");
             ensure(meta.mode() & 0o7777 == if exec { 0o500 } else { 0o400 })?;
+        } else {
+            ensure(meta.mode() & 0o7777 == if kind == Kind::Scripts { 0o400 } else { 0o600 })?;
         }
         let mut checksum = Sha256::new();
         let mut count = 0;
@@ -105,6 +134,12 @@ pub fn check_version(version: &str) -> io::Result<()> {
 
 fn check_table(images: Table) -> io::Result<()> {
     ensure(images.len() == 234)?;
-    verify(Path::new("/opt/input/images"), images, true)?;
-    verify(Path::new("/opt/input/harness"), CONTROL, false)
+    let root = Path::new("/opt/input");
+    let mask = root.join("empty-gio");
+    ensure(SETTINGS.len() == 5 && !CONTROL.is_empty() && mask.canonicalize()? == mask)?;
+    readonly(&fs::File::open(&mask)?)?;
+    ensure(fs::read_dir(mask)?.next().is_none())?;
+    verify(root, SETTINGS, Kind::Settings)?;
+    verify(&root.join("harness"), CONTROL, Kind::Scripts)?;
+    verify(&root.join("images"), images, Kind::Images)
 }

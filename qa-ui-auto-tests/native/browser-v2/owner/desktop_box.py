@@ -4,11 +4,10 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import re
-import shutil
 import stat
 
-import build_owner
-from distribution import digest, regular, require
+from desktop_support import Support
+from distribution import regular, require
 import offline
 from runtime_image import check_root
 
@@ -76,23 +75,18 @@ def signed_mounts(runtime: Path, version: str) -> list[str]:
 
 
 def desktop_command(target: Path, resources: Path, work: Path, runtime: Path,
-                    *, sdk_version: str | None = None, seat=None, switch_data: Path | None = None) -> list[str]:
+                    *, support: Support, sdk_version: str | None = None, seat=None, switch_data: Path | None = None) -> list[str]:
     check_root(work, executable=False)
     require(resources.resolve() == resources and resources.is_dir(), "no desktop resources")
     check_root(runtime, executable=True)
     inputs = work / "input"
     inputs.mkdir(mode=0o700)
-    offline.private_mounts(inputs)
-    for path in build_owner.OWNER_SCRIPTS:
-        shutil.copyfile(path, inputs / "harness" / path.name)
-    expected = build_owner.harness()
-    require({p.name: {"bytes": regular(p).st_size, "sha256": digest(p)}
-             for p in (inputs / "harness").iterdir()} == expected, "unexpected observer content")
+    (inputs / "state").mkdir(mode=0o700)
+    control = support.verify(target)
     home = work / "profile"
     home.mkdir(mode=0o700)
     recovery = work / "recovery"
     recovery.mkdir(mode=0o700)
-    (inputs / "images").mkdir(mode=0o700)
     windowless = sdk_version in ("0.0.4-qa.1", "0.0.5-qa.1")
     if seat is not None:
         require(sdk_version == "0.0.5-qa.1", "nested desktop requires the CPU-only SDK")
@@ -111,7 +105,7 @@ def desktop_command(target: Path, resources: Path, work: Path, runtime: Path,
                 "--ro-bind", "/usr", "/opt/stock", "--ro-bind", "/etc/fonts", "/opt/fonts",
                 "--ro-bind", str(target), "/opt/desktop/taomni",
                 "--ro-bind", str(resources), "/opt/desktop/resources",
-                "--ro-bind", str(inputs), "/opt/input", "--ro-bind", str(runtime), "/opt/input/images",
+                "--ro-bind", str(control), "/opt/input", "--ro-bind", str(runtime), "/opt/input/images",
                 "--bind", str(inputs / "state"), "/opt/state", "--bind", str(recovery), "/opt/recovery",
                 "--bind", str(home), "/home/qa"])
     if switch_data is not None:

@@ -83,7 +83,7 @@ def confirm(old, new, marker, old_runtime, new_runtime):
 
 
 def exercise_stage(stage: str, package, runtime, target: Path, linked: dict, resources: Path,
-                   output: Path, info: dict, shared: cold_profile.Shared):
+                   output: Path, info: dict, shared: cold_profile.Shared, support):
     pin = package.pin
     require(stage in STAGES and (stage == "upgraded") == (pin == bundle.CPU)
             and (stage == "original") == (package.rollback_until is None),
@@ -96,7 +96,8 @@ def exercise_stage(stage: str, package, runtime, target: Path, linked: dict, res
     require(digest(target) == linked["owner"] and pin.inventory in linked["inventories"],
             "changed desktop or unknown SDK inventory")
     desktop = dict(linked, inventory=pin.inventory)
-    result = run_sdk.take(package, runtime, stamp, target, resources, output, "close", stage=stage, shared=shared)
+    result = run_sdk.take(package, runtime, stamp, target, resources, output, "close",
+                          support=support, stage=stage, shared=shared)
     require(digest(target) == linked["owner"] and result["guardsComplete"] is True
             and result["activation"] == stamp and result["exited"] == result["tracked"]
             and result["profileReleased"] is True and result["unrelatedSurvived"] is True
@@ -133,11 +134,11 @@ def exercise(root: Path, cache: Path, display: Path, cpu: Path, output: Path):
               tempfile.TemporaryDirectory(dir=cache, prefix="sdk-upgrade-") as folder):
             profile = old.root
             print("Linking one Taomni desktop before installation", flush=True)
-            target, linked = build_owner.build(root, cache, Path(folder), sdk_package=old, update=new)
+            target, linked, support = build_owner.build(root, cache, Path(folder), sdk_package=old, update=new)
             owner_file = target.stat()
             info["linked"] = linked["owner"]
             shared = cold_profile.Shared(Path(folder))
-            launch = (target, linked, app.parent / "resources", output, info, shared)
+            launch = (target, linked, app.parent / "resources", output, info, shared, support)
             info.update(base=old.base, update=new.base,
                         qaPublicKeySha256=hashlib.sha256(old.public.encode()).hexdigest())
             info["install"] = bundle.install(old, output, "install", runner)

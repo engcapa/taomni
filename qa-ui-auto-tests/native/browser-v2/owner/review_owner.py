@@ -46,7 +46,7 @@ def installation(archive: Archive, data: dict):
         check_log(log.decode("utf8"), action, BASE_SHA, NEXT_SHA)
     desktop = data["desktop"]
     native = desktop["qaDesktop"]
-    require(desktop["inventory"] == REVIEWED and desktop["harness"] == build_owner.harness()
+    require(desktop["stagedSupport"] is True and desktop["inventory"] == REVIEWED and desktop["harness"] == build_owner.harness()
             and desktop["sources"] == build_owner.sources(build_owner.ROOT)
             and desktop["rustc"].startswith("rustc 1.94.") and sha(desktop["owner"])
             and native["identifier"] == PROFILE and sha(native["source_sha256"])

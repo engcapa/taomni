@@ -213,14 +213,14 @@ def refusal(state: Path, output: Path, stem: str):
         raise ValueError("engine controller refused desktop run")
 
 
-def take(package, runtime, target, resources, output, mode: str, action: str) -> dict:
+def take(package, runtime, target, resources, output, mode: str, action: str, *, support) -> dict:
     label = mode + "-" + action
     print("Desktop", label, flush=True)
     pointer = check_install(package, updated=False)
     check_tree(runtime, package)
     with tempfile.TemporaryDirectory(dir=package.root, prefix="desktop-") as temp, ExitStack() as stack:
         work = Path(temp)
-        cmd = desktop_command(target, resources, work, runtime)
+        cmd = desktop_command(target, resources, work, runtime, support=support)
         state = work / "input/state"
         stem = label
         sibling = subprocess.Popen(["/usr/bin/cat"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -288,6 +288,7 @@ def take(package, runtime, target, resources, output, mode: str, action: str) ->
             if proc.poll() is None:
                 proc.kill()
             proc.wait(timeout=10)
+            support.verify(target)
             refusal(state, output, stem)
         row["desktopLog"] = digest(output / (label + ".log"))
     require(digest(package.module / "active.json") == pointer, "changed active pointer")
@@ -311,7 +312,7 @@ def exercise(app_root: Path, cache: Path, output: Path, *, display_only=False):
         print("Checking desktop release and linking isolated owner", flush=True)
         app, _ = build_owner.desktop(app_root)
         with tempfile.TemporaryDirectory(dir=cache, prefix="owner-") as folder:
-            target, info["desktop"] = build_owner.build(app_root, cache, Path(folder))
+            target, info["desktop"], support = build_owner.build(app_root, cache, Path(folder))
             print("Verifying matching installer and package", flush=True)
             runner, info["installer"] = installer_binary.build(ROOT / "src-tauri", output)
             info["installer"]["inputs"] = installer_inputs.compiled(ROOT, runner.file, sources)
@@ -332,7 +333,7 @@ def exercise(app_root: Path, cache: Path, output: Path, *, display_only=False):
                                         and sources == source_digests(), "changed desktop")
                                 try:
                                     result = take(package, runtime, target, app.parent / "resources",
-                                                  output, mode, action)
+                                                  output, mode, action, support=support)
                                 except (ValueError, TimeoutError, subprocess.TimeoutExpired) as failure:
                                     # The remaining ownership controls are independent. Never
                                     # retry or report a failed capture as a successful row.

@@ -11,7 +11,8 @@ description: >-
   three paired samples of the early GPU sandbox request and additional
   filters on both services and their forked children. The cold switch must change
   both plugin executables, preserve all vendor files and keep the original
-  rollback deadline. Link one QA desktop before installation and require
+  rollback deadline. Stage and pin the independent observer and offline
+  settings with the QA desktop before installation. Require
   that exact executable and the same Core profile generation at each stage.
   Check the private desktop and observer measurements on both sides of the
   restart. Reject a replacement marker, a new executable, a replayed
@@ -47,7 +48,7 @@ verification:
     - {step: 6, expectation: 'The QA application reaches its shell again.'}
     - {step: 7, expectation: 'A new process owns the same release and preserved profile without CEF.'}
     - {step: 8, expectation: 'The restarted renderer has no runtime errors.'}
-    - {step: 9, expectation: 'Reconcile both signed runs against this desktop, installed archive and installer. Verify the early GPU request and service filters. Confirm eight protected blank launches, a new explicit open after clean close, independent engine and host recovery, three cold activations of one desktop binary with one retained Core generation, rollback and removal. No document or sandbox admission is claimed.'}
+    - {step: 9, expectation: 'Reconcile both signed runs against this desktop, installed archive and installer. Verify the prebuilt observer, early GPU request and service filters. Confirm eight protected blank launches, a new explicit open after clean close, independent engine and host recovery, three cold activations of one desktop binary with one retained Core generation, rollback and removal. No document or sandbox admission is claimed.'}
     results: [2, 3, 4, 6, 7, 8, 9]
   native:
   - {check: Current Core and retained state, method: automated, reason: Inspect the live Linux application before and after a real restart.}

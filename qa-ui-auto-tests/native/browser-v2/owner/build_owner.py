@@ -19,6 +19,7 @@ OWNER_SCRIPTS = (HERE / "desktop_control.py", HERE / "broker_scope.py",
                  LINUX / "service_scope.py")
 sys.path.insert(0, str(LINUX))
 
+import desktop_support
 from distribution import digest, index_hash, regular, relative, require
 from runtime_image import check_root
 from signed_package import PROFILE, REVIEWED
@@ -117,7 +118,8 @@ def launch_table(files: dict) -> str:
     return "&[\n" + "\n".join(rows) + "\n]\n"
 
 
-def build(root: Path, cache: Path, target: Path, *, sdk_package=None, update=None) -> tuple[Path, dict]:
+def build(root: Path, cache: Path, target: Path, *,
+          sdk_package=None, update=None) -> tuple[Path, dict, desktop_support.Support]:
     check_root(target, executable=True)
     binary, record = desktop(root)
     product = fingerprint(binary)
@@ -156,8 +158,12 @@ def build(root: Path, cache: Path, target: Path, *, sdk_package=None, update=Non
         table.write_text(launch_table(files))
         scripts = Path(temp) / "harness.inc"
         control = harness()
+        support = desktop_support.prepare(target, OWNER_SCRIPTS, control)
         scripts.write_text(launch_table(control))
-        env = dict(os.environ, OWNER_INVENTORY=str(table), OWNER_HARNESS=str(scripts))
+        settings = Path(temp) / "settings.inc"
+        settings.write_text(launch_table(support.config))
+        env = dict(os.environ, OWNER_INVENTORY=str(table), OWNER_HARNESS=str(scripts),
+                   OWNER_OFFLINE_SETTINGS=str(settings))
         for key in ("OWNER_SIGNED_UPDATE", "OWNER_UPDATE_INVENTORY"):
             env.pop(key, None)
         command = ["rustc", "--edition=2024", "--crate-name=linux_owner_qa",
@@ -189,13 +195,14 @@ def build(root: Path, cache: Path, target: Path, *, sdk_package=None, update=Non
     require(sources(root) == source and {k: digest(v) for k, v in deps.items()} == hashes
             and harness() == control and desktop(root) == (binary, record), "changed owner input")
     require(out.resolve() == out and regular(out).st_uid == os.getuid(), "wrong owner")
-    info = {"qaDesktop": record, "archives": hashes, "sources": source, "rustc": toolchain,
+    support.verify(out)
+    info = {"qaDesktop": record, "stagedSupport": True, "archives": hashes, "sources": source, "rustc": toolchain,
             "inventory": pin, "harness": control, "owner": digest(out)}
     if update is not None:
         info["inventories"] = [pin, update.pin.inventory]
     with (target / "owner.json").open("x") as file:
         json.dump(info, file, sort_keys=True, indent=2)
-    return out, info
+    return out, info, support
 
 
 if __name__ == "__main__":

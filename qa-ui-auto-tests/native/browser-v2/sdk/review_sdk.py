@@ -66,7 +66,7 @@ def check_desktop(desktop: dict, pin: bundle.Pin, *, pair=False) -> None:
     require(("inventories" in desktop) is pair and (not pair or desktop["inventories"] == [
         bundle.DISPLAY.inventory, bundle.CPU.inventory]), "crossed SDK desktop scopes")
     native = desktop["qaDesktop"]
-    require(desktop["inventory"] == pin.inventory and desktop["harness"] == build_owner.harness()
+    require(desktop["stagedSupport"] is True and desktop["inventory"] == pin.inventory and desktop["harness"] == build_owner.harness()
             and desktop["sources"] == build_owner.sources(build_owner.ROOT)
             and desktop["rustc"].startswith("rustc 1.94.") and sha(desktop["owner"])
             and native["identifier"] == PROFILE and sha(native["source_sha256"])
