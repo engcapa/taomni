@@ -94,6 +94,9 @@ def calibrate(tools: Tools):
     require(marked != WHITE, "bad negative control")
     usr = os.environ.get("BV2_QA_USR", "/usr")
     for style, reference in (("white", WHITE), ("marked", marked)):
+        change = 0 if style == "white" else 3
+        counters = {"changed": change, "fourth": 0, "inner": change,
+                    "bounds": None if change == 0 else [400, 250, 401, 251]}
         with (observer(tools, tools.client) as monitor,
               isolated_display("wayland", monitor) as (mounts, peers)):
             command = [*CLIENT_BASE, "--cap-drop", "ALL", *mounts,
@@ -109,7 +112,8 @@ def calibrate(tools: Tools):
                     "incomplete compositor calibration")
             require(peers["peers"]["weston"]["sha256"] == SERVER
                     and len({(r["pid"], r["local"], r["start"], r["object"]) for r in rows}) == 1
-                    and all(row["sha256"] == reference and row["seq"] == rows[0]["seq"] + index
+                    and all(row["sha256"] == reference and row["difference"] == counters
+                            and row["seq"] == rows[0]["seq"] + index
                             and all(row[k] == v for k, v in SHAPE.items()) for index, row in enumerate(rows)),
                     "inconsistent client or pixels")
             print("Verified Weston", style, len(rows), "frames", reference, flush=True)

@@ -9,11 +9,15 @@ from control_clock import Clock, CONTROL_MS, HEARTBEAT_MS
 from sandbox_observer import require
 
 
+STOPPED_LOSSES = ("stopped-owner-loss", "blank-stopped-owner-loss")
+MAX_THREADS = 4096
+
+
 def actions(topology: str) -> tuple[str, ...]:
     require(topology in ("host", "direct"), "invalid-topology")
     losses = ("owner-loss", "entry-loss") + (("engine-loss",) if topology == "host" else ())
     return (*losses, *("blank-" + case for case in losses), "startup-stall",
-            "heartbeat-stall", "blank-close-1", "blank-close-2")
+            "heartbeat-stall", "blank-close-1", "blank-close-2", *STOPPED_LOSSES)
 
 
 def needs_blank(case: str) -> bool:
@@ -80,7 +84,7 @@ def accepted(data: dict, layout: str, case: str) -> bool:
     host = layout == "host"
     target = target_role(case)
     if (controller in (entry, client) or (entry == client) == host
-            or data.get("target") != data[target] or type(data.get("processCount")) is not int
+            or type(data.get("target")) is not int or data["target"] != data[target] or type(data.get("processCount")) is not int
             or data["processCount"] < 2 + int(host) + 3 * int(needs_blank(case))):
         return False
     statuses = data.get("exitStatuses")
@@ -91,8 +95,18 @@ def accepted(data: dict, layout: str, case: str) -> bool:
     status = statuses.get(str(controller))
     if type(status) is not int or status != (killed if controller_loss else 0):
         return False
+    if case in STOPPED_LOSSES:
+        count = data.get("stoppedThreads")
+        if (type(count) is not int or not 0 < count <= MAX_THREADS
+                or type(data.get("stoppedEntry")) is not int or data["stoppedEntry"] != entry):
+            return False
+    elif "stoppedEntry" in data or "stoppedThreads" in data:
+        return False
+    if not case.endswith("-stall") and any(k in data for k in ("timeout", "paused", "expiryMs")):
+        return False
     if controller_loss:
-        return statuses.get(str(entry)) == killed and "reportedExit" not in data
+        observed = statuses.get(str(entry))
+        return type(observed) is int and observed == killed and "reportedExit" not in data
     expected = 0 if case.startswith("blank-close") else 120 if target == "client" else killed
     if type(data.get("reportedExit")) is not int or data["reportedExit"] != expected:
         return False
@@ -102,4 +116,4 @@ def accepted(data: dict, layout: str, case: str) -> bool:
         return (data.get("paused") is True and type(elapsed) in (int, float)
                 and math.isfinite(elapsed) and elapsed >= (HEARTBEAT_MS if heartbeat else CONTROL_MS)
                 and data.get("timeout") == ("heartbeat-deadline" if heartbeat else "control-deadline"))
-    return "timeout" not in data and "paused" not in data
+    return True

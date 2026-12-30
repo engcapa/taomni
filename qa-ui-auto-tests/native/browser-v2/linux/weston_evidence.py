@@ -10,7 +10,8 @@ import re
 
 from distribution import require
 
-SIZE = 800 * 500 * 4
+from weston_pixels import SIZE, check_differences
+
 WHITE = hashlib.sha256(b"\xff" * SIZE).hexdigest()
 SHAPE = {"roots": 1, "main": 1, "width": 800, "height": 500,
          "bufferWidth": 800, "bufferHeight": 500, "outputs": 1}
@@ -57,7 +58,7 @@ def check_observation(report: dict) -> None:
     compositor = report["display"]["peers"]["weston"]
     require(set(meta) == {"version", "tool", "compositorPid", "compositorStart", "error", "frames",
                           "consistentBlank"}
-            and type(meta["version"]) is int and meta["version"] == 1
+            and type(meta["version"]) is int and meta["version"] == 2
             and type(meta["compositorPid"]) is int and meta["compositorPid"] == compositor["pid"] > 1
             and type(meta["compositorStart"]) is int and meta["compositorStart"] == compositor["start"] > 0
             and meta["error"] in (None, "lost", "rejected", "overflow")
@@ -66,8 +67,9 @@ def check_observation(report: dict) -> None:
     require(set(meta["tool"]) == {"header", "module", "client"}
             and all(is_digest(v) for v in meta["tool"].values()), "invalid observer inputs")
     for row in meta["frames"]:
-        require(set(row) == INTEGER_FIELDS | {"sha256"}
+        require(set(row) == INTEGER_FIELDS | {"sha256", "difference"}
                 and all(type(row[k]) is int and row[k] >= 0 for k in INTEGER_FIELDS)
                 and (row["sha256"] is None or is_digest(row["sha256"])),
                 "invalid buffer record")
+        check_differences(row, WHITE)
     require(meta["consistentBlank"] is assess(report), "inconsistent compositor observation")

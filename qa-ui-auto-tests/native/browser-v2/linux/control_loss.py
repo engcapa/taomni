@@ -18,7 +18,9 @@ import time
 
 from control import launch, STATE, stop
 from control_clock import Clock
-from control_scenarios import actions, expect_expiry, expected_proof, needs_blank, target_role
+from control_scenarios import (
+    MAX_THREADS, STOPPED_LOSSES, actions, expect_expiry, expected_proof, needs_blank, target_role,
+)
 from sandbox_observer import (
     CLIENT, HOST, RUNTIME, environment, identity, loopback_only, processes, require,
 )
@@ -122,7 +124,31 @@ def terminate(pid: int, expected: tuple[int, int]):
         os.close(descriptor)
 
 
-def pause_entry(pid: int, expected: tuple[int, int]):
+def stopped_group(entry: Path, expected: tuple[int, int]) -> int | None:
+    """Prove a group stop, including workers that could still handle socket EOF."""
+    snapshots = []
+    for _ in range(2):
+        started, parent, phase = identity(entry)
+        require((started, parent) == expected, "changed-target")
+        if phase != "T":
+            return None
+        threads = {}
+        for task in (entry / "task").iterdir():
+            require(task.name.isdecimal() and len(threads) < MAX_THREADS, "unexpected-task-list")
+            try:
+                birth, owner, state = identity(task)
+            except (FileNotFoundError, ProcessLookupError):
+                return None
+            if owner != parent or state != "T":
+                return None
+            threads[int(task.name)] = birth
+        if threads.get(int(entry.name)) != started:
+            return None
+        snapshots.append(threads)
+    return len(snapshots[0]) if snapshots[0] == snapshots[1] else None
+
+
+def pause_entry(pid: int, expected: tuple[int, int], *, group: bool = False) -> int:
     descriptor = os.pidfd_open(pid)
     try:
         entry = Path("/proc") / str(pid)
@@ -133,7 +159,11 @@ def pause_entry(pid: int, expected: tuple[int, int]):
             started, parent, phase = identity(entry)
             require((started, parent) == expected, "changed-target")
             if phase == "T":
-                return
+                if not group:
+                    return 1
+                count = stopped_group(entry, expected)
+                if count is not None:
+                    return count
             time.sleep(0.01)
         raise ValueError("entry-did-not-pause")
     finally:
@@ -175,6 +205,13 @@ def exercise(report, sentinel: int, started: int):
             pause_entry(target, table[target][:2])
             report["paused"] = True
         elif not action.startswith("blank-close"):
+            if action in STOPPED_LOSSES:
+                # Preserve the ordinary live controls. In these *additional*
+                # controls no entry thread can consume HUP before reparenting.
+                require(target == supervisor, "wrong-stopped-target")
+                count = pause_entry(entry, table[entry][:2], group=True)
+                require(owned_entry(entry, supervisor, role) == table[entry][0], "entry-replaced")
+                report.update(stoppedEntry=entry, stoppedThreads=count)
             terminate(target, table[target][:2])
         if target != supervisor:
             observer.sendall(b"wait")
@@ -212,7 +249,7 @@ def check_harness():
             raise ValueError("stale-target-accepted")
         entries = get_processes(sentinel, started)
         require(entries[first][:2] == (birth, os.getpid()), "unexpected-inert-child")
-        pause_entry(first, entries[first][:2])
+        require(pause_entry(first, entries[first][:2], group=True) == 1, "inert-child-not-stopped")
         terminate(first, entries[first][:2])
         statuses, residue = wait_for_exit(sentinel, started, 4)
         require(not residue and statuses == {first: -signal.SIGKILL}, "inert-child-did-not-exit")

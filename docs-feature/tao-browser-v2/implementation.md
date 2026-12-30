@@ -377,6 +377,8 @@
 
 - **Linux Wayland 独立观测**　[Weston 14 临时合成器与对照](cef-linux-observations.md#linux-weston-witness)确认两入口的进程、启动时刻与缓冲区归属。纯白和单像素差异对照均能区分，真实候选两入口都未通过纯白比较。202 个输入、33 份文件复核一致，18/18 监督和签名安装生命周期通过，仍未放行固定页面。
 
+- **Linux 监督及画面对照**　[新增 4 项暂停入口后终止控制端的对照](cef-linux-observations.md#linux-stopped-owner)，保留原 18 项。Wayland 增加非白字节分布与边界核对，不记录画面原文。签名包整组待复核，不追认此前缺失的父进程信号。
+
 <a id="task-02c"></a>
 ### TASK-02C　画面呈现与真实输入
 

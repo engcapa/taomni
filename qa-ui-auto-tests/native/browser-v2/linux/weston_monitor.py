@@ -13,7 +13,8 @@ import threading
 
 from distribution import require
 from sandbox_observer import identity
-from weston_evidence import SIZE, assess, check_observation
+from weston_evidence import assess, check_observation
+from weston_pixels import SIZE, differences
 
 PACKET = struct.Struct("=10I")
 FIELDS = ("seq", "roots", "main", "object", "width", "height",
@@ -21,7 +22,7 @@ FIELDS = ("seq", "roots", "main", "object", "width", "height",
 CREDENTIAL = struct.Struct("=iII")
 
 
-def frame_digest(fd: int) -> str:
+def frame_digest(fd: int, record: dict | None = None) -> str:
     import fcntl
     # linux/fcntl.h on x86-64. Some Python builds omit these constants.
     length = os.fstat(fd)
@@ -30,6 +31,8 @@ def frame_digest(fd: int) -> str:
             "unsealed or wrong-size frame")
     data = os.pread(fd, SIZE, 0)
     require(len(data) == SIZE, "short compositor buffer")
+    if record is not None:
+        record["difference"] = differences(data)
     return hashlib.sha256(data).hexdigest()
 
 
@@ -76,7 +79,8 @@ def receive(connection: socket.socket, sender: int, launcher: int, image: Path) 
         require(version == 1, "bad observation version")
         row = dict(zip(FIELDS, values, strict=True))
         row.update(check_process(rights[0], launcher, image))
-        row["sha256"] = frame_digest(rights[1]) if len(rights) == 2 else None
+        row["difference"] = None
+        row["sha256"] = frame_digest(rights[1], row) if len(rights) == 2 else None
         return row
     finally:
         for fd in rights:
@@ -90,7 +94,7 @@ class Monitor:
         self.work = work
         self.module = module
         self.image = image
-        self.record = {"version": 1, "tool": tool, "error": None, "frames": []}
+        self.record = {"version": 2, "tool": tool, "error": None, "frames": []}
         self.endpoint = work / "pixels.sock"
         self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
         self.connection = None

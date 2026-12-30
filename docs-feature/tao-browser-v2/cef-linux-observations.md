@@ -328,3 +328,12 @@ Regenerate the pinned file inventory, tie the five image links to the exact ABI 
 | Receiver output | Two identical 34,799-byte records, SHA-256 `0e51bb3ed7bfc06ff90decb3c0cbf0936e5952577fa97eb7bc45de32220b0bcb` |
 
 All 24 notice contracts passed. A separate read checked the original five image links and their digests, traversed all 81 nodes, then matched all library and copyright files again. These libraries belong to this receiving system. The result cannot attest to what was mapped at runtime, optional providers, statically linked components, a different distribution, or legal clearance. Both `actualLoadsVerified` and `completeSbom` remain false. No package contents, trust settings or release metadata changed.
+
+<a id="linux-stopped-owner"></a>
+## Separating owner loss from a voluntary exit · 2026-12-30
+
+[An earlier direct run](#linux-wayland-views) drained the process tree but reported exit 119. Retain both live owner-loss controls. Add a separate stopped-entry control before and after the blank acknowledgement in each topology. Pin the entry with a pidfd. Require two consistent censuses of its stopped threads before killing the controller. Only the controller receives the explicit kill. Both wait statuses must show SIGKILL, the unrelated sibling must survive, and the owned tree must drain without forced cleanup. The original 18 checks and these four controls are independently required.
+
+For each Wayland observation, retain a digest, the number of bytes different from white, the fourth-byte count, the count within a 16-pixel inset and the half-open bounds of the differing pixels. No raw frame is written. The two calibration images have exact expected counts. Inconsistent geometry, counts or digest fail replay. The summary is diagnostic and cannot authorize the page.
+
+Local checks before the combined run covered the stopped process and both pixel controls, including four successive paired calibrations. The older standalone suite had 100 passing checks. The complete signed matrix is pending review. Its isolated installer copy predates subsequent Core changes outside the original input list. Preserve it for comparison and use a fresh complete checkout for the next run.

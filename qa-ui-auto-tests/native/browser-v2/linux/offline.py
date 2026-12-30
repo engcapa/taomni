@@ -217,6 +217,7 @@ def run_loss(package: Package, runtime: Path, output: Path, topology: str, actio
     return {
         "topology": topology, "action": action, "receipt": result["receipt"],
         "passed": accepted(result, topology, action), "scope": result["scope"],
+        "stoppedEntry": result.get("stoppedEntry"), "stoppedThreads": result.get("stoppedThreads"),
         "timeout": result.get("timeout"), "expiryMs": result.get("expiryMs"),
         "failure": result.get("failure"), "exitMs": result.get("exitMs"),
     }

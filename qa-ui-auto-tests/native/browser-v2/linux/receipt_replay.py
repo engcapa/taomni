@@ -148,6 +148,15 @@ def installation(directory: Archive, record: dict):
             and matrix["rejected"] == faults, "incomplete fault controls")
 
 
+def check_disruption(item: dict, raw: dict, passed: bool):
+    require(item.get("passed") is passed, "loss outcome mismatch")
+    for key in ("action", "topology", "scope", "stoppedEntry", "stoppedThreads", "timeout",
+                "expiryMs", "failure", "exitMs"):
+        value = raw.get(key)
+        require(key in item and type(item[key]) is type(value) and item[key] == value,
+                "loss summary mismatch")
+
+
 def controls(rows: list[dict]) -> dict:
     indexed = {(row["topology"], row["action"]): row for row in rows}
     require(len(rows) == len(indexed) and set(indexed) == {
@@ -214,8 +223,7 @@ def reconcile(directory: Path, expected: str) -> dict:
         stem = layout + "-" + action
         raw = case(archive, stem, item, pointers, "Xvfb")
         passed = accepted(raw, layout, action)
-        require(item["passed"] is passed and item["failure"] == raw.get("failure")
-                and item["exitMs"] == raw.get("exitMs"), "loss summary mismatch")
+        check_disruption(item, raw, passed)
         if not passed:
             failures.append(stem)
     require(data["lossPassed"] is (not failures), "inconsistent containment outcome")

@@ -33,13 +33,14 @@ def blank():
             ]} for _ in range(3)
         ],
         "weston": {
-            "version": 1, "compositorPid": 582, "compositorStart": 33,
+            "version": 2, "compositorPid": 582, "compositorStart": 33,
             "tool": {"module": "1" * 64, "client": "2" * 64, "header": "3" * 64},
             "error": None,
             "frames": [
                 {"seq": n, "roots": 1, "main": 1, "object": 6,
                  "width": 800, "height": 500, "bufferWidth": 800, "bufferHeight": 500, "outputs": 1,
-                 "pid": 601, "local": 5, "start": 44, "sha256": white_digest()}
+                 "pid": 601, "local": 5, "start": 44, "sha256": white_digest(),
+                 "difference": {"changed": 0, "fourth": 0, "inner": 0, "bounds": None}}
                 for n in (3, 4, 5)
             ],
             "consistentBlank": True,
@@ -71,7 +72,12 @@ class Record(unittest.TestCase):
             ("sha256", "b" * 64), ("sha256", None),
         ):
             record = blank()
-            record["weston"]["frames"][1][key] = value
+            item = record["weston"]["frames"][1]
+            item[key] = value
+            if key == "sha256":
+                item["difference"] = None if value is None else {
+                    "changed": 1, "fourth": 0, "inner": 0, "bounds": [0, 0, 1, 1],
+                }
             with self.subTest(key=key, value=value):
                 self.assertFalse(assess(record))
                 with self.assertRaises(ValueError):

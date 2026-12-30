@@ -24,6 +24,8 @@ def result(layout, action):
                       (["initialized", "blank", "pong"] if needs_blank(action) else []))
     if target != "controller":
         data["reportedExit"] = observed
+    if action in ("stopped-owner-loss", "blank-stopped-owner-loss"):
+        data.update(stoppedEntry=5, stoppedThreads=13)
     if action.endswith("-stall"):
         heartbeat = action == "heartbeat-stall"
         data.update(paused=True, timeout="heartbeat-deadline" if heartbeat else "control-deadline",
@@ -57,8 +59,8 @@ class DisruptionProofs(unittest.TestCase):
                         self.assertFalse(accepted(dict(data, reportedExit=18), topology, scenario))
 
     def test_fixed_scenarios_and_no_direct_engine_loss(self):
-        self.assertEqual(len(actions("host")), 10)
-        self.assertEqual(len(actions("direct")), 8)
+        self.assertEqual(len(actions("host")), 12)
+        self.assertEqual(len(actions("direct")), 10)
         self.assertNotIn("blank-engine-loss", actions("direct"))
         self.assertEqual(target_role("blank-owner-loss"), "controller")
         self.assertEqual(target_role("blank-engine-loss"), "client")
@@ -66,6 +68,37 @@ class DisruptionProofs(unittest.TestCase):
             with self.assertRaises(ValueError):
                 actions(bad)
         self.assertFalse(accepted({}, "direct", "engine-loss"))
+
+    def test_stopped_owner_controls_are_additive_and_require_a_matching_stop(self):
+        for topology in ("host", "direct"):
+            for prefix in ("", "blank-"):
+                live = prefix + "owner-loss"
+                stopped = prefix + "stopped-owner-loss"
+                with self.subTest(topology=topology, scope=prefix):
+                    for scenario in (live, stopped):
+                        self.assertIn(scenario, actions(topology))
+                        self.assertEqual(target_role(scenario), "controller")
+                    sample = result(topology, stopped)
+                    self.assertTrue(accepted(sample, topology, stopped))
+                    for field in ("stoppedThreads", "stoppedEntry"):
+                        missing = dict(sample)
+                        del missing[field]
+                        self.assertFalse(accepted(missing, topology, stopped))
+                    for field, value in [
+                        ("stoppedThreads", True), ("stoppedThreads", 0), ("stoppedThreads", 1.5),
+                        ("stoppedThreads", 100000), ("stoppedEntry", 4), ("stoppedEntry", 5.0),
+                        ("paused", True), ("timeout", "control-deadline"), ("expiryMs", 1),
+                        ("exitStatuses", {"4": -9, "5": 119}), ("exitStatuses", {"4": -9, "5": -9.0}),
+                    ]:
+                        self.assertFalse(accepted({**sample, field: value}, topology, stopped), field)
+                    for case in (live, prefix + "entry-loss", "startup-stall", "blank-close-1"):
+                        data = result(topology, case)
+                        for key in ("stoppedThreads", "stoppedEntry"):
+                            self.assertFalse(accepted({**data, key: sample[key]}, topology, case))
+                    ordinary = result(topology, live)
+                    for extra in (dict(paused=True), dict(expiryMs=0), dict(timeout="control-deadline"),
+                                  dict(exitStatuses={"4": -9, "5": 119})):
+                        self.assertFalse(accepted({**ordinary, **extra}, topology, live))
 
     def test_require_real_deadline_and_never_send_navigation(self):
         for action in ("startup-stall", "heartbeat-stall"):
