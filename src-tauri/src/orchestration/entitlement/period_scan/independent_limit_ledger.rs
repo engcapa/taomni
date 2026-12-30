@@ -85,6 +85,73 @@ fn isolated(s: &OrchestrationStore, scope: &str, run: &str, rows: u32) -> Result
 }
 
 impl Entry {
+    pub(super) fn original_times(
+        s: &OrchestrationStore,
+        identity: &Identity,
+        run: &str,
+    ) -> Result<(i64, i64)> {
+        let available = matching(s, run, identity)?;
+        let [scope] = available.as_slice() else {
+            return Err(changed());
+        };
+        s.conn
+            .query_row(
+                "SELECT updated_at_ms,reset_at_ms FROM budget_reservations WHERE scope_key=?1
+            AND state='policy' AND dispatch_id='__policy__' AND turn_id='__policy__'",
+                [scope],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .map_err(|_| changed())
+    }
+
+    pub(super) fn original_operation(&self) -> Result<&str> {
+        self.receipt
+            .as_ref()
+            .map(|r| r.operation.as_str())
+            .ok_or_else(changed)
+    }
+
+    pub(super) fn vacancy(&self, s: &OrchestrationStore, reset: i64) -> Result<()> {
+        let scope = exact_scope(&self.identity, &self.run, reset)?;
+        if scope == self.scope || self.receipt.is_none() {
+            return Err(changed());
+        }
+        isolated(s, &scope, &self.run, 0)?;
+        let exists: bool = s
+            .conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM settings WHERE key=?1)",
+                [budget_scope::personal_limit(&scope)],
+                |r| r.get(0),
+            )
+            .map_err(|_| changed())?;
+        if exists { Err(changed()) } else { Ok(()) }
+    }
+
+    pub(super) fn retired(&self, s: &OrchestrationStore) -> Result<bool> {
+        isolated(s, &self.scope, &self.run, 0)?;
+        s.conn
+            .query_row(
+                "SELECT NOT EXISTS(SELECT 1 FROM settings WHERE key=?1)",
+                [budget_scope::personal_limit(&self.scope)],
+                |r| r.get(0),
+            )
+            .map_err(|_| changed())
+    }
+
+    pub(super) fn successor(
+        &self,
+        s: &OrchestrationStore,
+        who: &Participant,
+        change: &Change,
+        now: i64,
+    ) -> Result<Self> {
+        if who.end_ms <= now || self.receipt.is_none() {
+            return Err(changed());
+        }
+        Self::inspect(s, &self.run, self.identity.clone(), who, change, now)
+    }
+
     pub(super) fn issued_at(&self) -> Option<i64> {
         self.receipt.as_ref().map(|receipt| receipt.at)
     }
@@ -97,7 +164,9 @@ impl Entry {
         change: &Change,
         now: i64,
     ) -> Result<Self> {
-        if who.end_ms <= now
+        // Only the verified history resolver can supply an earlier period
+        // for the withdrawal leg. All public requests select a live period.
+        if (who.end_ms <= now && !matches!(change, Change::Withdraw {}))
             || identity.account_alias(s.generation()) != who.account_alias
             || identity.provider != who.provider
         {
@@ -105,6 +174,7 @@ impl Entry {
         }
         let available = matching(s, run, &identity)?;
         match change {
+            Change::Replace { .. } => Err(invalid()),
             Change::Set {
                 limit_nano,
                 reset_at_ms,

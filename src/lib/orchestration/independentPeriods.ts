@@ -10,7 +10,7 @@ export type IndependentTarget = {
 };
 
 export type IndependentAccount = Omit<LocalAccount, "review"> & {
-  state: "current" | "ended" | "gap" | "frozen" | "missing" | "ambiguous" | "running" | "mismatch" | "eligible";
+  state: "current" | "ended" | "gap" | "frozen" | "missing" | "ambiguous" | "running" | "mismatch" | "eligible" | "expiredUnused";
   current: boolean; gap: boolean; reference?: string;
 };
 
@@ -38,7 +38,7 @@ type Outcome = { status: "limit" | "absent"; turns: number }
 
 const digest = (v: unknown) => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
 const date = (n: number) => Number.isSafeInteger(n) && n >= 0 && n <= 8.64e15;
-const allowed = ["eligible", "running", "frozen", "mismatch", "missing"];
+const allowed = ["eligible", "running", "frozen", "mismatch", "missing", "expiredUnused"];
 
 function matchesHistory(row: IndependentAccount, windows: BillingWindow[], asOf: number) {
   if (!windows.length || !Array.isArray(row.reports) || !row.reports.length || row.reports.length > 32

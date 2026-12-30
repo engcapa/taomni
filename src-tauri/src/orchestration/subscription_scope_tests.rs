@@ -30,6 +30,17 @@ fn funded_with_account(
     all_runs: bool,
     extra_exact: bool,
 ) -> (Data, String) {
+    funded_with_period(trigger, settle, composite, all_runs, extra_exact, None)
+}
+
+fn funded_with_period(
+    trigger: bool,
+    settle: bool,
+    composite: Option<&str>,
+    all_runs: bool,
+    extra_exact: bool,
+    period_end: Option<i64>,
+) -> (Data, String) {
     let f = Fixture::new();
     let folder = tempfile::tempdir().unwrap();
     let profile = folder.path().canonicalize().unwrap().join("profile");
@@ -82,7 +93,7 @@ fn funded_with_account(
     let previous = report(&f, &dispatch);
     let mut next = previous.clone();
     next["cycleStartMs"] = json!(200);
-    next["cycleEndMs"] = json!(now_ms() + 600000);
+    next["cycleEndMs"] = json!(period_end.unwrap_or_else(|| now_ms() + 600000));
     next["observedAtMs"] = json!(230);
     next["issuedAtMs"] = json!(231);
     next["reportId"] = json!("following");

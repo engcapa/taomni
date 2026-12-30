@@ -1,4 +1,15 @@
 export const directLimitEN = {
+  directLapsed: "The original unused local limit expired. Review the signed periods before removing or replacing it.",
+  directExpiredOpen: "Review expired local limit",
+  directRetireHint: "Check the original limit for removal only. No replacement will be added.",
+  directReplaceHint: "Replace the expired limit in one operation. The new limit covers only future turns in this run.",
+  directInsteadReplace: "Set a replacement instead",
+  directOnlyRetire: "Remove only the expired limit",
+  directPrior: "Previous USD {old} · Created {issued} · Expired {expired}\nPeriod {start} to {end} · Verified revision {revision}",
+  directReplaceSummary: "Remove that unused limit and set USD {amount} through {time} for {provider} account {account}, issuer {issuer}, run {run}. Both changes must succeed together.",
+  directBoth: "I verified the previous and new amounts, both dates and the same account. Keep the run expired.",
+  directReplaceAction: "Replace expired limit",
+  directReplaceDone: "Expired limit replaced. The run is still expired. Receipt {id}",
   directStart: "Add a local limit for future turns",
   directInspect: "Check whether this unused limit can be withdrawn",
   directSource: "{plan} · Signed report revision {revision} · Period ends {end}",
@@ -24,6 +35,17 @@ export const directLimitEN = {
 };
 
 export const directLimitZHCN: typeof directLimitEN = {
+  directLapsed: "原本机限额已到期且从未使用。撤销或更换前，请先核对各期签发报告。",
+  directExpiredOpen: "核对已到期的本机限额",
+  directRetireHint: "本次只核对并撤销原限额，不新增限额。",
+  directReplaceHint: "一次操作更换已到期限额。新限额只约束本运行中此账户的未来回合。",
+  directInsteadReplace: "改为更换限额",
+  directOnlyRetire: "仅撤销已到期的限额",
+  directPrior: "原限额 {old} 美元 · 创建于 {issued} · 到期于 {expired}\n原账期 {start} 至 {end} · 核实修订 {revision}",
+  directReplaceSummary: "撤销这份未用限额，并为运行 {run} 中 {provider} 的账户 {account}（签发方 {issuer}）设置 {amount} 美元限额，至 {time}。两项变更须同时成功。",
+  directBoth: "已核实原金额与新金额、两次截止时间及同一账户。保留运行到期状态。",
+  directReplaceAction: "更换已到期限额",
+  directReplaceDone: "已更换到期限额。原运行仍已到期。回执 {id}",
   directStart: "为后续回合新增本机限额",
   directInspect: "检查未用限额能否撤销",
   directSource: "{plan} · 签发报告第 {revision} 版 · 本期截止 {end}",

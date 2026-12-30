@@ -3,6 +3,9 @@
 pub(in crate::orchestration) mod boundary;
 mod comparison;
 mod comparison_scan;
+
+#[cfg(test)]
+pub(super) use boundary::period_scan::windows::independent::limits::issue_test_limit;
 mod inbox;
 mod ledger;
 mod scan;

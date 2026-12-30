@@ -16795,6 +16795,14 @@ controls:
   selector: '[data-testid="fleet-direct-restriction"]'
   kind: display
   optional: true
+- id: fleet-direct-lapsed
+  selector: '[data-testid="fleet-direct-lapsed"]'
+  kind: display
+  optional: true
+- id: fleet-direct-switch
+  selector: '[data-testid="fleet-direct-switch"]'
+  kind: interactive
+  optional: true
 - id: fleet-direct-amount
   selector: '[data-testid="fleet-direct-amount"]'
   kind: interactive
@@ -21152,6 +21160,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R716–R720 的 TC-AGENT-174 核对本人在连续账期内撤销或一次性更换已经到期且从未使用的独立限额。保留原运行到期限制，真实账簿与托管故障注入另验。
 
 R711–R715 的 TC-AGENT-173 区分 Windows 原提交日志留存、原指令和暂存均已移除的独立核对。先明确独立原件及完整历史，再核对整组轮换和兼容副本，仅对选定的原 Agent 编号文件显示一次性离线保护说明。真实留证、ACL、CLI、原日志及两次正常启动另取匹配的 Windows 托管证据。
 

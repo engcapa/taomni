@@ -41,7 +41,10 @@ export function localReset(text: string) {
 export function FleetIndependentLimit({ generation, account, source, turns, live, close }: Props) {
   const t = useT();
   const who = participant(account);
-  const creating = account.state === "missing";
+  const lapsed = account.state === "expiredUnused";
+  const [replace, setReplace] = useState(false);
+  const replacing = lapsed && replace;
+  const creating = account.state === "missing" || replacing;
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState("");
   const [state, setState] = useState<State>({ step: "input" });
@@ -105,7 +108,7 @@ export function FleetIndependentLimit({ generation, account, source, turns, live
     const node = state.step === "input" ? first.current ?? opener.current
       : state.step === "review" ? accept.current : result.current ?? exit.current;
     node?.focus({ preventScroll: true });
-  }, [state.step, expired]);
+  }, [state.step, expired, replacing]);
 
   useLayoutEffect(() => {
     if (!pending) return;
@@ -123,8 +126,11 @@ export function FleetIndependentLimit({ generation, account, source, turns, live
   async function prepare(previous?: PeriodProgress) {
     if (writing.current || invalid || expired || !live() || document.hidden
       || (!previous && state.step !== "input") || (previous && state.step !== "paused")) return;
-    const change = creating ? { type: "set" as const, limitNano, resetAtMs: reset } : { type: "withdraw" as const };
-    const request = { ...source, participant: who, change, turns };
+    const change = creating
+      ? { type: replacing ? "replace" as const : "set" as const, limitNano, resetAtMs: reset }
+      : { type: "withdraw" as const };
+    const request: PersonalTarget = { ...source, participant: who, change, turns,
+      ...(lapsed ? { history: account.reports } : {}) };
     const id = ++serial.current;
     setState({ step: "checking", progress: previous });
     try {
@@ -157,11 +163,20 @@ export function FleetIndependentLimit({ generation, account, source, turns, live
   }
 
   function decision(offer: LimitOffer) {
-    return t(creating ? "orchestration.directSetSummary" : "orchestration.directWithdrawSummary", {
+    const prior = offer.previous;
+    const earlier = prior ? t("orchestration.directPrior", {
+      old: usd(prior.limitNano), issued: time(prior.issuedAtMs), expired: time(prior.resetAtMs),
+      revision: prior.revision, start: time(prior.startMs), end: time(prior.endMs),
+    }) + "\n" : "";
+    return earlier + t(replacing ? "orchestration.directReplaceSummary"
+      : creating ? "orchestration.directSetSummary" : "orchestration.directWithdrawSummary", {
       account: who.accountAlias, provider: who.provider, issuer: who.issuerAlias, run: source.runId,
       amount: usd(offer.limitNano), time: time(offer.resetAtMs),
     });
   }
+
+  const actionLabel = t(replacing ? "orchestration.directReplaceAction"
+    : creating ? "orchestration.directSetAction" : "orchestration.directWithdrawAction");
 
   async function commit() {
     if (state.step !== "review" || dialog.current || writing.current || !confirmed || expired
@@ -169,10 +184,9 @@ export function FleetIndependentLimit({ generation, account, source, turns, live
     const id = serial.current;
     const control = new AbortController();
     dialog.current = control;
-    const label = t(creating ? "orchestration.directSetAction" : "orchestration.directWithdrawAction");
     try {
       const approved = await confirmAppDialog({
-        title: label, confirmLabel: label, danger: true, signal: control.signal,
+        title: actionLabel, confirmLabel: actionLabel, danger: true, signal: control.signal,
         message: decision(state.offer) + "\n\n" + t("orchestration.directNoRenewal"),
       });
       if (!approved || !current(id) || control.signal.aborted || !accept.current?.checked
@@ -208,6 +222,16 @@ export function FleetIndependentLimit({ generation, account, source, turns, live
     })}</p>
     <p data-testid="fleet-direct-restriction">{t("orchestration.directNoRenewal")}</p>
     {idle && <>
+      {lapsed && <div className="space-y-1" data-testid="fleet-direct-lapsed">
+        <p>{t(replacing ? "orchestration.directReplaceHint" : "orchestration.directRetireHint")}</p>
+        <Button variant="ghost" data-testid="fleet-direct-switch" disabled={expired} onClick={() => {
+          discard();
+          setConfirmed(false);
+          setAmount("");
+          setDate("");
+          setReplace(!replace);
+        }}>{t(replacing ? "orchestration.directOnlyRetire" : "orchestration.directInsteadReplace")}</Button>
+      </div>}
       {creating ? <div className="space-y-2">
         <label className="block">{t("orchestration.directAmount")}
           <input className="taomni-input w-full" inputMode="decimal" autoComplete="off" data-testid="fleet-direct-amount"
@@ -229,14 +253,14 @@ export function FleetIndependentLimit({ generation, account, source, turns, live
     {state.step === "paused" && <Button data-testid="fleet-direct-resume"
       onClick={() => void prepare(state.progress)}>{t("orchestration.periodScanStart")}</Button>}
     {proposal && !expired && <>
-      <p data-testid="fleet-direct-terms">{decision(proposal)}</p>
+      <p className="select-text whitespace-pre-wrap" data-testid="fleet-direct-terms">{decision(proposal)}</p>
       <label className="flex min-h-6 items-start gap-2">
         <input ref={accept} className="taomni-checkbox" type="checkbox" data-testid="fleet-direct-consent"
           checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
-        {t("orchestration.directConsent")}
+        {t(replacing ? "orchestration.directBoth" : "orchestration.directConsent")}
       </label>
       <Button data-testid="fleet-direct-apply" disabled={!confirmed} onClick={() => void commit()}>
-        {t(creating ? "orchestration.directSetAction" : "orchestration.directWithdrawAction")}
+        {actionLabel}
       </Button>
     </>}
     {state.step === "sending" && <p role="status" data-testid="fleet-direct-last-check">{t("orchestration.directChecking")}</p>}
@@ -246,7 +270,8 @@ export function FleetIndependentLimit({ generation, account, source, turns, live
           state.step === "expired" ? "orchestration.directExpired" : "orchestration.directUnavailable")}
       </p>}
     {state.step === "applied" && <p ref={result} role="status" tabIndex={-1} data-testid="fleet-direct-done">
-      {t(creating ? "orchestration.directSetDone" : "orchestration.directWithdrawDone", { id: state.id })}
+      {t(replacing ? "orchestration.directReplaceDone"
+        : creating ? "orchestration.directSetDone" : "orchestration.directWithdrawDone", { id: state.id })}
     </p>}
     <Button ref={exit} data-testid="fleet-direct-return" variant="ghost" disabled={state.step === "sending"}
       onClick={leave}>{t("orchestration.directReturn")}</Button>

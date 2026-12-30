@@ -3977,6 +3977,8 @@
 - `[data-testid="fleet-direct-account"]` — display [optional] — F-WS-6.fleet-direct-account
 - `[data-testid="fleet-direct-source"]` — display [optional] — F-WS-6.fleet-direct-source
 - `[data-testid="fleet-direct-restriction"]` — display [optional] — F-WS-6.fleet-direct-restriction
+- `[data-testid="fleet-direct-lapsed"]` — display [optional] — F-WS-6.fleet-direct-lapsed
+- `[data-testid="fleet-direct-switch"]` — interactive [optional] — F-WS-6.fleet-direct-switch
 - `[data-testid="fleet-direct-amount"]` — interactive [optional] — F-WS-6.fleet-direct-amount
 - `[data-testid="fleet-direct-date"]` — interactive [optional] — F-WS-6.fleet-direct-date
 - `[data-testid="fleet-direct-invalid"]` — display [optional] — F-WS-6.fleet-direct-invalid

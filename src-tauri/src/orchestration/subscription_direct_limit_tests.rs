@@ -2,6 +2,8 @@
 //! and budget paths, real SQLite transactions and disposable signed fixtures.
 use super::*;
 use crate::orchestration::budget_scope::personal_limit;
+#[path = "subscription_expired_limit_tests.rs"]
+mod expired;
 type Response = Result<Value, OrchestrationError>;
 const POLICY: &str = "budget.direct.limit.v1";
 

@@ -212,13 +212,16 @@ impl Contributions {
                 if reset > source.now {
                     "running"
                 } else {
-                    "mismatch"
+                    "expiredUnused"
                 },
                 None,
             ));
         }
         if reset > source.now {
             return Ok(("running", None));
+        }
+        if super::limits::untouched_at(s, source.run, &self.identity, row, source.now).is_some() {
+            return Ok(("expiredUnused", None));
         }
         if !self.same_turns(s, source, &scope, reset)? {
             return Ok(("mismatch", None));

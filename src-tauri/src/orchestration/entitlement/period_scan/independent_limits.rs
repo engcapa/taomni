@@ -13,6 +13,12 @@ use serde_json::{Value, json};
 #[path = "independent_limit_ledger.rs"]
 mod ledger;
 use ledger::Entry;
+#[path = "expired_independent.rs"]
+mod expired;
+use expired::Previous;
+
+#[cfg(test)]
+pub(in crate::orchestration::billing_receipts) use expired::issue_test_limit;
 
 #[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -34,6 +40,10 @@ pub(in crate::orchestration::billing_receipts::entitlement) struct Participant {
 )]
 pub(in crate::orchestration::billing_receipts::entitlement) enum Change {
     Set {
+        limit_nano: String,
+        reset_at_ms: i64,
+    },
+    Replace {
         limit_nano: String,
         reset_at_ms: i64,
     },
@@ -68,6 +78,8 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         reset_at_ms: i64,
         confirmed: bool,
         preserve_run: bool,
+        #[serde(default, deserialize_with = "expired::present")]
+        previous: Option<Previous>,
     },
     Cancel {
         ticket: String,
@@ -88,6 +100,7 @@ pub(in super::super::super) struct Offer {
     participant: Participant,
     change: Change,
     entry: Entry,
+    previous: Option<Previous>,
     initial: Stamp,
     proof: [u8; 32],
     review: String,
@@ -102,6 +115,26 @@ fn canonical_limit(amount: &str) -> Result<u128> {
 }
 
 impl Participant {
+    fn active(row: &Value) -> Result<Self> {
+        let last = row["reports"]
+            .as_array()
+            .and_then(|r| r.last())
+            .ok_or_else(changed)?;
+        let text = |v: &Value| v.as_str().map(str::to_owned).ok_or_else(changed);
+        let who = Self {
+            account_alias: text(&row["accountAlias"])?,
+            provider: text(&row["provider"])?,
+            plan_id: text(&row["planId"])?,
+            issuer_alias: text(&row["issuerAlias"])?,
+            revision: text(&last["revision"])?,
+            end_ms: last["endMs"].as_i64().ok_or_else(changed)?,
+        };
+        if !who.matches(row) {
+            return Err(changed());
+        }
+        Ok(who)
+    }
+
     fn matches(&self, item: &Value) -> bool {
         item["accountAlias"] == self.account_alias
             && item["provider"] == self.provider
@@ -125,17 +158,14 @@ pub(super) fn untouched_at(
     row: &Value,
     now: i64,
 ) -> Option<i64> {
-    let last = row["reports"].as_array()?.last()?;
-    let who = Participant {
-        account_alias: row["accountAlias"].as_str()?.into(),
-        provider: row["provider"].as_str()?.into(),
-        plan_id: row["planId"].as_str()?.into(),
-        issuer_alias: row["issuerAlias"].as_str()?.into(),
-        revision: last["revision"].as_str()?.into(),
-        end_ms: last["endMs"].as_i64()?,
-    };
-    if !who.matches(row) {
-        return None;
+    let who = Participant::active(row).ok()?;
+    if Entry::original_times(s, identity, run).ok()?.1 <= now {
+        return Some(
+            Previous::resolve(s, run, identity, row, now)
+                .ok()?
+                .1
+                .issued(),
+        );
     }
     Entry::inspect(s, run, identity.clone(), &who, &Change::Withdraw {}, now)
         .ok()?
@@ -173,7 +203,12 @@ impl Offer {
         }
         match change {
             Change::Set { .. } if row["state"] != "missing" => return Err(changed()),
-            Change::Withdraw {} if row["state"] != "running" && row["state"] != "mismatch" => {
+            Change::Replace { .. } if row["state"] != "expiredUnused" => return Err(changed()),
+            Change::Withdraw {}
+                if row["state"] != "running"
+                    && row["state"] != "mismatch"
+                    && row["state"] != "expiredUnused" =>
+            {
                 return Err(changed());
             }
             _ => {}
@@ -190,7 +225,26 @@ impl Offer {
         let Subject::Run { ref run_id } = intent.subject else {
             return Err(changed());
         };
-        let entry = Entry::inspect(&s, run_id, identity, &participant, &change, now)?;
+        let (entry, previous) = if row["state"] == "expiredUnused" {
+            let (original, prior) = Previous::resolve(&s, run_id, &identity, row, now)?;
+            if let Change::Replace {
+                limit_nano,
+                reset_at_ms,
+            } = &change
+            {
+                canonical_limit(limit_nano)?;
+                if *reset_at_ms <= now || *reset_at_ms > participant.end_ms {
+                    return Err(changed());
+                }
+                original.vacancy(&s, *reset_at_ms)?;
+            }
+            (original, Some(prior))
+        } else {
+            (
+                Entry::inspect(&s, run_id, identity, &participant, &change, now)?,
+                None,
+            )
+        };
         let review = hex::encode(fingerprint(&json!([
             "taomni.independent.limit.review.v1",
             owner.instance_id(),
@@ -203,6 +257,7 @@ impl Offer {
             participant,
             change,
             entry,
+            previous,
             until
         ])));
         Ok(Self {
@@ -210,6 +265,7 @@ impl Offer {
             participant,
             change,
             entry,
+            previous,
             initial: snapshot.version,
             proof: snapshot.proof,
             review,
@@ -220,21 +276,37 @@ impl Offer {
     fn action(&self) -> &'static str {
         match self.change {
             Change::Set { .. } => "set",
+            Change::Replace { .. } => "replace",
             Change::Withdraw {} => "withdraw",
         }
     }
 
     fn view(&self, status: &str, ticket: &str) -> Value {
-        json!({"status":status,"target":{"runId":self.entry.run},"scopeKey":self.intent.scope,
+        let (amount, reset) = self.terms();
+        let mut value = json!({"status":status,"target":{"runId":self.entry.run},"scopeKey":self.intent.scope,
            "renewalReview":self.intent.renewal,"ticket":ticket,"participant":self.participant,
-           "action":self.action(),"limitNano":self.entry.amount,"resetAtMs":self.entry.reset,
-           "review":self.review,"validUntilMs":self.until})
+           "action":self.action(),"limitNano":amount,"resetAtMs":reset,
+           "review":self.review,"validUntilMs":self.until});
+        if let Some(previous) = &self.previous {
+            value["previous"] = json!(previous);
+        }
+        value
+    }
+
+    fn terms(&self) -> (&str, i64) {
+        match &self.change {
+            Change::Replace {
+                limit_nano,
+                reset_at_ms,
+            } => (limit_nano, *reset_at_ms),
+            _ => (&self.entry.amount, self.entry.reset),
+        }
     }
 
     fn approves(&self, op: &Operation) -> bool {
         matches!(op,Operation::Confirm{review,participant,action,limit_nano,reset_at_ms,
-            confirmed:true,preserve_run:true,..} if review==&self.review && participant==&self.participant
-             && action==self.action() && limit_nano==&self.entry.amount && *reset_at_ms==self.entry.reset)
+            confirmed:true,preserve_run:true,previous,..} if review==&self.review && participant==&self.participant
+             && previous==&self.previous && action==self.action() && (limit_nano.as_str(),*reset_at_ms)==self.terms())
     }
 
     fn commit(self, owner: &OrchestrationService, lease: &Lease) -> Result<Value> {
@@ -271,9 +343,20 @@ impl Offer {
             if now >= fresh.until || Stamp::current(s)? != fresh.initial {
                 return Err(changed());
             }
-            let result = fresh
-                .entry
-                .apply(s, &fresh.participant, &fresh.change, now)?;
+            let result = match (&fresh.previous, &fresh.change) {
+                (Some(p), Change::Replace { .. }) => {
+                    p.replace(s, &fresh.entry, &fresh.participant, &fresh.change, now)?
+                }
+                (Some(p), Change::Withdraw {}) => {
+                    fresh
+                        .entry
+                        .apply(s, &p.participant(&fresh.participant), &fresh.change, now)?
+                }
+                (None, _) => fresh
+                    .entry
+                    .apply(s, &fresh.participant, &fresh.change, now)?,
+                _ => return Err(changed()),
+            };
             let mut reply = fresh.view("applied", &lease.id);
             reply["operationId"] = json!(result);
             lease.check(owner)?;
@@ -306,6 +389,10 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
                 return Err(invalid());
             }
             if let Change::Set {
+                limit_nano,
+                reset_at_ms,
+            }
+            | Change::Replace {
                 limit_nano,
                 reset_at_ms,
             } = change

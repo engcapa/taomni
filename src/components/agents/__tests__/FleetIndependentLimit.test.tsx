@@ -205,3 +205,122 @@ it("rejects normalized and malformed local minutes", () => {
   expect(localReset(deadline)).toBe(Date.parse(deadline));
   for (const bad of ["2097-02-29T10:00", "2097-01-01T24:00", "2097-01-01", "bad"]) expect(localReset(bad)).toBeNaN();
 });
+
+const earlier = {
+  issuedAtMs: Date.UTC(2020, 0, 3), resetAtMs: Date.UTC(2020, 0, 8), limitNano: "2500000000",
+  startMs: Date.UTC(2019, 11, 9), endMs: Date.UTC(2020, 0, 9), revision: "7",
+};
+
+async function replacePreview() {
+  await entry("replace");
+  expect(el("direct-open-2")).toHaveTextContent("Review expired");
+  click("direct-open-2");
+  click("direct-switch");
+  expect(el("direct-amount")).toHaveFocus();
+  edit("direct-amount", "3.000000001");
+  edit("direct-date", deadline);
+  click("direct-check");
+  expect(await ready("direct-terms")).toHaveTextContent("Previous USD 2.5");
+  expect(el("direct-terms")).toHaveTextContent("Verified revision 7");
+  expect(el("direct-terms")).toHaveTextContent(new Date(earlier.resetAtMs).toISOString());
+  expect(el("direct-terms")).toHaveTextContent("USD 3.000000001");
+  expect(el("direct-apply")).toBeDisabled();
+  click("direct-consent");
+  el("direct-apply").focus();
+  click("direct-apply");
+  const message = await screen.findByTestId("confirm-dialog-message");
+  expect(message).toHaveTextContent("Both changes must succeed together");
+  expect(message).toHaveTextContent("Previous USD 2.5");
+  expect(message).toHaveTextContent(new Date(deadline).toISOString());
+  expect(message).toHaveTextContent("remains expired");
+  expect(writes()).toHaveLength(0);
+}
+
+it("keeps removal and replacement separate and discards old inputs after switching", async () => {
+  await entry("replace");
+  click("direct-open-2");
+  expect(el("direct-lapsed")).toHaveTextContent("No replacement");
+  absent("direct-date");
+  expect(el("direct-check")).toHaveFocus();
+  click("direct-switch");
+  expect(el("direct-check")).toBeDisabled();
+  edit("direct-date", deadline);
+  edit("direct-amount", "9");
+  click("direct-switch");
+  absent("direct-date");
+  click("direct-switch");
+  expect(el("direct-date")).toHaveValue("");
+  expect(el("direct-amount")).toHaveValue("");
+  expect(el("direct-check")).toBeDisabled();
+  click("direct-switch");
+  click("direct-check");
+  expect(await ready("direct-terms")).toHaveTextContent("Remove the unused local limit");
+  expect(el("direct-terms")).toHaveTextContent(new Date(earlier.startMs).toISOString());
+  expect(calls()[0].change).toEqual({ type: "withdraw" });
+  click("direct-return");
+  expect(writes()).toHaveLength(0);
+  expect(calls().at(-1).type).toBe("cancel");
+});
+
+it("confirms both dated limits together and accepts only a new linked receipt", async () => {
+  await replacePreview();
+  const operationId = crypto.randomUUID();
+  invoke.mockImplementationOnce(async (_, { request }) => {
+    const decision = request.action.operation;
+    return { generation: request.generation, result: {
+      status: "applied", ticket: decision.ticket, participant: owner, review: decision.review,
+      action: "replace", limitNano: "3000000001", resetAtMs: Date.parse(deadline), previous: earlier,
+      scopeKey: "run:run-billing-1", renewalReview: calls()[0].renewalReview,
+      validUntilMs: owner.endMs, operationId, target: { runId: "run-billing-1" },
+    } };
+  });
+  fireEvent.click(confirm());
+  expect(await ready("direct-done")).toHaveTextContent("Expired limit replaced");
+  expect(el("direct-done")).toHaveTextContent(operationId);
+  expect(el("direct-done")).toHaveTextContent("still expired");
+  expect(writes()).toEqual([expect.objectContaining({
+    action: "replace", confirmed: true, preserveRun: true, previous: earlier, participant: owner,
+    limitNano: "3000000001", resetAtMs: Date.parse(deadline),
+  })]);
+  expect(calls()[0].change).toEqual({ type: "replace", limitNano: "3000000001", resetAtMs: Date.parse(deadline) });
+  expect(invoke.mock.calls.some(([, args]) => args?.request?.command === "budget.set")).toBe(false);
+  act(() => setLocale("zh-CN"));
+  expect(el("direct-done")).toHaveTextContent("原运行仍已到期");
+});
+
+it.each(["missing", "amount", "date", "revision", "issuerPeriod", "issue"])(
+  "withholds the old authority after a %s discrepancy on the replacement receipt", async (fault) => {
+    await replacePreview();
+    const previous = { ...earlier };
+    if (fault === "amount") previous.limitNano = "2500000001";
+    if (fault === "date") previous.resetAtMs++;
+    if (fault === "revision") previous.revision = "9";
+    if (fault === "issuerPeriod") previous.endMs--;
+    if (fault === "issue") previous.issuedAtMs++;
+    invoke.mockImplementationOnce(async (_, { request }) => {
+      const answer = request.action.operation;
+      return { generation: request.generation, result: {
+        status: "applied", ticket: answer.ticket, participant: owner, review: answer.review,
+        action: "replace", limitNano: answer.limitNano, resetAtMs: answer.resetAtMs,
+        scopeKey: "run:run-billing-1", renewalReview: calls()[0].renewalReview,
+        validUntilMs: owner.endMs, operationId: crypto.randomUUID(), target: { runId: "run-billing-1" },
+        ...(fault === "missing" ? {} : { previous }),
+      } };
+    });
+    fireEvent.click(confirm());
+    expect(await ready("direct-error")).toHaveTextContent("could not be verified");
+    absent("direct-done");
+    absent("direct-apply");
+    expect(writes()).toHaveLength(1);
+  },
+);
+
+it("rechecks the Vault epoch before transmitting the replacement", async () => {
+  await replacePreview();
+  const button = confirm();
+  act(() => vault.setState({ requiresUnlock: true }));
+  fireEvent.click(button);
+  expect(writes()).toHaveLength(0);
+  absent("direct-done");
+  expect(calls().at(-1).type).toBe("cancel");
+});

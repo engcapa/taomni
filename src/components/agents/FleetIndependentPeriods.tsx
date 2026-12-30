@@ -58,6 +58,7 @@ async function readBudget(expected: Pick<IndependentRoute, "scopeKey" | "renewal
 }
 
 const detail = {
+  expiredUnused: "orchestration.directLapsed",
   eligible: "orchestration.independentEligible",
   ended: "orchestration.independentEnded",
   current: "orchestration.independentCurrent",
@@ -101,9 +102,10 @@ function History({ evidence, selected, onChoose, onLimit }: {
             </div>;
           })}
           <p>{t(detail[row.state])}</p>
-          {onLimit && row.current && ["missing", "running", "mismatch"].includes(row.state) &&
+          {onLimit && row.current && ["missing", "running", "mismatch", "expiredUnused"].includes(row.state) &&
             <Button data-testid={`fleet-direct-open-${index + 1}`} onClick={() => onLimit(row)}>
-              {t(row.state === "missing" ? "orchestration.directStart" : "orchestration.directInspect")}
+              {t(row.state === "expiredUnused" ? "orchestration.directExpiredOpen"
+                : row.state === "missing" ? "orchestration.directStart" : "orchestration.directInspect")}
             </Button>}
           {row.reference && <label className="flex min-h-6 items-start gap-2">
             <input type="checkbox" className="taomni-checkbox" data-testid={`fleet-independent-choice-${index + 1}`}
