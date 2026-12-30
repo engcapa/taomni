@@ -5654,6 +5654,7 @@ controls:
 - 默认本地 SenseVoice + Small q8 组合，按语种路由；Turbo q5 可选。旧 f16 显式一键替换，校验成功后删除旧权重。模型按需下载或离线导入，版本目录按哈希隔离。
 - 在线阿里／火山／Deepgram／Soniox，共享代理和 vault；Gemini 默认隐藏为实验项。清理默认关，可选轻／全并保留原文和撤销。
 - 标题栏和 Chat、LAN 聊天、终端 AI 改写说明共用听写组件，只填入可编辑文本，不自动发送或执行。
+- TC-MODULES-067 同时覆盖 F-WS-6 和 F-AI-2.3 的本人短 WAV 转写、签名语音宿主及撤销。保留模块和模型验证，另需用系统选择器核对原件。
 - AI 全局禁用时隐藏入口。浏览器语音 fixture 仅验证交互；原生采集与跨平台权限需真机检查。`TC-MODULES-110` 覆盖签名 Local Voice 宿主两版本在线更新、禁/启用回滚、握手失败回退与无状态卸载重装后的持续听写。
 
 ### 14.4 AI Chat Drawer ✅
@@ -18687,6 +18688,38 @@ controls:
   selector: '[data-testid="fleet-ocr-scope"]'
   kind: display
   optional: true
+- id: fleet-voice-scope
+  selector: '[data-testid="fleet-voice-scope"]'
+  kind: display
+  optional: true
+- id: fleet-voice-choose
+  selector: '[data-testid="fleet-voice-choose"]'
+  kind: interactive
+  optional: true
+- id: fleet-voice-stop
+  selector: '[data-testid="fleet-voice-stop"]'
+  kind: interactive
+  optional: true
+- id: fleet-voice-clear
+  selector: '[data-testid="fleet-voice-clear"]'
+  kind: interactive
+  optional: true
+- id: fleet-voice-progress
+  selector: '[data-testid="fleet-voice-progress"]'
+  kind: display
+  optional: true
+- id: fleet-voice-notice
+  selector: '[data-testid="fleet-voice-notice"]'
+  kind: display
+  optional: true
+- id: fleet-voice-result
+  selector: '[data-testid="fleet-voice-result"]'
+  kind: display
+  optional: true
+- id: fleet-voice-text
+  selector: '[data-testid="fleet-voice-text"]'
+  kind: display
+  optional: true
 - id: fleet-ocr-choose
   selector: '[data-testid="fleet-ocr-choose"]'
   kind: interactive
@@ -20775,6 +20808,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R671–R675 的 TC-AGENT-165 覆盖本人在主窗口选择一份本地 WAV、核对文件和模型后单次授权、打断重试、异常拒绝、撤权及清除。TC-MODULES-067 另需签名模块原生验收，真实选择框独立核验。
 
 R666–R670 的 TC-AGENT-164 单独核对含未提交改动的原文件树、无效来源、空目录拒绝、两次同意和重开只读核对。真实 Git、隔离、锁定、取消、重启和审计须有托管证据。
 

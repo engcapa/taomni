@@ -9,6 +9,7 @@ use taomni_plugin_api::{ErrorCode, RequestId};
 use taomni_plugin_services::{OperationKind, OperationPermit};
 
 pub(crate) mod agent_mail;
+pub(crate) mod agent_voice;
 
 #[derive(Debug)]
 pub(super) struct PendingRequest {

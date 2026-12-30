@@ -105,7 +105,7 @@ export function subscriptionFixture(
     && (t.state === "running" || (approvalDelivery && t.id === "T-142"))).length;
   const snapshot: OrchestrationSubscriptionSnapshot = {
     subscriptionId: `sub-browser-${Date.now()}`,
-    ...(fixture === "personal-mail" || fixture === "personal-ocr" || fixture === "wsl-list" ? { windowLabel: "main" } : {}),
+    ...(fixture === "personal-mail" || fixture === "personal-ocr" || fixture === "private-voice" || fixture === "wsl-list" ? { windowLabel: "main" } : {}),
     // Explicit browser-only renderer fixture. It does not simulate actual
     // provider dispatch or mobile authority.
     ...((recovery || job || databaseReview || fixture === "history-index" || fixture === "checkpoint-quota" || fixture === "run-tools" || fixture === "frozen-run" || fixture === "acp-peer" || textOnly || ptyReview)
@@ -293,6 +293,7 @@ export function subscriptionFixture(
       personalCalendar: fixture === "personal-mail" && new URLSearchParams(location.search).get("deviceCalendar") === "1",
       personalDraft: fixture === "personal-mail" && new URLSearchParams(location.search).get("drafts") !== "off",
       personalOcr: fixture === "personal-ocr",
+      personalVoice: fixture === "private-voice",
       wslInventory: fixture === "wsl-list",
       ...(language ? { workspaceActions: ["lsp.definition", "lsp.references", "lsp.rename"] }
         : document ? { publicDocuments: true, publicLinks: link }

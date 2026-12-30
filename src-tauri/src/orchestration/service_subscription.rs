@@ -2,13 +2,56 @@
 use super::*;
 use crate::orchestration::{local_ocr, personal_mail, wsl_inventory};
 
-#[cfg(unix)]
 fn owner_subscription_lost() -> OrchestrationError {
     OrchestrationError::new(ErrorCode::ScopeDenied, false, "orch.error.scopeDenied")
 }
 
 impl OrchestrationService {
-    #[cfg(unix)]
+    // A module change invalidates just its own private view. Reading this
+    // projection cannot create, replace or subscribe an event receiver.
+    pub(crate) fn private_availability(
+        &self,
+        label: &str,
+        generation: &str,
+        subscription: &str,
+        module: &str,
+    ) -> Result<serde_json::Value, OrchestrationError> {
+        const COMMAND: &str = "orchestration_private_availability";
+        if label != "main"
+            || generation != self.generation()
+            || !self.is_primary_writer()
+            || self.is_read_only()
+        {
+            return Err(owner_subscription_lost());
+        }
+        let epoch = self.capture_request_epoch(COMMAND)?;
+        self.with_owner_subscription(subscription, || Ok(()))?;
+        let (enabled, draft, calendar) = match module {
+            "mail" => {
+                let enabled = personal_mail::advertised(self);
+                (
+                    enabled,
+                    enabled && personal_mail::draft_available(self),
+                    enabled && personal_mail::device_available(self),
+                )
+            }
+            "screenshot" => (local_ocr::advertised(self), false, false),
+            "ai-voice-local" => (
+                crate::orchestration::local_voice::advertised(self),
+                false,
+                false,
+            ),
+            _ => return Err(owner_subscription_lost()),
+        };
+        let _gate = self.authority_guard(COMMAND, epoch)?;
+        self.with_owner_subscription(subscription, || {
+            Ok(json!({
+                "generation":generation, "subscriptionId":subscription, "module":module,
+                "enabled":enabled, "draft":draft, "calendar":calendar
+            }))
+        })
+    }
+
     pub(in crate::orchestration) fn with_owner_subscription<T>(
         &self,
         id: &str,
@@ -49,6 +92,7 @@ impl OrchestrationService {
         let personal_draft = personal_mail && personal_mail::draft_available(self);
         let personal_calendar = personal_mail && personal_mail::device_available(self);
         let ocr = label == "main" && local_ocr::advertised(self);
+        let voice = label == "main" && crate::orchestration::local_voice::advertised(self);
         let wsl = label == "main"
             && self.is_primary_writer()
             && !self.is_vault_locked()
@@ -84,6 +128,7 @@ impl OrchestrationService {
                 snapshot.capabilities.push("notes.ownerVersion".into());
             }
         }
+        snapshot.settings["personalVoice"] = json!(voice && !self.is_vault_locked());
         snapshot.settings["personalMail"] = json!(personal_mail && !self.is_vault_locked());
         snapshot.settings["personalDraft"] = json!(personal_draft && !self.is_vault_locked());
         snapshot.settings["personalCalendar"] = json!(personal_calendar && !self.is_vault_locked());

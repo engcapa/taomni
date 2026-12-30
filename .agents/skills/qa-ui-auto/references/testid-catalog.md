@@ -4493,6 +4493,14 @@
 - `[data-testid="fleet-pty-screen"]` — display [optional] — F-WS-6.fleet-pty-screen
 - `[data-testid="fleet-pty-position"]` — display [optional] — F-WS-6.fleet-pty-position
 - `[data-testid="fleet-ocr-scope"]` — display [optional] — F-WS-6.fleet-ocr-scope
+- `[data-testid="fleet-voice-scope"]` — display [optional] — F-WS-6.fleet-voice-scope
+- `[data-testid="fleet-voice-choose"]` — interactive [optional] — F-WS-6.fleet-voice-choose
+- `[data-testid="fleet-voice-stop"]` — interactive [optional] — F-WS-6.fleet-voice-stop
+- `[data-testid="fleet-voice-clear"]` — interactive [optional] — F-WS-6.fleet-voice-clear
+- `[data-testid="fleet-voice-progress"]` — display [optional] — F-WS-6.fleet-voice-progress
+- `[data-testid="fleet-voice-notice"]` — display [optional] — F-WS-6.fleet-voice-notice
+- `[data-testid="fleet-voice-result"]` — display [optional] — F-WS-6.fleet-voice-result
+- `[data-testid="fleet-voice-text"]` — display [optional] — F-WS-6.fleet-voice-text
 - `[data-testid="fleet-ocr-choose"]` — interactive [optional] — F-WS-6.fleet-ocr-choose
 - `[data-testid="fleet-ocr-stop"]` — interactive [optional] — F-WS-6.fleet-ocr-stop
 - `[data-testid="fleet-ocr-clear"]` — interactive [optional] — F-WS-6.fleet-ocr-clear

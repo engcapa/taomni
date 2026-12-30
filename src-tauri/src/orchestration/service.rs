@@ -45,6 +45,7 @@ pub struct OrchestrationService {
     pub(super) personal_mail: super::personal_mail::Manager,
     pub(super) model_artifacts: super::model_artifacts::Manager,
     pub(super) local_ocr: super::local_ocr::Manager,
+    pub(super) local_voice: super::local_voice::Manager,
     pub(super) wsl_inventory: super::wsl_inventory::Manager,
     pub(super) subscription_review: Mutex<Option<super::billing_receipts::entitlement::Ticket>>,
     pub(super) period_scans: super::billing_receipts::entitlement::boundary::period_scan::Manager,
@@ -107,6 +108,7 @@ impl OrchestrationService {
             personal_mail: Default::default(),
             model_artifacts: Default::default(),
             local_ocr: Default::default(),
+            local_voice: Default::default(),
             wsl_inventory: Default::default(),
             leases: Default::default(),
             store: Mutex::new(store),
@@ -164,6 +166,7 @@ impl OrchestrationService {
             personal_mail: Default::default(),
             model_artifacts: Default::default(),
             local_ocr: Default::default(),
+            local_voice: Default::default(),
             wsl_inventory: Default::default(),
             leases: Default::default(),
             store: Mutex::new(store),
@@ -218,6 +221,7 @@ impl OrchestrationService {
             personal_mail: Default::default(),
             model_artifacts: Default::default(),
             local_ocr: Default::default(),
+            local_voice: Default::default(),
             wsl_inventory: Default::default(),
             leases: Default::default(),
             store: Mutex::new(store),
@@ -393,6 +397,9 @@ impl OrchestrationService {
         plugin_slug: &str,
         now: i64,
     ) -> Result<super::plugin_bridge::PluginLifecycleDrainReport, OrchestrationError> {
+        if plugin_slug == taomni_local_voice_api::SLUG {
+            self.local_voice.revoke();
+        }
         if plugin_slug == taomni_screenshot_api::SLUG {
             self.local_ocr.revoke();
         }
@@ -460,6 +467,7 @@ impl OrchestrationService {
         self.model_artifacts.revoke();
         self.wsl_inventory.revoke();
         self.local_ocr.revoke();
+        self.local_voice.revoke();
         if let Ok(mut review) = self.subscription_review.lock() {
             *review = None;
         }
@@ -605,6 +613,7 @@ impl OrchestrationService {
         self.model_artifacts.revoke();
         self.wsl_inventory.revoke();
         self.local_ocr.revoke();
+        self.local_voice.revoke();
         if let Ok(mut review) = self.subscription_review.lock() {
             *review = None;
         }

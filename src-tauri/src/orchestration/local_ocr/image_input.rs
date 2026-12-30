@@ -34,33 +34,9 @@ pub(super) struct Choice {
     pub digest: String,
 }
 
-#[cfg(target_os = "linux")]
-fn local(file: &File) -> Result<()> {
-    use std::os::fd::AsRawFd;
-    let mut info = std::mem::MaybeUninit::<libc::statfs>::uninit();
-    // The open descriptor outlives this call. Only a successful fstatfs
-    // initializes the output. Unknown and network filesystems are refused.
-    if unsafe { libc::fstatfs(file.as_raw_fd(), info.as_mut_ptr()) } != 0 {
-        return Err(denied());
-    }
-    let kind = unsafe { info.assume_init() }.f_type;
-    if !matches!(
-        kind,
-        libc::EXT4_SUPER_MAGIC
-            | libc::XFS_SUPER_MAGIC
-            | libc::BTRFS_SUPER_MAGIC
-            | libc::F2FS_SUPER_MAGIC
-            | libc::TMPFS_MAGIC
-            | libc::OVERLAYFS_SUPER_MAGIC
-    ) {
-        return Err(denied());
-    }
-    Ok(())
-}
-
 fn stamp(file: &File) -> Result<(String, SystemTime, usize)> {
     #[cfg(target_os = "linux")]
-    local(file)?;
+    picker_input::local_descriptor(file).map_err(|_| denied())?;
     let meta = file.metadata().map_err(|_| denied())?;
     if !meta.is_file() || !(1..=MAX as u64).contains(&meta.len()) {
         return Err(denied());

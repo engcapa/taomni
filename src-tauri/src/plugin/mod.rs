@@ -6,6 +6,7 @@
 
 mod dispatch;
 pub(crate) use dispatch::agent_mail;
+pub(crate) use dispatch::agent_voice;
 pub mod download;
 mod frontend;
 pub(crate) use frontend::FrontendPin;

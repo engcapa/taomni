@@ -55,7 +55,9 @@ export function localCapabilities(
 ) {
   const list = jobCapabilities(raw.filter((item) => !isNote(item) && item !== "personal.mail"
     && item !== followChapter && item !== documentOutline && item !== chat && item !== "personal.draft"
+    && item !== "voice.ownerTranscribe"
     && item !== "personal.calendar" && item !== "wsl.list" && item !== "ocr.recognize"), label, settings.workspaceActions);
+  if (label === "main" && settings.personalVoice === true) list.push("voice.ownerTranscribe");
   if (label === "main" && settings.personalOcr === true) list.push("ocr.recognize");
   if (label === "main" && settings.wslInventory === true) list.push("wsl.list");
   if (label === "main" && settings.personalMail === true) {

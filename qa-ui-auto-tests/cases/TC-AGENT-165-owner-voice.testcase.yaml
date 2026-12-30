@@ -1,0 +1,773 @@
+id: TC-AGENT-165
+title: Review one WAV for private, time-limited transcription in the original owner window
+description: Use an explicit renderer fixture for consent, cancellation, delayed replies, model errors, source replacement,
+  unsafe output and revocation. The signed host and the actual audio channel need separate TC-MODULES-067 evidence.
+modes:
+- browser
+covers:
+- F-WS-6
+- F-AI-2.3
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- voice
+- regression
+timeout_sec: 210
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=private-voice&holdVoice=1
+- vault_first_run: qa-agent-165
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- wait_for: '[data-testid="fleet-voice-choose"]'
+- assert_text:
+    selector: '[data-testid="fleet-voice-scope"]'
+    contains: 16 kHz mono PCM16
+- assert_text:
+    selector: '[data-testid="fleet-voice-scope"]'
+    contains: The microphone stays off
+- assert_text:
+    selector: '[data-testid="fleet-voice-scope"]'
+    contains: No audio or text goes to a cloud service
+- assert_not_visible: '[data-testid="fleet-voice-result"]'
+- press:
+    selector: '[data-testid="fleet-voice-choose"]'
+    key: Space
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Brief.wav
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: SHA-256 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 3.000 s
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 48000 samples
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 96044 bytes
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Signed Local Voice 0.1.0
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: whisper-base
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: two-minute window
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: No remote provider
+- assert_text:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    contains: Transcribe locally once
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-voice-notice"]'
+    contains: Review cancelled
+- assert_not_visible: '[data-testid="fleet-voice-result"]'
+- assert_focus_on: '[data-testid="fleet-voice-choose"]'
+- assert_enabled: '[data-testid="fleet-voice-choose"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- press:
+    selector: '[data-testid="fleet-voice-choose"]'
+    key: Space
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Brief.wav
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: SHA-256 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-voice-stop"]'
+- assert_text:
+    selector: '[data-testid="fleet-voice-progress"]'
+    contains: recognizing speech
+- assert_focus_on: '[data-testid="fleet-voice-stop"]'
+- assert_disabled: '[data-testid="fleet-voice-choose"]'
+- press:
+    selector: '[data-testid="fleet-voice-stop"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-voice-notice"]'
+    contains: Review cancelled
+- assert_not_visible: '[data-testid="fleet-voice-result"]'
+- assert_focus_on: '[data-testid="fleet-voice-choose"]'
+- assert_enabled: '[data-testid="fleet-voice-choose"]'
+- press:
+    selector: '[data-testid="fleet-voice-choose"]'
+    key: Space
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Brief.wav
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: SHA-256 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-voice-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-voice-text"]'
+    contains: A quiet library.
+- assert_text:
+    selector: '[data-testid="fleet-voice-text"]'
+    contains: Return the book on Friday.
+- assert_text:
+    selector: '[data-testid="fleet-voice-result"]'
+    contains: filtering can miss sensitive content
+- assert_text:
+    selector: '[data-testid="fleet-voice-result"]'
+    contains: clears on expiry
+- assert_disabled: '[data-testid="fleet-voice-choose"]'
+- assert_focus_on: '[data-testid="fleet-voice-clear"]'
+- press:
+    selector: '[data-testid="fleet-voice-clear"]'
+    key: Space
+- assert_not_visible: '[data-testid="fleet-voice-text"]'
+- assert_not_visible: '[data-testid="fleet-voice-result"]'
+- assert_focus_on: '[data-testid="fleet-voice-choose"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=private-voice&cancelPicker=1
+- vault_first_run: qa-agent-165
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- wait_for: '[data-testid="fleet-voice-choose"]'
+- click: '[data-testid="fleet-voice-choose"]'
+- assert_text:
+    selector: '[data-testid="fleet-voice-notice"]'
+    contains: Review cancelled
+- assert_not_visible: '[data-testid="fleet-voice-result"]'
+- assert_focus_on: '[data-testid="fleet-voice-choose"]'
+- assert_enabled: '[data-testid="fleet-voice-choose"]'
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- open: ${cfg.app.base_url}/?fleetFixture=private-voice&modelMissing=1
+- vault_first_run: qa-agent-165
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- wait_for: '[data-testid="fleet-voice-choose"]'
+- click: '[data-testid="fleet-voice-choose"]'
+- assert_text:
+    selector: '[data-testid="fleet-voice-notice"]'
+    contains: Private transcription unavailable
+- assert_text:
+    selector: '[data-testid="fleet-voice-notice"]'
+    contains: sensitive results are withheld
+- assert_not_visible: '[data-testid="fleet-voice-text"]'
+- assert_enabled: '[data-testid="fleet-voice-choose"]'
+- assert_text:
+    selector: '[data-testid="fleet-voice-notice"]'
+    contains: downloaded Whisper Base
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=private-voice&changed=1
+- vault_first_run: qa-agent-165
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- wait_for: '[data-testid="fleet-voice-choose"]'
+- press:
+    selector: '[data-testid="fleet-voice-choose"]'
+    key: Space
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Brief.wav
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: SHA-256 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-voice-notice"]'
+    contains: Private transcription unavailable
+- assert_text:
+    selector: '[data-testid="fleet-voice-notice"]'
+    contains: sensitive results are withheld
+- assert_not_visible: '[data-testid="fleet-voice-text"]'
+- assert_enabled: '[data-testid="fleet-voice-choose"]'
+- assert_not_visible: '[data-testid="fleet-voice-result"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=private-voice&unsafe=1
+- vault_first_run: qa-agent-165
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- wait_for: '[data-testid="fleet-voice-choose"]'
+- press:
+    selector: '[data-testid="fleet-voice-choose"]'
+    key: Space
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Brief.wav
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: SHA-256 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-voice-notice"]'
+    contains: Private transcription unavailable
+- assert_text:
+    selector: '[data-testid="fleet-voice-notice"]'
+    contains: sensitive results are withheld
+- assert_not_visible: '[data-testid="fleet-voice-text"]'
+- assert_enabled: '[data-testid="fleet-voice-choose"]'
+- assert_not_visible: '[data-testid="fleet-voice-result"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=private-voice&revoke=1
+- vault_first_run: qa-agent-165
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- wait_for: '[data-testid="fleet-voice-choose"]'
+- press:
+    selector: '[data-testid="fleet-voice-choose"]'
+    key: Space
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Brief.wav
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: SHA-256 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-voice-text"]'
+- wait_for: '[data-testid="fleet-voice-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-voice-notice"]'
+    contains: Private transcription unavailable
+- assert_text:
+    selector: '[data-testid="fleet-voice-notice"]'
+    contains: sensitive results are withheld
+- assert_not_visible: '[data-testid="fleet-voice-text"]'
+- assert_enabled: '[data-testid="fleet-voice-choose"]'
+- assert_not_visible: '[data-testid="fleet-voice-clear"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Offer only one local choice and cancel the first fully identified review without decoding.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 13
+    - 26
+    checkpoints:
+    - step: 3
+      expectation: The isolated main window is available.
+    - step: 5
+      expectation: The owner workspace is connected.
+    - step: 7
+      expectation: The same window owns Agent settings.
+    - step: 8
+      expectation: The owner has a separate one-file action.
+    - step: 9
+      expectation: State the exact supported local format.
+    - step: 10
+      expectation: This entry has no microphone side effect.
+    - step: 11
+      expectation: Make the private boundary visible.
+    - step: 12
+      expectation: There is no history on entry.
+    - step: 14
+      expectation: The explicit file decision is in the current window.
+    - step: 15
+      expectation: Show only the chosen basename.
+    - step: 16
+      expectation: Compare the complete original digest.
+    - step: 17
+      expectation: Check the exact duration.
+    - step: 18
+      expectation: Check the exact sample count.
+    - step: 19
+      expectation: Check the original file size.
+    - step: 20
+      expectation: Require the expected module version.
+    - step: 21
+      expectation: Identify the installed local decoder.
+    - step: 22
+      expectation: The window already started with the chooser.
+    - step: 23
+      expectation: Review excludes any online service.
+    - step: 24
+      expectation: The decision covers this one file.
+    - step: 25
+      expectation: Initial focus is on cancellation.
+    - step: 27
+      expectation: The decision ended without a visible result.
+    - step: 28
+      expectation: Clear any pending display.
+    - step: 29
+      expectation: Restore focus to the exact original action.
+    - step: 30
+      expectation: Permit only a fresh selection.
+    - step: 31
+      expectation: Keep the containing settings open.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 10
+    - 11
+    - 12
+    - 14
+    - 15
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+    - 23
+    - 24
+    - 25
+    - 27
+    - 28
+    - 29
+    - 30
+    - 31
+  - id: R2
+    requirement: Stop an in-progress request without replay. Authorize a fresh choice once and clear the private result.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    actions:
+    - 32
+    - 37
+    - 42
+    - 47
+    - 52
+    - 60
+    checkpoints:
+    - step: 33
+      expectation: The explicit file decision is in the current window.
+    - step: 34
+      expectation: Show only the chosen basename.
+    - step: 35
+      expectation: Compare the complete original digest.
+    - step: 36
+      expectation: Initial focus is on cancellation.
+    - step: 38
+      expectation: The busy operation offers immediate cancellation.
+    - step: 39
+      expectation: Show the local decode stage.
+    - step: 40
+      expectation: Move keyboard focus to Stop.
+    - step: 41
+      expectation: Do not allow a parallel choice.
+    - step: 43
+      expectation: The decision ended without a visible result.
+    - step: 44
+      expectation: Clear any pending display.
+    - step: 45
+      expectation: Restore focus to the exact original action.
+    - step: 46
+      expectation: Permit only a fresh selection.
+    - step: 48
+      expectation: The explicit file decision is in the current window.
+    - step: 49
+      expectation: Show only the chosen basename.
+    - step: 50
+      expectation: Compare the complete original digest.
+    - step: 51
+      expectation: Initial focus is on cancellation.
+    - step: 53
+      expectation: The new action can deliver one private transcript.
+    - step: 54
+      expectation: Verify the first visible line.
+    - step: 55
+      expectation: Verify the last visible line.
+    - step: 56
+      expectation: Warn that recognition has limits.
+    - step: 57
+      expectation: Explain the temporary display.
+    - step: 58
+      expectation: Clear this view before making another decision.
+    - step: 59
+      expectation: Offer a safe clear action first.
+    - step: 61
+      expectation: Clear the entire displayed body.
+    - step: 62
+      expectation: Reset the private view.
+    - step: 63
+      expectation: Return focus to the original picker.
+    - step: 64
+      expectation: No unhandled error escaped the private flow.
+    results:
+    - 33
+    - 34
+    - 35
+    - 36
+    - 38
+    - 39
+    - 40
+    - 41
+    - 43
+    - 44
+    - 45
+    - 46
+    - 48
+    - 49
+    - 50
+    - 51
+    - 53
+    - 54
+    - 55
+    - 56
+    - 57
+    - 58
+    - 59
+    - 61
+    - 62
+    - 63
+    - 64
+  - id: R3
+    requirement: Keep cancellation of the file chooser and a missing offline model separate from consent.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    actions:
+    - 65
+    - 66
+    - 68
+    - 70
+    - 73
+    - 79
+    - 80
+    - 82
+    - 84
+    - 87
+    checkpoints:
+    - step: 67
+      expectation: The isolated main window is available.
+    - step: 69
+      expectation: The owner workspace is connected.
+    - step: 71
+      expectation: The same window owns Agent settings.
+    - step: 72
+      expectation: The owner has a separate one-file action.
+    - step: 74
+      expectation: The decision ended without a visible result.
+    - step: 75
+      expectation: Clear any pending display.
+    - step: 76
+      expectation: Restore focus to the exact original action.
+    - step: 77
+      expectation: Permit only a fresh selection.
+    - step: 78
+      expectation: Cancelling the chooser issues no review.
+    - step: 81
+      expectation: The isolated main window is available.
+    - step: 83
+      expectation: The owner workspace is connected.
+    - step: 85
+      expectation: The same window owns Agent settings.
+    - step: 86
+      expectation: The owner has a separate one-file action.
+    - step: 88
+      expectation: Give an actionable, non-sensitive error.
+    - step: 89
+      expectation: Explain which data may be withheld.
+    - step: 90
+      expectation: No unverified text may stay visible.
+    - step: 91
+      expectation: After rejection the user can make a new selection.
+    - step: 92
+      expectation: Offer a manual Settings correction only.
+    - step: 93
+      expectation: Never offer an online fallback decision.
+    - step: 94
+      expectation: No unhandled error escaped the private flow.
+    results:
+    - 67
+    - 69
+    - 71
+    - 72
+    - 74
+    - 75
+    - 76
+    - 77
+    - 78
+    - 81
+    - 83
+    - 85
+    - 86
+    - 88
+    - 89
+    - 90
+    - 91
+    - 92
+    - 93
+    - 94
+  - id: R4
+    requirement: Reject changed source evidence and private content even after an affirmative local decision.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    actions:
+    - 95
+    - 96
+    - 98
+    - 100
+    - 103
+    - 108
+    - 115
+    - 116
+    - 118
+    - 120
+    - 123
+    - 128
+    checkpoints:
+    - step: 97
+      expectation: The isolated main window is available.
+    - step: 99
+      expectation: The owner workspace is connected.
+    - step: 101
+      expectation: The same window owns Agent settings.
+    - step: 102
+      expectation: The owner has a separate one-file action.
+    - step: 104
+      expectation: The explicit file decision is in the current window.
+    - step: 105
+      expectation: Show only the chosen basename.
+    - step: 106
+      expectation: Compare the complete original digest.
+    - step: 107
+      expectation: Initial focus is on cancellation.
+    - step: 109
+      expectation: Give an actionable, non-sensitive error.
+    - step: 110
+      expectation: Explain which data may be withheld.
+    - step: 111
+      expectation: No unverified text may stay visible.
+    - step: 112
+      expectation: After rejection the user can make a new selection.
+    - step: 113
+      expectation: Never publish a changed or unsafe projection.
+    - step: 114
+      expectation: No unhandled error escaped the private flow.
+    - step: 117
+      expectation: The isolated main window is available.
+    - step: 119
+      expectation: The owner workspace is connected.
+    - step: 121
+      expectation: The same window owns Agent settings.
+    - step: 122
+      expectation: The owner has a separate one-file action.
+    - step: 124
+      expectation: The explicit file decision is in the current window.
+    - step: 125
+      expectation: Show only the chosen basename.
+    - step: 126
+      expectation: Compare the complete original digest.
+    - step: 127
+      expectation: Initial focus is on cancellation.
+    - step: 129
+      expectation: Give an actionable, non-sensitive error.
+    - step: 130
+      expectation: Explain which data may be withheld.
+    - step: 131
+      expectation: No unverified text may stay visible.
+    - step: 132
+      expectation: After rejection the user can make a new selection.
+    - step: 133
+      expectation: Never publish a changed or unsafe projection.
+    - step: 134
+      expectation: No unhandled error escaped the private flow.
+    results:
+    - 97
+    - 99
+    - 101
+    - 102
+    - 104
+    - 105
+    - 106
+    - 107
+    - 109
+    - 110
+    - 111
+    - 112
+    - 113
+    - 114
+    - 117
+    - 119
+    - 121
+    - 122
+    - 124
+    - 125
+    - 126
+    - 127
+    - 129
+    - 130
+    - 131
+    - 132
+    - 133
+    - 134
+  - id: R5
+    requirement: Withdraw a previously visible projection when the original authorization becomes invalid.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    actions:
+    - 135
+    - 136
+    - 138
+    - 140
+    - 143
+    - 148
+    checkpoints:
+    - step: 137
+      expectation: The isolated main window is available.
+    - step: 139
+      expectation: The owner workspace is connected.
+    - step: 141
+      expectation: The same window owns Agent settings.
+    - step: 142
+      expectation: The owner has a separate one-file action.
+    - step: 144
+      expectation: The explicit file decision is in the current window.
+    - step: 145
+      expectation: Show only the chosen basename.
+    - step: 146
+      expectation: Compare the complete original digest.
+    - step: 147
+      expectation: Initial focus is on cancellation.
+    - step: 149
+      expectation: The first authorized projection is visible.
+    - step: 150
+      expectation: The monitored review must become invalid without another user action.
+    - step: 151
+      expectation: Give an actionable, non-sensitive error.
+    - step: 152
+      expectation: Explain which data may be withheld.
+    - step: 153
+      expectation: No unverified text may stay visible.
+    - step: 154
+      expectation: After rejection the user can make a new selection.
+    - step: 155
+      expectation: No stale control survives the invalidated result.
+    - step: 156
+      expectation: No unhandled error escaped the private flow.
+    results:
+    - 137
+    - 139
+    - 141
+    - 142
+    - 144
+    - 145
+    - 146
+    - 147
+    - 149
+    - 150
+    - 151
+    - 152
+    - 153
+    - 154
+    - 155
+    - 156
+  visual:
+  - check: Review the consent details, busy state, wrapping, result and focus in both languages
+    method: manual
+    reason: Inspect both themes, font-size endpoints, 40 percent label expansion, narrow windows and mixed-direction text.
+      Check long names, the complete digest, safety guidance, the clock limit and the original focus on cancel. Verify IME
+      and real OS key delivery separately.
+  native:
+  - check: Require real signed Local Voice, the pinned local model and disposable public speech on all declared platforms
+    method: external
+    reason: Run TC-MODULES-067 and retain source, package and host signatures, runner receipts, model hash, WAV digest, review,
+      cancellation, fresh consent, real transcript checkpoints and clearing. Retain existing module lifecycle tests. No ordinary
+      account, microphone input, cloud service, private speech or network model fetch is part of the new decision.
+  - check: Use the original system picker in a fresh QA profile without the staged file
+    method: external
+    reason: With the main window active, confirm Space opens the selected picker, Escape cancels the safe action with no menu
+      accelerator, IME does not submit twice, and focus returns once. Verify unsupported media, parent swaps, renamed files,
+      model changes, expired approvals, host replacement, busy decoder, renderer recovery, Vault lock, subscription loss and
+      deletion of the permission record. Inspect the absence of speech or text in events, logs, clipboard, chat, workers,
+      export, external connections and secondary windows. Keep the actual OS dialog and signed-release evidence separate.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-KEY-01

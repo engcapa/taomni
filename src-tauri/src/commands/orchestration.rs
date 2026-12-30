@@ -638,6 +638,38 @@ pub(crate) async fn orchestration_history_search(
 }
 
 #[tauri::command]
+pub(crate) async fn orchestration_private_availability(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    generation: String,
+    subscription_id: String,
+    module: String,
+) -> Result<serde_json::Value, String> {
+    let owner = state.core.orchestration.service().clone();
+    let label = window.label().to_owned();
+    tauri::async_runtime::spawn_blocking(move || {
+        owner.private_availability(&label, &generation, &subscription_id, &module)
+    })
+    .await
+    .ok()
+    .and_then(Result::ok)
+    .ok_or_else(|| "orch.error.scopeDenied".into())
+}
+
+#[tauri::command]
+pub(crate) async fn orchestration_local_voice(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    request: crate::orchestration::local_voice::Request,
+) -> Result<serde_json::Value, String> {
+    let owner = state.core.orchestration.service().clone();
+    let ai = state.legacy.ai_ctx.clone();
+    crate::orchestration::local_voice::execute(owner, window, ai, request)
+        .await
+        .map_err(|_| "orch.error.localVoiceUnavailable".into())
+}
+
+#[tauri::command]
 pub(crate) async fn orchestration_local_ocr(
     window: WebviewWindow,
     state: State<'_, AppState>,
@@ -690,6 +722,8 @@ pub(super) fn handles(command: &str) -> bool {
             | "orchestration_history_search"
             | "orchestration_personal_mail"
             | "orchestration_local_ocr"
+            | "orchestration_local_voice"
+            | "orchestration_private_availability"
             | "orchestration_note_session"
             | "orchestration_workspace_job"
             | "orchestration_document_history"
@@ -726,6 +760,8 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::commands::orchestration::orchestration_history_search,
         crate::commands::orchestration::orchestration_personal_mail,
         crate::commands::orchestration::orchestration_local_ocr,
+        crate::commands::orchestration::orchestration_local_voice,
+        crate::commands::orchestration::orchestration_private_availability,
         crate::commands::orchestration::sessions::orchestration_note_session,
         crate::commands::orchestration::sessions::orchestration_workspace_job,
         crate::commands::orchestration::orchestration_document_history,

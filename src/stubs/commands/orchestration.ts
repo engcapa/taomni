@@ -16,6 +16,7 @@ import { billingBatchFixture } from "./orchestrationBatch";
 import { offlineOutputFixture } from "./orchestrationAcpOutput";
 import { modelFilesFixture, resetModelFiles } from "./orchestrationModelFiles";
 import { ocrFixture } from "./orchestrationOcr";
+import { voiceFixture } from "./orchestrationVoice";
 import { personalFixture } from "./orchestrationPersonal";
 import { indexFixture } from "./orchestrationIndex";
 import { checkpointFixture } from "./orchestrationCheckpoint";
@@ -49,6 +50,18 @@ export function resetOrchestrationStub(): void {
 }
 
 export async function invokeOrchestration<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
+  if (cmd === "orchestration_private_availability") {
+    const { module, generation, subscriptionId } = args;
+    const query = new URLSearchParams(location.search);
+    const fixture = query.get("fleetFixture");
+    const mail = module === "mail" && fixture === "personal-mail";
+    return { generation, subscriptionId, module,
+      enabled: mail || (module === "screenshot" && fixture === "personal-ocr")
+        || (module === "ai-voice-local" && fixture === "private-voice"),
+      draft: mail && query.get("drafts") !== "off",
+      calendar: mail && query.get("deviceCalendar") === "1",
+    } as T;
+  }
   if (cmd === "orchestration_subscribe") {
     return subscriptionFixture(state, SAMPLE_DIFF_LINES) as T;
   }
@@ -57,6 +70,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
   }
   if (cmd === "orchestration_model_artifacts") return modelFilesFixture(args, state.generation) as T;
   if (cmd === "orchestration_local_ocr") return ocrFixture(args, state) as T;
+  if (cmd === "orchestration_local_voice") return voiceFixture(args, state) as T;
   if (cmd === "orchestration_personal_mail") return personalFixture(args, state) as T;
   if (cmd === "orchestration_history_search") return indexFixture(args, state) as T;
   if (cmd === "orchestration_usage_import_directory") return directoryExample(args, state.generation) as T;

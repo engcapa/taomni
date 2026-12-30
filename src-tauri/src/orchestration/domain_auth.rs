@@ -318,6 +318,20 @@ pub(super) fn dispatch_has_public_code_egress(
             )
         })
         || grant.actions.iter().any(|action| {
+            // An exact owner media review has no dispatch, worktree,
+            // other action, secondary label or shared destination.
+            if matches!(action.as_str(), "ocr.recognize" | "voice.transcribe") {
+                let owner =
+                    AuthenticatedPrincipal::desktop_human("main", principal.authenticated_at_ms);
+                return principal != &owner
+                    || grant.actions.len() != 1
+                    || grant.permitted_destinations.len() != 1
+                    || !grant.permitted_destinations.contains("local:desktop")
+                    || grant.permitted_labels.len() != 1
+                    || !grant
+                        .permitted_labels
+                        .contains(&SensitivityLabel::Confidential);
+            }
             // Device-only removal is never an ordinary dispatch grant.
             if action == "calendar.local.remove" {
                 return !is_desktop_human(principal)

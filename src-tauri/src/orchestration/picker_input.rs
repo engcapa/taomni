@@ -194,3 +194,27 @@ pub(super) fn validate_root(root: &Path, profile: &Path) -> Result<()> {
     local(&File::open(root).map_err(|_| denied())?)?;
     Ok(())
 }
+
+#[cfg(target_os = "linux")]
+pub(super) fn local_descriptor(file: &File) -> Result<()> {
+    use std::os::fd::AsRawFd;
+    let mut info = std::mem::MaybeUninit::<libc::statfs>::uninit();
+    // The open descriptor outlives this call. Only a successful fstatfs
+    // initializes the output. Unknown and network filesystems are refused.
+    if unsafe { libc::fstatfs(file.as_raw_fd(), info.as_mut_ptr()) } != 0 {
+        return Err(denied());
+    }
+    let kind = unsafe { info.assume_init() }.f_type;
+    if !matches!(
+        kind,
+        libc::EXT4_SUPER_MAGIC
+            | libc::XFS_SUPER_MAGIC
+            | libc::BTRFS_SUPER_MAGIC
+            | libc::F2FS_SUPER_MAGIC
+            | libc::TMPFS_MAGIC
+            | libc::OVERLAYFS_SUPER_MAGIC
+    ) {
+        return Err(denied());
+    }
+    Ok(())
+}
