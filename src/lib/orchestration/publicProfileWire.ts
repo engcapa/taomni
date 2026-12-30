@@ -1,4 +1,4 @@
-// The single and grouped routes share wire validation and status shape.
+// The single, grouped and directory routes share wire validation and status shape.
 // A fixed route is bound before handling any caller data or display name.
 import { invoke } from "@tauri-apps/api/core";
 import { validDevLabel } from "./developmentProfiles";
@@ -64,7 +64,7 @@ export function candidate(obj: unknown): obj is ProfileCandidate {
     && (status === "matches" ? validName(obj.name) : status === "missing" || status === "unavailable");
 }
 
-function receipt(row: unknown): row is ProfileReceipt {
+export function receipt(row: unknown): row is ProfileReceipt {
   return ownKeys(row, ["operationId", "dispatchId", "state", "startedAtMs", "updatedAtMs", "expiresAtMs"])
     && key(row.operationId) && typeof row.dispatchId === "string" && row.dispatchId.length > 0 && row.dispatchId.length <= 128
     && typeof row.state === "string" && Object.hasOwn(profileStates, row.state)
@@ -73,7 +73,7 @@ function receipt(row: unknown): row is ProfileReceipt {
     && row.expiresAtMs - row.startedAtMs <= 90000;
 }
 
-export function profileGateway(route: "share" | "shareNames") {
+export function profileGateway(route: "share" | "shareNames" | "shareDirectory") {
   async function request(b: ProfileAudience, command: Record<string, unknown>, expected: string[]) {
     const { generation, subscriptionId, taskId, dispatchId, context } = b;
     if (!generation || !subscriptionId || !taskId || !b.runId || !b.agentId || !key(context)) return reject();
@@ -121,4 +121,33 @@ export function profileGateway(route: "share" | "shareNames") {
   }
 
   return { request, list, history, dismiss, revoke };
+}
+
+export const maxProfiles = 8;
+
+export function validRows(rows: readonly Available[], low: number, high: number) {
+  return rows.length >= low && rows.length <= high
+    && rows.every((row) => candidate(row) && row.status === "matches" && !/lease-/i.test(row.name))
+    && new Set(rows.map((row) => row.operationId)).size === rows.length
+    && new Set(rows.map((row) => row.name.toLowerCase())).size === rows.length;
+}
+
+export async function selectedPage(
+  gateway: Pick<ReturnType<typeof profileGateway>, "list">, b: ProfileAudience, selected: readonly Available[], after?: ProfileCandidate,
+): Promise<Catalog> {
+  if (!validRows(selected, 0, maxProfiles) || (after !== undefined && !candidate(after))) return reject();
+  const page = await gateway.list(b, after?.operationId ?? null);
+  const offered = page.items.filter((row): row is Available => row.status === "matches");
+  if (!validRows(offered, 0, 10)) return reject();
+  for (const row of page.items) {
+    if (after && (row.authorizedAtMs > after.authorizedAtMs || (row.authorizedAtMs === after.authorizedAtMs
+      && row.operationId >= after.operationId))) return reject();
+    const prior = selected.find((item) => item.operationId === row.operationId);
+    if (prior && (row.status !== "matches" || prior.name !== row.name
+      || prior.authorizedAtMs !== row.authorizedAtMs || prior.action !== row.action)) return reject();
+    if (!prior && row.status === "matches" && selected.some((item) => item.name.toLowerCase() === row.name.toLowerCase())) {
+      return reject();
+    }
+  }
+  return page;
 }

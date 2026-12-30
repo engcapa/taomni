@@ -100,6 +100,7 @@ export function subscriptionFixture(
   const link = fixture === "public-link";
   const document = link || fixture === "public-document";
   const localChat = fixture === "local-chat";
+  const sessionDirectory = fixture === "session-directory";
   const profileNames = fixture === "public-profiles";
   const profileName = fixture === "public-profile";
   const publicWord = fixture === "public-word-table";
@@ -111,7 +112,7 @@ export function subscriptionFixture(
   const debug = fixture === "debug-step";
   const language = fixture === "language-job";
   const projectJob = fixture === "workspace-job" && !!new URLSearchParams(location.search).get("projectInputs");
-  const job = debug || fixture === "workspace-job" || profileNames || profileName || publicWord || compareBook || publicBook || notes || localChat || document || language;
+  const job = debug || fixture === "workspace-job" || sessionDirectory || profileNames || profileName || publicWord || compareBook || publicBook || notes || localChat || document || language;
   const pgIndexes = fixture === "postgres-indexes";
   const foreignKey = fixture === "postgres-foreign-key";
   const mysqlIndexes = fixture === "mysql-indexes";
@@ -278,6 +279,7 @@ export function subscriptionFixture(
           : link ? "browser.click"
           : document ? "browser.snapshot"
           : localChat ? "llm.chat"
+          : sessionDirectory ? "session.read_public_directory"
           : profileNames ? "session.read_public_profiles"
           : profileName ? "session.read_public_profile"
           : publicWord ? "viewer.read_public_docx_table"
@@ -309,7 +311,7 @@ export function subscriptionFixture(
         ? { dispatchState: "active" as const, requestedScope: [...(task.requestedScope ?? []), "redis.info_readonly", "viewer.read_docx", "fs.stat", "document.edit", ...(directory ? ["fs.list"] : [])] } : {}),
       ...(fixture === "frozen-run" && task.id === "T-141"
         ? { state: "failed" as const, dispatchState: "fenced" as const, failureReason: "EXIT_UNVERIFIED" } : {}),
-      slotHeld: (task.state === "running" || ((navigateHeaders || discoverHeaders || publicWord) && task.id === "T-142"))
+      slotHeld: (task.state === "running" || ((navigateHeaders || discoverHeaders || publicWord || sessionDirectory) && task.id === "T-142"))
         && !(fixture === "gemini-result" && task.id === "T-141"),
       ...(output && task.id === "T-141" ? {
         agentId: "acp-v2", requestedScope: ["worktree:read"], acpOutputPeerRef: textPeer,
@@ -398,6 +400,7 @@ export function subscriptionFixture(
         publicRename: new URLSearchParams(window.location.search).get("renameHeaders") === "1",
         workspaceActions: ["lsp.definition", "lsp.references", "lsp.rename"] }
         : document ? { publicDocuments: true, publicLinks: link }
+        : sessionDirectory ? { publicProfile: true, publicProfiles: true, publicDirectory: true }
         : profileNames ? { publicProfile: true, publicProfiles: true }
         : profileName ? { publicProfile: true }
         : publicWord ? { publicWordTable: true, publicWorkbook: true, workbookDifferences: true }

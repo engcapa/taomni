@@ -62,6 +62,7 @@ pub(super) enum Scope {
     WordTable,
     PublicProfile,
     PublicProfiles,
+    PublicDirectory,
     NoteRead,
     NoteSearch,
     Chat,
@@ -104,7 +105,11 @@ impl Scope {
     pub(super) fn command(self) -> &'static str {
         if matches!(
             self,
-            Self::Web | Self::Link | Self::PublicProfile | Self::PublicProfiles
+            Self::Web
+                | Self::Link
+                | Self::PublicProfile
+                | Self::PublicProfiles
+                | Self::PublicDirectory
         ) {
             super::WEB
         } else if self == Self::Chat {
@@ -143,6 +148,7 @@ impl Scope {
             super::FOLLOW => Some(Self::Link),
             super::PUBLIC_PROFILE => Some(Self::PublicProfile),
             super::PUBLIC_PROFILES => Some(Self::PublicProfiles),
+            super::PUBLIC_DIRECTORY => Some(Self::PublicDirectory),
             super::CELLS => Some(Self::Workbook),
             super::WORD_TABLE => Some(Self::WordTable),
             super::CELL_DIFFERENCES => Some(Self::WorkbookDifferences),
@@ -191,6 +197,7 @@ impl Scope {
             Self::Link => super::FOLLOW,
             Self::PublicProfile => super::PUBLIC_PROFILE,
             Self::PublicProfiles => super::PUBLIC_PROFILES,
+            Self::PublicDirectory => super::PUBLIC_DIRECTORY,
             Self::Workbook => super::CELLS,
             Self::WordTable => super::WORD_TABLE,
             Self::WorkbookDifferences => super::CELL_DIFFERENCES,
@@ -230,6 +237,7 @@ impl Scope {
             Self::Web | Self::Link => "browser:sandbox",
             Self::PublicProfile => "local:public-session-name",
             Self::PublicProfiles => "local:public-session-names",
+            Self::PublicDirectory => "local:public-session-directory",
             Self::Workbook => "local:public-workbook",
             Self::WordTable => "local:public-word-table",
             Self::WorkbookDifferences => "local:public-workbook-differences",
@@ -267,6 +275,7 @@ impl Scope {
             Self::Link => "worker.browser.link.v1",
             Self::PublicProfile => "worker.session.public-profile.v1",
             Self::PublicProfiles => "worker.session.public-profiles.v1",
+            Self::PublicDirectory => "worker.session.public-directory.v1",
             Self::Workbook => "worker.workbook.cells.v1",
             Self::WordTable => "worker.word-table.cells.v1",
             Self::WorkbookDifferences => "worker.workbook.differences.v1",
@@ -316,11 +325,14 @@ pub(super) async fn read(
         #[cfg(not(target_os = "linux"))]
         Scope::Debug => Err(Failure::Revoked),
         #[cfg(not(target_os = "linux"))]
-        Scope::Chat | Scope::Web | Scope::Link | Scope::PublicProfile | Scope::PublicProfiles => {
-            Err(Failure::Revoked)
-        }
+        Scope::Chat
+        | Scope::Web
+        | Scope::Link
+        | Scope::PublicProfile
+        | Scope::PublicProfiles
+        | Scope::PublicDirectory => Err(Failure::Revoked),
         #[cfg(target_os = "linux")]
-        Scope::PublicProfile | Scope::PublicProfiles => {
+        Scope::PublicProfile | Scope::PublicProfiles | Scope::PublicDirectory => {
             super::dev_profiles::disclosure::read(review, stop).await
         }
         #[cfg(target_os = "linux")]

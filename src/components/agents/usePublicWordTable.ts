@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { OrchestrationTask } from "../../lib/orchestration/ipc";
-import { canApproveLocal, publicWordTable } from "../../lib/orchestration/localPlan";
+import { publicWordTable } from "../../lib/orchestration/localPlan";
 import { unclaimed, type Audience, type WorkbookRecord } from "../../lib/orchestration/publicWorkbook";
 import {
   approveWord, checkWord, chooseWord, dismissWord, publicWordArea, reviewWord, revokeWord, wordHistory,
@@ -9,13 +8,9 @@ import {
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
 import { useDeadline } from "./FleetApproval";
+import { active, owned, security, useDisclosureOwner, type DisclosureTask } from "./useDisclosureOwner";
 
-export interface WordTask {
-  generation: string;
-  epoch: number;
-  task: OrchestrationTask;
-  readOnly: boolean;
-}
+export type WordTask = DisclosureTask;
 
 type Session = WordTask & { subscriptionId: string };
 type Action = "choose" | "preview" | "deliver" | "refresh" | "withdraw";
@@ -23,33 +18,8 @@ type Status = "expired" | "cancelled" | "failed" | "unknown" | "lost";
 type Focus = "choose" | "table" | "discard" | "refresh";
 const initial: WordConsent = { content: false, recipient: false };
 
-function security(s: ReturnType<typeof vault.getState>, epoch: number) {
-  return s.state === "unlocked" && !s.transitionPending && !s.requiresUnlock && s.securityEpoch === epoch;
-}
-
-function owned(s: ReturnType<typeof fleet.getState>, { generation, task }: WordTask) {
-  const same = s.tasks.filter((t) => t.id === task.id);
-  const original = same[0];
-  return s.connected && !s.loading && !s.error && s.windowLabel === "main" && s.generation === generation
-    && !!s.subscriptionId && s.selectedTaskId === task.id && same.length === 1 && !!original
-    && !original.planOnly && original.agentId === task.agentId && original.runId === task.runId
-    && original.activeDispatchId === task.activeDispatchId && original.revision === task.revision
-    && original.operationId === task.operationId && original.state === task.state && original.dispatchState === task.dispatchState && original.slotHeld === task.slotHeld
-    && canApproveLocal(original, s.capabilities, publicWordTable);
-}
-
-function active(s: ReturnType<typeof fleet.getState>, { task, readOnly }: WordTask) {
-  return !readOnly && task.state === "running" && task.dispatchState === "active" && task.slotHeld === true
-    && !!task.activeDispatchId && !task.operationId && s.runs.filter((r) => r.id === task.runId).length === 1
-    && s.runs.some((r) => r.id === task.runId && r.state === "active")
-    && !s.tasks.some((t) => t.id !== task.id && t.activeDispatchId === task.activeDispatchId);
-}
-
 export function useWordOwner(props: WordTask) {
-  const unlocked = vault((s) => security(s, props.epoch));
-  const id = fleet((s) => owned(s, props) ? s.subscriptionId : null);
-  const live = fleet((s) => active(s, props));
-  return { subscriptionId: unlocked ? id : null, live };
+  return useDisclosureOwner(props, publicWordTable);
 }
 
 export function usePublicWordTable(props: Session) {
@@ -79,7 +49,7 @@ export function usePublicWordTable(props: Session) {
 
   function current(id: number, approval = false) {
     const s = fleet.getState();
-    return mounted.current && request.current === id && owned(s, props) && s.subscriptionId === subscriptionId
+    return mounted.current && request.current === id && owned(s, props, publicWordTable) && s.subscriptionId === subscriptionId
       && security(vault.getState(), epoch) && (!approval || (!document.hidden && active(s, props)));
   }
 

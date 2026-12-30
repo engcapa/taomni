@@ -68,6 +68,10 @@ enum Action {
     ShareNames {
         request: disclosure::Request,
     },
+    #[cfg(target_os = "linux")]
+    ShareDirectory {
+        request: disclosure::Request,
+    },
     #[serde(rename = "session.list")]
     List {
         after: Option<String>,
@@ -366,6 +370,8 @@ impl Request {
             Action::Share { request } => request.execute(&ctx, slot)?,
             #[cfg(target_os = "linux")]
             Action::ShareNames { request } => request.execute_names(&ctx, slot)?,
+            #[cfg(target_os = "linux")]
+            Action::ShareDirectory { request } => request.execute_directory(&ctx, slot)?,
             Action::Confirm {
                 review,
                 operation_id,

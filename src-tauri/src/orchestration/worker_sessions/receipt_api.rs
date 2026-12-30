@@ -547,6 +547,7 @@ impl Request {
                         op.approval.access.scope,
                         Scope::PublicProfile
                             | Scope::PublicProfiles
+                            | Scope::PublicDirectory
                             | Scope::TunnelHealth
                             | Scope::WorkbookDifferences
                             | Scope::WordTable

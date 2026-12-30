@@ -46,7 +46,7 @@ where
 pub(super) fn valid_ids(scope: Scope, ids: &[String]) -> bool {
     let size = match scope {
         Scope::PublicProfile => ids.len() == 1,
-        Scope::PublicProfiles => (2..=MAX).contains(&ids.len()),
+        Scope::PublicProfiles | Scope::PublicDirectory => (2..=MAX).contains(&ids.len()),
         _ => false,
     };
     size && ids.iter().all(|id| uuid(id)) && ids.iter().collect::<BTreeSet<_>>().len() == ids.len()
@@ -70,7 +70,9 @@ pub(super) fn proof(
         };
         return super::input::commitment(access, grant, entry, ticket, context, salt);
     }
-    if access.scope != Scope::PublicProfiles || !(2..=MAX).contains(&sources.len()) {
+    if !matches!(access.scope, Scope::PublicProfiles | Scope::PublicDirectory)
+        || !(2..=MAX).contains(&sources.len())
+    {
         return Err(denied());
     }
     let mut operations = BTreeSet::new();

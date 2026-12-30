@@ -5,6 +5,11 @@ use super::*;
 use crate::runtime::sqlite_revision::SqliteRevision;
 use std::{path::PathBuf, sync::OnceLock};
 
+#[path = "directory.rs"]
+mod directory;
+use directory::Directory;
+pub(super) use directory::{DirectoryChoice, Target, add_progress};
+
 struct Receipt {
     operation: String,
     created: i64,
@@ -23,6 +28,7 @@ pub(in crate::orchestration::worker_sessions) struct Input {
     access: Access,
     salt: [u8; 16],
     proof: [u8; 32],
+    directory: Option<Directory>,
     started: Instant,
     opened: i64,
     expires: i64,
@@ -67,6 +73,7 @@ impl Input {
         access: Access,
         context: String,
         ids: &[String],
+        targets: Option<&[Target]>,
     ) -> Result<Self> {
         if !group::valid_ids(access.scope, ids) {
             return Err(denied());
@@ -90,7 +97,17 @@ impl Input {
         let ticket = Uuid::new_v4().to_string();
         let salt = *Uuid::new_v4().as_bytes();
         let proof = group::proof(&db, &access, &grants, &entries, &ticket, &context, &salt)?;
+        let (directory, proof) = match (access.scope, targets) {
+            (Scope::PublicDirectory, Some(targets)) => {
+                let directory = Directory::new(&grants, targets)?;
+                let bound = directory.bind(proof)?;
+                (Some(directory), bound)
+            }
+            (Scope::PublicDirectory, _) | (_, Some(_)) => return Err(denied()),
+            _ => (None, proof),
+        };
         let input = Self {
+            directory,
             scope: db.scope.clone(),
             db: Mutex::new(db),
             observer,
@@ -139,7 +156,7 @@ impl Input {
             }
             entries.push(entry);
         }
-        if group::proof(
+        let proof = group::proof(
             &db,
             &self.access,
             &self.grants,
@@ -147,8 +164,13 @@ impl Input {
             &self.ticket,
             &self.context,
             &self.salt,
-        )? != self.proof
-        {
+        )?;
+        let proof = match (&self.directory, self.access.scope) {
+            (Some(directory), Scope::PublicDirectory) => directory.bind(proof)?,
+            (None, Scope::PublicProfile | Scope::PublicProfiles) => proof,
+            _ => return Err(denied()),
+        };
+        if proof != self.proof {
             return Err(denied());
         }
         db.observed(&self.access.generation)?;
@@ -161,7 +183,9 @@ impl Input {
         self.db.try_lock().map_err(|_| denied())?.current(ctx)?;
         let mut response = json!({"status":"review","review":self.ticket,
             "runId":self.access.run,"agentId":self.access.agent,"expiresAtMs":self.expires});
-        if self.access.scope == Scope::PublicProfiles {
+        if let Some(directory) = &self.directory {
+            response["profiles"] = directory.preview(&self.grants, names)?;
+        } else if self.access.scope == Scope::PublicProfiles {
             let rows = self
                 .grants
                 .iter()
@@ -326,9 +350,23 @@ impl Input {
         s: &OrchestrationStore,
         access: &Access,
     ) -> Result<()> {
+        self.verify_with_state(owner, s, access, false)
+    }
+
+    pub(in crate::orchestration::worker_sessions) fn verify_with_state(
+        &self,
+        owner: &OrchestrationService,
+        s: &OrchestrationStore,
+        access: &Access,
+        consumed: bool,
+    ) -> Result<()> {
         self.live()?;
-        if access != &self.access
-            || !matches!(access.scope, Scope::PublicProfile | Scope::PublicProfiles)
+        if (consumed && self.directory.is_none())
+            || access != &self.access
+            || !matches!(
+                access.scope,
+                Scope::PublicProfile | Scope::PublicProfiles | Scope::PublicDirectory
+            )
             || owner.data_dir().ok_or_else(denied)?.join("taomni.db") != self.path
         {
             return Err(denied());
@@ -337,6 +375,9 @@ impl Input {
             source.require(s, &self.scope)?;
         }
         let Some(receipt) = self.receipt.get() else {
+            if consumed {
+                return Err(denied());
+            }
             // A normal dashboard refresh after authorization may rotate its
             // subscription. Before authorization, the original is mandatory.
             return owner.with_owner_subscription(&self.subscription, || Ok(()));
@@ -348,15 +389,20 @@ impl Input {
         let exact:bool=s.conn.query_row(
             "SELECT count(*)=1 AND count(CASE WHEN a.actor='desktop:main'
                 AND a.policy=?2 AND a.decision='confirmed' AND a.created_at=?3 AND a.result=r.state
-                AND r.state IN ('reading','ready') AND r.generation=?4 AND r.task_id=?5
+                AND CASE WHEN ?12 THEN r.state='consumed' ELSE r.state IN ('reading','ready') END
+                AND r.generation=?4 AND r.task_id=?5
                 AND r.dispatch_id=?6 AND r.epoch=?7 AND r.action=?8 AND r.target_digest=?9
                 AND r.started_at=?3 AND r.expires_at=?10 AND r.updated_at>=?3
                 AND r.updated_at<=?11 THEN 1 END)=1
              FROM audit_log a JOIN worker_session_receipts r USING(operation_id) WHERE a.operation_id=?1",
             rusqlite::params![receipt.operation,access.scope.policy(),receipt.created,access.generation,
-                access.task,access.dispatch,access.epoch,access.scope.action(),self.digest(),receipt.expires,now],
+                access.task,access.dispatch,access.epoch,access.scope.action(),self.digest(),receipt.expires,now,consumed],
             |row|row.get(0)
         ).map_err(|_|denied())?;
+        if let Some(directory) = &self.directory {
+            owner.with_owner_subscription(&self.subscription, || Ok(()))?;
+            directory.verify_journal(s, receipt)?;
+        }
         if !exact {
             return Err(denied());
         }
@@ -373,6 +419,13 @@ impl Input {
             return Err(denied());
         }
         match (self.access.scope, result) {
+            // Publication checks only the sealed result. A generic session.get
+            // can never materialize a directory row or a category.
+            (Scope::PublicDirectory, Projection::PublicDirectory(proof))
+                if proof == &self.proof && self.directory.is_some() =>
+            {
+                Ok(json!({"action":PUBLIC_DIRECTORY,"operationId":id}))
+            }
             (Scope::PublicProfile, Projection::PublicProfile(proof)) if proof == &self.proof => {
                 let name = self.names()?.into_iter().next().ok_or_else(denied)?;
                 Ok(json!({"action":PUBLIC_PROFILE,"operationId":id,"profile":projection(name)}))
@@ -400,6 +453,7 @@ impl Input {
         match self.access.scope {
             Scope::PublicProfile => Ok(Projection::PublicProfile(self.proof)),
             Scope::PublicProfiles => Ok(Projection::PublicProfiles(self.proof)),
+            Scope::PublicDirectory => Ok(Projection::PublicDirectory(self.proof)),
             _ => Err(denied()),
         }
     }

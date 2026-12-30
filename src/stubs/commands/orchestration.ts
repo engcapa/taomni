@@ -17,6 +17,7 @@ import { offlineOutputFixture } from "./orchestrationAcpOutput";
 import { modelFilesFixture, resetModelFiles } from "./orchestrationModelFiles";
 import { ocrFixture } from "./orchestrationOcr";
 import { voiceFixture } from "./orchestrationVoice";
+import { sessionDirectoryFixture } from "./orchestrationSessionDirectory";
 import { publicProfilesFixture } from "./orchestrationPublicProfiles";
 import { publicProfileFixture } from "./orchestrationPublicProfile";
 import { publicWordFixture } from "./orchestrationPublicWord";
@@ -77,6 +78,9 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
   if (cmd === "orchestration_model_artifacts") return modelFilesFixture(args, state.generation) as T;
   if (cmd === "orchestration_local_ocr") return ocrFixture(args, state) as T;
   if (cmd === "orchestration_local_voice") return voiceFixture(args, state) as T;
+  if (cmd === "orchestration_browser_session" && (args.request as { profile?: { type?: string } })?.profile?.type === "shareDirectory") {
+    return sessionDirectoryFixture(args, state) as T;
+  }
   if (cmd === "orchestration_browser_session" && (args.request as { profile?: { type?: string } })?.profile?.type === "shareNames") {
     return publicProfilesFixture(args, state) as T;
   }

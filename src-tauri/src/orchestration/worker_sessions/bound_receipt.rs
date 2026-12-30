@@ -23,6 +23,9 @@ impl Operation {
             }
             return self.verify_receipt_pair(store, ready);
         }
+        if access.scope == Scope::PublicDirectory {
+            return self.verify_receipt_pair(store, ready);
+        }
         if !access.scope.bound_selection() {
             return Ok(());
         }

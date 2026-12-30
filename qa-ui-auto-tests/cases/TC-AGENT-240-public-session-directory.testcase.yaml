@@ -1,0 +1,796 @@
+id: TC-AGENT-240
+title: Authorize an original Worker to browse public purposes and collect one public session name
+description: Request and review an isolated development directory. Select across pages, check each public purpose and the
+  recipient, then withdraw remaining access after a page has been released. TC-AGENT-SESSIONS-01 covers stale and missing
+  records. This browser fixture cannot establish real Worker or disk behavior.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=session-directory&dirPage=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-agent-240
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sessions-dir-open"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir"]'
+    contains: Find one public development session by purpose
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-scope"]'
+    contains: 2 to 8 unused local Browser sessions
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-scope"]'
+    contains: its model provider
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-history"]'
+    contains: No decisions for this task
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: example
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Choose a public profile by purpose
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: edit
+- assert_disabled: '[data-testid="fleet-request-job"]'
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: read
+- click: '[data-testid="fleet-request-workbook"]'
+- assert_not_visible: '[data-testid="fleet-request-job"]'
+- click: '[data-testid="fleet-request-workbook"]'
+- select_option:
+    selector: '[data-testid="fleet-request-job"]'
+    value: session.read_public_directory
+- assert_disabled: '[data-testid="fleet-request-workbook"]'
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: session.read_public_directory
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-job"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-job"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-approve-job"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sessions-dir-open"]:enabled'
+- assert_no_runtime_errors: null
+- press:
+    selector: '[data-testid="fleet-sessions-dir-open"]'
+    key: Space
+- wait_for: '[data-testid="fleet-sessions-dir-source"]'
+- assert_focus_on: '[data-testid="fleet-sessions-dir-source"]'
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    contains: Original session missing
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    contains: Changed, used or unavailable
+- assert_count:
+    selector: '[data-testid="fleet-sessions-dir-source"] option:disabled'
+    equal: 2
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000004000
+- assert_disabled: '[data-testid="fleet-sessions-dir-add"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: frontend
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- assert_disabled: '[data-testid="fleet-sessions-dir-preview"]'
+- assert_count:
+    selector: '[data-testid="fleet-sessions-dir-purpose"] option:disabled'
+    equal: 1
+- assert_count:
+    selector: '[data-testid="fleet-sessions-dir-source"] option:disabled'
+    equal: 3
+- click: '[data-testid="fleet-sessions-dir-older"]'
+- wait_for: '[data-testid="fleet-sessions-dir-newest"]'
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    contains: Dev · Hill API
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000003990
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: api
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- click: '[data-testid="fleet-sessions-dir-newest"]'
+- wait_for: '[data-testid="fleet-sessions-dir-older"]'
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-selected"]'
+    contains: Dev · Hill API
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-count"]'
+    contains: 2 of 8
+- click: '[data-testid="fleet-sessions-dir-preview"]'
+- wait_for: '[data-testid="fleet-sessions-dir-review"]'
+- assert_focus_on: '[data-testid="fleet-sessions-dir-dismiss"]'
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-review"]'
+    contains: 1. Frontend
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-review"]'
+    contains: 2. API
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-review"]'
+    contains: Dev · Hill API
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-review"]'
+    contains: Browser · Development only · No credentials
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-review"]'
+    contains: ca455ef4-b017-415d-a927-000000003990
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-recipient"]'
+    contains: Claude Code
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-recipient"]'
+    contains: disp-141
+- press:
+    selector: '[data-testid="fleet-sessions-dir-agree-1"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-sessions-dir-agree-2"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-notice"]'
+    contains: Directory review discarded
+- assert_not_visible: '[data-testid="fleet-sessions-dir-allow"]'
+- assert_focus_on: '[data-testid="fleet-sessions-dir-open"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-sessions-dir-open"]'
+- wait_for: '[data-testid="fleet-sessions-dir-source"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000004000
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: frontend
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000003997
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: api
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000003996
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: docs
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000003995
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: admin
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000003994
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: preview
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000003993
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: testing
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000003992
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: monitoring
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000003991
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: sandbox
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-count"]'
+    contains: 8 of 8
+- assert_disabled: '[data-testid="fleet-sessions-dir-source"]'
+- assert_disabled: '[data-testid="fleet-sessions-dir-purpose"]'
+- assert_disabled: '[data-testid="fleet-sessions-dir-older"]'
+- assert_focus_on: '[data-testid="fleet-sessions-dir-preview"]'
+- click: '[data-testid="fleet-sessions-dir-preview"]'
+- wait_for: '[data-testid="fleet-sessions-dir-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-review"]'
+    contains: 8. Sandbox
+- click: '[data-testid="fleet-sessions-dir-one"]'
+- assert_disabled: '[data-testid="fleet-sessions-dir-allow"]'
+- click: '[data-testid="fleet-sessions-dir-agree-1"]'
+- click: '[data-testid="fleet-sessions-dir-agree-2"]'
+- click: '[data-testid="fleet-sessions-dir-agree-3"]'
+- click: '[data-testid="fleet-sessions-dir-agree-4"]'
+- click: '[data-testid="fleet-sessions-dir-agree-5"]'
+- click: '[data-testid="fleet-sessions-dir-agree-6"]'
+- click: '[data-testid="fleet-sessions-dir-agree-7"]'
+- assert_disabled: '[data-testid="fleet-sessions-dir-allow"]'
+- click: '[data-testid="fleet-sessions-dir-agree-8"]'
+- assert_enabled: '[data-testid="fleet-sessions-dir-allow"]'
+- click: '[data-testid="fleet-sessions-dir-allow"]'
+- wait_for: '[data-testid="fleet-sessions-dir-revoke"]'
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-history"]'
+    contains: The Worker can browse purposes
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-history"]'
+    contains: decision · 1
+- assert_disabled: '[data-testid="fleet-sessions-dir-open"]'
+- assert_not_visible: '[data-testid="fleet-sessions-dir-review"]'
+- click: '[data-testid="fleet-sessions-dir-refresh"]'
+- wait_for: '[data-testid="fleet-sessions-dir-revoke"]'
+- click: '[data-testid="fleet-sessions-dir-revoke"]'
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-history"]'
+    contains: Access withdrawn
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-history"]'
+    contains: decision · 1
+- assert_not_visible: '[data-testid="fleet-sessions-dir-revoke"]'
+- wait_for: '[data-testid="fleet-sessions-dir-open"]:enabled'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=session-directory&dirShort=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sessions-dir-open"]:enabled'
+- click: '[data-testid="fleet-sessions-dir-open"]'
+- wait_for: '[data-testid="fleet-sessions-dir-source"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000004000
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: frontend
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000003997
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: api
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- click: '[data-testid="fleet-sessions-dir-preview"]'
+- wait_for: '[data-testid="fleet-sessions-dir-review"]'
+- wait_for: '[data-testid="fleet-sessions-dir-notice"]'
+- assert_not_visible: '[data-testid="fleet-sessions-dir-allow"]'
+- open: ${cfg.app.base_url}/?fleetFixture=session-directory&dirEmpty=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sessions-dir-open"]:enabled'
+- click: '[data-testid="fleet-sessions-dir-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-empty"]'
+    contains: No approved development profiles
+- assert_not_visible: '[data-testid="fleet-sessions-dir-source"]'
+- click: '[data-testid="fleet-sessions-dir-dismiss"]'
+- open: ${cfg.app.base_url}/?fleetFixture=session-directory&dirHistory=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-notice"]'
+    contains: Delivery history is unavailable
+- assert_disabled: '[data-testid="fleet-sessions-dir-open"]'
+- click: '[data-testid="fleet-sessions-dir-refresh"]'
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-notice"]'
+    contains: Refresh it before granting access
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Request only the directory action, inspect its separate approval, then cancel the plan.
+    ui_standard:
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-SEL-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-DLG-06
+    - UI-CHK-01
+    - UI-CHK-05
+    - UI-BTN-03
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 13
+    - 15
+    - 21
+    - 23
+    - 24
+    - 25
+    - 27
+    - 28
+    - 30
+    - 31
+    - 35
+    - 38
+    - 40
+    - 42
+    checkpoints:
+    - step: 2
+      expectation: The isolated profile is ready.
+    - step: 7
+      expectation: The empty QA profile can start the Vault.
+    - step: 9
+      expectation: The existing Vault setup opens.
+    - step: 11
+      expectation: The QA Vault is unlocked.
+    - step: 14
+      expectation: The directory task is available.
+    - step: 16
+      expectation: The active Worker can receive one new review.
+    - step: 17
+      expectation: The owner has the separate directory entry point.
+    - step: 18
+      expectation: The owner sees the allowed sources and limit.
+    - step: 19
+      expectation: The potential recipient is explicit.
+    - step: 20
+      expectation: No previous decision can be reused.
+    - step: 22
+      expectation: The existing task dialog opens.
+    - step: 26
+      expectation: Editing cannot request a public directory.
+    - step: 29
+      expectation: The XLSX checkbox excludes a directory job.
+    - step: 32
+      expectation: No XLSX access is selected.
+    - step: 33
+      expectation: The session directory is the requested operation.
+    - step: 34
+      expectation: The selected plan stays read-only.
+    - step: 36
+      expectation: The planned task requests separate approval.
+    - step: 37
+      expectation: No approval is implicit.
+    - step: 39
+      expectation: Only the plan could be approved now.
+    - step: 41
+      expectation: The cancelled task cannot disclose a name.
+    - step: 43
+      expectation: The active Worker can receive one new review.
+    - step: 44
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 14
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+    - 22
+    - 26
+    - 29
+    - 32
+    - 33
+    - 34
+    - 36
+    - 37
+    - 39
+    - 41
+    - 43
+    - 44
+  - id: R2
+    requirement: Keep the selected order across catalog pages and require an explicit purpose and source for every entry.
+    ui_standard:
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-SEL-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-FRM-01
+    - UI-FRM-02
+    - UI-FRM-03
+    - UI-INP-07
+    - UI-INP-09
+    - UI-KEY-01
+    actions:
+    - 45
+    - 51
+    - 53
+    - 54
+    - 58
+    - 61
+    - 62
+    - 63
+    - 64
+    - 68
+    - 78
+    - 79
+    checkpoints:
+    - step: 46
+      expectation: The owner catalog loads.
+    - step: 47
+      expectation: The first input receives focus.
+    - step: 48
+      expectation: Missing and unavailable choices are distinct.
+    - step: 49
+      expectation: The owner can identify changed choices.
+    - step: 50
+      expectation: Neither unavailable option can be selected.
+    - step: 52
+      expectation: A name without a purpose cannot be added.
+    - step: 55
+      expectation: One entry is below the minimum.
+    - step: 56
+      expectation: The assigned public purpose cannot be reused.
+    - step: 57
+      expectation: A selected source cannot be reused.
+    - step: 59
+      expectation: The owner can return to the first page.
+    - step: 60
+      expectation: Only older choices appear on this page.
+    - step: 65
+      expectation: The first page is available again.
+    - step: 66
+      expectation: The second choice survives pagination.
+    - step: 67
+      expectation: Both selected entries are counted.
+    - step: 69
+      expectation: Only the chosen entries are shown.
+    - step: 70
+      expectation: Keyboard focus starts on the safe action.
+    - step: 71
+      expectation: The original order and public assignment are preserved.
+    - step: 72
+      expectation: The second purpose comes from the older page.
+    - step: 73
+      expectation: The second name is shown before approval.
+    - step: 74
+      expectation: The viewer sees the exact properties.
+    - step: 75
+      expectation: The owner sees the original decision for the older source.
+    - step: 76
+      expectation: The Worker identity is visible.
+    - step: 77
+      expectation: The recipient has a specific dispatch.
+    - step: 80
+      expectation: Escape cancels an incomplete selection.
+    - step: 81
+      expectation: The old approval is gone.
+    - step: 82
+      expectation: The entry point regains focus.
+    - step: 83
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 46
+    - 47
+    - 48
+    - 49
+    - 50
+    - 52
+    - 55
+    - 56
+    - 57
+    - 59
+    - 60
+    - 65
+    - 66
+    - 67
+    - 69
+    - 70
+    - 71
+    - 72
+    - 73
+    - 74
+    - 75
+    - 76
+    - 77
+    - 80
+    - 81
+    - 82
+    - 83
+  - id: R3
+    requirement: Check the maximum group, all eight controls and the final single-name agreement, then withdraw after one
+      released page.
+    ui_standard:
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-KEY-01
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-FOC-02
+    - UI-PAT-06
+    - UI-SEL-01
+    - UI-FRM-03
+    - UI-BTN-04
+    - UI-A11Y-02
+    actions:
+    - 84
+    - 86
+    - 87
+    - 88
+    - 89
+    - 90
+    - 91
+    - 92
+    - 93
+    - 94
+    - 95
+    - 96
+    - 97
+    - 98
+    - 99
+    - 100
+    - 101
+    - 102
+    - 103
+    - 104
+    - 105
+    - 106
+    - 107
+    - 108
+    - 109
+    - 115
+    - 118
+    - 120
+    - 121
+    - 122
+    - 123
+    - 124
+    - 125
+    - 126
+    - 128
+    - 130
+    - 136
+    - 138
+    checkpoints:
+    - step: 85
+      expectation: The new catalog does not reuse a partial selection.
+    - step: 110
+      expectation: All eight choices have been assigned.
+    - step: 111
+      expectation: A ninth choice is unavailable.
+    - step: 112
+      expectation: All public purposes are used.
+    - step: 113
+      expectation: The full list cannot be extended with an older source.
+    - step: 114
+      expectation: Review becomes the next keyboard action.
+    - step: 116
+      expectation: The largest permitted selection is shown.
+    - step: 117
+      expectation: The last assignment is visible.
+    - step: 119
+      expectation: Recipient approval alone cannot release data.
+    - step: 127
+      expectation: A partial review is insufficient.
+    - step: 129
+      expectation: Only eight confirmations plus one recipient agreement enable approval.
+    - step: 131
+      expectation: Only the active directory can be withdrawn.
+    - step: 132
+      expectation: The directory is ready for the original Worker.
+    - step: 133
+      expectation: The first page release is recorded separately from a name.
+    - step: 134
+      expectation: Another authorization cannot start concurrently.
+    - step: 135
+      expectation: The review is cleared on approval.
+    - step: 137
+      expectation: The active decision survives explicit history readback.
+    - step: 139
+      expectation: Withdrawal ends further access.
+    - step: 140
+      expectation: The previously released page remains on record.
+    - step: 141
+      expectation: A withdrawn grant cannot be withdrawn again.
+    - step: 142
+      expectation: The active Worker can receive one new review.
+    - step: 143
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 85
+    - 110
+    - 111
+    - 112
+    - 113
+    - 114
+    - 116
+    - 117
+    - 119
+    - 127
+    - 129
+    - 131
+    - 132
+    - 133
+    - 134
+    - 135
+    - 137
+    - 139
+    - 140
+    - 141
+    - 142
+    - 143
+  - id: R4
+    requirement: Distinguish an expired review, an empty catalog and missing history.
+    ui_standard:
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-FOC-02
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-FRM-01
+    actions:
+    - 144
+    - 145
+    - 147
+    - 149
+    - 151
+    - 152
+    - 153
+    - 154
+    - 155
+    - 156
+    - 157
+    - 161
+    - 162
+    - 164
+    - 166
+    - 169
+    - 170
+    - 171
+    - 173
+    - 176
+    checkpoints:
+    - step: 146
+      expectation: The directory task is available.
+    - step: 148
+      expectation: The active Worker can receive one new review.
+    - step: 150
+      expectation: The local owner can choose approved development profiles.
+    - step: 158
+      expectation: Both public choices are displayed for review.
+    - step: 159
+      expectation: The review expires without user input.
+    - step: 160
+      expectation: Expired selections cannot be released.
+    - step: 163
+      expectation: The directory task is available.
+    - step: 165
+      expectation: The active Worker can receive one new review.
+    - step: 167
+      expectation: An empty source catalog has a clear next action.
+    - step: 168
+      expectation: No invented source is available.
+    - step: 172
+      expectation: The directory task is available.
+    - step: 174
+      expectation: Missing history is distinct from an empty source catalog.
+    - step: 175
+      expectation: No new review is allowed without history.
+    - step: 177
+      expectation: A failed refresh still blocks access.
+    - step: 178
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 146
+    - 148
+    - 150
+    - 158
+    - 159
+    - 160
+    - 163
+    - 165
+    - 167
+    - 168
+    - 172
+    - 174
+    - 175
+    - 177
+    - 178
+  visual:
+  - check: Review the inline owner panel and existing plan dialog in English and Chinese
+    method: manual
+    reason: Use both themes and font-size endpoints of 10 and 18 px. Check narrow detail widths, labels, control spacing,
+      24 px targets and wrapping of mixed-direction names. Use Tab, Shift+Tab, arrows, Space, Enter, Escape and IME. Check
+      focus after cancellation, refresh and approval. No new dialog or accelerator.
+  native:
+  - check: Confirm real owner authorization and source identity
+    method: external
+    reason: Use an isolated signed com.taomni.app.qa Linux build with disposable local development profiles approved through
+      session.create or session.duplicate. Verify use or replacement of a source, including an unselected source in the approved
+      group, blocks further disclosure. Test Vault lock, loss of main, task changes, expiry, detached windows, IME and actual
+      OS focus. Verify no capability on macOS and Windows. Do not log in or connect.
+  - check: Exercise the matching companion CLI and prove one-time page and name receipts
+    method: external
+    reason: Run orchestration_native_directory_worker_pages_then_selects_one_authorized_name on Linux with the isolated socket
+      and disposable data. Collect sanitized receipts for once-only pages, one matching name, stolen or stale cursors, crossed
+      leases, withdrawal, cancellation, lost replies, concurrent database edits, backup and restart. Inspect IPC, history
+      and logs for forbidden fields. Record exact runner, build and source SHA. Never archive names, purposes, addresses or
+      tokens. The CLI fixture cannot verify native owner gestures.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CHK-05
+- UI-CTL-01
+- UI-DLG-06
+- UI-FOC-02
+- UI-FRM-01
+- UI-FRM-02
+- UI-FRM-03
+- UI-I18N-01
+- UI-I18N-04
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-INP-09
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

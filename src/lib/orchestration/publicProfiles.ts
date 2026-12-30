@@ -1,11 +1,11 @@
 // A single ordered decision over two through eight owner-authorized sources.
 // A changed tail invalidates the whole offer. No partial result can be started.
 import {
-  candidate, current, key, ownKeys, profileGateway, reject,
+  current, key, maxProfiles, ownKeys, profileGateway, reject, selectedPage, validRows,
   type Available, type Catalog, type NameProjection, type ProfileAudience, type ProfileCandidate,
 } from "./publicProfileWire";
 
-export const maxProfiles = 8;
+export { maxProfiles };
 export interface ProfileGroup extends ProfileAudience {
   status: "review";
   review: string;
@@ -18,31 +18,10 @@ export const groupHistory = grouped.history;
 export const dismissGroup = grouped.dismiss;
 export const withdrawGroup = grouped.revoke;
 
-function validRows(rows: readonly Available[], low: number, high: number) {
-  return rows.length >= low && rows.length <= high
-    && rows.every((row) => candidate(row) && row.status === "matches" && !/lease-/i.test(row.name))
-    && new Set(rows.map((row) => row.operationId)).size === rows.length
-    && new Set(rows.map((row) => row.name.toLowerCase())).size === rows.length;
-}
-
 export async function groupPage(
   b: ProfileAudience, selected: readonly Available[], after?: ProfileCandidate,
 ): Promise<Catalog> {
-  if (!validRows(selected, 0, maxProfiles) || (after !== undefined && !candidate(after))) return reject();
-  const page = await grouped.list(b, after?.operationId ?? null);
-  const offered = page.items.filter((row): row is Available => row.status === "matches");
-  if (!validRows(offered, 0, 10)) return reject();
-  for (const row of page.items) {
-    if (after && (row.authorizedAtMs > after.authorizedAtMs || (row.authorizedAtMs === after.authorizedAtMs
-      && row.operationId >= after.operationId))) return reject();
-    const prior = selected.find((item) => item.operationId === row.operationId);
-    if (prior && (row.status !== "matches" || prior.name !== row.name
-      || prior.authorizedAtMs !== row.authorizedAtMs || prior.action !== row.action)) return reject();
-    if (!prior && row.status === "matches" && selected.some((item) => item.name.toLowerCase() === row.name.toLowerCase())) {
-      return reject();
-    }
-  }
-  return page;
+  return selectedPage(grouped, b, selected, after);
 }
 
 function verifyGroup(

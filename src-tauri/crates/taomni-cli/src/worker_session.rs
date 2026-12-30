@@ -15,6 +15,7 @@ mod workspace;
 use chat::CHAT;
 pub(super) use routing::supports;
 use web::{FOLLOW, SNAPSHOT};
+pub(crate) mod directory;
 mod foreign_key;
 mod indexes;
 mod language;
@@ -74,6 +75,9 @@ pub(super) fn parse(
     };
     if prefix != "orchestration" || command != name {
         return Err(invalid());
+    }
+    if directory::supports(name) {
+        return directory::parse(name, flags, args).ok_or_else(invalid);
     }
     let mut seen = std::collections::HashSet::new();
     let mut id = None;
@@ -341,6 +345,7 @@ fn status(item: &Value) -> bool {
                     | PUBLIC_TEXT
                     | public_name::ACTION
                     | public_names::ACTION
+                    | directory::ACTION
                     | OBJECT_SIZE
                     | OBJECT_VERIFY
                     | OBJECT_FIELDS
@@ -372,8 +377,11 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
         return false;
     }
     let body = &response["result"];
+    if expected["view"] == directory::VIEW {
+        return directory::valid(expected, body);
+    }
     match expected["action"].as_str() {
-        Some("session.list") => {
+        Some("session.list") if size(expected, 1) => {
             size(body, 1)
                 && body["items"]
                     .as_array()

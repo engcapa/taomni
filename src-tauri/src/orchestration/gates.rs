@@ -41,6 +41,46 @@ pub(crate) fn is_main_only_event(event: &OrchestrationEvent) -> bool {
     ) || (event.event_type.starts_with("approval.") && event.projection["desktopOnly"] == true)
 }
 
+// Keep the wire fields explicit and independent. A non-owner snapshot must
+// publish false without touching a catalog or probing a companion.
+fn project_worker_availability(settings: &mut Value, private_main: bool) {
+    use super::worker_sessions as workers;
+    for (key, action) in [
+        ("publicLinks", workers::FOLLOW),
+        ("publicDocuments", workers::SNAPSHOT),
+        ("localChat", workers::CHAT),
+        ("publicProfiles", workers::PUBLIC_PROFILES),
+        ("publicDirectory", workers::PUBLIC_DIRECTORY),
+        ("publicProfile", workers::PUBLIC_PROFILE),
+        ("workbookDifferences", workers::CELL_DIFFERENCES),
+        ("publicWordTable", workers::WORD_TABLE),
+        ("publicWorkbook", workers::CELLS),
+        ("publicNotes", workers::NOTE_READ),
+        ("objectSize", workers::OBJECT_SIZE),
+        ("objectList", workers::OBJECT_LIST),
+        ("objectVerify", workers::OBJECT_VERIFY),
+        ("objectFields", workers::OBJECT_FIELDS),
+        ("sshHealth", workers::TUNNEL_HEALTH),
+        ("sshRevision", workers::REVISION),
+        ("sftpVerify", workers::SFTP_VERIFY),
+        ("sftpText", workers::SFTP_TEXT),
+        ("sftpRelease", workers::SFTP_RELEASE),
+        ("postgresMetadata", workers::ACTION),
+        ("postgresIndexes", workers::PG_INDEXES),
+        ("postgresForeignKey", workers::PG_FOREIGN_KEY),
+        ("mysqlMetadata", workers::MYSQL),
+        ("mysqlIndexes", workers::MYSQL_INDEXES),
+        ("hbaseFlag", workers::HBASE_GET),
+        ("redisKeys", workers::REDIS_KEYS),
+        ("redisSetMembers", workers::REDIS_SET_MEMBERS),
+        ("redisHashFlags", workers::REDIS_HASH_FLAGS),
+        ("redisCounters", workers::REDIS_COUNTERS),
+        ("redisFlag", workers::REDIS_GET),
+    ] {
+        settings[key] = Value::Bool(private_main && workers::configured(action));
+    }
+}
+
 impl OrchestrationStore {
     pub fn create_gate(
         &mut self,
@@ -265,17 +305,13 @@ impl OrchestrationStore {
         let runs = self.list_runs_json()?;
         let mut tasks = self.list_tasks_json(None)?;
         let annotations = self.project_reviews(&mut tasks)?;
-        let approvals = self.list_approvals_for_window(
-            allow_main_private
-                && window_label == "main"
-                && !self.conn.is_readonly("main").unwrap_or(true),
-        )?;
+        let private_main = allow_main_private
+            && window_label == "main"
+            && !self.conn.is_readonly("main").unwrap_or(true);
+        let approvals = self.list_approvals_for_window(private_main)?;
         let questions = self.list_questions_json()?;
         let active_slots = self.active_slot_count()?;
-        let acp_peer = if allow_main_private
-            && window_label == "main"
-            && !self.conn.is_readonly("main").unwrap_or(true)
-        {
+        let acp_peer = if private_main {
             super::delegate_plan::project(self, &mut tasks);
             #[cfg(target_os = "linux")]
             self.project_interruptions(&mut tasks)?;
@@ -420,35 +456,33 @@ impl OrchestrationStore {
             .into_iter()
             .chain(super::acp_peer::offline_capabilities(acp_peer.as_ref()))
             .chain(
-                (allow_main_private
-                    && window_label == "main"
-                    && !self.conn.is_readonly("main").unwrap_or(true))
-                .then(|| {
-                    [
-                        #[cfg(target_os = "linux")]
-                        "delegate.alternateCoordinator".to_owned(),
-                        #[cfg(target_os = "linux")]
-                        "delegate.settledLeaf".to_owned(),
-                        #[cfg(target_os = "linux")]
-                        "delegate.closedBranch".to_owned(),
-                        #[cfg(target_os = "linux")]
-                        "model.geminiDialog".to_owned(),
-                        "billing.deliveryPickup".to_owned(),
-                        "usage.dispatchAttribution".to_owned(),
-                        #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]
-                        "acp.turnDocument".to_owned(),
-                        #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]
-                        "acp.turnDocumentSeries".to_owned(),
-                        #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]
-                        "acp.turnWorkspace".to_owned(),
-                        "pr.checks".to_owned(),
-                        "pr.refresh".to_owned(),
-                        "pr.feedback".to_owned(),
-                        "pr.actionsTail".to_owned(),
-                    ]
-                })
-                .into_iter()
-                .flatten(),
+                private_main
+                    .then(|| {
+                        [
+                            #[cfg(target_os = "linux")]
+                            "delegate.alternateCoordinator".to_owned(),
+                            #[cfg(target_os = "linux")]
+                            "delegate.settledLeaf".to_owned(),
+                            #[cfg(target_os = "linux")]
+                            "delegate.closedBranch".to_owned(),
+                            #[cfg(target_os = "linux")]
+                            "model.geminiDialog".to_owned(),
+                            "billing.deliveryPickup".to_owned(),
+                            "usage.dispatchAttribution".to_owned(),
+                            #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]
+                            "acp.turnDocument".to_owned(),
+                            #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]
+                            "acp.turnDocumentSeries".to_owned(),
+                            #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]
+                            "acp.turnWorkspace".to_owned(),
+                            "pr.checks".to_owned(),
+                            "pr.refresh".to_owned(),
+                            "pr.feedback".to_owned(),
+                            "pr.actionsTail".to_owned(),
+                        ]
+                    })
+                    .into_iter()
+                    .flatten(),
             )
             .collect(),
             generation: self.generation.clone(),
@@ -457,89 +491,26 @@ impl OrchestrationStore {
             tasks,
             approvals,
             questions,
-            settings: json!({
-                "maxConcurrentSlots": self.max_concurrent_slots,
-                "activeSlots": active_slots,
-                "ptyPresets":if allow_main_private && window_label=="main" && !self.conn.is_readonly("main").unwrap_or(true){
-                    super::pty_catalog::projection()
-                }else{Vec::new()},
-                "publicLinks":allow_main_private && window_label=="main"
-                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::FOLLOW),
-                "publicDocuments":allow_main_private && window_label=="main"
-                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::SNAPSHOT),
-                "localChat":allow_main_private && window_label=="main"
-                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::CHAT),
-                "publicProfiles":allow_main_private && window_label=="main"
-                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::PUBLIC_PROFILES),
-                "publicProfile":allow_main_private && window_label=="main"
-                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::PUBLIC_PROFILE),
-                "workbookDifferences":allow_main_private && window_label=="main"
-                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::CELL_DIFFERENCES),
-                "publicWordTable":allow_main_private && window_label=="main"
-                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::WORD_TABLE),
-                "publicWorkbook":allow_main_private && window_label=="main"
-                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::CELLS),
-                "publicNotes":allow_main_private && window_label=="main"
-                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::NOTE_READ),
-                "publicHeader":allow_main_private && window_label=="main" && !self.conn.is_readonly("main").unwrap_or(true)
-                    && super::worker_sessions::workspace::header_available(),
-                "publicHeaders":allow_main_private && window_label=="main" && !self.conn.is_readonly("main").unwrap_or(true)
-                    && super::worker_sessions::workspace::header_available(),
-                "headerNavigation":allow_main_private && window_label=="main" && !self.conn.is_readonly("main").unwrap_or(true)
-                    && super::worker_sessions::workspace::header_available(),
-                "headerDiscovery":allow_main_private && window_label=="main" && !self.conn.is_readonly("main").unwrap_or(true)
-                    && super::worker_sessions::workspace::header_available(),
-                "publicRename":allow_main_private && window_label=="main" && !self.conn.is_readonly("main").unwrap_or(true)
-                    && super::worker_sessions::workspace::header_available(),
-                "debugCStep":allow_main_private && window_label=="main" && !self.conn.is_readonly("main").unwrap_or(true)
-                    && super::worker_sessions::workspace::debug_available(),
-                "debugCSteps":allow_main_private && window_label=="main" && !self.conn.is_readonly("main").unwrap_or(true)
-                    && super::worker_sessions::workspace::debug_available(),
-                "workspaceActions":if allow_main_private && window_label=="main" && !self.conn.is_readonly("main").unwrap_or(true) {
-                    super::worker_sessions::workspace_actions()
-                }else{Vec::new()},
-                "objectSize":allow_main_private && window_label=="main"
-                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::OBJECT_SIZE),
-                "objectList":allow_main_private && window_label=="main"
-                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::OBJECT_LIST),
-                "objectVerify":allow_main_private && window_label=="main"
-                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::OBJECT_VERIFY),
-                "objectFields":allow_main_private && window_label=="main"
-                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::OBJECT_FIELDS),
-                "sshHealth":allow_main_private && window_label=="main"
-                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::TUNNEL_HEALTH),
-                "sshRevision":allow_main_private && window_label=="main"
-                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::REVISION),
-                "sftpVerify":allow_main_private && window_label=="main"
-                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::SFTP_VERIFY),
-                "sftpText":allow_main_private && window_label=="main"
-                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::SFTP_TEXT),
-                "sftpRelease":allow_main_private && window_label=="main"
-                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::SFTP_RELEASE),
-                "postgresMetadata":allow_main_private && window_label=="main"
-                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::ACTION),
-                "postgresIndexes":allow_main_private && window_label=="main"
-                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::PG_INDEXES),
-                "postgresForeignKey":allow_main_private && window_label=="main"
-                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::PG_FOREIGN_KEY),
-                "mysqlMetadata":allow_main_private && window_label=="main"
-                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::MYSQL),
-                "mysqlIndexes":allow_main_private && window_label=="main"
-                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::MYSQL_INDEXES),
-                "hbaseFlag":allow_main_private && window_label=="main"
-                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::HBASE_GET),
-                "redisKeys":allow_main_private && window_label=="main"
-                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::REDIS_KEYS),
-                "redisSetMembers":allow_main_private && window_label=="main"
-                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::REDIS_SET_MEMBERS),
-                "redisHashFlags":allow_main_private && window_label=="main"
-                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::REDIS_HASH_FLAGS),
-                "redisCounters":allow_main_private && window_label=="main"
-                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::REDIS_COUNTERS),
-                "redisFlag":allow_main_private && window_label=="main"
-                    && !self.conn.is_readonly("main").unwrap_or(true) && super::worker_sessions::configured(super::worker_sessions::REDIS_GET),
-                "acpV2Peer":acp_peer
-            }),
+            settings: {
+                let header = private_main && super::worker_sessions::workspace::header_available();
+                let debug = private_main && super::worker_sessions::workspace::debug_available();
+                let mut settings = json!({
+                    "maxConcurrentSlots": self.max_concurrent_slots,
+                    "activeSlots": active_slots,
+                    "ptyPresets": if private_main {super::pty_catalog::projection()} else {Vec::new()},
+                    "publicHeader": header,
+                    "publicHeaders": header,
+                    "headerNavigation": header,
+                    "headerDiscovery": header,
+                    "publicRename": header,
+                    "debugCStep": debug,
+                    "debugCSteps": debug,
+                    "workspaceActions": if private_main {super::worker_sessions::workspace_actions()} else {Vec::new()},
+                    "acpV2Peer": acp_peer
+                });
+                project_worker_availability(&mut settings, private_main);
+                settings
+            },
         })
     }
 

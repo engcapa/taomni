@@ -1,0 +1,741 @@
+id: TC-AGENT-SESSIONS-01
+title: Reject stale development directories and recover only from verified receipts
+description: Exercise all deletion positions, task changes, stale data and uncertainty. Browser fixtures illustrate renderer
+  outcomes. Require independent native evidence that no name, source or cursor escapes the approved scope.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=session-directory
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-agent-sessions-01
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sessions-dir-open"]:enabled'
+- click: '[data-testid="fleet-sessions-dir-open"]'
+- wait_for: '[data-testid="fleet-sessions-dir-source"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000004000
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: frontend
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000003997
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: api
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000003996
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: docs
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000003995
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: admin
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000003994
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: preview
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000003993
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: testing
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000003992
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: monitoring
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000003991
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: sandbox
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- click: '[data-testid="fleet-sessions-dir-remove-8"]'
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-count"]'
+    contains: 7 of 8
+- click: '[data-testid="fleet-sessions-dir-remove-7"]'
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-count"]'
+    contains: 6 of 8
+- click: '[data-testid="fleet-sessions-dir-remove-6"]'
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-count"]'
+    contains: 5 of 8
+- click: '[data-testid="fleet-sessions-dir-remove-5"]'
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-count"]'
+    contains: 4 of 8
+- click: '[data-testid="fleet-sessions-dir-remove-4"]'
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-count"]'
+    contains: 3 of 8
+- click: '[data-testid="fleet-sessions-dir-remove-3"]'
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-count"]'
+    contains: 2 of 8
+- click: '[data-testid="fleet-sessions-dir-remove-2"]'
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-count"]'
+    contains: 1 of 8
+- click: '[data-testid="fleet-sessions-dir-remove-1"]'
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-count"]'
+    contains: 0 of 8
+- assert_disabled: '[data-testid="fleet-sessions-dir-preview"]'
+- click: '[data-testid="fleet-sessions-dir-dismiss"]'
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-history"]'
+    contains: No decisions
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-sessions-dir-open"]'
+- wait_for: '[data-testid="fleet-sessions-dir-source"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000004000
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: frontend
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000003997
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: api
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- click: '[data-testid="fleet-sessions-dir-preview"]'
+- wait_for: '[data-testid="fleet-sessions-dir-review"]'
+- click: '[data-testid="fleet-sessions-dir-agree-1"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- wait_for: '[data-testid="fleet-sessions-dir-open"]:enabled'
+- assert_not_visible: '[data-testid="fleet-sessions-dir-review"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sessions-dir-open"]:enabled'
+- assert_not_visible: '[data-testid="fleet-sessions-dir-one"]'
+- open: ${cfg.app.base_url}/?fleetFixture=session-directory&dirDelay=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sessions-dir-open"]:enabled'
+- click: '[data-testid="fleet-sessions-dir-open"]'
+- wait_for: '[data-testid="fleet-sessions-dir-source"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000004000
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: frontend
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000003997
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: api
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- click: '[data-testid="fleet-sessions-dir-preview"]'
+- wait_for: '[data-testid="fleet-sessions-dir-busy"]'
+- assert_disabled: '[data-testid="fleet-sessions-dir-preview"]'
+- click: '[data-testid="fleet-sessions-dir-dismiss"]'
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-notice"]'
+    contains: Directory review discarded
+- assert_not_visible: '[data-testid="fleet-sessions-dir-allow"]'
+- open: ${cfg.app.base_url}/?fleetFixture=session-directory&dirCorrupt=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sessions-dir-open"]:enabled'
+- click: '[data-testid="fleet-sessions-dir-open"]'
+- wait_for: '[data-testid="fleet-sessions-dir-source"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000004000
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: frontend
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000003997
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: api
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- click: '[data-testid="fleet-sessions-dir-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-notice"]'
+    contains: Select the sessions again
+- assert_not_visible: '[data-testid="fleet-sessions-dir-review"]'
+- open: ${cfg.app.base_url}/?fleetFixture=session-directory&dirChanged=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sessions-dir-open"]:enabled'
+- click: '[data-testid="fleet-sessions-dir-open"]'
+- wait_for: '[data-testid="fleet-sessions-dir-source"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000004000
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: frontend
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000003997
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: api
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- click: '[data-testid="fleet-sessions-dir-preview"]'
+- wait_for: '[data-testid="fleet-sessions-dir-review"]'
+- wait_for: '[data-testid="fleet-sessions-dir-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-notice"]'
+    contains: Select the sessions again
+- assert_not_visible: '[data-testid="fleet-sessions-dir-review"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=session-directory&dirLost=1&dirRevokeLost=1&dirUnknownPages=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sessions-dir-open"]:enabled'
+- click: '[data-testid="fleet-sessions-dir-open"]'
+- wait_for: '[data-testid="fleet-sessions-dir-source"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000004000
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: frontend
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000003997
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: api
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- click: '[data-testid="fleet-sessions-dir-preview"]'
+- wait_for: '[data-testid="fleet-sessions-dir-review"]'
+- click: '[data-testid="fleet-sessions-dir-agree-1"]'
+- click: '[data-testid="fleet-sessions-dir-agree-2"]'
+- assert_disabled: '[data-testid="fleet-sessions-dir-allow"]'
+- click: '[data-testid="fleet-sessions-dir-one"]'
+- click: '[data-testid="fleet-sessions-dir-allow"]'
+- wait_for: '[data-testid="fleet-sessions-dir-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-notice"]'
+    contains: The result is uncertain
+- assert_disabled: '[data-testid="fleet-sessions-dir-open"]'
+- click: '[data-testid="fleet-sessions-dir-refresh"]'
+- wait_for: '[data-testid="fleet-sessions-dir-revoke"]'
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-history"]'
+    contains: page records could not be verified
+- click: '[data-testid="fleet-sessions-dir-revoke"]'
+- wait_for: '[data-testid="fleet-sessions-dir-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-notice"]'
+    contains: The result is uncertain
+- click: '[data-testid="fleet-sessions-dir-refresh"]'
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-history"]'
+    contains: Access withdrawn
+- open: ${cfg.app.base_url}/?fleetFixture=session-directory&dirConsumed=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sessions-dir-open"]:enabled'
+- click: '[data-testid="fleet-sessions-dir-open"]'
+- wait_for: '[data-testid="fleet-sessions-dir-source"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000004000
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: frontend
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000003997
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: api
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- click: '[data-testid="fleet-sessions-dir-preview"]'
+- wait_for: '[data-testid="fleet-sessions-dir-review"]'
+- click: '[data-testid="fleet-sessions-dir-agree-1"]'
+- click: '[data-testid="fleet-sessions-dir-agree-2"]'
+- assert_disabled: '[data-testid="fleet-sessions-dir-allow"]'
+- click: '[data-testid="fleet-sessions-dir-one"]'
+- click: '[data-testid="fleet-sessions-dir-allow"]'
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-history"]'
+    contains: One name released
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-history"]'
+    contains: Delivery to the Worker is unconfirmed
+- assert_not_visible: '[data-testid="fleet-sessions-dir-review"]'
+- assert_not_visible: '[data-testid="fleet-sessions-dir-revoke"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Remove every selected row and discard the edit without creating a grant.
+    ui_standard:
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-SEL-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-03
+    - UI-KEY-01
+    - UI-FRM-01
+    - UI-FRM-02
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 13
+    - 15
+    - 17
+    - 19
+    - 20
+    - 21
+    - 22
+    - 23
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 29
+    - 30
+    - 31
+    - 32
+    - 33
+    - 34
+    - 35
+    - 36
+    - 37
+    - 38
+    - 39
+    - 40
+    - 41
+    - 42
+    - 43
+    - 45
+    - 47
+    - 49
+    - 51
+    - 53
+    - 55
+    - 57
+    - 60
+    checkpoints:
+    - step: 2
+      expectation: The isolated profile is ready.
+    - step: 7
+      expectation: The empty QA profile can start the Vault.
+    - step: 9
+      expectation: The existing Vault setup opens.
+    - step: 11
+      expectation: The QA Vault is unlocked.
+    - step: 14
+      expectation: The directory task is available.
+    - step: 16
+      expectation: The active Worker can receive one new review.
+    - step: 18
+      expectation: The directory editor is available.
+    - step: 44
+      expectation: Removing row 8 reduces the count by one.
+    - step: 46
+      expectation: Removing row 7 reduces the count by one.
+    - step: 48
+      expectation: Removing row 6 reduces the count by one.
+    - step: 50
+      expectation: Removing row 5 reduces the count by one.
+    - step: 52
+      expectation: Removing row 4 reduces the count by one.
+    - step: 54
+      expectation: Removing row 3 reduces the count by one.
+    - step: 56
+      expectation: Removing row 2 reduces the count by one.
+    - step: 58
+      expectation: Removing row 1 reduces the count by one.
+    - step: 59
+      expectation: An empty selection cannot be approved.
+    - step: 61
+      expectation: Dropping the editor creates no grant.
+    - step: 62
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 14
+    - 16
+    - 18
+    - 44
+    - 46
+    - 48
+    - 50
+    - 52
+    - 54
+    - 56
+    - 58
+    - 59
+    - 61
+    - 62
+  - id: R2
+    requirement: Clear old reviews on task changes and reject delayed, malformed or changing originals.
+    ui_standard:
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-FOC-02
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-SEL-01
+    - UI-CHK-01
+    - UI-CHK-02
+    actions:
+    - 63
+    - 65
+    - 66
+    - 67
+    - 68
+    - 69
+    - 70
+    - 71
+    - 73
+    - 74
+    - 77
+    - 80
+    - 81
+    - 83
+    - 85
+    - 87
+    - 88
+    - 89
+    - 90
+    - 91
+    - 92
+    - 93
+    - 96
+    - 99
+    - 100
+    - 102
+    - 104
+    - 106
+    - 107
+    - 108
+    - 109
+    - 110
+    - 111
+    - 112
+    - 115
+    - 116
+    - 118
+    - 120
+    - 122
+    - 123
+    - 124
+    - 125
+    - 126
+    - 127
+    - 128
+    checkpoints:
+    - step: 64
+      expectation: The local owner can choose approved development profiles.
+    - step: 72
+      expectation: Both public choices are displayed for review.
+    - step: 75
+      expectation: The active Worker can receive one new review.
+    - step: 76
+      expectation: A different Worker never inherits an old review.
+    - step: 78
+      expectation: The active Worker can receive one new review.
+    - step: 79
+      expectation: Switching back does not restore an approval.
+    - step: 82
+      expectation: The directory task is available.
+    - step: 84
+      expectation: The active Worker can receive one new review.
+    - step: 86
+      expectation: The local owner can choose approved development profiles.
+    - step: 94
+      expectation: A slow verification is pending.
+    - step: 95
+      expectation: An in-flight request cannot be repeated.
+    - step: 97
+      expectation: Cancellation clears the pending selection.
+    - step: 98
+      expectation: No late reply can authorize access.
+    - step: 101
+      expectation: The directory task is available.
+    - step: 103
+      expectation: The active Worker can receive one new review.
+    - step: 105
+      expectation: The local owner can choose approved development profiles.
+    - step: 113
+      expectation: The original order must match exactly.
+    - step: 114
+      expectation: No partially matched name is displayed.
+    - step: 117
+      expectation: The directory task is available.
+    - step: 119
+      expectation: The active Worker can receive one new review.
+    - step: 121
+      expectation: The local owner can choose approved development profiles.
+    - step: 129
+      expectation: Both public choices are displayed for review.
+    - step: 130
+      expectation: A changed source invalidates the original review.
+    - step: 131
+      expectation: A stale group cannot be submitted.
+    - step: 132
+      expectation: The owner must start a fresh review.
+    - step: 133
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 64
+    - 72
+    - 75
+    - 76
+    - 78
+    - 79
+    - 82
+    - 84
+    - 86
+    - 94
+    - 95
+    - 97
+    - 98
+    - 101
+    - 103
+    - 105
+    - 113
+    - 114
+    - 117
+    - 119
+    - 121
+    - 129
+    - 130
+    - 131
+    - 132
+    - 133
+  - id: R3
+    requirement: Recover unknown replies by reading history and distinguish a consumed name from a confirmed receipt.
+    ui_standard:
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-FOC-02
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    actions:
+    - 134
+    - 135
+    - 137
+    - 139
+    - 141
+    - 142
+    - 143
+    - 144
+    - 145
+    - 146
+    - 147
+    - 149
+    - 150
+    - 152
+    - 153
+    - 157
+    - 160
+    - 163
+    - 165
+    - 166
+    - 168
+    - 170
+    - 172
+    - 173
+    - 174
+    - 175
+    - 176
+    - 177
+    - 178
+    - 180
+    - 181
+    - 183
+    - 184
+    checkpoints:
+    - step: 136
+      expectation: The directory task is available.
+    - step: 138
+      expectation: The active Worker can receive one new review.
+    - step: 140
+      expectation: The local owner can choose approved development profiles.
+    - step: 148
+      expectation: Both public choices are displayed for review.
+    - step: 151
+      expectation: The recipient still requires confirmation.
+    - step: 154
+      expectation: The grant response was lost.
+    - step: 155
+      expectation: The original approval must not be repeated.
+    - step: 156
+      expectation: The lost receipt blocks another disclosure.
+    - step: 158
+      expectation: Explicit readback finds the pending grant.
+    - step: 159
+      expectation: Unknown page history cannot be reported as zero.
+    - step: 161
+      expectation: The cancellation response was lost.
+    - step: 162
+      expectation: The owner must check the original dispatch.
+    - step: 164
+      expectation: History resolves the withdrawal without retrying it.
+    - step: 167
+      expectation: The directory task is available.
+    - step: 169
+      expectation: The active Worker can receive one new review.
+    - step: 171
+      expectation: The local owner can choose approved development profiles.
+    - step: 179
+      expectation: Both public choices are displayed for review.
+    - step: 182
+      expectation: The recipient still requires confirmation.
+    - step: 185
+      expectation: A released name is distinct from a pending choice.
+    - step: 186
+      expectation: A release does not prove receipt.
+    - step: 187
+      expectation: No shared label returns to history.
+    - step: 188
+      expectation: Consumed items cannot be recalled.
+    - step: 189
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 136
+    - 138
+    - 140
+    - 148
+    - 151
+    - 154
+    - 155
+    - 156
+    - 158
+    - 159
+    - 161
+    - 162
+    - 164
+    - 167
+    - 169
+    - 171
+    - 179
+    - 182
+    - 185
+    - 186
+    - 187
+    - 188
+    - 189
+  visual:
+  - check: Review the inline owner panel and existing plan dialog in English and Chinese
+    method: manual
+    reason: Use both themes and font-size endpoints of 10 and 18 px. Check narrow detail widths, labels, control spacing,
+      24 px targets and wrapping of mixed-direction names. Use Tab, Shift+Tab, arrows, Space, Enter, Escape and IME. Check
+      focus after cancellation, refresh and approval. No new dialog or accelerator.
+  native:
+  - check: Confirm real owner authorization and source identity
+    method: external
+    reason: Use an isolated signed com.taomni.app.qa Linux build with disposable local development profiles approved through
+      session.create or session.duplicate. Verify use or replacement of a source, including an unselected source in the approved
+      group, blocks further disclosure. Test Vault lock, loss of main, task changes, expiry, detached windows, IME and actual
+      OS focus. Verify no capability on macOS and Windows. Do not log in or connect.
+  - check: Exercise the matching companion CLI and prove one-time page and name receipts
+    method: external
+    reason: Run orchestration_native_directory_worker_pages_then_selects_one_authorized_name on Linux with the isolated socket
+      and disposable data. Collect sanitized receipts for once-only pages, one matching name, stolen or stale cursors, crossed
+      leases, withdrawal, cancellation, lost replies, concurrent database edits, backup and restart. Inspect IPC, history
+      and logs for forbidden fields. Record exact runner, build and source SHA. Never archive names, purposes, addresses or
+      tokens. The CLI fixture cannot verify native owner gestures.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CTL-01
+- UI-FOC-02
+- UI-FRM-01
+- UI-FRM-02
+- UI-I18N-01
+- UI-I18N-04
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-KEY-01
+- UI-SEL-01

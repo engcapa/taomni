@@ -6,6 +6,8 @@ pub(crate) fn supports(command: &str) -> bool {
             | "session-get"
             | "session-public-name"
             | "session-public-names"
+            | "session-directory-list"
+            | "session-directory-get"
             | "postgres-describe"
             | "postgres-indexes"
             | "postgres-foreign-key"

@@ -84,6 +84,7 @@ pub(super) const CHAT: &str = "llm.chat";
 pub(crate) const WORKBOOK: &str = "orchestration_workbook_session";
 pub(super) const PUBLIC_PROFILE: &str = "session.read_public_profile";
 pub(super) const PUBLIC_PROFILES: &str = "session.read_public_profiles";
+pub(super) const PUBLIC_DIRECTORY: &str = "session.read_public_directory";
 pub(super) const WORD_TABLE: &str = "viewer.read_public_docx_table";
 pub(super) const CELL_DIFFERENCES: &str = "viewer.compare_public_xlsx";
 pub(super) const CELLS: &str = "viewer.read_public_xlsx";
@@ -167,6 +168,7 @@ pub(super) fn configured(action: &str) -> bool {
                 | Scope::WordTable
                 | Scope::PublicProfile
                 | Scope::PublicProfiles
+                | Scope::PublicDirectory
         )
     {
         return cfg!(target_os = "linux");
@@ -330,6 +332,7 @@ impl Manager {
                     | Scope::WordTable
                     | Scope::PublicProfile
                     | Scope::PublicProfiles
+                    | Scope::PublicDirectory
             ) && active.values().any(|other| {
                 other.approval.access.scope.command() == op.approval.access.scope.command()
             }))
@@ -378,7 +381,7 @@ impl Operation {
             expires.min(now.saturating_add(tunnel::TTL_MS))
         } else if matches!(
             review.access.scope,
-            Scope::PublicProfile | Scope::PublicProfiles
+            Scope::PublicProfile | Scope::PublicProfiles | Scope::PublicDirectory
         ) {
             expires.min(review.expires)
         } else if let Resource::Workbook(book) = &review.resource {
@@ -475,7 +478,12 @@ impl Operation {
         }
         self.approval.check()?;
         let scope = self.approval.access.scope;
-        if scope.bound_selection() || matches!(scope, Scope::TunnelHealth | Scope::Debug) {
+        if scope.bound_selection()
+            || matches!(
+                scope,
+                Scope::TunnelHealth | Scope::Debug | Scope::PublicDirectory
+            )
+        {
             let owner = self.approval.owner.upgrade().ok_or_else(denied)?;
             let store = owner.store_guard()?;
             let ready = self.data.lock().map_err(|_| denied())?.is_some();

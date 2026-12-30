@@ -15,6 +15,7 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                     | "session.get"
                     | PUBLIC_PROFILE
                     | PUBLIC_PROFILES
+                    | PUBLIC_DIRECTORY
                     | ACTION
                     | PG_INDEXES
                     | PG_FOREIGN_KEY
@@ -75,6 +76,8 @@ impl OrchestrationService {
         if !list && !Uuid::parse_str(op_id).is_ok_and(|u| !u.is_nil() && u.to_string() == op_id) {
             return Err(denied());
         }
+        let directory = request.params["view"] == "publicDevelopmentDirectory";
+        let page = directory && request.params["action"] == "session.list";
         let op = {
             let s = self.store_guard()?;
             admission::authorize(&s, actor, request)?;
@@ -104,8 +107,14 @@ impl OrchestrationService {
             if let Some(view) = op.approval.resource.claim_view() {
                 claim["view"] = json!(view);
             }
-            if !list && !get && request.params != claim {
-                return Err(denied());
+            if !list && !get {
+                if op.approval.access.scope == Scope::PublicDirectory {
+                    if !directory || (!page && request.params["action"] != "session.get") {
+                        return Err(denied());
+                    }
+                } else if request.params != claim {
+                    return Err(denied());
+                }
             }
             if !list && op_id != op.id {
                 return Err(denied());
@@ -145,6 +154,17 @@ impl OrchestrationService {
                     return Ok((s.watermark_seq().map_err(|_|denied())?,body));
                 }
                 let output=data.as_ref().ok_or_else(denied)?;
+                #[cfg(target_os="linux")]
+                if access.scope==Scope::PublicDirectory {
+                    let Resource::PublicProfile(input)=&approval.resource else{return Err(denied())};
+                    let answer=self.with_owner_subscription(input.subscriber(),||{
+                        input.deliver_directory(s,&op,output,&request.params)
+                    })?;
+                    if !page {data.take();}
+                    return Ok(answer);
+                }
+                #[cfg(not(target_os="linux"))]
+                if access.scope==Scope::PublicDirectory {return Err(denied());}
                 #[cfg(target_os="linux")]
                 if access.scope==Scope::SftpPublicText {
                     op.public_text_current(s,output,true)?;
@@ -203,9 +223,30 @@ impl OrchestrationService {
                 Ok((seq,answer))
             })
         })?;
-        if !list && !get {
+        if !list && !get && !page {
             op.cancel();
             self.worker_sessions.release(&op);
+        }
+        #[cfg(target_os = "linux")]
+        if access.scope == Scope::PublicDirectory {
+            let Resource::PublicProfile(input) = &approval.resource else {
+                return Err(denied());
+            };
+            // Do not invert the review, store, authority and subscription order.
+            // A lost response after durable release is never replayable.
+            return approval.while_current(|| {
+                let store = self.store_guard()?;
+                admission::authorize(&store, actor, request)?;
+                access.verify(self, &store)?;
+                access.worker(actor)?;
+                let consumed = !(list || get || page);
+                if !consumed && op.stop.is_cancelled() {
+                    return Err(denied());
+                }
+                input.verify_with_state(self, &store, access, consumed)?;
+                let _guard = self.authority_guard(access.scope.command(), vault)?;
+                self.with_owner_subscription(input.subscriber(), || Ok(response))
+            });
         }
         let _guard = self.authority_guard(access.scope.command(), vault)?;
         #[cfg(target_os = "linux")]

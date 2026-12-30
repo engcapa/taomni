@@ -395,6 +395,10 @@ pub(super) fn mint_dispatch_grant(
                   AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='worktree:read')
                   THEN '["local:workspace","local:public-session-names"]'
                 WHEN json_array_length(t.requested_scope_json)=2
+                  AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='session.read_public_directory')
+                  AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='worktree:read')
+                  THEN '["local:workspace","local:public-session-directory"]'
+                WHEN json_array_length(t.requested_scope_json)=2
                   AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='viewer.read_public_docx_table')
                   AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='worktree:read')
                   THEN '["local:workspace","local:public-word-table"]'

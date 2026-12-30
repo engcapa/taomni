@@ -444,6 +444,8 @@ async fn r766_list_and_get_return_only_operation_status_until_exactly_one_public
     );
 }
 
+#[path = "public_directory_flows.rs"]
+mod directory;
 #[path = "public_profile_group.rs"]
 mod group;
 #[path = "public_profile_hosted.rs"]

@@ -1,10 +1,11 @@
 //! Separate owner decisions can disclose one eligible name or one exact group to
-//! one active Worker. No list of saved session IDs, addresses, credentials
+//! one active Worker. The independent directory permits one choice using
+//! owner-selected categories. No list of saved session IDs, addresses, credentials
 //! or connection capability is ever sent to that Worker.
 use super::*;
 use crate::orchestration::worker_sessions::{
-    Access, Failure, Operation, PUBLIC_PROFILE, PUBLIC_PROFILES, Projection, Resource, Review,
-    Scope, receipts,
+    Access, Failure, Operation, PUBLIC_DIRECTORY, PUBLIC_PROFILE, PUBLIC_PROFILES, Projection,
+    Resource, Review, Scope, receipts,
 };
 use tokio_util::sync::CancellationToken;
 
@@ -44,6 +45,18 @@ enum Command {
         confirmed: bool,
         #[serde(deserialize_with = "group::bounded")]
         approved: Vec<group::Choice>,
+        preview_digest: String,
+    },
+    ReviewDirectory {
+        #[serde(deserialize_with = "group::bounded")]
+        targets: Vec<input::Target>,
+    },
+    StartDirectory {
+        review: String,
+        confirmed: bool,
+        single_choice: bool,
+        #[serde(deserialize_with = "group::bounded")]
+        approved: Vec<input::DirectoryChoice>,
         preview_digest: String,
     },
     Check {
@@ -141,7 +154,14 @@ impl Request {
         Ok(json!({"status":"dismissed","review":ticket}))
     }
 
-    fn preview(&self, ctx: &Owner<'_>, slot: &Slot, scope: Scope, ids: &[String]) -> Result<Value> {
+    fn preview(
+        &self,
+        ctx: &Owner<'_>,
+        slot: &Slot,
+        scope: Scope,
+        ids: &[String],
+        directory: Option<&[input::Target]>,
+    ) -> Result<Value> {
         if !group::valid_ids(scope, ids)
             || ctx
                 .service
@@ -153,7 +173,7 @@ impl Request {
         }
         let access = self.live(ctx, scope)?;
         self.dismiss(ctx, slot, scope, None)?;
-        let input = Input::capture(ctx, access, self.context.clone(), ids)?;
+        let input = Input::capture(ctx, access, self.context.clone(), ids, directory)?;
         let answer = input.preview(ctx)?;
         let approval = input.review(ctx);
         approval.check()?;
@@ -189,9 +209,11 @@ impl Request {
         if !bound {
             return Err(denied());
         }
-        Ok(
-            json!({"status":"history","items":receipts::matching_history(&s,&self.task_id,[scope.action()])?}),
-        )
+        let mut items = receipts::matching_history(&s, &self.task_id, [scope.action()])?;
+        if scope == Scope::PublicDirectory {
+            input::add_progress(&s, &mut items)?;
+        }
+        Ok(json!({"status":"history","items":items}))
     }
 
     fn cancel(&self, ctx: &Owner<'_>, scope: Scope, id: &str) -> Result<Value> {
@@ -235,6 +257,10 @@ impl Request {
         self.scoped(ctx, slot, Scope::PublicProfiles)
     }
 
+    pub(super) fn execute_directory(&self, ctx: &Owner<'_>, slot: &Slot) -> Result<Value> {
+        self.scoped(ctx, slot, Scope::PublicDirectory)
+    }
+
     fn launch(ctx: &Owner<'_>, approval: Arc<Review>, review: &str) -> Result<Value> {
         let op = Operation::new(approval)?;
         op.start(ctx.service)?;
@@ -259,21 +285,29 @@ impl Request {
                 let access = self.live(ctx, scope)?;
                 self.dismiss(ctx, slot, scope, None)?;
                 let db = Database::read_only(ctx)?;
-                let result =
-                    ledger::candidates(ctx, &db, after.as_deref(), scope == Scope::PublicProfiles)?;
+                let result = ledger::candidates(
+                    ctx,
+                    &db,
+                    after.as_deref(),
+                    matches!(scope, Scope::PublicProfiles | Scope::PublicDirectory),
+                )?;
                 access.verify_current(self.live(ctx, scope)?)?;
                 db.current(ctx)?;
                 result
             }
             Command::Review {
                 profile_operation_id,
-            } if scope == Scope::PublicProfile => {
-                self.preview(ctx, slot, scope, std::slice::from_ref(profile_operation_id))?
-            }
+            } if scope == Scope::PublicProfile => self.preview(
+                ctx,
+                slot,
+                scope,
+                std::slice::from_ref(profile_operation_id),
+                None,
+            )?,
             Command::ReviewNames {
                 profile_operation_ids,
             } if scope == Scope::PublicProfiles => {
-                self.preview(ctx, slot, scope, profile_operation_ids)?
+                self.preview(ctx, slot, scope, profile_operation_ids, None)?
             }
             Command::StartNames {
                 review,
@@ -286,6 +320,27 @@ impl Request {
                     return Err(denied());
                 }
                 subject(&approval)?.approve_names(ctx, approved, preview_digest)?;
+                Self::launch(ctx, approval, review)?
+            }
+            Command::ReviewDirectory { targets } if scope == Scope::PublicDirectory => {
+                let ids = targets
+                    .iter()
+                    .map(|target| target.profile_operation_id.clone())
+                    .collect::<Vec<_>>();
+                self.preview(ctx, slot, scope, &ids, Some(targets))?
+            }
+            Command::StartDirectory {
+                review,
+                confirmed,
+                single_choice,
+                approved,
+                preview_digest,
+            } if scope == Scope::PublicDirectory => {
+                let approval = self.pending(ctx, slot, scope, review, true)?;
+                if !*confirmed || !*single_choice {
+                    return Err(denied());
+                }
+                subject(&approval)?.approve_directory(ctx, approved, preview_digest)?;
                 Self::launch(ctx, approval, review)?
             }
             Command::Check { review } => {
@@ -309,6 +364,8 @@ impl Request {
             }
             Command::Review { .. }
             | Command::ReviewNames { .. }
+            | Command::ReviewDirectory { .. }
+            | Command::StartDirectory { .. }
             | Command::Start { .. }
             | Command::StartNames { .. } => return Err(denied()),
             Command::Dismiss { review } => self.dismiss(ctx, slot, scope, review.as_deref())?,
