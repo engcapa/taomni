@@ -209,7 +209,7 @@ impl Member {
             || issued >= closing
             || closing > now
             || now >= self.end
-            || s.budget_scope_has_unresolved_actor(account)?
+            || s.restricted_actor_unresolved(account, run_scope, &self.key)?
         {
             return Err(reset_required());
         }

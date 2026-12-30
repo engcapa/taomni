@@ -3996,13 +3996,17 @@
 - `[data-testid="fleet-limited-progress"]` — display [optional] — F-WS-6.fleet-limited-progress
 - `[data-testid="fleet-limited-continue"]` — interactive [optional] — F-WS-6.fleet-limited-continue
 - `[data-testid="fleet-limited-summary"]` — display [optional] — F-WS-6.fleet-limited-summary
+- `[data-testid="fleet-limited-mixed"]` — interactive [optional] — F-WS-6.fleet-limited-mixed
+- `[data-testid="fleet-mixed-scope"]` — display [optional] — F-WS-6.fleet-mixed-scope
 - `[data-testid="fleet-limited-subset"]` — interactive [optional] — F-WS-6.fleet-limited-subset
 - `[data-testid="fleet-limited-selection"]` — display [optional] — F-WS-6.fleet-limited-selection
 - `[data-testid="fleet-limited-exit-1"]` — interactive [optional] — F-WS-6.fleet-limited-exit-1
 - `[data-testid="fleet-limited-exit-2"]` — interactive [optional] — F-WS-6.fleet-limited-exit-2
+- `[data-testid="fleet-limited-exit-3"]` — interactive [optional] — F-WS-6.fleet-limited-exit-3
 - `[data-testid="fleet-limited-reduced"]` — display [optional] — F-WS-6.fleet-limited-reduced
 - `[data-testid="fleet-limited-member-1"]` — interactive [optional] — F-WS-6.fleet-limited-member-1
 - `[data-testid="fleet-limited-member-2"]` — interactive [optional] — F-WS-6.fleet-limited-member-2
+- `[data-testid="fleet-limited-member-3"]` — interactive [optional] — F-WS-6.fleet-limited-member-3
 - `[data-testid="fleet-limited-agree"]` — interactive [optional] — F-WS-6.fleet-limited-agree
 - `[data-testid="fleet-limited-apply"]` — interactive [optional] — F-WS-6.fleet-limited-apply
 - `[data-testid="fleet-limited-error"]` — display [optional] — F-WS-6.fleet-limited-error

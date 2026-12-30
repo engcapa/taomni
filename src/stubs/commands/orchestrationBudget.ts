@@ -1,4 +1,4 @@
-import { independentFixture, independentMode, resetIndependentExample, restrictedFixture } from "./orchestrationIndependent";
+import { independentFixture, independentMode, resetIndependentExample, restrictedFixture, threePayers } from "./orchestrationIndependent";
 import type { LocalTerms } from "../../lib/orchestration/periodRollover";
 import { confirmLocal, localExample, localMode, localScopes, localWindows } from "./orchestrationLocalPeriod";
 import { projectBudgetHistory } from "./orchestrationBudgetHistory";
@@ -28,7 +28,8 @@ function seedBudget(target = scopeKey) {
       : target === retiredScope ? "7" : target === webhookScope ? "8" : "4").repeat(64),
     resetAtMs: expiredAt,
     ...(typeof window !== "undefined" && target === scopeKey && new URLSearchParams(window.location.search).has("continuation")
-      ? { restrictedFunding: { accounts: new URLSearchParams(location.search).get("continuation") === "group" ? 2 : 1,
+      ? { restrictedFunding: { accounts: new URLSearchParams(location.search).get("continuation") === "group"
+        ? threePayers() ? 4 : new URLSearchParams(location.search).has("mixedExits") ? 3 : 2 : 1,
         resetAtMs: expiredAt, review: "6".repeat(64) } } : {}),
     limitNano: "2000000000",
     warned80: true,

@@ -179,6 +179,7 @@ export function FleetIndependentPeriods(props: Props) {
   const prior = props.budget.restrictedFunding;
   const canRetire = fleet((s) => s.capabilities.includes("billing.restrictedUnused"));
   const canExclude = fleet((s) => s.capabilities.includes("billing.restrictedInactive"));
+  const mixed = fleet((s) => s.capabilities.includes("billing.restrictedMixed"));
   const subsets = fleet((s) => s.capabilities.includes("billing.restrictedSubset"));
   const groups = fleet((s) => s.capabilities.includes("billing.restrictedGroup"));
   const count = groups && prior && Number.isSafeInteger(prior.accounts) && prior.accounts >= 2 && prior.accounts <= 7
@@ -186,8 +187,9 @@ export function FleetIndependentPeriods(props: Props) {
   const eligible = permitsRebuild && continues && prior && (prior.accounts === 1 || count !== undefined)
     && prior.resetAtMs === target.resetAtMs && !props.budget.carryReview
     && !props.budget.actorRecoveryRequired && !props.budget.previousPeriodUnresolved ? prior.review : undefined;
-  const origin = eligible && JSON.stringify([eligible, count, count && subsets, count && canRetire, count && canExclude]);
-  const allowsRebuild = permitsRebuild && details && (!details.subset || subsets) && eligibleForRebuild(details.evidence)
+  const origin = eligible && JSON.stringify([eligible, count, count && subsets, count && canRetire, count && canExclude, count && mixed]);
+  const allowsRebuild = permitsRebuild && details && (!details.subset || (subsets && (!departures(details.evidence) || mixed)))
+    && eligibleForRebuild(details.evidence)
     && (!details.evidence.previousFunding || (details.evidence.previousFunding === eligible
       && originalPayers(details.evidence) === count && (!details.evidence.unusedAccounts || canRetire)
       && (!details.evidence.inactiveAccounts || canExclude)));
@@ -305,6 +307,7 @@ export function FleetIndependentPeriods(props: Props) {
           && (!details.evidence.previousFunding || fleet.getState().capabilities.includes("billing.restrictedContinuation"))
           && (!details.evidence.payerHistory || fleet.getState().capabilities.includes("billing.restrictedGroup"))
           && (!details.subset || fleet.getState().capabilities.includes("billing.restrictedSubset"))
+          && (!details.subset || !departures(details.evidence) || fleet.getState().capabilities.includes("billing.restrictedMixed"))
           && (!details.evidence.unusedAccounts || fleet.getState().capabilities.includes("billing.restrictedUnused"))
           && (!details.evidence.inactiveAccounts || fleet.getState().capabilities.includes("billing.restrictedInactive"))}
         close={() => { release(); restore.current = true; setState(undefined); }} onRenewed={props.onRenewed} />
@@ -365,6 +368,13 @@ export function FleetIndependentPeriods(props: Props) {
         setState({ ...details, selected: undefined, rebuild: true });
       }}>{t(departures(details.evidence) ? "orchestration.unusedNext" : details.evidence.payerHistory ? "orchestration.limitedGroupNext"
           : details.evidence.previousFunding ? "orchestration.limitedNext" : "orchestration.limitedStart")}</Button>}
+      {allowsRebuild && details.evidence.payerHistory && details.evidence.accounts.length > 1 && departures(details.evidence)
+        && mixed && subsets && <Button data-testid="fleet-limited-mixed" onClick={() => {
+          const available = fleet.getState().capabilities;
+          if (!live(props) || !available.includes("billing.restrictedMixed") || !available.includes("billing.restrictedSubset")) return;
+          release();
+          setState({ ...details, selected: undefined, rebuild: true, subset: true });
+        }}>{t("orchestration.mixedNext")}</Button>}
       {allowsRebuild && details.evidence.payerHistory && !departures(details.evidence) && subsets && <Button data-testid="fleet-limited-subset" onClick={() => {
         if (!live(props) || !fleet.getState().capabilities.includes("billing.restrictedSubset")) return;
         release();

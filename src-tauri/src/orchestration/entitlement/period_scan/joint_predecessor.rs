@@ -13,8 +13,9 @@ pub(super) struct Previous {
     retirement: Option<Retirement>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Retirement {
+#[derive(Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(in crate::orchestration::billing_receipts::entitlement) enum Retirement {
     Unused,
     Inactive,
 }
@@ -61,6 +62,22 @@ impl Previous {
         Ok(prior)
     }
 
+    // At least one current payer must continue. An account absent
+    // from this period is verified independently, never by its alias.
+    pub(super) fn combined(
+        review: &str,
+        count: usize,
+        exits: &[String],
+        retire: Retirement,
+    ) -> Result<Self> {
+        let mut prior = Self::narrower(review, count, exits)?;
+        if count < 3 || exits.len() >= count - 1 {
+            return Err(invalid());
+        }
+        prior.retirement = Some(retire);
+        Ok(prior)
+    }
+
     pub(super) fn remove_unused(review: &str, count: usize) -> Result<Self> {
         let mut prior = Self::confirmed(review, Some(count))?;
         prior.retirement = Some(Retirement::Unused);
@@ -94,12 +111,16 @@ impl Previous {
     pub(super) fn publish_selection(&self, view: &mut Value) {
         if let Some(entries) = self.exits() {
             view["exitingAccounts"] = json!(entries);
+            if self.retiring() {
+                view["combinedExit"] = json!(true);
+            }
         }
     }
 
     pub(super) fn accepts(&self, count: usize) -> bool {
         if self.retiring() {
-            (1..self.count).contains(&count)
+            let leaving = self.exits().map_or(0, Vec::len);
+            count > leaving && count < self.count
         } else {
             self.count == count
         }

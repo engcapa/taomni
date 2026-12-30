@@ -1,10 +1,12 @@
-//! Two independently signed contributors to the same previously approved
+//! Independently signed contributors to the same previously approved
 //! run. No provider login, network, payment or external process is used.
 use super::*;
 use crate::orchestration::budget_cycles::restricted::OriginalFunding;
 
 #[path = "subscription_inactive_tests.rs"]
 mod inactive;
+#[path = "subscription_mixed_tests.rs"]
+mod mixed;
 #[path = "subscription_subset_tests.rs"]
 mod subset;
 #[path = "subscription_unused_tests.rs"]
@@ -175,11 +177,15 @@ impl Payer {
 
 struct Joint {
     d: Data,
-    payers: [Payer; 2],
+    payers: Vec<Payer>,
     review: &'static str,
 }
 
 fn joint(second: bool) -> Joint {
+    with_payers(second, 2)
+}
+
+fn with_payers(second: bool, count: usize) -> Joint {
     let f = Fixture::new();
     authorize("codex", "other");
     let folder = tempfile::tempdir().unwrap();
@@ -187,10 +193,21 @@ fn joint(second: bool) -> Joint {
     Directory::create(&profile).unwrap();
     let owner = OrchestrationService::open_persistent(&profile, "generation-a").unwrap();
     let end = now_ms() + 600_000;
-    let payers = [
+    let mut payers = vec![
         Payer::new(&f, end, false),
         Payer::new(&f, end + 60_000, true),
     ];
+    assert!((2..=7).contains(&count));
+    for n in 2..count {
+        let mut payer = Payer::new(&f, end + 60_000 * n as i64, false);
+        let label = (b'a' + n as u8) as char;
+        payer.identity.account = format!("verified-{label}");
+        payer.identity.instance = format!("instance-{label}");
+        payer.identity.proof_id = format!("proof-{label}");
+        payer.dispatch = format!("dispatch-{label}");
+        payer.session = format!("session-{label}");
+        payers.push(payer);
+    }
     let run = owner
         .commit(|s| {
             let run = s
@@ -280,10 +297,11 @@ impl Joint {
         let d = &self.d;
         d.owner
             .commit(|s| {
-                let original = OriginalFunding::load(s, &d.scope, 200, PREVIOUS, 2, 201)?;
+                let original =
+                    OriginalFunding::load(s, &d.scope, 200, PREVIOUS, self.payers.len(), 201)?;
                 let mut scopes = Vec::new();
                 let mut members = Vec::new();
-                for (p, amount) in self.payers.iter().zip([10, 13]) {
+                for (p, amount) in self.payers.iter().zip([10, 13, 15, 15, 15, 15, 15]) {
                     let prior = original.payer(&p.identity)?;
                     let mut m = prior.0.clone();
                     let scope = p.scope(&d.run);

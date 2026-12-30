@@ -1,0 +1,186 @@
+id: TC-AGENT-ROSTER-01
+title: Keep a paying account when removing two of three contributors
+description: Check a third option against four original accounts. Leave at least one payer. Restore an option, cancel the selection
+  and check the original focus.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 210
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&periodWindows=1&localPeriod=1&accountPeriod=1&independentPeriods=restricted&paidLimit=1&continuation=group&unusedLimit=inactive&mixedExits=1&thirdPayer=1
+- vault_first_run: qa-agent-roster
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-read"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-independent-read"]'
+- click: '[data-testid="fleet-independent-read"]'
+- wait_for: '[data-testid="fleet-independent-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-independent-result"]'
+    contains: The latest verified period has ended
+- assert_not_visible: '[data-testid="fleet-direct-open-1"]'
+- press:
+    selector: '[data-testid="fleet-inactive-check"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-unused-evidence"]'
+- assert_text:
+    selector: '[data-testid="fleet-unused-evidence"]'
+    contains: Only 3 paid in this period
+- press:
+    selector: '[data-testid="fleet-limited-mixed"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-mixed-scope"]'
+- assert_text:
+    selector: '[data-testid="fleet-mixed-scope"]'
+    contains: Choose only from the 3
+- assert_enabled: '[data-testid="fleet-limited-exit-3"]'
+- press:
+    selector: '[data-testid="fleet-limited-exit-3"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-limited-exit-2"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-exit-1"]'
+- press:
+    selector: '[data-testid="fleet-limited-exit-3"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-limited-exit-1"]'
+- press:
+    selector: '[data-testid="fleet-limited-close"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-inactive-check"]'
+- assert_not_visible: '[data-testid="fleet-limited-exit-3"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: When three accounts really paid, allow two to leave and keep the last payer.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 9
+    - 11
+    - 15
+    - 18
+    - 22
+    - 23
+    - 25
+    - 27
+    checkpoints:
+    - step: 3
+      expectation: The isolated profile has loaded.
+    - step: 5
+      expectation: The original task is available.
+    - step: 8
+      expectation: The original run has its own budget.
+    - step: 10
+      expectation: Disjoint periods may be inspected separately.
+    - step: 12
+      expectation: The comparison covers both participants.
+    - step: 13
+      expectation: The expired participant is separately labelled.
+    - step: 14
+      expectation: An expired participant cannot create or remove a new ceiling.
+    - step: 16
+      expectation: Keep the fourth account separate.
+    - step: 17
+      expectation: Three payers were verified.
+    - step: 19
+      expectation: Open the individual payer choices.
+    - step: 20
+      expectation: Do not add the inactive member.
+    - step: 21
+      expectation: The verified third payer is available.
+    - step: 24
+      expectation: The last payer cannot be excluded.
+    - step: 26
+      expectation: Restore the first choice when another payer remains.
+    - step: 28
+      expectation: Cancel this review without changing a limit.
+    - step: 29
+      expectation: Close the previous selection.
+    - step: 30
+      expectation: Leaving the editor preserves the original budget.
+    results:
+    - 3
+    - 5
+    - 8
+    - 10
+    - 12
+    - 13
+    - 14
+    - 16
+    - 17
+    - 19
+    - 20
+    - 21
+    - 24
+    - 26
+    - 28
+    - 29
+    - 30
+  visual:
+  - check: Review each of the three payers and the independent fourth account
+    method: manual
+    reason: Check keyboard completion, wrapped account aliases, both languages and themes, font-size endpoints, owner focus and
+      IME cancellation.
+  native:
+  - check: Verify signed personal debits and the retained run budget
+    method: external
+    reason: Check three to seven real original accounts. Include one earlier-only payer, a never-used account, an exiting active
+      payer and a continuing payer. Match the original billing pairs, reopening and admission for only the remaining members.
+  - check: Verify signed personal debits and the retained run budget
+    method: external
+    reason: Change any proof or the exit set, remove a permission, lock the Vault or reissue a receipt during review. Require rollback
+      and no change to the policy or actor. Verify a corrected fresh approval.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-KEY-01
+- UI-PAT-06

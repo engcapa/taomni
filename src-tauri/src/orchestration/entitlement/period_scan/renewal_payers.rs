@@ -80,17 +80,29 @@ impl Offer {
             }
             return Ok((self.members.clone(), self.scopes.clone()));
         };
-        if self.members.len() != self.consents.len() {
+        // A mixed review stores the mandatory, ordered retirement
+        // decisions after the individual closing payments. Never zip
+        // them away without authenticating that exact suffix.
+        if self.members.len().checked_add(self.unused.len()) != Some(self.consents.len())
+            || self
+                .predecessor
+                .as_ref()
+                .is_none_or(|old| old.retiring() != !self.unused.is_empty())
+        {
             return Err(changed());
+        }
+        let (closing, retiring) = self.consents.split_at(self.members.len());
+        for (row, entry) in retiring.iter().zip(&self.unused) {
+            match row {
+                Consent::Unused { original, .. } if !self.inactive() && original == entry => {}
+                Consent::Inactive { original, .. } if self.inactive() && original == entry => {}
+                _ => return Err(changed()),
+            }
         }
         let mut expected = exits.iter();
         let mut kept = Vec::new();
         let mut scopes = Vec::new();
-        for (row, (member, scope)) in self
-            .consents
-            .iter()
-            .zip(self.members.iter().zip(&self.scopes))
-        {
+        for (row, (member, scope)) in closing.iter().zip(self.members.iter().zip(&self.scopes)) {
             match row {
                 Consent::Leave { account_alias, .. } if expected.next() == Some(account_alias) => {}
                 Consent::Continue { account_alias, .. } | Consent::Carry { account_alias, .. }

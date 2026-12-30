@@ -77,6 +77,16 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         previous_accounts: usize,
         terms: Terms,
     },
+    RecheckMixed {
+        run_id: String,
+        scope_key: String,
+        renewal_review: String,
+        previous_funding: String,
+        previous_accounts: usize,
+        exiting_accounts: Vec<String>,
+        retire: super::joint::Retirement,
+        terms: Terms,
+    },
     RecheckSubset {
         run_id: String,
         scope_key: String,
@@ -109,6 +119,8 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         retire_unused: Option<bool>,
         #[serde(default, deserialize_with = "explicit_retirement")]
         retire_inactive: Option<bool>,
+        #[serde(default, deserialize_with = "explicit_retirement")]
+        combined_exit: Option<bool>,
         consents: Vec<Consent>,
         confirmed: bool,
         restrict_dispatch: bool,
@@ -401,12 +413,13 @@ impl Offer {
 
     fn approved(&self, op: &Operation) -> bool {
         matches!(op,Operation::Confirm{scope_key,renewal_review,terms,consents,confirmed:true,
-              restrict_dispatch:true,review, previous_funding,previous_accounts,exiting_accounts,retire_unused,retire_inactive,..}
+              restrict_dispatch:true,review, previous_funding,previous_accounts,exiting_accounts,retire_unused,retire_inactive,combined_exit,..}
               if previous_funding.as_ref()==self.predecessor.as_ref().map(|p|&p.review)
               && *previous_accounts==self.predecessor.as_ref().and_then(Previous::group)
               && *retire_unused==(!self.unused.is_empty() && !self.inactive()).then_some(true)
               && *retire_inactive==(!self.unused.is_empty() && self.inactive()).then_some(true)
               && exiting_accounts.as_ref()==self.predecessor.as_ref().and_then(Previous::exits)
+              && *combined_exit==(!self.unused.is_empty() && exiting_accounts.is_some()).then_some(true)
               && scope_key==&self.intent.scope && renewal_review==&self.intent.renewal
               && terms==&self.terms && consents==&self.consents && review==&self.review)
     }
@@ -496,7 +509,10 @@ impl Offer {
             )?;
             let operation = funding.record(s, scope, now)?;
             funding.check_openings(s, scope, &approved_scopes)?;
-            if fresh.predecessor.as_ref().and_then(Previous::exits).is_some() {
+            // For a mixed reduction retiring() below already verifies
+            // all paid rows including voluntary exits, plus every other
+            // original identity. A paid-only subset has no absent rows.
+            if fresh.unused.is_empty() && fresh.predecessor.as_ref().and_then(Previous::exits).is_some() {
                 // Refuse a write-side change even to the payer who is leaving.
                 original.as_ref().ok_or_else(changed)?.verify_members(s, &fresh.scopes, &fresh.members)?;
             }
@@ -576,6 +592,13 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
             terms,
             ..
         }
+        | Operation::RecheckMixed {
+            run_id,
+            scope_key,
+            renewal_review,
+            terms,
+            ..
+        }
         | Operation::RecheckSubset {
             run_id,
             scope_key,
@@ -608,6 +631,18 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
                 Operation::Recheck {
                     previous_funding, ..
                 } => Some(Previous::confirmed(previous_funding, None)?),
+                Operation::RecheckMixed {
+                    previous_funding,
+                    previous_accounts,
+                    exiting_accounts,
+                    retire,
+                    ..
+                } => Some(Previous::combined(
+                    previous_funding,
+                    *previous_accounts,
+                    exiting_accounts,
+                    *retire,
+                )?),
                 Operation::RecheckSubset {
                     previous_funding,
                     previous_accounts,

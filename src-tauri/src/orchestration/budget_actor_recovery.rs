@@ -244,7 +244,7 @@ impl OrchestrationStore {
         scope: &str,
         held: &std::collections::HashSet<String>,
     ) -> Result<bool, OrchestrationError> {
-        self.uncovered_actor(scope, held, None)
+        self.uncovered_actor(scope, held, None, None)
     }
 
     /// A fresh account ceiling does not own previously settled run turns.
@@ -257,7 +257,24 @@ impl OrchestrationStore {
         issued_at: i64,
         funded: &std::collections::HashSet<&str>,
     ) -> Result<bool, OrchestrationError> {
-        self.uncovered_actor(scope, &Default::default(), Some((run, issued_at, funded)))
+        self.uncovered_actor(
+            scope,
+            &Default::default(),
+            Some((run, issued_at, funded)),
+            None,
+        )
+    }
+
+    /// Only a personal limit in an approved restricted run can distinguish
+    /// a different, fully accounted contributor of that same run. Generic
+    /// renewal, explicit scopes and recovery still use the full actor set.
+    pub(super) fn restricted_actor_unresolved(
+        &self,
+        scope: &str,
+        run_scope: &str,
+        member: &str,
+    ) -> Result<bool, OrchestrationError> {
+        self.uncovered_actor(scope, &Default::default(), None, Some((run_scope, member)))
     }
 
     fn uncovered_actor(
@@ -265,6 +282,7 @@ impl OrchestrationStore {
         scope: &str,
         held: &std::collections::HashSet<String>,
         original: Option<(&str, i64, &std::collections::HashSet<&str>)>,
+        restricted: Option<(&str, &str)>,
     ) -> Result<bool, OrchestrationError> {
         type Actor = (
             String,
@@ -291,6 +309,10 @@ impl OrchestrationStore {
                 Ok(v) => v,
                 Err(_) => return Ok(true),
             };
+            let direct = parent.is_none()
+                && environment == "local"
+                && spec.get("triggerId").is_none()
+                && spec.get("budgetScopeKey").is_none();
             if let Some(parent) = parent {
                 spec = match super::delegate_mcp::inherit_budget(self, &run, &parent, &spec) {
                     Ok(bound) => bound,
@@ -323,10 +345,12 @@ impl OrchestrationStore {
                     Ok(v) => v,
                     Err(_) => return Ok(true),
                 };
+            let mut independent = direct && origins.is_empty();
             for binding_run in
                 std::iter::once(run.as_str()).chain(origins.iter().map(|o| o.run.as_str()))
             {
                 if let Some(binding) = super::automation_budget::load_binding(self, binding_run)? {
+                    independent = false;
                     scopes.extend(self.matching_budget_scopes(
                         binding.scope.strip_prefix("run:"),
                         &agent,
@@ -378,6 +402,16 @@ impl OrchestrationStore {
             // may nevertheless have incurred a charge; do not assume a zero
             // amount for a later-installed matching policy.
             if !historical_hold {
+                if let Some((approved, member)) = restricted
+                    && independent
+                    && submission == "accepted"
+                    && approved.strip_prefix("run:") == Some(run.as_str())
+                    && super::budget_cycles::restricted::other_payer(
+                        self, scope, member, &run, &dispatch,
+                    )?
+                {
+                    continue;
+                }
                 if let Some((origin, issued, funded)) = original
                     && run == origin
                     && funded.contains(dispatch.as_str())

@@ -301,3 +301,116 @@ it("does not accept the old never-used flag on a historical retirement receipt",
   absent("limited-active");
   expect(writes()).toHaveLength(1);
 });
+
+it("selects the third payer separately, retains a final contributor and clears the review on cancel", async () => {
+  await entry(mode.replace("unusedLimit=1", "unusedLimit=inactive") + "&mixedExits=1&thirdPayer=1");
+  click("inactive-check");
+  expect(await ready("unused-evidence")).toHaveTextContent("Only 3 paid in this period");
+  click("limited-mixed");
+  expect(el("mixed-scope")).toHaveTextContent("Choose only from the 3");
+  expect(el("limited-exit-3").parentElement).toHaveTextContent("f".repeat(16));
+  click("limited-exit-3");
+  click("limited-exit-2");
+  expect(el("limited-exit-1")).toBeDisabled();
+  click("limited-exit-3");
+  expect(el("limited-exit-1")).toBeEnabled();
+  click("limited-close");
+  await waitFor(() => expect(el("inactive-check")).toHaveFocus());
+  absent("limited-exit-3");
+  expect(writes()).toHaveLength(0);
+});
+
+async function selectMixed(inactive: boolean, amount = "3.000000001", index = 2) {
+  await entry((inactive ? mode.replace("unusedLimit=1", "unusedLimit=inactive") : mode) + "&mixedExits=1");
+  click(inactive ? "inactive-check" : "unused-check");
+  expect(await ready("unused-evidence")).toHaveTextContent("7".repeat(16));
+  absent("limited-subset");
+  click("limited-mixed");
+  expect(el("mixed-scope")).toHaveTextContent("Choose only from the 2");
+  absent("limited-exit-3");
+  edit("limited-amount", amount);
+  edit("limited-end", deadline);
+  expect(el("limited-review")).toBeDisabled();
+  click("limited-exit-" + index);
+  expect(el("limited-exit-" + (3 - index))).toBeDisabled();
+  act(() => setLocale("zh-CN"));
+  expect(el("mixed-scope")).toHaveTextContent("至少保留一户");
+  act(() => setLocale("en"));
+  click("limited-review");
+}
+
+async function chooseMixed(inactive: boolean) {
+  await selectMixed(inactive);
+  expect(await ready("limited-reduced")).toHaveTextContent("Of 3 original accounts, 1 had no closing payment");
+  expect(el("limited-member-1")).toHaveFocus();
+  expect(el("limited-member-2").parentElement).toHaveTextContent("USD 2.000000001");
+  const detail = inactive ? "Earlier charges total USD 1.5" : "No reservation or payment has used this limit";
+  expect(el("limited-member-3").parentElement).toHaveTextContent(detail);
+  click("limited-member-3");
+  click("limited-member-2");
+  expect(el("limited-agree")).toBeDisabled();
+  click("limited-member-1");
+  click("limited-agree");
+  click("limited-apply");
+  const dialog = await screen.findByTestId("confirm-dialog-message");
+  for (const part of ["1 will leave and 1 will continue", "6".repeat(64), "1".repeat(16), "e".repeat(16),
+    detail, "7".repeat(16), "3.000000001", "USD 2.000000001"]) expect(dialog).toHaveTextContent(part);
+}
+
+it.each([true, false])("confirms both kinds of exit without reassigning past payments, prior history %s", async (inactive) => {
+  await chooseMixed(inactive);
+  const proof = { previousFunding: "6".repeat(64), previousAccounts: 3, exitingAccounts: ["e".repeat(16)] };
+  const flags = inactive ? { retireInactive: true } : { retireUnused: true };
+  expect(calls()[0]).toMatchObject({ ...proof, type: "recheckMixed", retire: inactive ? "inactive" : "unused" });
+  invoke.mockImplementationOnce(async (_, { request }) => ({
+    generation: request.generation,
+    result: { ...acknowledgement(request.action.operation), ...proof, ...flags, combinedExit: true },
+  }));
+  await act(async () => { fireEvent.click(confirm()); });
+  expect(await ready("limited-active")).toHaveTextContent("1 approved");
+  expect(writes()).toHaveLength(1);
+  expect(writes()[0]).toMatchObject({ ...proof, ...flags, combinedExit: true, consents: [
+    { type: "continue", remainingNano: "3000000001" },
+    { type: "leave", earlierNano: "1000000000", remainingNano: "2000000001" },
+    { type: inactive ? "inactive" : "unused", original: { accountAlias: "7".repeat(16) } },
+  ] });
+  expect(writes()[0]).not.toHaveProperty(inactive ? "retireUnused" : "retireInactive");
+});
+
+it("keeps the other payer's earlier charges when the first payer leaves", async () => {
+  await selectMixed(true, "2.000000002", 1);
+  await ready("limited-error");
+  expect(calls()[0]).toMatchObject({ exitingAccounts: ["1".repeat(16)] });
+  expect(writes()).toHaveLength(0);
+  absent("limited-apply");
+  click("limited-close");
+  await waitFor(() => expect(el("inactive-check")).toHaveFocus());
+});
+
+it.each(["missing", "false", "other member", "history", "identity"])("rejects a mixed receipt with %s", async (fault) => {
+  await chooseMixed(true);
+  invoke.mockImplementationOnce(async (_, { request }) => ({
+    generation: request.generation,
+    result: { ...acknowledgement(request.action.operation), previousAccounts: fault === "identity" ? 2 : 3,
+      previousFunding: "6".repeat(64), exitingAccounts: [(fault === "other member" ? "1" : "e").repeat(16)],
+      ...(fault === "history" ? { retireUnused: true } : { retireInactive: true }),
+      ...(fault === "missing" ? {} : { combinedExit: fault !== "false" }) },
+  }));
+  await act(async () => { fireEvent.click(confirm()); });
+  expect(await ready("tools-error")).toHaveTextContent("could not be verified");
+  absent("limited-active");
+  expect(writes()).toHaveLength(1);
+});
+
+it.each(["Mixed", "Inactive", "Subset", "vault"])("withdraws a mixed decision after losing %s", async (reason) => {
+  await chooseMixed(true);
+  const stale = confirm();
+  act(() => {
+    if (reason === "vault") vault.setState({ state: "locked", requiresUnlock: true, securityEpoch: 9 });
+    else fleet.setState({ capabilities: fleet.getState().capabilities.filter((v) => v !== "billing.restricted" + reason) });
+  });
+  await waitFor(() => expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull());
+  fireEvent.click(stale);
+  absent("limited-apply");
+  expect(writes()).toHaveLength(0);
+});

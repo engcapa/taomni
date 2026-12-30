@@ -184,7 +184,11 @@ export function FleetRestrictedRenewal({ subset, generation, source, prior, evid
     });
   }
 
-  const earlier = departures(evidence) ? retirementSummary(t, evidence) : subset ? t("orchestration.limitedReduced", {
+  const inactiveRows = departures(evidence);
+  const earlier = subset && inactiveRows ? t("orchestration.mixedSummary", {
+    count: evidence.accounts.length + inactiveRows.length, skipped: inactiveRows.length, paid: evidence.accounts.length,
+    leaving: exitingAccounts.length, remaining: evidence.accounts.length - exitingAccounts.length, review: evidence.previousFunding!,
+  }) : inactiveRows ? retirementSummary(t, evidence) : subset ? t("orchestration.limitedReduced", {
     review: evidence.previousFunding!, remaining: evidence.accounts.length - exitingAccounts.length,
     leaving: exitingAccounts.length, count: evidence.accounts.length,
   }) : evidence.payerHistory
@@ -248,6 +252,9 @@ export function FleetRestrictedRenewal({ subset, generation, source, prior, evid
       </label>
       {subset && <fieldset data-testid="fleet-limited-selection" className="space-y-1">
         <legend>{t("orchestration.limitedChooseExits")}</legend>
+        {inactiveRows && <p data-testid="fleet-mixed-scope">{t("orchestration.mixedScope", {
+          paid: evidence.accounts.length, skipped: inactiveRows.length,
+        })}</p>}
         {evidence.accounts.map((row, index) => <label key={row.accountAlias} className="flex min-h-6 items-start gap-2">
           <input type="checkbox" className="taomni-checkbox" data-testid={`fleet-limited-exit-${index + 1}`}
             checked={leaving.includes(row.accountAlias)}

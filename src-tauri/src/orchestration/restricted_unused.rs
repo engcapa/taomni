@@ -153,7 +153,9 @@ impl Member {
                     && billing_admission::applies(k, &identity.account)
             })
             .collect();
-        if applicable != [scope.clone()] || s.budget_scope_has_unresolved_actor(&scope)? {
+        if applicable != [scope.clone()]
+            || s.restricted_actor_unresolved(&scope, &prior.scope, &self.key)?
+        {
             return Err(reset_required());
         }
         let earlier = if self.opening.is_some() {

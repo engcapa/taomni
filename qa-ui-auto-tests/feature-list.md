@@ -17071,6 +17071,14 @@ controls:
   selector: '[data-testid="fleet-limited-summary"]'
   kind: display
   optional: true
+- id: fleet-limited-mixed
+  selector: '[data-testid="fleet-limited-mixed"]'
+  kind: interactive
+  optional: true
+- id: fleet-mixed-scope
+  selector: '[data-testid="fleet-mixed-scope"]'
+  kind: display
+  optional: true
 - id: fleet-limited-subset
   selector: '[data-testid="fleet-limited-subset"]'
   kind: interactive
@@ -17087,6 +17095,10 @@ controls:
   selector: '[data-testid="fleet-limited-exit-2"]'
   kind: interactive
   optional: true
+- id: fleet-limited-exit-3
+  selector: '[data-testid="fleet-limited-exit-3"]'
+  kind: interactive
+  optional: true
 - id: fleet-limited-reduced
   selector: '[data-testid="fleet-limited-reduced"]'
   kind: display
@@ -17097,6 +17109,10 @@ controls:
   optional: true
 - id: fleet-limited-member-2
   selector: '[data-testid="fleet-limited-member-2"]'
+  kind: interactive
+  optional: true
+- id: fleet-limited-member-3
+  selector: '[data-testid="fleet-limited-member-3"]'
   kind: interactive
   optional: true
 - id: fleet-limited-agree
@@ -23030,6 +23046,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R931–R935 的 TC-AGENT-217 和 TC-AGENT-ROSTER-01 核对本期付款后退出与本期未出资同时发生。原组全员分别确认，保留旧付费记录和个人余额，按继续出资者的可用额审批。真实签发、并发、锁定和重开待托管。
 
 R926–R930 的 TC-AGENT-216 覆盖 Unix 主窗口本人复核写入后中断的私有副本。先核实原授权及独立刷写凭证，查看同一来源与现有文件，逐次同意后只补登记原操作，不再写文件。没有凭证或目标改变时继续隔离，未知回执只允许重新检查。真实 Git、权限和中断顺序仍须托管取证。
 

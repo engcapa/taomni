@@ -17,6 +17,9 @@ use uuid::Uuid;
 
 #[path = "restricted_opening.rs"]
 mod opening;
+#[path = "restricted_other_account.rs"]
+mod other_account;
+pub(in crate::orchestration) use other_account::other_payer;
 #[path = "restricted_predecessor.rs"]
 mod predecessor;
 pub(in crate::orchestration) use predecessor::{OriginalFunding, Unused};
