@@ -48,6 +48,10 @@ enum Command {
         pair: header_handoff::Request,
     },
     #[cfg(target_os = "linux")]
+    DebugSample {
+        sample: workspace::debug::Request,
+    },
+    #[cfg(target_os = "linux")]
     PublicHeaders {
         set: header_handoff::SetRequest,
     },
@@ -359,6 +363,15 @@ impl Request {
                 pair.apply(owner, access()?, approve)?
             }
             #[cfg(target_os = "linux")]
+            Command::DebugSample { sample } => {
+                if endpoint != workspace::COMMAND {
+                    return Err(denied());
+                }
+                sample.apply(owner, access()?, approve, |op| {
+                    tokio::spawn(op.run());
+                })?
+            }
+            #[cfg(target_os = "linux")]
             Command::PublicHeaders { set } => {
                 if endpoint != workspace::COMMAND {
                     return Err(denied());
@@ -399,7 +412,7 @@ impl Request {
             } => {
                 let approved = take(&review)?;
                 if approved.resource.header_digest().is_some()
-                    || approved.access.scope == Scope::TunnelHealth
+                    || matches!(approved.access.scope, Scope::TunnelHealth | Scope::Debug)
                 {
                     return Err(denied());
                 }
@@ -468,6 +481,7 @@ impl Request {
                             | Scope::PublicProfiles
                             | Scope::TunnelHealth
                             | Scope::WorkbookDifferences
+                            | Scope::Debug
                     )
                     || op.id != operation_id
                     || op.approval.access.task != *task

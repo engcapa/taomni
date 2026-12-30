@@ -1,4 +1,4 @@
-//! Check for duplicate fields before converting untrusted LSP replies to
+//! Check for duplicate fields before converting untrusted LSP and DAP replies to
 //! serde_json::Value. Escaped field names are compared after decoding.
 use serde::{
     Deserialize, Deserializer,
@@ -6,7 +6,7 @@ use serde::{
 };
 use std::{collections::BTreeSet, fmt};
 
-pub(super) fn valid(frame: &[u8]) -> bool {
+pub(in super::super) fn valid(frame: &[u8]) -> bool {
     serde_json::from_slice::<Node>(frame).is_ok()
 }
 

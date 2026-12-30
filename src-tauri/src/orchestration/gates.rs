@@ -468,6 +468,8 @@ impl OrchestrationStore {
                     && super::worker_sessions::workspace::header_available(),
                 "publicHeaders":allow_main_private && window_label=="main" && !self.conn.is_readonly("main").unwrap_or(true)
                     && super::worker_sessions::workspace::header_available(),
+                "debugCStep":allow_main_private && window_label=="main" && !self.conn.is_readonly("main").unwrap_or(true)
+                    && super::worker_sessions::workspace::debug_available(),
                 "workspaceActions":if allow_main_private && window_label=="main" && !self.conn.is_readonly("main").unwrap_or(true) {
                     super::worker_sessions::workspace_actions()
                 }else{Vec::new()},

@@ -76,6 +76,7 @@ pub(super) enum Scope {
     Definition,
     References,
     Rename,
+    Debug,
 }
 
 impl Scope {
@@ -92,7 +93,7 @@ impl Scope {
         self.language()
             || matches!(
                 self,
-                Self::Build | Self::Test | Self::ProjectBuild | Self::ProjectTest
+                Self::Build | Self::Test | Self::ProjectBuild | Self::ProjectTest | Self::Debug
             )
     }
     pub(super) fn command(self) -> &'static str {
@@ -145,6 +146,7 @@ impl Scope {
             super::workspace::DEFINITION => Some(Self::Definition),
             super::workspace::REFERENCES => Some(Self::References),
             super::workspace::RENAME => Some(Self::Rename),
+            super::workspace::DEBUG => Some(Self::Debug),
 
             super::OBJECT_SIZE => Some(Self::ObjectSize),
             super::OBJECT_LIST => Some(Self::ObjectList),
@@ -190,6 +192,7 @@ impl Scope {
             Self::Definition => super::workspace::DEFINITION,
             Self::References => super::workspace::REFERENCES,
             Self::Rename => super::workspace::RENAME,
+            Self::Debug => super::workspace::DEBUG,
 
             Self::PostgresColumns => super::ACTION,
             Self::PostgresIndexes => super::PG_INDEXES,
@@ -211,6 +214,7 @@ impl Scope {
     pub(super) fn destination(self) -> &'static str {
         match self {
             Self::Chat => "local:model",
+            Self::Debug => "local:debug-step",
             Self::Web | Self::Link => "browser:sandbox",
             Self::PublicProfile => "local:public-session-name",
             Self::PublicProfiles => "local:public-session-names",
@@ -259,6 +263,7 @@ impl Scope {
             Self::Definition => "worker.language.definition.v1",
             Self::References => "worker.language.references.v1",
             Self::Rename => "worker.language.rename.v1",
+            Self::Debug => "worker.debug.c-step.v1",
 
             Self::PostgresColumns => "worker.session.postgres.v1",
             Self::PostgresIndexes => "worker.session.postgres.indexes.v1",
@@ -289,6 +294,10 @@ pub(super) async fn read(
     match review.access.scope {
         #[cfg(target_os = "linux")]
         Scope::Chat => super::chat::run(review, stop).await,
+        #[cfg(target_os = "linux")]
+        Scope::Debug => super::workspace::debug::run(review, stop).await,
+        #[cfg(not(target_os = "linux"))]
+        Scope::Debug => Err(Failure::Revoked),
         #[cfg(not(target_os = "linux"))]
         Scope::Chat | Scope::Web | Scope::Link | Scope::PublicProfile | Scope::PublicProfiles => {
             Err(Failure::Revoked)

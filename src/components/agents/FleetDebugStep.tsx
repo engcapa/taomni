@@ -1,0 +1,302 @@
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  disclosures, inspectDebug, readDebug, startDebug, stopDebug, validQuestion, withdrawDebug,
+  type ExpectedStep, type Audience, type Consent, type Offer, type Page, type RecordRow,
+} from "../../lib/orchestration/debugStep";
+import type { OrchestrationTask } from "../../lib/orchestration/ipc";
+import { canApproveLocal, debugStep } from "../../lib/orchestration/localPlan";
+import { jobStates } from "../../lib/orchestration/workspaceJob";
+import { useT } from "../../lib/i18n";
+import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
+import { useVaultStore as vault } from "../../stores/vaultStore";
+import { Button } from "../ui/Button";
+import { useDeadline } from "./FleetApproval";
+
+interface Props {
+  task: OrchestrationTask;
+  generation: string;
+  epoch: number;
+  readOnly: boolean;
+}
+
+const actions = {
+  publicSource: "orchestration.debugPublic",
+  compileAndRun: "orchestration.debugExecute",
+  breakAndStep: "orchestration.debugBreak",
+  inspectLocals: "orchestration.debugLocals",
+  evaluateVariable: "orchestration.debugEvaluate",
+  releaseValues: "orchestration.debugRelease",
+} as const;
+const states = {
+  ...jobStates,
+  reading: "orchestration.debugReading",
+  ready: "orchestration.debugReady",
+  consumed: "orchestration.debugConsumed",
+  failed: "orchestration.debugFailed",
+} as const;
+const messages = {
+  failed: "orchestration.debugFailed",
+  denied: "orchestration.debugDenied",
+  discarded: "orchestration.debugDismissed",
+  expired: "orchestration.debugTimeout",
+  unknown: "orchestration.debugUnknown",
+} as const;
+
+function current(props: Props, state: ReturnType<typeof fleet.getState>) {
+  const { task, generation, readOnly } = props;
+  const row = state.tasks.find((item) => item.id === task.id);
+  return !readOnly && !!row && !row.planOnly && row.id === task.id && row.revision === task.revision
+    && !!row.activeDispatchId && row.activeDispatchId === task.activeDispatchId && row.runId === task.runId
+    && row.agentId === task.agentId && row.dispatchState === "active" && row.state === "running"
+    && state.runs.some((run) => run.id === row.runId && run.state === "active")
+    && state.generation === generation && state.connected && !state.loading && state.windowLabel === "main"
+    && canApproveLocal(row, state.capabilities, debugStep);
+}
+
+function unlocked(epoch: number, state: ReturnType<typeof vault.getState>) {
+  return state.state === "unlocked" && !state.requiresUnlock && !state.transitionPending && state.securityEpoch === epoch;
+}
+
+export function FleetDebugStep(props: Props) {
+  const sub = fleet((state) => state.subscriptionId);
+  const active = fleet((state) => current(props, state));
+  const allowed = vault((state) => unlocked(props.epoch, state));
+  if (!sub || !active || !allowed) return null;
+  const { task, epoch, generation } = props;
+  const key = JSON.stringify([sub, generation, epoch, task.id, task.agentId, task.runId, task.revision, task.activeDispatchId]);
+  return <DebugOwner key={key} {...props} subscriptionId={sub} />;
+}
+
+type Intent = "inspect" | "withdraw" | "start" | "status" | "stop";
+type Focus = "path" | "dismiss" | "refresh" | "stop";
+type Notice = keyof typeof messages;
+const pendingState = (state: RecordRow["state"]) => state === "reading" || state === "ready" || state === "cancelling";
+
+function DebugOwner(props: Props & { subscriptionId: string }) {
+  const t = useT();
+  const { generation, task, subscriptionId } = props;
+  const [owner] = useState<Audience>(() => ({
+    generation, runId: task.runId, taskId: task.id, agentId: task.agentId,
+    subscriptionId, dispatchId: task.activeDispatchId ?? null,
+  }));
+  const intro = useId();
+  const [path, setPath] = useState("");
+  const [line, setLine] = useState("");
+  const [name, setName] = useState("");
+  const [offer, setOffer] = useState<Offer>();
+  const [checks, setChecks] = useState<Consent[]>([]);
+  const [page, setPage] = useState<Page>();
+  const [notice, setNotice] = useState<Notice>();
+  const [busy, setBusy] = useState<Intent>();
+  const held = useRef<Offer | undefined>(undefined);
+  const accepted = useRef<ExpectedStep | undefined>(undefined);
+  const active = useRef(false);
+  const sequence = useRef(0);
+  const pending = useRef<Intent | undefined>(undefined);
+  const focus = useRef<Focus | undefined>(undefined);
+  const field = useRef<HTMLInputElement>(null);
+  const dismiss = useRef<HTMLButtonElement>(null);
+  const refresh = useRef<HTMLButtonElement>(null);
+  const stop = useRef<HTMLButtonElement>(null);
+  const expired = useDeadline(offer?.expiresAtMs);
+  const late = useDeadline(page?.current?.expiresAtMs);
+  const question = { relativePath: path, line: Number(line), variable: name };
+  const usable = /^[1-9][0-9]{0,2}$/.test(line) && validQuestion(question);
+  const live = page?.items.find((row) => row.dispatchId === owner.dispatchId && pendingState(row.state));
+  const open = !!page && !live && !offer;
+  const same = (id: number) => active.current && sequence.current === id && current(props, fleet.getState())
+    && fleet.getState().subscriptionId === subscriptionId && unlocked(props.epoch, vault.getState());
+
+  function release() {
+    held.current = undefined;
+    setOffer(undefined);
+    setChecks([]);
+  }
+
+  async function perform(intent: Intent, background = false) {
+    // A delayed background read cannot swallow an explicit stop. The
+    // newer ticket also prevents that read from republishing its result.
+    const replacePoll = !background && !busy && pending.current === "status" && intent === "stop";
+    if (!same(sequence.current) || (pending.current && !replacePoll) || (intent === "inspect" && (!open || !usable))
+      || (intent === "start" && (expired || !offer || checks.length !== disclosures.length))
+      || (intent === "withdraw" && !offer) || (intent === "stop" && !page?.current)) return;
+    const id = ++sequence.current;
+    pending.current = intent;
+    if (!background) {
+      setBusy(intent);
+      setNotice(undefined);
+    }
+    let redirect: Focus = "refresh";
+    try {
+      if (intent === "inspect") {
+        const fresh = await inspectDebug(owner, question);
+        if (!same(id)) {
+          void withdrawDebug(owner, fresh).catch(() => {});
+          return;
+        }
+        held.current = fresh;
+        setOffer(fresh);
+        setChecks([]);
+        redirect = "dismiss";
+      } else if (intent === "withdraw" && offer) {
+        release();
+        await withdrawDebug(owner, offer);
+        if (!same(id)) return;
+        setNotice("discarded");
+        redirect = "path";
+      } else {
+        if (intent === "start" && offer) {
+          release();
+          setPage(undefined);
+          const { line, variable, targetDigest } = offer.target;
+          accepted.current = { line, variable, targetDigest };
+          const receipt = await startDebug(owner, offer, checks);
+          if (!same(id)) return;
+          accepted.current = { line, variable, ...receipt };
+        }
+        if (intent === "stop" && page?.current) {
+          setPage(undefined);
+          await stopDebug(owner, page.current.operationId);
+          if (!same(id)) return;
+        }
+        const receipt = await readDebug(owner, accepted.current);
+        if (!same(id)) return;
+        setPage(receipt);
+        if (!receipt.current) accepted.current = undefined;
+        redirect = receipt.current ? "stop" : "path";
+      }
+    } catch {
+      if (!same(id)) return;
+      release();
+      setPage(undefined);
+      setNotice(intent === "status" ? "failed" : intent === "inspect" ? "denied" : "unknown");
+    } finally {
+      if (same(id)) {
+        if (!background) focus.current = redirect;
+        pending.current = undefined;
+        setBusy(undefined);
+      }
+    }
+  }
+
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+      sequence.current++;
+      pending.current = undefined;
+      const snapshot = held.current;
+      held.current = undefined;
+      if (snapshot) void withdrawDebug(owner, snapshot).catch(() => {});
+    };
+  }, [owner]);
+
+  useLayoutEffect(() => {
+    if (busy || !focus.current) return;
+    const target = { path: field, dismiss, refresh, stop }[focus.current];
+    focus.current = undefined;
+    (target.current ?? refresh.current)?.focus();
+  });
+
+  useLayoutEffect(() => {
+    if (!expired || !offer || held.current !== offer || busy) return;
+    release();
+    focus.current = "path";
+    setNotice("expired");
+    void withdrawDebug(owner, offer).catch(() => {});
+  }, [expired, offer, busy, owner]);
+
+  useEffect(() => {
+    if (busy || offer || !live) return;
+    const timer = window.setTimeout(() => void perform("status", true), late ? 50 : 1200);
+    return () => window.clearTimeout(timer);
+  });
+
+  const target = offer?.target;
+  const sample = late ? undefined : page?.current?.sample;
+
+  return (
+    <section data-testid="fleet-debug" aria-busy={!!busy} aria-describedby={intro} className="space-y-2 break-words"
+      onKeyDown={(event) => {
+        if (event.defaultPrevented || event.repeat || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+        if (event.key === "Escape" && offer) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!busy) void perform("withdraw");
+        }
+      }}>
+      <h4 className="font-medium">{t("orchestration.debugTitle")}</h4>
+      <p id={intro} className="text-[var(--taomni-text-muted)]">{t("orchestration.debugScope")}</p>
+      {!offer && <div className="flex flex-wrap gap-2">
+        <Button ref={refresh} data-testid="fleet-debug-refresh" disabled={!!busy} onClick={() => void perform("status")}>
+          {t("orchestration.debugRefresh")}
+        </Button>
+        {page?.current && !late && <Button ref={stop} variant="danger" data-testid="fleet-debug-stop" disabled={!!busy}
+          onClick={() => void perform("stop")}>{t(page.current.state === "ready"
+            ? "orchestration.debugRevoke" : "orchestration.debugStop")}</Button>}
+      </div>}
+      {open && <fieldset className="space-y-2" disabled={!!busy}>
+        <legend>{t("orchestration.debugInputs")}</legend>
+        <p className="text-[var(--taomni-text-muted)]">{t("orchestration.debugSyntax")}</p>
+        <label className="block">{t("orchestration.debugPath")}
+          <input className="taomni-input w-full" ref={field} data-testid="fleet-debug-path" value={path}
+            maxLength={512} autoComplete="off" spellCheck={false} placeholder="src/sum.public.c"
+            onChange={(e) => setPath(e.target.value)} />
+        </label>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <label className="block">{t("orchestration.debugLine")}
+            <input data-testid="fleet-debug-line" className="taomni-input w-full" value={line} autoComplete="off"
+              maxLength={3} inputMode="numeric" onChange={(e) => setLine(e.target.value)} />
+          </label>
+          <label className="block">{t("orchestration.debugVariable")}
+            <input data-testid="fleet-debug-name" className="taomni-input w-full" value={name} spellCheck={false}
+              autoComplete="off" maxLength={31} onChange={(e) => setName(e.target.value)} />
+          </label>
+        </div>
+        {!!(path && line && name) && !usable && <p role="alert" data-testid="fleet-debug-invalid"
+          className="text-ui-warning">{t("orchestration.debugInvalid")}</p>}
+        <Button variant="primary" disabled={!!busy || !usable} data-testid="fleet-debug-review"
+          onClick={() => void perform("inspect")}>{t("orchestration.debugInspect")}</Button>
+      </fieldset>}
+      {target && offer && !expired && <fieldset className="space-y-2" disabled={!!busy} data-testid="fleet-debug-offer">
+        <legend>{t("orchestration.debugReview")}</legend>
+        <p>{t("orchestration.debugAudience", { agent: owner.agentId, run: owner.runId, task: owner.taskId,
+          dispatch: owner.dispatchId ?? "" })}</p>
+        <p className="break-all">{t("orchestration.debugFile", { path: target.source.relativePath,
+          size: target.source.bytes, sha: target.source.sha256 })}</p>
+        <p className="break-all">{t("orchestration.debugIdentity", { base: target.source.base, head: target.source.head,
+          proof: target.targetDigest })}</p>
+        <p>{t("orchestration.debugTrace", { line: target.line, next: target.nextLine, name: target.variable,
+          count: target.localCount, time: new Date(offer.expiresAtMs).toLocaleTimeString() })}</p>
+        {disclosures.map((id, i) => (
+          <label key={id} className="flex min-h-6 items-start gap-2">
+            <input className="taomni-checkbox" type="checkbox" data-testid={"fleet-debug-" + id}
+              checked={i < checks.length} disabled={!!busy || i > checks.length}
+              onChange={(e) => setChecks(e.target.checked ? disclosures.slice(0, i + 1) : disclosures.slice(0, i))} />
+            <span>{t(actions[id], { name: target.variable, line: target.line, count: target.localCount })}</span>
+          </label>
+        ))}
+        <div className="flex flex-wrap gap-2">
+          <Button ref={dismiss} data-testid="fleet-debug-withdraw" disabled={!!busy} onClick={() => void perform("withdraw")}>
+            {t("orchestration.debugDismiss")}
+          </Button>
+          <Button variant="danger" data-testid="fleet-debug-start" disabled={!!busy || checks.length !== disclosures.length}
+            onClick={() => void perform("start")}>{t("orchestration.debugStart")}</Button>
+        </div>
+      </fieldset>}
+      {busy && <p role="status">{t("orchestration.debugBusy")}</p>}
+      {notice && <p role={notice === "discarded" ? "status" : "alert"} data-testid="fleet-debug-message">{t(messages[notice])}</p>}
+      {sample && <p role="status" data-testid="fleet-debug-values">{t("orchestration.debugValues", {
+        name: sample.variable, line: sample.line, before: sample.before, next: sample.nextLine, after: sample.after,
+      })}</p>}
+      {page && !offer && <div data-testid="fleet-debug-history">
+        <p>{t("orchestration.debugHistory")}</p>
+        {!page.items.length && <p>{t("orchestration.debugEmpty")}</p>}
+        {live && !page.current && <p role="status">{t("orchestration.debugWait")}</p>}
+        <ul>{page.items.map((row) => <li key={row.operationId} className="break-all">
+          {t(states[row.state])} · {row.operationId}
+        </li>)}</ul>
+      </div>}
+    </section>
+  );
+}

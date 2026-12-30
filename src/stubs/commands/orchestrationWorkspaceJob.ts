@@ -1,6 +1,7 @@
 // Renderer-only history and review. This fixture never runs a command.
 import { projectBuild, projectRecipes, projectTest } from "../../lib/orchestration/workspaceProject";
 
+import { debugExample } from "./orchestrationDebug";
 import { publicHeadersExample } from "./orchestrationHeaders";
 import { publicHeaderExample } from "./orchestrationHeader";
 
@@ -22,6 +23,7 @@ export function workspaceJobFixture(args: Record<string, unknown>, generation: s
   const { taskId, dispatchId, command } = request;
   const binding = { generation, taskId, dispatchId };
   const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
+  if (fixture === "debug-step") return debugExample(lifecycle, binding, command);
   const language = fixture === "language-job";
   if (language) {
     if (generation !== request.generation) throw new Error();

@@ -1,0 +1,778 @@
+id: TC-AGENT-215
+title: Review a public C assignment and one independent GDB step
+description: Use the main owner view to check one variable, the exact source, recipient and six disclosures. Exercise cancellation,
+  stop, withdrawal, invalid evidence and recovery of an uncertain start. A browser fixture cannot execute programs.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 290
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=debug-step
+- vault_first_run: qa-agent-215
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-debug-refresh"]'
+- assert_not_visible: '[data-testid="fleet-debug-start"]'
+- press:
+    selector: '[data-testid="fleet-debug-refresh"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-debug-path"]'
+- assert_focus_on: '[data-testid="fleet-debug-path"]'
+- fill:
+    selector: '[data-testid="fleet-debug-path"]'
+    value: sum.public.c
+- fill:
+    selector: '[data-testid="fleet-debug-line"]'
+    value: '4'
+- fill:
+    selector: '[data-testid="fleet-debug-name"]'
+    value: total
+- assert_text:
+    selector: '[data-testid="fleet-debug"]'
+    contains: GCC and GDB 15
+- assert_text:
+    selector: '[data-testid="fleet-debug"]'
+    contains: No network
+- fill:
+    selector: '[data-testid="fleet-debug-path"]'
+    value: ../sum.public.c
+- wait_for: '[data-testid="fleet-debug-invalid"]'
+- assert_disabled: '[data-testid="fleet-debug-review"]'
+- fill:
+    selector: '[data-testid="fleet-debug-path"]'
+    value: sum.public.c
+- fill:
+    selector: '[data-testid="fleet-debug-line"]'
+    value: '127'
+- assert_disabled: '[data-testid="fleet-debug-review"]'
+- fill:
+    selector: '[data-testid="fleet-debug-line"]'
+    value: '4'
+- fill:
+    selector: '[data-testid="fleet-debug-name"]'
+    value: total + 1
+- assert_disabled: '[data-testid="fleet-debug-review"]'
+- fill:
+    selector: '[data-testid="fleet-debug-name"]'
+    value: total
+- press:
+    selector: '[data-testid="fleet-debug-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-debug-offer"]'
+- assert_focus_on: '[data-testid="fleet-debug-withdraw"]'
+- assert_disabled: '[data-testid="fleet-debug-start"]'
+- assert_text:
+    selector: '[data-testid="fleet-debug-offer"]'
+    contains: Worker Claude Code
+- assert_text:
+    selector: '[data-testid="fleet-debug-offer"]'
+    contains: Run run-billing-1 · Task T-141 · Dispatch disp-141
+- assert_text:
+    selector: '[data-testid="fleet-debug-offer"]'
+    contains: sum.public.c
+- assert_text:
+    selector: '[data-testid="fleet-debug-offer"]'
+    contains: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+- assert_text:
+    selector: '[data-testid="fleet-debug-offer"]'
+    contains: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- assert_text:
+    selector: '[data-testid="fleet-debug-offer"]'
+    contains: advance to line 5 and compare total
+- assert_text:
+    selector: '[data-testid="fleet-debug-offer"]'
+    contains: all 2 local integers
+- assert_text:
+    selector: '[data-testid="fleet-debug-offer"]'
+    contains: evaluate only total
+- assert_disabled: '[data-testid="fleet-debug-releaseValues"]'
+- press:
+    selector: '[data-testid="fleet-debug-publicSource"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-compileAndRun"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-breakAndStep"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-inspectLocals"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-evaluateVariable"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-debug-start"]'
+- press:
+    selector: '[data-testid="fleet-debug-releaseValues"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-debug-start"]'
+- press:
+    selector: '[data-testid="fleet-debug-breakAndStep"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-debug-releaseValues"]'
+- assert_disabled: '[data-testid="fleet-debug-start"]'
+- press:
+    selector: '[data-testid="fleet-debug-breakAndStep"]'
+    key: Escape
+- wait_for: '[data-testid="fleet-debug-message"]'
+- assert_text:
+    selector: '[data-testid="fleet-debug-message"]'
+    contains: No debug session started
+- assert_focus_on: '[data-testid="fleet-debug-path"]'
+- assert_not_visible: '[data-testid="fleet-debug-offer"]'
+- assert_no_runtime_errors: null
+- press:
+    selector: '[data-testid="fleet-debug-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-debug-offer"]'
+- assert_disabled: '[data-testid="fleet-debug-start"]'
+- press:
+    selector: '[data-testid="fleet-debug-publicSource"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-compileAndRun"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-breakAndStep"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-inspectLocals"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-evaluateVariable"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-releaseValues"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-debug-start"]'
+- press:
+    selector: '[data-testid="fleet-debug-start"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-debug-values"]'
+- assert_text:
+    selector: '[data-testid="fleet-debug-values"]'
+    contains: total · Line 4 held 21 · Line 5 holds 42
+- assert_text:
+    selector: '[data-testid="fleet-debug-history"]'
+    contains: One observation is ready for this worker
+- assert_focus_on: '[data-testid="fleet-debug-stop"]'
+- assert_text:
+    selector: '[data-testid="fleet-debug-stop"]'
+    contains: Withdraw the result
+- press:
+    selector: '[data-testid="fleet-debug-stop"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-debug-path"]'
+- assert_not_visible: '[data-testid="fleet-debug-values"]'
+- assert_not_visible: '[data-testid="fleet-debug-stop"]'
+- assert_text:
+    selector: '[data-testid="fleet-debug-history"]'
+    contains: Permission withdrawn
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=debug-step&lostStep=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-debug-refresh"]'
+- press:
+    selector: '[data-testid="fleet-debug-refresh"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-debug-path"]'
+- fill:
+    selector: '[data-testid="fleet-debug-path"]'
+    value: sum.public.c
+- fill:
+    selector: '[data-testid="fleet-debug-line"]'
+    value: '4'
+- fill:
+    selector: '[data-testid="fleet-debug-name"]'
+    value: total
+- press:
+    selector: '[data-testid="fleet-debug-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-debug-offer"]'
+- assert_disabled: '[data-testid="fleet-debug-start"]'
+- press:
+    selector: '[data-testid="fleet-debug-publicSource"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-compileAndRun"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-breakAndStep"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-inspectLocals"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-evaluateVariable"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-releaseValues"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-debug-start"]'
+- press:
+    selector: '[data-testid="fleet-debug-start"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-debug-message"]'
+- assert_text:
+    selector: '[data-testid="fleet-debug-message"]'
+    contains: Do not repeat
+- assert_not_visible: '[data-testid="fleet-debug-start"]'
+- assert_focus_on: '[data-testid="fleet-debug-refresh"]'
+- press:
+    selector: '[data-testid="fleet-debug-refresh"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-debug-values"]'
+    contains: Line 5 holds 42
+- press:
+    selector: '[data-testid="fleet-debug-stop"]'
+    key: Enter
+- assert_not_visible: '[data-testid="fleet-debug-values"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=debug-step&holdStep=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-debug-refresh"]'
+- press:
+    selector: '[data-testid="fleet-debug-refresh"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-debug-path"]'
+- fill:
+    selector: '[data-testid="fleet-debug-path"]'
+    value: sum.public.c
+- fill:
+    selector: '[data-testid="fleet-debug-line"]'
+    value: '4'
+- fill:
+    selector: '[data-testid="fleet-debug-name"]'
+    value: total
+- press:
+    selector: '[data-testid="fleet-debug-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-debug-offer"]'
+- assert_disabled: '[data-testid="fleet-debug-start"]'
+- press:
+    selector: '[data-testid="fleet-debug-publicSource"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-compileAndRun"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-breakAndStep"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-inspectLocals"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-evaluateVariable"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-releaseValues"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-debug-start"]'
+- press:
+    selector: '[data-testid="fleet-debug-start"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-debug-stop"]'
+- assert_text:
+    selector: '[data-testid="fleet-debug-stop"]'
+    contains: Stop debugging
+- assert_not_visible: '[data-testid="fleet-debug-values"]'
+- press:
+    selector: '[data-testid="fleet-debug-stop"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-debug-history"]'
+    contains: Cancelled
+- assert_not_visible: '[data-testid="fleet-debug-stop"]'
+- open: ${cfg.app.base_url}/?fleetFixture=debug-step&invalidStep=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-debug-refresh"]'
+- press:
+    selector: '[data-testid="fleet-debug-refresh"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-debug-path"]'
+- fill:
+    selector: '[data-testid="fleet-debug-path"]'
+    value: sum.public.c
+- fill:
+    selector: '[data-testid="fleet-debug-line"]'
+    value: '4'
+- fill:
+    selector: '[data-testid="fleet-debug-name"]'
+    value: total
+- press:
+    selector: '[data-testid="fleet-debug-review"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-debug-message"]'
+    contains: Review unavailable
+- assert_not_visible: '[data-testid="fleet-debug-offer"]'
+- assert_not_visible: '[data-testid="fleet-debug-start"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Require a safe path, line and integer. Verify the original scope, reset later choices and cancel by keyboard.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-A11Y-03
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-I18N-04
+    - UI-FOC-02
+    - UI-CTL-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 9
+    - 12
+    - 13
+    - 14
+    - 17
+    - 20
+    - 21
+    - 23
+    - 24
+    - 26
+    - 27
+    - 40
+    - 41
+    - 42
+    - 43
+    - 44
+    - 46
+    - 48
+    - 51
+    checkpoints:
+    - step: 3
+      expectation: The disposable profile is ready.
+    - step: 5
+      expectation: The active dispatch has a dedicated scope.
+    - step: 7
+      expectation: An owner can request a status read.
+    - step: 8
+      expectation: No start before a separate review.
+    - step: 10
+      expectation: A new review is allowed after checking for an existing operation.
+    - step: 11
+      expectation: Begin at the relative path.
+    - step: 15
+      expectation: State the fixed toolchain.
+    - step: 16
+      expectation: Describe the isolation boundary.
+    - step: 18
+      expectation: Reject traversal before inspection.
+    - step: 19
+      expectation: Only a public path in this checkout is eligible.
+    - step: 22
+      expectation: Reject breakpoints outside the eligible range.
+    - step: 25
+      expectation: An arbitrary expression cannot be submitted.
+    - step: 28
+      expectation: Show the isolated session decision.
+    - step: 29
+      expectation: The keyboard starts on cancellation.
+    - step: 30
+      expectation: There is no implicit execution approval.
+    - step: 31
+      expectation: Identify the exact agent.
+    - step: 32
+      expectation: Match the original operation context.
+    - step: 33
+      expectation: Verify the selected source.
+    - step: 34
+      expectation: Show the complete source digest.
+    - step: 35
+      expectation: Distinguish the decision digest.
+    - step: 36
+      expectation: Disclose the exact stop, next statement and variable.
+    - step: 37
+      expectation: Review the complete transient locals access.
+    - step: 38
+      expectation: Grant no general expression facility.
+    - step: 39
+      expectation: Release requires every prior decision.
+    - step: 45
+      expectation: The worker needs its own release decision.
+    - step: 47
+      expectation: Only the ordered six acknowledgements enable execution.
+    - step: 49
+      expectation: Withdrawing the step also withdraws permission to release.
+    - step: 50
+      expectation: Retain no executable decision.
+    - step: 52
+      expectation: Cancellation is explicit.
+    - step: 53
+      expectation: No executable operation is created.
+    - step: 54
+      expectation: Return to the original target.
+    - step: 55
+      expectation: Forget the earlier approval.
+    - step: 56
+      expectation: No unexpected renderer error occurred.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 10
+    - 11
+    - 15
+    - 16
+    - 18
+    - 19
+    - 22
+    - 25
+    - 28
+    - 29
+    - 30
+    - 31
+    - 32
+    - 33
+    - 34
+    - 35
+    - 36
+    - 37
+    - 38
+    - 39
+    - 45
+    - 47
+    - 49
+    - 50
+    - 52
+    - 53
+    - 54
+    - 55
+    - 56
+  - id: R2
+    requirement: Start once and withdraw an unclaimed sample. History must have no variable or process output.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-A11Y-03
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-I18N-04
+    - UI-FOC-02
+    - UI-CTL-01
+    actions:
+    - 57
+    - 60
+    - 61
+    - 62
+    - 63
+    - 64
+    - 65
+    - 67
+    - 73
+    checkpoints:
+    - step: 58
+      expectation: Show the isolated session decision.
+    - step: 59
+      expectation: There is no implicit execution approval.
+    - step: 66
+      expectation: Only the ordered six acknowledgements enable execution.
+    - step: 68
+      expectation: Show a selected result while its claim is pending.
+    - step: 69
+      expectation: Show the confirmed values with their corresponding lines.
+    - step: 70
+      expectation: An observation has a single recipient.
+    - step: 71
+      expectation: Keep withdrawal within reach.
+    - step: 72
+      expectation: Do not label an already finished debugger as running.
+    - step: 74
+      expectation: Allow a fresh review only after confirmed withdrawal.
+    - step: 75
+      expectation: Discard both numbers after revocation.
+    - step: 76
+      expectation: Never repeat revocation on a stopped receipt.
+    - step: 77
+      expectation: Retain only the outcome.
+    - step: 78
+      expectation: No unexpected renderer error occurred.
+    results:
+    - 58
+    - 59
+    - 66
+    - 68
+    - 69
+    - 70
+    - 71
+    - 72
+    - 74
+    - 75
+    - 76
+    - 77
+    - 78
+  - id: R3
+    requirement: Reconcile an uncertain start without a second request or automatic consent.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-A11Y-03
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-I18N-04
+    - UI-FOC-02
+    - UI-CTL-01
+    actions:
+    - 79
+    - 81
+    - 83
+    - 85
+    - 87
+    - 88
+    - 89
+    - 90
+    - 93
+    - 94
+    - 95
+    - 96
+    - 97
+    - 98
+    - 100
+    - 105
+    - 107
+    checkpoints:
+    - step: 80
+      expectation: The disposable profile is ready.
+    - step: 82
+      expectation: The active dispatch has a dedicated scope.
+    - step: 84
+      expectation: An owner can request a status read.
+    - step: 86
+      expectation: A new review is allowed after checking for an existing operation.
+    - step: 91
+      expectation: Show the isolated session decision.
+    - step: 92
+      expectation: There is no implicit execution approval.
+    - step: 99
+      expectation: Only the ordered six acknowledgements enable execution.
+    - step: 101
+      expectation: An absent reply is not proof of failure.
+    - step: 102
+      expectation: Ask the owner to read the latest status.
+    - step: 103
+      expectation: No duplicate action.
+    - step: 104
+      expectation: Return to status.
+    - step: 106
+      expectation: Reconcile the original operation.
+    - step: 108
+      expectation: Retire the recovered observation.
+    - step: 109
+      expectation: No unexpected renderer error occurred.
+    results:
+    - 80
+    - 82
+    - 84
+    - 86
+    - 91
+    - 92
+    - 99
+    - 101
+    - 102
+    - 103
+    - 104
+    - 106
+    - 108
+    - 109
+  - id: R4
+    requirement: Stop a pending operation. Reject a changed second line before any consent.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-A11Y-03
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-I18N-04
+    - UI-FOC-02
+    - UI-CTL-01
+    actions:
+    - 110
+    - 112
+    - 114
+    - 116
+    - 118
+    - 119
+    - 120
+    - 121
+    - 124
+    - 125
+    - 126
+    - 127
+    - 128
+    - 129
+    - 131
+    - 135
+    - 138
+    - 140
+    - 142
+    - 144
+    - 146
+    - 147
+    - 148
+    - 149
+    checkpoints:
+    - step: 111
+      expectation: The disposable profile is ready.
+    - step: 113
+      expectation: The active dispatch has a dedicated scope.
+    - step: 115
+      expectation: An owner can request a status read.
+    - step: 117
+      expectation: A new review is allowed after checking for an existing operation.
+    - step: 122
+      expectation: Show the isolated session decision.
+    - step: 123
+      expectation: There is no implicit execution approval.
+    - step: 130
+      expectation: Only the ordered six acknowledgements enable execution.
+    - step: 132
+      expectation: The original owner can stop the pending request.
+    - step: 133
+      expectation: This request is still pending.
+    - step: 134
+      expectation: Never use an incomplete observation.
+    - step: 136
+      expectation: Observe cancellation before another inspection.
+    - step: 137
+      expectation: No repeated stop.
+    - step: 139
+      expectation: The disposable profile is ready.
+    - step: 141
+      expectation: The active dispatch has a dedicated scope.
+    - step: 143
+      expectation: An owner can request a status read.
+    - step: 145
+      expectation: A new review is allowed after checking for an existing operation.
+    - step: 150
+      expectation: Reject a mismatched second line.
+    - step: 151
+      expectation: No consent after an invalid target.
+    - step: 152
+      expectation: Invalid responses cannot execute a program.
+    - step: 153
+      expectation: No unexpected renderer error occurred.
+    results:
+    - 111
+    - 113
+    - 115
+    - 117
+    - 122
+    - 123
+    - 130
+    - 132
+    - 133
+    - 134
+    - 136
+    - 137
+    - 139
+    - 141
+    - 143
+    - 145
+    - 150
+    - 151
+    - 152
+    - 153
+  visual:
+  - check: Inspect main owner review, long hashes and the narrowest supported layout
+    method: manual
+    reason: Check English and Chinese, 10 and 18 px, narrow panes, both themes, focus, Enter, Tab, Space, native IME and Escape.
+      Confirm that scope revocation, a different subscription and Vault transitions remove the approved values.
+  native:
+  - check: Observe a real GCC and GDB 15 DAP launch, single step and one protected CLI claim
+    method: external
+    reason: Run orchestration_native_debug_one_c_breakpoint_and_step_release_only_the_selected_integer_once with a source-matched
+      QA CLI in disposable Linux namespaces. Check admission, offline mounts, two stops, variable and hover agreement, process
+      status and exit, original file integrity and no workspace output. Retain sanitized SHA, build identity, adapter version,
+      runner, case digest and receipt.
+  - check: Verify original authority and process cancellation
+    method: external
+    reason: Run orchestration_native_debug_cancellation_and_authority_loss_preserve_the_original_c_source with real isolation.
+      Cancel before completion, revoke an unclaimed result, change a source, withdraw the subscription and lock the Vault. Verify
+      no child, scratch file, extra role, debug console, terminal or token survives, and no values reach a second worker. Record
+      denial without GCC, GDB DAP or isolation.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CTL-01
+- UI-FOC-02
+- UI-I18N-01
+- UI-I18N-04
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-KEY-01
+- UI-PAT-06

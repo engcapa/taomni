@@ -21,9 +21,19 @@ mod source;
 #[cfg(target_os = "linux")]
 pub(super) use source::Input;
 #[cfg(target_os = "linux")]
+pub(in crate::orchestration::worker_sessions) mod debug;
+#[cfg(target_os = "linux")]
 pub(in crate::orchestration) mod generator;
 #[cfg(target_os = "linux")]
 mod runner;
+pub(in crate::orchestration) const DEBUG: &str = "dap.start";
+
+pub(in crate::orchestration) fn debug_available() -> bool {
+    #[cfg(target_os = "linux")]
+    return debug::Plan::available();
+    #[cfg(not(target_os = "linux"))]
+    false
+}
 #[cfg(target_os = "linux")]
 pub(super) use runner::status as child_status;
 

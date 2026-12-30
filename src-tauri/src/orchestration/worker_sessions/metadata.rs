@@ -31,6 +31,8 @@ pub(super) enum Projection {
     Notes([u8; 32]),
     #[cfg(target_os = "linux")]
     Language(super::workspace::Answer),
+    #[cfg(target_os = "linux")]
+    Debug(super::workspace::debug::Observation),
     Process {
         recipe: super::workspace::Recipe,
         exit: u8,

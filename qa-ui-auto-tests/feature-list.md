@@ -21716,6 +21716,86 @@ controls:
   selector: '[data-testid="fleet-header-locations"]'
   kind: interactive
   optional: true
+- id: fleet-debug
+  selector: '[data-testid="fleet-debug"]'
+  kind: display
+  optional: true
+- id: fleet-debug-refresh
+  selector: '[data-testid="fleet-debug-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-debug-stop
+  selector: '[data-testid="fleet-debug-stop"]'
+  kind: interactive
+  optional: true
+- id: fleet-debug-path
+  selector: '[data-testid="fleet-debug-path"]'
+  kind: interactive
+  optional: true
+- id: fleet-debug-line
+  selector: '[data-testid="fleet-debug-line"]'
+  kind: interactive
+  optional: true
+- id: fleet-debug-name
+  selector: '[data-testid="fleet-debug-name"]'
+  kind: interactive
+  optional: true
+- id: fleet-debug-review
+  selector: '[data-testid="fleet-debug-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-debug-withdraw
+  selector: '[data-testid="fleet-debug-withdraw"]'
+  kind: interactive
+  optional: true
+- id: fleet-debug-start
+  selector: '[data-testid="fleet-debug-start"]'
+  kind: interactive
+  optional: true
+- id: fleet-debug-publicSource
+  selector: '[data-testid="fleet-debug-publicSource"]'
+  kind: interactive
+  optional: true
+- id: fleet-debug-compileAndRun
+  selector: '[data-testid="fleet-debug-compileAndRun"]'
+  kind: interactive
+  optional: true
+- id: fleet-debug-breakAndStep
+  selector: '[data-testid="fleet-debug-breakAndStep"]'
+  kind: interactive
+  optional: true
+- id: fleet-debug-inspectLocals
+  selector: '[data-testid="fleet-debug-inspectLocals"]'
+  kind: interactive
+  optional: true
+- id: fleet-debug-evaluateVariable
+  selector: '[data-testid="fleet-debug-evaluateVariable"]'
+  kind: interactive
+  optional: true
+- id: fleet-debug-releaseValues
+  selector: '[data-testid="fleet-debug-releaseValues"]'
+  kind: interactive
+  optional: true
+- id: fleet-debug-invalid
+  selector: '[data-testid="fleet-debug-invalid"]'
+  kind: display
+  optional: true
+- id: fleet-debug-offer
+  selector: '[data-testid="fleet-debug-offer"]'
+  kind: display
+  optional: true
+- id: fleet-debug-message
+  selector: '[data-testid="fleet-debug-message"]'
+  kind: display
+  optional: true
+- id: fleet-debug-values
+  selector: '[data-testid="fleet-debug-values"]'
+  kind: display
+  optional: true
+- id: fleet-debug-history
+  selector: '[data-testid="fleet-debug-history"]'
+  kind: display
+  optional: true
 - id: fleet-headers-source
   selector: '[data-testid="fleet-headers-source"]'
   kind: interactive
@@ -22890,6 +22970,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R921–R925 的 TC-AGENT-215 核对 Linux 独立 GDB DAP 的公开 C 文件、断点、单步、局部变量及整数求值，六项确认和原租约领取各自独立。真实启动、进程退出、隔离、撤回及 CLI 另需托管证据。
 
 R916–R920 的 TC-AGENT-214 覆盖 Linux 主窗口独立申请后选择一份公开工作簿中两张可见表的同一区域，逐项核对两侧原值与方向，分别同意后原 Worker 只能领取位置和变化类别一次。TC-AGENT-SHEETS-01 覆盖异步取消、文件或接收者变化、错误顺序、回执不明及撤回。真实系统选择器、原件和租约、CLI、备份与重启仍需托管证据。
 

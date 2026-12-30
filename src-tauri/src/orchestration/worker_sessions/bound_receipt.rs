@@ -10,6 +10,13 @@ impl Operation {
     ) -> Result<()> {
         let review = &self.approval;
         let access = &review.access;
+        #[cfg(target_os = "linux")]
+        if access.scope == Scope::Debug {
+            if !review.debug_sample()?.belongs(&self.id) {
+                return Err(denied());
+            }
+            return self.verify_receipt_pair(store, ready);
+        }
         if access.scope == Scope::TunnelHealth {
             if !review.tunnel()?.matches(&self.id) {
                 return Err(denied());
@@ -32,7 +39,7 @@ impl Operation {
     }
 
     // These operations require the original local row and audit decision at
-    // every network boundary. Their own grants remain strictly disjoint.
+    // each execution or network boundary. Their own grants remain strictly disjoint.
     fn verify_receipt_pair(&self, store: &OrchestrationStore, ready: bool) -> Result<()> {
         let review = &self.approval;
         let access = &review.access;

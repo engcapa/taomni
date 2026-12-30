@@ -162,6 +162,9 @@ pub(super) fn configured(action: &str) -> bool {
     {
         return cfg!(target_os = "linux");
     }
+    if scope == Scope::Debug {
+        return workspace::debug_available();
+    }
     if scope.workspace() {
         return !workspace::recipes(scope).is_empty();
     }
@@ -392,6 +395,14 @@ impl Operation {
                             owner.worker_sessions.reserve(self.clone())
                         });
                     }
+                    #[cfg(target_os = "linux")]
+                    if review.access.scope == Scope::Debug {
+                        let plan = review.debug_sample()?;
+                        return owner.with_owner_subscription(plan.subscriber(), || {
+                            self.open(s)?;
+                            owner.worker_sessions.reserve(self.clone())
+                        });
+                    }
                     if review.access.scope == Scope::TunnelHealth {
                         let grant = review.tunnel()?;
                         return owner.with_owner_subscription(grant.subscriber(), || {
@@ -434,7 +445,7 @@ impl Operation {
         self.approval.check()?;
         if matches!(
             self.approval.access.scope,
-            Scope::RedisHashFlags | Scope::RedisSetMembers | Scope::TunnelHealth
+            Scope::RedisHashFlags | Scope::RedisSetMembers | Scope::TunnelHealth | Scope::Debug
         ) {
             let owner = self.approval.owner.upgrade().ok_or_else(denied)?;
             let store = owner.store_guard()?;
@@ -464,6 +475,10 @@ impl Operation {
                 }
                 #[cfg(target_os="linux")]
                 if let Projection::Web(snapshot)=&projection && snapshot.review!=review.token {return Err(denied());}
+                #[cfg(target_os="linux")]
+                if review.access.scope==Scope::Debug {
+                    review.debug_bound(&self.id,&projection)?;
+                }
                 if review.access.scope==Scope::TunnelHealth &&
                     !matches!(&projection, Projection::Health(value) if value.belongs_to(self)) {
                     return Err(denied());
@@ -520,7 +535,7 @@ impl Operation {
                     let rows=s.conn.execute("UPDATE workspace_jobs SET exit_code=?1 WHERE operation_id=?2 AND recipe=?3 AND exit_code IS NULL",
                         rusqlite::params![i64::from(exit),self.id,recipe.id()]).map_err(|_|denied())?;
                     if rows!=1{return Err(denied())}
-                }else if review.access.scope.workspace(){return Err(denied())}
+                }else if review.access.scope.workspace() && review.access.scope!=Scope::Debug{return Err(denied())}
                 *data = Some(projection);
                 Ok(())
             })

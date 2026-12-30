@@ -22,6 +22,8 @@ pub(super) enum Resource {
     Notes(Box<notes::Input>),
     #[cfg(target_os = "linux")]
     Workspace(Box<workspace::Input>),
+    #[cfg(target_os = "linux")]
+    Debug(Box<workspace::debug::Plan>),
 }
 
 impl Resource {
@@ -53,7 +55,11 @@ impl Resource {
             Self::Notes(_) | Self::Workbook(_) => None,
             Self::Connection(remote) => remote.trust.as_ref(),
             #[cfg(target_os = "linux")]
-            Self::Chat(_) | Self::Web(_) | Self::Workspace(_) | Self::PublicProfile(_) => None,
+            Self::Chat(_)
+            | Self::Web(_)
+            | Self::Workspace(_)
+            | Self::Debug(_)
+            | Self::PublicProfile(_) => None,
         }
     }
 
@@ -118,6 +124,8 @@ impl Resource {
             Self::Web(input) => input.digest(),
             #[cfg(target_os = "linux")]
             Self::Workspace(input) => input.digest(),
+            #[cfg(target_os = "linux")]
+            Self::Debug(plan) => plan.digest(),
         }
     }
 
@@ -134,6 +142,8 @@ impl Resource {
             Self::Web(input) => input.scope(),
             #[cfg(target_os = "linux")]
             Self::Workspace(input) => input.recipe.scope(),
+            #[cfg(target_os = "linux")]
+            Self::Debug(_) => Scope::Debug,
         }
     }
 
@@ -149,6 +159,8 @@ impl Resource {
             }
             #[cfg(target_os = "linux")]
             (Self::Workspace(input), Projection::Language(answer)) => answer.response(input, id),
+            #[cfg(target_os = "linux")]
+            (Self::Debug(plan), Projection::Debug(answer)) => plan.response(id, answer),
             #[cfg(target_os = "linux")]
             (Self::Chat(input), Projection::Chat(answer)) => input.response(id, answer),
             #[cfg(target_os = "linux")]
@@ -179,6 +191,8 @@ impl Resource {
             Self::Web(input) => input.check(),
             #[cfg(target_os = "linux")]
             Self::Workspace(input) => input.check(),
+            #[cfg(target_os = "linux")]
+            Self::Debug(plan) => plan.check(),
         }
     }
 
@@ -201,6 +215,8 @@ impl Resource {
                 }
                 remote.route.choice.save_for(s, self.scope().command(), now)
             }
+            #[cfg(target_os = "linux")]
+            Self::Debug(plan) => plan.opened(id),
             #[cfg(target_os = "linux")]
             Self::Workspace(input) => {
                 s.conn
@@ -240,6 +256,10 @@ impl Review {
         s: &OrchestrationStore,
     ) -> Result<()> {
         self.access.verify(owner, s)?;
+        #[cfg(target_os = "linux")]
+        if let Resource::Debug(plan) = &self.resource {
+            plan.verify_owner(owner)?;
+        }
         if self.access.scope == Scope::TunnelHealth {
             self.tunnel()?.verify(owner)?;
         }
@@ -276,6 +296,7 @@ impl Review {
             Resource::Chat(_)
             | Resource::Web(_)
             | Resource::Workspace(_)
+            | Resource::Debug(_)
             | Resource::PublicProfile(_) => Err(Failure::Revoked),
         }
     }
@@ -304,6 +325,11 @@ impl Review {
             }
             #[cfg(target_os = "linux")]
             Resource::Web(input) => input.while_current(action),
+            #[cfg(target_os = "linux")]
+            Resource::Debug(plan) => {
+                plan.recheck()?;
+                action()
+            }
             #[cfg(target_os = "linux")]
             Resource::Workspace(input) => {
                 input.check()?;
@@ -351,6 +377,8 @@ impl Review {
             }
             #[cfg(target_os = "linux")]
             Resource::Workspace(input) => view["target"] = input.preview(),
+            #[cfg(target_os = "linux")]
+            Resource::Debug(plan) => view["target"] = plan.preview(),
         }
         view
     }

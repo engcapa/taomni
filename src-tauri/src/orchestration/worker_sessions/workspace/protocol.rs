@@ -12,7 +12,7 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWrite
 use zeroize::{Zeroize, Zeroizing};
 
 #[path = "protocol_unique.rs"]
-mod unique;
+pub(super) mod unique;
 type Result<T> = std::result::Result<T, Failure>;
 const MAX_FRAME: usize = 256 * 1024;
 const MAX_TRAFFIC: usize = 512 * 1024;

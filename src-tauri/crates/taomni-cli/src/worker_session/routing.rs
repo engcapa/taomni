@@ -40,6 +40,7 @@ pub(crate) fn supports(command: &str) -> bool {
             | "references-with-header-result"
             | "definition-with-headers-result"
             | "references-with-headers-result"
+            | "debug-step-result"
             | "definition-result"
             | "references-result"
             | "rename-preview"

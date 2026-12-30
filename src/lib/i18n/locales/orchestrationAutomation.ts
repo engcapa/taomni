@@ -22,6 +22,7 @@ import { prChecksEN, prChecksZHCN } from "./orchestrationPrChecks";
 import { checkpointEN, checkpointZHCN } from "./orchestrationCheckpoint";
 import { expiryEN, expiryZHCN } from "./orchestrationExpiry";
 import { notesEN, notesZHCN } from "./orchestrationNotes";
+import { debugEN, debugZHCN } from "./orchestrationDebug";
 import { jobEN, jobZHCN } from "./orchestrationWorkspaceJob";
 import { databaseEN, databaseZHCN } from "./orchestrationDatabase";
 import { delegateEN, delegateZHCN } from "./orchestrationDelegate";
@@ -43,6 +44,7 @@ export const automationEN = {
   ...checkpointEN,
   ...expiryEN,
   ...jobEN,
+  ...debugEN,
   ...notesEN,
   ...databaseEN,
   ...delegateEN,
@@ -318,6 +320,7 @@ export const automationZHCN = {
   ...checkpointZHCN,
   ...expiryZHCN,
   ...jobZHCN,
+  ...debugZHCN,
   ...notesZHCN,
   ...databaseZHCN,
   ...delegateZHCN,

@@ -17,6 +17,7 @@ use std::{
 };
 use zeroize::Zeroizing;
 
+pub(super) mod debug;
 mod header;
 mod project;
 

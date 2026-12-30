@@ -48,6 +48,7 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                     | workspace::DEFINITION
                     | workspace::REFERENCES
                     | workspace::RENAME
+                    | workspace::DEBUG
             )
         )
 }
@@ -145,6 +146,10 @@ impl OrchestrationService {
                 #[cfg(target_os="linux")]
                 if access.scope==Scope::SftpPublicText {
                     op.public_text_current(s,output,true)?;
+                }
+                #[cfg(target_os="linux")]
+                if access.scope==Scope::Debug {
+                    approval.debug_bound(&op.id,output)?;
                 }
                 if access.scope==Scope::TunnelHealth &&
                     !matches!(output, Projection::Health(value) if value.belongs_to(&op)) {

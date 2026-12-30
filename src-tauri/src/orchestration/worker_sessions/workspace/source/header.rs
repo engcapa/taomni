@@ -59,7 +59,7 @@ fn require(meta: &Metadata, dev: u64, directory: bool) -> Result<()> {
     Ok(())
 }
 
-fn parents(root: &Path, source: &str, dev: u64) -> Result<Vec<Stamp>> {
+pub(super) fn parents(root: &Path, source: &str, dev: u64) -> Result<Vec<Stamp>> {
     let mut current = root.to_path_buf();
     let mut result = Vec::new();
     for piece in std::iter::once("").chain(source.split('/').take(source.matches('/').count())) {
@@ -73,7 +73,7 @@ fn parents(root: &Path, source: &str, dev: u64) -> Result<Vec<Stamp>> {
     Ok(result)
 }
 
-fn member(root: &Path, relative: &str, dev: u64) -> Result<Stamp> {
+pub(super) fn member(root: &Path, relative: &str, dev: u64) -> Result<Stamp> {
     let file = open_log(root, &root.join(relative)).map_err(|_| denied())?;
     let stamp = Stamp::file(&file)?;
     let meta = file.metadata().map_err(|_| denied())?;

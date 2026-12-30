@@ -95,9 +95,10 @@ export function subscriptionFixture(
   const compareBook = fixture === "workbook-differences";
   const publicBook = fixture === "public-workbook";
   const notes = fixture === "note-session";
+  const debug = fixture === "debug-step";
   const language = fixture === "language-job";
   const projectJob = fixture === "workspace-job" && !!new URLSearchParams(location.search).get("projectInputs");
-  const job = fixture === "workspace-job" || profileNames || profileName || compareBook || publicBook || notes || localChat || document || language;
+  const job = debug || fixture === "workspace-job" || profileNames || profileName || compareBook || publicBook || notes || localChat || document || language;
   const pgIndexes = fixture === "postgres-indexes";
   const mysqlIndexes = fixture === "mysql-indexes";
   const mysql = fixture === "mysql-session";
@@ -251,7 +252,7 @@ export function subscriptionFixture(
       ...(fixture === "worktree-input" ? sampleTask(task) : {}),
       ...(job && (["T-141", "T-142"].includes(task.id) || (language && task.id === "T-143")) ? {
         state: "running" as const, uiKind: "work" as const, dispatchState: "active" as const,
-        requestedScope: ["worktree:read", language ? (task.id === "T-141" ? "lsp.rename" : task.id === "T-142" ? "lsp.references" : "lsp.definition")
+        requestedScope: ["worktree:read", debug ? "dap.start" : language ? (task.id === "T-141" ? "lsp.rename" : task.id === "T-142" ? "lsp.references" : "lsp.definition")
           : link ? "browser.click"
           : document ? "browser.snapshot"
           : localChat ? "llm.chat"
@@ -365,7 +366,7 @@ export function subscriptionFixture(
       ownerWorkbook: fixture === "owner-workbook",
       personalVoice: fixture === "private-voice",
       wslInventory: fixture === "wsl-list",
-      ...(language ? { publicHeader: new URLSearchParams(window.location.search).get("header") === "1",
+      ...(debug ? { debugCStep: true } : language ? { publicHeader: new URLSearchParams(window.location.search).get("header") === "1",
         publicHeaders: new URLSearchParams(window.location.search).get("headers") === "1",
         workspaceActions: ["lsp.definition", "lsp.references", "lsp.rename"] }
         : document ? { publicDocuments: true, publicLinks: link }
