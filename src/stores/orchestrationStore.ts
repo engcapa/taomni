@@ -1,6 +1,7 @@
 import { inputAcknowledged, inputGrant, inputTarget, sameInput, type InputDecision } from "../lib/orchestration/worktreeInput";
 import { acknowledgedDocument, approveDocument, type DocumentDecision } from "../lib/orchestration/acpDocument";
 import { useVaultStore } from "./vaultStore";
+import { debugEventCursor } from "../lib/orchestration/debugEvents";
 import {
   clearPrivateUsage, invalidateUsageRequests, usageSummaryActions, type UsageSummaryActions,
 } from "./usageSummaryActions";
@@ -252,15 +253,20 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     if (!state.connected || !state.generation || state.loading || syncEventsInFlight) return;
     syncEventsInFlight = true;
     try {
+      const requestId = "events-since-" + crypto.randomUUID();
+      const version = refreshVersion;
+      const vault = useVaultStore.getState();
       const resp = await orchestrationRequest<{ events?: { seq: string }[] }>("events.since", {
         generation: state.generation,
         afterSeq: state.watermarkSeq,
-      });
-      if (state.generation !== get().generation) return;
+      }, requestId);
+      if (version !== refreshVersion || state.generation !== get().generation || state.subscriptionId !== get().subscriptionId) return;
       if (resp.ok) {
         const events = resp.result?.events ?? [];
         if (events.length > 0) {
-          await get().refresh();
+          const cursor = debugEventCursor(state, get(), vault, useVaultStore.getState(), resp, requestId);
+          if (cursor !== undefined) set({ watermarkSeq: cursor, syncedAt: Date.now() });
+          else await get().refresh();
         }
         return;
       }

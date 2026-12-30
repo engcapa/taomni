@@ -375,7 +375,7 @@ export function subscriptionFixture(
       ownerWordTable: fixture === "owner-word-table",
       personalVoice: fixture === "private-voice",
       wslInventory: fixture === "wsl-list",
-      ...(debug ? { debugCStep: true } : language ? { publicHeader: new URLSearchParams(window.location.search).get("header") === "1",
+      ...(debug ? { debugCStep: true, debugCSteps: new URLSearchParams(location.search).get("series") === "1" } : language ? { publicHeader: new URLSearchParams(window.location.search).get("header") === "1",
         publicHeaders: new URLSearchParams(window.location.search).get("headers") === "1",
         workspaceActions: ["lsp.definition", "lsp.references", "lsp.rename"] }
         : document ? { publicDocuments: true, publicLinks: link }

@@ -89,6 +89,16 @@ impl Resource {
         None
     }
 
+    pub(super) fn claim_view(&self) -> Option<&'static str> {
+        #[cfg(target_os = "linux")]
+        if let Self::Debug(plan) = self
+            && plan.is_series()
+        {
+            return Some("debugSteps");
+        }
+        self.header_view()
+    }
+
     pub(super) fn header_view(&self) -> Option<&'static str> {
         #[cfg(target_os = "linux")]
         if let Self::Workspace(input) = self
@@ -233,6 +243,9 @@ impl Resource {
 
 impl Review {
     pub(super) fn receipt_policy(&self) -> &'static str {
+        if self.access.scope == Scope::Debug && self.resource.claim_view() == Some("debugSteps") {
+            return "worker.debug.c-steps.v1";
+        }
         if self.resource.header_view() == Some("publicHeaders") {
             match self.access.scope {
                 Scope::Definition => return "worker.language.headers.definition.v1",

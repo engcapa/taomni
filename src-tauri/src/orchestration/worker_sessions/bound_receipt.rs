@@ -60,7 +60,7 @@ impl Operation {
              AND r.started_at<=r.updated_at AND r.updated_at<=?11 AND r.expires_at-r.started_at<=90000
              THEN 1 END)=1 FROM worker_session_receipts r JOIN audit_log a USING(operation_id)
              WHERE r.operation_id=?1",
-            rusqlite::params![self.id,access.scope.policy(),state,access.generation,access.task,access.dispatch,
+            rusqlite::params![self.id,review.receipt_policy(),state,access.generation,access.task,access.dispatch,
                 access.epoch,access.scope.action(),review.resource.digest(),self.expires,now],
             |row|row.get(0)
         ).map_err(|_|denied())?;

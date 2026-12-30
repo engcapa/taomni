@@ -100,7 +100,7 @@ impl OrchestrationService {
                 return Err(denied());
             };
             op.approval.access.verify_current(access)?;
-            if let Some(view) = op.approval.resource.header_view() {
+            if let Some(view) = op.approval.resource.claim_view() {
                 claim["view"] = json!(view);
             }
             if !list && !get && request.params != claim {
@@ -139,7 +139,7 @@ impl OrchestrationService {
                     };
                     let state=if ready{"ready"}else{"reading"};
                     let mut item=json!({"operationId":op.id,"action":approval.access.scope.action(),"state":state,"expiresAtMs":op.expires});
-                    if let Some(view)=approval.resource.header_view(){item["view"]=json!(view);}
+                    if let Some(view)=approval.resource.claim_view(){item["view"]=json!(view);}
                     let body=if list{json!({"items":[item]})}else{item};
                     return Ok((s.watermark_seq().map_err(|_|denied())?,body));
                 }
@@ -151,6 +151,15 @@ impl OrchestrationService {
                 #[cfg(target_os="linux")]
                 if access.scope==Scope::Debug {
                     approval.debug_bound(&op.id,output)?;
+                    let plan=approval.debug_sample()?;
+                    let consumed=self.with_owner_subscription(plan.subscriber(),||{
+                        plan.recheck()?;
+                        let answer=approval.resource.response(&op.id,output)?;
+                        let seq=op.transition(s,"consumed")?;
+                        Ok((seq,answer))
+                    })?;
+                    data.take();
+                    return Ok(consumed);
                 }
                 if access.scope==Scope::TunnelHealth &&
                     !matches!(output, Projection::Health(value) if value.belongs_to(&op)) {
@@ -188,6 +197,10 @@ impl OrchestrationService {
             self.worker_sessions.release(&op);
         }
         let _guard = self.authority_guard(access.scope.command(), vault)?;
+        #[cfg(target_os = "linux")]
+        if access.scope == Scope::Debug {
+            approval.debug_sample()?.verify_owner(self)?;
+        }
         Ok(response)
     }
 }

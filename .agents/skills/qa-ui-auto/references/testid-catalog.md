@@ -5275,6 +5275,8 @@
 - `[data-testid="fleet-debug-stop"]` — interactive [optional] — F-WS-6.fleet-debug-stop
 - `[data-testid="fleet-debug-path"]` — interactive [optional] — F-WS-6.fleet-debug-path
 - `[data-testid="fleet-debug-line"]` — interactive [optional] — F-WS-6.fleet-debug-line
+- `[data-testid="fleet-debug-count"]` — interactive [optional] — F-WS-6.fleet-debug-count
+- `[data-testid="fleet-debug-limits"]` — display [optional] — F-WS-6.fleet-debug-limits
 - `[data-testid="fleet-debug-name"]` — interactive [optional] — F-WS-6.fleet-debug-name
 - `[data-testid="fleet-debug-review"]` — interactive [optional] — F-WS-6.fleet-debug-review
 - `[data-testid="fleet-debug-withdraw"]` — interactive [optional] — F-WS-6.fleet-debug-withdraw
@@ -5284,10 +5286,13 @@
 - `[data-testid="fleet-debug-breakAndStep"]` — interactive [optional] — F-WS-6.fleet-debug-breakAndStep
 - `[data-testid="fleet-debug-inspectLocals"]` — interactive [optional] — F-WS-6.fleet-debug-inspectLocals
 - `[data-testid="fleet-debug-evaluateVariable"]` — interactive [optional] — F-WS-6.fleet-debug-evaluateVariable
+- `[data-testid="fleet-debug-releaseAllSteps"]` — interactive [optional] — F-WS-6.fleet-debug-releaseAllSteps
 - `[data-testid="fleet-debug-releaseValues"]` — interactive [optional] — F-WS-6.fleet-debug-releaseValues
 - `[data-testid="fleet-debug-invalid"]` — display [optional] — F-WS-6.fleet-debug-invalid
+- `[data-testid="fleet-debug-lines"]` — display [optional] — F-WS-6.fleet-debug-lines
 - `[data-testid="fleet-debug-offer"]` — display [optional] — F-WS-6.fleet-debug-offer
 - `[data-testid="fleet-debug-message"]` — display [optional] — F-WS-6.fleet-debug-message
+- `[data-testid="fleet-debug-stops"]` — display [optional] — F-WS-6.fleet-debug-stops
 - `[data-testid="fleet-debug-values"]` — display [optional] — F-WS-6.fleet-debug-values
 - `[data-testid="fleet-debug-history"]` — display [optional] — F-WS-6.fleet-debug-history
 - `[data-testid="fleet-headers-source"]` — interactive [optional] — F-WS-6.fleet-headers-source

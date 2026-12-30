@@ -1,6 +1,6 @@
 //! One preapproved debug sequence. Resolve frame and local references
 //! afresh after each stop. Do not return anything from an earlier stop if
-//! the second observation or the authenticated process exit is missing.
+//! any later observation or the authenticated process exit is missing.
 use super::{program::Sample, transport::Client};
 use crate::orchestration::worker_sessions::Failure::{self, Failed};
 use serde_json::{Value, json};
@@ -122,6 +122,7 @@ where
     Ok(integer)
 }
 
+#[cfg(test)]
 pub(super) async fn trace<R, W, F>(
     read: R,
     write: W,
@@ -133,7 +134,42 @@ where
     W: AsyncWrite + Unpin,
     F: Fn() -> Result<()>,
 {
-    let mut client = Client::new(read, write, current);
+    let stops = trace_steps(read, write, goal, &[], current).await?;
+    let [first, second] = stops.as_slice() else {
+        return Err(Failed);
+    };
+    Ok((*first, *second))
+}
+
+pub(super) async fn trace_steps<R, W, F>(
+    read: R,
+    write: W,
+    goal: &Sample,
+    following: &[Sample],
+    current: F,
+) -> Result<Vec<i32>>
+where
+    R: AsyncRead + Unpin,
+    W: AsyncWrite + Unpin,
+    F: Fn() -> Result<()>,
+{
+    if following.len() > 3 {
+        return Err(Failed);
+    }
+    let mut prior = goal;
+    for step in following {
+        if step.line != prior.next
+            || step.next != step.line.saturating_add(1)
+            || step.name != goal.name
+            || step.count != goal.count
+            || step.prior != prior.after
+        {
+            return Err(Failed);
+        }
+        prior = step;
+    }
+    // Five setup commands, four per stop, one next per step and disconnect.
+    let mut client = Client::new(read, write, current, 15 + 5 * following.len() as u32);
     let (caps, _) = client
         .wait(
             "initialize",
@@ -191,18 +227,31 @@ where
     if before != goal.prior {
         return Err(Failed);
     }
-    let (_, stepped) = client
-        .wait(
-            "next",
-            json!({"threadId":thread,"granularity":"statement"}),
-            "stopped",
-        )
-        .await?;
-    stop(&stepped, "step", Some(thread))?;
-    let after = inspect(&mut client, thread, goal.next, goal).await?;
-    if after != goal.after {
-        return Err(Failed);
+    let mut values = vec![before];
+    for next in std::iter::once(goal).chain(following) {
+        if values.last() != Some(&next.prior) {
+            return Err(Failed);
+        }
+        let (_, stepped) = client
+            .wait(
+                "next",
+                json!({"threadId":thread,"granularity":"statement"}),
+                "stopped",
+            )
+            .await?;
+        stop(&stepped, "step", Some(thread))?;
+        if stepped
+            .get("hitBreakpointIds")
+            .is_some_and(|ids| ids != &json!([]))
+        {
+            return Err(Failed);
+        }
+        let after = inspect(&mut client, thread, next.next, next).await?;
+        if after != next.after {
+            return Err(Failed);
+        }
+        values.push(after);
     }
     client.close().await?;
-    Ok((before, after))
+    Ok(values)
 }

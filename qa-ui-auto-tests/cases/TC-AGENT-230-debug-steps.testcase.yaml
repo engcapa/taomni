@@ -1,0 +1,793 @@
+id: TC-AGENT-230
+title: Review all stops in one short Linux C debugging session
+description: Use the main task view to review two to four updates to one public integer. Authorize one recipient for the complete
+  sequence. Discard a review, revoke an unclaimed series, cancel a running debugger, recover an uncertain start by reading
+  status and reject incomplete evidence. The browser fixture never launches a debugger.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=debug-step&series=1
+- vault_first_run: qa-agent-230
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-debug-refresh"]'
+- press:
+    selector: '[data-testid="fleet-debug-refresh"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-debug-path"]'
+- fill:
+    selector: '[data-testid="fleet-debug-path"]'
+    value: sum.public.c
+- fill:
+    selector: '[data-testid="fleet-debug-line"]'
+    value: '4'
+- fill:
+    selector: '[data-testid="fleet-debug-name"]'
+    value: total
+- select_option:
+    selector: '[data-testid="fleet-debug-count"]'
+    value: '4'
+- assert_text:
+    selector: '[data-testid="fleet-debug-limits"]'
+    contains: starting no later than line 123
+- fill:
+    selector: '[data-testid="fleet-debug-line"]'
+    value: '124'
+- assert_disabled: '[data-testid="fleet-debug-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-debug-invalid"]'
+    contains: from 3 to 123
+- fill:
+    selector: '[data-testid="fleet-debug-line"]'
+    value: '4'
+- press:
+    selector: '[data-testid="fleet-debug-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-debug-offer"]'
+- assert_focus_on: '[data-testid="fleet-debug-withdraw"]'
+- assert_text:
+    selector: '[data-testid="fleet-debug-lines"]'
+    contains: 4 → 5 → 6 → 7 → 8
+- assert_text:
+    selector: '[data-testid="fleet-debug-offer"]'
+    contains: Worker Claude Code
+- assert_text:
+    selector: '[data-testid="fleet-debug-offer"]'
+    contains: Dispatch disp-141
+- assert_text:
+    selector: '[data-testid="fleet-debug-offer"]'
+    contains: sum.public.c
+- assert_text:
+    selector: '[data-testid="fleet-debug-offer"]'
+    contains: 23d1f08e6b4cae91dc57aca2fca32464ffb4d4eb2e3ebc5d582978087a03eeb2
+- assert_no_runtime_errors: null
+- assert_disabled: '[data-testid="fleet-debug-releaseAllSteps"]'
+- assert_text:
+    selector: '[data-testid="fleet-debug-offer"]'
+    contains: Confirm the preceding choices first
+- press:
+    selector: '[data-testid="fleet-debug-publicSource"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-compileAndRun"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-breakAndStep"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-inspectLocals"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-evaluateVariable"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-releaseValues"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-debug-start"]'
+- press:
+    selector: '[data-testid="fleet-debug-releaseAllSteps"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-debug-start"]'
+- press:
+    selector: '[data-testid="fleet-debug-inspectLocals"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-debug-releaseAllSteps"]'
+- assert_disabled: '[data-testid="fleet-debug-start"]'
+- press:
+    selector: '[data-testid="fleet-debug-inspectLocals"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-debug-message"]'
+    contains: No debug session started
+- assert_focus_on: '[data-testid="fleet-debug-path"]'
+- select_option:
+    selector: '[data-testid="fleet-debug-count"]'
+    value: '2'
+- press:
+    selector: '[data-testid="fleet-debug-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-debug-offer"]'
+- assert_text:
+    selector: '[data-testid="fleet-debug-lines"]'
+    contains: 4 → 5 → 6
+- click: '[data-testid="fleet-debug-withdraw"]'
+- wait_for: '[data-testid="fleet-debug-path"]'
+- assert_no_runtime_errors: null
+- select_option:
+    selector: '[data-testid="fleet-debug-count"]'
+    value: '4'
+- press:
+    selector: '[data-testid="fleet-debug-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-debug-offer"]'
+- press:
+    selector: '[data-testid="fleet-debug-publicSource"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-compileAndRun"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-breakAndStep"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-inspectLocals"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-evaluateVariable"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-releaseValues"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-debug-start"]'
+- press:
+    selector: '[data-testid="fleet-debug-releaseAllSteps"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-debug-start"]'
+- press:
+    selector: '[data-testid="fleet-debug-start"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-debug-stops"]'
+- assert_focus_on: '[data-testid="fleet-debug-stop"]'
+- assert_text:
+    selector: '[data-testid="fleet-debug-stops"]'
+    contains: Breakpoint · Line 4 · Value 21
+- assert_text:
+    selector: '[data-testid="fleet-debug-stops"]'
+    contains: After step 1 · Line 5 · Value 42
+- assert_text:
+    selector: '[data-testid="fleet-debug-stops"]'
+    contains: After step 2 · Line 6 · Value -3
+- assert_text:
+    selector: '[data-testid="fleet-debug-stops"]'
+    contains: After step 3 · Line 7 · Value 21
+- assert_text:
+    selector: '[data-testid="fleet-debug-stops"]'
+    contains: After step 4 · Line 8 · Value 1
+- assert_text:
+    selector: '[data-testid="fleet-debug-stops"]'
+    contains: debug-steps-result
+- assert_not_visible: '[data-testid="fleet-debug-values"]'
+- press:
+    selector: '[data-testid="fleet-debug-stop"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-debug-path"]'
+- assert_not_visible: '[data-testid="fleet-debug-stops"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=debug-step&series=1&lostStep=1&missingOnce=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-debug-refresh"]'
+- press:
+    selector: '[data-testid="fleet-debug-refresh"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-debug-path"]'
+- fill:
+    selector: '[data-testid="fleet-debug-path"]'
+    value: sum.public.c
+- fill:
+    selector: '[data-testid="fleet-debug-line"]'
+    value: '4'
+- fill:
+    selector: '[data-testid="fleet-debug-name"]'
+    value: total
+- select_option:
+    selector: '[data-testid="fleet-debug-count"]'
+    value: '3'
+- press:
+    selector: '[data-testid="fleet-debug-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-debug-offer"]'
+- press:
+    selector: '[data-testid="fleet-debug-publicSource"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-compileAndRun"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-breakAndStep"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-inspectLocals"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-evaluateVariable"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-releaseValues"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-debug-start"]'
+- press:
+    selector: '[data-testid="fleet-debug-releaseAllSteps"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-debug-start"]'
+- click: '[data-testid="fleet-debug-start"]'
+- assert_text:
+    selector: '[data-testid="fleet-debug-message"]'
+    contains: Do not repeat
+- assert_not_visible: '[data-testid="fleet-debug-start"]'
+- assert_focus_on: '[data-testid="fleet-debug-refresh"]'
+- click: '[data-testid="fleet-debug-refresh"]'
+- assert_text:
+    selector: '[data-testid="fleet-debug-message"]'
+    contains: Unable to verify
+- assert_not_visible: '[data-testid="fleet-debug-stops"]'
+- assert_not_visible: '[data-testid="fleet-debug-values"]'
+- click: '[data-testid="fleet-debug-refresh"]'
+- assert_text:
+    selector: '[data-testid="fleet-debug-stops"]'
+    contains: After step 3 · Line 7 · Value 21
+- click: '[data-testid="fleet-debug-stop"]'
+- assert_not_visible: '[data-testid="fleet-debug-stops"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=debug-step&series=1&holdStep=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-debug-refresh"]'
+- press:
+    selector: '[data-testid="fleet-debug-refresh"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-debug-path"]'
+- fill:
+    selector: '[data-testid="fleet-debug-path"]'
+    value: sum.public.c
+- fill:
+    selector: '[data-testid="fleet-debug-line"]'
+    value: '4'
+- fill:
+    selector: '[data-testid="fleet-debug-name"]'
+    value: total
+- select_option:
+    selector: '[data-testid="fleet-debug-count"]'
+    value: '2'
+- press:
+    selector: '[data-testid="fleet-debug-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-debug-offer"]'
+- press:
+    selector: '[data-testid="fleet-debug-publicSource"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-compileAndRun"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-breakAndStep"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-inspectLocals"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-evaluateVariable"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-debug-releaseValues"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-debug-start"]'
+- press:
+    selector: '[data-testid="fleet-debug-releaseAllSteps"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-debug-start"]'
+- click: '[data-testid="fleet-debug-start"]'
+- wait_for: '[data-testid="fleet-debug-stop"]'
+- assert_text:
+    selector: '[data-testid="fleet-debug-history"]'
+    contains: Preparing all approved steps
+- assert_not_visible: '[data-testid="fleet-debug-stops"]'
+- click: '[data-testid="fleet-debug-stop"]'
+- assert_text:
+    selector: '[data-testid="fleet-debug-history"]'
+    contains: Cancelled
+- assert_not_visible: '[data-testid="fleet-debug-stops"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: example
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Compare public integer updates
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: read
+- select_option:
+    selector: '[data-testid="fleet-request-job"]'
+    value: dap.start
+- assert_text:
+    selector: '[data-testid="fleet-new-run-modal"]'
+    contains: one breakpoint and one to four steps
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: dap.start
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-job"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-job"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-approve-job"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Check the public file and assignment bounds and inspect the original dispatch and each proposed stop.
+    ui_standard:
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-SEL-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 8
+    - 10
+    - 11
+    - 12
+    - 13
+    - 15
+    - 18
+    - 19
+    checkpoints:
+    - step: 3
+      expectation: The disposable profile is ready.
+    - step: 5
+      expectation: The original task is available.
+    - step: 7
+      expectation: The task offers only a status read initially.
+    - step: 9
+      expectation: The original dispatch has no conflicting operation.
+    - step: 14
+      expectation: Four transitions must end before the closing brace.
+    - step: 16
+      expectation: An out-of-bounds final stop is rejected.
+    - step: 17
+      expectation: The message states the applicable range.
+    - step: 20
+      expectation: The new owner review is visible.
+    - step: 21
+      expectation: Focus starts on the safe way back.
+    - step: 22
+      expectation: The breakpoint and each later line are explicit.
+    - step: 23
+      expectation: The current recipient is shown.
+    - step: 24
+      expectation: The original dispatch is bound to the result.
+    - step: 25
+      expectation: Only the selected relative source is shown.
+    - step: 26
+      expectation: The full reviewed digest is visible.
+    - step: 27
+      expectation: No runtime errors or unhandled stale results.
+    results:
+    - 3
+    - 5
+    - 7
+    - 9
+    - 14
+    - 16
+    - 17
+    - 20
+    - 21
+    - 22
+    - 23
+    - 24
+    - 25
+    - 26
+    - 27
+  - id: R2
+    requirement: Require a seventh approval and discard the entire review on a changed decision or Escape.
+    ui_standard:
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    - UI-KEY-01
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-FOC-02
+    - UI-PAT-06
+    actions:
+    - 30
+    - 31
+    - 32
+    - 33
+    - 34
+    - 35
+    - 37
+    - 39
+    - 42
+    - 45
+    - 46
+    - 49
+    checkpoints:
+    - step: 28
+      expectation: Dependent choices are disabled before earlier consent.
+    - step: 29
+      expectation: The dependency is explained.
+    - step: 36
+      expectation: Sharing every stop still needs its own decision.
+    - step: 38
+      expectation: All seven explicit choices now match the reviewed operation.
+    - step: 40
+      expectation: Clearing an earlier approval invalidates the release.
+    - step: 41
+      expectation: No execution remains available.
+    - step: 43
+      expectation: Escape discarded this review.
+    - step: 44
+      expectation: Focus returns to the original source field.
+    - step: 47
+      expectation: A new decision is required.
+    - step: 48
+      expectation: The new shorter selection has its own review.
+    - step: 50
+      expectation: The discard button returns to the inputs.
+    - step: 51
+      expectation: No runtime errors or unhandled stale results.
+    results:
+    - 28
+    - 29
+    - 36
+    - 38
+    - 40
+    - 41
+    - 43
+    - 44
+    - 47
+    - 48
+    - 50
+    - 51
+  - id: R3
+    requirement: Authorize the complete four-step series, check each signed result and withdraw before collection.
+    ui_standard:
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-FOC-02
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-CHK-01
+    - UI-CHK-03
+    actions:
+    - 52
+    - 53
+    - 55
+    - 56
+    - 57
+    - 58
+    - 59
+    - 60
+    - 62
+    - 64
+    - 74
+    checkpoints:
+    - step: 54
+      expectation: A new decision is required.
+    - step: 61
+      expectation: Sharing every stop still needs its own decision.
+    - step: 63
+      expectation: All seven explicit choices now match the reviewed operation.
+    - step: 65
+      expectation: The whole result is available in the original task.
+    - step: 66
+      expectation: The owner can immediately revoke the result.
+    - step: 67
+      expectation: The ordered observation matches its original position.
+    - step: 68
+      expectation: The ordered observation matches its original position.
+    - step: 69
+      expectation: The ordered observation matches its original position.
+    - step: 70
+      expectation: The ordered observation matches its original position.
+    - step: 71
+      expectation: The ordered observation matches its original position.
+    - step: 72
+      expectation: The whole series has its own explicit CLI command.
+    - step: 73
+      expectation: There is no legacy two-value fallback.
+    - step: 75
+      expectation: Withdrawal enables a fresh review.
+    - step: 76
+      expectation: Withdrawn integers are removed.
+    - step: 77
+      expectation: No runtime errors or unhandled stale results.
+    results:
+    - 54
+    - 61
+    - 63
+    - 65
+    - 66
+    - 67
+    - 68
+    - 69
+    - 70
+    - 71
+    - 72
+    - 73
+    - 75
+    - 76
+    - 77
+  - id: R4
+    requirement: Resolve an uncertain three-step start by reading status without repeating an execution.
+    ui_standard:
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-FOC-02
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-I18N-01
+    - UI-KEY-01
+    actions:
+    - 78
+    - 80
+    - 82
+    - 84
+    - 86
+    - 87
+    - 88
+    - 89
+    - 90
+    - 92
+    - 93
+    - 94
+    - 95
+    - 96
+    - 97
+    - 99
+    - 101
+    - 105
+    - 109
+    - 111
+    checkpoints:
+    - step: 79
+      expectation: The disposable profile is ready.
+    - step: 81
+      expectation: The original task is available.
+    - step: 83
+      expectation: The task offers only a status read initially.
+    - step: 85
+      expectation: The original dispatch has no conflicting operation.
+    - step: 91
+      expectation: A new decision is required.
+    - step: 98
+      expectation: Sharing every stop still needs its own decision.
+    - step: 100
+      expectation: All seven explicit choices now match the reviewed operation.
+    - step: 102
+      expectation: The lost reply remains uncertain.
+    - step: 103
+      expectation: A second submission cannot replay the approval.
+    - step: 104
+      expectation: Only an explicit current status check can resolve the result.
+    - step: 106
+      expectation: A repeated location makes this receipt unusable.
+    - step: 107
+      expectation: An invalid later stop hides the complete result.
+    - step: 108
+      expectation: The earlier two observations are withheld as well.
+    - step: 110
+      expectation: Readback shows the original series.
+    - step: 112
+      expectation: The unclaimed result can still be withdrawn.
+    - step: 113
+      expectation: No runtime errors or unhandled stale results.
+    results:
+    - 79
+    - 81
+    - 83
+    - 85
+    - 91
+    - 98
+    - 100
+    - 102
+    - 103
+    - 104
+    - 106
+    - 107
+    - 108
+    - 110
+    - 112
+    - 113
+  - id: R5
+    requirement: Stop a live two-step job and verify no partial result is exposed before or after cancellation.
+    ui_standard:
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-FOC-02
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-PAT-06
+    actions:
+    - 114
+    - 116
+    - 118
+    - 120
+    - 122
+    - 123
+    - 124
+    - 125
+    - 126
+    - 128
+    - 129
+    - 130
+    - 131
+    - 132
+    - 133
+    - 135
+    - 137
+    - 141
+    checkpoints:
+    - step: 115
+      expectation: The disposable profile is ready.
+    - step: 117
+      expectation: The original task is available.
+    - step: 119
+      expectation: The task offers only a status read initially.
+    - step: 121
+      expectation: The original dispatch has no conflicting operation.
+    - step: 127
+      expectation: A new decision is required.
+    - step: 134
+      expectation: Sharing every stop still needs its own decision.
+    - step: 136
+      expectation: All seven explicit choices now match the reviewed operation.
+    - step: 138
+      expectation: The job is running.
+    - step: 139
+      expectation: The series is still incomplete.
+    - step: 140
+      expectation: No early result is available.
+    - step: 142
+      expectation: The cancellation is read back from the original operation.
+    - step: 143
+      expectation: Cancellation discards all values.
+    - step: 144
+      expectation: No runtime errors or unhandled stale results.
+    results:
+    - 115
+    - 117
+    - 119
+    - 121
+    - 127
+    - 134
+    - 136
+    - 138
+    - 139
+    - 140
+    - 142
+    - 143
+    - 144
+  - id: R6
+    requirement: Explain the separate planning permission and cancel without executing a debugger.
+    ui_standard:
+    - UI-DLG-06
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-SEL-01
+    - UI-CTL-01
+    - UI-BTN-01
+    - UI-BTN-03
+    actions:
+    - 145
+    - 147
+    - 148
+    - 149
+    - 150
+    - 153
+    - 156
+    - 158
+    checkpoints:
+    - step: 146
+      expectation: The existing task plan dialog opens.
+    - step: 151
+      expectation: The scope is visible before submitting a plan.
+    - step: 152
+      expectation: Only the original debug scope is requested.
+    - step: 154
+      expectation: The plan requires its separate owner decision.
+    - step: 155
+      expectation: Planning does not authorize the execution.
+    - step: 157
+      expectation: The owner can now approve the plan.
+    - step: 159
+      expectation: Cancellation exits the plan without a debugger.
+    - step: 160
+      expectation: No runtime errors or unhandled stale results.
+    results:
+    - 146
+    - 151
+    - 152
+    - 154
+    - 155
+    - 157
+    - 159
+    - 160
+  visual:
+  - check: Inspect the inline selector, ordered approvals and three to five stops on a narrow main task view
+    method: manual
+    reason: Check English and Chinese, both themes and font-size endpoints of 10 and 18 px. Verify long hashes, recipient
+      and signed values remain legible. Test Tab, Shift+Tab, Enter, Space, selector arrows, IME composition and Escape in
+      the topmost review. Check focus on dismissal, release and readback. No new global shortcut. Verify native denial on
+      Windows and macOS without intercepting system keys.
+  native:
+  - check: Verify real offline execution, all stops and exact one-use delivery
+    method: external
+    reason: Use a matching source and QA CLI. Run orchestration_native_debug_steps_release_every_verified_stop_once_for_the_original_cli
+      under the isolated Linux hosted job. Capture identity, version, compiler and sandbox boundaries, one real GDB 15 DAP
+      breakpoint and two, three and four steps, thread, frame, integer agreement, termination, private UDS and one complete
+      CLI result. Verify denial of the old claim, foreign lease and replay. Retain only sanitized evidence.
+  - check: Verify cancellation, source replacement, lease changes and live owner subscription
+    method: external
+    reason: Run orchestration_native_debug_steps_stop_or_changed_authority_never_releases_a_prefix in the same disposable
+      environment. In the matching com.taomni.app.qa main window also verify that its own DAP receipt stream preserves the
+      current subscription. Manually refresh during the review and while running. Replace the source, rotate the lease, lock
+      the Vault and terminate mid-session. Ensure no stale result, child, scratch file, hidden path, expression or retry.
+      Record the matching SHA, case digest, platform, build, raw outcome and denial without GDB DAP or isolation.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CHK-05
+- UI-CTL-01
+- UI-DLG-06
+- UI-FOC-02
+- UI-I18N-01
+- UI-I18N-04
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

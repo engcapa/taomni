@@ -7,6 +7,7 @@ import { projectBuild, projectTest } from "./workspaceProject";
 export const followChapter = "browser.click";
 export const documentOutline = "browser.snapshot";
 export const debugStep = "dap.start";
+export const debugSeries = "dap.debugSteps";
 export const chat = "llm.chat";
 export const publicProfiles = "session.read_public_profiles";
 export const publicProfile = "session.read_public_profile";
@@ -68,7 +69,7 @@ export function localAction(scope?: string[]) {
 export function localCapabilities(
   raw: string[], label: string | undefined, settings: OrchestrationSubscriptionSnapshot["settings"],
 ) {
-  const list = jobCapabilities(raw.filter((item) => item !== debugStep && !isNote(item) && item !== "personal.mail"
+  const list = jobCapabilities(raw.filter((item) => item !== debugStep && item !== debugSeries && !isNote(item) && item !== "personal.mail"
     && item !== followChapter && item !== documentOutline && item !== chat && item !== "personal.draft"
     && item !== publicCells && item !== workbookDifferences && item !== publicProfile && item !== publicProfiles && item !== "viewer.ownerWorkbook"
     && item !== "viewer.ownerWordTable"
@@ -77,7 +78,10 @@ export function localCapabilities(
   if (label === "main" && settings.publicHeader === true && (list.includes(definition) || list.includes(references))) {
     list.push("lsp.publicHeader");
   }
-  if (label === "main" && settings.debugCStep === true) list.push(debugStep);
+  if (label === "main" && settings.debugCStep === true) {
+    list.push(debugStep);
+    if (settings.debugCSteps === true) list.push(debugSeries);
+  }
   if (label === "main" && settings.publicHeaders === true && (list.includes(definition) || list.includes(references))) {
     list.push("lsp.publicHeaders");
   }

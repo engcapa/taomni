@@ -9,7 +9,24 @@ const oid = (n: unknown) => typeof n === "string" && /^(?:[0-9a-f]{40}|[0-9a-f]{
 const bound = (n: number, min: number, max: number) => Number.isSafeInteger(n) && n >= min && n <= max;
 const variable = (v: unknown) => typeof v === "string" && /^[a-z][a-z0-9_]{0,30}$/.test(v);
 export const disclosures = ["publicSource", "compileAndRun", "breakAndStep", "inspectLocals", "evaluateVariable", "releaseValues"] as const;
-export type Consent = typeof disclosures[number];
+export const seriesDisclosures = [...disclosures, "releaseAllSteps"] as const;
+export type Consent = typeof seriesDisclosures[number];
+
+export interface Sequence {
+  view: "debugSteps";
+  stepCount: number;
+  stopLines: number[];
+}
+
+function validCount(n: number, line: number) {
+  return bound(n, 2, 4) && bound(line, 3, 126) && line + n <= 127;
+}
+
+function sequence(v: Partial<Sequence>, line: number, count: number): v is Sequence {
+  return validCount(count, line) && v.view === "debugSteps" && v.stepCount === count
+    && Array.isArray(v.stopLines) && v.stopLines.length === count + 1
+    && v.stopLines.every((n, i) => n === line + i);
+}
 
 export interface Audience extends OperationBinding {
   subscriptionId: string;
@@ -18,11 +35,12 @@ export interface Audience extends OperationBinding {
 }
 
 export interface Question {
+  stepCount?: number;
   relativePath: string;
   line: number;
   variable: string;
 }
-export interface Preview {
+export interface Preview extends Partial<Sequence> {
   source: { relativePath: string; base: string; head: string; sha256: string; bytes: number };
   line: number;
   nextLine: number;
@@ -43,6 +61,7 @@ export interface Offer {
   target: Preview;
 }
 export interface ExpectedStep {
+  stepCount?: number;
   line: number;
   variable: string;
   targetDigest: string;
@@ -50,6 +69,7 @@ export interface ExpectedStep {
   expiresAtMs?: number;
 }
 export interface Accepted {
+  stepCount?: number;
   operationId: string;
   expiresAtMs: number;
   targetDigest: string;
@@ -71,7 +91,17 @@ export interface Sample {
   before: number;
   after: number;
 }
-type Live = Accepted & ({ state: "reading"; sample?: never } | { state: "ready"; sample: Sample });
+export interface SeriesSample {
+  operationId: string;
+  action: "dap.start";
+  view: "debugSteps";
+  variable: string;
+  stepCount: number;
+  stops: { line: number; value: number }[];
+}
+type Live = Accepted & Partial<Sequence> & (
+  { state: "reading"; sample?: never } | { state: "ready"; sample: Sample | SeriesSample }
+);
 export interface Page {
   status: "history";
   current: Live | null;
@@ -81,7 +111,8 @@ export interface Page {
 export function validQuestion(q: Question) {
   const path = q.relativePath;
   if (typeof path !== "string" || path.length > 512 || !path.endsWith(".public.c")
-    || !bound(q.line, 3, 126) || !variable(q.variable)) return false;
+    || !bound(q.line, 3, 126) || !variable(q.variable)
+    || (q.stepCount !== undefined && !validCount(q.stepCount, q.line))) return false;
   const parts = path.split("/");
   return parts.length <= 16 && parts.every((piece) => /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}$/.test(piece)
     && !piece.includes("..") && !piece.endsWith(".")
@@ -110,13 +141,16 @@ const snapshot = (a: Audience, offer: Offer) => JSON.stringify([a, offer]);
 
 export async function inspectDebug(a: Audience, q: Question): Promise<Offer> {
   if (!validQuestion(q)) throw new Error();
-  const { relativePath, line, variable } = q;
-  const r = await request<Offer>(a, { type: "inspect", relativePath, line, variable }, 6);
+  const { relativePath, line, variable, stepCount } = q;
+  const input = { relativePath, line, variable };
+  const r = await request<Offer>(a, stepCount === undefined
+    ? { type: "inspect", ...input } : { type: "inspectSteps", ...input, stepCount }, 6);
   const target = r.target;
   const now = Date.now();
   if (r.status !== "review" || !uuid(r.review) || r.agentId !== a.agentId || r.runId !== a.runId
     || !time(r.expiresAtMs) || r.expiresAtMs <= now || r.expiresAtMs > now + 60_000
-    || !fields(target, 10) || !fields(target.source, 5)
+    || !fields(target, stepCount === undefined ? 10 : 13) || !fields(target.source, 5)
+    || (stepCount !== undefined && !sequence(target, line, stepCount))
     || target.source.relativePath !== relativePath || !digest(target.source.sha256) || !digest(target.targetDigest)
     || !oid(target.source.base) || !oid(target.source.head) || target.source.base.length !== target.source.head.length
     || !bound(target.source.bytes, 1, 8192) || !bound(target.localCount, 1, 16)
@@ -135,19 +169,31 @@ export async function withdrawDebug(a: Audience, offer: Offer) {
 }
 
 export async function startDebug(a: Audience, offer: Offer, agreed: readonly Consent[]): Promise<Accepted> {
-  if (reviews.get(offer) !== snapshot(a, offer) || offer.expiresAtMs <= Date.now()
-    || JSON.stringify(agreed) !== JSON.stringify(disclosures)) throw new Error();
-  reviews.delete(offer);
   const target = offer.target;
-  const r = await request<Accepted & { status: string; review: string }>(a, {
-    type: "start", review: offer.review, targetDigest: target.targetDigest, sha256: target.source.sha256,
+  const multiple = target.view === "debugSteps";
+  if (reviews.get(offer) !== snapshot(a, offer) || offer.expiresAtMs <= Date.now()
+    || JSON.stringify(agreed) !== JSON.stringify(multiple ? seriesDisclosures : disclosures)) throw new Error();
+  reviews.delete(offer);
+  const approval = {
+    review: offer.review, targetDigest: target.targetDigest, sha256: target.source.sha256,
     line: target.line, variable: target.variable, publicSource: true, compileAndRun: true,
     breakAndStep: true, inspectLocals: true, evaluateVariable: true, releaseValues: true,
-  }, 5);
+  };
+  const command = multiple ? {
+    type: "startSteps", approval, batch: {
+      stepCount: target.stepCount, stopLines: target.stopLines, dispatchId: a.dispatchId,
+      runId: a.runId, agentId: a.agentId, releaseAllSteps: true,
+    },
+  } : { type: "start", ...approval };
+  const r = await request<Accepted & Partial<Sequence> & { status: string; review: string }>(
+    a, command, multiple ? 8 : 5,
+  );
+  if (multiple && !sequence(r, target.line, target.stepCount ?? 0)) throw new Error();
   if (r.status !== "started" || r.review !== offer.review || !uuid(r.operationId)
     || r.targetDigest !== target.targetDigest || !time(r.expiresAtMs)
     || r.expiresAtMs <= Date.now() || r.expiresAtMs > Date.now() + 90_000) throw new Error();
-  return { operationId: r.operationId, targetDigest: r.targetDigest, expiresAtMs: r.expiresAtMs };
+  return { operationId: r.operationId, targetDigest: r.targetDigest, expiresAtMs: r.expiresAtMs,
+    ...(multiple ? { stepCount: r.stepCount } : {}) };
 }
 
 function checkRows(rows: RecordRow[]) {
@@ -166,7 +212,29 @@ function validSample(v: Sample, id: string) {
     && bound(v.before, -2147483648, 2147483647) && bound(v.after, -2147483648, 2147483647);
 }
 
-export async function readDebug(a: Audience, expected?: ExpectedStep): Promise<Page> {
+function validSeries(v: SeriesSample, id: string, plan: Sequence) {
+  return fields(v, 6) && v.operationId === id && v.action === debugStep && variable(v.variable)
+    && v.view === "debugSteps" && v.stepCount === plan.stepCount
+    && Array.isArray(v.stops) && v.stops.length === plan.stopLines.length
+    && v.stops.every((entry, i) => fields(entry, 2) && entry.line === plan.stopLines[i]
+      && bound(entry.value, -2147483648, 2147483647));
+}
+
+function validLive(live: Live, expected: ExpectedStep | undefined, allowSteps: boolean) {
+  const sample = live.sample;
+  if (expected && (expected.stepCount !== live.stepCount || (sample && expected.variable !== sample.variable))) return false;
+  if (live.view === "debugSteps") {
+    if (!allowSteps || !sequence(live, expected?.line ?? live.stopLines?.[0] ?? 0, live.stepCount ?? 0)) return false;
+    if (live.state === "reading") return fields(live, 7) && !("sample" in live);
+    return live.state === "ready" && fields(live, 8) && !!sample && "view" in sample
+      && validSeries(sample, live.operationId, live);
+  }
+  if (live.state === "reading") return fields(live, 4) && !("sample" in live);
+  return live.state === "ready" && fields(live, 5) && !!sample && !("view" in sample)
+    && validSample(sample, live.operationId) && (!expected || expected.line === sample.line);
+}
+
+export async function readDebug(a: Audience, expected?: ExpectedStep, allowSteps = false): Promise<Page> {
   const r = await request<Page>(a, { type: "status" }, 3);
   if (r.status !== "history" || !checkRows(r.items)) throw new Error();
   const live = r.current;
@@ -177,10 +245,8 @@ export async function readDebug(a: Audience, expected?: ExpectedStep): Promise<P
       || entry.expiresAtMs !== live.expiresAtMs || live.expiresAtMs <= Date.now()
       || (expected && (expected.targetDigest !== live.targetDigest
         || (expected.operationId !== undefined && expected.operationId !== live.operationId)
-        || (expected.expiresAtMs !== undefined && expected.expiresAtMs !== live.expiresAtMs)
-        || (live.sample && (expected.line !== live.sample.line || expected.variable !== live.sample.variable))))
-      || !(state === "reading" ? fields(live, 4) && !("sample" in live)
-        : state === "ready" && fields(live, 5) && validSample(live.sample, live.operationId))) throw new Error();
+        || (expected.expiresAtMs !== undefined && expected.expiresAtMs !== live.expiresAtMs)))
+      || !validLive(live, expected, allowSteps)) throw new Error();
   }
   return { status: "history", items: r.items, current: live };
 }

@@ -12,6 +12,7 @@ pub(super) struct Client<R, W, F> {
     writer: W,
     current: F,
     sent: u32,
+    commands: u32,
     received: u32,
     bytes: usize,
 }
@@ -22,12 +23,13 @@ where
     W: AsyncWrite + Unpin,
     F: Fn() -> Result<()>,
 {
-    pub(super) fn new(input: R, writer: W, current: F) -> Self {
+    pub(super) fn new(input: R, writer: W, current: F, commands: u32) -> Self {
         Self {
             lines: BufReader::new(input),
             writer,
             current,
             sent: 0,
+            commands,
             received: 0,
             bytes: 0,
         }
@@ -99,7 +101,7 @@ where
             }))
             .map_err(|_| Failed)?,
         );
-        if self.sent > 24 || raw.len() > 1024 {
+        if self.sent > self.commands || self.sent > 30 || raw.len() > 1024 {
             return Err(Failed);
         }
         self.writer
@@ -179,6 +181,9 @@ where
     pub(super) async fn close(mut self) -> Result<()> {
         self.call("disconnect", json!({"terminateDebuggee":true}))
             .await?;
+        if self.sent != self.commands {
+            return Err(Failed);
+        }
         self.writer.shutdown().await.map_err(|_| Failed)?;
         // No other command is outstanding. Drain the bounded terminal
         // notifications until adapter EOF. Reject a second response.

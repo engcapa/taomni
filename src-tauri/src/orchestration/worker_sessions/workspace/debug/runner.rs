@@ -107,7 +107,7 @@ pub(in crate::orchestration::worker_sessions) async fn run(
         let (exit, record, observation) = tokio::join!(
             child.wait(),
             reader.read_to_end(&mut report),
-            session::trace(read, write, &plan.sample, control)
+            session::trace_steps(read, write, &plan.sample, &plan.following, control)
         );
         record.map_err(|_| Unconfirmed)?;
         let code = status(&report, exit.map_err(|_| Unconfirmed)?.code())?;

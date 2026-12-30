@@ -13,6 +13,7 @@ use tokio_util::sync::CancellationToken;
 
 mod program;
 mod runner;
+mod series;
 mod session;
 #[cfg(test)]
 mod session_tests;
@@ -24,6 +25,17 @@ impl Plan {
         review: &Review,
         values: (i32, i32),
     ) -> Result<Projection> {
+        self.projection(review, vec![values.0, values.1])
+    }
+
+    pub(in crate::orchestration::worker_sessions) fn observed_series(
+        &self,
+        review: &Review,
+        values: Vec<i32>,
+    ) -> Result<Projection> {
+        if !self.is_series() {
+            return Err(denied());
+        }
         self.projection(review, values)
     }
 }
@@ -42,6 +54,7 @@ const OPERATIONS: [&str; 5] = [
 pub(in crate::orchestration::worker_sessions) struct Plan {
     file: Source,
     sample: Sample,
+    following: Vec<Sample>,
     subscriber: String,
     authorized: OnceLock<()>,
     operation: OnceLock<String>,
@@ -52,8 +65,7 @@ pub(in crate::orchestration::worker_sessions) struct Observation {
     id: String,
     review: String,
     digest: String,
-    before: i32,
-    after: i32,
+    values: Vec<i32>,
 }
 
 impl Plan {
@@ -91,6 +103,7 @@ impl Plan {
         Ok(Self {
             file,
             sample,
+            following: Vec::new(),
             subscriber: subscriber.to_owned(),
             authorized: OnceLock::new(),
             operation: OnceLock::new(),
@@ -99,9 +112,11 @@ impl Plan {
     }
 
     pub(in crate::orchestration::worker_sessions) fn preview(&self) -> Value {
-        json!({"source":self.file.preview(),"line":self.sample.line,"nextLine":self.sample.next,
+        let mut view = json!({"source":self.file.preview(),"line":self.sample.line,"nextLine":self.sample.next,
             "variable":self.sample.name,"localCount":self.sample.count,"operations":OPERATIONS,
-            "debugger":"gdb-15","language":"c17","timeoutMs":super::TIMEOUT_MS,"targetDigest":self.digest})
+            "debugger":"gdb-15","language":"c17","timeoutMs":super::TIMEOUT_MS,"targetDigest":self.digest});
+        self.decorate(&mut view);
+        view
     }
     pub(in crate::orchestration::worker_sessions) fn subscriber(&self) -> &str {
         &self.subscriber
@@ -120,8 +135,11 @@ impl Plan {
         self.file.check()
     }
     pub(in crate::orchestration::worker_sessions) fn recheck(&self) -> Result<()> {
-        if Sample::parse(&self.file.bytes()?, self.sample.line, &self.sample.name)? != self.sample {
-            return Err(denied());
+        let bytes = self.file.bytes()?;
+        for step in std::iter::once(&self.sample).chain(&self.following) {
+            if Sample::parse(&bytes, step.line, &step.name)? != *step {
+                return Err(denied());
+            }
         }
         Ok(())
     }
@@ -132,9 +150,9 @@ impl Plan {
         owner.with_owner_subscription(&self.subscriber, || Ok(()))
     }
 
-    fn projection(&self, review: &Review, observed: (i32, i32)) -> Result<Projection> {
+    fn projection(&self, review: &Review, observed: Vec<i32>) -> Result<Projection> {
         let id = self.operation.get().ok_or_else(denied)?;
-        if (self.sample.prior, self.sample.after) != observed
+        if !self.matches(&observed)
             || !std::ptr::eq(self, review.debug_sample()?)
             || review.token.is_empty()
         {
@@ -144,8 +162,7 @@ impl Plan {
             id: id.clone(),
             review: review.token.clone(),
             digest: self.digest(),
-            before: observed.0,
-            after: observed.1,
+            values: observed,
         }))
     }
 
@@ -157,15 +174,20 @@ impl Plan {
         if !self.belongs(id)
             || answer.id != id
             || answer.digest != self.digest
-            || answer.before != self.sample.prior
-            || answer.after != self.sample.after
+            || !self.matches(&answer.values)
         {
             return Err(denied());
         }
+        if self.is_series() {
+            return self.series_response(answer);
+        }
+        let [before, after] = answer.values.as_slice() else {
+            return Err(denied());
+        };
         Ok(
             json!({"operationId":id,"action":super::DEBUG,"line":self.sample.line,
             "nextLine":self.sample.next,"variable":self.sample.name,
-            "before":answer.before,"after":answer.after}),
+            "before":before,"after":after}),
         )
     }
 }
@@ -234,18 +256,16 @@ enum Action {
         line: u32,
         variable: String,
     },
-    Start {
-        review: String,
-        target_digest: String,
-        sha256: String,
+    InspectSteps {
+        relative_path: String,
         line: u32,
         variable: String,
-        public_source: bool,
-        compile_and_run: bool,
-        break_and_step: bool,
-        inspect_locals: bool,
-        evaluate_variable: bool,
-        release_values: bool,
+        step_count: u32,
+    },
+    Start(series::Consent),
+    StartSteps {
+        approval: series::Consent,
+        batch: series::Batch,
     },
     Withdraw {
         review: String,
@@ -281,60 +301,44 @@ impl Request {
             }
             Ok(review)
         };
+        let inspect =
+            |relative_path: String, line, variable, count: Option<u32>| -> Result<Value> {
+                if manager.find(&access.dispatch)?.is_some() {
+                    return Err(denied());
+                }
+                let mut plan = Plan::new(&access, sub, relative_path, line, variable)?;
+                if let Some(steps) = count {
+                    plan.extend(steps)?;
+                }
+                let mut view = approve(access.clone(), Resource::Debug(Box::new(plan)))?;
+                view["agentId"] = json!(access.agent);
+                view["runId"] = json!(access.run);
+                if count.is_some() {
+                    view["dispatchId"] = json!(access.dispatch);
+                }
+                Ok(view)
+            };
         let mut result = match self.command {
             Action::Inspect {
                 relative_path,
                 line,
                 variable,
-            } => {
-                if manager.find(&access.dispatch)?.is_some() {
-                    return Err(denied());
-                }
-                let plan = Plan::new(&access, sub, relative_path, line, variable)?;
-                let mut view = approve(access.clone(), Resource::Debug(Box::new(plan)))?;
-                view["agentId"] = json!(access.agent);
-                view["runId"] = json!(access.run);
-                view
-            }
+            } => inspect(relative_path, line, variable, None)?,
+            Action::InspectSteps {
+                relative_path,
+                line,
+                variable,
+                step_count,
+            } => inspect(relative_path, line, variable, Some(step_count))?,
             Action::Withdraw { review } => {
                 drop(take(&review)?);
                 json!({"status":"withdrawn","review":review})
             }
-            Action::Start {
-                review,
-                target_digest,
-                sha256,
-                line,
-                variable,
-                public_source,
-                compile_and_run,
-                break_and_step,
-                inspect_locals,
-                evaluate_variable,
-                release_values,
-            } => {
-                let pending = take(&review)?;
-                let plan = pending.debug_sample()?;
-                if !public_source
-                    || !compile_and_run
-                    || !break_and_step
-                    || !inspect_locals
-                    || !evaluate_variable
-                    || !release_values
-                    || target_digest != plan.digest
-                    || sha256 != plan.file.sha
-                    || line != plan.sample.line
-                    || variable != plan.sample.name
-                {
-                    return Err(denied());
-                }
-                plan.authorized.set(()).map_err(|_| denied())?;
-                let op = Operation::new(pending)?;
-                op.start(owner)?;
-                let view = json!({"status":"started","operationId":op.id,"review":review,
-                    "expiresAtMs":op.expires,"targetDigest":target_digest});
-                spawn(op);
-                view
+            Action::Start(approval) => {
+                series::start(take(&approval.review)?, owner, approval, None, spawn)?
+            }
+            Action::StartSteps { approval, batch } => {
+                series::start(take(&approval.review)?, owner, approval, Some(batch), spawn)?
             }
             Action::Status {} => {
                 let store = owner.store_guard()?;
@@ -352,6 +356,7 @@ impl Request {
                         let data = op.data.lock().map_err(|_| denied())?;
                         op.verify_bound_receipt(&store, data.is_some())?;
                         current = json!({"operationId":op.id,"targetDigest":op.approval.resource.digest(),"expiresAtMs":op.expires,"state":if data.is_some(){"ready"}else{"reading"}});
+                        op.approval.debug_sample()?.decorate(&mut current);
                         if let Some(projection) = data.as_ref() {
                             op.approval.debug_bound(&op.id, projection)?;
                             current["sample"] =

@@ -1,5 +1,5 @@
 import { peerDescription, workspacePeer } from "../../lib/orchestration/acpPeer";
-import { canPlanLocal, debugStep, chat, workbookDifferences, publicCells, publicProfile, publicProfiles, documentOutline, followChapter, isNote, localTitles, localActions, type LocalAction } from "../../lib/orchestration/localPlan";
+import { canPlanLocal, debugSeries, debugStep, chat, workbookDifferences, publicCells, publicProfile, publicProfiles, documentOutline, followChapter, isNote, localTitles, localActions, type LocalAction } from "../../lib/orchestration/localPlan";
 import {
   healthAction, canPlanDatabase, databaseAction, databaseActions, databaseOptions, pgForeignKeyAction, pgIndexesAction, mysqlIndexesAction, mysqlAction, objectAction, sftpReleaseAction, sftpTextAction, objectFieldsAction, objectListAction, redisAction, remoteAction,
   redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction, redisSetAction, hbaseAction, type DatabaseAction,
@@ -301,12 +301,13 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
             <option value="">{t("orchestration.jobNone")}</option>
             {jobDraft && !jobOptions.includes(jobDraft.action) && <option disabled value={jobDraft.action}>{t("orchestration.jobChanged")}</option>}
             {otherJobs.map((action) => <option key={action} value={action}>
-              {t(localTitles[action])}
+              {t(action === debugStep && capabilities.includes(debugSeries) ? "orchestration.stepsTitle" : localTitles[action])}
             </option>)}
           </select>
         </label>}
         {jobDraft && <p role={job ? "status" : "alert"}>{t(job ? job === chat ? "orchestration.offlinePlanHint"
           : job === publicProfiles ? "orchestration.publicProfilesPlanHint"
+          : job === debugStep && capabilities.includes(debugSeries) ? "orchestration.stepsPlan"
           : job === debugStep ? "orchestration.debugPlan"
           : job === publicProfile ? "orchestration.publicProfilePlanHint"
           : job === workbookDifferences ? "orchestration.diffBookPlanHint"

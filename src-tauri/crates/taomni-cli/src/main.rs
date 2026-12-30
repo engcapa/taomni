@@ -80,6 +80,7 @@ Commands:
 - `taomni-cli orchestration definition-with-headers-result --operation-id <uuid> --lease-stdin --json` consumes the definition by header number once for a separately approved C++ source and two to eight public headers.
 - `taomni-cli orchestration references-with-headers-result --operation-id <uuid> --lease-stdin --json` consumes the definition and references grouped by approved file once for a separately approved C++ source and two to eight public headers.
 - `taomni-cli orchestration debug-step-result --operation-id <uuid> --lease-stdin --json` consumes one approved integer observation across a completed C step. It cannot start or control the debugger.
+- `taomni-cli orchestration debug-steps-result --operation-id <uuid> --lease-stdin --json` consumes a complete, separately approved series of two to four C steps once, including the initial stop. No source, expressions or debugger control.
 - `taomni-cli orchestration definition-result --operation-id <uuid> --lease-stdin --json` consumes verified same-file definition ranges for the owner-selected C++ identifier.
 - `taomni-cli orchestration references-result --operation-id <uuid> --lease-stdin --json` consumes same-file reference ranges, including declarations if returned. Positions use zero-based UTF-16 units.
 - `taomni-cli orchestration rename-preview --operation-id <uuid> --lease-stdin --json` consumes a dry run only. Ranges refer to the reviewed file digest. This does not approve a write.

@@ -6,6 +6,7 @@ use uuid::Uuid;
 mod chat;
 mod counters;
 mod debug;
+mod debug_steps;
 mod hash_flags;
 mod routing;
 mod set_members;
@@ -149,6 +150,11 @@ pub(super) fn parse(
         {
             json!({"action":debug::ACTION,"operationId":id})
         }
+        ("debug-steps-result", Some(id))
+            if seen.contains("--json") && !seen.contains("--retry-request") && debug::id(id) =>
+        {
+            json!({"action":debug::ACTION,"operationId":id,"view":debug_steps::VIEW})
+        }
         ("definition-result", Some(id)) => json!({"action":DEFINITION,"operationId":id}),
         ("references-result", Some(id)) => json!({"action":REFERENCES,"operationId":id}),
         ("rename-preview", Some(id)) => json!({"action":RENAME,"operationId":id}),
@@ -282,6 +288,7 @@ fn size(value: &Value, n: usize) -> bool {
 fn status(item: &Value) -> bool {
     let paired = item.get("view").is_some();
     (!paired
+        || debug_steps::status(item)
         || (matches!(
             item["view"].as_str(),
             Some("publicHeader" | "publicHeaders")
@@ -364,6 +371,7 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
         Some(CELLS) => workbook::valid(expected, body),
         Some(differences::ACTION) => differences::valid(expected, body),
         Some(NOTE_READ | NOTE_SEARCH) => notes::valid(expected, body),
+        Some(debug::ACTION) if expected.get("view").is_some() => debug_steps::valid(expected, body),
         Some(debug::ACTION) => debug::valid(expected, body),
         Some(DEFINITION | REFERENCES | RENAME) => language::valid(expected, body),
         Some(RELEASE) => release::valid(expected, body),

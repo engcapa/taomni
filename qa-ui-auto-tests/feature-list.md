@@ -22172,6 +22172,14 @@ controls:
   selector: '[data-testid="fleet-debug-line"]'
   kind: interactive
   optional: true
+- id: fleet-debug-count
+  selector: '[data-testid="fleet-debug-count"]'
+  kind: interactive
+  optional: true
+- id: fleet-debug-limits
+  selector: '[data-testid="fleet-debug-limits"]'
+  kind: display
+  optional: true
 - id: fleet-debug-name
   selector: '[data-testid="fleet-debug-name"]'
   kind: interactive
@@ -22208,6 +22216,10 @@ controls:
   selector: '[data-testid="fleet-debug-evaluateVariable"]'
   kind: interactive
   optional: true
+- id: fleet-debug-releaseAllSteps
+  selector: '[data-testid="fleet-debug-releaseAllSteps"]'
+  kind: interactive
+  optional: true
 - id: fleet-debug-releaseValues
   selector: '[data-testid="fleet-debug-releaseValues"]'
   kind: interactive
@@ -22216,12 +22228,20 @@ controls:
   selector: '[data-testid="fleet-debug-invalid"]'
   kind: display
   optional: true
+- id: fleet-debug-lines
+  selector: '[data-testid="fleet-debug-lines"]'
+  kind: display
+  optional: true
 - id: fleet-debug-offer
   selector: '[data-testid="fleet-debug-offer"]'
   kind: display
   optional: true
 - id: fleet-debug-message
   selector: '[data-testid="fleet-debug-message"]'
+  kind: display
+  optional: true
+- id: fleet-debug-stops
+  selector: '[data-testid="fleet-debug-stops"]'
   kind: display
   optional: true
 - id: fleet-debug-values
@@ -23414,6 +23434,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R996–R1000 的 TC-AGENT-230 核对 Linux 独立 GDB DAP 从原断点连续执行 2–4 条赋值，逐次重取栈帧并核验同一整数。本人复核全部停点、接收方和整组领取，覆盖放弃、停止、撤回、未知回执与不完整结果拒绝。原单步权限保持独立。真实隔离、GCC、GDB、进程退出及 CLI 需另取托管证据。
 
 R991–R995 的 TC-AGENT-229 核对 Codex 完整答复披露、单次价格、只读外发正文、取消与焦点、示例模式的无回执清除和原流式登录。真实密钥、模型请求、代理与 CLI 边界需外部授权另验。
 
