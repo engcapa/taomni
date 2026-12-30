@@ -420,9 +420,28 @@ impl Source<'_> {
                 }
                 (review, text, approval.selection(&previous, workspace)?)
             }
+            (
+                Some(initial),
+                Action::FollowTurnSources {
+                    review,
+                    text,
+                    confirmed: true,
+                    use_original: true,
+                    reviewed_sources: true,
+                    original,
+                    approval,
+                },
+            ) if self.pin.workspace_snapshot() && &initial.evidence == original => {
+                (review, text, approval.selection(&previous, true)?)
+            }
             _ => return Err(denied()),
         };
-        if s.conn.is_autocommit()
+        // Every future question sees all prior disclosures, even a reuse
+        // with no fresh material. Never accept a legacy decision in that case.
+        let sources = previous.iter().any(|item| item.has_sources())
+            || extra.as_ref().is_some_and(|(added, _)| added.has_sources());
+        if sources != matches!(&request.action, Action::FollowTurnSources { .. })
+            || s.conn.is_autocommit()
             || !valid(text)
             || answer.parts.is_empty()
             || answer.ids.is_empty()

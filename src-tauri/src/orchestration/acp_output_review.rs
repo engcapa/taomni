@@ -71,6 +71,10 @@ enum Action {
         review: String,
         known: turn::Prior<true>,
     },
+    PickTurnSources {
+        review: String,
+        known: turn::Prior<true>,
+    },
     DismissTurnFile {
         review: String,
         release: String,
@@ -91,6 +95,17 @@ enum Action {
         #[serde(rename = "useOriginal")]
         use_original: bool,
         original: Option<crate::orchestration::acp_document::Evidence>,
+        approval: turn::Consent,
+    },
+    FollowTurnSources {
+        review: String,
+        text: String,
+        confirmed: bool,
+        #[serde(rename = "useOriginal")]
+        use_original: bool,
+        original: crate::orchestration::acp_document::Evidence,
+        #[serde(rename = "reviewedSources")]
+        reviewed_sources: bool,
         approval: turn::Consent,
     },
     ReportText {
@@ -224,6 +239,7 @@ impl Source<'_> {
             Action::PickTurnFile { review } if prior.is_empty() => review,
             Action::PickFollowingFile { review, known } if known.matches(&prior) => review,
             Action::PickTurnWorkspace { review, known }
+            | Action::PickTurnSources { review, known }
                 if self.pin.workspace_snapshot()
                     && self.original.is_some()
                     && known.matches(&prior) =>

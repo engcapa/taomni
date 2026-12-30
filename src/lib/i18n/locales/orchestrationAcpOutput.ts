@@ -1,4 +1,10 @@
 export const acpOutputEN = {
+  turnSourcesHint: "Choose 2 to 8 public source files from this project. Use .rs, .py, .ts, .tsx, .js, .go, .c, .h or .cpp files only. Limits are 4,096 UTF-8 bytes per file and 16,384 in total.",
+  turnSourcesPick: "Choose public source files",
+  turnSourcesSummary: "Review the full text of all {count} source files ({bytes} bytes). Only numbered text goes to the existing program. The original snapshot stays unchanged.",
+  turnSourcesPrior: "Turn {turn} added {files} public source files ({bytes} bytes). The offline program may still hold that code.",
+  turnSourcesConsent: "I checked all source code shared with this program and authorize its use as public text for this question. No execution permission is granted.",
+  turnSourcesRefused: "Source review failed. Check the selected formats, file sizes and contents. Review all files again.",
   turnBatchHint: "Or choose 2 to 8 public .txt or .md files from the original project. Limit each to 4,096 UTF-8 bytes and the group to 16,384. The program may keep every version until it exits.",
   turnBatchPick: "Choose a new group of public files",
   turnBatchSummary: "Review all {count} files ({bytes} bytes). This sends numbered text only. The initial snapshot stays unchanged. Names, paths and digests stay on this computer.",
@@ -66,6 +72,12 @@ export const acpOutputEN = {
 };
 
 export const acpOutputZHCN: typeof acpOutputEN = {
+  turnSourcesHint: "从本项目选择 2 至 8 个公开源码文件，仅限 .rs、.py、.ts、.tsx、.js、.go、.c、.h 或 .cpp。每份 UTF-8 文本最多 4,096 字节，合计最多 16,384 字节。",
+  turnSourcesPick: "选择公开源码文件",
+  turnSourcesSummary: "请核对全部 {count} 份源码的完整文本，共 {bytes} 字节。原程序仅收到带序号的文本，初始快照保持不变。",
+  turnSourcesPrior: "第 {turn} 轮追加了 {files} 份公开源码，共 {bytes} 字节。离线程序可能仍持有这些代码。",
+  turnSourcesConsent: "我已核对与此程序共享的全部源码，批准本次提问使用这些公开文本。本次批准不授予执行权限。",
+  turnSourcesRefused: "源码复核失败。请检查格式、文件大小和内容，再重新核对全部文件。",
   turnBatchHint: "也可以从原项目选取 2 至 8 份公开的 .txt 或 .md 文件。按 UTF-8 计，每份最多 4,096 字节，合计最多 16,384 字节。程序可能保留收到的各个版本，直到退出。",
   turnBatchPick: "选择一组新的公开文件",
   turnBatchSummary: "请核对全部 {count} 份文件，共 {bytes} 字节。仅发送带序号的文本，首轮快照保持不变。文件名、路径和摘要留在本机。",

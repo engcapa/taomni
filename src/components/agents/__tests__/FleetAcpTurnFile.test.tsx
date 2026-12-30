@@ -463,3 +463,93 @@ it("cancels a Linux follow-up confirmation when the original process loses its i
   missing(groupContents);
   expect(calls("followTurnWorkspace")).toHaveLength(0);
 });
+
+const codePick = "fleet-turn-source-pick";
+const sourceConsent = "fleet-turn-source-consent";
+const sourceMode = groupPreset + "choose&turnSources=";
+
+async function codeReview(fixture: string) {
+  await open(sourceMode.replace("acp-macos", fixture) + "pick");
+  expect(el("fleet-turn-source-hint")).toHaveTextContent(".tsx");
+  el(codePick).focus();
+  click(codePick);
+  const preview = await screen.findByTestId(groupContents);
+  await waitFor(() => expect(preview).toHaveFocus());
+  expect(preview).toHaveTextContent("include/size.h");
+  expect(preview).toHaveTextContent("pub const SIZE: u32 = 23;");
+  expect(el(group + "summary")).toHaveTextContent("2 source files (40 bytes)");
+  expect(JSON.stringify(fleet.getState())).not.toContain("pub const SIZE");
+  edit();
+  expect(el(sourceConsent)).toBeDisabled();
+  click(checkOne);
+  click(checkTwo);
+  click(agree);
+  click(reuse);
+  click(consent);
+  expect(el(send)).toBeDisabled();
+  click(sourceConsent);
+  expect(el(send)).toBeEnabled();
+}
+
+it.each(["acp-text", "acp-linux-workspace", "acp-macos"])("reviews both code excerpts before a single %s send", async (fixture) => {
+  await codeReview(fixture);
+  edit("Compare the constants");
+  for (const box of [checkOne, checkTwo, agree, sourceConsent, reuse, consent]) {
+    expect(el(box)).not.toBeChecked();
+    click(box);
+  }
+  el(send).focus();
+  click(send);
+  const modal = await screen.findByTestId("confirm-dialog-message");
+  expect(modal).toHaveTextContent("No execution permission is granted.");
+  expect(modal).toHaveTextContent("src/size.rs");
+  expect(modal).toHaveTextContent("#define SIZE 23");
+  await act(async () => { click("confirm-dialog-cancel"); });
+  await waitFor(() => expect(el(send)).toHaveFocus());
+  expect(calls("followTurnSources")).toHaveLength(0);
+  click(send);
+  const confirm = await screen.findByTestId(submit);
+  await act(async () => { fireEvent.click(confirm); fireEvent.click(confirm); });
+  expect(await screen.findByTestId(status)).toHaveTextContent("could not be verified");
+  const actions = calls("followTurnSources");
+  expect(actions).toHaveLength(1);
+  expect(calls("followTurnWorkspace")).toHaveLength(0);
+  expect(actions[0].action).toMatchObject({ reviewedSources: true, useOriginal: true,
+    approval: { kind: "workspace", known: [], added: { files: 2, sources: true, bytes: 40 } } });
+  expect(calls("pickTurnSources")[0].action).toEqual({ type: "pickTurnSources", review, known: [] });
+  for (const privateValue of ["pub const", "size.rs", "include/size.h", "#define SIZE"]) {
+    expect(JSON.stringify(actions)).not.toContain(privateValue);
+  }
+});
+
+it.each(["missing", "bad", "mixed", "cancel"])("withholds a source preview and returns focus for %s", async (mode) => {
+  await open(sourceMode + mode);
+  el(codePick).focus();
+  click(codePick);
+  const result = await screen.findByTestId(file + "status");
+  if (mode !== "cancel") expect(result).toHaveTextContent("Source review failed");
+  await waitFor(() => expect(el(codePick)).toHaveFocus());
+  missing(groupContents);
+  missing(sourceConsent);
+  expect(calls("dismissTurnFile")).toHaveLength(mode === "cancel" ? 0 : 1);
+  expect(calls("followTurnSources")).toHaveLength(0);
+});
+
+it("requires a new decision for an earlier source group and rejects stale confirmation after capability loss", async () => {
+  await open(sourceMode.replace("turnFile=pick", "turnFile=known") + "prior");
+  expect(el(file + "prior")).toHaveTextContent("2 public source files");
+  edit();
+  click(agree);
+  click(reuse);
+  click(consent);
+  expect(el(send)).toBeDisabled();
+  click(sourceConsent);
+  click(send);
+  const earlier = await screen.findByTestId(submit);
+  act(() => fleet.setState({ capabilities: fleet.getState().capabilities.filter((cap) => cap !== "acp.turnSources") }));
+  await waitFor(() => missing(submit));
+  fireEvent.click(earlier);
+  missing(sourceConsent);
+  expect(calls("followTurnSources")).toHaveLength(0);
+  expect(calls("followTurnWorkspace")).toHaveLength(0);
+});

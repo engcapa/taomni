@@ -29,10 +29,27 @@ export function offlineOutputFixture(args: Record<string, unknown>, state: StubS
   const series = query.has("turnSeries");
   const group = workspace && original && series ? query.get("turnWorkspace") : null;
   const documents = series && fixture === "many" ? [first, { turn: 4, release: "1".repeat(64), bytes: 207 }] : undefined;
-  const priorFile = group === "prior" ? { ...first, files: 2 } : first;
+  const sources = group ? query.get("turnSources") : null;
+  const priorFile = sources === "prior" ? { ...first, files: 2, sources: true } : group === "prior" ? { ...first, files: 2 } : first;
   const earlier = documents ?? (prior ? [priorFile] : []);
   const added = earlier.length ? { turn: documents ? 6 : 3, release: "2".repeat(64), bytes: 51 } : first;
   if (fixture && (!earlier.length || series) && !last && action.review === "b".repeat(64)) {
+    if (sources && action.type === "pickTurnSources" && Object.keys(action).length === 3
+      && JSON.stringify(action.known) === JSON.stringify(earlier)) {
+      if (sources === "cancel") return Promise.resolve(null);
+      const entries = [
+        { ordinal: 1, text: "#define SIZE 23", relative: "include/size.h", bytes: 15,
+          digest: "b6c55b0fb393ad20acf6d3ffc7963b90f980c2eccf9d53e59431080977cf13c9" },
+        { ordinal: 2, text: "pub const SIZE: u32 = 23;", relative: "src/size.rs", bytes: 25,
+          digest: "cbab091768932b4201d443271c3283a80038518d7f53117b0901b6ec4067ad5e" },
+      ];
+      if (sources === "bad") entries[1].digest = "0".repeat(64);
+      if (sources === "mixed") entries[0].relative = "guide.md";
+      return { ...target, status: "turnSourcesReady", review: action.review, entries,
+        added: { ...added, files: entries.length, bytes: entries.reduce((sum, item) => sum + item.bytes, 0),
+          ...(sources === "missing" ? {} : { sources: true }) },
+        expiresAtMs: Math.min(expiresAtMs, Date.now() + 117_000) };
+    }
     if (group && action.type === "pickTurnWorkspace" && Object.keys(action).length === 3
       && JSON.stringify(action.known) === JSON.stringify(earlier)) {
       if (group === "cancel") return Promise.resolve(null);

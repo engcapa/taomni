@@ -87,6 +87,23 @@ impl Permit {
         owner: &OrchestrationService,
         paths: &[PathBuf],
     ) -> Result<Preview> {
+        self.capture_group(owner, paths, false)
+    }
+
+    pub(in crate::orchestration) fn capture_sources(
+        &self,
+        owner: &OrchestrationService,
+        paths: &[PathBuf],
+    ) -> Result<Preview> {
+        self.capture_group(owner, paths, true)
+    }
+
+    fn capture_group(
+        &self,
+        owner: &OrchestrationService,
+        paths: &[PathBuf],
+        sources: bool,
+    ) -> Result<Preview> {
         if !self.workspace || !(2..=MAX_FILES).contains(&paths.len()) {
             return Err(denied());
         }
@@ -96,7 +113,12 @@ impl Permit {
         let mut texts = Vec::new();
         let mut bytes = 0usize;
         for path in paths {
-            let (file, text) = self.select(owner, path)?;
+            let formats = if sources {
+                super::SOURCE_TYPES
+            } else {
+                super::PROSE_TYPES
+            };
+            let (file, text) = self.select(owner, path, formats)?;
             bytes = bytes.checked_add(text.len()).ok_or_else(denied)?;
             if bytes > MAX_TOTAL
                 || !ids.insert(file.identity.clone())
@@ -113,7 +135,7 @@ impl Permit {
         // Check the escaped payload as well as the plain sizes before
         // offering it. Headers, session and question need separate room.
         workspace_block(&texts)?;
-        Ok(self.preview(parts, texts, bytes))
+        Ok(self.preview(parts, texts, bytes, sources))
     }
 }
 
@@ -200,7 +222,11 @@ impl Record {
             v["relative"] = json!(one.source.relative);
             v["text"] = json!(text.as_str());
         } else {
-            v["status"] = json!("turnWorkspaceReady");
+            v["status"] = json!(if self.known.has_sources() {
+                "turnSourcesReady"
+            } else {
+                "turnWorkspaceReady"
+            });
             v["entries"] = Value::Array(self.parts.iter().zip(texts).enumerate().map(|(i,(part,text))| {
                 json!({"ordinal":i+1,"relative":part.source.relative,"digest":part.source.digest,
                     "bytes":part.bytes,"text":text.as_str()})

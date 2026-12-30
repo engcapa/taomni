@@ -6,7 +6,7 @@ import {
   knownFiles, outputReceipt, outputTarget, queuedFollowUp, sameOutput, validFollowUp, validOutput, type OfflineAnswer, type OutputTarget,
 } from "../../lib/orchestration/acpOutput";
 import { workspaceAvailable } from "../../lib/orchestration/acpPeer";
-import { canAttach, canExtend, canSelectWorkspace, turnAction, type Selection } from "../../lib/orchestration/acpTurnFile";
+import { canAttach, canExtend, canSelectSources, canSelectWorkspace, turnAction, type Selection } from "../../lib/orchestration/acpTurnFile";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
@@ -47,7 +47,7 @@ function describe(t: TranslateFn, file?: Selection) {
     const lines = file.entries.map((row) => t("orchestration.turnBatchConfirm", {
       ordinal: row.ordinal, file: row.relative, bytes: row.bytes, digest: row.digest,
     }) + "\n" + row.text);
-    return "\n\n" + [t("orchestration.turnBatchSummary", {
+    return "\n\n" + [t(file.added.sources ? "orchestration.turnSourcesSummary" : "orchestration.turnBatchSummary", {
       count: file.entries.length, bytes: file.added.bytes,
     }), ...lines].join("\n\n");
   }
@@ -65,6 +65,7 @@ export function FleetAcpOutput({ generation, task, epoch }: Owner) {
   const peer = useOrchestrationStore((s) => s.acpV2Peer);
   const allowFile = useOrchestrationStore((s) => canAttach(s.capabilities));
   const workspace = useOrchestrationStore((s) => canSelectWorkspace(s.capabilities));
+  const sources = useOrchestrationStore((s) => canSelectSources(s.capabilities));
   const series = useOrchestrationStore((s) => canExtend(s.capabilities));
   const follow = useOrchestrationStore((s) => followMode(s.capabilities, s.acpV2Peer?.isolation));
   const allowed = useOrchestrationStore((s) => s.connected && s.windowLabel === "main"
@@ -75,14 +76,15 @@ export function FleetAcpOutput({ generation, task, epoch }: Owner) {
     && !s.requiresUnlock && s.state !== "locked" && !s.transitionPending);
   const target = outputTarget(generation, task, peer);
   return allowed && unlocked && target && peer
-    ? <OutputReview key={JSON.stringify([target, epoch, peer, follow, allowFile, series, workspace])} workspace={workspace} follow={follow} allowFile={allowFile} series={series} target={target} epoch={epoch}
+    ? <OutputReview key={JSON.stringify([target, epoch, peer, follow, allowFile, series, workspace, sources])}
+      sources={sources} workspace={workspace} follow={follow} allowFile={allowFile} series={series} target={target} epoch={epoch}
         name={peer.name} version={peer.version} />
     : null;
 }
 
-type ReviewProps = { workspace: boolean; allowFile: boolean; series: boolean; follow: ReturnType<typeof followMode>; target: OutputTarget; epoch: number; name: string; version: string };
+type ReviewProps = { sources: boolean; workspace: boolean; allowFile: boolean; series: boolean; follow: ReturnType<typeof followMode>; target: OutputTarget; epoch: number; name: string; version: string };
 
-function OutputReview({ target, epoch, name, version, follow, allowFile, series, workspace }: ReviewProps) {
+function OutputReview({ target, epoch, name, version, follow, allowFile, series, workspace, sources }: ReviewProps) {
   const t = useT();
   const [answer, setAnswer] = useState<OfflineAnswer>();
   const original = answer?.conversation?.original;
@@ -90,8 +92,8 @@ function OutputReview({ target, epoch, name, version, follow, allowFile, series,
     ? t(allowFile ? "orchestration.turnFileSnapshot" : "orchestration.followSnapshot", { count: original.files })
     : original ? t(allowFile ? "orchestration.turnFileOriginal" : "orchestration.followDocument") : "";
   const prior = knownFiles(answer);
-  const priorNotice = prior.map(({ turn, bytes, files }) => files
-    ? t("orchestration.turnBatchPrior", { turn, bytes, files })
+  const priorNotice = prior.map(({ turn, bytes, files, sources: code }) => files
+    ? t(code ? "orchestration.turnSourcesPrior" : "orchestration.turnBatchPrior", { turn, bytes, files })
     : t(series ? "orchestration.turnSeriesPrior" : "orchestration.turnFilePrior", { turn, bytes })).join("\n");
   const sendingFile = useRef(false);
   const [status, setStatus] = useState<keyof typeof messages>();
@@ -116,6 +118,7 @@ function OutputReview({ target, epoch, name, version, follow, allowFile, series,
       && vault.state !== "locked" && vault.securityEpoch === epoch && fleet.connected && fleet.windowLabel === "main"
       && workspaceAvailable(fleet.acpV2Peer, fleet.capabilities)
       && workspace === canSelectWorkspace(fleet.capabilities)
+      && sources === canSelectSources(fleet.capabilities)
       && allowFile === canAttach(fleet.capabilities) && series === canExtend(fleet.capabilities)
       && follow === followMode(fleet.capabilities, fleet.acpV2Peer?.isolation)
       && fleet.capabilities.includes("acp.textOutput") && fleet.acpV2Peer?.name === name
@@ -221,6 +224,7 @@ function OutputReview({ target, epoch, name, version, follow, allowFile, series,
       if (validOutput(reply, target) && (allowFile || !reply.conversation?.added)
         && (series || !reply.conversation?.documents)
         && (workspace || !knownFiles(reply).some((item) => item.files))
+        && (sources || !knownFiles(reply).some((item) => item.sources))
         && (!reply.conversation || matchesMode(follow, reply))) setAnswer(reply);
       else setStatus("unavailable");
     } catch {
@@ -255,12 +259,13 @@ function OutputReview({ target, epoch, name, version, follow, allowFile, series,
         message: draft ? t("orchestration.followQuestion", {
           name, version, task: target.taskId, turn: answer.conversation!.turn + 1,
         }) + (originalNotice ? "\n\n" + originalNotice : "") + (priorNotice ? "\n\n" + priorNotice : "")
-          + "\n\n" + draft.text + describe(t, draft.file) : t("orchestration.outputConfirm", { name, version, task: target.taskId }),
+          + "\n\n" + draft.text + describe(t, draft.file)
+          + (draft.reviewedSources ? "\n\n" + t("orchestration.turnSourcesConsent") : "") : t("orchestration.outputConfirm", { name, version, task: target.taskId }),
       });
       if (!confirmed || controller.signal.aborted || !current(id) || document.hidden) return;
       if (Date.now() >= answer.expiresAtMs) { discard("expired"); return; }
       if (draft && !canFollow(draft)) return;
-      const action = draft ? turnAction(answer, draft.text, draft.file, series, workspace)
+      const action = draft ? turnAction(answer, draft.text, draft.file, series, workspace, draft.reviewedSources)
         : { type: "reportText", review: answer.review, confirmed: true, accepted };
       if (draft && !draft.submit()) return;
       sendingFile.current = !!draft?.file;
@@ -328,7 +333,8 @@ function OutputReview({ target, epoch, name, version, follow, allowFile, series,
         </Button>
       </div>
       {follow && answer.conversation && (answer.conversation.canFollow
-        ? <FleetAcpFollowUp key={answer.review} decide={decide} answer={answer} allowFile={allowFile} series={series} workspace={workspace && follow === "snapshot"}
+        ? <FleetAcpFollowUp key={answer.review} decide={decide} answer={answer} allowFile={allowFile} series={series}
+          sources={sources && follow === "snapshot"} workspace={workspace && follow === "snapshot"}
             cancel={() => dialog.current?.abort()} />
         : <p data-testid="fleet-follow-limit">{t("orchestration.followLimit")}</p>)}
     </>}

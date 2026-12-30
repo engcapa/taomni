@@ -19912,6 +19912,18 @@ controls:
   selector: '[data-testid="fleet-turn-batch-hint"]'
   kind: display
   optional: true
+- id: fleet-turn-source-hint
+  selector: '[data-testid="fleet-turn-source-hint"]'
+  kind: display
+  optional: true
+- id: fleet-turn-source-pick
+  selector: '[data-testid="fleet-turn-source-pick"]'
+  kind: interactive
+  optional: true
+- id: fleet-turn-source-consent
+  selector: '[data-testid="fleet-turn-source-consent"]'
+  kind: interactive
+  optional: true
 - id: fleet-turn-batch-pick
   selector: '[data-testid="fleet-turn-batch-pick"]'
   kind: interactive
@@ -23922,6 +23934,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1061–R1065 的 TC-AGENT-243 复核原程序接收的公开源码组、逐份确认、后续沿用、撤回、错误格式和未知结果。保留原普通文档入口，三端真实隔离程序、系统选择器、租约及销毁另验。
 
 R1056–R1060 的 TC-AGENT-242 核对 Linux 原主窗口单独允许规划器估算、表和文件节点身份、领取方、路由及双重同意，覆盖授权拒绝、主动撤回和旧 PostgreSQL 权限隔离。TC-AGENT-PGSTATS-01 覆盖堆文件变化、过期和晚到、回执丢失、取消未确认及禁止重发。真实 PostgreSQL、原 Worker 与 CLI 只领取一次须另验。
 

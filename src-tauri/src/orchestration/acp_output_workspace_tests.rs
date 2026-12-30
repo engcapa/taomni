@@ -312,3 +312,6 @@ async fn r801_no_paths_duplicates_private_files_or_overlarge_batches_may_be_revi
             .is_err()
     );
 }
+
+#[path = "acp_output_source_tests.rs"]
+mod sources;

@@ -1,18 +1,19 @@
 import { useId, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
-import { validFollowUp, type OfflineAnswer } from "../../lib/orchestration/acpOutput";
+import { knownFiles, validFollowUp, type OfflineAnswer } from "../../lib/orchestration/acpOutput";
 import type { Selection } from "../../lib/orchestration/acpTurnFile";
 import { FleetAcpTurnFile, useTurnSelection } from "./FleetAcpTurnFile";
 import { Button } from "../ui/Button";
 
-export type FollowDraft = { text: string; current: () => boolean; submit: () => boolean; file?: Selection };
+export type FollowDraft = { text: string; current: () => boolean; submit: () => boolean; file?: Selection; reviewedSources?: boolean };
 
-export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace, cancel }: {
+export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace, sources = false, cancel }: {
   decide: (draft: FollowDraft) => Promise<void>;
   answer: OfflineAnswer;
   allowFile: boolean;
   series: boolean;
   workspace: boolean;
+  sources?: boolean;
   cancel: () => void;
 }) {
   const t = useT();
@@ -21,6 +22,8 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
   const [agreed, setAgreed] = useState(false);
   const [reuse, setReuse] = useState(false);
   const reuseConsent = useRef<HTMLInputElement>(null);
+  const [sourceOk, setSourceOk] = useState(false);
+  const sourceConsent = useRef<HTMLInputElement>(null);
   const errorId = useId();
   const input = useRef<HTMLInputElement>(null);
   const consent = useRef<HTMLInputElement>(null);
@@ -28,19 +31,22 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
   const serial = useRef(0);
   const valid = validFollowUp(text);
 
-  const file = useTurnSelection(answer, allowFile, series, workspace, () => {
+  const file = useTurnSelection(answer, allowFile, series, workspace, sources, () => {
     serial.current++;
+    setSourceOk(false);
     cancel();
     setAgreed(false);
     setReuse(false);
   });
-  const blocked = !file.complete || file.busy || file.expired || !valid
+  const code = !!file.preview?.added.sources || knownFiles(answer).some((item) => item.sources);
+  const blocked = (code && (!sources || !sourceOk)) || !file.complete || file.busy || file.expired || !valid
     || !agreed || (!!original && !reuse) || (!!(file.preview || file.prior) && !file.approved)
     || (file.needsRetention && !file.retained);
 
   function edit(value: string) {
     serial.current++;
     setText(value);
+    setSourceOk(false);
     setAgreed(false);
     setReuse(false);
     file.reset();
@@ -50,8 +56,9 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
     if (blocked) return;
     const version = serial.current;
     const current = () => serial.current === version && input.current?.value === text && consent.current?.checked === true
+      && (!code || (sources && sourceConsent.current?.checked === true))
       && (!original || reuseConsent.current?.checked === true) && file.current();
-    await decide({ text, current, submit: file.submit, file: file.preview });
+    await decide({ text, current, submit: file.submit, file: file.preview, ...(code ? { reviewedSources: true } : {}) });
     if (current() && !document.hidden && document.activeElement === document.body) submit.current?.focus({ preventScroll: true });
   }
 
@@ -65,6 +72,13 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
     <p className="text-[var(--taomni-text-muted)]" data-testid="fleet-follow-hint">{t("orchestration.followHint")}</p>
     {text && !valid && <p id={errorId} role="alert" data-testid="fleet-follow-invalid">{t("orchestration.followInvalid")}</p>}
     {allowFile && <FleetAcpTurnFile selection={file} valid={valid} />}
+    {code && <label className="flex min-h-6 items-center gap-2">
+      <input ref={sourceConsent} type="checkbox" className="taomni-checkbox" data-testid="fleet-turn-source-consent"
+        checked={sourceOk} disabled={!sources || !valid || file.busy || !file.complete || !file.approved
+          || (file.needsRetention && !file.retained)}
+        onChange={(e) => { serial.current++; setSourceOk(e.target.checked); }} />
+      {t("orchestration.turnSourcesConsent")}
+    </label>}
     {original && <label className="flex min-h-6 items-center gap-2">
       <input ref={reuseConsent} type="checkbox" className="taomni-checkbox" data-testid="fleet-follow-reuse"
         checked={reuse} disabled={!valid || file.busy} onChange={(e) => { serial.current++; setReuse(e.target.checked); }} />

@@ -11,7 +11,7 @@ export type OutputTarget = {
   peerRef: string;
 };
 
-export type AddedInput = { turn: number; release: string; bytes: number; files?: number };
+export type AddedInput = { turn: number; release: string; bytes: number; files?: number; sources?: true };
 
 export type OriginalInput = { kind: "snapshot" | "document"; files: number; release: string };
 
@@ -60,9 +60,10 @@ function sameOriginal(item: unknown, initial?: OriginalInput) {
 
 export function addedInput(value: unknown, turn: number): value is AddedInput {
   if (!value || typeof value !== "object" || Array.isArray(value)
-    || Object.keys(value).length !== (Object.hasOwn(value, "files") ? 4 : 3)
+    || Object.keys(value).length !== 3 + Number(Object.hasOwn(value, "files")) + Number(Object.hasOwn(value, "sources"))
     || !["turn", "release", "bytes"].every((field) => Object.hasOwn(value, field))) return false;
   const entry = value as AddedInput;
+  if (Object.hasOwn(entry, "sources") && (entry.sources !== true || !Object.hasOwn(entry, "files"))) return false;
   if (Object.hasOwn(entry, "files") && (!Number.isInteger(entry.files) || entry.files! < 2 || entry.files! > 8)) return false;
   const count = entry.files ?? 1;
   return Number.isInteger(entry.turn) && entry.turn >= 2 && entry.turn <= turn && turn <= 8
@@ -73,7 +74,7 @@ export function addedInput(value: unknown, turn: number): value is AddedInput {
 export function sameAdded(value: unknown, added?: AddedInput) {
   return added === undefined ? value === undefined
     : addedInput(added, 8) && addedInput(value, added.turn) && value.turn === added.turn
-      && value.bytes === added.bytes && value.release === added.release && value.files === added.files;
+      && value.bytes === added.bytes && value.release === added.release && value.files === added.files && value.sources === added.sources;
 }
 
 export function knownFiles(answer: OfflineAnswer | undefined): AddedInput[] {

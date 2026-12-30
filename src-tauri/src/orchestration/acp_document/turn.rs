@@ -26,6 +26,19 @@ pub(in crate::orchestration) use transfer::{Delivery, Received};
 
 const LIMIT: usize = 4096;
 const COMMAND: &str = "orchestration_acp_background";
+pub(in crate::orchestration) const SOURCE_TYPES: &[&str] =
+    &["rs", "py", "ts", "tsx", "js", "go", "c", "h", "cpp"];
+pub(in crate::orchestration) const PROSE_TYPES: &[&str] = &["txt", "md"];
+
+fn source_marker<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<bool>, D::Error> {
+    if bool::deserialize(d)? {
+        Ok(Some(true))
+    } else {
+        Err(serde::de::Error::custom("invalid source decision"))
+    }
+}
 
 #[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -39,6 +52,18 @@ pub(in crate::orchestration) struct Known {
         deserialize_with = "batch::count"
     )]
     files: Option<usize>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "source_marker"
+    )]
+    sources: Option<bool>,
+}
+
+impl Known {
+    pub(in crate::orchestration) fn has_sources(&self) -> bool {
+        self.sources == Some(true)
+    }
 }
 
 #[derive(Deserialize)]
@@ -233,21 +258,22 @@ impl Permit {
         owner: &OrchestrationService,
         path: &Path,
     ) -> Result<Preview> {
-        let (source, text) = self.select(owner, path)?;
+        let (source, text) = self.select(owner, path, PROSE_TYPES)?;
         let bytes = text.len();
-        Ok(self.preview(vec![Part { source, bytes }], vec![text], bytes))
+        Ok(self.preview(vec![Part { source, bytes }], vec![text], bytes, false))
     }
 
     fn select(
         &self,
         owner: &OrchestrationService,
         path: &Path,
+        extensions: &[&str],
     ) -> Result<(Source, Zeroizing<String>)> {
         if !self.valid(owner)
-            || !matches!(
-                path.extension().and_then(|s| s.to_str()),
-                Some("txt" | "md")
-            )
+            || !path
+                .extension()
+                .and_then(|s| s.to_str())
+                .is_some_and(|s| extensions.contains(&s))
         {
             return Err(denied());
         }
@@ -272,12 +298,19 @@ impl Permit {
         Ok((file, text))
     }
 
-    fn preview(&self, parts: Vec<Part>, texts: Vec<Zeroizing<String>>, bytes: usize) -> Preview {
+    fn preview(
+        &self,
+        parts: Vec<Part>,
+        texts: Vec<Zeroizing<String>>,
+        bytes: usize,
+        sources: bool,
+    ) -> Preview {
         let known = Known {
             turn: self.next,
             release: hex::encode(Sha256::digest(uuid::Uuid::new_v4().as_bytes())),
             bytes,
             files: (parts.len() > 1).then_some(parts.len()),
+            sources: sources.then_some(true),
         };
         Preview {
             record: Record {

@@ -31,14 +31,22 @@ pub(crate) fn execute(
         return Err(denied());
     }
     let runtime = client.active_supervisor().ok_or_else(denied)?;
-    if matches!(request.action, Action::PickTurnWorkspace { .. }) {
+    if matches!(
+        request.action,
+        Action::PickTurnWorkspace { .. } | Action::PickTurnSources { .. }
+    ) {
+        let types = if matches!(request.action, Action::PickTurnSources { .. }) {
+            turn::SOURCE_TYPES
+        } else {
+            turn::PROSE_TYPES
+        };
         pick_workspace_live(owner, &runtime, window.label(), request, |root| {
             window
                 .dialog()
                 .file()
                 .set_parent(window)
                 .set_directory(root)
-                .add_filter("UTF-8", &["txt", "md"])
+                .add_filter("UTF-8", types)
                 .blocking_pick_files()
                 .map(|files| {
                     if !(2..=8).contains(&files.len()) {
@@ -61,7 +69,7 @@ pub(crate) fn execute(
                 .file()
                 .set_parent(window)
                 .set_directory(root)
-                .add_filter("UTF-8", &["txt", "md"])
+                .add_filter("UTF-8", turn::PROSE_TYPES)
                 .blocking_pick_file()
                 .map(|file| file.into_path().map_err(|_| denied()))
                 .transpose()
@@ -98,16 +106,24 @@ pub(in crate::orchestration::acp_actor) fn pick_workspace_live(
     request: Request,
     choose: impl FnOnce(&Path) -> Result<Option<Vec<PathBuf>>>,
 ) -> Result<Value> {
-    if !matches!(request.action, Action::PickTurnWorkspace { .. }) {
-        return Err(denied());
-    }
+    let sources = match &request.action {
+        Action::PickTurnWorkspace { .. } => false,
+        Action::PickTurnSources { .. } => true,
+        _ => return Err(denied()),
+    };
     pick_checked(
         owner,
         runtime,
         window,
         request,
         choose,
-        |original, paths| original.capture_workspace(owner, &paths),
+        |original, paths| {
+            if sources {
+                original.capture_sources(owner, &paths)
+            } else {
+                original.capture_workspace(owner, &paths)
+            }
+        },
     )
 }
 
@@ -262,7 +278,8 @@ pub(in crate::orchestration::acp_actor) fn execute_live(
             }
             Action::PickTurnFile { .. }
             | Action::PickFollowingFile { .. }
-            | Action::PickTurnWorkspace { .. } => return Err(denied()),
+            | Action::PickTurnWorkspace { .. }
+            | Action::PickTurnSources { .. } => return Err(denied()),
             Action::DismissTurnFile { release, .. } => {
                 let store = owner.store_guard()?;
                 let bound = v2
@@ -275,7 +292,8 @@ pub(in crate::orchestration::acp_actor) fn execute_live(
             Action::FollowText { .. }
             | Action::FollowContext { .. }
             | Action::FollowTurnFile { .. }
-            | Action::FollowTurnWorkspace { .. } => {
+            | Action::FollowTurnWorkspace { .. }
+            | Action::FollowTurnSources { .. } => {
                 let (receipt, pending) = owner.commit_admitted(COMMAND, vault, |store| {
                     check()?;
                     let approved = v2

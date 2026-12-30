@@ -86,6 +86,10 @@ pub(super) fn assert_private(owner: &OrchestrationService, view: &Value, preview
         FIRST_TEXT,
         SECOND_TEXT,
         SECOND_FILE,
+        SOURCE_ONE,
+        SOURCE_TWO,
+        SOURCE_BODY,
+        HEADER_BODY,
     ] {
         assert!(!answer.contains(term) && !data.contains(term));
     }
@@ -110,7 +114,7 @@ pub(super) fn submit<E: std::fmt::Debug>(
     selection: &Option<Value>,
     materials: &mut Vec<Value>,
 ) -> Value {
-    if epoch == 5 {
+    if matches!(epoch, 5 | 7) {
         let preview = selection.as_ref().unwrap();
         let entries=preview["entries"].as_array().unwrap().iter().map(|entry| json!({
             "ordinal":entry["ordinal"],"bytes":entry["bytes"],"digest":entry["digest"],"confirmed":true
@@ -145,8 +149,8 @@ pub(super) fn submit<E: std::fmt::Debug>(
         wrong["approval"]["digest"] = json!("c".repeat(64));
         assert!(review("main", wrong).is_err());
     }
-    if epoch == 4 || epoch == 6 {
-        action["type"] = json!(if epoch == 6 {
+    if matches!(epoch, 4 | 6 | 8) {
+        action["type"] = json!(if epoch >= 6 {
             "followTurnWorkspace"
         } else {
             "followTurnFile"
@@ -158,6 +162,13 @@ pub(super) fn submit<E: std::fmt::Debug>(
             .unwrap()
             .reverse();
         assert!(review("main", swapped).is_err());
+    }
+    if epoch >= 7 {
+        assert!(review("main", action.clone()).is_err());
+        action["type"] = json!("followTurnSources");
+        action["reviewedSources"] = json!(false);
+        assert!(review("main", action.clone()).is_err());
+        action["reviewedSources"] = json!(true);
     }
     assert!(review("detached", action.clone()).is_err());
     let queued = review("main", action.clone()).unwrap();
@@ -186,21 +197,44 @@ const FIRST_TEXT: &str = "Revised excerpt 第五轮";
 const SECOND_TEXT: &str = "New pair of headings";
 const SECOND_FILE: &str = "public-group-qa.md";
 
+const SOURCE_ONE: &str = "private-name-qa.rs";
+const SOURCE_TWO: &str = "other-name-qa.h";
+const SOURCE_BODY: &str = "pub const SIZE: u32 = 23;";
+const HEADER_BODY: &str = "#define SIZE 23";
+
+fn samples(sources: bool) -> [(&'static str, &'static str); 2] {
+    if sources {
+        [(SOURCE_ONE, SOURCE_BODY), (SOURCE_TWO, HEADER_BODY)]
+    } else {
+        [
+            ("review-only-qa.txt", FIRST_TEXT),
+            (SECOND_FILE, SECOND_TEXT),
+        ]
+    }
+}
+
 pub(super) fn workspace(
     owner: &Arc<OrchestrationService>,
     runtime: &OrchestrationSupervisor,
     project: &Path,
     view: &Value,
+    sources: bool,
 ) -> Value {
-    let first = project.join("review-only-qa.txt");
-    let second = project.join(SECOND_FILE);
-    std::fs::write(&first, FIRST_TEXT).unwrap();
-    std::fs::write(&second, SECOND_TEXT).unwrap();
+    let [(name1, body1), (name2, body2)] = samples(sources);
+    let first = project.join(name1);
+    let second = project.join(name2);
+    std::fs::write(&first, body1).unwrap();
+    std::fs::write(&second, body2).unwrap();
+    let action = if sources {
+        "pickTurnSources"
+    } else {
+        "pickTurnWorkspace"
+    };
     let choose = |label: &str, cancel: bool| {
         let request=serde_json::from_value(json!({
             "generation":view["generation"],"runId":view["runId"],"taskId":view["taskId"],
             "dispatchId":view["dispatchId"],"peerRef":view["peerRef"],"revision":view["revision"],
-            "action":{"type":"pickTurnWorkspace","review":view["review"],"known":view["conversation"]["documents"]}
+            "action":{"type":action,"review":view["review"],"known":view["conversation"]["documents"]}
         })).unwrap();
         output_review::live::pick_workspace_live(owner, runtime, label, request, |root| {
             assert_eq!(label, "main");
@@ -214,14 +248,16 @@ pub(super) fn workspace(
     assert!(choose("detached", false).is_err());
     assert!(choose("main", true).unwrap().is_null());
     let preview = choose("main", false).unwrap();
-    assert_eq!(preview["added"]["turn"], 5);
+    assert_eq!(preview["added"]["turn"], if sources { 7 } else { 5 });
+    assert_eq!(preview["added"].get("sources").is_some(), sources);
     assert_eq!(preview["added"]["files"], 2);
-    assert_eq!(preview["entries"][0]["text"], FIRST_TEXT);
-    assert_eq!(preview["entries"][1]["text"], SECOND_TEXT);
+    assert_eq!(preview["entries"][0]["text"], body1);
+    assert_eq!(preview["entries"][1]["text"], body2);
     preview
 }
 
-pub(super) fn retire(project: &Path) {
-    std::fs::remove_file(project.join(SECOND_FILE)).unwrap();
-    std::fs::remove_file(project.join("review-only-qa.txt")).unwrap();
+pub(super) fn retire(project: &Path, sources: bool) {
+    for (name, _) in samples(sources) {
+        std::fs::remove_file(project.join(name)).unwrap();
+    }
 }

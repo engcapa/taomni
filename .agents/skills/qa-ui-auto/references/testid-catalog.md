@@ -4701,6 +4701,9 @@
 - `[data-testid="fleet-turn-file-remove"]` — interactive [optional] — F-WS-6.fleet-turn-file-remove
 - `[data-testid="fleet-turn-file-retain"]` — interactive [optional] — F-WS-6.fleet-turn-file-retain
 - `[data-testid="fleet-turn-batch-hint"]` — display [optional] — F-WS-6.fleet-turn-batch-hint
+- `[data-testid="fleet-turn-source-hint"]` — display [optional] — F-WS-6.fleet-turn-source-hint
+- `[data-testid="fleet-turn-source-pick"]` — interactive [optional] — F-WS-6.fleet-turn-source-pick
+- `[data-testid="fleet-turn-source-consent"]` — interactive [optional] — F-WS-6.fleet-turn-source-consent
 - `[data-testid="fleet-turn-batch-pick"]` — interactive [optional] — F-WS-6.fleet-turn-batch-pick
 - `[data-testid="fleet-turn-batch-summary"]` — display [optional] — F-WS-6.fleet-turn-batch-summary
 - `[data-testid="fleet-turn-batch-contents"]` — display [optional] — F-WS-6.fleet-turn-batch-contents

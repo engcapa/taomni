@@ -12,6 +12,8 @@ pub(super) fn complete(
         (6, "four", "both4", "Kept both versions"),
         (7, "five", "group5", "Received the new group"),
         (8, "six", "all6", "Kept every version"),
+        (9, "seven", "source7", "Received the approved sources"),
+        (10, "eight", "retain8", "Retained the approved sources"),
     ] {
         if !workspace && id > 6 {
             break;
@@ -22,7 +24,7 @@ pub(super) fn complete(
         assert!(input.contains(r#""text":"Now compare the headings""#));
         assert_eq!(
             input.matches(r#""text":"#).count(),
-            if id == 5 || id == 7 { 2 } else { 1 }
+            if matches!(id, 5 | 7 | 9) { 2 } else { 1 }
         );
         for hidden in [
             "Fresh public excerpt",
@@ -31,6 +33,10 @@ pub(super) fn complete(
             "review-only-qa",
             "approved-later-qa",
             "public-group-qa",
+            "private-name-qa",
+            "other-name-qa",
+            "Kept every version",
+            "Received the approved sources",
             "Kept both versions",
             "Received the new group",
             "untrustedReadOnlyWorkspace",
@@ -62,16 +68,20 @@ pub(super) fn complete(
             );
         }
 
+        if id == 9 {
+            assert_eq!(input.matches("untrustedPublicWorkspace").count(), 1);
+            assert!(input.contains(r##"{\"untrustedPublicWorkspace\":[{\"ordinal\":1,\"text\":\"pub const SIZE: u32 = 23;\"},{\"ordinal\":2,\"text\":\"#define SIZE 23\"}]}"##));
+        } else {
+            assert!(!input.contains("pub const SIZE") && !input.contains("#define SIZE"));
+        }
+        if id != 7 && id != 9 {
+            assert!(!input.contains("untrustedPublicWorkspace"));
+        }
         if id == 7 {
             assert_eq!(input.matches("untrustedPublicWorkspace").count(), 1);
             assert!(input.contains(r#"{\"untrustedPublicWorkspace\":[{\"ordinal\":1,\"text\":\"Revised excerpt 第五轮\"},{\"ordinal\":2,\"text\":\"New pair of headings\"}]}"#));
         } else {
-            for stale in [
-                "untrustedPublicWorkspace",
-                "Revised excerpt",
-                "New pair of headings",
-                "第五轮",
-            ] {
+            for stale in ["Revised excerpt", "New pair of headings", "第五轮"] {
                 assert!(!input.contains(stale));
             }
         }
@@ -95,7 +105,7 @@ pub(super) fn complete(
             r#"{"sessionUpdate":"state_update","state":"idle","stopReason":"end_turn","background":[]}"#,
         );
     }
-    let close = if workspace { 9 } else { 7 };
+    let close = if workspace { 11 } else { 7 };
     assert!(receive("session/close", close).contains(&format!(r#""id":{close}"#)));
     send(&format!(
         r#"{{"jsonrpc":"2.0","id":{close},"result":{{}}}}"#

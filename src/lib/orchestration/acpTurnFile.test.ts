@@ -81,3 +81,41 @@ it("requires the same prior disclosure on every poll, refuses a second file and 
   expect(turnAction({ ...answer(), conversation: { turn: 1, canFollow: true } }, question))
     .toEqual({ type: "followText", review, text: question, confirmed: true });
 });
+
+it("binds the source marker to the original workspace and refuses an ordinary group receipt", () => {
+  const initial = { ...original, kind: "snapshot" as const, files: 2 };
+  const issued = { ...answer(), conversation: { turn: 1, canFollow: true, original: initial } };
+  const code = { ...added, files: 2, sources: true as const };
+  const now = Date.now();
+  const selection = { added: code, expiresAtMs: now + 40_000 };
+  const sent = { ...target, review, original: initial, status: "followQueued", turn: 2, expiresAtMs: now + 12_000, added: code };
+  expect(queuedFollowUp(sent, issued, now, selection)).toBe(true);
+  for (const changed of [{ ...added, files: 2 }, { ...added, sources: true }, ...[false, "true", 1, null, undefined]
+    .map((sources) => ({ ...code, sources }))]) {
+    expect(queuedFollowUp({ ...sent, added: changed }, issued, now, selection)).toBe(false);
+  }
+  const next = { ...issued, conversation: { ...issued.conversation, added: code, turn: 2 } };
+  expect(validOutput(next, target)).toBe(true);
+  expect(() => turnAction(next, question, undefined, true, true)).toThrow();
+  expect(() => turnAction(next, question, undefined, true, false, true)).toThrow();
+  expect(() => turnAction(issued, question, undefined, true, true, true)).toThrow();
+  expect(turnAction(next, question, undefined, true, true, true)).toMatchObject({
+    type: "followTurnSources", reviewedSources: true, approval: { kind: "reuse", added: code },
+  });
+  expect(queuedFollowUp(sent, issued, now, { ...selection, added: { ...added, files: 2 } })).toBe(false);
+});
+
+it("retains each independent source flag on a later mixed history and rejects an omitted one", () => {
+  const initial = { ...original, kind: "snapshot" as const, files: 3 };
+  const earlier = { ...added, files: 3, sources: true as const };
+  const documents = [earlier, { turn: 3, release: "1".repeat(64), bytes: 10 }];
+  const next = { ...answer(), conversation: { turn: 3, canFollow: true, original: initial, documents } };
+  expect(validOutput(next, target)).toBe(true);
+  expect(() => turnAction(next, question, undefined, true, true)).toThrow();
+  expect(turnAction(next, question, undefined, true, true, true)).toMatchObject({
+    type: "followTurnSources", approval: { kind: "reuseAll", known: documents },
+  });
+  const sent = { ...target, review, original: initial, status: "followQueued", turn: 4, expiresAtMs: Date.now() + 15_000, documents };
+  expect(queuedFollowUp(sent, next)).toBe(true);
+  expect(queuedFollowUp({ ...sent, documents: [{ ...added, files: 3 }, documents[1]] }, next)).toBe(false);
+});

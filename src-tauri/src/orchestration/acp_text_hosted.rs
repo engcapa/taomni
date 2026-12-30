@@ -488,7 +488,7 @@ async fn trial(
             let mut materials = Vec::new();
             let group = add_file && peer.workspace_snapshot();
             let last = if group {
-                6
+                8
             } else if add_file {
                 4
             } else {
@@ -497,14 +497,20 @@ async fn trial(
             for epoch in 2_i64..=last {
                 let mut action = action.clone();
                 action["review"] = result["review"].clone();
-                let selection = if epoch == 5 {
-                    Some(turn_file::workspace(&owner, &runtime, &project, &result))
+                let selection = if matches!(epoch, 5 | 7) {
+                    Some(turn_file::workspace(
+                        &owner,
+                        &runtime,
+                        &project,
+                        &result,
+                        epoch == 7,
+                    ))
                 } else {
                     (add_file && epoch < 4)
                         .then(|| turn_file::selected(&owner, &runtime, &project, &result))
                 };
-                if epoch == 6 {
-                    turn_file::retire(&project);
+                if matches!(epoch, 6 | 8) {
+                    turn_file::retire(&project, epoch == 8);
                 }
                 if epoch == 4 {
                     std::fs::remove_file(project.join("approved-later-qa.md")).unwrap();
@@ -559,7 +565,7 @@ async fn trial(
                 .unwrap();
                 assert_eq!(owner.store_guard().unwrap().active_slot_count().unwrap(), 0);
                 let view = review("main", json!({"type":"readText"})).unwrap();
-                let mut expected = json!({"turn":epoch,"canFollow":true});
+                let mut expected = json!({"turn":epoch,"canFollow":epoch<8});
                 if context {
                     expected["original"] = action["original"].clone();
                     let count: u32 = owner
@@ -605,6 +611,8 @@ async fn trial(
                     4 => "Kept both versions",
                     5 => "Received the new group",
                     6 => "Kept every version",
+                    7 => "Received the approved sources",
+                    8 => "Retained the approved sources",
                     _ => unreachable!(),
                 };
                 assert_eq!(view["messages"], json!([reply]));
@@ -627,7 +635,13 @@ async fn trial(
                 result = view;
             }
             if group {
-                assert_eq!(materials.len(), 3);
+                assert_eq!(materials.len(), 4);
+                assert_eq!(materials[3]["sources"], true);
+                assert_eq!(materials[3]["files"], 2);
+                assert_eq!(result["conversation"]["canFollow"], false);
+                println!(
+                    "Offline ACP received a reviewed source group once and stopped at eight turns."
+                );
                 assert_eq!(materials[2]["files"], 2);
                 println!(
                     "Offline ACP received one separately approved workspace group and reused it without retransmission."
