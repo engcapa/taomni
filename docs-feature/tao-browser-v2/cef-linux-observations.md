@@ -627,3 +627,14 @@ Wayland 直接入口有 27 次合成器观测，未能把完整画面归属到�
 六条签名启动通路分别核对启动前、决定放行前、清理后的控制端命名空间，并在每个角色的三次进程采样中读取其自身的 `net/dev`。另 26 个启动、超时与中断对照要求独立的控制端首尾计数。多出接口、不可读、格式改变、任意非零计数均拒绝。没有记录地址、端口、应用请求内容或数据包。已收发的数据与发起后未送达内核接口的尝试仍须区分。不能据此证明应用层从未发起请求、未观测的短命进程无收发、真实出口或代理路由。实测留待统一验证。
 
 [Linux 子进程创建路径](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/content/browser/child_process_launcher_helper_linux.cc#52)在 Chromium 内部决定直接创建进程时的 LaunchOptions。固定版 `cef_browser_process_handler_t.on_before_child_process_launch` 仅接收命令行，不提供创建 PID 命名空间的接口。通过已启动角色的 `unshare(CLONE_NEWPID)` 只能改变后代归属。未注入加载器、替换内核检查、伪装中间进程或更改预期进程树。若实测仍共享 PID 命名空间，需要评审支持进程创建时隔离的上游方案。
+
+<a id="linux-request-guard"></a>
+### 02B · Alloy 请求上下文和控制通道 · 2026-12-30
+
+锁定 SDK 的 `cef_browser_process_handler_t.get_default_request_context_handler` 只适用于 Chrome UI 新建的 Chrome 风格窗口。本次原型使用 Alloy。[两个入口](../../qa-ui-auto-tests/native/browser-v2/linux/client.cc)将显式创建的上下文交给普通窗与 Wayland Views。它仅共享本次临时 QA profile 的存储。创建后从实际 browser host 取回上下文，复核缓存路径、上下文身份、处理器对象和初始化回调。
+
+[请求处理器](../../qa-ui-auto-tests/native/browser-v2/linux/offline_requests.h)仅允许主框架的无正文 GET 导航，地址须等于当前阶段的固定文档。启动时为 about:blank。仅在授权后由 UI 线程一次性公布程序内置的 data URL，控制端无权提供地址。禁止重定向、弹窗、独立资源、下载、认证和无归属请求。拒绝后关闭该请求的默认处理，再由资源处理器返回取消。拒绝位保持到进程结束，日志只写一次固定原因，不记录地址、凭据、来源或正文。该控制只覆盖进入 CEF 回调的请求，无法替代内核计数或原生服务的独立隔离。
+
+`pong/` 后保留九个单字节计数的十八个小写十六进制字符，末位 `g` 表示已初始化、已绑定且尚无拒绝，`x` 表示条件不全。载荷长度 24，不扩大通道。小宿主、客户端、外层观察器和回放均拒绝缺位、未知值和任何一次未就绪。旧的最后一次正常心跳不能覆盖此前失败。关闭和回收命令仍可执行。额外的 `gpu_init=1` 日志级别只针对固定 GPU 初始化单元，归档只接收固定类别计数。进程使用内存设置后端，仍逐一核对库映射。未打开远程调试。
+
+隔离构建两次得到相同 234 文件清单 `44282bc730de84e7f488cd30ae2c39d2439752a707004c4de4031b9982c6caaf`，运行内容共 1,607,074,409 字节。两份版本归档分别为 `391fce30117a1dd0cabdc22fc7926c2558364ded141b2a1762c561d7cbecc811` 和 `09c6473b9a399653328e288071349a0054ce4eec21d9a57022387da1c9b26c76`，各 1,607,160,063 字节。入口替换对照起点为上一份 `ab656fe77c782bc4ea52` 清单，保留十项异常更新摘要。以上为构建记录，未签收真实启动或 02B。

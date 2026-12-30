@@ -14,7 +14,7 @@ def pending(host):
     n = 3 + int(host)
     result.update(phase="deciding", pongs=3, fixtureReleased=False, events=result["events"][:n],
                   timeline=result["timeline"][:n], heartbeatMs=result["heartbeatMs"][:3],
-                  launchCounts=result["launchCounts"][:3])
+                  launchCounts=result["launchCounts"][:3], requestGuards=result["requestGuards"][:3])
     del result["frames"]["fixture"]
     return result
 

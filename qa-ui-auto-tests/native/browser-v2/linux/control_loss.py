@@ -66,6 +66,7 @@ def child(channel, topology: str, action: str, observer: int):
                     proof.append(event)
                 stage = "heartbeat"
                 clock.heartbeat(link)
+                require(clock.report["requestGuards"] == [True], "missing-request-guard")
                 proof.append("pong")
             clock.check()
             stage = "ready"

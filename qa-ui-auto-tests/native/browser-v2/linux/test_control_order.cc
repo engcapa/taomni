@@ -1,10 +1,11 @@
 #include "control_order.h"
 #include "direct_service.h"
+#include "document_policy.h"
 
 #include <cassert>
 
 namespace {
-constexpr char kPong[] = "pong/010101000000010000";
+constexpr char kPong[] = "pong/010101000000010000g";
 
 qa::ControlOrder ready(int replies) {
   qa::ControlOrder order;
@@ -36,6 +37,29 @@ void invalid(qa::ControlOrder& order) {
 
 void messages() {
   using qa::Intent;
+  using namespace std::string_view_literals;
+  qa::DocumentPolicy docs;
+  constexpr auto blank = "about:blank"sv;
+  constexpr auto fixture = "data:text/html;base64,QQ=="sv;
+  assert(!docs.ready());
+  assert(!docs.publish(fixture));
+  docs.initialized();
+  assert(!docs.ready());
+  docs.bound();
+  assert(docs.ready());
+  assert(docs.allows(blank, true, true, false, true));
+  assert(!docs.allows(blank, false, true, false, true));
+  assert(!docs.allows(blank, true, false, false, true));
+  assert(!docs.allows(blank, true, true, true, true));
+  assert(!docs.allows(blank, true, true, false, false));
+  assert(!docs.matches(fixture));
+  assert(!docs.matches("https://example.invalid"sv));
+  assert(!docs.publish("file:///tmp/forbidden"));
+  assert(docs.publish(fixture) && !docs.publish(fixture));
+  assert(docs.matches(u"data:text/html;base64,QQ=="sv) && !docs.matches(blank));
+  assert(!docs.matches("data:text/html;base64,Qg=="sv));
+  assert(docs.reject() && !docs.reject() && !docs.ready());
+  assert(!docs.matches(fixture));
   using namespace qa::roles;
   assert(!installed_images());
   auto parse = [](std::initializer_list<const char*> args) {
@@ -83,20 +107,24 @@ void messages() {
   assert(qa::intent("utility", "arbitrary", "network") == Intent::Other);
   qa::LaunchCounts counts;
   for (auto key : {Intent::Renderer, Intent::GPU, Intent::Network, Intent::Zygote}) counts.record(key, false);
-  assert(counts.report() == kPong);
+  assert(counts.report(true) == kPong);
+  qa::ReportedLaunches guard;
+  assert(guard.accept(counts.report(false)));
+  assert(guard.refused() && guard.accept(kPong) && guard.refused());
 
-  for (const char* malformed : {"pong", "pong/", "pong/0101010000000000",
+  for (const char* malformed : {"pong/010101000000010000", "pong/010101000000010000?",
+                                "pong", "pong/", "pong/0101010000000000",
                                 "pong/01010100000000000A", "pong/0101010000000000000",
-                                "pong/000101000000000000"}) {
+                                "pong/000101000000000000g"}) {
     auto next = ready(1);
     assert(next.command("ping"));
     assert(!next.event(malformed));
     invalid(next);
   }
 
-  for (const auto& denied : {"pong/010101000000010100", "pong/010101000000010001",
-                            "pong/ff0101000000010000", "pong/010101000000020000",
-                            "pong/010102000000010000"}) {
+  for (const auto& denied : {"pong/010101000000010000x", "pong/010101000000010100g", "pong/010101000000010001g",
+                            "pong/ff0101000000010000g", "pong/010101000000020000g",
+                            "pong/010102000000010000g"}) {
     auto next = ready(2);
     assert(next.command("ping"));
     assert(next.event(denied));
@@ -106,20 +134,20 @@ void messages() {
     close(finish);
   }
 
-  for (const auto& absent : {"pong/010101000000000000", "pong/010100000000010000",
-                             "pong/000101000000010000", "pong/010001000000010000"}) {
+  for (const auto& absent : {"pong/010101000000000000g", "pong/010100000000010000g",
+                             "pong/000101000000010000g", "pong/010001000000010000g"}) {
     qa::ReportedLaunches report;
     assert(report.accept(absent) && report.refused());
   }
   counts.record(Intent::GPU, true);
-  assert(counts.report() == "pong/010201000000010001");
+  assert(counts.report(true) == "pong/010201000000010001g");
   qa::ReportedLaunches reports;
-  assert(reports.accept(counts.report()));
+  assert(reports.accept(counts.report(true)));
   assert(reports.refused());
   assert(!reports.accept(kPong));
   for (int i = 0; i <= 255; ++i) counts.record(Intent::Renderer, false);
-  assert(counts.report() == "pong/ff0201000000010001");
-  assert(reports.accept(counts.report()) && reports.refused());
+  assert(counts.report(true) == "pong/ff0201000000010001g");
+  assert(reports.accept(counts.report(true)) && reports.refused());
 }
 
 }  // namespace

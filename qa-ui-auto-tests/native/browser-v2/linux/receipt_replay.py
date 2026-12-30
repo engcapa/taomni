@@ -29,10 +29,10 @@ from signed_package import NEXT, PREVIOUS, REVIEWED, VERSION
 from x11_surface import HEIGHT, WIDTH, marker, png
 
 
-BASE_SHA = "c4812923867b094414cd60fa09dd49b008cb46eb403af4e1d5884dfa2fe1cf45"
-NEXT_SHA = "1c22d411ca22410be173fe87e57eb8b836bf49b455bf25caa1324fc329817dbd"
-PAYLOAD = 1_607_062_129
-ARCHIVE = 1_607_147_520
+BASE_SHA = "391fce30117a1dd0cabdc22fc7926c2558364ded141b2a1762c561d7cbecc811"
+NEXT_SHA = "09c6473b9a399653328e288071349a0054ce4eec21d9a57022387da1c9b26c76"
+PAYLOAD = 1_607_074_409
+ARCHIVE = 1_607_160_063
 LAYOUTS = ("host", "direct")
 MODES = ("Xvfb", "xwayland", "wayland")
 
@@ -229,6 +229,7 @@ def reconcile(directory: Path, expected: str) -> dict:
             require(raw["refusals"] == item["blockers"] == reasons
                     and raw["fixtureReleased"] is item["fixtureReleased"]
                     and raw["launchCounts"] == item["launchCounts"]
+                    and raw["requestGuards"] == item["requestGuards"]
                     and raw["events"] == item["events"] and raw["frames"] == item["frames"]
                     and raw["controlMs"] == item["controlMs"] and raw["exitCode"] == item["exit"]
                     and tokens(raw["finalDiagnostics"]) == raw["diagnostics"] == item["diagnostics"]

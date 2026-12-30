@@ -25,13 +25,13 @@ class Deadlines(unittest.TestCase):
         self.report = {"topology": "host", "events": []}
         self.clock = Clock(self.report)
         self.link = Mock()
-        self.link.receive.return_value = "pong/010101000000000000"
+        self.link.receive.return_value = "pong/010101000000000000g"
 
     def advance(self, ms):
         self.ns += ms * 1_000_000
 
     def test_repeated_heartbeat_has_only_one_outstanding_request(self):
-        self.link.receive.side_effect = lambda timeout: self.advance(125) or "pong/010101000000000000"
+        self.link.receive.side_effect = lambda timeout: self.advance(125) or "pong/010101000000000000g"
         self.clock.heartbeat(self.link)
         self.clock.heartbeat(self.link)
         self.assertEqual(self.report["heartbeatMs"], [125, 125])
@@ -43,7 +43,7 @@ class Deadlines(unittest.TestCase):
         self.assertFalse(self.report["fixtureReleased"])
 
     def test_a_pong_read_at_the_deadline_never_counts(self):
-        self.link.receive.side_effect = lambda timeout: self.advance(HEARTBEAT_MS) or "pong/010101000000000000"
+        self.link.receive.side_effect = lambda timeout: self.advance(HEARTBEAT_MS) or "pong/010101000000000000g"
         with self.assertRaisesRegex(ValueError, "heartbeat-deadline"):
             self.clock.heartbeat(self.link)
         self.assertEqual(self.report["pongs"], 0)
@@ -87,7 +87,8 @@ class Deadlines(unittest.TestCase):
         base = complete()
         base.update(phase="deciding", fixtureReleased=False, pongs=3,
                     events=base["events"][:4], timeline=base["timeline"][:4],
-                    heartbeatMs=base["heartbeatMs"][:3], launchCounts=base["launchCounts"][:3])
+                    heartbeatMs=base["heartbeatMs"][:3], launchCounts=base["launchCounts"][:3],
+                    requestGuards=base["requestGuards"][:3])
         del base["frames"]["fixture"]
         self.assertTrue(admit(base))
         for change in [dict(frames={"blank": {"marker": True}}), dict(blankWindow=False),

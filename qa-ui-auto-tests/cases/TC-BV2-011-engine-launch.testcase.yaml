@@ -8,6 +8,8 @@ description: >-
   GPU and network services, and unchanged namespace groups in every sample.
   Check a positive loopback transfer outside the engine, then require zero
   observed traffic before admission, within each role sample and at shutdown.
+  Verify the Alloy request context binding and the refusal state in every
+  authenticated heartbeat before accepting a fixture or its final evidence.
   Raw prototype observations are a pinned prerequisite. Replaying them does not
   start a new CEF process or qualify a platform for release.
 modes: [native]
@@ -39,7 +41,7 @@ verification:
     - {step: 6, expectation: 'Core reaches its normal shell after an actual restart.'}
     - {step: 7, expectation: 'A new owner runs the same verified image. The module is absent and the retained bytes remain unchanged.'}
     - {step: 8, expectation: 'The restarted renderer has no runtime errors.'}
-    - {step: 9, expectation: 'The same Core still owns its window. All six launch observations prove role isolation, the protected process tree, stable namespace groups, admission, script, pixels and shutdown. Every interruption control passed. The positive transfer was visible. Signed runs have complete, zero traffic counters.'}
+    - {step: 9, expectation: 'The same Core still owns its window. All six launch observations prove role isolation, the protected process tree, stable namespace groups, admission, script, pixels and shutdown. Every interruption control passed. All authenticated heartbeats confirm a bound request handler without a refusal. The positive transfer was visible. Signed runs have complete, zero traffic counters.'}
     results: [2, 3, 4, 6, 7, 8, 9]
   native:
   - {check: Live Core independence, method: automated, reason: Check the exact Linux image and children across a real application restart.}

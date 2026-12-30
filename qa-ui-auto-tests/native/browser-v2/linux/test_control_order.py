@@ -12,6 +12,7 @@ class Order(unittest.TestCase):
         self.assertIn("control_order.h", candidate.SOURCES)
         self.assertIn("role_policy.h", candidate.SOURCES)
         self.assertIn("direct_service.h", candidate.SOURCES)
+        self.assertIn("document_policy.h", candidate.SOURCES)
         with TemporaryDirectory() as work:
             binary = str(Path(work) / "order")
             subprocess.run([candidate.CXX, *candidate.FLAGS, "test_control_order.cc", "-o", binary],

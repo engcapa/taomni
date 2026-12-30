@@ -12,12 +12,12 @@ from test_control_review import complete
 
 class CountedHeartbeats(unittest.TestCase):
     def test_exact_wire_format_and_saturation(self):
-        values = parse("pong/0102030405060708ff")
+        values = parse("pong/0102030405060708ffg")
         self.assertEqual(values, {
             "renderer": 1, "gpu-process": 2, "network": 3, "storage": 4,
             "audio": 5, "decoder": 6, "zygote": 7, "other": 8, "unsafe": 255,
         })
-        for bad in ("pong", "pong/", "pong/00000000000000001", "pong/0102030405060708123",
+        for bad in ("pong", "pong/", "pong/0102030405060708ff", "pong/0102030405060708ff1", "pong/00000000000000001", "pong/0102030405060708123",
                     "pong/01020304050607080F", "pong/010203040506070809\n"):
             with self.subTest(message=bad), self.assertRaises(ValueError):
                 parse(bad)
@@ -26,13 +26,33 @@ class CountedHeartbeats(unittest.TestCase):
         report = {}
         clock = Clock(report)
         channel = Mock()
-        channel.receive.side_effect = ["pong/010200000000000000", "pong/010100000000000000"]
+        channel.receive.side_effect = ["pong/010200000000000000g", "pong/010100000000000000g"]
         clock.heartbeat(channel)
         with self.assertRaisesRegex(ValueError, "decreasing-launch-count"):
             clock.heartbeat(channel)
         self.assertEqual(report["pongs"], 1)
         self.assertEqual(len(report["launchCounts"]), 1)
         self.assertFalse(report["fixtureReleased"])
+
+    def test_document_guard_must_be_present_and_stay_ready(self):
+        report = {}
+        clock = Clock(report)
+        channel = Mock()
+        channel.receive.side_effect = ["pong/010101000000010000x", "pong/010101000000010000g"]
+        clock.heartbeat(channel)
+        clock.heartbeat(channel)
+        self.assertEqual(report["requestGuards"], [False, True])
+        for host in (True, False):
+            for guards in ([], [True, True], [False, True, True], [True, 1, True], [True, True, None]):
+                self.assertFalse(admit(dict(pending(host), requestGuards=guards)))
+            result = complete(host)
+            del result["requestGuards"]
+            self.assertIn("document-request-guard", review(result))
+            for bad in range(4):
+                result = complete(host)
+                result["requestGuards"][bad] = False
+                self.assertIn("document-request-guard", review(result))
+                self.assertEqual("unauthorized-fixture" in review(result), bad < 3)
 
     def test_clean_process_rows_cannot_supersede_an_earlier_intent(self):
         for name, n, expected in (

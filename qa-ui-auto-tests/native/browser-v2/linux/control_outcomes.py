@@ -20,7 +20,7 @@ STAGES = frozenset({
 ERRORS = frozenset({
     "channel-closed", "empty-packet", "packet-oversize", "ancillary-truncated", "unexpected-handles",
     "credential-count", "wrong-peer", "packet-encoding", "control-deadline", "heartbeat-deadline",
-    "missing-engine-handshake", "wrong-ready-stage", "wrong-controller-instruction",
+    "missing-request-guard", "missing-engine-handshake", "wrong-ready-stage", "wrong-controller-instruction",
     "wrong-entry-owner", "entry-mismatch", "entry-changed", "incorrect-hello", "unexpected-command",
     "short-write", "stale-packet", "unsupported-command", "duplicate-challenge",
 })

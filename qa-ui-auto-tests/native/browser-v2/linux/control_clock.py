@@ -19,7 +19,7 @@ class Clock:
         self.deadline = self.start + CONTROL_MS * 1_000_000
         self.report = report
         self.pending = None
-        report.update(timeline=[], heartbeatMs=[], launchCounts=[], pongs=0, fixtureReleased=False,
+        report.update(timeline=[], heartbeatMs=[], launchCounts=[], requestGuards=[], pongs=0, fixtureReleased=False,
                       controlLimitMs=CONTROL_MS, heartbeatLimitMs=HEARTBEAT_MS)
 
     def elapsed(self, now: int | None = None) -> float:
@@ -68,6 +68,7 @@ class Clock:
         now = self.check()
         counts = self.report["launchCounts"]
         counts.append(launch_evidence.observe(response, counts))
+        self.report["requestGuards"].append(response.endswith("g"))
         self.report["heartbeatMs"].append((now - self.pending) / 1_000_000)
         self.pending = None
         self.report["pongs"] += 1

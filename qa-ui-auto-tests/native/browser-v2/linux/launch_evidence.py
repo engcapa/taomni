@@ -7,7 +7,7 @@ import re
 
 ROLES = ("renderer", "gpu-process", "network", "storage", "audio", "decoder", "zygote")
 FIELDS = (*ROLES, "other", "unsafe")
-PACKET = re.compile(r"pong/([0-9a-f]{18})")
+PACKET = re.compile(r"pong/([0-9a-f]{18})[gx]")
 
 
 def parse(value: str) -> dict[str, int]:
@@ -67,6 +67,10 @@ def refusals(result: dict, *, final: bool = False) -> set[str]:
             or not all(valid(item) for item in reports[:expected])):
         return {"launch-counts-missing"}
     reasons = set()
+    guards = result.get("requestGuards")
+    if (not isinstance(guards, list) or len(guards) != len(reports)
+            or any(ready is not True for ready in guards[:expected])):
+        reasons.add("document-request-guard")
     prior = None
     for index, item in enumerate(reports[:expected]):
         if prior is not None and any(item[key] < prior[key] for key in FIELDS):

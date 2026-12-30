@@ -40,7 +40,7 @@ class LaunchCounts {
     if (unsafe && role != Intent::Unsafe) increment(Intent::Unsafe);
   }
 
-  std::string report() const {
+  std::string report(bool guarded) const {
     Counts copy;
     {
       std::lock_guard lock(mutex_);
@@ -52,6 +52,7 @@ class LaunchCounts {
       result += hex[count >> 4];
       result += hex[count & 15];
     }
+    result += guarded ? 'g' : 'x';
     return result;
   }
 
@@ -69,7 +70,8 @@ class LaunchCounts {
 class ReportedLaunches {
  public:
   bool accept(std::string_view message) {
-    if (!message.starts_with("pong/") || message.size() != 5 + 2 * counts_.size()) return false;
+    if (!message.starts_with("pong/") || message.size() != 6 + 2 * counts_.size() ||
+        (message.back() != 'g' && message.back() != 'x')) return false;
     constexpr std::string_view hex = "0123456789abcdef";
     LaunchCounts::Counts received{};
     for (size_t n = 0; n < counts_.size(); ++n) {
@@ -78,12 +80,13 @@ class ReportedLaunches {
       if (hi == hex.npos || lo == hex.npos || hi * 16 + lo < counts_[n]) return false;
       received[n] = unsigned(hi * 16 + lo);
     }
+    guarded_ = guarded_ && message.back() == 'g';
     counts_ = received;
     return true;
   }
 
   bool refused() const {
-    return counts_[unsigned(Intent::Zygote)] != 1 || counts_[unsigned(Intent::Network)] != 1 ||
+    return !guarded_ || counts_[unsigned(Intent::Zygote)] != 1 || counts_[unsigned(Intent::Network)] != 1 ||
            !counts_[unsigned(Intent::Renderer)] || !counts_[unsigned(Intent::GPU)] ||
            counts_[unsigned(Intent::Other)] || counts_[unsigned(Intent::Unsafe)] ||
            std::find(counts_.begin(), counts_.end(), 255U) != counts_.end();
@@ -91,5 +94,6 @@ class ReportedLaunches {
 
  private:
   LaunchCounts::Counts counts_{};
+  bool guarded_ = true;
 };
 }  // namespace qa

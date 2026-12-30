@@ -17,6 +17,7 @@ TOKENS = (
 # Chromium 5ff9b21a. Child output can veto a launch, never authenticate it.
 ERRORS = {
     "direct-service-isolation": b"CEF QA direct service isolation failed",
+    "document-request-refused": b"CEF QA document request refused",
     "entry-refused": b"CEF QA client refused the session",
     "browser-policy-refused": b"CEF QA browser policy refused",
     "gpu-init": b"GPU process failed to initialize.",
@@ -31,6 +32,12 @@ ERRORS = {
 }
 DETAILS = {
     "egl": b"eglInitialize",
+    "gl-bindings": b"gl::init::InitializeStaticGLBindingsOneOff failed",
+    "gl-display": b"gl::init::InitializeGLNoExtensionsOneOff failed",
+    "gl-extensions": b"gl::init::InitializeExtensionSettingsOneOffPlatform failed",
+    "gl-surface": b"gl::init::CreateOffscreenGLSurface failed",
+    "graphics-collect": b"gpu::CollectGraphicsInfo failed",
+    "graphics-extra": b"gpu::CollectGpuExtraInfo failed",
     "graphics-info": b"CollectGraphicsInfo failed.",
     "gl-init": b"gpu::InitializeGLThreadSafe() failed.",
     "vulkan-init": b"Vulkan initialization failed",

@@ -262,7 +262,7 @@ def run_control(package: Package, runtime: Path, output: Path, topology: str,
         "exit": result["exitCode"], "failure": result.get("failure"),
         "blockers": result["refusals"], "controlMs": result["controlMs"],
         "frames": result["frames"], "diagnostics": result["diagnostics"],
-        "launchCounts": result["launchCounts"],
+        "launchCounts": result["launchCounts"], "requestGuards": result["requestGuards"],
     }
 
 

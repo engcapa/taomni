@@ -81,11 +81,11 @@ inline cef_window_delegate_t* window_delegate() {
 }
 
 inline cef_browser_t* create(cef_client_t* client, const cef_string_t* blank,
-                             const cef_browser_settings_t* settings) {
+                             const cef_browser_settings_t* settings, cef_request_context_t* context) {
   check(!content);
   auto* delegate = &((new Handler<cef_browser_view_delegate_t>)->api);
   delegate->get_browser_runtime_style = [](auto*) { return CEF_RUNTIME_STYLE_ALLOY; };
-  content = cef_browser_view_create(client, blank, settings, nullptr, nullptr, delegate);
+  content = cef_browser_view_create(client, blank, settings, nullptr, context, delegate);
   check(content);
   auto* window = cef_window_create_top_level(window_delegate());
   check(window && content && !rejected && !window->is_closed(window) &&

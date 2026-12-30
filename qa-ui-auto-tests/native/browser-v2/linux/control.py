@@ -99,6 +99,9 @@ def launch(topology: str, log):
             "XDG_CONFIG_HOME": str(STATE / "config"), "XDG_CACHE_HOME": str(STATE / "cache"),
             "XDG_DATA_HOME": str(STATE / "data"), **display_environment(os.environ),
             "LANG": "C.UTF-8",
+            # Keep per-launch desktop preferences in memory. Do not load
+            # the user's dconf backend or depend on a session settings bus.
+            "GSETTINGS_BACKEND": "memory",
             "FONTCONFIG_FILE": "/etc/qa-fonts.conf",
             "TAOMNI_CEF_QA_CHANNEL": str(child.fileno()),
         }
