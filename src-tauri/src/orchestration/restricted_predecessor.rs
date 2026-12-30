@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 
 #[path = "restricted_unused.rs"]
 mod unused;
-pub(in crate::orchestration) use unused::Unused;
+pub(in crate::orchestration) use unused::{Retirement, Unused};
 
 pub(in crate::orchestration) struct OriginalFunding {
     scope: String,
@@ -27,6 +27,32 @@ impl OriginalFunding {
         count: usize,
         now: i64,
     ) -> Result<Self> {
+        Self::read_group(s, scope, closing, review, count, now, false)
+    }
+
+    pub(in crate::orchestration) fn load_lapsed(
+        s: &OrchestrationStore,
+        scope: &str,
+        closing: i64,
+        review: &str,
+        count: usize,
+        now: i64,
+    ) -> Result<Self> {
+        if count < 2 {
+            return Err(reset_required());
+        }
+        Self::read_group(s, scope, closing, review, count, now, true)
+    }
+
+    fn read_group(
+        s: &OrchestrationStore,
+        scope: &str,
+        closing: i64,
+        review: &str,
+        count: usize,
+        now: i64,
+        lapsed: bool,
+    ) -> Result<Self> {
         let old = latest(s, scope)?.ok_or_else(reset_required)?;
         if old.previous > old.at || old.at >= closing || old.next != closing || closing > now {
             return Err(reset_required());
@@ -35,7 +61,9 @@ impl OriginalFunding {
         if !(1..=7).contains(&count)
             || grant.members.len() != count
             || grant.review != review
-            || grant.members.iter().any(|member| member.end <= now)
+            || grant.members.iter().any(|member| member.end <= now) != lapsed
+            || grant.members.iter().any(|member| member.end < closing)
+            || grant.members.iter().all(|member| member.end <= now)
         {
             return Err(reset_required());
         }

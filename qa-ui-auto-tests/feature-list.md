@@ -17015,6 +17015,14 @@ controls:
   selector: '[data-testid="fleet-limited-original-group"]'
   kind: display
   optional: true
+- id: fleet-lapsed-check
+  selector: '[data-testid="fleet-lapsed-check"]'
+  kind: interactive
+  optional: true
+- id: fleet-lapsed-exclusion
+  selector: '[data-testid="fleet-lapsed-exclusion"]'
+  kind: display
+  optional: true
 - id: fleet-inactive-check
   selector: '[data-testid="fleet-inactive-check"]'
   kind: interactive
@@ -23122,6 +23130,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R951–R955 的 TC-AGENT-221 核对个人限额到期、本期没有出资的原成员。逐项确认原限额、往期付款及过期余额。只能续期仍在出资且获准继续的成员。真实账单、登录、退出、并发与撤权另需托管。
 
 R946–R950 的 TC-AGENT-220 覆盖 Linux 独立只读 Worker 发起 PostgreSQL 外键复核。主窗口逐对核对两张普通表、对象身份、授权和路由，单次确认后仅原 Worker 可领取列映射及有限规则。含原单表权限隔离、换序、未知回执、取消与撤回。真实 PG16 临时 TLS 集群、配对 CLI 和其他版本仍待托管取证。
 

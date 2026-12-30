@@ -329,6 +329,7 @@ impl OrchestrationStore {
                 "billing.restrictedUnused".into(),
                 "billing.restrictedInactive".into(),
                 "billing.restrictedMixed".into(),
+                "billing.restrictedLapsed".into(),
                 "billing.periodRollover".into(),
                 "billing.accountRollover".into(),
                 "billing.accountRunsRollover".into(),

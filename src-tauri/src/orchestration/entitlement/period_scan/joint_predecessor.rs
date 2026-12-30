@@ -13,11 +13,14 @@ pub(super) struct Previous {
     retirement: Option<Retirement>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(in crate::orchestration::billing_receipts::entitlement) enum Retirement {
-    Unused,
-    Inactive,
+pub(in crate::orchestration::billing_receipts::entitlement) use crate::orchestration::budget_cycles::restricted::Retirement;
+
+pub(super) fn account_field(kind: Retirement) -> &'static str {
+    match kind {
+        Retirement::Inactive => "inactiveAccounts",
+        Retirement::Unused => "unusedAccounts",
+        Retirement::Lapsed => "lapsedAccounts",
+    }
 }
 
 impl Previous {
@@ -94,8 +97,14 @@ impl Previous {
         Ok(prior)
     }
 
-    pub(super) fn inactive(&self) -> bool {
-        self.retirement == Some(Retirement::Inactive)
+    pub(super) fn remove_lapsed(review: &str, count: usize) -> Result<Self> {
+        let mut prior = Self::confirmed(review, Some(count))?;
+        prior.retirement = Some(Retirement::Lapsed);
+        Ok(prior)
+    }
+
+    pub(super) fn retirement(&self) -> Option<Retirement> {
+        self.retirement
     }
 
     pub(super) fn exits(&self) -> Option<&Vec<String>> {
@@ -133,6 +142,9 @@ impl Previous {
         reset: i64,
         now: i64,
     ) -> Result<OriginalFunding> {
+        if self.retirement == Some(Retirement::Lapsed) {
+            return OriginalFunding::load_lapsed(s, scope, reset, &self.review, self.count, now);
+        }
         OriginalFunding::load(s, scope, reset, &self.review, self.count, now)
     }
 
@@ -197,8 +209,8 @@ impl Previous {
                 view["priorUsage"] = earlier;
             }
         }
-        if self.retiring() {
-            let unused = source.retiring(s, &scopes, &paying, self.inactive(), now)?;
+        if let Some(kind) = self.retirement {
+            let unused = source.retiring(s, &scopes, &paying, kind, now)?;
             if unused.iter().any(|entry| {
                 accounts
                     .iter()
@@ -206,11 +218,7 @@ impl Previous {
             }) {
                 return Err(changed());
             }
-            view[if self.inactive() {
-                "inactiveAccounts"
-            } else {
-                "unusedAccounts"
-            }] = json!(unused);
+            view[account_field(kind)] = json!(unused);
         }
         if self.group().is_some() {
             view["payerHistory"] = json!(history);

@@ -11,6 +11,7 @@ type AccountUse = {
   type: "carry" | "leave"; earlierNano: string; earlierTurns: number; earlierPeriods: number;
 });
 type Consent = { type: "unused"; original: UnusedAccount; reference: string }
+  | { type: "lapsed"; original: UnusedAccount; reference: string }
   | { type: "inactive"; original: UnusedAccount; reference: string }
   | { accountAlias: string; reference: string } & (
   { type: "exclude" } | (Terms & ({ type: "include" } | AccountUse))
@@ -24,7 +25,7 @@ type Page = PeriodProgress & Omit<IndependentTarget, "runId"> & {
   status: string; target: { runId: string }; terms: Terms; limit: number;
 };
 type Receipt<T> = Selection & Pick<RestrictedReview, "review" | "terms" | "ticket" | "consents"> & {
-  retireInactive?: true; retireUnused?: true; previousFunding?: string; previousAccounts?: number;
+  retireLapsed?: true; retireInactive?: true; retireUnused?: true; previousFunding?: string; previousAccounts?: number;
   status: "applied"; operationId: string; scopeKey: string; renewalReview: string; budget: T;
 };
 type Outcome = { progress: PeriodProgress; offer?: RestrictedReview };
@@ -85,7 +86,7 @@ function permitted(source: Rebuild, value: RestrictedReview) {
   const references = new Set<string>();
   for (const [i, account] of source.evidence.accounts.entries()) {
     const row = value.consents[i];
-    if (!row || row.type === "unused" || row.type === "inactive" || row.accountAlias !== account.accountAlias || !digest(row.reference)
+    if (!row || row.type === "unused" || row.type === "inactive" || row.type === "lapsed" || row.accountAlias !== account.accountAlias || !digest(row.reference)
       || references.has(row.reference)) return false;
     references.add(row.reference);
     if (!account.current) {
@@ -123,11 +124,12 @@ function permitted(source: Rebuild, value: RestrictedReview) {
   }
   for (const [i, original] of (departures(source.evidence) ?? []).entries()) {
     const row = value.consents[source.evidence.accounts.length + i];
-    if (!row || (row.type !== "unused" && row.type !== "inactive")
+    if (!row || (row.type !== "unused" && row.type !== "inactive" && row.type !== "lapsed")
+      || (row.type === "lapsed") !== !!source.evidence.lapsedAccounts
       || (row.type === "inactive") !== !!source.evidence.inactiveAccounts || !fields(row, 3) || !identical(row.original, original)
-      || !digest(row.reference) || references.has(row.reference) || original.resetAtMs < source.terms.resetAtMs) return false;
+      || !digest(row.reference) || references.has(row.reference) || (!original.lapsed && original.resetAtMs < source.terms.resetAtMs)) return false;
     references.add(row.reference);
-    earliest = Math.min(earliest, original.resetAtMs);
+    if (!original.lapsed) earliest = Math.min(earliest, original.resetAtMs);
   }
   return value.validUntilMs === earliest && total >= BigInt(source.terms.limitNano);
 }
@@ -156,8 +158,9 @@ export async function inspectRestricted(generation: string, source: Rebuild, pre
   const r = await request<Page & IndependentEvidence & RestrictedReview>(generation, previous
     ? { type: "advance", ticket: previous.ticket, checked: previous.checked }
     : mixed ? { type: "recheckMixed", runId, scopeKey, renewalReview, terms, previousFunding: prior,
-      previousAccounts: group, exitingAccounts: exits, retire: evidence.inactiveAccounts ? "inactive" : "unused" }
-    : departures(evidence) ? { type: evidence.inactiveAccounts ? "recheckInactive" : "recheckUnused", runId, scopeKey, renewalReview, terms, previousFunding: prior, previousAccounts: group }
+      previousAccounts: group, exitingAccounts: exits, retire: evidence.lapsedAccounts ? "lapsed" : evidence.inactiveAccounts ? "inactive" : "unused" }
+    : departures(evidence) ? { type: evidence.lapsedAccounts ? "recheckLapsed"
+      : evidence.inactiveAccounts ? "recheckInactive" : "recheckUnused", runId, scopeKey, renewalReview, terms, previousFunding: prior, previousAccounts: group }
     : exits ? { type: "recheckSubset", runId, scopeKey, renewalReview, terms, previousFunding: prior,
       previousAccounts: group, exitingAccounts: exits }
     : group ? { type: "recheckGroup", runId, scopeKey, renewalReview, terms, previousFunding: prior, previousAccounts: group }
@@ -170,6 +173,7 @@ export async function inspectRestricted(generation: string, source: Rebuild, pre
   if (r.status === "scanning" && r.checked < r.turns && fields(r, mixed ? 13 : exits ? 12 : 11)) return { progress };
   if (!previous || r.status !== "review" || !fields(r, (mixed ? 26 : exits || departures(evidence) ? 24 : group ? 23 : prior ? 22 : 21) + Number(!!evidence.priorUsage))
     || !identical(evidence.inactiveAccounts, r.inactiveAccounts)
+    || !identical(evidence.lapsedAccounts, r.lapsedAccounts)
     || !identical(evidence.payerHistory, r.payerHistory) || !identical(evidence.unusedAccounts, r.unusedAccounts)
     || r.previousFunding !== prior || !identical(evidence.priorUsage, r.priorUsage) || r.checked !== r.turns || r.asOfMs < evidence.asOfMs
     || !validIndependentEvidence(r, source.resetAtMs, r.turns) || !eligibleForRebuild(r)
@@ -185,9 +189,10 @@ export async function confirmRestricted<T>(generation: string, source: Rebuild, 
   const { scopeKey, renewalReview } = source;
   const previousFunding = source.evidence.previousFunding;
   const previousAccounts = originalPayers(source.evidence);
+  const retireLapsed = !!source.evidence.lapsedAccounts;
   const retireInactive = !!source.evidence.inactiveAccounts;
   const retireUnused = !!source.evidence.unusedAccounts;
-  const mixed = !!source.exitingAccounts && (retireInactive || retireUnused);
+  const mixed = !!source.exitingAccounts && (retireLapsed || retireInactive || retireUnused);
   const r = await request<Receipt<T>>(generation, {
     type: "confirm", ticket, terms, review, consents, scopeKey, renewalReview, confirmed: true, restrictDispatch: true,
     ...(previousFunding ? { previousFunding } : {}),
@@ -196,8 +201,10 @@ export async function confirmRestricted<T>(generation: string, source: Rebuild, 
     ...(mixed ? { combinedExit: true } : {}),
     ...(retireUnused ? { retireUnused: true } : {}),
     ...(retireInactive ? { retireInactive: true } : {}),
+    ...(retireLapsed ? { retireLapsed: true } : {}),
   });
-  if (!fields(r, mixed ? 14 : source.exitingAccounts || retireInactive || retireUnused ? 12 : previousAccounts ? 11 : previousFunding ? 10 : 9)
+  if (!fields(r, mixed ? 14 : source.exitingAccounts || retireInactive || retireUnused || retireLapsed ? 12 : previousAccounts ? 11 : previousFunding ? 10 : 9)
+    || Object.hasOwn(r, "retireLapsed") !== retireLapsed || (retireLapsed && r.retireLapsed !== true)
     || Object.hasOwn(r, "retireInactive") !== retireInactive || (retireInactive && r.retireInactive !== true)
     || Object.hasOwn(r, "retireUnused") !== retireUnused || (retireUnused && r.retireUnused !== true)
     || !sameSelection(source, r) || r.previousAccounts !== previousAccounts

@@ -19,9 +19,10 @@ export type IndependentRoute = Pick<IndependentTarget, "scopeKey" | "renewalRevi
 
 type PriorUsage = { settledNano: string; turns: number; periods: number };
 
-export type Retirement = boolean | "inactive";
+export type Retirement = boolean | "inactive" | "lapsed";
 
 export type UnusedAccount = {
+  lapsed?: boolean;
   earlier?: PriorUsage & { remainingNano: string };
   accountAlias: string; provider: string; issuerAlias: string; limitNano: string; resetAtMs: number; sourceReview: string;
 };
@@ -29,6 +30,7 @@ export type UnusedAccount = {
 export type IndependentEvidence = {
   unusedAccounts?: UnusedAccount[];
   inactiveAccounts?: UnusedAccount[];
+  lapsedAccounts?: UnusedAccount[];
   accounts: IndependentAccount[]; asOfMs: number; comparison: WindowComparison;
   priorUsage?: PriorUsage;
   payerHistory?: { accountAlias: string; earlier: PriorUsage | null }[];
@@ -83,14 +85,16 @@ function validPast(used: PriorUsage | undefined, turns: number) {
 }
 
 export function departures(e: IndependentEvidence) {
-  return e.inactiveAccounts ?? e.unusedAccounts;
+  return e.lapsedAccounts ?? e.inactiveAccounts ?? e.unusedAccounts;
 }
 
 export function originalPayers(e: IndependentEvidence) {
   return e.payerHistory ? e.payerHistory.length + (departures(e)?.length ?? 0) : undefined;
 }
 
-function validDepartures(view: IndependentEvidence, turns: number) {
+function validDepartures(view: IndependentEvidence, reset: number, turns: number) {
+  const lapsed = Object.hasOwn(view, "lapsedAccounts");
+  let ended = false;
   const unused = departures(view);
   let paid = false;
   if (!Array.isArray(unused) || unused.length < 1 || unused.length > 6 || !Array.isArray(view.payerHistory)
@@ -101,15 +105,19 @@ function validDepartures(view: IndependentEvidence, turns: number) {
   for (const row of unused) {
     if (!row || typeof row !== "object") return false;
     const history = Object.hasOwn(row, "earlier");
-    if (!fields(row, history ? 7 : 6) || !["claude-code", "codex", "google-gemini"].includes(row.provider)
+    if (lapsed !== Object.hasOwn(row, "lapsed")
+      || (lapsed && row.lapsed !== (row.resetAtMs <= view.asOfMs))) return false;
+    if (row.lapsed) ended = true;
+    if (!fields(row, 6 + Number(history) + Number(lapsed)) || !["claude-code", "codex", "google-gemini"].includes(row.provider)
       || typeof row.accountAlias !== "string" || !/^[0-9a-f]{16}$/.test(row.accountAlias) || row.accountAlias <= previous
       || typeof row.issuerAlias !== "string" || !/^[0-9a-f]{16}$/.test(row.issuerAlias)
       || typeof row.limitNano !== "string" || !/^[1-9][0-9]{0,17}$/.test(row.limitNano)
-      || !date(row.resetAtMs) || row.resetAtMs <= Date.now() || !digest(row.sourceReview)
+      || !date(row.resetAtMs) || row.resetAtMs < reset || !digest(row.sourceReview)
+      || (row.lapsed ? row.resetAtMs > Date.now() : row.resetAtMs <= Date.now())
       || row.sourceReview === view.previousFunding || names.has(row.accountAlias) || proofs.has(row.sourceReview)) return false;
     if (history) {
       const past = row.earlier;
-      if (!view.inactiveAccounts || !past || !fields(past, 4)
+      if ((!lapsed && !view.inactiveAccounts) || !past || !fields(past, 4)
         || !Number.isSafeInteger(past.turns) || !Number.isSafeInteger(past.periods)
         || past.periods < 1 || past.periods > 32 || past.turns < past.periods || past.turns + turns > PERIOD_LIMIT
         || typeof past.settledNano !== "string" || !/^[1-9][0-9]{0,17}$/.test(past.settledNano)
@@ -121,7 +129,7 @@ function validDepartures(view: IndependentEvidence, turns: number) {
     previous = row.accountAlias;
     proofs.add(row.sourceReview);
   }
-  return paid === Object.hasOwn(view, "inactiveAccounts");
+  return lapsed ? ended : paid === Object.hasOwn(view, "inactiveAccounts");
 }
 
 // Display every issuer period, including periods with no turn on this run.
@@ -131,8 +139,10 @@ export function validIndependentEvidence(view: IndependentEvidence, reset: numbe
   const group = Object.hasOwn(view, "payerHistory");
   const unused = Object.hasOwn(view, "unusedAccounts");
   const inactive = Object.hasOwn(view, "inactiveAccounts");
-  const retiring = unused || inactive;
-  if (retiring && (!group || unused === inactive || !validDepartures(view, turns))) return false;
+  const lapsed = Object.hasOwn(view, "lapsedAccounts");
+  const retiring = unused || inactive || lapsed;
+  if (retiring && (!group || Number(unused) + Number(inactive) + Number(lapsed) !== 1
+    || !validDepartures(view, reset, turns))) return false;
   if (Object.hasOwn(view, "priorUsage") && (group || !hasPredecessor || !validPast(view.priorUsage, turns))) return false;
   if (group && (!hasPredecessor || !Array.isArray(view.payerHistory)
     || view.payerHistory.length < (retiring ? 1 : 2) || view.payerHistory.length > 7)) return false;
@@ -146,7 +156,7 @@ export function validIndependentEvidence(view: IndependentEvidence, reset: numbe
   let prior = "";
   let count = 0;
   const references = new Set<string>();
-  let combined = turns + (view.inactiveAccounts ?? []).reduce((n, row) => n + (row.earlier?.turns ?? 0), 0);
+  let combined = turns + (departures(view) ?? []).reduce((n, row) => n + (row.earlier?.turns ?? 0), 0);
   for (const [index, row] of view.accounts.entries()) {
     if (!row || !fields(row, row.state === "eligible" ? 10 : 9) || row.accountAlias <= prior
       || !matchesHistory(row, view.comparison.windows.filter((w) => w.accountAlias === row.accountAlias), view.asOfMs)) return false;
@@ -193,7 +203,7 @@ export async function inspectIndependent(generation: string, target: Independent
     || !date(resetAtMs) || !resetAtMs || resetAtMs > Date.now()) throw new Error();
   const prior = previousFunding !== undefined;
   const group = previousAccounts !== undefined;
-  if ((retiring && !group) || (typeof retiring !== "boolean" && retiring !== "inactive")) throw new Error();
+  if ((retiring && !group) || (typeof retiring !== "boolean" && retiring !== "inactive" && retiring !== "lapsed")) throw new Error();
   if (group && (!prior || !Number.isSafeInteger(previousAccounts) || previousAccounts < 2 || previousAccounts > 7)) throw new Error();
   if (prior && (choice || !digest(previousFunding))) throw new Error();
   const anchor = choice?.progress;
@@ -205,7 +215,8 @@ export async function inspectIndependent(generation: string, target: Independent
     type: "advance", ticket: previous.ticket, checked: previous.checked,
   } : anchor && account ? {
     type: "select", ticket: anchor.ticket, accountAlias: account.accountAlias, reference: account.reference, confirmed: true,
-  } : group ? { type: retiring === "inactive" ? "recheckInactive" : retiring ? "recheckUnused" : "recheckGroup", runId, scopeKey, renewalReview, previousFunding, previousAccounts }
+  } : group ? { type: retiring === "lapsed" ? "recheckLapsed"
+    : retiring === "inactive" ? "recheckInactive" : retiring ? "recheckUnused" : "recheckGroup", runId, scopeKey, renewalReview, previousFunding, previousAccounts }
     : prior ? { type: "recheck", runId, scopeKey, renewalReview, previousFunding }
     : { type: "begin", runId, scopeKey, renewalReview });
   if (!view || view.scopeKey !== scopeKey || view.renewalReview !== renewalReview || view.resetAtMs !== resetAtMs
@@ -229,12 +240,14 @@ export async function inspectIndependent(generation: string, target: Independent
   if (!choice && status === "compared" && fields(view, (retiring ? 20 : group ? 19 : prior ? 18 : 17) + Number(Object.hasOwn(view, "priorUsage")))
     && Object.hasOwn(view, "payerHistory") === group && Object.hasOwn(view, "unusedAccounts") === (retiring === true)
     && Object.hasOwn(view, "inactiveAccounts") === (retiring === "inactive")
+    && Object.hasOwn(view, "lapsedAccounts") === (retiring === "lapsed")
     && originalPayers(view) === previousAccounts
     && view.previousFunding === previousFunding && validIndependentEvidence(view, resetAtMs, turns)) {
     const { accounts, comparison, allCurrent, frozen, ambiguous, gap, asOfMs } = view;
     return { status, progress, evidence: { accounts, comparison, allCurrent, frozen, ambiguous, gap, asOfMs,
       ...(prior ? { previousFunding } : {}), ...(view.payerHistory ? { payerHistory: view.payerHistory } : {}),
       ...(view.unusedAccounts ? { unusedAccounts: view.unusedAccounts } : {}),
+      ...(view.lapsedAccounts ? { lapsedAccounts: view.lapsedAccounts } : {}),
       ...(view.inactiveAccounts ? { inactiveAccounts: view.inactiveAccounts } : {}),
       ...(view.priorUsage ? { priorUsage: view.priorUsage } : {}) } };
   }

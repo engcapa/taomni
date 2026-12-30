@@ -3982,6 +3982,8 @@
 - `[data-testid="fleet-limited-active"]` — display [optional] — F-WS-6.fleet-limited-active
 - `[data-testid="fleet-limited-earlier"]` — display [optional] — F-WS-6.fleet-limited-earlier
 - `[data-testid="fleet-limited-original-group"]` — display [optional] — F-WS-6.fleet-limited-original-group
+- `[data-testid="fleet-lapsed-check"]` — interactive [optional] — F-WS-6.fleet-lapsed-check
+- `[data-testid="fleet-lapsed-exclusion"]` — display [optional] — F-WS-6.fleet-lapsed-exclusion
 - `[data-testid="fleet-inactive-check"]` — interactive [optional] — F-WS-6.fleet-inactive-check
 - `[data-testid="fleet-inactive-exclusion"]` — display [optional] — F-WS-6.fleet-inactive-exclusion
 - `[data-testid="fleet-unused-check"]` — interactive [optional] — F-WS-6.fleet-unused-check

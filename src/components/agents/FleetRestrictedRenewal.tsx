@@ -55,7 +55,7 @@ export function FleetRestrictedRenewal({ subset, generation, source, prior, evid
   const progress = "progress" in stage ? stage.progress : undefined;
   const pending = stage.step === "scanning" || stage.step === "sending";
   const until = Math.min(...evidence.accounts.filter((a) => a.current).map((a) => a.reports.at(-1)!.endMs),
-    ...(departures(evidence) ?? []).map((a) => a.resetAtMs));
+    ...(departures(evidence) ?? []).filter((a) => !a.lapsed).map((a) => a.resetAtMs));
   const exitingAccounts = evidence.accounts.map((row) => row.accountAlias).filter((alias) => leaving.includes(alias));
   const selectionReady = !subset || (!!evidence.payerHistory && exitingAccounts.length > 0 && exitingAccounts.length < evidence.accounts.length);
   const valid = selectionReady && !!limitNano && resetAtMs > Date.now() && resetAtMs <= until;
@@ -159,7 +159,7 @@ export function FleetRestrictedRenewal({ subset, generation, source, prior, evid
 
   function decision(proposal: RestrictedReview) {
     return proposal.consents.map((item, i) => {
-      if (item.type === "unused" || item.type === "inactive") {
+      if (item.type === "unused" || item.type === "inactive" || item.type === "lapsed") {
         return retiringMember(t, item.original, time(item.original.resetAtMs));
       }
       const a = evidence.accounts[i];
@@ -214,7 +214,7 @@ export function FleetRestrictedRenewal({ subset, generation, source, prior, evid
       setStage({ step: "sending" });
       const result = await confirmRestricted<Budget>(generation, review.selected, offer);
       const restricted = result.budget?.restrictedFunding;
-      if (!restricted || restricted.review !== offer.review || restricted.accounts !== offer.consents.filter((c) => c.type !== "exclude" && c.type !== "leave" && c.type !== "unused" && c.type !== "inactive").length
+      if (!restricted || restricted.review !== offer.review || restricted.accounts !== offer.consents.filter((c) => c.type !== "exclude" && c.type !== "leave" && c.type !== "unused" && c.type !== "inactive" && c.type !== "lapsed").length
         || !matchingRenewal(result.budget, source.scopeKey, prior, resetAtMs, limitNano)) throw new Error();
       if (current(id)) onRenewed(result);
     } catch {

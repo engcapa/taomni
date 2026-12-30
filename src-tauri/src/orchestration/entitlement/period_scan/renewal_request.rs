@@ -1,0 +1,249 @@
+//! Typed renewal wire contract. Keep an absent field distinct from an
+//! explicit null, false, or confirmation of a different retirement.
+use super::{Consent, Offer, Previous, Result, Retirement, Terms};
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
+    Begin {
+        run_id: String,
+        scope_key: String,
+        renewal_review: String,
+        terms: Terms,
+    },
+    Recheck {
+        run_id: String,
+        scope_key: String,
+        renewal_review: String,
+        previous_funding: String,
+        terms: Terms,
+    },
+    RecheckUnused {
+        run_id: String,
+        scope_key: String,
+        renewal_review: String,
+        previous_funding: String,
+        previous_accounts: usize,
+        terms: Terms,
+    },
+    RecheckInactive {
+        run_id: String,
+        scope_key: String,
+        renewal_review: String,
+        previous_funding: String,
+        previous_accounts: usize,
+        terms: Terms,
+    },
+    RecheckLapsed {
+        run_id: String,
+        scope_key: String,
+        renewal_review: String,
+        previous_funding: String,
+        previous_accounts: usize,
+        terms: Terms,
+    },
+    RecheckGroup {
+        run_id: String,
+        scope_key: String,
+        renewal_review: String,
+        previous_funding: String,
+        previous_accounts: usize,
+        terms: Terms,
+    },
+    RecheckMixed {
+        run_id: String,
+        scope_key: String,
+        renewal_review: String,
+        previous_funding: String,
+        previous_accounts: usize,
+        exiting_accounts: Vec<String>,
+        retire: Retirement,
+        terms: Terms,
+    },
+    RecheckSubset {
+        run_id: String,
+        scope_key: String,
+        renewal_review: String,
+        previous_funding: String,
+        previous_accounts: usize,
+        exiting_accounts: Vec<String>,
+        terms: Terms,
+    },
+    Advance {
+        ticket: String,
+        checked: usize,
+    },
+    Cancel {
+        ticket: String,
+    },
+    Confirm {
+        ticket: String,
+        review: String,
+        scope_key: String,
+        renewal_review: String,
+        terms: Terms,
+        #[serde(default, deserialize_with = "present_review")]
+        previous_funding: Option<String>,
+        #[serde(default, deserialize_with = "present_count")]
+        previous_accounts: Option<usize>,
+        #[serde(default, deserialize_with = "present_exits")]
+        exiting_accounts: Option<Vec<String>>,
+        #[serde(default, deserialize_with = "explicit_retirement")]
+        retire_unused: Option<bool>,
+        #[serde(default, deserialize_with = "explicit_retirement")]
+        retire_inactive: Option<bool>,
+        #[serde(default, deserialize_with = "explicit_retirement")]
+        retire_lapsed: Option<bool>,
+        #[serde(default, deserialize_with = "explicit_retirement")]
+        combined_exit: Option<bool>,
+        consents: Vec<Consent>,
+        confirmed: bool,
+        restrict_dispatch: bool,
+    },
+}
+
+// An explicitly null approval must not be treated as a new review.
+fn present_review<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<String>, D::Error> {
+    String::deserialize(d).map(Some)
+}
+
+fn explicit_retirement<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<bool>, D::Error> {
+    if bool::deserialize(d)? {
+        Ok(Some(true))
+    } else {
+        Err(serde::de::Error::custom("expected explicit retirement"))
+    }
+}
+
+fn present_exits<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<Vec<String>>, D::Error> {
+    Vec::<String>::deserialize(d).map(Some)
+}
+
+fn present_count<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<usize>, D::Error> {
+    let number = usize::deserialize(d)?;
+    if !(2..=7).contains(&number) {
+        return Err(serde::de::Error::custom(
+            "expected two to seven original payers",
+        ));
+    }
+    Ok(Some(number))
+}
+
+impl Operation {
+    pub(super) fn previous(&self) -> Result<Option<Previous>> {
+        Ok(match self {
+            Operation::Recheck {
+                previous_funding, ..
+            } => Some(Previous::confirmed(previous_funding, None)?),
+            Operation::RecheckMixed {
+                previous_funding,
+                previous_accounts,
+                exiting_accounts,
+                retire,
+                ..
+            } => Some(Previous::combined(
+                previous_funding,
+                *previous_accounts,
+                exiting_accounts,
+                *retire,
+            )?),
+            Operation::RecheckSubset {
+                previous_funding,
+                previous_accounts,
+                exiting_accounts,
+                ..
+            } => Some(Previous::narrower(
+                previous_funding,
+                *previous_accounts,
+                exiting_accounts,
+            )?),
+            Operation::RecheckUnused {
+                previous_funding,
+                previous_accounts,
+                ..
+            } => Some(Previous::remove_unused(
+                previous_funding,
+                *previous_accounts,
+            )?),
+            Operation::RecheckInactive {
+                previous_funding,
+                previous_accounts,
+                ..
+            } => Some(Previous::remove_inactive(
+                previous_funding,
+                *previous_accounts,
+            )?),
+            Operation::RecheckLapsed {
+                previous_funding,
+                previous_accounts,
+                ..
+            } => Some(Previous::remove_lapsed(
+                previous_funding,
+                *previous_accounts,
+            )?),
+            Operation::RecheckGroup {
+                previous_funding,
+                previous_accounts,
+                ..
+            } => Some(Previous::confirmed(
+                previous_funding,
+                Some(*previous_accounts),
+            )?),
+            _ => None,
+        })
+    }
+}
+
+impl Offer {
+    pub(super) fn approved(&self, op: &Operation) -> bool {
+        let Operation::Confirm {
+            scope_key,
+            renewal_review,
+            terms,
+            consents,
+            confirmed: true,
+            restrict_dispatch: true,
+            review,
+            previous_funding,
+            previous_accounts,
+            exiting_accounts,
+            retire_unused,
+            retire_inactive,
+            retire_lapsed,
+            combined_exit,
+            ..
+        } = op
+        else {
+            return false;
+        };
+        let previous = self.predecessor.as_ref();
+        let retire = previous.and_then(Previous::retirement);
+        retire.is_some() == !self.unused.is_empty()
+            && previous_funding.as_ref() == previous.map(|p| &p.review)
+            && *previous_accounts == previous.and_then(Previous::group)
+            && *retire_unused == (retire == Some(Retirement::Unused)).then_some(true)
+            && *retire_inactive == (retire == Some(Retirement::Inactive)).then_some(true)
+            && *retire_lapsed == (retire == Some(Retirement::Lapsed)).then_some(true)
+            && exiting_accounts.as_ref() == previous.and_then(Previous::exits)
+            && *combined_exit == (retire.is_some() && exiting_accounts.is_some()).then_some(true)
+            && scope_key == &self.intent.scope
+            && renewal_review == &self.intent.renewal
+            && terms == &self.terms
+            && consents == &self.consents
+            && review == &self.review
+    }
+}

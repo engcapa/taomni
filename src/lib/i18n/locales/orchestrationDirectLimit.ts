@@ -1,4 +1,9 @@
 export const directLimitEN = {
+  lapsedCheck: "Check expired limits with no closing payment",
+  lapsedVerified: "Checked {count} original accounts. Only {paid} paid in this period. Expired limits {expired}. Exclude every nonpayer. Prior approval {review}",
+  lapsedLimit: "Expired balances cannot fund a new turn. Keep the original records and leave the expired limits closed.",
+  lapsedPaid: "Exclude {provider} account {account} with issuer {issuer}. The USD {amount} limit expired at {end}. Earlier charges total USD {settled} · Billing periods {periods} · Turns {turns}. No payment this period. The unused USD {remaining} expired and cannot be spent.",
+  lapsedUnused: "Exclude {provider} account {account} with issuer {issuer}. The unused USD {amount} limit expired at {end}. No reservation or payment used it. It cannot fund the next period.",
   inactiveCheck: "Check accounts that paid only in earlier periods",
   inactiveVerified: "Checked all {count} original accounts. Only {paid} paid in this period. Remove the other {unused} from future funding and keep all earlier charges. Previous approval {review}",
   inactiveLimit: "Earlier payments still count. A departing account’s remaining balance cannot fund the next period.",
@@ -76,6 +81,11 @@ export const directLimitEN = {
 };
 
 export const directLimitZHCN: typeof directLimitEN = {
+  lapsedCheck: "核对本期未付款的到期限额",
+  lapsedVerified: "已核对原有 {count} 户，本期仅 {paid} 户付款，个人限额已到期 {expired} 户。排除本期未付款的全部账户。上次批准记录 {review}",
+  lapsedLimit: "过期余额不能用于新回合。保留原始记录，已到期的限额不再启用。",
+  lapsedPaid: "排除 {provider} 账户 {account}，签发方 {issuer}。原限额 {amount} 美元已于 {end} 到期。往期 {periods} 个账期、{turns} 回合共支付 {settled} 美元，本期未付款。未用的 {remaining} 美元已到期，不能再使用。",
+  lapsedUnused: "排除 {provider} 账户 {account}，签发方 {issuer}。原限额 {amount} 美元已于 {end} 到期，从未预留或付款，不能用于下一期。",
   inactiveCheck: "核对仅在以往账期付款的账户",
   inactiveVerified: "已核对原有 {count} 个账户。本期付款 {paid} 户，其余 {unused} 户下一期不再出资，保留全部历史付款。上次批准记录 {review}",
   inactiveLimit: "本期没有付款不影响以往的扣费。退出账户的剩余额度不能用于下一期。",

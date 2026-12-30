@@ -414,3 +414,92 @@ it.each(["Mixed", "Inactive", "Subset", "vault"])("withdraws a mixed decision af
   absent("limited-apply");
   expect(writes()).toHaveLength(0);
 });
+
+async function expiredLimit(options = "", amount = "3.000000001") {
+  await entry(mode.replace("unusedLimit=1", "unusedLimit=lapsed") + options);
+  click("lapsed-check");
+  expect(await ready("lapsed-exclusion")).toHaveTextContent("Expired balances cannot fund a new turn");
+  expect(el("unused-evidence")).toHaveTextContent("Expired limits 1");
+  absent("inactive-exclusion");
+  absent("limited-subset");
+  const mixed = options.includes("mixedExits");
+  click(mixed ? "limited-mixed" : "limited-open");
+  edit("limited-amount", amount);
+  edit("limited-end", deadline);
+  if (mixed) click("limited-exit-2");
+  expect(el("limited-review")).toBeEnabled();
+}
+
+async function approveExpired(options = "") {
+  await expiredLimit(options);
+  const mixed = options.includes("mixedExits");
+  const reason = options.includes("lapsedFree") ? "No reservation or payment used it" : "The unused USD 2.500000001 expired";
+  click("limited-review");
+  await ready("limited-reduced");
+  expect(el("limited-member-1")).toHaveFocus();
+  click("limited-member-1");
+  if (mixed) click("limited-member-2");
+  expect(el("limited-agree")).toBeDisabled();
+  const last = "limited-member-" + (mixed ? 3 : 2);
+  expect(el(last).parentElement).toHaveTextContent(reason);
+  click(last);
+  click("limited-agree");
+  click("limited-apply");
+  expect(await screen.findByTestId("confirm-dialog-message")).toHaveTextContent(reason);
+}
+
+it.each(["", "&lapsedFree=1", "&mixedExits=1"])("retires expired personal terms only under explicit approval %s", async (options) => {
+  await approveExpired(options);
+  const mixed = options.includes("mixedExits");
+  const group = mixed ? 3 : 2;
+  const choice = mixed ? { combinedExit: true, exitingAccounts: ["e".repeat(16)] } : {};
+  expect(calls()[0]).toMatchObject(mixed ? { type: "recheckMixed", retire: "lapsed" } : { type: "recheckLapsed" });
+  invoke.mockImplementationOnce(async (_, { request }) => ({ generation: request.generation,
+    result: { ...acknowledgement(request.action.operation), previousAccounts: group, previousFunding: "6".repeat(64),
+      ...choice, retireLapsed: true } }));
+  await act(async () => { fireEvent.click(confirm()); });
+  expect(await ready("limited-active")).toHaveTextContent("1 approved");
+  expect(writes()).toHaveLength(1);
+  expect(writes()[0]).toMatchObject({ previousAccounts: group, retireLapsed: true, ...choice });
+  expect(writes()[0]).not.toHaveProperty("retireInactive");
+  expect(writes()[0].consents.at(-1)).toMatchObject({
+    type: "lapsed", original: { lapsed: true, resetAtMs: Date.UTC(2020, 0, 1), limitNano: "4000000001" },
+  });
+});
+
+it("excludes the entire expired amount even for one excess nanodollar and restores focus", async () => {
+  await expiredLimit("", "3.000000002");
+  act(() => setLocale("zh-CN"));
+  expect(el("unused-evidence")).toHaveTextContent("未用的 2.500000001 美元已到期");
+  click("limited-review");
+  await ready("limited-error");
+  click("limited-close");
+  await waitFor(() => expect(el("lapsed-check")).toHaveFocus());
+  expect(writes()).toHaveLength(0);
+});
+
+it.each(["omitted", "renewed", "inactive"])("denies %s expiry evidence on the final receipt", async (fault) => {
+  await approveExpired();
+  invoke.mockImplementationOnce(async (_, { request }) => {
+    const result = acknowledgement(request.action.operation);
+    if (fault === "renewed") (result.consents as { original: { lapsed: boolean } }[])[1].original.lapsed = false;
+    return { generation: request.generation, result: { ...result, previousAccounts: 2, previousFunding: "6".repeat(64),
+      ...(fault === "omitted" ? {} : fault === "inactive" ? { retireInactive: true } : { retireLapsed: true }) } };
+  });
+  await act(async () => { fireEvent.click(confirm()); });
+  expect(await ready("tools-error")).toHaveTextContent("could not be verified");
+  absent("limited-active");
+  expect(writes()).toHaveLength(1);
+});
+
+it.each(["permission", "vault"])("cancels the expired-limit decision after losing %s", async (reason) => {
+  await approveExpired();
+  const stale = confirm();
+  act(() => {
+    if (reason === "vault") vault.setState({ state: "locked", requiresUnlock: true, securityEpoch: 9 });
+    else fleet.setState({ capabilities: fleet.getState().capabilities.filter((v) => v !== "billing.restrictedLapsed") });
+  });
+  await waitFor(() => expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull());
+  fireEvent.click(stale);
+  expect(writes()).toHaveLength(0);
+});

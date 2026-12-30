@@ -1,6 +1,6 @@
 //! Separate reviewing every closing payment from granting the next period.
 //! A departing account receives neither a grant nor a transferable balance.
-use super::{Deserialize, Member, Offer, Result, Serialize, changed, invalid};
+use super::{Deserialize, Member, Offer, Result, Retirement, Serialize, changed, invalid};
 
 #[derive(Deserialize, Serialize, PartialEq, Eq)]
 #[serde(
@@ -57,10 +57,51 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Consent {
         original: super::Unused,
         reference: String,
     },
+    Lapsed {
+        original: super::Unused,
+        reference: String,
+    },
     Exclude {
         account_alias: String,
         reference: String,
     },
+}
+
+impl Consent {
+    pub(super) fn retire(
+        kind: Retirement,
+        original: super::Unused,
+        lease: &super::Lease,
+        snapshot: &super::Snapshot,
+        terms: &super::Terms,
+    ) -> Self {
+        let domain = match kind {
+            Retirement::Unused => "taomni.renewal.unused.v1",
+            Retirement::Inactive => "taomni.renewal.inactive.v1",
+            Retirement::Lapsed => "taomni.renewal.lapsed.v1",
+        };
+        let reference = hex::encode(super::fingerprint(&serde_json::json!([
+            domain,
+            lease.id,
+            snapshot.proof,
+            original,
+            terms
+        ])));
+        match kind {
+            Retirement::Unused => Self::Unused {
+                original,
+                reference,
+            },
+            Retirement::Inactive => Self::Inactive {
+                original,
+                reference,
+            },
+            Retirement::Lapsed => Self::Lapsed {
+                original,
+                reference,
+            },
+        }
+    }
 }
 
 impl Offer {
@@ -93,9 +134,11 @@ impl Offer {
         }
         let (closing, retiring) = self.consents.split_at(self.members.len());
         for (row, entry) in retiring.iter().zip(&self.unused) {
-            match row {
-                Consent::Unused { original, .. } if !self.inactive() && original == entry => {}
-                Consent::Inactive { original, .. } if self.inactive() && original == entry => {}
+            match (row, self.retirement()?) {
+                (Consent::Unused { original, .. }, Retirement::Unused)
+                | (Consent::Inactive { original, .. }, Retirement::Inactive)
+                | (Consent::Lapsed { original, .. }, Retirement::Lapsed)
+                    if original == entry => {}
                 _ => return Err(changed()),
             }
         }

@@ -22,7 +22,7 @@ mod other_account;
 pub(in crate::orchestration) use other_account::other_payer;
 #[path = "restricted_predecessor.rs"]
 mod predecessor;
-pub(in crate::orchestration) use predecessor::{OriginalFunding, Unused};
+pub(in crate::orchestration) use predecessor::{OriginalFunding, Retirement, Unused};
 
 type Result<T> = std::result::Result<T, OrchestrationError>;
 fn reset_required() -> OrchestrationError {

@@ -9,6 +9,20 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(in crate::orchestration) enum Retirement {
+    Unused,
+    Inactive,
+    Lapsed,
+}
+
+fn explicit<'de, D: serde::Deserializer<'de>>(
+    input: D,
+) -> std::result::Result<Option<bool>, D::Error> {
+    bool::deserialize(input).map(Some)
+}
+
 #[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(in crate::orchestration) struct Unused {
@@ -18,6 +32,12 @@ pub(in crate::orchestration) struct Unused {
     limit_nano: String,
     pub(in crate::orchestration) reset_at_ms: i64,
     source_review: String,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "explicit"
+    )]
+    pub(in crate::orchestration) lapsed: Option<bool>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -117,15 +137,17 @@ impl Member {
         prior: &OriginalFunding,
         identity: &Identity,
         proof: &[String],
-        with_history: bool,
+        kind: Retirement,
         now: i64,
     ) -> Result<Unused> {
         let run = prior
             .scope
             .strip_prefix("run:")
             .ok_or_else(reset_required)?;
-        if (self.opening.is_some() && !with_history)
-            || self.end <= now
+        let elapsed = self.end <= now;
+        if (self.opening.is_some() && kind == Retirement::Unused)
+            || (elapsed && kind != Retirement::Lapsed)
+            || self.end < prior.closing
             || proof.is_empty()
             || billing_admission::proof_key(identity)? != self.key
         {
@@ -189,13 +211,14 @@ impl Member {
             issuer_alias: issuer[..16].to_owned(),
             limit_nano: self.limit.clone(),
             reset_at_ms: self.end,
+            lapsed: (kind == Retirement::Lapsed).then_some(elapsed),
             earlier,
             source_review: hash(
                 &json!([
-                    if with_history {
-                        "taomni.restricted.inactive.v1"
-                    } else {
-                        "taomni.restricted.unused.v1"
+                    match kind {
+                        Retirement::Unused => "taomni.restricted.unused.v1",
+                        Retirement::Inactive => "taomni.restricted.inactive.v1",
+                        Retirement::Lapsed => "taomni.restricted.lapsed.v1",
                     },
                     s.generation(),
                     run,
@@ -250,7 +273,7 @@ impl OriginalFunding {
         s: &OrchestrationStore,
         accounts: &[String],
         members: &[Member],
-        with_history: bool,
+        kind: Retirement,
         now: i64,
     ) -> Result<Vec<Unused>> {
         let run = self.scope.strip_prefix("run:").ok_or_else(reset_required)?;
@@ -293,10 +316,14 @@ impl OriginalFunding {
         }
         for member in missing {
             let (identity, proof) = identities.get(&member.key).ok_or_else(reset_required)?;
-            result.push(member.unused(s, self, identity, proof, with_history, now)?);
+            result.push(member.unused(s, self, identity, proof, kind, now)?);
         }
         result.sort_by(|a, b| a.account_alias.cmp(&b.account_alias));
-        if result.iter().any(|item| item.earlier.is_some()) != with_history
+        let history = result.iter().any(|row| row.earlier.is_some());
+        let elapsed = result.iter().any(|row| row.lapsed == Some(true));
+        if (kind == Retirement::Lapsed) != elapsed
+            || (!elapsed && (kind == Retirement::Inactive) != history)
+            || members.iter().any(|m| m.end <= now)
             || result.len() + members.len() != self.members.len()
             || result
                 .windows(2)

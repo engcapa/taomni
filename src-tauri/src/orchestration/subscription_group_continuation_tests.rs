@@ -5,6 +5,8 @@ use crate::orchestration::budget_cycles::restricted::OriginalFunding;
 
 #[path = "subscription_inactive_tests.rs"]
 mod inactive;
+#[path = "subscription_lapsed_tests.rs"]
+mod lapsed;
 #[path = "subscription_mixed_tests.rs"]
 mod mixed;
 #[path = "subscription_subset_tests.rs"]
@@ -186,6 +188,10 @@ fn joint(second: bool) -> Joint {
 }
 
 fn with_payers(second: bool, count: usize) -> Joint {
+    with_deadlines(second, count, &[])
+}
+
+fn with_deadlines(second: bool, count: usize, boundaries: &[(usize, i64)]) -> Joint {
     let f = Fixture::new();
     authorize("codex", "other");
     let folder = tempfile::tempdir().unwrap();
@@ -207,6 +213,9 @@ fn with_payers(second: bool, count: usize) -> Joint {
         payer.dispatch = format!("dispatch-{label}");
         payer.session = format!("session-{label}");
         payers.push(payer);
+    }
+    for &(index, reset) in boundaries {
+        payers[index].end = reset + 60_000;
     }
     let run = owner
         .commit(|s| {
