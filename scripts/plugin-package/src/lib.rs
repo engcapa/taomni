@@ -58,6 +58,19 @@ pub fn package(
         id == format!("taomni-plugin-{slug}"),
         "plugin id does not match slug"
     );
+    // A test-only envelope must never be re-signed as an official module.
+    ensure!(
+        !files.keys().any(|name| {
+            matches!(
+                name.to_ascii_lowercase().as_str(),
+                "runtime/taomni_cef_host_qa"
+                    | "runtime/taomni_cef_qa"
+                    | "runtime/taomni_cef_host_qa.exe"
+                    | "runtime/taomni_cef_qa.exe"
+            ) || (slug == "tao-browser" && name.eq_ignore_ascii_case("qa-inventory.json"))
+        }),
+        "disposable CEF QA payload cannot be signed for release"
+    );
     let version = string(&manifest, "version")?;
     semver::Version::parse(version).context("invalid module version")?;
     let api = string(&manifest, "coreApiVersion")?;
@@ -93,10 +106,6 @@ pub fn package(
         !platform.starts_with("windows") || host.is_none_or(|host| host.ends_with(".exe")),
         "Windows host entry must name its .exe"
     );
-    let sums = files
-        .iter()
-        .map(|(name, digest)| format!("{digest}  {name}\n"))
-        .collect::<String>();
     let parent = output
         .parent()
         .filter(|path| !path.as_os_str().is_empty())
@@ -105,39 +114,7 @@ pub fn package(
     let staged = tempfile::tempdir_in(parent)?;
     let name = format!("{id}-{version}-{platform}.taomni-plugin");
     let archive = staged.path().join(&name);
-    let mut zip = ZipWriter::new(File::create(&archive)?);
-    for (name, expected_hash) in &files {
-        let mode = if Some(name.as_str()) == host {
-            0o755
-        } else {
-            0o644
-        };
-        let options = SimpleFileOptions::default()
-            .compression_method(CompressionMethod::Deflated)
-            .unix_permissions(mode);
-        zip.start_file(name, options)?;
-        let mut input = File::open(payload.join(name))?;
-        let mut copied = Sha256::new();
-        let mut bytes = [0_u8; 128 * 1024];
-        loop {
-            let size = input.read(&mut bytes)?;
-            if size == 0 {
-                break;
-            }
-            copied.update(&bytes[..size]);
-            zip.write_all(&bytes[..size])?;
-        }
-        ensure!(
-            format!("{:x}", copied.finalize()) == *expected_hash,
-            "payload changed while packaging: {name}"
-        );
-    }
-    zip.start_file(
-        "SHA256SUMS",
-        SimpleFileOptions::default().unix_permissions(0o644),
-    )?;
-    zip.write_all(sums.as_bytes())?;
-    zip.finish()?.sync_all()?;
+    write_payload_zip(&archive, payload, &files, |name| Some(name) == host)?;
     let digest = sha256(&archive)?;
     let comment = format!(
         "id={id} version={version} platform={platform} coreApiVersion={api} sha256={digest}"
@@ -172,6 +149,50 @@ pub fn package(
     }
     fs::rename(staged.path(), output)?;
     Ok(receipt)
+}
+
+// The release path can only select the single declared host. A separate
+// Linux test builds an unsigned ZIP from a pinned pair of inert QA entries.
+fn write_payload_zip(
+    archive: &Path,
+    payload: &Path,
+    files: &BTreeMap<String, String>,
+    executable: impl Fn(&str) -> bool,
+) -> Result<()> {
+    let sums = files
+        .iter()
+        .map(|(name, digest)| format!("{digest}  {name}\n"))
+        .collect::<String>();
+    let mut zip = ZipWriter::new(File::create_new(archive)?);
+    for (name, expected_hash) in files {
+        let mode = if executable(name) { 0o755 } else { 0o644 };
+        let options = SimpleFileOptions::default()
+            .compression_method(CompressionMethod::Deflated)
+            .unix_permissions(mode);
+        zip.start_file(name, options)?;
+        let mut input = File::open(payload.join(name))?;
+        let mut copied = Sha256::new();
+        let mut bytes = [0_u8; 128 * 1024];
+        loop {
+            let size = input.read(&mut bytes)?;
+            if size == 0 {
+                break;
+            }
+            copied.update(&bytes[..size]);
+            zip.write_all(&bytes[..size])?;
+        }
+        ensure!(
+            format!("{:x}", copied.finalize()) == *expected_hash,
+            "payload changed while packaging: {name}"
+        );
+    }
+    zip.start_file(
+        "SHA256SUMS",
+        SimpleFileOptions::default().unix_permissions(0o644),
+    )?;
+    zip.write_all(sums.as_bytes())?;
+    zip.finish()?.sync_all()?;
+    Ok(())
 }
 
 fn string<'a>(manifest: &'a Value, key: &str) -> Result<&'a str> {
@@ -278,6 +299,9 @@ fn sha256(path: &Path) -> Result<String> {
     }
     Ok(format!("{:x}", hash.finalize()))
 }
+
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+mod cef_linux_qa;
 
 #[cfg(test)]
 mod tests;
