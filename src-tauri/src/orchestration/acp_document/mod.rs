@@ -5,6 +5,8 @@ mod context;
 pub(in crate::orchestration) use context::{Evidence, Original};
 mod release;
 mod source;
+#[cfg(any(windows, target_os = "macos", test))]
+pub(in crate::orchestration) mod turn;
 mod workspace;
 #[cfg(windows)]
 use taomni_agent_isolation::text::Revocation as SnapshotRevocation;
@@ -166,6 +168,8 @@ impl Review {
 
 #[derive(Default)]
 pub(super) struct Reviews {
+    #[cfg(any(windows, target_os = "macos", test))]
+    turns: turn::Slots,
     pending: Mutex<BTreeMap<String, Review>>,
     #[cfg(any(windows, target_os = "macos", test))]
     published: Mutex<Vec<std::sync::Weak<SnapshotRevocation>>>,
@@ -175,7 +179,10 @@ pub(super) struct Reviews {
 impl Reviews {
     pub(super) fn revoke(&self) {
         #[cfg(any(windows, target_os = "macos", test))]
-        self.stop_snapshots();
+        {
+            self.turns.revoke();
+            self.stop_snapshots();
+        }
         self.pending
             .lock()
             .unwrap_or_else(|e| e.into_inner())

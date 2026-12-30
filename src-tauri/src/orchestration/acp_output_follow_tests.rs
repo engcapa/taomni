@@ -513,3 +513,6 @@ async fn r646_workspace_or_strict_turns_can_be_reviewed_but_cannot_enter_the_tex
 
 #[path = "acp_output_context_tests.rs"]
 mod original;
+
+#[path = "acp_output_turn_tests.rs"]
+mod turn_file;

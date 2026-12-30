@@ -1,0 +1,229 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { AppDialogProvider } from "../../../lib/appDialogs";
+import { getLocale, setLocale } from "../../../lib/i18n";
+import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
+import { useVaultStore as vault } from "../../../stores/vaultStore";
+import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
+import { AgentsPlatformView } from "../AgentsPlatformView";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+const url = window.location.href;
+const locale = getLocale();
+const command = "orchestration_acp_background";
+const target = {
+  generation: "browser-stub-gen-1", runId: "run-billing-1", taskId: "T-141",
+  dispatchId: "disp-141", revision: "4", peerRef: "d".repeat(64),
+};
+const review = "b".repeat(64);
+const added = { turn: 2, release: "f".repeat(64), bytes: 51 };
+const digest = "1d3645585396e03ea50e94e85bb0691c5b1ba18d4ccdd4b0d1d72bcd533f8c87";
+const excerpt = "Public example <b>plain text</b>\nSecond line 文字";
+const label = "examples/summary.md";
+const prompt = "Compare the public headings";
+const el = (id: string) => screen.getByTestId(id);
+const click = (id: string) => fireEvent.click(el(id));
+const missing = (id: string) => expect(screen.queryByTestId(id)).toBeNull();
+const calls = (type: string) => invoke.mock.calls.filter(([name, args]) =>
+  name === command && args.request.action.type === type).map(([, args]) => args.request);
+const read = "fleet-output-read";
+const status = "fleet-output-status";
+const file = "fleet-turn-file-";
+const pick = file + "pick";
+const body = file + "preview";
+const agree = file + "agree";
+const send = "fleet-follow-review";
+const consent = "fleet-follow-consent";
+const reuse = "fleet-follow-reuse";
+const submit = "confirm-dialog-confirm";
+const edit = (text = prompt) => fireEvent.change(el("fleet-follow-text"), { target: { value: text } });
+
+beforeEach(async () => {
+  const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>("node:crypto");
+  vi.stubGlobal("crypto", webcrypto);
+  setLocale("en");
+  fleet.setState(fleet.getInitialState(), true);
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
+  resetOrchestrationStub();
+  invoke.mockReset().mockImplementation(invokeOrchestration);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vault.setState(vault.getInitialState(), true);
+  setLocale(locale);
+  window.history.replaceState({}, "", url);
+});
+
+async function open(mode = "acp-text&turnFile=pick", turn = "1") {
+  window.history.replaceState({}, "", "/?fleetFixture=" + mode + "&output=1&follow=" + turn);
+  resetOrchestrationStub();
+  render(<AppDialogProvider><AgentsPlatformView /></AppDialogProvider>);
+  fireEvent.click(await screen.findByTestId("fleet-task-item-T-141"));
+  fireEvent.click(await screen.findByTestId(read));
+  await screen.findByTestId("fleet-output-text");
+}
+
+async function select() {
+  el(pick).focus();
+  click(pick);
+  const preview = await screen.findByTestId(body);
+  expect(preview.textContent).toBe(excerpt);
+  expect(preview.querySelector("b")).toBeNull();
+  expect(el(file + "name")).toHaveTextContent(label);
+  expect(el(file + "digest")).toHaveTextContent(digest);
+  expect(JSON.stringify(fleet.getState())).not.toContain(label);
+  expect(JSON.stringify(fleet.getState())).not.toContain("Public example");
+  expect(JSON.stringify(vault.getState())).not.toContain(digest);
+}
+
+async function confirm(original = false) {
+  edit();
+  expect(el(send)).toBeDisabled();
+  click(agree);
+  expect(el(send)).toBeDisabled();
+  click(consent);
+  if (original) {
+    expect(el(send)).toBeDisabled();
+    click(reuse);
+  }
+  expect(el(send)).toBeEnabled();
+  el(send).focus();
+  click(send);
+  await screen.findByTestId(submit);
+}
+
+it("keeps all text and paths local to the review and withdraws a discarded selection", async () => {
+  await open();
+  expect(calls("pickTurnFile")).toHaveLength(0);
+  await select();
+  expect(calls("pickTurnFile")).toEqual([{ ...target, action: { type: "pickTurnFile", review } }]);
+  expect(el(agree)).toBeDisabled();
+  await confirm();
+  expect(el("confirm-dialog-message")).toHaveTextContent("Second line 文字");
+  expect(el("confirm-dialog-message")).toHaveTextContent(digest);
+  click("confirm-dialog-cancel");
+  await waitFor(() => expect(el(send)).toHaveFocus());
+  expect(calls("followTurnFile")).toHaveLength(0);
+  edit(prompt + " again");
+  expect(el(agree)).not.toBeChecked();
+  expect(el(consent)).not.toBeChecked();
+  expect(el(send)).toBeDisabled();
+  click(file + "remove");
+  await screen.findByTestId(pick);
+  expect(calls("dismissTurnFile")).toEqual([{ ...target, action: { type: "dismissTurnFile", review, release: added.release } }]);
+  missing(body);
+  missing(agree);
+  click("fleet-follow-clear");
+  expect(el("fleet-follow-text")).toHaveFocus();
+});
+
+it.each(["acp-text", "acp-macos&workspace=1"])("reviews all three decisions and never fakes successful delivery on %s", async (mode) => {
+  await open(mode + "&original=1&turnFile=pick");
+  await select();
+  await confirm(true);
+  click(submit);
+  expect(await screen.findByTestId(status)).toHaveTextContent("File delivery could not be verified");
+  const workspace = mode.includes("workspace");
+  expect(calls("followTurnFile")).toEqual([{ ...target, peerRef: (workspace ? "8" : "d").repeat(64), action: {
+    type: "followTurnFile", review, text: prompt, confirmed: true, useOriginal: true,
+    original: { kind: workspace ? "snapshot" : "document", files: workspace ? 3 : 1, release: "c".repeat(64) },
+    approval: { kind: "add", added, digest, confirmed: true },
+  } }]);
+  expect(calls("dismissTurnFile")).toHaveLength(0);
+  expect(calls("followText")).toHaveLength(0);
+  expect(calls("followContext")).toHaveLength(0);
+  missing(body);
+  missing(read);
+  missing(send);
+});
+
+it.each(["verified", "stale"])("distinguishes a %s queue receipt from delivery", async (kind) => {
+  await open();
+  await select();
+  await confirm();
+  invoke.mockResolvedValueOnce({ ...target, status: "followQueued", review, turn: 2,
+    added: { ...added, bytes: kind === "stale" ? 1 : 51 }, expiresAtMs: Date.now() + 45_000 });
+  click(submit);
+  expect(await screen.findByTestId(status)).toHaveTextContent(kind === "stale"
+    ? "File delivery could not be verified" : "Delivery is still unconfirmed");
+  expect(calls("followTurnFile")).toHaveLength(1);
+  missing(send);
+});
+
+it.each(["cancel", "mismatch"])("handles a %s result without inheriting earlier approval", async (mode) => {
+  await open("acp-text&turnFile=" + mode);
+  edit();
+  click(consent);
+  expect(el(send)).toBeEnabled();
+  click(pick);
+  expect(await screen.findByTestId(file + "status")).toHaveTextContent(mode === "cancel"
+    ? "Selection cancelled" : "could not be verified");
+  expect(el(consent)).not.toBeChecked();
+  expect(el(send)).toBeDisabled();
+  missing(body);
+  missing(agree);
+  expect(calls("followTurnFile")).toHaveLength(0);
+});
+
+it("confirms prior receipt without republishing a file or offering another picker", async () => {
+  await open("acp-macos&turnFile=known");
+  expect(el(file + "prior")).toHaveTextContent("51 bytes in turn 2");
+  missing(pick);
+  missing(body);
+  await confirm();
+  click(submit);
+  await screen.findByTestId(status);
+  const request = calls("followTurnFile");
+  expect(request).toHaveLength(1);
+  expect(request[0].action.approval).toEqual({ kind: "reuse", added, confirmed: true });
+  expect(request[0].action.useOriginal).toBe(false);
+  expect(JSON.stringify(request)).not.toContain(digest);
+  expect(calls("pickTurnFile")).toHaveLength(0);
+});
+
+it("keeps both disclosures readable at the limit without authorizing a ninth turn", async () => {
+  await open("acp-macos&workspace=1&original=1&turnFile=known", "last");
+  expect(el("fleet-follow-original")).toHaveTextContent("3 public files");
+  expect(el(file + "prior")).toHaveTextContent("51 bytes");
+  expect(el("fleet-output-accept")).toBeEnabled();
+  missing(pick);
+  missing(send);
+  act(() => setLocale("zh-CN"));
+  expect(el(file + "prior")).toHaveTextContent("第 2 轮接收");
+});
+
+it.each(["capability", "window", "vault", "task"])("withdraws a modal and the exact file on %s change", async (reason) => {
+  await open();
+  await select();
+  await confirm();
+  act(() => {
+    if (reason === "capability") fleet.setState({ capabilities: fleet.getState().capabilities.filter((v) => v !== "acp.turnDocument") });
+    else if (reason === "window") fleet.setState({ windowLabel: "other" });
+    else if (reason === "task") fleet.setState({ selectedTaskId: "T-142" });
+    else vault.setState({ securityEpoch: vault.getState().securityEpoch + 1 });
+  });
+  await waitFor(() => missing(submit));
+  missing(body);
+  expect(calls("followTurnFile")).toHaveLength(0);
+  expect(calls("dismissTurnFile")).toHaveLength(1);
+});
+
+it("dismisses a late selection only for the old answer after it was hidden", async () => {
+  await open();
+  let resolve!: (reply: unknown) => void;
+  invoke.mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+  click(pick);
+  expect(el(send)).toBeDisabled();
+  click(read);
+  missing(body);
+  await act(async () => resolve({ ...target, review, status: "turnFileReady", relative: label, digest,
+    added, expiresAtMs: Date.now() + 30_000, text: excerpt }));
+  await waitFor(() => expect(calls("dismissTurnFile")).toHaveLength(1));
+  expect(calls("followTurnFile")).toHaveLength(0);
+  missing(body);
+});

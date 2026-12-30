@@ -36,6 +36,13 @@ orchestration::acp_actor::text_binding::tests::output::follow_tests::r646_only_t
 orchestration::acp_actor::text_binding::tests::output::follow_tests::r646_rejected_queue_or_event_insertion_keeps_the_first_answer_undecided
 orchestration::acp_actor::text_binding::tests::output::follow_tests::r646_reused_answer_ids_missing_turn_links_and_changed_approval_proofs_are_not_recoverable
 orchestration::acp_actor::text_binding::tests::output::follow_tests::r646_workspace_or_strict_turns_can_be_reviewed_but_cannot_enter_the_text_queue
+orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::r721_attachment_refuses_stale_inputs_foreign_epochs_process_replacement_and_ambiguous_leases
+orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::r721_final_frame_check_refuses_late_replacement_new_lease_cancellation_and_vault_changes
+orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::r721_first_addition_can_follow_an_ordinary_question_and_requires_all_earlier_evidence
+orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::r721_no_downgrade_or_cross_target_transfer_without_each_original_and_new_approval
+orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::r721_one_fresh_file_reaches_only_the_rotated_original_worker_and_later_turns_require_explicit_reuse
+orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::r721_picker_is_owner_only_and_refuses_paths_contents_and_expired_answer_in_the_request
+orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::r721_selection_is_consumed_once_when_rollback_or_disclosure_loses_its_receipt
 orchestration::acp_actor::text_binding::tests::output::r611_a_failed_review_audit_rolls_back_stopping_and_keeps_the_original_decision_available
 orchestration::acp_actor::text_binding::tests::output::r611_lock_replacement_or_live_work_makes_the_old_text_receipt_unusable
 orchestration::acp_actor::text_binding::tests::output::r611_only_the_idle_original_offline_owner_can_report_once_and_content_is_not_persisted

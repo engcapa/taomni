@@ -151,7 +151,12 @@ pub extern "C" fn _start() {
     }
     let context = prompt.contains(" context-follow ");
     let follow = context || prompt.contains(" public-follow\"");
-    assert!(prompt.contains(if context && reviewed {
+    let additional = prompt.contains(" turn-file context-follow ");
+    assert!(prompt.contains(if additional && reviewed {
+        r#""text":"approved example turn-file context-follow attach-workspace""#
+    } else if additional && attached {
+        r#""text":"approved example turn-file context-follow attach-sample""#
+    } else if context && reviewed {
         r#""text":"approved example context-follow attach-workspace""#
     } else if context && attached {
         r#""text":"approved example context-follow attach-sample""#
@@ -185,7 +190,10 @@ pub extern "C" fn _start() {
     if follow {
         let next = receive("session/prompt");
         assert!(next.contains(r#""id":4"#));
-        assert_eq!(next.matches(r#""text":"#).count(), 1);
+        assert_eq!(
+            next.matches(r#""text":"#).count(),
+            if additional { 2 } else { 1 }
+        );
         for hidden in [
             "releaseAuthorized",
             "review-only-qa",
@@ -206,9 +214,28 @@ pub extern "C" fn _start() {
                 && !next.contains("ANSWER:")
                 && !next.contains("offline reviewed")
         );
-        assert!(
-            !next.contains("untrustedPublicText") && !next.contains("untrustedReadOnlyWorkspace")
-        );
+        assert!(!next.contains("untrustedReadOnlyWorkspace"));
+        assert!(!next.contains("approved-later-qa") && !next.contains("turn-file"));
+        if additional {
+            assert_eq!(next.matches("untrustedPublicText").count(), 1);
+            assert!(next.contains(r#"{\"untrustedPublicText\":\"Fresh public excerpt 第二轮\"}"#));
+            for hidden in [
+                "lease-",
+                "digest",
+                "release",
+                "sha256",
+                "bytes",
+                "relative",
+                "review",
+                "approved-later-qa",
+            ] {
+                assert!(!next.contains(hidden));
+            }
+        } else {
+            assert!(!next.contains("untrustedPublicText"));
+            assert!(!next.contains("Fresh public excerpt"));
+        }
+        verify_absent();
         send(
             r#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"user_message","messageId":"two"}}}
 "#,

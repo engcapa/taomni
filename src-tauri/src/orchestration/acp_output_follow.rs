@@ -6,7 +6,9 @@ use super::{
     Result, Source, Value, denied, grant_lineage, json, now_ms, params, store_msg_err,
 };
 use crate::orchestration::{
-    acp_document, executor::EphemeralSecretFilter, search_projection::restricted,
+    acp_document::{self, turn},
+    executor::EphemeralSecretFilter,
+    search_projection::restricted,
 };
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -48,6 +50,8 @@ struct Decision {
     nonce: String,
     approved: i64,
     revision: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    attached: Option<turn::Received>,
 }
 
 #[derive(Clone)]
@@ -64,6 +68,32 @@ pub(crate) struct History {
 }
 
 impl History {
+    fn attached(&self) -> Option<&turn::Received> {
+        self.decisions.iter().find_map(|d| d.attached.as_ref())
+    }
+    pub(super) fn added(&self) -> Option<&turn::Known> {
+        self.attached().map(|w| &w.added)
+    }
+
+    // A new file may only be in flight on the latest turn. Every later
+    // dispatch must still be on the process that completed that write.
+    pub(in crate::orchestration::acp_actor) fn delivery_context(
+        &self,
+        process: &Arc<std::sync::atomic::AtomicBool>,
+        epoch: i64,
+        transfer: Option<&turn::Received>,
+    ) -> bool {
+        match (self.attached(), transfer) {
+            (None, None) => true,
+            (Some(prior), None) => prior.current(process, epoch),
+            (Some(prior), Some(new)) => {
+                self.decisions.last().is_some_and(|d| d.attached.is_some())
+                    && prior.same_pending(new, process, epoch)
+            }
+            _ => false,
+        }
+    }
+
     // The dispatch ledger cannot recreate this process-owned reference.
     pub(in crate::orchestration::acp_actor) fn same_process_input(
         &self,
@@ -127,6 +157,9 @@ impl History {
             || self.peer != pin.binding()
             || self.grant != grant
             || self.session != session
+            || self
+                .attached()
+                .is_some_and(|w| !w.authorized(s, pin, claim))
             || !eligible(s, owner, pin, claim, self.original.as_ref())?
         {
             return Err(denied());
@@ -233,6 +266,7 @@ fn eligible(
 
 pub(crate) struct Staged {
     history: Arc<History>,
+    file: Option<turn::Delivery>,
     text: Arc<Mutex<Option<Zeroizing<String>>>>,
     deadline: Instant,
     expires: i64,
@@ -240,6 +274,7 @@ pub(crate) struct Staged {
 
 pub(crate) struct Sending {
     pub history: Arc<History>,
+    pub file: Option<turn::Delivery>,
     pub text: Zeroizing<String>,
     pub deadline: Instant,
     pub expires: i64,
@@ -265,6 +300,7 @@ impl Staged {
         }
         Ok(Sending {
             history: self.history,
+            file: self.file,
             text,
             deadline: self.deadline,
             expires: self.expires,
@@ -300,7 +336,8 @@ impl Source<'_> {
         request: &Request,
         answer: Complete<'_>,
     ) -> Result<(Value, Staged)> {
-        let (review, text) = match (self.original, &request.action) {
+        let previous = answer.prior.and_then(|p| p.added());
+        let (review, text, extra) = match (self.original, &request.action) {
             (
                 None,
                 Action::FollowText {
@@ -308,7 +345,7 @@ impl Source<'_> {
                     text,
                     confirmed: true,
                 },
-            ) => (review, text),
+            ) if previous.is_none() => (review, text, None),
             (
                 Some(item),
                 Action::FollowContext {
@@ -318,7 +355,37 @@ impl Source<'_> {
                     use_original: true,
                     original,
                 },
-            ) if &item.evidence == original => (review, text),
+            ) if &item.evidence == original && previous.is_none() => (review, text, None),
+            (
+                initial,
+                Action::FollowTurnFile {
+                    review,
+                    text,
+                    confirmed: true,
+                    use_original,
+                    original,
+                    approval,
+                },
+            ) if *use_original == initial.is_some()
+                && original.as_ref() == initial.map(|item| &item.evidence) =>
+            {
+                match (previous, approval) {
+                    (
+                        None,
+                        turn::Consent::Add {
+                            confirmed: true, ..
+                        },
+                    ) => (review, text, Some(approval)),
+                    (
+                        Some(prior),
+                        turn::Consent::Reuse {
+                            added,
+                            confirmed: true,
+                        },
+                    ) if prior == added => (review, text, None),
+                    _ => return Err(denied()),
+                }
+            }
             _ => return Err(denied()),
         };
         if s.conn.is_autocommit()
@@ -331,12 +398,34 @@ impl Source<'_> {
             return Err(denied());
         }
         let c = self.claim;
+        let file = extra
+            .map(|approval| {
+                turn::Permit::current(
+                    owner,
+                    s,
+                    self.pin,
+                    c,
+                    self.process,
+                    review,
+                    answer.expires,
+                    self.vault,
+                )?
+                .consume(owner, approval)
+            })
+            .transpose()?;
         let now = now_ms();
-        let expires = answer.expires.min(now.checked_add(TTL).ok_or_else(denied)?);
+        let expires = answer
+            .expires
+            .min(now.checked_add(TTL).ok_or_else(denied)?)
+            .min(file.as_ref().map(|f| f.expires).unwrap_or(i64::MAX));
         if expires <= now {
             return Err(denied());
         }
         let deadline = Instant::now() + Duration::from_millis((expires - now) as u64);
+        let deadline = file
+            .as_ref()
+            .map(|f| f.deadline.min(deadline))
+            .unwrap_or(deadline);
         let mut history = if let Some(history) = answer.prior {
             history.clone()
         } else {
@@ -359,6 +448,7 @@ impl Source<'_> {
             nonce: answer.nonce.to_owned(),
             approved: now,
             revision: request.revision.parse().map_err(|_| denied())?,
+            attached: file.as_ref().map(|d| d.receipt.clone()),
         });
         if history.decisions.len() != c.epoch as usize {
             return Err(denied());
@@ -404,10 +494,14 @@ impl Source<'_> {
         if let Some(origin) = self.original {
             receipt["original"] = json!(origin.evidence);
         }
+        if let Some(added) = history.added() {
+            receipt["added"] = json!(added);
+        }
         Ok((
             receipt,
             Staged {
                 history: Arc::new(history),
+                file,
                 text: prompt,
                 deadline,
                 expires,
@@ -428,7 +522,9 @@ impl Source<'_> {
             Some(history) => {
                 let grant =
                     grant_lineage::dispatch_binding(s, &c.run_id, &c.dispatch_id, now_ms())?;
-                if !history.same_process_input(self.original) {
+                if !history.same_process_input(self.original)
+                    || !history.delivery_context(self.process, c.epoch, None)
+                {
                     return Err(denied());
                 }
                 history.verify(s, owner, c, self.pin, self.session, &grant)?;

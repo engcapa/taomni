@@ -1,7 +1,7 @@
 //! The supervisor retains the original actor for this entire operation.
 //! No runtime lock is held across await. The host invokes this on its
 //! blocking pool, never on a UI or transport thread.
-use super::{Action, COMMAND, OrchestrationService, Request, Result, Source, Value, denied};
+use super::{Action, COMMAND, OrchestrationService, Request, Result, Source, Value, denied, turn};
 #[cfg(target_os = "macos")]
 use crate::orchestration::lease_renewal::source::read_private;
 use crate::orchestration::{
@@ -12,18 +12,85 @@ use crate::orchestration::{
     supervisor::OrchestrationSupervisor,
     supervisor_actors::WorkerActor,
 };
-use std::{path::Path, sync::Arc};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 #[cfg(windows)]
 use taomni_profile_locks::windows_private_files::read_private;
 
 pub(crate) fn execute(
     client: &OrchestrationClient,
-    window: &str,
+    window: &tauri::WebviewWindow,
+    epoch: u64,
     request: Request,
 ) -> Result<Value> {
+    use tauri_plugin_dialog::DialogExt;
     let owner = client.service();
+    if window.label() != "main" || epoch != owner.capture_request_epoch(COMMAND)? {
+        return Err(denied());
+    }
     let runtime = client.active_supervisor().ok_or_else(denied)?;
-    execute_live(owner, &runtime, window, request)
+    if matches!(request.action, Action::PickTurnFile { .. }) {
+        pick_live(owner, &runtime, window.label(), request, |root| {
+            window
+                .dialog()
+                .file()
+                .set_parent(window)
+                .set_directory(root)
+                .add_filter("UTF-8", &["txt", "md"])
+                .blocking_pick_file()
+                .map(|file| file.into_path().map_err(|_| denied()))
+                .transpose()
+        })
+    } else {
+        execute_live(owner, &runtime, window.label(), request)
+    }
+}
+
+// Keep the OS picker outside the runtime, store and Vault locks. Never
+// accept any path or bytes from a command argument, CLI or worker.
+pub(in crate::orchestration::acp_actor) fn pick_live(
+    owner: &Arc<OrchestrationService>,
+    runtime: &OrchestrationSupervisor,
+    window: &str,
+    request: Request,
+    choose: impl FnOnce(&Path) -> Result<Option<PathBuf>>,
+) -> Result<Value> {
+    if !matches!(request.action, Action::PickTurnFile { .. }) {
+        return Err(denied());
+    }
+    let permit = || {
+        with_current(owner, runtime, window, &request, |source, v2, check| {
+            let store = owner.store_guard()?;
+            check()?;
+            let bound = v2
+                .read_text(|answer| source.turn_permit(&store, owner, window, &request, answer))
+                .ok_or_else(denied)??;
+            check()?;
+            Ok(bound)
+        })
+    };
+    let original = permit()?;
+    turn::exclusive(owner, || {
+        let Some(path) = choose(original.root())? else {
+            return Ok(Value::Null);
+        };
+        if !original.matches(&permit()?, owner) {
+            return Err(denied());
+        }
+        let preview = original.capture(owner, &path)?;
+        with_current(owner, runtime, window, &request, |source, v2, check| {
+            let store = owner.store_guard()?;
+            check()?;
+            let bound = v2
+                .read_text(|answer| source.turn_permit(&store, owner, window, &request, answer))
+                .ok_or_else(denied)??;
+            let result = preview.publish(owner, &bound, &request.revision)?;
+            check()?;
+            Ok(result)
+        })
+    })
 }
 
 pub(in crate::orchestration::acp_actor) fn current(
@@ -48,12 +115,13 @@ pub(in crate::orchestration::acp_actor) fn current(
         .issuance(owner, claim.epoch as u64, None, read_private)
 }
 
-pub(in crate::orchestration::acp_actor) fn execute_live(
+fn with_current<T>(
     owner: &Arc<OrchestrationService>,
     runtime: &OrchestrationSupervisor,
     window: &str,
-    request: Request,
-) -> Result<Value> {
+    request: &Request,
+    run: impl FnOnce(&Source<'_>, &mut super::super::v2::State, &dyn Fn() -> Result<()>) -> Result<T>,
+) -> Result<T> {
     let vault = owner.capture_request_epoch(COMMAND)?;
     if window != "main"
         || !owner.is_primary_writer()
@@ -98,54 +166,78 @@ pub(in crate::orchestration::acp_actor) fn execute_live(
     {
         return Err(denied());
     }
+    let session = state.session_id.clone().ok_or_else(denied)?;
     let source = Source {
         claim,
         pin,
         vault,
         original: actor.initial_material.get(),
         cursor: &worker.event_cursor,
-        session: state.session_id.as_deref().ok_or_else(denied)?,
+        process: &actor.stopped,
+        session: &session,
     };
-    // The reader cannot replace or retract a sealed message during this
-    // final comparison. A stale process or Vault still invalidates access.
-    let result = match &request.action {
-        Action::ReadText {} => {
-            let store = owner.store_guard()?;
-            check()?;
-            let view = state
-                .v2
-                .read_text(|answer| source.read(&store, owner, window, &request, answer))
-                .ok_or_else(denied)??;
-            check()?;
-            view
-        }
-        Action::FollowText { .. } | Action::FollowContext { .. } => {
-            let (receipt, pending) = owner.commit_admitted(COMMAND, vault, |store| {
-                check()?;
-                let approved = state
-                    .v2
-                    .read_text(|answer| source.queue(store, owner, window, &request, answer))
-                    .ok_or_else(denied)??;
-                check()?;
-                Ok(approved)
-            })?;
-            state.v2.queue_text(pending);
-            receipt
-        }
-        Action::ReportText { .. } => {
-            let receipt = owner.commit_admitted(COMMAND, vault, |store| {
-                check()?;
-                let value = state
-                    .v2
-                    .read_text(|answer| source.finish(store, owner, window, &request, answer))
-                    .ok_or_else(denied)??;
-                check()?;
-                Ok(value)
-            })?;
-            state.v2.clear_text();
-            receipt
-        }
-    };
+    let result = run(&source, &mut state.v2, &check)?;
     let _guard = owner.authority_guard(COMMAND, vault)?;
     Ok(result)
+}
+
+pub(in crate::orchestration::acp_actor) fn execute_live(
+    owner: &Arc<OrchestrationService>,
+    runtime: &OrchestrationSupervisor,
+    window: &str,
+    request: Request,
+) -> Result<Value> {
+    with_current(owner, runtime, window, &request, |source, v2, check| {
+        let vault = source.vault;
+        // The reader cannot replace or retract a sealed message during this
+        // final comparison. A stale process or Vault still invalidates access.
+        let result = match &request.action {
+            Action::ReadText {} => {
+                let store = owner.store_guard()?;
+                check()?;
+                let view = v2
+                    .read_text(|answer| source.read(&store, owner, window, &request, answer))
+                    .ok_or_else(denied)??;
+                check()?;
+                view
+            }
+            Action::PickTurnFile { .. } => return Err(denied()),
+            Action::DismissTurnFile { release, .. } => {
+                let store = owner.store_guard()?;
+                let bound = v2
+                    .read_text(|answer| source.turn_permit(&store, owner, window, &request, answer))
+                    .ok_or_else(denied)??;
+                check()?;
+                bound.discard(owner, release)?;
+                serde_json::json!({"dismissed":true})
+            }
+            Action::FollowText { .. }
+            | Action::FollowContext { .. }
+            | Action::FollowTurnFile { .. } => {
+                let (receipt, pending) = owner.commit_admitted(COMMAND, vault, |store| {
+                    check()?;
+                    let approved = v2
+                        .read_text(|answer| source.queue(store, owner, window, &request, answer))
+                        .ok_or_else(denied)??;
+                    check()?;
+                    Ok(approved)
+                })?;
+                v2.queue_text(pending);
+                receipt
+            }
+            Action::ReportText { .. } => {
+                let receipt = owner.commit_admitted(COMMAND, vault, |store| {
+                    check()?;
+                    let value = v2
+                        .read_text(|answer| source.finish(store, owner, window, &request, answer))
+                        .ok_or_else(denied)??;
+                    check()?;
+                    Ok(value)
+                })?;
+                v2.clear_text();
+                receipt
+            }
+        };
+        Ok(result)
+    })
 }

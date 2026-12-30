@@ -61,7 +61,9 @@ jobs:
           grep -F 'orchestration_native_offline_follow_up_uses_the_same_process_and_fresh_turn ... ok' ../evidence/windows-acp-text.log
           grep -F 'orchestration_native_offline_document_context_preserves_the_original_turn ... ok' ../evidence/windows-acp-text.log
           grep -F 'orchestration_native_offline_snapshot_context_preserves_the_original_turn ... ok' ../evidence/windows-acp-text.log
-          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-acp-text.log)" = 6
+          grep -F 'orchestration_native_offline_turn_file_flows_only_to_the_original_program ... ok' ../evidence/windows-acp-text.log
+          grep -F 'orchestration_native_offline_turn_file_keeps_the_original_snapshot_unchanged ... ok' ../evidence/windows-acp-text.log
+          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-acp-text.log)" = 8
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-acp-text.log
           cargo test --locked -p taomni-profile-locks exact_logon_policy_distinguishes_user_session_and_authentication_id 2>&1 | tee ../evidence/windows-logon-policy.log
           grep -F 'exact_logon_policy_distinguishes_user_session_and_authentication_id ... ok' ../evidence/windows-logon-policy.log
@@ -272,7 +274,9 @@ jobs:
           grep -F 'orchestration_native_offline_follow_up_uses_the_same_process_and_fresh_turn ... ok' ../evidence/macos-acp.log
           grep -F 'orchestration_native_offline_document_context_preserves_the_original_turn ... ok' ../evidence/macos-acp.log
           grep -F 'orchestration_native_offline_snapshot_context_preserves_the_original_turn ... ok' ../evidence/macos-acp.log
-          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/macos-acp.log)" = 6
+          grep -F 'orchestration_native_offline_turn_file_flows_only_to_the_original_program ... ok' ../evidence/macos-acp.log
+          grep -F 'orchestration_native_offline_turn_file_keeps_the_original_snapshot_unchanged ... ok' ../evidence/macos-acp.log
+          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/macos-acp.log)" = 8
       - uses: actions/upload-artifact@v4
         if: always()
         with:

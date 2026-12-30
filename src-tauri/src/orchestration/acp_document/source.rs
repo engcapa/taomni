@@ -84,15 +84,31 @@ impl Source {
         selected: &Path,
         epoch: u64,
     ) -> Result<(Self, Zeroizing<String>)> {
+        Self::capture_bounded(root, profile, selected, epoch, LIMIT)
+    }
+
+    pub(super) fn capture_bounded(
+        root: &Path,
+        profile: &Path,
+        selected: &Path,
+        epoch: u64,
+        limit: usize,
+    ) -> Result<(Self, Zeroizing<String>)> {
+        if !(1..=LIMIT).contains(&limit) {
+            return Err(denied());
+        }
         validate_root(root, profile)?;
         let name = relative(&normalized(root)?, &normalized(selected)?)?;
         let path = root.join(&name);
         let root_id = directory_id(root).map_err(|_| denied())?;
         let opened = input(root, &path)?;
         let before = stamp(&opened.file)?;
+        if before.2 > limit {
+            return Err(denied());
+        }
         let mut text = Zeroizing::new(String::with_capacity(before.2));
         (&opened.file)
-            .take((LIMIT + 1) as u64)
+            .take((limit + 1) as u64)
             .read_to_string(&mut text)
             .map_err(|_| denied())?;
         if text.len() != before.2
@@ -124,7 +140,18 @@ impl Source {
         profile: &Path,
         epoch: u64,
     ) -> Result<Zeroizing<String>> {
-        let (latest, text) = Self::capture(root, profile, &root.join(&self.relative), epoch)?;
+        self.read_bounded(root, profile, epoch, LIMIT)
+    }
+
+    pub(super) fn read_bounded(
+        &self,
+        root: &Path,
+        profile: &Path,
+        epoch: u64,
+        limit: usize,
+    ) -> Result<Zeroizing<String>> {
+        let (latest, text) =
+            Self::capture_bounded(root, profile, &root.join(&self.relative), epoch, limit)?;
         if self != &latest {
             return Err(stale());
         }

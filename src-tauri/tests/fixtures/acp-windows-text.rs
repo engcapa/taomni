@@ -125,6 +125,9 @@ fn main() {
         .split('"')
         .next()
         .unwrap();
+    let additional = argument.contains(" turn-file context-follow ");
+    let normalized = argument.replace(" turn-file context-follow ", " context-follow ");
+    let argument = normalized.as_str();
     let context = argument.contains(" context-follow ");
     let follow = context || argument.ends_with(" public-follow");
     let port: u16 = if context {
@@ -186,7 +189,10 @@ fn main() {
     if follow {
         let next = receive("session/prompt", 4);
         assert!(next.contains(r#""id":4"#));
-        assert_eq!(next.matches(r#""text":"#).count(), 1);
+        assert_eq!(
+            next.matches(r#""text":"#).count(),
+            if additional { 2 } else { 1 }
+        );
         for hidden in [
             "releaseAuthorized",
             "review-only-qa",
@@ -207,9 +213,27 @@ fn main() {
                 && !next.contains("ANSWER:")
                 && !next.contains("offline reviewed")
         );
-        assert!(
-            !next.contains("untrustedPublicText") && !next.contains("untrustedReadOnlyWorkspace")
-        );
+        assert!(!next.contains("untrustedReadOnlyWorkspace"));
+        assert!(!next.contains("approved-later-qa") && !next.contains("turn-file"));
+        if additional {
+            assert_eq!(next.matches("untrustedPublicText").count(), 1);
+            assert!(next.contains(r#"{\"untrustedPublicText\":\"Fresh public excerpt 第二轮\"}"#));
+            for hidden in [
+                "lease-",
+                "digest",
+                "release",
+                "sha256",
+                "bytes",
+                "relative",
+                "review",
+                "approved-later-qa",
+            ] {
+                assert!(!next.contains(hidden));
+            }
+        } else {
+            assert!(!next.contains("untrustedPublicText"));
+            assert!(!next.contains("Fresh public excerpt"));
+        }
         send(
             r#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"user_message","messageId":"two"}}}"#,
         );

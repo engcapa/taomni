@@ -611,8 +611,12 @@ pub(crate) async fn orchestration_acp_background(
     {
         use crate::orchestration::acp_actor::output_review;
         let owner = state.core.orchestration.clone();
+        let epoch = owner
+            .service()
+            .capture_request_epoch("orchestration_acp_background")
+            .map_err(|e| e.message_key)?;
         tauri::async_runtime::spawn_blocking(move || {
-            output_review::execute(&owner, window.label(), request).map_err(|e| e.message_key)
+            output_review::execute(&owner, &window, epoch, request).map_err(|e| e.message_key)
         })
         .await
         .map_err(|_| "orch.error.acpUnsynchronized".to_owned())?

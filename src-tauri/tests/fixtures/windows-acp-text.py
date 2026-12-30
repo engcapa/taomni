@@ -51,6 +51,10 @@ def main():
                             "orchestration_native_offline_document_context_preserves_the_original_turn",
                             "--", "--ignored", "--test-threads=1", "--show-output"],
                            check=True, env=env, timeout=300)
+            subprocess.run(["cargo", "test", "--locked", "--lib",
+                            "orchestration_native_offline_turn_file_flows_only_to_the_original_program",
+                            "--", "--ignored", "--test-threads=1", "--show-output"],
+                           check=True, env=env, timeout=300)
             pin["isolation"] = "windows-lpac-workspace-v1"
             env["TAOMNI_ORCH_ACP_V2_PIN"] = json.dumps(pin)
             print("Hosted Windows ACP snapshot fixture", json.dumps(pin), flush=True)
@@ -64,6 +68,10 @@ def main():
                            check=True, env=env, timeout=300)
             subprocess.run(["cargo", "test", "--locked", "--lib",
                             "orchestration_native_offline_snapshot_context_preserves_the_original_turn",
+                            "--", "--ignored", "--test-threads=1", "--show-output"],
+                           check=True, env=env, timeout=300)
+            subprocess.run(["cargo", "test", "--locked", "--lib",
+                            "orchestration_native_offline_turn_file_keeps_the_original_snapshot_unchanged",
                             "--", "--ignored", "--test-threads=1", "--show-output"],
                            check=True, env=env, timeout=300)
         finally:

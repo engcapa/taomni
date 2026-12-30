@@ -5,6 +5,7 @@ import { useT } from "../../lib/i18n";
 import {
   outputReceipt, outputTarget, queuedFollowUp, sameOutput, validFollowUp, validOutput, type OfflineAnswer, type OutputTarget,
 } from "../../lib/orchestration/acpOutput";
+import { canAttach, turnAction } from "../../lib/orchestration/acpTurnFile";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
@@ -21,6 +22,8 @@ const messages = {
   uncertain: "orchestration.outputUncertain",
   queued: "orchestration.followQueued",
   unknown: "orchestration.followUnknown",
+  fileQueued: "orchestration.turnFileQueued",
+  fileUnknown: "orchestration.turnFileUnknown",
 } as const;
 
 type Owner = { generation: string; task: OrchestrationTask; epoch: number };
@@ -42,6 +45,7 @@ function matchesMode(follow: ReturnType<typeof followMode>, answer: OfflineAnswe
 
 export function FleetAcpOutput({ generation, task, epoch }: Owner) {
   const peer = useOrchestrationStore((s) => s.acpV2Peer);
+  const allowFile = useOrchestrationStore((s) => canAttach(s.capabilities));
   const follow = useOrchestrationStore((s) => followMode(s.capabilities, s.acpV2Peer?.isolation));
   const allowed = useOrchestrationStore((s) => s.connected && s.windowLabel === "main"
     && s.generation === generation && s.capabilities.includes("acp.textOutput")
@@ -50,20 +54,23 @@ export function FleetAcpOutput({ generation, task, epoch }: Owner) {
     && !s.requiresUnlock && s.state !== "locked" && !s.transitionPending);
   const target = outputTarget(generation, task, peer);
   return allowed && unlocked && target && peer
-    ? <OutputReview key={JSON.stringify([target, epoch, peer, follow])} follow={follow} target={target} epoch={epoch}
+    ? <OutputReview key={JSON.stringify([target, epoch, peer, follow, allowFile])} follow={follow} allowFile={allowFile} target={target} epoch={epoch}
         name={peer.name} version={peer.version} />
     : null;
 }
 
-type ReviewProps = { follow: ReturnType<typeof followMode>; target: OutputTarget; epoch: number; name: string; version: string };
+type ReviewProps = { allowFile: boolean; follow: ReturnType<typeof followMode>; target: OutputTarget; epoch: number; name: string; version: string };
 
-function OutputReview({ target, epoch, name, version, follow }: ReviewProps) {
+function OutputReview({ target, epoch, name, version, follow, allowFile }: ReviewProps) {
   const t = useT();
   const [answer, setAnswer] = useState<OfflineAnswer>();
   const original = answer?.conversation?.original;
   const originalNotice = original?.kind === "snapshot"
-    ? t("orchestration.followSnapshot", { count: original.files })
-    : original ? t("orchestration.followDocument") : "";
+    ? t(allowFile ? "orchestration.turnFileSnapshot" : "orchestration.followSnapshot", { count: original.files })
+    : original ? t(allowFile ? "orchestration.turnFileOriginal" : "orchestration.followDocument") : "";
+  const added = answer?.conversation?.added;
+  const priorNotice = added ? t("orchestration.turnFilePrior", { turn: added.turn, bytes: added.bytes }) : "";
+  const sendingFile = useRef(false);
   const [status, setStatus] = useState<keyof typeof messages>();
   const [busy, setBusy] = useState(false);
   const expired = useDeadline(answer?.expiresAtMs);
@@ -74,7 +81,7 @@ function OutputReview({ target, epoch, name, version, follow }: ReviewProps) {
   const pending = useRef<"reading" | "reporting" | "following" | null>(null);
   const refresh = useOrchestrationStore((s) => s.refresh);
   const loading = useOrchestrationStore((s) => s.loading);
-  const followResult = status === "unknown" || status === "queued";
+  const followResult = status === "unknown" || status === "queued" || status === "fileUnknown" || status === "fileQueued";
   const reported = followResult || status === "accepted" || status === "failed" || status === "uncertain";
 
   function current(id: number) {
@@ -84,6 +91,7 @@ function OutputReview({ target, epoch, name, version, follow }: ReviewProps) {
     const actual = outputTarget(fleet.generation, selected, fleet.acpV2Peer);
     return active.current && id === sequence.current && !vault.requiresUnlock && !vault.transitionPending
       && vault.state !== "locked" && vault.securityEpoch === epoch && fleet.connected && fleet.windowLabel === "main"
+      && allowFile === canAttach(fleet.capabilities)
       && follow === followMode(fleet.capabilities, fleet.acpV2Peer?.isolation)
       && fleet.capabilities.includes("acp.textOutput") && fleet.acpV2Peer?.name === name
       && fleet.acpV2Peer.version === version && JSON.stringify(actual) === JSON.stringify(target)
@@ -130,7 +138,7 @@ function OutputReview({ target, epoch, name, version, follow }: ReviewProps) {
       }
       // A timed out write may already have committed. Never send it again.
       sequence.current++;
-      const outcome = pending.current === "following" ? "unknown" : "uncertain";
+      const outcome = pending.current === "following" ? (sendingFile.current ? "fileUnknown" : "unknown") : "uncertain";
       pending.current = null;
       setBusy(false);
       setStatus(outcome);
@@ -185,7 +193,8 @@ function OutputReview({ target, epoch, name, version, follow }: ReviewProps) {
     try {
       const reply = await request();
       if (!current(id)) return;
-      if (validOutput(reply, target) && (!reply.conversation || matchesMode(follow, reply))) setAnswer(reply);
+      if (validOutput(reply, target) && (allowFile || !reply.conversation?.added)
+        && (!reply.conversation || matchesMode(follow, reply))) setAnswer(reply);
       else setStatus("unavailable");
     } catch {
       if (current(id)) setStatus("unavailable");
@@ -200,6 +209,7 @@ function OutputReview({ target, epoch, name, version, follow }: ReviewProps) {
   function canFollow(draft: FollowDraft) {
     const fleet = useOrchestrationStore.getState();
     return answer?.conversation?.canFollow && draft.current() && validFollowUp(draft.text)
+      && (!(draft.file || added) || (allowFile && canAttach(fleet.capabilities))) && !(draft.file && added)
       && matchesMode(followMode(fleet.capabilities, fleet.acpV2Peer?.isolation), answer);
   }
 
@@ -216,29 +226,33 @@ function OutputReview({ target, epoch, name, version, follow }: ReviewProps) {
         signal: controller.signal, title, confirmLabel: title, danger: true,
         message: draft ? t("orchestration.followQuestion", {
           name, version, task: target.taskId, turn: answer.conversation!.turn + 1,
-        }) + (originalNotice ? "\n\n" + originalNotice : "") + "\n\n" + draft.text : t("orchestration.outputConfirm", { name, version, task: target.taskId }),
+        }) + (originalNotice ? "\n\n" + originalNotice : "") + (priorNotice ? "\n\n" + priorNotice : "")
+          + "\n\n" + draft.text + (draft.file ? "\n\n" + t("orchestration.turnFileConfirm", {
+            file: draft.file.relative, bytes: draft.file.added.bytes, digest: draft.file.digest,
+          }) + "\n\n" + draft.file.text : "") : t("orchestration.outputConfirm", { name, version, task: target.taskId }),
       });
       if (!confirmed || controller.signal.aborted || !current(id) || document.hidden) return;
       if (Date.now() >= answer.expiresAtMs) { discard("expired"); return; }
       if (draft && !canFollow(draft)) return;
+      const action = draft ? turnAction(answer, draft.text, draft.file)
+        : { type: "reportText", review: answer.review, confirmed: true, accepted };
+      if (draft && !draft.submit()) return;
+      sendingFile.current = !!draft?.file;
       // Invalidate a pending read poll before consuming this decision.
       id = ++sequence.current;
       pending.current = draft ? "following" : "reporting";
       setBusy(true);
       setAnswer(undefined);
-      const action = draft
-        ? original
-          ? { type: "followContext", review: answer.review, text: draft.text, confirmed: true, useOriginal: true, original }
-          : { type: "followText", review: answer.review, text: draft.text, confirmed: true }
-        : { type: "reportText", review: answer.review, confirmed: true, accepted };
       const reply = await invoke(command, { request: { ...target, action } });
       if (!current(id)) return;
-      if (typeof accepted !== "boolean") setStatus(queuedFollowUp(reply, answer) ? "queued" : "unknown");
-      else setStatus(outputReceipt(reply, answer, accepted) ? (accepted ? "accepted" : "failed") : "uncertain");
+      if (typeof accepted !== "boolean") {
+        const queued = queuedFollowUp(reply, answer, Date.now(), accepted.file);
+        setStatus(accepted.file ? (queued ? "fileQueued" : "fileUnknown") : (queued ? "queued" : "unknown"));
+      } else setStatus(outputReceipt(reply, answer, accepted) ? (accepted ? "accepted" : "failed") : "uncertain");
     } catch {
       if (current(id)) {
         setAnswer(undefined);
-        setStatus(pending.current === "following" ? "unknown" : pending.current === "reporting" ? "uncertain" : "unavailable");
+        setStatus(pending.current === "following" ? (sendingFile.current ? "fileUnknown" : "unknown") : pending.current === "reporting" ? "uncertain" : "unavailable");
       }
     } finally {
       if (dialog.current === controller) dialog.current = null;
@@ -260,7 +274,7 @@ function OutputReview({ target, epoch, name, version, follow }: ReviewProps) {
       }}>
       {t(answer ? "orchestration.outputHide" : "orchestration.outputRead")}
     </Button>}
-    {status && <p role={status === "accepted" || status === "failed" || status === "queued" ? "status" : "alert"}
+    {status && <p role={status === "accepted" || status === "failed" || status === "queued" || status === "fileQueued" ? "status" : "alert"}
       data-testid="fleet-output-status">{t(messages[status])}</p>}
     {followResult && <Button data-testid="fleet-follow-refresh" disabled={loading} onClick={() => void refresh()}>
       {t("orchestration.followRefresh")}
@@ -272,6 +286,7 @@ function OutputReview({ target, epoch, name, version, follow }: ReviewProps) {
         {t("orchestration.followTurn", { turn: answer.conversation.turn })}
       </p>}
       {originalNotice && <p data-testid="fleet-follow-original">{originalNotice}</p>}
+      {priorNotice && <p data-testid="fleet-turn-file-prior">{priorNotice}</p>}
       <ol data-testid="fleet-output-text" className="max-h-64 space-y-2 overflow-auto rounded bg-[var(--taomni-bg)] p-2"
         tabIndex={0} aria-label={t("orchestration.outputTitle")}>
         {answer.messages.map((text, i) =>
@@ -286,7 +301,8 @@ function OutputReview({ target, epoch, name, version, follow }: ReviewProps) {
         </Button>
       </div>
       {follow && answer.conversation && (answer.conversation.canFollow
-        ? <FleetAcpFollowUp key={answer.review} decide={decide} original={original} />
+        ? <FleetAcpFollowUp key={answer.review} decide={decide} answer={answer} allowFile={allowFile}
+            cancel={() => dialog.current?.abort()} />
         : <p data-testid="fleet-follow-limit">{t("orchestration.followLimit")}</p>)}
     </>}
   </fieldset>;

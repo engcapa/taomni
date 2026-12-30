@@ -86,7 +86,7 @@ async fn orchestration_native_offline_follow_up_uses_the_same_process_and_fresh_
 async fn orchestration_native_offline_document_context_preserves_the_original_turn() {
     let pin = Pin::configured().unwrap();
     assert!(!pin.workspace_snapshot());
-    trial(&pin.name, true, false, Some(true), true).await;
+    trial(&pin.name, true, false, Some(true), true, false).await;
 }
 
 #[tokio::test]
@@ -94,14 +94,27 @@ async fn orchestration_native_offline_document_context_preserves_the_original_tu
 async fn orchestration_native_offline_snapshot_context_preserves_the_original_turn() {
     let pin = Pin::configured().unwrap();
     assert!(pin.workspace_snapshot());
-    trial(&pin.name, true, false, Some(true), true).await;
+    trial(&pin.name, true, false, Some(true), true, false).await;
 }
 
 async fn scenario(name: &str, with_document: bool, revoke: bool, report: Option<bool>) {
-    trial(name, with_document, revoke, report, false).await;
+    trial(name, with_document, revoke, report, false, false).await;
 }
 
-async fn trial(name: &str, with_document: bool, revoke: bool, report: Option<bool>, context: bool) {
+#[path = "acp_text_turn_hosted.rs"]
+mod turn_file;
+
+async fn trial(
+    name: &str,
+    with_document: bool,
+    revoke: bool,
+    report: Option<bool>,
+    context: bool,
+    add_file: bool,
+) {
+    if add_file {
+        assert!(context && with_document);
+    }
     if revoke {
         assert!(with_document && Pin::configured().unwrap().workspace_snapshot());
     }
@@ -127,6 +140,11 @@ async fn trial(name: &str, with_document: bool, revoke: bool, report: Option<boo
     };
     #[cfg(target_os = "macos")]
     let objective = "approved example".to_owned();
+    let objective = if add_file {
+        format!("{objective} turn-file")
+    } else {
+        objective
+    };
     let follow = context || (report.is_some() && !peer.workspace_snapshot());
     let objective = if context {
         assert!(with_document && report.is_some() && !revoke);
@@ -447,12 +465,29 @@ async fn trial(name: &str, with_document: bool, revoke: bool, report: Option<boo
                 )
                 .unwrap();
             }
+            let selection =
+                add_file.then(|| turn_file::selected(&owner, &runtime, &project, &result));
+            if let Some(file) = &selection {
+                action["type"] = json!("followTurnFile");
+                action["approval"] = json!({"kind":"add","confirmed":true,
+                    "added":file["added"],"digest":file["digest"]});
+                let mut wrong = action.clone();
+                wrong["approval"]["confirmed"] = json!(false);
+                assert!(review("main", wrong).is_err());
+                let mut wrong = action.clone();
+                wrong["approval"]["digest"] = json!("c".repeat(64));
+                assert!(review("main", wrong).is_err());
+            }
             assert!(review("detached", action.clone()).is_err());
             let queued = review("main", action.clone()).unwrap();
             assert_eq!(queued["status"], "followQueued");
             assert_eq!(queued["turn"], 2);
             if context {
                 assert_eq!(queued["original"], action["original"]);
+            }
+            if let Some(file) = &selection {
+                assert_eq!(queued["added"], file["added"]);
+                turn_file::assert_private(&owner, &queued, file);
             }
             assert!(!queued.to_string().contains("Now compare"));
             assert!(review("main", action.clone()).is_err());
@@ -528,6 +563,15 @@ async fn trial(name: &str, with_document: bool, revoke: bool, report: Option<boo
                             && !text.contains("changed after first release")
                     );
                 }
+            }
+            if let Some(file) = &selection {
+                expected["added"] = file["added"].clone();
+                turn_file::assert_private(&owner, &view, file);
+                let mut bypass = action.clone();
+                bypass.as_object_mut().unwrap().remove("approval");
+                bypass["type"] = json!("followContext");
+                bypass["review"] = view["review"].clone();
+                assert!(review("main", bypass).is_err());
             }
             assert_eq!(view["conversation"], expected);
             assert_eq!(view["messages"], json!(["Only the new answer"]));

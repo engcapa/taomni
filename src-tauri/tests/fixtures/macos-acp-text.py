@@ -13,6 +13,8 @@ import uuid
 
 CASE = "orchestration_native_macos_signed_wasi_text_release_and_cleanup"
 WORKSPACE_CASE = "orchestration_native_macos_signed_wasi_workspace_review_and_teardown"
+TURN_FILE = "orchestration_native_offline_turn_file_flows_only_to_the_original_program"
+TURN_WORKSPACE = "orchestration_native_offline_turn_file_keeps_the_original_snapshot_unchanged"
 DOCUMENT_FOLLOW = "orchestration_native_offline_document_context_preserves_the_original_turn"
 SNAPSHOT_FOLLOW = "orchestration_native_offline_snapshot_context_preserves_the_original_turn"
 FOLLOW_CASE = "orchestration_native_offline_follow_up_uses_the_same_process_and_fresh_turn"
@@ -106,8 +108,9 @@ def verify(root, artifacts):
     report = dict(source=os.environ["GITHUB_SHA"], architecture=platform.machine(), helper=fingerprint(helper),
                   host=fingerprint(test), identity="disposable-qa")
     workspace = dict(pin, isolation="macos-wasi-workspace-v1")
-    for case, profile in [(CASE, pin), (FOLLOW_CASE, pin), (DOCUMENT_FOLLOW, pin),
-                          (WORKSPACE_CASE, workspace), (OUTPUT_CASE, workspace), (SNAPSHOT_FOLLOW, workspace)]:
+    for case, profile in [(CASE, pin), (FOLLOW_CASE, pin), (DOCUMENT_FOLLOW, pin), (TURN_FILE, pin),
+                          (WORKSPACE_CASE, workspace), (OUTPUT_CASE, workspace), (SNAPSHOT_FOLLOW, workspace),
+                          (TURN_WORKSPACE, workspace)]:
         print(json.dumps(dict(report, pin=profile, case=case)), flush=True)
         run(test, case, "--ignored", "--test-threads=1", "--show-output", timeout=180, env={
             "HOME": os.environ["HOME"], "TMPDIR": str(root), "GITHUB_ACTIONS": "true",

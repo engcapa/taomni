@@ -48,6 +48,7 @@ impl AcpActor {
             session,
             Sending {
                 history,
+                file,
                 text,
                 deadline,
                 expires,
@@ -65,8 +66,24 @@ impl AcpActor {
             let pending = state.v2.take_follow_up().ok_or_else(unavailable)?;
             (session, pending)
         };
-        let params = json!({"sessionId":session,"prompt":[{"type":"text","text":text.as_str()}]});
+        let receipt = file.as_ref().map(|f| f.receipt.clone());
+        if !history.delivery_context(&self.stopped, claim.epoch, receipt.as_ref()) {
+            return Err(unavailable());
+        }
+        let mut prompt = vec![json!({"type":"text","text":text.as_str()})];
         drop(text);
+        let frame = if let Some(selected) = file {
+            let store = owner.store_guard()?;
+            let pin = self.peer_pin.as_ref().ok_or_else(unavailable)?;
+            history.delivery(&store, &owner, claim, pin, &session)?;
+            let (block, frame) = selected.release(&owner, &store, claim, pin, &self.stopped)?;
+            prompt.push(json!({"type":"text","text":block.as_str()}));
+            Some(frame)
+        } else {
+            None
+        };
+        let params = json!({"sessionId":session,"prompt":prompt});
+        let transfer = receipt.clone();
         let active = Arc::new(AtomicBool::new(true));
         let _disarm =
             scopeguard::guard(active.clone(), |flag| flag.store(false, Ordering::Release));
@@ -101,6 +118,10 @@ impl AcpActor {
                 return false;
             };
             history.same_process_input(actor.initial_material.get())
+                && history.delivery_context(&actor.stopped, claim.epoch, transfer.as_ref())
+                && frame
+                    .as_ref()
+                    .is_none_or(|f| f.check(&owner, &store, &claim, pin, &actor.stopped))
                 && history
                     .delivery(&store, &owner, &claim, pin, &session)
                     .is_ok()
@@ -112,6 +133,9 @@ impl AcpActor {
         let (id, rx) = self
             .begin_checked("session/prompt", params, None, None, Some(check))
             .await?;
+        if let Some(approved) = receipt {
+            approved.flushed();
+        }
         self.finish_supervised(id, rx);
         Ok(())
     }

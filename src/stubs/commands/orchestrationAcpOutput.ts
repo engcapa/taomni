@@ -10,19 +10,37 @@ export function offlineOutputFixture(args: Record<string, unknown>, state: StubS
   const workspace = query.get("workspace") === "1";
   const peerRef = (workspace ? (mac ? "8" : "9") : mac ? "e" : "d").repeat(64);
   const request = args.request as Record<string, unknown> | undefined;
-  const action = request?.action as { type?: string } | undefined;
+  const action = request?.action as Record<string, unknown> | undefined;
   const target = { generation: state.generation, runId: "run-billing-1", taskId: "T-141",
     dispatchId: "disp-141", revision: "4", peerRef };
   if (!request || Object.keys(request).length !== 7
     || !Object.entries(target).every(([key, value]) => request[key] === value)
-    || action?.type !== "readText" || Object.keys(action).length !== 1) throw new Error("Native review required");
+    || !action) throw new Error("Native review required");
   const expiresAtMs = expiry.get(state) ?? Date.now() + 295_000;
   expiry.set(state, expiresAtMs);
   const original = query.has("original") ? { kind: workspace ? "snapshot" : "document", files: workspace ? 3 : 1,
     release: "c".repeat(64) } : undefined;
   const last = query.get("follow") === "last";
+  const fixture = query.get("turnFile");
+  const prior = fixture === "known";
+  const added = { turn: 2, release: "f".repeat(64), bytes: 51 };
+  if (fixture && !prior && !last && action.review === "b".repeat(64)) {
+    if (action.type === "pickTurnFile" && Object.keys(action).length === 2) {
+      // Keep a native cancellation distinct from the undefined fallback.
+      if (fixture === "cancel") return Promise.resolve(null);
+      return { ...target, status: "turnFileReady", added, review: action.review,
+        expiresAtMs: Math.min(expiresAtMs, Date.now() + 117_000),
+        relative: "examples/summary.md", text: "Public example <b>plain text</b>\nSecond line 文字",
+        digest: fixture === "mismatch" ? "a".repeat(64) : "1d3645585396e03ea50e94e85bb0691c5b1ba18d4ccdd4b0d1d72bcd533f8c87" };
+    }
+    if (action.type === "dismissTurnFile" && Object.keys(action).length === 3 && action.release === added.release) {
+      return { dismissed: true };
+    }
+  }
+  if (action.type !== "readText" || Object.keys(action).length !== 1) throw new Error("Native review required");
   return { ...target, expiresAtMs, status: "textReady", review: "b".repeat(64),
-    ...(query.has("follow") && (original || !workspace) ? { conversation: { turn: last ? 8 : 1,
+    ...(query.has("follow") && (original || !workspace) ? { conversation: { turn: last ? 8 : prior ? 2 : 1,
+      ...(prior ? { added } : {}),
       canFollow: !last, ...(original ? { original } : {}) } } : {}),
     messages: ["Offline example <b>plain text</b>", "Two public entries matched."] };
 }

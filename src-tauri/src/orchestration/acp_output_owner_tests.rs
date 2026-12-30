@@ -28,6 +28,7 @@ struct Ready {
     cursor: ActorEventCursor,
     revision: String,
     vault: u64,
+    process: std::sync::Arc<std::sync::atomic::AtomicBool>,
     original: Option<std::sync::Arc<crate::orchestration::acp_document::Original>>,
 }
 
@@ -74,6 +75,7 @@ impl Ready {
             cursor,
             revision,
             vault,
+            process: Default::default(),
             original: None,
         }
     }
@@ -85,6 +87,7 @@ impl Ready {
             session: "local",
             cursor: &self.cursor,
             vault: self.vault,
+            process: &self.process,
             original: self.original.as_ref(),
         }
     }

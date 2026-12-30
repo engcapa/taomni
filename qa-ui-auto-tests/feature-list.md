@@ -18684,6 +18684,42 @@ controls:
   selector: '[data-testid="fleet-follow-original"]'
   kind: display
   optional: true
+- id: fleet-turn-file
+  selector: '[data-testid="fleet-turn-file"]'
+  kind: display
+  optional: true
+- id: fleet-turn-file-pick
+  selector: '[data-testid="fleet-turn-file-pick"]'
+  kind: interactive
+  optional: true
+- id: fleet-turn-file-status
+  selector: '[data-testid="fleet-turn-file-status"]'
+  kind: display
+  optional: true
+- id: fleet-turn-file-name
+  selector: '[data-testid="fleet-turn-file-name"]'
+  kind: display
+  optional: true
+- id: fleet-turn-file-digest
+  selector: '[data-testid="fleet-turn-file-digest"]'
+  kind: display
+  optional: true
+- id: fleet-turn-file-preview
+  selector: '[data-testid="fleet-turn-file-preview"]'
+  kind: display
+  optional: true
+- id: fleet-turn-file-remove
+  selector: '[data-testid="fleet-turn-file-remove"]'
+  kind: interactive
+  optional: true
+- id: fleet-turn-file-agree
+  selector: '[data-testid="fleet-turn-file-agree"]'
+  kind: interactive
+  optional: true
+- id: fleet-turn-file-prior
+  selector: '[data-testid="fleet-turn-file-prior"]'
+  kind: display
+  optional: true
 - id: fleet-follow-reuse
   selector: '[data-testid="fleet-follow-reuse"]'
   kind: interactive
@@ -21160,6 +21196,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R721–R725 的 TC-AGENT-175 覆盖本人为原 Windows LPAC 或 macOS WASI 离线会话从原项目另选一份公开文本，核对全文、独立同意、取消、未确认交付和后续已知材料。真实系统选择器、同进程第二轮、租约及物理退出单列托管。
 
 R716–R720 的 TC-AGENT-174 核对本人在连续账期内撤销或一次性更换已经到期且从未使用的独立限额。保留原运行到期限制，真实账簿与托管故障注入另验。
 

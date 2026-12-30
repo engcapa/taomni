@@ -4468,6 +4468,15 @@
 - `[data-testid="fleet-sub-status"]` — display [optional] — F-WS-6.fleet-sub-status
 - `[data-testid="fleet-sub-reload"]` — interactive [optional] — F-WS-6.fleet-sub-reload
 - `[data-testid="fleet-follow-original"]` — display [optional] — F-WS-6.fleet-follow-original
+- `[data-testid="fleet-turn-file"]` — display [optional] — F-WS-6.fleet-turn-file
+- `[data-testid="fleet-turn-file-pick"]` — interactive [optional] — F-WS-6.fleet-turn-file-pick
+- `[data-testid="fleet-turn-file-status"]` — display [optional] — F-WS-6.fleet-turn-file-status
+- `[data-testid="fleet-turn-file-name"]` — display [optional] — F-WS-6.fleet-turn-file-name
+- `[data-testid="fleet-turn-file-digest"]` — display [optional] — F-WS-6.fleet-turn-file-digest
+- `[data-testid="fleet-turn-file-preview"]` — display [optional] — F-WS-6.fleet-turn-file-preview
+- `[data-testid="fleet-turn-file-remove"]` — interactive [optional] — F-WS-6.fleet-turn-file-remove
+- `[data-testid="fleet-turn-file-agree"]` — interactive [optional] — F-WS-6.fleet-turn-file-agree
+- `[data-testid="fleet-turn-file-prior"]` — display [optional] — F-WS-6.fleet-turn-file-prior
 - `[data-testid="fleet-follow-reuse"]` — interactive [optional] — F-WS-6.fleet-follow-reuse
 - `[data-testid="fleet-follow-turn"]` — display [optional] — F-WS-6.fleet-follow-turn
 - `[data-testid="fleet-follow-text"]` — interactive [optional] — F-WS-6.fleet-follow-text

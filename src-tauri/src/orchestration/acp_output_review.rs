@@ -3,6 +3,7 @@
 //! requests a stop; the supervisor still needs the original exit proof.
 use super::v2::output::Complete;
 use crate::orchestration::{
+    acp_document::turn,
     acp_peer::Pin,
     actor_event_cursor::ActorEventCursor,
     contract::{ErrorCode, OrchestrationError, WorkerDoneParams, WorkerOutcome},
@@ -59,6 +60,22 @@ enum Action {
         use_original: bool,
         original: crate::orchestration::acp_document::Evidence,
     },
+    PickTurnFile {
+        review: String,
+    },
+    DismissTurnFile {
+        review: String,
+        release: String,
+    },
+    FollowTurnFile {
+        review: String,
+        text: String,
+        confirmed: bool,
+        #[serde(rename = "useOriginal")]
+        use_original: bool,
+        original: Option<crate::orchestration::acp_document::Evidence>,
+        approval: turn::Consent,
+    },
     ReportText {
         review: String,
         accepted: bool,
@@ -72,6 +89,7 @@ pub(super) struct Source<'a> {
     pub session: &'a str,
     pub cursor: &'a ActorEventCursor,
     pub vault: u64,
+    pub process: &'a std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub original: Option<&'a std::sync::Arc<crate::orchestration::acp_document::Original>>,
 }
 
@@ -132,7 +150,7 @@ impl Source<'_> {
         }
         // No digest of answer text is written to events or audit records.
         // The private nonce belongs to just one sealed immutable capture.
-        Ok(hex::encode(Sha256::digest(
+        let review = hex::encode(Sha256::digest(
             json!([
                 "taomni.acp.offline.answer.v1",
                 owner.instance_id(),
@@ -153,7 +171,48 @@ impl Source<'_> {
                 self.original.map(|item| &item.evidence)
             ])
             .to_string(),
-        )))
+        ));
+        Ok(
+            if let Some(added) = answer.prior.and_then(|prior| prior.added()) {
+                hex::encode(Sha256::digest(
+                    json!(["taomni.acp.after-turn-file.v1", review, added]).to_string(),
+                ))
+            } else {
+                review
+            },
+        )
+    }
+
+    pub(in crate::orchestration::acp_actor) fn turn_permit(
+        &self,
+        s: &OrchestrationStore,
+        owner: &OrchestrationService,
+        window: &str,
+        request: &Request,
+        answer: Complete<'_>,
+    ) -> Result<turn::Permit> {
+        let review = match &request.action {
+            Action::PickTurnFile { review } | Action::DismissTurnFile { review, .. } => review,
+            _ => return Err(denied()),
+        };
+        if answer.prior.is_some_and(|p| p.added().is_some())
+            || answer.parts.is_empty()
+            || answer.ids.is_empty()
+            || self.ticket(s, owner, window, request, &answer)? != *review
+            || !self.may_continue(s, owner)?
+        {
+            return Err(denied());
+        }
+        turn::Permit::current(
+            owner,
+            s,
+            self.pin,
+            self.claim,
+            self.process,
+            review,
+            answer.expires,
+            self.vault,
+        )
     }
 
     pub(super) fn read(
@@ -178,6 +237,9 @@ impl Source<'_> {
             view["conversation"] = json!({"turn":self.claim.epoch,"canFollow":available});
             if let Some(material) = self.original {
                 view["conversation"]["original"] = json!(material.evidence);
+            }
+            if let Some(added) = answer.prior.and_then(|history| history.added()) {
+                view["conversation"]["added"] = json!(added);
             }
         }
         Ok(view)
