@@ -37,6 +37,12 @@ function evidence(header: Header, account: Budget, mode: string): IndependentEvi
     issuedAtMs: Date.UTC(2019, 11, 28), observedAtMs: Date.UTC(2019, 11, 28),
   });
   active.reports[1].endMs = Date.UTC(2099, 0, 1);
+  if (mode === "restricted" && new URLSearchParams(window.location.search).has("paidLimit")) {
+    const endMs = active.reports[1].endMs;
+    active.currency = "USD";
+    active.reports = [{ ...active.reports[0], endMs }];
+    Object.assign(comparison.windows[1], { endMs, currency: "USD", grossNano: "1750000001", netNano: "1000000000" });
+  }
   const rows = [expired, active].map<IndependentAccount>(({ review: _ignored, ...rest }, index) => index === 0
     ? { ...rest, reports: history, gap, current: false, state: "ended" }
     : { ...rest, current: true, gap: false, state,
@@ -160,13 +166,16 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
   limited = undefined;
   if (op.type === "cancel") return { status: "cancelled", ticket: header.ticket };
   const end = Date.UTC(2098, 6, 1);
+  const paid = new URLSearchParams(window.location.search).has("paidLimit");
   if (op.type !== "advance" || op.checked !== 0 || header.checked !== 0
-    || !/^[1-9]\d{0,17}$/.test(terms.limitNano) || BigInt(terms.limitNano) > 4000000001n
+    || !/^[1-9]\d{0,17}$/.test(terms.limitNano) || BigInt(terms.limitNano) > (paid ? 3000000001n : 4000000001n)
     || terms.resetAtMs > end) throw new Error("Native approval required");
   header.checked = 2;
   limited = { header, terms };
   const view = evidence(header, account, "restricted");
   return { ...header, terms, ...view, status: "review", review: "8".repeat(64), validUntilMs: end,
     consents: view.accounts.map((a, i) => ({ accountAlias: a.accountAlias, reference: String(i).repeat(64),
-      ...(a.current ? { type: "include", limitNano: "4000000001", resetAtMs: end } : { type: "exclude" }) })) };
+      ...(!a.current ? { type: "exclude" } : paid ? { type: "continue", limitNano: "4000000001",
+        settledNano: "1000000000", remainingNano: "3000000001", turns: 1, resetAtMs: end }
+        : { type: "include", limitNano: "4000000001", resetAtMs: end }) })) };
 }

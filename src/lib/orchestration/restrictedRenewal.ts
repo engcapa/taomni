@@ -5,7 +5,12 @@ import { checkedProgress, PERIOD_LIMIT, samePeriodTarget, type PeriodProgress } 
 import { fields, uuid } from "./workerOperation";
 
 type Terms = { limitNano: string; resetAtMs: number };
-type Consent = { accountAlias: string; reference: string } & ({ type: "exclude" } | ({ type: "include" } & Terms));
+type AccountUse = {
+  type: "continue"; settledNano: string; remainingNano: string; turns: number;
+};
+type Consent = { accountAlias: string; reference: string } & (
+  { type: "exclude" } | (Terms & ({ type: "include" } | AccountUse))
+);
 export type Rebuild = IndependentTarget & { terms: Terms; evidence: IndependentEvidence; turns: number };
 export type RestrictedReview = PeriodProgress & {
   review: string; terms: Terms; validUntilMs: number; consents: Consent[];
@@ -61,10 +66,26 @@ function permitted(source: Rebuild, value: RestrictedReview) {
       if (row.type !== "exclude" || !fields(row, 3)) return false;
       continue;
     }
-    if (row.type !== "include" || !fields(row, 5) || !nano(row.limitNano) || !future(row.resetAtMs)
+    if ((row.type !== "include" && row.type !== "continue") || !nano(row.limitNano) || !future(row.resetAtMs)
       || row.resetAtMs > account.reports.at(-1)!.endMs || row.resetAtMs < source.terms.resetAtMs) return false;
     earliest = Math.min(earliest, row.resetAtMs);
-    total += BigInt(row.limitNano);
+    if (row.type === "include") {
+      if (!fields(row, 5)) return false;
+      total += BigInt(row.limitNano);
+      continue;
+    }
+    const windows = source.evidence.comparison.windows.filter((w) => w.accountAlias === row.accountAlias);
+    const original = account.reports.at(-1)!;
+    if (!fields(row, 8) || !nano(row.settledNano) || !nano(row.remainingNano)
+      || BigInt(row.settledNano) + BigInt(row.remainingNano) !== BigInt(row.limitNano)
+      || !Number.isSafeInteger(row.turns) || row.turns < 1 || row.turns > source.turns
+      || windows.length !== 1 || row.turns !== windows[0].turns || windows[0].held
+      || windows[0].afterReset || windows[0].newer || windows[0].unmatched
+      || windows[0].startMs !== original.startMs || windows[0].endMs !== original.endMs
+      || (windows[0].currency === "USD" && windows[0].netNano !== row.settledNano)) return false;
+    // Non-USD windows are in the original unit. Only the verified Core
+    // ledger can supply their USD settlement, never a renderer exchange rate.
+    total += BigInt(row.remainingNano);
   }
   return value.validUntilMs === earliest && total >= BigInt(source.terms.limitNano);
 }

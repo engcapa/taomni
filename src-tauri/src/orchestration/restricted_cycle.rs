@@ -15,6 +15,9 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use uuid::Uuid;
 
+#[path = "restricted_opening.rs"]
+mod opening;
+
 type Result<T> = std::result::Result<T, OrchestrationError>;
 fn reset_required() -> OrchestrationError {
     OrchestrationError::new(
@@ -37,6 +40,12 @@ pub(in crate::orchestration) struct Member {
     witness: String,
     scope: String,
     receipt: String,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "opening::present"
+    )]
+    opening: Option<opening::Opening>,
     limit: String,
     end: i64,
 }
@@ -99,6 +108,7 @@ impl Member {
             key,
             scope: hash(&scope),
             receipt: hash(&receipt),
+            opening: None,
             limit: limit.to_owned(),
             end,
         })
@@ -184,7 +194,7 @@ impl Funding {
                 return Err(reset_required());
             }
             total = total
-                .checked_add(member.limit.parse::<u128>().map_err(|_| reset_required())?)
+                .checked_add(member.capacity()?)
                 .ok_or_else(reset_required)?;
         }
         if total < amount || amount == 0 {
@@ -417,6 +427,7 @@ impl Closed {
             Some(entry.end),
         );
         entry.same(s, &selected)?;
+        entry.recheck_opening(s, &selected, scope, self.previous, false)?;
         // Account keys sort before run keys. A failure here rolls back
         // every earlier reservation, including its warning event.
         let paired: bool = s

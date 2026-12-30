@@ -35,9 +35,9 @@ pub(in super::super) struct Funding(BTreeMap<String, Contributions>);
 pub(super) struct Contributions {
     pub identity: Identity,
     ambiguous: bool,
-    earliest: i64,
-    latest: i64,
-    turns: BTreeSet<(String, String)>,
+    pub earliest: i64,
+    pub latest: i64,
+    pub turns: BTreeMap<(String, String), u128>,
 }
 
 impl Funding {
@@ -52,14 +52,21 @@ impl Funding {
             ambiguous: false,
             earliest: bill.metered_at_ms,
             latest: bill.metered_at_ms,
-            turns: BTreeSet::new(),
+            turns: BTreeMap::new(),
         });
         row.ambiguous |= row.identity != bill.identity;
         row.earliest = row.earliest.min(bill.metered_at_ms);
         row.latest = row.latest.max(bill.metered_at_ms);
-        if !row
+        // Preserve the signed settlement for each exact pair. Comparing an
+        // aggregate cannot detect two adjusted turns with the same sum.
+        let (_, usd) = bill.usd_amounts()?;
+        if row
             .turns
-            .insert((bill.dispatch_id.clone(), bill.reservation_turn_id.clone()))
+            .insert(
+                (bill.dispatch_id.clone(), bill.reservation_turn_id.clone()),
+                usd,
+            )
+            .is_some()
         {
             return Err(changed());
         }
@@ -132,7 +139,7 @@ impl Contributions {
                 self.turns.len() as i64 + 1
             ])
             .map_err(|_| invalid())?;
-        let mut expected = self.turns.iter();
+        let mut expected = self.turns.keys();
         while let Some(r) = rows.next().map_err(|_| invalid())? {
             let id: String = r.get(0).map_err(|_| invalid())?;
             let turn: String = r.get(1).map_err(|_| invalid())?;
@@ -199,7 +206,7 @@ impl Contributions {
             };
             let funded = self
                 .turns
-                .iter()
+                .keys()
                 .map(|(dispatch, _)| dispatch.as_str())
                 .collect();
             if budget.previous_period_unresolved

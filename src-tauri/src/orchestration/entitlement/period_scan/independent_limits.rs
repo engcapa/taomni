@@ -172,25 +172,39 @@ pub(super) fn untouched_at(
         .issued_at()
 }
 
-// An active amount alone is insufficient. Only the same unused personal
-// receipt and its single original approval can fund a restricted run.
+// The original withdrawal path still requires an entirely unused limit.
+// A used entry has no mutation privilege. Its full signed opening ledger
+// is available only to the separate, explicit run renewal.
 pub(super) fn current_member(
     s: &OrchestrationStore,
     run: &str,
-    identity: &Identity,
+    closing: i64,
+    contribution: &super::funding::Contributions,
     row: &Value,
     now: i64,
 ) -> Result<(
     crate::orchestration::budget_cycles::restricted::Member,
     String,
     i64,
+    String,
 )> {
     let who = Participant::active(row)?;
-    let entry = Entry::inspect(s, run, identity.clone(), &who, &Change::Withdraw {}, now)?;
-    if entry.reset <= now || row["state"] != "running" {
+    let identity = &contribution.identity;
+    if row["state"] != "running" {
         return Err(changed());
     }
-    let member = crate::orchestration::budget_cycles::restricted::Member::bind(
+    let (entry, paid) =
+        match Entry::inspect(s, run, identity.clone(), &who, &Change::Withdraw {}, now) {
+            Ok(original) => (original, false),
+            Err(_) => (
+                Entry::settled(s, run, identity, &who, now, contribution.turns.len())?,
+                true,
+            ),
+        };
+    if entry.reset <= now {
+        return Err(changed());
+    }
+    let mut member = crate::orchestration::budget_cycles::restricted::Member::bind(
         s,
         identity,
         run,
@@ -198,7 +212,28 @@ pub(super) fn current_member(
         &entry.amount,
         entry.original_operation()?,
     )?;
-    Ok((member, entry.amount, entry.reset))
+    if paid {
+        let issued = entry.issued_at().ok_or_else(changed)?;
+        let start = row["reports"]
+            .as_array()
+            .and_then(|r| r.last())
+            .and_then(|r| r["startMs"].as_i64())
+            .ok_or_else(changed)?;
+        if issued < start || contribution.earliest < issued || contribution.latest >= closing {
+            return Err(changed());
+        }
+        member.attach_paid(
+            s,
+            entry.scope(),
+            &format!("run:{run}"),
+            closing,
+            &contribution.turns,
+            issued,
+            now,
+        )?;
+    }
+    let scope = entry.scope().to_owned();
+    Ok((member, entry.amount, entry.reset, scope))
 }
 
 impl Offer {

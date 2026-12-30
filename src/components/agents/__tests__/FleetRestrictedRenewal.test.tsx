@@ -52,8 +52,8 @@ async function entry(mode = "restricted", held = false) {
 }
 
 
-async function prepare() {
-  await entry();
+async function prepare(mode = "restricted") {
+  await entry(mode);
   click("limited-open");
   edit("limited-amount", "3.000000001");
   edit("limited-end", deadline);
@@ -64,8 +64,8 @@ async function prepare() {
   expect(el("limited-apply")).toBeDisabled();
 }
 
-async function approve() {
-  await prepare();
+async function approve(mode = "restricted") {
+  await prepare(mode);
   click("limited-member-1");
   click("limited-member-2");
   click("limited-agree");
@@ -236,4 +236,78 @@ it("will not assume every running limit is eligible or increase it automatically
   click("limited-review");
   expect(await ready("limited-error")).toHaveTextContent("could not be verified");
   expect(writes()).toHaveLength(0);
+});
+
+const paid = "restricted&paidLimit=1";
+
+it("renews only with the verified remainder and never offers the account's earlier spend twice", async () => {
+  await approve(paid);
+  const summary = el("limited-member-2").parentElement;
+  const message = screen.getByTestId("confirm-dialog-message");
+  for (const expected of ["Original limit USD 4.000000001", "Settled USD 1", "Billed turns checked 1",
+    "Only USD 3.000000001 remains available", "e".repeat(16)]) {
+    expect(summary).toHaveTextContent(expected);
+    expect(message).toHaveTextContent(expected);
+  }
+  invoke.mockImplementationOnce(async (_, { request }) =>
+    ({ generation: request.generation, result: acknowledgement(request.action.operation) }));
+  await act(async () => { fireEvent.click(confirm()); });
+  expect(writes()).toHaveLength(1);
+  expect(writes()[0].consents[1]).toMatchObject({ type: "continue", limitNano: "4000000001",
+    settledNano: "1000000000", remainingNano: "3000000001", turns: 1 });
+  expect(await ready("limited-active")).toHaveTextContent("1 approved");
+  expect(el("budget-set")).toBeDisabled();
+});
+
+it("rejects one nanodollar above the remaining balance before asking for any consent", async () => {
+  await entry(paid);
+  click("limited-open");
+  edit("limited-amount", "3.000000002");
+  edit("limited-end", deadline);
+  click("limited-review");
+  expect(await ready("limited-error")).toHaveTextContent("remaining limits");
+  absent("limited-summary");
+  absent("limited-apply");
+  expect(writes()).toHaveLength(0);
+});
+
+it.each(["sum", "sameTotal", "turns", "limit", "unknown", "zero"])("refuses a misreported partial-account %s", async (reason) => {
+  await entry(paid);
+  invoke.mockImplementation(async (cmd, args) => {
+    const res = await invokeOrchestration(cmd, args) as { result?: { status?: string; consents: Record<string, unknown>[] } };
+    if (res.result?.status === "review") {
+      const member = res.result.consents[1];
+      switch (reason) {
+        case "sum": member.remainingNano = "3000000002"; break;
+        case "sameTotal": member.settledNano = "999999999"; member.remainingNano = "3000000002"; break;
+        case "turns": member.turns = 2; break;
+        case "limit": member.limitNano = "04000000001"; break;
+        case "unknown": member.duplicate = true; break;
+        case "zero": member.settledNano = "0"; member.remainingNano = member.limitNano; break;
+      }
+    }
+    return res;
+  });
+  click("limited-open");
+  edit("limited-amount", "3");
+  edit("limited-end", deadline);
+  click("limited-review");
+  await ready("limited-error");
+  absent("limited-summary");
+  expect(writes()).toHaveLength(0);
+});
+
+it("will not turn a partial limit into a fresh one after the confirmation receipt is lost", async () => {
+  await approve(paid);
+  invoke.mockImplementationOnce(async (_, { request }) => {
+    const result = acknowledgement(request.action.operation);
+    const consents = result.consents as Array<{ type: string }>;
+    consents[1].type = "include";
+    return { generation: request.generation, result };
+  });
+  await act(async () => { fireEvent.click(confirm()); });
+  await ready("tools-error");
+  absent("limited-active");
+  expect(writes()).toHaveLength(1);
+  expect(el("budget-read")).toHaveFocus();
 });

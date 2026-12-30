@@ -153,6 +153,10 @@ export function FleetRestrictedRenewal({ generation, source, prior, evidence, tu
     return proposal.consents.map((item, i) => {
       const a = evidence.accounts[i];
       const who = { account: a.accountAlias, issuer: a.issuerAlias, provider: a.provider };
+      if (item.type === "continue") return t("orchestration.limitedContinue", {
+        ...who, amount: usd(item.limitNano), end: time(item.resetAtMs), turns: item.turns,
+        settled: usd(item.settledNano), remaining: usd(item.remainingNano),
+      });
       return item.type === "include" ? t("orchestration.limitedInclude", {
         ...who, amount: usd(item.limitNano), end: time(item.resetAtMs),
       }) : t("orchestration.limitedExclude", { ...who, end: time(a.reports.at(-1)!.endMs) });
@@ -179,7 +183,7 @@ export function FleetRestrictedRenewal({ generation, source, prior, evidence, tu
       setStage({ step: "sending" });
       const result = await confirmRestricted<Budget>(generation, review.selected, offer);
       const restricted = result.budget?.restrictedFunding;
-      if (!restricted || restricted.review !== offer.review || restricted.accounts !== offer.consents.filter((c) => c.type === "include").length
+      if (!restricted || restricted.review !== offer.review || restricted.accounts !== offer.consents.filter((c) => c.type !== "exclude").length
         || !matchingRenewal(result.budget, source.scopeKey, prior, resetAtMs, limitNano)) throw new Error();
       if (current(id)) onRenewed(result);
     } catch {

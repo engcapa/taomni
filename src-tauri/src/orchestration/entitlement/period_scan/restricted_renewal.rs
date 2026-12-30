@@ -42,6 +42,15 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Consent {
         reset_at_ms: i64,
         reference: String,
     },
+    Continue {
+        account_alias: String,
+        limit_nano: String,
+        settled_nano: String,
+        remaining_nano: String,
+        turns: usize,
+        reset_at_ms: i64,
+        reference: String,
+    },
     Exclude {
         account_alias: String,
         reference: String,
@@ -93,6 +102,7 @@ pub(in super::super::super) struct Offer {
     previous: i64,
     until: i64,
     members: Vec<Member>,
+    scopes: Vec<String>,
     consents: Vec<Consent>,
     review: String,
 }
@@ -135,14 +145,12 @@ impl Offer {
         }
         let mut until = snapshot.live.ok_or_else(changed)?;
         let mut members = Vec::new();
+        let mut scopes = Vec::new();
         let mut consents = Vec::new();
         let mut total = 0u128;
         for row in rows {
             let account_alias = row["accountAlias"].as_str().ok_or_else(changed)?.to_owned();
-            let identity = snapshot
-                .identities
-                .get(&account_alias)
-                .ok_or_else(changed)?;
+            let contribution = snapshot.funds.get(&account_alias)?;
             let reference = hex::encode(fingerprint(&json!([
                 "taomni.renewal.participant.v1",
                 lease.id,
@@ -157,19 +165,32 @@ impl Offer {
                 });
                 continue;
             }
-            let (member, limit_nano, reset_at_ms) =
-                limits::current_member(&s, run_id, identity, row, now)?;
-            total = total
-                .checked_add(limits::canonical_limit(&limit_nano)?)
-                .ok_or_else(invalid)?;
+            let (member, limit_nano, reset_at_ms, account_scope) =
+                limits::current_member(&s, run_id, previous, contribution, row, now)?;
+            let available = member.capacity()?;
+            total = total.checked_add(available).ok_or_else(invalid)?;
             until = until.min(reset_at_ms);
+            let decision = if let Some((settled_nano, turns)) = member.paid_summary() {
+                Consent::Continue {
+                    account_alias,
+                    limit_nano,
+                    settled_nano,
+                    remaining_nano: available.to_string(),
+                    turns,
+                    reset_at_ms,
+                    reference,
+                }
+            } else {
+                Consent::Include {
+                    account_alias,
+                    limit_nano,
+                    reset_at_ms,
+                    reference,
+                }
+            };
+            consents.push(decision);
+            scopes.push(account_scope);
             members.push(member);
-            consents.push(Consent::Include {
-                account_alias,
-                limit_nano,
-                reset_at_ms,
-                reference,
-            });
         }
         if members.is_empty()
             || members.len() == rows.len()
@@ -199,6 +220,7 @@ impl Offer {
             previous,
             until,
             members,
+            scopes,
             consents,
             review,
         })
@@ -238,6 +260,7 @@ impl Offer {
         )?;
         if fresh.review != self.review
             || self.members != fresh.members
+            || self.scopes != fresh.scopes
             || self.consents != fresh.consents
         {
             return Err(changed());
@@ -270,6 +293,7 @@ impl Offer {
                 fresh.terms.limit_nano.clone(),
                 fresh.members,
             );
+            funding.check_openings(s, scope, &fresh.scopes)?;
             s.renew_funded_cycle(
                 &human,
                 scope,
@@ -281,6 +305,7 @@ impl Offer {
                 Some(&funding),
             )?;
             let operation = funding.record(s, scope, now)?;
+            funding.check_openings(s, scope, &fresh.scopes)?;
             let current = run_budget::status(s, scope)?;
             lease.check(owner)?;
             if now_ms() >= fresh.terms.reset_at_ms

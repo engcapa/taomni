@@ -5,6 +5,9 @@ use crate::orchestration::{
     store::OrchestrationStore,
 };
 
+#[path = "subscription_paid_renewal_tests.rs"]
+mod paid;
+
 const DECISION: &str = "budget.restricted.renewal.v1";
 
 fn renewal(d: &Data, op: Value) -> Response {

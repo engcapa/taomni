@@ -126,6 +126,7 @@ impl Reports {
 }
 
 pub(super) struct Snapshot {
+    pub funds: Funding,
     pub identities: BTreeMap<String, billing_identity::Identity>,
     pub proof: [u8; 32],
     pub routes: BTreeMap<String, Value>,
@@ -248,6 +249,7 @@ impl Snapshot {
         ]));
         view["asOfMs"] = json!(now);
         Ok(Self {
+            funds,
             proof,
             routes,
             identities,
