@@ -65,7 +65,7 @@
 | [01G](#task-01g) | 删除在线运行链并验证 Core-only | 01A～01F、01H | V-00、V-01、V-02、V-03、V-13 | R-01、R-04 | IN_PROGRESS（`feat/browser-v2`，旧在线链已摘除。Windows 已验证旧档 UI、跨版本升级、离线整组移交与链接。Linux 退役用例 Native 在三种显示环境通过。新构建已复核链接、终端、工作区、冷启动和两版身份升级，最终组合、跨平台及托管待验收） |
 | [01H](#task-01h) | 抽取出口转发适配库 | 00A | V-03、V-09 | R-08 | IN_REVIEW（`feat/browser-v2`，Windows 实测通过，Linux 共享库 52 项通过，[抽取前的原生对照](linux-core-checkpoints.md#linux-retained-before-removal)有 1 项失败，前置及托管未验收） |
 | [02A](#task-02a) | 原型供应链和签名包 | 00A | V-04 | R-05 | IN_PROGRESS（`feat/browser-v2`，Windows 隔离原型已实装，Linux 两次构建一致，临时卷写满与中断、QA 签名包安装、回退及卸载保留通过，00A 前置及正式签名未验收） |
-| [02B](#task-02b) | 控制端、主循环与沙箱对照 | 02A | V-04 | R-06 | IN_PROGRESS（`feat/browser-v2`，Windows 隔离包已实装，profile 已修正，网络服务回落被拒绝。Linux 两入口在三种显示通路均未放行夹具。Wayland 两入口已有关闭回执，[合成器观测](cef-linux-observations.md#linux-weston-witness)核实窗口归属但两者白屏均不符。早启 GPU 沙箱后可见附加过滤，命名空间、zygote 与未知角色仍未通过。最新监督 18/18，保留上次未确认的父进程死亡信号，[G-CEF-01](g-cef-01-review.md) 尚未通过） |
+| [02B](#task-02b) | 控制端、主循环与沙箱对照 | 02A | V-04 | R-06 | IN_PROGRESS（`feat/browser-v2`，Windows 隔离包已实装，profile 已修正，网络服务回落被拒绝。Linux 两入口在三种显示通路均未放行夹具。Wayland 两入口已有关闭回执，[合成器观测](cef-linux-observations.md#linux-weston-witness)核实窗口归属但两者白屏均不符。[双入口顺序与完整画面对照](cef-linux-observations.md#linux-views-order)已构建，待实测。早启 GPU 沙箱后可见附加过滤，命名空间、zygote 与未知角色仍未通过。最新监督 18/18，保留上次未确认的父进程死亡信号，[G-CEF-01](g-cef-01-review.md) 尚未通过） |
 | [02C](#task-02c) | 画面呈现与真实输入 | 02B | V-04 | R-07 | PLANNED |
 | [02D](#task-02d) | 隔离、路由与存储验证 | 02B、01H | V-04 | R-08、R-12 | PLANNED |
 | [02E](#task-02e) | G-CEF-01 比较与选型 | 02C、02D | V-04 | R-07、R-09 | PLANNED |
@@ -382,6 +382,8 @@
 - **Linux 构建输入和启动授权**　[同步实际 Rust 测试编译输入、采样历史及发送先后](cef-linux-observations.md#linux-compiled-inputs)。旧副本与当前 Core 有差异，旧回执仅证明原安装器。构建前后及卸载后核对源码，拒绝其他检出的绝对依赖。放行前与离线复核使用同一组归属和时限条件。合并后的签名矩阵待最后统一验证。
 
 - **Linux 库映射及线程**　[按角色核对系统库及每条线程的保护状态](cef-linux-observations.md#linux-task-observer)，保留未知映射和线程缺口。实测包清单与 Debian 接收端清单分别核对。已补相应拒绝用例，最终签名包实测待执行。
+
+- **Linux 双入口协议与窗口**　[宿主和客户端共同限制消息顺序](cef-linux-observations.md#linux-views-order)，要求三次严格配对的心跳及控制端单独批准。Wayland 采用无边框对照并核对完整视图尺寸。已构建隔离候选 `ffbe56073bc6634e994d` 与两版一次性 QA 签名包，未新增产品入口，实际启动与验收留待最后统一执行。
 
 <a id="task-02c"></a>
 ### TASK-02C　画面呈现与真实输入

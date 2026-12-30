@@ -24,6 +24,13 @@ int main() {
   assert(display(nullptr, nullptr, wayland, nullptr, "wayland", "x11") == Display::Invalid);
   assert(display(nullptr, nullptr, nullptr, nullptr, nullptr, nullptr) == Display::Invalid);
 
+  static_assert(qa::covers_window(800, 500, 0, 0, 800, 500));
+  static_assert(!qa::covers_window(800, 500, 1, 0, 800, 500));
+  static_assert(!qa::covers_window(800, 500, 0, 30, 800, 470));
+  static_assert(!qa::covers_window(800, 500, 0, 0, 798, 500));
+  static_assert(!qa::covers_window(801, 500, 0, 0, 801, 500));
+  static_assert(!qa::covers_window(1600, 1000, 0, 0, 1600, 1000));
+
   qa::WindowLifetime lifetime;
   assert(!lifetime.complete());
   assert(lifetime.created());

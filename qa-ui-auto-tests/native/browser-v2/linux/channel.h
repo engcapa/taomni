@@ -126,7 +126,8 @@ class Channel {
     check(!session_.empty());
     auto header = session_ + std::to_string(++received_) + "/";
     auto packet = read_packet(timeout_ms);
-    check(packet.starts_with(header));
+    check(packet.starts_with(header) && packet.size() > header.size() &&
+          packet.size() - header.size() <= 24);
     return packet.substr(header.size());
   }
 

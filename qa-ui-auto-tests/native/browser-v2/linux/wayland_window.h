@@ -47,7 +47,13 @@ inline cef_window_delegate_t* window_delegate() {
   delegate->get_window_runtime_style = [](auto*) { return CEF_RUNTIME_STYLE_ALLOY; };
   delegate->base.base.get_preferred_size = [](auto*, cef_view_t* view) {
     drop(view);
-    return cef_size_t{800, 500};
+    return cef_size_t{kWidth, kHeight};
+  };
+  // The compositor observes the complete surface. Exclude client-side
+  // decorations at creation instead of masking bytes in the observation.
+  delegate->is_frameless = [](auto*, cef_window_t* window) -> int {
+    drop(window);
+    return 1;
   };
   delegate->on_window_created = [](auto*, cef_window_t* window) {
     if (lifetime.created() && content) {
@@ -98,8 +104,11 @@ inline bool ready(cef_window_handle_t handle) {
   auto* window = view->get_window(view);
   if (!window) return false;
   auto* root = &window->base.base;
+  const auto size = root->get_size(root);
+  const auto bounds = view->get_bounds(view);
   bool valid = !window->is_closed(window) && root->is_visible(root) &&
-               window->get_window_handle(window) == handle;
+               window->get_window_handle(window) == handle &&
+               covers_window(size.width, size.height, bounds.x, bounds.y, bounds.width, bounds.height);
   drop(window);
   return valid;
 }

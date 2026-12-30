@@ -1,5 +1,6 @@
 // First Linux layout: the authenticated small host has no dependency on CEF.
 #include "channel.h"
+#include "control_order.h"
 
 #include <sys/wait.h>
 
@@ -77,40 +78,21 @@ void run() {
   client.accept_client();
   owner.send("engine");
   auto until = Clock::now() + std::chrono::milliseconds(qa::kIdleMs);
-  bool blank = false;
-  bool released = false;
-  bool script = false;
-  bool closing = false;
+  qa::ControlOrder order;
   while (Clock::now() < until) {
-    if (!closing && owner.readable(10)) {
+    if (!order.closing() && owner.readable(10)) {
       auto command = owner.receive(0);
-      if (command == "fixture") {
-        qa::check(blank && !released);
-        released = true;
-      } else if (command == "close") {
-        closing = true;
-      } else {
-        qa::check(command == "ping");
-      }
+      qa::check(order.command(command));
       until = Clock::now() + std::chrono::milliseconds(qa::kIdleMs);
       client.send(command);
     }
     if (!client.readable(10)) continue;
     auto event = client.receive(0);
-    if (event == "stopped") {
-      qa::check(closing);
+    qa::check(order.event(event));
+    if (order.stopped()) {
       child.wait_clean();
-      owner.send("stopped");
+      owner.send(event);
       return;
-    }
-    if (event == "blank") {
-      qa::check(!blank);
-      blank = true;
-    } else if (event == "script") {
-      qa::check(released && !script);
-      script = true;
-    } else {
-      qa::check(event == "pong" || event == "initialized");
     }
     owner.send(event);
   }

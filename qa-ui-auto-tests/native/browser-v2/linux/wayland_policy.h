@@ -29,6 +29,16 @@ inline Display display(const char* x11, const char* authority, const char* wayla
   return Display::X11;
 }
 
+// Weston is pinned to a single scale-1 output. Both the top level and the
+// browser must occupy the full buffer. Never use a cropped area as proof.
+constexpr int kWidth = 800;
+constexpr int kHeight = 500;
+
+constexpr bool covers_window(int width, int height, int x, int y, int child_width, int child_height) {
+  return width == kWidth && height == kHeight && x == 0 && y == 0 &&
+         child_width == width && child_height == height;
+}
+
 // One Views window on the CEF UI thread. No user or compositor close may
 // satisfy the supervisor's acknowledgement without its explicit close request.
 class WindowLifetime {

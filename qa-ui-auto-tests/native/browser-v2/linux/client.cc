@@ -1,5 +1,6 @@
 // Standalone C control only. The parent never supplies a URL, frame or script.
 #include "channel.h"
+#include "control_order.h"
 #include "network_policy.h"
 #include "wayland_window.h"
 
@@ -287,7 +288,14 @@ void release_fixture(cef_browser_t* browser) {
   drop(frame);
 }
 
-void run(qa::Channel& channel, cef_browser_t* browser) {
+void run(qa::Channel& channel) {
+  qa::ControlOrder order;
+  auto send = [&](std::string_view event) {
+    qa::check(order.event(event));
+    channel.send(event);
+  };
+  send("initialized");
+  auto* browser = create_blank();
   bool notified = false;
   bool script_sent = false;
   bool closing = false;
@@ -307,11 +315,11 @@ void run(qa::Channel& channel, cef_browser_t* browser) {
       const auto handle = host->get_window_handle(host);
       qa::check(handle && (!state.wayland || qa::views::ready(handle)));
       drop(host);
-      channel.send("blank");
+      send("blank");
       notified = true;
     }
     if (state.script && !script_sent && !closing) {
-      channel.send("script");
+      send("script");
       script_sent = true;
     }
     if (closing) {
@@ -320,8 +328,9 @@ void run(qa::Channel& channel, cef_browser_t* browser) {
     }
     if (!channel.readable(10)) continue;
     auto command = channel.receive(0);
+    qa::check(order.command(command));
     if (command == "ping") {
-      channel.send("pong");
+      send("pong");
     } else if (command == "fixture" && notified) {
       release_fixture(browser);
     } else if (command == "close") {
@@ -339,7 +348,7 @@ void run(qa::Channel& channel, cef_browser_t* browser) {
   qa::check(closing && state.closed && (!state.wayland || qa::views::destroyed()));
   drop(browser);
   cef_shutdown();
-  channel.send("stopped");
+  send("stopped");
 }
 
 void verify_abi() {
@@ -386,8 +395,7 @@ int main(int argc, char** argv) {
     qa::check(display != qa::Display::Invalid);
     state.wayland = display == qa::Display::Wayland;
     qa::check(initialize(args));
-    channel.send("initialized");
-    run(channel, create_blank());
+    run(channel);
     return 0;
   } catch (...) {
     std::fputs("CEF QA client refused the session\n", stderr);

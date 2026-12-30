@@ -359,3 +359,22 @@ In the same unprivileged Debian environment as the signed run, from the Linux ha
 [Worker census](../../qa-ui-auto-tests/native/browser-v2/linux/thread_evidence.py) takes two membership snapshots per process and checks the privileges, PID, network and user namespaces and filter population of each observed task against the leader. A single weaker worker, missing thread, changed identity or incomplete census blocks the fixture. The receipt includes counts and histograms. Neither a filter count nor a process title identifies an effective sandbox policy. Discrete samples cannot establish continuous coverage.
 
 The independent mapping checks observed the two expected system libraries in a synthetic control. A second control observed both live threads of an isolated Python process and rejected a missing observation. The combined development copy passed 131 unit checks before the installer input expansion. The final signed run, dynamic package report and integrated verification are pending. No platform decision changes.
+
+<a id="linux-views-order"></a>
+## Fixed control order and full-size Wayland content · 2026-12-30
+
+The preceding `cef-lifecycle8` capture recorded seven buffers per Wayland entry. Six in each series differed from the white reference in 305,012 bytes, including 142,708 inside the 16-pixel inset and 55,304 in the fourth channel. The other frame differed in 305,018 bytes. All extents were [0,0,800,500). This rules out a discrepancy confined to a thin border. The cause is unresolved.
+
+The next [Views delegate](../../qa-ui-auto-tests/native/browser-v2/linux/wayland_window.h) requests a frameless window and checks the full 800×500 DIP widget and browser bounds on the fixed scale-1 compositor. It keeps the owner, entire buffer, exact white reference and independent close criteria. The Wayland entry still refuses the fixed page. A QA control window is never a workbench surface.
+
+Both C++ entries now enforce [the same order](../../qa-ui-auto-tests/native/browser-v2/linux/control_order.h) after the authenticated handshake. Initialization and the blank acknowledgement precede any heartbeat. Each request requires a single response. The fixed document is eligible only after exactly three complete pairs and the separate controller decision. A script acknowledgement and final heartbeat precede close on that path. Empty controls can still close without a page. Invalid messages end the session. No URL or script argument is accepted.
+
+| Build output | Identity |
+| --- | --- |
+| Runtime inventory | 234 files, 1,607,038,497 bytes, SHA-256 `ffbe56073bc6634e994de371433b843f977588e92ab6996d27fac3c28983150c` |
+| Supervisor | `68bf8b7f956b24259ea93e0fcb14274738f0f23c3d0f2a96cceb1c85d39aedde` |
+| CEF client | `a37523247c80cec515b8dc00deabb2db74a334309079fb2ef1166be084b3211e` |
+| Base ZIP | 1,607,123,634 bytes, SHA-256 `2e91353b08ffe8f79096cb29f7edc4d57205bc91af8f531ae24f381415bef5fb` |
+| Update ZIP | 1,607,123,634 bytes, SHA-256 `d010ee3f959761746b680e5ca853358c2e9ff8d67974c065d8a8b525e57be359` |
+
+The first build refused a remapped system-library owner. The ordinary local user with the original UID view built the candidate and both disposable QA archives with unchanged system ownership checks. The three vendor images match the [previous candidate](#linux-gpu-early). Runtime, reproducibility, notices, admission and supervision need fresh evidence for this pin. No public signing or distribution took place.
