@@ -14,9 +14,17 @@ const help = {
   verified: "orchestration.stagedCopyNext",
 } as const;
 
-export function BackupStagedCopyChoice({ args }: { args: string }) {
+type Evidence = { args: string; closed?: boolean };
+
+export function BackupStagedCopyChoice({ args, closed }: Evidence) {
   const t = useT();
   const [result, setResult] = useState("");
+  const guidance = closed ? {
+    ...help,
+    blocked: "orchestration.closedCopyDenied",
+    applied: "orchestration.closedCopyApplied",
+    verified: "orchestration.closedCopyVerified",
+  } as const : help;
   return (
     <>
       <label className="block">{t("orchestration.journalLabel")}
@@ -24,22 +32,22 @@ export function BackupStagedCopyChoice({ args }: { args: string }) {
           onChange={(event) => setResult(event.target.value)}>
           <option value="">{t("orchestration.journalChoose")}</option>
           <option value="eligible">{t("orchestration.stagedCopyEligible")}</option>
-          <option value="blocked">{t("orchestration.stagedCopyBlocked")}</option>
+          <option value="blocked">{t(closed ? "orchestration.closedCopyBlocked" : "orchestration.stagedCopyBlocked")}</option>
           <option value="changed">{t("orchestration.journalChanged")}</option>
           <option value="incomplete">{t("orchestration.journalIncomplete")}</option>
           <option value="applied">{t("orchestration.journalApplied")}</option>
           <option value="verified">{t("orchestration.stagedCopyVerified")}</option>
         </select>
       </label>
-      {result === "eligible" && <SelectFamily args={args} />}
+      {result === "eligible" && <SelectFamily closed={closed} args={args} />}
       {Object.hasOwn(help, result) && <p role="status" data-testid="backup-copy-next">
-        {t(help[result as keyof typeof help])}
+        {t(guidance[result as keyof typeof help])}
       </p>}
     </>
   );
 }
 
-function SelectFamily({ args }: { args: string }) {
+function SelectFamily({ args, closed }: Evidence) {
   const t = useT();
   const [value, setValue] = useState("");
   const family = families.find((name) => name === value);
@@ -54,14 +62,14 @@ function SelectFamily({ args }: { args: string }) {
           <option value="rolling">{t("orchestration.stagedCopyNew")}</option>
         </select>
       </label>
-      {family && <SelectFile args={args} family={family} key={family} />}
+      {family && <SelectFile closed={closed} args={args} family={family} key={family} />}
     </>
   );
 }
 
-type Selection = { args: string; family: Family };
+type Selection = Evidence & { family: Family };
 
-function SelectFile({ args, family }: Selection) {
+function SelectFile({ args, closed, family }: Selection) {
   const t = useT();
   const [value, setValue] = useState("");
   const selected = names.find((name) => name === value);
@@ -74,12 +82,12 @@ function SelectFile({ args, family }: Selection) {
           {names.map((name) => <option key={name} value={name}>{name}</option>)}
         </select>
       </label>
-      {selected && <Confirm key={selected} family={family} name={selected} args={args} />}
+      {selected && <Confirm closed={closed} key={selected} family={family} name={selected} args={args} />}
     </>
   );
 }
 
-function Confirm({ args, family, name }: Selection & { name: string }) {
+function Confirm({ args, closed, family, name }: Selection & { name: string }) {
   const t = useT();
   const [both, setBoth] = useState(false);
   const [members, setMembers] = useState(false);
@@ -100,12 +108,12 @@ function Confirm({ args, family, name }: Selection & { name: string }) {
       <label className="flex min-h-6 items-start gap-2">
         <input className="taomni-checkbox" type="checkbox" data-testid="backup-copy-members" checked={members}
           disabled={!both} onChange={(event) => { setMembers(event.target.checked); setJournal(false); setHistory(false); }} />
-        {t("orchestration.stagedCopyMembers")}
+        {t(closed ? "orchestration.closedCopyMembers" : "orchestration.stagedCopyMembers")}
       </label>
       <label className="flex min-h-6 items-start gap-2">
         <input className="taomni-checkbox" type="checkbox" data-testid="backup-copy-journal" checked={journal}
           disabled={!members} onChange={(event) => { setJournal(event.target.checked); setHistory(false); }} />
-        {t("orchestration.stageGroupJournal")}
+        {t(closed ? "orchestration.closedCopyJournal" : "orchestration.stageGroupJournal")}
       </label>
       <label className="flex min-h-6 items-start gap-2">
         <input className="taomni-checkbox" type="checkbox" data-testid="backup-copy-history" checked={history}
@@ -115,7 +123,9 @@ function Confirm({ args, family, name }: Selection & { name: string }) {
       {both && members && journal && history && <div className="space-y-2" role="status" data-testid="backup-copy-apply">
         <p>{t("orchestration.stagedCopyApply")}</p>
         <code className="block select-text break-all">
-          {"taomni-cli orchestration profile-privacy --protect-staged-copy" + args + " --family " + family
+          {"taomni-cli orchestration profile-privacy "
+            + (closed ? "--protect-closed-copy" + args + " --verified-cleanup-complete" : "--protect-staged-copy" + args)
+            + " --family " + family
             + " --agent-file " + name + " --bytes <bytes> --verified-both-families --verified-all-members"
             + ' --verified-original-journal --verified-read-only-history --profile-dir "<data-directory>"'
             + " --confirm-review <review> --json"}

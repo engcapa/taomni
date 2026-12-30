@@ -118,6 +118,8 @@ const BLOCKED: &str = concat!(
     "use --agent-published-members. If either control is missing, stop using these commands. ",
     "Only if the original committed journal remains and both the intent and staging are absent, ",
     "preserve independent evidence and use --agent-closed-members --commit-sha256 <trusted-digest>. ",
+    "If prior or rolling Agent files also have read sharing, first inspect --closed-copies <id> ",
+    "only with independently retained commit, stage and final cleanup records. ",
     "If the instruction is gone and staging remains, check both Agent backup families using ",
     "--staged-copies <id> with the same independent records and counts before numbered files. ",
     "After the previous and rolling Agent copies are private, check shared numbered Agent files. ",

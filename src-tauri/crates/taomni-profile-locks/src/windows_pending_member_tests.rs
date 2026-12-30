@@ -234,3 +234,6 @@ mod ordinal_tests;
 
 #[path = "windows_pending_copy_tests.rs"]
 mod copies;
+
+#[path = "windows_cleaned_copy_tests.rs"]
+mod cleaned;

@@ -1,5 +1,6 @@
 // Offline instructions only. The window receives no profile, digest,
 // witness file, privilege, restore command or persistent selection.
+import { BackupClosedCopies } from "./BackupClosedCopies";
 import { useState } from "react";
 import { useT } from "../../../lib/i18n";
 
@@ -53,6 +54,7 @@ export function BackupClosedGuide() {
         <select className="taomni-input w-full" data-testid="backup-closed-source" value={source}
           onChange={(event) => { resetPreview(""); setSource(event.target.value); }}>
           <option value="">{t("orchestration.closedChoose")}</option>
+          <option value="families">{t("orchestration.closedCopySource")}</option>
           <option value="record">{t("orchestration.closedDigest")}</option>
           <option value="journal">{t("orchestration.closedJournal")}</option>
           <option value="unknown">{t("orchestration.closedNoProof")}</option>
@@ -61,6 +63,7 @@ export function BackupClosedGuide() {
       {source === "unknown" && <p className="text-ui-warning" role="alert" data-testid="backup-closed-stop">
         {t("orchestration.closedStop")}
       </p>}
+      {source === "families" && <BackupClosedCopies />}
       {possible && <>
         {source === "journal" && <>
           <p>{t("orchestration.closedPowerShell")}</p>

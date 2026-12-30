@@ -47,3 +47,6 @@ cargo test --locked -p taomni-profile-locks --lib r1051_ -- --test-threads=1 2>&
 grep -Fx 'test committed_journal::staged_copies::tests::r1051_published_and_previous_files_keep_the_original_rotation_order_and_exact_budget ... ok' ../evidence/staged-copy-rules.log
 grep -Fx 'test committed_journal::staged_copies::tests::r1051_equal_file_names_and_bytes_still_require_one_exact_read_shared_role ... ok' ../evidence/staged-copy-rules.log
 grep -F 'test result: ok. 2 passed; 0 failed; 0 ignored' ../evidence/staged-copy-rules.log
+cargo test --locked -p taomni-profile-locks --lib r1141_ -- --test-threads=1 2>&1 | tee ../evidence/after-cleanup-copy-rules.log
+grep -Fx 'test committed_journal::staged_copies::tests::r1141_after_cleanup_requires_the_exact_original_inventory_and_three_distinct_records ... ok' ../evidence/after-cleanup-copy-rules.log
+grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/after-cleanup-copy-rules.log

@@ -348,7 +348,7 @@ impl Prepared {
         // primaries throughout the two possible transitions. Do not
         // change the original cleanup path for larger historical sets.
         let eligible = || -> Option<()> {
-            if !direct || StagePrefix::from_plan(&plan, 1).is_none() {
+            if !direct || (self.manifest.len() != 1 && StagePrefix::from_plan(&plan, 1).is_none()) {
                 return None;
             }
             let mut budget = LIMIT.checked_sub(32 * REMAINDER_LIMIT)?;

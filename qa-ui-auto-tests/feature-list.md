@@ -14241,6 +14241,22 @@ controls:
   selector: '[data-testid="backup-remainder-next"]'
   kind: display
   optional: true
+- id: backup-closed-copies
+  selector: '[data-testid="backup-closed-copies"]'
+  kind: display
+  optional: true
+- id: backup-closed-count
+  selector: '[data-testid="backup-closed-count"]'
+  kind: interactive
+  optional: true
+- id: backup-closed-cleared
+  selector: '[data-testid="backup-closed-cleared"]'
+  kind: interactive
+  optional: true
+- id: backup-closed-preview
+  selector: '[data-testid="backup-closed-preview"]'
+  kind: display
+  optional: true
 - id: backup-closed-guide
   selector: '[data-testid="backup-closed-guide"]'
   kind: display
@@ -24474,6 +24490,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1141–R1145 的 TC-AGENT-259 检查完整清理后的两代 Windows Agent 备份、三份独立凭据、文件与原始数量重选、未知结果和逐项权限复核。保留已有编号及残余暂存入口。实际权限、撤销、同源 CLI 和重启另验。
 
 R1131–R1135 的 TC-AGENT-257 核对单个拣选或还原标记、可选自动合并树、原始审批与类型变化。TC-AGENT-204、212、216 保留。另验真实 Unix 工作树、清理前操作标记、文件身份变化及每一侧单独保全。
 

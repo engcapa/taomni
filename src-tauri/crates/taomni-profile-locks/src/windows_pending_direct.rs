@@ -161,14 +161,24 @@ impl Direct {
     /// The callback receives only completed, verified transitions. It
     /// cannot choose a path, change the order, retry or issue a ticket.
     pub fn finish_cleanup(
+        self,
+        observed: impl FnMut(&str, usize, [u8; 32]) -> io::Result<()>,
+    ) -> io::Result<()> {
+        self.finish_recorded(observed).map(drop)
+    }
+
+    /// The caller can publish this final receipt only after the last
+    /// primary and both empty directories have been disposed. No observer
+    /// or interrupted prefix can acquire the final value.
+    pub fn finish_recorded(
         mut self,
         mut observed: impl FnMut(&str, usize, [u8; 32]) -> io::Result<()>,
-    ) -> io::Result<()> {
+    ) -> io::Result<(String, [u8; 32])> {
         let owner = Owner::open(&self.path)?;
         let volume = identified(&owner.profile.pin.dir.handle, true)?.volume_serial_number;
         let all = pending_primaries(&self.plan).ok_or_else(unsafe_object)?;
         let mut left = LIMIT;
-        if !(2..=3).contains(&all.len())
+        if !(1..=3).contains(&all.len())
             || all.len() != self.manifest.len()
             || self
                 .package
@@ -216,7 +226,18 @@ impl Direct {
             }
         }
         pair()?;
+        let completed = copies::completion(self.commit, self.record, all.len())?;
+        let proof = self.group(&owner, volume, completed, &mut left)?;
+        if [self.commit, self.record, self.initial, completed, [0; 32]].contains(&proof) {
+            return Err(unsafe_object());
+        }
+        pair()?;
         self.package
-            .finish_original(&owner, volume, &self.manifest, &mut left)
+            .finish_original(&owner, volume, &self.manifest, &mut left)?;
+        if present(&self.path.join(STAGED))? || present(&self.path.join(INTENT))? {
+            return Err(unsafe_object());
+        }
+        pair()?;
+        Ok((self.plan.id, proof))
     }
 }

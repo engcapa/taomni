@@ -209,3 +209,77 @@ it("preserves the IME candidate, returns focus on Escape and invalidates each ol
   expect(screen.queryByTestId("backup-journal-toggle")).toBeNull();
   expect(controls.invoke).not.toHaveBeenCalled();
 });
+
+const copy = (name: string) => screen.getByTestId("backup-copy-" + name);
+const pickCopy = (name: string, value: string) => fireEvent.change(copy(name), { target: { value } });
+function completed(count: string) {
+  render(<BackupPreviousAgents />);
+  start();
+  choose("source", "families");
+  choose("count", count);
+  expect(missing("preview")).toBeNull();
+  expect(missing("command")).toBeNull();
+  tick("cleared");
+}
+
+it.each(["1", "2", "3"])("binds each independent closed-copy check to %s original files", (count) => {
+  completed(count);
+  expect(field("copies")).toHaveTextContent("agent-cleanup-<id>.sha256");
+  expect(field("copies")).toHaveTextContent("scope=closed-copy");
+  expect(field("preview")).toHaveTextContent("--closed-copies <id> --staged-files " + count
+    + " --commit-sha256 <original> --stage-sha256 <paired> --cleanup-sha256 <completed> --verified-independent-record");
+  expect(field("preview")).not.toHaveTextContent("--tail-sha256");
+  expect(field("preview")).not.toHaveTextContent("--confirm-review");
+  expect(within(field("guide")).queryByRole("textbox")).toBeNull();
+  pickCopy("result", "eligible");
+  pickCopy("family", "previous");
+  pickCopy("file", "orchestration.db-wal");
+  expect(copy("history")).toBeDisabled();
+  for (const name of ["both", "members", "journal", "history"]) {
+    expect(screen.queryByTestId("backup-copy-apply")).toBeNull();
+    fireEvent.click(copy(name));
+  }
+  expect(copy("apply")).toHaveTextContent("--protect-closed-copy <id> --staged-files " + count);
+  expect(copy("apply")).toHaveTextContent("--verified-independent-record --verified-cleanup-complete --family previous");
+  expect(copy("apply")).toHaveTextContent("--agent-file orchestration.db-wal --bytes <bytes>");
+  expect(copy("apply")).toHaveTextContent("--confirm-review <review> --json");
+  expect(copy("apply")).not.toHaveTextContent("--protect-staged-copy");
+  pickCopy("family", "rolling");
+  expect(copy("file")).toHaveValue("");
+  expect(screen.queryByTestId("backup-copy-apply")).toBeNull();
+  pickCopy("file", "orchestration.db");
+  expect(copy("both")).not.toBeChecked();
+  choose("count", count === "2" ? "3" : "2");
+  expect(field("cleared")).not.toBeChecked();
+  expect(missing("preview")).toBeNull();
+  expect(screen.queryByTestId("backup-copy-result")).toBeNull();
+  expect(controls.invoke).not.toHaveBeenCalled();
+});
+
+it("keeps closed recovery, incomplete results and original numbered evidence distinct", () => {
+  completed("3");
+  pickCopy("result", "blocked");
+  expect(copy("next")).toHaveTextContent("Stop and retain the original journal");
+  pickCopy("result", "applied");
+  expect(copy("next")).toHaveTextContent("cleanupAttested=true");
+  pickCopy("result", "verified");
+  expect(copy("next")).toHaveTextContent("--agent-closed-members");
+  expect(copy("next")).not.toHaveTextContent("--staged-ordinals");
+  pickCopy("result", "incomplete");
+  expect(screen.queryByTestId("backup-copy-apply")).toBeNull();
+  tick("cleared");
+  expect(missing("preview")).toBeNull();
+  tick("cleared");
+  expect(copy("result")).toHaveValue("");
+  act(() => setLocale("zh-CN"));
+  expect(field("copies")).toHaveTextContent("部分清理的记录不能代替最终记录");
+  choose("source", "record");
+  expect(missing("copies")).toBeNull();
+  expect(field("command")).toHaveTextContent("--agent-closed-members");
+  choose("source", "families");
+  expect(field("count")).toHaveValue("");
+  expect(missing("cleared")).toBeNull();
+  act(() => vault.setState({ state: "locked" }));
+  expect(missing("guide")).toBeNull();
+  expect(controls.invoke).not.toHaveBeenCalled();
+});

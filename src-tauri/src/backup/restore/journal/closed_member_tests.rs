@@ -218,3 +218,6 @@ fn native_agent_commit_record_never_overwrites_an_existing_receipt_or_creates_a_
     apply_pending_restore(&profile).unwrap();
     assert_eq!(read_private(&path, 65).unwrap(), b"already exists");
 }
+
+#[path = "closed_copy_tests.rs"]
+mod cleaned;

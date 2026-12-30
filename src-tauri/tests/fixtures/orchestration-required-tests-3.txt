@@ -1,4 +1,6 @@
 backup::restore::journal::pending_stage::tests::r1051_any_shared_agent_copy_stops_the_restart_before_rewriting_the_source_record
+backup::restore::journal::pending_stage::tests::r1141_after_cleanup_checks_both_families_before_the_original_journal_can_change
+backup::restore::journal::pending_stage::tests::r1141_final_cleanup_records_use_separate_names_and_never_authorize_a_missing_or_pruned_prefix
 orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::sources::r1061_a_prose_preview_cannot_be_relabelled_as_a_source_grant_or_change_the_order
 orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::sources::r1061_exact_file_kinds_and_original_workspace_are_required_before_each_picker
 orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::sources::r1061_no_legacy_or_incomplete_source_review_can_authorize_a_file_group

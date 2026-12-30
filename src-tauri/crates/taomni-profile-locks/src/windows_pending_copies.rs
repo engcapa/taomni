@@ -2,7 +2,7 @@
 //! may be reviewed. The numbered, active and staging objects remain
 //! read-only witnesses and have their own independent routes.
 use super::*;
-use crate::committed_journal::staged_copies::{complete, protected};
+use crate::committed_journal::staged_copies::{closed_records, complete, protected};
 use ordinal::Custody;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -53,15 +53,84 @@ pub fn review_pending_copies(
     selected: Option<&CopyMember>,
     confirm: impl FnOnce(&CopiesReview, &[u8]) -> bool,
 ) -> io::Result<Option<CopiesReview>> {
-    let (mut journal, guard, layout) =
+    let (journal, guard, layout) =
         Custody::pin(path, commit, stage, cleared, tail, Inspection::Copies)?;
     let stable = guard.evidence(&journal)?;
+    protect(
+        journal,
+        cleared,
+        stable,
+        selected,
+        confirm,
+        |journal, stable| {
+            guard.verify(journal, stable)?;
+            guard.remaining(layout)
+        },
+    )
+}
+
+// Bind the former package through the exact original record, and keep a
+// new purpose separate from the complete and partial package proofs.
+pub(super) fn completion(commit: [u8; 32], stage: [u8; 32], files: usize) -> io::Result<[u8; 32]> {
+    group::records(commit, stage, None)?;
+    if !(1..=3).contains(&files) {
+        return Err(unsafe_object());
+    }
+    let mut h = Sha256::new();
+    h.update(b"taomni.agent.original.staging.absent.v1\0");
+    h.update([files as u8]);
+    h.update(commit);
+    h.update(stage);
+    Ok(h.finalize().into())
+}
+
+/// Only the exact post-cleanup site with all three independent records
+/// can offer a family review. Never derive the missing record on restart.
+pub fn review_closed_copies(
+    path: &Path,
+    commit: [u8; 32],
+    stage: [u8; 32],
+    completed: [u8; 32],
+    selected: Option<&CopyMember>,
+    confirm: impl FnOnce(&CopiesReview, &[u8]) -> bool,
+) -> io::Result<Option<CopiesReview>> {
+    group::records(commit, stage, Some(completed))?;
+    let journal = Journal::pin(path, Stage::Closed(commit), Inspection::Copies)?;
+    let files = pending_primaries(&journal.plan)
+        .ok_or_else(unsafe_object)?
+        .len();
+    if !closed_records(files, commit, stage, completed) {
+        return Err(unsafe_object());
+    }
+    let package = completion(commit, stage, files)?;
+    let mut stable = b"taomni.agent.closed.copies.v1\0".to_vec();
+    for digest in [commit, stage, completed] {
+        stable.extend_from_slice(&digest);
+    }
+    protect(journal, files, stable, selected, confirm, |journal, _| {
+        let mut left = LIMIT;
+        if binding::verify_mode(journal, commit, package, &mut left)? != completed
+            || journal.verify_budget(left)?.is_some()
+        {
+            return Err(unsafe_object());
+        }
+        Ok(Vec::new())
+    })
+}
+
+fn protect(
+    mut journal: Journal,
+    cleared: usize,
+    stable: Vec<u8>,
+    selected: Option<&CopyMember>,
+    confirm: impl FnOnce(&CopiesReview, &[u8]) -> bool,
+    verify: impl Fn(&Journal, &[u8]) -> io::Result<Vec<Member>>,
+) -> io::Result<Option<CopiesReview>> {
     let approved = journal.snapshot(None)?;
-    guard.verify(&journal, &stable)?;
     let mut view = CopiesReview {
         numbered: journal.review()?,
         cleared,
-        remaining: guard.remaining(layout)?,
+        remaining: verify(&journal, &stable)?,
         copies: files(&journal)?,
     };
     if view.numbered.members.is_empty() || journal.snapshot(None)? != approved {
@@ -82,22 +151,22 @@ pub fn review_pending_copies(
         return Ok(None);
     }
     let (target, expected) = choice.ok_or_else(unsafe_object)?;
-    guard.verify(&journal, &stable)?;
-    if journal.snapshot(None)? != approved {
+    if verify(&journal, &stable)? != view.remaining || journal.snapshot(None)? != approved {
         return Err(unsafe_object());
     }
     let unchanged = journal.snapshot_for(None, Some(target))?;
     families::reopen(&mut journal, target)?;
-    guard.verify(&journal, &stable)?;
-    if journal.snapshot(None)? != approved || files(&journal)? != view.copies {
+    if verify(&journal, &stable)? != view.remaining
+        || journal.snapshot(None)? != approved
+        || files(&journal)? != view.copies
+    {
         return Err(unsafe_object());
     }
     families::protect(&mut journal, target)?;
-    guard.verify(&journal, &stable)?;
-    if journal.snapshot_for(None, Some(target))? != unchanged
+    if verify(&journal, &stable)? != view.remaining
+        || journal.snapshot_for(None, Some(target))? != unchanged
         || files(&journal)? != expected
         || journal.review()? != view.numbered
-        || guard.remaining(layout)? != view.remaining
     {
         return Err(unsafe_object());
     }

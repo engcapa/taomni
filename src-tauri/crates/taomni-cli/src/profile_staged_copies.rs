@@ -9,6 +9,8 @@ use super::{
 
 const INSPECT: &str = "--staged-copies";
 const APPLY: &str = "--protect-staged-copy";
+const FINISHED: &str = "--closed-copies";
+const PROTECT_FINISHED: &str = "--protect-closed-copy";
 
 #[derive(Debug, PartialEq)]
 struct Selection<'a> {
@@ -22,11 +24,76 @@ struct Selection<'a> {
 struct Action<'a> {
     profile: &'a str,
     records: Records<'a>,
+    cleanup: Option<[u8; 32]>,
     selected: Option<Selection<'a>>,
 }
 
+fn completed(args: &[String]) -> Option<(Records<'_>, [u8; 32])> {
+    let [
+        mode,
+        id,
+        count,
+        original,
+        a,
+        commit,
+        b,
+        stage,
+        c,
+        end,
+        proof,
+        suffix @ ..,
+    ] = args
+    else {
+        return None;
+    };
+    if !matches!(mode.as_str(), FINISHED | PROTECT_FINISHED)
+        || !super::previous::valid(id)
+        || count != "--staged-files"
+        || a != "--commit-sha256"
+        || b != "--stage-sha256"
+        || c != "--cleanup-sha256"
+        || proof != "--verified-independent-record"
+        || commit == stage
+        || commit == end
+        || stage == end
+    {
+        return None;
+    }
+    let original = super::staged_remainder::count(original, 1, 3)?;
+    let write = mode == PROTECT_FINISHED;
+    let args = if write {
+        let [verify, rest @ ..] = suffix else {
+            return None;
+        };
+        if verify != "--verified-cleanup-complete" {
+            return None;
+        }
+        rest
+    } else {
+        suffix
+    };
+    Some((
+        Records {
+            id,
+            original,
+            cleared: original,
+            commit: digest(commit)?,
+            stage: digest(stage)?,
+            tail: None,
+            write,
+            args,
+        },
+        digest(end)?,
+    ))
+}
+
 fn option(args: &[String]) -> Option<Action<'_>> {
-    let records = records(args, INSPECT, APPLY)?;
+    let (records, cleanup) = if matches!(args.first()?.as_str(), FINISHED | PROTECT_FINISHED) {
+        let (info, completed) = completed(args)?;
+        (info, Some(completed))
+    } else {
+        (records(args, INSPECT, APPLY)?, None)
+    };
     let (profile, selected) = if records.write {
         let [
             a,
@@ -83,6 +150,7 @@ fn option(args: &[String]) -> Option<Action<'_>> {
     absolute(profile).then_some(Action {
         profile,
         records,
+        cleanup,
         selected,
     })
 }
@@ -92,7 +160,12 @@ fn ticket(action: &Action<'_>, family: &str, name: &str, size: u64, proof: &[u8]
     use sha2::{Digest, Sha256};
     let mut h = Sha256::new();
     let records = &action.records;
-    h.update(b"taomni.profile-privacy.staged-copy.v1\0");
+    if let Some(cleanup) = action.cleanup {
+        h.update(b"taomni.profile-privacy.closed-copy.v1\0");
+        h.update(cleanup);
+    } else {
+        h.update(b"taomni.profile-privacy.staged-copy.v1\0");
+    }
     h.update([records.original as u8, records.cleared as u8]);
     h.update(records.commit);
     h.update(records.stage);
@@ -125,7 +198,7 @@ mod windows {
     use serde_json::{Value, json};
     use std::path::Path;
     use taomni_profile_locks::windows_private_files::pending_agent_restore::{
-        CopiesReview, CopyFamily, CopyMember, review_pending_copies,
+        CopiesReview, CopyFamily, CopyMember, review_closed_copies, review_pending_copies,
     };
 
     fn display(action: &Action<'_>, view: &CopiesReview, proof: Option<&[u8]>) -> Value {
@@ -166,31 +239,46 @@ mod windows {
         };
         let mut preview = None;
         let mut attempted = false;
-        let result = review_pending_copies(
-            Path::new(action.profile),
-            input.commit,
-            input.stage,
-            input.cleared,
-            input.tail,
-            choice.as_ref(),
-            |view, evidence| {
-                if view.numbered.id != input.id
-                    || view.cleared != input.cleared
-                    || view.remaining.len() + view.cleared != input.original
-                {
-                    return false;
-                }
-                if let Some(row) = &action.selected {
-                    attempted =
-                        row.token == ticket(&action, row.family, row.name, row.size, evidence);
-                    return attempted;
-                }
-                preview = Some(display(&action, view, Some(evidence)));
-                false
-            },
-        );
+        let confirm = |view: &CopiesReview, evidence: &[u8]| {
+            if view.numbered.id != input.id
+                || view.cleared != input.cleared
+                || view.remaining.len() + view.cleared != input.original
+            {
+                return false;
+            }
+            if let Some(row) = &action.selected {
+                attempted = row.token == ticket(&action, row.family, row.name, row.size, evidence);
+                return attempted;
+            }
+            preview = Some(display(&action, view, Some(evidence)));
+            false
+        };
+        let profile = Path::new(action.profile);
+        let result = if let Some(cleanup) = action.cleanup {
+            review_closed_copies(
+                profile,
+                input.commit,
+                input.stage,
+                cleanup,
+                choice.as_ref(),
+                confirm,
+            )
+        } else {
+            review_pending_copies(
+                profile,
+                input.commit,
+                input.stage,
+                input.cleared,
+                input.tail,
+                choice.as_ref(),
+                confirm,
+            )
+        };
         let (current, applied) = match (result, preview, choice) {
             (Err(_), _, _) if attempted => return failure("PROTECTION_INCOMPLETE_REVIEW_AGAIN", 6),
+            (Err(_), _, _) if action.cleanup.is_some() => {
+                return failure("CLOSED_COPIES_UNSAFE_OR_BUSY", 3);
+            }
             (Err(_), _, _) => return failure("STAGED_COPIES_UNSAFE_OR_BUSY", 3),
             (Ok(None), Some(row), None) => (row, false),
             (Ok(None), _, _) => return failure("PROFILE_REVIEW_CHANGED", 4),
@@ -205,20 +293,28 @@ mod windows {
             }
             _ => return failure("PROTECTION_INCOMPLETE_REVIEW_AGAIN", 6),
         };
-        emit_json_and_exit(
-            &json!({
-                "ok":true,"scope":"staged-copy","applied":applied,"current":current,
-                "intentAbsent":true,"committed":true,"commitMatched":true,"stageMatched":true,
-                "tailMatched":input.tail.is_some(),"activeMatched":true,"originalsMatched":true,
-                "independentRecordAttested":true,"membersAttested":applied,"readOnlyHistoryAttested":applied,
-                "familiesAttested":applied,"stagedChanged":false,"numberedChanged":false,
-                "restoreAuthorized":false,"filesMoved":false,"filesRemoved":false
-            }),
-            0,
-        )
+        let mut response = json!({
+            "ok":true,"scope":"staged-copy","applied":applied,"current":current,
+            "intentAbsent":true,"committed":true,"commitMatched":true,"stageMatched":true,
+            "tailMatched":input.tail.is_some(),"activeMatched":true,"originalsMatched":true,
+            "independentRecordAttested":true,"membersAttested":applied,"readOnlyHistoryAttested":applied,
+            "familiesAttested":applied,"stagedChanged":false,"numberedChanged":false,
+            "restoreAuthorized":false,"filesMoved":false,"filesRemoved":false
+        });
+        if action.cleanup.is_some() {
+            response["scope"] = json!("closed-copy");
+            response["cleanupMatched"] = json!(true);
+            response["stagingAbsent"] = json!(true);
+            response["cleanupAttested"] = json!(applied);
+        }
+        emit_json_and_exit(&response, 0)
     }
 }
 
 #[cfg(test)]
 #[path = "profile_staged_copies_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "profile_closed_copies_tests.rs"]
+mod completed_tests;

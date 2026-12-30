@@ -61,10 +61,15 @@ fn failure(code: &str, status: u8) -> ExitCode {
 }
 
 pub(super) fn run(args: &[String]) -> ExitCode {
-    if args
-        .first()
-        .is_some_and(|s| matches!(s.as_str(), "--staged-copies" | "--protect-staged-copy"))
-    {
+    if args.first().is_some_and(|s| {
+        matches!(
+            s.as_str(),
+            "--staged-copies"
+                | "--protect-staged-copy"
+                | "--closed-copies"
+                | "--protect-closed-copy"
+        )
+    }) {
         return staged_copies::run(args);
     }
     if args

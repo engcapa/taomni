@@ -359,3 +359,6 @@ fn windows_cli_pending_copies_require_the_original_prefix_proof_and_current_snap
     verify(1, true);
     verify(2, true);
 }
+
+#[path = "common/closed_copies.rs"]
+mod cleaned;

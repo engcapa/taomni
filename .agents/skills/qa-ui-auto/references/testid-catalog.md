@@ -7300,6 +7300,10 @@
 - `[data-testid="backup-remainder-original"]` — interactive [optional] — F-BACKUP-1.backup-remainder-original
 - `[data-testid="backup-remainder-history"]` — interactive [optional] — F-BACKUP-1.backup-remainder-history
 - `[data-testid="backup-remainder-next"]` — display [optional] — F-BACKUP-1.backup-remainder-next
+- `[data-testid="backup-closed-copies"]` — display [optional] — F-BACKUP-1.backup-closed-copies
+- `[data-testid="backup-closed-count"]` — interactive [optional] — F-BACKUP-1.backup-closed-count
+- `[data-testid="backup-closed-cleared"]` — interactive [optional] — F-BACKUP-1.backup-closed-cleared
+- `[data-testid="backup-closed-preview"]` — display [optional] — F-BACKUP-1.backup-closed-preview
 - `[data-testid="backup-closed-guide"]` — display [optional] — F-BACKUP-1.backup-closed-guide
 - `[data-testid="backup-closed-source"]` — interactive [optional] — F-BACKUP-1.backup-closed-source
 - `[data-testid="backup-closed-stop"]` — display [optional] — F-BACKUP-1.backup-closed-stop

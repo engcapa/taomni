@@ -96,6 +96,21 @@ pub(crate) fn protected(rows: &[CopyMember], chosen: CopyMember) -> Option<Vec<C
     Some(after)
 }
 
+// The final cleanup record is a different authority from a removal
+// prefix. The original staging inventory must have been fully disposed.
+pub(crate) fn closed_records(
+    count: usize,
+    commit: [u8; 32],
+    stage: [u8; 32],
+    cleanup: [u8; 32],
+) -> bool {
+    (1..=3).contains(&count)
+        && ![commit, stage, cleanup].contains(&[0; 32])
+        && commit != stage
+        && commit != cleanup
+        && stage != cleanup
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -179,5 +194,23 @@ mod tests {
             )
             .is_none()
         );
+    }
+
+    #[test]
+    fn r1141_after_cleanup_requires_the_exact_original_inventory_and_three_distinct_records() {
+        let keys = [[1; 32], [2; 32], [3; 32]];
+        for count in 0..=4 {
+            assert_eq!(
+                closed_records(count, keys[0], keys[1], keys[2]),
+                (1..=3).contains(&count)
+            );
+            for i in 0..3 {
+                for wrong in [[0; 32], keys[(i + 1) % 3], keys[(i + 2) % 3]] {
+                    let mut changed = keys;
+                    changed[i] = wrong;
+                    assert!(!closed_records(count, changed[0], changed[1], changed[2]));
+                }
+            }
+        }
     }
 }
