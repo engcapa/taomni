@@ -80,7 +80,11 @@ impl Pending {
 // Follow only the original series, retaining the exact order of every
 // appointment and actual activation. current() bounds recursion to seven.
 impl Plan {
-    fn preceding(&self, store: &OrchestrationStore, expected: &mut Vec<Event>) -> Result<()> {
+    pub(super) fn preceding(
+        &self,
+        store: &OrchestrationStore,
+        expected: &mut Vec<Event>,
+    ) -> Result<()> {
         let series = self.series.as_ref().ok_or_else(invalid)?;
         let row = series.current()?;
         if self.approval
@@ -141,7 +145,7 @@ impl Plan {
         Ok(())
     }
 
-    fn verify_series(&self, store: &OrchestrationStore, provider: &str) -> Result<()> {
+    pub(super) fn verify_series(&self, store: &OrchestrationStore, provider: &str) -> Result<()> {
         let mut expected = Vec::new();
         self.preceding(store, &mut expected)?;
         history(

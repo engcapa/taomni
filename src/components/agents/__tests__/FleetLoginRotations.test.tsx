@@ -347,6 +347,15 @@ it("validates the ordered generation and exact amounts, dates and distinct appro
   const valid = (logins: typeof rows) => validLocalOffer({ ...offer, logins }, terms, 3, false, "codex", runId, true, true);
   const boundary = rows[0].expiresAtMs;
   expect(valid([rows[0], { ...rows[1], approvedStartMs: boundary }])).toBe(true);
+  const seriesApproval = { approvedAtMs: rows[1].scheduledAtMs!, position: 1, total: 2 };
+  const approved = { ...rows[1], approvedStartMs: boundary, seriesApproval };
+  expect(valid([rows[0], approved])).toBe(true);
+  expect(valid([rows[0], { ...rows[1], seriesApproval }])).toBe(false);
+  for (const patch of [{ position: 0 }, { total: 1 }, { total: 8 }, { total: 1.1 }, { position: 2 },
+    { approvedAtMs: seriesApproval.approvedAtMs - 1 }, { approvedAtMs: seriesApproval.approvedAtMs + 1 },
+    { approvedAtMs: 1, position: 3 }, { ref: "secret" }]) {
+    expect(valid([rows[0], { ...approved, seriesApproval: { ...seriesApproval, ...patch } }])).toBe(false);
+  }
   expect(valid([{ ...rows[0], approvedStartMs: boundary }, rows[1]])).toBe(false);
   for (const value of [null, undefined, 0, boundary - 1, boundary + 1, String(boundary), rows[1].activatedAtMs]) {
     const invalid = Object.assign({}, rows[1], { approvedStartMs: value });
@@ -380,5 +389,29 @@ it("expires all approvals together without authorizing any provider login change
   expect(el("budget-renew")).toBeDisabled();
   expect(el("local-period-error")).toHaveTextContent("Could not verify this login history");
   expect(actions().at(-1).type).toBe("cancel");
+  expect(writes()).toHaveLength(0);
+});
+
+it("completes a paid pair with no outstanding authority after an earlier appointment outside the budget", async () => {
+  example("runs-projects-rotations&approvedWindow=complete");
+  await open();
+  expect(el("account-logins")).toHaveTextContent("Series approved 2019-12-01T00:00:00.000Z · replacement 2 of 2");
+  expect(el("account-logins")).not.toHaveTextContent("still scheduled");
+  grant();
+  click("budget-renew-confirm");
+  click("budget-renew");
+  await waitFor(() => expect(absent("budget-renew")).toBeNull());
+  expect(writes()[0].subscriptionBoundary.rotationConsents[1].seriesApproval)
+    .toEqual({ approvedAtMs: Date.UTC(2019, 11, 1), position: 2, total: 2 });
+});
+
+it("withdraws a ticket that claims a later original approval for the first replacement", async () => {
+  example("runs-projects-rotations&approvedWindow=altered");
+  await select();
+  enter();
+  click("login-period-check");
+  expect(await ready("local-period-error")).toHaveTextContent("Could not verify this login history");
+  expect(actions().at(-1).type).toBe("cancel");
+  expect(absent("account-logins")).toBeNull();
   expect(writes()).toHaveLength(0);
 });

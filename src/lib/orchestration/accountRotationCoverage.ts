@@ -9,6 +9,7 @@ export type FundedLogin = {
   credentialGeneration: string;
   scheduledAtMs: number | null;
   approvedStartMs?: number;
+  seriesApproval?: { approvedAtMs: number; position: number; total: number };
   activatedAtMs: number | null;
   expiresAtMs: number;
   firstUseMs: number;
@@ -27,7 +28,23 @@ const time = (value: number | null): value is number =>
   value !== null && Number.isSafeInteger(value) && value >= 0 && value <= 8.64e15;
 const within = (count: number, upper: number) => Number.isSafeInteger(count) && count > 0 && count <= upper;
 
+function seriesFollows(row: FundedLogin, previous: FundedLogin | undefined) {
+  const prior = previous?.seriesApproval;
+  const continuing = !!prior && prior.position < prior.total;
+  if (!Object.hasOwn(row, "seriesApproval")) return !continuing;
+  const series = row.seriesApproval;
+  if (!previous || !series || !fields(series, 3) || !Object.hasOwn(row, "approvedStartMs")
+    || !time(row.scheduledAtMs) || !time(series.approvedAtMs) || series.approvedAtMs > row.scheduledAtMs
+    || !within(series.total, 7) || series.total < 2 || !within(series.position, series.total)) return false;
+  if (series.position === 1) return !continuing && series.approvedAtMs === row.scheduledAtMs;
+  // A local period may begin after an earlier switch in the same sequence.
+  if (previous.activatedAtMs === null) return !prior && series.approvedAtMs < row.scheduledAtMs;
+  return continuing && series.position === prior.position + 1 && series.total === prior.total
+    && series.approvedAtMs === prior.approvedAtMs && row.scheduledAtMs === previous.activatedAtMs;
+}
+
 function transition(row: FundedLogin, previous: FundedLogin | undefined) {
+  if (!seriesFollows(row, previous)) return false;
   const deferred = Object.hasOwn(row, "approvedStartMs");
   if (!previous) return !deferred && row.scheduledAtMs === null && row.activatedAtMs === null;
   if (deferred && row.approvedStartMs !== previous.expiresAtMs) return false;
@@ -49,7 +66,7 @@ export function completeRotationCoverage(logins: FundedLogin[] | undefined, repo
   let billed = 0;
   let previous: FundedLogin | undefined;
   for (const row of logins) {
-    if (!row || !fields(row, Object.hasOwn(row, "approvedStartMs") ? 14 : 13)
+    if (!row || !fields(row, 13 + Number(Object.hasOwn(row, "approvedStartMs")) + Number(Object.hasOwn(row, "seriesApproval")))
       || !validNano(row.credentialGeneration) || row.credentialGeneration === "0"
       || BigInt(row.credentialGeneration) > 9223372036854775807n
       || typeof row.review !== "string" || !/^[a-f0-9]{64}$/.test(row.review) || used.has(row.review)

@@ -270,6 +270,7 @@ impl Book {
                 "dispatches":m.dispatches.len(),"turns":m.turns,"reports":m.reports,
                 "netNano":m.net.to_string(),"coveredNano":m.covered.to_string()});
             if let Some(start)=p.window_start { row["approvedStartMs"]=json!(start); }
+            if let Some(approval)=&p.approval { row["seriesApproval"]=json!(approval); }
             row
         }).collect::<Vec<_>>();
         let periods = self
@@ -282,7 +283,10 @@ impl Book {
             periods,
             proof,
             rows,
-            gate: Gate { guard },
+            gate: Gate {
+                guard,
+                remaining: chain.remaining,
+            },
         })
     }
 
@@ -337,6 +341,9 @@ impl Review {
             if let Some(start) = item.get("approvedStartMs") {
                 consent["approvedStartMs"] = start.clone();
             }
+            if let Some(series) = item.get("seriesApproval") {
+                consent["seriesApproval"] = series.clone();
+            }
             consents.push(consent);
         }
         choice["allRotations"] = json!(true);
@@ -356,15 +363,31 @@ impl Review {
 pub(super) struct Gate {
     #[cfg(target_os = "linux")]
     guard: lineage::Guard,
+    #[cfg(target_os = "linux")]
+    remaining: Option<lineage::Remainder>,
 }
 
 impl Gate {
     #[cfg(target_os = "linux")]
-    pub(super) fn current(&self, profile: Option<&Path>, now: i64) -> bool {
+    pub(super) fn current(
+        &self,
+        store: &OrchestrationStore,
+        profile: Option<&Path>,
+        now: i64,
+    ) -> bool {
         profile.is_some_and(|p| self.guard.current(p, now))
+            && self
+                .remaining
+                .as_ref()
+                .is_none_or(|item| item.current(store, now))
     }
     #[cfg(not(target_os = "linux"))]
-    pub(super) fn current(&self, _profile: Option<&Path>, _now: i64) -> bool {
+    pub(super) fn current(
+        &self,
+        _store: &OrchestrationStore,
+        _profile: Option<&Path>,
+        _now: i64,
+    ) -> bool {
         false
     }
 

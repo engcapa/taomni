@@ -273,7 +273,7 @@ impl Prepared {
                 .candidate
                 .rotation
                 .as_ref()
-                .is_some_and(|gate| !gate.current(owner.data_dir(), now_ms()))
+                .is_some_and(|gate| !gate.current(s, owner.data_dir(), now_ms()))
             || Stamp::current(s).ok()? != self.candidate.version
         {
             return None;
@@ -305,7 +305,7 @@ impl Approval {
             || expected
                 .rotation
                 .as_ref()
-                .is_some_and(|gate| !gate.current(host.data_dir.as_deref(), time))
+                .is_some_and(|gate| !gate.current(s, host.data_dir.as_deref(), time))
             || expected.reset != reset
             || expected.end != next
             || p["renewalReview"] != expected.scope.renewal
@@ -470,7 +470,7 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
                 if proposal
                     .rotation
                     .as_ref()
-                    .is_some_and(|gate| !gate.current(owner.data_dir(), now_ms()))
+                    .is_some_and(|gate| !gate.current(&s, owner.data_dir(), now_ms()))
                 {
                     return Err(changed());
                 }

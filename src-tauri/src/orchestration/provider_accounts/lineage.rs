@@ -11,6 +11,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::BTreeSet;
 
+#[path = "lineage_remainder.rs"]
+mod remainder;
+pub(in crate::orchestration) use remainder::Remainder;
+
 #[path = "lineage_files.rs"]
 mod files;
 #[path = "lineage_window.rs"]
@@ -200,10 +204,12 @@ pub(in crate::orchestration) struct Range {
     pub activated: Option<i64>,
     pub expires: i64,
     pub window_start: Option<i64>,
+    pub approval: Option<remainder::Approval>,
 }
 
 pub(in crate::orchestration) struct Chain {
     pub periods: Vec<Range>,
+    pub remaining: Option<Remainder>,
     pub digest: String,
 }
 
@@ -267,7 +273,6 @@ fn selected(s: &OrchestrationStore, login: &Login) -> Result<(Selection, i64)> {
     if current.profile != s.generation()
         || current.login != *login
         || current.suspended
-        || current.rotation.is_some()
         || !uuid(&current.revision)
         || &latest != identity
         || updated != at
@@ -311,6 +316,10 @@ fn unambiguous(s: &OrchestrationStore, spans: &[Span<'_>]) -> Result<()> {
 struct Event(i64, String, i64);
 
 fn history(s: &OrchestrationStore, provider: &str, first: i64, expected: &[Event]) -> Result<()> {
+    // Reserve the last row for detecting an unexpected additional event.
+    if expected.len() > 14 {
+        return Err(invalid());
+    }
     let mut q = s
         .conn
         .prepare(
@@ -361,6 +370,14 @@ pub(in crate::orchestration) fn review(
         .collect::<Vec<_>>();
     let mut expected = Vec::new();
     let mut bindings = Vec::new();
+    let mut sequence = remainder::Sequence::from_selected(
+        s,
+        &mut current,
+        activated,
+        now,
+        &mut expected,
+        &mut bindings,
+    )?;
     let mut revisions = BTreeSet::new();
     let mut first = spans[0].first_claim;
     let mut upper = now;
@@ -422,6 +439,7 @@ pub(in crate::orchestration) fn review(
             activated: Some(step.at),
             expires: plan.expires,
             window_start: plan.window_start,
+            approval: sequence.check(s, &plan, &step, next.login)?,
         };
         periods[i - 1].expires = plan.deadline;
         bindings.push(step.seal);
@@ -433,6 +451,9 @@ pub(in crate::orchestration) fn review(
             "provider.rotation_scheduled".into(),
             created,
         ));
+        if i == 1 {
+            first = sequence.include_origin(s, &plan, &mut expected, first)?;
+        }
         if let Some(previous) = plan.previous {
             if !uuid(&previous) || revisions.contains(&previous) {
                 return Err(invalid());
@@ -452,6 +473,7 @@ pub(in crate::orchestration) fn review(
     history(s, &spans[0].login.identity.provider, first, &expected)?;
     Ok(Chain {
         periods,
+        remaining: sequence.remaining,
         digest: hash(&json!([
             "taomni.provider.funded-lineage.v1",
             s.generation(),

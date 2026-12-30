@@ -157,6 +157,9 @@ fn consent(item: &Value) -> Value {
     if let Some(start) = item.get("approvedStartMs") {
         approval["approvedStartMs"] = start.clone();
     }
+    if let Some(series) = item.get("seriesApproval") {
+        approval["seriesApproval"] = series.clone();
+    }
     approval
 }
 
@@ -202,6 +205,10 @@ fn rotation_fixture(shared: bool) -> (Data, i64, PathBuf, PathBuf) {
 }
 
 fn rotation_case(shared: bool, deferred: bool) -> (Data, i64, PathBuf, PathBuf) {
+    series_case(shared, deferred, false)
+}
+
+fn series_case(shared: bool, deferred: bool, continuing: bool) -> (Data, i64, PathBuf, PathBuf) {
     assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
     let folder = tempfile::tempdir().unwrap();
     let profile = folder.path().canonicalize().unwrap().join("profile");
@@ -226,6 +233,20 @@ fn rotation_case(shared: bool, deferred: bool) -> (Data, i64, PathBuf, PathBuf) 
         if deferred { deadline } else { 0 },
         end + 60_000,
     );
+    if continuing {
+        let mut third = old.clone();
+        third["generation"] = json!(5);
+        third["proofId"] = json!("last-proof");
+        install(
+            &profile,
+            &f,
+            &third,
+            Some("future-login"),
+            b"private-future",
+            end + 60_000,
+            end + 1_000_000,
+        );
+    }
     let scope = build_budget_scope_key("verified-a", PROVIDER, "local", "*", Some(reset));
     owner
         .commit(|s| {
@@ -242,7 +263,10 @@ fn rotation_case(shared: bool, deferred: bool) -> (Data, i64, PathBuf, PathBuf) 
         if shared { end } else { deadline },
     );
     let initial = choose(&owner, json!({}));
-    let action = if deferred {
+    let action = if continuing {
+        assert_eq!(initial["windowSeries"].as_array().unwrap().len(), 2);
+        json!({"kind":"scheduleSeries","windows":initial["windowSeries"]})
+    } else if deferred {
         let window = &initial["nextWindows"][0];
         assert_eq!(window["startsAtMs"], deadline);
         assert_eq!(window["expiresAtMs"], end + 60_000);

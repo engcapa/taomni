@@ -200,3 +200,49 @@ fn native_agent_scheduled_window_matches_real_rotation_and_both_period_layouts()
         assert!(!d.send("main", "budget.set", approved).ok);
     }
 }
+
+#[test]
+#[ignore = "Hosted Linux only with an actual handoff, persistent series and two signed billing layouts"]
+fn native_agent_account_renewal_preserves_the_remaining_preapproved_login_without_funding_it() {
+    for shared in [false, true] {
+        let (d, reset, _original, _live) = series_case(shared, true, true);
+        let before = choose(&d.owner, json!({}));
+        let future = &before["rotation"]["series"];
+        assert_eq!(future["windows"].as_array().unwrap().len(), 1);
+        assert_eq!(future["windows"][0]["credentialGeneration"], "5");
+        assert_eq!(future["verified"], true);
+        let review = || {
+            if shared {
+                review_period(&d, reset, "2")
+            } else {
+                decide(&d, reset)
+            }
+        };
+        let mut incomplete = review();
+        let row = &mut incomplete["subscriptionBoundary"]["rotationConsents"][1];
+        assert_eq!(
+            row["seriesApproval"],
+            json!({"approvedAtMs":future["approvedAtMs"],"position":1,"total":2})
+        );
+        row.as_object_mut().unwrap().remove("seriesApproval");
+        assert!(!d.send("main", "budget.set", incomplete).ok);
+        let mut changed = review();
+        changed["subscriptionBoundary"]["rotationConsents"][1]["seriesApproval"]["total"] =
+            json!(3);
+        assert!(!d.send("main", "budget.set", changed).ok);
+        assert_eq!(status(&d)["resetAtMs"], reset);
+        assert_eq!(status(&d)["settledNano"], "20");
+        let approval = review();
+        let done = d.send("main", "budget.set", approval.clone());
+        assert!(done.ok, "{done:?}");
+        let closed = done.result.unwrap();
+        assert_eq!(closed["historicalSettledNano"], "20");
+        assert_eq!(closed["subscriptionRollover"]["logins"], 2);
+        assert_eq!(
+            closed["subscriptionRollover"]["reports"],
+            if shared { 1 } else { 2 }
+        );
+        assert_eq!(choose(&d.owner, json!({}))["rotation"], before["rotation"]);
+        assert!(!d.send("main", "budget.set", approval).ok);
+    }
+}

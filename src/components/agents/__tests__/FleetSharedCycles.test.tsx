@@ -309,3 +309,31 @@ it("checks each increment and generation in order even when the latest amount an
     expect(matchesRollover({ ...offer.receipt, ...patch }, offer.receipt)).toBe(false);
   }
 });
+
+it("keeps a pending appointment outside the shared allowance and binds its position to the active login", async () => {
+  example("runs-projects-rotations-cycles&approvedWindow=series");
+  await open();
+  expect(el("account-logins")).toHaveTextContent("Series approved 2019-12-12T00:00:00.000Z · replacement 1 of 2");
+  expect(el("account-login-1")).not.toHaveAccessibleName(/still scheduled/);
+  expect(el("account-login-2")).toHaveAccessibleName(/1 still scheduled/);
+  expect(el("account-logins")).toHaveTextContent("This budget must end by 2099-02-01T00:00:00.000Z");
+  act(() => setLocale("zh-CN"));
+  expect(el("account-logins")).toHaveTextContent("另有 1 次预约");
+  grant();
+  click("budget-renew-confirm");
+  click("account-login-2");
+  expect(el("budget-renew")).toBeDisabled();
+  click("account-login-2");
+  click("budget-renew-confirm");
+  click("budget-renew");
+  await waitFor(() => expect(absent("budget-renew")).toBeNull());
+  expect(writes()).toHaveLength(1);
+  const choice = writes()[0].subscriptionBoundary;
+  expect(choice.rotationConsents).toHaveLength(2);
+  expect(choice.rotationConsents[0]).not.toHaveProperty("seriesApproval");
+  expect(choice.rotationConsents[1]).toMatchObject({
+    credentialGeneration: "4", approvedStartMs: Date.UTC(2019, 11, 15),
+    seriesApproval: { approvedAtMs: Date.UTC(2019, 11, 12), position: 1, total: 2 },
+  });
+  expect(JSON.stringify(choice)).not.toMatch(/slotRef|nextWindow|proofId|scheduleSeries/);
+});

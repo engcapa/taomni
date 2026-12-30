@@ -423,3 +423,6 @@ fn r1081_failure_to_journal_a_continuation_rolls_back_the_switch_its_event_and_t
     .unwrap();
     assert_eq!(login.identity.generation, 5);
 }
+
+#[path = "provider_series_period_tests.rs"]
+mod billing;
