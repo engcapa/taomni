@@ -79,15 +79,14 @@ export const createWorkspaceSlice: StateCreator<AppState, [], [], Pick<AppState,
         return { codeWorkspaceByTab: next };
       }
       const current = s.codeWorkspaceByTab[tabId];
+      const shouldRecordRecent = shouldRecordRecentWorkspaceContext(current, context);
+      const sameSelection = current && !shouldRecordRecent && jsonEqual(current.activeFile, context.activeFile);
       if (
-        current &&
+        sameSelection &&
         current.repoRoot === context.repoRoot &&
         current.activePath === context.activePath &&
         arraysEqual(current.openPaths, context.openPaths) &&
         arraysEqual(current.dirtyPaths, context.dirtyPaths) &&
-        jsonEqual(current.roots, context.roots) &&
-        jsonEqual(current.looseFiles, context.looseFiles) &&
-        jsonEqual(current.activeFile, context.activeFile) &&
         jsonEqual(current.openFiles, context.openFiles) &&
         jsonEqual(current.dirtyFiles, context.dirtyFiles) &&
         jsonEqual(current.lsp, context.lsp)
@@ -95,7 +94,6 @@ export const createWorkspaceSlice: StateCreator<AppState, [], [], Pick<AppState,
         return s;
       }
       const tab = s.tabs.find((item) => item.id === tabId);
-      const shouldRecordRecent = shouldRecordRecentWorkspaceContext(current, context);
       const recentResult = shouldRecordRecent
         ? upsertRecentWorkspaceForTab(
             s.recentWorkspaces,
@@ -117,7 +115,14 @@ export const createWorkspaceSlice: StateCreator<AppState, [], [], Pick<AppState,
         recentWorkspaceIdByWorkspaceInstance: recentResult.recentWorkspaceIdByWorkspaceInstance,
         codeWorkspaceByTab: {
           ...s.codeWorkspaceByTab,
-          [tabId]: context,
+          // Dirty files and diagnostics still reach context consumers. Preserve
+          // the published selection so those updates cannot reopen a workspace.
+          [tabId]: sameSelection ? {
+            ...context,
+            roots: current.roots,
+            looseFiles: current.looseFiles,
+            activeFile: current.activeFile,
+          } : context,
         },
       };
     })

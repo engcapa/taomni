@@ -7,6 +7,9 @@ description: >-
   the five-line HTML source, and the complete set after returning to text.
   On repeated open, wait for the HTML grammar and verify that deferred work
   has not restored the report's usage highlights or changed the active tab.
+  Check the persisted file, then return to Home and reopen the exact project
+  through the current workspace history. Require a single active HTML source
+  and the original text tab.
 modes: [browser, native]
 covers: [F-WS-2, F25.1, F25.3, F11.2, F-BROWSER-1]
 fixtures: [reset_db, workspace_language_files]
@@ -112,6 +115,22 @@ steps:
 - assert_count: {selector: '[data-testid="code-workspace-error-stripe-mark"][data-kind="usage"]', equal: 0}
 - assert_count: {selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$="/page.html"][data-active="true"]', equal: 1}
 - assert_no_runtime_errors: null
+- assert_localstorage: {key: taomni.recentWorkspaces.v1, contains: '"path":"Documents/page.html"'}
+- click: '[data-testid="nav-mode-home"]'
+- wait_for: '[data-testid="tao-home-history"]'
+- click: '[data-testid="tao-home-history"]'
+- wait_for: '[data-testid="tao-home-history-tab-workspaces"]'
+- click: '[data-testid="tao-home-history-tab-workspaces"]'
+- wait_for: '[data-testid="tao-home-history-row"][data-workspace-path="${fixture.platform_workspace_root}"]'
+- assert_count: {selector: '[data-testid="tao-home-history-row"][data-workspace-path="${fixture.platform_workspace_root}"]', equal: 1}
+- screenshot: workspace-html-home-history.png
+- click: '[data-testid="tao-home-history-row"][data-workspace-path="${fixture.platform_workspace_root}"]'
+- wait_for: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$="/page.html"][data-active="true"]'
+- assert_count: {selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$="/page.html"]', equal: 1}
+- assert_count: {selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$="/report.txt"]', equal: 1}
+- assert_text: {selector: '[data-testid="code-workspace-editor"] .cm-content', contains: Ordinary HTML document}
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-preview"], [data-testid="browser-workspace"]', equal: 0}
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -175,7 +194,22 @@ verification:
     - {step: 61, expectation: The HTML tab stays selected after pending work.}
     - {step: 62, expectation: The later work reported no runtime errors.}
     results: [50, 51, 52, 54, 55, 56, 57, 58, 59, 60, 61, 62]
+  - id: V-01-HOME
+    requirement: Home must pick up the current workspace and restore the selected source with its sibling tab intact.
+    ui_standard: [UI-SRF-01, UI-TAB-01]
+    actions: [64, 66, 68, 72]
+    checkpoints:
+    - {step: 63, expectation: Workspace history persisted the relative path of the reopened HTML file.}
+    - {step: 70, expectation: Home has exactly one matching workspace after foregrounding.}
+    - {step: 73, expectation: Reopening the matching history item focuses the HTML source.}
+    - {step: 74, expectation: A single HTML source tab is retained.}
+    - {step: 75, expectation: The report remains open once.}
+    - {step: 76, expectation: The original HTML source is readable.}
+    - {step: 77, expectation: Neither a preview nor an online surface was created.}
+    - {step: 78, expectation: Home and workspace activation produced no runtime errors.}
+    results: [63, 70, 73, 74, 75, 76, 77, 78]
   native:
   - {check: Native reads and WebView usage markers, method: automated, reason: Only the packaged desktop can read the actual workspace files.}
   visual:
+  - {check: Workspace history on return, method: manual, reason: Inspect the saved Home frame for a readable project row.}
   - {check: Active file and usage stripe, method: manual, reason: Compare both report frames and the HTML source frame for readability and selected tab.}

@@ -11,7 +11,7 @@ import { SettingsPanel } from "../../components/settings/SettingsPanel";
 import { TunnelManager } from "../../components/tunnel/TunnelManager";
 import { TaoHomeHost } from "../../components/tao/home/TaoHomeHost";
 import { t as tr } from "../../lib/i18n";
-import { useAppStore } from "../../stores/appStore";
+import { useVisibleRecentWorkspaces } from "../../components/welcome/useVisibleRecentWorkspaces";
 import {
   DbClientTab,
   DbLoadingPanel,
@@ -24,7 +24,8 @@ import { TerminalTabContents } from "./tabs/TerminalTabContents";
 import { PluginTabPanels } from "../../components/plugins/PluginTabPanels";
 
 export function TabContentRouter(viewProps: TabContentRouterProps) {
-  const storeRecentWorkspaces = useAppStore((state) => state.recentWorkspaces);
+  const showHome = viewProps.showHome ?? (viewProps.activeTab?.type === "welcome" || !viewProps.activeTab);
+  const recentWorkspaces = useVisibleRecentWorkspaces(showHome, viewProps.recentWorkspaces);
   const {
     activeTab,
     activeTabId,
@@ -69,7 +70,6 @@ export function TabContentRouter(viewProps: TabContentRouterProps) {
     pendingSftpUploadRequests,
     persistVncProperties,
     queryTerminalCwd,
-    recentWorkspaces,
     redisTabs,
     rememberVncCredentials,
     removeRecentWorkspace,
@@ -139,13 +139,13 @@ export function TabContentRouter(viewProps: TabContentRouterProps) {
     {tabs.filter((tab) => tab.type === "file-viewer" && tab.fileViewer).map((tab) => <div key={tab.id} className="absolute inset-0" style={{ display: activeTabId === tab.id ? "block" : "none" }}><ViewerShell onChildClose={() => removeTab(tab.id)} viewer={tab.fileViewer!} active={activeTabId === tab.id} /></div>)}
     {/* Welcome stays mounted so filters, scroll, and shell
                     selections survive switching to another tab. */}
-    <PageZoomPanel active={viewProps.showHome ?? (activeTab?.type === "welcome" || !activeTab)}
+    <PageZoomPanel active={showHome}
       data-testid="welcome-tab-panel"
       className="absolute inset-0"
-      style={{ display: (viewProps.showHome ?? (activeTab?.type === "welcome" || !activeTab)) ? "block" : "none" }}
+      style={{ display: showHome ? "block" : "none" }}
     >
       <TaoHomeHost
-        active={viewProps.showHome ?? (activeTab?.type === "welcome" || !activeTab)}
+        active={showHome}
         restore={{
           view: welcomeRestore.view,
           outcomes: welcomeRestore.outcomes,
@@ -158,7 +158,7 @@ export function TabContentRouter(viewProps: TabContentRouterProps) {
         onNewSession={handleNewSession}
         onOpenLocalPath={(path, opts) => void handleOpenLocalPath(path, opts)}
         recentSessions={welcomeRecentSessions}
-        recentWorkspaces={recentWorkspaces ?? storeRecentWorkspaces}
+        recentWorkspaces={recentWorkspaces}
         mailSessions={welcomeMailSessions}
         onOpenMailSession={handleConnectSession}
         onOpenRecentSession={handleConnectSession}

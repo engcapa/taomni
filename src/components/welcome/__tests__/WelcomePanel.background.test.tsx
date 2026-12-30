@@ -1,6 +1,7 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ipcMocks, workspace } from "../../tests/welcomePanel/harness";
+import { useVisibleRecentWorkspaces } from "../useVisibleRecentWorkspaces";
 import { WelcomePanel } from "../../WelcomePanel";
 import { useAppStore } from "../../../stores/appStore";
 
@@ -41,4 +42,27 @@ it("preserves Home filters while hidden and refreshes current history and handle
   fireEvent.click(screen.getByText("Beta"));
   expect(nextOpen).toHaveBeenCalledWith(expect.objectContaining({ id: "b" }));
   expect(open).not.toHaveBeenCalled();
+});
+
+it("does not rerender the background router and reads the current list on return", () => {
+  const renders = vi.fn();
+  const provided = [workspace("override", "Other", "/other", 4, "folder")];
+  const { result, rerender } = renderHook(({ active, override }) => {
+    renders();
+    return useVisibleRecentWorkspaces(active, override ? provided : undefined);
+  }, { initialProps: { active: true, override: false } });
+  const original = result.current;
+  rerender({ active: false, override: false });
+  renders.mockClear();
+  const latest = [workspace("b", "Beta", "/beta", 2, "folder")];
+  act(() => useAppStore.setState({ recentWorkspaces: latest }));
+  expect(renders).not.toHaveBeenCalled();
+  expect(result.current).toBe(original);
+  rerender({ active: true, override: false });
+  expect(result.current).toBe(latest);
+  rerender({ active: true, override: true });
+  act(() => useAppStore.getState().clearRecentWorkspaces());
+  expect(result.current).toBe(provided);
+  rerender({ active: true, override: false });
+  expect(result.current).toEqual([]);
 });

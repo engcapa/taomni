@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { workspaceEditorInstanceId } from "../../lib/workspaceRuntimeIdentity";
 import { useAppStore } from "../../stores/appStore";
 import { fileRefFromContext, recentWorkspaceFromTab } from "../../stores/app/recentWorkspaces";
@@ -7,7 +8,12 @@ import type { CodeWorkspaceTabInfo } from "../../types";
 
 /** Separate external editor inputs from its own persisted active-file output. */
 export function useWorkspaceCodeDefinition(workspace: PlatformWorkspace, tabId: string): CodeWorkspaceTabInfo {
-  const context = useAppStore((state) => state.codeWorkspaceByTab[tabId]);
+  const context = useAppStore(useShallow((state) => {
+    const current = state.codeWorkspaceByTab[tabId];
+    if (!current) return null;
+    const { repoRoot, roots, looseFiles, activeFile } = current;
+    return { repoRoot, roots, looseFiles, activeFile };
+  }));
   const published = useRef<CodeWorkspaceTabInfo | null>(null);
   const input = useRef<CodeWorkspaceTabInfo | null>(null);
   const info = useMemo<CodeWorkspaceTabInfo>(() => {

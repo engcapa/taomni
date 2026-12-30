@@ -122,7 +122,7 @@
 
 - **Linux 相邻对照**　Browser 11 条中 10 条通过。TC-WS-070 冷启动第 15 步超过 165 毫秒，同一 YAML 在重构前 36fd55db9 也失败。未改性能要求。见[本地回执](linux-core-checkpoints.md#linux-adjacent)。
 
-- **Linux 工作区文本与 HTML**　[移除前 Linux 历史组](linux-core-checkpoints.md#linux-legacy-matrix-dec30)的 39 项 Browser 通过，10 项 Native 有 3 项失败。[旧版对照与新断言](linux-core-checkpoints.md#linux-workspace-usage)补充 TC-BV2-WORKSPACE-001，Browser 通过。修正全文高亮的重复扫描和[切换 HTML 后短暂串用旧高亮](linux-core-checkpoints.md#linux-document-decorations)。保留 TC-WS-070 的原始帧预算与失败结果。该性能门槛仍开放。
+- **Linux 工作区文本与 HTML**　[移除前 Linux 历史组](linux-core-checkpoints.md#linux-legacy-matrix-dec30)的 39 项 Browser 通过，10 项 Native 有 3 项失败。[旧版对照与新断言](linux-core-checkpoints.md#linux-workspace-usage)补充 TC-BV2-WORKSPACE-001，Browser 通过。修正全文高亮的重复扫描和[切换 HTML 后短暂串用旧高亮](linux-core-checkpoints.md#linux-document-decorations)。[收窄后台首页和工作区编辑器的历史更新](linux-core-checkpoints.md#linux-workspace-publication)，补查从首页重新打开 HTML 和文本标签。保留 TC-WS-070 的原始帧预算与失败结果。该性能门槛仍开放。
 
 ## 01 · Core 解耦和旧链退役
 
