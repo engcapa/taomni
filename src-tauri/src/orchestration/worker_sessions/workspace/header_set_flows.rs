@@ -327,3 +327,6 @@ async fn r856_open_multi_header_receipts_retain_their_exact_action_and_are_retir
 
 #[path = "header_set_hosted.rs"]
 mod hosted;
+
+#[path = "header_navigation_flows.rs"]
+mod navigation;

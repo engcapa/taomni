@@ -1,6 +1,7 @@
 import { headerDigest, type HeaderPreview } from "../../lib/orchestration/languageHeader";
 import { languageRecipes, type LanguageQuery } from "../../lib/orchestration/languageJob";
 import type { OperationBinding } from "../../lib/orchestration/workerOperation";
+import { headerNavigationExample } from "./orchestrationHeaderNavigation";
 import type { JobRecord } from "../../lib/orchestration/workspaceJob";
 
 interface Demo {
@@ -55,6 +56,9 @@ export function publicHeaderExample(state: object, binding: OperationBinding, re
     row.updatedAtMs = now;
     row.state = "revoked";
     return { ...binding, status: "revoked", operationId: row.operationId };
+  }
+  if (request.type === "headerNavigation" && row?.state === "ready" && demo.target) {
+    return headerNavigationExample(row, binding, demo.target, demo.subscriber, request);
   }
   if (request.type !== "publicHeader") return;
   if (!request.pair?.subscriptionId) throw new Error();

@@ -30,6 +30,8 @@ mod foreign_key;
 mod hbase;
 #[cfg(target_os = "linux")]
 mod header_handoff;
+#[cfg(target_os = "linux")]
+mod header_navigation;
 mod indexes;
 mod metadata;
 #[cfg(target_os = "linux")]
@@ -238,6 +240,8 @@ struct Operation {
     data: Mutex<Option<Projection>>,
     #[cfg(target_os = "linux")]
     authentication: authentication::Slot,
+    #[cfg(target_os = "linux")]
+    navigation: header_navigation::Slot,
 }
 
 impl Manager {
@@ -378,6 +382,8 @@ impl Operation {
             data: Mutex::default(),
             #[cfg(target_os = "linux")]
             authentication: authentication::Slot::default(),
+            #[cfg(target_os = "linux")]
+            navigation: header_navigation::Slot::default(),
         }))
     }
 

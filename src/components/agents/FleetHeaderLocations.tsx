@@ -6,6 +6,7 @@ import type { OperationBinding } from "../../lib/orchestration/workerOperation";
 import type { JobRecord } from "../../lib/orchestration/workspaceJob";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { Button } from "../ui/Button";
+import { FleetHeaderNavigation } from "./FleetHeaderNavigation";
 import { useDeadline } from "./FleetApproval";
 
 interface Props {
@@ -83,6 +84,8 @@ export function FleetHeaderLocations({ binding, subscription, row, current, rece
       {t(snapshot ? "orchestration.headerHide" : "orchestration.headerRead")}
     </Button>
     {error && <p role="alert">{t("orchestration.headerUnavailable")}</p>}
+    {snapshot && <FleetHeaderNavigation binding={binding} subscription={subscription} row={row}
+      locations={snapshot} current={live} />}
     {snapshot?.view === "publicHeaders" && <div data-testid="fleet-headers-snapshot" className="space-y-2 break-words">
       <p role="status">{t("orchestration.headerSelected", {
         identifier: snapshot.query.identifier, line: snapshot.query.position.line + 1, column: snapshot.query.position.character + 1,

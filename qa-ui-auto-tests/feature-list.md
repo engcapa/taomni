@@ -22152,6 +22152,66 @@ controls:
   selector: '[data-testid="fleet-header-public"]'
   kind: interactive
   optional: true
+- id: fleet-line
+  selector: '[data-testid="fleet-line"]'
+  kind: display
+  optional: true
+- id: fleet-line-group
+  selector: '[data-testid="fleet-line-group"]'
+  kind: interactive
+  optional: true
+- id: fleet-line-position
+  selector: '[data-testid="fleet-line-position"]'
+  kind: display
+  optional: true
+- id: fleet-line-prev
+  selector: '[data-testid="fleet-line-prev"]'
+  kind: interactive
+  optional: true
+- id: fleet-line-next
+  selector: '[data-testid="fleet-line-next"]'
+  kind: interactive
+  optional: true
+- id: fleet-line-review
+  selector: '[data-testid="fleet-line-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-line-offer
+  selector: '[data-testid="fleet-line-offer"]'
+  kind: display
+  optional: true
+- id: fleet-line-public
+  selector: '[data-testid="fleet-line-public"]'
+  kind: interactive
+  optional: true
+- id: fleet-line-discard
+  selector: '[data-testid="fleet-line-discard"]'
+  kind: interactive
+  optional: true
+- id: fleet-line-show
+  selector: '[data-testid="fleet-line-show"]'
+  kind: interactive
+  optional: true
+- id: fleet-line-visible
+  selector: '[data-testid="fleet-line-visible"]'
+  kind: display
+  optional: true
+- id: fleet-line-code
+  selector: '[data-testid="fleet-line-code"]'
+  kind: display
+  optional: true
+- id: fleet-line-hit
+  selector: '[data-testid="fleet-line-hit"]'
+  kind: display
+  optional: true
+- id: fleet-line-hide
+  selector: '[data-testid="fleet-line-hide"]'
+  kind: interactive
+  optional: true
+- id: fleet-line-message
+  selector: '[data-testid="fleet-line-message"]'
+  kind: display
+  optional: true
 - id: fleet-header-locations
   selector: '[data-testid="fleet-header-locations"]'
   kind: interactive
@@ -23438,6 +23498,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1006–R1010 的 TC-AGENT-232 核对 Linux 独立 clangd 单头与多头查询返回的确切位置。原主窗口本人另行同意后可短时查看一行公开源码，逐项检查定义、同一行多处引用和头文件引用，支持取消、隐藏与撤回。变更后不披露，原 Worker 仍只领取位置。真实工具、IPC、身份和授权时序另取托管证据。
 
 R1001–R1005 的 TC-AGENT-231 覆盖 Linux 离线 ACP v2 编号工作区文字。逐一核对原始配对、两份文件及首轮披露，后续追问另选文字并撤回。需托管验证系统选择器、原进程身份、无目录挂载、写入中断、租约轮换与真实退出。
 

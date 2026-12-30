@@ -286,6 +286,52 @@ impl Input {
         self.recheck_pair()
     }
 
+    // The original reviewer is required even for a single-header result whose
+    // position-only contract allows a later main subscription to read ranges.
+    pub(in crate::orchestration::worker_sessions) fn navigation_owner(
+        &self,
+        subscriber: &str,
+        operation: &str,
+        expires: i64,
+    ) -> Result<()> {
+        let set = self.header.as_ref().ok_or_else(denied)?;
+        let receipt = set.receipt.get().ok_or_else(denied)?;
+        if set.subscriber != subscriber || receipt.id != operation || receipt.expires != expires {
+            return Err(denied());
+        }
+        Ok(())
+    }
+
+    // No caller-supplied path. The operation already rechecked the entire
+    // translation unit. Reopen only this member and check its identity again.
+    pub(in crate::orchestration::worker_sessions) fn navigation_member(
+        &self,
+        ordinal: u8,
+        expected: &str,
+    ) -> Result<(String, Zeroizing<Vec<u8>>)> {
+        let set = self.header.as_ref().ok_or_else(denied)?;
+        let (relative, stamp, sha) = if ordinal == 0 {
+            (self.relative.as_str(), &self.file, self.sha.as_str())
+        } else {
+            let (_, relative, stamp, sha, _) = set
+                .members()
+                .nth(usize::from(ordinal - 1))
+                .ok_or_else(denied)?;
+            (relative, stamp, sha)
+        };
+        if sha != expected {
+            return Err(denied());
+        }
+        self.check()?;
+        let (current, bytes) = read_file(&self.target.worktree, relative, set.epoch)?;
+        if current != *stamp || sha != hex::encode(Sha256::digest(&*bytes)) {
+            return Err(denied());
+        }
+        self.check()?;
+        let label = relative.rsplit('/').next().ok_or_else(denied)?;
+        Ok((label.to_owned(), bytes))
+    }
+
     pub(in crate::orchestration::worker_sessions) fn group_owner(&self, subscriber: &str) -> bool {
         self.header
             .as_ref()

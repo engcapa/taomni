@@ -55,12 +55,16 @@ impl Operation {
 
     pub(super) fn event(&self, s: &OrchestrationStore, state: &str, now: i64) -> Result<u64> {
         let access = &self.approval.access;
+        let mut event = json!({"operationId":self.id,"state":state,"action":access.scope.action()});
+        if let Some(view) = self.approval.resource.header_view() {
+            event["view"] = json!(view);
+        }
         s.append_event(
             Some(&access.run),
             &access.dispatch,
             access.epoch,
             "domain.session.operation",
-            &json!({"operationId":self.id,"state":state,"action":access.scope.action()}),
+            &event,
             now,
         )
         .map_err(|e| store_msg_err(&e))

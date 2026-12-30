@@ -1,0 +1,668 @@
+id: TC-AGENT-232
+title: Visit one approved C++ location while the original worker result is pending
+description: Inspect an already resolved source and header set. Select only existing positions, dismiss a disclosure, confirm
+  one public line, visit a second use on the same line, hide and revoke. Check a rejected disclosure on the original single-header
+  route. Browser data is synthetic and never starts a process.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=language-job&navigate=1&headers=1
+- vault_first_run: qa-agent-232
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-142"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- wait_for: '[data-testid="fleet-job-tools"]:enabled'
+- click: '[data-testid="fleet-job-tools"]'
+- wait_for: '[data-testid="fleet-job-recipe"]'
+- select_option:
+    selector: '[data-testid="fleet-job-recipe"]'
+    value: cpp-references
+- fill:
+    selector: '[data-testid="fleet-job-path"]'
+    value: src/example.cpp
+- fill:
+    selector: '[data-testid="fleet-language-line"]'
+    value: '2'
+- fill:
+    selector: '[data-testid="fleet-language-column"]'
+    value: '21'
+- fill:
+    selector: '[data-testid="fleet-language-identifier"]'
+    value: total
+- click: '[data-testid="fleet-headers-select"]'
+- fill:
+    selector: '[data-testid="fleet-headers-names"]'
+    value: 'bridge.hpp
+
+      math.hpp'
+- press:
+    selector: '[data-testid="fleet-headers-public"]'
+    key: Space
+- click: '[data-testid="fleet-job-review"]'
+- wait_for: '[data-testid="fleet-headers-review"]'
+- assert_focus_on: '[data-testid="fleet-headers-review-cancel"]'
+- press:
+    selector: '[data-testid="fleet-headers-ack"]'
+    key: Space
+- click: '[data-testid="fleet-headers-next"]'
+- press:
+    selector: '[data-testid="fleet-headers-ack"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-headers-share"]'
+    key: Space
+- click: '[data-testid="fleet-headers-review-confirm"]'
+- wait_for: '[data-testid="fleet-header-locations"]:enabled'
+- press:
+    selector: '[data-testid="fleet-header-locations"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-line-group"]'
+- assert_text:
+    selector: '[data-testid="fleet-line"]'
+    contains: No extra code goes to the worker
+- assert_text:
+    selector: '[data-testid="fleet-line-position"]'
+    contains: total · Match 1 of 1 · line 2, columns 12–16
+- assert_not_visible: '[data-testid="fleet-line-code"]'
+- assert_no_runtime_errors: null
+- press:
+    selector: '[data-testid="fleet-line-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-line-offer"]'
+- assert_focus_on: '[data-testid="fleet-line-discard"]'
+- assert_disabled: '[data-testid="fleet-line-show"]'
+- assert_text:
+    selector: '[data-testid="fleet-line-offer"]'
+    contains: math.hpp
+- assert_text:
+    selector: '[data-testid="fleet-line-offer"]'
+    contains: Worker Codex
+- assert_text:
+    selector: '[data-testid="fleet-line-offer"]'
+    contains: Selection SHA-256
+- assert_not_visible: '[data-testid="fleet-line-code"]'
+- press:
+    selector: '[data-testid="fleet-line-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-line-public"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-line-message"]'
+    contains: Review discarded
+- assert_focus_on: '[data-testid="fleet-line-review"]'
+- assert_visible: '[data-testid="fleet-headers-snapshot"]'
+- press:
+    selector: '[data-testid="fleet-line-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-line-offer"]'
+- click: '[data-testid="fleet-line-discard"]'
+- assert_not_visible: '[data-testid="fleet-line-offer"]'
+- assert_no_runtime_errors: null
+- press:
+    selector: '[data-testid="fleet-line-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-line-offer"]'
+- press:
+    selector: '[data-testid="fleet-line-public"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-line-show"]'
+- press:
+    selector: '[data-testid="fleet-line-show"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-line-visible"]'
+- assert_text:
+    selector: '[data-testid="fleet-line-code"]'
+    contains: inline int total() { return 7; }
+- assert_text:
+    selector: '[data-testid="fleet-line-hit"]'
+    contains: total
+- assert_focus_on: '[data-testid="fleet-line-hide"]'
+- assert_disabled: '[data-testid="fleet-line-group"]'
+- press:
+    selector: '[data-testid="fleet-line-hide"]'
+    key: Enter
+- assert_not_visible: '[data-testid="fleet-line-code"]'
+- select_option:
+    selector: '[data-testid="fleet-line-group"]'
+    value: header-1
+- assert_text:
+    selector: '[data-testid="fleet-line-position"]'
+    contains: line 3, columns 29–33
+- press:
+    selector: '[data-testid="fleet-line-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-line-offer"]'
+- assert_text:
+    selector: '[data-testid="fleet-line-offer"]'
+    contains: bridge.hpp
+- press:
+    selector: '[data-testid="fleet-line-public"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-line-show"]'
+- press:
+    selector: '[data-testid="fleet-line-show"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-line-code"]'
+    contains: inline int step0() { return total(); }
+- press:
+    selector: '[data-testid="fleet-line-hide"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-line-review"]'
+- assert_no_runtime_errors: null
+- select_option:
+    selector: '[data-testid="fleet-line-group"]'
+    value: origin
+- assert_text:
+    selector: '[data-testid="fleet-line-position"]'
+    contains: line 2, columns 21–25
+- select_option:
+    selector: '[data-testid="fleet-line-group"]'
+    value: source
+- assert_disabled: '[data-testid="fleet-line-prev"]'
+- click: '[data-testid="fleet-line-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-line-position"]'
+    contains: Match 2 of 2 · line 2, columns 31–35
+- assert_disabled: '[data-testid="fleet-line-next"]'
+- click: '[data-testid="fleet-line-prev"]'
+- assert_text:
+    selector: '[data-testid="fleet-line-position"]'
+    contains: Match 1 of 2
+- press:
+    selector: '[data-testid="fleet-line-next"]'
+    key: Enter
+- press:
+    selector: '[data-testid="fleet-line-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-line-offer"]'
+- assert_text:
+    selector: '[data-testid="fleet-line-offer"]'
+    contains: example.cpp
+- press:
+    selector: '[data-testid="fleet-line-public"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-line-show"]'
+- press:
+    selector: '[data-testid="fleet-line-show"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-line-code"]'
+    contains: int main() { return total() + total(); }
+- assert_text:
+    selector: '[data-testid="fleet-line-hit"]'
+    contains: total
+- click: '[data-testid="fleet-job-stop"]'
+- assert_not_visible: '[data-testid="fleet-line-code"]'
+- assert_not_visible: '[data-testid="fleet-header-locations"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=language-job&navigate=1&header=1&changedLine=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- wait_for: '[data-testid="fleet-job-tools"]:enabled'
+- click: '[data-testid="fleet-job-tools"]'
+- wait_for: '[data-testid="fleet-job-recipe"]'
+- select_option:
+    selector: '[data-testid="fleet-job-recipe"]'
+    value: cpp-definition
+- fill:
+    selector: '[data-testid="fleet-job-path"]'
+    value: src/example.cpp
+- fill:
+    selector: '[data-testid="fleet-language-line"]'
+    value: '2'
+- fill:
+    selector: '[data-testid="fleet-language-column"]'
+    value: '21'
+- fill:
+    selector: '[data-testid="fleet-language-identifier"]'
+    value: total
+- click: '[data-testid="fleet-header-select"]'
+- fill:
+    selector: '[data-testid="fleet-header-name"]'
+    value: math.hpp
+- press:
+    selector: '[data-testid="fleet-header-public"]'
+    key: Space
+- click: '[data-testid="fleet-job-review"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-header-locations"]:enabled'
+- press:
+    selector: '[data-testid="fleet-header-locations"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-line-group"]'
+- press:
+    selector: '[data-testid="fleet-line-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-line-offer"]'
+- assert_text:
+    selector: '[data-testid="fleet-line-offer"]'
+    contains: math.hpp
+- press:
+    selector: '[data-testid="fleet-line-public"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-line-show"]'
+- press:
+    selector: '[data-testid="fleet-line-show"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-line-message"]'
+    contains: No verified line was returned
+- assert_not_visible: '[data-testid="fleet-line-code"]'
+- assert_focus_on: '[data-testid="fleet-line-review"]'
+- assert_visible: '[data-testid="fleet-header-snapshot"]'
+- click: '[data-testid="fleet-job-stop"]'
+- assert_not_visible: '[data-testid="fleet-line"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Use the original approved references route and select a reported definition without disclosing source.
+    ui_standard:
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-SEL-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-DLG-06
+    - UI-CHK-01
+    - UI-KEY-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 8
+    - 10
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 17
+    - 18
+    - 21
+    - 22
+    - 23
+    - 24
+    - 25
+    - 27
+    checkpoints:
+    - step: 3
+      expectation: The disposable profile is ready.
+    - step: 5
+      expectation: The current task is visible.
+    - step: 7
+      expectation: The authorized lookup is available.
+    - step: 9
+      expectation: The fixed C++ tool is listed.
+    - step: 19
+      expectation: Review both exact headers before the original lookup.
+    - step: 20
+      expectation: The safe cancellation target receives focus.
+    - step: 26
+      expectation: A verified language result is ready.
+    - step: 28
+      expectation: The owner may select an existing reported position.
+    - step: 29
+      expectation: The extra display is owner-only.
+    - step: 30
+      expectation: The definition uses the original UTF-16 coordinates.
+    - step: 31
+      expectation: A position is not consent to show a line.
+    - step: 32
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 3
+    - 5
+    - 7
+    - 9
+    - 19
+    - 20
+    - 26
+    - 28
+    - 29
+    - 30
+    - 31
+    - 32
+  - id: R2
+    requirement: Review exact identity and dismiss once with the keyboard and once with the button.
+    ui_standard:
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-KEY-01
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-FOC-02
+    - UI-PAT-06
+    actions:
+    - 33
+    - 41
+    - 42
+    - 46
+    - 48
+    checkpoints:
+    - step: 34
+      expectation: Only a new owner decision is available.
+    - step: 35
+      expectation: The first focused choice is to discard this review.
+    - step: 36
+      expectation: Previous file review is insufficient.
+    - step: 37
+      expectation: Only the original reviewed basename is identified.
+    - step: 38
+      expectation: The original assignment is named.
+    - step: 39
+      expectation: The identity of the selected tree remains visible.
+    - step: 40
+      expectation: Review provides no plaintext.
+    - step: 43
+      expectation: Escape discards this review.
+    - step: 44
+      expectation: Focus returns to the selected location.
+    - step: 45
+      expectation: The surrounding result remains available.
+    - step: 47
+      expectation: Only a new owner decision is available.
+    - step: 49
+      expectation: The explicit discard action hides the review.
+    - step: 50
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 34
+    - 35
+    - 36
+    - 37
+    - 38
+    - 39
+    - 40
+    - 43
+    - 44
+    - 45
+    - 47
+    - 49
+    - 50
+  - id: R3
+    requirement: Reveal the verified definition and code in an independently reported header, hiding each separately.
+    ui_standard:
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-KEY-01
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-FOC-02
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 51
+    - 53
+    - 55
+    - 61
+    - 63
+    - 65
+    - 68
+    - 70
+    - 72
+    checkpoints:
+    - step: 52
+      expectation: Only a new owner decision is available.
+    - step: 54
+      expectation: The owner explicitly confirms the exact public line.
+    - step: 56
+      expectation: The fully checked line is visible.
+    - step: 57
+      expectation: The selected definition is shown as plain text.
+    - step: 58
+      expectation: The exact identified occurrence is marked.
+    - step: 59
+      expectation: Focus reaches the hide control immediately.
+    - step: 60
+      expectation: A different target cannot inherit the disclosure.
+    - step: 62
+      expectation: Hiding removes the whole line.
+    - step: 64
+      expectation: The reported use belongs to the first header.
+    - step: 66
+      expectation: Only a new owner decision is available.
+    - step: 67
+      expectation: The earlier file name cannot be substituted.
+    - step: 69
+      expectation: The owner explicitly confirms the exact public line.
+    - step: 71
+      expectation: The additional reported header use was approved separately.
+    - step: 73
+      expectation: Closing an active line with Escape returns focus.
+    - step: 74
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 52
+    - 54
+    - 56
+    - 57
+    - 58
+    - 59
+    - 60
+    - 62
+    - 64
+    - 66
+    - 67
+    - 69
+    - 71
+    - 73
+    - 74
+  - id: R4
+    requirement: Move among exact source hits on the same line and revoke the underlying job.
+    ui_standard:
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-FOC-02
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-SEL-01
+    - UI-CHK-01
+    actions:
+    - 75
+    - 77
+    - 79
+    - 82
+    - 84
+    - 85
+    - 88
+    - 90
+    - 93
+    checkpoints:
+    - step: 76
+      expectation: The original cursor is available independently.
+    - step: 78
+      expectation: The current match is first.
+    - step: 80
+      expectation: The second occurrence has distinct coordinates.
+    - step: 81
+      expectation: The navigation stops at the final occurrence.
+    - step: 83
+      expectation: Backward navigation returns to the first reported source use.
+    - step: 86
+      expectation: Only a new owner decision is available.
+    - step: 87
+      expectation: The source basename matches the selected use.
+    - step: 89
+      expectation: The owner explicitly confirms the exact public line.
+    - step: 91
+      expectation: The exact original source line is returned.
+    - step: 92
+      expectation: The selected token is marked without interpreting the rest of the line.
+    - step: 94
+      expectation: Withdrawing the worker result also removes the private view.
+    - step: 95
+      expectation: No more navigation can use this result.
+    - step: 96
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 76
+    - 78
+    - 80
+    - 81
+    - 83
+    - 86
+    - 87
+    - 89
+    - 91
+    - 92
+    - 94
+    - 95
+    - 96
+  - id: R5
+    requirement: Retain the original single-header route but reject a replaced line even with the same symbol.
+    ui_standard:
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-SEL-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-BTN-04
+    - UI-DLG-06
+    - UI-PAT-06
+    actions:
+    - 97
+    - 99
+    - 101
+    - 103
+    - 105
+    - 106
+    - 107
+    - 108
+    - 109
+    - 110
+    - 111
+    - 112
+    - 113
+    - 115
+    - 117
+    - 119
+    - 122
+    - 124
+    - 129
+    checkpoints:
+    - step: 98
+      expectation: The disposable profile is ready.
+    - step: 100
+      expectation: The current task is visible.
+    - step: 102
+      expectation: The authorized lookup is available.
+    - step: 104
+      expectation: The fixed C++ tool is listed.
+    - step: 114
+      expectation: A single-header lookup keeps the prior owner approval.
+    - step: 116
+      expectation: A verified language result is ready.
+    - step: 118
+      expectation: The owner may select an existing reported position.
+    - step: 120
+      expectation: Only a new owner decision is available.
+    - step: 121
+      expectation: The one-header owner decision has its own target.
+    - step: 123
+      expectation: The owner explicitly confirms the exact public line.
+    - step: 125
+      expectation: The changed digest is refused without replay.
+    - step: 126
+      expectation: The changed content never appears.
+    - step: 127
+      expectation: The user can decide again after verifying the original location.
+    - step: 128
+      expectation: The prior position projection is still separate.
+    - step: 130
+      expectation: Withdrawal retires the entire owner route.
+    - step: 131
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 98
+    - 100
+    - 102
+    - 104
+    - 114
+    - 116
+    - 118
+    - 120
+    - 121
+    - 123
+    - 125
+    - 126
+    - 127
+    - 128
+    - 130
+    - 131
+  visual:
+  - check: Inspect line selection, marked occurrences and focus in both supported languages
+    method: manual
+    reason: Check English and Chinese, both themes and font-size endpoints of 10 and 18 px with a narrow task panel and a
+      240-character line. Check Tab and Shift+Tab, arrows, Enter, Space, Escape, focus return and IME composition. Verify
+      only the reviewed token is marked even with identical tokens on one line. Text must wrap and remain inert. Verify macOS
+      and Windows with no feature and no new shortcut.
+  native:
+  - check: Reuse one verified clangd result without starting another process or sharing source code
+    method: external
+    reason: Run orchestration_native_clangd_navigate_one_verified_line_locally_and_keep_worker_ranges_only in a matching isolated
+      Linux QA build with clangd 18, namespaces, bwrap and UDS. Inspect source, one header and ordered groups of two and eight
+      headers. Verify real locations and complete identity, one authorized line, original Worker projection, no paths, no
+      additional launch, no main worktree writes, no clipboard or network and exactly one matching CLI claim. Retain sanitized
+      source, runner, binary and outcome evidence.
+  - check: Recheck every member, the live subscription and removal of a line on interruption
+    method: external
+    reason: Run orchestration_native_clangd_navigate_rejects_member_replacement_lock_and_stale_subscriptions in the same Linux
+      environment. Exercise the original com.taomni.app.qa window with real event delivery. Deny same-byte replacements, switch
+      tasks, rotate the lease, lock, blur, cancel, collect and reopen. Check that expiry or a failed read clears the code
+      and that the old review cannot be retried. Record both unavailable-tool refusal and actual live-tool evidence separately.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CTL-01
+- UI-DLG-06
+- UI-FOC-02
+- UI-I18N-01
+- UI-I18N-04
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

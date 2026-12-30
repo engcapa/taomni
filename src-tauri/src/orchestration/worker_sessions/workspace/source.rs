@@ -1,5 +1,6 @@
 //! Read only explicitly named regular files from the current linked attempt. The
-//! bytes are never sent through IPC, stored in receipts or read by a shell.
+//! complete files never leave Core or enter receipts. A separate, owner-only
+//! review can show one verified public line from a ready language result.
 use super::{Access, Recipe, Result, denied};
 use crate::orchestration::{
     executor::EphemeralSecretFilter,

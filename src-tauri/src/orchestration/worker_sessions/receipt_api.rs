@@ -48,6 +48,10 @@ enum Command {
         pair: header_handoff::Request,
     },
     #[cfg(target_os = "linux")]
+    HeaderNavigation {
+        navigation: header_navigation::Request,
+    },
+    #[cfg(target_os = "linux")]
     DebugSample {
         sample: workspace::debug::Request,
     },
@@ -365,6 +369,13 @@ impl Request {
                         hash_owner.or(set_owner).or(foreign_key_owner),
                     )?,
                 )?
+            }
+            #[cfg(target_os = "linux")]
+            Command::HeaderNavigation { navigation } => {
+                if endpoint != workspace::COMMAND {
+                    return Err(denied());
+                }
+                navigation.apply(owner, access()?)?
             }
             #[cfg(target_os = "linux")]
             Command::PublicHeader { pair } => {

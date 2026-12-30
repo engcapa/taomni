@@ -100,6 +100,7 @@ export function subscriptionFixture(
   const compareBook = fixture === "workbook-differences";
   const publicBook = fixture === "public-workbook";
   const notes = fixture === "note-session";
+  const navigateHeaders = fixture === "language-job" && new URLSearchParams(location.search).get("navigate") === "1";
   const debug = fixture === "debug-step";
   const language = fixture === "language-job";
   const projectJob = fixture === "workspace-job" && !!new URLSearchParams(location.search).get("projectInputs");
@@ -147,7 +148,7 @@ export function subscriptionFixture(
   if (fixture === "history-index") prepareComparisonFixture(state);
   const activeSlots = state.tasks.filter((t) => !(ptyExit && ["T-141", "T-142", "T-143"].includes(t.id))
     && !(output && t.id === "T-141")
-    && (t.state === "running" || (approvalDelivery && t.id === "T-142"))).length;
+    && (t.state === "running" || ((approvalDelivery || navigateHeaders) && t.id === "T-142"))).length;
   const snapshot: OrchestrationSubscriptionSnapshot = {
     subscriptionId: `sub-browser-${Date.now()}`,
     ...(fixture === "personal-mail" || fixture === "personal-ocr" || fixture === "private-voice" || fixture === "owner-workbook" || fixture === "owner-word-table" || fixture === "wsl-list" ? { windowLabel: "main" } : {}),
@@ -297,7 +298,8 @@ export function subscriptionFixture(
         ? { dispatchState: "active" as const, requestedScope: [...(task.requestedScope ?? []), "redis.info_readonly", "viewer.read_docx", "fs.stat", "document.edit", ...(directory ? ["fs.list"] : [])] } : {}),
       ...(fixture === "frozen-run" && task.id === "T-141"
         ? { state: "failed" as const, dispatchState: "fenced" as const, failureReason: "EXIT_UNVERIFIED" } : {}),
-      slotHeld: task.state === "running" && !(fixture === "gemini-result" && task.id === "T-141"),
+      slotHeld: (task.state === "running" || (navigateHeaders && task.id === "T-142"))
+        && !(fixture === "gemini-result" && task.id === "T-141"),
       ...(output && task.id === "T-141" ? {
         agentId: "acp-v2", requestedScope: ["worktree:read"], acpOutputPeerRef: textPeer,
         planOnly: false, revision: "4", dispatchState: "active" as const, slotHeld: false,
@@ -380,6 +382,7 @@ export function subscriptionFixture(
       wslInventory: fixture === "wsl-list",
       ...(debug ? { debugCStep: true, debugCSteps: new URLSearchParams(location.search).get("series") === "1" } : language ? { publicHeader: new URLSearchParams(window.location.search).get("header") === "1",
         publicHeaders: new URLSearchParams(window.location.search).get("headers") === "1",
+        headerNavigation: navigateHeaders,
         workspaceActions: ["lsp.definition", "lsp.references", "lsp.rename"] }
         : document ? { publicDocuments: true, publicLinks: link }
         : profileNames ? { publicProfile: true, publicProfiles: true }

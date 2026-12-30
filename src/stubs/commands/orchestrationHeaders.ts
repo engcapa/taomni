@@ -3,6 +3,7 @@
 import { headersDigest, proof, type HeadersPreview } from "../../lib/orchestration/languageHeaders";
 import { languageRecipes, type LanguageQuery } from "../../lib/orchestration/languageJob";
 import type { OperationBinding } from "../../lib/orchestration/workerOperation";
+import { headerNavigationExample } from "./orchestrationHeaderNavigation";
 import type { JobRecord } from "../../lib/orchestration/workspaceJob";
 
 interface Demo {
@@ -59,6 +60,9 @@ export function publicHeadersExample(state: object, binding: OperationBinding, r
     row.updatedAtMs = now;
     row.state = "revoked";
     return { ...binding, status: "revoked", operationId: row.operationId };
+  }
+  if (request.type === "headerNavigation" && row?.state === "ready" && demo.target) {
+    return headerNavigationExample(row, binding, demo.target, demo.subscriber, request);
   }
   if (request.type !== "publicHeaders") return;
   if (!request.set?.subscriptionId) throw new Error();

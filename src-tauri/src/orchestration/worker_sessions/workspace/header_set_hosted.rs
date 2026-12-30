@@ -4,7 +4,7 @@
 use super::*;
 use crate::orchestration::{cli_test::invoke_cli, listener::Listener};
 
-async fn run(f: &Fixture, sub: &str, recipe: Recipe, n: usize) -> (String, Value) {
+pub(super) async fn run(f: &Fixture, sub: &str, recipe: Recipe, n: usize) -> (String, Value) {
     let review = sessions::execute_workspace(
         f.owner.clone(),
         "main",
@@ -41,7 +41,7 @@ async fn run(f: &Fixture, sub: &str, recipe: Recipe, n: usize) -> (String, Value
     (receipt["operationId"].as_str().unwrap().to_owned(), review)
 }
 
-async fn available(f: &Fixture, id: &str) {
+pub(super) async fn available(f: &Fixture, id: &str) {
     timeout(Duration::from_secs(40), async {
         loop {
             let rows = history(f);
