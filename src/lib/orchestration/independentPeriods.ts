@@ -32,6 +32,7 @@ export type IndependentEvidence = {
   inactiveAccounts?: UnusedAccount[];
   lapsedAccounts?: UnusedAccount[];
   expiredRoster?: true;
+  endedPayers?: string[];
   expiredPayers?: { accountAlias: string; resetAtMs: number }[];
   accounts: IndependentAccount[]; asOfMs: number; comparison: WindowComparison;
   priorUsage?: PriorUsage;
@@ -144,6 +145,9 @@ export function validIndependentEvidence(view: IndependentEvidence, reset: numbe
   const lapsed = Object.hasOwn(view, "lapsedAccounts");
   const retiring = unused || inactive || lapsed;
   const expiredRoster = retiring && Object.hasOwn(view, "expiredPayers");
+  const ended = Object.hasOwn(view, "endedPayers");
+  if (ended && (!Object.hasOwn(view, "expiredPayers") || !Array.isArray(view.endedPayers)
+    || !view.endedPayers.length || view.allCurrent !== false)) return false;
   if (Object.hasOwn(view, "expiredRoster") !== expiredRoster || (expiredRoster && view.expiredRoster !== true)) return false;
   if (Object.hasOwn(view, "expiredPayers")) {
     const expired = view.expiredPayers;
@@ -162,7 +166,7 @@ export function validIndependentEvidence(view: IndependentEvidence, reset: numbe
   if (Object.hasOwn(view, "priorUsage") && (group || !hasPredecessor || !validPast(view.priorUsage, turns))) return false;
   if (group && (!hasPredecessor || !Array.isArray(view.payerHistory)
     || view.payerHistory.length < (retiring ? 1 : 2) || view.payerHistory.length > 7)) return false;
-  if (hasPredecessor && (!digest(view.previousFunding) || !view.allCurrent || view.frozen || view.ambiguous || view.gap)) return false;
+  if (hasPredecessor && (!digest(view.previousFunding) || view.allCurrent !== !ended || view.frozen || view.ambiguous || view.gap)) return false;
   if (!date(view.asOfMs) || view.asOfMs < reset || view.asOfMs > Date.now()
     || !validWindowComparison(view.comparison, reset, turns, false)
     || (hasPredecessor ? view.comparison.accounts !== (view.payerHistory?.length ?? 1) : view.comparison.accounts < 2) || !Array.isArray(view.accounts)
@@ -172,6 +176,7 @@ export function validIndependentEvidence(view: IndependentEvidence, reset: numbe
   let prior = "";
   let count = 0;
   const references = new Set<string>();
+  const closed: string[] = [];
   let combined = turns + (departures(view) ?? []).reduce((n, row) => n + (row.earlier?.turns ?? 0), 0);
   for (const [index, row] of view.accounts.entries()) {
     if (!row || !fields(row, row.state === "eligible" ? 10 : 9) || row.accountAlias <= prior
@@ -184,8 +189,13 @@ export function validIndependentEvidence(view: IndependentEvidence, reset: numbe
         combined += billed.earlier.turns;
       }
     }
+    if (ended && !row.current) {
+      const limit = view.expiredPayers?.find((p) => p.accountAlias === row.accountAlias);
+      if (!limit || limit.resetAtMs > row.reports.at(-1)!.endMs) return false;
+      closed.push(row.accountAlias);
+    }
     const state = !row.current ? "ended" : view.gap ? "gap" : view.ambiguous ? "ambiguous"
-      : view.frozen ? "frozen" : view.allCurrent ? "current" : undefined;
+      : view.frozen ? "frozen" : view.allCurrent || ended ? "current" : undefined;
     if (state ? state !== row.state : !allowed.includes(row.state)) return false;
     if (row.state === "eligible") {
       if (!row.reference || !digest(row.reference) || references.has(row.reference)) return false;
@@ -194,6 +204,8 @@ export function validIndependentEvidence(view: IndependentEvidence, reset: numbe
     count += row.reports.length;
     prior = row.accountAlias;
   }
+  if (ended && (view.endedPayers!.length !== closed.length
+    || closed.some((alias, index) => view.endedPayers![index] !== alias))) return false;
   return count <= 32 && view.gap === view.accounts.some((row) => row.gap)
     && view.allCurrent === (!view.gap && view.accounts.every((row) => row.current));
 }
@@ -213,13 +225,15 @@ export async function cancelIndependent(generation: string, ticket: string) {
 }
 
 export async function inspectIndependent(generation: string, target: IndependentTarget,
-  previous?: PeriodProgress, choice?: IndependentChoice, previousFunding?: string, previousAccounts?: number, retiring: Retirement = false): Promise<Outcome> {
+  previous?: PeriodProgress, choice?: IndependentChoice, previousFunding?: string, previousAccounts?: number, retiring: Retirement = false,
+  includeEnded = false): Promise<Outcome> {
   const { runId, scopeKey, renewalReview, resetAtMs } = target;
   if (!billingIdentifier(runId) || scopeKey !== "run:" + runId || !digest(renewalReview)
     || !date(resetAtMs) || !resetAtMs || resetAtMs > Date.now()) throw new Error();
   const prior = previousFunding !== undefined;
   const group = previousAccounts !== undefined;
   const roster = retiring === "expiredRoster";
+  if (includeEnded && !roster && retiring !== "paidExpiry") throw new Error();
   if ((retiring && !group) || (roster && (previousAccounts ?? 0) < 3)
     || (typeof retiring !== "boolean" && retiring !== "inactive" && retiring !== "lapsed" && retiring !== "paidExpiry" && !roster)) throw new Error();
   if (group && (!prior || !Number.isSafeInteger(previousAccounts) || previousAccounts < 2 || previousAccounts > 7)) throw new Error();
@@ -234,7 +248,8 @@ export async function inspectIndependent(generation: string, target: Independent
   } : anchor && account ? {
     type: "select", ticket: anchor.ticket, accountAlias: account.accountAlias, reference: account.reference, confirmed: true,
   } : group ? { type: roster ? "recheckExpiredRoster" : retiring === "paidExpiry" ? "recheckExpiredPayers" : retiring === "lapsed" ? "recheckLapsed"
-    : retiring === "inactive" ? "recheckInactive" : retiring ? "recheckUnused" : "recheckGroup", runId, scopeKey, renewalReview, previousFunding, previousAccounts }
+    : retiring === "inactive" ? "recheckInactive" : retiring ? "recheckUnused" : "recheckGroup", runId, scopeKey, renewalReview, previousFunding, previousAccounts,
+    ...(includeEnded ? { includeEndedSubscriptions: true } : {}) }
     : prior ? { type: "recheck", runId, scopeKey, renewalReview, previousFunding }
     : { type: "begin", runId, scopeKey, renewalReview });
   if (!view || view.scopeKey !== scopeKey || view.renewalReview !== renewalReview || view.resetAtMs !== resetAtMs
@@ -260,7 +275,8 @@ export async function inspectIndependent(generation: string, target: Independent
     : !Object.hasOwn(view, "expiredRoster") && Object.hasOwn(view, "unusedAccounts") === (retiring === true)
       && Object.hasOwn(view, "inactiveAccounts") === (retiring === "inactive")
       && Object.hasOwn(view, "lapsedAccounts") === (retiring === "lapsed");
-  if (!choice && matches && status === "compared" && fields(view, expected + Number(Object.hasOwn(view, "priorUsage")))
+  if (!choice && matches && status === "compared" && fields(view, expected + Number(Object.hasOwn(view, "priorUsage")) + Number(includeEnded))
+    && Object.hasOwn(view, "endedPayers") === includeEnded
     && Object.hasOwn(view, "payerHistory") === group
     && Object.hasOwn(view, "expiredPayers") === (roster || retiring === "paidExpiry")
     && originalPayers(view) === previousAccounts
@@ -272,6 +288,7 @@ export async function inspectIndependent(generation: string, target: Independent
       ...(view.lapsedAccounts ? { lapsedAccounts: view.lapsedAccounts } : {}),
       ...(roster ? { expiredRoster: true as const } : {}),
       ...(view.expiredPayers ? { expiredPayers: view.expiredPayers } : {}),
+      ...(view.endedPayers ? { endedPayers: view.endedPayers } : {}),
       ...(view.inactiveAccounts ? { inactiveAccounts: view.inactiveAccounts } : {}),
       ...(view.priorUsage ? { priorUsage: view.priorUsage } : {}) } };
   }

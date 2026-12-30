@@ -116,6 +116,10 @@ pub(super) fn canonical_limit(amount: &str) -> Result<u128> {
 
 impl Participant {
     fn active(row: &Value) -> Result<Self> {
+        Self::reported(row, true)
+    }
+
+    fn reported(row: &Value, active: bool) -> Result<Self> {
         let last = row["reports"]
             .as_array()
             .and_then(|r| r.last())
@@ -129,18 +133,22 @@ impl Participant {
             revision: text(&last["revision"])?,
             end_ms: last["endMs"].as_i64().ok_or_else(changed)?,
         };
-        if !who.matches(row) {
+        if !who.for_report(row, active) {
             return Err(changed());
         }
         Ok(who)
     }
 
     fn matches(&self, item: &Value) -> bool {
+        self.for_report(item, true)
+    }
+
+    fn for_report(&self, item: &Value, active: bool) -> bool {
         item["accountAlias"] == self.account_alias
             && item["provider"] == self.provider
             && item["issuerAlias"] == self.issuer_alias
             && item["planId"] == self.plan_id
-            && item["current"] == true
+            && item["current"] == active
             && item["gap"] == false
             && item["reports"]
                 .as_array()
@@ -184,20 +192,26 @@ pub(super) fn current_member(
     now: i64,
     predecessor: Option<&crate::orchestration::budget_cycles::restricted::OriginalFunding>,
     inspect_expired: bool,
+    signed_ends: bool,
 ) -> Result<(
     crate::orchestration::budget_cycles::restricted::Member,
     String,
     i64,
     String,
 )> {
-    let who = Participant::active(row)?;
+    let ended = signed_ends && row["state"] == "ended";
+    let who = Participant::reported(row, !ended)?;
     let identity = &contribution.identity;
-    if row["state"]
-        != (if predecessor.is_some() {
-            "current"
-        } else {
-            "running"
-        })
+    if (signed_ends && (!inspect_expired || predecessor.is_none()))
+        || (ended && !(closing..=now).contains(&who.end_ms))
+        || row["state"]
+            != (if ended {
+                "ended"
+            } else if predecessor.is_some() {
+                "current"
+            } else {
+                "running"
+            })
     {
         return Err(changed());
     }
@@ -210,11 +224,22 @@ pub(super) fn current_member(
         .len()
         .checked_add(earlier)
         .ok_or_else(changed)?;
-    let (entry, paid) =
+    let (entry, paid) = if ended {
+        // Closed statements cannot enter the live limit editor. Only the
+        // original, demonstrably paid member can use this historical leg.
+        (
+            Entry::settled(s, run, identity, &who, now, count, Some(closing))?,
+            true,
+        )
+    } else {
         match Entry::inspect(s, run, identity.clone(), &who, &Change::Withdraw {}, now) {
             Ok(original) => (original, false),
-            Err(_) => (Entry::settled(s, run, identity, &who, now, count)?, true),
-        };
+            Err(_) => (
+                Entry::settled(s, run, identity, &who, now, count, None)?,
+                true,
+            ),
+        }
+    };
     let expired = entry.reset <= now;
     if (expired && !inspect_expired)
         || (inspect_expired && (!paid || baseline.is_none() || entry.reset < closing))

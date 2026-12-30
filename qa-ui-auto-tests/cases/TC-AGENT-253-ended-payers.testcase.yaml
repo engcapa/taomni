@@ -1,0 +1,705 @@
+id: TC-AGENT-253
+title: Close a paid subscription after its signed period and personal limit have both expired
+description: Keep the expired personal limit and signed end separate. Require explicit review of the earlier charges and do not
+  fund another turn with the expired account.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 235
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&periodWindows=1&localPeriod=1&accountPeriod=1&independentPeriods=restricted&continuation=group&paidLimit=1&paidExpiry=1&endedPayers=1
+- vault_first_run: qa-agent-253
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-read"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-independent-read"]'
+- click: '[data-testid="fleet-independent-read"]'
+- wait_for: '[data-testid="fleet-independent-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-independent-result"]'
+    contains: The latest verified period has ended
+- assert_not_visible: '[data-testid="fleet-direct-open-1"]'
+- assert_enabled: '[data-testid="fleet-ended-payer-option"]'
+- press:
+    selector: '[data-testid="fleet-expired-payer-check"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-independent-error"]'
+- assert_not_visible: '[data-testid="fleet-expired-payers"]'
+- press:
+    selector: '[data-testid="fleet-ended-payer-option"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-expired-payer-check"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-expired-payers"]'
+- assert_text:
+    selector: '[data-testid="fleet-expired-payers"]'
+    contains: '6666666666666666666666666666666666666666666666666666666666666666'
+- assert_text:
+    selector: '[data-testid="fleet-expired-payers"]'
+    contains: eeeeeeeeeeeeeeee
+- assert_text:
+    selector: '[data-testid="fleet-expired-payers"]'
+    contains: personal limit expired 2020-01-01T00:00:00.000Z
+- assert_text:
+    selector: '[data-testid="fleet-expired-payers"]'
+    contains: signed subscription ended 2020-01-02T00:00:00.000Z
+- assert_not_visible: '[data-testid="fleet-direct-open-2"]'
+- assert_not_visible: '[data-testid="fleet-direct-open-1"]'
+- assert_not_visible: '[data-testid="fleet-limited-open"]'
+- press:
+    selector: '[data-testid="fleet-ended-payer-option"]'
+    key: Space
+- assert_not_visible: '[data-testid="fleet-expired-payers"]'
+- assert_not_visible: '[data-testid="fleet-limited-subset"]'
+- press:
+    selector: '[data-testid="fleet-ended-payer-option"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-expired-payer-check"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-expired-payers"]'
+- assert_text:
+    selector: '[data-testid="fleet-expired-payers"]'
+    contains: '6666666666666666666666666666666666666666666666666666666666666666'
+- assert_text:
+    selector: '[data-testid="fleet-expired-payers"]'
+    contains: eeeeeeeeeeeeeeee
+- assert_text:
+    selector: '[data-testid="fleet-expired-payers"]'
+    contains: personal limit expired 2020-01-01T00:00:00.000Z
+- assert_text:
+    selector: '[data-testid="fleet-expired-payers"]'
+    contains: signed subscription ended 2020-01-02T00:00:00.000Z
+- assert_not_visible: '[data-testid="fleet-direct-open-2"]'
+- assert_not_visible: '[data-testid="fleet-direct-open-1"]'
+- assert_not_visible: '[data-testid="fleet-limited-open"]'
+- press:
+    selector: '[data-testid="fleet-limited-subset"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-editor"]'
+- assert_focus_on: '[data-testid="fleet-limited-amount"]'
+- fill:
+    selector: '[data-testid="fleet-limited-end"]'
+    value: 2098-01-01T12:00
+- fill:
+    selector: '[data-testid="fleet-limited-amount"]'
+    value: '3.000000001'
+- assert_disabled: '[data-testid="fleet-limited-exit-1"]'
+- assert_disabled: '[data-testid="fleet-limited-review"]'
+- press:
+    selector: '[data-testid="fleet-limited-exit-2"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-limited-review"]'
+- press:
+    selector: '[data-testid="fleet-limited-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-summary"]'
+- assert_text:
+    selector: '[data-testid="fleet-ended-payer-summary"]'
+    contains: The subscription for eeeeeeeeeeeeeeee
+- assert_text:
+    selector: '[data-testid="fleet-ended-payer-summary"]'
+    contains: No future usage is authorized
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: This period costs USD 1
+- assert_focus_on: '[data-testid="fleet-limited-member-1"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-1"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-agree"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-2"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-limited-agree"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-limited-apply"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '2020-01-01T00:00:00.000Z'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '2020-01-02T00:00:00.000Z'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: No future usage is authorized
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '3.000000001'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: eeeeeeeeeeeeeeee
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-limited-apply"]'
+- assert_not_visible: '[data-testid="fleet-limited-active"]'
+- press:
+    selector: '[data-testid="fleet-limited-close"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-expired-payer-check"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&periodWindows=1&localPeriod=1&accountPeriod=1&independentPeriods=restricted&continuation=group&paidLimit=1&paidExpiry=1&endedPayers=1&mixedExits=1&expiredRoster=1&unusedLimit=inactive
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-read"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-independent-read"]'
+- click: '[data-testid="fleet-independent-read"]'
+- wait_for: '[data-testid="fleet-independent-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-independent-result"]'
+    contains: The latest verified period has ended
+- assert_not_visible: '[data-testid="fleet-direct-open-1"]'
+- press:
+    selector: '[data-testid="fleet-ended-payer-option"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-expired-roster-check"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-expired-payers"]'
+- assert_text:
+    selector: '[data-testid="fleet-expired-payers"]'
+    contains: '6666666666666666666666666666666666666666666666666666666666666666'
+- assert_text:
+    selector: '[data-testid="fleet-expired-payers"]'
+    contains: eeeeeeeeeeeeeeee
+- assert_text:
+    selector: '[data-testid="fleet-expired-payers"]'
+    contains: personal limit expired 2020-01-01T00:00:00.000Z
+- assert_text:
+    selector: '[data-testid="fleet-expired-payers"]'
+    contains: signed subscription ended 2020-01-02T00:00:00.000Z
+- assert_not_visible: '[data-testid="fleet-direct-open-2"]'
+- assert_not_visible: '[data-testid="fleet-direct-open-1"]'
+- assert_not_visible: '[data-testid="fleet-limited-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-unused-evidence"]'
+    contains: '7777777777777777'
+- assert_text:
+    selector: '[data-testid="fleet-unused-evidence"]'
+    contains: Earlier charges total USD 1.5
+- press:
+    selector: '[data-testid="fleet-limited-mixed"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-editor"]'
+- assert_focus_on: '[data-testid="fleet-limited-amount"]'
+- fill:
+    selector: '[data-testid="fleet-limited-end"]'
+    value: 2098-01-01T12:00
+- fill:
+    selector: '[data-testid="fleet-limited-amount"]'
+    value: '3.000000001'
+- assert_disabled: '[data-testid="fleet-limited-exit-1"]'
+- assert_disabled: '[data-testid="fleet-limited-review"]'
+- press:
+    selector: '[data-testid="fleet-limited-exit-2"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-limited-review"]'
+- press:
+    selector: '[data-testid="fleet-limited-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-summary"]'
+- assert_text:
+    selector: '[data-testid="fleet-ended-payer-summary"]'
+    contains: The subscription for eeeeeeeeeeeeeeee
+- assert_text:
+    selector: '[data-testid="fleet-ended-payer-summary"]'
+    contains: No future usage is authorized
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: This period costs USD 1
+- assert_focus_on: '[data-testid="fleet-limited-member-1"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-1"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-agree"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-2"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-agree"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-3"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-limited-agree"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-limited-apply"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '2020-01-01T00:00:00.000Z'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '2020-01-02T00:00:00.000Z'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: No future usage is authorized
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '3.000000001'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: eeeeeeeeeeeeeeee
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Earlier charges total USD 1.5
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-tools-error"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-error"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-limited-active"]'
+- assert_not_visible: '[data-testid="fleet-ended-payer-summary"]'
+- assert_focus_on: '[data-testid="fleet-budget-read"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Opt in to the closed period explicitly. Switching off the choice invalidates earlier evidence.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 9
+    - 11
+    - 16
+    - 19
+    - 20
+    - 29
+    checkpoints:
+    - step: 3
+      expectation: The isolated profile has loaded.
+    - step: 5
+      expectation: The original task is available.
+    - step: 8
+      expectation: The original run has its own budget.
+    - step: 10
+      expectation: Disjoint periods may be inspected separately.
+    - step: 12
+      expectation: The comparison covers both participants.
+    - step: 13
+      expectation: The expired participant is separately labelled.
+    - step: 14
+      expectation: An expired participant cannot create or remove a new ceiling.
+    - step: 15
+      expectation: The reviewer can separately include an ended subscription.
+    - step: 17
+      expectation: Ordinary expired-limit review requires a current subscription.
+    - step: 18
+      expectation: Never disclose a partial roster.
+    - step: 21
+      expectation: Read the original, signed account results.
+    - step: 22
+      expectation: Check the original approval, expiring payer and both UTC boundaries.
+    - step: 23
+      expectation: Check the original approval, expiring payer and both UTC boundaries.
+    - step: 24
+      expectation: Check the original approval, expiring payer and both UTC boundaries.
+    - step: 25
+      expectation: Check the original approval, expiring payer and both UTC boundaries.
+    - step: 26
+      expectation: Do not issue a new personal limit to the expired subscription.
+    - step: 27
+      expectation: Keep all personal editors separate from the group.
+    - step: 28
+      expectation: An ordinary joint renewal cannot cover this scope.
+    - step: 30
+      expectation: Remove the projection on opt-out.
+    - step: 31
+      expectation: No older decision can still be used.
+    results:
+    - 3
+    - 5
+    - 8
+    - 10
+    - 12
+    - 13
+    - 14
+    - 15
+    - 17
+    - 18
+    - 21
+    - 22
+    - 23
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 30
+    - 31
+  - id: R2
+    requirement: Only the current payer can fund the next period. Cancellation preserves all prior approvals and spending.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 32
+    - 33
+    - 42
+    - 45
+    - 46
+    - 49
+    - 51
+    - 57
+    - 59
+    - 60
+    - 61
+    - 69
+    - 72
+    checkpoints:
+    - step: 34
+      expectation: Read the original, signed account results.
+    - step: 35
+      expectation: Check the original approval, expiring payer and both UTC boundaries.
+    - step: 36
+      expectation: Check the original approval, expiring payer and both UTC boundaries.
+    - step: 37
+      expectation: Check the original approval, expiring payer and both UTC boundaries.
+    - step: 38
+      expectation: Check the original approval, expiring payer and both UTC boundaries.
+    - step: 39
+      expectation: Do not issue a new personal limit to the expired subscription.
+    - step: 40
+      expectation: Keep all personal editors separate from the group.
+    - step: 41
+      expectation: An ordinary joint renewal cannot cover this scope.
+    - step: 43
+      expectation: Open a separate, bounded renewal.
+    - step: 44
+      expectation: Focus the next amount.
+    - step: 47
+      expectation: Preserve the live payer.
+    - step: 48
+      expectation: No implied approval of an expired payment.
+    - step: 50
+      expectation: The mandatory departure is selected.
+    - step: 52
+      expectation: Recompute consent and amounts for all accounts.
+    - step: 53
+      expectation: Preserve the exact account.
+    - step: 54
+      expectation: Closing costs grants no new budget to the expired account.
+    - step: 55
+      expectation: Preserve the exact charge.
+    - step: 56
+      expectation: Restore the first individual decision.
+    - step: 58
+      expectation: The expired account still needs its own vote.
+    - step: 62
+      expectation: Review the final terms independently.
+    - step: 63
+      expectation: Check original dates and remaining funding before confirming.
+    - step: 64
+      expectation: Check original dates and remaining funding before confirming.
+    - step: 65
+      expectation: Check original dates and remaining funding before confirming.
+    - step: 66
+      expectation: Check original dates and remaining funding before confirming.
+    - step: 67
+      expectation: Check original dates and remaining funding before confirming.
+    - step: 68
+      expectation: Keep safe dismissal first.
+    - step: 70
+      expectation: Restore the original action.
+    - step: 71
+      expectation: No new period after dismissal.
+    - step: 73
+      expectation: Return to the same original scope.
+    - step: 74
+      expectation: The original budget remains available.
+    results:
+    - 34
+    - 35
+    - 36
+    - 37
+    - 38
+    - 39
+    - 40
+    - 41
+    - 43
+    - 44
+    - 47
+    - 48
+    - 50
+    - 52
+    - 53
+    - 54
+    - 55
+    - 56
+    - 58
+    - 62
+    - 63
+    - 64
+    - 65
+    - 66
+    - 67
+    - 68
+    - 70
+    - 71
+    - 73
+    - 74
+  - id: R3
+    requirement: Separate an ended paid subscription from the remaining account that had no current charge.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 75
+    - 77
+    - 79
+    - 80
+    - 82
+    - 84
+    - 88
+    - 89
+    - 100
+    - 103
+    - 104
+    - 107
+    - 109
+    - 115
+    - 117
+    - 119
+    - 120
+    - 121
+    - 130
+    checkpoints:
+    - step: 76
+      expectation: The isolated profile has loaded.
+    - step: 78
+      expectation: The original task is available.
+    - step: 81
+      expectation: The original run has its own budget.
+    - step: 83
+      expectation: Disjoint periods may be inspected separately.
+    - step: 85
+      expectation: The comparison covers both participants.
+    - step: 86
+      expectation: The expired participant is separately labelled.
+    - step: 87
+      expectation: An expired participant cannot create or remove a new ceiling.
+    - step: 90
+      expectation: Read the original, signed account results.
+    - step: 91
+      expectation: Check the original approval, expiring payer and both UTC boundaries.
+    - step: 92
+      expectation: Check the original approval, expiring payer and both UTC boundaries.
+    - step: 93
+      expectation: Check the original approval, expiring payer and both UTC boundaries.
+    - step: 94
+      expectation: Check the original approval, expiring payer and both UTC boundaries.
+    - step: 95
+      expectation: Do not issue a new personal limit to the expired subscription.
+    - step: 96
+      expectation: Keep all personal editors separate from the group.
+    - step: 97
+      expectation: An ordinary joint renewal cannot cover this scope.
+    - step: 98
+      expectation: Keep the other previous payer distinct.
+    - step: 99
+      expectation: The original charge remains attached.
+    - step: 101
+      expectation: Open a separate, bounded renewal.
+    - step: 102
+      expectation: Focus the next amount.
+    - step: 105
+      expectation: Preserve the live payer.
+    - step: 106
+      expectation: No implied approval of an expired payment.
+    - step: 108
+      expectation: The mandatory departure is selected.
+    - step: 110
+      expectation: Recompute consent and amounts for all accounts.
+    - step: 111
+      expectation: Preserve the exact account.
+    - step: 112
+      expectation: Closing costs grants no new budget to the expired account.
+    - step: 113
+      expectation: Preserve the exact charge.
+    - step: 114
+      expectation: Restore the first individual decision.
+    - step: 116
+      expectation: The expired account still needs its own vote.
+    - step: 118
+      expectation: An absent account needs a distinct vote.
+    - step: 122
+      expectation: Review the final terms independently.
+    - step: 123
+      expectation: Check original dates and remaining funding before confirming.
+    - step: 124
+      expectation: Check original dates and remaining funding before confirming.
+    - step: 125
+      expectation: Check original dates and remaining funding before confirming.
+    - step: 126
+      expectation: Check original dates and remaining funding before confirming.
+    - step: 127
+      expectation: Check original dates and remaining funding before confirming.
+    - step: 128
+      expectation: Keep safe dismissal first.
+    - step: 129
+      expectation: The absent account keeps its original payment.
+    - step: 131
+      expectation: There is no signed renewal receipt in a browser example.
+    - step: 132
+      expectation: Require a new read after uncertainty.
+    - step: 133
+      expectation: Do not infer a successful renewal.
+    - step: 134
+      expectation: The original decision is unavailable.
+    - step: 135
+      expectation: Return to the budget reader.
+    - step: 136
+      expectation: No unhandled error.
+    results:
+    - 76
+    - 78
+    - 81
+    - 83
+    - 85
+    - 86
+    - 87
+    - 90
+    - 91
+    - 92
+    - 93
+    - 94
+    - 95
+    - 96
+    - 97
+    - 98
+    - 99
+    - 101
+    - 102
+    - 105
+    - 106
+    - 108
+    - 110
+    - 111
+    - 112
+    - 113
+    - 114
+    - 116
+    - 118
+    - 122
+    - 123
+    - 124
+    - 125
+    - 126
+    - 127
+    - 128
+    - 129
+    - 131
+    - 132
+    - 133
+    - 134
+    - 135
+    - 136
+  visual:
+  - check: Check both UTC dates, their distinct labels and the previous issuer in both languages.
+    method: manual
+    reason: Check both themes, both font-size endpoints, keyboard focus, IME and cancellation in the original window.
+  native:
+  - check: Verify signed independent charges and the next local budget.
+    method: external
+    reason: Verify signed reports for an ended paid subscription, one continuing payer and a separate inactive limit. Reconcile
+      the two charges, their history, the exact original members and the remaining capacity.
+  - check: Verify signed independent charges and the next local budget.
+    method: external
+    reason: Revoke a grant, correct a closed charge, change the list or replace a report during final approval. Require rollback.
+      Show that only the original live member can reserve another turn.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-KEY-01
+- UI-PAT-06

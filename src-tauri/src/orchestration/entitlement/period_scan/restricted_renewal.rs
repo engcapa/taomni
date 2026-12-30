@@ -50,6 +50,7 @@ pub(in super::super::super) struct Offer {
     predecessor: Option<Previous>,
     until: i64,
     unused: Vec<Unused>,
+    ended: Option<Vec<String>>,
     members: Vec<Member>,
     scopes: Vec<String>,
     consents: Vec<Consent>,
@@ -75,11 +76,20 @@ impl Offer {
             .filter(|t| *t > 0 && *t <= now)
             .ok_or_else(changed)?;
         let predecessor = snapshot.predecessor.clone();
+        let closed = predecessor.as_ref().is_some_and(|p| p.signed_ends);
+        let ended: Option<Vec<String>> = view
+            .get("endedPayers")
+            .cloned()
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|_| changed())?;
         if snapshot.version != snapshot.initial
             || view["ambiguous"] != false
             || view["gap"] != false
             || view["frozen"] != false
-            || view["allCurrent"] != predecessor.is_some()
+            || view["allCurrent"] != (predecessor.is_some() && !closed)
+            || closed != ended.is_some()
+            || ended.as_ref().is_some_and(Vec::is_empty)
             || view["asOfMs"].as_i64().is_none_or(|at| at > now)
         {
             return Err(changed());
@@ -122,7 +132,13 @@ impl Offer {
                 row,
                 terms
             ])));
-            if row["current"] == false && row["state"] == "ended" {
+            if ended
+                .as_ref()
+                .is_some_and(|ids| ids.contains(&account_alias) != (row["state"] == "ended"))
+            {
+                return Err(changed());
+            }
+            if !closed && row["current"] == false && row["state"] == "ended" {
                 consents.push(Consent::Exclude {
                     account_alias,
                     reference,
@@ -138,6 +154,7 @@ impl Offer {
                 now,
                 original.as_ref(),
                 paid_expiry,
+                closed,
             )?;
             let available = member.capacity()?;
             let leaving = predecessor
@@ -282,6 +299,7 @@ impl Offer {
             previous,
             predecessor,
             until,
+            ended,
             unused,
             members,
             scopes,
@@ -327,6 +345,7 @@ impl Offer {
             || self.predecessor != fresh.predecessor
             || self.members != fresh.members
             || self.unused != fresh.unused
+            || self.ended != fresh.ended
             || self.scopes != fresh.scopes
             || self.consents != fresh.consents
         {
@@ -416,6 +435,7 @@ impl Offer {
                 };
                 receipt[flag] = json!(true);
             }
+            if let Some(ended)=fresh.ended {receipt["endedPayers"]=json!(ended);}
             if let Some(previous) = fresh.predecessor {
                 previous.publish_selection(&mut receipt);
                 if previous.paid_expiry { receipt["retireExpiredPayers"]=json!(true); }

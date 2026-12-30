@@ -13,6 +13,7 @@ pub(super) struct Previous {
     voluntary: Option<Vec<String>>,
     retirement: Option<Retirement>,
     pub(super) paid_expiry: bool,
+    pub(super) signed_ends: bool,
     // Read-only discovery computes the absent class from the original
     // member evidence. The second, independent scan must name that class.
     expired_roster: bool,
@@ -25,6 +26,18 @@ pub(super) fn account_field(kind: Retirement) -> &'static str {
         Retirement::Inactive => "inactiveAccounts",
         Retirement::Unused => "unusedAccounts",
         Retirement::Lapsed => "lapsedAccounts",
+    }
+}
+
+pub(super) fn include_ended<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<bool>, D::Error> {
+    if <bool as serde::Deserialize>::deserialize(d)? {
+        Ok(Some(true))
+    } else {
+        Err(serde::de::Error::custom(
+            "expected explicit acknowledgement of closed subscriptions",
+        ))
     }
 }
 
@@ -45,6 +58,7 @@ impl Previous {
             voluntary: None,
             retirement: None,
             paid_expiry: false,
+            signed_ends: false,
             expired_roster: false,
         })
     }
@@ -159,6 +173,14 @@ impl Previous {
                 .is_none_or(|entries| !entries.iter().any(|v| v == alias))
     }
 
+    pub(super) fn signed_ends(mut self, include: Option<bool>) -> Result<Self> {
+        if include.is_some() && (include != Some(true) || !self.paid_expiry) {
+            return Err(invalid());
+        }
+        self.signed_ends = include.is_some();
+        Ok(self)
+    }
+
     pub(super) fn retiring(&self) -> bool {
         self.retirement.is_some() || self.expired_roster
     }
@@ -251,12 +273,15 @@ impl Previous {
         }
         let source = self.read(s, &format!("run:{run_id}"), reset, now)?;
         let mut expired = Vec::new();
+        let mut ended = Vec::new();
         let mut history = Vec::new();
         let mut scopes = Vec::new();
         let mut paying = Vec::new();
         let mut combined = 0usize;
         for row in accounts {
-            if row["state"] != "current" {
+            if row["state"] != "current"
+                && !(self.signed_ends && row["state"] == "ended" && row["current"] == false)
+            {
                 return Err(changed());
             }
             let alias = row["accountAlias"].as_str().ok_or_else(changed)?;
@@ -269,7 +294,14 @@ impl Previous {
                 now,
                 Some(&source),
                 self.paid_expiry,
+                self.signed_ends,
             )?;
+            if row["state"] == "ended" {
+                if end > now {
+                    return Err(changed());
+                }
+                ended.push(alias.to_owned());
+            }
             if self.paid_expiry {
                 if end <= now {
                     expired.push(json!({"accountAlias":alias,"resetAtMs":end}));
@@ -302,6 +334,12 @@ impl Previous {
                 return Err(changed());
             }
             view["expiredPayers"] = json!(expired);
+            if self.signed_ends {
+                if ended.is_empty() || ended.len() >= accounts.len() {
+                    return Err(changed());
+                }
+                view["endedPayers"] = json!(ended);
+            }
         }
         let retirement = if self.expired_roster {
             view["expiredRoster"] = json!(true);

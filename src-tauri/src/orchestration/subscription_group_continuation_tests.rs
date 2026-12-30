@@ -3,6 +3,8 @@
 use super::*;
 use crate::orchestration::budget_cycles::restricted::OriginalFunding;
 
+#[path = "subscription_ended_payer_tests.rs"]
+mod ended_payers;
 #[path = "subscription_expired_payer_tests.rs"]
 mod expired_payers;
 #[path = "subscription_expired_roster_tests.rs"]

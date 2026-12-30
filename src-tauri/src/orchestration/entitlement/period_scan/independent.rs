@@ -64,6 +64,8 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         renewal_review: String,
         previous_funding: String,
         previous_accounts: usize,
+        #[serde(default, deserialize_with = "joint::include_ended")]
+        include_ended_subscriptions: Option<bool>,
     },
     RecheckExpiredPayers {
         run_id: String,
@@ -71,6 +73,8 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         renewal_review: String,
         previous_funding: String,
         previous_accounts: usize,
+        #[serde(default, deserialize_with = "joint::include_ended")]
+        include_ended_subscriptions: Option<bool>,
     },
     RecheckLapsed {
         run_id: String,
@@ -378,21 +382,21 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
                 Operation::RecheckExpiredRoster {
                     previous_funding,
                     previous_accounts,
+                    include_ended_subscriptions,
                     ..
-                } => Some(Previous::expired_roster(
-                    previous_funding,
-                    *previous_accounts,
-                    None,
-                )?),
+                } => Some(
+                    Previous::expired_roster(previous_funding, *previous_accounts, None)?
+                        .signed_ends(*include_ended_subscriptions)?,
+                ),
                 Operation::RecheckExpiredPayers {
                     previous_funding,
                     previous_accounts,
+                    include_ended_subscriptions,
                     ..
-                } => Some(Previous::expired_payers(
-                    previous_funding,
-                    *previous_accounts,
-                    None,
-                )?),
+                } => Some(
+                    Previous::expired_payers(previous_funding, *previous_accounts, None)?
+                        .signed_ends(*include_ended_subscriptions)?,
+                ),
                 Operation::RecheckLapsed {
                     previous_funding,
                     previous_accounts,

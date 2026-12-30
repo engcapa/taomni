@@ -3991,6 +3991,8 @@
 - `[data-testid="fleet-limited-earlier"]` — display [optional] — F-WS-6.fleet-limited-earlier
 - `[data-testid="fleet-limited-original-group"]` — display [optional] — F-WS-6.fleet-limited-original-group
 - `[data-testid="fleet-expired-roster-check"]` — interactive [optional] — F-WS-6.fleet-expired-roster-check
+- `[data-testid="fleet-ended-payer-option"]` — interactive [optional] — F-WS-6.fleet-ended-payer-option
+- `[data-testid="fleet-ended-payer-summary"]` — display [optional] — F-WS-6.fleet-ended-payer-summary
 - `[data-testid="fleet-expired-payer-check"]` — interactive [optional] — F-WS-6.fleet-expired-payer-check
 - `[data-testid="fleet-expired-payers"]` — display [optional] — F-WS-6.fleet-expired-payers
 - `[data-testid="fleet-voluntary-payer-hint"]` — display [optional] — F-WS-6.fleet-voluntary-payer-hint

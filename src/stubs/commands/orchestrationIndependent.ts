@@ -22,6 +22,7 @@ const elapsed = (header: Header, alias: string) => ({
   }),
 });
 const mixed = () => new URLSearchParams(location.search).has("mixedExits");
+const endedPayers = () => paidExpiry() && new URLSearchParams(location.search).has("endedPayers");
 const voluntary = () => paidExpiry() && new URLSearchParams(location.search).has("voluntaryPayers");
 export const threePayers = () => (mixed() || voluntary()) && new URLSearchParams(location.search).has("thirdPayer");
 export const groupSize = () => (threePayers() ? 3 : 2) + Number(mixed());
@@ -79,6 +80,12 @@ function evidence(header: Header, account: Budget, mode: string, group = false):
       comparison.windows.push({ ...comparison.windows[1], accountAlias });
       payers.push({ ...payers[1], accountAlias });
     }
+    if (endedPayers()) {
+      const signedEnd = Date.UTC(2020, 0, 2);
+      const row = payers[1];
+      payers[1] = { ...row, state: "ended", current: false, reports: [{ ...row.reports[0], endMs: signedEnd }] };
+      comparison.windows[1].endMs = signedEnd;
+    }
     const payerHistory = payers.map(({ accountAlias }, i) => ({ accountAlias,
       earlier: i === 0 ? null : { settledNano: "1000000000", turns: 2, periods: 1 },
     }));
@@ -87,7 +94,8 @@ function evidence(header: Header, account: Budget, mode: string, group = false):
     const idle = !mixed() ? {} : lapsed() ? { lapsedAccounts: [elapsed(header, "7")] } : inactive()
       ? { inactiveAccounts: [{ ...retiring, earlier: { settledNano: "1500000000", remainingNano: "2500000001", turns: 2, periods: 1 } }] }
       : { unusedAccounts: [retiring] };
-    return { accounts: payers, ...idle, gap, ambiguous, frozen, allCurrent: true, previousFunding: "6".repeat(64),
+    return { accounts: payers, ...idle, gap, ambiguous, frozen, allCurrent: !endedPayers(), previousFunding: "6".repeat(64),
+      ...(endedPayers() ? { endedPayers: [payers[1].accountAlias] } : {}),
       ...(expiredRoster() ? { expiredRoster: true as const } : {}),
       ...(paidExpiry() ? { expiredPayers: [{ accountAlias: payers[1].accountAlias, resetAtMs: header.resetAtMs }] } : {}),
       payerHistory, asOfMs: Date.now(), comparison };
@@ -131,6 +139,7 @@ export function independentFixture(operation: Record<string, unknown>, run: Budg
   const roster = operation.type === "recheckExpiredRoster";
   const group = roster || operation.type === "recheckGroup" || operation.type === "recheckExpiredPayers" || retiring;
   if (group && roster !== expiredRoster()) throw new Error();
+  if (group && endedPayers() !== (operation.includeEndedSubscriptions === true)) throw new Error();
   if (group && paidExpiry() !== (roster || operation.type === "recheckExpiredPayers")) throw new Error();
   if (group && (roster || retiring) !== new URLSearchParams(location.search).has("unusedLimit")) throw new Error();
   if (operation.type === "begin" || operation.type === "recheck" || group) {
@@ -243,6 +252,7 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
   if (!combined && retiring && op.type !== retirement()) throw new Error();
   const expired = roster || op.type === "recheckExpiredPayers";
   if (expired || op.type === "begin" || op.type === "recheck" || op.type === "recheckGroup" || op.type === "recheckSubset" || retiring) {
+    if (endedPayers() !== (op.includeEndedSubscriptions === true)) throw new Error();
     if (roster !== expiredRoster() || retiring !== new URLSearchParams(location.search).has("unusedLimit")) throw new Error();
     const subset = expired || combined || op.type === "recheckSubset";
     if (expired !== paidExpiry() || (expired && (!Array.isArray(op.exitingAccounts)

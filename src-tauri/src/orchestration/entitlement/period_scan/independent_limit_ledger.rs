@@ -224,9 +224,14 @@ impl Entry {
         who: &Participant,
         now: i64,
         turns: usize,
+        closed_at: Option<i64>,
     ) -> Result<Self> {
+        let valid_period = match closed_at {
+            None => who.end_ms > now,
+            Some(closing) => closing > 0 && (closing..=now).contains(&who.end_ms),
+        };
         if !(1..=1024).contains(&turns)
-            || who.end_ms <= now
+            || !valid_period
             || identity.account_alias(s.generation()) != who.account_alias
             || identity.provider != who.provider
         {

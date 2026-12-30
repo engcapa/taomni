@@ -17147,6 +17147,14 @@ controls:
   selector: '[data-testid="fleet-expired-roster-check"]'
   kind: interactive
   optional: true
+- id: fleet-ended-payer-option
+  selector: '[data-testid="fleet-ended-payer-option"]'
+  kind: interactive
+  optional: true
+- id: fleet-ended-payer-summary
+  selector: '[data-testid="fleet-ended-payer-summary"]'
+  kind: display
+  optional: true
 - id: fleet-expired-payer-check
   selector: '[data-testid="fleet-expired-payer-check"]'
   kind: interactive
@@ -24318,6 +24326,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1111–R1115 的 TC-AGENT-253 单独纳入订阅已结束的到期付款户，复核两种时间与历史支付、撤销、独立退出名单、必要确认及缺失的最终回执。真实签发、跨期和重放仍待托管。
 
 R1106–R1110 的 TC-AGENT-252 覆盖主窗口发起 Trino 484 Hive 列目录复核，核对协调节点、连接器、证书、目录、模式和列定义，分别批准专用账号的只读事务与元数据披露，查看拒绝并撤回未领取结果。TC-AGENT-TRINO-01 覆盖连接器或策略变化、目标替换、过期、晚到、回执丢失和未确认中断。实际 TLS、事务、分页、权限、回滚、取消和原 Worker 单次领取另验。
 

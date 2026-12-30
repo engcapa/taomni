@@ -204,6 +204,10 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
   }) : evidence.payerHistory
     ? t("orchestration.limitedGroupVerified", { review: evidence.previousFunding!, count: evidence.payerHistory.length })
     : evidence.previousFunding ? t("orchestration.limitedPriorVerified", { review: evidence.previousFunding }) : "";
+  const closed = evidence.endedPayers?.map((alias) => {
+    const report = evidence.accounts.find((account) => account.accountAlias === alias)!.reports.at(-1)!;
+    return t("orchestration.endedPayerSummary", { account: alias, signed: time(report.endMs) });
+  }).join(" ");
   const optionalSummary = optional.length ? t("orchestration.paidVoluntarySummary", {
     count: optional.length, accounts: optional.join(", "),
   }) : "";
@@ -220,7 +224,7 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
     try {
       const yes = await confirmAppDialog({
         title: t("orchestration.limitedApply"), confirmLabel: t("orchestration.limitedApply"), danger: true,
-        signal: control.signal, message: [summary, earlier, optionalSummary, ...decision(offer), t("orchestration.limitedWarning")].filter(Boolean).join("\n\n"),
+        signal: control.signal, message: [summary, earlier, closed, optionalSummary, ...decision(offer), t("orchestration.limitedWarning")].filter(Boolean).join("\n\n"),
       });
       if (!yes || !current(id) || document.hidden || control.signal.aborted || Date.now() >= deadline) return;
       writing.current = true;
@@ -301,6 +305,7 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
     {offer && <>
       <p role="status" data-testid="fleet-limited-summary">{summary}</p>
       {(subset || departures(evidence)) && <p data-testid="fleet-limited-reduced">{earlier}</p>}
+      {closed && <p data-testid="fleet-ended-payer-summary">{closed}</p>}
       {optionalSummary && <p data-testid="fleet-voluntary-payer-summary">{optionalSummary}</p>}
       {decision(offer).map((text, i) => {
         const key = offer.consents[i].reference;

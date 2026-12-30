@@ -200,7 +200,7 @@ impl Snapshot {
                     "ambiguous"
                 } else if frozen {
                     "frozen"
-                } else if !reports.ended {
+                } else if !reports.ended || predecessor.is_some_and(|p| p.signed_ends) {
                     "current"
                 } else {
                     let (state, choice) =

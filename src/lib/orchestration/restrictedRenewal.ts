@@ -25,6 +25,7 @@ type Page = PeriodProgress & Omit<IndependentTarget, "runId"> & {
   status: string; target: { runId: string }; terms: Terms; limit: number;
 };
 type Receipt<T> = Selection & Pick<RestrictedReview, "review" | "terms" | "ticket" | "consents"> & {
+  endedPayers?: string[];
   retireExpiredPayers?: true; retireLapsed?: true; retireInactive?: true; retireUnused?: true; previousFunding?: string; previousAccounts?: number;
   status: "applied"; operationId: string; scopeKey: string; renewalReview: string; budget: T;
 };
@@ -37,9 +38,11 @@ const same = (a: Terms, b: Terms) => fields(a, 2) && a.limitNano === b.limitNano
 
 export function eligibleForRebuild(e: IndependentEvidence) {
   if (e.previousFunding !== undefined) {
-    return digest(e.previousFunding) && e.allCurrent && !e.gap && !e.frozen && !e.ambiguous
+    return digest(e.previousFunding) && (e.endedPayers ? !e.allCurrent && !!e.expiredPayers : e.allCurrent) && !e.gap && !e.frozen && !e.ambiguous
       && e.accounts.length === (e.payerHistory?.length ?? 1)
-      && e.accounts.every((account) => account.current && account.state === "current");
+      && e.accounts.every((account) => e.endedPayers?.includes(account.accountAlias)
+        ? !account.current && account.state === "ended"
+        : account.current && account.state === "current");
   }
   return !e.gap && !e.frozen && !e.ambiguous && !e.allCurrent && e.accounts.some((a) => !a.current)
     && e.accounts.some((a) => a.current) && e.accounts.every((a) => a.state === (a.current ? "running" : "ended"));
@@ -95,7 +98,7 @@ function permitted(source: Rebuild, value: RestrictedReview) {
     if (!row || row.type === "unused" || row.type === "inactive" || row.type === "lapsed" || row.accountAlias !== account.accountAlias || !digest(row.reference)
       || references.has(row.reference)) return false;
     references.add(row.reference);
-    if (!account.current) {
+    if (!account.current && !source.evidence.endedPayers?.includes(account.accountAlias)) {
       if (row.type !== "exclude" || !fields(row, 3)) return false;
       continue;
     }
@@ -168,15 +171,16 @@ export async function inspectRestricted(generation: string, source: Rebuild, pre
   const exits = source.exitingAccounts;
   const voluntary = source.voluntaryPayers ? { voluntaryPayers: [...source.voluntaryPayers] } : {};
   const extra = Number(!!source.voluntaryPayers);
+  const ended = evidence.endedPayers ? { includeEndedSubscriptions: true } : {};
   const mixed = !!(exits && departures(evidence));
   const r = await request<Page & IndependentEvidence & RestrictedReview>(generation, previous
     ? { type: "advance", ticket: previous.ticket, checked: previous.checked }
     : mixed ? { type: evidence.expiredRoster ? "recheckExpiredRoster" : "recheckMixed", runId, scopeKey, renewalReview, terms, previousFunding: prior,
-      previousAccounts: group, exitingAccounts: exits, ...voluntary, retire: evidence.lapsedAccounts ? "lapsed" : evidence.inactiveAccounts ? "inactive" : "unused" }
+      previousAccounts: group, exitingAccounts: exits, ...voluntary, ...ended, retire: evidence.lapsedAccounts ? "lapsed" : evidence.inactiveAccounts ? "inactive" : "unused" }
     : departures(evidence) ? { type: evidence.lapsedAccounts ? "recheckLapsed"
       : evidence.inactiveAccounts ? "recheckInactive" : "recheckUnused", runId, scopeKey, renewalReview, terms, previousFunding: prior, previousAccounts: group }
     : exits ? { type: evidence.expiredPayers ? "recheckExpiredPayers" : "recheckSubset", runId, scopeKey, renewalReview, terms, previousFunding: prior,
-      previousAccounts: group, exitingAccounts: exits, ...voluntary }
+      previousAccounts: group, exitingAccounts: exits, ...voluntary, ...ended }
     : group ? { type: "recheckGroup", runId, scopeKey, renewalReview, terms, previousFunding: prior, previousAccounts: group }
       : prior ? { type: "recheck", runId, scopeKey, renewalReview, terms, previousFunding: prior }
       : { type: "begin", runId, scopeKey, renewalReview, terms });
@@ -185,7 +189,8 @@ export async function inspectRestricted(generation: string, source: Rebuild, pre
     || r.turns < (prior ? 1 : 2) || !same(r.terms, terms)) throw new Error();
   const progress = checkedProgress(r, previous);
   if (r.status === "scanning" && r.checked < r.turns && fields(r, (mixed ? 13 : exits ? 12 : 11) + extra)) return { progress };
-  if (!previous || r.status !== "review" || !fields(r, (evidence.expiredRoster ? 28 : mixed ? 26 : evidence.expiredPayers ? 25 : exits || departures(evidence) ? 24 : group ? 23 : prior ? 22 : 21) + Number(!!evidence.priorUsage) + extra)
+  if (!previous || r.status !== "review" || !fields(r, (evidence.expiredRoster ? 28 : mixed ? 26 : evidence.expiredPayers ? 25 : exits || departures(evidence) ? 24 : group ? 23 : prior ? 22 : 21) + Number(!!evidence.priorUsage) + extra + Number(!!evidence.endedPayers))
+    || !identical(evidence.endedPayers, r.endedPayers)
     || !identical(evidence.inactiveAccounts, r.inactiveAccounts)
     || !identical(evidence.lapsedAccounts, r.lapsedAccounts)
     || evidence.expiredRoster !== r.expiredRoster || !identical(evidence.expiredPayers, r.expiredPayers)
@@ -220,8 +225,12 @@ export async function confirmRestricted<T>(generation: string, source: Rebuild, 
     ...(retireInactive ? { retireInactive: true } : {}),
     ...(retireLapsed ? { retireLapsed: true } : {}),
     ...(retireExpiredPayers ? { retireExpiredPayers: true } : {}),
+    ...(source.evidence.endedPayers ? { endedPayers: source.evidence.endedPayers } : {}),
   });
-  if (!fields(r, (source.evidence.expiredRoster ? 15 : mixed ? 14 : retireExpiredPayers ? 13 : source.exitingAccounts || retireInactive || retireUnused || retireLapsed ? 12 : previousAccounts ? 11 : previousFunding ? 10 : 9) + Number(!!source.voluntaryPayers))
+  if (!fields(r, (source.evidence.expiredRoster ? 15 : mixed ? 14 : retireExpiredPayers ? 13 : source.exitingAccounts || retireInactive || retireUnused || retireLapsed ? 12 : previousAccounts ? 11 : previousFunding ? 10 : 9)
+    + Number(!!source.voluntaryPayers) + Number(!!source.evidence.endedPayers))
+    || Object.hasOwn(r, "endedPayers") !== !!source.evidence.endedPayers
+    || !identical(r.endedPayers, source.evidence.endedPayers)
     || Object.hasOwn(r, "retireExpiredPayers") !== retireExpiredPayers || (retireExpiredPayers && r.retireExpiredPayers !== true)
     || Object.hasOwn(r, "retireLapsed") !== retireLapsed || (retireLapsed && r.retireLapsed !== true)
     || Object.hasOwn(r, "retireInactive") !== retireInactive || (retireInactive && r.retireInactive !== true)
