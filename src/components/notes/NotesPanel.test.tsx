@@ -1,3 +1,4 @@
+import { editorGeneration, reserveNotesCommit } from "../../stores/notesEditorOwnership";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NotesPanel } from "./NotesPanel";
@@ -295,4 +296,20 @@ describe("NotesPanel", () => {
       source: "notepad",
     }));
   });
+});
+
+it("keeps an active compact note editable and refuses an independent body decision during unsaved typing", async () => {
+  const observed = editorGeneration()!;
+  const panel = render(<NotesPanel />);
+  fireEvent.click(await screen.findByTestId("notes-new"));
+  const input = await screen.findByTestId("note-editor-body");
+  fireEvent.change(input, { target: { value: "Private work in progress" } });
+  expect(editorGeneration()).toBeNull();
+  expect(reserveNotesCommit(observed, Date.now() + 1000)).toBeNull();
+  expect(input).toHaveValue("Private work in progress");
+  expect(useNotesContentStore.getState().documents[store[0].id].dirty).toBe(true);
+  expect(store[0].body).toBe("");
+  panel.unmount();
+  expect(editorGeneration()).not.toBeNull();
+  expect(editorGeneration()).not.toBe(observed);
 });

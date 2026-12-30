@@ -1,3 +1,4 @@
+import { useNotesEditorPending } from "../../stores/notesEditorOwnership";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ExternalLink, Save } from "lucide-react";
 import { stripMarkdownExtension } from "../../lib/markdownLinks";
@@ -22,7 +23,14 @@ import { NoteTaskDetails } from "./NoteTaskDetails";
 import { NoteContentStatus } from "./NoteContentStatus";
 import { useNotesWorkspaceCommands, type NotesCommandsChange } from "./useNotesWorkspaceCommands";
 
-export function NotesWorkspaceDocument({ tab, visible, onCommandsChange }: { tab: WorkspaceIsolatedTab; visible: boolean; onCommandsChange?: NotesCommandsChange }) {
+export function NotesWorkspaceDocument(props: { tab: WorkspaceIsolatedTab; visible: boolean; onCommandsChange?: NotesCommandsChange }) {
+  const t = useT();
+  const waiting = useNotesEditorPending();
+  if (waiting) return <p role="status" className="p-2 text-xs">{t("notes.loading")}</p>;
+  return <NotesWorkspaceDocumentBody {...props} />;
+}
+
+function NotesWorkspaceDocumentBody({ tab, visible, onCommandsChange }: { tab: WorkspaceIsolatedTab; visible: boolean; onCommandsChange?: NotesCommandsChange }) {
   const t = useT();
   const noteId = tab.noteId!;
   const note = useNoteTask(noteId);

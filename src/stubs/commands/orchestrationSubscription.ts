@@ -129,7 +129,10 @@ export function subscriptionFixture(
         ? ["usage.dispatchAttribution"] : [])] } : {}),
     ...(fixture === "model-files" ? { windowLabel: "main", capabilities: ["model.artifacts"] } : {}),
     ...(fixture === "dev-profiles" ? { windowLabel: "main", capabilities: ["session.devBrowser"] } : {}),
-    ...(fixture === "note-owner" ? { windowLabel: "main", capabilities: ["notes.ownerWrite"] } : {}),
+    ...(fixture === "note-owner" ? {
+      windowLabel: "main", capabilities: new URLSearchParams(window.location.search).get("versions") === "1"
+        ? ["notes.ownerWrite", "notes.ownerVersion"] : ["notes.ownerWrite"],
+    } : {}),
     ...(fixture === "usage-import" ? { windowLabel: "main", capabilities: ["usage.import.progress", "usage.import.source", "usage-ledger"] } : {}),
     ...(fixture === "sub-coordinator" ? { windowLabel: "main",
       capabilities: ["delegate.plan", "delegate.status", "delegate.subCoordinator", "run.plan"] } : {}),

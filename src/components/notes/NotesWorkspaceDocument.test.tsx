@@ -1,3 +1,4 @@
+import { editorGeneration, reserveNotesCommit } from "../../stores/notesEditorOwnership";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EditorView } from "@codemirror/view";
@@ -57,4 +58,20 @@ it("adopts compact-editor changes and title changes without replacing the Note i
   expect(screen.getByTestId("notes-workspace-document")).toHaveAttribute("data-note-id", note.id);
   expect(view.state.readOnly).toBe(true);
   expect(useDocumentStore.getState().documents).toEqual({});
+});
+
+it("a background Notes Workspace keeps its editor ownership until the original tab unmounts", async () => {
+  const observed = editorGeneration()!;
+  const panel = render(<NotesWorkspaceDocument tab={tab} visible={false} />);
+  const surface = await screen.findByTestId("notes-workspace-document");
+  expect(surface).toHaveAttribute("aria-hidden", "true");
+  expect(editorGeneration()).toBeNull();
+  expect(reserveNotesCommit(observed, Date.now() + 1000)).toBeNull();
+  panel.rerender(<NotesWorkspaceDocument tab={tab} visible />);
+  expect(screen.getByTestId("notes-workspace-document")).toBe(surface);
+  expect(editorGeneration()).toBeNull();
+  panel.unmount();
+  expect(editorGeneration()).not.toBeNull();
+  expect(reserveNotesCommit(observed, Date.now() + 1000)).toBeNull();
+  expect(ipc.saveNoteContent).not.toHaveBeenCalled();
 });

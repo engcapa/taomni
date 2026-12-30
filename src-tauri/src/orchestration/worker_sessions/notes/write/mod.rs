@@ -22,6 +22,7 @@ mod effect;
 mod ledger;
 #[cfg(test)]
 mod tests;
+mod versions;
 
 use database::Database;
 use ledger::Grant;
@@ -53,6 +54,9 @@ pub(crate) struct Request {
     deny_unknown_fields
 )]
 enum Command {
+    Version {
+        version: versions::Command,
+    },
     History {
         after: Option<String>,
     },
@@ -109,9 +113,15 @@ struct Plan {
 pub(crate) struct Slot {
     serial: Mutex<()>,
     pending: Mutex<Option<Plan>>,
+    version: versions::Slot,
 }
 impl Slot {
     pub(crate) fn clear(&self) {
+        self.version.clear();
+        self.clear_original();
+    }
+
+    fn clear_original(&self) {
         if let Ok(mut pending) = self.pending.lock() {
             *pending = None
         }
@@ -210,6 +220,27 @@ impl Context<'_> {
     }
 }
 
+fn permit(store: &OrchestrationStore, epoch: u64, started: i64) -> Result<()> {
+    let grant = GrantScope {
+        actions: ["notes.write".into()].into_iter().collect(),
+        permitted_labels: [Public].into_iter().collect(),
+        permitted_destinations: ["local:notes".into()].into_iter().collect(),
+        worktree_root: None,
+        expires_at_ms: started + TTL,
+        vault_epoch: epoch,
+    };
+    authorize_domain_action(
+        store,
+        &grant,
+        "notes.write",
+        &[Public],
+        "local:notes",
+        None,
+        epoch,
+        now_ms(),
+    )
+}
+
 impl Plan {
     fn current(&self, ctx: &Context<'_>) -> Result<()> {
         ctx.live()?;
@@ -223,24 +254,7 @@ impl Plan {
         self.db.current(ctx)
     }
     fn permit(&self, store: &OrchestrationStore) -> Result<()> {
-        let grant = GrantScope {
-            actions: ["notes.write".into()].into_iter().collect(),
-            permitted_labels: [Public].into_iter().collect(),
-            permitted_destinations: ["local:notes".into()].into_iter().collect(),
-            worktree_root: None,
-            expires_at_ms: self.started + TTL,
-            vault_epoch: self.epoch,
-        };
-        authorize_domain_action(
-            store,
-            &grant,
-            "notes.write",
-            &[Public],
-            "local:notes",
-            None,
-            self.epoch,
-            now_ms(),
-        )
+        permit(store, self.epoch, self.started)
     }
 
     fn publish(self, ctx: &Context<'_>) -> Result<Value> {
@@ -298,6 +312,13 @@ impl Plan {
 }
 
 impl Request {
+    // The body update requires the main renderer to be the sole window
+    // that can currently host a Notes editor. Preserve the original
+    // creation and archive rules, which only exclude floating Notes.
+    pub(crate) fn sole_editor(&self) -> bool {
+        matches!(&self.owner, Command::Version { .. })
+    }
+
     pub(crate) fn apply(
         self,
         owner: &Arc<OrchestrationService>,
@@ -321,7 +342,16 @@ impl Request {
         let slot = &owner.worker_sessions.note_owner;
         let _serial = slot.serial.try_lock().map_err(|_| denied())?;
         ctx.live()?;
+        match &self.owner {
+            Command::Version { version } if version.starts() => slot.clear_original(),
+            Command::History { .. } | Command::Draft { .. } | Command::ReviewArchive { .. } => {
+                slot.version.clear()
+            }
+            _ => {}
+        }
         let mut response = match self.owner {
+            Command::Version { version } => slot.version.execute(&ctx, version)?,
+
             Command::History { after } => {
                 slot.clear();
                 ledger::history(&ctx, after.as_deref())?

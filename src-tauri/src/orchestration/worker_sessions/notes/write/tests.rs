@@ -438,3 +438,6 @@ async fn r616_confirmation_is_exclusive_to_one_explicit_approval_and_original_ta
 mod edges;
 #[path = "hosted.rs"]
 mod hosted;
+
+#[path = "version_tests.rs"]
+mod version_tests;

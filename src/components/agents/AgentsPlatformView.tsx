@@ -2,6 +2,7 @@ import { FleetStartupIssue } from "./FleetStartupIssue";
 import { FleetAutomationModal } from "./FleetAutomationModal";
 import { FleetDevelopmentProfiles } from "./FleetDevelopmentProfiles";
 import { FleetNoteOwner } from "./FleetNoteOwner";
+import { FleetNoteVersions } from "./FleetNoteVersions";
 import { FleetPersonalMail } from "./FleetPersonalMail";
 import { FleetTransfers } from "./FleetTransfers";
 import { useEffect, useState } from "react";
@@ -200,6 +201,7 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
 
           <FleetPersonalMail />
           <FleetNoteOwner />
+          <FleetNoteVersions />
           <FleetDevelopmentProfiles />
           <IconButton
             label={t("orchestration.refresh")}

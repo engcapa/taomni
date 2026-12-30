@@ -33,7 +33,7 @@ fn saved(conn: &Connection, id: &str) -> Result<Option<Saved>> {
     .map_err(|_| denied())
 }
 
-fn plain(db: &Database, id: &str, tag: &str, archived: bool) -> Result<NoteItem> {
+pub(super) fn plain(db: &Database, id: &str, tag: &str, archived: bool) -> Result<NoteItem> {
     let eligible: bool = db
         .conn
         .query_row(

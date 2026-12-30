@@ -1,3 +1,5 @@
+#[path = "note_versions.rs"]
+mod note_versions;
 use super::coordination::BackupProcessLock;
 use super::crypto::is_encrypted_bytes;
 
@@ -281,6 +283,8 @@ fn create_backup_locked(
         let snap_dest = temp_staging_dir.join("notes.db");
         let conn = context.lock(&state.core.notes_db)?;
         super::snapshot_context::hot_backup_conn(&conn, &snap_dest, context)?;
+        drop(conn);
+        note_versions::scrub(&snap_dest, context)?;
         staged_files.push(StagedFile {
             archive_path: "databases/notes.db".into(),
             disk_path: snap_dest,

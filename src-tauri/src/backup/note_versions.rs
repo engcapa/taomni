@@ -1,0 +1,150 @@
+//! Only the staging database receives these changes. A portable backup
+//! keeps current Notes contents but no owner-only previous body or active
+//! revision. This is also required on hosts without the owner UI.
+use super::SnapshotContext;
+use rusqlite::{Connection, OpenFlags, config::DbConfig};
+use std::path::Path;
+
+const ERROR: &str = "Cannot verify the private Notes backup copy";
+
+pub(super) fn scrub(path: &Path, context: &SnapshotContext) -> Result<(), String> {
+    context.check()?;
+    let info = path.symlink_metadata().map_err(|_| ERROR)?;
+    crate::plugin::data_contract::require_file(&info).map_err(|_| ERROR)?;
+    let db = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+    )
+    .map_err(|_| ERROR)?;
+    context.sqlite(&db, || {
+        if remove_predecessors(&db).unwrap_or(false) {
+            Ok(())
+        } else {
+            Err(ERROR.into())
+        }
+    })
+}
+
+fn remove_predecessors(db: &Connection) -> rusqlite::Result<bool> {
+    for (setting, expected) in [
+        (DbConfig::SQLITE_DBCONFIG_DEFENSIVE, true),
+        (DbConfig::SQLITE_DBCONFIG_TRUSTED_SCHEMA, false),
+        (DbConfig::SQLITE_DBCONFIG_ENABLE_TRIGGER, false),
+    ] {
+        if db.set_db_config(setting, expected)? != expected {
+            return Ok(false);
+        }
+    }
+    let table: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM main.sqlite_schema WHERE name='note_owner_copies')",
+        [],
+        |r| r.get(0),
+    )?;
+    if !table {
+        return Ok(true);
+    }
+    let columns = db
+        .prepare("PRAGMA main.table_xinfo(note_owner_copies)")?
+        .query_map([], |r| r.get::<_, String>(1))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let original = [
+        "operation_id",
+        "note_id",
+        "tag_id",
+        "binding",
+        "touched",
+        "archive_id",
+        "archive_binding",
+    ];
+    if columns == original {
+        return Ok(true);
+    }
+    if columns.len() != 11
+        || columns[..7] != original
+        || columns[7..]
+            != [
+                "revision_id",
+                "revision_binding",
+                "revision_open",
+                "revision_body",
+            ]
+    {
+        return Ok(false);
+    }
+    let mode: String = db.query_row("PRAGMA journal_mode=DELETE", [], |r| r.get(0))?;
+    let secure: i64 = db.query_row("PRAGMA secure_delete=ON", [], |r| r.get(0))?;
+    if mode != "delete" || secure != 1 {
+        return Ok(false);
+    }
+    let changed = db.execute(
+        "UPDATE note_owner_copies SET revision_open=0,revision_body=NULL,revision_id=NULL,revision_binding=NULL
+         WHERE revision_open<>0 OR revision_body IS NOT NULL OR revision_id IS NOT NULL OR revision_binding IS NOT NULL",
+        [],
+    )?;
+    if changed > 0 {
+        db.execute_batch("VACUUM")?;
+    }
+    db.query_row(
+        "SELECT NOT EXISTS(SELECT 1 FROM note_owner_copies
+        WHERE revision_open IS NOT 0 OR revision_body IS NOT NULL OR revision_id IS NOT NULL OR revision_binding IS NOT NULL)",
+        [],
+        |r| r.get(0),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::notes::db;
+
+    #[test]
+    fn r661_notes_backup_omits_predecessors_and_never_rearms_an_archive() {
+        let db = Connection::open_in_memory().unwrap();
+        db::init_db(&db).unwrap();
+        db.execute_batch(
+            "INSERT INTO note_owner_copies(operation_id,note_id,tag_id,binding)
+             VALUES('untouched','a','tag','original');
+             INSERT INTO note_owner_copies(operation_id,note_id,tag_id,binding,touched,
+                 revision_id,revision_binding,revision_open,revision_body)
+             VALUES('owned','b','tag','created',1,'update','paired',1,'previous');",
+        )
+        .unwrap();
+        // An in-memory database cannot claim the required DELETE journal.
+        assert!(!remove_predecessors(&db).unwrap());
+        let scratch = tempfile::tempdir().unwrap();
+        let path = scratch.path().join("stage.db");
+        let context = SnapshotContext::default();
+        crate::backup::snapshot_context::hot_backup_conn(&db, &path, &context).unwrap();
+        scrub(&path, &context).unwrap();
+        let copy = Connection::open(&path).unwrap();
+        assert_eq!(copy.query_row(
+            "SELECT COUNT(*) FROM note_owner_copies WHERE revision_open=0 AND revision_body IS NULL AND revision_id IS NULL AND revision_binding IS NULL
+             AND touched=(operation_id='owned')",[],|r|r.get::<_,i64>(0)).unwrap(),2);
+        assert_eq!(
+            db.query_row(
+                "SELECT revision_body FROM note_owner_copies WHERE note_id='b'",
+                [],
+                |r| r.get::<_, String>(0)
+            )
+            .unwrap(),
+            "previous"
+        );
+        assert!(
+            !std::fs::read(path)
+                .unwrap()
+                .windows(8)
+                .any(|s| s == b"previous")
+        );
+    }
+
+    #[test]
+    fn r661_backup_legacy_and_unknown_receipt_shapes_never_guess_hidden_columns() {
+        let db = Connection::open_in_memory().unwrap();
+        assert!(remove_predecessors(&db).unwrap());
+        db.execute_batch("CREATE TABLE note_owner_copies(operation_id,note_id,tag_id,binding,touched,archive_id,archive_binding);").unwrap();
+        assert!(remove_predecessors(&db).unwrap());
+        db.execute_batch("ALTER TABLE note_owner_copies ADD COLUMN revision_body TEXT")
+            .unwrap();
+        assert!(!remove_predecessors(&db).unwrap());
+    }
+}

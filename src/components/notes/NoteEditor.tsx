@@ -1,3 +1,4 @@
+import { useNotesEditorPending } from "../../stores/notesEditorOwnership";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Maximize2 } from "lucide-react";
 import type { NoteItem } from "../../lib/notes";
@@ -11,7 +12,14 @@ import { useNoteTask } from "./useNoteTask";
 import { NoteTaskActions, NoteTaskStatus } from "./NoteTaskActions";
 import { NoteTaskDetails } from "./NoteTaskDetails";
 
-export function NoteEditor({ note: fallback, onClose }: { note: NoteItem; onClose: () => void }) {
+export function NoteEditor(props: { note: NoteItem; onClose: () => void }) {
+  const t = useT();
+  const waiting = useNotesEditorPending();
+  if (waiting) return <p role="status" className="p-2 text-xs">{t("notes.loading")}</p>;
+  return <NoteEditorBody {...props} />;
+}
+
+function NoteEditorBody({ note: fallback, onClose }: { note: NoteItem; onClose: () => void }) {
   const t = useT();
   const note = useNoteTask(fallback.id, fallback) ?? fallback;
   const document = useNotesContentStore((state) => state.documents[note.id]);

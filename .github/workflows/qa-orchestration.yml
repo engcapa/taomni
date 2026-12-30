@@ -437,6 +437,9 @@ jobs:
           timeout 5m cargo test --locked --lib orchestration_native_notes_owner_preserves_independent_edits_and_archives_only_the_original_receipt -- --ignored --test-threads=1 2>&1 | tee ../evidence/owner-notes.log
           grep -F 'orchestration_native_notes_owner_preserves_independent_edits_and_archives_only_the_original_receipt ... ok' ../evidence/owner-notes.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/owner-notes.log
+          timeout 5m cargo test --locked --lib orchestration_native_note_versions_require_an_idle_original_editor_and_keep_exact_one_level_undo -- --ignored --test-threads=1 2>&1 | tee ../evidence/owner-note-versions.log
+          grep -F 'orchestration_native_note_versions_require_an_idle_original_editor_and_keep_exact_one_level_undo ... ok' ../evidence/owner-note-versions.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/owner-note-versions.log
           timeout 5m cargo test --locked --lib orchestration_native_development_browser_profile_matches_the_library_after_restart -- --ignored --test-threads=1 2>&1 | tee ../evidence/linux-browser-profiles.log
           grep -F 'orchestration_native_development_browser_profile_matches_the_library_after_restart ... ok' ../evidence/linux-browser-profiles.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/linux-browser-profiles.log
@@ -645,7 +648,7 @@ jobs:
           cargo test --locked --lib native_agent_restore_completes_the_reviewed_tree_after_losing_only_the_intent -- --ignored --test-threads=1 2>&1 | tee ../evidence/agent-resume-restore.log
           grep -F 'native_agent_restore_completes_the_reviewed_tree_after_losing_only_the_intent ... ok' ../evidence/agent-resume-restore.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/agent-resume-restore.log
-          cargo test --locked --lib -- orchestration r291_ r306_ r391_ r396_ r491_ r516_ r546_ r566_ r576_ r596_ r626_ r651_ --test-threads=1 --show-output \
+          cargo test --locked --lib -- orchestration r291_ r306_ r391_ r396_ r491_ r516_ r546_ r566_ r576_ r596_ r661_ r626_ r651_ --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           python tests/fixtures/test_orchestration_receipts.py
           python tests/fixtures/orchestration_receipts.py ../evidence/unit-regressions.log

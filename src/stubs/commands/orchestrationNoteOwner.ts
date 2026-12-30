@@ -1,3 +1,4 @@
+import { noteVersionExample } from "./orchestrationNoteVersions";
 // Browser contract for this explicit disposable fixture only. Use the
 // Notes preview's ordinary creator and archive action. Real permission,
 // version and durable recovery evidence belongs to native Core.
@@ -46,6 +47,10 @@ export async function noteOwnerFixture(args: Record<string, unknown>, state: { g
     || state.generation !== generation || !owner || Object.keys(args.request as object).length !== 3) throw new Error();
   const binding = { generation, subscriptionId };
   const book = open(state);
+  if (owner.type === "version") {
+    book.pending = undefined;
+    return noteVersionExample(args, binding, book.entries, state);
+  }
   const now = Date.now();
   const latest = (row?: Entry) => loadNotes().find((note) => note.id === row?.id);
   for (const row of book.entries) {

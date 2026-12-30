@@ -79,7 +79,10 @@ impl OrchestrationService {
         {
             snapshot.capabilities.push("session.devBrowser".into());
             #[cfg(target_os = "linux")]
-            snapshot.capabilities.push("notes.ownerWrite".into());
+            {
+                snapshot.capabilities.push("notes.ownerWrite".into());
+                snapshot.capabilities.push("notes.ownerVersion".into());
+            }
         }
         snapshot.settings["personalMail"] = json!(personal_mail && !self.is_vault_locked());
         snapshot.settings["personalDraft"] = json!(personal_draft && !self.is_vault_locked());

@@ -1,3 +1,4 @@
+import { enterNotesEditor, useNotesCommitPending } from "../../stores/notesEditorOwnership";
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { PanelRightClose } from "lucide-react";
 import { useNotesStore, type NotesPanelPosition } from "../../stores/notesStore";
@@ -42,6 +43,7 @@ export function FloatingNotesPanel() {
   const posRef = useRef(pos);
   const dragRef = useRef<{ mode: "move" | "resize"; startX: number; startY: number; base: NotesPanelPosition } | null>(null);
   const openedNativeRef = useRef(false);
+  const versionPending = useNotesCommitPending();
 
   const setClampedPos = (next: NotesPanelPosition) => {
     const clamped = clampPosition(next);
@@ -72,7 +74,9 @@ export function FloatingNotesPanel() {
       openedNativeRef.current = false;
       return;
     }
-    if (!isTauriRuntime() || openedNativeRef.current) return;
+    if (!isTauriRuntime() || openedNativeRef.current || versionPending) return;
+    const release = enterNotesEditor();
+    if (!release) return;
     openedNativeRef.current = true;
     void openDetachedWindow({
       kind: "notes",
@@ -85,8 +89,8 @@ export function FloatingNotesPanel() {
     }).catch((err) => {
       openedNativeRef.current = false;
       console.warn("notes: failed to open detached window", err);
-    });
-  }, [panelMode, panelPosition.height, panelPosition.width, panelPosition.x, panelPosition.y, t]);
+    }).finally(release);
+  }, [versionPending, panelMode, panelPosition.height, panelPosition.width, panelPosition.x, panelPosition.y, t]);
 
   if (panelMode !== "floating") return null;
   if (isTauriRuntime()) return null;

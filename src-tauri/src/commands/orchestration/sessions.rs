@@ -63,6 +63,7 @@ pub(crate) async fn orchestration_note_session(
         NoteEndpoint::Owner(request) => {
             use tauri::Manager;
             let fail = || "orch.error.noteSessionUnavailable".to_owned();
+            let exclusive = request.sole_editor();
             let epoch =
                 sessions::note_owner::capture(&owner, window.label()).map_err(|_| fail())?;
             let core = state.core.clone();
@@ -72,10 +73,12 @@ pub(crate) async fn orchestration_note_session(
                 let editor = core.notes_db.try_lock().map_err(|_| fail())?;
                 request
                     .apply(&owner, epoch, &editor, || {
-                        !window
-                            .webview_windows()
-                            .keys()
-                            .any(|label| label.starts_with("notes-"))
+                        let windows = window.webview_windows();
+                        if exclusive {
+                            windows.len() == 1 && windows.contains_key("main")
+                        } else {
+                            !windows.keys().any(|label| label.starts_with("notes-"))
+                        }
                     })
                     .map_err(|_| fail())
             })

@@ -19039,6 +19039,102 @@ controls:
   selector: '[data-testid="fleet-dev-receipt"]'
   kind: display
   optional: true
+- id: fleet-note-version-open
+  selector: '[data-testid="fleet-note-version-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-version-modal
+  selector: '[data-testid="fleet-note-version-modal"]'
+  kind: display
+  optional: true
+- id: fleet-note-version-close
+  selector: '[data-testid="fleet-note-version-close"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-version-back
+  selector: '[data-testid="fleet-note-version-back"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-version-preview
+  selector: '[data-testid="fleet-note-version-preview"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-version-apply
+  selector: '[data-testid="fleet-note-version-apply"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-version-history
+  selector: '[data-testid="fleet-note-version-history"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-version-next
+  selector: '[data-testid="fleet-note-version-next"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-version-edit
+  selector: '[data-testid="fleet-note-version-edit"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-version-undo
+  selector: '[data-testid="fleet-note-version-undo"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-version-scope
+  selector: '[data-testid="fleet-note-version-scope"]'
+  kind: display
+  optional: true
+- id: fleet-note-version-limits
+  selector: '[data-testid="fleet-note-version-limits"]'
+  kind: display
+  optional: true
+- id: fleet-note-version-error
+  selector: '[data-testid="fleet-note-version-error"]'
+  kind: display
+  optional: true
+- id: fleet-note-version-unknown
+  selector: '[data-testid="fleet-note-version-unknown"]'
+  kind: display
+  optional: true
+- id: fleet-note-version-receipt
+  selector: '[data-testid="fleet-note-version-receipt"]'
+  kind: display
+  optional: true
+- id: fleet-note-version-empty
+  selector: '[data-testid="fleet-note-version-empty"]'
+  kind: display
+  optional: true
+- id: fleet-note-version-rows
+  selector: '[data-testid="fleet-note-version-rows"]'
+  kind: display
+  optional: true
+- id: fleet-note-version-choice
+  selector: '[data-testid="fleet-note-version-choice"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-version-read
+  selector: '[data-testid="fleet-note-version-read"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-version-original
+  selector: '[data-testid="fleet-note-version-original"]'
+  kind: display
+  optional: true
+- id: fleet-note-version-body
+  selector: '[data-testid="fleet-note-version-body"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-version-proposed
+  selector: '[data-testid="fleet-note-version-proposed"]'
+  kind: display
+  optional: true
+- id: fleet-note-version-public
+  selector: '[data-testid="fleet-note-version-public"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-version-backup
+  selector: '[data-testid="fleet-note-version-backup"]'
+  kind: interactive
+  optional: true
 - id: fleet-note-owner-open
   selector: '[data-testid="fleet-note-owner-open"]'
   kind: interactive
@@ -20663,6 +20759,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R661–R665 的 TC-AGENT-163 核对本人新建公开笔记的逐版正文更新和上版恢复。覆盖原决定、编辑器保护、分开同意、撤销、回执丢失、历史翻页和普通笔记搜索。真实 SQLite、窗口、备份和重启另需托管验收。
 
 R656–R660 的 TC-AGENT-162 独立审查无共同期间时新增一个后续本机限额或撤销未用原件，保留原运行到期保护。历史出资、签发方、变更失效、重启及真实派发仍需独立取证。
 
