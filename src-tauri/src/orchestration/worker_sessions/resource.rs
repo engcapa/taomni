@@ -379,6 +379,7 @@ impl Review {
                         Scope::PostgresForeignKey => "foreignKeyOwner",
                         Scope::PostgresStats => "statsOwner",
                         Scope::MariaColumns => "mariadbOwner",
+                        Scope::PanweiColumns => "panweiOwner",
                         _ => return Value::Null,
                     };
                     view[key] = json!(grant.subscriber());

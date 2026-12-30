@@ -71,6 +71,7 @@ fn project_worker_availability(settings: &mut Value, private_main: bool) {
         ("postgresStats", workers::PG_STATS),
         ("mysqlMetadata", workers::MYSQL),
         ("mariadbMetadata", workers::MARIADB),
+        ("panweiMetadata", workers::PANWEI),
         ("mysqlIndexes", workers::MYSQL_INDEXES),
         ("hbaseFlag", workers::HBASE_GET),
         ("redisKeys", workers::REDIS_KEYS),

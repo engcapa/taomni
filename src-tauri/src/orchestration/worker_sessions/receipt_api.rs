@@ -102,6 +102,8 @@ enum Command {
         stats_owner: Option<String>,
         #[serde(default, deserialize_with = "selection_approval::subscriber")]
         mariadb_owner: Option<String>,
+        #[serde(default, deserialize_with = "selection_approval::subscriber")]
+        panwei_owner: Option<String>,
         target_ref: String,
         route: route::Choice,
     },
@@ -127,6 +129,8 @@ enum Command {
         acknowledge_relation_stats: Option<relation_stats::Consent>,
         #[serde(default, deserialize_with = "mariadb::consent")]
         acknowledge_mariadb: Option<mariadb::Consent>,
+        #[serde(default, deserialize_with = "panwei::consent")]
+        acknowledge_panwei: Option<panwei::Consent>,
         project_digest: Option<String>,
     },
     Cancel {
@@ -376,6 +380,7 @@ impl Request {
                 foreign_key_owner,
                 stats_owner,
                 mariadb_owner,
+                panwei_owner,
             } => {
                 if !matches!(endpoint, COMMAND | REMOTE | STORAGE) {
                     return Err(denied());
@@ -389,6 +394,7 @@ impl Request {
                     || (access.scope == Scope::PostgresForeignKey) != foreign_key_owner.is_some()
                     || (access.scope == Scope::PostgresStats) != stats_owner.is_some()
                     || (access.scope == Scope::MariaColumns) != mariadb_owner.is_some()
+                    || (access.scope == Scope::PanweiColumns) != panwei_owner.is_some()
                 {
                     return Err(denied());
                 }
@@ -403,7 +409,8 @@ impl Request {
                             .or(set_owner)
                             .or(foreign_key_owner)
                             .or(stats_owner)
-                            .or(mariadb_owner),
+                            .or(mariadb_owner)
+                            .or(panwei_owner),
                     )?,
                 )?
             }
@@ -489,6 +496,7 @@ impl Request {
                 acknowledge_foreign_key,
                 acknowledge_relation_stats,
                 acknowledge_mariadb,
+                acknowledge_panwei,
                 project_digest,
             } => {
                 let approved = take(&review)?;
@@ -526,6 +534,7 @@ impl Request {
                 let stats =
                     relation_stats::confirm(owner, &approved, acknowledge_relation_stats.as_ref())?;
                 let maria = mariadb::confirm(owner, &approved, acknowledge_mariadb.as_ref())?;
+                let panwei = panwei::confirm(owner, &approved, acknowledge_panwei.as_ref())?;
                 let hash_target = redis::hash_approval::confirm(
                     owner,
                     &approved,
@@ -547,6 +556,9 @@ impl Request {
                 }
                 if let Some(reference) = maria {
                     view["mariadbTarget"] = json!(reference);
+                }
+                if let Some(reference) = panwei {
+                    view["panweiTarget"] = json!(reference);
                 }
                 if let Some(reference) = set_target {
                     view["publicSetTarget"] = json!(reference);

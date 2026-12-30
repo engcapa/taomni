@@ -23,6 +23,7 @@ pub(super) fn status(item: &Value) -> bool {
                     | relation_stats::ACTION
                     | MYSQL_INDEXES
                     | mariadb::ACTION
+                    | panwei::ACTION
                     | MYSQL
                     | KEYS
                     | FLAG

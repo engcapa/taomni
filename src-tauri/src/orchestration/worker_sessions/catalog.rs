@@ -32,6 +32,12 @@ pub(super) struct Target {
         deserialize_with = "super::mariadb::requested"
     )]
     pub mariadb: Option<super::mariadb::Pin>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "super::panwei::requested"
+    )]
+    pub panwei: Option<super::panwei::Pin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub redis: Option<RedisPin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -191,6 +197,7 @@ impl Target {
             Engine::Mysql if !self.mysql_indexes.is_empty() => Scope::MysqlIndexes,
             Engine::Mysql => Scope::MysqlColumns,
             Engine::Mariadb => Scope::MariaColumns,
+            Engine::Panweidb => Scope::PanweiColumns,
             Engine::Redis => match self.redis.as_ref().map(|pin| pin.projection) {
                 Some(RedisProjection::Counters) => Scope::RedisCounters,
                 Some(RedisProjection::HashFlags) => Scope::RedisHashFlags,
@@ -238,6 +245,7 @@ impl Target {
             || self.engine.storage() != self.object.is_some()
             || (self.engine == Engine::Hbase) != self.hbase.is_some()
             || (self.engine == Engine::Mariadb) != self.mariadb.is_some()
+            || (self.engine == Engine::Panweidb) != self.panwei.is_some()
         {
             return false;
         }
@@ -287,6 +295,7 @@ impl Target {
             }
             Engine::Postgresql => self.mysql.is_none() && (14..=18).contains(&self.server_major),
             Engine::Mariadb => super::mariadb::approved(self).is_ok(),
+            Engine::Panweidb => super::panwei::approved(self).is_ok(),
             Engine::Mysql => {
                 self.server_major == 8
                     && self.schema == self.database
@@ -349,7 +358,7 @@ impl Target {
                     Engine::Postgresql => "worker.session.pg.v1",
                     Engine::Mysql if !self.mysql_indexes.is_empty() => self.scope().policy(),
                     Engine::Mysql => "worker.session.mysql.v1",
-                    Engine::Mariadb => self.scope().policy(),
+                    Engine::Mariadb | Engine::Panweidb => self.scope().policy(),
                     Engine::Hbase
                     | Engine::Redis
                     | Engine::Ssh
@@ -426,6 +435,9 @@ impl Target {
         }
         if let Some(pin) = &self.mariadb {
             preview["mariadb"] = json!(pin)
+        }
+        if let Some(pin) = &self.panwei {
+            preview["panwei"] = json!(pin)
         }
         preview
     }
@@ -534,6 +546,7 @@ pub(super) fn parse(raw: &str) -> Result<Vec<Target>> {
                             && ((other.host.eq_ignore_ascii_case(&target.host)
                                 && other.port == target.port)
                                 || super::mariadb::same_instance(target, other)
+                                || super::panwei::same_instance(target, other)
                                 || other
                                     .redis
                                     .as_ref()

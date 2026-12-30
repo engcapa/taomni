@@ -42,6 +42,7 @@ mod mysql;
 mod notes;
 #[cfg(unix)]
 mod owner_db;
+mod panwei;
 mod relation_stats;
 mod selection_approval;
 #[cfg(target_os = "linux")]
@@ -117,6 +118,7 @@ pub(super) fn restricted_action(name: &str) -> bool {
 pub(super) const MYSQL_INDEXES: &str = "db.mysql.indexes";
 pub(super) const MYSQL: &str = "db.mysql.describe";
 pub(super) const MARIADB: &str = "db.mariadb.describe";
+pub(super) const PANWEI: &str = "db.panweidb.describe";
 pub(super) const PG_FOREIGN_KEY: &str = "db.postgres.foreign_key";
 pub(super) const PG_STATS: &str = "db.postgres.relation_stats";
 pub(super) const PG_INDEXES: &str = "db.postgres.indexes";
@@ -527,7 +529,8 @@ impl Operation {
                 if let Projection::HbaseFlag(value)=&projection && !value.belongs_to(review) {
                     return Err(denied());
                 }
-                if !relation_stats::bound(review,&projection) || !mariadb::bound(review,&projection) {
+                if !relation_stats::bound(review,&projection) || !mariadb::bound(review,&projection)
+                    || !panwei::bound(review,&projection) {
                     return Err(denied());
                 }
                 if review.access.scope==Scope::PostgresForeignKey &&

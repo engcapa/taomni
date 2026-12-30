@@ -11,6 +11,7 @@ pub(super) enum Engine {
     Postgresql,
     Mysql,
     Mariadb,
+    Panweidb,
     Redis,
     Hbase,
     Ssh,
@@ -33,6 +34,7 @@ impl Engine {
             // The desktop importer persists MariaDB as a MySQL-wire endpoint.
             // Only a separate registration and MariaDB probe qualify it.
             Self::Mariadb => "MySQL",
+            Self::Panweidb => "PanWeiDB",
             Self::Redis => "Redis",
             Self::Hbase => "HBaseShell",
             Self::Ssh => "SSH",
@@ -51,6 +53,7 @@ pub(super) enum Scope {
     PostgresStats,
     MysqlColumns,
     MariaColumns,
+    PanweiColumns,
     MysqlIndexes,
     RedisKeys,
     RedisFlag,
@@ -93,7 +96,10 @@ impl Scope {
         self.reviewed_redis()
             || matches!(
                 self,
-                Self::PostgresForeignKey | Self::PostgresStats | Self::MariaColumns
+                Self::PostgresForeignKey
+                    | Self::PostgresStats
+                    | Self::MariaColumns
+                    | Self::PanweiColumns
             )
     }
     pub(super) fn reviewed_redis(self) -> bool {
@@ -183,6 +189,7 @@ impl Scope {
             super::PG_INDEXES => Some(Self::PostgresIndexes),
             super::MYSQL => Some(Self::MysqlColumns),
             super::MARIADB => Some(Self::MariaColumns),
+            super::PANWEI => Some(Self::PanweiColumns),
             super::MYSQL_INDEXES => Some(Self::MysqlIndexes),
             super::TUNNEL_HEALTH => Some(Self::TunnelHealth),
             super::REVISION => Some(Self::SshRevision),
@@ -230,6 +237,7 @@ impl Scope {
             Self::PostgresStats => super::PG_STATS,
             Self::MysqlColumns => super::MYSQL,
             Self::MariaColumns => super::MARIADB,
+            Self::PanweiColumns => super::PANWEI,
             Self::MysqlIndexes => super::MYSQL_INDEXES,
             Self::RedisKeys => super::REDIS_KEYS,
             Self::SshRevision => super::REVISION,
@@ -264,6 +272,7 @@ impl Scope {
             | Self::PostgresStats => "session:postgresql",
             Self::MysqlColumns | Self::MysqlIndexes => "session:mysql",
             Self::MariaColumns => "session:mariadb",
+            Self::PanweiColumns => "session:panweidb",
             Self::RedisKeys
             | Self::RedisFlag
             | Self::RedisCounters
@@ -312,6 +321,7 @@ impl Scope {
             Self::PostgresStats => "worker.session.postgres.relation-stats.v1",
             Self::MysqlColumns => "worker.session.mysql.v1",
             Self::MariaColumns => "worker.session.mariadb.columns.v1",
+            Self::PanweiColumns => "worker.session.panweidb.columns.v1",
             Self::MysqlIndexes => "worker.session.mysql.indexes.v1",
             Self::RedisKeys => "worker.session.redis.keys.v1",
             Self::RedisFlag => "worker.session.redis.flag.v1",
@@ -397,6 +407,10 @@ pub(super) async fn read(
         Scope::MariaColumns => super::mysql::read_mariadb(review, stop).await,
         #[cfg(not(target_os = "linux"))]
         Scope::MariaColumns => Err(Failure::Revoked),
+        #[cfg(target_os = "linux")]
+        Scope::PanweiColumns => super::panwei::read(review, stop).await,
+        #[cfg(not(target_os = "linux"))]
+        Scope::PanweiColumns => Err(Failure::Revoked),
         #[cfg(target_os = "linux")]
         Scope::RedisHashFlags | Scope::RedisSetMembers => super::redis::read(review, stop).await,
         #[cfg(not(target_os = "linux"))]

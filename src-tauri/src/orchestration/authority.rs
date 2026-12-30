@@ -355,6 +355,10 @@ pub(super) fn mint_dispatch_grant(
                   AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='worktree:read')
                   THEN '["local:workspace","session:mariadb"]'
                 WHEN json_array_length(t.requested_scope_json)=2
+                  AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='db.panweidb.describe')
+                  AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='worktree:read')
+                  THEN '["local:workspace","session:panweidb"]'
+                WHEN json_array_length(t.requested_scope_json)=2
                   AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value IN ('redis.get','redis.list_keys','redis.get_counters','redis.get_hash_flags','redis.check_set_members'))
                   AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='worktree:read')
                   THEN '["local:workspace","session:redis"]'

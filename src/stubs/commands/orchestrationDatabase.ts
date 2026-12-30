@@ -1,4 +1,5 @@
 import { mariaFixture } from "./orchestrationMaria";
+import { panweiFixture } from "./orchestrationPanwei";
 import { statsFixture } from "./orchestrationPgStats";
 import { foreignKeyFixture } from "./orchestrationForeignKey";
 import { healthFixture } from "./orchestrationHealth";
@@ -56,6 +57,7 @@ export function databaseFixture(args: Record<string, unknown>, generation: strin
   const { taskId, dispatchId, command } = request;
   const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
   if (fixture === "mariadb-session") return mariaFixture(args, generation, lifecycle);
+  if (fixture === "panweidb-session") return panweiFixture(args, generation, lifecycle);
   if (fixture === "postgres-stats") return statsFixture(args, generation, lifecycle);
   if (fixture === "postgres-foreign-key") return foreignKeyFixture(args, generation, lifecycle);
   if (fixture === "redis-set-members") return redisSetFixture(args, generation, lifecycle);

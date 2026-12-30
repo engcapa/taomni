@@ -43,6 +43,9 @@ export function endpoint(target: Target) {
     return ["Redis " + pin.serverVersion, pin.runId, target.principal + "@" + host + ":" + target.port + "/0",
       ...(pin.rootSha256 ? ["CA SHA-256 " + pin.rootSha256] : [])].join(" · ");
   }
+  if (target.engine === "panweidb" && target.panwei) {
+    return ["PanWeiDB " + target.panwei.release, target.principal + "@" + host + ":" + target.port, table(target)].join(" · ");
+  }
   if (target.engine === "mariadb" && target.mariadb) {
     const pin = target.mariadb;
     return ["MariaDB " + pin.serverVersion, host + ":" + target.port + "/" + table(target),

@@ -21516,6 +21516,62 @@ controls:
   selector: '[data-testid="fleet-pg-stats-start"]'
   kind: interactive
   optional: true
+- id: fleet-panwei
+  selector: '[data-testid="fleet-panwei"]'
+  kind: display
+  optional: true
+- id: fleet-panwei-identity
+  selector: '[data-testid="fleet-panwei-identity"]'
+  kind: display
+  optional: true
+- id: fleet-panwei-order
+  selector: '[data-testid="fleet-panwei-order"]'
+  kind: display
+  optional: true
+- id: fleet-panwei-history
+  selector: '[data-testid="fleet-panwei-history"]'
+  kind: display
+  optional: true
+- id: fleet-panwei-refresh
+  selector: '[data-testid="fleet-panwei-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-panwei-list
+  selector: '[data-testid="fleet-panwei-list"]'
+  kind: interactive
+  optional: true
+- id: fleet-panwei-cancel
+  selector: '[data-testid="fleet-panwei-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-panwei-notice
+  selector: '[data-testid="fleet-panwei-notice"]'
+  kind: display
+  optional: true
+- id: fleet-panwei-recipient
+  selector: '[data-testid="fleet-panwei-recipient"]'
+  kind: display
+  optional: true
+- id: fleet-panwei-role
+  selector: '[data-testid="fleet-panwei-role"]'
+  kind: interactive
+  optional: true
+- id: fleet-panwei-columns
+  selector: '[data-testid="fleet-panwei-columns"]'
+  kind: interactive
+  optional: true
+- id: fleet-panwei-dismiss
+  selector: '[data-testid="fleet-panwei-dismiss"]'
+  kind: interactive
+  optional: true
+- id: fleet-panwei-start
+  selector: '[data-testid="fleet-panwei-start"]'
+  kind: interactive
+  optional: true
+- id: fleet-panwei-review
+  selector: '[data-testid="fleet-panwei-review"]'
+  kind: interactive
+  optional: true
 - id: fleet-maria
   selector: '[data-testid="fleet-maria"]'
   kind: display
@@ -22908,6 +22964,10 @@ controls:
   selector: '[data-testid="fleet-request-mysql-indexes"]'
   kind: interactive
   optional: true
+- id: fleet-request-panweidb
+  selector: '[data-testid="fleet-request-panweidb"]'
+  kind: interactive
+  optional: true
 - id: fleet-request-mariadb
   selector: '[data-testid="fleet-request-mariadb"]'
   kind: interactive
@@ -22918,6 +22978,10 @@ controls:
   optional: true
 - id: fleet-approve-mysql-indexes
   selector: '[data-testid="fleet-approve-mysql-indexes"]'
+  kind: interactive
+  optional: true
+- id: fleet-approve-panweidb
+  selector: '[data-testid="fleet-approve-panweidb"]'
   kind: interactive
   optional: true
 - id: fleet-approve-mariadb
@@ -23998,6 +24062,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1076–R1080 的 TC-AGENT-246 覆盖 Linux 主窗口单独申请 PanWeiDB 列目录，核对厂商版本、角色、证书、表与原列序号，分别批准账号和元数据，查看拒绝回执并撤回未领取结果。TC-AGENT-PANWEI-01 覆盖证书或列次序替换、超时、晚到、未知回执、取消和防重放。真实授权厂商部署、独立 TLS 取消和原 Worker 单次领取另验。
 
 R1071–R1075 的 TC-AGENT-245 核对独立或共享订阅账期中提前预约的登录，分开核对批准起点与实际切换时间，拒绝毫秒偏差，撤回授权后不能提交。真实文件、签发与切换另验。
 

@@ -4,7 +4,20 @@ import { identifier, type DatabaseEndpoint } from "./redisTargets";
 import { fields } from "./workerOperation";
 
 export interface SqlTarget extends DatabaseEndpoint {
-  engine: "postgresql" | "mysql" | "mariadb";
+  engine: "postgresql" | "mysql" | "mariadb" | "panweidb";
+  panwei?: {
+    release: "V3.0-S3.5.0" | "V3.0-S3.5.0_B02";
+    versionFunction: "pw_version" | "version";
+    versionSha256: string;
+    rootSha256: string;
+    certificateSha256: string;
+    roleOid: number;
+    databaseOid: number;
+    namespaceOid: number;
+    relationOid: number;
+    fileNode: number;
+    attributeNumbers: number[];
+  };
   mariadb?: {
     serverVersion: string;
     accountHost: string;
@@ -47,6 +60,35 @@ export type ForeignKeyTarget = SqlTarget & {
   engine: "postgresql";
   foreignKey: NonNullable<SqlTarget["foreignKey"]>;
 };
+
+export type PanweiTarget = SqlTarget & {
+  engine: "panweidb";
+  panwei: NonNullable<SqlTarget["panwei"]>;
+};
+
+function panweiTarget(t: SqlTarget) {
+  const p = t.panwei;
+  if (t.engine !== "panweidb" || !fields(t, 13) || !p || !fields(p, 11)
+    || "mysql" in t || "mariadb" in t || "mysqlIndexes" in t || "foreignKey" in t || "indexes" in t
+    || "relationStats" in t || t.targetRef === "0".repeat(64) || t.serverMajor !== 3
+    || typeof t.host !== "string" || !t.host.includes(".") || t.host.includes(":")
+    || !/[a-z]/.test(t.host.slice(t.host.lastIndexOf(".") + 1))
+    || ![t.principal, t.database, t.schema, t.table].every((s) => identifier(s) && !/^(?:pg|gs)_/.test(s))
+    || !t.principal.startsWith("pw_") || t.principal.length < 4 || t.principal.length > 32
+    || ["public", "information_schema", "dbe_perf", "db4ai", "dbe_pldeveloper", "snapshot", "sys", "pkg_service"].includes(t.schema)
+    || ["postgres", "template0", "template1", "gaussdb"].includes(t.database)
+    || !Array.isArray(t.columns) || !Array.isArray(p.attributeNumbers) || !Array.from(t.columns).every(identifier)
+    || t.columns.length !== p.attributeNumbers.length || t.columns.length < 1 || t.columns.length > 32) return false;
+  const hashes = [p.rootSha256, p.certificateSha256, p.versionSha256];
+  const objects = [p.roleOid, p.databaseOid, p.namespaceOid, p.relationOid, p.fileNode];
+  return (p.release === "V3.0-S3.5.0" || p.release === "V3.0-S3.5.0_B02")
+    && (p.versionFunction === "pw_version" || p.versionFunction === "version")
+    && new Set(hashes).size === 3
+    && hashes.every((v) => typeof v === "string" && /^[a-f0-9]{64}$/.test(v) && v !== "0".repeat(64))
+    && objects.every((v) => Number.isInteger(v) && v >= 16384 && v <= 4294967295)
+    && Array.from(p.attributeNumbers).every((v) => Number.isInteger(v) && v >= 1 && v <= 1600)
+    && new Set(p.attributeNumbers).size === t.columns.length;
+}
 
 export type MariaTarget = SqlTarget & {
   engine: "mariadb";
@@ -119,6 +161,7 @@ function relation(t: SqlTarget) {
 }
 
 export function engineValid(t: SqlTarget, hostname: (value: string) => boolean) {
+  if (t.engine === "panweidb" || "panwei" in t) return panweiTarget(t);
   if (t.engine === "mariadb" || "mariadb" in t) return mariaTarget(t);
   if (t.engine === "postgresql") {
     if ("mysql" in t || "mysqlIndexes" in t || t.serverMajor < 14 || t.serverMajor > 18) return false;

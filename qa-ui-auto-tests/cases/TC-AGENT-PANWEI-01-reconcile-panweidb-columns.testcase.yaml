@@ -1,0 +1,499 @@
+id: TC-AGENT-PANWEI-01
+title: Reconcile PanWeiDB column approvals and releases after replacement, expiry and interruption
+description: Check the certificate, physical position, name order, approval expiry, stale replies, missed receipts and withheld
+  delivery status. The isolated browser fixture supplies no column values or real database connection.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=panweidb-session&panweiChanged=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-agent-246
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-panwei-list"]:enabled'
+- click: '[data-testid="fleet-panwei-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-panwei-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-panwei-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-panwei-start"]'
+- open: ${cfg.app.base_url}/?fleetFixture=panweidb-session&panweiOrder=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-panwei-list"]:enabled'
+- click: '[data-testid="fleet-panwei-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-panwei-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-panwei-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-panwei-recipient"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=panweidb-session&panweiNames=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-panwei-list"]:enabled'
+- click: '[data-testid="fleet-panwei-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-panwei-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-panwei-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-panwei-recipient"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=panweidb-session&panweiShort=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-panwei-list"]:enabled'
+- click: '[data-testid="fleet-panwei-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-panwei-review"]'
+- wait_for: '[data-testid="fleet-panwei-recipient"]'
+- wait_for: '[data-testid="fleet-panwei-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-panwei-notice"]'
+    contains: review expired
+- assert_not_visible: '[data-testid="fleet-panwei-start"]'
+- open: ${cfg.app.base_url}/?fleetFixture=panweidb-session&panweiDelay=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-panwei-list"]:enabled'
+- click: '[data-testid="fleet-panwei-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-panwei-review"]'
+- assert_disabled: '[data-testid="fleet-panwei-review"]'
+- click: '[data-testid="fleet-panwei-dismiss"]'
+- assert_text:
+    selector: '[data-testid="fleet-panwei-notice"]'
+    contains: No connection was opened
+- assert_not_visible: '[data-testid="fleet-panwei-start"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=panweidb-session&panweiLost=1&panweiReading=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-panwei-list"]:enabled'
+- click: '[data-testid="fleet-panwei-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- click: '[data-testid="fleet-panwei-review"]'
+- wait_for: '[data-testid="fleet-panwei-recipient"]'
+- press:
+    selector: '[data-testid="fleet-panwei-role"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-panwei-columns"]'
+    key: Space
+- click: '[data-testid="fleet-panwei-start"]'
+- assert_text:
+    selector: '[data-testid="fleet-panwei-notice"]'
+    contains: There is no automatic retry
+- assert_disabled: '[data-testid="fleet-panwei-list"]'
+- click: '[data-testid="fleet-panwei-refresh"]'
+- wait_for: '[data-testid="fleet-panwei-list"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-panwei-history"]'
+    contains: did not confirm
+- click: '[data-testid="fleet-task-item-T-142"]'
+- wait_for: '[data-testid="fleet-panwei-cancel"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-panwei-cancel"]'
+    contains: Cancel read
+- click: '[data-testid="fleet-panwei-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-panwei-history"]'
+    contains: No result is available
+- assert_not_visible: '[data-testid="fleet-panwei-cancel"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=panweidb-session&panweiHistory=1&panweiCancelLost=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-panwei-notice"]'
+    contains: History could not be verified
+- assert_disabled: '[data-testid="fleet-panwei-list"]'
+- click: '[data-testid="fleet-panwei-refresh"]'
+- wait_for: '[data-testid="fleet-panwei-list"]:enabled'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-panwei-notice"]'
+    contains: History could not be verified
+- click: '[data-testid="fleet-panwei-refresh"]'
+- wait_for: '[data-testid="fleet-panwei-cancel"]:enabled'
+- click: '[data-testid="fleet-panwei-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-panwei-notice"]'
+    contains: There is no automatic retry
+- assert_not_visible: '[data-testid="fleet-panwei-cancel"]'
+- click: '[data-testid="fleet-panwei-refresh"]'
+- assert_text:
+    selector: '[data-testid="fleet-panwei-history"]'
+    contains: Access ended before release
+- open: ${cfg.app.base_url}/?fleetFixture=panweidb-session&panweiConsumed=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-panwei-history"]'
+    contains: cannot be confirmed or repeated
+- assert_not_visible: '[data-testid="fleet-panwei-cancel"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Discard a changed, expired or delayed review. Never reissue its grant.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-PAT-06
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 13
+    - 15
+    - 17
+    - 19
+    - 20
+    - 23
+    - 24
+    - 25
+    - 27
+    - 29
+    - 30
+    - 34
+    - 35
+    - 36
+    - 38
+    - 40
+    - 41
+    - 45
+    - 46
+    - 47
+    - 49
+    - 51
+    - 52
+    - 57
+    - 58
+    - 59
+    - 61
+    - 63
+    - 64
+    - 66
+    checkpoints:
+    - step: 2
+      expectation: The isolated workspace is ready.
+    - step: 7
+      expectation: Set up the disposable Vault.
+    - step: 9
+      expectation: Complete the ordinary setup.
+    - step: 11
+      expectation: The main owner has unlocked this Vault.
+    - step: 14
+      expectation: The PanWeiDB inspection task is present.
+    - step: 16
+      expectation: Only the original task may choose a table after history loads.
+    - step: 18
+      expectation: Choose an explicitly registered table.
+    - step: 21
+      expectation: A different certificate must force a fresh selection.
+    - step: 22
+      expectation: No approval is offered for a changed source.
+    - step: 26
+      expectation: Only the original task may choose a table after history loads.
+    - step: 28
+      expectation: Choose an explicitly registered table.
+    - step: 31
+      expectation: Reject a changed physical position even when names and digest match.
+    - step: 32
+      expectation: Do not offer consent for the reordered reply.
+    - step: 33
+      expectation: No runtime error or unhandled late result.
+    - step: 37
+      expectation: Only the original task may choose a table after history loads.
+    - step: 39
+      expectation: Choose an explicitly registered table.
+    - step: 42
+      expectation: Reject an altered column order even with the original physical identifiers.
+    - step: 43
+      expectation: Never transfer the previous consent.
+    - step: 44
+      expectation: No runtime error or unhandled late result.
+    - step: 48
+      expectation: Only the original task may choose a table after history loads.
+    - step: 50
+      expectation: Choose an explicitly registered table.
+    - step: 53
+      expectation: Review the exact recipient without opening a connection.
+    - step: 54
+      expectation: Expiry clears the review automatically.
+    - step: 55
+      expectation: Report the expired consent.
+    - step: 56
+      expectation: No obsolete authorization remains.
+    - step: 60
+      expectation: Only the original task may choose a table after history loads.
+    - step: 62
+      expectation: Choose an explicitly registered table.
+    - step: 65
+      expectation: Suppress overlapping requests.
+    - step: 67
+      expectation: Discard the pending choice.
+    - step: 68
+      expectation: A late response cannot enable a release.
+    - step: 69
+      expectation: No runtime error or unhandled late result.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 14
+    - 16
+    - 18
+    - 21
+    - 22
+    - 26
+    - 28
+    - 31
+    - 32
+    - 33
+    - 37
+    - 39
+    - 42
+    - 43
+    - 44
+    - 48
+    - 50
+    - 53
+    - 54
+    - 55
+    - 56
+    - 60
+    - 62
+    - 65
+    - 67
+    - 68
+    - 69
+  - id: R2
+    requirement: Reconcile a missing start receipt before any further action. Keep stopped reads distinct from withdrawals.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    actions:
+    - 70
+    - 71
+    - 72
+    - 74
+    - 76
+    - 77
+    - 79
+    - 80
+    - 81
+    - 84
+    - 87
+    - 90
+    checkpoints:
+    - step: 73
+      expectation: Only the original task may choose a table after history loads.
+    - step: 75
+      expectation: Choose an explicitly registered table.
+    - step: 78
+      expectation: Review the exact recipient without opening a connection.
+    - step: 82
+      expectation: The outcome is unknown.
+    - step: 83
+      expectation: Read back history before acting.
+    - step: 85
+      expectation: Only an explicit refresh can reconcile the missing receipt.
+    - step: 86
+      expectation: The outcome remains distinct from delivery.
+    - step: 88
+      expectation: Locate the other live request.
+    - step: 89
+      expectation: Cancel only the in-flight request.
+    - step: 91
+      expectation: Do not claim that database cancellation was confirmed.
+    - step: 92
+      expectation: Do not repeat an uncertain cancellation.
+    - step: 93
+      expectation: No runtime error or unhandled late result.
+    results:
+    - 73
+    - 75
+    - 78
+    - 82
+    - 83
+    - 85
+    - 86
+    - 88
+    - 89
+    - 91
+    - 92
+    - 93
+  - id: R3
+    requirement: Handle missing history and a lost withdrawal response. A spent grant cannot be replayed.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-A11Y-03
+    actions:
+    - 94
+    - 95
+    - 96
+    - 99
+    - 101
+    - 103
+    - 105
+    - 108
+    - 110
+    - 111
+    - 112
+    checkpoints:
+    - step: 97
+      expectation: Readback failure is visible.
+    - step: 98
+      expectation: No new read while status is unknown.
+    - step: 100
+      expectation: Authoritative status recovered.
+    - step: 102
+      expectation: Another task has a separate status history.
+    - step: 104
+      expectation: Recheck the active receipt.
+    - step: 106
+      expectation: The withdrawal may have completed.
+    - step: 107
+      expectation: Suppress unverified repetition.
+    - step: 109
+      expectation: Only a fresh status proves revocation.
+    - step: 113
+      expectation: A spent result is not proof of delivery.
+    - step: 114
+      expectation: Never withdraw or collect a consumed result.
+    - step: 115
+      expectation: No runtime error or unhandled late result.
+    results:
+    - 97
+    - 98
+    - 100
+    - 102
+    - 104
+    - 106
+    - 107
+    - 109
+    - 113
+    - 114
+    - 115
+  visual:
+  - check: Review the inline column catalog and the existing plan dialog under both themes and font-size endpoints
+    method: manual
+    reason: Check English and Chinese at 10 and 18 px, long endpoints, full SHA-256 wrapping and narrow detail widths. Check
+      24 px targets, disabled and busy reasons, focus after readback, Tab and Shift+Tab, Escape and IME. Verify keyboard access
+      to the searchable selector with 12 or more registered targets. No new dialog or global shortcut.
+  native:
+  - check: Qualify the actual vendor and all fourteen catalog scenarios on an explicitly authorized Linux runner
+    method: external
+    reason: Run panweidb-session.py with orchestration_native_panwei_strict_tls_release_authority_and_exact_backend_cancel
+      only on a licensed disposable centralized PanWeiDB PG-mode instance. Require vendor release, attested builtin and banner
+      digest, correct role and grant evidence, original physical identifiers, independent CA, hostname and leaf certificate
+      validation, exact original backend cancellation before timeout, rollback, fresh read and Vault rejection. Neither an
+      ordinary PG server nor an openGauss simulation qualifies.
+  - check: Confirm main ownership, routes, OS keyboard input and one original Worker pickup independently
+    method: external
+    reason: Use a disposable com.taomni.app.qa package, controlled credentials and the paired companion. Check Settings and
+      custom proxies, direct mode, no downgrade on failure, changed route, role, schema and grant, host refusal, session and
+      Vault revisions, original task, lease mismatch, one pickup, dropped acknowledgement, restart and backup. Verify gate
+      refusal on macOS and Windows, keyboard and IME separately. Keep source, runner, product version, case and binary digests
+      without login data, private identifiers or business rows.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CHK-05
+- UI-CTL-01
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-06
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01
