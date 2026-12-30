@@ -71,10 +71,16 @@ wayland-info > /run/qa/interfaces
 for interface in wl_seat wl_compositor xdg_wm_base; do grep -q "$interface" /run/qa/interfaces; done
 if test "$1" = xwayland; then
   prepare_x :95 client
-  Xwayland "$DISPLAY" -geometry 1440x900 -noreset -nolisten tcp -auth "$XAUTHORITY" &
+  # GTK and the private X server deliberately have different IPC namespaces.
+  # Advertising MIT-SHM makes GDK try an inaccessible SysV segment on first paint.
+  Xwayland "$DISPLAY" -geometry 1440x900 -noreset -nolisten tcp -auth "$XAUTHORITY" \
+    -extension MIT-SHM &
   bridge=$!
   peers+=("$bridge")
   wait_x "$bridge"
+  extensions=$(LC_ALL=C xdpyinfo -queryExtensions)
+  grep -Eq '^[[:space:]]+RENDER[[:space:]]' <<<"$extensions"
+  if grep -Eq '^[[:space:]]+MIT-SHM[[:space:]]' <<<"$extensions"; then exit 5; fi
   bind_peer Xwayland "$bridge"
 else
   test ! -e /tmp/.X11-unix/X95

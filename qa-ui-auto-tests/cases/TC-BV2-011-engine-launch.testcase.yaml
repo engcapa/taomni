@@ -101,6 +101,8 @@ description: >-
   Keep windowless OnPaint and the observed X window as distinct evidence.
   A white BGRA buffer cannot prove a visible protected document.
   Keep the CPU SDK child free of display sockets and credentials.
+  Keep the private XWayland server and desktop in separate IPC namespaces.
+  Require RENDER and reject advertised MIT-SHM before declaring it ready.
   Verify the private XWayland or native Wayland desktop separately at
   start, after frame delivery and after close. Reject changed window
   ownership, replayed surface observations and mixed display protocols.
