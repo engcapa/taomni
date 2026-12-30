@@ -150,6 +150,7 @@ impl Contributions {
         source: &Source<'_>,
         alias: &str,
         end: i64,
+        row: &Value,
     ) -> Result<(&'static str, Option<Value>)> {
         let account = &self.identity.account;
         let provider = &self.identity.provider;
@@ -188,7 +189,33 @@ impl Contributions {
             return Ok(("mismatch", None));
         };
         if held(s, &scope)? {
-            return Ok(("frozen", None));
+            // A signed, already funded turn may predate this restriction.
+            // Reconcile only those exact actors for this read. A live hold,
+            // a missing receipt or a different account remains frozen.
+            let Some(at) =
+                super::limits::untouched_at(s, source.run, &self.identity, row, source.now)
+            else {
+                return Ok(("frozen", None));
+            };
+            let funded = self
+                .turns
+                .iter()
+                .map(|(dispatch, _)| dispatch.as_str())
+                .collect();
+            if budget.previous_period_unresolved
+                || budget.total_committed_nano != "0"
+                || s.unused_limit_has_uncovered_actor(&scope, source.run, at, &funded)?
+            {
+                return Ok(("frozen", None));
+            }
+            return Ok((
+                if reset > source.now {
+                    "running"
+                } else {
+                    "mismatch"
+                },
+                None,
+            ));
         }
         if reset > source.now {
             return Ok(("running", None));

@@ -11,6 +11,7 @@ type Header = Pick<Budget, "scopeKey" | "resetAtMs" | "renewalReview"> & {
 let pending: { phase: "reading" | "ready" | "checking"; header: Header; account: string } | undefined;
 
 export function resetIndependentExample() {
+  edit = undefined;
   pending = undefined;
 }
 
@@ -26,6 +27,7 @@ function evidence(header: Header, account: Budget, mode: string): IndependentEvi
   const ambiguous = mode === "identity" || mode === "duplicate";
   const frozen = !!account.carryReview;
   const state: IndependentAccount["state"] = gap ? "gap" : ambiguous ? "ambiguous" : frozen ? "frozen"
+    : mode === "personal" ? "missing" : mode === "withdraw" ? "running"
     : account.resetAtMs > Date.now() ? "running" : "eligible";
   const [expired, active] = accounts;
   const history = expired.reports.slice(0, 1);
@@ -92,4 +94,41 @@ export function independentFixture(operation: Record<string, unknown>, run: Budg
     reference: row.reference, scopeKey: account.scopeKey, resetAtMs: account.resetAtMs,
     renewalReview: mode === "stale" ? "7".repeat(64) : account.renewalReview,
   } };
+}
+
+let edit: {
+  header: Header; participant: unknown; action: "set" | "withdraw"; limitNano: string; resetAtMs: number;
+} | undefined;
+
+export function personalLimitFixture(op: Record<string, unknown>) {
+  const mode = independentMode();
+  if (!["personal", "withdraw"].includes(mode ?? "")) throw new Error();
+  if (op.type === "begin") {
+    const who = op.participant as { accountAlias?: string };
+    const change = op.change as { type?: string; limitNano: string; resetAtMs: number };
+    if (op.runId !== "run-billing-1" || op.scopeKey !== "run:run-billing-1" || typeof op.renewalReview !== "string"
+      || who?.accountAlias !== "e".repeat(16) || change?.type !== (mode === "personal" ? "set" : "withdraw")) throw new Error();
+    const header: Header = { scopeKey: op.scopeKey, renewalReview: op.renewalReview, target: { runId: op.runId },
+      resetAtMs: Date.UTC(2020, 0, 1), checked: 0, turns: 2, limit: 1024, ticket: crypto.randomUUID(),
+      expiresAtMs: Date.now() + 299_000 };
+    edit = { header, participant: who, action: mode === "personal" ? "set" : "withdraw",
+      limitNano: mode === "personal" ? change.limitNano : "2500000000",
+      resetAtMs: mode === "personal" ? change.resetAtMs : Date.UTC(2098, 0, 1) };
+    return { ...header, status: "scanning" };
+  }
+  const next = edit;
+  if (!next || op.ticket !== next.header.ticket) throw new Error();
+  if (op.type === "cancel") {
+    edit = undefined;
+    return { status: "cancelled", ticket: op.ticket };
+  }
+  if (op.type !== "advance" || op.checked !== 0 || next.header.checked !== 0) {
+    edit = undefined;
+    throw new Error("Native approval required");
+  }
+  next.header.checked = 2;
+  const { target, ticket, scopeKey, renewalReview, checked, turns, expiresAtMs } = next.header;
+  return { status: "review", target, ticket, scopeKey, renewalReview, checked, turns, expiresAtMs,
+    participant: next.participant, action: next.action, limitNano: next.limitNano, resetAtMs: next.resetAtMs,
+    validUntilMs: Date.UTC(2099, 0, 1), review: "9".repeat(64) };
 }

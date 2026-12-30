@@ -318,6 +318,7 @@ impl OrchestrationStore {
                 "billing.periodScan".into(),
                 "billing.periodWindows".into(),
                 "billing.independentPeriods".into(),
+                "billing.independentLimit".into(),
                 "billing.periodRollover".into(),
                 "billing.accountRollover".into(),
                 "billing.accountRunsRollover".into(),

@@ -94,6 +94,7 @@ impl OrchestrationStore {
             return self.atomic(|s| s.set_budget_policy(scope_key, limit_nano, reset_at_ms, now));
         }
         let reset_at_ms = self.validate_budget_policy_update(scope_key, reset_at_ms, now)?;
+        super::budget_scope::retire_personal_limit(self, scope_key)?;
         self.conn
             .execute(
                 "INSERT INTO budget_reservations

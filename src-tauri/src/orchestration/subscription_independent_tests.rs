@@ -2,6 +2,9 @@
 //! commands as the two real reviews. No provider, login or user file.
 use super::*;
 
+#[path = "subscription_direct_limit_tests.rs"]
+mod limit_tests;
+
 fn data(n: usize) -> (Data, String, String, Another) {
     let (d, id) = funded_with_account(false, true, None, false, true);
     let account = build_budget_scope_key("verified-a", "claude-code", "local", &d.run, Some(200));

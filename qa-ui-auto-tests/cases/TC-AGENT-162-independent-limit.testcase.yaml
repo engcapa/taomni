@@ -1,0 +1,730 @@
+id: TC-AGENT-162
+title: Review a new or unused account ceiling without unblocking the expired run
+description: Inspect every billed participant first. Bind a new owner decision to one active account and end date, then reject
+  an unverifiable write. Ordinary or reserved budgets cannot be withdrawn through this route.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 200
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&periodWindows=1&localPeriod=1&accountPeriod=1&independentPeriods=personal
+- vault_first_run: qa-agent-162
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-read"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-independent-read"]'
+- click: '[data-testid="fleet-independent-read"]'
+- wait_for: '[data-testid="fleet-independent-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-independent-result"]'
+    contains: The latest verified period has ended
+- assert_not_visible: '[data-testid="fleet-direct-open-1"]'
+- assert_text:
+    selector: '[data-testid="fleet-direct-open-2"]'
+    contains: future turns
+- press:
+    selector: '[data-testid="fleet-direct-open-2"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-direct-editor"]'
+- assert_text:
+    selector: '[data-testid="fleet-direct-account"]'
+    contains: eeeeeeeeeeeeeeee
+- assert_text:
+    selector: '[data-testid="fleet-direct-account"]'
+    contains: bbbbbbbbbbbbbbbb
+- assert_text:
+    selector: '[data-testid="fleet-direct-source"]'
+    contains: studio
+- assert_text:
+    selector: '[data-testid="fleet-direct-source"]'
+    contains: revision 2
+- assert_text:
+    selector: '[data-testid="fleet-direct-source"]'
+    contains: '2099-01-01'
+- assert_text:
+    selector: '[data-testid="fleet-direct-restriction"]'
+    contains: run remains expired
+- assert_not_visible: '[data-testid="fleet-direct-apply"]'
+- assert_focus_on: '[data-testid="fleet-direct-amount"]'
+- assert_disabled: '[data-testid="fleet-direct-check"]'
+- fill:
+    selector: '[data-testid="fleet-direct-amount"]'
+    value: '0.0000000001'
+- fill:
+    selector: '[data-testid="fleet-direct-date"]'
+    value: 2098-01-01T12:00
+- assert_text:
+    selector: '[data-testid="fleet-direct-invalid"]'
+    contains: nine decimal places
+- assert_disabled: '[data-testid="fleet-direct-check"]'
+- fill:
+    selector: '[data-testid="fleet-direct-amount"]'
+    value: '2.50'
+- fill:
+    selector: '[data-testid="fleet-direct-date"]'
+    value: 2100-01-01T12:00
+- assert_disabled: '[data-testid="fleet-direct-check"]'
+- fill:
+    selector: '[data-testid="fleet-direct-date"]'
+    value: 2098-01-01T12:00
+- assert_enabled: '[data-testid="fleet-direct-check"]'
+- press:
+    selector: '[data-testid="fleet-direct-check"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-direct-terms"]'
+- assert_text:
+    selector: '[data-testid="fleet-direct-terms"]'
+    contains: USD 2.5
+- assert_text:
+    selector: '[data-testid="fleet-direct-terms"]'
+    contains: run-billing-1
+- assert_text:
+    selector: '[data-testid="fleet-direct-terms"]'
+    contains: '2098'
+- assert_text:
+    selector: '[data-testid="fleet-direct-terms"]'
+    contains: Limit future turns
+- assert_focus_on: '[data-testid="fleet-direct-consent"]'
+- assert_disabled: '[data-testid="fleet-direct-apply"]'
+- press:
+    selector: '[data-testid="fleet-direct-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-direct-apply"]'
+- press:
+    selector: '[data-testid="fleet-direct-apply"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: USD 2.5
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: run-billing-1
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: eeeeeeeeeeeeeeee
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: bbbbbbbbbbbbbbbb
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: run remains expired
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="confirm-dialog-confirm"]'
+- assert_focus_on: '[data-testid="fleet-direct-apply"]'
+- assert_not_visible: '[data-testid="fleet-direct-done"]'
+- press:
+    selector: '[data-testid="fleet-direct-apply"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-confirm"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-direct-error"]'
+- assert_text:
+    selector: '[data-testid="fleet-direct-error"]'
+    contains: could not be verified
+- assert_text:
+    selector: '[data-testid="fleet-direct-error"]'
+    contains: run and account budgets
+- assert_not_visible: '[data-testid="fleet-direct-apply"]'
+- assert_not_visible: '[data-testid="fleet-direct-done"]'
+- press:
+    selector: '[data-testid="fleet-direct-return"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-independent-read"]'
+- assert_not_visible: '[data-testid="fleet-direct-editor"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&periodWindows=1&localPeriod=1&accountPeriod=1&independentPeriods=withdraw
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-read"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-independent-read"]'
+- click: '[data-testid="fleet-independent-read"]'
+- wait_for: '[data-testid="fleet-independent-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-independent-result"]'
+    contains: The latest verified period has ended
+- assert_not_visible: '[data-testid="fleet-direct-open-1"]'
+- assert_text:
+    selector: '[data-testid="fleet-direct-open-2"]'
+    contains: withdrawn
+- press:
+    selector: '[data-testid="fleet-direct-open-2"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-direct-editor"]'
+- assert_text:
+    selector: '[data-testid="fleet-direct-account"]'
+    contains: eeeeeeeeeeeeeeee
+- assert_text:
+    selector: '[data-testid="fleet-direct-account"]'
+    contains: bbbbbbbbbbbbbbbb
+- assert_text:
+    selector: '[data-testid="fleet-direct-source"]'
+    contains: studio
+- assert_text:
+    selector: '[data-testid="fleet-direct-source"]'
+    contains: revision 2
+- assert_text:
+    selector: '[data-testid="fleet-direct-source"]'
+    contains: '2099-01-01'
+- assert_text:
+    selector: '[data-testid="fleet-direct-restriction"]'
+    contains: run remains expired
+- assert_not_visible: '[data-testid="fleet-direct-apply"]'
+- assert_focus_on: '[data-testid="fleet-direct-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-direct-check-unused"]'
+    contains: Any edit, reservation, settled charge or renewal prevents withdrawal
+- assert_not_visible: '[data-testid="fleet-direct-amount"]'
+- assert_not_visible: '[data-testid="fleet-direct-date"]'
+- press:
+    selector: '[data-testid="fleet-direct-check"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-direct-terms"]'
+- assert_text:
+    selector: '[data-testid="fleet-direct-terms"]'
+    contains: USD 2.5
+- assert_text:
+    selector: '[data-testid="fleet-direct-terms"]'
+    contains: run-billing-1
+- assert_text:
+    selector: '[data-testid="fleet-direct-terms"]'
+    contains: '2098'
+- assert_text:
+    selector: '[data-testid="fleet-direct-terms"]'
+    contains: Remove the unused
+- assert_focus_on: '[data-testid="fleet-direct-consent"]'
+- assert_disabled: '[data-testid="fleet-direct-apply"]'
+- press:
+    selector: '[data-testid="fleet-direct-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-direct-apply"]'
+- press:
+    selector: '[data-testid="fleet-direct-apply"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: USD 2.5
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: run-billing-1
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: eeeeeeeeeeeeeeee
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: bbbbbbbbbbbbbbbb
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: run remains expired
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="confirm-dialog-confirm"]'
+- assert_focus_on: '[data-testid="fleet-direct-apply"]'
+- assert_not_visible: '[data-testid="fleet-direct-done"]'
+- press:
+    selector: '[data-testid="fleet-direct-apply"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-confirm"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-direct-error"]'
+- assert_text:
+    selector: '[data-testid="fleet-direct-error"]'
+    contains: could not be verified
+- assert_text:
+    selector: '[data-testid="fleet-direct-error"]'
+    contains: run and account budgets
+- assert_not_visible: '[data-testid="fleet-direct-apply"]'
+- assert_not_visible: '[data-testid="fleet-direct-done"]'
+- press:
+    selector: '[data-testid="fleet-direct-return"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-independent-read"]'
+- assert_not_visible: '[data-testid="fleet-direct-editor"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&periodWindows=1&localPeriod=1&accountPeriod=1&independentPeriods=personal&pendingTurns=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-read"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-independent-read"]'
+- click: '[data-testid="fleet-independent-read"]'
+- wait_for: '[data-testid="fleet-independent-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-independent-result"]'
+    contains: The latest verified period has ended
+- assert_not_visible: '[data-testid="fleet-direct-open-1"]'
+- assert_not_visible: '[data-testid="fleet-direct-open-2"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Validate the exact new ceiling and inspect the owner approval without changing either ledger.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 9
+    - 11
+    - 16
+    - 27
+    - 28
+    - 31
+    - 32
+    - 34
+    - 36
+    - 44
+    - 46
+    - 54
+    - 58
+    - 60
+    - 66
+    checkpoints:
+    - step: 3
+      expectation: The isolated profile has loaded.
+    - step: 5
+      expectation: The original task is available.
+    - step: 8
+      expectation: The original run has its own budget.
+    - step: 10
+      expectation: Disjoint periods may be inspected separately.
+    - step: 12
+      expectation: The comparison covers both participants.
+    - step: 13
+      expectation: The expired participant is separately labelled.
+    - step: 14
+      expectation: An expired participant cannot create or remove a new ceiling.
+    - step: 15
+      expectation: Check the separate purpose of this action.
+    - step: 17
+      expectation: Only the selected account has an editor.
+    - step: 18
+      expectation: The current account alias is visible.
+    - step: 19
+      expectation: The issuer is visible.
+    - step: 20
+      expectation: The selected plan is explicit.
+    - step: 21
+      expectation: The reviewed revision is explicit.
+    - step: 22
+      expectation: Use the issuer's actual end.
+    - step: 23
+      expectation: The additional ceiling cannot restore dispatch.
+    - step: 24
+      expectation: No decision can be made without an independent check.
+    - step: 25
+      expectation: The new amount starts empty and focused.
+    - step: 26
+      expectation: An empty form is not an approval.
+    - step: 29
+      expectation: Too many decimal places are rejected.
+    - step: 30
+      expectation: Never round into a different amount.
+    - step: 33
+      expectation: No ceiling may pass the end of the signed period.
+    - step: 35
+      expectation: The amount and date now meet the local checks.
+    - step: 37
+      expectation: Show only a fully checked proposal.
+    - step: 38
+      expectation: Review the precise amount.
+    - step: 39
+      expectation: Keep the original run.
+    - step: 40
+      expectation: Display the independent ceiling's date.
+    - step: 41
+      expectation: Setting and withdrawal are distinct.
+    - step: 42
+      expectation: Review starts without consent.
+    - step: 43
+      expectation: An explicit owner confirmation is required.
+    - step: 45
+      expectation: Personal agreement enables a separate final decision.
+    - step: 47
+      expectation: The original window presents the final confirmation.
+    - step: 48
+      expectation: The same amount is repeated.
+    - step: 49
+      expectation: The same run is repeated.
+    - step: 50
+      expectation: No alias switch.
+    - step: 51
+      expectation: No issuer switch.
+    - step: 52
+      expectation: The previous restriction remains.
+    - step: 53
+      expectation: The safe choice starts focused.
+    - step: 55
+      expectation: Cancel dismisses the original dialog.
+    - step: 56
+      expectation: Return to the originating control.
+    - step: 57
+      expectation: No mutation receipt exists after cancellation.
+    - step: 59
+      expectation: Require another personal decision.
+    - step: 61
+      expectation: No browser sample can approve a real budget write.
+    - step: 62
+      expectation: Delivery remains uncertain.
+    - step: 63
+      expectation: Recovery requires checking both ledgers.
+    - step: 64
+      expectation: No silent retry.
+    - step: 65
+      expectation: No success without a complete receipt.
+    - step: 67
+      expectation: Focus returns to the run budget.
+    - step: 68
+      expectation: Discard the old review.
+    - step: 69
+      expectation: The whole sequence completed without runtime errors.
+    results:
+    - 3
+    - 5
+    - 8
+    - 10
+    - 12
+    - 13
+    - 14
+    - 15
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+    - 23
+    - 24
+    - 25
+    - 26
+    - 29
+    - 30
+    - 33
+    - 35
+    - 37
+    - 38
+    - 39
+    - 40
+    - 41
+    - 42
+    - 43
+    - 45
+    - 47
+    - 48
+    - 49
+    - 50
+    - 51
+    - 52
+    - 53
+    - 55
+    - 56
+    - 57
+    - 59
+    - 61
+    - 62
+    - 63
+    - 64
+    - 65
+    - 67
+    - 68
+    - 69
+  - id: R2
+    requirement: Review a previously created unused ceiling without filling new terms or using a general budget deletion.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 70
+    - 72
+    - 74
+    - 75
+    - 77
+    - 79
+    - 84
+    - 97
+    - 105
+    - 107
+    - 115
+    - 119
+    - 121
+    - 127
+    checkpoints:
+    - step: 71
+      expectation: The isolated profile has loaded.
+    - step: 73
+      expectation: The original task is available.
+    - step: 76
+      expectation: The original run has its own budget.
+    - step: 78
+      expectation: Disjoint periods may be inspected separately.
+    - step: 80
+      expectation: The comparison covers both participants.
+    - step: 81
+      expectation: The expired participant is separately labelled.
+    - step: 82
+      expectation: An expired participant cannot create or remove a new ceiling.
+    - step: 83
+      expectation: Check the separate purpose of this action.
+    - step: 85
+      expectation: Only the selected account has an editor.
+    - step: 86
+      expectation: The current account alias is visible.
+    - step: 87
+      expectation: The issuer is visible.
+    - step: 88
+      expectation: The selected plan is explicit.
+    - step: 89
+      expectation: The reviewed revision is explicit.
+    - step: 90
+      expectation: Use the issuer's actual end.
+    - step: 91
+      expectation: The additional ceiling cannot restore dispatch.
+    - step: 92
+      expectation: No decision can be made without an independent check.
+    - step: 93
+      expectation: Read the existing ceiling first.
+    - step: 94
+      expectation: The withdrawal boundary is explicit.
+    - step: 95
+      expectation: The original amount cannot be edited.
+    - step: 96
+      expectation: The original deadline is used.
+    - step: 98
+      expectation: Show only a fully checked proposal.
+    - step: 99
+      expectation: Review the precise amount.
+    - step: 100
+      expectation: Keep the original run.
+    - step: 101
+      expectation: Display the independent ceiling's date.
+    - step: 102
+      expectation: Setting and withdrawal are distinct.
+    - step: 103
+      expectation: Review starts without consent.
+    - step: 104
+      expectation: An explicit owner confirmation is required.
+    - step: 106
+      expectation: Personal agreement enables a separate final decision.
+    - step: 108
+      expectation: The original window presents the final confirmation.
+    - step: 109
+      expectation: The same amount is repeated.
+    - step: 110
+      expectation: The same run is repeated.
+    - step: 111
+      expectation: No alias switch.
+    - step: 112
+      expectation: No issuer switch.
+    - step: 113
+      expectation: The previous restriction remains.
+    - step: 114
+      expectation: The safe choice starts focused.
+    - step: 116
+      expectation: Cancel dismisses the original dialog.
+    - step: 117
+      expectation: Return to the originating control.
+    - step: 118
+      expectation: No mutation receipt exists after cancellation.
+    - step: 120
+      expectation: Require another personal decision.
+    - step: 122
+      expectation: No browser sample can approve a real budget write.
+    - step: 123
+      expectation: Delivery remains uncertain.
+    - step: 124
+      expectation: Recovery requires checking both ledgers.
+    - step: 125
+      expectation: No silent retry.
+    - step: 126
+      expectation: No success without a complete receipt.
+    - step: 128
+      expectation: Focus returns to the run budget.
+    - step: 129
+      expectation: Discard the old review.
+    - step: 130
+      expectation: The whole sequence completed without runtime errors.
+    results:
+    - 71
+    - 73
+    - 76
+    - 78
+    - 80
+    - 81
+    - 82
+    - 83
+    - 85
+    - 86
+    - 87
+    - 88
+    - 89
+    - 90
+    - 91
+    - 92
+    - 93
+    - 94
+    - 95
+    - 96
+    - 98
+    - 99
+    - 100
+    - 101
+    - 102
+    - 103
+    - 104
+    - 106
+    - 108
+    - 109
+    - 110
+    - 111
+    - 112
+    - 113
+    - 114
+    - 116
+    - 117
+    - 118
+    - 120
+    - 122
+    - 123
+    - 124
+    - 125
+    - 126
+    - 128
+    - 129
+    - 130
+  - id: R3
+    requirement: Keep new and unused policy actions unavailable for an unresolved run.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    actions:
+    - 131
+    - 133
+    - 135
+    - 136
+    - 138
+    - 140
+    checkpoints:
+    - step: 132
+      expectation: The isolated profile has loaded.
+    - step: 134
+      expectation: The original task is available.
+    - step: 137
+      expectation: The original run has its own budget.
+    - step: 139
+      expectation: Disjoint periods may be inspected separately.
+    - step: 141
+      expectation: The comparison covers both participants.
+    - step: 142
+      expectation: The expired participant is separately labelled.
+    - step: 143
+      expectation: An expired participant cannot create or remove a new ceiling.
+    - step: 144
+      expectation: A pending turn also protects the current participant.
+    - step: 145
+      expectation: The frozen account view remains available for inspection.
+    results:
+    - 132
+    - 134
+    - 137
+    - 139
+    - 141
+    - 142
+    - 143
+    - 144
+    - 145
+  visual:
+  - check: Inspect both languages and the full UTC decision at both font endpoints
+    method: manual
+    reason: Use light and dark themes, narrow windows, long aliases and a keyboard-only confirmation. Check focus return, IME,
+      fractional amounts and ambiguous local times.
+  native:
+  - check: Use the real Core ledger and isolated main window
+    method: external
+    reason: Confirm a missing budget using a personal account with complete signed receipts and another contributor whose reports
+      have ended. Verify exact scope, initial zero balance, persisted operation and unchanged source freeze through a restart.
+  - check: Use the real Core ledger and isolated main window
+    method: external
+    reason: Verify a separate unused-policy withdrawal and audit. Repeat after a same-value edit, a reservation, signed correction,
+      Vault change, lost acknowledgement, snapshot restore and competing actor. No other budget, settled charge, warning or provider
+      credential may be removed.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-KEY-01
+- UI-PAT-06

@@ -244,6 +244,28 @@ impl OrchestrationStore {
         scope: &str,
         held: &std::collections::HashSet<String>,
     ) -> Result<bool, OrchestrationError> {
+        self.uncovered_actor(scope, held, None)
+    }
+
+    /// A fresh account ceiling does not own previously settled run turns.
+    /// Only the independent comparison can supply the fully signed set.
+    /// General renewal, carry and recovery never grant this exception.
+    pub(super) fn unused_limit_has_uncovered_actor(
+        &self,
+        scope: &str,
+        run: &str,
+        issued_at: i64,
+        funded: &std::collections::HashSet<&str>,
+    ) -> Result<bool, OrchestrationError> {
+        self.uncovered_actor(scope, &Default::default(), Some((run, issued_at, funded)))
+    }
+
+    fn uncovered_actor(
+        &self,
+        scope: &str,
+        held: &std::collections::HashSet<String>,
+        original: Option<(&str, i64, &std::collections::HashSet<&str>)>,
+    ) -> Result<bool, OrchestrationError> {
         type Actor = (
             String,
             String,
@@ -356,6 +378,26 @@ impl OrchestrationStore {
             // may nevertheless have incurred a charge; do not assume a zero
             // amount for a later-installed matching policy.
             if !historical_hold {
+                if let Some((origin, issued, funded)) = original
+                    && run == origin
+                    && funded.contains(dispatch.as_str())
+                {
+                    let closed: bool = self
+                        .conn
+                        .query_row(
+                            "SELECT EXISTS(SELECT 1 FROM fenced_dispatch_exits f
+                         JOIN dispatches d ON d.id=f.dispatch_id
+                         WHERE f.dispatch_id=?1 AND d.slot_held=0
+                           AND f.confirmed_at_ms BETWEEN d.created_at AND ?2)",
+                            params![dispatch, issued],
+                            |r| r.get(0),
+                        )
+                        .map_err(|e| store_err("verify original fenced budget exit", e))?;
+                    if !closed {
+                        return Ok(true);
+                    }
+                    continue;
+                }
                 let observed_usage: bool = self
                     .conn
                     .query_row(

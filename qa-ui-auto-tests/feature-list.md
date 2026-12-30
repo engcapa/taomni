@@ -16675,6 +16675,85 @@ controls:
   selector: '[data-testid="fleet-automation-renew"]'
   kind: interactive
   optional: true
+- id: fleet-direct-open
+  selector: '[data-testid^="fleet-direct-open-"]'
+  kind: interactive
+  optional: true
+  aliases:
+  - '[data-testid="fleet-direct-open-1"]'
+  - '[data-testid="fleet-direct-open-2"]'
+- id: fleet-direct-editor
+  selector: '[data-testid="fleet-direct-editor"]'
+  kind: display
+  optional: true
+- id: fleet-direct-account
+  selector: '[data-testid="fleet-direct-account"]'
+  kind: display
+  optional: true
+- id: fleet-direct-source
+  selector: '[data-testid="fleet-direct-source"]'
+  kind: display
+  optional: true
+- id: fleet-direct-restriction
+  selector: '[data-testid="fleet-direct-restriction"]'
+  kind: display
+  optional: true
+- id: fleet-direct-amount
+  selector: '[data-testid="fleet-direct-amount"]'
+  kind: interactive
+  optional: true
+- id: fleet-direct-date
+  selector: '[data-testid="fleet-direct-date"]'
+  kind: interactive
+  optional: true
+- id: fleet-direct-invalid
+  selector: '[data-testid="fleet-direct-invalid"]'
+  kind: display
+  optional: true
+- id: fleet-direct-check-unused
+  selector: '[data-testid="fleet-direct-check-unused"]'
+  kind: display
+  optional: true
+- id: fleet-direct-check
+  selector: '[data-testid="fleet-direct-check"]'
+  kind: interactive
+  optional: true
+- id: fleet-direct-progress
+  selector: '[data-testid="fleet-direct-progress"]'
+  kind: display
+  optional: true
+- id: fleet-direct-resume
+  selector: '[data-testid="fleet-direct-resume"]'
+  kind: interactive
+  optional: true
+- id: fleet-direct-terms
+  selector: '[data-testid="fleet-direct-terms"]'
+  kind: display
+  optional: true
+- id: fleet-direct-consent
+  selector: '[data-testid="fleet-direct-consent"]'
+  kind: interactive
+  optional: true
+- id: fleet-direct-apply
+  selector: '[data-testid="fleet-direct-apply"]'
+  kind: interactive
+  optional: true
+- id: fleet-direct-last-check
+  selector: '[data-testid="fleet-direct-last-check"]'
+  kind: display
+  optional: true
+- id: fleet-direct-error
+  selector: '[data-testid="fleet-direct-error"]'
+  kind: display
+  optional: true
+- id: fleet-direct-done
+  selector: '[data-testid="fleet-direct-done"]'
+  kind: display
+  optional: true
+- id: fleet-direct-return
+  selector: '[data-testid="fleet-direct-return"]'
+  kind: interactive
+  optional: true
 - id: fleet-independent-read
   selector: '[data-testid="fleet-independent-read"]'
   kind: interactive
@@ -20584,6 +20663,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R656–R660 的 TC-AGENT-162 独立审查无共同期间时新增一个后续本机限额或撤销未用原件，保留原运行到期保护。历史出资、签发方、变更失效、重启及真实派发仍需独立取证。
 
 R651–R655 的 TC-AGENT-161 核对 Windows 原未提交日志、现用原件完全匹配时的单个 Agent 编号文件保护，覆盖各库存在和缺失数、独立核实、拒绝、重读与正常启动回滚。真实 NTFS、CLI、账号历史与两次重启另须匹配的托管证据。
 

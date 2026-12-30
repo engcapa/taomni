@@ -9,6 +9,7 @@ import { PERIOD_LIMIT, type PeriodProgress } from "../../lib/orchestration/perio
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
+import { FleetIndependentLimit } from "./FleetIndependentLimit";
 import { useDeadline } from "./FleetApproval";
 import { completeBudgetPeriod, usd, type Budget } from "./budgetPeriod";
 
@@ -28,7 +29,7 @@ type Props = {
 };
 
 type State = { phase: "busy" | "paused"; progress?: PeriodProgress; choice?: IndependentChoice }
-  | { phase: "compared"; progress: PeriodProgress; evidence: IndependentEvidence; selected?: string }
+  | { phase: "compared"; progress: PeriodProgress; evidence: IndependentEvidence; selected?: string; limitAccount?: string }
   | { phase: "absent" | "limit"; turns: number }
   | { phase: "error" | "stopped" };
 
@@ -69,8 +70,9 @@ const detail = {
 } as const;
 const utc = (n: number) => new Date(n).toISOString();
 
-function History({ evidence, selected, onChoose }: {
+function History({ evidence, selected, onChoose, onLimit }: {
   evidence: IndependentEvidence; selected?: string; onChoose: (reference?: string) => void;
+  onLimit?: (account: IndependentAccount) => void;
 }) {
   const t = useT();
   return <div className="space-y-2 tabular-nums" data-testid="fleet-independent-result">
@@ -99,6 +101,10 @@ function History({ evidence, selected, onChoose }: {
             </div>;
           })}
           <p>{t(detail[row.state])}</p>
+          {onLimit && row.current && ["missing", "running", "mismatch"].includes(row.state) &&
+            <Button data-testid={`fleet-direct-open-${index + 1}`} onClick={() => onLimit(row)}>
+              {t(row.state === "missing" ? "orchestration.directStart" : "orchestration.directInspect")}
+            </Button>}
           {row.reference && <label className="flex min-h-6 items-start gap-2">
             <input type="checkbox" className="taomni-checkbox" data-testid={`fleet-independent-choice-${index + 1}`}
               checked={selected === row.reference} onChange={(e) => onChoose(e.target.checked ? row.reference : undefined)} />
@@ -135,6 +141,10 @@ export function FleetIndependentPeriods(props: Props) {
   const details = !expired && state?.phase === "compared" ? state : undefined;
   const choice = details?.evidence.accounts.find((row) => row.reference && row.reference === details.selected);
   const progress = busy ? state.progress : undefined;
+  const permitsLimit = fleet((s) => s.capabilities.includes("billing.independentLimit"));
+  const personal = permitsLimit && details?.evidence.accounts.find((a) => a.accountAlias === details.limitAccount);
+  const available = permitsLimit && details && !details.evidence.gap && !details.evidence.frozen
+    && !details.evidence.ambiguous && !details.evidence.allCurrent;
 
   function release() {
     version.current++;
@@ -154,7 +164,7 @@ export function FleetIndependentPeriods(props: Props) {
   useLayoutEffect(() => {
     if (expired) release();
     const node = busy ? dismiss.current : opener.current;
-    if (state && node?.isConnected && (restore.current || node.ownerDocument.activeElement === node.ownerDocument.body)) {
+    if (node?.isConnected && (restore.current || (state && node.ownerDocument.activeElement === node.ownerDocument.body))) {
       restore.current = false;
       node.focus({ preventScroll: true });
     }
@@ -217,6 +227,13 @@ export function FleetIndependentPeriods(props: Props) {
     }
   }
 
+  if (details && personal) {
+    return <FleetIndependentLimit key={details.progress.ticket + personal.accountAlias}
+      live={() => live(props) && fleet.getState().capabilities.includes("billing.independentLimit")}
+      generation={generation} account={personal} turns={details.progress.turns} source={target}
+      close={() => { release(); restore.current = true; setState(undefined); opener.current?.focus(); }} />;
+  }
+
   return <div className="space-y-2 break-words" onKeyDown={(e) => {
     if ((!details && !busy) || e.key !== "Escape" || e.repeat || e.nativeEvent.isComposing || e.keyCode === 229) return;
     e.preventDefault();
@@ -245,6 +262,11 @@ export function FleetIndependentPeriods(props: Props) {
     {state?.phase === "absent" && <p role="status" data-testid="fleet-independent-absent">{t("orchestration.independentAbsent")}</p>}
     {details && <>
       <History evidence={details.evidence} selected={details.selected}
+        onLimit={available ? (row) => {
+          if (!live(props)) return;
+          release();
+          setState({ ...details, selected: undefined, limitAccount: row.accountAlias });
+        } : undefined}
         onChoose={(selected) => setState({ ...details, selected })} />
       {details.evidence.accounts.some((row) => row.reference) && <Button data-testid="fleet-independent-open"
         disabled={!choice} onClick={() => void check(undefined, choice)}>{t("orchestration.independentOpen")}</Button>}

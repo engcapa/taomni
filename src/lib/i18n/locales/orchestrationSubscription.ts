@@ -1,4 +1,7 @@
+import { directLimitEN, directLimitZHCN } from "./orchestrationDirectLimit";
+
 export const subscriptionEN = {
+  ...directLimitEN,
   independentRead: "Check each account separately",
   independentHint: "Check the signed periods of each account that paid for this run. Only a unique existing account budget with the same paid turns can open here.",
   independentEligible: "This account has a separate overdue budget with matching charges.",
@@ -220,6 +223,7 @@ export const subscriptionEN = {
 };
 
 export const subscriptionZHCN: typeof subscriptionEN = {
+  ...directLimitZHCN,
   independentRead: "逐户核对账期",
   independentHint: "逐户核对本次运行的签名账期。只有已存在、归属唯一且出资回合逐笔一致的单户预算才能从这里打开。",
   independentEligible: "这个账户有一份已到期、出资明细匹配的独立预算。",

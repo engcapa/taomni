@@ -126,6 +126,7 @@ impl Reports {
 }
 
 pub(super) struct Snapshot {
+    pub identities: BTreeMap<String, billing_identity::Identity>,
     pub proof: [u8; 32],
     pub routes: BTreeMap<String, Value>,
     pub view: Value,
@@ -171,6 +172,7 @@ impl Snapshot {
         for (alias, origin) in origins {
             lines.push(reports.verify(owner, lease, now, alias, origin, &funds)?);
         }
+        let mut identities = BTreeMap::new();
         let mut routes = BTreeMap::new();
         let mut accounts = Vec::with_capacity(lines.len());
         let (frozen, version) = {
@@ -183,6 +185,7 @@ impl Snapshot {
                 mut row,
             } in lines
             {
+                identities.insert(alias.clone(), funds.get(&alias)?.identity.clone());
                 let state = if end <= now {
                     "ended"
                 } else if reports.gap {
@@ -194,7 +197,8 @@ impl Snapshot {
                 } else if !reports.ended {
                     "current"
                 } else {
-                    let (state, choice) = funds.get(&alias)?.policy(&s, &source, &alias, end)?;
+                    let (state, choice) =
+                        funds.get(&alias)?.policy(&s, &source, &alias, end, &row)?;
                     if let Some(route) = choice {
                         routes.insert(alias, route);
                     }
@@ -246,6 +250,7 @@ impl Snapshot {
         Ok(Self {
             proof,
             routes,
+            identities,
             view,
             initial: verified.initial,
             version,

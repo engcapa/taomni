@@ -174,6 +174,7 @@ fn scrub_snapshot(target: &mut Connection, now: i64) -> Result<(), String> {
             OR key GLOB 'pty.exit.v1.*' OR key GLOB 'pty.interrupted.v1.*'
             OR key GLOB 'worker.session.plan.v1.*' OR key GLOB 'billing.inbox.v1.*'
             OR key GLOB 'directory.plan.v1.*' OR key GLOB 'git.branches.plan.v1.*'
+            OR key GLOB 'budget.direct.limit.v1.*'
             OR key GLOB 'delegate.plan.v1.*' OR key IN ('model.route.v1','model.download.route.v1','worker.browser.route.v1','worker.session.route.v1','worker.ssh.route.v1','worker.storage.route.v1');
          DELETE FROM managed_history;
          DELETE FROM mobile_handovers;

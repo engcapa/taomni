@@ -142,6 +142,7 @@ pub(in crate::orchestration) struct Manager {
     periods: Queue<Phase>,
     windows: Queue<Box<windows::Job>>,
     independent: Queue<windows::independent::Phase>,
+    limits: Queue<windows::independent::limits::Phase>,
     pub(in crate::orchestration::billing_receipts::entitlement) comparisons:
         Queue<Box<comparison_scan::Job>>,
 }
@@ -151,6 +152,7 @@ impl Manager {
         self.periods.revoke();
         self.windows.revoke();
         self.independent.revoke();
+        self.limits.revoke();
         self.comparisons.revoke();
     }
 

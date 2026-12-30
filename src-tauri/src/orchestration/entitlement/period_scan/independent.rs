@@ -9,8 +9,12 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
+// A separate writer workflow has its own scan, review and one-use approval.
+// Neither a read-only ticket nor a navigation reference is a mutation permit.
 #[path = "independent_funding.rs"]
 mod funding;
+#[path = "independent_limits.rs"]
+pub(in crate::orchestration::billing_receipts::entitlement) mod limits;
 #[path = "independent_reports.rs"]
 mod reports;
 pub(super) use funding::Funding;

@@ -11,6 +11,29 @@ use super::store::OrchestrationStore;
 use super::usage_ledger::canonical_provider_instance;
 use rusqlite::{OptionalExtension, params};
 
+// An ordinary edit, even to the same value within the same millisecond,
+// permanently retires the separate unused-policy withdrawal authority.
+pub(super) fn personal_limit(scope: &str) -> String {
+    use sha2::{Digest, Sha256};
+    format!(
+        "budget.direct.limit.v1.{}",
+        hex::encode(Sha256::digest(scope.as_bytes()))
+    )
+}
+
+pub(super) fn retire_personal_limit(
+    store: &OrchestrationStore,
+    scope: &str,
+) -> Result<(), OrchestrationError> {
+    if scope.starts_with("acct:") {
+        store
+            .conn
+            .execute("DELETE FROM settings WHERE key=?1", [personal_limit(scope)])
+            .map_err(|e| store_err("retire personal budget withdrawal", e))?;
+    }
+    Ok(())
+}
+
 pub(super) const LOCAL_ENV: &str = "local";
 
 pub(super) fn requires_account_attestation(scope: &str) -> bool {
