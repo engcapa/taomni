@@ -1,20 +1,15 @@
 //! HTTP/1.1 is carried by an already approved TLS stream. There is no URL
 //! resolver, redirect policy, pooled connection, retry or ambient proxy.
+#[cfg(test)]
+use super::super::verified_http::collect;
+use super::super::verified_http::{self, Endpoint, MAX_BYTES, unique};
 use super::{
     Failure, Observation, Projection, Review, Scope, Target, approved,
     catalog::{self, Query},
 };
 use Failure::{Cancelled, Failed, Permissions, Revoked, Unconfirmed};
 use axum::body::Body;
-use base64::{Engine as _, engine::general_purpose::STANDARD};
-use hyper::{
-    HeaderMap, Method, Request, StatusCode, Version,
-    body::{Bytes, Incoming},
-    client::conn::http1,
-    header::{self, HeaderValue},
-};
-use hyper_util::rt::TokioIo;
-use sha2::{Digest, Sha256};
+use hyper::{HeaderMap, Method, Request, StatusCode, Version, header};
 use std::{
     sync::{
         Arc,
@@ -27,8 +22,6 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 type Result<T> = std::result::Result<T, Failure>;
-const MAX_BYTES: usize = 65536;
-
 fn current(review: &Review, stop: bool) -> Result<()> {
     if review.access.scope != Scope::ClickhouseColumns {
         return Err(Revoked);
@@ -54,14 +47,7 @@ fn current(review: &Review, stop: bool) -> Result<()> {
 
 fn request(t: &Target, query: Query, id: Uuid, password: &str) -> Result<Request<Body>> {
     let sql = query.command(t)?;
-    if password.is_empty() || password.len() > 4096 || password.chars().any(char::is_control) {
-        return Err(Revoked);
-    }
-    let pair = Zeroizing::new(format!("{}:{password}", t.principal));
-    let mut raw = Zeroizing::new("Basic ".to_owned());
-    STANDARD.encode_string(pair.as_bytes(), &mut raw);
-    let mut auth = HeaderValue::from_str(&raw).map_err(|_| Revoked)?;
-    auth.set_sensitive(true);
+    let auth = verified_http::authorization(t, password)?;
     Request::builder()
         .method(Method::POST)
         .uri(format!("/?query_id={id}&wait_end_of_query=1"))
@@ -76,11 +62,6 @@ fn request(t: &Target, query: Query, id: Uuid, password: &str) -> Result<Request
         .map_err(|_| Failed)
 }
 
-fn unique<'a>(headers: &'a HeaderMap, key: &str) -> Option<&'a str> {
-    let mut values = headers.get_all(key).iter();
-    let first = values.next()?.to_str().ok()?;
-    values.next().is_none().then_some(first)
-}
 fn headers(
     status: StatusCode,
     version: Version,
@@ -130,29 +111,6 @@ fn headers(
     Ok(())
 }
 
-async fn collect<B>(mut body: B) -> Result<Zeroizing<Vec<u8>>>
-where
-    B: hyper::body::Body<Data = Bytes> + Unpin,
-{
-    let mut bytes = Zeroizing::new(Vec::new());
-    while let Some(frame) =
-        std::future::poll_fn(|cx| std::pin::Pin::new(&mut body).poll_frame(cx)).await
-    {
-        let data = frame
-            .map_err(|_| Unconfirmed)?
-            .into_data()
-            .map_err(|_| Unconfirmed)?;
-        if data.len() > MAX_BYTES - bytes.len() {
-            return Err(Unconfirmed);
-        }
-        bytes.extend_from_slice(&data);
-    }
-    if bytes.is_empty() {
-        return Err(Unconfirmed);
-    }
-    Ok(bytes)
-}
-
 async fn exchange(
     review: &Review,
     query: Query,
@@ -163,62 +121,22 @@ async fn exchange(
     let remote = review.remote()?;
     let t = &remote.source.target;
     let pin = approved(t)?;
-    let pem = std::env::var("TAOMNI_ORCH_CLICKHOUSE_CA_PEM").map_err(|_| Permissions)?;
-    let tls =
-        super::super::verified_tls::connector(&pem, &pin.root_sha256, &pin.certificate_sha256)?;
-    let socket = remote.route.connect(t).await.map_err(|_| Failure::Route)?;
-    current(review, query.is_stop())?;
-    let stream = tls
-        .connect(&t.host, socket)
-        .await
-        .map_err(|_| Permissions)?;
-    let leaf = stream
-        .get_ref()
-        .peer_certificate()
-        .map_err(|_| Permissions)?
-        .ok_or(Permissions)?;
-    if hex::encode(Sha256::digest(leaf.to_der().map_err(|_| Permissions)?))
-        != pin.certificate_sha256
-    {
-        return Err(Permissions);
-    }
-    let (mut sender, connection) = http1::Builder::new()
-        .max_headers(32)
-        .max_buf_size(16384)
-        .handshake::<_, Body>(TokioIo::new(stream))
-        .await
-        .map_err(|_| Failed)?;
-    current(review, query.is_stop())?;
-    let request = {
-        let _guard = review.gate.lock().map_err(|_| Revoked)?;
-        let password = remote.source.credential().map_err(|_| Revoked)?;
-        request(t, query, id, &password)?
+
+    let endpoint = Endpoint {
+        ca_env: "TAOMNI_ORCH_CLICKHOUSE_CA_PEM",
+        root: &pin.root_sha256,
+        leaf: &pin.certificate_sha256,
     };
-    let work = async {
-        current(review, query.is_stop())?;
-        sent.store(true, Ordering::Release);
-        let response: hyper::Response<Incoming> = sender
-            .send_request(request)
-            .await
-            .map_err(|_| Unconfirmed)?;
-        headers(
-            response.status(),
-            response.version(),
-            response.headers(),
-            id,
-            query,
-        )?;
-        collect(response.into_body()).await
-    };
-    tokio::pin!(work);
-    tokio::select! {
-        biased;
-        r=&mut work=>r,
-        finished=connection=>{
-            finished.map_err(|_|if sent.load(Ordering::Acquire){Unconfirmed}else{Failed})?;
-            work.await
-        }
-    }
+    let (_, bytes) = verified_http::exchange(
+        review,
+        endpoint,
+        sent,
+        || current(review, query.is_stop()),
+        |password| request(t, query, id, password),
+        |status, version, map| headers(status, version, map, id, query),
+    )
+    .await?;
+    Ok(bytes)
 }
 
 async fn cancel(review: &Review, query: Query, id: Uuid) -> Result<()> {
@@ -322,6 +240,8 @@ pub(in crate::orchestration::worker_sessions) async fn cancel_probe(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+    use hyper::header::HeaderValue;
     #[tokio::test]
     async fn r1086_clickhouse_authorization_is_sensitive_and_the_request_never_embeds_a_credential_or_address_in_its_uri()
      {

@@ -119,6 +119,13 @@ impl Fixture {
             )
             .unwrap();
         }
+        if let Some(pin) = &source.starrocks {
+            db.execute(
+                "UPDATE sessions SET port=?1,options_json=json_remove(options_json,'$.dbRedisIndex') WHERE id=?2",
+                params![pin.session_port(),SESSION],
+            )
+            .unwrap();
+        }
         if let Some(pin) = &source.hbase {
             let options = json!({"dbSsl":true,"hbaseConnectionMode":"rest","hbaseRestPath":"/taomni/hbase/v1/flag",
                 "hbaseNamespace":pin.namespace,"hbaseAuthMethod":"simple",
@@ -734,6 +741,8 @@ mod foreign_key_flows;
 mod maria_flows;
 #[path = "panwei_flows.rs"]
 mod panwei_flows;
+#[path = "starrocks_flows.rs"]
+mod starrocks_flows;
 
 #[path = "relation_stats_flows.rs"]
 mod stats_flows;

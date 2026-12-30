@@ -20,7 +20,7 @@ export function table(target: Target) {
     return [target.database, target.schema, target.table].join(".") + " → "
       + [target.schema, target.foreignKey.table].join(".") + " · " + target.foreignKey.name;
   }
-  return (target.mysql || target.engine === "mariadb" || target.engine === "clickhouse" ? [target.database, target.table] : [target.database, target.schema, target.table]).join(".");
+  return (target.mysql || target.engine === "mariadb" || target.engine === "clickhouse" || target.engine === "starrocks" ? [target.database, target.table] : [target.database, target.schema, target.table]).join(".");
 }
 
 export function endpoint(target: Target) {
@@ -45,6 +45,9 @@ export function endpoint(target: Target) {
   }
   if (target.engine === "clickhouse" && target.clickhouse) {
     return ["ClickHouse " + target.clickhouse.release, target.principal + "@" + host + ":" + target.port, table(target)].join(" · ");
+  }
+  if (target.engine === "starrocks" && target.starrocks) {
+    return ["StarRocks " + target.starrocks.release, target.principal + "@" + host + ":" + target.port, table(target)].join(" · ");
   }
   if (target.engine === "panweidb" && target.panwei) {
     return ["PanWeiDB " + target.panwei.release, target.principal + "@" + host + ":" + target.port, table(target)].join(" · ");

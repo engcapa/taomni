@@ -21,6 +21,9 @@ impl Fixture {
         if target.get("clickhouse").is_some() {
             command["clickhouseOwner"] = json!(self.owner.subscribe("main")?.subscription_id);
         }
+        if target.get("starrocks").is_some() {
+            command["starrocksOwner"] = json!(self.owner.subscribe("main")?.subscription_id);
+        }
         if target.get("relationStats").is_some() {
             command["statsOwner"] = json!(self.owner.subscribe("main")?.subscription_id);
         }
@@ -62,6 +65,10 @@ impl Fixture {
         if cached.access.scope == Scope::ClickhouseColumns {
             let decision = serde_json::from_value(clickhouse_flows::consent(&review)).unwrap();
             clickhouse::confirm(&self.owner, &cached, Some(&decision)).unwrap();
+        }
+        if cached.access.scope == Scope::StarrocksColumns {
+            let decision = serde_json::from_value(starrocks_flows::consent(&review)).unwrap();
+            starrocks::confirm(&self.owner, &cached, Some(&decision)).unwrap();
         }
         if cached.access.scope == Scope::PostgresStats {
             let decision = serde_json::from_value(stats_flows::consent(&review)).unwrap();

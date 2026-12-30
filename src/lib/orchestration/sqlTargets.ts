@@ -4,7 +4,16 @@ import { identifier, type DatabaseEndpoint } from "./redisTargets";
 import { fields, uuid } from "./workerOperation";
 
 export interface SqlTarget extends DatabaseEndpoint {
-  engine: "postgresql" | "mysql" | "mariadb" | "panweidb" | "clickhouse";
+  engine: "postgresql" | "mysql" | "mariadb" | "panweidb" | "clickhouse" | "starrocks";
+  starrocks?: {
+    release: string;
+    sessionPort: number;
+    rootSha256: string;
+    certificateSha256: string;
+    readerHost: string;
+    tableId: string;
+    columns: Array<{ dataType: string; nullable: boolean }>;
+  };
   clickhouse?: {
     release: string;
     sessionPort: number;
@@ -72,6 +81,40 @@ export type ForeignKeyTarget = SqlTarget & {
   engine: "postgresql";
   foreignKey: NonNullable<SqlTarget["foreignKey"]>;
 };
+
+export type StarrocksTarget = SqlTarget & {
+  engine: "starrocks";
+  starrocks: NonNullable<SqlTarget["starrocks"]>;
+};
+
+function starrocksAddress(value: string) {
+  if (typeof value !== "string" || value.length > 15) return false;
+  const parts = value.split(".");
+  return parts.length === 4 && parts.every((v) => /^\d{1,3}$/.test(v) && String(+v) === v && +v <= 255)
+    && +parts[0] > 0 && +parts[0] < 224 && !value.startsWith("169.254.");
+}
+
+function starrocksTarget(t: SqlTarget) {
+  const p = t.starrocks;
+  if (t.engine !== "starrocks" || !fields(t, 13) || !p || !fields(p, 7)
+    || "mysql" in t || "mariadb" in t || "panwei" in t || "clickhouse" in t || "mysqlIndexes" in t
+    || "foreignKey" in t || "indexes" in t || "relationStats" in t || "redis" in t
+    || t.targetRef === "0".repeat(64) || t.serverMajor !== 4 || t.port !== 8443 || p.sessionPort !== 9030
+    || typeof t.host !== "string" || !t.host.includes(".") || t.host.includes(":") || t.host !== t.host.toLowerCase()
+    || !/[a-z]/.test(t.host.slice(t.host.lastIndexOf(".") + 1)) || !starrocksAddress(p.readerHost)
+    || ![t.principal, t.database, t.table].every((v) => identifier(v) && !v.startsWith("pg_"))
+    || !t.principal.startsWith("sr_") || t.principal.length < 4 || t.principal.length > 32
+    || t.database !== t.schema || ["system", "sys", "mysql", "default", "default_catalog", "information_schema"].includes(t.database)
+    || !Array.isArray(t.columns) || !Array.isArray(p.columns) || !Array.from(t.columns).every(identifier)
+    || t.columns.length !== p.columns.length || t.columns.length < 1 || t.columns.length > 32
+    || typeof p.release !== "string" || !/^4\.1\.0 [a-f0-9]{7,40}$/.test(p.release) || /^0+$/.test(p.release.slice(6))
+    || typeof p.tableId !== "string" || !/^[1-9]\d{0,18}$/.test(p.tableId)
+    || (p.tableId.length === 19 && p.tableId > "9223372036854775807")) return false;
+  const allowed = ["tinyint", "smallint", "int", "bigint", "double", "float", "boolean", "date", "datetime", "char", "varchar"];
+  return p.rootSha256 !== p.certificateSha256
+    && [p.rootSha256, p.certificateSha256].every((v) => typeof v === "string" && /^[a-f0-9]{64}$/.test(v) && v !== "0".repeat(64))
+    && Array.from(p.columns).every((c) => fields(c, 2) && typeof c.nullable === "boolean" && allowed.includes(c.dataType));
+}
 
 export type ClickhouseTarget = SqlTarget & {
   engine: "clickhouse";
@@ -210,6 +253,7 @@ function relation(t: SqlTarget) {
 }
 
 export function engineValid(t: SqlTarget, hostname: (value: string) => boolean) {
+  if (t.engine === "starrocks" || "starrocks" in t) return starrocksTarget(t);
   if (t.engine === "clickhouse" || "clickhouse" in t) return clickhouseTarget(t);
   if (t.engine === "panweidb" || "panwei" in t) return panweiTarget(t);
   if (t.engine === "mariadb" || "mariadb" in t) return mariaTarget(t);

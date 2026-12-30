@@ -21568,6 +21568,62 @@ controls:
   selector: '[data-testid="fleet-pg-stats-start"]'
   kind: interactive
   optional: true
+- id: fleet-starrocks
+  selector: '[data-testid="fleet-starrocks"]'
+  kind: display
+  optional: true
+- id: fleet-starrocks-identity
+  selector: '[data-testid="fleet-starrocks-identity"]'
+  kind: display
+  optional: true
+- id: fleet-starrocks-order
+  selector: '[data-testid="fleet-starrocks-order"]'
+  kind: display
+  optional: true
+- id: fleet-starrocks-history
+  selector: '[data-testid="fleet-starrocks-history"]'
+  kind: display
+  optional: true
+- id: fleet-starrocks-refresh
+  selector: '[data-testid="fleet-starrocks-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-starrocks-list
+  selector: '[data-testid="fleet-starrocks-list"]'
+  kind: interactive
+  optional: true
+- id: fleet-starrocks-cancel
+  selector: '[data-testid="fleet-starrocks-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-starrocks-notice
+  selector: '[data-testid="fleet-starrocks-notice"]'
+  kind: display
+  optional: true
+- id: fleet-starrocks-recipient
+  selector: '[data-testid="fleet-starrocks-recipient"]'
+  kind: display
+  optional: true
+- id: fleet-starrocks-role
+  selector: '[data-testid="fleet-starrocks-role"]'
+  kind: interactive
+  optional: true
+- id: fleet-starrocks-columns
+  selector: '[data-testid="fleet-starrocks-columns"]'
+  kind: interactive
+  optional: true
+- id: fleet-starrocks-dismiss
+  selector: '[data-testid="fleet-starrocks-dismiss"]'
+  kind: interactive
+  optional: true
+- id: fleet-starrocks-start
+  selector: '[data-testid="fleet-starrocks-start"]'
+  kind: interactive
+  optional: true
+- id: fleet-starrocks-review
+  selector: '[data-testid="fleet-starrocks-review"]'
+  kind: interactive
+  optional: true
 - id: fleet-clickhouse
   selector: '[data-testid="fleet-clickhouse"]'
   kind: display
@@ -23072,6 +23128,10 @@ controls:
   selector: '[data-testid="fleet-request-mysql-indexes"]'
   kind: interactive
   optional: true
+- id: fleet-request-starrocks
+  selector: '[data-testid="fleet-request-starrocks"]'
+  kind: interactive
+  optional: true
 - id: fleet-request-clickhouse
   selector: '[data-testid="fleet-request-clickhouse"]'
   kind: interactive
@@ -23090,6 +23150,10 @@ controls:
   optional: true
 - id: fleet-approve-mysql-indexes
   selector: '[data-testid="fleet-approve-mysql-indexes"]'
+  kind: interactive
+  optional: true
+- id: fleet-approve-starrocks
+  selector: '[data-testid="fleet-approve-starrocks"]'
   kind: interactive
   optional: true
 - id: fleet-approve-clickhouse
@@ -24178,6 +24242,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1096–R1100 的 TC-AGENT-250 覆盖原主窗口发起 StarRocks 4.1.0 独立列目录读取，核对 9030 原会话、8443 HTTPS、客户端地址、证书和完整表列，分别批准登录与元数据，查看拒绝或撤回待领结果。TC-AGENT-STARROCKS-01 覆盖替换、过期、权限变化、晚到、回执丢失与未确认中断。实际权限、TLS、代理、原 Worker 单次领取与服务端取消另验。
 
 R1091–R1095 的 TC-AGENT-249 检查原始成组批准时间、已经支付的切换顺序、剩余预约与本期截止，覆盖双签发期与共享周期、错误日期及撤回。未使用下一段凭据，原调度与账本写入另验。
 

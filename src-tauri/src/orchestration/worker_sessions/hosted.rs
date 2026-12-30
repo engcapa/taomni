@@ -10,6 +10,8 @@ mod foreign_key_cases;
 mod maria_cases;
 #[path = "panwei_hosted.rs"]
 mod panwei_cases;
+#[path = "starrocks_hosted.rs"]
+mod starrocks_cases;
 #[path = "relation_stats_hosted.rs"]
 mod stats_cases;
 

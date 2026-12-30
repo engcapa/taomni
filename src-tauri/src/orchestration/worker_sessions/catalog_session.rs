@@ -16,7 +16,9 @@ impl Target {
                     self.host,
                     self.clickhouse
                         .as_ref()
-                        .map_or(self.port, |p| p.session_port()),
+                        .map(|p| p.session_port())
+                        .or_else(|| self.starrocks.as_ref().map(|p| p.session_port()))
+                        .unwrap_or(self.port),
                     self.principal,
                     self.engine.session_type()
                 ],
@@ -46,6 +48,8 @@ impl Target {
                     .is_none_or(|v| v.as_array().is_some_and(Vec::is_empty))
             })
         } else if let Some(pin) = &self.clickhouse {
+            pin.session(self, &options)
+        } else if let Some(pin) = &self.starrocks {
             pin.session(self, &options)
         } else if let Some(pin) = &self.hbase {
             pin.session(&options)

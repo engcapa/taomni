@@ -1,7 +1,7 @@
 import { geminiAgent, safeGeminiText } from "./geminiReview";
 import { canPlanLocal, debugStep, chat, publicWordTable, workbookDifferences, publicCells, publicProfile, publicProfiles, publicDirectory, documentOutline, followChapter, canPlanNotes, type NoteAction } from "./localPlan";
 import { canPlanJob, type WorkspaceAction } from "./workspaceJob";
-import { canPlanDatabase, objectAction, remoteAction, databaseAction, pgStatsAction, pgForeignKeyAction, pgIndexesAction, mariaAction, panweiAction, clickhouseAction, mysqlAction, mysqlIndexesAction, redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction, redisSetAction, hbaseAction } from "./databaseSession";
+import { canPlanDatabase, objectAction, remoteAction, databaseAction, pgStatsAction, pgForeignKeyAction, pgIndexesAction, mariaAction, panweiAction, clickhouseAction, starrocksAction, mysqlAction, mysqlIndexesAction, redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction, redisSetAction, hbaseAction } from "./databaseSession";
 import { canDelegate, validDelegateBudget, type DelegateBudget } from "./delegatePlan";
 import { canPlanPeer, workspaceAvailable, type AcpPeer } from "./acpPeer";
 import { canReviewModel } from "./modelReview";
@@ -29,6 +29,7 @@ export interface RunPlan {
   requestMariadb?: boolean;
   requestPanwei?: boolean;
   requestClickhouse?: boolean;
+  requestStarrocks?: boolean;
   requestHbaseFlag?: boolean;
   redisProjection?: "keys" | "boolean" | "counters" | "hashFlags" | "setMembers";
   requestRedisVersion?: boolean;
@@ -67,7 +68,8 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
   const main = atomic && windowLabel === "main";
   const database = input.requestHbaseFlag !== undefined || input.requestPostgres || input.requestMysql || input.redisProjection !== undefined
     || input.indexAction !== undefined || input.requestPostgresForeignKey !== undefined || input.requestPostgresStats !== undefined
-    || input.requestMariadb !== undefined || input.requestPanwei !== undefined || input.requestClickhouse !== undefined;
+    || input.requestMariadb !== undefined || input.requestPanwei !== undefined || input.requestClickhouse !== undefined
+    || input.requestStarrocks !== undefined;
   if (input.requestBranches && (!main || !capabilities.includes("git.list_branches") || optional.length !== 1
     || allowWrite || input.continuationOf || !input.projectId.trim().startsWith("/")
     || (leadAgent !== "Claude Code" && leadAgent !== "Codex"))) return null;
@@ -113,7 +115,9 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
     if (input.requestMariadb !== undefined && input.requestMariadb !== true) return null;
     if (input.requestPanwei !== undefined && input.requestPanwei !== true) return null;
     if (input.requestClickhouse !== undefined && input.requestClickhouse !== true) return null;
-    const action = input.requestClickhouse ? clickhouseAction
+    if (input.requestStarrocks !== undefined && input.requestStarrocks !== true) return null;
+    const action = input.requestStarrocks ? starrocksAction
+      : input.requestClickhouse ? clickhouseAction
       : input.requestPanwei ? panweiAction
       : input.requestMariadb ? mariaAction
       : input.requestPostgresStats ? pgStatsAction
@@ -121,7 +125,7 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
       ? redisFlagAction : input.redisProjection === "counters" ? redisCountersAction
       : input.redisProjection === "setMembers" ? redisSetAction
       : input.redisProjection === "hashFlags" ? redisHashAction : input.indexAction ?? (input.requestMysql ? mysqlAction : databaseAction);
-    if ([input.requestMysql, input.requestMariadb, input.requestPanwei, input.requestClickhouse, input.requestPostgres, input.requestPostgresStats, input.requestPostgresForeignKey, input.requestHbaseFlag, input.redisProjection, input.indexAction].filter(Boolean).length !== 1) return null;
+    if ([input.requestMysql, input.requestMariadb, input.requestPanwei, input.requestClickhouse, input.requestStarrocks, input.requestPostgres, input.requestPostgresStats, input.requestPostgresForeignKey, input.requestHbaseFlag, input.redisProjection, input.indexAction].filter(Boolean).length !== 1) return null;
     if (!main || input.continuationOf || ptyPeerRef !== undefined || input.delegateBudget || allowWrite
       || requestModel || optional.length || !canPlanDatabase(leadAgent, capabilities, action)) return null;
     return [...requested, action];

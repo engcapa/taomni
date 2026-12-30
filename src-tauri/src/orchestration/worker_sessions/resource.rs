@@ -381,6 +381,7 @@ impl Review {
                         Scope::MariaColumns => "mariadbOwner",
                         Scope::PanweiColumns => "panweiOwner",
                         Scope::ClickhouseColumns => "clickhouseOwner",
+                        Scope::StarrocksColumns => "starrocksOwner",
                         _ => return Value::Null,
                     };
                     view[key] = json!(grant.subscriber());

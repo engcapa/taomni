@@ -1,11 +1,11 @@
-import { engineValid, type ForeignKeyTarget, type MariaTarget, type ClickhouseTarget, type PanweiTarget, type PgStatsTarget, type SqlTarget } from "./sqlTargets";
+import { engineValid, type ForeignKeyTarget, type MariaTarget, type ClickhouseTarget, type StarrocksTarget, type PanweiTarget, type PgStatsTarget, type SqlTarget } from "./sqlTargets";
 import { fields, operationApi, time, uuid, type OperationBinding } from "./workerOperation";
 import type { OrchestrationTask } from "./ipc";
 import {
   identifier, isPublicHash, isPublicSet, redisValid,
   type DatabaseEndpoint, type PublicHashTarget, type PublicSetTarget, type RedisTarget,
 } from "./redisTargets";
-export { type ForeignKeyTarget, type MariaTarget, type ClickhouseTarget, type PanweiTarget, type PgStatsTarget, isPublicHash, type PublicHashTarget, type PublicSetTarget };
+export { type ForeignKeyTarget, type MariaTarget, type ClickhouseTarget, type StarrocksTarget, type PanweiTarget, type PgStatsTarget, isPublicHash, type PublicHashTarget, type PublicSetTarget };
 
 export const databaseAction = "db.postgres.describe";
 
@@ -16,6 +16,7 @@ export const mysqlIndexesAction = "db.mysql.indexes";
 export const mariaAction = "db.mariadb.describe";
 export const panweiAction = "db.panweidb.describe";
 export const clickhouseAction = "db.clickhouse.describe";
+export const starrocksAction = "db.starrocks.describe";
 export const mysqlAction = "db.mysql.describe";
 export const hbaseAction = "hbase.get";
 export const redisKeysAction = "redis.list_keys";
@@ -93,6 +94,10 @@ export const databaseOptions = {
     setting: "clickhouseMetadata", capability: clickhouseAction, id: "clickhouse",
     plan: "orchestration.clickhousePlan", approve: "orchestration.clickhouseApprove", title: "orchestration.clickhouseTitle",
   },
+  [starrocksAction]: {
+    setting: "starrocksMetadata", capability: starrocksAction, id: "starrocks",
+    plan: "orchestration.starrocksPlan", approve: "orchestration.starrocksApprove", title: "orchestration.starrocksTitle",
+  },
   [mariaAction]: {
     setting: "mariadbMetadata", capability: mariaAction, id: "mariadb",
     plan: "orchestration.mariaPlan", approve: "orchestration.mariaApprove", title: "orchestration.mariaTitle",
@@ -157,6 +162,7 @@ export function databaseCapabilities(capabilities: string[], window: string | un
   mariadbMetadata?: boolean;
   panweiMetadata?: boolean;
   clickhouseMetadata?: boolean;
+  starrocksMetadata?: boolean;
   mysqlMetadata?: boolean;
   mysqlIndexes?: boolean;
   hbaseFlag?: boolean;
@@ -291,6 +297,7 @@ function actionOf(t: DatabaseTarget) {
   if (t.engine === "mariadb") return mariaAction;
   if (t.engine === "panweidb") return panweiAction;
   if (t.engine === "clickhouse") return clickhouseAction;
+  if (t.engine === "starrocks") return starrocksAction;
   if (t.engine === "mysql") return t.mysqlIndexes ? mysqlIndexesAction : mysqlAction;
   if (t.relationStats) return pgStatsAction;
   return t.foreignKey ? pgForeignKeyAction : t.indexes ? pgIndexesAction : databaseAction;
@@ -316,6 +323,9 @@ export function validPanwei(target: DatabaseTarget): target is PanweiTarget {
 
 export function validClickhouse(target: DatabaseTarget): target is ClickhouseTarget {
   return targetValid(target) && target.engine === "clickhouse" && !!target.clickhouse;
+}
+export function validStarrocks(target: DatabaseTarget): target is StarrocksTarget {
+  return targetValid(target) && target.engine === "starrocks" && !!target.starrocks;
 }
 
 export function validMaria(target: DatabaseTarget): target is MariaTarget {
@@ -394,6 +404,15 @@ export async function readDatabaseCatalog(binding: DatabaseBinding, action: Data
       readers.add(reader);
     }
   }
+  if (action === starrocksAction) {
+    const endpoints = new Set<string>();
+    const leaves = new Set<string>();
+    for (const target of targets) {
+      if (!validStarrocks(target) || endpoints.has(target.host) || leaves.has(target.starrocks.certificateSha256)) throw new Error();
+      endpoints.add(target.host);
+      leaves.add(target.starrocks.certificateSha256);
+    }
+  }
   if (action === clickhouseAction) {
     const used = new Set<string>();
     for (const target of targets) {
@@ -434,7 +453,7 @@ export async function readDatabaseCatalog(binding: DatabaseBinding, action: Data
 export async function reviewDatabase(binding: DatabaseBinding, selected: DatabaseTarget, route: DatabaseRoute, hashOwner?: string) {
   if (!targetValid(selected) || !validDatabaseRoute(route)) throw new Error();
   const action = actionOf(selected);
-  if (action === clickhouseAction || action === panweiAction || action === mariaAction || action === pgStatsAction
+  if (action === starrocksAction || action === clickhouseAction || action === panweiAction || action === mariaAction || action === pgStatsAction
     || action === redisSetAction || action === pgForeignKeyAction) throw new Error();
   const hash = actionOf(selected) === redisHashAction;
   if (hash ? (!hashOwner || hashOwner.length > 128 || !binding.dispatchId) : hashOwner !== undefined) throw new Error();

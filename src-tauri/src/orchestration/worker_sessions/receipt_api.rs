@@ -106,6 +106,8 @@ enum Command {
         panwei_owner: Option<String>,
         #[serde(default, deserialize_with = "selection_approval::subscriber")]
         clickhouse_owner: Option<String>,
+        #[serde(default, deserialize_with = "selection_approval::subscriber")]
+        starrocks_owner: Option<String>,
         target_ref: String,
         route: route::Choice,
     },
@@ -135,6 +137,8 @@ enum Command {
         acknowledge_panwei: Option<panwei::Consent>,
         #[serde(default, deserialize_with = "clickhouse::consent")]
         acknowledge_clickhouse: Option<clickhouse::Consent>,
+        #[serde(default, deserialize_with = "starrocks::consent")]
+        acknowledge_starrocks: Option<starrocks::Consent>,
         project_digest: Option<String>,
     },
     Cancel {
@@ -386,6 +390,7 @@ impl Request {
                 mariadb_owner,
                 panwei_owner,
                 clickhouse_owner,
+                starrocks_owner,
             } => {
                 if !matches!(endpoint, COMMAND | REMOTE | STORAGE) {
                     return Err(denied());
@@ -401,6 +406,7 @@ impl Request {
                     || (access.scope == Scope::MariaColumns) != mariadb_owner.is_some()
                     || (access.scope == Scope::PanweiColumns) != panwei_owner.is_some()
                     || (access.scope == Scope::ClickhouseColumns) != clickhouse_owner.is_some()
+                    || (access.scope == Scope::StarrocksColumns) != starrocks_owner.is_some()
                 {
                     return Err(denied());
                 }
@@ -417,7 +423,8 @@ impl Request {
                             .or(stats_owner)
                             .or(mariadb_owner)
                             .or(panwei_owner)
-                            .or(clickhouse_owner),
+                            .or(clickhouse_owner)
+                            .or(starrocks_owner),
                     )?,
                 )?
             }
@@ -505,6 +512,7 @@ impl Request {
                 acknowledge_mariadb,
                 acknowledge_panwei,
                 acknowledge_clickhouse,
+                acknowledge_starrocks,
                 project_digest,
             } => {
                 let approved = take(&review)?;
@@ -545,6 +553,8 @@ impl Request {
                 let panwei = panwei::confirm(owner, &approved, acknowledge_panwei.as_ref())?;
                 let clickhouse =
                     clickhouse::confirm(owner, &approved, acknowledge_clickhouse.as_ref())?;
+                let starrocks =
+                    starrocks::confirm(owner, &approved, acknowledge_starrocks.as_ref())?;
                 let hash_target = redis::hash_approval::confirm(
                     owner,
                     &approved,
@@ -572,6 +582,9 @@ impl Request {
                 }
                 if let Some(reference) = clickhouse {
                     view["clickhouseTarget"] = json!(reference);
+                }
+                if let Some(reference) = starrocks {
+                    view["starrocksTarget"] = json!(reference);
                 }
                 if let Some(reference) = set_target {
                     view["publicSetTarget"] = json!(reference);
