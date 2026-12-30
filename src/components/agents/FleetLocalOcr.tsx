@@ -7,6 +7,7 @@ import {
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
+import { FleetRegionCapture } from "./FleetRegionCapture";
 import { usePrivateRegistry } from "./usePrivateRegistry";
 
 interface Props { generation: string; disabled: boolean }
@@ -31,6 +32,7 @@ export function FleetLocalOcr(props: Props) {
 
 function Reader({ generation, disabled, epoch }: Props & { epoch: number }) {
   const t = useT();
+  const [capturing, setCapturing] = useState(false);
   const [stage, setStage] = useState<Stage>();
   const [notice, setNotice] = useState<Notice>();
   const [result, setResult] = useState<OcrText>();
@@ -91,7 +93,7 @@ function Reader({ generation, disabled, epoch }: Props & { epoch: number }) {
   }
 
   async function choose() {
-    if (active.current || disabled) return;
+    if (active.current || disabled || capturing) return;
     const job: Job = { generation, context: crypto.randomUUID(), controller: new AbortController() };
     active.current = job;
     setStage("choose");
@@ -129,11 +131,11 @@ function Reader({ generation, disabled, epoch }: Props & { epoch: number }) {
     }
   }
 
-  return <section className="space-y-2 border-t border-[var(--taomni-card-border)] pt-3">
+  return <><section className="space-y-2 border-t border-[var(--taomni-card-border)] pt-3">
     <h3 className="font-medium text-[var(--taomni-text)]">{t("orchestration.privateOcrTitle")}</h3>
     <p className="text-[var(--taomni-text-muted)]" data-testid="fleet-ocr-scope">{t("orchestration.privateOcrScope")}</p>
     <div className="flex flex-wrap items-center gap-2">
-      <Button data-testid="fleet-ocr-choose" ref={trigger} onClick={() => void choose()} disabled={disabled || !!stage}>
+      <Button data-testid="fleet-ocr-choose" ref={trigger} onClick={() => void choose()} disabled={disabled || !!stage || capturing}>
         {t("orchestration.privateOcrChoose")}
       </Button>
       {stage === "read" && <Button ref={stop} data-testid="fleet-ocr-stop" onClick={() => reset("privateOcrCancelled")}>
@@ -155,5 +157,7 @@ function Reader({ generation, disabled, epoch }: Props & { epoch: number }) {
         <div data-testid="fleet-ocr-text" className="max-h-48 select-text overflow-y-auto whitespace-pre-wrap break-all"
           tabIndex={0} dir="auto">{result.lines.join("\n")}</div>}
     </div>}
-  </section>;
+  </section>
+    <FleetRegionCapture generation={generation} epoch={epoch} disabled={disabled || !!stage} setBusy={setCapturing} />
+  </>;
 }

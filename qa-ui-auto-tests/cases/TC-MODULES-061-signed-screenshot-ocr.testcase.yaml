@@ -6,7 +6,7 @@ tags: [modules, screenshot, native-boundary, p1]
 modes: [native]
 native_platforms: [Linux, Windows, macOS]
 fixtures: [reset_db, module_signed_screenshot_archive]
-timeout_sec: 420
+timeout_sec: 600
 steps:
 - open: ${cfg.app.base_url}
 - wait_for: '[data-testid="system-screenshot"]'
@@ -48,10 +48,10 @@ verification:
     - {step: 15, expectation: The signed renderer and local WASM assets recognize the actual fixture text and produce word geometry.}
     results: [8, 11, 13, 14, 15]
   - id: private-ocr
-    requirement: The unlocked main window uses only one reviewed file and the signed private text renderer.
+    requirement: The unlocked main window reviews one file and separately captures an approved region of the isolated text fixture. Both use the signed private reader.
     actions: [16]
     checkpoints:
-    - {step: 17, expectation: 'The isolated capture replaces only the picker. The real command verifies the review, normalizes RGB, and accepts a single release and reveal. The signed worker reads the fixture text. Early or repeated releases are denied. No image or text is retained in this receipt.'}
+    - {step: 17, expectation: 'The isolated capture replaces only the picker. The real command verifies the review, normalizes RGB, and accepts a single release and reveal. The signed worker reads the fixture text. The second review lists displays without pixels, captures only the fixture rectangle through owner IPC, verifies PNG size and SHA-256, and reads the sample after a separate approval. Early reveal, replay and use after unsubscribing are denied. Neither receipt contains an image or text.'}
     results: [17]
   - id: disable
     requirement: Disabling Screenshot releases the host lease. Native capture remains available, and recording directs the user to the module store before acquiring the desktop.
@@ -70,7 +70,7 @@ verification:
   native:
   - check: Actual native picker parenting and dismissal in the main window.
     method: manual
-    reason: The automatic private case supplies only its isolated capture at the picker boundary. Also check the system picker, Vault relock and file replacement without using personal data.
+    reason: Run the isolated desktop at a supported scale, with X11 on Linux. The file review supplies only the fixture capture at the picker boundary. The independent region review reads real pixels from the fixture coordinates. Also check the system picker, Vault relock and file replacement without using personal data.
   - check: Installed host bytes, writer lease, captured text, and actual clipboard pixels.
     method: automated
     reason: The case reads the isolated profile and captures an external native window through the app's normal commands.

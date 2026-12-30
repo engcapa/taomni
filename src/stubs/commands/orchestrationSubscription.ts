@@ -401,6 +401,7 @@ export function subscriptionFixture(
       personalCalendar: fixture === "personal-mail" && new URLSearchParams(location.search).get("deviceCalendar") === "1",
       personalDraft: fixture === "personal-mail" && new URLSearchParams(location.search).get("drafts") !== "off",
       personalOcr: fixture === "personal-ocr",
+      personalRegion: fixture === "personal-ocr",
       ownerWorkbook: fixture === "owner-workbook",
       ownerWordTable: fixture === "owner-word-table",
       personalVoice: fixture === "private-voice",

@@ -24,7 +24,7 @@ pub async fn screenshot_qa_ocr_redact(
     .await?;
     if expect_private == Some(true) {
         #[cfg(debug_assertions)]
-        return private_ocr(&app, &source.path).await;
+        return private_ocr(&app, &source.path, &display, region).await;
         #[cfg(not(debug_assertions))]
         return Err("Private OCR verification requires the isolated debug app".into());
     }
@@ -274,7 +274,12 @@ fn retain_ocr_inputs(page: &mut Value) -> bool {
 }
 
 #[cfg(debug_assertions)]
-async fn private_ocr(app: &AppHandle, path: &str) -> Result<String, String> {
+async fn private_ocr(
+    app: &AppHandle,
+    path: &str,
+    display: &DisplayInfo,
+    area: (u32, u32, u32, u32),
+) -> Result<String, String> {
     ensure_qa(app)?;
     let main = app
         .get_webview_window("main")
@@ -324,12 +329,15 @@ async fn private_ocr(app: &AppHandle, path: &str) -> Result<String, String> {
         generation = json!(generation),
         selection = selection
     );
-    let evidence = run_js(&main, &script, Duration::from_secs(105))
+    let mut evidence = run_js(&main, &script, Duration::from_secs(105))
         .await
         .map_err(|e| format!("{e:#}"))?;
     let ok = evidence["version"] == json!("0.1.6")
         && ["recognized", "bound", "oneRelease", "private"]
             .iter()
             .all(|k| evidence[*k] == true);
+    if ok {
+        evidence["region"] = super::region_scenario::private_region(&main, display, area).await?;
+    }
     Ok(report(ok, evidence))
 }

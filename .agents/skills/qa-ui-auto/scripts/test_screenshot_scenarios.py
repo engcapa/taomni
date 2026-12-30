@@ -23,7 +23,8 @@ class ScreenshotScenariosTest(TestCase):
         self.assertEqual(set(scenarios), set(SCENARIOS))
 
     def test_private_ocr_requires_only_the_fixed_fixture_and_a_bound_one_use_result(self):
-        details = dict(recognized=True, version="0.1.6", bound=True, oneRelease=True, private=True)
+        region = dict(recognized=True, bound=True, oneRelease=True, private=True, separate=True, revoked=True)
+        details = dict(recognized=True, version="0.1.6", bound=True, oneRelease=True, private=True, region=region)
         good = {"scenario": "ocr-private-module"}
         for key in details:
             with self.subTest(key=key):
@@ -38,6 +39,31 @@ class ScreenshotScenariosTest(TestCase):
         for field in ["path", "command", "image", "format", "signed_renderer"]:
             with self.assertRaises(StepError):
                 run_scenario(self.ctx, {**good, field: "untrusted"})
+
+    def test_private_region_rejects_each_missing_or_wrong_check_without_retaining_untrusted_values(self):
+        checks = dict(recognized=True, bound=True, oneRelease=True, private=True, separate=True, revoked=True)
+        other = dict(recognized=True, version="0.1.6", bound=True, oneRelease=True, private=True)
+        scenario = {"scenario": "ocr-private-module"}
+        for name in checks:
+            for invalid in [{**checks, name: 1}, {k: v for k, v in checks.items() if k != name}]:
+                payload = json.dumps({**other, "region": invalid})
+                self.ctx.session.execute.side_effect = [True, {"done": True, "value": "OK " + payload}, True]
+                with self.assertRaises(StepError):
+                    run_scenario(self.ctx, scenario)
+        leaked = "private-fixture-value"
+        valid = json.dumps({**other, "region": checks})
+        for result in [{"value": "OK " + valid.replace('"region":', '"region":1,"region":')},
+                       {"value": "OK " + json.dumps(other)},
+                       {"error": leaked}, {"value": "FAIL " + leaked},
+                       {"value": "OK " + json.dumps({**other, "region": {**checks, "png": leaked}})},
+                       {"value": "OK " + valid, "text": leaked}]:
+            self.ctx.session.execute.side_effect = [True, {"done": True, **result}, True]
+            with self.assertRaises(StepError) as exc:
+                run_scenario(self.ctx, scenario)
+            self.assertNotIn(leaked, str(exc.exception))
+        files = list(self.ctx.case_dir.glob("screenshot-ocr-private-module-*.json"))
+        self.assertTrue(files)
+        self.assertFalse(any(leaked in p.read_text() for p in files))
 
     def test_settles_promises_instead_of_serializing_pending_promise(self):
         self.ctx.session.execute.side_effect = [True, {"done": False},

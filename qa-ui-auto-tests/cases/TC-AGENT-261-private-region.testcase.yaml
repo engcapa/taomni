@@ -1,0 +1,717 @@
+id: TC-AGENT-261
+title: Review a private display region before capture and separate local recognition
+description: Use a two-colour browser sample to verify the review controls. Actual display pixels and the signed reader require
+  the independent native scenario in TC-MODULES-061.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 210
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=personal-ocr
+- vault_first_run: qa-agent-261
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- assert_text:
+    selector: '[data-testid="fleet-region-scope"]'
+    contains: No file, clipboard copy or message
+- assert_not_visible: '[data-testid="fleet-region-monitor"]'
+- assert_not_visible: '[data-testid="fleet-region-result"]'
+- press:
+    selector: '[data-testid="fleet-region-open"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-region-monitor"]'
+- assert_focus_on: '[data-testid="fleet-region-monitor"]'
+- assert_disabled: '[data-testid="fleet-ocr-choose"]'
+- assert_not_visible: '[data-testid="fleet-region-diagram"]'
+- select_option:
+    selector: '[data-testid="fleet-region-monitor"]'
+    label: Display 1 · 640 × 240 px · origin (0, 0) · primary
+- assert_visible: '[data-testid="fleet-region-diagram"]'
+- fill:
+    selector: '[data-testid="fleet-region-x"]'
+    value: '30'
+- fill:
+    selector: '[data-testid="fleet-region-y"]'
+    value: '20'
+- fill:
+    selector: '[data-testid="fleet-region-width"]'
+    value: '64'
+- fill:
+    selector: '[data-testid="fleet-region-height"]'
+    value: '24'
+- assert_disabled: '[data-testid="fleet-region-review"]'
+- fill:
+    selector: '[data-testid="fleet-region-x"]'
+    value: '620'
+- assert_text:
+    selector: '[data-testid="fleet-region-bounds"]'
+    contains: Check the location
+- assert_disabled: '[data-testid="fleet-region-agree"]'
+- fill:
+    selector: '[data-testid="fleet-region-x"]'
+    value: '30'
+- click: '[data-testid="fleet-region-agree"]'
+- fill:
+    selector: '[data-testid="fleet-region-y"]'
+    value: '-1'
+- press:
+    selector: '[data-testid="fleet-region-y"]'
+    key: Tab
+- assert_text:
+    selector: '[data-testid="fleet-region-adjusted"]'
+    contains: adjusted
+- assert_disabled: '[data-testid="fleet-region-review"]'
+- fill:
+    selector: '[data-testid="fleet-region-y"]'
+    value: '20'
+- click: '[data-testid="fleet-region-agree"]'
+- assert_enabled: '[data-testid="fleet-region-review"]'
+- press:
+    selector: '[data-testid="fleet-region-review"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Display 1
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Left 30, top 20 · 64 × 24 px
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_not_visible: '[data-testid="fleet-region-result"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-region-notice"]'
+    contains: cleared
+- assert_focus_on: '[data-testid="fleet-region-open"]'
+- assert_enabled: '[data-testid="fleet-ocr-choose"]'
+- assert_not_visible: '[data-testid="fleet-region-result"]'
+- assert_no_runtime_errors: null
+- press:
+    selector: '[data-testid="fleet-region-open"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-region-monitor"]'
+- assert_focus_on: '[data-testid="fleet-region-monitor"]'
+- assert_disabled: '[data-testid="fleet-ocr-choose"]'
+- assert_not_visible: '[data-testid="fleet-region-diagram"]'
+- select_option:
+    selector: '[data-testid="fleet-region-monitor"]'
+    label: Display 1 · 640 × 240 px · origin (0, 0) · primary
+- assert_visible: '[data-testid="fleet-region-diagram"]'
+- fill:
+    selector: '[data-testid="fleet-region-x"]'
+    value: '30'
+- fill:
+    selector: '[data-testid="fleet-region-y"]'
+    value: '20'
+- fill:
+    selector: '[data-testid="fleet-region-width"]'
+    value: '64'
+- fill:
+    selector: '[data-testid="fleet-region-height"]'
+    value: '24'
+- assert_disabled: '[data-testid="fleet-region-review"]'
+- click: '[data-testid="fleet-region-agree"]'
+- assert_enabled: '[data-testid="fleet-region-review"]'
+- press:
+    selector: '[data-testid="fleet-region-review"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Display 1
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Left 30, top 20 · 64 × 24 px
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_not_visible: '[data-testid="fleet-region-result"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-region-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-region-result"]'
+    contains: Private preview
+- assert_focus_on: '[data-testid="fleet-region-clear"]'
+- assert_not_visible: '[data-testid="fleet-region-text"]'
+- press:
+    selector: '[data-testid="fleet-region-read"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 113 bytes
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 2144325333ab5152b92da08013baf6cf7508856d6f4a6a31a3501864f1c8a0d6
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-region-text"]'
+- assert_text:
+    selector: '[data-testid="fleet-region-text"]'
+    contains: Museum hours
+- assert_text:
+    selector: '[data-testid="fleet-region-text"]'
+    contains: 周二至周日开放
+- assert_not_visible: '[data-testid="fleet-region-result"]'
+- press:
+    selector: '[data-testid="fleet-region-clear"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-region-text"]'
+- assert_focus_on: '[data-testid="fleet-region-open"]'
+- assert_visible: '[data-testid="fleet-settings-modal"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=personal-ocr&screenChange=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- assert_text:
+    selector: '[data-testid="fleet-region-scope"]'
+    contains: No file, clipboard copy or message
+- assert_not_visible: '[data-testid="fleet-region-monitor"]'
+- assert_not_visible: '[data-testid="fleet-region-result"]'
+- press:
+    selector: '[data-testid="fleet-region-open"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-region-monitor"]'
+- assert_focus_on: '[data-testid="fleet-region-monitor"]'
+- assert_disabled: '[data-testid="fleet-ocr-choose"]'
+- assert_not_visible: '[data-testid="fleet-region-diagram"]'
+- select_option:
+    selector: '[data-testid="fleet-region-monitor"]'
+    label: Display 1 · 640 × 240 px · origin (0, 0) · primary
+- assert_visible: '[data-testid="fleet-region-diagram"]'
+- fill:
+    selector: '[data-testid="fleet-region-x"]'
+    value: '30'
+- fill:
+    selector: '[data-testid="fleet-region-y"]'
+    value: '20'
+- fill:
+    selector: '[data-testid="fleet-region-width"]'
+    value: '64'
+- fill:
+    selector: '[data-testid="fleet-region-height"]'
+    value: '24'
+- assert_disabled: '[data-testid="fleet-region-review"]'
+- click: '[data-testid="fleet-region-agree"]'
+- assert_enabled: '[data-testid="fleet-region-review"]'
+- press:
+    selector: '[data-testid="fleet-region-review"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Display 1
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Left 30, top 20 · 64 × 24 px
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_not_visible: '[data-testid="fleet-region-result"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-region-notice"]'
+    contains: Could not verify
+- assert_not_visible: '[data-testid="fleet-region-result"]'
+- assert_enabled: '[data-testid="fleet-region-open"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=personal-ocr&ocrWait=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- assert_text:
+    selector: '[data-testid="fleet-region-scope"]'
+    contains: No file, clipboard copy or message
+- assert_not_visible: '[data-testid="fleet-region-monitor"]'
+- assert_not_visible: '[data-testid="fleet-region-result"]'
+- press:
+    selector: '[data-testid="fleet-region-open"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-region-monitor"]'
+- assert_focus_on: '[data-testid="fleet-region-monitor"]'
+- assert_disabled: '[data-testid="fleet-ocr-choose"]'
+- assert_not_visible: '[data-testid="fleet-region-diagram"]'
+- select_option:
+    selector: '[data-testid="fleet-region-monitor"]'
+    label: Display 1 · 640 × 240 px · origin (0, 0) · primary
+- assert_visible: '[data-testid="fleet-region-diagram"]'
+- fill:
+    selector: '[data-testid="fleet-region-x"]'
+    value: '30'
+- fill:
+    selector: '[data-testid="fleet-region-y"]'
+    value: '20'
+- fill:
+    selector: '[data-testid="fleet-region-width"]'
+    value: '64'
+- fill:
+    selector: '[data-testid="fleet-region-height"]'
+    value: '24'
+- assert_disabled: '[data-testid="fleet-region-review"]'
+- click: '[data-testid="fleet-region-agree"]'
+- assert_enabled: '[data-testid="fleet-region-review"]'
+- press:
+    selector: '[data-testid="fleet-region-review"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Display 1
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Left 30, top 20 · 64 × 24 px
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_not_visible: '[data-testid="fleet-region-result"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-region-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-region-result"]'
+    contains: Private preview
+- assert_focus_on: '[data-testid="fleet-region-clear"]'
+- assert_not_visible: '[data-testid="fleet-region-text"]'
+- press:
+    selector: '[data-testid="fleet-region-read"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 113 bytes
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 2144325333ab5152b92da08013baf6cf7508856d6f4a6a31a3501864f1c8a0d6
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-region-clear"]'
+- assert_not_visible: '[data-testid="fleet-region-result"]'
+- press:
+    selector: '[data-testid="fleet-region-clear"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-region-notice"]'
+    contains: cleared
+- assert_not_visible: '[data-testid="fleet-region-text"]'
+- assert_enabled: '[data-testid="fleet-region-open"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Use exact coordinates and the original display. Cancel the first decision and reject invalid or altered geometry.
+    ui_standard: &id001
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-INP-05
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-I18N-01
+    - UI-PAT-06
+    - UI-PAT-15
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 11
+    - 16
+    - 18
+    - 19
+    - 20
+    - 21
+    - 23
+    - 26
+    - 27
+    - 28
+    - 29
+    - 32
+    - 33
+    - 35
+    - 40
+    checkpoints:
+    - step: 3
+      expectation: The disposable profile is ready.
+    - step: 5
+      expectation: The original owner subscription is active.
+    - step: 7
+      expectation: Open private data settings.
+    - step: 8
+      expectation: The consent boundary is visible before listing displays.
+    - step: 9
+      expectation: There is no automatic display selection.
+    - step: 10
+      expectation: There are no pixels before consent.
+    - step: 12
+      expectation: A labelled display list is available.
+    - step: 13
+      expectation: The keyboard can select the original display.
+    - step: 14
+      expectation: Another private review cannot replace this selection.
+    - step: 15
+      expectation: The owner must explicitly choose the display.
+    - step: 17
+      expectation: The geometry helper is blank and shows no display pixels.
+    - step: 22
+      expectation: A valid rectangle alone cannot authorize capture.
+    - step: 24
+      expectation: An out-of-display region cannot proceed.
+    - step: 25
+      expectation: Consent remains locked until the whole selection fits.
+    - step: 30
+      expectation: The out-of-range value was clamped on blur.
+    - step: 31
+      expectation: The edit removed the previous approval.
+    - step: 34
+      expectation: Explicit consent permits review.
+    - step: 36
+      expectation: Confirm the display.
+    - step: 37
+      expectation: The original target is repeated exactly.
+    - step: 38
+      expectation: Cancellation is the safe default.
+    - step: 39
+      expectation: Do not capture while the confirmation is open.
+    - step: 41
+      expectation: The review was cancelled.
+    - step: 42
+      expectation: Return focus to the owner action.
+    - step: 43
+      expectation: Local PNG review is available again.
+    - step: 44
+      expectation: There was no capture.
+    - step: 45
+      expectation: No renderer errors were observed.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 10
+    - 12
+    - 13
+    - 14
+    - 15
+    - 17
+    - 22
+    - 24
+    - 25
+    - 30
+    - 31
+    - 34
+    - 36
+    - 37
+    - 38
+    - 39
+    - 41
+    - 42
+    - 43
+    - 44
+    - 45
+  - id: R2
+    requirement: Read the preview once after independent approval and clear both private views.
+    ui_standard: *id001
+    actions:
+    - 46
+    - 51
+    - 53
+    - 54
+    - 55
+    - 56
+    - 58
+    - 60
+    - 65
+    - 70
+    - 74
+    - 79
+    checkpoints:
+    - step: 47
+      expectation: A labelled display list is available.
+    - step: 48
+      expectation: The keyboard can select the original display.
+    - step: 49
+      expectation: Another private review cannot replace this selection.
+    - step: 50
+      expectation: The owner must explicitly choose the display.
+    - step: 52
+      expectation: The geometry helper is blank and shows no display pixels.
+    - step: 57
+      expectation: A valid rectangle alone cannot authorize capture.
+    - step: 59
+      expectation: Explicit consent permits review.
+    - step: 61
+      expectation: Confirm the display.
+    - step: 62
+      expectation: The original target is repeated exactly.
+    - step: 63
+      expectation: Cancellation is the safe default.
+    - step: 64
+      expectation: Do not capture while the confirmation is open.
+    - step: 66
+      expectation: Only the approved rectangle is released.
+    - step: 67
+      expectation: This is an in-memory private review.
+    - step: 68
+      expectation: The owner can immediately discard the image.
+    - step: 69
+      expectation: Listing or capture does not start recognition.
+    - step: 71
+      expectation: The sample byte count is checked.
+    - step: 72
+      expectation: The full digest belongs to this preview.
+    - step: 73
+      expectation: No default recognition.
+    - step: 75
+      expectation: Only the filtered text remains.
+    - step: 76
+      expectation: The private sample text is visible.
+    - step: 77
+      expectation: The reader retained ordinary Chinese text.
+    - step: 78
+      expectation: The image is removed before recognition.
+    - step: 80
+      expectation: Escape clears the result in the current window.
+    - step: 81
+      expectation: The display action is reachable again.
+    - step: 82
+      expectation: The inner Escape did not dismiss Settings.
+    - step: 83
+      expectation: No renderer errors were observed.
+    results:
+    - 47
+    - 48
+    - 49
+    - 50
+    - 52
+    - 57
+    - 59
+    - 61
+    - 62
+    - 63
+    - 64
+    - 66
+    - 67
+    - 68
+    - 69
+    - 71
+    - 72
+    - 73
+    - 75
+    - 76
+    - 77
+    - 78
+    - 80
+    - 81
+    - 82
+    - 83
+  - id: R3
+    requirement: A changed display returns no image. Enable a new review only after discarding the failed one.
+    ui_standard: *id001
+    actions:
+    - 84
+    - 85
+    - 87
+    - 92
+    - 97
+    - 99
+    - 100
+    - 101
+    - 102
+    - 104
+    - 106
+    - 111
+    checkpoints:
+    - step: 86
+      expectation: The original owner subscription is active.
+    - step: 88
+      expectation: Open private data settings.
+    - step: 89
+      expectation: The consent boundary is visible before listing displays.
+    - step: 90
+      expectation: There is no automatic display selection.
+    - step: 91
+      expectation: There are no pixels before consent.
+    - step: 93
+      expectation: A labelled display list is available.
+    - step: 94
+      expectation: The keyboard can select the original display.
+    - step: 95
+      expectation: Another private review cannot replace this selection.
+    - step: 96
+      expectation: The owner must explicitly choose the display.
+    - step: 98
+      expectation: The geometry helper is blank and shows no display pixels.
+    - step: 103
+      expectation: A valid rectangle alone cannot authorize capture.
+    - step: 105
+      expectation: Explicit consent permits review.
+    - step: 107
+      expectation: Confirm the display.
+    - step: 108
+      expectation: The original target is repeated exactly.
+    - step: 109
+      expectation: Cancellation is the safe default.
+    - step: 110
+      expectation: Do not capture while the confirmation is open.
+    - step: 112
+      expectation: Native selection failures are actionable.
+    - step: 113
+      expectation: The failed request did not disclose any pixels.
+    - step: 114
+      expectation: The owner can start over.
+    - step: 115
+      expectation: No renderer errors were observed.
+    results:
+    - 86
+    - 88
+    - 89
+    - 90
+    - 91
+    - 93
+    - 94
+    - 95
+    - 96
+    - 98
+    - 103
+    - 105
+    - 107
+    - 108
+    - 109
+    - 110
+    - 112
+    - 113
+    - 114
+    - 115
+  - id: R4
+    requirement: Cancelling an in-flight reader prevents a late reply from reappearing.
+    ui_standard: *id001
+    actions:
+    - 116
+    - 117
+    - 119
+    - 124
+    - 129
+    - 131
+    - 132
+    - 133
+    - 134
+    - 136
+    - 138
+    - 143
+    - 148
+    - 152
+    - 155
+    checkpoints:
+    - step: 118
+      expectation: The original owner subscription is active.
+    - step: 120
+      expectation: Open private data settings.
+    - step: 121
+      expectation: The consent boundary is visible before listing displays.
+    - step: 122
+      expectation: There is no automatic display selection.
+    - step: 123
+      expectation: There are no pixels before consent.
+    - step: 125
+      expectation: A labelled display list is available.
+    - step: 126
+      expectation: The keyboard can select the original display.
+    - step: 127
+      expectation: Another private review cannot replace this selection.
+    - step: 128
+      expectation: The owner must explicitly choose the display.
+    - step: 130
+      expectation: The geometry helper is blank and shows no display pixels.
+    - step: 135
+      expectation: A valid rectangle alone cannot authorize capture.
+    - step: 137
+      expectation: Explicit consent permits review.
+    - step: 139
+      expectation: Confirm the display.
+    - step: 140
+      expectation: The original target is repeated exactly.
+    - step: 141
+      expectation: Cancellation is the safe default.
+    - step: 142
+      expectation: Do not capture while the confirmation is open.
+    - step: 144
+      expectation: Only the approved rectangle is released.
+    - step: 145
+      expectation: This is an in-memory private review.
+    - step: 146
+      expectation: The owner can immediately discard the image.
+    - step: 147
+      expectation: Listing or capture does not start recognition.
+    - step: 149
+      expectation: The sample byte count is checked.
+    - step: 150
+      expectation: The full digest belongs to this preview.
+    - step: 151
+      expectation: No default recognition.
+    - step: 153
+      expectation: The stop action remains accessible.
+    - step: 154
+      expectation: The image has been removed.
+    - step: 156
+      expectation: The outstanding reader is discarded.
+    - step: 157
+      expectation: A late response cannot be displayed.
+    - step: 158
+      expectation: Recovery permits a new inventory.
+    - step: 159
+      expectation: No renderer errors were observed.
+    results:
+    - 118
+    - 120
+    - 121
+    - 122
+    - 123
+    - 125
+    - 126
+    - 127
+    - 128
+    - 130
+    - 135
+    - 137
+    - 139
+    - 140
+    - 141
+    - 142
+    - 144
+    - 145
+    - 146
+    - 147
+    - 149
+    - 150
+    - 151
+    - 153
+    - 154
+    - 156
+    - 157
+    - 158
+    - 159
+  visual:
+  - check: Coordinate selection and one-time preview
+    method: manual
+    reason: Use both themes, English and Chinese and both font endpoints. Check the dashed rectangle, label wrapping, pointer loss,
+      numeric keyboard entry, IME Escape and Enter, native select handling, stop focus and both cancel defaults.
+  native:
+  - check: Signed Screenshot, OS permission, ownership and lifecycle
+    method: external
+    reason: Run TC-MODULES-061 on isolated supported displays. Separately verify repositioning, hot-plug, rotation, Retina alignment,
+      permission loss, X11 versus Wayland denial, Vault transition, changed subscription, module replacement, no clipboard or content
+      file and no disclosure to another window or external service.
+ui_standard: *id001

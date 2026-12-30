@@ -4,7 +4,7 @@
 use std::fs::{File, OpenOptions, TryLockError};
 use std::path::Path;
 
-pub(super) struct SessionLease {
+pub(crate) struct SessionLease {
     _file: File,
 }
 

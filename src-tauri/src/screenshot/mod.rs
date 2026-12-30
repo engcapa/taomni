@@ -97,6 +97,7 @@ pub mod scroll;
 pub(crate) mod scroll_input;
 
 mod session;
+pub(crate) use session::SessionLease as CaptureLease;
 
 pub mod shortcut;
 

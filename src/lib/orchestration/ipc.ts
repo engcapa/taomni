@@ -183,6 +183,7 @@ export interface OrchestrationSubscriptionSnapshot {
     personalDraft?: boolean;
     personalCalendar?: boolean;
     personalOcr?: boolean;
+    personalRegion?: boolean;
     ownerWorkbook?: boolean;
     ownerWordTable?: boolean;
     personalVoice?: boolean;

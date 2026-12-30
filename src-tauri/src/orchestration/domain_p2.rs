@@ -552,7 +552,8 @@ pub fn execute_media_and_mfa_action(
                     })
                 });
             // This confirms only a well-formed selection candidate. No actual
-            // capture grant exists without a Core-owned window/region broker.
+            // capture grant is accepted here. The owner-only region broker
+            // requires an independent review through local_ocr.
             let explicit_target = window || region;
             if !person_only_verified || !explicit_target {
                 return Err(OrchestrationError::new(

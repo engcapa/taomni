@@ -53,7 +53,37 @@ SCENARIOS = {
 # remains authoritative through budget_time; this cap must not undercut it.
 DEFAULT_DEADLINE = 90
 DEADLINES = {"startup-timing": 600, "startup-isolation": 150, "ocr-offline-module": 120,
-             "ocr-private-module": 120}
+             "ocr-private-module": 250}
+
+
+def private_receipt(state):
+    """Retain fixed checks only. Never echo private reply data to artifacts."""
+    failure = {"done": True, "error": "missing or unexpected private OCR evidence"}
+    if not isinstance(state, dict) or set(state) != {"done", "value"} or state["done"] is not True:
+        return failure
+    value = state["value"]
+    if not isinstance(value, str) or not value.startswith("OK ") or len(value) > 1024:
+        return failure
+
+    def unique(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError("duplicate field")
+        return result
+
+    try:
+        info = json.loads(value[3:], object_pairs_hook=unique)
+    except (ValueError, RecursionError):
+        return failure
+    checks = {"recognized", "bound", "oneRelease", "private"}
+    if (not isinstance(info, dict) or set(info) != checks | {"version", "region"}
+            or info["version"] != "0.1.6" or any(info[k] is not True for k in checks)):
+        return failure
+    region = info["region"]
+    if (not isinstance(region, dict) or set(region) != checks | {"separate", "revoked"}
+            or any(v is not True for v in region.values())):
+        return failure
+    return {"done": True, "value": "OK " + json.dumps(info, sort_keys=True)}
 
 
 def run_scenario(ctx, args):
@@ -111,13 +141,16 @@ def run_scenario(ctx, args):
         while time.monotonic() < deadline:
             state = ctx.session.execute(f"return window[{key}] || null;")
             if isinstance(state, dict) and state.get("done"):
-                result = state
+                result = private_receipt(state) if scenario == "ocr-private-module" else state
                 break
             time.sleep(0.2)
     except CaseTimeout as error:
-        transport_error = str(error)
+        transport_error = "private review timed out" if scenario == "ocr-private-module" else str(error)
         raise
     except Exception as error:
+        if scenario == "ocr-private-module":
+            transport_error = "private review transport failed"
+            raise StepError(f"native_screenshot_scenario: {transport_error}; see {path.name}") from None
         transport_error = str(error)
         raise StepError(f"native_screenshot_scenario: {error}; see {path.name}") from error
     finally:

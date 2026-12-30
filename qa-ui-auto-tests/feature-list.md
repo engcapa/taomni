@@ -20236,6 +20236,74 @@ controls:
   selector: '[data-testid="fleet-pty-position"]'
   kind: display
   optional: true
+- id: fleet-region-open
+  selector: '[data-testid="fleet-region-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-region-monitor
+  selector: '[data-testid="fleet-region-monitor"]'
+  kind: interactive
+  optional: true
+- id: fleet-region-x
+  selector: '[data-testid="fleet-region-x"]'
+  kind: interactive
+  optional: true
+- id: fleet-region-y
+  selector: '[data-testid="fleet-region-y"]'
+  kind: interactive
+  optional: true
+- id: fleet-region-width
+  selector: '[data-testid="fleet-region-width"]'
+  kind: interactive
+  optional: true
+- id: fleet-region-height
+  selector: '[data-testid="fleet-region-height"]'
+  kind: interactive
+  optional: true
+- id: fleet-region-agree
+  selector: '[data-testid="fleet-region-agree"]'
+  kind: interactive
+  optional: true
+- id: fleet-region-review
+  selector: '[data-testid="fleet-region-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-region-read
+  selector: '[data-testid="fleet-region-read"]'
+  kind: interactive
+  optional: true
+- id: fleet-region-clear
+  selector: '[data-testid="fleet-region-clear"]'
+  kind: interactive
+  optional: true
+- id: fleet-region-scope
+  selector: '[data-testid="fleet-region-scope"]'
+  kind: display
+  optional: true
+- id: fleet-region-diagram
+  selector: '[data-testid="fleet-region-diagram"]'
+  kind: display
+  optional: true
+- id: fleet-region-adjusted
+  selector: '[data-testid="fleet-region-adjusted"]'
+  kind: display
+  optional: true
+- id: fleet-region-bounds
+  selector: '[data-testid="fleet-region-bounds"]'
+  kind: display
+  optional: true
+- id: fleet-region-result
+  selector: '[data-testid="fleet-region-result"]'
+  kind: display
+  optional: true
+- id: fleet-region-notice
+  selector: '[data-testid="fleet-region-notice"]'
+  kind: display
+  optional: true
+- id: fleet-region-text
+  selector: '[data-testid="fleet-region-text"]'
+  kind: display
+  optional: true
 - id: fleet-ocr-scope
   selector: '[data-testid="fleet-ocr-scope"]'
   kind: display
@@ -24490,6 +24558,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1151–R1155 的 TC-AGENT-261 覆盖主窗口显示器选择、坐标变动、区域捕获与本地识别的单独确认、取消、失败恢复和清除。TC-MODULES-061 另核对原生选区和签名模块回执。
 
 R1141–R1145 的 TC-AGENT-259 检查完整清理后的两代 Windows Agent 备份、三份独立凭据、文件与原始数量重选、未知结果和逐项权限复核。保留已有编号及残余暂存入口。实际权限、撤销、同源 CLI 和重启另验。
 

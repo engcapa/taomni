@@ -14,6 +14,7 @@ interface Availability {
   enabled: boolean;
   draft: boolean;
   calendar: boolean;
+  region?: true;
 }
 
 export function usePrivateRegistry(module: "mail" | "screenshot" | "ai-voice-local", unlocked: boolean, dismiss: () => void) {
@@ -39,7 +40,7 @@ export function usePrivateRegistry(module: "mail" | "screenshot" | "ai-voice-loc
       const owner = fleet.getState();
       if (owner.windowLabel !== "main" || !owner.connected || !owner.subscriptionId) return;
       const hide = module === "mail" ? ["personal.mail", "personal.draft", "personal.calendar"]
-        : module === "ai-voice-local" ? ["voice.ownerTranscribe"] : ["ocr.recognize"];
+        : module === "ai-voice-local" ? ["voice.ownerTranscribe"] : ["ocr.recognize", "capture.screenshot"];
       fleet.setState({ capabilities: owner.capabilities.filter((name) => !hide.includes(name)) });
       if (owner.loading) {
         // Supersede any full snapshot taken before the notification.
@@ -55,11 +56,13 @@ export function usePrivateRegistry(module: "mail" | "screenshot" | "ai-voice-loc
           if (!active || request !== revision || state.windowLabel !== "main" || !state.connected || state.loading
             || state.generation !== generation || state.subscriptionId !== subscriptionId
             || auth.state !== "unlocked" || auth.transitionPending || auth.requiresUnlock || auth.securityEpoch !== epoch
-            || !fields(reply, 6) || reply.generation !== generation || reply.subscriptionId !== subscriptionId
+            || !fields(reply, module === "screenshot" && reply?.region === true ? 7 : 6)
+            || reply.generation !== generation || reply.subscriptionId !== subscriptionId
             || reply.module !== module || reply.enabled !== true || typeof reply.draft !== "boolean"
             || typeof reply.calendar !== "boolean" || (module !== "mail" && (reply.draft || reply.calendar))) return;
           const next = state.capabilities.filter((name) => !hide.includes(name));
           next.push(hide[0]);
+          if (module === "screenshot" && reply.region === true) next.push("capture.screenshot");
           if (reply.draft) next.push("personal.draft");
           if (reply.calendar) next.push("personal.calendar");
           fleet.setState({ capabilities: next });

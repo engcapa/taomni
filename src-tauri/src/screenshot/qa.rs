@@ -17,6 +17,8 @@ use fixture::*;
 mod capture_scenarios;
 pub use capture_scenarios::*;
 mod ocr_scenario;
+#[cfg(debug_assertions)]
+mod region_scenario;
 pub use ocr_scenario::*;
 mod scroll_scenarios;
 pub use scroll_scenarios::*;

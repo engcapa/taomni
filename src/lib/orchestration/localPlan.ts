@@ -86,7 +86,8 @@ export function localCapabilities(
     && item !== "viewer.ownerWordTable"
     && item !== "voice.ownerTranscribe" && item !== "lsp.publicHeader" && item !== "lsp.publicHeaders" && item !== headerNavigation
     && item !== headerDiscovery && item !== headerRename
-    && item !== "personal.calendar" && item !== "wsl.list" && item !== "ocr.recognize"), label, settings.workspaceActions);
+    && item !== "personal.calendar" && item !== "wsl.list" && item !== "ocr.recognize"
+    && item !== "capture.screenshot"), label, settings.workspaceActions);
   if (label === "main" && settings.publicHeader === true && (list.includes(definition) || list.includes(references))) {
     list.push("lsp.publicHeader");
   }
@@ -105,7 +106,10 @@ export function localCapabilities(
   if (label === "main" && settings.ownerWorkbook === true) list.push("viewer.ownerWorkbook");
   if (label === "main" && settings.ownerWordTable === true) list.push("viewer.ownerWordTable");
   if (label === "main" && settings.personalVoice === true) list.push("voice.ownerTranscribe");
-  if (label === "main" && settings.personalOcr === true) list.push("ocr.recognize");
+  if (label === "main" && settings.personalOcr === true) {
+    list.push("ocr.recognize");
+    if (settings.personalRegion === true) list.push("capture.screenshot");
+  }
   if (label === "main" && settings.wslInventory === true) list.push("wsl.list");
   if (label === "main" && settings.personalMail === true) {
     list.push("personal.mail");

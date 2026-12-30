@@ -16,7 +16,11 @@ export interface OcrChoice {
 }
 export interface OcrText { lines: string[]; omitted: boolean }
 
+export interface RegionRect { x: number; y: number; width: number; height: number }
 export type OcrCommand =
+  | { type: "screens"; subscription: string }
+  | { type: "capture"; review: string; display: string; region: RegionRect; confirmed: true }
+  | { type: "recognizeRegion"; review: string; digest: string; confirmed: true }
   | { type: "choose" | "clear" }
   | { type: "pixels"; review: string; confirmed: true }
   | { type: "check" | "reveal"; review: string };
@@ -30,11 +34,11 @@ function valid(name: string) {
     && name.toLowerCase().endsWith(".png") && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}/\\:*?"<>|]/u.test(name);
 }
 
-function live(value: number) {
+export function liveOcr(value: number) {
   return time(value) && value > Date.now() && value <= Date.now() + 120000;
 }
 
-function request<T>(owner: OcrBinding, command: OcrCommand) {
+export function requestOcr<T>(owner: OcrBinding, command: OcrCommand) {
   if (!owner.generation || !uuid(owner.context)) throw unavailable();
   return invoke<T>("orchestration_local_ocr", {
     request: { generation: owner.generation, context: owner.context, command },
@@ -42,11 +46,11 @@ function request<T>(owner: OcrBinding, command: OcrCommand) {
 }
 
 export async function choosePng(owner: OcrBinding) {
-  const data = await request<OcrChoice & { cancelled?: true }>(owner, { type: "choose" });
+  const data = await requestOcr<OcrChoice & { cancelled?: true }>(owner, { type: "choose" });
   if (!data || data.context !== owner.context) throw unavailable();
   if (fields(data, 2) && data.cancelled === true) return null;
   if (!fields(data, 9) || !uuid(data.review) || data.version !== "0.1.6" || !valid(data.name)
-    || typeof data.digest !== "string" || !/^[0-9a-f]{64}$/.test(data.digest) || !live(data.expiresAtMs)
+    || typeof data.digest !== "string" || !/^[0-9a-f]{64}$/.test(data.digest) || !liveOcr(data.expiresAtMs)
     || !Number.isSafeInteger(data.bytes) || data.bytes < 45 || data.bytes > maxBytes
     || ![data.width, data.height].every((value) => Number.isInteger(value) && value > 0 && value <= 3072)
     || data.width * data.height > maxBytes) throw unavailable();
@@ -54,18 +58,18 @@ export async function choosePng(owner: OcrBinding) {
 }
 
 export async function clearOcr(owner: OcrBinding) {
-  const result = await request<{ context: string; cleared: boolean }>(owner, { type: "clear" });
+  const result = await requestOcr<{ context: string; cleared: boolean }>(owner, { type: "clear" });
   if (!fields(result, 2) || result.context !== owner.context || result.cleared !== true) throw unavailable();
 }
 
-export async function verifyOcr(owner: OcrBinding, item: OcrChoice, visible: boolean, reveal = false) {
-  if (item.context !== owner.context || !live(item.expiresAtMs)) throw unavailable();
-  const reply = await request<{ context: string; review: string; current: boolean; visible: boolean; expiresAtMs: number }>(
+export async function verifyOcr(owner: OcrBinding, item: Pick<OcrChoice, "context" | "review" | "expiresAtMs">, visible: boolean, reveal = false) {
+  if (item.context !== owner.context || !liveOcr(item.expiresAtMs)) throw unavailable();
+  const reply = await requestOcr<{ context: string; review: string; current: boolean; visible: boolean; expiresAtMs: number }>(
     owner, { type: reveal ? "reveal" : "check", review: item.review },
   );
   if (!fields(reply, 5) || reply.context !== owner.context || reply.review !== item.review
     || reply.current !== true || reply.visible !== visible || reply.expiresAtMs !== item.expiresAtMs
-    || !live(reply.expiresAtMs)) throw unavailable();
+    || !liveOcr(reply.expiresAtMs)) throw unavailable();
 }
 
 function unsafe(line: string) {
@@ -96,12 +100,12 @@ export function projectOcr(raw: unknown): OcrText {
   return { lines, omitted };
 }
 
-type Pixels = Pick<OcrChoice, "context" | "review" | "digest" | "expiresAtMs" | "width" | "height"> & { png: string };
+export type Pixels = Pick<OcrChoice, "context" | "review" | "digest" | "expiresAtMs" | "width" | "height"> & { png: string };
 
-function checkPixels(data: Pixels, item: OcrChoice) {
+export function checkPixels(data: Pixels, item: Omit<Pixels, "png">) {
   if (!fields(data, 7) || data.context !== item.context || data.review !== item.review || data.digest !== item.digest
     || data.width !== item.width || data.height !== item.height || data.expiresAtMs !== item.expiresAtMs
-    || !live(item.expiresAtMs) || typeof data.png !== "string" || data.png.length < 60 || data.png.length % 4
+    || !liveOcr(item.expiresAtMs) || typeof data.png !== "string" || data.png.length < 60 || data.png.length % 4
     || data.png.length > Math.ceil(maxBytes / 3) * 4 || !data.png.startsWith("iVBORw0KGgo")
     || !/^[A-Za-z0-9+/]+={0,2}$/.test(data.png)) throw unavailable();
   const head = Uint8Array.from(atob(data.png.slice(0, 44)), (c) => c.charCodeAt(0));
@@ -124,8 +128,14 @@ async function recognize(pixels: Pixels, version: string, signal: AbortSignal) {
 }
 
 export async function readOcr(owner: OcrBinding, item: OcrChoice, signal: AbortSignal) {
-  if (signal.aborted || item.context !== owner.context || !live(item.expiresAtMs)) throw unavailable();
-  const pixels = await request<Pixels>(owner, { type: "pixels", review: item.review, confirmed: true });
+  if (signal.aborted || item.context !== owner.context || !liveOcr(item.expiresAtMs)) throw unavailable();
+  const pixels = await requestOcr<Pixels>(owner, { type: "pixels", review: item.review, confirmed: true });
+  if (signal.aborted) throw unavailable();
+  return recognizeLocal(owner, item, pixels, signal);
+}
+
+export async function recognizeLocal(owner: OcrBinding, item: Omit<Pixels, "png"> & { version: string },
+  pixels: Pixels, signal: AbortSignal) {
   if (signal.aborted) throw unavailable();
   checkPixels(pixels, item);
   await verifyOcr(owner, item, false);

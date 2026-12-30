@@ -1,5 +1,5 @@
-//! Personal OCR. Only an unlocked main window may choose and review one
-//! image, then pass normalized pixels to the installed offline renderer.
+//! Only an unlocked main window may review one local PNG or explicitly
+//! capture a region. OCR requires a separate decision for that image.
 //! This endpoint accepts no path, image bytes, model choice or OCR text.
 use super::{
     command_authority::verify_live_mutation,
@@ -27,6 +27,9 @@ use taomni_screenshot_api::SLUG;
 use uuid::Uuid;
 
 mod image_input;
+mod region;
+
+pub(super) use region::available as region_available;
 #[cfg(test)]
 mod tests;
 
@@ -106,9 +109,30 @@ pub(crate) struct Request {
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 enum Command {
     Choose {},
-    Pixels { review: String, confirmed: bool },
-    Check { review: String },
-    Reveal { review: String },
+    Screens {
+        subscription: String,
+    },
+    Capture {
+        review: String,
+        display: String,
+        region: region::Rect,
+        confirmed: bool,
+    },
+    RecognizeRegion {
+        review: String,
+        digest: String,
+        confirmed: bool,
+    },
+    Pixels {
+        review: String,
+        confirmed: bool,
+    },
+    Check {
+        review: String,
+    },
+    Reveal {
+        review: String,
+    },
     Clear {},
 }
 
@@ -125,6 +149,7 @@ struct Review {
     pin: FrontendPin,
     registry: Weak<PluginRegistry>,
     file: OnceLock<Choice>,
+    region: Option<region::Ticket>,
     phase: AtomicU8,
 }
 
@@ -162,16 +187,22 @@ impl Review {
         registry
             .with_pinned_frontend(&self.pin, SLUG, VERSION, || {
                 let _gate = owner.authority_guard(COMMAND, self.epoch)?;
-                let current = owner.local_ocr.active.lock().map_err(|_| denied())?;
-                if !current
-                    .as_ref()
-                    .is_some_and(|r| std::ptr::eq(r.as_ref(), self))
-                    || !self.live()
-                    || !owner.is_primary_writer()
-                {
-                    return Err(denied());
+                let publish = || {
+                    let current = owner.local_ocr.active.lock().map_err(|_| denied())?;
+                    if !current
+                        .as_ref()
+                        .is_some_and(|r| std::ptr::eq(r.as_ref(), self))
+                        || !self.live()
+                        || !owner.is_primary_writer()
+                    {
+                        return Err(denied());
+                    }
+                    permit.with_current(reply).map_err(|_| denied())?
+                };
+                match &self.region {
+                    Some(ticket) => owner.with_owner_subscription(&ticket.subscription, publish),
+                    None => publish(),
                 }
-                permit.with_current(reply).map_err(|_| denied())?
             })
             .map_err(|_| denied())?
     }
@@ -205,14 +236,20 @@ impl Manager {
                     && r.review == id
                     && r.epoch == epoch
                     && r.live()
-                    && r.file.get().is_some()
+                    && (r.file.get().is_some()
+                        || r.region.as_ref().is_some_and(region::Ticket::ready))
             })
             .cloned()
             .ok_or_else(denied)
     }
 }
 
-fn begin(owner: &Arc<OrchestrationService>, context: &str, epoch: u64) -> Result<Arc<Review>> {
+fn begin(
+    owner: &Arc<OrchestrationService>,
+    context: &str,
+    epoch: u64,
+    region: Option<region::Ticket>,
+) -> Result<Arc<Review>> {
     let runtime = tokio::runtime::Handle::try_current().map_err(|_| denied())?;
     let registry = registry(owner)?;
     let pin = registry
@@ -227,6 +264,7 @@ fn begin(owner: &Arc<OrchestrationService>, context: &str, epoch: u64) -> Result
         pin,
         registry: Arc::downgrade(&registry),
         file: OnceLock::new(),
+        region,
         phase: AtomicU8::new(ISSUED),
     });
     {
@@ -255,7 +293,7 @@ fn choose(
     picker: impl FnOnce() -> Result<Option<PathBuf>>,
 ) -> Result<Value> {
     let _single = owner.local_ocr.picker.try_lock().map_err(|_| denied())?;
-    let item = begin(owner, context, epoch)?;
+    let item = begin(owner, context, epoch, None)?;
     let selected = (|| {
         item.verify(owner)?;
         let Some(path) = picker()? else {
@@ -362,6 +400,15 @@ fn run(
     match command {
         Command::Choose {} => choose(owner, &context, epoch, picker),
         Command::Clear {} => Err(denied()),
+        Command::Screens { subscription } => region::screens(owner, &context, epoch, subscription),
+        Command::Capture { ref review, .. } | Command::RecognizeRegion { ref review, .. } => {
+            let item = get(review)?;
+            let result = region::execute(owner, &item, &command);
+            if result.is_err() {
+                owner.local_ocr.clear(&context, Some(review));
+            }
+            result
+        }
         Command::Pixels { review, confirmed } => {
             let item = get(&review)?;
             let result = pixels(owner, &item, confirmed);

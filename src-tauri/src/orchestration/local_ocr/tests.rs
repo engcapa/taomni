@@ -215,6 +215,7 @@ fn r326_one_release_and_reveal_are_bound_to_the_current_context_clock_and_module
             pin: FrontendPin::detached(),
             registry: Weak::new(),
             file,
+            region: None,
             phase: AtomicU8::new(ISSUED),
         });
         *owner.local_ocr.active.lock().unwrap() = Some(item.clone());

@@ -63,6 +63,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
     const fixture = query.get("fleetFixture");
     const mail = module === "mail" && fixture === "personal-mail";
     return { generation, subscriptionId, module,
+      ...(module === "screenshot" && fixture === "personal-ocr" ? { region: true } : {}),
       enabled: mail || (module === "screenshot" && fixture === "personal-ocr")
         || (module === "ai-voice-local" && fixture === "private-voice"),
       draft: mail && query.get("drafts") !== "off",

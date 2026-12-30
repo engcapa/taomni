@@ -45,10 +45,14 @@ impl OrchestrationService {
         };
         let _gate = self.authority_guard(COMMAND, epoch)?;
         self.with_owner_subscription(subscription, || {
-            Ok(json!({
+            let mut result = json!({
                 "generation":generation, "subscriptionId":subscription, "module":module,
                 "enabled":enabled, "draft":draft, "calendar":calendar
-            }))
+            });
+            if module == "screenshot" && enabled && local_ocr::region_available() {
+                result["region"] = json!(true);
+            }
+            Ok(result)
         })
     }
 
@@ -144,6 +148,8 @@ impl OrchestrationService {
         snapshot.settings["personalDraft"] = json!(personal_draft && !self.is_vault_locked());
         snapshot.settings["personalCalendar"] = json!(personal_calendar && !self.is_vault_locked());
         snapshot.settings["personalOcr"] = json!(ocr && !self.is_vault_locked());
+        snapshot.settings["personalRegion"] =
+            json!(ocr && !self.is_vault_locked() && local_ocr::region_available());
         snapshot.settings["wslInventory"] = json!(wsl && !self.is_vault_locked());
         if let Ok(mut subs) = self.subscriptions.lock() {
             subs.insert(
