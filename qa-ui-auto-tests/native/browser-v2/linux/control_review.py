@@ -9,6 +9,7 @@ import struct
 
 from control_diagnostics import refusals
 from control_clock import CONTROL_MS, HEARTBEAT_MS
+import launch_evidence
 from mapped_system import consistent
 from sandbox_observer import blockers, require
 from x11_surface import HEIGHT, WIDTH
@@ -56,6 +57,7 @@ def admission_evidence(result: dict) -> list[str]:
     """Recompute authority from the same pre-navigation facts in both reviewers."""
     reasons = set(process_evidence(result))
     reasons.update(refusals(result.get("startupDiagnostics")))
+    reasons.update(launch_evidence.refusals(result))
     base = result["baseline"]
     if (result["onlyLoopback"] is not True or base["capable"] is not False
             or not all(base.get(flag) is True for flag in ("noNewPrivileges", "uidMatches", "gidMatches"))):
@@ -85,7 +87,8 @@ def permit_fixture(result: dict) -> bool:
                 and result["events"] == ready_events(result)
                 and len(result["timeline"]) == len(result["events"])
                 and type(result["pongs"]) is int and result["pongs"] == 3
-                and len(result["heartbeatMs"]) == 3 and not admission_evidence(result))
+                and len(result["heartbeatMs"]) == 3 and len(result["launchCounts"]) == 3
+                and not admission_evidence(result))
     except (KeyError, IndexError, TypeError, ValueError, AttributeError):
         return False
 
@@ -177,6 +180,7 @@ def process_evidence(result: dict) -> list[str]:
 def review(result: dict) -> list[str]:
     reasons = set(admission_evidence(result))
     reasons.update(refusals(result.get("finalDiagnostics")))
+    reasons.update(launch_evidence.refusals(result, final=True))
     if result.get("failure"):
         reasons.add("control-failed")
     if result.get("lateCommand") or not milliseconds(result["controlMs"], CONTROL_MS):

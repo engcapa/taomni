@@ -4,7 +4,7 @@
 use super::*;
 
 const PRIOR: &str = "8ecbedfdabd1e296e8e1155a297293cf527a5962b61affa5a39fd20625bc9f2d";
-const CURRENT: &str = "ffbe56073bc6634e994de371433b843f977588e92ab6996d27fac3c28983150c";
+const CURRENT: &str = "fa8836221727218f63d0e79355bf75cca1f2a9fe752bc257baf66ef0d8c93b07";
 
 fn reread(run: &Run, version: &str, inventory: &str) -> TreeDigests {
     let path = run.installer.version_dir(SLUG, version).unwrap();

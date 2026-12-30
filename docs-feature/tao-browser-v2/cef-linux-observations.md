@@ -402,11 +402,28 @@ Successful isolation still requires the independent role evidence. Absence of a 
 
 The existing same-payload update exercises the installer with two versions of one reviewed runtime. It cannot show whether a newer supervisor and CEF client replace their predecessors on disk. Keep that control and all its failure cases.
 
-The additional [Linux replacement exercise](../../qa-ui-auto-tests/native/browser-v2/linux/replace_runtime.py) uses two already pinned QA builds, one disposable signing key and an empty owner-only profile. The [original](#linux-gpu-early) uses version `0.0.1-qa.1` and the [replacement](#linux-views-order) uses `0.0.2-qa.1`. The host and client must **both** change. The remaining 232 runtime entries, SDK, ELF requirements, compiler and build commands must agree. The predecessor is accepted exclusively as historical installation input. The launch check still requires the current inventory.
+The additional [Linux replacement exercise](../../qa-ui-auto-tests/native/browser-v2/linux/replace_runtime.py) uses two already pinned QA builds, one disposable signing key and an empty owner-only profile. The [original](#linux-gpu-early) uses version `0.0.1-qa.1` and the [replacement](#linux-launch-intents) uses `0.0.2-qa.1`. The host and client must **both** change. The remaining 232 runtime entries, SDK, ELF requirements, compiler and build commands must agree. The predecessor is accepted exclusively as historical installation input. The launch check still requires the current inventory.
 
-- Build both candidates with their respective checked-in sources. The earlier source set is available at `9f4279ec7`, the later set at `1b3c04218`. Use the same offline SDK cache and toolchain. Recheck the exact inventory and ZIP digests before installation. No release signature or production profile is involved.
+- Build both candidates with their respective checked-in sources. The earlier source set is available at `9f4279ec7`, the later set includes `launch_counts.h` and is pinned below. Use the same offline SDK cache and toolchain. Recheck the exact inventory and ZIP digests before installation. No release signature or production profile is involved.
 - In a separate copy with the same prerequisites as the signed controls, run `python -B replace_runtime.py CACHE FRESH_REPORT`. [Linux-only test entries](../../src-tauri/src/plugin/verify/cef_linux_qa/replacement.rs) use the real verifier, version staging, activation and rollback. The data sentinel now exists before the first update. Track its contents and file identity until uninstall. Verify both active and previous pointers, signed archives and the 234 materialized files at initial installation, replacement and restoration.
 - Leave one fully staged copy pending while changing the pointer. The publication check must reject that stale copy and leave the new pointer intact. This is a controlled ordering. It cannot establish concurrent safety between every system call.
 - Review the externally recorded receipt digest with `python -B review_replacement.py FRESH_REPORT SHA256`. The review requires distinct entry hashes, all four Rust fixture logs, the original build inputs, the three activation records, rejection of the stale publication, retention and cleanup.
 
 This V-04 exercise starts neither browser. Runtime admission, user-facing updates, data migrations and supported releases remain separate. Both new QA entries and the expanded installer evidence await the consolidated Linux run.
+
+<a id="linux-launch-intents"></a>
+### 02B · Compare launch requests with observed processes
+
+The [CEF observer](../../qa-ui-auto-tests/native/browser-v2/linux/client.cc) counts child launch requests before a short-lived process can disappear from the samples. The callback inspects the child type, service, sandbox label and a fixed list of prohibited switches on the CEF UI or IO thread. It neither changes the command nor retains command text, URLs or PIDs.
+
+Each authenticated QA2 heartbeat returns `pong/` followed by 18 lowercase hex digits. Each pair carries a cumulative count for renderer, GPU, network, storage, audio, decoder, zygote, other and unsafe, in that order. An unsafe switch can increment both a role and the unsafe bucket. The host and client reject missing, malformed or decreasing reports. An unknown or unsafe request or a saturated counter vetoes the fixture. [Admission and replay](../../qa-ui-auto-tests/native/browser-v2/linux/launch_evidence.py) require three reports before release. Compare each with its process sample. Renderer and GPU coverage must match and be nonzero. More requests than observed children of any role prevent release. If a fixture does run, the fourth heartbeat must preserve the counters. Failed launches, forked brokers and actual sandbox policy still require independent diagnostics and kernel evidence.
+
+| Local build input | SHA-256 |
+|---|---|
+| Inventory, 234 files, 1,607,048,465 bytes | `fa8836221727218f63d0e79355bf75cca1f2a9fe752bc257baf66ef0d8c93b07` |
+| Host | `14d589874ed3323825a9928ce51ff448afc074a1a735d37a59049e0a5a9b38d6` |
+| Client | `b25b3ddfbd8ba48513f361fe7ec07abba3778a55f3917338a4740d08805de01d` |
+| QA 0.0.1-qa.1 ZIP, 1,607,133,687 bytes | `b410b7ae33223a9ab46c2ecc04bf47a1f5679eb477ca842c7927c388f764d193` |
+| QA 0.0.2-qa.1 ZIP, 1,607,133,687 bytes | `603649ae5f33350387e871cffc7cf64c3f8c61dbacc3f4223e8b3d803ef6bc4b` |
+
+The earlier `ffbe5607` build above was superseded before execution. Use these pins for the signed controls and the new ZIP for the distinct runtime upgrade. Discard the local QA key after packaging. These digests record build output only. Rebuild, installation, supervision, isolation and cleanup are pending. G-CEF-01 stays blocked.

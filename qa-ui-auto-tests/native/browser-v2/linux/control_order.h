@@ -3,6 +3,8 @@
 // on the authenticated peer, never proof of a healthy sandbox.
 #pragma once
 
+#include "launch_counts.h"
+
 #include <string_view>
 
 namespace qa {
@@ -17,7 +19,7 @@ class ControlOrder {
       waiting_ = true;
       return true;
     }
-    if (value == "fixture" && stage_ == Stage::Blank && replies_ == 3) {
+    if (value == "fixture" && stage_ == Stage::Blank && replies_ == 3 && !launches_.refused()) {
       stage_ = Stage::Loading;
       return true;
     }
@@ -31,7 +33,8 @@ class ControlOrder {
 
   bool event(std::string_view value) {
     if (waiting_) {
-      if (value != "pong") return reject();
+      if (!launches_.accept(value)) return reject();
+      if (stage_ == Stage::Script && launches_.refused()) return reject();
       waiting_ = false;
       ++replies_;
       if (stage_ == Stage::Script) stage_ = Stage::Observed;
@@ -53,6 +56,7 @@ class ControlOrder {
   Stage stage_ = Stage::Connected;
   bool waiting_ = false;
   unsigned replies_ = 0;
+  ReportedLaunches launches_;
 
   bool reject() {
     stage_ = Stage::Rejected;

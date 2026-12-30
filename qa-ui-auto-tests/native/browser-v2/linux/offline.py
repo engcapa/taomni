@@ -57,7 +57,7 @@ def private_mounts(root: Path) -> list[str]:
     state = root / "state"
     state.mkdir(mode=0o700)
     for name in ("control.py", "control_channels.py", "control_clock.py", "control_history.py",
-                 "control_loss.py", "control_diagnostics.py",
+                 "control_loss.py", "control_diagnostics.py", "launch_evidence.py",
                  "control_scenarios.py", "control_review.py", "thread_evidence.py",
                  "sandbox_observer.py", "mapped_system.py", "x11_surface.py", "x11_selfcheck.py"):
         source = HERE / name
@@ -251,6 +251,7 @@ def run_control(package: Package, runtime: Path, output: Path, topology: str,
         "exit": result["exitCode"], "failure": result.get("failure"),
         "blockers": result["refusals"], "controlMs": result["controlMs"],
         "frames": result["frames"], "diagnostics": result["diagnostics"],
+        "launchCounts": result["launchCounts"],
     }
 
 

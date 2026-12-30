@@ -91,18 +91,18 @@ class Channel {
 
   void connect_to_owner(const char* role) {
     auto mine = challenge();
-    write_packet(std::string("QA1/") + role + "/" + mine);
-    auto theirs = parse_challenge(read_packet(kStartupMs), "QA1/owner/");
+    write_packet(std::string("QA2/") + role + "/" + mine);
+    auto theirs = parse_challenge(read_packet(kStartupMs), "QA2/owner/");
     check(theirs != mine);
     session_ = mine + theirs + "/";
     send("accepted");
   }
 
   void accept_client() {
-    auto theirs = parse_challenge(read_packet(kStartupMs), "QA1/client/");
+    auto theirs = parse_challenge(read_packet(kStartupMs), "QA2/client/");
     auto mine = challenge();
     check(theirs != mine);
-    write_packet("QA1/owner/" + mine);
+    write_packet("QA2/owner/" + mine);
     session_ = theirs + mine + "/";
     check(receive(kStartupMs) == "accepted");
   }

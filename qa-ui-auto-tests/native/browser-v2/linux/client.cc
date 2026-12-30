@@ -6,6 +6,7 @@
 
 #include "include/capi/cef_app_capi.h"
 #include "include/capi/cef_browser_capi.h"
+#include "include/capi/cef_browser_process_handler_capi.h"
 #include "include/capi/cef_client_capi.h"
 #include "include/capi/cef_parser_capi.h"
 #include "include/cef_api_hash.h"
@@ -144,8 +145,74 @@ void require_wayland(cef_command_line_t* args) {
   cef_string_clear(&name);
 }
 
+// CEF may call this on either the UI or IO thread. Only the bounded counter
+// set crosses threads. Never edit or keep a child command line.
+qa::LaunchCounts launches;
+
+std::string child_label(cef_command_line_t* args, const char* option) {
+  cef_string_t key{};
+  assign(&key, option);
+  auto value = args->get_switch_value(args, &key);
+  const bool present = args->has_switch(args, &key);
+  cef_string_clear(&key);
+  std::string result;
+  if (value && value->str && value->length && value->length <= 128) {
+    for (size_t i = 0; i < value->length; ++i) {
+      if (value->str[i] < 33 || value->str[i] > 126) {
+        result.clear();
+        break;
+      }
+      result.push_back(static_cast<char>(value->str[i]));
+    }
+  }
+  if (value) cef_string_userfree_free(value);
+  qa::check(present == !result.empty());
+  return result;
+}
+
+bool unsafe_child(cef_command_line_t* args) {
+  for (const char* option : {"no-sandbox", "no-zygote-sandbox", "disable-gpu-sandbox",
+                             "disable-namespace-sandbox", "disable-seccomp-filter-sandbox",
+                             "disable-setuid-sandbox", "single-process", "disable-web-security",
+                             "remote-debugging-port", "remote-debugging-pipe", "in-process-gpu"}) {
+    cef_string_t key{};
+    assign(&key, option);
+    const bool present = args->has_switch(args, &key);
+    cef_string_clear(&key);
+    if (present) return true;
+  }
+  return false;
+}
+
+cef_browser_process_handler_t* process_observer() {
+  auto* handler = &((new Handler<cef_browser_process_handler_t>)->api);
+  handler->on_before_child_process_launch = [](auto*, cef_command_line_t* args) {
+    try {
+      qa::check(args && args->is_valid(args));
+      launches.record(qa::intent(child_label(args, "type"), child_label(args, "utility-sub-type"),
+                                 child_label(args, "service-sandbox-type")), unsafe_child(args));
+    } catch (...) {
+      // Preserve the failure independently of a later healthy replacement.
+      try {
+        launches.record(qa::Intent::Unsafe, true);
+      } catch (...) {
+        _exit(119);
+      }
+    }
+    drop(args);
+  };
+  return handler;
+}
+
 cef_app_t* browser_policy() {
   auto* app = &((new Handler<cef_app_t>)->api);
+  app->get_browser_process_handler = [](cef_app_t*) {
+    try {
+      return process_observer();
+    } catch (...) {
+      _exit(119);
+    }
+  };
   app->on_before_command_line_processing = [](cef_app_t*, const cef_string_t* kind,
                                                cef_command_line_t* args) {
     try {
@@ -299,6 +366,7 @@ void run(qa::Channel& channel) {
   bool notified = false;
   bool script_sent = false;
   bool closing = false;
+  std::string last_report;
   auto deadline = Clock::now() + std::chrono::milliseconds(qa::kIdleMs);
   while (Clock::now() < deadline) {
     cef_do_message_loop_work();
@@ -330,8 +398,10 @@ void run(qa::Channel& channel) {
     auto command = channel.receive(0);
     qa::check(order.command(command));
     if (command == "ping") {
-      send("pong");
+      last_report = launches.report();
+      send(last_report);
     } else if (command == "fixture" && notified) {
+      qa::check(!last_report.empty() && last_report == launches.report());
       release_fixture(browser);
     } else if (command == "close") {
       if (state.wayland) qa::check(qa::views::lifetime.request());

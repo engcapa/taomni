@@ -3,13 +3,15 @@
 #include <cassert>
 
 namespace {
+constexpr char kPong[] = "pong/010101000000000000";
+
 qa::ControlOrder ready(int replies) {
   qa::ControlOrder order;
   assert(order.event("initialized"));
   assert(order.event("blank"));
   for (int i = 0; i < replies; ++i) {
     assert(order.command("ping"));
-    assert(order.event("pong"));
+    assert(order.event(kPong));
   }
   return order;
 }
@@ -30,9 +32,59 @@ void invalid(qa::ControlOrder& order) {
   assert(!order.event("stopped"));
   assert(!order.stopped());
 }
+
+void messages() {
+  using qa::Intent;
+  assert(qa::intent("renderer", "", "") == Intent::Renderer);
+  assert(qa::intent("gpu-process", "", "") == Intent::GPU);
+  assert(qa::intent("utility", "network.mojom.NetworkService", "network") == Intent::Network);
+  assert(qa::intent("utility", "network.mojom.NetworkService", "utility") == Intent::Unsafe);
+  assert(qa::intent("utility", "storage.mojom.StorageService", "none") == Intent::Unsafe);
+  assert(qa::intent("utility", "storage.mojom.StorageService", "utility") == Intent::Storage);
+  assert(qa::intent("utility", "audio.mojom.AudioService", "audio") == Intent::Audio);
+  assert(qa::intent("utility", "data_decoder.mojom.DataDecoderService", "service") == Intent::Decoder);
+  assert(qa::intent("zygote", "", "") == Intent::Zygote);
+  assert(qa::intent("renderer", "unexpected", "") == Intent::Other);
+  assert(qa::intent("utility", "arbitrary", "network") == Intent::Other);
+  qa::LaunchCounts counts;
+  for (auto key : {Intent::Renderer, Intent::GPU, Intent::Network}) counts.record(key, false);
+  assert(counts.report() == kPong);
+
+  for (const char* malformed : {"pong", "pong/", "pong/0101010000000000",
+                                "pong/01010100000000000A", "pong/0101010000000000000",
+                                "pong/000101000000000000"}) {
+    auto next = ready(1);
+    assert(next.command("ping"));
+    assert(!next.event(malformed));
+    invalid(next);
+  }
+
+  for (const auto& denied : {"pong/010101000000000100", "pong/010101000000000001",
+                            "pong/ff0101000000000000"}) {
+    auto next = ready(2);
+    assert(next.command("ping"));
+    assert(next.event(denied));
+    auto finish = next;
+    assert(!next.command("fixture"));
+    invalid(next);
+    close(finish);
+  }
+
+  counts.record(Intent::GPU, true);
+  assert(counts.report() == "pong/010201000000000001");
+  qa::ReportedLaunches reports;
+  assert(reports.accept(counts.report()));
+  assert(reports.refused());
+  assert(!reports.accept(kPong));
+  for (int i = 0; i <= 255; ++i) counts.record(Intent::Renderer, false);
+  assert(counts.report() == "pong/ff0201000000000001");
+  assert(reports.accept(counts.report()) && reports.refused());
+}
+
 }  // namespace
 
 int main() {
+  messages();
   for (int replies = 0; replies <= 3; ++replies) {
     close(ready(replies));
     auto early = ready(replies);
@@ -49,7 +101,7 @@ int main() {
   assert(complete.command("fixture"));
   assert(complete.event("script"));
   assert(complete.command("ping"));
-  assert(complete.event("pong"));
+  assert(complete.event(kPong));
   close(complete);
 
   qa::ControlOrder unsolicited;
@@ -59,12 +111,12 @@ int main() {
   assert(!duplicate.event("initialized"));
   invalid(duplicate);
   auto unsolicited_pong = ready(2);
-  assert(!unsolicited_pong.event("pong"));
+  assert(!unsolicited_pong.event(kPong));
   invalid(unsolicited_pong);
   auto overlap = ready(1);
   assert(overlap.command("ping"));
   assert(!overlap.command("ping"));
-  assert(!overlap.event("pong"));
+  assert(!overlap.event(kPong));
   invalid(overlap);
   auto pending = ready(2);
   assert(pending.command("ping"));

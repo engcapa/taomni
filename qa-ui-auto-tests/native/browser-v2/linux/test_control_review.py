@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from control_diagnostics import summarize
+import launch_evidence
 from control_clock import CONTROL_MS, HEARTBEAT_MS
 from control_review import review, save_frames
 from test_control import sample
@@ -38,6 +39,7 @@ def complete(host=True):
         "controlLimitMs": CONTROL_MS, "heartbeatLimitMs": HEARTBEAT_MS, "phase": "closed",
         "blankWindow": True, "onlyLoopback": True, "fixtureReleased": True, "exitCode": 0,
         "residueAfterCleanup": [], "residueBeforeCleanup": [], "forcedOwnerCleanup": False,
+        "launchCounts": [launch_evidence.parse("pong/010101000000000000") for _ in range(4)],
         "startupDiagnostics": {"stderr": summarize(b""), "cef": {"state": "absent"}},
         "finalDiagnostics": {"stderr": summarize(b""), "cef": {"state": "absent"}},
         "history": {"additionalSockets": 2 if host else 0, "blockers": [], "snapshots": 14,

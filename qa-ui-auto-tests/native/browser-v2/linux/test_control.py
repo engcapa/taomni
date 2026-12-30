@@ -34,11 +34,11 @@ class Credentials(unittest.TestCase):
     def test_nonce_binding_and_replays(self):
         child, parent = "a" * 32, "b" * 32
         prefix = (child + parent + "/").encode()
-        self.client.send(b"QA1/client/" + child.encode())
+        self.client.send(b"QA2/client/" + child.encode())
         self.client.send(prefix + b"1/accepted")
         with patch("control.secrets.token_hex", return_value=parent):
             self.link.accept("client")
-        self.assertEqual(self.client.recv(100), b"QA1/owner/" + parent.encode())
+        self.assertEqual(self.client.recv(100), b"QA2/owner/" + parent.encode())
         self.link.send("ping")
         self.assertEqual(self.client.recv(100), prefix + b"1/ping")
         self.client.send(prefix + b"2/pong")
@@ -52,7 +52,7 @@ class Credentials(unittest.TestCase):
                 self.link.send(command)
 
     def test_wrong_role_empty_packet_and_truncation(self):
-        for packet in (b"QA1/client/" + b"a" * 32, b"QA1/host/" + b"g" * 32, b"", b"z" * 161):
+        for packet in (b"QA1/host/" + b"a" * 32, b"QA2/client/" + b"a" * 32, b"QA2/host/" + b"g" * 32, b"", b"z" * 161):
             self.client.send(packet)
             with self.subTest(packet=packet), self.assertRaises(ValueError):
                 self.link.accept("host")

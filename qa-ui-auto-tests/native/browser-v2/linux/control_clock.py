@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import time
 
+import launch_evidence
+
 from sandbox_observer import require
 
 
@@ -17,7 +19,7 @@ class Clock:
         self.deadline = self.start + CONTROL_MS * 1_000_000
         self.report = report
         self.pending = None
-        report.update(timeline=[], heartbeatMs=[], pongs=0, fixtureReleased=False,
+        report.update(timeline=[], heartbeatMs=[], launchCounts=[], pongs=0, fixtureReleased=False,
                       controlLimitMs=CONTROL_MS, heartbeatLimitMs=HEARTBEAT_MS)
 
     def elapsed(self, now: int | None = None) -> float:
@@ -64,7 +66,8 @@ class Clock:
         self.send(link, "ping")
         response = link.receive(self.remaining())
         now = self.check()
-        require(response == "pong", "missing-heartbeat")
+        counts = self.report["launchCounts"]
+        counts.append(launch_evidence.observe(response, counts))
         self.report["heartbeatMs"].append((now - self.pending) / 1_000_000)
         self.pending = None
         self.report["pongs"] += 1

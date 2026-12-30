@@ -60,13 +60,13 @@ class Link:
         if clock is None:
             clock = Clock({})
         hello = self.read(clock.remaining())
-        require(role in ("host", "client") and re.fullmatch("QA1/" + role + "/[0-9a-f]{32}", hello),
+        require(role in ("host", "client") and re.fullmatch("QA2/" + role + "/[0-9a-f]{32}", hello),
                 "incorrect-hello")
         peer = hello.rsplit("/", 1)[1]
         mine = secrets.token_hex(16)
         require(mine != peer, "duplicate-challenge")
         clock.check()
-        self.write("QA1/owner/" + mine)
+        self.write("QA2/owner/" + mine)
         clock.check(written="challenge")
         self.session = peer + mine + "/"
         require(self.receive(clock.remaining()) == "accepted", "unacknowledged-session")

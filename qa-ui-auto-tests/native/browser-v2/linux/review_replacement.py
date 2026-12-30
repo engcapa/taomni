@@ -18,8 +18,8 @@ PRIOR = {
     CLIENT: "0b0f6f083300d9618d8a0b1b0aab9da64d2fdc9e7c7b502ebb3ff338afaad90b",
 }
 CURRENT = {
-    HOST: "68bf8b7f956b24259ea93e0fcb14274738f0f23c3d0f2a96cceb1c85d39aedde",
-    CLIENT: "a37523247c80cec515b8dc00deabb2db74a334309079fb2ef1166be084b3211e",
+    HOST: "14d589874ed3323825a9928ce51ff448afc074a1a735d37a59049e0a5a9b38d6",
+    CLIENT: "b25b3ddfbd8ba48513f361fe7ec07abba3778a55f3917338a4740d08805de01d",
 }
 VENDOR = {
     "libcef.so": ("bb53fd6cb222177012dd6ef41186ccb6abe6f19d2beabea22a2c8606bec353a3", "2.25"),
@@ -37,7 +37,7 @@ def verify_pair(row: dict):
             "unrecognized replacement set")
     for build, key, pin, total, size, version, sha, binaries in (
             ("original", "base", PREVIOUS, 1_607_034_017, 1_607_119_069, VERSION, OLD_ARCHIVE, PRIOR),
-            ("replacement", "update", REVIEWED, 1_607_038_497, 1_607_123_634, NEXT, NEW_ARCHIVE, CURRENT)):
+            ("replacement", "update", REVIEWED, 1_607_048_465, 1_607_133_687, NEXT, NEW_ARCHIVE, CURRENT)):
         metadata = row[build]
         package = row[key]
         images = {name: {"sha256": value, "glibc": "2.34"} for name, value in binaries.items()}
