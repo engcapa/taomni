@@ -93,6 +93,7 @@ fn validate(
                     return Err(denied());
                 }
                 let prior = Decision::load(store, &db.scope, &cursor.prior)?;
+                predecessors::link(&cursor, &prior)?;
                 if prior.at() > cursor.at
                     || prior.binding()? != cursor.prior_binding
                     || prior.created_by() != decision.created_by()
@@ -126,7 +127,7 @@ pub(super) struct Current {
     pub note: NoteItem,
     pub decision: Decision,
     pub root_binding: String,
-    pub prior: Option<Zeroizing<String>>,
+    pub copies: predecessors::Copies,
 }
 impl Drop for Current {
     fn drop(&mut self) {
@@ -140,8 +141,12 @@ pub(super) fn read(
     store: &OrchestrationStore,
     id: &str,
     epoch: u64,
+    multiple: bool,
 ) -> Result<Current> {
     let decision = Decision::load(store, &db.scope, id)?;
+    if !multiple && decision.tracked() {
+        return Err(denied());
+    }
     let w = witness(db, decision.created_by())?.ok_or_else(denied)?;
     if validate(store, db, &decision, &w)? != "reviewable" {
         return Err(denied());
@@ -167,33 +172,12 @@ pub(super) fn read(
     if !exact {
         return Err(denied());
     }
-    let prior = if let Decision::Revision(r) = &decision
-        && r.mode == Mode::Update
-    {
-        let previous=Zeroizing::new(db.conn.query_row(
-            "SELECT revision_body FROM note_owner_copies WHERE operation_id=?1 AND revision_id=?2
-             AND revision_open=1 AND length(CAST(revision_body AS BLOB)) BETWEEN 1 AND 16384",
-            params![r.created_by,r.operation],|row|row.get::<_,String>(0)
-        ).map_err(|_|denied())?);
-        let original = Decision::load(store, &db.scope, &r.prior)?;
-        let mut old = note.clone();
-        old.updated_at = r.old_updated_at;
-        old.body = previous.to_string();
-        if old.body == note.body
-            || !source::writable(&old.title, &old.body, epoch)
-            || !original.matches(&old)?
-        {
-            return Err(denied());
-        }
-        Some(previous)
-    } else {
-        None
-    };
+    let copies = predecessors::Copies::read(db, store, &decision, &note, epoch)?;
     Ok(Current {
         note,
         decision,
         root_binding: w.root,
-        prior,
+        copies,
     })
 }
 
@@ -204,14 +188,21 @@ pub(super) fn stage(ctx: &Context<'_>, plan: &Pending, proposal: &str) -> Result
     }
     let prior = {
         let store = ctx.owner.store_guard()?;
-        read(db, &store, plan.base.decision.id(), plan.epoch)?
+        read(
+            db,
+            &store,
+            plan.base.decision.id(),
+            plan.epoch,
+            plan.multiple,
+        )?
     };
     if prior.decision.binding()? != plan.base.decision.binding()?
         || prior.note.id != plan.base.note.id
+        || prior.copies.raw() != plan.base.copies.raw()
         || prior.root_binding != plan.base.root_binding
         || proposal == prior.note.body
         || !source::writable(&prior.note.title, proposal, plan.epoch)
-        || (plan.mode == Mode::Undo && prior.prior.as_ref().map(|s| s.as_str()) != Some(proposal))
+        || (plan.mode == Mode::Undo && prior.copies.previous() != Some(proposal))
     {
         return Err(denied());
     }
@@ -245,11 +236,13 @@ pub(super) fn stage(ctx: &Context<'_>, plan: &Pending, proposal: &str) -> Result
         at: now_ms(),
         scope: db.scope.clone(),
         version,
+        history: plan.archive()?,
     };
     // The ordinary save must have fired the invalidation trigger. Renew
     // only the exact version matched above in the same IMMEDIATE transaction.
     let first = matches!(&prior.decision, Decision::Original(_));
-    let backup = (plan.mode == Mode::Update).then_some(&before.body);
+    let retained = plan.backup()?;
+    let backup = retained.as_ref().map(|s| s.as_str());
     if grant.at<prior.decision.at()||db.conn.execute(
         "UPDATE note_owner_copies SET revision_id=?1,revision_binding=?2,revision_open=1,revision_body=?3
          WHERE operation_id=?4 AND note_id=?5 AND binding=?6 AND touched=1
@@ -268,13 +261,13 @@ pub(super) fn verify(
     grant: &Record,
     text: &str,
 ) -> Result<()> {
-    let current = read(&plan.db, store, &plan.operation, plan.epoch)?;
+    let current = read(&plan.db, store, &plan.operation, plan.epoch, plan.multiple)?;
     if current.decision.binding()? != grant.binding()?
         || current.note.id != plan.base.note.id
         || current.note.title != plan.base.note.title
         || current.note.body != text
-        || current.prior.as_ref().map(|x| x.as_str())
-            != (plan.mode == Mode::Update).then_some(plan.base.note.body.as_str())
+        || current.copies.raw() != plan.backup()?.as_ref().map(|s| s.as_str())
+        || grant.history != plan.archive()?
     {
         return Err(denied());
     }

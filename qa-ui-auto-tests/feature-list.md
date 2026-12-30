@@ -19916,6 +19916,38 @@ controls:
   selector: '[data-testid="fleet-dev-receipt"]'
   kind: display
   optional: true
+- id: fleet-note-history-open
+  selector: '[data-testid="fleet-note-history-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-history-boundary
+  selector: '[data-testid="fleet-note-history-boundary"]'
+  kind: display
+  optional: true
+- id: fleet-note-history-depth
+  selector: '[data-testid="fleet-note-history-depth"]'
+  kind: display
+  optional: true
+- id: fleet-note-history-plan
+  selector: '[data-testid="fleet-note-history-plan"]'
+  kind: display
+  optional: true
+- id: fleet-note-history-list
+  selector: '[data-testid="fleet-note-history-list"]'
+  kind: display
+  optional: true
+- id: fleet-note-history-target
+  selector: '[data-testid="fleet-note-history-target"]'
+  kind: display
+  optional: true
+- id: fleet-note-history-counts
+  selector: '[data-testid="fleet-note-history-counts"]'
+  kind: display
+  optional: true
+- id: fleet-note-history-evicted
+  selector: '[data-testid="fleet-note-history-evicted"]'
+  kind: display
+  optional: true
 - id: fleet-note-version-open
   selector: '[data-testid="fleet-note-version-open"]'
   kind: interactive
@@ -21990,6 +22022,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R836–R840 的 TC-AGENT-198 覆盖 Linux 本人公开笔记多版历史。经原创建决定独立审核，按四份合计 16 KiB 整版保留，超限明确同意，每次只恢复紧邻前版。普通编辑、草稿、备份和恢复边界另须托管核验。
 
 R831–R835 的 TC-AGENT-197 核对终端预设的 64 KiB 临时保留、精确搜索、分页、焦点、错误与取消，未授权预设保留原有短尾部。真实 PTY、进程退出、跨进程撤权与重启需托管取证。
 

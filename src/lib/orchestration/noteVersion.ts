@@ -2,13 +2,16 @@
 // note ID, title, label, replacement SQL, filesystem path or task.
 import { invoke } from "@tauri-apps/api/core";
 import { noteBody, noteTitle, type NoteOwner } from "./noteOwner";
+import { validRetention, sameRetention, type Retention } from "./noteRetention";
 import { fields, time, uuid } from "./workerOperation";
 
+export interface VersionOwner extends NoteOwner { multiple?: boolean }
 export type VersionMode = "update" | "undo";
 export interface VersionRow {
   versionId: string;
   createdBy: string;
   authorizedAtMs: number;
+  undoDepth?: number;
   kind: "create" | "archive" | VersionMode;
   state: "reviewable" | "unverified" | "retired";
 }
@@ -20,6 +23,7 @@ export interface VersionPage extends NoteOwner {
 }
 
 interface Decision extends NoteOwner {
+  retention?: Retention;
   versionId: string;
   createdBy: string;
   operationId: string;
@@ -47,11 +51,14 @@ export interface VersionReceipt extends Decision {
   titleChanged: false;
 }
 
-async function send<T extends NoteOwner>(target: NoteOwner, version: Record<string, unknown>, size: number) {
+async function send<T extends NoteOwner>(target: VersionOwner, version: Record<string, unknown>, size: number, reviewed?: Retention) {
   const { generation, subscriptionId } = target;
   if (!generation || !subscriptionId) throw new Error();
+  const owner = target.multiple === true
+    ? { type: "versionHistory", version, ...(reviewed ? { reviewed } : {}) }
+    : { type: "version", version };
   const result = await invoke<T>("orchestration_note_session", {
-    request: { generation, subscriptionId, owner: { type: "version", version } },
+    request: { generation, subscriptionId, owner },
   });
   if (!fields(result, size + 2) || result.generation !== generation || result.subscriptionId !== subscriptionId) {
     throw new Error();
@@ -59,15 +66,27 @@ async function send<T extends NoteOwner>(target: NoteOwner, version: Record<stri
   return result;
 }
 
-function validRow(row: VersionRow) {
-  return fields(row, 5) && uuid(row.versionId) && uuid(row.createdBy) && time(row.authorizedAtMs)
+export function canUndo(row: VersionRow) {
+  return row.state === "reviewable" && (row.undoDepth === undefined ? row.kind === "update" : row.undoDepth > 0);
+}
+
+function validRow(target: VersionOwner, row: VersionRow) {
+  if (!fields(row, target.multiple ? 6 : 5)) return false;
+  if (target.multiple) {
+    const depth = row.undoDepth;
+    if (depth === undefined || !Number.isSafeInteger(depth) || depth < 0 || depth > 4) return false;
+    if (row.state !== "reviewable" || row.kind === "create" || row.kind === "archive") {
+      if (depth !== 0) return false;
+    } else if ((row.kind === "update" && depth === 0) || (row.kind === "undo" && depth === 4)) return false;
+  } else if (Object.hasOwn(row, "undoDepth")) return false;
+  return uuid(row.versionId) && uuid(row.createdBy) && time(row.authorizedAtMs)
     && row.authorizedAtMs <= Date.now() && ["create", "archive", "update", "undo"].includes(row.kind)
     && ["reviewable", "retired", "unverified"].includes(row.state)
     && (row.kind === "create") === (row.versionId === row.createdBy)
     && !(row.kind === "archive" && row.state === "reviewable");
 }
 
-export async function noteVersions(target: NoteOwner, after?: string) {
+export async function noteVersions(target: VersionOwner, after?: string) {
   if (after !== undefined && !uuid(after)) throw new Error();
   const result = await send<VersionPage>(target, after ? { type: "history", after } : { type: "history" }, 3);
   if (result.status !== "versions" || !Array.isArray(result.items) || result.items.length > 10
@@ -75,42 +94,46 @@ export async function noteVersions(target: NoteOwner, after?: string) {
   const seen = new Set<string>();
   let last = Date.now();
   for (const row of result.items) {
-    if (!validRow(row) || seen.has(row.versionId) || row.versionId === after || row.authorizedAtMs > last) throw new Error();
+    if (!validRow(target, row) || seen.has(row.versionId) || row.versionId === after || row.authorizedAtMs > last) throw new Error();
     seen.add(row.versionId);
     last = row.authorizedAtMs;
   }
   return result;
 }
 
-function valid(target: NoteOwner, view: VersionView) {
-  return fields(view, 16) && view.generation === target.generation && view.subscriptionId === target.subscriptionId
+function valid(target: VersionOwner, view: VersionView) {
+  return fields(view, target.multiple ? 17 : 16) && view.generation === target.generation && view.subscriptionId === target.subscriptionId
     && uuid(view.review) && uuid(view.versionId) && uuid(view.operationId) && uuid(view.createdBy) && uuid(view.noteId)
     && ![view.versionId, view.createdBy, view.review].includes(view.operationId)
+    && ![view.versionId, view.createdBy].includes(view.review)
     && time(view.authorizedAtMs) && time(view.expiresAtMs) && view.authorizedAtMs <= view.expiresAtMs - 60_000
     && view.expiresAtMs > Date.now() && view.expiresAtMs - Date.now() <= 60_000
     && view.tag === "agent-public" && noteTitle(view.title) && noteBody(view.before)
     && typeof view.hasPrevious === "boolean" && (view.mode === "update" || (view.mode === "undo" && view.hasPrevious))
+    && (target.multiple ? validRetention(view) : !Object.hasOwn(view, "retention"))
     && ((view.status === "source" && view.mode === "update" && view.after === null)
       || (view.status === "review" && noteBody(view.after) && view.after !== view.before));
 }
 
-export async function openVersion(target: NoteOwner, row: VersionRow, mode: VersionMode) {
-  if (!validRow(row) || row.state !== "reviewable" || (mode === "undo" && row.kind !== "update")) throw new Error();
+export async function openVersion(target: VersionOwner, row: VersionRow, mode: VersionMode) {
+  if (!validRow(target, row) || row.state !== "reviewable" || (mode === "undo" && !canUndo(row))) throw new Error();
   const view = await send<VersionView>(target, {
     type: "read", versionId: row.versionId, createdBy: row.createdBy, mode, confirmed: true,
-  }, 14);
+  }, target.multiple ? 15 : 14);
   if (!valid(target, view) || view.mode !== mode || view.status !== (mode === "update" ? "source" : "review")
     || view.versionId !== row.versionId || view.createdBy !== row.createdBy || view.authorizedAtMs !== row.authorizedAtMs
-    || view.hasPrevious !== (row.kind === "update")) throw new Error();
+    || view.hasPrevious !== canUndo(row)
+    || (target.multiple && view.retention?.entries.length !== row.undoDepth)) throw new Error();
   return view;
 }
 
-export async function previewVersion(target: NoteOwner, source: VersionView, body: string) {
+export async function previewVersion(target: VersionOwner, source: VersionView, body: string) {
   if (!valid(target, source) || source.status !== "source" || !noteBody(body) || body === source.before) throw new Error();
   const view = await send<VersionView>(target, {
     type: "preview", versionId: source.versionId, review: source.review, body,
-  }, 14);
-  if (!valid(target, view) || view.status !== "review" || view.review === source.review || view.after !== body) throw new Error();
+  }, target.multiple ? 15 : 14);
+  if (!valid(target, view) || view.status !== "review" || view.review === source.review || view.after !== body
+    || !sameRetention(view.retention, source.retention)) throw new Error();
   for (const key of ["mode", "versionId", "createdBy", "authorizedAtMs", "expiresAtMs", "operationId",
     "title", "before", "noteId", "hasPrevious"] as const) {
     if (view[key] !== source[key]) throw new Error();
@@ -118,24 +141,24 @@ export async function previewVersion(target: NoteOwner, source: VersionView, bod
   return view;
 }
 
-export async function applyVersion(target: NoteOwner, view: VersionView) {
+export async function applyVersion(target: VersionOwner, view: VersionView) {
   if (!valid(target, view) || view.status !== "review") throw new Error();
   const { versionId, createdBy, operationId, review, mode } = view;
   const result = await send<VersionReceipt>(target, {
     type: "commit", versionId, createdBy, operationId, review, mode,
     confirmed: true, acknowledgePublic: true, acknowledgeHistory: true, editorIdle: true,
-  }, 13);
+  }, target.multiple ? 14 : 13, view.retention);
   for (const key of ["mode", "versionId", "createdBy", "operationId", "review", "noteId", "tag"] as const) {
     if (result[key] !== view[key]) throw new Error();
   }
   if (result.status !== (mode === "undo" ? "restored" : "updated") || result.previousKept !== (mode === "update")
-    || result.deleted !== false || result.titleChanged !== false || result.localOnly !== true
+    || !sameRetention(view.retention, result.retention) || result.deleted !== false || result.titleChanged !== false || result.localOnly !== true
     || !time(result.authorizedAtMs) || result.authorizedAtMs < view.expiresAtMs - 60_000
     || result.authorizedAtMs >= view.expiresAtMs || result.authorizedAtMs > Date.now()) throw new Error();
   return result;
 }
 
-export async function dismissVersion(target: NoteOwner, review: string) {
+export async function dismissVersion(target: VersionOwner, review: string) {
   if (!uuid(review)) throw new Error();
   const reply = await send<NoteOwner & { status: string; review: string }>(target, { type: "dismiss", review }, 2);
   if (reply.status !== "dismissed" || reply.review !== review) throw new Error();

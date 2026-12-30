@@ -338,3 +338,6 @@ async fn r661_content_and_relation_changes_clear_the_only_predecessor_even_after
 
 #[path = "version_edges.rs"]
 mod edges;
+
+#[path = "history_tests.rs"]
+mod history_tests;

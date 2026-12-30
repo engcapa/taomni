@@ -147,4 +147,63 @@ mod tests {
             .unwrap();
         assert!(!remove_predecessors(&db).unwrap());
     }
+
+    #[test]
+    fn r836_notes_backup_scrubs_all_visible_and_expired_slots_without_reactivating_the_original_note()
+     {
+        use crate::notes::db::CreateNoteInput;
+        let source = Connection::open_in_memory().unwrap();
+        db::init_db(&source).unwrap();
+        let note = db::create_note(
+            &source,
+            &CreateNoteInput {
+                title: Some("Workshop summary".into()),
+                body: Some("Current public paragraphs".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let hidden = [
+            "Private local slot four",
+            "Private local slot three",
+            "Private local slot two",
+            "Private local slot one",
+        ];
+        let all = hidden.join("");
+        source
+            .execute(
+                "INSERT INTO note_owner_copies(operation_id,note_id,tag_id,binding,touched,
+                 revision_id,revision_binding,revision_open,revision_body)
+             VALUES('creation',?1,'tag','original',1,'current','paired',1,?2)",
+                rusqlite::params![note.id, all],
+            )
+            .unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("portable.db");
+        let context = SnapshotContext::default();
+        crate::backup::snapshot_context::hot_backup_conn(&source, &path, &context).unwrap();
+        scrub(&path, &context).unwrap();
+        scrub(&path, &context).unwrap();
+        let copy = Connection::open(&path).unwrap();
+        assert_eq!(
+            db::get_note(&copy, &note.id).unwrap().unwrap().body,
+            note.body
+        );
+        assert!(copy.query_row("SELECT touched=1 AND revision_open=0 AND revision_body IS NULL
+             AND revision_id IS NULL AND revision_binding IS NULL FROM note_owner_copies WHERE operation_id='creation'",
+             [],|r|r.get::<_,bool>(0)).unwrap());
+        drop(copy);
+        let raw = std::fs::read(&path).unwrap();
+        for private in hidden {
+            assert!(!raw.windows(private.len()).any(|s| s == private.as_bytes()));
+        }
+        assert_eq!(
+            source
+                .query_row("SELECT revision_body FROM note_owner_copies", [], |r| {
+                    r.get::<_, String>(0)
+                })
+                .unwrap(),
+            all
+        );
+    }
 }

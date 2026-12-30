@@ -2,6 +2,9 @@
 //! No task, note ID, title, arbitrary SQL or remote action is accepted.
 use super::*;
 use crate::notes::db::NoteItem;
+#[path = "history.rs"]
+mod predecessors;
+pub(super) use predecessors::Projection;
 mod ledger;
 mod receipt;
 
@@ -59,6 +62,7 @@ impl Command {
 struct Pending {
     db: Database,
     base: receipt::Current,
+    multiple: bool,
     mode: Mode,
     proposed: Option<Zeroizing<String>>,
     operation: String,
@@ -84,7 +88,13 @@ impl Pending {
         }
         self.db.current(ctx)
     }
-    fn inspect(ctx: &Context<'_>, version: &str, created_by: &str, mode: Mode) -> Result<Self> {
+    fn inspect(
+        ctx: &Context<'_>,
+        version: &str,
+        created_by: &str,
+        mode: Mode,
+        multiple: bool,
+    ) -> Result<Self> {
         if !(ctx.docked)() || !uuid(version) || !uuid(created_by) {
             return Err(denied());
         }
@@ -94,18 +104,21 @@ impl Pending {
         let base = {
             let store = ctx.owner.store_guard()?;
             permit(&store, ctx.epoch, started)?;
-            receipt::read(&db, &store, version, ctx.epoch)?
+            receipt::read(&db, &store, version, ctx.epoch, multiple)?
         };
         if base.decision.created_by() != created_by {
             return Err(denied());
         }
         let proposed = match mode {
             Mode::Update => None,
-            Mode::Undo => Some(base.prior.as_ref().ok_or_else(denied)?.clone()),
+            Mode::Undo => Some(Zeroizing::new(
+                base.copies.previous().ok_or_else(denied)?.to_owned(),
+            )),
         };
         Ok(Self {
             db,
             base,
+            multiple,
             mode,
             proposed,
             operation: Uuid::new_v4().to_string(),
@@ -134,8 +147,10 @@ impl Pending {
         }
         let store = ctx.owner.store_guard()?;
         permit(&store, self.epoch, self.started)?;
-        let current = receipt::read(&self.db, &store, version, self.epoch)?;
-        if current.decision.binding()? != self.base.decision.binding()? {
+        let current = receipt::read(&self.db, &store, version, self.epoch, self.multiple)?;
+        if current.decision.binding()? != self.base.decision.binding()?
+            || current.copies.raw() != self.base.copies.raw()
+        {
             return Err(denied());
         }
         self.proposed = Some(body);
@@ -145,15 +160,18 @@ impl Pending {
     }
     fn show(self, ctx: &Context<'_>, slot: &Slot) -> Result<Value> {
         self.live(ctx)?;
-        let view = json!({
+        let mut view = json!({
             "status":if self.proposed.is_none(){"source"}else{"review"},
             "versionId":self.base.decision.id(),"createdBy":self.base.decision.created_by(),
             "authorizedAtMs":self.base.decision.at(),"mode":self.mode,"review":self.review,
             "operationId":self.operation,"expiresAtMs":self.started+TTL,
             "noteId":self.base.note.id,"title":self.base.note.title,"before":self.base.note.body,
-            "after":self.proposed.as_ref().map(|s|s.as_str()),"hasPrevious":self.base.prior.is_some(),
+            "after":self.proposed.as_ref().map(|s|s.as_str()),"hasPrevious":self.base.copies.previous().is_some(),
             "tag":"agent-public"
         });
+        if let Some(projection) = self.projection()? {
+            view["retention"] = json!(projection);
+        }
         let token = self.review.clone();
         let deadline = tokio::time::Instant::from_std(self.until);
         ctx.publish(|| {
@@ -208,13 +226,15 @@ impl Pending {
             self.db.current(ctx)?;
             receipt::verify(&self, &store, &grant, text)?;
         }
-        Ok(
-            json!({"status":if self.mode==Mode::Undo{"restored"}else{"updated"},
+        let mut result = json!({"status":if self.mode==Mode::Undo{"restored"}else{"updated"},
             "mode":self.mode,"review":self.review,"operationId":self.operation,
             "versionId":self.base.decision.id(),"createdBy":self.base.decision.created_by(),
             "noteId":self.base.note.id,"authorizedAtMs":grant.at,"previousKept":self.mode==Mode::Update,
-            "tag":"agent-public","localOnly":true,"deleted":false,"titleChanged":false}),
-        )
+            "tag":"agent-public","localOnly":true,"deleted":false,"titleChanged":false});
+        if let Some(projection) = self.projection()? {
+            result["retention"] = json!(projection);
+        }
+        Ok(result)
     }
 }
 
@@ -231,20 +251,32 @@ impl Slot {
             *current = None;
         }
     }
-    fn take(&self, ctx: &Context<'_>, review: &str) -> Result<Pending> {
+    fn take(&self, ctx: &Context<'_>, review: &str, multiple: bool) -> Result<Pending> {
         let mut locked = self.0.lock().map_err(|_| denied())?;
         if !locked.as_ref().is_some_and(|p| {
-            p.review == review && p.subscription == ctx.subscription && p.epoch == ctx.epoch
+            p.multiple == multiple
+                && p.review == review
+                && p.subscription == ctx.subscription
+                && p.epoch == ctx.epoch
         }) {
             return Err(denied());
         }
         locked.take().ok_or_else(denied)
     }
-    pub fn execute(&self, ctx: &Context<'_>, command: Command) -> Result<Value> {
+    pub fn execute(
+        &self,
+        ctx: &Context<'_>,
+        command: Command,
+        multiple: bool,
+        reviewed: Option<Projection>,
+    ) -> Result<Value> {
+        if reviewed.is_some() && (!multiple || !matches!(&command, Command::Commit { .. })) {
+            return Err(denied());
+        }
         match command {
             Command::History { after } => {
                 self.clear();
-                ledger::history(ctx, after.as_deref())
+                ledger::history(ctx, after.as_deref(), multiple)
             }
             Command::Read {
                 version_id,
@@ -256,18 +288,18 @@ impl Slot {
                 if !confirmed {
                     return Err(denied());
                 }
-                Pending::inspect(ctx, &version_id, &created_by, mode)?.show(ctx, self)
+                Pending::inspect(ctx, &version_id, &created_by, mode, multiple)?.show(ctx, self)
             }
             Command::Preview {
                 version_id,
                 review,
                 body,
             } => self
-                .take(ctx, &review)?
+                .take(ctx, &review, multiple)?
                 .preview(ctx, &version_id, Zeroizing::new(body))?
                 .show(ctx, self),
             Command::Dismiss { review } => {
-                self.take(ctx, &review)?;
+                self.take(ctx, &review, multiple)?;
                 Ok(json!({"status":"dismissed","review":review}))
             }
             Command::Commit {
@@ -281,7 +313,7 @@ impl Slot {
                 acknowledge_history,
                 editor_idle,
             } => {
-                let current = self.take(ctx, &review)?;
+                let current = self.take(ctx, &review, multiple)?;
                 if !confirmed
                     || !acknowledge_public
                     || !acknowledge_history
@@ -291,6 +323,7 @@ impl Slot {
                     || current.mode != mode
                     || current.operation != operation_id
                     || current.proposed.is_none()
+                    || current.projection()? != reviewed
                 {
                     return Err(denied());
                 }

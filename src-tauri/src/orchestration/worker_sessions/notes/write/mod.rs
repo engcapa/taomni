@@ -57,6 +57,10 @@ enum Command {
     Version {
         version: versions::Command,
     },
+    VersionHistory {
+        version: versions::Command,
+        reviewed: Option<versions::Projection>,
+    },
     History {
         after: Option<String>,
     },
@@ -316,7 +320,10 @@ impl Request {
     // that can currently host a Notes editor. Preserve the original
     // creation and archive rules, which only exclude floating Notes.
     pub(crate) fn sole_editor(&self) -> bool {
-        matches!(&self.owner, Command::Version { .. })
+        matches!(
+            &self.owner,
+            Command::Version { .. } | Command::VersionHistory { .. }
+        )
     }
 
     pub(crate) fn apply(
@@ -343,14 +350,21 @@ impl Request {
         let _serial = slot.serial.try_lock().map_err(|_| denied())?;
         ctx.live()?;
         match &self.owner {
-            Command::Version { version } if version.starts() => slot.clear_original(),
+            Command::Version { version } | Command::VersionHistory { version, .. }
+                if version.starts() =>
+            {
+                slot.clear_original()
+            }
             Command::History { .. } | Command::Draft { .. } | Command::ReviewArchive { .. } => {
                 slot.version.clear()
             }
             _ => {}
         }
         let mut response = match self.owner {
-            Command::Version { version } => slot.version.execute(&ctx, version)?,
+            Command::Version { version } => slot.version.execute(&ctx, version, false, None)?,
+            Command::VersionHistory { version, reviewed } => {
+                slot.version.execute(&ctx, version, true, reviewed)?
+            }
 
             Command::History { after } => {
                 slot.clear();

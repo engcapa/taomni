@@ -7,6 +7,7 @@ asr::models::staging::tests::r706_successful_import_never_retires_the_chosen_sou
 backup::engine::history::r711_only_exact_history_archive_names_can_be_removed_as_backup_items
 backup::engine::note_versions::tests::r661_backup_legacy_and_unknown_receipt_shapes_never_guess_hidden_columns
 backup::engine::note_versions::tests::r661_notes_backup_omits_predecessors_and_never_rearms_an_archive
+backup::engine::note_versions::tests::r836_notes_backup_scrubs_all_visible_and_expired_slots_without_reactivating_the_original_note
 backup::plugins::contracts::calendar_tests::r576_device_calendar_stays_out_of_live_offline_and_rollback_inventories
 backup::plugins::contracts::calendar_tests::r576_older_restores_cannot_inject_local_calendar_or_its_sidecars
 backup::restore::journal::agent_copies::commit_record::tests::r711_commit_record_is_only_a_digest_of_the_authorized_bytes_and_is_not_an_archive_target
@@ -383,6 +384,18 @@ orchestration::worker_sessions::notes::write::tests::version_tests::edges::r661_
 orchestration::worker_sessions::notes::write::tests::version_tests::edges::r661_missing_ancestor_evidence_cross_profile_changed_backup_or_title_ambiguity_cannot_authorize_undo
 orchestration::worker_sessions::notes::write::tests::version_tests::edges::r661_monotonic_deadline_rejects_both_source_and_final_review_without_moving_the_ordinary_body
 orchestration::worker_sessions::notes::write::tests::version_tests::edges::r661_unrelated_sqlite_commit_changed_back_busy_writer_or_replaced_db_rejects_old_decisions
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::edges::r836_conflict_or_ordinary_aba_retires_the_entire_chain_and_never_restores_archive_permission
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::edges::r836_interrupted_authorization_is_distinct_from_an_applied_step_and_cannot_retry_after_reopen
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::edges::r836_only_the_main_owner_may_supply_a_bounded_per_step_confirmation
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::edges::r836_owner_checks_every_retained_slot_and_never_accepts_an_arbitrary_historical_target
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::edges::r836_portable_agent_backup_contains_no_reusable_history_grants_body_or_pending_decision
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::edges::r836_reopening_rechecks_each_original_audit_raw_segment_and_parent_even_if_the_last_body_matches
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::edges::r836_stale_window_profile_subscription_and_vault_decisions_cannot_move_a_history_cursor
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::r836_capacity_discards_only_reviewed_oldest_whole_bodies_without_splitting_utf8
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::r836_each_step_restores_only_its_immediate_predecessor_under_a_fresh_owner_decision
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::r836_exact_legacy_undo_is_imported_once_without_inventing_a_discarded_revision
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::r836_history_metadata_and_audit_match_each_distinct_decision_without_exposing_note_text
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::r836_undo_then_edit_preserves_only_the_current_chain_including_authorized_aba
 orchestration::worker_sessions::notes::write::tests::version_tests::r661_approval_is_bound_to_the_source_role_owner_and_independent_disclosures
 orchestration::worker_sessions::notes::write::tests::version_tests::r661_content_and_relation_changes_clear_the_only_predecessor_even_after_same_second_aba
 orchestration::worker_sessions::notes::write::tests::version_tests::r661_private_plaintext_controls_arbitrary_ids_and_old_session_modes_cannot_rewrite_notes

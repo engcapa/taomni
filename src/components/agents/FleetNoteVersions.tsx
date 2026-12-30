@@ -1,9 +1,9 @@
-import { FileClock } from "lucide-react";
+import { FileClock, History } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useLocale, useT } from "../../lib/i18n";
 import { noteBody, type NoteOwner } from "../../lib/orchestration/noteOwner";
 import {
-  applyVersion, dismissVersion, noteVersions, openVersion, previewVersion,
+  applyVersion, canUndo, dismissVersion, noteVersions, openVersion, previewVersion,
   type VersionMode, type VersionPage, type VersionReceipt, type VersionView,
 } from "../../lib/orchestration/noteVersion";
 import { publishNotesChange, subscribeNotesChanges } from "../../lib/notes/notesChanges";
@@ -16,8 +16,10 @@ import { useVaultStore as vault } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
 import { Modal } from "../ui/Modal";
+import { NoteRetentionReview } from "./NoteRetentionReview";
 
 interface Target extends NoteOwner {
+  multiple: boolean;
   epoch: number;
   opener: HTMLElement;
 }
@@ -27,6 +29,7 @@ function matches(target: Target) {
   const v = vault.getState();
   return s.generation === target.generation && s.subscriptionId === target.subscriptionId
     && !s.loading && s.connected && s.windowLabel === "main" && s.capabilities.includes("notes.ownerVersion")
+    && (!target.multiple || (s.capabilities.includes("notes.ownerHistory") && s.capabilities.includes("notes.ownerWrite")))
     && target.epoch === v.securityEpoch && v.state === "unlocked" && !v.transitionPending && !v.requiresUnlock;
 }
 
@@ -37,18 +40,25 @@ export function FleetNoteVersions() {
   const generation = fleet((s) => s.generation);
   const subscriptionId = fleet((s) => s.subscriptionId);
   const allowed = fleet((s) => s.windowLabel === "main" && s.connected && !s.loading && s.capabilities.includes("notes.ownerVersion"));
+  const historyAllowed = fleet((s) => s.capabilities.includes("notes.ownerHistory") && s.capabilities.includes("notes.ownerWrite"));
   const [target, setTarget] = useState<Target>();
   useLayoutEffect(() => {
     if (target && !matches(target)) setTarget(undefined);
-  }, [target, epoch, unlocked, generation, subscriptionId, allowed]);
+  }, [target, epoch, unlocked, generation, subscriptionId, allowed, historyAllowed]);
   if (!allowed || !generation || !subscriptionId || !unlocked) return null;
   return <>
     <IconButton data-testid="fleet-note-version-open" label={t("orchestration.noteVersionOpen")}
       className="taomni-btn px-1.5 py-1"
-      onClick={(e) => setTarget({ epoch, generation, subscriptionId, opener: e.currentTarget })}>
+      onClick={(e) => setTarget({ epoch, generation, subscriptionId, multiple: false, opener: e.currentTarget })}>
       <FileClock className="size-3.5" />
     </IconButton>
-    {target && matches(target) && <Versions target={target} close={() => setTarget(undefined)} />}
+    {historyAllowed && <IconButton data-testid="fleet-note-history-open" label={t("orchestration.noteHistoryOpen")}
+      className="taomni-btn px-1.5 py-1"
+      onClick={(e) => setTarget({ epoch, generation, subscriptionId, multiple: true, opener: e.currentTarget })}>
+      <History className="size-3.5" />
+    </IconButton>}
+    {target && matches(target) && <Versions key={target.multiple ? "history" : "version"}
+      target={target} close={() => setTarget(undefined)} />}
   </>;
 }
 
@@ -203,7 +213,7 @@ function Versions({ target, close }: { target: Target; close: () => void }) {
     }
     const observed = editorGeneration();
     const reads = action === "update" || action === "undo";
-    if (reads && (!consent || !selected || (action === "undo" && selected.kind !== "update"))) return;
+    if (reads && (!consent || !selected || (action === "undo" && !canUndo(selected)))) return;
     if (action === "commit" && (!consent || !historyAccepted || view?.status !== "review")) return;
     if ((reads || action === "preview" || action === "commit") && (observed === null
       || (!reads && (!view || prior.current?.view !== view || prior.current.observed !== observed
@@ -263,7 +273,7 @@ function Versions({ target, close }: { target: Target; close: () => void }) {
   };
 
   return (
-    <Modal title={t("orchestration.noteVersionOpen")} testId="fleet-note-version-modal" returnFocus={target.opener}
+    <Modal title={t(target.multiple ? "orchestration.noteHistoryOpen" : "orchestration.noteVersionOpen")} testId="fleet-note-version-modal" returnFocus={target.opener}
       initialFocus='[data-testid="fleet-note-version-history"]' onCancel={leave} closeLabel={t("orchestration.noteOwnerClose")}
       footer={<div className="flex flex-wrap gap-2">
         <Button data-testid="fleet-note-version-close" ref={cancel} disabled={pending === "commit"} onClick={leave}>
@@ -289,27 +299,38 @@ function Versions({ target, close }: { target: Target; close: () => void }) {
           {page && <>
             <Button data-testid="fleet-note-version-edit" disabled={!!pending || !consent || !selected}
               busy={pending === "update"} onClick={() => void act("update")}>{t("orchestration.noteVersionEdit")}</Button>
-            <Button data-testid="fleet-note-version-undo" disabled={!!pending || !consent || selected?.kind !== "update"}
+            <Button data-testid="fleet-note-version-undo" disabled={!!pending || !consent || !selected || !canUndo(selected)}
               busy={pending === "undo"} onClick={() => void act("undo")}>{t("orchestration.noteVersionUndo")}</Button>
           </>}
         </>}
       </div>}>
       <div className="space-y-3 break-words text-xs leading-relaxed">
         <p data-testid="fleet-note-version-scope">{t("orchestration.noteVersionScope")}</p>
-        <p data-testid="fleet-note-version-limits">{t("orchestration.noteVersionLimits")}</p>
+        <p data-testid="fleet-note-version-limits">
+          {t(target.multiple ? "orchestration.noteHistoryLimits" : "orchestration.noteVersionLimits")}
+        </p>
+        {target.multiple && <p data-testid="fleet-note-history-boundary" className="text-ui-warning">
+          {t("orchestration.noteHistoryBoundary")}
+        </p>}
         {problem && <p data-testid="fleet-note-version-error" id={uid} role="alert">{t(failures[problem])}</p>}
         {unknown && <p data-testid="fleet-note-version-unknown" role="alert" className="break-all select-text">
           {t("orchestration.noteOwnerUncertain", { op: unknown })}</p>}
         {receipt && <p data-testid="fleet-note-version-receipt" role="status" className="break-all select-text">
-          {t(receipt.status === "updated" ? "orchestration.noteVersionUpdatedReceipt" : "orchestration.noteVersionRestoredReceipt",
-            { op: receipt.operationId, time: time(receipt.authorizedAtMs) })}
+          {receipt.retention
+            ? t(receipt.status === "updated" ? "orchestration.noteHistoryUpdatedReceipt" : "orchestration.noteHistoryUndoReceipt",
+              { op: receipt.operationId, time: time(receipt.authorizedAtMs),
+                count: receipt.retention.nextCount, bytes: receipt.retention.nextBytes })
+            : t(receipt.status === "updated" ? "orchestration.noteVersionUpdatedReceipt" : "orchestration.noteVersionRestoredReceipt",
+              { op: receipt.operationId, time: time(receipt.authorizedAtMs) })}
         </p>}
         {!view && page && <>
-          <p>{t("orchestration.noteVersionRows")}</p>
+          <p>{t(target.multiple ? "orchestration.noteHistoryRows" : "orchestration.noteVersionRows")}</p>
           {!page.items.length ? <p role="status" data-testid="fleet-note-version-empty">{t("orchestration.noteOwnerEmpty")}</p> : <>
             <ul data-testid="fleet-note-version-rows" className="space-y-2 break-all select-text">
               {page.items.map((row) => <li key={row.versionId}>
                 {time(row.authorizedAtMs)} · {t(kinds[row.kind])} · {t(states[row.state])} · {row.versionId}
+                {row.state === "reviewable" && row.undoDepth !== undefined &&
+                  <p>{t("orchestration.noteHistoryAvailable", { count: row.undoDepth })}</p>}
               </li>)}
             </ul>
             <label className="block">{t("orchestration.noteVersionChoice")}
@@ -322,6 +343,8 @@ function Versions({ target, close }: { target: Target; close: () => void }) {
             </label>
           </>}
         </>}
+        {selected && !view && selected.undoDepth !== undefined &&
+          <p data-testid="fleet-note-history-depth" role="status">{t("orchestration.noteHistoryAvailable", { count: selected.undoDepth })}</p>}
         {selected && !view && <label className="flex min-h-6 items-start gap-2">
           <input data-testid="fleet-note-version-read" className="taomni-checkbox" type="checkbox"
             checked={consent} disabled={!!pending} onChange={(e) => setConsent(e.target.checked)} />
@@ -335,6 +358,7 @@ function Versions({ target, close }: { target: Target; close: () => void }) {
             <p>{t("orchestration.noteVersionBefore")}</p>
             <p className="whitespace-pre-wrap break-words">{view.before}</p>
           </div>
+          {view.retention && <NoteRetentionReview retention={view.retention} undo={view.mode === "undo"} time={time} />}
           {view.status === "source" ? (
             <label className="block">{t("orchestration.noteVersionDraft")}
               <textarea className="taomni-input w-full resize-y" data-testid="fleet-note-version-body"
@@ -362,7 +386,9 @@ function Versions({ target, close }: { target: Target; close: () => void }) {
             <label className="flex min-h-6 items-start gap-2">
               <input data-testid="fleet-note-version-backup" className="taomni-checkbox" type="checkbox"
                 checked={historyAccepted} disabled={!!pending} onChange={(e) => setHistoryAccepted(e.target.checked)} />
-              {t(view.mode === "undo" ? "orchestration.noteVersionUndoBackup" : "orchestration.noteVersionBackup")}
+              {t(view.retention
+                ? view.mode === "undo" ? "orchestration.noteHistoryUndoConsent" : "orchestration.noteHistoryKeepConsent"
+                : view.mode === "undo" ? "orchestration.noteVersionUndoBackup" : "orchestration.noteVersionBackup")}
             </label>
           </>}
         </>}

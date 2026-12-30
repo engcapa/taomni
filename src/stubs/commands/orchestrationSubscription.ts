@@ -167,7 +167,8 @@ export function subscriptionFixture(
     ...(fixture === "dev-profiles" ? { windowLabel: "main", capabilities: ["session.devBrowser"] } : {}),
     ...(fixture === "note-owner" ? {
       windowLabel: "main", capabilities: new URLSearchParams(window.location.search).get("versions") === "1"
-        ? ["notes.ownerWrite", "notes.ownerVersion"] : ["notes.ownerWrite"],
+        ? ["notes.ownerWrite", "notes.ownerVersion", ...(new URLSearchParams(window.location.search).get("versionHistory") === "1"
+          ? ["notes.ownerHistory"] : [])] : ["notes.ownerWrite"],
     } : {}),
     ...(fixture === "usage-import" ? { windowLabel: "main", capabilities: ["usage.import.progress", "usage.import.source", "usage-ledger"] } : {}),
     ...(fixture === "sub-coordinator" ? { windowLabel: "main",

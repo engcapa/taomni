@@ -1,6 +1,8 @@
-//! Only the original untouched version may be archived. A separately
-//! authorized revision has a single recoverable predecessor. Every write,
-//! even an ABA through an old client, retires both kinds of authority.
+//! Only the original untouched version may be archived. The revision
+//! receipt can keep one prior body or a bounded sequence, with each
+//! boundary verified by the original owner's separate local decisions.
+//! Every ordinary write, even an ABA through an old client, retires both
+//! kinds of authority and discards the entire sequence.
 use rusqlite::{Connection, Result};
 
 fn inventory(db: &Connection) -> Result<Vec<(String, String)>> {
@@ -51,7 +53,7 @@ fn install(db: &Connection) -> Result<()> {
         }
     }
     // Existing touched receipts stay retired. Nothing gains a revision by
-    // upgrade. No earlier body survives an ordinary edit or an exact undo.
+    // upgrade. No earlier body survives an ordinary edit.
     db.execute_batch(
         "ALTER TABLE note_owner_copies ADD COLUMN revision_id TEXT;
          ALTER TABLE note_owner_copies ADD COLUMN revision_binding TEXT;

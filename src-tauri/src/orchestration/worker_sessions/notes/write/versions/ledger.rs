@@ -6,6 +6,7 @@ use rusqlite::params;
 const KEY: &str = "notes.owner.version.v1.";
 const ORIGINAL: &str = "notes.owner.v1.";
 const POLICY: &str = "notes.owner.version.v1";
+const HISTORY_POLICY: &str = "notes.owner.version.v2";
 
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -20,6 +21,10 @@ pub(super) struct Record {
     pub at: i64,
     pub scope: String,
     pub version: String,
+    // The v1 preimage remains unchanged. The bounded v2 descriptor
+    // contains IDs and lengths only, never a body or a path.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub history: Option<predecessors::Archive>,
 }
 
 pub(super) fn version(id: &str, note: &NoteItem) -> Result<String> {
@@ -37,8 +42,15 @@ impl Record {
     fn key(&self) -> String {
         format!("{KEY}{}", self.operation)
     }
+    fn policy(&self) -> &'static str {
+        if self.history.is_some() {
+            HISTORY_POLICY
+        } else {
+            POLICY
+        }
+    }
     pub fn binding(&self) -> Result<String> {
-        digest(&(POLICY, self))
+        digest(&(self.policy(), self))
     }
     fn audit(&self) -> Result<String> {
         Ok(json!({"action":"notes.write","local":true,"kind":self.mode,
@@ -61,7 +73,7 @@ impl Record {
             .execute(
                 "INSERT INTO audit_log(operation_id,actor,policy,decision,result,created_at)
           VALUES(?1,'desktop:main',?2,'authorized',?3,?4)",
-                params![self.operation, POLICY, self.audit()?, self.at],
+                params![self.operation, self.policy(), self.audit()?, self.at],
             )
             .map_err(|_| denied())?;
         let decision = Decision::load(store, &self.scope, &self.operation)?;
@@ -93,13 +105,16 @@ impl Record {
         {
             return Err(denied());
         }
+        if let Some(archive) = &saved.history {
+            archive.validate()?;
+        }
         let paired: bool = store
             .conn
             .query_row(
                 "SELECT (SELECT count(*) FROM audit_log WHERE operation_id=?1)=1
                AND EXISTS(SELECT 1 FROM audit_log WHERE operation_id=?1 AND actor='desktop:main'
                AND policy=?2 AND decision='authorized' AND result=?3 AND created_at=?4)",
-                params![id, POLICY, saved.audit()?, at],
+                params![id, saved.policy(), saved.audit()?, at],
                 |r| r.get(0),
             )
             .map_err(|_| denied())?;
@@ -174,14 +189,26 @@ impl Decision {
             Self::Revision(r) => Ok(version(&r.operation, note)? == r.version),
         }
     }
+    pub fn tracked(&self) -> bool {
+        matches!(self,Self::Revision(r) if r.history.is_some())
+    }
+    pub fn depth(&self) -> usize {
+        match self {
+            Self::Revision(r) => r.history.as_ref().map_or(
+                usize::from(r.mode == Mode::Update),
+                predecessors::Archive::count,
+            ),
+            _ => 0,
+        }
+    }
     pub fn can_undo(&self) -> bool {
-        matches!(self,Self::Revision(r) if r.mode==Mode::Update)
+        self.depth() > 0
     }
 }
 
 // Show every decision, including a permission that never acquired a
 // matching Notes receipt. No unpaired result is presented as an effect.
-pub(super) fn history(ctx: &Context<'_>, after: Option<&str>) -> Result<Value> {
+pub(super) fn history(ctx: &Context<'_>, after: Option<&str>, multiple: bool) -> Result<Value> {
     let db = Database::open(ctx)?;
     let store = ctx.owner.store_guard()?;
     let cursor = after
@@ -211,9 +238,20 @@ pub(super) fn history(ctx: &Context<'_>, after: Option<&str>) -> Result<Value> {
         if decision.key() != *key {
             return Err(denied());
         }
-        let state = receipt::status(&db, &store, &decision)?;
-        items.push(json!({"versionId":id,"createdBy":decision.created_by(),
-            "authorizedAtMs":decision.at(),"kind":decision.kind(),"state":state}));
+        let mut state = receipt::status(&db, &store, &decision)?;
+        if !multiple && decision.tracked() && state == "reviewable" {
+            state = "unverified";
+        }
+        let mut row = json!({"versionId":id,"createdBy":decision.created_by(),
+            "authorizedAtMs":decision.at(),"kind":decision.kind(),"state":state});
+        if multiple {
+            row["undoDepth"] = json!(if state == "reviewable" {
+                decision.depth()
+            } else {
+                0
+            });
+        }
+        items.push(row);
     }
     db.current(ctx)?;
     Ok(json!({"status":"versions","items":items,"more":keys.len()>10}))

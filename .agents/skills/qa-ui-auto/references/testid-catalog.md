@@ -4745,6 +4745,14 @@
 - `[data-testid="fleet-dev-empty"]` — display [optional] — F-WS-6.fleet-dev-empty
 - `[data-testid="fleet-dev-uncertain"]` — display [optional] — F-WS-6.fleet-dev-uncertain
 - `[data-testid="fleet-dev-receipt"]` — display [optional] — F-WS-6.fleet-dev-receipt
+- `[data-testid="fleet-note-history-open"]` — interactive [optional] — F-WS-6.fleet-note-history-open
+- `[data-testid="fleet-note-history-boundary"]` — display [optional] — F-WS-6.fleet-note-history-boundary
+- `[data-testid="fleet-note-history-depth"]` — display [optional] — F-WS-6.fleet-note-history-depth
+- `[data-testid="fleet-note-history-plan"]` — display [optional] — F-WS-6.fleet-note-history-plan
+- `[data-testid="fleet-note-history-list"]` — display [optional] — F-WS-6.fleet-note-history-list
+- `[data-testid="fleet-note-history-target"]` — display [optional] — F-WS-6.fleet-note-history-target
+- `[data-testid="fleet-note-history-counts"]` — display [optional] — F-WS-6.fleet-note-history-counts
+- `[data-testid="fleet-note-history-evicted"]` — display [optional] — F-WS-6.fleet-note-history-evicted
 - `[data-testid="fleet-note-version-open"]` — interactive [optional] — F-WS-6.fleet-note-version-open
 - `[data-testid="fleet-note-version-modal"]` — display [optional] — F-WS-6.fleet-note-version-modal
 - `[data-testid="fleet-note-version-close"]` — interactive [optional] — F-WS-6.fleet-note-version-close
