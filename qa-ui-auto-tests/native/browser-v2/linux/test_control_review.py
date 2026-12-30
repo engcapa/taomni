@@ -38,6 +38,8 @@ def complete(host=True):
         "baseline": {"filters": 1, "capable": False, "noNewPrivileges": True,
                      "uidMatches": True, "gidMatches": True},
         "controlLimitMs": CONTROL_MS, "heartbeatLimitMs": HEARTBEAT_MS, "phase": "closed",
+        "offlineProfile": {"readOnlyFiles": 2, "hosts": "files", "desktopModules": 0},
+        "endProfile": {"readOnlyFiles": 2, "hosts": "files", "desktopModules": 0},
         "startTraffic": no_traffic(), "decisionTraffic": no_traffic(), "endTraffic": no_traffic(),
         "blankWindow": True, "onlyLoopback": True, "fixtureReleased": True, "exitCode": 0,
         "residueAfterCleanup": [], "residueBeforeCleanup": [], "forcedOwnerCleanup": False,

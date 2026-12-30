@@ -13,6 +13,7 @@ import tempfile
 
 from build_candidate import HERE
 from offline_traffic import calibrated
+import offline_profile
 from control_review import authorized_release, review, save_frames
 from control_scenarios import accepted, actions
 from distribution import digest, regular, require
@@ -57,7 +58,7 @@ def private_mounts(root: Path) -> list[str]:
     harness.mkdir(mode=0o700)
     state = root / "state"
     state.mkdir(mode=0o700)
-    for name in ("control.py", "offline_traffic.py", "control_channels.py", "control_clock.py", "control_history.py",
+    for name in ("control.py", "offline_profile.py", "offline_traffic.py", "control_channels.py", "control_clock.py", "control_history.py",
                  "control_loss.py", "control_outcomes.py", "control_spawn.py", "control_spawn_check.py",
                  "control_targets.py", "control_diagnostics.py", "launch_evidence.py",
                  "control_scenarios.py", "control_review.py", "thread_evidence.py",
@@ -73,7 +74,7 @@ def private_mounts(root: Path) -> list[str]:
         path = root / name
         path.write_text(content, encoding="utf-8")
         args.extend(["--ro-bind", str(path), "/etc/" + name])
-    return args
+    return [*args, *offline_profile.mounts(root)]
 
 
 def check_harness() -> dict:
@@ -133,6 +134,8 @@ print('Verified live system mappings', len(snapshot['systemFiles']))
 x11_selfcheck.run()
 control_loss.check_harness()
 import offline_traffic
+import offline_profile
+offline_profile.check_names()
 import json
 with Path("/run/taomni-cef-qa/loopback.json").open("x") as stream:
     json.dump(offline_traffic.check_harness(), stream)

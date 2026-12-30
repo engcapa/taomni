@@ -12,6 +12,7 @@ from control_history import no_child_usage
 from control_clock import CONTROL_MS, HEARTBEAT_MS
 import launch_evidence
 import offline_traffic
+import offline_profile
 from mapped_system import consistent
 from sandbox_observer import blockers, require
 from x11_surface import HEIGHT, WIDTH
@@ -62,6 +63,8 @@ def admission_evidence(result: dict) -> list[str]:
     reasons = set(process_evidence(result))
     reasons.update(refusals(result.get("startupDiagnostics")))
     reasons.update(launch_evidence.refusals(result))
+    if not offline_profile.valid(result.get("offlineProfile")):
+        reasons.add("invalid-offline-profile")
     if not all(offline_traffic.silent(result.get(field)) for field in ("startTraffic", "decisionTraffic")):
         reasons.add("pre-navigation-traffic-or-gap")
     base = result["baseline"]
@@ -192,6 +195,8 @@ def process_evidence(result: dict) -> list[str]:
 def review(result: dict) -> list[str]:
     reasons = set(admission_evidence(result))
     reasons.update(refusals(result.get("finalDiagnostics")))
+    if not offline_profile.valid(result.get("endProfile")):
+        reasons.add("shutdown-offline-profile")
     if not offline_traffic.silent(result.get("endTraffic")):
         reasons.add("shutdown-traffic-or-gap")
     reasons.update(launch_evidence.refusals(result, final=True))

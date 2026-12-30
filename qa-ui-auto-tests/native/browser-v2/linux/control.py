@@ -16,6 +16,7 @@ import time
 
 import control_diagnostics as diagnostics
 import offline_traffic
+import offline_profile
 from control_channels import pair, read_packet
 from control_clock import Clock
 from control_spawn import entry_guard
@@ -266,6 +267,7 @@ def main(topology: str):
         (STATE / name).mkdir(mode=0o700)
     report = {"topology": topology, "events": [], "baseline": baseline, "samples": [],
               "frames": {}, "blankWindow": False, "forcedOwnerCleanup": False, "onlyLoopback": True}
+    report["offlineProfile"] = offline_profile.observe()
     report["startTraffic"] = offline_traffic.sample()
     require(offline_traffic.silent(report["startTraffic"]), "nonempty-network")
     clock = Clock(report)
@@ -284,6 +286,7 @@ def main(topology: str):
             cleanup(process, report)
             report["onlyLoopback"] = loopback_only()
             report["endTraffic"] = offline_traffic.sample()
+            report["endProfile"] = offline_profile.after_cleanup()
             report["includingCleanupMs"] = clock.elapsed()
         report["finalDiagnostics"] = diagnostics.snapshot(log, STATE / "cef.log")
         report["diagnostics"] = diagnostics.tokens(report["finalDiagnostics"])

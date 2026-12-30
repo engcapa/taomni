@@ -4,6 +4,8 @@ description: >-
   TASK-02A / V-04. Start the real isolated Core twice without a browser module.
   Match the current installer and observer inputs against separate signed QA
   experiments. Check an empty install, actual client and libcef mappings, rejected updates, executable replacement, rollback, uninstall and retained data. Exercise independent ENOSPC, noexec and read-only mounts in this run.
+  Check the read-only local host table, files-only resolver, and empty
+  desktop extension directory at entry and after cleanup for every control.
   Raw prototype observations are a pinned prerequisite. Replaying them does not
   start a new CEF process or qualify a platform for release.
 modes: [native]

@@ -18,6 +18,7 @@ import zlib
 from control_diagnostics import tokens
 from control_review import authorized_release, review
 from offline_traffic import calibrated
+import offline_profile
 from control_scenarios import accepted, actions
 from distribution import regular, require
 from installer_binary import PREFIX, PROFILE, TESTS
@@ -203,6 +204,8 @@ def case(directory: Archive, stem: str, item: dict, pointers: set[str], backend:
     require(row["packageSha256"] == BASE_SHA and row["topology"] == item["topology"]
             and row["backend"] == backend and re.fullmatch("[0-9a-f]{64}", row["activeSha256"]),
             "different runtime")
+    require(offline_profile.valid(row.get("offlineProfile")) and offline_profile.valid(row.get("endProfile")),
+            "incomplete offline profile")
     pointers.add(row["activeSha256"])
     require(len(pointers) == 1, "active version changed across controls")
     return row

@@ -12,6 +12,8 @@ description: >-
   authenticated heartbeat. Use only the first three acknowledgements to
   reconstruct permission to navigate. Require a separate complete fourth
   acknowledgement after navigation to accept the final evidence.
+  Check the read-only local host table, files-only resolver, and empty
+  desktop extension directory at entry and after cleanup for every control.
   Raw prototype observations are a pinned prerequisite. Replaying them does not
   start a new CEF process or qualify a platform for release.
 modes: [native]

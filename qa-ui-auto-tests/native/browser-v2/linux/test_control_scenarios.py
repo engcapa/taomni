@@ -18,6 +18,8 @@ def result(layout, action):
     killed = -signal.SIGKILL
     observed = 0 if action.startswith("blank-close") else 120 if target == "client" else killed
     data = dict(action=action, topology=layout, scope=stage, onlyLoopback=True,
+                offlineProfile={"readOnlyFiles": 2, "hosts": "files", "desktopModules": 0},
+                endProfile={"readOnlyFiles": 2, "hosts": "files", "desktopModules": 0},
                 startTraffic=no_traffic(), endTraffic=no_traffic(),
                 controller=4, entry=5, client=engine, target={"controller": 4, "client": engine,
                 "entry": 5}[target], authenticated=True, processCount=12,

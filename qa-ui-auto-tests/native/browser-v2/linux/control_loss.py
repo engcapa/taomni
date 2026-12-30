@@ -18,6 +18,7 @@ import time
 
 import control_outcomes as outcomes
 import offline_traffic
+import offline_profile
 from control_channels import read_packet
 from control import launch, STATE, stop
 from control_clock import Clock
@@ -255,6 +256,7 @@ def main(topology: str, action: str):
     report = dict(topology=topology, action=action, baseline=baseline, authenticated=False,
                   unrelatedSurvived=False, fixtureReleased=False,
                   scope="blank-and-heartbeat" if needs_blank(action) else "authenticated-startup")
+    report["offlineProfile"] = offline_profile.observe()
     report["startTraffic"] = offline_traffic.sample()
     require(offline_traffic.silent(report["startTraffic"]), "nonempty-network")
     sentinel, release, started = sibling()
@@ -275,6 +277,7 @@ def main(topology: str, action: str):
         os.close(release)
     report["onlyLoopback"] = loopback_only()
     report["endTraffic"] = offline_traffic.sample()
+    report["endProfile"] = offline_profile.after_cleanup()
     print(json.dumps(report, sort_keys=True))
 
 
