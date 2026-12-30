@@ -6,6 +6,9 @@ description: >-
   experiments. Require both topologies, three display paths, the actual fixture pixels and JS marker, clean exit and every supervision control. Missing sandbox proof or a withheld fixture is a failure.
   Require one protected zygote launch, the expected Linux process tree, isolated
   GPU and network services, and unchanged namespace groups in every sample.
+  Cross-check namespace membership with kernel PID depth and namespace init
+  identity. Reject all retained capabilities and any premature exit, including
+  a zombie whose termination signal or exit status cannot be read.
   Check a positive loopback transfer outside the engine, then require zero
   observed traffic before admission, within each role sample and at shutdown.
   Require both reviewed EGL and GL system images in each observed client

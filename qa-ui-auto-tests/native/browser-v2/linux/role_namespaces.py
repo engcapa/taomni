@@ -37,11 +37,29 @@ def valid(row: dict) -> bool:
                 for key, label in groups.items()))
 
 
+def valid_scope(row: dict) -> bool:
+    # The observer's /proc reflects the launcher's PID namespace. A nested
+    # task must have a longer NSpid vector as well as a different namespace.
+    depth = row.get("pidDepth")
+    caps = row.get("capabilitySet")
+    return (type(depth) is int and 1 <= depth <= 33 and (depth > 1) is row["privatePid"]
+            and type(row.get("pidInit")) is bool and (depth > 1 or not row["pidInit"])
+            and caps in ("none", "sys-admin", "other") and (caps != "none") is row.get("capable"))
+
+
 def refusals(rows: list[dict]) -> set[str]:
     """A service sharing an inner namespace is not isolated from its peer."""
     if not all(valid(row) for row in rows):
         return {"invalid-namespace-groups"}
     reasons = set()
+    depths, initializers = {}, set()
+    for row in rows:
+        label = row["namespaceGroups"]["pid"]
+        if (not valid_scope(row) or depths.setdefault(label, row["pidDepth"]) != row["pidDepth"]
+                or (row["pidInit"] and label in initializers)):
+            reasons.add("invalid-pid-scope")
+        elif row["pidInit"]:
+            initializers.add(label)
     for service in rows:
         if service["role"] not in ("network", "gpu-process"):
             continue

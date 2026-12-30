@@ -2,11 +2,52 @@
 from __future__ import annotations
 
 import os
+import signal
 from pathlib import Path
 
 from control_channels import INTERNAL, second_pair
 from role_namespaces import Membership
 from sandbox_observer import identity, processes, read_arguments, require
+
+
+def exit_hint(raw: bytes, pid: int, started: int, parent: int) -> str:
+    """Decode a nonzero Linux wait word only for an exact, unreaped zombie.
+
+    /proc/PID/stat field 52 may be zeroed by the kernel. A missing value
+    is inconclusive, never an indication of clean shutdown. Do not export
+    raw status words, process names or arbitrary process return values.
+    """
+    if not raw.startswith(str(pid).encode("ascii") + b" (") or b") " not in raw:
+        return "unknown"
+    fields = raw.rsplit(b") ", 1)[-1].split()
+    if (len(fields) != 50 or fields[0] != b"Z" or fields[1] != str(parent).encode("ascii")
+            or fields[19] != str(started).encode("ascii") or not fields[49].isdigit()):
+        return "unknown"
+    word = int(fields[49])
+    if not 0 < word <= 0xffff:
+        return "unknown"
+    if os.WIFEXITED(word) and not word & 0xff:
+        code = os.WEXITSTATUS(word)
+        return {4: "exit-4", 5: "exit-5"}.get(code, "exit-other")
+    if not os.WIFSIGNALED(word) or word > 0xff:
+        return "unknown"
+    cause = os.WTERMSIG(word)
+    if not 1 <= cause < signal.NSIG:
+        return "unknown"
+    return {signal.SIGTRAP: "trap", signal.SIGSYS: "sys", signal.SIGABRT: "abrt",
+            signal.SIGSEGV: "segv", signal.SIGKILL: "kill"}.get(cause, "other-signal")
+
+
+def descendant_exit(pid: int, started: int, parent: int) -> str:
+    # Only descendants already enumerated in this run's private /proc.
+    try:
+        entry = Path("/proc") / str(pid)
+        hint = exit_hint((entry / "stat").read_bytes(), pid, started, parent)
+        if identity(entry) == (started, parent, "Z"):
+            return hint
+    except (OSError, IndexError, ValueError):
+        pass
+    return "unknown"
 
 
 def termination(pid: int, row: tuple[int, int, str]) -> dict | None:
@@ -93,6 +134,8 @@ class History:
             if state in ("Z", "X"):
                 self.failures.add("exited-before-release")
                 observation = item.setdefault("exit", {"phase": state, "parent": parent, "atMs": now})
+                if state == "Z" and "kernelHint" not in observation:
+                    observation["kernelHint"] = descendant_exit(pid, started, parent)
                 if "result" not in observation:
                     result = termination(pid, (started, parent, state))
                     if result:

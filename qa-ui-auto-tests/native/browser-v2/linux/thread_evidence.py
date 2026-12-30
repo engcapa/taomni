@@ -21,7 +21,22 @@ def identity(entry: Path) -> tuple[int, int, str]:
     return int(fields[19]), int(fields[1]), fields[0].decode("ascii")
 
 
-def status(entry: Path, *, process: int | None = None) -> dict:
+def leader_scope(info: dict, pid: int, parent: int) -> dict:
+    """Use only status rows from the same leader in the observer's /proc."""
+    pids = [int(n) for n in info[b"NSpid"].split()]
+    groups = [int(n) for n in info[b"NStgid"].split()]
+    if (not 1 <= len(pids) <= 33 or pids != groups or any(n <= 0 for n in pids)
+            or pids[0] != pid or int(info[b"Pid"]) != pid or int(info[b"Tgid"]) != pid
+            or int(info[b"PPid"]) != parent):
+        raise ValueError("unexpected-pid-scope")
+    # CAP_SYS_ADMIN is bit 21 in the Linux UAPI. An exact match is a
+    # diagnostic for the namespace zygote, never a privileges exception.
+    sets = tuple(int(info[k], 16) for k in (b"CapInh", b"CapPrm", b"CapEff", b"CapAmb"))
+    label = "none" if not any(sets) else "sys-admin" if sets == (0, 1 << 21, 1 << 21, 0) else "other"
+    return {"pidDepth": len(pids), "pidInit": pids[-1] == 1, "capabilitySet": label}
+
+
+def status(entry: Path, *, process: int | None = None, leader: tuple[int, int] | None = None) -> dict:
     info = {}
     for line in (entry / "status").read_bytes().splitlines():
         key, _, value = line.partition(b":")
@@ -29,6 +44,7 @@ def status(entry: Path, *, process: int | None = None) -> dict:
     if process is not None and (int(info[b"Tgid"]) != process or int(info[b"Pid"]) != int(entry.name)):
         raise ValueError("unexpected-thread-owner")
     return {
+        **(leader_scope(info, *leader) if leader is not None else {}),
         "uidMatches": [int(v) for v in info[b"Uid"].split()] == [os.getuid()] * 4,
         "gidMatches": [int(v) for v in info[b"Gid"].split()] == [os.getgid()] * 4,
         "capable": any(int(info[key], 16) != 0 for key in (b"CapInh", b"CapPrm", b"CapEff", b"CapAmb")),

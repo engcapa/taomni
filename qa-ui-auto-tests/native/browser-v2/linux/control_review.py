@@ -163,7 +163,7 @@ def process_evidence(result: dict) -> list[str]:
         reasons.update(blockers(records, result["baseline"], topology))
         for row in records:
             key = row["pid"], row["start"]
-            groups = row.get("namespaceGroups")
+            groups = (row.get("namespaceGroups"), row.get("pidDepth"), row.get("pidInit"))
             if namespaces.setdefault(key, groups) != groups:
                 reasons.add("changed-namespace")
         if not browser_tree(records, result["controller"]):

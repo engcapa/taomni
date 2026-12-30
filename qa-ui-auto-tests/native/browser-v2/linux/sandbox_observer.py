@@ -185,7 +185,7 @@ def inspect(pid: int, baseline: dict, channels: dict[str, str], audit: Inventory
         "controlVariable": b"TAOMNI_CEF_QA_CHANNEL" in names,
         **membership.describe(current, baseline),
         "traffic": offline_traffic.sample(entry),
-        **status(entry),
+        **status(entry, leader=(pid, parent)),
     }
     progress["stage"] = "threads"
     data["threads"] = thread_evidence.collect(entry, data)

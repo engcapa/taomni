@@ -83,6 +83,7 @@ def sample(role: str, pid: int, parent: int) -> dict:
         "controlVariable": role in ("browser", "supervisor"),
         "fdCount": 8, "channelsCloseOnExec": True,
         "channelEnds": {"supervisor": ["entry", "host"], "browser": ["client"]}.get(role, []),
+        "pidDepth": 2 if group else 1, "pidInit": False, "capabilitySet": "none",
         "privatePid": bool(group), "privateNet": bool(group), "privateUser": bool(group),
         "namespaceGroups": {"pid": group, "net": group, "user": group},
         "traffic": no_traffic(),
