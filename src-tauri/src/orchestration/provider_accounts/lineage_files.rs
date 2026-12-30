@@ -114,6 +114,28 @@ impl Guard {
     }
 }
 
+// Legacy and immediately active schedules require the credential to
+// have been usable at approval. A separately proven future window must
+// instead begin at the exact signed expiry of the preceding login.
+fn window_matches(chain: &Chain, index: usize, start: i64) -> bool {
+    let Some(period) = chain.periods.get(index) else {
+        return false;
+    };
+    match (period.scheduled, period.activated, period.window_start) {
+        (None, None, None) => index == 0,
+        (Some(when), Some(active), None) => index > 0 && start <= when && when < active,
+        (Some(when), Some(active), Some(approved)) => {
+            index > 0
+                && start == approved
+                && when < start
+                && start == chain.periods[index - 1].expires
+                && start <= active
+                && active < period.expires
+        }
+        _ => false,
+    }
+}
+
 pub(in crate::orchestration) fn verify_files(
     profile: &Path,
     spans: &[Span<'_>],
@@ -142,13 +164,12 @@ pub(in crate::orchestration) fn verify_files(
         let e = span.login;
         let dir = guard.directory(e.slot.as_deref());
         let (start, end) = retired_window(&dir.join("credential.json"), &e.identity, &e.witness)?;
-        // Both old and new proofs had to be valid at the scheduled
-        // approval. The first use and all accepted observations must
-        // also fall inside the original validity window.
+        // Check the original approval mode, actual use and observations
+        // against each retained signed document. No active seed is inferred.
         if start > span.first
             || span.last >= end
             || period.expires != end
-            || period.scheduled.is_some_and(|t| start > t)
+            || !window_matches(chain, index, start)
             || chain
                 .periods
                 .get(index + 1)

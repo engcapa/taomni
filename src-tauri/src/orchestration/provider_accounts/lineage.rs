@@ -13,6 +13,8 @@ use std::collections::BTreeSet;
 
 #[path = "lineage_files.rs"]
 mod files;
+#[path = "lineage_window.rs"]
+mod window;
 pub(in crate::orchestration) use files::{Guard, verify_files};
 
 type Result<T> = std::result::Result<T, OrchestrationError>;
@@ -30,6 +32,10 @@ struct Plan {
     deadline: i64,
     expires: i64,
     selection: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    window_start: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    window_review: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -90,7 +96,13 @@ pub(super) fn scheduled(
     seq: u64,
 ) -> Result<()> {
     let next = selection.rotation.as_ref().ok_or_else(invalid)?;
-    let row = Plan {
+    if next
+        .window_start
+        .is_some_and(|start| start != next.at_ms || start <= now || start >= next.expires)
+    {
+        return Err(invalid());
+    }
+    let mut row = Plan {
         previous,
         approval: hash(&json!(["taomni.provider.rotation-approval.v1", approval])),
         scheduled_id: selection.revision.clone(),
@@ -99,7 +111,10 @@ pub(super) fn scheduled(
         deadline: next.at_ms,
         expires: next.expires,
         selection: selection_hash(selection),
+        window_start: next.window_start,
+        window_review: None,
     };
+    row.window_review = row.reviewed_window();
     put(s, &format!("{PLAN}{}", selection.revision), &row, now)
 }
 
@@ -116,6 +131,7 @@ fn seal(plan: &Plan, result: &Selection, seq: i64, at: i64) -> String {
 pub(super) struct Pending {
     scheduled_id: String,
     hash: String,
+    window_start: Option<i64>,
 }
 
 impl Pending {
@@ -123,6 +139,7 @@ impl Pending {
         Self {
             scheduled_id: selection.revision.clone(),
             hash: selection_hash(selection),
+            window_start: selection.rotation.as_ref().and_then(|r| r.window_start),
         }
     }
 
@@ -136,11 +153,17 @@ impl Pending {
         // A schedule made before this feature still activates normally.
         // It can never acquire a newly inferred historical witness.
         let Some((plan, when)) = read::<Plan>(s, &format!("{PLAN}{}", self.scheduled_id))? else {
-            return Ok(());
+            return if self.window_start.is_none() {
+                Ok(())
+            } else {
+                Err(invalid())
+            };
         };
         let seq = i64::try_from(seq).map_err(|_| invalid())?;
         if plan.scheduled_id != self.scheduled_id
             || plan.selection != self.hash
+            || plan.window_start != self.window_start
+            || plan.window_review != plan.reviewed_window()
             || when != plan.scheduled_at
             || seq <= plan.scheduled_seq
             || !(plan.deadline..plan.expires).contains(&now)
@@ -172,6 +195,7 @@ pub(in crate::orchestration) struct Range {
     pub scheduled: Option<i64>,
     pub activated: Option<i64>,
     pub expires: i64,
+    pub window_start: Option<i64>,
 }
 
 pub(in crate::orchestration) struct Chain {
@@ -360,10 +384,15 @@ pub(in crate::orchestration) fn review(
                 at_ms: plan.deadline,
                 next: next.login.clone(),
                 expires: plan.expires,
+                window_start: plan.window_start,
             }),
         };
         if plan.scheduled_id != step.scheduled_id
             || plan.selection != selection_hash(&pending)
+            || plan.window_review != plan.reviewed_window()
+            || plan
+                .window_start
+                .is_some_and(|start| start != plan.deadline)
             || step.seal != seal(&plan, &current, step.seq, step.at)
             || plan.scheduled_at != created
             || created < 0
@@ -387,6 +416,7 @@ pub(in crate::orchestration) fn review(
             scheduled: Some(created),
             activated: Some(step.at),
             expires: plan.expires,
+            window_start: plan.window_start,
         };
         periods[i - 1].expires = plan.deadline;
         bindings.push(step.seal);

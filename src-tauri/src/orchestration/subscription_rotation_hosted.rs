@@ -17,6 +17,7 @@ fn install(
     identity: &Value,
     slot: Option<&str>,
     seed: &[u8],
+    from: i64,
     until: i64,
 ) -> PathBuf {
     let mut dir = root.to_path_buf();
@@ -28,7 +29,7 @@ fn install(
         ensure_private_directory(&dir).unwrap();
     }
     let payload = json!({"identity":identity,"credentialSha256":hex::encode(Sha256::digest(seed)),
-        "validFromMs":0,"validUntilMs":until});
+        "validFromMs":from,"validUntilMs":until});
     let signature = f.sign(trust::IDENTITY_DOMAIN, &payload);
     write_private_file(&dir.join("credential.json"), seed).unwrap();
     write_private_file(&dir.join("credential.proof.json"), signature.as_bytes()).unwrap();
@@ -151,6 +152,14 @@ fn after(at: i64) {
     assert!(now_ms() >= at);
 }
 
+fn consent(item: &Value) -> Value {
+    let mut approval = json!({"confirmed":true,"review":item["review"],"credentialGeneration":item["credentialGeneration"]});
+    if let Some(start) = item.get("approvedStartMs") {
+        approval["approvedStartMs"] = start.clone();
+    }
+    approval
+}
+
 fn decide(d: &Data, reset: i64) -> Value {
     let mut start = requested(d);
     start["terms"]["expectedResetAtMs"] = json!(reset);
@@ -180,8 +189,8 @@ fn decide(d: &Data, reset: i64) -> Value {
     }
     let mut approval = fx::approved(d, &ready);
     approval["subscriptionBoundary"]["allRotations"] = json!(true);
-    approval["subscriptionBoundary"]["rotationConsents"]=Value::Array(logins.iter().map(|row|
-        json!({"credentialGeneration":row["credentialGeneration"],"review":row["review"],"confirmed":true})).collect());
+    approval["subscriptionBoundary"]["rotationConsents"] =
+        Value::Array(logins.iter().map(consent).collect());
     approval
 }
 
@@ -189,6 +198,10 @@ fn decide(d: &Data, reset: i64) -> Value {
 mod shared;
 
 fn rotation_fixture(shared: bool) -> (Data, i64, PathBuf, PathBuf) {
+    rotation_case(shared, false)
+}
+
+fn rotation_case(shared: bool, deferred: bool) -> (Data, i64, PathBuf, PathBuf) {
     assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
     let folder = tempfile::tempdir().unwrap();
     let profile = folder.path().canonicalize().unwrap().join("profile");
@@ -203,13 +216,14 @@ fn rotation_fixture(shared: bool) -> (Data, i64, PathBuf, PathBuf) {
     let deadline = now_ms() + 10_000;
     let reset = deadline + 8_000;
     let end = deadline + 600_000;
-    let original = install(&profile, &f, &old, None, b"private-old", deadline);
+    let original = install(&profile, &f, &old, None, b"private-old", 0, deadline);
     let live = install(
         &profile,
         &f,
         &next,
         Some("next-login"),
         b"private-new",
+        if deferred { deadline } else { 0 },
         end + 60_000,
     );
     let scope = build_budget_scope_key("verified-a", PROVIDER, "local", "*", Some(reset));
@@ -228,11 +242,19 @@ fn rotation_fixture(shared: bool) -> (Data, i64, PathBuf, PathBuf) {
         if shared { end } else { deadline },
     );
     let initial = choose(&owner, json!({}));
-    assert_eq!(initial["items"][1]["rotateAtMs"], deadline);
+    let action = if deferred {
+        let window = &initial["nextWindows"][0];
+        assert_eq!(window["startsAtMs"], deadline);
+        assert_eq!(window["expiresAtMs"], end + 60_000);
+        json!({"kind":"scheduleNext","slotRef":window["slotRef"],
+            "startsAtMs":window["startsAtMs"],"expiresAtMs":window["expiresAtMs"]})
+    } else {
+        assert_eq!(initial["items"][1]["rotateAtMs"], deadline);
+        json!({"kind":"schedule","slotRef":initial["items"][1]["slotRef"]})
+    };
     let scheduled = choose(
         &owner,
-        json!({"rotate":{"confirmed":true,"review":initial["review"],
-        "action":{"kind":"schedule","slotRef":initial["items"][1]["slotRef"]}}}),
+        json!({"rotate":{"confirmed":true,"review":initial["review"],"action":action}}),
     );
     assert_eq!(scheduled["rotationReceipt"]["atMs"], deadline);
     after(deadline);

@@ -48,6 +48,9 @@ export function FleetLoginRotations({ logins, cycles, currency, reports, approve
         {record.scheduledAtMs !== null && record.activatedAtMs !== null && <span className="block">
           {t("orchestration.fundedLoginChange", { scheduled: utc(record.scheduledAtMs), activated: utc(record.activatedAtMs) })}
         </span>}
+        {record.approvedStartMs !== undefined && <span className="block">
+          {t("orchestration.fundedLoginApprovedStart", { start: utc(record.approvedStartMs) })}
+        </span>}
         <span className="block">
           {t("orchestration.fundedLoginWindow", {
             first: utc(record.firstUseMs), last: utc(record.lastEvidenceMs), end: utc(record.expiresAtMs),

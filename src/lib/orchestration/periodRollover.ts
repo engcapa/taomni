@@ -260,8 +260,8 @@ export function localDecision(offer: LocalOffer, target: PeriodRequest, progress
     ...(offer.projects ? { allProjects: true, projectConsents: offer.projects.map(({ projectAlias, review }) => ({
       projectAlias, review, confirmed: true,
     })) } : {}),
-    ...(offer.logins ? { allRotations: true, rotationConsents: offer.logins.map(({ credentialGeneration, review }) => ({
-      credentialGeneration, review, confirmed: true,
+    ...(offer.logins ? { allRotations: true, rotationConsents: offer.logins.map(({ credentialGeneration, review, approvedStartMs }) => ({
+      credentialGeneration, review, confirmed: true, ...(approvedStartMs !== undefined ? { approvedStartMs } : {}),
     })) } : {}),
     ...(offer.cycleReviews ? { includeSharedCycles: true, cycleConsents: offer.cycleReviews.map(({ startMs, endMs, review }) => ({
       startMs, endMs, review, confirmed: true,

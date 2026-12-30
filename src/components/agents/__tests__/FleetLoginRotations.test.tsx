@@ -101,6 +101,7 @@ it("keeps shared login history separate until the owner explicitly reviews the a
   click("login-period-check");
   const group = await ready("account-logins");
   expect(actions().find((v) => v.type === begin.type)).toEqual(begin);
+  expect(group).not.toHaveTextContent("Approved in advance");
   expect(group).toHaveTextContent("Funded login generations · 2");
   expect(group).toHaveTextContent("Confirm earlier login · generation 3");
   expect(group).toHaveTextContent("Confirm current login · generation 4");
@@ -135,6 +136,38 @@ it("keeps shared login history separate until the owner explicitly reviews the a
   } });
   expect(JSON.stringify(writes())).not.toMatch(/proofId|slot|netNano|scheduledAtMs|activatedAtMs|instanceAlias|private/);
   expect(el("budget-history")).toHaveTextContent("$2.5");
+});
+
+it("shows an approved future start separately from activation and returns it for that generation only", async () => {
+  example("runs-projects-rotations&approvedWindow=1");
+  await open();
+  const group = el("account-logins");
+  expect(group).toHaveTextContent("Approved in advance · signed access starts 2019-12-15T00:00:00.000Z");
+  expect(group).toHaveTextContent("activated 2019-12-15T00:00:01.000Z");
+  expect(el("account-login-1")).not.toHaveAccessibleName(/Approved in advance/);
+  expect(el("account-login-2")).toHaveAccessibleName(/Approved in advance/);
+  act(() => setLocale("zh-CN"));
+  expect(group).toHaveTextContent("提前预约 · 签名授权起始时间 2019-12-15T00:00:00.000Z");
+  grant();
+  click("budget-renew-confirm");
+  click("budget-renew");
+  await waitFor(() => expect(absent("budget-renew")).toBeNull());
+  expect(writes()).toHaveLength(1);
+  const consents = writes()[0].subscriptionBoundary.rotationConsents;
+  expect(consents[0]).not.toHaveProperty("approvedStartMs");
+  expect(consents[1]).toEqual({ credentialGeneration: "4", confirmed: true, approvedStartMs: Date.UTC(2019, 11, 15),
+    review: expect.stringMatching(/^[a-f0-9]{64}$/) });
+});
+
+it("cancels the scan if the approved start is one millisecond after the previous expiry", async () => {
+  example("runs-projects-rotations&approvedWindow=shifted");
+  await select();
+  enter();
+  click("login-period-check");
+  expect(await ready("local-period-error")).toHaveTextContent("Could not verify this login history");
+  expect(absent("account-logins")).toBeNull();
+  expect(actions().at(-1).type).toBe("cancel");
+  expect(writes()).toHaveLength(0);
 });
 
 it("withdraws the reviewed logins on a change of terms and preserves unresolved holds", async () => {
@@ -312,6 +345,13 @@ it("validates the ordered generation and exact amounts, dates and distinct appro
   expect(matchesRollover({ ...offer.receipt, logins: 1 }, offer.receipt)).toBe(false);
   expect(matchesRollover({ ...offer.receipt, logins: undefined }, offer.receipt)).toBe(false);
   const valid = (logins: typeof rows) => validLocalOffer({ ...offer, logins }, terms, 3, false, "codex", runId, true, true);
+  const boundary = rows[0].expiresAtMs;
+  expect(valid([rows[0], { ...rows[1], approvedStartMs: boundary }])).toBe(true);
+  expect(valid([{ ...rows[0], approvedStartMs: boundary }, rows[1]])).toBe(false);
+  for (const value of [null, undefined, 0, boundary - 1, boundary + 1, String(boundary), rows[1].activatedAtMs]) {
+    const invalid = Object.assign({}, rows[1], { approvedStartMs: value });
+    expect(valid([rows[0], invalid])).toBe(false);
+  }
   expect(valid([...rows].reverse())).toBe(false);
   expect(valid([rows[0]])).toBe(false);
   for (const change of [

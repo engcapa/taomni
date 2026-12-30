@@ -5,6 +5,10 @@ orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::
 orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::sources::r1061_only_new_numbered_code_is_sent_and_every_later_question_needs_source_review
 orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::sources::r1061_past_prose_and_new_source_require_separate_approval_and_a_live_authorized_writer
 orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::sources::r1061_secret_control_byte_and_replaced_members_discard_the_entire_source_decision
+orchestration::billing_receipts::tests::provider_account_tests::rotation::upcoming::history::r1071_a_missing_record_or_wrong_scheduled_event_blocks_future_login_without_fallback
+orchestration::billing_receipts::tests::provider_account_tests::rotation::upcoming::history::r1071_future_review_and_usage_cannot_survive_a_changed_historical_start_or_document
+orchestration::billing_receipts::tests::provider_account_tests::rotation::upcoming::history::r1071_the_historical_check_does_not_guess_deferred_approval_from_a_coinciding_date
+orchestration::billing_receipts::tests::provider_account_tests::rotation::upcoming::history::r1071_the_same_timed_login_can_be_settled_only_after_approval_actual_switch_and_first_use
 orchestration::file_stat::tests::listing::limit_tests::edges::r986_duplicate_confirms_serialize_and_partial_delivery_rechecks_after_commit
 orchestration::file_stat::tests::listing::limit_tests::edges::r986_no_plain_names_or_reusable_lease_in_history_and_no_grant_restored_from_backup
 orchestration::file_stat::tests::listing::limit_tests::edges::r986_only_original_main_owner_revision_and_live_subscription_can_commit

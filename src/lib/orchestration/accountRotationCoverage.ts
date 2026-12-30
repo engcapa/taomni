@@ -8,6 +8,7 @@ import type { CycleReview } from "./sharedCycleCoverage";
 export type FundedLogin = {
   credentialGeneration: string;
   scheduledAtMs: number | null;
+  approvedStartMs?: number;
   activatedAtMs: number | null;
   expiresAtMs: number;
   firstUseMs: number;
@@ -27,7 +28,9 @@ const time = (value: number | null): value is number =>
 const within = (count: number, upper: number) => Number.isSafeInteger(count) && count > 0 && count <= upper;
 
 function transition(row: FundedLogin, previous: FundedLogin | undefined) {
-  if (!previous) return row.scheduledAtMs === null && row.activatedAtMs === null;
+  const deferred = Object.hasOwn(row, "approvedStartMs");
+  if (!previous) return !deferred && row.scheduledAtMs === null && row.activatedAtMs === null;
+  if (deferred && row.approvedStartMs !== previous.expiresAtMs) return false;
   return time(row.scheduledAtMs) && time(row.activatedAtMs)
     && row.scheduledAtMs >= (previous.activatedAtMs ?? 0)
     && row.scheduledAtMs < previous.expiresAtMs && row.activatedAtMs >= previous.expiresAtMs
@@ -46,7 +49,8 @@ export function completeRotationCoverage(logins: FundedLogin[] | undefined, repo
   let billed = 0;
   let previous: FundedLogin | undefined;
   for (const row of logins) {
-    if (!fields(row, 13) || !validNano(row.credentialGeneration) || row.credentialGeneration === "0"
+    if (!row || !fields(row, Object.hasOwn(row, "approvedStartMs") ? 14 : 13)
+      || !validNano(row.credentialGeneration) || row.credentialGeneration === "0"
       || BigInt(row.credentialGeneration) > 9223372036854775807n
       || typeof row.review !== "string" || !/^[a-f0-9]{64}$/.test(row.review) || used.has(row.review)
       || !time(row.firstUseMs) || row.firstUseMs >= reset || !time(row.lastEvidenceMs)

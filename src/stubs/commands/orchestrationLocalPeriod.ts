@@ -81,12 +81,14 @@ export function localExample(scan: Scan, terms: LocalTerms): LocalOffer {
     };
   });
   const retired = Date.UTC(2019, 11, 14);
-  const logins = scan.allRotations ? [
+  const approved = new URLSearchParams(window.location.search).get("approvedWindow");
+  const logins: LocalOffer["logins"] = scan.allRotations ? [
     { credentialGeneration: "3", active: false, scheduledAtMs: null, activatedAtMs: null,
       expiresAtMs: Date.UTC(2019, 11, 15), firstUseMs: Date.UTC(2019, 11, 3),
       lastEvidenceMs: scan.includeSharedCycles ? retired + 1000 : accounts[0].reports[0].issuedAtMs, turns: scan.turns - 1, dispatches: 1, reports: 1,
       netNano: "1000000000", coveredNano: "400000001", review: key + "5".repeat(32) },
     { credentialGeneration: "4", active: true, scheduledAtMs: Date.UTC(2019, 11, 12),
+      ...(approved ? { approvedStartMs: Date.UTC(2019, 11, 15) + (approved === "shifted" ? 1 : 0) } : {}),
       activatedAtMs: Date.UTC(2019, 11, 15) + 1000, expiresAtMs: Date.UTC(2099, 1, 1),
       firstUseMs: Date.UTC(2019, 11, 20), lastEvidenceMs: accounts[scan.includeSharedCycles ? 0 : 1].reports[1].issuedAtMs,
       turns: 1, dispatches: 1, reports: 2, netNano: "249999999", coveredNano: "100000000", review: key + "6".repeat(32) },
@@ -148,6 +150,7 @@ export function confirmLocal(scan: Scan, signed: Record<string, unknown>, terms:
     })) } : {}),
     ...(logins ? { allRotations: true, rotationConsents: logins.map((row) => ({
       credentialGeneration: row.credentialGeneration, review: row.review, confirmed: true,
+      ...(row.approvedStartMs !== undefined ? { approvedStartMs: row.approvedStartMs } : {}),
     })) } : {}),
     ...(cycleReviews ? { includeSharedCycles: true, cycleConsents: cycleReviews.map(({ startMs, endMs, review }) => ({
       startMs, endMs, review, confirmed: true,

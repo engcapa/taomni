@@ -342,3 +342,6 @@ fn r821_failed_event_rolls_back_the_plan_its_target_pin_and_the_selection() {
     assert!(perform(&svc, decision(&first)).is_err());
     assert!(perform(&svc, decision(&changed)).is_ok());
 }
+
+#[path = "provider_window_history_tests.rs"]
+mod history;

@@ -52,9 +52,14 @@ fn review_period(d: &Data, reset: i64, revision: &str) -> Value {
     let fields = &mut decision["subscriptionBoundary"];
     fields["allRotations"] = json!(true);
     fields["includeSharedCycles"] = json!(true);
-    fields["rotationConsents"]=Value::Array(offer["logins"].as_array().unwrap().iter().map(|item|
-        json!({"confirmed":true,"review":item["review"],"credentialGeneration":item["credentialGeneration"]})
-    ).collect());
+    fields["rotationConsents"] = Value::Array(
+        offer["logins"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(consent)
+            .collect(),
+    );
     fields["cycleConsents"]=Value::Array(periods.iter().map(|item|
         json!({"confirmed":true,"review":item["review"],"startMs":item["startMs"],"endMs":item["endMs"]})
     ).collect());
@@ -155,5 +160,43 @@ fn native_agent_shared_cycle_checks_each_login_and_rolls_over_one_signed_allowan
         "usedNano",
     ] {
         assert!(!document.contains(key), "{key}");
+    }
+}
+
+#[test]
+#[ignore = "Hosted Linux only with signed private slots and two actual scheduled switches"]
+fn native_agent_scheduled_window_matches_real_rotation_and_both_period_layouts() {
+    for shared in [false, true] {
+        let (d, reset, _original, _live) = rotation_case(shared, true);
+        let review = || {
+            if shared {
+                review_period(&d, reset, "2")
+            } else {
+                decide(&d, reset)
+            }
+        };
+        let mut incomplete = review();
+        let rows = &mut incomplete["subscriptionBoundary"]["rotationConsents"];
+        assert!(rows[0].get("approvedStartMs").is_none());
+        assert_eq!(rows[1]["approvedStartMs"], reset - 8_000);
+        rows[1].as_object_mut().unwrap().remove("approvedStartMs");
+        assert!(!d.send("main", "budget.set", incomplete).ok);
+        let mut changed = review();
+        changed["subscriptionBoundary"]["rotationConsents"][1]["approvedStartMs"] =
+            json!(reset - 7_999);
+        assert!(!d.send("main", "budget.set", changed).ok);
+        assert_eq!(status(&d)["resetAtMs"], reset);
+        assert_eq!(status(&d)["settledNano"], "20");
+        let approved = review();
+        let result = d.send("main", "budget.set", approved.clone());
+        assert!(result.ok, "{result:?}");
+        let done = result.result.unwrap();
+        let receipt = &done["subscriptionRollover"];
+        assert_eq!(receipt["reports"], if shared { 1 } else { 2 });
+        assert_eq!(receipt["logins"], 2);
+        assert_eq!(receipt["projects"], 2);
+        assert_eq!(done["closedPeriods"][0]["previousResetAtMs"], reset);
+        assert_eq!(done["historicalSettledNano"], "20");
+        assert!(!d.send("main", "budget.set", approved).ok);
     }
 }

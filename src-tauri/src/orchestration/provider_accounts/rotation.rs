@@ -11,6 +11,10 @@ pub(super) struct Rollover {
     at_ms: i64,
     next: Login,
     expires: i64,
+    // Only scheduleNext supplied this exact, freshly verified start.
+    // Omit absent fields so previously sealed plans remain verifiable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    window_start: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -154,6 +158,10 @@ pub(super) fn decide(
                     at_ms: first.expires,
                     next: next.login.clone(),
                     expires: next.expires,
+                    window_start: match &decision.action {
+                        Action::ScheduleNext { starts_at_ms, .. } => Some(*starts_at_ms),
+                        _ => None,
+                    },
                 }),
             }
         }
@@ -263,6 +271,9 @@ pub(in crate::orchestration) fn due(store: &OrchestrationStore, now: i64) -> Res
             && selection.profile == store.generation()
             && next.at_ms <= now
             && now < next.expires
+            && pending
+                .verified_window(store, provider, now)
+                .unwrap_or(false)
             && signed(store, profile, provider, next.next.slot.as_deref(), now).is_ok_and(|item| {
                 item.is_some_and(|entry| entry.login == next.next && entry.expires == next.expires)
             });

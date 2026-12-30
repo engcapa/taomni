@@ -264,11 +264,13 @@ impl Book {
         let root = owner.data_dir().ok_or_else(invalid)?;
         let guard = lineage::verify_files(root, &spans, &chain, now, reset, || lease.check(owner))?;
         let rows=self.logins.iter().zip(&chain.periods).map(|((generation,m),p)|{
-            json!({"credentialGeneration":generation.to_string(),
+            let mut row=json!({"credentialGeneration":generation.to_string(),
                 "scheduledAtMs":p.scheduled,"activatedAtMs":p.activated,"expiresAtMs":p.expires,
                 "firstUseMs":m.first,"lastEvidenceMs":m.last,"active":Some(*generation)==self.latest,
                 "dispatches":m.dispatches.len(),"turns":m.turns,"reports":m.reports,
-                "netNano":m.net.to_string(),"coveredNano":m.covered.to_string()})
+                "netNano":m.net.to_string(),"coveredNano":m.covered.to_string()});
+            if let Some(start)=p.window_start { row["approvedStartMs"]=json!(start); }
+            row
         }).collect::<Vec<_>>();
         let periods = self
             .history
@@ -331,7 +333,11 @@ impl Review {
             ])));
             item["review"] = json!(digest);
             digests.push(digest.clone());
-            consents.push(json!({"credentialGeneration":item["credentialGeneration"],"review":digest,"confirmed":true}));
+            let mut consent = json!({"credentialGeneration":item["credentialGeneration"],"review":digest,"confirmed":true});
+            if let Some(start) = item.get("approvedStartMs") {
+                consent["approvedStartMs"] = start.clone();
+            }
+            consents.push(consent);
         }
         choice["allRotations"] = json!(true);
         choice["rotationConsents"] = json!(consents);
