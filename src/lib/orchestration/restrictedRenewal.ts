@@ -16,7 +16,7 @@ type Consent = { type: "unused"; original: UnusedAccount; reference: string }
   | { accountAlias: string; reference: string } & (
   { type: "exclude" } | (Terms & ({ type: "include" } | AccountUse))
 );
-type Selection = { exitingAccounts?: string[]; combinedExit?: true };
+type Selection = { exitingAccounts?: string[]; voluntaryPayers?: string[]; combinedExit?: true };
 export type Rebuild = IndependentTarget & Selection & { terms: Terms; evidence: IndependentEvidence; turns: number };
 export type RestrictedReview = PeriodProgress & Selection & {
   review: string; terms: Terms; validUntilMs: number; consents: Consent[];
@@ -47,7 +47,10 @@ export function eligibleForRebuild(e: IndependentEvidence) {
 
 function validSelection(s: Rebuild) {
   const exits = s.exitingAccounts;
-  if (s.evidence.expiredPayers && !identical(s.evidence.expiredPayers.map((p) => p.accountAlias), exits)) return false;
+  const mandatory = s.evidence.expiredPayers?.map((p) => p.accountAlias);
+  if (Object.hasOwn(s, "voluntaryPayers") && (!mandatory || !Array.isArray(s.voluntaryPayers) || !s.voluntaryPayers.length)) return false;
+  if (mandatory && (!Array.isArray(exits) || !identical(exits.filter((id) => mandatory.includes(id)), mandatory)
+    || !identical(exits.filter((id) => !mandatory.includes(id)), s.voluntaryPayers ?? []))) return false;
   if (!Object.hasOwn(s, "exitingAccounts")) return true;
   if (!s.evidence.payerHistory || !Array.isArray(exits) || !exits.length || exits.length >= s.evidence.accounts.length) return false;
   const sorted = s.evidence.accounts.map((a) => a.accountAlias).filter((alias) => exits.includes(alias));
@@ -58,6 +61,8 @@ function sameSelection(s: Rebuild, reply: Selection) {
   const mixed = !!(s.exitingAccounts && departures(s.evidence));
   return Object.hasOwn(reply, "combinedExit") === mixed && (!mixed || reply.combinedExit === true)
     && Object.hasOwn(s, "exitingAccounts") === Object.hasOwn(reply, "exitingAccounts")
+    && Object.hasOwn(s, "voluntaryPayers") === Object.hasOwn(reply, "voluntaryPayers")
+    && identical(s.voluntaryPayers, reply.voluntaryPayers)
     && identical(s.exitingAccounts, reply.exitingAccounts);
 }
 
@@ -161,15 +166,17 @@ export async function inspectRestricted(generation: string, source: Rebuild, pre
   const prior = evidence.previousFunding;
   const group = originalPayers(evidence);
   const exits = source.exitingAccounts;
+  const voluntary = source.voluntaryPayers ? { voluntaryPayers: [...source.voluntaryPayers] } : {};
+  const extra = Number(!!source.voluntaryPayers);
   const mixed = !!(exits && departures(evidence));
   const r = await request<Page & IndependentEvidence & RestrictedReview>(generation, previous
     ? { type: "advance", ticket: previous.ticket, checked: previous.checked }
     : mixed ? { type: evidence.expiredRoster ? "recheckExpiredRoster" : "recheckMixed", runId, scopeKey, renewalReview, terms, previousFunding: prior,
-      previousAccounts: group, exitingAccounts: exits, retire: evidence.lapsedAccounts ? "lapsed" : evidence.inactiveAccounts ? "inactive" : "unused" }
+      previousAccounts: group, exitingAccounts: exits, ...voluntary, retire: evidence.lapsedAccounts ? "lapsed" : evidence.inactiveAccounts ? "inactive" : "unused" }
     : departures(evidence) ? { type: evidence.lapsedAccounts ? "recheckLapsed"
       : evidence.inactiveAccounts ? "recheckInactive" : "recheckUnused", runId, scopeKey, renewalReview, terms, previousFunding: prior, previousAccounts: group }
     : exits ? { type: evidence.expiredPayers ? "recheckExpiredPayers" : "recheckSubset", runId, scopeKey, renewalReview, terms, previousFunding: prior,
-      previousAccounts: group, exitingAccounts: exits }
+      previousAccounts: group, exitingAccounts: exits, ...voluntary }
     : group ? { type: "recheckGroup", runId, scopeKey, renewalReview, terms, previousFunding: prior, previousAccounts: group }
       : prior ? { type: "recheck", runId, scopeKey, renewalReview, terms, previousFunding: prior }
       : { type: "begin", runId, scopeKey, renewalReview, terms });
@@ -177,8 +184,8 @@ export async function inspectRestricted(generation: string, source: Rebuild, pre
     || r.resetAtMs !== source.resetAtMs || r.limit !== PERIOD_LIMIT || r.turns !== source.turns
     || r.turns < (prior ? 1 : 2) || !same(r.terms, terms)) throw new Error();
   const progress = checkedProgress(r, previous);
-  if (r.status === "scanning" && r.checked < r.turns && fields(r, mixed ? 13 : exits ? 12 : 11)) return { progress };
-  if (!previous || r.status !== "review" || !fields(r, (evidence.expiredRoster ? 28 : mixed ? 26 : evidence.expiredPayers ? 25 : exits || departures(evidence) ? 24 : group ? 23 : prior ? 22 : 21) + Number(!!evidence.priorUsage))
+  if (r.status === "scanning" && r.checked < r.turns && fields(r, (mixed ? 13 : exits ? 12 : 11) + extra)) return { progress };
+  if (!previous || r.status !== "review" || !fields(r, (evidence.expiredRoster ? 28 : mixed ? 26 : evidence.expiredPayers ? 25 : exits || departures(evidence) ? 24 : group ? 23 : prior ? 22 : 21) + Number(!!evidence.priorUsage) + extra)
     || !identical(evidence.inactiveAccounts, r.inactiveAccounts)
     || !identical(evidence.lapsedAccounts, r.lapsedAccounts)
     || evidence.expiredRoster !== r.expiredRoster || !identical(evidence.expiredPayers, r.expiredPayers)
@@ -188,7 +195,7 @@ export async function inspectRestricted(generation: string, source: Rebuild, pre
     || !identical(evidence.comparison, r.comparison) || !identical(evidence.accounts, r.accounts)
     || !permitted(source, r)) throw new Error();
   return { progress, offer: { ...progress, review: r.review, terms, validUntilMs: r.validUntilMs, consents: r.consents,
-    ...(exits ? { exitingAccounts: [...exits] } : {}), ...(mixed ? { combinedExit: true } : {}) } };
+    ...voluntary, ...(exits ? { exitingAccounts: [...exits] } : {}), ...(mixed ? { combinedExit: true } : {}) } };
 }
 
 export async function confirmRestricted<T>(generation: string, source: Rebuild, offer: RestrictedReview) {
@@ -207,13 +214,14 @@ export async function confirmRestricted<T>(generation: string, source: Rebuild, 
     ...(previousFunding ? { previousFunding } : {}),
     ...(previousAccounts ? { previousAccounts } : {}),
     ...(source.exitingAccounts ? { exitingAccounts: source.exitingAccounts } : {}),
+    ...(source.voluntaryPayers ? { voluntaryPayers: source.voluntaryPayers } : {}),
     ...(mixed ? { combinedExit: true } : {}),
     ...(retireUnused ? { retireUnused: true } : {}),
     ...(retireInactive ? { retireInactive: true } : {}),
     ...(retireLapsed ? { retireLapsed: true } : {}),
     ...(retireExpiredPayers ? { retireExpiredPayers: true } : {}),
   });
-  if (!fields(r, source.evidence.expiredRoster ? 15 : mixed ? 14 : retireExpiredPayers ? 13 : source.exitingAccounts || retireInactive || retireUnused || retireLapsed ? 12 : previousAccounts ? 11 : previousFunding ? 10 : 9)
+  if (!fields(r, (source.evidence.expiredRoster ? 15 : mixed ? 14 : retireExpiredPayers ? 13 : source.exitingAccounts || retireInactive || retireUnused || retireLapsed ? 12 : previousAccounts ? 11 : previousFunding ? 10 : 9) + Number(!!source.voluntaryPayers))
     || Object.hasOwn(r, "retireExpiredPayers") !== retireExpiredPayers || (retireExpiredPayers && r.retireExpiredPayers !== true)
     || Object.hasOwn(r, "retireLapsed") !== retireLapsed || (retireLapsed && r.retireLapsed !== true)
     || Object.hasOwn(r, "retireInactive") !== retireInactive || (retireInactive && r.retireInactive !== true)

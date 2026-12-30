@@ -10,6 +10,7 @@ pub(super) struct Previous {
     pub(super) review: String,
     count: usize,
     exits: Option<Vec<String>>,
+    voluntary: Option<Vec<String>>,
     retirement: Option<Retirement>,
     pub(super) paid_expiry: bool,
     // Read-only discovery computes the absent class from the original
@@ -41,6 +42,7 @@ impl Previous {
             review: review.to_owned(),
             count: group.unwrap_or(1),
             exits: None,
+            voluntary: None,
             retirement: None,
             paid_expiry: false,
             expired_roster: false,
@@ -125,6 +127,38 @@ impl Previous {
         Ok(prior)
     }
 
+    // A voluntary departure from an otherwise valid personal grant is
+    // distinct from a mandatory expiry. Both lists are exact and ordered.
+    pub(super) fn with_voluntary(mut self, selected: Option<&[String]>) -> Result<Self> {
+        let Some(voluntary) = selected else {
+            return Ok(self);
+        };
+        let leaving = self.exits.as_ref().ok_or_else(invalid)?;
+        if !self.paid_expiry
+            || voluntary.is_empty()
+            || voluntary.len() >= leaving.len()
+            || voluntary.windows(2).any(|p| p[0] >= p[1])
+            || voluntary.iter().any(|alias| !leaving.contains(alias))
+        {
+            return Err(invalid());
+        }
+        self.voluntary = Some(voluntary.to_vec());
+        Ok(self)
+    }
+
+    pub(super) fn voluntary(&self) -> Option<&Vec<String>> {
+        self.voluntary.as_ref()
+    }
+
+    pub(super) fn forced(&self, alias: &str) -> bool {
+        self.paid_expiry
+            && self.leaving(alias)
+            && self
+                .voluntary
+                .as_ref()
+                .is_none_or(|entries| !entries.iter().any(|v| v == alias))
+    }
+
     pub(super) fn retiring(&self) -> bool {
         self.retirement.is_some() || self.expired_roster
     }
@@ -158,6 +192,9 @@ impl Previous {
     pub(super) fn publish_selection(&self, view: &mut Value) {
         if let Some(entries) = self.exits() {
             view["exitingAccounts"] = json!(entries);
+            if let Some(voluntary) = self.voluntary() {
+                view["voluntaryPayers"] = json!(voluntary);
+            }
             if self.retiring() {
                 view["combinedExit"] = json!(true);
             }
@@ -237,7 +274,7 @@ impl Previous {
                 if end <= now {
                     expired.push(json!({"accountAlias":alias,"resetAtMs":end}));
                 }
-                if self.exits.is_some() && self.leaving(alias) != (end <= now) {
+                if self.exits.is_some() && self.forced(alias) != (end <= now) {
                     return Err(changed());
                 }
             }

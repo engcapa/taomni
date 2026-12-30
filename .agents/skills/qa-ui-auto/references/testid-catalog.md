@@ -3993,6 +3993,8 @@
 - `[data-testid="fleet-expired-roster-check"]` — interactive [optional] — F-WS-6.fleet-expired-roster-check
 - `[data-testid="fleet-expired-payer-check"]` — interactive [optional] — F-WS-6.fleet-expired-payer-check
 - `[data-testid="fleet-expired-payers"]` — display [optional] — F-WS-6.fleet-expired-payers
+- `[data-testid="fleet-voluntary-payer-hint"]` — display [optional] — F-WS-6.fleet-voluntary-payer-hint
+- `[data-testid="fleet-voluntary-payer-summary"]` — display [optional] — F-WS-6.fleet-voluntary-payer-summary
 - `[data-testid="fleet-expired-payer-notice"]` — display [optional] — F-WS-6.fleet-expired-payer-notice
 - `[data-testid="fleet-lapsed-check"]` — interactive [optional] — F-WS-6.fleet-lapsed-check
 - `[data-testid="fleet-lapsed-exclusion"]` — display [optional] — F-WS-6.fleet-lapsed-exclusion
@@ -4020,6 +4022,7 @@
 - `[data-testid="fleet-limited-reduced"]` — display [optional] — F-WS-6.fleet-limited-reduced
 - `[data-testid="fleet-limited-member-1"]` — interactive [optional] — F-WS-6.fleet-limited-member-1
 - `[data-testid="fleet-limited-member-2"]` — interactive [optional] — F-WS-6.fleet-limited-member-2
+- `[data-testid="fleet-limited-member-4"]` — interactive [optional] — F-WS-6.fleet-limited-member-4
 - `[data-testid="fleet-limited-member-3"]` — interactive [optional] — F-WS-6.fleet-limited-member-3
 - `[data-testid="fleet-limited-agree"]` — interactive [optional] — F-WS-6.fleet-limited-agree
 - `[data-testid="fleet-limited-apply"]` — interactive [optional] — F-WS-6.fleet-limited-apply

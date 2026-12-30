@@ -73,6 +73,8 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         previous_funding: String,
         previous_accounts: usize,
         exiting_accounts: Vec<String>,
+        #[serde(default, deserialize_with = "present_exits")]
+        voluntary_payers: Option<Vec<String>>,
         retire: Retirement,
         terms: Terms,
     },
@@ -83,6 +85,8 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         previous_funding: String,
         previous_accounts: usize,
         exiting_accounts: Vec<String>,
+        #[serde(default, deserialize_with = "present_exits")]
+        voluntary_payers: Option<Vec<String>>,
         terms: Terms,
     },
     RecheckSubset {
@@ -113,6 +117,8 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         previous_accounts: Option<usize>,
         #[serde(default, deserialize_with = "present_exits")]
         exiting_accounts: Option<Vec<String>>,
+        #[serde(default, deserialize_with = "present_exits")]
+        voluntary_payers: Option<Vec<String>>,
         #[serde(default, deserialize_with = "explicit_retirement")]
         retire_unused: Option<bool>,
         #[serde(default, deserialize_with = "explicit_retirement")]
@@ -186,23 +192,31 @@ impl Operation {
                 previous_funding,
                 previous_accounts,
                 exiting_accounts,
+                voluntary_payers,
                 retire,
                 ..
-            } => Some(Previous::expired_roster(
-                previous_funding,
-                *previous_accounts,
-                Some((exiting_accounts, *retire)),
-            )?),
+            } => Some(
+                Previous::expired_roster(
+                    previous_funding,
+                    *previous_accounts,
+                    Some((exiting_accounts, *retire)),
+                )?
+                .with_voluntary(voluntary_payers.as_deref())?,
+            ),
             Operation::RecheckExpiredPayers {
                 previous_funding,
                 previous_accounts,
                 exiting_accounts,
+                voluntary_payers,
                 ..
-            } => Some(Previous::expired_payers(
-                previous_funding,
-                *previous_accounts,
-                Some(exiting_accounts),
-            )?),
+            } => Some(
+                Previous::expired_payers(
+                    previous_funding,
+                    *previous_accounts,
+                    Some(exiting_accounts),
+                )?
+                .with_voluntary(voluntary_payers.as_deref())?,
+            ),
             Operation::RecheckSubset {
                 previous_funding,
                 previous_accounts,
@@ -263,6 +277,7 @@ impl Offer {
             previous_funding,
             previous_accounts,
             exiting_accounts,
+            voluntary_payers,
             retire_unused,
             retire_inactive,
             retire_lapsed,
@@ -283,6 +298,7 @@ impl Offer {
             && *retire_lapsed == (retire == Some(Retirement::Lapsed)).then_some(true)
             && *retire_expired_payers == previous.is_some_and(|p| p.paid_expiry).then_some(true)
             && exiting_accounts.as_ref() == previous.and_then(Previous::exits)
+            && voluntary_payers.as_ref() == previous.and_then(Previous::voluntary)
             && *combined_exit == (retire.is_some() && exiting_accounts.is_some()).then_some(true)
             && scope_key == &self.intent.scope
             && renewal_review == &self.intent.renewal

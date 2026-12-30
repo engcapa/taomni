@@ -17,6 +17,8 @@ mod mixed;
 mod subset;
 #[path = "subscription_unused_tests.rs"]
 mod unused;
+#[path = "subscription_voluntary_payer_tests.rs"]
+mod voluntary;
 
 const NEXT: &str = "7777777777777777777777777777777777777777777777777777777777777777";
 

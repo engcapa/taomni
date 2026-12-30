@@ -17155,6 +17155,14 @@ controls:
   selector: '[data-testid="fleet-expired-payers"]'
   kind: display
   optional: true
+- id: fleet-voluntary-payer-hint
+  selector: '[data-testid="fleet-voluntary-payer-hint"]'
+  kind: display
+  optional: true
+- id: fleet-voluntary-payer-summary
+  selector: '[data-testid="fleet-voluntary-payer-summary"]'
+  kind: display
+  optional: true
 - id: fleet-expired-payer-notice
   selector: '[data-testid="fleet-expired-payer-notice"]'
   kind: display
@@ -17261,6 +17269,10 @@ controls:
   optional: true
 - id: fleet-limited-member-2
   selector: '[data-testid="fleet-limited-member-2"]'
+  kind: interactive
+  optional: true
+- id: fleet-limited-member-4
+  selector: '[data-testid="fleet-limited-member-4"]'
   kind: interactive
   optional: true
 - id: fleet-limited-member-3
@@ -24242,6 +24254,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1101–R1105 的 TC-AGENT-251 分开核对到期退出、本期已付款后主动退出及此前有付款但本期未付款的成员。要求保留有效出资户并逐一核实原始余额、撤回、金额上限和失效回执。真实签发、跨期与并发写入另验。
 
 R1096–R1100 的 TC-AGENT-250 覆盖原主窗口发起 StarRocks 4.1.0 独立列目录读取，核对 9030 原会话、8443 HTTPS、客户端地址、证书和完整表列，分别批准登录与元数据，查看拒绝或撤回待领结果。TC-AGENT-STARROCKS-01 覆盖替换、过期、权限变化、晚到、回执丢失与未确认中断。实际权限、TLS、代理、原 Worker 单次领取与服务端取消另验。
 

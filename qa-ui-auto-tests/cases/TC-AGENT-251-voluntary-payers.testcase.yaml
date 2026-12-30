@@ -1,0 +1,755 @@
+id: TC-AGENT-251
+title: Keep voluntary paid departures separate from mandatory expirations
+description: A current payer may opt out alongside an expired payer. Confirm both groups and retain at least one contributor. Preserve
+  an absent account’s original history without increasing the available total.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&periodWindows=1&localPeriod=1&accountPeriod=1&independentPeriods=restricted&paidLimit=1&continuation=group&paidExpiry=1&thirdPayer=1&voluntaryPayers=1
+- vault_first_run: qa-agent-251
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-read"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-independent-read"]'
+- click: '[data-testid="fleet-independent-read"]'
+- wait_for: '[data-testid="fleet-independent-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-independent-result"]'
+    contains: The latest verified period has ended
+- assert_not_visible: '[data-testid="fleet-direct-open-1"]'
+- press:
+    selector: '[data-testid="fleet-expired-payer-check"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-expired-payers"]'
+- assert_text:
+    selector: '[data-testid="fleet-expired-payers"]'
+    contains: Personal limits expired for 1
+- assert_text:
+    selector: '[data-testid="fleet-expired-payers"]'
+    contains: eeeeeeeeeeeeeeee
+- assert_text:
+    selector: '[data-testid="fleet-expired-payers"]'
+    contains: All 3 original accounts paid
+- press:
+    selector: '[data-testid="fleet-limited-subset"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-editor"]'
+- assert_focus_on: '[data-testid="fleet-limited-amount"]'
+- assert_text:
+    selector: '[data-testid="fleet-voluntary-payer-hint"]'
+    contains: Keep at least one active payer
+- assert_disabled: '[data-testid="fleet-limited-exit-1"]'
+- assert_disabled: '[data-testid="fleet-limited-exit-3"]'
+- fill:
+    selector: '[data-testid="fleet-limited-end"]'
+    value: 2098-01-01T12:00
+- fill:
+    selector: '[data-testid="fleet-limited-amount"]'
+    value: '3.000000001'
+- assert_disabled: '[data-testid="fleet-limited-review"]'
+- press:
+    selector: '[data-testid="fleet-limited-exit-2"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-limited-exit-3"]'
+- press:
+    selector: '[data-testid="fleet-limited-exit-3"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-exit-1"]'
+- assert_enabled: '[data-testid="fleet-limited-review"]'
+- press:
+    selector: '[data-testid="fleet-limited-exit-2"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-exit-3"]'
+- assert_disabled: '[data-testid="fleet-limited-review"]'
+- press:
+    selector: '[data-testid="fleet-limited-exit-2"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-limited-exit-1"]'
+- press:
+    selector: '[data-testid="fleet-limited-exit-1"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-exit-3"]'
+- press:
+    selector: '[data-testid="fleet-limited-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-error"]'
+- assert_not_visible: '[data-testid="fleet-limited-apply"]'
+- press:
+    selector: '[data-testid="fleet-limited-close"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-expired-payer-check"]'
+- press:
+    selector: '[data-testid="fleet-expired-payer-check"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-expired-payers"]'
+- assert_text:
+    selector: '[data-testid="fleet-expired-payers"]'
+    contains: All 3 original accounts paid
+- press:
+    selector: '[data-testid="fleet-limited-subset"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-editor"]'
+- fill:
+    selector: '[data-testid="fleet-limited-end"]'
+    value: 2098-01-01T12:00
+- fill:
+    selector: '[data-testid="fleet-limited-amount"]'
+    value: '3.000000001'
+- press:
+    selector: '[data-testid="fleet-limited-exit-2"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-limited-exit-3"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-exit-1"]'
+- assert_enabled: '[data-testid="fleet-limited-review"]'
+- press:
+    selector: '[data-testid="fleet-limited-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-summary"]'
+- assert_text:
+    selector: '[data-testid="fleet-voluntary-payer-summary"]'
+    contains: Also leaving by choice (1)
+- assert_text:
+    selector: '[data-testid="fleet-voluntary-payer-summary"]'
+    contains: ffffffffffffffff
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: End funding
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: Keep its original limit
+- assert_focus_on: '[data-testid="fleet-limited-member-1"]'
+- assert_disabled: '[data-testid="fleet-limited-agree"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-1"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-agree"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-2"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-agree"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-3"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-limited-agree"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-limited-member-3"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-apply"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-3"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-limited-agree"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-limited-apply"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '6666666666666666666666666666666666666666666666666666666666666666'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: eeeeeeeeeeeeeeee
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: ffffffffffffffff
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Also leaving by choice
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Unused amounts cannot be transferred
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '3.000000001'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-limited-apply"]'
+- assert_not_visible: '[data-testid="fleet-limited-active"]'
+- press:
+    selector: '[data-testid="fleet-limited-close"]'
+    key: Enter
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&periodWindows=1&localPeriod=1&accountPeriod=1&independentPeriods=restricted&paidLimit=1&continuation=group&paidExpiry=1&thirdPayer=1&voluntaryPayers=1&mixedExits=1&expiredRoster=1&unusedLimit=inactive
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-read"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-independent-read"]'
+- click: '[data-testid="fleet-independent-read"]'
+- wait_for: '[data-testid="fleet-independent-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-independent-result"]'
+    contains: The latest verified period has ended
+- assert_not_visible: '[data-testid="fleet-direct-open-1"]'
+- press:
+    selector: '[data-testid="fleet-expired-roster-check"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-expired-payers"]'
+- assert_text:
+    selector: '[data-testid="fleet-unused-evidence"]'
+    contains: '7777777777777777'
+- assert_text:
+    selector: '[data-testid="fleet-unused-evidence"]'
+    contains: Earlier charges total USD 1.5
+- press:
+    selector: '[data-testid="fleet-limited-mixed"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-editor"]'
+- fill:
+    selector: '[data-testid="fleet-limited-end"]'
+    value: 2098-01-01T12:00
+- fill:
+    selector: '[data-testid="fleet-limited-amount"]'
+    value: '3.000000001'
+- press:
+    selector: '[data-testid="fleet-limited-exit-2"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-limited-exit-3"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-exit-1"]'
+- assert_enabled: '[data-testid="fleet-limited-review"]'
+- press:
+    selector: '[data-testid="fleet-limited-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-summary"]'
+- assert_text:
+    selector: '[data-testid="fleet-voluntary-payer-summary"]'
+    contains: Also leaving by choice (1)
+- assert_text:
+    selector: '[data-testid="fleet-voluntary-payer-summary"]'
+    contains: ffffffffffffffff
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: End funding
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: Keep its original limit
+- assert_focus_on: '[data-testid="fleet-limited-member-1"]'
+- assert_disabled: '[data-testid="fleet-limited-agree"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-1"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-agree"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-2"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-agree"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-3"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-agree"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-4"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-limited-agree"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-limited-member-3"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-apply"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-3"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-limited-agree"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-limited-apply"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '6666666666666666666666666666666666666666666666666666666666666666'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: eeeeeeeeeeeeeeee
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: ffffffffffffffff
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Also leaving by choice
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Unused amounts cannot be transferred
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '3.000000001'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Earlier charges total USD 1.5
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-tools-error"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-error"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-limited-active"]'
+- assert_not_visible: '[data-testid="fleet-voluntary-payer-summary"]'
+- assert_focus_on: '[data-testid="fleet-budget-read"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Reject a total above the chosen contributor's remaining limit and discard optional choices after withdrawal.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 9
+    - 11
+    - 15
+    - 20
+    - 26
+    - 27
+    - 29
+    - 31
+    - 34
+    - 37
+    - 39
+    - 41
+    - 44
+    checkpoints:
+    - step: 3
+      expectation: The isolated profile has loaded.
+    - step: 5
+      expectation: The original task is available.
+    - step: 8
+      expectation: The original run has its own budget.
+    - step: 10
+      expectation: Disjoint periods may be inspected separately.
+    - step: 12
+      expectation: The comparison covers both participants.
+    - step: 13
+      expectation: The expired participant is separately labelled.
+    - step: 14
+      expectation: An expired participant cannot create or remove a new ceiling.
+    - step: 16
+      expectation: Only the verified original accounts can proceed.
+    - step: 17
+      expectation: One payer must leave.
+    - step: 18
+      expectation: Identify the original expiring grant.
+    - step: 19
+      expectation: All three paid this time.
+    - step: 21
+      expectation: Check individual decisions within the same window.
+    - step: 22
+      expectation: Start at the next amount.
+    - step: 23
+      expectation: Explain the participation rule before a choice.
+    - step: 24
+      expectation: Optional choices are initially disabled.
+    - step: 25
+      expectation: Earlier charges give no initial authority.
+    - step: 28
+      expectation: No default choice.
+    - step: 30
+      expectation: After expiry approval another current payer may leave.
+    - step: 32
+      expectation: Keep the final payer.
+    - step: 33
+      expectation: Review the exact ordered set.
+    - step: 35
+      expectation: Withdraw optional choices if mandatory approval is missing.
+    - step: 36
+      expectation: Keep the original period.
+    - step: 38
+      expectation: Start again with no voluntary departure.
+    - step: 40
+      expectation: Preserve the remaining contributor.
+    - step: 42
+      expectation: The remaining USD 2.000000001 cannot cover the new limit.
+    - step: 43
+      expectation: Insufficient funds cannot be approved.
+    - step: 45
+      expectation: Refocus the original scope.
+    results:
+    - 3
+    - 5
+    - 8
+    - 10
+    - 12
+    - 13
+    - 14
+    - 16
+    - 17
+    - 18
+    - 19
+    - 21
+    - 22
+    - 23
+    - 24
+    - 25
+    - 28
+    - 30
+    - 32
+    - 33
+    - 35
+    - 36
+    - 38
+    - 40
+    - 42
+    - 43
+    - 45
+  - id: R2
+    requirement: Review three closing payments and cancel before writing.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 46
+    - 49
+    - 51
+    - 52
+    - 53
+    - 54
+    - 57
+    - 65
+    - 67
+    - 69
+    - 70
+    - 71
+    - 73
+    - 74
+    - 75
+    - 84
+    - 87
+    checkpoints:
+    - step: 47
+      expectation: Only the verified original accounts can proceed.
+    - step: 48
+      expectation: All three paid this time.
+    - step: 50
+      expectation: Check individual decisions within the same window.
+    - step: 55
+      expectation: Keep the final payer.
+    - step: 56
+      expectation: Review the exact ordered set.
+    - step: 58
+      expectation: Only the retained payer can cover the new amount.
+    - step: 59
+      expectation: Show the separate count.
+    - step: 60
+      expectation: Only the original active payer may choose to leave.
+    - step: 61
+      expectation: Show the mandatory reason.
+    - step: 62
+      expectation: Preserve the voluntary account’s ceiling.
+    - step: 63
+      expectation: Use the reviewed order.
+    - step: 64
+      expectation: Each individual decision is required.
+    - step: 66
+      expectation: Each individual decision is required.
+    - step: 68
+      expectation: Each individual decision is required.
+    - step: 72
+      expectation: Withdrawing optional approval withdraws the final decision.
+    - step: 76
+      expectation: Confirm in the original owner window.
+    - step: 77
+      expectation: Place initial focus on cancellation.
+    - step: 78
+      expectation: Verify the original approval, two distinct departures and the available amount.
+    - step: 79
+      expectation: Verify the original approval, two distinct departures and the available amount.
+    - step: 80
+      expectation: Verify the original approval, two distinct departures and the available amount.
+    - step: 81
+      expectation: Verify the original approval, two distinct departures and the available amount.
+    - step: 82
+      expectation: Verify the original approval, two distinct departures and the available amount.
+    - step: 83
+      expectation: Verify the original approval, two distinct departures and the available amount.
+    - step: 85
+      expectation: Restore the original decision button.
+    - step: 86
+      expectation: Dismissal creates no renewal.
+    - step: 88
+      expectation: A cancelled decision leaves the view usable.
+    results:
+    - 47
+    - 48
+    - 50
+    - 55
+    - 56
+    - 58
+    - 59
+    - 60
+    - 61
+    - 62
+    - 63
+    - 64
+    - 66
+    - 68
+    - 72
+    - 76
+    - 77
+    - 78
+    - 79
+    - 80
+    - 81
+    - 82
+    - 83
+    - 85
+    - 86
+    - 88
+  - id: R3
+    requirement: Recheck the original fourth account independently and handle a missing final receipt.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 89
+    - 91
+    - 93
+    - 94
+    - 96
+    - 98
+    - 102
+    - 106
+    - 108
+    - 109
+    - 110
+    - 111
+    - 114
+    - 122
+    - 124
+    - 126
+    - 128
+    - 129
+    - 130
+    - 132
+    - 133
+    - 134
+    - 144
+    checkpoints:
+    - step: 90
+      expectation: The isolated profile has loaded.
+    - step: 92
+      expectation: The original task is available.
+    - step: 95
+      expectation: The original run has its own budget.
+    - step: 97
+      expectation: Disjoint periods may be inspected separately.
+    - step: 99
+      expectation: The comparison covers both participants.
+    - step: 100
+      expectation: The expired participant is separately labelled.
+    - step: 101
+      expectation: An expired participant cannot create or remove a new ceiling.
+    - step: 103
+      expectation: Only the verified original accounts can proceed.
+    - step: 104
+      expectation: Another original account had no closing payment.
+    - step: 105
+      expectation: Preserve its original charges.
+    - step: 107
+      expectation: Check individual decisions within the same window.
+    - step: 112
+      expectation: Keep the final payer.
+    - step: 113
+      expectation: Review the exact ordered set.
+    - step: 115
+      expectation: Only the retained payer can cover the new amount.
+    - step: 116
+      expectation: Show the separate count.
+    - step: 117
+      expectation: Only the original active payer may choose to leave.
+    - step: 118
+      expectation: Show the mandatory reason.
+    - step: 119
+      expectation: Preserve the voluntary account’s ceiling.
+    - step: 120
+      expectation: Use the reviewed order.
+    - step: 121
+      expectation: Each individual decision is required.
+    - step: 123
+      expectation: Each individual decision is required.
+    - step: 125
+      expectation: Each individual decision is required.
+    - step: 127
+      expectation: Each individual decision is required.
+    - step: 131
+      expectation: Withdrawing optional approval withdraws the final decision.
+    - step: 135
+      expectation: Confirm in the original owner window.
+    - step: 136
+      expectation: Place initial focus on cancellation.
+    - step: 137
+      expectation: Verify the original approval, two distinct departures and the available amount.
+    - step: 138
+      expectation: Verify the original approval, two distinct departures and the available amount.
+    - step: 139
+      expectation: Verify the original approval, two distinct departures and the available amount.
+    - step: 140
+      expectation: Verify the original approval, two distinct departures and the available amount.
+    - step: 141
+      expectation: Verify the original approval, two distinct departures and the available amount.
+    - step: 142
+      expectation: Verify the original approval, two distinct departures and the available amount.
+    - step: 143
+      expectation: Preserve the absent member’s own payments.
+    - step: 145
+      expectation: A browser example cannot provide an actual signed receipt.
+    - step: 146
+      expectation: Require another read.
+    - step: 147
+      expectation: Do not infer successful renewal.
+    - step: 148
+      expectation: Discard the prior decisions.
+    - step: 149
+      expectation: Restore the budget reader.
+    - step: 150
+      expectation: No renderer errors after a missing receipt.
+    results:
+    - 90
+    - 92
+    - 95
+    - 97
+    - 99
+    - 100
+    - 101
+    - 103
+    - 104
+    - 105
+    - 107
+    - 112
+    - 113
+    - 115
+    - 116
+    - 117
+    - 118
+    - 119
+    - 120
+    - 121
+    - 123
+    - 125
+    - 127
+    - 131
+    - 135
+    - 136
+    - 137
+    - 138
+    - 139
+    - 140
+    - 141
+    - 142
+    - 143
+    - 145
+    - 146
+    - 147
+    - 148
+    - 149
+    - 150
+  visual:
+  - check: Review mandatory, voluntary and other departures in both languages.
+    method: manual
+    reason: Check both themes, font endpoints, IME and keyboard focus on the original decision controls.
+  native:
+  - check: Verify live payment and renewal evidence without transferring unspent balances.
+    method: external
+    reason: Exercise three through seven original accounts with independently signed charges and at least one live payer. Check
+      the exact active, expired and unpaid sets, original limits, preserved debits and every issued receipt.
+  - check: Verify live payment and renewal evidence without transferring unspent balances.
+    method: external
+    reason: Change the expiry, former consent, signed charge or voluntary account while confirming. Require rollback. Lock Vault
+      and revoke the capability. Confirm that no noncontributing account can reserve another turn.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-KEY-01
+- UI-PAT-06

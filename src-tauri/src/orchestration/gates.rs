@@ -373,6 +373,7 @@ impl OrchestrationStore {
                 "billing.restrictedLapsed".into(),
                 "billing.restrictedExpiredPayers".into(),
                 "billing.restrictedExpiredRoster".into(),
+                "billing.restrictedVoluntaryPayers".into(),
                 "billing.periodRollover".into(),
                 "billing.accountRollover".into(),
                 "billing.accountRunsRollover".into(),

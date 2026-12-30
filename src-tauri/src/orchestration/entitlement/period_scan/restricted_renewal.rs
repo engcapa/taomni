@@ -146,10 +146,15 @@ impl Offer {
             if !leaving {
                 total = total.checked_add(available).ok_or_else(invalid)?;
             }
-            if paid_expiry && leaving != (reset_at_ms <= now) {
+            let forced = predecessor
+                .as_ref()
+                .is_some_and(|p| p.forced(&account_alias));
+            if paid_expiry && forced != (reset_at_ms <= now) {
                 return Err(changed());
             }
-            if !paid_expiry || !leaving {
+            // A voluntary exit must still be voluntary at the instant of
+            // confirmation. Do not let an intervening expiry change its class.
+            if !forced {
                 until = until.min(reset_at_ms);
             }
             let decision = if let Some((settled_nano, turns)) = member.paid_summary() {
@@ -262,6 +267,14 @@ impl Offer {
             members,
             snapshot.proof
         ])));
+        let review = match predecessor.as_ref().and_then(Previous::voluntary) {
+            Some(aliases) => hex::encode(fingerprint(&json!([
+                "taomni.restricted.voluntary-payers.v1",
+                review,
+                aliases
+            ]))),
+            None => review,
+        };
         Ok(Self {
             intent,
             initial: snapshot.initial,

@@ -196,6 +196,7 @@ export function FleetIndependentPeriods(props: Props) {
   const prior = props.budget.restrictedFunding;
   const canRetire = fleet((s) => s.capabilities.includes("billing.restrictedUnused"));
   const canExclude = fleet((s) => s.capabilities.includes("billing.restrictedInactive"));
+  const voluntary = fleet((s) => s.capabilities.includes("billing.restrictedVoluntaryPayers"));
   const canCheckExpiry = fleet((s) => s.capabilities.includes("billing.restrictedExpiredPayers"));
   const canCheckRoster = fleet((s) => permitsExpiredRoster(s.capabilities));
   const canExpire = fleet((s) => s.capabilities.includes("billing.restrictedLapsed"));
@@ -207,7 +208,7 @@ export function FleetIndependentPeriods(props: Props) {
   const eligible = permitsRebuild && continues && prior && (prior.accounts === 1 || count !== undefined)
     && prior.resetAtMs === target.resetAtMs && !props.budget.carryReview
     && !props.budget.actorRecoveryRequired && !props.budget.previousPeriodUnresolved ? prior.review : undefined;
-  const origin = eligible && JSON.stringify([eligible, count, count && subsets, count && canRetire, count && canExclude, count && canExpire, count && canCheckExpiry, count && mixed, count && canCheckRoster]);
+  const origin = eligible && JSON.stringify([eligible, count, count && subsets, count && canRetire, count && canExclude, count && canExpire, count && canCheckExpiry, count && mixed, count && canCheckRoster, count && voluntary]);
   const allowsRebuild = permitsRebuild && details && (!details.subset || (subsets && (!departures(details.evidence) || mixed)))
     && eligibleForRebuild(details.evidence)
     && (!details.evidence.previousFunding || (details.evidence.previousFunding === eligible
@@ -329,7 +330,7 @@ export function FleetIndependentPeriods(props: Props) {
   if (details?.rebuild && allowsRebuild) {
     return <div className="space-y-2 break-words">
       <History evidence={details.evidence} onChoose={() => {}} />
-      <FleetRestrictedRenewal subset={details.subset} key={details.progress.ticket} generation={generation} source={target}
+      <FleetRestrictedRenewal voluntary={voluntary} subset={details.subset} key={details.progress.ticket} generation={generation} source={target}
         prior={props.budget} turns={details.progress.turns} evidence={details.evidence}
         live={() => live(props) && fleet.getState().capabilities.includes("billing.restrictedRenewal")
           && (!details.evidence.previousFunding || fleet.getState().capabilities.includes("billing.restrictedContinuation"))
@@ -339,6 +340,7 @@ export function FleetIndependentPeriods(props: Props) {
           && (!details.evidence.unusedAccounts || fleet.getState().capabilities.includes("billing.restrictedUnused"))
           && (!details.evidence.inactiveAccounts || fleet.getState().capabilities.includes("billing.restrictedInactive"))
           && (!details.evidence.expiredPayers || fleet.getState().capabilities.includes("billing.restrictedExpiredPayers"))
+          && (!voluntary || !details.evidence.expiredPayers || fleet.getState().capabilities.includes("billing.restrictedVoluntaryPayers"))
           && (!details.evidence.expiredRoster || permitsExpiredRoster(fleet.getState().capabilities))
           && (!details.evidence.lapsedAccounts || fleet.getState().capabilities.includes("billing.restrictedLapsed"))}
         close={() => { release(); restore.current = true; setState(undefined); }} onRenewed={props.onRenewed} />
