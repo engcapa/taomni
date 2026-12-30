@@ -215,6 +215,7 @@ def check_start(data: dict, browser: int) -> None:
     for sample in data["samples"]:
         for role in SERVICES:
             if sample["pidGuards"][role]:
-                _, service = chain(sample["roles"], role, browser, data["baseline"]["filters"])
+                _, service = chain(sample["roles"], role, browser, data["baseline"]["filters"],
+                                   windowless=data["mode"] == "windowless")
                 require(expected[role] == [service["pid"], service["start"], service["parent"]],
                         "changed service since startup")

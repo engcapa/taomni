@@ -14,6 +14,34 @@ BYTES = WIDTH * HEIGHT * 4
 FORMAT = "BGRA8"
 
 
+# These fixed tags locate startup failures. No log text, option values
+# or names supplied by a child may leave the isolated controller.
+REFUSALS = {
+    "command-policy": b"CEF windowless policy refused",
+    "session": b"CEF windowless session refused",
+    "invalid-ozone": b"Invalid ozone platform",
+    "no-x11": b"Missing X server",
+    "platform-init": b"The platform failed to initialize",
+    "display-init": b"Failed to initialize platform",
+    "gl-unavailable": b"Requested GL implementation",
+    "context": b"Failed to create shared context",
+    "no-visual": b"Unable to find a suitable visual",
+    "vulkan-instance": b"vkCreateInstance failed",
+    "gpu-access": b"GPU access is blocked",
+    "sandbox-refused": b"Failed to initialize sandbox",
+}
+
+
+def failure_kinds(stream) -> list[str]:
+    try:
+        fd = stream.fileno()
+        require(stat.S_ISREG(os.fstat(fd).st_mode), "invalid error stream")
+        sample = os.pread(fd, 128 * 1024, 0)
+        return [key for key, value in REFUSALS.items() if value in sample]
+    except (OSError, ValueError):
+        return ["unavailable"]
+
+
 def isolated() -> None:
     require(not any(key in os.environ for key in ("DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY",
                                                  "WAYLAND_SOCKET", "DBUS_SESSION_BUS_ADDRESS"))

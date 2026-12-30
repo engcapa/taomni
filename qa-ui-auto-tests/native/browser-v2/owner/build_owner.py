@@ -15,7 +15,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
 LINUX = HERE.parent / "linux"
 OWNER_SCRIPTS = (HERE / "desktop_control.py", HERE / "broker_scope.py",
-                 HERE / "service_view.py", HERE / "windowless_frame.py", LINUX / "service_scope.py")
+                 HERE / "service_view.py", HERE / "windowless_frame.py", HERE / "zygote_scope.py",
+                 LINUX / "service_scope.py")
 sys.path.insert(0, str(LINUX))
 
 from distribution import digest, index_hash, regular, relative, require

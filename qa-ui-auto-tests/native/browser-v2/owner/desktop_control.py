@@ -17,6 +17,7 @@ import time
 import broker_scope
 import service_view
 import windowless_frame
+import zygote_scope
 import control
 import control_diagnostics as diagnostics
 import offline_profile
@@ -95,6 +96,7 @@ def blank(link, process, history, clock, report, log):
         floor = report["baseline"]["filters"]
         if windowless or report["mode"] in ("host-display-blank", "display-blank"):
             sample["pidGuards"] = service_view.observe(sample, browser, floor, windowless=windowless)
+        sample["zygoteScope"] = zygote_scope.observe(sample, browser, floor)
         sockets.sample(sample, browser, floor, windowless=windowless)
         clock.check()
         if index < 2:
@@ -185,6 +187,9 @@ def run(mode: str) -> None:
         except (ValueError, OSError, TimeoutError, subprocess.TimeoutExpired):
             # Preserve all observed samples on refusal. This file can never be
             # used to satisfy an open or close receipt.
+            if mode == "windowless":
+                report["windowlessFailures"] = windowless_frame.failure_kinds(log)
+                report["bufferPresent"] = os.path.lexists(STATE / "windowless.bgra")
             report.update(refused=True, failedTraffic=offline_traffic.sample(),
                           failureDiagnostics=diagnostics.snapshot(log, STATE / "cef.log"))
             with (STATE / "refused.json").open("x") as stream:

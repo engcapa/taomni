@@ -23,6 +23,7 @@ import installer_inputs
 import runtime_tree
 import service_scope
 import service_view
+import zygote_scope
 from desktop_box import desktop_command
 from distribution import digest, regular, require
 from owner_tree import (contained, desktop, inner, read_packet, shutdown_fd, stopped, track, window)
@@ -158,6 +159,7 @@ def take(package, runtime, pointer, target, resources, output, action: str) -> d
                 launch = {"action": phase, **process, "view": view, "activation": pointer,
                           "blank": sha, "profileLocked": True, "rpcOpen": True, "desktopReadPixels": osr,
                           "desktopVerified": True,
+                          "nestedZygoteSamples": zygote_scope.replay(blank, blank["desktopBlank"]["owner"]),
                           "guardsComplete": service_view.checked(blank, blank["desktopBlank"]["owner"]),
                           "fixtureReleased": False}
                 print("Bound signed SDK supervisor", len(handles), "processes", flush=True)

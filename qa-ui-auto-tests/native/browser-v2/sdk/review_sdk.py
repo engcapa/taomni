@@ -11,6 +11,7 @@ import sdk_bundle as bundle
 import build_owner
 import service_scope
 import service_view
+import zygote_scope
 from distribution import require
 from installer_binary import PREFIX
 from receipt_replay import Archive, check_installer, parse
@@ -113,7 +114,7 @@ def review(directory: Path, expected: str) -> dict:
     installation(archive, data)
     pointers = set()
     starts, blanks = [], set()
-    guards, tracked = {}, {}
+    guards, tracked, nested = {}, {}, {}
     for row in rows:
         action = row["action"]
         archive.read(f"sdk-{action}.log", row["desktopLog"])
@@ -127,6 +128,9 @@ def review(directory: Path, expected: str) -> dict:
             starts.append(start_time(blank))
             guards[key] = service_view.checked(blank, blank["desktopBlank"]["owner"])
             tracked[key] = launch["tracked"]
+            nested[key] = zygote_scope.replay(blank, blank["desktopBlank"]["owner"])
+            require(type(launch["nestedZygoteSamples"]) is int and launch["nestedZygoteSamples"] == nested[key],
+                    "changed zygote scope")
             require(launch["guardsComplete"] is guards[key]
                     and archive.read(label + "-blank.png", blank["desktopBlank"]["sha256"]) == blank_image(),
                     "unverified SDK blank")
@@ -138,7 +142,7 @@ def review(directory: Path, expected: str) -> dict:
             and starts == sorted(set(starts)), "reused or changed SDK activation")
     archive.finish()
     return {"files": len(archive.names), "guards": guards, "version": pin.version, "archive": pin.archive,
-            "desktopReadPixels": pin == bundle.OFFSCREEN, "reopened": 1, "tracked": tracked,
+            "desktopReadPixels": pin == bundle.OFFSCREEN, "reopened": 1, "tracked": tracked, "nestedZygoteSamples": nested,
             "fixtureReleased": False, "sandboxGatePassed": False}
 
 

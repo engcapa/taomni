@@ -101,6 +101,8 @@ description: >-
   After SDK loss, require every tracked process to exit and the data lock to
   be released before one explicit reopen on the same profile and desktop.
   Reject an old frame receipt, a repeated host or any unrequested restart.
+  Recheck the original driver mode at service startup. Even a confirmed
+  nested zygote namespace must preserve the capability and filter vetoes.
   Raw prototype observations are a pinned prerequisite. Replaying them does not
   start a new CEF process or qualify a platform for release.
 modes: [native]

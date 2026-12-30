@@ -15,6 +15,17 @@ from test_service_view import sample
 
 
 class Windowless(unittest.TestCase):
+    def test_failure_diagnostics_are_bounded_labels(self):
+        with tempfile.TemporaryFile() as stream:
+            stream.write(b"Invalid ozone platform: private\n" * 3)
+            stream.write(b"CEF windowless session refused\n" + b" " * 131072)
+            stream.write(b"Missing X server\n")
+            stream.flush()
+            at = stream.tell()
+            self.assertEqual(windowless_frame.failure_kinds(stream), ["session", "invalid-ozone"])
+            self.assertEqual(stream.tell(), at)
+        self.assertEqual(windowless_frame.failure_kinds(stream), ["unavailable"])
+
     def test_desktop_reads_only_fixed_size_white_file(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder).resolve() / "frame"
@@ -66,8 +77,22 @@ class Windowless(unittest.TestCase):
             broker_scope.pair(rows, role, 3, 1, guarded=True, windowless=True)
             with self.assertRaises(ValueError):
                 service_view.chain(rows, role, 3, 1)
+        history = [dict(pid=r["pid"], start=r["start"], parent=r["parent"],
+                        firstMs=10, lastMs=30, roleHint=r["role"] if r["pidInit"] else "unknown")
+                   for r in rows]
+        info = dict(mode="windowless", history={"processes": history}, baseline={"filters": 1},
+                    timeline=[dict(ms=12, event="blank")],
+                    samples=[dict(sample(), roles=rows, ms=ms) for ms in (25, 35, 45)],
+                    serviceStart=dict(ms=20, services=service_view.started(history, 3, 20)))
+        self.assertTrue(service_view.checked(info, 3))
+        service_view.check_start(info, 3)
+        with self.assertRaises(ValueError):
+            service_view.check_start(info | {"mode": "display-blank"}, 3)
         for change in (dict(gpuFailureFatal=False), dict(softwareDriverRequested=False),
                        dict(runtimeImages=["libcef.so", "taomni_cef_qa"])):
+            bad = [rows[0], {**gpu, **change}, *rows[2:]]
+            with self.assertRaises(ValueError):
+                service_view.check_start(info | {"samples": [dict(sample(), roles=bad, ms=25)]}, 3)
             with self.assertRaises(ValueError):
                 service_view.chain([rows[0], {**gpu, **change}, *rows[2:]],
                                    "gpu-process", 3, 1, windowless=True)
