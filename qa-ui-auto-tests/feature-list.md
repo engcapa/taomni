@@ -3839,6 +3839,9 @@ files:
   - src/components/sidebar/sessionTree/createSessionExports.ts
   - src/lib/fileHelpers.ts
 controls:
+  - id: temporary-file-input
+    selector: 'body > input[type="file"][hidden]'
+    kind: display
   - id: export-taomni-sessions
     selector: '[data-testid="context-menu-item-export-taomni-sessions"]'
     kind: interactive

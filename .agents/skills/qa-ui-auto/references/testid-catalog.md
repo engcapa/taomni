@@ -5418,6 +5418,7 @@
 
 ## sessions/import (F6.6)
 
+- `body > input[type="file"][hidden]` — display — F6.6.temporary-file-input
 - `[data-testid="context-menu-item-export-taomni-sessions"]` — interactive — F6.6.export-taomni-sessions
 - `[data-testid="context-menu-item-export-sessions-as-csv"]` — interactive — F6.6.export-sessions-as-csv
 - `[data-testid="menu-import-sessions"]` — interactive [optional] — F6.6.menu-import-sessions
