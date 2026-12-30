@@ -317,3 +317,23 @@ python -B review_sdk.py "$report" "$receipt_sha256"
 单独链接的 QA 桌面程序从当前隔离资料取得既有代次，用 Core 的 `HostProcess::start_profiled` 启动已安装的 SDK 宿主。只允许两条无参数 RPC。宿主复核调用者、网络、进程组、路径、租约与身份，隔离启动仅接收空白指令的 CEF 子树，不向 CEF 传递 SDK 配置。没有一般导航或启动命令。桌面和 SDK 宿主都不得映射 libcef。观察者单独核实窗口、子进程、watchdog、进程句柄、空白像素和服务隔离记录。分别验证正常关闭、强退桌面、宿主丢失。存活的桌面需确认最终停止、代次未变并重新取得插件数据锁。原始签名安装、卸载和进程证据须独立回放。
 
 以上是执行条件。仅构建通过不能证明启动或回收。该补充对照不用于替代 TC-BV2-011 普通六组和原桌面八次启动，不具备开放页面或通过 G-CEF-01 的权限。
+
+<a id="linux-windowless"></a>
+## 02A / 02B · 比较无窗口初始化 · 2026-12-30
+
+`b717d6c96` 的 `cef-faults4` 收据为 `7973320ba73b7ae550dc0f7a263ec1094c0be0de82330b5bce8b4ce0e58f1ec6`，10 份签名异常包全部拒绝。按原版本重试、回退后重新物化及保留数据复核成功，卸载后临时根目录已删除。未启动这些异常包。
+
+**意图。** 在 CEF 158 中单独验证 GPU 早期沙箱能否避开 X11 显示连接。固定 Chromium [OzonePlatformHeadless](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/ui/ozone/platform/headless/ozone_platform_headless.cc) 的 `InitializeGPU` 只需要创建 surface factory。[该工厂](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/ui/ozone/platform/headless/headless_surface_factory.cc) 支持 EGL ANGLE。这不能保证实际驱动加载成功。
+
+**执行。** 使用[SDK 入口](#linux-sdk-host)中的命令。以下是本次锁定的两份独立原型，原有 `16e83677b` 的构建摘要仅适用于该提交。新 X11 对照使用相同的 CEF 客户端、重新构建的 SDK 宿主。两种构建都要使用两次独立输出，逐文件核对 234 项。同一 Cargo 目标不得充当两次独立输出。
+
+| 版本 | 构建选项 | 清单 SHA-256 | ZIP 字节及 SHA-256 |
+|---|---|---|---|
+| `0.0.3-qa.1` | 不加选项 | `f662d775915c123350d886ef1788f58ce4e7c84038f192cc6be785f2d89459ea` | 1608996229，`9c8624e96e516573b6068f86d3604b8c1a3221dc9b382456e98ffefbd544147d` |
+| `0.0.4-qa.1` | 两次 `host_build.py` 均加 `--windowless "$cache"` | `b9b147ae4934c5cb2e299febcb15b54c1437fc3248dd05ef1a86e70d164feb7a` | 1608988151，`834f655892d9124fbea1983355079390c64b80139310e592394b8f54cdc491e6` |
+
+**边界。** 无窗口控制通过独立 SDK 宿主和专用客户端运行。版本、GPU 策略和运行方式编译固定。该客户端须核验专用只读挂载、启动进程和仅空白控制的认证应答。只设置 Ozone 后端，不启动远程调试，不挂载显示套接字或认证文件。保留早期 GPU 沙箱、失败即退出、独立 GPU 进程、网络服务策略、zygote 和服务监管。受限的浏览器回调只接受第一次主文档 `about:blank` 导航。无其他页面载入或输入命令。
+
+**画面检查。** 主文档完成后显式请求重绘。只在 OnPaint 的有效期内读取固定 800 × 500 BGRA 像素，检查区域、长度和每个通道。Taomni 进程和独立观察者分别从本轮私有目录复核 1,600,000 字节视图、身份、权限及文件稳定性。保留源摘要与 PNG。拒绝把 X11 窗口证据与无窗口回调互换。这项实验没有工作台显示、真实输入或文档准入，不能交付为 B1，也不能替代普通六组或原来的桌面恢复对照。
+
+**当前证据。** 两份宿主和独立客户端均已分别重建，清单逐字节匹配。C++ 缓冲区边界与文件校验、桌面读取、SDK 档案和模式交叉拒绝已在本机核查。签名运行结果须单列。

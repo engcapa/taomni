@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
 LINUX = HERE.parent / "linux"
 OWNER_SCRIPTS = (HERE / "desktop_control.py", HERE / "broker_scope.py",
-                 HERE / "service_view.py", LINUX / "service_scope.py")
+                 HERE / "service_view.py", HERE / "windowless_frame.py", LINUX / "service_scope.py")
 sys.path.insert(0, str(LINUX))
 
 from distribution import digest, index_hash, regular, relative, require
@@ -129,7 +129,8 @@ def build(root: Path, cache: Path, target: Path, *, sdk_host: Path | None = None
         require(Path(sdk_bundle.__file__).resolve() == sdk / "sdk_bundle.py", "wrong SDK reviewer")
         variant = sdk_bundle.variant(reviewed_candidate(cache), sdk_host)
         pin = index_hash(variant)
-        require(pin == sdk_bundle.INVENTORY, "unexpected SDK host build")
+        control_pin = sdk_bundle.pinned(pin)
+        require(sdk_bundle.version(variant) == control_pin.version, "unexpected SDK host build")
         files = variant["files"]
         names.extend(("taomni_plugin_api", "taomni_profile_locks", "serde_json"))
     else:
@@ -154,6 +155,8 @@ def build(root: Path, cache: Path, target: Path, *, sdk_host: Path | None = None
                    "-Ldependency=" + str(binary.parent / "deps")]
         if sdk_host is not None:
             command.extend(("--cfg", "sdk_compare"))
+        if control_pin == sdk_bundle.OFFSCREEN:
+            command.extend(("--cfg", "qa_windowless"))
         for name, path in deps.items():
             command.extend(("--extern", f"{name}={path}"))
         with (target / "build.log").open("xb") as log:

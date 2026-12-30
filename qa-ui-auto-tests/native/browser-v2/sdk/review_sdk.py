@@ -16,14 +16,15 @@ from installer_binary import PREFIX
 from receipt_replay import Archive, check_installer, parse
 from review_owner import sha
 from run_owner import blank_image, check, pair, start_time
-from signed_package import PROFILE, SDK
+from signed_package import PROFILE
 
 
 def selection(data: dict) -> list:
+    pin = bundle.pinned(data["inventory"])
     require(data["schema"] == run_sdk.SCHEMA and data["complete"] is True
             and data["cleanup"] is True and data["sandboxGatePassed"] is False
             and data["fixtureReleased"] is False and data["sdk"] == run_sdk.sdk_sources()
-            and data["inventory"] == bundle.INVENTORY and sha(bundle.INVENTORY)
+            and data["inventory"] == pin.inventory and sha(pin.inventory)
             and not {"refused", "blankOnly", "displayOnly", "standalonePassed",
                      "installationPassed", "fixture", "controls"}.intersection(data)
             and [item["action"] for item in data["runs"]] == list(run_sdk.ACTIONS),
@@ -31,9 +32,9 @@ def selection(data: dict) -> list:
     return data["runs"]
 
 
-def install_log(text: str, action: str) -> None:
-    case, marker = {"install": ("install_sdk_candidate", "ACTIVATED " + bundle.ARCHIVE),
-                    "remove": ("uninstall_sdk_candidate", "REMOVED " + SDK)}[action]
+def install_log(text: str, action: str, pin: bundle.Pin) -> None:
+    case, marker = {"install": ("install_sdk_candidate", "ACTIVATED " + pin.archive),
+                    "remove": ("uninstall_sdk_candidate", "REMOVED " + pin.version)}[action]
     require(text.count("running 1 test") == text.count("test result:") == text.count(PREFIX) == 1
             and f"test {PREFIX}{case} ... " in text
             and "test result: ok. 1 passed; 0 failed; 0 ignored;" in text
@@ -43,18 +44,19 @@ def install_log(text: str, action: str) -> None:
 
 def installation(archive: Archive, data: dict) -> None:
     check_installer(archive, data)
+    pin = bundle.pinned(data["inventory"])
     base = data["base"]
     require(service_scope.valid(data["guardKernel"]) and sha(data["qaPublicKeySha256"])
-            and base["version"] == SDK and base["sha256"] == bundle.ARCHIVE and sha(bundle.ARCHIVE)
-            and base["bytes"] == bundle.ARCHIVE_BYTES and sha(base["envelopeSha256"]),
+            and base["version"] == pin.version and base["sha256"] == pin.archive and sha(pin.archive)
+            and base["bytes"] == pin.size and sha(base["envelopeSha256"]),
             "unrecognized signed SDK archive")
     for field, action in (("install", "install"), ("uninstall", "remove")):
         step = data[field]
         require(step["action"] == action, "wrong SDK installer step")
-        install_log(archive.read(action + ".log", step["logSha256"]).decode("utf8"), action)
+        install_log(archive.read(action + ".log", step["logSha256"]).decode("utf8"), action, pin)
     desktop = data["desktop"]
     native = desktop["qaDesktop"]
-    require(desktop["inventory"] == bundle.INVENTORY and desktop["harness"] == build_owner.harness()
+    require(desktop["inventory"] == pin.inventory and desktop["harness"] == build_owner.harness()
             and desktop["sources"] == build_owner.sources(build_owner.ROOT)
             and desktop["rustc"].startswith("rustc 1.94.") and sha(desktop["owner"])
             and native["identifier"] == PROFILE and sha(native["source_sha256"])
@@ -64,9 +66,10 @@ def installation(archive: Archive, data: dict) -> None:
             and all(sha(v) for v in desktop["archives"].values()), "unexpected SDK desktop")
 
 
-def evidence(row: dict) -> None:
+def evidence(row: dict, pin: bundle.Pin) -> None:
     view = row["view"]
     require(row["action"] in run_sdk.ACTIONS and sha(row["activation"])
+            and row["desktopReadPixels"] is (pin == bundle.OFFSCREEN)
             and row["cefInDesktop"] is False and row["fixtureReleased"] is False
             and type(row["tracked"]) is type(row["exited"]) is int
             and 4 <= row["tracked"] == row["exited"] <= 128
@@ -89,18 +92,19 @@ def review(directory: Path, expected: str) -> dict:
     archive = Archive(directory)
     data = parse(archive.read("receipt.json", expected))
     rows = selection(data)
+    pin = bundle.pinned(data["inventory"])
     installation(archive, data)
     pointers = set()
     starts = []
     guards = {}
     for row in rows:
-        evidence(row)
+        evidence(row, pin)
         action = row["action"]
         label = "sdk-" + action
         pointers.add(row["activation"])
         archive.read(label + ".log", row["desktopLog"])
         blank = parse(archive.read(label + "-blank.json", row["blank"]))
-        check(blank, run_sdk.MODE, "blank")
+        check(blank, pin.mode, "blank")
         starts.append(start_time(blank))
         guards[action] = service_view.checked(blank, blank["desktopBlank"]["owner"])
         require(row["guardsComplete"] is guards[action]
@@ -108,12 +112,13 @@ def review(directory: Path, expected: str) -> dict:
                 "unverified SDK blank")
         if action == "close":
             closed = parse(archive.read(label + "-closed.json", row["closed"]))
-            check(closed, run_sdk.MODE, "closed")
+            check(closed, pin.mode, "closed")
             pair(blank, closed)
     require(len(pointers) == 1 and len({r["blank"] for r in rows}) == len(rows)
             and starts == sorted(set(starts)), "reused or changed SDK activation")
     archive.finish()
-    return {"files": len(archive.names), "guards": guards, "version": SDK, "archive": bundle.ARCHIVE,
+    return {"files": len(archive.names), "guards": guards, "version": pin.version, "archive": pin.archive,
+            "desktopReadPixels": pin == bundle.OFFSCREEN,
             "tracked": {r["action"]: r["tracked"] for r in rows},
             "fixtureReleased": False, "sandboxGatePassed": False}
 

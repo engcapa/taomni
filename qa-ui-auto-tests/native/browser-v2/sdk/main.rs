@@ -14,7 +14,10 @@ use taomni_plugin_api::{ErrorCode, RpcError};
 use taomni_plugin_sdk::{HostConfig, Operation, PluginHandler};
 
 const ID: &str = "taomni-plugin-tao-browser";
+#[cfg(not(qa_windowless))]
 const VERSION: &str = "0.0.3-qa.1";
+#[cfg(qa_windowless)]
+const VERSION: &str = "0.0.4-qa.1";
 const OPEN: &str = "cefqa/open";
 const CLOSE: &str = "cefqa/close";
 

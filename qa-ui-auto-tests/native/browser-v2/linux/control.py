@@ -106,7 +106,11 @@ def display_environment(env) -> dict:
     return {"DISPLAY": env["DISPLAY"], "XAUTHORITY": "/etc/qa-xauth"}
 
 
-def launch(topology: str, log):
+def launch(topology: str, log, *, windowless: bool = False):
+    if windowless:
+        import windowless_frame
+        require(topology == 'direct', 'wrong windowless topology')
+        windowless_frame.isolated()
     executable = HOST if topology == "host" else CLIENT
     owner, child = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET | socket.SOCK_CLOEXEC)
     with child:
@@ -116,7 +120,7 @@ def launch(topology: str, log):
         env = {
             "HOME": str(STATE / "home"), "XDG_RUNTIME_DIR": str(STATE / "xdg"),
             "XDG_CONFIG_HOME": str(STATE / "config"), "XDG_CACHE_HOME": str(STATE / "cache"),
-            "XDG_DATA_HOME": str(STATE / "data"), **display_environment(os.environ),
+            "XDG_DATA_HOME": str(STATE / "data"), **({} if windowless else display_environment(os.environ)),
             "LANG": "C.UTF-8",
             # Keep per-launch desktop preferences in memory. Do not load
             # the user's dconf backend or depend on a session settings bus.

@@ -15,6 +15,7 @@ import build_owner
 import broker_scope
 import service_view
 import service_scope
+import windowless_frame
 from desktop_box import desktop_command
 from owner_tree import contained, desktop, inner, read_packet, shutdown_fd, stopped, track, window
 from distribution import digest, regular, require
@@ -38,9 +39,12 @@ def blank_image() -> bytes:
 def require_surface(data: dict):
     frame = data["desktopBlank"]
     expected = blank_image()
-    require(valid_frame(frame, False) and frame["sha256"] == hashlib.sha256(expected).hexdigest()
-            and frame["bytes"] == len(expected) and 0 <= frame["x"] and 0 <= frame["y"],
-            "not the expected white QA surface")
+    if data.get("mode") == "windowless":
+        windowless_frame.check(frame, expected)
+    else:
+        require(valid_frame(frame, False) and frame["sha256"] == hashlib.sha256(expected).hexdigest()
+                and frame["bytes"] == len(expected) and 0 <= frame["x"] and 0 <= frame["y"],
+                "not the expected white QA surface")
     identities = [(r["pid"], r["start"]) for sample in data["samples"]
                   for r in sample["roles"] if r["role"] == "browser"]
     require(len(identities) == 3 and len(set(identities)) == 1
@@ -94,6 +98,8 @@ def bound(rows: list, data: dict) -> bool:
 def check(data: dict, mode: str, phase: str):
     hosted = mode in ("host", "host-display-blank")
     expected = [mode if mode in ("display-blank", "host-display-blank") else "accepted"]
+    if mode == "windowless":
+        expected = ["display-blank"]
     if hosted:
         expected.append("engine")
     expected.extend(["initialized", "blank"])
@@ -132,13 +138,15 @@ def check(data: dict, mode: str, phase: str):
                 and data["residueBeforeCleanup"] == [] and data["residueAfterCleanup"] == []
                 and offline_traffic.silent(data["endTraffic"]),
                 "missing clean shutdown")
-    require(mode in ("host", "direct", "display-blank", "host-display-blank") and phase in ("blank", "closed", "lost")
-            and data["schema"] == "taomni-linux-qa-blank-owner-v6"
+    schema = "taomni-linux-qa-windowless-v1" if mode == "windowless" else "taomni-linux-qa-blank-owner-v6"
+    direct_blank = mode in ("display-blank", "windowless")
+    require(mode in ("host", "direct", "display-blank", "host-display-blank", "windowless") and phase in ("blank", "closed", "lost")
+            and data["schema"] == schema
             and data["mode"] == mode and data["events"] == expected
             and data["topology"] == ("host" if hosted else "direct")
-            and data.get("displayBlankControl", False) is (mode == "display-blank")
+            and data.get("displayBlankControl", False) is direct_blank
             and data.get("hostDisplayBlankControl", False) is (mode == "host-display-blank")
-            and ("displayBlankControl" in data) == (mode == "display-blank")
+            and ("displayBlankControl" in data) == direct_blank
             and ("hostDisplayBlankControl" in data) == (mode == "host-display-blank")
             and data["sandboxGatePassed"] is False and data["fixtureReleased"] is False
             and data["forcedOwnerCleanup"] is False and data["pongs"] == 3

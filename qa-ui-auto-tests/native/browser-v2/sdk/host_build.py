@@ -105,7 +105,7 @@ def source_inputs() -> dict:
     return {str(file.relative_to(ROOT)): digest(file) for file in sorted(files)}
 
 
-def build(target: Path, out: Path, tests: bool) -> None:
+def build(target: Path, out: Path, tests: bool, *, windowless: Path | None = None) -> None:
     check_root(target, executable=True)
     out.mkdir(mode=0o700)
     check_root(out, executable=True)
@@ -119,6 +119,8 @@ def build(target: Path, out: Path, tests: bool) -> None:
     result = out / HOST
     flags = ["--edition=2024", "--crate-name=taomni_cef_host_qa", "-Copt-level=2",
              "-Cstrip=debuginfo", "-Crelro-level=full", "-Coverflow-checks=yes", "-Dwarnings"]
+    if windowless is not None:
+        flags.extend(["--cfg", "qa_windowless"])
     args = [tool("rustc"), *flags, *env["CARGO_ENCODED_RUSTFLAGS"].split("\x1f"),
             "-Ldependency=" + str(target / "release/deps")]
     for name, file in libs.items():
@@ -135,6 +137,9 @@ def build(target: Path, out: Path, tests: bool) -> None:
     record = {"sources": inputs, "archives": hashes, "version": version, "flags": flags,
               "tools": {name: digest(tool(name)) for name in ("cargo", "rustc")},
               "image": inspect_image(result), "bytes": regular(result).st_size, "sha256": digest(result)}
+    if windowless is not None:
+        import windowless_build
+        record["windowless"] = windowless_build.build(windowless, out)
     with (out / "host.json").open("xb") as stream:
         stream.write(canonical(record))
     print(record["sha256"], record["bytes"])
@@ -146,5 +151,6 @@ if __name__ == "__main__":
     parser.add_argument("target", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--test", action="store_true")
+    parser.add_argument("--windowless", type=Path, help="Separate CEF cache for the OSR comparison")
     args = parser.parse_args()
-    build(args.target, args.output, args.test)
+    build(args.target, args.output, args.test, windowless=args.windowless)

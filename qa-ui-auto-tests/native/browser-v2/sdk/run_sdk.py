@@ -32,8 +32,7 @@ from runtime_image import CLIENT, HOST, check_root
 
 
 ACTIONS = ("close", "kill-desktop", "kill-host")
-MODE = "display-blank"
-SCHEMA = "taomni-linux-cef-sdk-owner-v1"
+SCHEMA = "taomni-linux-cef-sdk-owner-v2"
 
 
 def sdk_sources() -> dict:
@@ -75,6 +74,8 @@ def check_group(host: int, app: int, runtime: Path, blank: dict) -> None:
 def take(package, runtime, pointer, target, resources, output, action: str) -> dict:
     require(action in ACTIONS, "unexpected SDK comparison")
     label = "sdk-" + action
+    mode = package.pin.mode
+    osr = mode == "windowless"
     print("Taomni SDK", action, flush=True)
     runtime_tree.check_files(runtime, package.candidate)
     with tempfile.TemporaryDirectory(dir=package.root, prefix="sdk-") as temp, ExitStack() as stack:
@@ -97,14 +98,22 @@ def take(package, runtime, pointer, target, resources, output, action: str) -> d
                     "stale SDK activation")
             require(primary.send(b"open/sdk") == 8, "short SDK request")
             host, lease = contained(stack, primary, pid, sdk_runtime=runtime)
-            require(read_packet(primary, pid, 5) == "sdk-blank", "SDK open not acknowledged")
-            blank, sha = observation(state, output, label, "blank", MODE)
+            expected = "sdk-paint" if osr else "sdk-blank"
+            require(read_packet(primary, pid, 5) == expected, "SDK open not acknowledged")
+            blank, sha = observation(state, output, label, "blank", mode)
             save_blank(state, output, label)
+            if osr:
+                import windowless_frame
+                raw = windowless_frame.read_frame(state / "windowless.bgra")
+                require(hashlib.sha256(raw).hexdigest() == blank["desktopBlank"]["sourceSha256"],
+                        "different frame in the desktop and engine observers")
+            else:
+                require(not os.path.lexists(state / "windowless.bgra"), "unexpected windowless output")
             handles, process = track(stack, pid, target, runtime, blank, host, lease)
             check_group(host, pid, runtime, blank)
             require(window(inner(pid)[-1]) == view, "desktop window changed")
             row = {"action": action, **process, "view": view, "activation": pointer,
-                   "blank": sha, "profileLocked": True, "rpcOpen": True,
+                   "blank": sha, "profileLocked": True, "rpcOpen": True, "desktopReadPixels": osr,
                    "guardsComplete": service_view.checked(blank, blank["desktopBlank"]["owner"]),
                    "fixtureReleased": False}
             print("Bound signed SDK supervisor", len(handles), "processes", flush=True)
@@ -122,7 +131,7 @@ def take(package, runtime, pointer, target, resources, output, action: str) -> d
                 else:
                     require(primary.send(b"close") == 5 and read_packet(primary, pid, 18) == "sdk-reaped",
                             "missing SDK close")
-                    closed, row["closed"] = observation(state, output, label, "closed", MODE)
+                    closed, row["closed"] = observation(state, output, label, "closed", mode)
                     pair(blank, closed)
                 require(not stopped(owner_fd, 0) and window(inner(pid)[-1]) == view, "desktop unavailable")
                 row.update(desktopAvailable=True, profileReleased=True)
@@ -151,7 +160,7 @@ def exercise(desktop_root: Path, cache: Path, sdk_host: Path, output: Path):
     check_root(output, executable=False)
     inputs = source_digests()
     owner = build_owner.sources(desktop_root)
-    info = dict(schema=SCHEMA, inventory=bundle.INVENTORY, sdk=sdk_sources(), sources=inputs,
+    info = dict(schema=SCHEMA, sdk=sdk_sources(), sources=inputs,
                 runs=[], sandboxGatePassed=False, fixtureReleased=False, cleanup=False, complete=False)
     profile = None
     failures = []
@@ -161,6 +170,7 @@ def exercise(desktop_root: Path, cache: Path, sdk_host: Path, output: Path):
         app, _ = build_owner.desktop(desktop_root)
         with tempfile.TemporaryDirectory(dir=cache, prefix="sdk-owner-") as folder:
             target, info["desktop"] = build_owner.build(desktop_root, cache, Path(folder), sdk_host=sdk_host)
+            info["inventory"] = info["desktop"]["inventory"]
             runner, info["installer"] = installer_binary.build(ROOT / "src-tauri", output)
             info["installer"]["inputs"] = installer_inputs.compiled(ROOT, runner.file, inputs)
             require(inputs == source_digests() and owner == build_owner.sources(desktop_root)
@@ -168,6 +178,7 @@ def exercise(desktop_root: Path, cache: Path, sdk_host: Path, output: Path):
             print("Installing the separate SDK package", flush=True)
             with bundle.signed(cache, sdk_host) as package:
                 profile = package.root
+                require(info["inventory"] == package.pin.inventory, "desktop and SDK package disagree")
                 info.update(base=package.base,
                             qaPublicKeySha256=hashlib.sha256(package.public.encode()).hexdigest())
                 info["install"] = bundle.install(package, output, "install", runner)

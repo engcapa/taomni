@@ -16,6 +16,7 @@ import time
 
 import broker_scope
 import service_view
+import windowless_frame
 import control
 import control_diagnostics as diagnostics
 import offline_profile
@@ -82,7 +83,8 @@ def blank(link, process, history, clock, report, log):
         browser = process.pid
         require(table[browser][1] == os.getpid(), "unknown browser parent")
     target = (browser, *table[browser][:2])
-    if report["mode"] in ("host-display-blank", "display-blank"):
+    windowless = report["mode"] == "windowless"
+    if windowless or report["mode"] in ("host-display-blank", "display-blank"):
         report["serviceStart"] = service_view.await_start(history, clock, browser)
     sockets = broker_scope.Session()
     report["serviceSockets"] = sockets.observed
@@ -91,17 +93,18 @@ def blank(link, process, history, clock, report, log):
         control.take_sample(report, history, process.pid, clock, desktop_target=target)
         sample = report["samples"][-1]
         floor = report["baseline"]["filters"]
-        if report["mode"] in ("host-display-blank", "display-blank"):
-            sample["pidGuards"] = service_view.observe(sample, browser, floor)
-        sockets.sample(sample, browser, floor)
+        if windowless or report["mode"] in ("host-display-blank", "display-blank"):
+            sample["pidGuards"] = service_view.observe(sample, browser, floor, windowless=windowless)
+        sockets.sample(sample, browser, floor, windowless=windowless)
         clock.check()
         if index < 2:
             for _ in range(5):
                 history.sample()
                 time.sleep(min(0.05, clock.remaining()))
-    # Only the second, engine-only X server is mounted in this namespace.
-    # Bind the pixels to the same live browser after the third guarded pong.
-    report["desktopBlank"] = control.capture("blank", browser)
+    # OSR has no display and can only supply a bounded BGRA receipt. It
+    # cannot stand in for a window observed via the engine-only X server.
+    report["desktopBlank"] = (windowless_frame.capture(STATE, browser) if windowless
+                              else control.capture("blank", browser))
     report["history"] = history.receipt()
     report["decisionTraffic"] = offline_traffic.sample()
     report["startupDiagnostics"] = diagnostics.snapshot(log, STATE / "cef.log")
@@ -128,7 +131,7 @@ def blank(link, process, history, clock, report, log):
 
 
 def run(mode: str) -> None:
-    require(mode in ("host", "direct", "display-blank", "host-display-blank") and not processes() and loopback_only(),
+    require(mode in ("host", "direct", "display-blank", "host-display-blank", "windowless") and not processes() and loopback_only(),
             "unknown owner scope")
     require(not any(k.startswith(("TAOMNI_PLUGIN_", "NEWMOB_")) for k in os.environ),
             "desktop configuration inherited by engine")
@@ -151,11 +154,15 @@ def run(mode: str) -> None:
     require(offline_traffic.silent(report["startTraffic"]), "unexpected initial traffic")
     if mode == "host-display-blank":
         report["hostDisplayBlankControl"] = True
-    elif mode == "display-blank":
+    elif mode in ("display-blank", "windowless"):
+        # Same authenticated, blank-only, PID-guard challenge on this link.
         report["displayBlankControl"] = True
+        if mode == "windowless":
+            windowless_frame.isolated()
+            report["schema"] = "taomni-linux-qa-windowless-v1"
     clock = Clock(report)
     with tempfile.TemporaryFile(dir=STATE) as log:
-        process, link, sockets = control.launch(topology, log)
+        process, link, sockets = control.launch(topology, log, windowless=mode == "windowless")
         history = History(clock, sockets)
         report.update(controller=os.getpid(), owner=process.pid)
         try:

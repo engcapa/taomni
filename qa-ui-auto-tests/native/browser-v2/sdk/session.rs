@@ -20,9 +20,13 @@ pub struct Engine {
 impl Engine {
     pub fn open(operation: &Operation) -> Result<Self, RpcError> {
         let end = Instant::now() + Duration::from_secs(28);
-        // Only the authenticated direct software blank marker is available.
-        // The inner controller has no plugin token, profile or desktop fd.
-        let mut command = isolated::command(Entry::Display, false).map_err(|_| failed())?;
+        // Each binary understands only its own blank experiment. The RPC
+        // cannot select or switch the display backend.
+        #[cfg(qa_windowless)]
+        let entry = Entry::Windowless;
+        #[cfg(not(qa_windowless))]
+        let entry = Entry::Display;
+        let mut command = isolated::command(entry, false).map_err(|_| failed())?;
         command.stderr(Stdio::null());
         let parent = std::process::id() as libc::pid_t;
         // SAFETY: only async-signal-safe syscalls in the single post-fork

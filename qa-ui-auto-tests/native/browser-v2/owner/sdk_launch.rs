@@ -17,7 +17,10 @@ use taomni_profile_locks::{
 };
 
 const MODULE: &str = "taomni-plugin-tao-browser";
+#[cfg(not(qa_windowless))]
 const VERSION: &str = "0.0.3-qa.1";
+#[cfg(qa_windowless)]
+const VERSION: &str = "0.0.4-qa.1";
 const OPEN: &str = "cefqa/open";
 const CLOSE: &str = "cefqa/close";
 const ROOT: &str = "/home/qa/data/com.taomni.app.qa";
@@ -70,6 +73,42 @@ fn host_pid(pid: u32) -> io::Result<()> {
     )
 }
 
+#[cfg(qa_windowless)]
+fn inspect_view() -> io::Result<()> {
+    // Read only the bounded, raw, post-invalidation blank frame. Never
+    // decode an image, accept a path or trust dimensions from the engine.
+    const SIZE: usize = 800 * 500 * 4;
+    let path = Path::new("/opt/state/windowless.bgra");
+    let mut file = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
+    let original = file.metadata()?;
+    ensure(
+        original.is_file()
+            && original.nlink() == 1
+            && original.uid() == unsafe { libc::getuid() }
+            && original.mode() & 0o7777 == 0o600
+            && original.len() == SIZE as u64,
+    )?;
+    let mut frame = Vec::with_capacity(SIZE + 1);
+    file.by_ref()
+        .take((SIZE + 1) as u64)
+        .read_to_end(&mut frame)?;
+    ensure(frame.len() == SIZE && frame.iter().all(|byte| *byte == 255))?;
+    for info in [file.metadata()?, fs::symlink_metadata(path)?] {
+        ensure(
+            info.dev() == original.dev()
+                && info.ino() == original.ino()
+                && info.len() == original.len()
+                && info.nlink() == 1
+                && info.ctime() == original.ctime()
+                && info.ctime_nsec() == original.ctime_nsec(),
+        )?;
+    }
+    Ok(())
+}
+
 fn healthy(host: &mut HostProcess) -> io::Result<()> {
     ensure(matches!(host.tick(), HostTick::Healthy) && host.state() == HostState::Running)
 }
@@ -91,6 +130,12 @@ fn session(peer: &UnixDatagram, host: &mut HostProcess) -> io::Result<Stop> {
     host_pid(pid)?;
     kernel::bind(peer, pid)?;
     host_pid(pid)?;
+    #[cfg(qa_windowless)]
+    {
+        inspect_view()?;
+        send(peer, b"sdk-paint")?;
+    }
+    #[cfg(not(qa_windowless))]
     send(peer, b"sdk-blank")?;
     let mut fd = libc::pollfd {
         fd: peer.as_raw_fd(),

@@ -12,9 +12,15 @@ pub(crate) enum Entry {
     Direct,
     Display,
     HostedDisplay,
+    #[cfg(qa_windowless)]
+    Windowless,
 }
 
 pub(crate) fn command(entry: Entry, reopened: bool) -> io::Result<Command> {
+    #[cfg(qa_windowless)]
+    let windowless = matches!(entry, Entry::Windowless);
+    #[cfg(not(qa_windowless))]
+    let windowless = false;
     let display = std::env::var("QA_CHILD_SCREEN").unwrap_or_default();
     let number = display.strip_prefix(':').unwrap_or("");
     ensure(
@@ -71,6 +77,16 @@ pub(crate) fn command(entry: Entry, reopened: bool) -> io::Result<Command> {
             "--setenv",
             "LANG",
             "C.UTF-8",
+        ]);
+    if windowless {
+        ensure(!reopened)?;
+        cmd.args([
+            "--ro-bind",
+            "/opt/input/images/vk_swiftshader_icd.json",
+            "/opt/taomni-windowless-blank",
+        ]);
+    } else {
+        cmd.args([
             "--dir",
             "/tmp/.X11-unix",
             "--ro-bind",
@@ -85,23 +101,26 @@ pub(crate) fn command(entry: Entry, reopened: bool) -> io::Result<Command> {
             "--setenv",
             "XAUTHORITY",
             "/etc/qa-xauth",
-            "--ro-bind",
-            "/opt/input/harness",
-            "/probe",
-            "--bind",
-            if reopened {
-                "/opt/recovery"
-            } else {
-                "/opt/state"
-            },
-            "/run/taomni-cef-qa",
-            "--ro-bind",
-            "/opt/input/empty-gio",
-            "/usr/lib/x86_64-linux-gnu/gio/modules",
-            "--ro-bind",
-            "/opt/input/images",
-            "/opt/taomni-cef-qa",
         ]);
+    }
+    cmd.args([
+        "--ro-bind",
+        "/opt/input/harness",
+        "/probe",
+        "--bind",
+        if reopened {
+            "/opt/recovery"
+        } else {
+            "/opt/state"
+        },
+        "/run/taomni-cef-qa",
+        "--ro-bind",
+        "/opt/input/empty-gio",
+        "/usr/lib/x86_64-linux-gnu/gio/modules",
+        "--ro-bind",
+        "/opt/input/images",
+        "/opt/taomni-cef-qa",
+    ]);
     for name in ["passwd", "group", "qa-fonts.conf", "hosts", "nsswitch.conf"] {
         cmd.args([
             "--ro-bind",
@@ -131,6 +150,8 @@ pub(crate) fn command(entry: Entry, reopened: bool) -> io::Result<Command> {
             Entry::Direct => "direct",
             Entry::Display => "display-blank",
             Entry::HostedDisplay => "host-display-blank",
+            #[cfg(qa_windowless)]
+            Entry::Windowless => "windowless",
         },
     ]);
     Ok(cmd)

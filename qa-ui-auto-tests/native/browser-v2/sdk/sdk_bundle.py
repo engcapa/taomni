@@ -1,7 +1,7 @@
-"""A distinct signed archive with the SDK supervisor and an unchanged CEF client.
+"""Separate SDK-only and SDK plus CEF OSR archives with disjoint pins.
 
-Do not feed this to the ordinary launch matrix or assume any of its old
-pins. Changing the Rust host also changes the inventory and package digest.
+Only the latter may also change the CEF client. Never use either in the
+ordinary launch matrix. Each version has its own inventory and ZIP digest.
 """
 from __future__ import annotations
 
@@ -19,15 +19,40 @@ import host_build
 from build_candidate import Candidate, check_graphics, file_record
 from distribution import canonical, digest, index_hash, regular, require, verify_tree
 from installer_binary import Installer
-from runtime_image import HOST, check_root, inspect_image, inspect_runtime
+from runtime_image import CLIENT, HOST, check_root, inspect_image, inspect_runtime
 import runtime_tree
-from signed_package import (PREFIX, PROFILE, REVIEWED, ROOT, SDK, Signer, _archive,
+from signed_package import (PREFIX, PROFILE, REVIEWED, ROOT, SDK, WINDOWLESS, Signer, _archive,
                             check_version, private_directory, reviewed_candidate)
 
 
-INVENTORY = "e16cd88bfdaae2486ec6b0e34dd91f4463fcdb235822ee5744d7fd47e79fd23d"
-ARCHIVE = "73813ccb2b12b4022291b84f54f5a8cb05bc345e6ed706130d7b2778c4d914d7"
-ARCHIVE_BYTES = 1608994853
+@dataclass(frozen=True)
+class Pin:
+    version: str
+    inventory: str
+    archive: str
+    size: int
+    mode: str
+
+
+DISPLAY = Pin(SDK,
+              "f662d775915c123350d886ef1788f58ce4e7c84038f192cc6be785f2d89459ea",
+              "9c8624e96e516573b6068f86d3604b8c1a3221dc9b382456e98ffefbd544147d",
+              1608996229, "display-blank")
+OFFSCREEN = Pin(WINDOWLESS,
+                "b9b147ae4934c5cb2e299febcb15b54c1437fc3248dd05ef1a86e70d164feb7a",
+                "834f655892d9124fbea1983355079390c64b80139310e592394b8f54cdc491e6",
+                1608988151, "windowless")
+
+
+def pinned(inventory: str) -> Pin:
+    matches = [row for row in (DISPLAY, OFFSCREEN) if row.inventory == inventory]
+    require(len(matches) == 1 and len(inventory) == 64 and len(matches[0].archive) == 64
+            and matches[0].size > 0, "unreviewed SDK package")
+    return matches[0]
+
+
+def version(record: dict) -> str:
+    return WINDOWLESS if "windowless" in record["sdkHost"] else SDK
 
 
 @dataclass(frozen=True)
@@ -38,17 +63,20 @@ class Package:
     public: str
 
     @property
+    def pin(self) -> Pin:
+        return pinned(index_hash(self.candidate.record))
+
+    @property
     def module(self) -> Path:
         return self.root / PROFILE / "plugins/tao-browser"
 
     @property
     def installed(self) -> Path:
-        return self.module / "versions" / SDK
+        return self.module / "versions" / self.pin.version
 
 
 def variant(original: Candidate, host: Path) -> dict:
     check_root(host, executable=True)
-    require(set(host.iterdir()) == {host / HOST, host / "host.json"}, "unreviewed SDK build files")
     path = host / HOST
     manifest = host / "host.json"
     require(regular(manifest).st_size <= 1024**2 and stat.S_IMODE(regular(path).st_mode) == 0o500,
@@ -60,11 +88,31 @@ def variant(original: Candidate, host: Path) -> dict:
             "different host, compiler output or source")
     require(index_hash(original.record) == REVIEWED and data["sha256"] != original.files[HOST]["sha256"],
             "unexpected SDK source package")
-    # Keep the original toolchain record exclusively for the client.
+    windowless = "windowless" in data
+    names = {host / HOST, manifest}
+    if windowless:
+        names.add(host / CLIENT)
+    require(set(host.iterdir()) == names
+            and data["flags"].count("qa_windowless") == int(windowless), "unexpected SDK build files")
+    changed = {HOST: file_record(path)}
+    images = {HOST: data["image"]}
+    commands = {k: v for k, v in original.record["commands"].items() if k != HOST}
+    if windowless:
+        import windowless_build
+        entry = host / CLIENT
+        proof = data["windowless"]
+        require(stat.S_IMODE(regular(entry).st_mode) == 0o500
+                and proof["sources"] == windowless_build.sources()
+                and proof["image"] == inspect_image(entry)
+                and proof["command"] == windowless_build.command(Path("$CACHE"), Path("$STAGE"))
+                and file_record(entry) == {k: proof[k] for k in ("bytes", "sha256")}
+                and proof["sha256"] != original.files[CLIENT]["sha256"], "wrong windowless image")
+        changed[CLIENT] = file_record(entry)
+        commands[CLIENT] = proof["command"]
+        images[CLIENT] = proof["image"]
     result = {**original.record, "sourceInventory": REVIEWED, "sdkHost": data,
-              "commands": {k: v for k, v in original.record["commands"].items() if k != HOST},
-              "files": {**original.files, HOST: file_record(path)},
-              "images": {**original.record["images"], HOST: data["image"]}}
+              "commands": commands, "files": {**original.files, **changed},
+              "images": {**original.record["images"], **images}}
     check_graphics(result["images"])
     return result
 
@@ -75,7 +123,7 @@ def staged(original: Candidate, host: Path, record: dict, root: Path):
         candidate = Candidate(Path(stage), record)
         candidate.runtime.mkdir(mode=0o700)
         for name in candidate.files:
-            source = (host if name == HOST else original.runtime) / name
+            source = (host if candidate.files[name] != original.files[name] else original.runtime) / name
             dest = candidate.runtime / name
             dest.parent.mkdir(mode=0o700, exist_ok=True, parents=True)
             shutil.copyfile(source, dest, follow_symlinks=False)
@@ -89,12 +137,13 @@ def staged(original: Candidate, host: Path, record: dict, root: Path):
 def signed(cache: Path, host: Path):
     original = reviewed_candidate(cache)
     record = variant(original, host)
-    require(index_hash(record) == INVENTORY, "review both SDK builds before signing")
+    pin = pinned(index_hash(record))
+    require(version(record) == pin.version, "wrong SDK variant")
     with private_directory(sum(item["bytes"] for item in record["files"].values())) as root:
         signer = Signer()
         with staged(original, host, record, root) as candidate:
-            receipt = _archive(candidate, root, signer, SDK)
-            require(receipt["sha256"] == ARCHIVE and receipt["bytes"] == ARCHIVE_BYTES,
+            receipt = _archive(candidate, root, signer, pin.version)
+            require(receipt["sha256"] == pin.archive and receipt["bytes"] == pin.size,
                     "unreviewed SDK package")
         # Discard the packaging input before materialization. No executable
         # may be used from either build directory during the desktop run.
@@ -104,16 +153,17 @@ def signed(cache: Path, host: Path):
 
 
 def install(package: Package, output: Path, action: str, runner: Installer) -> dict:
+    pin = package.pin
     case, marker = {
-        "install": ("install_sdk_candidate", "ACTIVATED " + ARCHIVE),
-        "remove": ("uninstall_sdk_candidate", "REMOVED " + SDK),
+        "install": ("install_sdk_candidate", "ACTIVATED " + pin.archive),
+        "remove": ("uninstall_sdk_candidate", "REMOVED " + pin.version),
     }[action]
     check_root(package.root, executable=True)
-    require(package.base["version"] == SDK and package.base["sha256"] == ARCHIVE
-            and index_hash(package.candidate.record) == INVENTORY, "unapproved SDK candidate")
+    require(package.base["version"] == pin.version and package.base["sha256"] == pin.archive
+            and version(package.candidate.record) == pin.version, "unapproved SDK candidate")
     env = {**os.environ, "TAOMNI_CEF_QA_RUN": package.root.name.removeprefix(PREFIX),
-           "TAOMNI_CEF_QA_PUBLIC": package.public, "TAOMNI_CEF_QA_INVENTORY": INVENTORY,
-           "TAOMNI_CEF_QA_SDK_SHA256": ARCHIVE}
+           "TAOMNI_CEF_QA_PUBLIC": package.public, "TAOMNI_CEF_QA_INVENTORY": pin.inventory,
+           "TAOMNI_CEF_QA_SDK_VERSION": pin.version, "TAOMNI_CEF_QA_SDK_SHA256": pin.archive}
     log = output / (action + ".log")
     start = time.monotonic()
     with log.open("xb") as stream:
@@ -130,9 +180,10 @@ def check_install(package: Package) -> str:
     path = package.module / "active.json"
     require(regular(path).st_size < 1024**2, "oversized SDK activation")
     pointer = json.loads(path.read_bytes())
-    require(pointer.get("activeVersion") == SDK and pointer.get("previousVersion") is None
-            and package.base["version"] == SDK and package.base["sha256"] == ARCHIVE
-            and index_hash(package.candidate.record) == INVENTORY, "invalid SDK activation")
+    pin = package.pin
+    require(pointer.get("activeVersion") == pin.version and pointer.get("previousVersion") is None
+            and package.base["version"] == pin.version and package.base["sha256"] == pin.archive
+            and version(package.candidate.record) == pin.version, "invalid SDK activation")
     check_version(package.module, package.candidate, package.base)
     return digest(path)
 
@@ -141,7 +192,7 @@ def check_install(package: Package) -> str:
 def materialized(package: Package):
     pointer = check_install(package)
     parent = runtime_tree.runtime_parent(package)
-    target = parent / ("linux-" + ARCHIVE[:20])
+    target = parent / ("linux-" + package.pin.archive[:20])
     with tempfile.TemporaryDirectory(dir=parent, prefix=".incoming-") as tmp:
         stage = Path(tmp)
         runtime_tree.stage_payload(package.installed, package.candidate, stage)

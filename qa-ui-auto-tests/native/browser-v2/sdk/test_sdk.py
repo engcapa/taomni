@@ -12,7 +12,7 @@ import review_sdk as review
 import run_sdk
 import sdk_bundle
 from installer_binary import PREFIX
-from signed_package import NEXT, SDK, VERSION, manifest
+from signed_package import NEXT, SDK, VERSION, WINDOWLESS, manifest
 
 
 def observed(action):
@@ -28,11 +28,13 @@ def observed(action):
             row["lossDetected"] = True
         else:
             row["closed"] = "b" * 64
+    row["desktopReadPixels"] = False
     return row
 
 
 class Desktop(unittest.TestCase):
     def test_sdk_manifest_commands_are_version_local(self):
+        self.assertEqual(manifest(WINDOWLESS)["commands"], manifest(SDK)["commands"])
         self.assertEqual(manifest(SDK)["commands"], ["cefqa/open", "cefqa/close"])
         for key in ("permissions", "tabs", "backupPaths", "legacyTables", "vaultFixedKeys"):
             self.assertEqual(manifest(SDK)[key], [])
@@ -44,7 +46,7 @@ class Desktop(unittest.TestCase):
     def test_three_distinct_actions_required(self):
         rows = [observed(k) for k in run_sdk.ACTIONS]
         valid = dict(schema=run_sdk.SCHEMA, complete=True, cleanup=True, fixtureReleased=False,
-                     sandboxGatePassed=False, sdk=run_sdk.sdk_sources(), inventory=sdk_bundle.INVENTORY,
+                     sandboxGatePassed=False, sdk=run_sdk.sdk_sources(), inventory=sdk_bundle.DISPLAY.inventory,
                      runs=rows)
         self.assertEqual(review.selection(valid), rows)
         for invalid in (dict(cleanup=1), dict(controls=[]), dict(fixtureReleased=True),
@@ -56,7 +58,10 @@ class Desktop(unittest.TestCase):
     def test_loss_and_close_are_not_interchangeable(self):
         for action in run_sdk.ACTIONS:
             row = observed(action)
-            review.evidence(row)
+            review.evidence(row, sdk_bundle.DISPLAY)
+            with self.assertRaises(ValueError):
+                review.evidence(row, sdk_bundle.OFFSCREEN)
+            review.evidence({**row, "desktopReadPixels": True}, sdk_bundle.OFFSCREEN)
             for patch in (dict(profileLocked=False), dict(rpcOpen=1), dict(watchdog=False),
                           dict(cefInDesktop=True), dict(exited=17), dict(boundToDesktop=False),
                           dict(unrelatedSurvived=False), dict(entryMatched=False), dict(activation=""),
@@ -64,19 +69,21 @@ class Desktop(unittest.TestCase):
                           dict(profileReleased=action == "kill-desktop"), dict(lost="x"),
                           dict(lossDetected=action != "kill-host"), dict(tracked=3, exited=3)):
                 with self.assertRaises(ValueError):
-                    review.evidence({**row, **patch})
+                    review.evidence({**row, **patch}, sdk_bundle.DISPLAY)
 
     def test_installer_output_must_belong_to_sdk(self):
         text = (f"running 1 test\ntest {PREFIX}install_sdk_candidate ... "
-                f"TAOMNI_CEF_QA_ACTIVATED {sdk_bundle.ARCHIVE}\nok\n"
+                f"TAOMNI_CEF_QA_ACTIVATED {sdk_bundle.DISPLAY.archive}\nok\n"
                 "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured\n")
-        review.install_log(text, "install")
-        for invalid in (text.replace("sdk", "signed"), text + text, text + "TAOMNI_CEF_QA_OTHER\n",
-                        text.replace(sdk_bundle.ARCHIVE, sdk_bundle.INVENTORY)):
-            with self.assertRaises(ValueError):
-                review.install_log(invalid, "install")
+        review.install_log(text, "install", sdk_bundle.DISPLAY)
         with self.assertRaises(ValueError):
-            review.install_log(text, "remove")
+            review.install_log(text, "install", sdk_bundle.OFFSCREEN)
+        for invalid in (text.replace("sdk", "signed"), text + text, text + "TAOMNI_CEF_QA_OTHER\n",
+                        text.replace(sdk_bundle.DISPLAY.archive, sdk_bundle.DISPLAY.inventory)):
+            with self.assertRaises(ValueError):
+                review.install_log(invalid, "install", sdk_bundle.DISPLAY)
+        with self.assertRaises(ValueError):
+            review.install_log(text, "remove", sdk_bundle.DISPLAY)
 
 
 class Archives(unittest.TestCase):

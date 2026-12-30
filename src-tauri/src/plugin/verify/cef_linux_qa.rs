@@ -25,6 +25,7 @@ const PLATFORM: &str = "linux-x86_64";
 const VERSION: &str = "0.0.1-qa.1";
 const NEXT: &str = "0.0.2-qa.1";
 const SDK: &str = "0.0.3-qa.1";
+const WINDOWLESS: &str = "0.0.4-qa.1";
 const HOST: &str = "runtime/taomni_cef_host_qa";
 const CLIENT: &str = "runtime/taomni_cef_qa";
 const INVENTORY: &str = "qa-inventory.json";
@@ -74,7 +75,7 @@ fn open_run(create: bool) -> Run {
 fn expected(version: &str) -> ModuleManifest {
     let commands = match version {
         VERSION | NEXT => json!([]),
-        SDK => json!(["cefqa/open", "cefqa/close"]),
+        SDK | WINDOWLESS => json!(["cefqa/open", "cefqa/close"]),
         _ => panic!("unexpected test package"),
     };
     serde_json::from_value(json!({
@@ -113,6 +114,7 @@ fn package(run: &Run, version: &str) -> VerifiedPackage {
         VERSION => ("test", "TAOMNI_CEF_QA_SHA256"),
         NEXT => ("next", "TAOMNI_CEF_QA_NEXT_SHA256"),
         SDK => ("sdk", "TAOMNI_CEF_QA_SDK_SHA256"),
+        WINDOWLESS => ("windowless", "TAOMNI_CEF_QA_SDK_SHA256"),
         _ => unreachable!(),
     };
     let archive = run.root.join(format!("{base}.taomni-plugin"));
@@ -144,7 +146,15 @@ fn install_signed_candidate() {
 #[test]
 #[ignore = "requires the separate signed, two-command, Linux SDK comparison"]
 fn install_sdk_candidate() {
-    install_initial(SDK)
+    install_initial(sdk_version())
+}
+
+fn sdk_version() -> &'static str {
+    match std::env::var("TAOMNI_CEF_QA_SDK_VERSION").unwrap().as_str() {
+        SDK => SDK,
+        WINDOWLESS => WINDOWLESS,
+        _ => panic!("unexpected SDK comparison"),
+    }
 }
 
 fn install_initial(version: &str) {
@@ -233,7 +243,7 @@ fn uninstall_signed_candidate() {
 #[test]
 #[ignore = "requires the separate signed, two-command, Linux SDK comparison"]
 fn uninstall_sdk_candidate() {
-    remove_installed(SDK)
+    remove_installed(sdk_version())
 }
 
 fn remove_installed(version: &str) {

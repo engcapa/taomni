@@ -26,7 +26,7 @@ def clean(item: dict, floor: int) -> None:
             "unverified service")
 
 
-def chain(rows: list[dict], role: str, browser: int, floor: int) -> tuple[dict, dict]:
+def chain(rows: list[dict], role: str, browser: int, floor: int, *, windowless=False) -> tuple[dict, dict]:
     """A guard also has the service arguments. Distinguish them by kernel facts."""
     services = [r for r in rows if r["role"] == role and r["pidInit"] is True]
     require(role in SERVICES and len(services) == 1, "expected one inner service")
@@ -43,10 +43,19 @@ def chain(rows: list[dict], role: str, browser: int, floor: int) -> tuple[dict, 
     # *all* original arguments against the inner process can corroborate
     # the pidfd. Never assign this process the child's role.
     require(guard["role"] in (role, "unknown") and guard["brokerHint"] == ""
-            and guard["unsafeSwitches"] == inner["unsafeSwitches"] == ["--use-gl"]
+            and guard["unsafeSwitches"] == inner["unsafeSwitches"] == ([] if windowless else ["--use-gl"])
             and guard["argumentCount"] == inner["argumentCount"] and inner["argumentFormat"] == "title",
             "wrong guardian arguments")
-    if role == "gpu-process":
+    if windowless:
+        require(inner["displayProbeCommand"] is False and inner["displayNetworkCommand"] is False,
+                "unexpected display mode")
+        if role == "gpu-process":
+            require(inner["gpuFailureFatal"] is True and inner["softwareDriverRequested"] is True
+                    and inner["runtimeImages"] == ["libcef.so", "libvk_swiftshader.so", "libvulkan.so.1",
+                                                   "taomni_cef_qa"], "unconfirmed windowless GPU")
+        else:
+            require(inner["serviceSandbox"] == "network", "wrong service policy")
+    elif role == "gpu-process":
         require(inner["displayProbeCommand"] is True, "wrong GPU entry")
     else:
         require(inner["displayNetworkCommand"] is True and inner["serviceSandbox"] == "network",
@@ -109,11 +118,11 @@ def live(guard: dict, service: dict):
                 "guardian arguments changed")
 
 
-def observe(sample: dict, browser: int, floor: int) -> dict[str, bool]:
+def observe(sample: dict, browser: int, floor: int, *, windowless=False) -> dict[str, bool]:
     result = dict.fromkeys(SERVICES, False)
     for role in SERVICES:
         try:
-            pair = chain(sample["roles"], role, browser, floor)
+            pair = chain(sample["roles"], role, browser, floor, windowless=windowless)
             live(*pair)
             result[role] = True
         except (OSError, ValueError, KeyError, IndexError):
@@ -122,7 +131,7 @@ def observe(sample: dict, browser: int, floor: int) -> dict[str, bool]:
 
 
 def checked(data: dict, browser: int) -> bool:
-    guarded = data["mode"] in ("host-display-blank", "display-blank")
+    guarded = data["mode"] in ("host-display-blank", "display-blank", "windowless")
     previous = {}
     for sample in data["samples"]:
         require(("pidGuards" in sample) == guarded, "wrong PID experiment")
@@ -133,7 +142,8 @@ def checked(data: dict, browser: int) -> bool:
                 "missing service checks")
         for role in SERVICES:
             if guards[role]:
-                pair = chain(sample["roles"], role, browser, data["baseline"]["filters"])
+                pair = chain(sample["roles"], role, browser, data["baseline"]["filters"],
+                             windowless=data["mode"] == "windowless")
                 now = identity(pair)
                 require(previous.setdefault(role, now) == now, "changed service identities")
     return guarded and len(data["samples"]) == 3 and all(
@@ -186,7 +196,7 @@ def check_start(data: dict, browser: int) -> None:
     from control_clock import HEARTBEAT_MS
     from control_review import milliseconds
 
-    display = data["mode"] in ("host-display-blank", "display-blank")
+    display = data["mode"] in ("host-display-blank", "display-blank", "windowless")
     require(("serviceStart" in data) == display, "unexpected service startup scope")
     if not display:
         return

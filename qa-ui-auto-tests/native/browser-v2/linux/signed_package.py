@@ -31,17 +31,18 @@ PLATFORM = "linux-x86_64"
 VERSION = "0.0.1-qa.1"
 NEXT = "0.0.2-qa.1"
 SDK = "0.0.3-qa.1"
+WINDOWLESS = "0.0.4-qa.1"
 PREFIX = "taomni-cef-qa-"
 
 
 def manifest(version: str) -> dict:
-    require(version in (VERSION, NEXT, SDK), "not a QA version")
+    require(version in (VERSION, NEXT, SDK, WINDOWLESS), "not a QA version")
     return {
         "id": MODULE, "slug": "tao-browser", "version": version, "name": "Taomni CEF QA only",
         "coreApiVersion": "1", "status": "provisional", "kind": "remote-client",
         "dataDir": "plugins/tao-browser", "platforms": [PLATFORM],
         "entry": {"host": "runtime/" + HOST, "protocol": 1},
-        "tabs": [], "commands": ["cefqa/open", "cefqa/close"] if version == SDK else [],
+        "tabs": [], "commands": ["cefqa/open", "cefqa/close"] if version in (SDK, WINDOWLESS) else [],
         "permissions": [], "backupPaths": [],
         "legacyTables": [], "vaultFixedKeys": [], "snapshot": "file",
     }
@@ -62,7 +63,7 @@ class Signer:
         self.public = encode(f"untrusted comment: disposable QA key\n{packet}\n".encode("ascii"))
 
     def envelope(self, archive: Path, version: str, sha256: str) -> bytes:
-        require(version in (VERSION, NEXT, SDK) and len(sha256) == 64, "incorrect QA metadata")
+        require(version in (VERSION, NEXT, SDK, WINDOWLESS) and len(sha256) == 64, "incorrect QA metadata")
         comment = (f"id={MODULE} version={version} platform={PLATFORM} "
                    f"coreApiVersion=1 sha256={sha256}").encode("ascii")
         with archive.open("rb") as src:
@@ -126,7 +127,7 @@ def unsigned_archive(candidate: Candidate, root: Path, version: str) -> Path:
     hashes = {"runtime/" + name: item["sha256"] for name, item in candidate.files.items()}
     hashes.update({name: hashlib.sha256(data).hexdigest() for name, data in metadata.items()})
     metadata["SHA256SUMS"] = "".join(f"{hashes[name]}  {name}\n" for name in sorted(hashes)).encode()
-    stem = {VERSION: "test", NEXT: "next", SDK: "sdk"}[version]
+    stem = {VERSION: "test", NEXT: "next", SDK: "sdk", WINDOWLESS: "windowless"}[version]
     archive = root / f"{stem}.taomni-plugin"
     with zipfile.ZipFile(archive, "x") as package:
         for name, data in metadata.items():
@@ -245,7 +246,7 @@ def check_install(package: Package, *, updated: bool) -> str:
 
 def check_version(module: Path, candidate: Candidate, receipt: dict) -> None:
     version = receipt["version"]
-    require(version in (VERSION, NEXT, SDK), "unexpected installed version")
+    require(version in (VERSION, NEXT, SDK, WINDOWLESS), "unexpected installed version")
     root = module / "versions" / version
     require(root.resolve() == root, "redirected installed version")
     for name, value in (("module.json", manifest(version)), ("qa-inventory.json", candidate.record)):

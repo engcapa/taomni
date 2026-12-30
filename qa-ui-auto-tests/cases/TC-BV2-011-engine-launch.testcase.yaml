@@ -94,6 +94,8 @@ description: >-
   as a failure even when all desktop processes exited as expected.
   Do not substitute the SDK-only supervisor archive, its blank image or a
   successful host handshake for the ordinary matrix or desktop receipt.
+  Keep windowless OnPaint and the observed X window as distinct evidence.
+  A white BGRA buffer cannot prove a visible protected document.
   Raw prototype observations are a pinned prerequisite. Replaying them does not
   start a new CEF process or qualify a platform for release.
 modes: [native]
