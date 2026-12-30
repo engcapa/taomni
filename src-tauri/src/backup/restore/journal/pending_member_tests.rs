@@ -252,3 +252,6 @@ fn native_agent_unknown_stage_history_never_causes_a_new_witness_or_cleanup_on_r
         assert!(!profile.join(RESTORE_INTENT_FILE).exists());
     }
 }
+
+#[path = "pending_tail_tests.rs"]
+mod tail;

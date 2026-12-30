@@ -3,6 +3,9 @@
 use super::*;
 use crate::committed_journal::{REMAINDER_LIMIT, Staged};
 
+#[path = "windows_pending_disposal.rs"]
+mod disposal;
+
 pub(super) struct Package {
     pending: Region,
     databases: Region,

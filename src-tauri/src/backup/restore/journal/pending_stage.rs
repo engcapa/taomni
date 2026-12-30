@@ -1,5 +1,6 @@
-//! Late startup guard and optional original-record publication. No
-//! automatic permission changes, no staging cleanup and no restore retry.
+//! Late startup guard and optional direct-restore receipts. Only the
+//! already authorized cleanup can issue a prefix witness. No permission
+//! change, restore retry or reconstructed partial state is allowed here.
 #[cfg(windows)]
 use super::*;
 #[cfg(windows)]
@@ -14,6 +15,9 @@ const BLOCKED: &str = concat!(
     "For one original staged session or notes database, replace only --agent-staged-remainder with ",
     "--companion-staged-remainder taomni.db or --companion-staged-remainder notes.db. ",
     "Select only the primary identified by both original records. All other files must be private. ",
+    "If part of the staging group has already been removed, both records alone are insufficient. ",
+    "Only with an independently kept matching agent-stage-tail record use --staged-tail ",
+    "orchestration.db or --staged-tail taomni.db with the exact --cleared count and --tail-sha256. ",
     "Never use a current file as its own proof. Stop if any history is unknown or writable."
 );
 
@@ -101,36 +105,112 @@ fn receipt(id: &str, digest: [u8; 32]) -> Option<(String, String)> {
     ))
 }
 
+fn tail_record(id: &str, cleared: usize, digest: [u8; 32]) -> Option<(String, String)> {
+    let (_, value) = receipt(id, digest)?;
+    (1..=2)
+        .contains(&cleared)
+        .then(|| (format!("agent-stage-tail-{id}-{cleared}.sha256"), value))
+}
+
+#[cfg(windows)]
+fn store(profile: &Path, record: Option<(String, String)>) -> Option<()> {
+    let (name, value) = record?;
+    let base = profile.join("backups");
+    let root = Directory::open(&base).ok()?;
+    let path = base.join(name);
+    if root.member(&path).ok()? {
+        return None;
+    }
+    write_private_atomic(&path, value.as_bytes(), false).ok()?;
+    root.member(&path).ok()?.then_some(())
+}
+
 #[cfg(windows)]
 pub(super) fn preserve(
     profile: &Path,
     journal: &RestoreJournal,
     prepared: pending_agent_restore::Prepared,
-) {
-    let persist = || -> Option<()> {
+) -> Option<pending_agent_restore::Direct> {
+    let persist = || -> Option<Option<pending_agent_restore::Direct>> {
         if !journal.committed || !journal.plugin_owners.is_empty() {
             return None;
         }
         let raw = zeroize::Zeroizing::new(serde_json::to_vec_pretty(journal).ok()?);
-        let (id, proof) = prepared.finish(profile, &raw).ok()?;
-        let (name, value) = receipt(&id, proof)?;
-        let base = profile.join("backups");
-        let root = Directory::open(&base).ok()?;
-        let path = base.join(name);
-        if root.member(&path).ok()? {
-            return None;
-        }
-        write_private_atomic(&path, value.as_bytes(), false).ok()?;
-        root.member(&path).ok()?.then_some(())
+        let (id, proof, handoff) = prepared.finish_direct(profile, &raw).ok()?;
+        store(profile, receipt(&id, proof))?;
+        Some(handoff)
     };
-    if persist().is_none() {
-        tracing::warn!(target:"backup","Optional Agent staging record unavailable. Restore cleanup continues.");
+    match persist() {
+        Some(handoff) => handoff,
+        None => {
+            tracing::warn!(target:"backup","Optional Agent staging record unavailable. Restore cleanup continues.");
+            None
+        }
     }
+}
+
+#[cfg(all(windows, test))]
+std::thread_local! {
+    pub(super) static COLLIDE_PREFIX:std::cell::Cell<bool>=const { std::cell::Cell::new(false) };
+    pub(super) static STOP_AFTER_PREFIX:std::cell::Cell<usize>=const { std::cell::Cell::new(0) };
+}
+
+#[cfg(windows)]
+pub(super) fn clear_original(
+    profile: &Path,
+    handoff: pending_agent_restore::Direct,
+) -> Result<(), String> {
+    handoff.finish_cleanup(|id,cleared,proof|{
+        #[cfg(test)]
+        if COLLIDE_PREFIX.with(|flag|flag.replace(false)){
+            let (name,_)=tail_record(id,cleared,proof).unwrap();
+            write_private_atomic(&profile.join("backups").join(name),b"existing",false)?;
+        }
+        if store(profile,tail_record(id,cleared,proof)).is_none(){
+            tracing::warn!(target:"backup","Optional stage prefix record unavailable. No offline permission was granted.");
+        }
+        #[cfg(test)]
+        if STOP_AFTER_PREFIX.with(|slot|{
+            if slot.get()==cleared {slot.set(0);true}else{false}
+        }){
+            return Err(std::io::Error::other("Hosted stop after the selected stage prefix"));
+        }
+        Ok(())
+    }).map_err(|_| "The committed restore could not finish the verified staging cleanup. Leave the journal and remaining files intact.".to_owned())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn r816_stage_tail_receipts_are_fixed_distinct_and_never_selectable_as_backups() {
+        let id = "1aa8a656-42f7-4cd1-bfff-175efe93ad05";
+        let value = [19u8; 32];
+        let full = receipt(id, value).unwrap();
+        for n in [1, 2] {
+            let (name, contents) = tail_record(id, n, value).unwrap();
+            assert_eq!(name, format!("agent-stage-tail-{id}-{n}.sha256"));
+            assert_ne!(name, full.0);
+            assert_eq!(contents, full.1);
+            assert!(name.ends_with(".sha256"));
+        }
+        for n in [0, 3, usize::MAX] {
+            assert!(tail_record(id, n, value).is_none());
+        }
+        assert!(tail_record(id, 1, [0; 32]).is_none());
+        for other in [id.to_uppercase(), format!("../{id}"), format!("{id}-1")] {
+            assert!(tail_record(&other, 1, value).is_none());
+        }
+        for marker in [
+            "--staged-tail",
+            "--tail-sha256",
+            "--cleared",
+            "two independently",
+        ] {
+            assert!(BLOCKED.contains(marker));
+        }
+    }
 
     #[test]
     fn r756_restart_before_generation_only_checks_missing_instruction_committed_agent_residues() {

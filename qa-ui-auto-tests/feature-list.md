@@ -13945,6 +13945,70 @@ controls:
   selector: '[data-testid="backup-journal-phase"]'
   kind: interactive
   optional: true
+- id: backup-tail-guide
+  selector: '[data-testid="backup-tail-guide"]'
+  kind: display
+  optional: true
+- id: backup-tail-restrictions
+  selector: '[data-testid="backup-tail-restrictions"]'
+  kind: display
+  optional: true
+- id: backup-tail-order
+  selector: '[data-testid="backup-tail-order"]'
+  kind: display
+  optional: true
+- id: backup-tail-records
+  selector: '[data-testid="backup-tail-records"]'
+  kind: display
+  optional: true
+- id: backup-tail-stop
+  selector: '[data-testid="backup-tail-stop"]'
+  kind: display
+  optional: true
+- id: backup-tail-command
+  selector: '[data-testid="backup-tail-command"]'
+  kind: display
+  optional: true
+- id: backup-tail-next
+  selector: '[data-testid="backup-tail-next"]'
+  kind: display
+  optional: true
+- id: backup-tail-mismatch
+  selector: '[data-testid="backup-tail-mismatch"]'
+  kind: display
+  optional: true
+- id: backup-tail-layout
+  selector: '[data-testid="backup-tail-layout"]'
+  kind: interactive
+  optional: true
+- id: backup-tail-role
+  selector: '[data-testid="backup-tail-role"]'
+  kind: interactive
+  optional: true
+- id: backup-tail-source
+  selector: '[data-testid="backup-tail-source"]'
+  kind: interactive
+  optional: true
+- id: backup-tail-result
+  selector: '[data-testid="backup-tail-result"]'
+  kind: interactive
+  optional: true
+- id: backup-tail-numbered
+  selector: '[data-testid="backup-tail-numbered"]'
+  kind: interactive
+  optional: true
+- id: backup-tail-previous
+  selector: '[data-testid="backup-tail-previous"]'
+  kind: interactive
+  optional: true
+- id: backup-tail-original
+  selector: '[data-testid="backup-tail-original"]'
+  kind: interactive
+  optional: true
+- id: backup-tail-history
+  selector: '[data-testid="backup-tail-history"]'
+  kind: interactive
+  optional: true
 - id: backup-companion-guide
   selector: '[data-testid="backup-companion-guide"]'
   kind: display
@@ -21750,6 +21814,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R816–R820 的 TC-AGENT-194 在 Windows 原 Agent 直接还原指令已移除、原始已提交日志仍在且仅清理部分主库时，按独立留存的原提交、整组、对应步骤三份记录核对一个剩余暂存主库。逐项声明原始归属及历史只读，切换证据、步骤、角色、结果或数量立即撤回示例。浏览器仅验证说明页，真实清理、权限、CLI 与普通重启单列托管。
 
 R811–R815 的 TC-AGENT-193 核对两户原出资身份和各自历史、合计余额的最后一纳美元、逐户同意、取消与不确定回执。真实两至七户签发、付款配对、原子续期和重开需托管取证。
 

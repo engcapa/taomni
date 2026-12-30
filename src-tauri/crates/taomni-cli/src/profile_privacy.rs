@@ -19,6 +19,8 @@ mod restore_parent;
 mod rotating_member;
 #[path = "profile_staged_remainder.rs"]
 mod staged_remainder;
+#[path = "profile_staged_tail.rs"]
+mod staged_tail;
 #[path = "profile_staging.rs"]
 mod staging;
 #[path = "profile_uncommitted_member.rs"]
@@ -51,6 +53,12 @@ fn failure(code: &str, status: u8) -> ExitCode {
 }
 
 pub(super) fn run(args: &[String]) -> ExitCode {
+    if args
+        .first()
+        .is_some_and(|v| matches!(v.as_str(), "--staged-tail" | "--protect-staged-tail"))
+    {
+        return staged_tail::run(args);
+    }
     if args.first().is_some_and(|v| {
         matches!(
             v.as_str(),

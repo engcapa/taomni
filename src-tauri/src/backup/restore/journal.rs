@@ -450,17 +450,29 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
     // Only the initial, fully authorized path can issue this separate
     // receipt. A restart must never vouch for a surviving journal.
     #[cfg(windows)]
-    if agent_directories.is_some()
+    let direct_cleanup = if agent_directories.is_some()
         && agent_copies::save_commit_record(app_data, &intent, &journal)
         && let Some(prepared) = original_stage
     {
-        pending_stage::preserve(app_data, &journal, prepared);
-    }
+        pending_stage::preserve(app_data, &journal, prepared)
+    } else {
+        None
+    };
     std::fs::remove_file(&intent_path).map_err(|e| e.to_string())?;
     #[cfg(all(windows, test))]
     if agent_copies::INTERRUPT_AFTER_INTENT.with(|stop| stop.replace(false)) {
         return Err("Hosted interruption after intent removal".into());
     }
+    // Only replace the already authorized final cleanup when the
+    // original successful commit retained the complete private group.
+    // Never fall back to recursion after beginning a guarded transition.
+    #[cfg(windows)]
+    if let Some(cleanup) = direct_cleanup {
+        pending_stage::clear_original(app_data, cleanup)?;
+    } else {
+        std::fs::remove_dir_all(&pending).map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(windows))]
     std::fs::remove_dir_all(&pending).map_err(|e| e.to_string())?;
     #[cfg(all(windows, test))]
     if agent_copies::INTERRUPT_AFTER_CLEANUP.with(|stop| stop.replace(false)) {

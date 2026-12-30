@@ -48,12 +48,12 @@ struct Action<'a> {
     selected: Option<Member<'a>>,
 }
 
-fn count(value: &str, min: usize, max: usize) -> Option<usize> {
+pub(super) fn count(value: &str, min: usize, max: usize) -> Option<usize> {
     let n = value.parse::<usize>().ok()?;
     ((min..=max).contains(&n) && n.to_string() == value).then_some(n)
 }
 
-fn digest(raw: &str) -> Option<[u8; 32]> {
+pub(super) fn digest(raw: &str) -> Option<[u8; 32]> {
     if raw.len() != 64
         || !raw
             .bytes()

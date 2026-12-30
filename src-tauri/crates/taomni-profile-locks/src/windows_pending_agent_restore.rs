@@ -3,14 +3,19 @@
 //! publication, cleanup or database operation can be selected here.
 use super::*;
 pub use crate::committed_journal::PendingCompanion as Companion;
-use crate::committed_journal::pending_primaries;
+pub use crate::committed_journal::TailPrimary;
+use crate::committed_journal::{StagePrefix, pending_primaries};
+#[path = "windows_pending_tail.rs"]
+mod verified_tail;
+use verified_tail::Tail;
+pub use verified_tail::{TailReview, review_tail};
 
 #[path = "windows_pending_binding.rs"]
 mod binding;
 #[path = "windows_pending_package.rs"]
 mod package;
 use binding::site;
-pub use binding::{Prepared, prepare};
+pub use binding::{Direct, Prepared, prepare};
 use package::Package;
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -36,6 +41,7 @@ struct Live {
     package: Package,
     commit: [u8; 32],
     record: [u8; 32],
+    tail: Option<Tail>,
 }
 
 impl Live {
@@ -59,6 +65,7 @@ impl Live {
             package,
             commit,
             record,
+            tail: None,
         })
     }
 
@@ -89,6 +96,9 @@ impl Live {
         let mut bytes = self.journal.snapshot(None)?;
         bytes.extend_from_slice(&self.commit);
         bytes.extend_from_slice(&self.record);
+        if let Some(tail) = &self.tail {
+            tail.append(&mut bytes);
+        }
         let base = &self.journal.base;
         self.package
             .snapshot(&base.owner, base.volume, skip_target_acl, &mut bytes)?;
@@ -101,7 +111,11 @@ impl Live {
         let stage = self
             .package
             .identity(&base.owner, base.volume, None, &mut left)?;
-        if binding::verify(&self.journal, self.commit, stage, &mut left)? != self.record
+        let (stage, authority) = match &self.tail {
+            Some(tail) => (tail.bind(self.commit, self.record, stage), tail.record),
+            None => (stage, self.record),
+        };
+        if binding::verify(&self.journal, self.commit, stage, &mut left)? != authority
             || self.journal.verify_budget(left)?.is_some()
         {
             return Err(unsafe_object());

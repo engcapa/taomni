@@ -4,80 +4,28 @@
 #[path = "common/journal_case.rs"]
 mod fixture;
 
+#[path = "common/pending_three.rs"]
+mod pending_three;
 use fixture::*;
-use serde_json::{Value, json};
+use pending_three::*;
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
     fs,
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
-use taomni_profile_locks::windows_private_files::{
-    create_sqlite_directory, pending_agent_restore, read_private, write_private_atomic,
-};
+use taomni_profile_locks::windows_private_files::{create_sqlite_directory, read_private};
 const PREVIEW: &str = "--companion-staged-remainder";
 const APPLY: &str = "--companion-protect-staged-remainder";
-const SESSIONS: &str = "taomni.db";
-const NOTES: &str = "notes.db";
-const STAGED: &str = ".pending_restore/databases";
-const CONTENT: &[u8] = b"staged bytes";
-const ORIGINAL: &[u8] = b"original bytes";
-
 fn stage(root: &Path) -> (String, String, PathBuf) {
-    let saved = prepare(root);
-    let mut instruction: Value =
-        serde_json::from_slice(&fs::read(root.join(INTENT)).unwrap()).unwrap();
-    let mut journal: Value =
-        serde_json::from_slice(&fs::read(root.join(JOURNAL)).unwrap()).unwrap();
-    for control in [INTENT, JOURNAL] {
-        fs::remove_file(root.join(control)).unwrap();
-    }
-    for slot in ["0", "3"] {
-        fs::remove_file(saved.join(slot)).unwrap();
-    }
-    for db in [SESSIONS, NOTES] {
-        write_private_atomic(&root.join(STAGED).join(db), CONTENT, false).unwrap();
-        instruction["manifest"]["files"].as_array_mut().unwrap().push(
-            json!({"path":format!("databases/{db}"),"sizeBytes":CONTENT.len(),"sha256":hex::encode(Sha256::digest(CONTENT))})
-        );
-    }
-    let raw = serde_json::to_vec(&instruction).unwrap();
-    write_private_atomic(&root.join(INTENT), &raw, false).unwrap();
-    let prepared = pending_agent_restore::prepare(root, &raw).unwrap();
-    let rolling = root.join("backups/pre_restore_safety_copy");
-    create_sqlite_directory(&saved.join("previous-agent")).unwrap();
-    let mut rows = Vec::new();
-    for db in [NOTES, DB, SESSIONS] {
-        for suffix in ["", "-journal", "-shm", "-wal"] {
-            let path = saved.join(rows.len().to_string());
-            let mut item = json!({"path":root.join(format!("{db}{suffix}")),"saved":path,"existed":suffix.is_empty()});
-            if suffix.is_empty() {
-                write_private_atomic(&path, ORIGINAL, false).unwrap();
-                write_private_atomic(&rolling.join(db), ORIGINAL, false).unwrap();
-                item["saved_sha256"] = json!(hex::encode(Sha256::digest(ORIGINAL)));
-            }
-            rows.push(item);
-        }
-    }
-    journal["entries"] = json!(rows);
-    let raw = serde_json::to_vec(&journal).unwrap();
-    write_private_atomic(&root.join(JOURNAL), &raw, false).unwrap();
+    let (prepared, raw, saved) = establish(root);
     let (id, proof) = prepared.finish(root, &raw).unwrap();
     assert_eq!(id, ID);
     let commit = hex::encode(Sha256::digest(&raw));
     let package = hex::encode(proof);
     fs::remove_file(root.join(INTENT)).unwrap();
     (commit, package, saved)
-}
-
-fn share(path: &Path, rule: &str) {
-    let tool = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32/icacls.exe");
-    let out = Command::new(tool)
-        .arg(path)
-        .args(["/grant:r", rule])
-        .output()
-        .unwrap();
-    assert!(out.status.success());
 }
 
 fn command(

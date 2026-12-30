@@ -267,6 +267,67 @@ impl PendingCompanion {
     }
 }
 
+// Only an independently witnessed prefix in the direct cleanup order
+// is eligible. Neither directory enumeration nor archive order is an
+// authorization. The original Agent primary is always removed last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TailPrimary {
+    Agent,
+    Sessions,
+}
+
+impl TailPrimary {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Agent => MEMBERS[0],
+            Self::Sessions => SESSION[0],
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct StagePrefix {
+    pub removed: &'static [&'static str],
+    pub remaining: &'static [&'static str],
+}
+
+impl StagePrefix {
+    pub(crate) fn from_names(original: &[&str], cleared: usize) -> Option<Self> {
+        const TWO: [&str; 2] = [MEMBERS[0], SESSION[0]];
+        const THREE: [&str; 3] = [NOTES[0], MEMBERS[0], SESSION[0]];
+        const FIRST: [&str; 1] = [NOTES[0]];
+        const SECOND: [&str; 1] = [SESSION[0]];
+        const BOTH: [&str; 2] = [NOTES[0], SESSION[0]];
+        const LAST: [&str; 1] = [MEMBERS[0]];
+        if original == TWO && cleared == 1 {
+            Some(Self {
+                removed: &SECOND,
+                remaining: &LAST,
+            })
+        } else if original == THREE && cleared == 1 {
+            Some(Self {
+                removed: &FIRST,
+                remaining: &TWO,
+            })
+        } else if original == THREE && cleared == 2 {
+            Some(Self {
+                removed: &BOTH,
+                remaining: &LAST,
+            })
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn from_plan(plan: &Plan, cleared: usize) -> Option<Self> {
+        Self::from_names(&pending_primaries(plan)?, cleared)
+    }
+
+    pub(crate) fn allows(self, role: TailPrimary) -> bool {
+        self.remaining.contains(&role.name())
+    }
+}
+
 pub(crate) fn pending_primaries(plan: &Plan) -> Option<Vec<&'static str>> {
     if !plan.stage.is_empty() || !plan.replacement_order.is_empty() {
         return None;

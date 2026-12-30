@@ -8,6 +8,7 @@ import { BackupPublishedGuide } from "./BackupPublishedGuide";
 import { BackupReplacedGuide } from "./BackupReplacedGuide";
 import { BackupRotationGuide } from "./BackupRotationGuide";
 import { BackupStagedCompanionGuide, BackupStagedRemainderGuide } from "./BackupStagedRemainderGuide";
+import { BackupStagedTailGuide } from "./BackupStagedTailGuide";
 import { BackupUncommittedGuide } from "./BackupUncommittedGuide";
 
 export function BackupJournalGuide() {
@@ -57,6 +58,7 @@ export function BackupJournalGuide() {
               <option value="published">{t("orchestration.publicationFinished")}</option>
               <option value="remainder">{t("orchestration.remainderPhase")}</option>
               <option value="companion">{t("orchestration.stageCompanionPhase")}</option>
+              <option value="tail">{t("orchestration.stageTailPhase")}</option>
               <option value="closed">{t("orchestration.closedPhase")}</option>
               <option value="uncommitted">{t("orchestration.uncommittedPhase")}</option>
               <option value="replaced">{t("orchestration.replacedPhase")}</option>
@@ -65,6 +67,7 @@ export function BackupJournalGuide() {
           <p>{t(phase === "closed" ? "orchestration.closedScope"
             : phase === "remainder" ? "orchestration.remainderScope"
             : phase === "companion" ? "orchestration.stageCompanionScope"
+            : phase === "tail" ? "orchestration.stageTailScope"
             : phase === "replaced" ? "orchestration.replacedScope"
             : phase === "uncommitted" ? "orchestration.uncommittedScope"
             : phase === "published" ? "orchestration.publicationScope"
@@ -74,6 +77,7 @@ export function BackupJournalGuide() {
           {phase === "closed" ? <BackupClosedGuide />
             : phase === "remainder" ? <BackupStagedRemainderGuide />
             : phase === "companion" ? <BackupStagedCompanionGuide />
+            : phase === "tail" ? <BackupStagedTailGuide />
             : phase === "replaced" ? <BackupReplacedGuide />
             : phase === "uncommitted" ? <BackupUncommittedGuide />
             : phase === "published" ? <BackupPublishedGuide /> : phase === "partial" ? <BackupRotationGuide /> : (

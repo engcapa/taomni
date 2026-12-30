@@ -1,0 +1,739 @@
+id: TC-AGENT-194
+title: Review one remaining staged file after a verified interruption in Windows restore cleanup
+description: In Windows Backup Settings, choose a completed step and one remaining primary. Require the independently preserved
+  commit, full group and exact step records. A second declaration of the original access history is mandatory. A change of
+  source, primary, count or outcome removes the prior example.
+modes:
+- browser
+covers:
+- F-WS-6
+- F-BACKUP-1
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- backup
+- regression
+timeout_sec: 190
+steps:
+- open: ${cfg.app.base_url}/?agentRestoreFixture=parents
+- vault_first_run: qa-agent-194
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: backup
+- wait_for: '[data-testid="backup-journal-toggle"]'
+- assert_not_visible: '[data-testid="backup-journal-guide"]'
+- press:
+    selector: '[data-testid="backup-journal-toggle"]'
+    key: Enter
+- wait_for: '[data-testid="backup-journal-guide"]'
+- assert_focus_on: '[data-testid="backup-journal-result"]'
+- assert_not_visible: '[data-testid="backup-journal-next"]'
+- select_option:
+    selector: '[data-testid="backup-journal-phase"]'
+    value: remainder
+- select_option:
+    selector: '[data-testid="backup-remainder-source"]'
+    value: pair
+- assert_text:
+    selector: '[data-testid="backup-remainder-command"]'
+    contains: --agent-staged-remainder --commit-sha256
+- select_option:
+    selector: '[data-testid="backup-journal-phase"]'
+    value: tail
+- wait_for: '[data-testid="backup-tail-guide"]'
+- assert_text:
+    selector: '[data-testid="backup-tail-restrictions"]'
+    contains: Never recreate a missing file
+- assert_not_visible: '[data-testid="backup-tail-role"]'
+- assert_not_visible: '[data-testid="backup-tail-command"]'
+- select_option:
+    selector: '[data-testid="backup-tail-layout"]'
+    value: two-one
+- assert_text:
+    selector: '[data-testid="backup-tail-order"]'
+    contains: Removed taomni.db
+- assert_count:
+    selector: '[data-testid="backup-tail-role"] option'
+    equal: 2
+- assert_not_visible: '[data-testid="backup-tail-source"]'
+- select_option:
+    selector: '[data-testid="backup-tail-role"]'
+    value: agent
+- assert_not_visible: '[data-testid="backup-tail-next"]'
+- assert_text:
+    selector: '[data-testid="backup-tail-records"]'
+    contains: agent-stage-tail-<id>-1.sha256
+- select_option:
+    selector: '[data-testid="backup-tail-source"]'
+    value: unknown
+- assert_text:
+    selector: '[data-testid="backup-tail-stop"]'
+    contains: Never compute a replacement hash
+- assert_not_visible: '[data-testid="backup-tail-command"]'
+- assert_not_visible: '[data-testid="backup-tail-result"]'
+- assert_no_runtime_errors: null
+- select_option:
+    selector: '[data-testid="backup-tail-source"]'
+    value: originals
+- assert_text:
+    selector: '[data-testid="backup-tail-command"]'
+    contains: --staged-tail orchestration.db <id> --staged-files 2 --cleared 1
+- assert_text:
+    selector: '[data-testid="backup-tail-command"]'
+    contains: --tail-sha256 <tail> --verified-independent-record
+- assert_text:
+    selector: '[data-testid="backup-tail-guide"]'
+    contains: stagingComplete=false
+- assert_text:
+    selector: '[data-testid="backup-tail-guide"]'
+    contains: remainingFiles=1
+- select_option:
+    selector: '[data-testid="backup-tail-result"]'
+    value: eligible
+- select_option:
+    selector: '[data-testid="backup-tail-numbered"]'
+    value: '9'
+- select_option:
+    selector: '[data-testid="backup-tail-previous"]'
+    value: '0'
+- wait_for: '[data-testid="backup-tail-mismatch"]'
+- assert_not_visible: '[data-testid="backup-tail-original"]'
+- select_option:
+    selector: '[data-testid="backup-tail-numbered"]'
+    value: '1'
+- wait_for: '[data-testid="backup-tail-mismatch"]'
+- select_option:
+    selector: '[data-testid="backup-tail-numbered"]'
+    value: '2'
+- assert_disabled: '[data-testid="backup-tail-history"]'
+- press:
+    selector: '[data-testid="backup-tail-original"]'
+    key: Space
+- assert_not_visible: '[data-testid="backup-tail-next"]'
+- press:
+    selector: '[data-testid="backup-tail-history"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="backup-tail-next"]'
+    contains: --verified-original-journal --verified-read-only-history
+- assert_text:
+    selector: '[data-testid="backup-tail-next"]'
+    contains: --protect-staged-tail orchestration.db <id> --staged-files 2 --cleared 1
+- assert_text:
+    selector: '[data-testid="backup-tail-next"]'
+    contains: --bytes <bytes> --numbered-files 2 --previous-files 0
+- assert_text:
+    selector: '[data-testid="backup-tail-next"]'
+    contains: --confirm-review <review> --json
+- select_option:
+    selector: '[data-testid="backup-tail-previous"]'
+    value: '1'
+- assert_not_visible: '[data-testid="backup-tail-next"]'
+- press:
+    selector: '[data-testid="backup-tail-original"]'
+    key: Space
+- press:
+    selector: '[data-testid="backup-tail-history"]'
+    key: Space
+- press:
+    selector: '[data-testid="backup-tail-original"]'
+    key: Space
+- assert_not_visible: '[data-testid="backup-tail-next"]'
+- assert_no_runtime_errors: null
+- select_option:
+    selector: '[data-testid="backup-tail-layout"]'
+    value: three-one
+- assert_text:
+    selector: '[data-testid="backup-tail-order"]'
+    contains: Removed notes.db. Both orchestration.db and taomni.db remain.
+- assert_count:
+    selector: '[data-testid="backup-tail-role"] option'
+    equal: 3
+- assert_not_visible: '[data-testid="backup-tail-source"]'
+- select_option:
+    selector: '[data-testid="backup-tail-role"]'
+    value: sessions
+- assert_not_visible: '[data-testid="backup-tail-next"]'
+- assert_text:
+    selector: '[data-testid="backup-tail-records"]'
+    contains: agent-stage-tail-<id>-1.sha256
+- select_option:
+    selector: '[data-testid="backup-tail-source"]'
+    value: originals
+- assert_text:
+    selector: '[data-testid="backup-tail-command"]'
+    contains: --staged-tail taomni.db <id> --staged-files 3 --cleared 1
+- assert_not_visible: '[data-testid="backup-tail-history"]'
+- assert_text:
+    selector: '[data-testid="backup-tail-guide"]'
+    contains: remainingFiles=2
+- select_option:
+    selector: '[data-testid="backup-tail-result"]'
+    value: eligible
+- select_option:
+    selector: '[data-testid="backup-tail-numbered"]'
+    value: '2'
+- select_option:
+    selector: '[data-testid="backup-tail-previous"]'
+    value: '4'
+- wait_for: '[data-testid="backup-tail-mismatch"]'
+- select_option:
+    selector: '[data-testid="backup-tail-numbered"]'
+    value: '12'
+- press:
+    selector: '[data-testid="backup-tail-original"]'
+    key: Space
+- press:
+    selector: '[data-testid="backup-tail-history"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="backup-tail-next"]'
+    contains: --protect-staged-tail taomni.db <id> --staged-files 3 --cleared 1
+- select_option:
+    selector: '[data-testid="backup-tail-role"]'
+    value: agent
+- assert_not_visible: '[data-testid="backup-tail-next"]'
+- assert_text:
+    selector: '[data-testid="backup-tail-records"]'
+    contains: agent-stage-tail-<id>-1.sha256
+- assert_not_visible: '[data-testid="backup-tail-command"]'
+- select_option:
+    selector: '[data-testid="backup-tail-source"]'
+    value: originals
+- assert_text:
+    selector: '[data-testid="backup-tail-command"]'
+    contains: --staged-tail orchestration.db <id> --staged-files 3 --cleared 1
+- select_option:
+    selector: '[data-testid="backup-tail-result"]'
+    value: eligible
+- select_option:
+    selector: '[data-testid="backup-tail-numbered"]'
+    value: '3'
+- select_option:
+    selector: '[data-testid="backup-tail-previous"]'
+    value: '4'
+- press:
+    selector: '[data-testid="backup-tail-original"]'
+    key: Space
+- press:
+    selector: '[data-testid="backup-tail-history"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="backup-tail-next"]'
+    contains: --protect-staged-tail orchestration.db <id> --staged-files 3 --cleared 1
+- assert_no_runtime_errors: null
+- select_option:
+    selector: '[data-testid="backup-tail-layout"]'
+    value: three-two
+- assert_text:
+    selector: '[data-testid="backup-tail-order"]'
+    contains: Removed notes.db then taomni.db
+- assert_count:
+    selector: '[data-testid="backup-tail-role"] option'
+    equal: 2
+- assert_not_visible: '[data-testid="backup-tail-source"]'
+- select_option:
+    selector: '[data-testid="backup-tail-role"]'
+    value: agent
+- assert_not_visible: '[data-testid="backup-tail-next"]'
+- assert_text:
+    selector: '[data-testid="backup-tail-records"]'
+    contains: agent-stage-tail-<id>-2.sha256
+- select_option:
+    selector: '[data-testid="backup-tail-source"]'
+    value: originals
+- assert_text:
+    selector: '[data-testid="backup-tail-command"]'
+    contains: --staged-tail orchestration.db <id> --staged-files 3 --cleared 2
+- select_option:
+    selector: '[data-testid="backup-tail-result"]'
+    value: eligible
+- select_option:
+    selector: '[data-testid="backup-tail-numbered"]'
+    value: '3'
+- select_option:
+    selector: '[data-testid="backup-tail-previous"]'
+    value: '0'
+- press:
+    selector: '[data-testid="backup-tail-original"]'
+    key: Space
+- press:
+    selector: '[data-testid="backup-tail-history"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="backup-tail-next"]'
+    contains: --protect-staged-tail orchestration.db <id> --staged-files 3 --cleared 2
+- select_option:
+    selector: '[data-testid="backup-tail-source"]'
+    value: unknown
+- assert_not_visible: '[data-testid="backup-tail-next"]'
+- assert_not_visible: '[data-testid="backup-tail-command"]'
+- select_option:
+    selector: '[data-testid="backup-tail-source"]'
+    value: originals
+- select_option:
+    selector: '[data-testid="backup-tail-result"]'
+    value: blocked
+- assert_text:
+    selector: '[data-testid="backup-tail-next"]'
+    contains: Recheck the three original records
+- select_option:
+    selector: '[data-testid="backup-tail-result"]'
+    value: changed
+- assert_text:
+    selector: '[data-testid="backup-tail-next"]'
+    contains: Discard the old decision
+- select_option:
+    selector: '[data-testid="backup-tail-result"]'
+    value: incomplete
+- assert_text:
+    selector: '[data-testid="backup-tail-next"]'
+    contains: Do not repeat the command or re-enable sharing
+- select_option:
+    selector: '[data-testid="backup-tail-result"]'
+    value: applied
+- assert_text:
+    selector: '[data-testid="backup-tail-next"]'
+    contains: filesRemoved=false and restoreAuthorized=false
+- select_option:
+    selector: '[data-testid="backup-tail-result"]'
+    value: verified
+- assert_text:
+    selector: '[data-testid="backup-tail-next"]'
+    contains: Only restart normally if the original restore is still intended
+- press:
+    selector: '[data-testid="backup-tail-result"]'
+    key: Escape
+- assert_focus_on: '[data-testid="backup-journal-toggle"]'
+- assert_not_visible: '[data-testid="backup-tail-guide"]'
+- press:
+    selector: '[data-testid="backup-journal-toggle"]'
+    key: Enter
+- select_option:
+    selector: '[data-testid="backup-journal-phase"]'
+    value: tail
+- assert_not_visible: '[data-testid="backup-tail-role"]'
+- select_option:
+    selector: '[data-testid="backup-journal-phase"]'
+    value: companion
+- select_option:
+    selector: '[data-testid="backup-companion-role"]'
+    value: sessions
+- select_option:
+    selector: '[data-testid="backup-remainder-source"]'
+    value: pair
+- assert_text:
+    selector: '[data-testid="backup-remainder-command"]'
+    contains: --companion-staged-remainder taomni.db
+- assert_not_visible: '[data-testid="backup-tail-command"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Separate full original groups from a verified, partially cleared group. Do not infer provenance.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-CTL-01
+    - UI-INP-06
+    actions:
+    - 1
+    - 2
+    - 4
+    - 5
+    - 8
+    - 12
+    - 13
+    - 15
+    - 20
+    - 24
+    - 27
+    checkpoints:
+    - step: 3
+      expectation: The disposable desktop is ready.
+    - step: 6
+      expectation: The separate offline guide is reachable in Backup Settings.
+    - step: 7
+      expectation: No inspection or journal command appears automatically.
+    - step: 9
+      expectation: The guide is expanded.
+    - step: 10
+      expectation: Keyboard focus moves to the small native result selector.
+    - step: 11
+      expectation: No historical approval or selected result is inherited.
+    - step: 14
+      expectation: The complete Agent group retains its narrower entry.
+    - step: 16
+      expectation: The verified partial cleanup guide is available separately.
+    - step: 17
+      expectation: Keep all protected originals intact.
+    - step: 18
+      expectation: Do not infer an original layout.
+    - step: 19
+      expectation: No initial preview is authorized.
+    - step: 21
+      expectation: Verify the exact original removal order.
+    - step: 22
+      expectation: Offer only eligible survivors and one blank choice.
+    - step: 23
+      expectation: Choosing a step requires a fresh member selection.
+    - step: 25
+      expectation: No approval is inherited across members.
+    - step: 26
+      expectation: The original record must correspond to this exact step.
+    - step: 28
+      expectation: Current data cannot prove that the authorized cleanup reached this exact condition.
+    - step: 29
+      expectation: Unknown provenance hides even the preview.
+    - step: 30
+      expectation: No result is offered before a matched preview.
+    - step: 31
+      expectation: The renderer has no unhandled runtime error.
+    results:
+    - 3
+    - 6
+    - 7
+    - 9
+    - 10
+    - 11
+    - 14
+    - 16
+    - 17
+    - 18
+    - 19
+    - 21
+    - 22
+    - 23
+    - 25
+    - 26
+    - 28
+    - 29
+    - 30
+    - 31
+  - id: R2
+    requirement: The first step of a two-database restore leaves only Agent. Verify the entire original set before approval.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-CTL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    actions:
+    - 32
+    - 37
+    - 38
+    - 39
+    - 42
+    - 44
+    - 46
+    - 48
+    - 53
+    - 55
+    - 56
+    - 57
+    checkpoints:
+    - step: 33
+      expectation: Bind the primary, original group and completed step count.
+    - step: 34
+      expectation: Require all three records in independent custody.
+    - step: 35
+      expectation: A partial set cannot count as a complete group.
+    - step: 36
+      expectation: Exactly one remaining database is required.
+    - step: 40
+      expectation: Nine ordinals exceed the eight possible slots.
+    - step: 41
+      expectation: An impossible count has no declaration.
+    - step: 43
+      expectation: Count the two primaries, including the removed one.
+    - step: 45
+      expectation: Require the original records before the historical access declaration.
+    - step: 47
+      expectation: One declaration is insufficient.
+    - step: 49
+      expectation: Both confirmations apply to this file only.
+    - step: 50
+      expectation: Only the exact Agent survivor is eligible.
+    - step: 51
+      expectation: Original counts must be preserved in the approval.
+    - step: 52
+      expectation: Use only this latest review value.
+    - step: 54
+      expectation: Changing the previous group clears both confirmations.
+    - step: 58
+      expectation: Withdrawing the original declaration also removes historical consent.
+    - step: 59
+      expectation: The renderer has no unhandled runtime error.
+    results:
+    - 33
+    - 34
+    - 35
+    - 36
+    - 40
+    - 41
+    - 43
+    - 45
+    - 47
+    - 49
+    - 50
+    - 51
+    - 52
+    - 54
+    - 58
+    - 59
+  - id: R3
+    requirement: Only the first transition of a three-database restore can leave two selectable primaries. Each needs a separate
+      preview.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-CTL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    actions:
+    - 60
+    - 64
+    - 67
+    - 71
+    - 72
+    - 73
+    - 75
+    - 76
+    - 77
+    - 79
+    - 83
+    - 85
+    - 86
+    - 87
+    - 88
+    - 89
+    checkpoints:
+    - step: 61
+      expectation: Verify the exact original removal order.
+    - step: 62
+      expectation: Offer only eligible survivors and one blank choice.
+    - step: 63
+      expectation: Choosing a step requires a fresh member selection.
+    - step: 65
+      expectation: No approval is inherited across members.
+    - step: 66
+      expectation: The original record must correspond to this exact step.
+    - step: 68
+      expectation: Bind the primary, original group and completed step count.
+    - step: 69
+      expectation: No earlier access declaration can be reused.
+    - step: 70
+      expectation: Both exact files are required.
+    - step: 74
+      expectation: Three original primaries cannot have only two numbered copies.
+    - step: 78
+      expectation: The session primary alone is selected.
+    - step: 80
+      expectation: No approval is inherited across members.
+    - step: 81
+      expectation: The original record must correspond to this exact step.
+    - step: 82
+      expectation: Changing roles clears source and approval even at the same byte length.
+    - step: 84
+      expectation: Bind the primary, original group and completed step count.
+    - step: 90
+      expectation: Review only the Agent database for this transition.
+    - step: 91
+      expectation: The renderer has no unhandled runtime error.
+    results:
+    - 61
+    - 62
+    - 63
+    - 65
+    - 66
+    - 68
+    - 69
+    - 70
+    - 74
+    - 78
+    - 80
+    - 81
+    - 82
+    - 84
+    - 90
+    - 91
+  - id: R4
+    requirement: When two steps completed, only Agent can remain. Stale, uncertain and failed receipts never grant a retry.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-CTL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    actions:
+    - 92
+    - 96
+    - 99
+    - 101
+    - 102
+    - 103
+    - 104
+    - 105
+    - 107
+    - 110
+    - 111
+    - 113
+    - 115
+    - 117
+    - 119
+    - 121
+    - 124
+    - 125
+    - 127
+    - 128
+    - 129
+    checkpoints:
+    - step: 93
+      expectation: Verify the exact original removal order.
+    - step: 94
+      expectation: Offer only eligible survivors and one blank choice.
+    - step: 95
+      expectation: Choosing a step requires a fresh member selection.
+    - step: 97
+      expectation: No approval is inherited across members.
+    - step: 98
+      expectation: The original record must correspond to this exact step.
+    - step: 100
+      expectation: Bind the primary, original group and completed step count.
+    - step: 106
+      expectation: The second record is distinct from the first.
+    - step: 108
+      expectation: Loss of any record removes the decision.
+    - step: 109
+      expectation: Do not reuse a preview without all three records.
+    - step: 112
+      expectation: Stop on an untrusted source or unsupported order.
+    - step: 114
+      expectation: A changed object requires another independent preview.
+    - step: 116
+      expectation: A missing result may follow an actual change.
+    - step: 118
+      expectation: The action cannot remove files or authorize recovery.
+    - step: 120
+      expectation: The user may proceed through normal startup only after readback.
+    - step: 122
+      expectation: Escape returns focus to the original launcher.
+    - step: 123
+      expectation: Closing clears every decision.
+    - step: 126
+      expectation: Reopening never reuses the prior step.
+    - step: 130
+      expectation: The original full three-or-two primary guide remains independent.
+    - step: 131
+      expectation: No partial commitment is carried over.
+    - step: 132
+      expectation: The renderer has no unhandled runtime error.
+    results:
+    - 93
+    - 94
+    - 95
+    - 97
+    - 98
+    - 100
+    - 106
+    - 108
+    - 109
+    - 112
+    - 114
+    - 116
+    - 118
+    - 120
+    - 122
+    - 123
+    - 126
+    - 130
+    - 131
+    - 132
+  visual:
+  - check: Inspect English and Chinese instructions in the main Windows window after unlocking the disposable profile
+    method: manual
+    reason: Check dark and light themes, 10 and 18 px fonts, 40 percent longer labels, narrow settings and high contrast.
+      Confirm readable order and unabridged filenames. Verify Tab, Enter, Space, IME composition and Escape focus return in
+      the actual WebView. No real IDs, digests, account details, file sizes, local paths or approval tokens enter this guide.
+      Changing windows or Vault state hides the decision.
+  native:
+  - check: Observe the original direct Windows restore and the ordered verified cleanup using an isolated Windows QA installation
+    method: external
+    reason: Use disposable SQLite archives with two or three primaries on NTFS. Run native_pending_tail_requires_the_actual_order_and_three_records_before_a_single_owner_change,
+      native_pending_tail_normal_cleanup_never_keeps_a_private_package_or_uses_a_record_on_restart and native_pending_tail_collisions_leave_preexisting_records_and_the_committed_data_untouched.
+      Verify independent custody of the three distinct records for this step. Check each possible remaining file, private
+      guards, pre-recovery refusal, missing instruction, original profile generation, unchanged active and prior copies, ACL-only
+      readback and two ordinary restarts. Verify a failed optional receipt cannot overwrite prior records or undo a committed
+      restore.
+  - check: Verify independent owner confirmation in a separately launched offline CLI and with actual NTFS handles
+    method: external
+    reason: Run native_pending_tail_direct_cleanup_uses_the_original_handles_and_stops_before_unproved_deletions, native_pending_tail_rejects_reused_proofs_equal_byte_replacements_and_writable_or_ambiguous_history
+      and windows_cli_pending_tail_binds_the_selected_file_and_completed_prefix_without_moving_other_objects. Reject current-only
+      proof, writable or unknown history, busy profile, wrong paired records, altered original, fresh sidecar, directory reparse
+      point, changed ACL or identity and approval replay. Preserve all unauthorized objects. Retain sanitized matching source
+      SHA, runner, build, NTFS, original process and case digests plus independent custody evidence. Do not access a real
+      user profile.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CTL-01
+- UI-FOC-02
+- UI-I18N-01
+- UI-I18N-04
+- UI-INP-06
+- UI-KEY-01
+- UI-SEL-01

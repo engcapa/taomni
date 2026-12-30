@@ -179,3 +179,92 @@ fn r786_companion_keeps_the_original_ordinal_generation_and_commit_requirements(
         assert!(names(&f).is_none(), "{issue}");
     }
 }
+
+#[test]
+fn r816_only_multi_primary_direct_commits_have_provable_partial_cleanup_steps() {
+    for (n, remove, cleared, survivors) in [
+        (2usize, 1usize, vec!["taomni.db"], vec!["orchestration.db"]),
+        (
+            3,
+            1,
+            vec!["notes.db"],
+            vec!["orchestration.db", "taomni.db"],
+        ),
+        (
+            3,
+            2,
+            vec!["notes.db", "taomni.db"],
+            vec!["orchestration.db"],
+        ),
+    ] {
+        let f = direct(n);
+        let plan = parse_closed(
+            Path::new(ROOT),
+            f.state.to_string().as_bytes(),
+            f.journal.to_string().as_bytes(),
+        )
+        .unwrap();
+        let phase = StagePrefix::from_plan(&plan, remove).unwrap();
+        assert_eq!(phase.removed, cleared.as_slice());
+        assert_eq!(phase.remaining, survivors.as_slice());
+        assert!(phase.allows(TailPrimary::Agent));
+        assert_eq!(phase.allows(TailPrimary::Sessions), n == 3 && remove == 1);
+        assert_eq!(phase.remaining.len() + phase.removed.len(), n);
+        assert!(
+            !phase
+                .removed
+                .iter()
+                .any(|item| phase.remaining.contains(item))
+        );
+    }
+}
+
+#[test]
+fn r816_no_whole_cleaned_unknown_or_ambiguous_selection_can_become_a_partial_snapshot() {
+    for names in [
+        vec![],
+        vec!["orchestration.db"],
+        vec!["orchestration.db", "notes.db"],
+        vec!["notes.db", "orchestration.db"],
+        vec!["taomni.db", "orchestration.db"],
+        vec!["orchestration.db", "orchestration.db"],
+        vec!["orchestration.db", "TAOMNI.db"],
+        vec!["notes.db", "orchestration.db", "taomni.db", "vault.db"],
+    ] {
+        for step in 0..=3 {
+            assert!(StagePrefix::from_names(&names, step).is_none());
+        }
+    }
+    for count in 1..=3 {
+        let names = names(&direct(count)).unwrap();
+        for step in [0, count, count + 1, usize::MAX] {
+            assert!(StagePrefix::from_names(&names, step).is_none());
+        }
+    }
+}
+
+#[test]
+fn r816_only_the_original_closed_order_can_define_one_remaining_member() {
+    let f = direct(3);
+    let state = f.state.to_string();
+    let root = Path::new(ROOT);
+    let mut plan = parse_closed(root, state.as_bytes(), f.journal.to_string().as_bytes()).unwrap();
+    plan.replacement_order.push(SESSION[0]);
+    assert!(StagePrefix::from_plan(&plan, 1).is_none());
+    plan.replacement_order.clear();
+    plan.stage.insert(MEMBERS[0], ("3".repeat(64), 100));
+    assert!(StagePrefix::from_plan(&plan, 1).is_none());
+    for (key, bad) in [
+        ("/committed", json!(false)),
+        ("/entries/0/existed", json!(false)),
+        ("/entries/4/path", json!("other")),
+        ("/entries/8/saved", json!("elsewhere")),
+    ] {
+        let mut raw = f.journal.clone();
+        *raw.pointer_mut(key).unwrap() = bad;
+        assert!(
+            parse_closed(root, state.as_bytes(), raw.to_string().as_bytes()).is_none(),
+            "{key}"
+        );
+    }
+}

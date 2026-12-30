@@ -6,6 +6,9 @@ use crate::committed_journal::{
     pending_primaries,
 };
 use guards::{PROFILE_STATE, document};
+#[path = "windows_pending_direct.rs"]
+mod closing;
+pub use closing::Direct;
 
 fn directory(sink: &mut Sha256, name: &str, folder: &Folder, owner: &Owner) -> io::Result<()> {
     folder.verify(&owner.profile.pin.dir.identity)?;
@@ -208,9 +211,30 @@ impl Prepared {
     // Only the caller already committing this exact restore can use
     // its earlier in-memory selection. No record is written here.
     pub fn finish(self, root: &Path, expected_journal: &[u8]) -> io::Result<(String, [u8; 32])> {
+        self.seal(root, expected_journal, false)
+            .map(|(id, proof, _)| (id, proof))
+    }
+
+    // Only the committing core can hold these original private handles.
+    // No derived proof is available until the authorized cleanup actually
+    // reaches a supported intermediate state.
+    pub fn finish_direct(
+        self,
+        root: &Path,
+        expected_journal: &[u8],
+    ) -> io::Result<(String, [u8; 32], Option<Direct>)> {
+        self.seal(root, expected_journal, true)
+    }
+
+    fn seal(
+        self,
+        root: &Path,
+        expected_journal: &[u8],
+        direct: bool,
+    ) -> io::Result<(String, [u8; 32], Option<Direct>)> {
         let owner = Owner::open(root)?;
         let volume = identified(&owner.profile.pin.dir.handle, true)?.volume_serial_number;
-        let controls = inspect(
+        let mut controls = inspect(
             &owner.profile.pin,
             Role::Private,
             [PROFILE_STATE, INTENT, JOURNAL]
@@ -275,6 +299,46 @@ impl Prepared {
         {
             return Err(unsafe_object());
         }
-        Ok((plan.id, record))
+        let id = plan.id.clone();
+        // Leave at least 32 bounded scans for active and staged
+        // primaries throughout the two possible transitions. Do not
+        // change the original cleanup path for larger historical sets.
+        let eligible = || -> Option<()> {
+            if !direct || StagePrefix::from_plan(&plan, 1).is_none() {
+                return None;
+            }
+            let mut budget = LIMIT.checked_sub(32 * REMAINDER_LIMIT)?;
+            for entry in files
+                .values()
+                .chain(rolling.entries.values().flatten())
+                .chain(previous.entries.values().flatten())
+            {
+                budget = budget.checked_sub(size(&entry.file).ok()?)?;
+            }
+            Some(())
+        };
+        let handoff = if eligible().is_some() {
+            // Release only the instruction. Its normal removal belongs
+            // to the direct restore, not to the proof producer.
+            controls.insert(INTENT, None);
+            Some(Direct {
+                path: root.to_owned(),
+                profile: site(&owner)?,
+                plan,
+                controls,
+                rolling,
+                saved,
+                previous,
+                files,
+                initial: self.package,
+                manifest: self.manifest,
+                package,
+                commit: Sha256::digest(actual.as_slice()).into(),
+                record,
+            })
+        } else {
+            None
+        };
+        Ok((id, record, handoff))
     }
 }

@@ -23,7 +23,7 @@ fn refuse_remaining(root: &Path, pair: Pair) {
     assert!(remaining::review(root, pair.0, pair.1, None, |_, _| panic!("unverified")).is_err());
 }
 
-fn start(root: &Path) -> (PathBuf, Pair) {
+fn established(root: &Path) -> (PathBuf, remaining::Prepared, Vec<u8>, Vec<u8>) {
     let saved = prepare(root);
     let intent = fs::read(root.join(INTENT)).unwrap();
     let control = fs::read(root.join(CONTROL)).unwrap();
@@ -47,6 +47,11 @@ fn start(root: &Path) -> (PathBuf, Pair) {
     write(&rolling, OTHER, b"desktop");
     write(root, CONTROL, &control);
     assert!(second.finish(root, b"{}").is_err());
+    (saved, prepared, control, intent)
+}
+
+fn start(root: &Path) -> (PathBuf, Pair) {
+    let (saved, prepared, control, intent) = established(root);
     let (id, stage) = prepared.finish(root, &control).unwrap();
     assert_eq!(id, ID);
     let pair = (Sha256::digest(&control).into(), stage);
@@ -218,3 +223,6 @@ fn native_pending_stage_rejects_missing_extra_shared_writable_replaced_or_stale_
 
 #[path = "windows_pending_companion_tests.rs"]
 mod companion;
+
+#[path = "windows_pending_tail_tests.rs"]
+mod tail;

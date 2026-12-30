@@ -41,6 +41,9 @@ fn r711_only_exact_history_archive_names_can_be_removed_as_backup_items() {
         ".taobak",
         "notes.db",
         "agent-commit-1aa8a656-42f7-4cd1-bfff-175efe93ad05.sha256",
+        "agent-stage-1aa8a656-42f7-4cd1-bfff-175efe93ad05.sha256",
+        "agent-stage-tail-1aa8a656-42f7-4cd1-bfff-175efe93ad05-1.sha256",
+        "agent-stage-tail-1aa8a656-42f7-4cd1-bfff-175efe93ad05-2.sha256",
         "file.zip.sha256",
     ] {
         assert!(!archive(Path::new(name)));
