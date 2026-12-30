@@ -12,7 +12,7 @@ import subprocess
 import tempfile
 
 from build_candidate import HERE
-from control_review import review, save_frames
+from control_review import authorized_release, review, save_frames
 from control_scenarios import accepted, actions
 from distribution import digest, regular, require
 from nested_display import CLIENT_BASE, MODES, isolated_display
@@ -57,7 +57,7 @@ def private_mounts(root: Path) -> list[str]:
     state = root / "state"
     state.mkdir(mode=0o700)
     for name in ("control.py", "control_clock.py", "control_history.py", "control_loss.py",
-                 "control_scenarios.py",
+                 "control_scenarios.py", "control_review.py",
                  "sandbox_observer.py", "x11_surface.py", "x11_selfcheck.py"):
         source = HERE / name
         regular(source)
@@ -188,9 +188,8 @@ def execute(package: Package, runtime: Path, output: Path, topology: str, action
             json.dump(result, file, sort_keys=True, indent=2)
         if action == "control":
             require(not result["residueAfterCleanup"], "surviving process in the offline namespace")
-            require(not result["fixtureReleased"] or (
-                len(result["samples"]) == 3 and all(not row["blockers"] for row in result["samples"])
-            ), "unauthorized fixture release")
+            require(not result["fixtureReleased"] or authorized_release(result),
+                    "unauthorized fixture release")
     require(digest(package.module / "active.json") == pointer, "activation changed")
     check_tree(runtime, package)
     result["receipt"] = digest(path)

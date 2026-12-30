@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import re
 from pathlib import Path
 import struct
 
@@ -13,6 +14,114 @@ from x11_surface import HEIGHT, WIDTH
 
 def milliseconds(value, limit):
     return type(value) in (float, int) and math.isfinite(value) and 0 <= value < limit
+
+
+def recorded_history(history: dict, rows: list[dict], last_ms: float) -> bool:
+    """Every final process must have a single consistent startup identity."""
+    records = history["processes"]
+    if (history.get("continuousObservation") is not False
+            or not milliseconds(history.get("maxObservedGapMs"), CONTROL_MS)
+            or type(history["snapshots"]) is not int or len(records) != len(rows)):
+        return False
+    index = {(item["pid"], item["start"]): item for item in records}
+    if len(index) != len(records):
+        return False
+    for row in rows:
+        item = index.get((row["pid"], row["start"]))
+        if not item or "exit" in item or item.get("unsafeSwitches"):
+            return False
+        first, last = item.get("firstMs"), item.get("lastMs")
+        if (not milliseconds(first, CONTROL_MS) or not milliseconds(last, CONTROL_MS)
+                or first > last or last > last_ms
+                or item.get("parent") != row["parent"] or item.get("roleHint") != row["role"]
+                or item.get("serviceHint") != row["serviceSandbox"]):
+            return False
+    return True
+
+
+def valid_frame(frame: dict, marker: bool) -> bool:
+    return (frame.get("observed") is True and frame.get("marker") is marker
+            and all(type(frame.get(k)) is int for k in ("owner", "xid", "x", "y", "bytes"))
+            and frame["owner"] > 2 and frame["xid"] > 0 and frame["bytes"] > 0
+            and isinstance(frame.get("sha256"), str) and re.fullmatch("[0-9a-f]{64}", frame["sha256"]) is not None)
+
+
+def ready_events(result: dict) -> list[str]:
+    return ["accepted"] + (["engine"] if result["topology"] == "host" else []) + ["initialized", "blank"]
+
+
+def admission_evidence(result: dict) -> list[str]:
+    """Recompute authority from the same pre-navigation facts in both reviewers."""
+    reasons = set(process_evidence(result))
+    base = result["baseline"]
+    if (result["onlyLoopback"] is not True or base["capable"] is not False
+            or not all(base.get(flag) is True for flag in ("noNewPrivileges", "uidMatches", "gidMatches"))):
+        reasons.add("outer-boundary")
+    if not valid_frame(result["frames"].get("blank", {}), False) or result["blankWindow"] is not True:
+        reasons.add("unknown-blank")
+    if result["controlLimitMs"] != CONTROL_MS or result["heartbeatLimitMs"] != HEARTBEAT_MS:
+        reasons.add("wrong-limits")
+    pongs = result["heartbeatMs"][:3]
+    if len(pongs) != 3 or not all(milliseconds(t, HEARTBEAT_MS) for t in pongs):
+        reasons.add("heartbeat-deadline")
+    events = ready_events(result)
+    prefix = result["timeline"][:len(events)]
+    times = [row["ms"] for row in prefix]
+    if (result["events"][:len(events)] != events or [row["event"] for row in prefix] != events
+            or not all(milliseconds(t, CONTROL_MS) for t in times) or sorted(times) != times):
+        reasons.add("startup-events")
+    elif result["samples"] and result["samples"][0]["ms"] < times[-1]:
+        reasons.add("sample-before-blank")
+    return sorted(reasons)
+
+
+def permit_fixture(result: dict) -> bool:
+    try:
+        return (result["phase"] == "deciding" and result["fixtureReleased"] is False
+                and "failure" not in result and "lateCommand" not in result
+                and result["events"] == ready_events(result)
+                and len(result["timeline"]) == len(result["events"])
+                and type(result["pongs"]) is int and result["pongs"] == 3
+                and len(result["heartbeatMs"]) == 3 and not admission_evidence(result))
+    except (KeyError, IndexError, TypeError, ValueError, AttributeError):
+        return False
+
+
+def browser_tree(rows: list[dict], controller: int) -> bool:
+    """Check the whole tree, including grandchildren and adopted processes."""
+    nodes = {row["pid"]: row for row in rows}
+    roots = [row for row in rows if row["role"] == "browser"]
+    if len(roots) != 1 or len(nodes) != len(rows) or controller in nodes:
+        return False
+    root = roots[0]
+    for node in rows:
+        if any(type(node[k]) is not int or node[k] <= 0 for k in ("pid", "start", "parent")):
+            return False
+        if node["role"] == "supervisor":
+            continue
+        seen = set()
+        while node is not root:
+            if node["pid"] in seen:
+                return False
+            seen.add(node["pid"])
+            parent = nodes.get(node["parent"])
+            if not parent or parent["role"] == "supervisor" or parent["start"] > node["start"]:
+                return False
+            node = parent
+    return True
+
+
+def authorized_release(result: dict) -> bool:
+    """Reconcile the fixture command against evidence already available at send."""
+    if admission_evidence(result):
+        return False
+    n = len(ready_events(result))
+    timeline = result["timeline"]
+    if len(timeline) <= n or result["events"][n:n + 1] != ["fixture-sent"]:
+        return False
+    sent = timeline[n]
+    return (sent["event"] == "fixture-sent" and milliseconds(sent["ms"], CONTROL_MS)
+            and sent["ms"] >= result["samples"][-1]["ms"])
 
 
 def process_evidence(result: dict) -> list[str]:
@@ -33,6 +142,8 @@ def process_evidence(result: dict) -> list[str]:
         reasons.update(snapshot["blockers"])
         records = snapshot["roles"]
         reasons.update(blockers(records, result["baseline"], topology))
+        if not browser_tree(records, result["controller"]):
+            reasons.add("process-ancestry")
         if snapshot["gaps"] or len(records) != snapshot["processCount"]:
             reasons.add("incomplete-observation")
         if not milliseconds(snapshot["ms"], CONTROL_MS) or snapshot["ms"] <= last_ms:
@@ -52,22 +163,17 @@ def process_evidence(result: dict) -> list[str]:
             reasons.add("blank-owner")
         if topology == "host" and any(r["parent"] != result["owner"] for r in browsers):
             reasons.add("browser-parent")
-    if previous is not None and {(pid, start) for pid, start, _, _ in previous} != {
-            (r["pid"], r["start"]) for r in history["processes"]}:
+    if previous is not None and not recorded_history(history, result["samples"][-1]["roles"], last_ms):
         reasons.add("history-mismatch")
     return sorted(reasons)
 
 
 def review(result: dict) -> list[str]:
-    reasons = set(process_evidence(result))
-    if not result["onlyLoopback"] or result["baseline"]["capable"] or not result["baseline"]["noNewPrivileges"]:
-        reasons.add("outer-boundary")
+    reasons = set(admission_evidence(result))
     if result.get("failure"):
         reasons.add("control-failed")
     if result.get("lateCommand") or not milliseconds(result["controlMs"], CONTROL_MS):
         reasons.add("control-deadline")
-    if result["controlLimitMs"] != CONTROL_MS or result["heartbeatLimitMs"] != HEARTBEAT_MS:
-        reasons.add("wrong-limits")
     if result["exitCode"] != 0 or result["phase"] != "closed" or result["forcedOwnerCleanup"]:
         reasons.add("unclean-exit")
     if result["residueBeforeCleanup"] or result["residueAfterCleanup"]:
@@ -75,17 +181,21 @@ def review(result: dict) -> list[str]:
     times = result["heartbeatMs"]
     if len(times) != result["pongs"] or not all(milliseconds(item, HEARTBEAT_MS) for item in times):
         reasons.add("heartbeat-deadline")
-    if not result["blankWindow"] or result["frames"].get("blank", {}).get("marker") is not False:
-        reasons.add("unknown-blank")
     if not result["fixtureReleased"]:
         reasons.add("fixture-withheld")
     else:
+        if not authorized_release(result):
+            reasons.add("unauthorized-fixture")
         if result["pongs"] != 4:
             reasons.add("missing-heartbeat")
-        if result["frames"].get("fixture", {}).get("marker") is not True:
+        blank = result["frames"].get("blank", {})
+        fixture = result["frames"].get("fixture", {})
+        if not valid_frame(fixture, True):
             reasons.add("missing-fixture")
-    expected = ["accepted"] + (["engine"] if result["topology"] == "host" else [])
-    expected += ["initialized", "blank", "fixture-sent", "script", "pixels", "close-sent", "stopped", "exited"]
+        elif (any(fixture[key] != blank.get(key) for key in ("owner", "xid", "x", "y"))
+              or fixture["sha256"] == blank.get("sha256")):
+            reasons.add("stale-window")
+    expected = ready_events(result) + ["fixture-sent", "script", "pixels", "close-sent", "stopped", "exited"]
     timeline = result["timeline"]
     if result["events"] != expected or [r["event"] for r in timeline] != expected:
         reasons.add("incomplete-sequence")

@@ -17,6 +17,7 @@ import time
 
 from control_clock import Clock
 from control_history import History
+from control_review import permit_fixture as admit
 from x11_surface import capture
 from sandbox_observer import (
     CLIENT, HOST, RUNTIME, environment, identity, loopback_only, observe, processes, require,
@@ -168,13 +169,6 @@ def stop(link: Link, process, clock: Clock):
     clock.mark("exited")
 
 
-def admit(report: dict) -> bool:
-    samples = report["samples"]
-    return (report["blankWindow"] and not report["frames"]["blank"]["marker"]
-            and len(samples) == 3 and all(not row["blockers"] for row in samples)
-            and report["pongs"] == 3 and not report.get("lateCommand"))
-
-
 def session(report, process, link: Link, sockets: set[str], clock: Clock, history: History):
     report["phase"] = "starting"
     startup(report, link, history, clock, process.pid)
@@ -199,6 +193,8 @@ def session(report, process, link: Link, sockets: set[str], clock: Clock, histor
                 history.sample()
                 time.sleep(min(clock.remaining(), 0.05))
     report["phase"] = "deciding"
+    report["history"] = history.receipt()
+    report["onlyLoopback"] = loopback_only()
     if admit(report):
         report["phase"] = "loading"
         # The client accepts exactly one built-in document. There is no URL argument.

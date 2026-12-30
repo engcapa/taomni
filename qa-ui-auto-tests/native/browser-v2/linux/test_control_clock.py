@@ -10,6 +10,7 @@ from unittest.mock import Mock, patch
 from control import admit, startup, stop
 from control_clock import Clock, CONTROL_MS, HEARTBEAT_MS
 from control_history import History
+from test_control_review import complete
 from sandbox_observer import CLIENT, RUNTIME, describe_arguments, mapped_images
 from x11_surface import FRAME, GREEN, WIDTH, WHITE, marker, png
 
@@ -82,8 +83,11 @@ class Deadlines(unittest.TestCase):
                 startup(self.report, self.link, history, self.clock, 25)
 
     def test_fixture_requires_three_clean_samples_and_a_verified_blank(self):
-        base = {"frames": {"blank": {"marker": False}}, "blankWindow": True,
-                "samples": [{"blockers": []} for _ in range(3)], "pongs": 3}
+        base = complete()
+        base.update(phase="deciding", fixtureReleased=False, pongs=3,
+                    events=base["events"][:4], timeline=base["timeline"][:4],
+                    heartbeatMs=base["heartbeatMs"][:3])
+        del base["frames"]["fixture"]
         self.assertTrue(admit(base))
         for change in [dict(frames={"blank": {"marker": True}}), dict(blankWindow=False),
                        dict(samples=base["samples"][:-1]), dict(pongs=2),

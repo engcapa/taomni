@@ -15,10 +15,11 @@ import re
 import struct
 import zlib
 
-from control_review import review
+from control_review import authorized_release, review
 from control_scenarios import accepted, actions
 from distribution import regular, require
 from installer_binary import PREFIX, PROFILE, TESTS
+from installer_inputs import check_compiled
 from probe import source_digests
 from weston_evidence import check_observation
 from runtime_image import CLIENT, HOST
@@ -123,6 +124,7 @@ def installation(directory: Archive, record: dict):
             and installer["manifestSha256"] == source["src-tauri/Cargo.toml"]
             and installer["lockSha256"] == source["src-tauri/Cargo.lock"]
             and re.fullmatch("[a-f0-9]{64}", installer["sha256"]), "installer build mismatch")
+    check_compiled(installer["inputs"], source)
     directory.read("compile.log", installer["compileSha256"])
     build = record["candidate"]
     require(build["inventorySha256"] == REVIEWED and build["files"] == 234
@@ -197,8 +199,7 @@ def reconcile(directory: Path, expected: str) -> dict:
                     and raw["controlMs"] == item["controlMs"] and raw["exitCode"] == item["exit"]
                     and raw["history"]["continuousObservation"] is False, "summary mismatch")
             if raw["fixtureReleased"]:
-                require(backend != "wayland" and len(raw["samples"]) == 3
-                        and not any(row["blockers"] for row in raw["samples"]),
+                require(backend != "wayland" and authorized_release(raw),
                         "unauthorized fixture")
             if backend != "Xvfb":
                 peers = {"Xvfb", "weston"} | ({"Xwayland"} if backend == "xwayland" else set())

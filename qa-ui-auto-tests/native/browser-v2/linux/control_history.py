@@ -7,6 +7,27 @@ from pathlib import Path
 from sandbox_observer import identity, processes, read_arguments, require
 
 
+def termination(pid: int, row: tuple[int, int, str]) -> dict | None:
+    """Inspect only our exact unreaped child. Leave collection to shutdown."""
+    if row[1:] != (os.getpid(), "Z"):
+        return None
+    entry = Path("/proc") / str(pid)
+    try:
+        fd = os.pidfd_open(pid)
+        try:
+            if identity(entry) != row:
+                return None
+            info = os.waitid(os.P_PIDFD, fd, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+            if not info or info.si_pid != pid or identity(entry) != row:
+                return None
+            kind = {os.CLD_EXITED: "exit", os.CLD_KILLED: "signal", os.CLD_DUMPED: "core"}.get(info.si_code)
+            return {"kind": kind, "value": info.si_status} if kind else None
+        finally:
+            os.close(fd)
+    except (OSError, ValueError, IndexError):
+        return None
+
+
 class History:
     """Supplement final role samples with a bounded, redacted Linux process census.
 
@@ -42,6 +63,11 @@ class History:
                 self.failures.add("reparented")
             if state in ("Z", "X"):
                 self.failures.add("exited-before-release")
+                observation = item.setdefault("exit", {"phase": state, "parent": parent, "atMs": now})
+                if "result" not in observation:
+                    result = termination(pid, (started, parent, state))
+                    if result:
+                        observation["result"] = result
                 continue
             entry = Path("/proc") / str(pid)
             try:

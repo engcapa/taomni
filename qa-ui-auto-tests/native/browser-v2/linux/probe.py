@@ -11,33 +11,16 @@ import platform
 
 from build_candidate import HERE, summary
 from control_scenarios import actions
-from distribution import digest, regular, require
+from distribution import regular, require
 import installer_binary
+import installer_inputs
 from runtime_image import check_root
 from runtime_tree import materialized, refusal_matrix
 from signed_package import ROOT, check_install, installer, signed_run
 
 
 def source_digests() -> dict:
-    cargo = ROOT / "src-tauri"
-    api = cargo / "crates/taomni-plugin-api"
-    plugins = cargo / "src/plugin"
-    # Record both the bridge and the real verifier, installer and manifest inputs.
-    # No git metadata is required, so a clean source archive is also auditable.
-    sources = {
-        ROOT / ".cargo/config.toml", cargo / "Cargo.lock", cargo / "Cargo.toml",
-        cargo / "build.rs", cargo / "tauri.conf.json", api / "Cargo.toml",
-        api / "schema/module.schema.json", plugins / "verify/cef_linux_qa.rs",
-        plugins / "verify.rs", plugins / "install.rs", plugins / "installation.rs",
-    }
-    for tree in (api / "src", plugins):
-        sources.update(tree.rglob("*.rs"))
-    sources.update(path for path in HERE.iterdir() if path.suffix in (".c", ".cc", ".h", ".py", ".sh"))
-    result = {}
-    for path in sorted(sources):
-        regular(path)
-        result[path.relative_to(ROOT).as_posix()] = digest(path)
-    return result
+    return installer_inputs.capture(ROOT, HERE)
 
 
 def now() -> str:
@@ -69,6 +52,8 @@ def run(cache: Path, output: Path, *, matrix: bool, x11: bool, loss: bool = Fals
         report["stage"] = "compile"
         print("Checking the Rust installer and exact Linux test entries", flush=True)
         runner, report["installer"] = installer_binary.build(ROOT / "src-tauri", output)
+        require(source_digests() == report["sources"], "runner changed during compilation")
+        report["installer"]["inputs"] = installer_inputs.compiled(ROOT, runner.file, report["sources"])
         report["stage"] = "package"
         print("Preparing both offline archives", flush=True)
         with signed_run(cache) as package:

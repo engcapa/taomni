@@ -25,19 +25,29 @@ def complete(host=True):
     events = ["accepted"] + (["engine"] if host else []) + [
         "initialized", "blank", "fixture-sent", "script", "pixels", "close-sent", "stopped", "exited",
     ]
+    # Both layouts send the fixture at 400 ms, after sample three at 360 ms.
+    timeline = [{"event": event, "ms": 100 * (i + int(not host and i >= 3))}
+                for i, event in enumerate(events)]
     return {
         "controller": 2, "topology": "host" if host else "direct", "owner": 40 if host else 41,
-        "events": events, "timeline": [{"event": event, "ms": 100*i} for i, event in enumerate(events)],
+        "events": events, "timeline": timeline,
         "pongs": 4, "heartbeatMs": [10.5, 45, 12, 25], "controlMs": 1200,
-        "baseline": {"filters": 1, "capable": False, "noNewPrivileges": True},
+        "baseline": {"filters": 1, "capable": False, "noNewPrivileges": True,
+                     "uidMatches": True, "gidMatches": True},
         "controlLimitMs": CONTROL_MS, "heartbeatLimitMs": HEARTBEAT_MS, "phase": "closed",
         "blankWindow": True, "onlyLoopback": True, "fixtureReleased": True, "exitCode": 0,
         "residueAfterCleanup": [], "residueBeforeCleanup": [], "forcedOwnerCleanup": False,
         "history": {"additionalSockets": 3 if host else 0, "blockers": [], "snapshots": 14,
-                    "processes": [{"pid": row["pid"], "start": row["start"]} for row in roles]},
+                    "continuousObservation": False, "maxObservedGapMs": 125,
+                    "processes": [{"pid": row["pid"], "start": row["start"], "parent": row["parent"],
+                                   "firstMs": 105, "lastMs": 352, "roleHint": row["role"],
+                                   "serviceHint": row["serviceSandbox"]} for row in roles]},
         "samples": [{"roles": copy.deepcopy(roles), "ms": 310 + 25*i, "processCount": len(roles),
                      "gaps": [], "blockers": []} for i in range(3)],
-        "frames": {"blank": {"owner": 41, "marker": False}, "fixture": {"owner": 41, "marker": True}},
+        "frames": {"blank": {"observed": True, "owner": 41, "marker": False, "xid": 71,
+                             "x": 19, "y": 30, "bytes": 1200, "sha256": "b" * 64},
+                   "fixture": {"observed": True, "owner": 41, "marker": True, "xid": 71,
+                               "x": 19, "y": 30, "bytes": 1300, "sha256": "c" * 64}},
     }
 
 

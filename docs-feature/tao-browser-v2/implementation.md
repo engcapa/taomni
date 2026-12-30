@@ -379,6 +379,8 @@
 
 - **Linux 监督及画面对照**　[新增 4 项暂停入口后终止控制端的对照](cef-linux-observations.md#linux-stopped-owner)，保留原 18 项。Wayland 增加非白字节分布与边界核对，不记录画面原文。签名包整组待复核，不追认此前缺失的父进程信号。
 
+- **Linux 构建输入和启动授权**　[同步实际 Rust 测试编译输入、采样历史及发送先后](cef-linux-observations.md#linux-compiled-inputs)。旧副本与当前 Core 有差异，旧回执仅证明原安装器。构建前后及卸载后核对源码，拒绝其他检出的绝对依赖。放行前与离线复核使用同一组归属和时限条件。合并后的签名矩阵待最后统一验证。
+
 <a id="task-02c"></a>
 ### TASK-02C　画面呈现与真实输入
 
