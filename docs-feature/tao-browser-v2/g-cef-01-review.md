@@ -81,7 +81,7 @@ A [separate read-only QA comparison](cef-linux-observations.md#linux-protected-l
 
 [Signed Linux run 15](cef-linux-observations.md#linux-signed-15) verified the system graphics mappings, measured zero traffic and passed all 26 interruption controls. A separate signed replacement activated the new executables, refused the stale copy and restored the prior installation. Three guarded handshakes on each path still withheld every document. Two GPU exits were independently observed as traps. The other exit codes alone cannot establish the cause. Native Wayland still lacks a verified window. PID isolation, broker identity, capabilities and filters remain blocking.
 
-[The next offline graphics control](cef-linux-observations.md#linux-cpu-renderer) uses Chromium's ANGLE SwiftShader driver only for two fixed QA documents. It keeps the GPU sandbox, refuses unsafe fallback and disables web 3D APIs. GPU process JIT risk rules out extrapolation to untrusted sites. Product graphics selection remains open.
+[The next offline graphics control](cef-linux-observations.md#linux-cpu-renderer) uses Chromium's ANGLE SwiftShader driver only for two fixed QA documents. It keeps the GPU sandbox, refuses unsafe fallback and disables web 3D APIs. GPU process JIT risk rules out extrapolation to untrusted sites. Product graphics selection remains open. [The Linux observer](cef-linux-observations.md#linux-user-map) also verifies the actual UID and GID maps and setgroups policy inside each private user namespace. This check does not excuse a retained capability.
 
 ## Process and surface contracts under test
 

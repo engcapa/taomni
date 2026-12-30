@@ -1,6 +1,8 @@
 """Compare Linux role namespaces within one signed, offline launch."""
 from __future__ import annotations
 
+import os
+
 from thread_evidence import NAMESPACES, namespace
 
 
@@ -11,6 +13,30 @@ LIMIT = 384
 
 def read(entry):
     return {name: namespace(entry, name) for name in NAMESPACES}
+
+
+def single_mapping(raw: bytes, expected: int) -> bool:
+    # procfs renders the second column in the observer's user namespace.
+    # The first column is the identity *inside* the sampled namespace.
+    value = str(expected).encode("ascii")
+    return (0 < expected < 2 ** 32 - 1 and len(raw) < 128
+            and raw.endswith(b"\n") and raw.count(b"\n") == 1
+            and raw.split() == [value, value, b"1"])
+
+
+def identity_scope(entry, private: bool) -> str:
+    """Export a classification only. An outside UID match can hide inside root."""
+    if not private:
+        return "controller"
+    try:
+        for name, expected in (("uid_map", os.getuid()), ("gid_map", os.getgid())):
+            with (entry / name).open("rb") as stream:
+                if not single_mapping(stream.read(128), expected):
+                    return "different"
+        with (entry / "setgroups").open("rb") as stream:
+            return "single" if stream.read(16) == b"deny\n" else "different"
+    except OSError:
+        return "unreadable"
 
 
 class Membership:
@@ -54,6 +80,9 @@ def refusals(rows: list[dict]) -> set[str]:
     reasons = set()
     depths, initializers = {}, set()
     for row in rows:
+        scope = "single" if row["privateUser"] else "controller"
+        if row.get("identityScope") != scope:
+            reasons.add(row["role"] + ":identity-map")
         label = row["namespaceGroups"]["pid"]
         if (not valid_scope(row) or depths.setdefault(label, row["pidDepth"]) != row["pidDepth"]
                 or (row["pidInit"] and label in initializers)):

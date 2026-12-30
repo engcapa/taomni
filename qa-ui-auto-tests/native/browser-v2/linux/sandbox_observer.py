@@ -198,6 +198,7 @@ def inspect(pid: int, baseline: dict, channels: dict[str, str], audit: Inventory
         "traffic": offline_traffic.sample(entry),
         **status(entry, leader=(pid, parent)),
     }
+    data["identityScope"] = role_namespaces.identity_scope(entry, data["privateUser"])
     progress["stage"] = "threads"
     data["threads"] = thread_evidence.collect(entry, data)
     progress["stage"] = "recheck"

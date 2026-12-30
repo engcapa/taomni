@@ -7,7 +7,10 @@ description: >-
   Require one protected zygote launch, the expected Linux process tree, isolated
   GPU and network services, and unchanged namespace groups in every sample.
   Cross-check namespace membership with kernel PID depth and namespace init
-  identity. Reject all retained capabilities and any premature exit, including
+  identity. For each private user namespace, require a single non-root
+  mapping of the caller's UID and GID in both directions and deny setgroups.
+  Reject missing or unreadable mappings. Reject all retained capabilities
+  and any premature exit, including
   a zombie whose termination signal or exit status cannot be read.
   Check a positive loopback transfer outside the engine, then require zero
   observed traffic before admission, within each role sample and at shutdown.
