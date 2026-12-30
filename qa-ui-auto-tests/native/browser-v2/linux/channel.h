@@ -85,8 +85,9 @@ inline int inherited_socket(const char* expected) {
 // The diagnostic has a distinct, authenticated handshake and acknowledgement.
 // Only the directly controlled client can enter it. No ambient switch or file
 // can downgrade a session that was opened with the normal challenge.
-inline bool blank_order_challenge(std::string_view role, std::string_view packet) {
-  constexpr auto prefix = "QA2/gpu-order/";
+inline bool blank_order_challenge(std::string_view role, std::string_view packet, bool display = false) {
+  const auto prefix = display ? "QA2/display-blank/" : "QA2/gpu-order/";
+  if (display) check(packet.starts_with(prefix));
   if (!packet.starts_with(prefix)) return false;
   check(role == "client");
   parse_challenge(packet, prefix);
@@ -105,15 +106,16 @@ class Channel {
   Channel& operator=(const Channel&) = delete;
   ~Channel() { close(fd_); }
 
-  [[nodiscard]] bool connect_to_owner(const char* role) {
+  [[nodiscard]] bool connect_to_owner(const char* role, bool display = false) {
     auto mine = challenge();
     write_packet(std::string("QA2/") + role + "/" + mine);
     auto packet = read_packet(kStartupMs);
-    const bool blank_only = blank_order_challenge(role, packet);
-    auto theirs = parse_challenge(packet, blank_only ? "QA2/gpu-order/" : "QA2/owner/");
+    const bool blank_only = blank_order_challenge(role, packet, display);
+    const auto prefix = display ? "QA2/display-blank/" : blank_only ? "QA2/gpu-order/" : "QA2/owner/";
+    auto theirs = parse_challenge(packet, prefix);
     check(theirs != mine);
     session_ = mine + theirs + "/";
-    send(blank_only ? "gpu-order-blank" : "accepted");
+    send(display ? "display-blank" : blank_only ? "gpu-order-blank" : "accepted");
     return blank_only;
   }
 

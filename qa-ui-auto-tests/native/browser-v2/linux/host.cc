@@ -75,7 +75,7 @@ void run() {
   int control = qa::inherited_socket(qa::kHost);
   qa::Channel owner(control, getppid());
   qa::check(!owner.connect_to_owner("host"));
-  qa::check(qa::roles::installed_images(qa::kHost));
+  qa::check(qa::roles::installed_images(qa::kHost) && !qa::roles::display_probe_mount());
   Child child;
   auto client = child.connect();
   client.accept_client();
@@ -105,7 +105,7 @@ void run() {
 
 int main(int argc, char**) {
   try {
-    qa::check(argc == 1 && qa::roles::installed_images(qa::kHost));
+    qa::check(argc == 1 && qa::roles::installed_images(qa::kHost) && !qa::roles::display_probe_mount());
     run();
     return 0;
   } catch (...) {

@@ -9,8 +9,11 @@ description: >-
   Run inert copies of both entries on a private read-only mount. Reject a
   writable bind, wrong inode, wrong modes, missing sibling or library, symlink
   and hard link. Omit the Vulkan loader, CPU driver and driver manifest
-  individually for each entry. Check all sixteen failures, then repeat
-  the valid pair after restoring the original files.
+  individually for each entry. For the display-only comparison, require a
+  read-only second mount of the same manifest inode on the direct client.
+  Reject a different inode, a writable marker or any marker on the host.
+  Check all nineteen failures, then repeat the valid pair after restoring
+  the original files.
   Raw prototype observations are a pinned prerequisite. Replaying them does not
   start a new CEF process or qualify a platform for release.
 modes: [native]

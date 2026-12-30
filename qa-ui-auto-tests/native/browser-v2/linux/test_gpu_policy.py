@@ -63,6 +63,26 @@ class ProcessLabels(unittest.TestCase):
                     self.assertFalse(result["softwareDriverRequested"])
                     self.assertNotIn("secret", repr(result))
 
+    def test_display_probe_keeps_the_normal_driver_veto_and_requires_a_separate_gpu(self):
+        import sandbox_observer as observer
+
+        def describe(*options):
+            return observer.describe_arguments("\x00".join((observer.CLIENT, *options)).encode(), observer.CLIENT)
+
+        args = ["--type=gpu-process", "--gpu-sandbox-failures-fatal=yes", "--use-gl=disabled"]
+        result = describe(*args)
+        self.assertTrue(result["displayProbeCommand"])
+        self.assertFalse(result["softwareDriverRequested"])
+        self.assertTrue(result["unsafeOption"])
+        self.assertEqual(result["unsafeSwitches"], ["--use-gl"])
+        self.assertFalse(describe(*args[1:])["displayProbeCommand"])
+        self.assertFalse(describe(args[0], args[2])["displayProbeCommand"])
+        for extra in (*args, "--use-angle=swiftshader", "--gpu-sandbox-start-early",
+                      "--disable-gpu", "--disable-gpu-sandbox", "--no-sandbox",
+                      "--single-process", "--in-process-gpu", "-use-gl=disabled"):
+            with self.subTest(extra=extra):
+                self.assertFalse(describe(*args, extra)["displayProbeCommand"])
+
     def test_gpu_driver_intent_and_images_are_both_required_before_and_after_release(self):
         from control import admit
         from control_review import review

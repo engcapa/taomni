@@ -30,10 +30,10 @@ from signed_package import NEXT, PREVIOUS, REVIEWED, VERSION
 from x11_surface import HEIGHT, WIDTH, marker, png
 
 
-BASE_SHA = "4de29f02ec97ff75116e78be2e51f825029d439572f077346acbe32ac75091ff"
-NEXT_SHA = "2dace9f7c2e36bd682bc95449ee47565c737913910cc14f3f846322912886ca8"
-PAYLOAD = 1_607_087_985
-ARCHIVE = 1_607_174_075
+BASE_SHA = "b0d22fcd764229c922ebfa34539ef49cecc51f45d1eefd617e7be1ace03965e4"
+NEXT_SHA = "b6e2c28f400013aba485d0d9a46c29228c8accb90c36468b1e3a216d7694d3e9"
+PAYLOAD = 1_607_088_193
+ARCHIVE = 1_607_174_283
 LAYOUTS = ("host", "direct")
 MODES = ("Xvfb", "xwayland", "wayland")
 
@@ -152,7 +152,7 @@ def verify_packages(directory: Archive, record: dict):
 
 def installation(directory: Archive, record: dict):
     require(record["schema"] == "linux-cef-qa-v2"
-            and not {"gpuOrderControl", "blankOnly"}.intersection(record), "incomplete Linux run")
+            and not {"gpuOrderControl", "displayBlankControl", "blankOnly"}.intersection(record), "incomplete Linux run")
     requested = ("matrix", "loss", "x11", "nested")
     require(set(record["requested"]) == set(requested)
             and all(record["requested"][key] is True for key in requested), "partial Linux selection")
@@ -266,8 +266,9 @@ def reconcile(directory: Path, expected: str) -> dict:
         for item in entries:
             stem = ("" if backend == "Xvfb" else backend + "-") + item["topology"]
             raw = case(archive, stem, item, pointers, backend)
-            require("gpuOrderControl" not in raw and "gpuOrderControl" not in item
-                    and "gpu-order-blank" not in raw["events"], "mixed blank comparison")
+            require(not {"gpuOrderControl", "displayBlankControl"}.intersection(raw.keys() | item.keys())
+                    and not {"gpu-order-blank", "display-blank"}.intersection(raw["events"]),
+                    "mixed blank comparison")
             reasons = verify_display(archive, data, item, raw, stem)
             decisions[stem] = reasons
     for key, prefix in (("standalonePassed", ("host", "direct")), ("compositorsPassed", ("wayland-", "xwayland-"))):

@@ -191,8 +191,10 @@ else:
 
 
 def execute(package: Package, runtime: Path, output: Path, topology: str, action: str,
-            backend: str = "Xvfb", *, tools=None, gpu_order=False):
-    require(type(gpu_order) is bool and (not gpu_order or (topology, action) == ("direct", "control")),
+            backend: str = "Xvfb", *, tools=None, gpu_order=False, display_blank=False):
+    comparison = gpu_order or display_blank
+    require(type(gpu_order) is bool and type(display_blank) is bool and not (gpu_order and display_blank)
+            and (not comparison or (topology, action) == ("direct", "control")),
             "invalid graphics comparison")
     require(action == "control" or action in actions(topology), "unrecognized action")
     stem = topology if action == "control" else topology + "-" + action
@@ -202,8 +204,8 @@ def execute(package: Package, runtime: Path, output: Path, topology: str, action
     target = ["/probe/control.py", topology] if action == "control" else [
         "/probe/control_loss.py", topology, action,
     ]
-    if gpu_order:
-        target.append("gpu-order-blank")
+    if comparison:
+        target.append("display-blank" if display_blank else "gpu-order-blank")
     require(topology in ("host", "direct"), "unrecognized layout")
     pointer = check_install(package, updated=False)
     require(runtime == package.module / "runtime" / ("linux-" + package.base["sha256"][:20]),
@@ -214,7 +216,11 @@ def execute(package: Package, runtime: Path, output: Path, topology: str, action
         monitor = stack.enter_context(observer(tools, runtime / "taomni_cef_qa"))
         display = nullcontext((x11(), None)) if backend == "Xvfb" else isolated_display(backend, monitor)
         mounts, peers = stack.enter_context(display)
-        cmd = [*CLIENT_BASE, *mounts, *private_mounts(Path(temp)),
+        # Only the display comparison gets the additional read-only alias.
+        # The signed client must also authenticate its own matching challenge.
+        scope = (["--ro-bind", str(runtime / "vk_swiftshader_icd.json"),
+                  "/opt/taomni-display-blank"] if display_blank else [])
+        cmd = [*CLIENT_BASE, *mounts, *private_mounts(Path(temp)), *scope,
                "--ro-bind", str(runtime), "/opt/taomni-cef-qa",
                "/usr/bin/python3", "-B", "-S", *target]
         environment = {"PATH": "/usr/bin:/bin", "LC_ALL": "C"}
@@ -228,9 +234,12 @@ def execute(package: Package, runtime: Path, output: Path, topology: str, action
         result = json.loads(child.stdout)
         require(("seatProof" in result) == (monitor is not None), "unexpected compositor channel")
         require(result["topology"] == topology and result["onlyLoopback"], "unexpected session")
-        require(("gpuOrderControl" in result) == gpu_order, "wrong graphics control")
-        if gpu_order:
-            require(result["gpuOrderControl"] is True and result["fixtureReleased"] is False
+        require(("gpuOrderControl" in result) == gpu_order
+                and ("displayBlankControl" in result) == display_blank, "wrong graphics control")
+        if comparison:
+            flag = "displayBlankControl" if display_blank else "gpuOrderControl"
+            other = "gpu-order-blank" if display_blank else "display-blank"
+            require(result[flag] is True and result["fixtureReleased"] is False and other not in result["events"]
                     and not {"accepted", "fixture-sent", "script", "pixels"}.intersection(result["events"])
                     and "fixture" not in result["frames"], "unexpected graphics control activity")
         result["packageSha256"] = package.base["sha256"]
@@ -264,8 +273,9 @@ def execute(package: Package, runtime: Path, output: Path, topology: str, action
 
 
 def run_control(package: Package, runtime: Path, output: Path, topology: str,
-                backend: str = "Xvfb", *, tools=None, gpu_order=False) -> dict:
-    result = execute(package, runtime, output, topology, "control", backend, tools=tools, gpu_order=gpu_order)
+                backend: str = "Xvfb", *, tools=None, gpu_order=False, display_blank=False) -> dict:
+    result = execute(package, runtime, output, topology, "control", backend, tools=tools,
+                     gpu_order=gpu_order, display_blank=display_blank)
     return {
         "backend": backend,
         "topology": topology, "receipt": result["receipt"],

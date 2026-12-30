@@ -13,7 +13,7 @@ from test_control_review import complete
 
 
 class OrderComparison(unittest.TestCase):
-    def session(self, study, answer):
+    def session(self, study, answer, *, display=False):
         reader, writer = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
         self.addCleanup(reader.close)
         self.addCleanup(writer.close)
@@ -24,8 +24,8 @@ class OrderComparison(unittest.TestCase):
         writer.sendall(("QA2/client/" + theirs).encode())
         writer.sendall((theirs + mine + "/1/" + answer).encode())
         with patch("control.secrets.token_hex", return_value=mine):
-            link.accept("client", gpu_order=study)
-        expected = "QA2/gpu-order/" if study else "QA2/owner/"
+            link.accept("client", gpu_order=study, display_blank=display)
+        expected = "QA2/display-blank/" if display else "QA2/gpu-order/" if study else "QA2/owner/"
         self.assertEqual(writer.recv(160), (expected + mine).encode())
         return link, writer, (theirs + mine + "/").encode()
 
@@ -39,6 +39,32 @@ class OrderComparison(unittest.TestCase):
         self.assertEqual(writer.recv(160), prefix + b"2/close")
         with self.assertRaisesRegex(ValueError, "invalid-handshake"):
             link.accept("client")
+
+    def test_display_probe_has_its_own_authenticated_blank_only_challenge(self):
+        link, writer, prefix = self.session(False, "display-blank", display=True)
+        link.send("ping")
+        self.assertEqual(writer.recv(160), prefix + b"1/ping")
+        with self.assertRaisesRegex(ValueError, "unsupported-command"):
+            link.send("fixture")
+        link.send("close")
+        self.assertEqual(writer.recv(160), prefix + b"2/close")
+        for wrong in ("gpu-order-blank", "accepted"):
+            with self.assertRaisesRegex(ValueError, "unacknowledged-session"):
+                self.session(False, wrong, display=True)
+        for study in (False, True):
+            with self.assertRaisesRegex(ValueError, "unacknowledged-session"):
+                self.session(study, "display-blank")
+        for role, study in (("client", True), ("host", False)):
+            with self.assertRaisesRegex(ValueError, "invalid-handshake"):
+                Link(None, 0).accept(role, gpu_order=study, display_blank=True)
+
+    def test_display_comparison_is_never_an_admission(self):
+        for tag in (True, 1, False, None):
+            trial, full = pending(False), complete(False)
+            trial["displayBlankControl"] = full["displayBlankControl"] = tag
+            self.assertFalse(admit(trial))
+            self.assertFalse(authorized_release(full))
+            self.assertIn("blank-only-display", review(full))
 
     def test_session_types_are_not_interchangeable(self):
         for study, reply in ((False, "gpu-order-blank"), (True, "accepted")):
@@ -61,6 +87,9 @@ class OrderComparison(unittest.TestCase):
 
     def test_signed_order_probe_has_a_separate_scope(self):
         flags = dict(x11=False, nested=False, matrix=False, loss=False)
+        for name in (*flags, "gpu_order"):
+            with self.assertRaisesRegex(ValueError, "separate GPU order report"):
+                probe.run(Path("."), Path("."), **{**flags, name: True}, display_blank=True)
         for name in flags:
             with self.assertRaisesRegex(ValueError, "separate GPU order report"):
                 probe.run(Path("."), Path("."), **{**flags, name: True}, gpu_order=True)

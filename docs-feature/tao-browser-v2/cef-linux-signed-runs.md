@@ -83,3 +83,25 @@ Linux x86_64，`ee73da7e2`，[原型 15 同一清单](cef-linux-observations.md#
 [初始化时多条线程的处理](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/sandbox/policy/linux/sandbox_linux.cc#370)与[重查后终止](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/sandbox/linux/services/thread_helpers.cc#30)是待检验原因。此前词表只记录了致命错误，不追认实际原因。现在分开计数 GPU 多线程初始化、未能恢复单线程、线程未出现或未消失等固定消息，任一沙箱线程异常即否决。另分开记录 ANGLE、Vulkan 的固定失败类型，不导出线程名、参数、驱动路径或原始文本。
 
 使用 `python -B gpu_order_receipt.py REPORT PIN` 从该轮完整原始目录和独立摘要复核。常规入口和诊断入口分别拒绝混合的收据、认证事件和运行选择。诊断入口继续核对安装器、签名归档、激活版本、摘要、对应画面和销毁日志。即使复核成功也只返回拒绝状态。Linux 原型 236 项单元检查通过。
+
+<a id="linux-signed-17"></a>
+## 02A / 02B · 保持早期沙箱的六组对照 · 2026-12-30
+
+Linux x86_64，glibc 2.41，`4b6ba41e4` 的 3,243 项输入。与上面的初始化顺序实验使用同版安装器和清单。14:06:58 至 14:19:21 UTC，`cef-lifecycle17` 收据 `64756712ca816145336f980e6c78afa3d2bb387f74562be321455757a3204a41`，39 份文件复核一致。安装、11 项物化拒绝、同内容升级、回退、卸载、保留数据及全部 26 项中断对照通过。中断测试没有观测到流量、误杀或残留。不同版本的入口替换 `cef-replace4` 收据 `d37ae5a1872c3f6e132bb8be3cd03b4c4bb611dc8bd9b2b3e3967d9217ebcce8`，激活两个新映像后拒绝旧暂存副本，回退并保留数据。
+
+| 通路 | 带请求守卫的应答次数（小宿主 / 直接入口） | 失败前可核对的空白画面 |
+| --- | --- | --- |
+| X11 | 1 / 1 | 仅直接入口 |
+| XWayland | 1 / 1 | 仅小宿主 |
+| 原生 Wayland | 2 / 1 | 无。SwANGLE 分别两次及四次初始化失败 |
+
+每组均记录六次 GPU 退出和致命错误，连接中断，进程历史确认一次 SIGTRAP。没有可用的 GPU 角色样本。未放行文档，整轮返回 1。静态接收端记录 `791f53d19d01a55fe1cf1f709150104b638787e49129b954f4d117cf9083e860` 不能补齐运行时缺口，`linux-maps-17` 因缺少进程样本失败。
+
+六个网络服务样本有两层过滤器，PID 深度为 1。另有六个未确认的子进程样本。通用 zygote 的六个工作进程样本均保留 CAP_SYS_ADMIN，六个 init 样本无能力，两者只有外层过滤器，PID 深度均为 2。16 个 renderer 和六个 storage 样本均有两层过滤器，PID 深度为 3。没有用局部成功替代三轮连续观测。
+
+<a id="linux-display-blank"></a>
+## 02B · 单独核查图形初始化与沙箱的顺序
+
+在直接入口增加仅空白页的 `--display-blank`。控制端使用独立认证挑战。固定的只读标记必须和本包非可执行的 ICD 描述文件为同一设备、同一 inode。拒绝别的 inode、可写绑定和小宿主。该试验要求 Chromium 在独立 GPU 子进程保留沙箱，失败即终止，仅让合成器走软件路径，禁止 GL、WebGL 和 WebGPU。不允许普通入口回退到该命令。常规六组、ANGLE 初始化顺序和无 GL 诊断的三种收据不能互换。后两种都无权下发文档。
+
+两次本地构建得到清单 `6390586ca2cae5d2765ba6fb4abaa089f4dd886251ea08540fff2d8d63dd790e`，234 个文件，共 1,607,088,193 字节。两版完整包摘要分别为 `b0d22fcd764229c922ebfa34539ef49cecc51f45d1eefd617e7be1ace03965e4` 和 `b6e2c28f400013aba485d0d9a46c29228c8accb90c36468b1e3a216d7694d3e9`。重建十份故障包摘要，未更改签名信任范围。CycloneDX 269 项组件，静态接收端记录 `bb07fd491b04bef0c24b7575b4ab155d444731d6546245a1bfab7c2621d0d8b8`。惰性入口 19 项挂载拒绝和正常重试、Linux 原型 240 项本地检查通过。使用 `python -B gpu_order_receipt.py REPORT PIN --display-blank` 核对这类诊断。签名实测另记。

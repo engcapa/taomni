@@ -29,13 +29,16 @@ def run() -> dict:
             shutil.copy(library, path)
         denied = []
 
-        def observe(target, *, writable=False):
+        def observe(target, *, writable=False, marker=None, mutable_marker=False):
             command = [
                 "/usr/bin/bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--clearenv",
                 "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
                 "--proc", "/proc", "--dev", "/dev", "--dir", "/opt",
                 "--bind" if writable else "--ro-bind", str(image), str(ROOT), str(ROOT / target.name),
             ]
+            if marker is not None:
+                command[-1:-1] = ["--bind" if mutable_marker else "--ro-bind", str(marker),
+                                  "/opt/taomni-display-blank"]
             return subprocess.check_output(command, env=ENV, timeout=10)
 
         def reject(reason, target=client, **options):
@@ -47,6 +50,11 @@ def run() -> dict:
                     "wrong running image or mount")
 
         valid()
+        manifest = graphics[-1]
+        require(observe(client, marker=manifest) == b"display\n", "display scope missing")
+        reject("wrong-display-inode", marker=library)
+        reject("mutable-display-mount", marker=manifest, mutable_marker=True)
+        reject("host-display-scope", supervisor, marker=manifest)
         reject("writable", writable=True)
         alias = image / "different"
         shutil.copy(client, alias)

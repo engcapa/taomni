@@ -131,7 +131,16 @@ def describe_arguments(raw: bytes, executable: str | None = None) -> dict:
     # mappings for the installed Vulkan loader and driver in every GPU row.
     intent = (role == "gpu-process" and argv.count("--use-gl=angle") == 1
               and argv.count("--use-angle=swiftshader") == 1 and not option_names)
+    # Preserve the normal veto for --use-gl=disabled. Separately count
+    # whether a blank-only display observation matched its strict command.
+    display = (role == "gpu-process" and option_names == ["--use-gl"]
+               and argv.count("--use-gl=disabled") == 1
+               and sum(a.lstrip("-").partition("=")[0] == "use-gl" for a in argv) == 1
+               and not any(a.lstrip("-").partition("=")[0] in ("use-angle", "gpu-sandbox-start-early")
+                           for a in argv)
+               and argv.count("--gpu-sandbox-failures-fatal=yes") == 1)
     return {"role": role, "brokerHint": hint, "serviceSandbox": service, "argumentFormat": form,
+            "displayProbeCommand": display,
             "gpuFailureFatal": (role == "gpu-process" and not option_names
                                 and argv.count("--gpu-sandbox-failures-fatal=yes") == 1),
             "softwareDriverRequested": intent,

@@ -50,10 +50,12 @@ class Link:
         self.endpoint.settimeout(1)
         require(self.endpoint.send(packet.encode("ascii")) == len(packet), "short-write")
 
-    def accept(self, role: str, *, clock=None, gpu_order=False):
-        require(type(gpu_order) is bool and (role == "client" or not gpu_order)
+    def accept(self, role: str, *, clock=None, gpu_order=False, display_blank=False):
+        require(type(gpu_order) is bool and type(display_blank) is bool
+                and not (gpu_order and display_blank)
+                and (role == "client" or not (gpu_order or display_blank))
                 and not self.session, "invalid-handshake")
-        self.blank_only = gpu_order
+        self.blank_only = gpu_order or display_blank
         if clock is None:
             clock = Clock({})
         hello = self.read(clock.remaining())
@@ -63,10 +65,11 @@ class Link:
         mine = secrets.token_hex(16)
         require(mine != peer, "duplicate-challenge")
         clock.check()
-        self.write(("QA2/gpu-order/" if gpu_order else "QA2/owner/") + mine)
+        prefix = "QA2/display-blank/" if display_blank else "QA2/gpu-order/" if gpu_order else "QA2/owner/"
+        self.write(prefix + mine)
         clock.check(written="challenge")
         self.session = peer + mine + "/"
-        expected = "gpu-order-blank" if gpu_order else "accepted"
+        expected = "display-blank" if display_blank else "gpu-order-blank" if gpu_order else "accepted"
         require(self.receive(clock.remaining()) == expected, "unacknowledged-session")
 
     def receive(self, timeout: float) -> str:
@@ -136,7 +139,12 @@ def check_owners(rows: list, topology: str, pid: int) -> bool:
 def startup(report, link: Link, history: History, clock: Clock, pid: int):
     """Do not queue pings while the CEF UI thread is still initializing."""
     hosted = report["topology"] == "host"
-    if "gpuOrderControl" in report:
+    if "displayBlankControl" in report:
+        require(not hosted and report["displayBlankControl"] is True
+                and "gpuOrderControl" not in report, "invalid-comparison")
+        link.accept("client", clock=clock, display_blank=True)
+        clock.mark("display-blank")
+    elif "gpuOrderControl" in report:
         require(not hosted and report["gpuOrderControl"] is True, "invalid-comparison")
         link.accept("client", clock=clock, gpu_order=True)
         clock.mark("gpu-order-blank")
@@ -221,7 +229,7 @@ def session(report, process, link: Link, clock: Clock, history: History, log):
     report["onlyLoopback"] = loopback_only()
     report["startupDiagnostics"] = diagnostics.snapshot(log, STATE / "cef.log")
     report["decisionTraffic"] = offline_traffic.sample()
-    if "gpuOrderControl" not in report and admit(report):
+    if not {"gpuOrderControl", "displayBlankControl"}.intersection(report) and admit(report):
         report["phase"] = "loading"
         # The client accepts exactly one built-in document. There is no URL argument.
         clock.send(link, "fixture")
@@ -280,7 +288,8 @@ def cleanup(process, report):
 
 
 def main(topology: str, *extra: str):
-    require(not extra or (topology == "direct" and extra == ("gpu-order-blank",)), "invalid-control")
+    require(not extra or (topology == "direct" and extra in (("gpu-order-blank",), ("display-blank",))),
+            "invalid-control")
     require(topology in ("host", "direct") and not processes() and loopback_only(), "invalid-harness")
     require(os.getuid() != 0 and not Path("/workspace").exists() and not Path("/sdk").exists()
             and os.statvfs(RUNTIME).f_flag & os.ST_RDONLY, "unexpected-filesystem")
@@ -296,7 +305,7 @@ def main(topology: str, *extra: str):
         os.set_inheritable(0, False)
         report["seatProof"] = {"state": "unverified"}
     if extra:
-        report["gpuOrderControl"] = True
+        report["displayBlankControl" if extra == ("display-blank",) else "gpuOrderControl"] = True
     report["offlineProfile"] = offline_profile.observe()
     report["startTraffic"] = offline_traffic.sample()
     require(offline_traffic.silent(report["startTraffic"]), "nonempty-network")

@@ -94,9 +94,9 @@ inline void request_gpu_sandbox(cef_command_line_t* args, bool blank_order_contr
 }
 
 // Chromium's GPU-less test driver, only for the two literal QA documents.
-// Keep the GPU process and early sandbox. Never enable the unsafe WebGL
+// Keep the separate GPU process and mandatory sandbox. Never enable the unsafe WebGL
 // fallback, web-facing 3D APIs, driver paths or a GPU blocklist override.
-inline void software_compositor(cef_command_line_t* args) {
+inline void software_compositor(cef_command_line_t* args, bool display_blank) {
   const auto enabled = feature_list(args, "enable-features");
   const auto disabled = feature_list(args, "disable-features");
   const auto restricted = qa::without_webgpu(enabled, disabled);
@@ -120,8 +120,20 @@ inline void software_compositor(cef_command_line_t* args) {
   set("disable-3d-apis", {});
   set("disable-webgl", {});
   set("disable-webgl2", {});
-  set("use-gl", "angle");
-  set("use-angle", "swiftshader");
+  if (display_blank) {
+    // Isolate GL initialization from GPU sandbox startup on machines with
+    // no physical device. The external GPU process and sandbox stay mandatory.
+    cef_string_t angle{};
+    assign(&angle, "use-angle");
+    qa::check(!args->has_switch(args, &angle));
+    cef_string_clear(&angle);
+    set("use-gl", "disabled");
+    set("disable-gpu-compositing", {});
+    set("disable-gpu-rasterization", {});
+  } else {
+    set("use-gl", "angle");
+    set("use-angle", "swiftshader");
+  }
   qa::check(feature_list(args, "enable-features") == enabled &&
             feature_list(args, "disable-features") == *restricted);
 }

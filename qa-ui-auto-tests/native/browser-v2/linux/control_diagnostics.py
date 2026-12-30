@@ -19,6 +19,7 @@ ERRORS = {
     "direct-service-isolation": b"CEF QA direct service isolation failed",
     "document-request-refused": b"CEF QA document request refused",
     "entry-refused": b"CEF QA client refused the session",
+    "direct-arguments": b"CEF QA client refused the session (direct entry arguments denied)",
     "browser-policy-refused": b"CEF QA browser policy refused",
     "gpu-init": b"GPU process failed to initialize.",
     # A lost process can also have emitted only the child's own exit

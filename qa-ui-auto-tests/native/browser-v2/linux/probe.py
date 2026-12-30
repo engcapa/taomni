@@ -28,8 +28,10 @@ def now() -> str:
 
 
 def run(cache: Path, output: Path, *, matrix: bool, x11: bool, loss: bool = False,
-        nested: bool = False, gpu_order: bool = False) -> None:
-    require(not gpu_order or not (x11 or matrix or loss or nested), "use a separate GPU order report")
+        nested: bool = False, gpu_order: bool = False, display_blank: bool = False) -> None:
+    comparison = gpu_order or display_blank
+    require(type(gpu_order) is bool and type(display_blank) is bool and not (gpu_order and display_blank)
+            and (not comparison or not (x11 or matrix or loss or nested)), "use a separate GPU order report")
     require(not (loss or nested) or x11, "loss and nested controls also require --x11")
     output = output.absolute()
     require(output.resolve() == output and not os.path.lexists(output), "use a fresh report")
@@ -43,14 +45,16 @@ def run(cache: Path, output: Path, *, matrix: bool, x11: bool, loss: bool = Fals
         "python": platform.python_version(),
         "installationPassed": False, "cleanup": False,
     }
-    if gpu_order:
+    if display_blank:
+        report.update(schema="linux-cef-qa-display-blank-v1", displayBlankControl=True)
+    elif gpu_order:
         report.update(schema="linux-cef-qa-gpu-order-blank-v1", gpuOrderControl=True)
     root = None
     try:
-        if x11 or gpu_order:
+        if x11 or comparison:
             from offline import check_harness, check_nested, run_control, run_loss
             report["loopbackControl"] = check_harness()
-            if nested or gpu_order:
+            if nested or comparison:
                 check_nested()
         report["stage"] = "compile"
         print("Checking the Rust installer and exact Linux test entries", flush=True)
@@ -75,19 +79,21 @@ def run(cache: Path, output: Path, *, matrix: bool, x11: bool, loss: bool = Fals
                         report["stage"] = "faults"
                         report["materialization"] = refusal_matrix(package, runtime)
                         print("Refusal matrix complete", flush=True)
-                    if gpu_order:
+                    if comparison:
                         # Diagnostic bundle with its own schema. A crash or a
                         # clean blank cannot supply the normal engine evidence.
-                        report["stage"] = "gpu-order-blank"
+                        report["stage"] = "display-blank" if display_blank else "gpu-order-blank"
+                        veto = "blank-only-display" if display_blank else "blank-only-gpu-order"
                         report["blankOnly"] = []
                         from weston_build import optional_tools
                         with optional_tools() as tools:
                             report["westonTools"] = tools.checked() if tools else None
                             for mode in ("Xvfb", "xwayland", "wayland"):
-                                print("Observing stock GPU order on blank", mode, flush=True)
+                                print("Observing", report["stage"], mode, flush=True)
                                 row = run_control(package, runtime, output, "direct", mode,
-                                                  tools=tools if mode == "wayland" else None, gpu_order=True)
-                                require("blank-only-gpu-order" in row["blockers"] and row["fixtureReleased"] is False,
+                                                  tools=tools if mode == "wayland" else None,
+                                                  gpu_order=gpu_order, display_blank=display_blank)
+                                require(veto in row["blockers"] and row["fixtureReleased"] is False,
                                         "invalid comparison")
                                 report["blankOnly"].append(row)
                     if x11:
@@ -168,6 +174,9 @@ if __name__ == "__main__":
     parser.add_argument("--nested", action="store_true", help="also try XWayland and Wayland-only")
     parser.add_argument("--gpu-order-blank", action="store_true",
                         help="separate, non-admitting direct GPU startup comparison under xvfb-run")
+    parser.add_argument("--display-blank", action="store_true",
+                        help="separate, non-admitting display comparison without a GL context under xvfb-run")
     options = parser.parse_args()
     run(options.cache, options.output, matrix=options.matrix, x11=options.x11,
-        loss=options.loss, nested=options.nested, gpu_order=options.gpu_order_blank)
+        loss=options.loss, nested=options.nested, gpu_order=options.gpu_order_blank,
+        display_blank=options.display_blank)

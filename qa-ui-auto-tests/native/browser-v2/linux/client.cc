@@ -44,6 +44,7 @@ struct State {
   bool wayland = false;
   bool policyRequested = false;
   bool blankOrderControl = false;
+  bool displayProbe = false;
   bool blank = false;
   bool released = false;
   bool script = false;
@@ -142,7 +143,8 @@ cef_app_t* browser_policy() {
       require_protected_launch(args);
       qa::options::request_network_sandbox(args);
       qa::options::request_gpu_sandbox(args, state.blankOrderControl);
-      qa::options::software_compositor(args);
+      qa::check(!state.displayProbe || state.blankOrderControl);
+      qa::options::software_compositor(args, state.displayProbe);
       qa::options::gpu_diagnostics(args);
       if (state.wayland) qa::options::require_wayland(args);
       drop(args);
@@ -273,7 +275,7 @@ cef_browser_t* create_blank() {
 
 void release_fixture(cef_browser_t* browser) {
   // There is no compositor pixel proof yet on native Wayland.
-  qa::check(!state.blankOrderControl && !state.wayland && !state.released &&
+  qa::check(!state.blankOrderControl && !state.displayProbe && !state.wayland && !state.released &&
             state.blank && !state.rejected);
   auto* frame = browser->get_main_frame(browser);
   qa::check(frame && consume(frame->get_url(frame), "about:blank"));
@@ -379,10 +381,14 @@ int main(int argc, char** argv) {
   try {
     qa::check(qa::roles::installed_images());
     using qa::roles::Entry;
-    const auto role = qa::roles::entry(argc, argv);
-    qa::check(role != Entry::Denied);
+    const bool display_probe = qa::roles::display_probe_mount();
+    const auto role = qa::roles::entry(argc, argv, display_probe);
+    if (role == Entry::Denied) {
+      std::fputs("CEF QA client refused the session (direct entry arguments denied)\n", stderr);
+      _exit(119);
+    }
     if (role != Entry::Browser) qa::check(getenv(qa::kControl) == nullptr);
-    if (role == Entry::Gpu || role == Entry::Network) {
+    if (role == Entry::Gpu || role == Entry::Network || role == Entry::DisplayProbe) {
       if (!qa::roles::isolate_service()) {
         std::fputs("CEF QA direct service isolation failed\n", stderr);
         _exit(119);
@@ -397,7 +403,9 @@ int main(int argc, char** argv) {
     qa::check(argc == 1);
     int fd = qa::inherited_socket(qa::kClient);
     qa::Channel channel(fd, getppid());
-    state.blankOrderControl = channel.connect_to_owner("client");
+    state.blankOrderControl = channel.connect_to_owner("client", display_probe);
+    qa::check(!display_probe || state.blankOrderControl);
+    state.displayProbe = display_probe;
     qa::check(cef_execute_process(&args, nullptr, nullptr) < 0);
     auto display = qa::display(getenv("DISPLAY"), getenv("XAUTHORITY"), getenv("WAYLAND_DISPLAY"),
                                getenv("WAYLAND_SOCKET"), getenv("XDG_SESSION_TYPE"),

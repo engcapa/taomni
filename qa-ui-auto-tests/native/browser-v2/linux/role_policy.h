@@ -88,4 +88,26 @@ inline bool installed_images(std::string_view entry = kClient) {
   const bool ok = check_installation(root, entry == kHost);
   return close(root) == 0 && ok;
 }
+// The harness may bind the SAME signed, non-executable manifest once more,
+// read-only, in the private blank-only display test. Contents are never read.
+// This is only a scope restriction. A separate authenticated challenge is
+// required in the browser. A normal session must never see this mount.
+inline bool display_probe_mount() {
+  constexpr char marker[] = "/opt/taomni-display-blank";
+  constexpr char origin[] = "/opt/taomni-cef-qa/vk_swiftshader_icd.json";
+  int fd = open(marker, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+  if (fd < 0) {
+    check(errno == ENOENT);
+    return false;
+  }
+  struct stat file{}, original{};
+  struct statvfs mount{};
+  const bool valid = fstat(fd, &file) == 0 && lstat(origin, &original) == 0 &&
+      S_ISREG(file.st_mode) && file.st_nlink == 1 && file.st_uid == getuid() &&
+      (file.st_mode & 07777) == 0400 && file.st_dev == original.st_dev &&
+      file.st_ino == original.st_ino && fstatvfs(fd, &mount) == 0 &&
+      (mount.f_flag & ST_RDONLY);
+  check(close(fd) == 0 && valid);
+  return true;
+}
 }  // namespace qa::roles

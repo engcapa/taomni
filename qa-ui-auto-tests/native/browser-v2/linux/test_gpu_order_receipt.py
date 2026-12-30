@@ -4,7 +4,7 @@ from __future__ import annotations
 import copy
 import unittest
 
-from gpu_order_receipt import EVENTS, SCHEMA, check_blank, check_selection
+from gpu_order_receipt import DISPLAY, EVENTS, SCHEMA, check_blank, check_selection
 from receipt_replay import installation, MODES
 
 
@@ -39,6 +39,30 @@ class GpuOrderEvidence(unittest.TestCase):
                 other["requested"][flag] = value
                 with self.assertRaises(ValueError):
                     check_selection(other)
+
+    def test_display_only_receipts_and_switches_cannot_cross_scopes(self):
+        report = diagnostic()
+        del report["gpuOrderControl"]
+        report.update(schema=DISPLAY, displayBlankControl=True)
+        self.assertIsNone(check_selection(report, display=True))
+        with self.assertRaises(ValueError):
+            check_selection(report)
+        with self.assertRaises(ValueError):
+            check_selection(diagnostic(), display=True)
+        with self.assertRaises(ValueError):
+            check_selection({**report, "gpuOrderControl": False}, display=True)
+        row = refused()
+        del row["gpuOrderControl"]
+        row["displayBlankControl"] = True
+        reasons = ["blank-only-display"]
+        with self.assertRaises(ValueError):
+            check_blank(row, reasons, display=True)
+        row["events"][0] = "display-blank"
+        self.assertIsNone(check_blank(row, reasons, display=True))
+        with self.assertRaises(ValueError):
+            check_blank(row, reasons)
+        with self.assertRaises(ValueError):
+            check_blank({**row, "gpuOrderControl": True}, reasons, display=True)
 
     def test_each_display_once_and_direct_only(self):
         for index in range(len(MODES)):

@@ -74,6 +74,25 @@ void messages() {
   constexpr auto gl = "--use-gl=angle";
   constexpr auto angle = "--use-angle=swiftshader";
   constexpr auto fatal = "--gpu-sandbox-failures-fatal=yes";
+  auto probe = [](std::initializer_list<const char*> args) {
+    return entry(int(args.size()), args.begin(), true);
+  };
+  constexpr auto display = "--use-gl=disabled";
+  assert(!display_probe_mount());
+  assert(!allowed_argument(display));
+  assert(probe({"client", gpu, display, fatal}) == Entry::DisplayProbe);
+  assert(parse({"client", gpu, display, fatal}) == Entry::Denied);
+  assert(probe({"client", gpu, display}) == Entry::Denied);
+  assert(probe({"client", gpu, gl, angle, fatal}) == Entry::Denied);
+  assert(probe({"client", "--type=zygote", display, fatal}) == Entry::Denied);
+  assert(probe({"client", "--type=utility", "--utility-sub-type=network.mojom.NetworkService",
+                "--service-sandbox-type=network", display, fatal}) == Entry::Denied);
+  for (auto invalid : {gl, angle, fatal, display, "--disable-gpu", "--disable-gpu-sandbox",
+                       "--no-sandbox", "--single-process", "--gpu-sandbox-start-early",
+                       "--in-process-gpu", "--gpu-launcher=fake", "--disable-seccomp-filter-sandbox",
+                       "--use-angle=swiftshader-webgl", "-use-gl=disabled"}) {
+    assert(probe({"client", gpu, display, fatal, invalid}) == Entry::Denied);
+  }
   assert(parse({"client", gpu, gl, angle, fatal, "--gpu-sandbox-start-early"}) == Entry::Gpu);
   assert(parse({"client", gpu, gl, angle, fatal}) == Entry::Gpu);
   assert(parse({"client", gpu, gl, angle}) == Entry::Denied);
@@ -185,6 +204,19 @@ int main() {
   assert(refuses("client", "QA2/gpu-order/short"));
   assert(refuses("client", std::string(order) + "0"));
   assert(refuses("client", "QA2/gpu-order/0123456789abcdef0123456789abcdeg"));
+  constexpr auto display = "QA2/display-blank/0123456789abcdef0123456789abcdef";
+  assert(qa::blank_order_challenge("client", display, true));
+  assert(!qa::blank_order_challenge("client", display));
+  for (auto bad : {order, "QA2/owner/0123456789abcdef0123456789abcdef", "QA2/display-blank/"}) {
+    try {
+      qa::blank_order_challenge("client", bad, true);
+      assert(false);
+    } catch (const std::runtime_error&) {}
+  }
+  try {
+    qa::blank_order_challenge("host", display, true);
+    assert(false);
+  } catch (const std::runtime_error&) {}
   auto study = ready(3, true);
   assert(!study.command("fixture"));
   invalid(study);

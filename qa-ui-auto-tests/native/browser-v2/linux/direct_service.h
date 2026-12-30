@@ -10,14 +10,23 @@
 #include <sys/syscall.h>
 
 namespace qa::roles {
-enum class Entry { Browser, Zygote, Gpu, Network, Denied };
+enum class Entry { Browser, Zygote, Gpu, Network, DisplayProbe, Denied };
 
-inline Entry entry(int argc, const char* const argv[]) {
+inline Entry entry(int argc, const char* const argv[], bool display = false) {
   if (argc == 1) return Entry::Browser;
   std::string_view type, utility, sandbox, gl, angle, fatal;
   for (int i = 1; i < argc; ++i) {
     const std::string_view arg(argv[i]);
-    if (!allowed_argument(arg)) return Entry::Denied;
+    // Chromium can use its external GPU process for display composition
+    // without a GL context. Never accept that command in a normal launch,
+    // as a retry after driver failure, or on another service.
+    if (display && arg == "--use-gl=disabled") {
+      if (!gl.empty()) return Entry::Denied;
+      gl = "disabled";
+      continue;
+    }
+    if (!allowed_argument(arg) || (display && (arg == "--gpu-sandbox-start-early" ||
+                                               arg == "-gpu-sandbox-start-early"))) return Entry::Denied;
     const auto split = arg.find('=');
     const auto key = arg.substr(0, split);
     std::string_view* field = nullptr;
@@ -32,6 +41,11 @@ inline Entry entry(int argc, const char* const argv[]) {
     if (!field) continue;
     if (!field->empty() || split == arg.npos || split + 1 == arg.size()) return Entry::Denied;
     *field = arg.substr(split + 1);
+  }
+  if (display && (!gl.empty() || !angle.empty() || type == "gpu-process")) {
+    if (type == "gpu-process" && gl == "disabled" && angle.empty() && fatal == "yes" &&
+        utility.empty() && sandbox.empty()) return Entry::DisplayProbe;
+    return Entry::Denied;
   }
   if (type == "utility" && utility == "network.mojom.NetworkService" &&
       sandbox == "network") return Entry::Network;
