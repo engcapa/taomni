@@ -9,7 +9,9 @@ description: >-
   Check a positive loopback transfer outside the engine, then require zero
   observed traffic before admission, within each role sample and at shutdown.
   Verify the Alloy request context binding and the refusal state in every
-  authenticated heartbeat before accepting a fixture or its final evidence.
+  authenticated heartbeat. Use only the first three acknowledgements to
+  reconstruct permission to navigate. Require a separate complete fourth
+  acknowledgement after navigation to accept the final evidence.
   Raw prototype observations are a pinned prerequisite. Replaying them does not
   start a new CEF process or qualify a platform for release.
 modes: [native]

@@ -101,6 +101,29 @@ class CountedHeartbeats(unittest.TestCase):
         self.assertIn("launch-counts-missing", review(result))
         self.assertNotIn("unauthorized-fixture", review(result))
 
+    def test_missing_post_navigation_fields_fail_even_when_both_streams_end_early(self):
+        for host in (False, True):
+            for key, reason in (("launchCounts", "launch-counts-missing"),
+                                ("requestGuards", "document-request-guard")):
+                result = complete(host)
+                result[key].pop()
+                self.assertIn(reason, review(result))
+                self.assertNotIn("unauthorized-fixture", review(result))
+                result[key].pop()
+                self.assertIn("unauthorized-fixture", review(result))
+                extra = pending(host)
+                extra[key].append(extra[key][-1])
+                self.assertFalse(admit(extra))
+            result = complete(host)
+            result["launchCounts"].pop()
+            result["requestGuards"].pop()
+            self.assertIn("document-request-guard", review(result))
+            self.assertIn("launch-counts-missing", review(result))
+            self.assertNotIn("unauthorized-fixture", review(result))
+            result["fixtureReleased"] = 1
+            self.assertIn("invalid-release-state", review(result))
+            self.assertIn("unauthorized-fixture", review(result))
+
     def test_missing_counts_types_and_duplicate_reports(self):
         for replacement in (None, [], {}, 0, "metadata"):
             self.assertFalse(admit({**pending(True), "launchCounts": replacement}))

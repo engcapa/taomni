@@ -60,19 +60,25 @@ def refusals(result: dict, *, final: bool = False) -> set[str]:
     Neither syscall brokers created via fork nor a child seen entirely between
     snapshots can be identified solely from this CEF callback.
     """
-    reports = result.get("launchCounts")
-    expected = 4 if final and result["fixtureReleased"] else 3
-    if (not isinstance(reports, list) or len(reports) < expected
-            or (final and len(reports) != expected) or len(reports) > 4
-            or not all(valid(item) for item in reports[:expected])):
-        return {"launch-counts-missing"}
+    # A damaged post-navigation heartbeat must fail the final review, but
+    # cannot alter the evidence already available when the command was sent.
+    # At the live decision both streams must end exactly at the third pong.
+    released = result.get("fixtureReleased")
+    maximum = 4 if released is True else 3
+    required = maximum if final else 3
     reasons = set()
+    if type(released) is not bool:
+        reasons.add("invalid-release-state")
     guards = result.get("requestGuards")
-    if (not isinstance(guards, list) or len(guards) != len(reports)
-            or any(ready is not True for ready in guards[:expected])):
+    if (not isinstance(guards, list) or not required <= len(guards) <= maximum
+            or any(ready is not True for ready in guards[:required])):
         reasons.add("document-request-guard")
+    reports = result.get("launchCounts")
+    if (not isinstance(reports, list) or not required <= len(reports) <= maximum
+            or not all(valid(item) for item in reports[:required])):
+        return reasons | {"launch-counts-missing"}
     prior = None
-    for index, item in enumerate(reports[:expected]):
+    for index, item in enumerate(reports[:required]):
         if prior is not None and any(item[key] < prior[key] for key in FIELDS):
             reasons.add("decreasing-launch-count")
         if item["other"]:
