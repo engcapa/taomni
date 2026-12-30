@@ -215,3 +215,6 @@ fn native_pending_stage_rejects_missing_extra_shared_writable_replaced_or_stale_
         assert_eq!(root.join(INTENT).exists(), issue == 13);
     }
 }
+
+#[path = "windows_pending_companion_tests.rs"]
+mod companion;

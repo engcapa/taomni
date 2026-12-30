@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Run from src-tauri on the isolated Windows worker, after building its matching CLI.
+set -eo pipefail
+
+timeout 5m cargo test --locked -p taomni-cli --test windows_safety_copy -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-cli-safety-copy.log
+grep -F 'windows_cli_applies_only_the_fresh_agent_safety_review ... ok' ../evidence/windows-cli-safety-copy.log
+grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-cli-safety-copy.log
+cargo test --locked --lib native_agent_restore_rechecks_a_reviewed_safety_copy_before_staging -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-restore-safety-review.log
+grep -F 'native_agent_restore_rechecks_a_reviewed_safety_copy_before_staging ... ok' ../evidence/windows-restore-safety-review.log
+grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-restore-safety-review.log
+timeout 5m cargo test --locked -p taomni-cli --test windows_agent_staging -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-cli-staging.log
+grep -F 'windows_cli_protects_only_the_reviewed_agent_staging_branch ... ok' ../evidence/windows-cli-staging.log
+grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-cli-staging.log
+timeout 5m cargo test --locked --lib native_agent_staging_requires_private_reapproval_before_resuming_an_archive -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-agent-staging.log
+grep -F 'native_agent_staging_requires_private_reapproval_before_resuming_an_archive ... ok' ../evidence/windows-agent-staging.log
+grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-agent-staging.log
+timeout 5m cargo test --locked -p taomni-cli --test windows_previous_agent -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-cli-previous.log
+grep -F 'windows_cli_protects_one_canonical_previous_agent_generation ... ok' ../evidence/windows-cli-previous.log
+grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-cli-previous.log
+timeout 5m cargo test --locked -p taomni-cli --test windows_restore_parent -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-cli-parent.log
+grep -F 'windows_cli_checks_the_selected_restore_parent_after_interruption ... ok' ../evidence/windows-cli-parent.log
+grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-cli-parent.log
+timeout 5m cargo test --locked -p taomni-cli --test windows_journal_member -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-cli-journal.log
+grep -F 'windows_cli_changes_only_one_reviewed_journal_member_and_requires_fresh_sibling_consent ... ok' ../evidence/windows-cli-journal.log
+grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-cli-journal.log
+timeout 5m cargo test --locked --lib native_agent_committed_ordinal_permissions_unblock_only_the_original_restart -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-committed-journal.log
+grep -F 'native_agent_committed_ordinal_permissions_unblock_only_the_original_restart ... ok' ../evidence/windows-committed-journal.log
+grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-committed-journal.log
+timeout 5m cargo test --locked -p taomni-cli --test windows_rotating_member -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-cli-partial-rotation.log
+grep -F 'windows_cli_requires_the_original_journal_and_same_rotation_step_for_each_private_ordinal ... ok' ../evidence/windows-cli-partial-rotation.log
+grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-cli-partial-rotation.log
+timeout 5m cargo test --locked --lib native_agent_partial_rotation_preserves_the_original_generation_and_resumes_once_after_review -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-partial-rotation.log
+grep -F 'native_agent_partial_rotation_preserves_the_original_generation_and_resumes_once_after_review ... ok' ../evidence/windows-partial-rotation.log
+grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-partial-rotation.log
+timeout 5m cargo test --locked -p taomni-cli --test windows_published_member -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-cli-complete-publication.log
+grep -F 'windows_cli_complete_publication_needs_both_counts_and_one_fresh_ordinal_approval ... ok' ../evidence/windows-cli-complete-publication.log
+grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-cli-complete-publication.log
+timeout 5m cargo test --locked --lib native_agent_finished_publication_rechecks_all_original_evidence_across_both_restart_boundaries -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-complete-publication.log
+grep -F 'native_agent_finished_publication_rechecks_all_original_evidence_across_both_restart_boundaries ... ok' ../evidence/windows-complete-publication.log
+grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-complete-publication.log
+timeout 5m cargo test --locked -p taomni-cli --test windows_uncommitted_member -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-cli-uncommitted.log
+grep -F 'windows_cli_uncommitted_member_rechecks_current_contents_before_each_independent_decision ... ok' ../evidence/windows-cli-uncommitted.log
+grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-cli-uncommitted.log
+timeout 5m cargo test --locked --lib native_agent_uncommitted_rollback_only_accepts_unchanged_active_files_before_a_normal_restart -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-uncommitted-rollback.log
+grep -F 'native_agent_uncommitted_rollback_only_accepts_unchanged_active_files_before_a_normal_restart ... ok' ../evidence/windows-uncommitted-rollback.log
+grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-uncommitted-rollback.log
+timeout 5m cargo test --locked -p taomni-cli --test windows_replaced_member -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-cli-replaced.log
+grep -F 'windows_cli_replaced_member_requires_unique_forward_evidence_and_does_not_resume_the_restore ... ok' ../evidence/windows-cli-replaced.log
+grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-cli-replaced.log
+timeout 5m cargo test --locked --lib native_agent_replaced_ordinal_keeps_each_original_manifest_order_until_a_normal_rollback -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-replaced-rollback.log
+grep -F 'native_agent_replaced_ordinal_keeps_each_original_manifest_order_until_a_normal_rollback ... ok' ../evidence/windows-replaced-rollback.log
+grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-replaced-rollback.log
+timeout 5m cargo test --locked -p taomni-cli --test windows_closed_member -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-cli-closed.log
+grep -F 'windows_cli_closed_members_require_the_independent_hash_and_never_authorize_restart ... ok' ../evidence/windows-cli-closed.log
+grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-cli-closed.log
+timeout 5m cargo test --locked -p taomni-cli --test windows_staged_remainder -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-cli-remainder.log
+grep -F 'windows_cli_staged_remainder_requires_original_pair_and_only_changes_the_staged_agent_acl ... ok' ../evidence/windows-cli-remainder.log
+grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-cli-remainder.log
+timeout 5m cargo test --locked -p taomni-cli --test windows_staged_companion -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-cli-companion.log
+grep -F 'windows_cli_pending_companions_never_accept_the_other_database_or_an_agent_decision ... ok' ../evidence/windows-cli-companion.log
+grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-cli-companion.log
+for scenario in native_agent_after_cleanup_uses_the_original_commit_record_without_reissuing_it native_agent_commit_record_never_overwrites_an_existing_receipt_or_creates_a_backup_root native_agent_staged_remainder_preserves_both_records_and_protects_only_after_owner_review native_agent_private_pending_restart_does_not_require_digests_or_all_original_staging_files native_agent_unknown_stage_history_never_causes_a_new_witness_or_cleanup_on_restart native_pending_other_databases_require_the_original_pair_and_only_the_selected_primary_changes native_pending_companion_does_not_repair_a_partial_package_or_two_shared_roles; do
+  logfile="../evidence/windows-$scenario.log"
+  timeout 5m cargo test --locked --lib "$scenario" -- --ignored --test-threads=1 2>&1 | tee "$logfile"
+  grep -F "$scenario ... ok" "$logfile"
+  grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' "$logfile"
+done
+timeout 5m cargo test --locked --lib native_previous_agent_lists_only_retired_generations_after_restart_rotation -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-previous-rotation.log
+grep -F 'native_previous_agent_lists_only_retired_generations_after_restart_rotation ... ok' ../evidence/windows-previous-rotation.log
+grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-previous-rotation.log

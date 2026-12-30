@@ -13945,6 +13945,18 @@ controls:
   selector: '[data-testid="backup-journal-phase"]'
   kind: interactive
   optional: true
+- id: backup-companion-guide
+  selector: '[data-testid="backup-companion-guide"]'
+  kind: display
+  optional: true
+- id: backup-companion-role
+  selector: '[data-testid="backup-companion-role"]'
+  kind: interactive
+  optional: true
+- id: backup-companion-guards
+  selector: '[data-testid="backup-companion-guards"]'
+  kind: display
+  optional: true
 - id: backup-remainder-guide
   selector: '[data-testid="backup-remainder-guide"]'
   kind: display
@@ -21560,6 +21572,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R786–R790 的 TC-AGENT-188 在 Windows 直接还原指令已清除、已提交的日志和完整暂存组仍在时，从原始独立双记录核对会话库或笔记库。每轮一次只保护明确选定的原暂存主文件，不修改其他成员。角色、证据和计数变化均撤回示例。浏览器仅核对说明页，真实还原、Windows ACL、离线 CLI 与重启需单独托管证据。
 
 R781–R785 的 TC-AGENT-187 同时核对更早的已付期间、本次关账与原个人限额，验证纳美元上界、重复复核、取消与丢失回执。真实多期重开、原审批与旧扣款变动后的预留回滚需分别取证。
 

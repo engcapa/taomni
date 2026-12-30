@@ -16,7 +16,31 @@ const proof = '--commit-sha256 <commit> --stage-sha256 <stage> --verified-indepe
 const range = (min: number, max: number) => Array.from({ length: max - min + 1 }, (_, i) =>
   <option key={i + min} value={i + min}>{i + min}</option>);
 
-export function BackupStagedRemainderGuide() {
+type Companion = "taomni.db" | "notes.db";
+
+export function BackupStagedCompanionGuide() {
+  const t = useT();
+  const [choice, setChoice] = useState("");
+  const name = choice === "sessions" ? "taomni.db" : choice === "notes" ? "notes.db" : undefined;
+  return (
+    <div className="space-y-2 break-words" data-testid="backup-companion-guide">
+      <label className="block">{t("orchestration.stageCompanionLabel")}
+        <select className="taomni-input w-full" data-testid="backup-companion-role" value={choice}
+          onChange={(event) => setChoice(event.target.value)}>
+          <option value="">{t("orchestration.rotationSelect")}</option>
+          <option value="sessions">{t("orchestration.stageCompanionSessions")}</option>
+          <option value="notes">{t("orchestration.stageCompanionNotes")}</option>
+        </select>
+      </label>
+      <p className="text-ui-warning" data-testid="backup-companion-guards">
+        {t("orchestration.stageCompanionGuard")}
+      </p>
+      {name && <BackupStagedRemainderGuide key={name} companion={name} />}
+    </div>
+  );
+}
+
+export function BackupStagedRemainderGuide({ companion }: { companion?: Companion } = {}) {
   const t = useT();
   const [source, setSource] = useState("");
   const [result, setResult] = useState("");
@@ -26,7 +50,11 @@ export function BackupStagedRemainderGuide() {
   const [original, setOriginal] = useState(false);
   const [history, setHistory] = useState(false);
   const complete = /^[1-3]$/.test(staged) && /^([1-9]|1[0-2])$/.test(numbered) && /^[0-4]$/.test(previous);
-  const compatible = complete && Number(numbered) >= Number(staged) && Number(numbered) <= 4 * Number(staged);
+  const minimum = companion === "notes.db" ? 3 : companion === "taomni.db" ? 2 : 1;
+  const compatible = complete && Number(staged) >= minimum
+    && Number(numbered) >= Number(staged) && Number(numbered) <= 4 * Number(staged);
+  const preview = companion ? "--companion-staged-remainder " + companion : "--agent-staged-remainder";
+  const protect = companion ? "--companion-protect-staged-remainder " + companion : "--agent-protect-staged-remainder";
 
   function revoke() {
     setOriginal(false);
@@ -56,15 +84,20 @@ export function BackupStagedRemainderGuide() {
       </p>
       {source === "pair" && <>
         <code className="block select-text break-all" data-testid="backup-remainder-command">
-          {start + "--agent-staged-remainder " + proof + " --json"}
+          {start + preview + " " + proof + " --json"}
         </code>
-        <p>{t("orchestration.remainderChecks")}</p>
+        <p>{companion
+          ? t("orchestration.stageCompanionChecks", { name: companion, minimum })
+          : t("orchestration.remainderChecks")}</p>
         <label className="block">{t("orchestration.journalLabel")}
           <select className="taomni-input w-full" data-testid="backup-remainder-result" value={result}
             onChange={(event) => reset(event.target.value)}>
             <option value="">{t("orchestration.journalChoose")}</option>
-            <option value="eligible">{t("orchestration.remainderEligible")}</option>
-            <option value="blocked">{t("orchestration.remainderBlocked")}</option>
+            <option value="eligible">{companion
+              ? t("orchestration.stageCompanionEligible", { name: companion })
+              : t("orchestration.remainderEligible")}</option>
+            <option value="blocked">{t(companion
+              ? "orchestration.stageCompanionBlocked" : "orchestration.remainderBlocked")}</option>
             <option value="changed">{t("orchestration.journalChanged")}</option>
             <option value="incomplete">{t("orchestration.journalIncomplete")}</option>
             <option value="applied">{t("orchestration.journalApplied")}</option>
@@ -105,11 +138,12 @@ export function BackupStagedRemainderGuide() {
             <label className="flex min-h-6 items-start gap-2">
               <input className="taomni-checkbox" type="checkbox" data-testid="backup-remainder-history"
                 disabled={!original} checked={history} onChange={(event) => setHistory(event.target.checked)} />
-              {t("orchestration.remainderHistory")}
+              {companion ? t("orchestration.stageCompanionHistory", { name: companion })
+                : t("orchestration.remainderHistory")}
             </label>
             {original && history && <div role="status" data-testid="backup-remainder-next" className="space-y-2">
               <p>{t("orchestration.remainderAdvice")}</p>
-              <code className="block select-text break-all">{start + "--agent-protect-staged-remainder <id> --bytes <bytes>"
+              <code className="block select-text break-all">{start + protect + " <id> --bytes <bytes>"
                 + " --staged-files " + staged + " --numbered-files " + numbered + " --previous-files " + previous
                 + " --verified-original-journal --verified-read-only-history " + proof + " --confirm-review <review> --json"}</code>
             </div>}

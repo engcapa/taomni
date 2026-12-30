@@ -11,6 +11,9 @@ const BLOCKED: &str = concat!(
     "Close every Taomni instance. Only with two independently preserved original records, run ",
     "taomni-cli orchestration profile-privacy --agent-staged-remainder --commit-sha256 <original> ",
     "--stage-sha256 <paired> --verified-independent-record --profile-dir \"<absolute-path>\" --json. ",
+    "For one original staged session or notes database, replace only --agent-staged-remainder with ",
+    "--companion-staged-remainder taomni.db or --companion-staged-remainder notes.db. ",
+    "Select only the primary identified by both original records. All other files must be private. ",
     "Never use a current file as its own proof. Stop if any history is unknown or writable."
 );
 
@@ -162,6 +165,62 @@ mod tests {
             .is_err()
         );
         check(true, true, || Ok(false), || Ok(true), || Ok(())).unwrap();
+    }
+
+    #[test]
+    fn r786_pending_startup_only_points_to_offline_previews_for_the_two_original_companions() {
+        let refused = check(
+            true,
+            true,
+            || Ok(false),
+            || Ok(true),
+            || Err("private path".into()),
+        )
+        .unwrap_err();
+        for command in [
+            "--agent-staged-remainder",
+            "--companion-staged-remainder taomni.db",
+            "--companion-staged-remainder notes.db",
+            "--verified-independent-record",
+            "--commit-sha256",
+            "--stage-sha256",
+            "All other files must be private",
+        ] {
+            assert!(refused.contains(command), "{command}");
+        }
+        for blocked in [
+            "protect-staged",
+            "--confirm-review",
+            "--force",
+            "private path",
+            "vault.db",
+            "taomni.db-wal",
+        ] {
+            assert!(!refused.contains(blocked), "{blocked}");
+        }
+    }
+
+    #[test]
+    fn r786_pending_startup_keeps_the_ordinary_private_restart_and_fails_before_touching_unauthorized_staging()
+     {
+        use std::cell::Cell;
+        let observed = Cell::new(0);
+        let inspect = || {
+            observed.set(observed.get() + 1);
+            Ok(())
+        };
+        check(true, true, || Ok(false), || Ok(true), inspect).unwrap();
+        assert_eq!(observed.get(), 1);
+        for (committed, agent, intent, pending) in [
+            (true, true, true, true),
+            (false, true, false, true),
+            (true, false, false, true),
+            (true, true, false, false),
+        ] {
+            check(committed, agent, || Ok(intent), || Ok(pending), inspect).unwrap();
+        }
+        assert!(check(true, true, || Ok(false), || Err("missing".into()), inspect).is_err());
+        assert_eq!(observed.get(), 1);
     }
 
     #[test]

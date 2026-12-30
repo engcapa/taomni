@@ -6560,6 +6560,9 @@
 - `[data-testid="backup-previous-panel"]` — display [optional] — F-BACKUP-1.backup-previous-panel
 - `[data-testid="backup-previous-clear"]` — interactive [optional] — F-BACKUP-1.backup-previous-clear
 - `[data-testid="backup-journal-phase"]` — interactive [optional] — F-BACKUP-1.backup-journal-phase
+- `[data-testid="backup-companion-guide"]` — display [optional] — F-BACKUP-1.backup-companion-guide
+- `[data-testid="backup-companion-role"]` — interactive [optional] — F-BACKUP-1.backup-companion-role
+- `[data-testid="backup-companion-guards"]` — display [optional] — F-BACKUP-1.backup-companion-guards
 - `[data-testid="backup-remainder-guide"]` — display [optional] — F-BACKUP-1.backup-remainder-guide
 - `[data-testid="backup-remainder-source"]` — interactive [optional] — F-BACKUP-1.backup-remainder-source
 - `[data-testid="backup-remainder-stop"]` — display [optional] — F-BACKUP-1.backup-remainder-stop

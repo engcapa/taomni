@@ -1,4 +1,4 @@
-//! The pending package must still be complete. Only one fixed Agent
+//! The pending package must still be complete. Only one fixed primary
 //! member can receive WRITE_DAC after the owner's second decision.
 use super::*;
 use crate::committed_journal::{REMAINDER_LIMIT, Staged};
@@ -8,6 +8,7 @@ pub(super) struct Package {
     databases: Region,
     pub(super) subject: Option<Entry>,
     names: Vec<&'static str>,
+    target_name: &'static str,
 }
 
 impl Package {
@@ -17,34 +18,68 @@ impl Package {
         names: Vec<&'static str>,
         private: bool,
     ) -> io::Result<Self> {
+        Self::pin_selection(path, volume, names, private, None)
+    }
+
+    pub(super) fn for_companion(
+        path: &Path,
+        volume: u32,
+        names: Vec<&'static str>,
+        choice: Companion,
+    ) -> io::Result<Self> {
+        Self::pin_selection(path, volume, names, false, Some(choice))
+    }
+
+    fn pin_selection(
+        path: &Path,
+        volume: u32,
+        names: Vec<&'static str>,
+        private: bool,
+        choice: Option<Companion>,
+    ) -> io::Result<Self> {
+        let target_name = match choice {
+            None => MEMBERS[0],
+            Some(member) if !private => member.target(&names).ok_or_else(unsafe_object)?,
+            Some(_) => return Err(unsafe_object()),
+        };
         if !names.contains(&MEMBERS[0]) || !(1..=3).contains(&names.len()) {
             return Err(unsafe_object());
         }
         let pending = Region::open(path.join(STAGED), [], volume)?;
         let databases = Region::open(
             pending.path.join(DATABASES),
-            names.iter().copied().filter(|v| *v != MEMBERS[0]),
+            names.iter().copied().filter(|v| *v != target_name),
             volume,
         )?;
-        let subject = Self::pin(&databases.folder, volume, private, false)?;
+        let subject = Self::pin(&databases.folder, target_name, volume, private, false)?;
         Ok(Self {
             pending,
             databases,
             subject: Some(subject),
+            target_name,
             names,
         })
     }
 
-    fn pin(parent: &Folder, volume: u32, private: bool, write: bool) -> io::Result<Entry> {
+    fn pin(
+        parent: &Folder,
+        name: &'static str,
+        volume: u32,
+        private: bool,
+        write: bool,
+    ) -> io::Result<Entry> {
+        if ![MEMBERS[0], SESSION[0], NOTES[0]].contains(&name) || private && write {
+            return Err(unsafe_object());
+        }
         let root = &parent.pin.dir;
         let file = root.open_child(
-            MEMBERS[0],
+            name,
             READ | if write { WRITE_DAC } else { 0 },
             0,
             OPEN,
             None,
         )?;
-        if named(&file, false, MEMBERS[0])?.volume_serial_number != volume || size(&file)? == 0 {
+        if named(&file, false, name)?.volume_serial_number != volume || size(&file)? == 0 {
             return Err(unsafe_object());
         }
         let role = if private { Role::Private } else { Role::Target };
@@ -62,7 +97,13 @@ impl Package {
             return Err(unsafe_object());
         }
         drop(old.file);
-        let elevated = Self::pin(&self.databases.folder, volume, false, true)?;
+        let elevated = Self::pin(
+            &self.databases.folder,
+            self.target_name,
+            volume,
+            false,
+            true,
+        )?;
         if old.proof != elevated.proof {
             return Err(unsafe_object());
         }
@@ -98,13 +139,13 @@ impl Package {
             false,
             Role::Target,
         )?;
-        if named(&entry.file, false, MEMBERS[0])?.volume_serial_number != volume {
+        if named(&entry.file, false, self.target_name)?.volume_serial_number != volume {
             return Err(unsafe_object());
         }
         if skip_acl {
             out.extend_from_slice(&entry.proof.object);
         } else {
-            append_entry(out, MEMBERS[0], Some(&entry.proof));
+            append_entry(out, self.target_name, Some(&entry.proof));
             stamp(out, &entry.file)?;
         }
         Ok(())
@@ -129,8 +170,10 @@ impl Package {
             sink.update(&dir.folder.proof.object);
         }
         let mut cap = REMAINDER_LIMIT;
+        // The original v1 producer and all consumers hash the same ordered
+        // names, objects and bytes. Selection cannot change the witness.
         for &name in &self.names {
-            let entry = if name == MEMBERS[0] {
+            let entry = if name == self.target_name {
                 self.target()?
             } else {
                 self.databases

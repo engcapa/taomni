@@ -76,6 +76,16 @@ fn staged_fixture_in_order(
     has_prior: bool,
     agent_first: bool,
 ) -> (PathBuf, PathBuf, Option<String>) {
+    staged_databases(temp, profile, has_prior, agent_first, false)
+}
+
+fn staged_databases(
+    temp: &tempfile::TempDir,
+    profile: &Path,
+    has_prior: bool,
+    agent_first: bool,
+    include_notes: bool,
+) -> (PathBuf, PathBuf, Option<String>) {
     let path = profile.join(DATABASE);
     let mut current = OrchestrationStore::open(&path, "live").unwrap();
     current.save_max_concurrent_slots(4).unwrap();
@@ -97,7 +107,7 @@ fn staged_fixture_in_order(
     let sessions = temp.path().join("sessions.db");
     database(&sessions, 4);
     let archive = temp.path().join("sessions.taobak");
-    let mut staged = [
+    let mut staged = vec![
         StagedFile {
             archive_path: "databases/taomni.db".into(),
             disk_path: sessions,
@@ -109,6 +119,14 @@ fn staged_fixture_in_order(
     ];
     if agent_first {
         staged.swap(0, 1);
+    }
+    if include_notes {
+        let notes = temp.path().join("notes-source.db");
+        database(&notes, 6);
+        staged.push(StagedFile {
+            archive_path: "databases/notes.db".into(),
+            disk_path: notes,
+        });
     }
     pack_staged_archive(&staged, "unit", "custom", None, &archive).unwrap();
     let prior = has_prior.then(|| {

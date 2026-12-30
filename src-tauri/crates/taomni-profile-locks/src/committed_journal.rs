@@ -243,6 +243,30 @@ pub(crate) fn pending_manifest(intent: &[u8]) -> Option<Staged> {
     Some(stage)
 }
 
+/// A database from the same complete, directly restored staging package.
+/// No caller-supplied filename, alias, sidecar or ordinal reaches an open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PendingCompanion {
+    Sessions,
+    Notes,
+}
+
+impl PendingCompanion {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Sessions => SESSION[0],
+            Self::Notes => NOTES[0],
+        }
+    }
+
+    // pending_primaries returns sorted primary names, never archive order.
+    pub(crate) fn target(self, names: &[&str]) -> Option<&'static str> {
+        let full = names == [NOTES[0], MEMBERS[0], SESSION[0]];
+        let two = names == [MEMBERS[0], SESSION[0]];
+        (full || (self == Self::Sessions && two)).then_some(self.name())
+    }
+}
+
 pub(crate) fn pending_primaries(plan: &Plan) -> Option<Vec<&'static str>> {
     if !plan.stage.is_empty() || !plan.replacement_order.is_empty() {
         return None;

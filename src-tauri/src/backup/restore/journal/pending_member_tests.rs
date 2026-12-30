@@ -5,7 +5,14 @@ use taomni_profile_locks::windows_private_files::{
     pending_agent_restore as remaining, read_private, review_closed_agent_member,
 };
 
+#[path = "pending_companion_tests.rs"]
+mod companion;
+
 fn stop(profile: &Path) -> RestoreJournal {
+    interrupt_at_pending(profile, 8)
+}
+
+fn interrupt_at_pending(profile: &Path, expected: usize) -> RestoreJournal {
     agent_copies::INTERRUPT_AFTER_INTENT.with(|flag| flag.set(true));
     assert_eq!(
         apply_pending_restore(profile).unwrap_err(),
@@ -15,7 +22,7 @@ fn stop(profile: &Path) -> RestoreJournal {
     assert!(profile.join(PENDING_RESTORE_DIR).is_dir());
     let journal: RestoreJournal =
         serde_json::from_slice(&fs::read(profile.join(JOURNAL_FILE)).unwrap()).unwrap();
-    assert!(journal.committed && journal.entries.len() == 8);
+    assert!(journal.committed && journal.entries.len() == expected);
     journal
 }
 

@@ -1,4 +1,14 @@
 export const safetyEN = {
+  stageCompanionPhase: "Instruction removed, check one remaining session or notes database",
+  stageCompanionScope: "Only for a direct Windows restore with the original committed Agent journal, no restore_intent.json and all original .pending_restore files. Identify the database from independent records. This guide neither opens files nor changes access.",
+  stageCompanionLabel: "Which single staged database does the original record identify?",
+  stageCompanionSessions: "Session database · taomni.db",
+  stageCompanionNotes: "Notes database · notes.db",
+  stageCompanionGuard: "Every other file must already be private, including the staged Agent database. Stop for partial cleanup, multiple shared files, any other writer or uncertain history. Do not change the active database, a numbered backup or an auxiliary file.",
+  stageCompanionChecks: "Require scope=companion-staged-remainder and current.name={name}. Check committed, intentAbsent, stagingComplete, commitMatched, stageMatched, activeMatched and originalsMatched are true. Independently check the original account, generation, current.id, current.bytes and all counts. This role requires at least {minimum} original staged databases and at most three. Staged and replaced active sets must each fit 64 MiB.",
+  stageCompanionEligible: "The original staged {name} has current.change=true",
+  stageCompanionBlocked: "COMPANION_STAGED_REMAINDER_UNSAFE_OR_BUSY · Verification blocked",
+  stageCompanionHistory: "I independently verified no other user ever had write access. Only the original staged {name} requires protection.",
   remainderPhase: "Instruction removed, committed journal and complete staging still present",
   remainderScope: "Only for an interrupted direct Windows restore with the original committed journal, no restore_intent.json and all original .pending_restore files. You can check one staged orchestration.db here. This guide never reads your files or changes access.",
   remainderEvidence: "A supported direct restore can save backups/agent-commit-<id>.sha256 and backups/agent-stage-<id>.sha256 in a private backup folder. Each contains one lowercase digest. Ordinary backup listings and rotation exclude these records. Keep an independently verified copy of both from the same original restore. If either save fails, ordinary cleanup continues. Older or resumed restores may have no pair.",
@@ -313,6 +323,16 @@ export const safetyEN = {
 };
 
 export const safetyZHCN: typeof safetyEN = {
+  stageCompanionPhase: "指令已清除，核对一份暂存会话库或笔记库",
+  stageCompanionScope: "仅适用于 Windows 直接还原，原 Agent 日志已提交、restore_intent.json 已移除且原 .pending_restore 文件完整的现场。请从独立记录确认目标库。说明页不打开文件或更改权限。",
+  stageCompanionLabel: "原始记录指向哪一个暂存数据库？",
+  stageCompanionSessions: "会话库 · taomni.db",
+  stageCompanionNotes: "笔记库 · notes.db",
+  stageCompanionGuard: "其余所有文件必须已私有，包括暂存的 Agent 库。遇到清理不完整、多份共享、其他写入者或历史不清时请停止。请勿修改现用数据库、编号副本或旁文件。",
+  stageCompanionChecks: "请核实 scope=companion-staged-remainder 且 current.name={name}，确认 committed、intentAbsent、stagingComplete、commitMatched、stageMatched、activeMatched 和 originalsMatched 均为真。请独立核实原账户、世代、current.id、current.bytes 和全部数量。此角色的原暂存数据库至少 {minimum} 个，最多三个。暂存组与已替换现用主库组各不超过 64 MiB。",
+  stageCompanionEligible: "原暂存 {name} 显示 current.change=true",
+  stageCompanionBlocked: "COMPANION_STAGED_REMAINDER_UNSAFE_OR_BUSY · 核验受阻",
+  stageCompanionHistory: "我已独立核实其他用户从未有写入权限，仅需保护原暂存的 {name}。",
   remainderPhase: "指令已清除，已提交的原日志和暂存文件仍完整",
   remainderScope: "仅适用于 Windows 直接还原中断，原日志已提交、restore_intent.json 已移除且原 .pending_restore 文件齐全的现场。此处仅说明如何核对一份暂存的 orchestration.db。说明页不会读取文件或更改权限。",
   remainderEvidence: "支持此功能的直接还原可在私有备份目录中保存 backups/agent-commit-<id>.sha256 和 backups/agent-stage-<id>.sha256，各含一行小写摘要。普通备份列表和轮换均不含这两份记录。请将同一次原还原的两份记录独立留存并核验。任一记录保存失败时正常清理仍继续。旧版或续办的还原可能没有成对记录。",

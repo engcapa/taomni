@@ -1,0 +1,734 @@
+id: TC-AGENT-188
+title: Select and verify a single staged session or notes database from an interrupted direct restore
+description: Windows Backup Settings. With the original instruction gone and the original committed Agent journal and staging
+  still complete, require a separate role, two independent records, exact group counts and the original read-only history.
+  Changing the role, leaving or losing a result clears the old decision.
+modes:
+- browser
+covers:
+- F-WS-6
+- F-BACKUP-1
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- backup
+- regression
+timeout_sec: 190
+steps:
+- open: ${cfg.app.base_url}/?agentRestoreFixture=parents
+- vault_first_run: qa-agent-188
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: backup
+- wait_for: '[data-testid="backup-journal-toggle"]'
+- assert_not_visible: '[data-testid="backup-journal-guide"]'
+- press:
+    selector: '[data-testid="backup-journal-toggle"]'
+    key: Enter
+- wait_for: '[data-testid="backup-journal-guide"]'
+- assert_focus_on: '[data-testid="backup-journal-result"]'
+- assert_not_visible: '[data-testid="backup-journal-next"]'
+- select_option:
+    selector: '[data-testid="backup-journal-phase"]'
+    value: remainder
+- wait_for: '[data-testid="backup-remainder-guide"]'
+- assert_not_visible: '[data-testid="backup-remainder-command"]'
+- select_option:
+    selector: '[data-testid="backup-remainder-source"]'
+    value: pair
+- assert_text:
+    selector: '[data-testid="backup-remainder-command"]'
+    contains: --agent-staged-remainder --commit-sha256
+- select_option:
+    selector: '[data-testid="backup-journal-phase"]'
+    value: companion
+- wait_for: '[data-testid="backup-companion-guide"]'
+- assert_count:
+    selector: '[data-testid="backup-companion-role"] option'
+    equal: 3
+- assert_not_visible: '[data-testid="backup-remainder-source"]'
+- assert_not_visible: '[data-testid="backup-remainder-command"]'
+- assert_text:
+    selector: '[data-testid="backup-journal-guide"]'
+    contains: no restore_intent.json and all original .pending_restore files
+- assert_text:
+    selector: '[data-testid="backup-companion-guards"]'
+    contains: Every other file must already be private
+- assert_text:
+    selector: '[data-testid="backup-companion-guards"]'
+    contains: Do not change the active database
+- select_option:
+    selector: '[data-testid="backup-companion-role"]'
+    value: sessions
+- assert_not_visible: '[data-testid="backup-remainder-command"]'
+- assert_not_visible: '[data-testid="backup-remainder-next"]'
+- select_option:
+    selector: '[data-testid="backup-remainder-source"]'
+    value: unknown
+- assert_text:
+    selector: '[data-testid="backup-remainder-stop"]'
+    contains: Current permissions and a copy made from the surviving profile
+- assert_not_visible: '[data-testid="backup-remainder-command"]'
+- assert_not_visible: '[data-testid="backup-remainder-result"]'
+- select_option:
+    selector: '[data-testid="backup-remainder-source"]'
+    value: pair
+- assert_text:
+    selector: '[data-testid="backup-remainder-command"]'
+    contains: --companion-staged-remainder taomni.db --commit-sha256 <commit> --stage-sha256 <stage>
+- assert_text:
+    selector: '[data-testid="backup-remainder-command"]'
+    contains: --verified-independent-record --profile-dir "<data-directory>" --json
+- assert_text:
+    selector: '[data-testid="backup-remainder-guide"]'
+    contains: scope=companion-staged-remainder and current.name=taomni.db
+- assert_text:
+    selector: '[data-testid="backup-remainder-guide"]'
+    contains: activeMatched and originalsMatched
+- assert_text:
+    selector: '[data-testid="backup-remainder-guide"]'
+    contains: at least 2 original staged databases
+- assert_text:
+    selector: '[data-testid="backup-remainder-guide"]'
+    contains: 64 MiB
+- assert_no_runtime_errors: null
+- select_option:
+    selector: '[data-testid="backup-remainder-result"]'
+    value: eligible
+- assert_not_visible: '[data-testid="backup-remainder-original"]'
+- select_option:
+    selector: '[data-testid="backup-remainder-staged"]'
+    value: '1'
+- select_option:
+    selector: '[data-testid="backup-remainder-numbered"]'
+    value: '1'
+- select_option:
+    selector: '[data-testid="backup-remainder-previous"]'
+    value: '0'
+- wait_for: '[data-testid="backup-remainder-mismatch"]'
+- assert_not_visible: '[data-testid="backup-remainder-history"]'
+- select_option:
+    selector: '[data-testid="backup-remainder-staged"]'
+    value: '2'
+- select_option:
+    selector: '[data-testid="backup-remainder-numbered"]'
+    value: '9'
+- select_option:
+    selector: '[data-testid="backup-remainder-previous"]'
+    value: '0'
+- wait_for: '[data-testid="backup-remainder-mismatch"]'
+- select_option:
+    selector: '[data-testid="backup-remainder-numbered"]'
+    value: '1'
+- wait_for: '[data-testid="backup-remainder-mismatch"]'
+- select_option:
+    selector: '[data-testid="backup-remainder-numbered"]'
+    value: '2'
+- assert_disabled: '[data-testid="backup-remainder-history"]'
+- press:
+    selector: '[data-testid="backup-remainder-original"]'
+    key: Space
+- assert_not_visible: '[data-testid="backup-remainder-next"]'
+- press:
+    selector: '[data-testid="backup-remainder-history"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="backup-remainder-next"]'
+    contains: --staged-files 2 --numbered-files 2 --previous-files 0
+- assert_text:
+    selector: '[data-testid="backup-remainder-next"]'
+    contains: --companion-protect-staged-remainder taomni.db <id> --bytes <bytes>
+- assert_text:
+    selector: '[data-testid="backup-remainder-next"]'
+    contains: --verified-original-journal --verified-read-only-history
+- assert_text:
+    selector: '[data-testid="backup-remainder-next"]'
+    contains: --confirm-review <review> --json
+- select_option:
+    selector: '[data-testid="backup-remainder-previous"]'
+    value: '1'
+- assert_not_visible: '[data-testid="backup-remainder-next"]'
+- select_option:
+    selector: '[data-testid="backup-remainder-staged"]'
+    value: '3'
+- select_option:
+    selector: '[data-testid="backup-remainder-numbered"]'
+    value: '3'
+- select_option:
+    selector: '[data-testid="backup-remainder-previous"]'
+    value: '1'
+- assert_disabled: '[data-testid="backup-remainder-history"]'
+- press:
+    selector: '[data-testid="backup-remainder-original"]'
+    key: Space
+- assert_not_visible: '[data-testid="backup-remainder-next"]'
+- press:
+    selector: '[data-testid="backup-remainder-history"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="backup-remainder-next"]'
+    contains: --staged-files 3 --numbered-files 3 --previous-files 1
+- press:
+    selector: '[data-testid="backup-remainder-original"]'
+    key: Space
+- assert_not_visible: '[data-testid="backup-remainder-next"]'
+- press:
+    selector: '[data-testid="backup-remainder-original"]'
+    key: Space
+- press:
+    selector: '[data-testid="backup-remainder-history"]'
+    key: Space
+- assert_no_runtime_errors: null
+- select_option:
+    selector: '[data-testid="backup-companion-role"]'
+    value: notes
+- assert_not_visible: '[data-testid="backup-remainder-command"]'
+- assert_not_visible: '[data-testid="backup-remainder-next"]'
+- select_option:
+    selector: '[data-testid="backup-remainder-source"]'
+    value: pair
+- assert_text:
+    selector: '[data-testid="backup-remainder-command"]'
+    contains: --companion-staged-remainder notes.db --commit-sha256 <commit> --stage-sha256 <stage>
+- assert_text:
+    selector: '[data-testid="backup-remainder-guide"]'
+    contains: scope=companion-staged-remainder and current.name=notes.db
+- assert_text:
+    selector: '[data-testid="backup-remainder-guide"]'
+    contains: at least 3 original staged databases
+- select_option:
+    selector: '[data-testid="backup-remainder-result"]'
+    value: eligible
+- select_option:
+    selector: '[data-testid="backup-remainder-staged"]'
+    value: '2'
+- select_option:
+    selector: '[data-testid="backup-remainder-numbered"]'
+    value: '3'
+- select_option:
+    selector: '[data-testid="backup-remainder-previous"]'
+    value: '1'
+- wait_for: '[data-testid="backup-remainder-mismatch"]'
+- assert_not_visible: '[data-testid="backup-remainder-original"]'
+- select_option:
+    selector: '[data-testid="backup-remainder-staged"]'
+    value: '3'
+- assert_disabled: '[data-testid="backup-remainder-history"]'
+- press:
+    selector: '[data-testid="backup-remainder-original"]'
+    key: Space
+- assert_not_visible: '[data-testid="backup-remainder-next"]'
+- press:
+    selector: '[data-testid="backup-remainder-history"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="backup-remainder-next"]'
+    contains: --staged-files 3 --numbered-files 3 --previous-files 1
+- assert_text:
+    selector: '[data-testid="backup-remainder-next"]'
+    contains: --companion-protect-staged-remainder notes.db <id> --bytes <bytes>
+- select_option:
+    selector: '[data-testid="backup-remainder-numbered"]'
+    value: '12'
+- assert_not_visible: '[data-testid="backup-remainder-next"]'
+- assert_disabled: '[data-testid="backup-remainder-history"]'
+- press:
+    selector: '[data-testid="backup-remainder-original"]'
+    key: Space
+- assert_not_visible: '[data-testid="backup-remainder-next"]'
+- press:
+    selector: '[data-testid="backup-remainder-history"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="backup-remainder-next"]'
+    contains: --staged-files 3 --numbered-files 12 --previous-files 1
+- select_option:
+    selector: '[data-testid="backup-remainder-source"]'
+    value: unknown
+- assert_not_visible: '[data-testid="backup-remainder-command"]'
+- assert_not_visible: '[data-testid="backup-remainder-next"]'
+- select_option:
+    selector: '[data-testid="backup-companion-role"]'
+    value: sessions
+- select_option:
+    selector: '[data-testid="backup-remainder-source"]'
+    value: pair
+- assert_not_visible: '[data-testid="backup-remainder-previous"]'
+- assert_no_runtime_errors: null
+- select_option:
+    selector: '[data-testid="backup-remainder-result"]'
+    value: blocked
+- assert_text:
+    selector: '[data-testid="backup-remainder-next"]'
+    contains: Never recreate missing files
+- select_option:
+    selector: '[data-testid="backup-remainder-result"]'
+    value: changed
+- assert_text:
+    selector: '[data-testid="backup-remainder-next"]'
+    contains: Discard the old decision
+- select_option:
+    selector: '[data-testid="backup-remainder-result"]'
+    value: incomplete
+- assert_text:
+    selector: '[data-testid="backup-remainder-next"]'
+    contains: Do not repeat the command or re-enable sharing
+- select_option:
+    selector: '[data-testid="backup-remainder-result"]'
+    value: applied
+- assert_text:
+    selector: '[data-testid="backup-remainder-next"]'
+    contains: filesMoved=false and restoreAuthorized=false
+- select_option:
+    selector: '[data-testid="backup-remainder-result"]'
+    value: verified
+- assert_text:
+    selector: '[data-testid="backup-remainder-next"]'
+    contains: Require current.change=false
+- assert_text:
+    selector: '[data-testid="backup-remainder-next"]'
+    contains: Only restart normally if the original restore is still intended
+- press:
+    selector: '[data-testid="backup-remainder-result"]'
+    key: Escape
+- assert_focus_on: '[data-testid="backup-journal-toggle"]'
+- assert_not_visible: '[data-testid="backup-companion-guide"]'
+- press:
+    selector: '[data-testid="backup-journal-toggle"]'
+    key: Enter
+- select_option:
+    selector: '[data-testid="backup-journal-phase"]'
+    value: companion
+- assert_not_visible: '[data-testid="backup-remainder-source"]'
+- select_option:
+    selector: '[data-testid="backup-journal-phase"]'
+    value: remainder
+- assert_not_visible: '[data-testid="backup-companion-guide"]'
+- assert_not_visible: '[data-testid="backup-remainder-command"]'
+- select_option:
+    selector: '[data-testid="backup-journal-phase"]'
+    value: closed
+- select_option:
+    selector: '[data-testid="backup-closed-source"]'
+    value: record
+- assert_text:
+    selector: '[data-testid="backup-closed-command"]'
+    contains: --agent-closed-members
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Keep the original Agent guide separate and show no companion command without a named file and independent
+      evidence.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-CTL-01
+    - UI-INP-06
+    actions:
+    - 1
+    - 2
+    - 4
+    - 5
+    - 8
+    - 12
+    - 15
+    - 17
+    - 25
+    - 28
+    - 32
+    checkpoints:
+    - step: 3
+      expectation: The disposable desktop is ready.
+    - step: 6
+      expectation: The separate offline guide is reachable in Backup Settings.
+    - step: 7
+      expectation: No inspection or journal command appears automatically.
+    - step: 9
+      expectation: The guide is expanded.
+    - step: 10
+      expectation: Keyboard focus moves to the small native result selector.
+    - step: 11
+      expectation: No historical approval or selected result is inherited.
+    - step: 13
+      expectation: Review the independent staged file guide.
+    - step: 14
+      expectation: There is no inherited authorization.
+    - step: 16
+      expectation: Retain the original Agent-only selector.
+    - step: 18
+      expectation: The independent companion guide is available.
+    - step: 19
+      expectation: Choose between two fixed names and a blank option.
+    - step: 20
+      expectation: The original database is never guessed.
+    - step: 21
+      expectation: No prior role or approval is inherited.
+    - step: 22
+      expectation: The committed complete phase is explicit.
+    - step: 23
+      expectation: Never assume a second exposed file is allowed.
+    - step: 24
+      expectation: This guide offers no recovery or active-file write.
+    - step: 26
+      expectation: Changing the role cancels the original preview.
+    - step: 27
+      expectation: No approval transfers across roles.
+    - step: 29
+      expectation: The current file cannot authenticate itself.
+    - step: 30
+      expectation: Unknown provenance blocks even the example.
+    - step: 31
+      expectation: No next step for unverified records.
+    - step: 33
+      expectation: Use the exact selected database and both independent digests.
+    - step: 34
+      expectation: Use one original profile in offline mode.
+    - step: 35
+      expectation: Compare the returned name and scope.
+    - step: 36
+      expectation: Verify the original and active groups.
+    - step: 37
+      expectation: Require an original Agent database and a session database.
+    - step: 38
+      expectation: Respect the bounded archive and active groups.
+    - step: 39
+      expectation: No unhandled renderer error or outstanding permission request.
+    results:
+    - 3
+    - 6
+    - 7
+    - 9
+    - 10
+    - 11
+    - 13
+    - 14
+    - 16
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+    - 23
+    - 24
+    - 26
+    - 27
+    - 29
+    - 30
+    - 31
+    - 33
+    - 34
+    - 35
+    - 36
+    - 37
+    - 38
+    - 39
+  - id: R2
+    requirement: Require the intact session family and a separate read-only history decision before showing one protection
+      example.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-CTL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    actions:
+    - 40
+    - 42
+    - 43
+    - 44
+    - 47
+    - 48
+    - 49
+    - 51
+    - 53
+    - 55
+    - 57
+    - 62
+    - 64
+    - 65
+    - 66
+    - 68
+    - 70
+    - 72
+    - 74
+    - 75
+    checkpoints:
+    - step: 41
+      expectation: Incomplete counts grant nothing.
+    - step: 45
+      expectation: An Agent-only package cannot include a session database.
+    - step: 46
+      expectation: Do not accept the history checkbox for an impossible combination.
+    - step: 50
+      expectation: Nine numbered files exceed the eight original slots.
+    - step: 52
+      expectation: Too few primary files.
+    - step: 54
+      expectation: The independent original records must be checked first.
+    - step: 56
+      expectation: One declaration cannot replace separate historical evidence.
+    - step: 58
+      expectation: Match each selected group size exactly.
+    - step: 59
+      expectation: Only the exact original staged primary can be protected.
+    - step: 60
+      expectation: Both declarations are explicit.
+    - step: 61
+      expectation: Pass the fresh confirmation from this exact preview.
+    - step: 63
+      expectation: Changing the prior group clears both confirmations.
+    - step: 67
+      expectation: The independent original records must be checked first.
+    - step: 69
+      expectation: One declaration cannot replace separate historical evidence.
+    - step: 71
+      expectation: Match each selected group size exactly.
+    - step: 73
+      expectation: Withdrawing the first declaration revokes the second one.
+    - step: 76
+      expectation: No unhandled renderer error or outstanding permission request.
+    results:
+    - 41
+    - 45
+    - 46
+    - 50
+    - 52
+    - 54
+    - 56
+    - 58
+    - 59
+    - 60
+    - 61
+    - 63
+    - 67
+    - 69
+    - 71
+    - 73
+    - 76
+  - id: R3
+    requirement: Changing targets clears equal-sized approvals. Notes require all three primaries and a new decision.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-CTL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    actions:
+    - 77
+    - 80
+    - 84
+    - 85
+    - 86
+    - 87
+    - 90
+    - 92
+    - 94
+    - 97
+    - 100
+    - 102
+    - 104
+    - 107
+    - 108
+    checkpoints:
+    - step: 78
+      expectation: Changing the role cancels the original preview.
+    - step: 79
+      expectation: No approval transfers across roles.
+    - step: 81
+      expectation: Use the exact selected database and both independent digests.
+    - step: 82
+      expectation: Compare the returned name and scope.
+    - step: 83
+      expectation: Notes require the complete three-primary layout.
+    - step: 88
+      expectation: Two databases cannot be an approved notes package.
+    - step: 89
+      expectation: No inherited decision from the session role.
+    - step: 91
+      expectation: The independent original records must be checked first.
+    - step: 93
+      expectation: One declaration cannot replace separate historical evidence.
+    - step: 95
+      expectation: Match each selected group size exactly.
+    - step: 96
+      expectation: Use the notes role under the original two records.
+    - step: 98
+      expectation: A different original count cancels the decision.
+    - step: 99
+      expectation: The independent original records must be checked first.
+    - step: 101
+      expectation: One declaration cannot replace separate historical evidence.
+    - step: 103
+      expectation: Match each selected group size exactly.
+    - step: 105
+      expectation: Dropping either record stops the procedure.
+    - step: 106
+      expectation: No previous command is reusable.
+    - step: 109
+      expectation: Changing roles requires new evidence and counts.
+    - step: 110
+      expectation: No unhandled renderer error or outstanding permission request.
+    results:
+    - 78
+    - 79
+    - 81
+    - 82
+    - 83
+    - 88
+    - 89
+    - 91
+    - 93
+    - 95
+    - 96
+    - 98
+    - 99
+    - 101
+    - 103
+    - 105
+    - 106
+    - 109
+    - 110
+  - id: R4
+    requirement: Handle blocked, stale, lost and successful results without replay. Leave the prior controls available on
+      cancellation.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-CTL-01
+    - UI-INP-06
+    actions:
+    - 111
+    - 113
+    - 115
+    - 117
+    - 119
+    - 122
+    - 125
+    - 126
+    - 128
+    - 131
+    - 132
+    checkpoints:
+    - step: 112
+      expectation: Preserve uncertain or incomplete files.
+    - step: 114
+      expectation: Refresh the exact proof.
+    - step: 116
+      expectation: Protection may already have happened.
+    - step: 118
+      expectation: No implicit move or restore.
+    - step: 120
+      expectation: The new preview has to agree.
+    - step: 121
+      expectation: Only the ordinary startup path can resume later.
+    - step: 123
+      expectation: Return to the original launcher.
+    - step: 124
+      expectation: Discard all role-specific checks on close.
+    - step: 127
+      expectation: Reopening requires a fresh selection.
+    - step: 129
+      expectation: Do not mix two approvals.
+    - step: 130
+      expectation: The original mode has a separate evidence selection.
+    - step: 133
+      expectation: Keep the cleaned state independent.
+    - step: 134
+      expectation: No unhandled renderer error or outstanding permission request.
+    results:
+    - 112
+    - 114
+    - 116
+    - 118
+    - 120
+    - 121
+    - 123
+    - 124
+    - 127
+    - 129
+    - 130
+    - 133
+    - 134
+  visual:
+  - check: Inspect English and Chinese guidance for the Windows main owner
+    method: manual
+    reason: Use both themes, font-size 10 and 18, 40 percent longer labels, narrow settings and high contrast. Check focus,
+      Tab, Space, IME candidates, Escape, native key handling, wrapping and readable error messages. Only the unlocked main
+      owner can see the guide. It never collects real paths, digests, IDs, bytes or tickets.
+  native:
+  - check: Require the matching authorized Windows build, the real SQLite restore path and independent custody
+    method: external
+    reason: On a disposable NTFS profile run native_pending_other_databases_require_the_original_pair_and_only_the_selected_primary_changes
+      and native_pending_companion_does_not_repair_a_partial_package_or_two_shared_roles. Preserve the direct commit, generation,
+      complete original witness pair, numbered set, published files, active files and previous set. Check blocked startup
+      before any change. Require exact permission-only readback followed by two ordinary authorized restarts. Partially cleared,
+      lost or shared guards must remain blocked.
+  - check: Prove selected NTFS handles and the separate CLI can never change an active, sidecar or sibling file
+    method: external
+    reason: Run native_pending_companion_narrows_only_the_exact_staged_session_member, native_pending_companion_never_trusts_replacements_extra_roles_or_writable_history
+      and windows_cli_pending_companions_never_accept_the_other_database_or_an_agent_decision. Check the original owner, volume,
+      ancestors, concurrent locks, replacement, additional sharing, stale proof, unchanged bytes and exact current.name. Retain
+      build, runner, SHA, case digest and sanitized evidence. No real profile or external storage.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CTL-01
+- UI-FOC-02
+- UI-I18N-01
+- UI-I18N-04
+- UI-INP-06
+- UI-KEY-01
+- UI-SEL-01

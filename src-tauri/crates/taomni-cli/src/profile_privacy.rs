@@ -54,7 +54,10 @@ pub(super) fn run(args: &[String]) -> ExitCode {
     if args.first().is_some_and(|v| {
         matches!(
             v.as_str(),
-            "--agent-staged-remainder" | "--agent-protect-staged-remainder"
+            "--agent-staged-remainder"
+                | "--agent-protect-staged-remainder"
+                | "--companion-staged-remainder"
+                | "--companion-protect-staged-remainder"
         )
     }) {
         return staged_remainder::run(args);

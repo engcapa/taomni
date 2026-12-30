@@ -2,6 +2,7 @@
 //! instruction but before removing any staging member. No ordinal, undo,
 //! publication, cleanup or database operation can be selected here.
 use super::*;
+pub use crate::committed_journal::PendingCompanion as Companion;
 use crate::committed_journal::pending_primaries;
 
 #[path = "windows_pending_binding.rs"]
@@ -22,6 +23,14 @@ pub struct Review {
     pub change: bool,
 }
 
+/// A distinct selection type makes the original Agent review inadmissible
+/// here, including when primary lengths and every count happen to match.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct CompanionReview {
+    pub companion: Companion,
+    pub row: Review,
+}
+
 struct Live {
     journal: Journal,
     package: Package,
@@ -30,13 +39,21 @@ struct Live {
 }
 
 impl Live {
-    fn open(path: &Path, commit: [u8; 32], record: [u8; 32]) -> io::Result<Self> {
+    fn open(
+        path: &Path,
+        commit: [u8; 32],
+        record: [u8; 32],
+        choice: Option<Companion>,
+    ) -> io::Result<Self> {
         if commit == [0; 32] || record == [0; 32] || commit == record {
             return Err(unsafe_object());
         }
         let journal = Journal::open(path, Stage::Remaining(commit))?;
         let names = pending_primaries(&journal.plan).ok_or_else(unsafe_object)?;
-        let package = Package::open(path, journal.base.volume, names, false)?;
+        let package = match choice {
+            None => Package::open(path, journal.base.volume, names, false)?,
+            Some(member) => Package::for_companion(path, journal.base.volume, names, member)?,
+        };
         Ok(Self {
             journal,
             package,
@@ -127,7 +144,45 @@ pub fn review(
     selected: Option<&Review>,
     confirm: impl FnOnce(&Review, &[u8]) -> bool,
 ) -> io::Result<Option<Review>> {
-    let live = Live::open(root, commit, record)?;
+    review_selected_primary(Live::open(root, commit, record, None)?, selected, confirm)
+}
+
+/// Review exactly one selected staged primary from this original package.
+/// Every other guard, including staged orchestration.db, must be private.
+/// No caller can choose the active file or pass a path component here.
+pub fn review_companion(
+    root: &Path,
+    commit: [u8; 32],
+    record: [u8; 32],
+    companion: Companion,
+    selected: Option<&CompanionReview>,
+    confirm: impl FnOnce(&CompanionReview, &[u8]) -> bool,
+) -> io::Result<Option<CompanionReview>> {
+    if selected.is_some_and(|choice| choice.companion != companion) {
+        return Ok(None);
+    }
+    let live = Live::open(root, commit, record, Some(companion))?;
+    let approved =
+        review_selected_primary(live, selected.map(|choice| &choice.row), |row, proof| {
+            let choice = CompanionReview {
+                companion,
+                row: row.clone(),
+            };
+            let mut bound = Vec::new();
+            bound.extend_from_slice(b"taomni.pending.companion.selection.v1\0");
+            bound.extend_from_slice(companion.name().as_bytes());
+            bound.push(0);
+            bound.extend_from_slice(proof);
+            confirm(&choice, &bound)
+        })?;
+    Ok(approved.map(|row| CompanionReview { companion, row }))
+}
+
+fn review_selected_primary(
+    live: Live,
+    selected: Option<&Review>,
+    confirm: impl FnOnce(&Review, &[u8]) -> bool,
+) -> io::Result<Option<Review>> {
     let proof = live.snapshot(false)?;
     live.verify()?;
     let current = live.row()?;
