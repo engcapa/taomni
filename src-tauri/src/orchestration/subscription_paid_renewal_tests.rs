@@ -4,7 +4,14 @@ use super::*;
 use crate::orchestration::billing_receipts::entitlement::issue_test_limit;
 use sha2::{Digest, Sha256};
 
+#[path = "subscription_predecessor_tests.rs"]
+mod predecessor;
+
 fn paid(turns: usize) -> (Data, String) {
+    seed_paid(turns, false)
+}
+
+fn seed_paid(turns: usize, restricted: bool) -> (Data, String) {
     let f = Fixture::new();
     let folder = tempfile::tempdir().unwrap();
     let profile = folder.path().canonicalize().unwrap().join("profile");
@@ -29,6 +36,12 @@ fn paid(turns: usize) -> (Data, String) {
         "issuerAlias":&issuer[..16],"planId":"monthly","revision":"1","endMs":end});
     let dispatch = owner
         .commit(|s| {
+            if restricted {
+                let (actual, id) = predecessor::first_cycle(s, identity, &participant, reset)?;
+                scope = format!("run:{actual}");
+                run = actual;
+                return Ok(id);
+            }
             let (id, epoch) = seed_with_policy(s, &f, true, "session", false, |s, actual| {
                 s.conn
                     .execute(
@@ -66,8 +79,15 @@ fn paid(turns: usize) -> (Data, String) {
                     let turn = format!("turn-{i}");
                     let native = format!("native-{i}");
                     let receipt = format!("bill-{i}");
-                    s.reserve_budget_turn(&d.scope, &dispatch, &turn, Some(20), true, 104)?;
-                    s.reserve_budget_turn(&cap, &dispatch, &turn, Some(20), true, 104)?;
+                    if restricted {
+                        s.reserve_budget_turn(&cap, &dispatch, &turn, Some(20), true, 104)?;
+                        with_test_claim(&dispatch, account(&d), "a".repeat(64), || {
+                            s.reserve_budget_turn(&d.scope, &dispatch, &turn, Some(20), true, 104)
+                        })?;
+                    } else {
+                        s.reserve_budget_turn(&d.scope, &dispatch, &turn, Some(20), true, 104)?;
+                        s.reserve_budget_turn(&cap, &dispatch, &turn, Some(20), true, 104)?;
+                    }
                     s.record_reservation_request_link(
                         &dispatch,
                         &turn,
@@ -94,6 +114,11 @@ fn paid(turns: usize) -> (Data, String) {
             Ok(())
         })
         .unwrap();
+    if restricted {
+        d.install(&covered(d.previous.clone(), turns * 7));
+        assert_eq!(status(&d)["settledNano"], (turns * 10).to_string());
+        return (d, cap);
+    }
     let mut other = staggered(&d, "codex", "other", "verified-b");
     other.prior = covered(other.prior, 7);
     other.settle(&d).unwrap();

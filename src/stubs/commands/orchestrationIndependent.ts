@@ -3,7 +3,7 @@
 import type { IndependentAccount, IndependentEvidence } from "../../lib/orchestration/independentPeriods";
 import { localExample } from "./orchestrationLocalPeriod";
 
-type Budget = { renewalReview: string; scopeKey: string; resetAtMs: number; carryReview?: string };
+type Budget = { renewalReview: string; scopeKey: string; resetAtMs: number; carryReview?: string; restrictedFunding?: { review: string } };
 type Header = Pick<Budget, "scopeKey" | "resetAtMs" | "renewalReview"> & {
   target: { runId: string }; checked: number; turns: number; ticket: string; expiresAtMs: number; limit: number;
 };
@@ -47,6 +47,11 @@ function evidence(header: Header, account: Budget, mode: string): IndependentEvi
     ? { ...rest, reports: history, gap, current: false, state: "ended" }
     : { ...rest, current: true, gap: false, state,
       ...(state === "eligible" ? { reference: header.ticket.replaceAll("-", "").repeat(2) } : {}) });
+  if (header.turns === 1 && mode === "restricted" && !frozen) {
+    const row: IndependentAccount = { ...rows[1], state: "current" };
+    return { accounts: [row], gap, ambiguous, frozen, allCurrent: true, previousFunding: "6".repeat(64),
+      asOfMs: Date.now(), comparison: { ...comparison, accounts: 1, windows: [{ ...comparison.windows[1], turns: header.turns }] } };
+  }
   if (mode === "partial") rows[1].reports[0].usedNano = "0";
   return { accounts: rows, gap, ambiguous, frozen, allCurrent: false, asOfMs: Date.now(), comparison };
 }
@@ -54,7 +59,10 @@ function evidence(header: Header, account: Budget, mode: string): IndependentEvi
 export function independentFixture(operation: Record<string, unknown>, run: Budget, account: Budget) {
   const mode = independentMode();
   if (!mode || run.resetAtMs > Date.now()) throw new Error();
-  if (operation.type === "begin") {
+  if (operation.type === "begin" || operation.type === "recheck") {
+    const single = operation.type === "recheck";
+    if (single && (mode !== "restricted" || run.carryReview || !run.restrictedFunding
+      || run.restrictedFunding.review !== operation.previousFunding)) throw new Error();
     if (run.scopeKey !== operation.scopeKey || run.renewalReview !== operation.renewalReview
       || operation.runId !== "run-billing-1") throw new Error();
     resetIndependentExample();
@@ -62,7 +70,7 @@ export function independentFixture(operation: Record<string, unknown>, run: Budg
       resetAtMs: run.resetAtMs, limit: 1024 };
     if (mode === "limit") return { ...common, status: "limit", turns: 1025 };
     if (mode === "absent") return { ...common, status: "absent", turns: 1 };
-    const header = { ...common, turns: mode === "bulk" ? 131 : account.carryReview ? 4 : 2,
+    const header = { ...common, turns: single ? 1 : mode === "bulk" ? 131 : account.carryReview ? 4 : 2,
       ticket: crypto.randomUUID(), checked: 0, expiresAtMs: Date.now() + 300000 };
     pending = { phase: "reading", header, account: account.renewalReview };
     return { ...header, status: "scanning", selecting: false };
@@ -91,7 +99,7 @@ export function independentFixture(operation: Record<string, unknown>, run: Budg
   const row = view.accounts[1];
   if (!selecting) {
     current.phase = "ready";
-    if (!row.reference) resetIndependentExample();
+    if (!row?.reference) resetIndependentExample();
     return { ...header, status: "compared", ...view };
   }
   resetIndependentExample();
@@ -151,12 +159,13 @@ let limited: { header: Header; terms: { limitNano: string; resetAtMs: number } }
 // the real writer and is deliberately unavailable to a browser example.
 export function restrictedFixture(op: Record<string, unknown>, run: Budget, account: Budget) {
   if (independentMode() !== "restricted" || run.resetAtMs > Date.now()) throw new Error();
-  if (op.type === "begin") {
+  if (op.type === "begin" || op.type === "recheck") {
+    if (op.type === "recheck" && (!run.restrictedFunding || op.previousFunding !== run.restrictedFunding.review)) throw new Error();
     if (op.scopeKey !== run.scopeKey || op.runId !== "run-billing-1" || op.renewalReview !== run.renewalReview
       || run.carryReview || account.carryReview) throw new Error();
     const terms = op.terms as { limitNano: string; resetAtMs: number };
     const header = { scopeKey: run.scopeKey, target: { runId: op.runId }, renewalReview: run.renewalReview,
-      resetAtMs: run.resetAtMs, checked: 0, turns: 2, limit: 1024, ticket: crypto.randomUUID(),
+      resetAtMs: run.resetAtMs, checked: 0, turns: op.type === "recheck" ? 1 : 2, limit: 1024, ticket: crypto.randomUUID(),
       expiresAtMs: Date.now() + 299_000 };
     limited = { header, terms };
     return { ...header, terms, status: "scanning" };
@@ -170,7 +179,7 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
   if (op.type !== "advance" || op.checked !== 0 || header.checked !== 0
     || !/^[1-9]\d{0,17}$/.test(terms.limitNano) || BigInt(terms.limitNano) > (paid ? 3000000001n : 4000000001n)
     || terms.resetAtMs > end) throw new Error("Native approval required");
-  header.checked = 2;
+  header.checked = header.turns;
   limited = { header, terms };
   const view = evidence(header, account, "restricted");
   return { ...header, terms, ...view, status: "review", review: "8".repeat(64), validUntilMs: end,

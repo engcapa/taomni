@@ -143,6 +143,7 @@ impl Snapshot {
         direct: [u8; 32],
         owner: &OrchestrationService,
         lease: &Lease,
+        predecessor: Option<&str>,
     ) -> Result<Self> {
         let previous = {
             let s = owner.store_guard()?;
@@ -151,7 +152,7 @@ impl Snapshot {
                 .last()
                 .copied()
         };
-        let (origins, holds) = job.table.origins(previous, false)?;
+        let (origins, holds) = job.table.origins(previous, predecessor.is_some())?;
         let reset = job.reset;
         let verified = job.finish(owner, lease)?;
         let Subject::Run { run_id } = &verified.intent.subject else {
@@ -208,6 +209,24 @@ impl Snapshot {
                 row["state"] = json!(state);
                 accounts.push(row);
             }
+            if let Some(review) = predecessor {
+                let [row] = accounts.as_slice() else {
+                    return Err(changed());
+                };
+                if row["state"] != "current" || !routes.is_empty() {
+                    return Err(changed());
+                }
+                let alias = row["accountAlias"].as_str().ok_or_else(changed)?;
+                super::limits::current_member(
+                    &s,
+                    run_id,
+                    reset,
+                    funds.get(alias)?,
+                    row,
+                    now,
+                    Some(review),
+                )?;
+            }
             if funding::direct(&s, run_id)? != direct {
                 return Err(changed());
             }
@@ -231,6 +250,9 @@ impl Snapshot {
             }
         }
         let mut view = verified.view;
+        if let Some(previous) = predecessor {
+            view["previousFunding"] = json!(previous);
+        }
         view["accounts"] = json!(accounts);
         view["gap"] = json!(reports.gap);
         view["ambiguous"] = json!(reports.ambiguous);

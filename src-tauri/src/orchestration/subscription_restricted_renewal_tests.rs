@@ -35,9 +35,13 @@ fn inspect(d: &Data, start: Value) -> Response {
 }
 
 fn confirm(view: &Value) -> Value {
-    json!({"type":"confirm","ticket":view["ticket"],"review":view["review"],
+    let mut op = json!({"type":"confirm","ticket":view["ticket"],"review":view["review"],
         "scopeKey":view["scopeKey"],"renewalReview":view["renewalReview"],
-        "terms":view["terms"],"consents":view["consents"],"confirmed":true,"restrictDispatch":true})
+        "terms":view["terms"],"consents":view["consents"],"confirmed":true,"restrictDispatch":true});
+    if let Some(review) = view.get("previousFunding") {
+        op["previousFunding"] = review.clone();
+    }
+    op
 }
 
 fn ready(n: usize) -> (Data, String, Value) {

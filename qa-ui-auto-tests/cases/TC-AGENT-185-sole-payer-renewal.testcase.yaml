@@ -1,0 +1,701 @@
+id: TC-AGENT-185
+title: Recheck the sole original paying account after the first restricted period
+description: Require the original approval, a signed closing turn, the prior total and an explicit new decision. Prevent any automatic
+  extension of the account limit. A browser example can never fund another run.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 230
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&periodWindows=1&localPeriod=1&accountPeriod=1&independentPeriods=restricted&paidLimit=1&continuation=1
+- vault_first_run: qa-agent-185
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-read"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-independent-read"]'
+- click: '[data-testid="fleet-independent-read"]'
+- wait_for: '[data-testid="fleet-independent-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-independent-result"]'
+    contains: The latest verified period has ended
+- assert_not_visible: '[data-testid="fleet-direct-open-1"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-recheck"]'
+    contains: original paying account
+- press:
+    selector: '[data-testid="fleet-limited-recheck"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-independent-result"]'
+    contains: The same account funded
+- assert_text:
+    selector: '[data-testid="fleet-independent-result"]'
+    contains: '6666666666666666666666666666666666666666666666666666666666666666'
+- assert_text:
+    selector: '[data-testid="fleet-independent-result"]'
+    contains: account limit stays unchanged
+- assert_not_visible: '[data-testid="fleet-direct-open-1"]'
+- assert_not_visible: '[data-testid="fleet-independent-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-open"]'
+    contains: another period
+- press:
+    selector: '[data-testid="fleet-limited-open"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-editor"]'
+- assert_focus_on: '[data-testid="fleet-limited-amount"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: Only the approved logins
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: Historical charges
+- assert_text:
+    selector: '[data-testid="fleet-limited-hint"]'
+    contains: nine decimal places
+- assert_disabled: '[data-testid="fleet-limited-review"]'
+- fill:
+    selector: '[data-testid="fleet-limited-amount"]'
+    value: '3.000000002'
+- fill:
+    selector: '[data-testid="fleet-limited-end"]'
+    value: 2098-01-01T12:00
+- assert_enabled: '[data-testid="fleet-limited-review"]'
+- press:
+    selector: '[data-testid="fleet-limited-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-error"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-error"]'
+    contains: remaining limits
+- assert_not_visible: '[data-testid="fleet-limited-summary"]'
+- assert_not_visible: '[data-testid="fleet-limited-apply"]'
+- press:
+    selector: '[data-testid="fleet-limited-close"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-limited-recheck"]'
+- press:
+    selector: '[data-testid="fleet-limited-recheck"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-independent-result"]'
+    contains: The same account funded
+- assert_text:
+    selector: '[data-testid="fleet-independent-result"]'
+    contains: '6666666666666666666666666666666666666666666666666666666666666666'
+- assert_text:
+    selector: '[data-testid="fleet-independent-result"]'
+    contains: account limit stays unchanged
+- assert_not_visible: '[data-testid="fleet-direct-open-1"]'
+- assert_not_visible: '[data-testid="fleet-independent-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-open"]'
+    contains: another period
+- press:
+    selector: '[data-testid="fleet-limited-open"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-editor"]'
+- assert_focus_on: '[data-testid="fleet-limited-amount"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: Only the approved logins
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: Historical charges
+- assert_text:
+    selector: '[data-testid="fleet-limited-hint"]'
+    contains: nine decimal places
+- assert_disabled: '[data-testid="fleet-limited-review"]'
+- fill:
+    selector: '[data-testid="fleet-limited-amount"]'
+    value: '3.000000001'
+- fill:
+    selector: '[data-testid="fleet-limited-end"]'
+    value: 2098-01-01T12:00
+- assert_enabled: '[data-testid="fleet-limited-review"]'
+- press:
+    selector: '[data-testid="fleet-limited-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-summary"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-summary"]'
+    contains: USD 3.000000001
+- assert_text:
+    selector: '[data-testid="fleet-limited-summary"]'
+    contains: run-billing-1
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: Original limit USD 4.000000001
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: Settled USD 1
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: Billed turns checked 1
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: Only USD 3.000000001 remains available
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: eeeeeeeeeeeeeeee
+- assert_focus_on: '[data-testid="fleet-limited-member-1"]'
+- assert_not_visible: '[data-testid="fleet-limited-member-2"]'
+- assert_disabled: '[data-testid="fleet-limited-agree"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-1"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-apply"]'
+- press:
+    selector: '[data-testid="fleet-limited-agree"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-limited-apply"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-1"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-apply"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-1"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-apply"]'
+- press:
+    selector: '[data-testid="fleet-limited-agree"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-limited-apply"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '6666666666666666666666666666666666666666666666666666666666666666'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Original limit USD 4.000000001
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Settled USD 1
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Billed turns checked 1
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Only USD 3.000000001 remains available
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '2098'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: run-billing-1
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: fixed
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-limited-apply"]'
+- assert_not_visible: '[data-testid="fleet-limited-active"]'
+- press:
+    selector: '[data-testid="fleet-limited-apply"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '6666666666666666666666666666666666666666666666666666666666666666'
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-tools-error"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-error"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-limited-apply"]'
+- assert_not_visible: '[data-testid="fleet-limited-active"]'
+- assert_not_visible: '[data-testid="fleet-limited-recheck"]'
+- assert_focus_on: '[data-testid="fleet-budget-read"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-limited-recheck"]'
+- assert_not_visible: '[data-testid="fleet-limited-active"]'
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&periodWindows=1&localPeriod=1&accountPeriod=1&independentPeriods=restricted&paidLimit=1&continuation=1&pendingTurns=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-read"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-independent-read"]'
+- click: '[data-testid="fleet-independent-read"]'
+- wait_for: '[data-testid="fleet-independent-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-independent-result"]'
+    contains: The latest verified period has ended
+- assert_not_visible: '[data-testid="fleet-direct-open-1"]'
+- assert_not_visible: '[data-testid="fleet-direct-open-2"]'
+- assert_not_visible: '[data-testid="fleet-limited-recheck"]'
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&periodWindows=1&localPeriod=1&accountPeriod=1&independentPeriods=restricted&paidLimit=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-read"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-independent-read"]'
+- click: '[data-testid="fleet-independent-read"]'
+- wait_for: '[data-testid="fleet-independent-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-independent-result"]'
+    contains: The latest verified period has ended
+- assert_not_visible: '[data-testid="fleet-direct-open-1"]'
+- assert_not_visible: '[data-testid="fleet-limited-recheck"]'
+- assert_enabled: '[data-testid="fleet-limited-open"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Keep the earlier approval and personal ceiling visible. Do not reuse the paid amount.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 9
+    - 11
+    - 16
+    - 23
+    - 30
+    - 31
+    - 33
+    - 38
+    checkpoints:
+    - step: 3
+      expectation: The isolated profile has loaded.
+    - step: 5
+      expectation: The original task is available.
+    - step: 8
+      expectation: The original run has its own budget.
+    - step: 10
+      expectation: Disjoint periods may be inspected separately.
+    - step: 12
+      expectation: The comparison covers both participants.
+    - step: 13
+      expectation: The expired participant is separately labelled.
+    - step: 14
+      expectation: An expired participant cannot create or remove a new ceiling.
+    - step: 15
+      expectation: This action is distinct from comparing contributors.
+    - step: 17
+      expectation: Keep the original account only.
+    - step: 18
+      expectation: Show the complete previous approval.
+    - step: 19
+      expectation: The personal budget does not reset.
+    - step: 20
+      expectation: This earlier approval cannot change the personal limit.
+    - step: 21
+      expectation: Do not redirect the run to another funding source.
+    - step: 22
+      expectation: Only a new owner decision can fund another period.
+    - step: 24
+      expectation: The new run form is separate from each original account.
+    - step: 25
+      expectation: Enter a new total without reusing a prior amount.
+    - step: 26
+      expectation: All other identities are excluded from new turns.
+    - step: 27
+      expectation: Original funding remains visible.
+    - step: 28
+      expectation: Give precise amount guidance.
+    - step: 29
+      expectation: Both total and date are initially missing.
+    - step: 32
+      expectation: A valid draft may be inspected. No authority has been issued.
+    - step: 34
+      expectation: Include all prior charges before checking the new amount.
+    - step: 35
+      expectation: A single extra nanodollar cannot be granted.
+    - step: 36
+      expectation: No invalid consent is possible.
+    - step: 37
+      expectation: No write is possible.
+    - step: 39
+      expectation: Return to the original account check.
+    results:
+    - 3
+    - 5
+    - 8
+    - 10
+    - 12
+    - 13
+    - 14
+    - 15
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 29
+    - 32
+    - 34
+    - 35
+    - 36
+    - 37
+    - 39
+  - id: R2
+    requirement: Check all charges against this payer before obtaining the aggregate and final approval.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 40
+    - 47
+    - 54
+    - 55
+    - 57
+    - 69
+    - 71
+    - 73
+    - 75
+    - 77
+    - 78
+    - 88
+    checkpoints:
+    - step: 41
+      expectation: Keep the original account only.
+    - step: 42
+      expectation: Show the complete previous approval.
+    - step: 43
+      expectation: The personal budget does not reset.
+    - step: 44
+      expectation: This earlier approval cannot change the personal limit.
+    - step: 45
+      expectation: Do not redirect the run to another funding source.
+    - step: 46
+      expectation: Only a new owner decision can fund another period.
+    - step: 48
+      expectation: The new run form is separate from each original account.
+    - step: 49
+      expectation: Enter a new total without reusing a prior amount.
+    - step: 50
+      expectation: All other identities are excluded from new turns.
+    - step: 51
+      expectation: Original funding remains visible.
+    - step: 52
+      expectation: Give precise amount guidance.
+    - step: 53
+      expectation: Both total and date are initially missing.
+    - step: 56
+      expectation: A valid draft may be inspected. No authority has been issued.
+    - step: 58
+      expectation: The original payor and the closing turn match.
+    - step: 59
+      expectation: Keep all digits in the total.
+    - step: 60
+      expectation: Do not borrow another run's authority.
+    - step: 61
+      expectation: Show the approved balance and original account at full precision.
+    - step: 62
+      expectation: Show the approved balance and original account at full precision.
+    - step: 63
+      expectation: Show the approved balance and original account at full precision.
+    - step: 64
+      expectation: Show the approved balance and original account at full precision.
+    - step: 65
+      expectation: Show the approved balance and original account at full precision.
+    - step: 66
+      expectation: Start with the original paying account.
+    - step: 67
+      expectation: Never invent a second participant.
+    - step: 68
+      expectation: Do not accept the total on behalf of the owner.
+    - step: 70
+      expectation: The total also requires consent.
+    - step: 72
+      expectation: Both decisions are now present.
+    - step: 74
+      expectation: Changing consent disarms this decision.
+    - step: 76
+      expectation: Restoring the participant does not restore aggregate consent.
+    - step: 79
+      expectation: The main window owns this decision.
+    - step: 80
+      expectation: Recheck the original approval, the paying account and the new aggregate.
+    - step: 81
+      expectation: Recheck the original approval, the paying account and the new aggregate.
+    - step: 82
+      expectation: Recheck the original approval, the paying account and the new aggregate.
+    - step: 83
+      expectation: Recheck the original approval, the paying account and the new aggregate.
+    - step: 84
+      expectation: Recheck the original approval, the paying account and the new aggregate.
+    - step: 85
+      expectation: Recheck the original approval, the paying account and the new aggregate.
+    - step: 86
+      expectation: Recheck the original approval, the paying account and the new aggregate.
+    - step: 87
+      expectation: Recheck the original approval, the paying account and the new aggregate.
+    - step: 89
+      expectation: Restore focus without issuing the new period.
+    - step: 90
+      expectation: No authority was issued.
+    results:
+    - 41
+    - 42
+    - 43
+    - 44
+    - 45
+    - 46
+    - 48
+    - 49
+    - 50
+    - 51
+    - 52
+    - 53
+    - 56
+    - 58
+    - 59
+    - 60
+    - 61
+    - 62
+    - 63
+    - 64
+    - 65
+    - 66
+    - 67
+    - 68
+    - 70
+    - 72
+    - 74
+    - 76
+    - 79
+    - 80
+    - 81
+    - 82
+    - 83
+    - 84
+    - 85
+    - 86
+    - 87
+    - 89
+    - 90
+  - id: R3
+    requirement: A missing receipt requires a fresh budget inspection.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 91
+    - 94
+    - 101
+    checkpoints:
+    - step: 92
+      expectation: Review the new request again.
+    - step: 93
+      expectation: Retain the same verified predecessor after cancellation.
+    - step: 95
+      expectation: The browser cannot confirm a durable rollover.
+    - step: 96
+      expectation: Treat a missing reply as unknown.
+    - step: 97
+      expectation: Do not repeat a possibly committed decision.
+    - step: 98
+      expectation: An example cannot issue authority.
+    - step: 99
+      expectation: Do not trust the old balance.
+    - step: 100
+      expectation: Return to the original budget.
+    - step: 102
+      expectation: A new read can inspect this account again.
+    - step: 103
+      expectation: Only verified evidence can renew the budget.
+    results:
+    - 92
+    - 93
+    - 95
+    - 96
+    - 97
+    - 98
+    - 99
+    - 100
+    - 102
+    - 103
+  - id: R4
+    requirement: Neither a pending charge nor a different ordinary run can imply the prior restricted approval.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    actions:
+    - 104
+    - 106
+    - 108
+    - 109
+    - 111
+    - 113
+    - 119
+    - 121
+    - 123
+    - 124
+    - 126
+    - 128
+    checkpoints:
+    - step: 105
+      expectation: The isolated profile has loaded.
+    - step: 107
+      expectation: The original task is available.
+    - step: 110
+      expectation: The original run has its own budget.
+    - step: 112
+      expectation: Disjoint periods may be inspected separately.
+    - step: 114
+      expectation: The comparison covers both participants.
+    - step: 115
+      expectation: The expired participant is separately labelled.
+    - step: 116
+      expectation: An expired participant cannot create or remove a new ceiling.
+    - step: 117
+      expectation: A pending turn also protects the current participant.
+    - step: 118
+      expectation: An unresolved turn freezes the continuation.
+    - step: 120
+      expectation: The isolated profile has loaded.
+    - step: 122
+      expectation: The original task is available.
+    - step: 125
+      expectation: The original run has its own budget.
+    - step: 127
+      expectation: Disjoint periods may be inspected separately.
+    - step: 129
+      expectation: The comparison covers both participants.
+    - step: 130
+      expectation: The expired participant is separately labelled.
+    - step: 131
+      expectation: An expired participant cannot create or remove a new ceiling.
+    - step: 132
+      expectation: An ordinary expired run does not have a previous restricted approval.
+    - step: 133
+      expectation: Preserve the original multiple account decision.
+    - step: 134
+      expectation: Keep the original owner view stable.
+    results:
+    - 105
+    - 107
+    - 110
+    - 112
+    - 114
+    - 115
+    - 116
+    - 117
+    - 118
+    - 120
+    - 122
+    - 125
+    - 127
+    - 129
+    - 130
+    - 131
+    - 132
+    - 133
+    - 134
+  visual:
+  - check: Inspect the entire prior approval and each dollar value
+    method: manual
+    reason: Use both languages, themes, font size endpoints, keyboard and IME. Verify the return to the actual source button.
+  native:
+  - check: Verify independent rollover of one original paying account
+    method: external
+    reason: Prove that one approved account paid for a first restricted cycle. Verify one and multiple settled turns, exact audit
+      identity, approval and current login. Inspect both the original and the next closed period and verify a subsequent managed
+      reservation.
+  - check: Verify independent rollover of one original paying account
+    method: external
+    reason: Withdraw the original approval during inspection, change the source account or period, cancel reading, change the main
+      window and lock the Vault. Check the ledger and reject missing or changed predecessor evidence without updating the limit
+      or retrying an uncertain write.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-KEY-01
+- UI-PAT-06

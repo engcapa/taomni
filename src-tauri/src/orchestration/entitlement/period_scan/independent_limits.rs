@@ -182,6 +182,7 @@ pub(super) fn current_member(
     contribution: &super::funding::Contributions,
     row: &Value,
     now: i64,
+    predecessor: Option<&str>,
 ) -> Result<(
     crate::orchestration::budget_cycles::restricted::Member,
     String,
@@ -190,7 +191,13 @@ pub(super) fn current_member(
 )> {
     let who = Participant::active(row)?;
     let identity = &contribution.identity;
-    if row["state"] != "running" {
+    if row["state"]
+        != (if predecessor.is_some() {
+            "current"
+        } else {
+            "running"
+        })
+    {
         return Err(changed());
     }
     let (entry, paid) =
@@ -229,6 +236,16 @@ pub(super) fn current_member(
             closing,
             &contribution.turns,
             issued,
+            now,
+        )?;
+    }
+    if let Some(review) = predecessor {
+        member.verify_predecessor(
+            s,
+            &format!("run:{run}"),
+            entry.scope(),
+            closing,
+            review,
             now,
         )?;
     }

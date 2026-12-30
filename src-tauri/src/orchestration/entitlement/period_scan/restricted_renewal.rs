@@ -1,7 +1,7 @@
 //! Rebuild a single, local run cycle when a former contributor no longer
 //! has a current issuer report. No participant may be silently dropped.
 use super::{
-    AccountMode, Batch, COMMAND, Intent, Lease, MAX, OrchestrationService, Result, Snapshot, Stamp,
+    AccountMode, Batch, COMMAND, Intent, Lease, OrchestrationService, Result, Snapshot, Stamp,
     Subject, changed, fingerprint, invalid, limits, now_ms,
 };
 use crate::orchestration::{
@@ -71,6 +71,13 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         renewal_review: String,
         terms: Terms,
     },
+    Recheck {
+        run_id: String,
+        scope_key: String,
+        renewal_review: String,
+        previous_funding: String,
+        terms: Terms,
+    },
     Advance {
         ticket: String,
         checked: usize,
@@ -84,10 +91,19 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         scope_key: String,
         renewal_review: String,
         terms: Terms,
+        #[serde(default, deserialize_with = "present_review")]
+        previous_funding: Option<String>,
         consents: Vec<Consent>,
         confirmed: bool,
         restrict_dispatch: bool,
     },
+}
+
+// An explicitly null approval must not be treated as a new review.
+fn present_review<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<String>, D::Error> {
+    String::deserialize(d).map(Some)
 }
 
 pub(in super::super::super) enum Phase {
@@ -100,6 +116,7 @@ pub(in super::super::super) struct Offer {
     initial: Stamp,
     terms: Terms,
     previous: i64,
+    predecessor: Option<String>,
     until: i64,
     members: Vec<Member>,
     scopes: Vec<String>,
@@ -125,18 +142,28 @@ impl Offer {
             .as_i64()
             .filter(|t| *t > 0 && *t <= now)
             .ok_or_else(changed)?;
+        let predecessor = view
+            .get("previousFunding")
+            .map(|v| v.as_str().ok_or_else(changed))
+            .transpose()?;
         if snapshot.version != snapshot.initial
             || view["ambiguous"] != false
             || view["gap"] != false
             || view["frozen"] != false
-            || view["allCurrent"] != false
+            || view["allCurrent"] != predecessor.is_some()
             || view["asOfMs"].as_i64().is_none_or(|at| at > now)
         {
             return Err(changed());
         }
         let rows = view["accounts"]
             .as_array()
-            .filter(|a| (2..=8).contains(&a.len()))
+            .filter(|a| {
+                if predecessor.is_some() {
+                    a.len() == 1
+                } else {
+                    (2..=8).contains(&a.len())
+                }
+            })
             .ok_or_else(changed)?;
         let s = owner.store_guard()?;
         lease.check(owner)?;
@@ -166,7 +193,7 @@ impl Offer {
                 continue;
             }
             let (member, limit_nano, reset_at_ms, account_scope) =
-                limits::current_member(&s, run_id, previous, contribution, row, now)?;
+                limits::current_member(&s, run_id, previous, contribution, row, now, predecessor)?;
             let available = member.capacity()?;
             total = total.checked_add(available).ok_or_else(invalid)?;
             until = until.min(reset_at_ms);
@@ -193,7 +220,7 @@ impl Offer {
             members.push(member);
         }
         if members.is_empty()
-            || members.len() == rows.len()
+            || (members.len() == rows.len()) != predecessor.is_some()
             || limit > total
             || terms.reset_at_ms > until
         {
@@ -218,6 +245,7 @@ impl Offer {
             initial: snapshot.initial,
             terms,
             previous,
+            predecessor: predecessor.map(str::to_owned),
             until,
             members,
             scopes,
@@ -228,7 +256,7 @@ impl Offer {
 
     fn approved(&self, op: &Operation) -> bool {
         matches!(op,Operation::Confirm{scope_key,renewal_review,terms,consents,confirmed:true,
-              restrict_dispatch:true,review,..} if scope_key==&self.intent.scope && renewal_review==&self.intent.renewal
+              restrict_dispatch:true,review, previous_funding,..} if previous_funding==&self.predecessor && scope_key==&self.intent.scope && renewal_review==&self.intent.renewal
               && terms==&self.terms && consents==&self.consents && review==&self.review)
     }
 
@@ -241,8 +269,13 @@ impl Offer {
     }
 
     fn commit(self, owner: &OrchestrationService, lease: &Lease) -> Result<Value> {
-        let mut scan = Batch::start(owner, lease, self.intent.clone(), None)?;
-        if !(2..=MAX).contains(&scan.job.total) {
+        let mut scan = Batch::review(
+            owner,
+            lease,
+            self.intent.clone(),
+            self.predecessor.as_deref(),
+        )?;
+        if !scan.valid_total() {
             return Err(changed());
         }
         while scan.job.checked < scan.job.total {
@@ -259,6 +292,7 @@ impl Offer {
             &snapshot,
         )?;
         if fresh.review != self.review
+            || self.predecessor != fresh.predecessor
             || self.members != fresh.members
             || self.scopes != fresh.scopes
             || self.consents != fresh.consents
@@ -282,6 +316,13 @@ impl Offer {
                 || fresh.intent.context(owner, lease).resolve(s)?.0 != fresh.previous
             {
                 return Err(changed());
+            }
+            if let Some(review) = &fresh.predecessor {
+                let ([member], [account]) = (fresh.members.as_slice(), fresh.scopes.as_slice())
+                else {
+                    return Err(changed());
+                };
+                member.verify_predecessor(s, scope, account, fresh.previous, review, now)?;
             }
             let human = AuthenticatedPrincipal::desktop_human("main", now);
             let funding = Funding::new(
@@ -316,11 +357,13 @@ impl Offer {
             {
                 return Err(changed());
             }
-            Ok(
-                json!({"status":"applied","ticket":lease.id,"review":fresh.review,"scopeKey":scope,
+            let mut receipt = json!({"status":"applied","ticket":lease.id,"review":fresh.review,"scopeKey":scope,
                 "renewalReview":fresh.intent.renewal,"terms":fresh.terms,"consents":fresh.consents,
-                "operationId":operation,"budget":current}),
-            )
+                "operationId":operation,"budget":current});
+            if let Some(previous) = fresh.predecessor {
+                receipt["previousFunding"] = json!(previous);
+            }
+            Ok(receipt)
         })
     }
 }
@@ -362,7 +405,20 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
             scope_key,
             renewal_review,
             terms,
+        }
+        | Operation::Recheck {
+            run_id,
+            scope_key,
+            renewal_review,
+            terms,
+            ..
         } => {
+            let previous = match operation {
+                Operation::Recheck {
+                    previous_funding, ..
+                } => Some(previous_funding.as_str()),
+                _ => None,
+            };
             if scope_key != &format!("run:{run_id}") || run_id.contains('|') || run_id == "*" {
                 return Err(invalid());
             }
@@ -380,7 +436,7 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
                 let _guard = owner.authority_guard(COMMAND, epoch)?;
                 queue.begin(epoch)?
             };
-            let batch = Batch::start(owner, &lease, intent, None).map(|b| (b, terms.clone()));
+            let batch = Batch::review(owner, &lease, intent, previous).map(|b| (b, terms.clone()));
             (lease, batch)
         }
         Operation::Advance { ticket, checked } => {
@@ -402,7 +458,7 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
         let (batch, terms) = result?;
         lease.check(owner)?;
         terms.check(now_ms())?;
-        if !(2..=MAX).contains(&batch.job.total) {
+        if !batch.valid_total() {
             return Err(changed());
         }
         if batch.job.checked < batch.job.total {

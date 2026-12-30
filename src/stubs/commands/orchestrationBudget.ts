@@ -27,6 +27,8 @@ function seedBudget(target = scopeKey) {
     renewalReview: (target === scopeKey ? "1" : target === compositeKey ? "2" : target === accountKey ? "9" : target === triggerScopeKey ? "3"
       : target === retiredScope ? "7" : target === webhookScope ? "8" : "4").repeat(64),
     resetAtMs: expiredAt,
+    ...(typeof window !== "undefined" && target === scopeKey && new URLSearchParams(window.location.search).has("continuation")
+      ? { restrictedFunding: { accounts: 1, resetAtMs: expiredAt, review: "6".repeat(64) } } : {}),
     limitNano: "2000000000",
     warned80: true,
     settledNano: "1000000000",

@@ -19,6 +19,7 @@ type Page = PeriodProgress & Omit<IndependentTarget, "runId"> & {
   status: string; target: { runId: string }; terms: Terms; limit: number;
 };
 type Receipt<T> = Pick<RestrictedReview, "review" | "terms" | "ticket" | "consents"> & {
+  previousFunding?: string;
   status: "applied"; operationId: string; scopeKey: string; renewalReview: string; budget: T;
 };
 type Outcome = { progress: PeriodProgress; offer?: RestrictedReview };
@@ -29,6 +30,10 @@ const future = (n: number) => Number.isSafeInteger(n) && Date.now() < n && n <= 
 const same = (a: Terms, b: Terms) => fields(a, 2) && a.limitNano === b.limitNano && a.resetAtMs === b.resetAtMs;
 
 export function eligibleForRebuild(e: IndependentEvidence) {
+  if (e.previousFunding !== undefined) {
+    return digest(e.previousFunding) && e.allCurrent && !e.gap && !e.frozen && !e.ambiguous
+      && e.accounts.length === 1 && e.accounts[0].current && e.accounts[0].state === "current";
+  }
   return !e.gap && !e.frozen && !e.ambiguous && !e.allCurrent && e.accounts.some((a) => !a.current)
     && e.accounts.some((a) => a.current) && e.accounts.every((a) => a.state === (a.current ? "running" : "ended"));
 }
@@ -51,7 +56,7 @@ function identical(a: unknown, b: unknown): boolean {
 }
 
 function permitted(source: Rebuild, value: RestrictedReview) {
-  if (!uuid(value.ticket) || !digest(value.review) || !same(value.terms, source.terms)
+  if (!uuid(value.ticket) || !digest(value.review) || value.review === source.evidence.previousFunding || !same(value.terms, source.terms)
     || !future(value.validUntilMs) || !future(value.expiresAtMs)
     || !Array.isArray(value.consents) || value.consents.length !== source.evidence.accounts.length) return false;
   let total = 0n;
@@ -66,6 +71,7 @@ function permitted(source: Rebuild, value: RestrictedReview) {
       if (row.type !== "exclude" || !fields(row, 3)) return false;
       continue;
     }
+    if (source.evidence.previousFunding && row.type !== "continue") return false;
     if ((row.type !== "include" && row.type !== "continue") || !nano(row.limitNano) || !future(row.resetAtMs)
       || row.resetAtMs > account.reports.at(-1)!.endMs || row.resetAtMs < source.terms.resetAtMs) return false;
     earliest = Math.min(earliest, row.resetAtMs);
@@ -107,15 +113,17 @@ export async function cancelRestricted(generation: string, ticket: string) {
 export async function inspectRestricted(generation: string, source: Rebuild, previous?: PeriodProgress): Promise<Outcome> {
   if (!generation || !validSource(source)) throw new Error();
   const { runId, scopeKey, renewalReview, terms, evidence } = source;
+  const prior = evidence.previousFunding;
   const r = await request<Page & IndependentEvidence & RestrictedReview>(generation, previous
     ? { type: "advance", ticket: previous.ticket, checked: previous.checked }
-    : { type: "begin", runId, scopeKey, renewalReview, terms });
+    : prior ? { type: "recheck", runId, scopeKey, renewalReview, terms, previousFunding: prior }
+      : { type: "begin", runId, scopeKey, renewalReview, terms });
   if (!r || !samePeriodTarget(r.target, source) || r.scopeKey !== scopeKey || r.renewalReview !== renewalReview
     || r.resetAtMs !== source.resetAtMs || r.limit !== PERIOD_LIMIT || r.turns !== source.turns
-    || r.turns < 2 || !same(r.terms, terms)) throw new Error();
+    || r.turns < (prior ? 1 : 2) || !same(r.terms, terms)) throw new Error();
   const progress = checkedProgress(r, previous);
   if (r.status === "scanning" && r.checked < r.turns && fields(r, 11)) return { progress };
-  if (!previous || r.status !== "review" || !fields(r, 21) || r.checked !== r.turns || r.asOfMs < evidence.asOfMs
+  if (!previous || r.status !== "review" || !fields(r, prior ? 22 : 21) || r.previousFunding !== prior || r.checked !== r.turns || r.asOfMs < evidence.asOfMs
     || !validIndependentEvidence(r, source.resetAtMs, r.turns) || !eligibleForRebuild(r)
     || !identical(evidence.comparison, r.comparison) || !identical(evidence.accounts, r.accounts)
     || !permitted(source, r)) throw new Error();
@@ -126,10 +134,12 @@ export async function confirmRestricted<T>(generation: string, source: Rebuild, 
   if (!generation || !validSource(source) || !permitted(source, offer)) throw new Error();
   const { ticket, terms, review, consents } = offer;
   const { scopeKey, renewalReview } = source;
+  const previousFunding = source.evidence.previousFunding;
   const r = await request<Receipt<T>>(generation, {
     type: "confirm", ticket, terms, review, consents, scopeKey, renewalReview, confirmed: true, restrictDispatch: true,
+    ...(previousFunding ? { previousFunding } : {}),
   });
-  if (!fields(r, 9) || r.status !== "applied" || !uuid(r.operationId) || r.operationId === ticket || r.ticket !== ticket
+  if (!fields(r, previousFunding ? 10 : 9) || r.previousFunding !== previousFunding || r.status !== "applied" || !uuid(r.operationId) || r.operationId === ticket || r.ticket !== ticket
     || r.review !== review || r.scopeKey !== scopeKey || r.renewalReview !== renewalReview
     || !same(r.terms, terms) || !identical(consents, r.consents) || !future(terms.resetAtMs)) throw new Error();
   return { id: r.operationId, budget: r.budget };

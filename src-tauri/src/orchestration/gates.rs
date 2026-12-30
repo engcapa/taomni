@@ -320,6 +320,7 @@ impl OrchestrationStore {
                 "billing.independentPeriods".into(),
                 "billing.independentLimit".into(),
                 "billing.restrictedRenewal".into(),
+                "billing.restrictedContinuation".into(),
                 "billing.periodRollover".into(),
                 "billing.accountRollover".into(),
                 "billing.accountRunsRollover".into(),

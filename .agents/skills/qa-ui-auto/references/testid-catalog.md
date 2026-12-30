@@ -3980,6 +3980,7 @@
 - `[data-testid="fleet-direct-lapsed"]` — display [optional] — F-WS-6.fleet-direct-lapsed
 - `[data-testid="fleet-direct-switch"]` — interactive [optional] — F-WS-6.fleet-direct-switch
 - `[data-testid="fleet-limited-active"]` — display [optional] — F-WS-6.fleet-limited-active
+- `[data-testid="fleet-limited-recheck"]` — interactive [optional] — F-WS-6.fleet-limited-recheck
 - `[data-testid="fleet-limited-open"]` — interactive [optional] — F-WS-6.fleet-limited-open
 - `[data-testid="fleet-limited-editor"]` — display [optional] — F-WS-6.fleet-limited-editor
 - `[data-testid="fleet-limited-amount"]` — interactive [optional] — F-WS-6.fleet-limited-amount

@@ -1,4 +1,7 @@
 export const directLimitEN = {
+  limitedRecheck: "Check the original paying account",
+  limitedPriorVerified: "The same account funded the last restricted period. Only its unused balance can fund this run again. The account limit stays unchanged. Previous approval {review}",
+  limitedNext: "Review another period for this account",
   limitedStart: "Review a run budget for the remaining accounts",
   limitedAmount: "Total run limit for the new period (USD)",
   limitedHint: "Use up to nine decimal places and a future local time. The earliest current report ends {time}. The run must also end by each local account deadline and stay within the sum of the remaining local limits.",
@@ -51,6 +54,9 @@ export const directLimitEN = {
 };
 
 export const directLimitZHCN: typeof directLimitEN = {
+  limitedRecheck: "核对上期原出资账户",
+  limitedPriorVerified: "上期由该账户单独出资。本次只能用剩余额度继续为本运行出资，原账户限额不变。上次批准记录 {review}",
+  limitedNext: "用本账户余额核对下一期",
   limitedStart: "用其余账户核对新一期运行预算",
   limitedAmount: "新一期运行总限额（美元）",
   limitedHint: "金额最多保留九位小数，请填写未来的本地时间。当前报告中最早于 {time} 到期。运行截止时间还须在每户的本机期限内，金额不得超过各户剩余限额之和。",

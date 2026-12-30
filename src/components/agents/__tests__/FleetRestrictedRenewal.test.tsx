@@ -311,3 +311,99 @@ it("will not turn a partial limit into a fresh one after the confirmation receip
   expect(writes()).toHaveLength(1);
   expect(el("budget-read")).toHaveFocus();
 });
+
+const continued = paid + "&continuation=1";
+const previousReview = "6".repeat(64);
+
+async function nextAccount() {
+  await entry(continued);
+  expect(el("limited-recheck")).toBeEnabled();
+  click("limited-recheck");
+  await waitFor(() => expect(el("independent-result")).toHaveTextContent(previousReview));
+  expect(el("independent-result")).toHaveTextContent("The same account funded the last restricted period");
+  expect(el("independent-result")).not.toHaveTextContent("Exclude");
+  absent("direct-open-1");
+  absent("independent-open");
+  click("limited-open");
+  edit("limited-amount", "3.000000001");
+  edit("limited-end", deadline);
+  click("limited-review");
+  await ready("limited-summary");
+  expect(el("limited-editor")).toHaveTextContent("Billed turns checked 1");
+  expect(el("limited-editor")).toHaveTextContent("Only USD 3.000000001 remains");
+  absent("limited-member-2");
+}
+
+async function consentNext() {
+  await nextAccount();
+  expect(el("limited-member-1")).toHaveFocus();
+  click("limited-member-1");
+  expect(el("limited-apply")).toBeDisabled();
+  click("limited-agree");
+  click("limited-apply");
+  const dialog = await screen.findByTestId("confirm-dialog-message");
+  expect(dialog).toHaveTextContent(previousReview);
+  expect(dialog).toHaveTextContent("Original limit USD 4.000000001");
+  expect(dialog).toHaveTextContent("Settled USD 1");
+  expect(writes()).toHaveLength(0);
+}
+
+it("binds the previous approval on both reads and on the one new request", async () => {
+  await consentNext();
+  const checks = invoke.mock.calls.flatMap(([, args]) =>
+    args?.request?.action?.operation?.type === "recheck" ? [args.request.action] : []);
+  expect(checks.map((a) => a.type)).toEqual(["independentPeriods", "restrictedRenewal"]);
+  expect(checks.every((a) => a.operation.previousFunding === previousReview)).toBe(true);
+  invoke.mockImplementationOnce(async (_, { request }) => ({
+    generation: request.generation, result: { ...acknowledgement(request.action.operation), previousFunding: previousReview },
+  }));
+  await act(async () => { fireEvent.click(confirm()); });
+  expect(writes()).toHaveLength(1);
+  expect(writes()[0].previousFunding).toBe(previousReview);
+  expect(writes()[0].consents).toHaveLength(1);
+  expect(writes()[0].consents[0].type).toBe("continue");
+  expect(await ready("limited-active")).toHaveTextContent("1 approved");
+  absent("limited-recheck");
+});
+
+it.each(["lost", "foreign"])("does not reuse a %s predecessor after the new period has been submitted", async (mode) => {
+  await consentNext();
+  invoke.mockImplementationOnce(async (_, { request }) => ({
+    generation: request.generation, result: { ...acknowledgement(request.action.operation),
+      ...(mode === "foreign" ? { previousFunding: "7".repeat(64) } : {}) },
+  }));
+  await act(async () => { fireEvent.click(confirm()); });
+  await ready("tools-error");
+  expect(writes()).toHaveLength(1);
+  absent("limited-active");
+  absent("limited-apply");
+  expect(el("budget-read")).toHaveFocus();
+});
+
+it("never proposes an unspent cap against an active predecessor or substitutes its identity", async () => {
+  await entry(continued);
+  invoke.mockImplementation(async (cmd, args) => {
+    const r = await invokeOrchestration(cmd, args) as { result?: Record<string, unknown> };
+    if (r.result?.status === "compared") r.result.previousFunding = "4".repeat(64);
+    return r;
+  });
+  click("limited-recheck");
+  await ready("independent-error");
+  absent("limited-open");
+  expect(writes()).toHaveLength(0);
+});
+
+it("releases the continuation editor and the active decision when the capability disappears", async () => {
+  await consentNext();
+  act(() => fleet.setState({ capabilities: fleet.getState().capabilities.filter((s) => s !== "billing.restrictedContinuation") }));
+  await waitFor(() => expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull());
+  absent("limited-recheck");
+  absent("limited-apply");
+  expect(writes()).toHaveLength(0);
+});
+
+it("does not offer a previous-payor review without the matching original restriction", async () => {
+  await entry(paid);
+  absent("limited-recheck");
+  expect(el("limited-open")).toBeEnabled();
+});

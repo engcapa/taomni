@@ -17,6 +17,8 @@ use uuid::Uuid;
 
 #[path = "restricted_opening.rs"]
 mod opening;
+#[path = "restricted_predecessor.rs"]
+mod predecessor;
 
 type Result<T> = std::result::Result<T, OrchestrationError>;
 fn reset_required() -> OrchestrationError {

@@ -114,6 +114,7 @@ export function FleetRestrictedRenewal({ generation, source, prior, evidence, tu
 
   async function inspect(from?: PeriodProgress) {
     if (started.current || expired || !valid || !live() || document.hidden
+      || (evidence.previousFunding && prior.restrictedFunding?.review !== evidence.previousFunding)
       || (from ? stage.step !== "paused" || ticket.current !== from.ticket : !draft)) return;
     const selected = { ...source, terms: { limitNano, resetAtMs }, turns, evidence };
     const id = ++sequence.current;
@@ -163,6 +164,8 @@ export function FleetRestrictedRenewal({ generation, source, prior, evidence, tu
     });
   }
 
+  const earlier = evidence.previousFunding
+    ? t("orchestration.limitedPriorVerified", { review: evidence.previousFunding }) : "";
   const summary = offer ? t("orchestration.limitedTotal", {
     amount: usd(offer.terms.limitNano), end: time(offer.terms.resetAtMs), run: source.runId,
   }) : "";
@@ -176,7 +179,7 @@ export function FleetRestrictedRenewal({ generation, source, prior, evidence, tu
     try {
       const yes = await confirmAppDialog({
         title: t("orchestration.limitedApply"), confirmLabel: t("orchestration.limitedApply"), danger: true,
-        signal: control.signal, message: [summary, ...decision(offer), t("orchestration.limitedWarning")].join("\n\n"),
+        signal: control.signal, message: [summary, earlier, ...decision(offer), t("orchestration.limitedWarning")].filter(Boolean).join("\n\n"),
       });
       if (!yes || !current(id) || document.hidden || control.signal.aborted || Date.now() >= deadline) return;
       writing.current = true;

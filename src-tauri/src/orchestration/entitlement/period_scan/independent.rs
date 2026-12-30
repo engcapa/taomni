@@ -35,6 +35,12 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         scope_key: String,
         renewal_review: String,
     },
+    Recheck {
+        run_id: String,
+        scope_key: String,
+        renewal_review: String,
+        previous_funding: String,
+    },
     Advance {
         ticket: String,
         checked: usize,
@@ -64,6 +70,7 @@ pub(in super::super) struct Choices {
 pub(in super::super) struct Batch {
     job: Job,
     funding: Funding,
+    predecessor: Option<String>,
     direct: [u8; 32],
     selection: Option<(String, [u8; 32])>,
 }
@@ -89,7 +96,33 @@ impl Batch {
             job,
             selection,
             funding: Funding::default(),
+            predecessor: None,
         }))
+    }
+
+    fn review(
+        owner: &OrchestrationService,
+        lease: &Lease,
+        intent: Intent,
+        predecessor: Option<&str>,
+    ) -> Result<Box<Self>> {
+        let mut batch = Self::start(owner, lease, intent, None)?;
+        if let Some(review) = predecessor {
+            if review.len() != 64
+                || !review
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+            {
+                return Err(invalid());
+            }
+            batch.predecessor = Some(review.to_owned());
+        }
+        Ok(batch)
+    }
+
+    fn valid_total(&self) -> bool {
+        let min = if self.predecessor.is_some() { 1 } else { 2 };
+        (min..=MAX).contains(&self.job.total)
     }
 
     fn advance(&mut self, owner: &OrchestrationService, lease: &Lease) -> Result<bool> {
@@ -105,15 +138,21 @@ impl Batch {
         lease: &Lease,
         intent: &Intent,
     ) -> Result<Snapshot> {
-        let mut view = Snapshot::capture(self.job, self.funding, self.direct, owner, lease)?;
+        let mut view = Snapshot::capture(
+            self.job,
+            self.funding,
+            self.direct,
+            owner,
+            lease,
+            self.predecessor.as_deref(),
+        )?;
         for _ in 0..2 {
             if view.initial == view.version {
                 return Ok(view);
             }
-            let mut replay = Self::start(owner, lease, intent.clone(), None)?;
-            if !(2..=MAX).contains(&replay.job.total)
-                || replay.job.initial.authorities != view.initial.authorities
-            {
+            let mut replay =
+                Self::review(owner, lease, intent.clone(), self.predecessor.as_deref())?;
+            if !replay.valid_total() || replay.job.initial.authorities != view.initial.authorities {
                 return Err(changed());
             }
             while replay.job.checked < replay.job.total {
@@ -121,7 +160,14 @@ impl Batch {
                     return Err(changed());
                 }
             }
-            let fresh = Snapshot::capture(replay.job, replay.funding, replay.direct, owner, lease)?;
+            let fresh = Snapshot::capture(
+                replay.job,
+                replay.funding,
+                replay.direct,
+                owner,
+                lease,
+                replay.predecessor.as_deref(),
+            )?;
             if fresh.proof != view.proof {
                 return Err(changed());
             }
@@ -231,7 +277,19 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
             run_id,
             scope_key,
             renewal_review,
+        }
+        | Operation::Recheck {
+            run_id,
+            scope_key,
+            renewal_review,
+            ..
         } => {
+            let previous = match operation {
+                Operation::Recheck {
+                    previous_funding, ..
+                } => Some(previous_funding.as_str()),
+                _ => None,
+            };
             if scope_key != &format!("run:{run_id}") {
                 return Err(invalid());
             }
@@ -248,7 +306,7 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
                 scope: scope_key.clone(),
                 renewal: renewal_review.clone(),
             };
-            let batch = Batch::start(owner, &lease, intent, None).map(|job| (job, true));
+            let batch = Batch::review(owner, &lease, intent, previous).map(|job| (job, true));
             (lease, batch)
         }
         Operation::Advance { ticket, checked } => {
@@ -298,8 +356,8 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
         lease.check(owner)?;
         let job = &batch.job;
         if !available
-            || !(2..=MAX).contains(&job.total)
-            || job.checked == job.total && !batch.funding.multiple()
+            || !batch.valid_total()
+            || job.checked == job.total && batch.predecessor.is_none() && !batch.funding.multiple()
         {
             let _guard = owner.authority_guard(COMMAND, epoch)?;
             if batch.selection.is_some() || !queue.remove(&lease.id, epoch) {

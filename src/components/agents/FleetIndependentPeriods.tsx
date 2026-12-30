@@ -32,7 +32,7 @@ type Props = {
   onRenewed: (result?: { budget: Budget; id: string }) => void;
 };
 
-type State = { phase: "busy" | "paused"; progress?: PeriodProgress; choice?: IndependentChoice }
+type State = { phase: "busy" | "paused"; progress?: PeriodProgress; choice?: IndependentChoice; previous?: string }
   | { phase: "compared"; progress: PeriodProgress; evidence: IndependentEvidence; selected?: string; limitAccount?: string; rebuild?: boolean }
   | { phase: "absent" | "limit"; turns: number }
   | { phase: "error" | "stopped" };
@@ -81,11 +81,13 @@ function History({ evidence, selected, onChoose, onLimit }: {
 }) {
   const t = useT();
   return <div className="space-y-2 tabular-nums" data-testid="fleet-independent-result">
-    <p role="status">{t(evidence.gap ? "orchestration.independentGap" : evidence.allCurrent
-      ? "orchestration.independentTogether" : "orchestration.independentSeparate", { time: utc(evidence.asOfMs) })}</p>
+    {evidence.previousFunding ? <p role="status">{t("orchestration.limitedPriorVerified", {
+      review: evidence.previousFunding,
+    })}</p> : <p role="status">{t(evidence.gap ? "orchestration.independentGap" : evidence.allCurrent
+      ? "orchestration.independentTogether" : "orchestration.independentSeparate", { time: utc(evidence.asOfMs) })}</p>}
     {evidence.frozen && <p>{t("orchestration.independentFrozen")}</p>}
     {evidence.ambiguous && <p>{t("orchestration.independentAmbiguous")}</p>}
-    <p>{t("orchestration.independentRunLimit")}</p>
+    {!evidence.previousFunding && <p>{t("orchestration.independentRunLimit")}</p>}
     <ol tabIndex={0} className="max-h-72 space-y-2 overflow-y-auto" aria-label={t("orchestration.independentRead")}>
       {evidence.accounts.map((row, index) => {
         const money = (n: string) => row.currency + " " + usd(n);
@@ -141,6 +143,8 @@ export function FleetIndependentPeriods(props: Props) {
   const loading = useRef(false);
   const restore = useRef(false);
   const opener = useRef<HTMLButtonElement>(null);
+  const recheck = useRef<HTMLButtonElement>(null);
+  const previousRead = useRef<string | undefined>(undefined);
   const dismiss = useRef<HTMLButtonElement>(null);
   const expired = useDeadline(deadline(state));
   const busy = !expired && (state?.phase === "busy" || state?.phase === "paused");
@@ -148,7 +152,13 @@ export function FleetIndependentPeriods(props: Props) {
   const choice = details?.evidence.accounts.find((row) => row.reference && row.reference === details.selected);
   const progress = busy ? state.progress : undefined;
   const permitsRebuild = fleet((s) => s.capabilities.includes("billing.restrictedRenewal"));
-  const allowsRebuild = permitsRebuild && details && eligibleForRebuild(details.evidence);
+  const continues = fleet((s) => s.capabilities.includes("billing.restrictedContinuation"));
+  const prior = props.budget.restrictedFunding;
+  const eligible = permitsRebuild && continues && prior?.accounts === 1
+    && prior.resetAtMs === target.resetAtMs && !props.budget.carryReview
+    && !props.budget.actorRecoveryRequired && !props.budget.previousPeriodUnresolved ? prior.review : undefined;
+  const allowsRebuild = permitsRebuild && details && eligibleForRebuild(details.evidence)
+    && (!details.evidence.previousFunding || details.evidence.previousFunding === eligible);
   const permitsLimit = fleet((s) => s.capabilities.includes("billing.independentLimit"));
   const personal = permitsLimit && details?.evidence.accounts.find((a) => a.accountAlias === details.limitAccount);
   const available = permitsLimit && details && !details.evidence.gap && !details.evidence.frozen
@@ -170,29 +180,41 @@ export function FleetIndependentPeriods(props: Props) {
 
   useLayoutEffect(() => release, [generation, epoch, subscription]);
   useLayoutEffect(() => {
+    if (previousRead.current && previousRead.current !== eligible) {
+      previousRead.current = undefined;
+      stop();
+    }
+  }, [eligible]);
+  useLayoutEffect(() => {
     if (expired) release();
-    const node = busy ? dismiss.current : opener.current;
+    const node = busy ? dismiss.current : previousRead.current ? recheck.current : opener.current;
     if (node?.isConnected && (restore.current || (state && node.ownerDocument.activeElement === node.ownerDocument.body))) {
       restore.current = false;
       node.focus({ preventScroll: true });
     }
   }, [state, expired, busy]);
 
-  async function check(resume?: PeriodProgress, account?: IndependentAccount) {
+  async function check(resume?: PeriodProgress, account?: IndependentAccount, original?: string) {
     if (loading.current || !live(props)) return;
     if (resume && (expired || state?.phase !== "paused" || ticket.current !== resume.ticket)) return;
     if (account && (!details || account !== choice || ticket.current !== details.progress.ticket)) return;
     const selecting = account && details ? { account, progress: details.progress }
       : resume && state?.phase === "paused" ? state.choice : undefined;
-    if (!resume && !account) release();
+    const previous = resume && state?.phase === "paused" ? state.previous : original;
+    if (previous && (selecting || previous !== eligible)) return;
+    if (!resume && !account) {
+      release();
+      previousRead.current = previous;
+    }
     const stamp = ++version.current;
-    const current = () => version.current === stamp && live(props);
+    const current = () => version.current === stamp && live(props)
+      && (!previous || fleet.getState().capabilities.includes("billing.restrictedContinuation"));
     loading.current = true;
     let cursor = resume;
-    setState({ phase: "busy", progress: resume, choice: selecting });
+    setState({ phase: "busy", progress: resume, choice: selecting, previous });
     try {
       for (;;) {
-        const reply = await inspectIndependent(generation, target, cursor, selecting);
+        const reply = await inspectIndependent(generation, target, cursor, selecting, previous);
         if (!current()) {
           if ("progress" in reply) void cancelIndependent(generation, reply.progress.ticket).catch(() => {});
           return;
@@ -219,11 +241,11 @@ export function FleetIndependentPeriods(props: Props) {
           return;
         }
         if (!cursor && reply.progress.turns > 128) {
-          setState({ phase: "paused", progress: reply.progress, choice: selecting });
+          setState({ phase: "paused", progress: reply.progress, choice: selecting, previous });
           return;
         }
         cursor = reply.progress;
-        setState({ phase: "busy", progress: cursor, choice: selecting });
+        setState({ phase: "busy", progress: cursor, choice: selecting, previous });
       }
     } catch {
       if (current()) {
@@ -240,7 +262,8 @@ export function FleetIndependentPeriods(props: Props) {
       <History evidence={details.evidence} onChoose={() => {}} />
       <FleetRestrictedRenewal key={details.progress.ticket} generation={generation} source={target}
         prior={props.budget} turns={details.progress.turns} evidence={details.evidence}
-        live={() => live(props) && fleet.getState().capabilities.includes("billing.restrictedRenewal")}
+        live={() => live(props) && fleet.getState().capabilities.includes("billing.restrictedRenewal")
+          && (!details.evidence.previousFunding || fleet.getState().capabilities.includes("billing.restrictedContinuation"))}
         close={() => { release(); restore.current = true; setState(undefined); }} onRenewed={props.onRenewed} />
     </div>;
   }
@@ -261,6 +284,8 @@ export function FleetIndependentPeriods(props: Props) {
     <div className="flex flex-wrap gap-2">
       <Button ref={opener} data-testid="fleet-independent-read" disabled={busy} busy={busy && state.phase === "busy"}
         onClick={() => void check()}>{t("orchestration.independentRead")}</Button>
+      {eligible && <Button ref={recheck} data-testid="fleet-limited-recheck" disabled={busy}
+        onClick={() => void check(undefined, undefined, eligible)}>{t("orchestration.limitedRecheck")}</Button>}
       {(busy || details) && <Button ref={dismiss} data-testid="fleet-independent-dismiss" onClick={stop}>
         {t(busy ? "orchestration.periodScanStop" : "orchestration.windowsClose")}
       </Button>}
@@ -289,7 +314,7 @@ export function FleetIndependentPeriods(props: Props) {
         if (!live(props) || !fleet.getState().capabilities.includes("billing.restrictedRenewal")) return;
         release();
         setState({ ...details, selected: undefined, rebuild: true });
-      }}>{t("orchestration.limitedStart")}</Button>}
+      }}>{t(details.evidence.previousFunding ? "orchestration.limitedNext" : "orchestration.limitedStart")}</Button>}
       {details.evidence.accounts.some((row) => row.reference) && <Button data-testid="fleet-independent-open"
         disabled={!choice} onClick={() => void check(undefined, choice)}>{t("orchestration.independentOpen")}</Button>}
     </>}
