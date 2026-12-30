@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+import control_channels
 from mapped_system import Inventory
 from thread_evidence import identity, namespace, status
 import thread_evidence
@@ -150,34 +151,41 @@ def mapped_images(entries: list[str], executable: str, role: str, audit: Invento
             **audit.inspect(entries, allowed)}
 
 
-def inspect(pid: int, baseline: dict, protected_sockets: set[str], internal: set[str],
-            audit: Inventory) -> dict:
+def inspect(pid: int, baseline: dict, channels: dict[str, str], audit: Inventory, progress: dict) -> dict:
     entry = PROC / str(pid)
     start, parent, phase = identity(entry)
     require(phase not in ("Z", "X"), "exited-child")
+    progress["stage"] = "executable"
     executable = os.readlink(entry / "exe")
+    progress["stage"] = "arguments"
     arguments = read_arguments(entry, executable)
     role = arguments["role"]
+    progress["stage"] = "environment"
     variables = (entry / "environ").read_bytes().split(b"\0")
     names = {item.split(b"=", 1)[0] for item in variables}
-    links = {os.readlink(fd) for fd in (entry / "fd").iterdir()}
+    progress["stage"] = "descriptors"
+    handles = control_channels.collect(entry, channels)
+    progress["stage"] = "mappings"
     require(executable in (CLIENT, HOST), "unknown-image")
     images = mapped_images((entry / "maps").read_text().splitlines(), executable, role, audit)
+    progress["stage"] = "image-identity"
     require(os.path.samestat((entry / "exe").stat(), Path(executable).lstat()), "wrong-image")
+    progress["stage"] = "isolation"
     data = {
         "pid": pid, "start": start, "parent": parent, **arguments,
         "imageKnown": True, **images,
         "loaderOverride": any(name.startswith(b"LD_") or name in {b"PATH", b"CEF_PATH"}
                               for name in names),
-        "inheritedControl": bool(links & protected_sockets),
-        "inheritedInternal": bool(links & internal),
+        **handles,
         "controlVariable": b"TAOMNI_CEF_QA_CHANNEL" in names,
         "privatePid": namespace(entry, "pid") != baseline["pid"],
         "privateNet": namespace(entry, "net") != baseline["net"],
         "privateUser": namespace(entry, "user") != baseline["user"],
-        "fdCount": len(links), **status(entry),
+        **status(entry),
     }
+    progress["stage"] = "threads"
     data["threads"] = thread_evidence.collect(entry, data)
+    progress["stage"] = "recheck"
     require(identity(entry)[:2] == (start, parent), "changed-child")
     return data
 
@@ -193,6 +201,8 @@ def blockers(records: list[dict], baseline: dict, topology: str) -> list[str]:
     for row in records:
         role = row["role"]
         reasons.update(role + ":" + reason for reason in thread_evidence.validate(row))
+        if not control_channels.consistent(row, topology):
+            reasons.add(role + ":control-descriptors")
         if role in ("unknown", "crashpad-handler"):
             reasons.add("unclassified-role")
         if not (row["uidMatches"] and row["gidMatches"] and row["imageKnown"]
@@ -262,17 +272,18 @@ def incomplete(pid: int, start: int, error: Exception) -> dict:
     return result
 
 
-def observe(baseline: dict, sockets: set[str], topology: str, internal=frozenset()) -> dict:
+def observe(baseline: dict, channels: dict[str, str], topology: str) -> dict:
     table = processes()
     evidence, missing = [], []
     audit = Inventory()
     for pid in sorted(table):
+        progress = {"stage": "identity"}
         try:
-            row = inspect(pid, baseline, sockets, internal, audit)
+            row = inspect(pid, baseline, channels, audit, progress)
             require((row["start"], row["parent"]) == table[pid][:2], "replaced-during-observation")
             evidence.append(row)
         except (OSError, KeyError, ValueError, IndexError) as error:
-            missing.append(incomplete(pid, table[pid][0], error))
+            missing.append(incomplete(pid, table[pid][0], error) | progress)
     failures = blockers(evidence, baseline, topology)
     after = processes()
     if {k: v[:2] for k, v in table.items()} != {k: v[:2] for k, v in after.items()}:

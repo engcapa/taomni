@@ -72,6 +72,8 @@ def sample(role: str, pid: int, parent: int) -> dict:
         "systemImages": ["ld-linux-x86-64.so.2", "libc.so.6"], "otherExecutableFiles": 0,
         "inheritedControl": role == "supervisor", "inheritedInternal": role in ("browser", "supervisor"),
         "controlVariable": role in ("browser", "supervisor"),
+        "fdCount": 8, "channelsCloseOnExec": True,
+        "channelEnds": {"supervisor": ["entry", "host"], "browser": ["client"]}.get(role, []),
         "privatePid": True, "privateNet": True, "privateUser": True,
     }
 
@@ -90,7 +92,7 @@ class Sandbox(unittest.TestCase):
         self.assertFalse(check_owners(self.rows, "direct", 41))
         self.rows.pop(0)
         self.assertFalse(check_owners(self.rows, "direct", 42))
-        self.rows[0].update(parent=os.getpid(), inheritedControl=True, inheritedInternal=False)
+        self.rows[0].update(parent=os.getpid(), inheritedControl=True, inheritedInternal=False, channelEnds=["entry"])
         self.assertTrue(check_owners(self.rows, "direct", 42))
         self.assertFalse(observer.blockers(self.rows, self.baseline, "direct"))
         self.rows.append(self.rows[0])
@@ -132,7 +134,7 @@ class Sandbox(unittest.TestCase):
              patch.object(observer, "inspect", side_effect=PermissionError), \
              patch.object(observer, "incomplete", return_value={"error": "unreadable"}), \
              patch.object(observer, "loopback_only", return_value=False):
-            result = observer.observe(self.baseline, set(), "host")
+            result = observer.observe(self.baseline, {}, "host")
         self.assertEqual(len(result["gaps"]), len(table))
         self.assertTrue({"network-isolation", "process-churn", "incomplete-observation"}
                         <= set(result["blockers"]))

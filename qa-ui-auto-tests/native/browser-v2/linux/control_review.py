@@ -133,7 +133,8 @@ def process_evidence(result: dict) -> list[str]:
     topology = result["topology"]
     if topology not in ("direct", "host"):
         reasons.add("unknown-topology")
-    if topology == "host" and history["additionalSockets"] != 3:
+    if (type(history.get("additionalSockets")) is not int
+            or history["additionalSockets"] != (2 if topology == "host" else 0)):
         reasons.add("second-channel")
     if len(result["samples"]) != 3 or history["snapshots"] < 3:
         reasons.add("missing-sample")

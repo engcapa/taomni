@@ -378,3 +378,12 @@ Both C++ entries now enforce [the same order](../../qa-ui-auto-tests/native/brow
 | Update ZIP | 1,607,123,634 bytes, SHA-256 `d010ee3f959761746b680e5ca853358c2e9ff8d67974c065d8a8b525e57be359` |
 
 The first build refused a remapped system-library owner. The ordinary local user with the original UID view built the candidate and both disposable QA archives with unchanged system ownership checks. The three vendor images match the [previous candidate](#linux-gpu-early). Runtime, reproducibility, notices, admission and supervision need fresh evidence for this pin. No public signing or distribution took place.
+
+<a id="linux-distinct-channels"></a>
+## Distinct control descriptors · 2026-12-30
+
+The previous host check combined the two host sockets and the client socket in one set. A host retaining just its primary connection could satisfy both intersection tests after its internal connection closed. Duplicate descriptors were collapsed. The old receipt cannot distinguish those cases.
+
+[Endpoint accounting](../../qa-ui-auto-tests/native/browser-v2/linux/control_channels.py) identifies the entry and controller sockets at launch. Only the two new endpoints count towards the host's second connection. The host must hold its entry and host endpoints, the client only its own. In the direct layout the browser holds the entry. All other observed roles must have zero copies. Each sample counts descriptors separately, checks the kernel socket inode and close-on-exec flag, and retains only role labels and totals. The authenticated messages and process identity checks are still required. These samples cannot prove what happened between observations.
+
+A failed procfs read records the step that failed without a path or raw error. It still counts as an incomplete observation. Added Linux controls for aliasing, switched ends, loss of the second endpoint, duplicate descriptors, exec inheritance and read failures. These are QA-only process checks under V-04. No user entry or production protocol changed. Integrated verification is deferred.

@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from control_channels import INTERNAL, second_pair
 from sandbox_observer import identity, processes, read_arguments, require
 
 
@@ -36,12 +37,12 @@ class History:
     It cannot turn a partial observation into a G-CEF-01 pass.
     """
 
-    def __init__(self, clock):
+    def __init__(self, clock, primary: dict[str, str] | None = None):
         self.clock = clock
         self.observed = {}
         self.snapshots = 0
         self.failures = set()
-        self.channels = set()
+        self.channels = dict(primary or {})
         self.greatest_gap = 0
         self.last = clock.elapsed()
         self.last_roles = None
@@ -106,18 +107,10 @@ class History:
         try:
             host = Path("/proc") / str(owner)
             browser = Path("/proc") / str(candidates[0])
-            links = {os.readlink(fd) for fd in (host / "fd").iterdir()}
-            host_channels = {link for link in links if link.startswith("socket:[")}
-            require(len(host_channels) == 2, "second-channel-count")
-            names = (browser / "environ").read_bytes().split(b"\0")
-            known = [v.split(b"=", 1)[1] for v in names if v.startswith(b"TAOMNI_CEF_QA_CHANNEL=")]
-            require(len(known) == 1 and known[0].isdigit() and 3 <= int(known[0]) < 4096,
-                    "second-channel-handle")
-            client = os.readlink(browser / "fd" / str(int(known[0])))
-            require(client.startswith("socket:[") and client not in host_channels, "second-channel-socket")
+            additional = second_pair(host, browser, self.channels)
             for entry in (host, browser):
                 require(identity(entry)[:2] == table[int(entry.name)][:2], "changed-channel-owner")
-            self.channels.update((*host_channels, client))
+            self.channels.update(additional)
         except (OSError, IndexError, ValueError, KeyError):
             self.failures.add("second-channel-unverified")
 
@@ -133,5 +126,6 @@ class History:
 
     def receipt(self) -> dict:
         return {"snapshots": self.snapshots, "maxObservedGapMs": self.greatest_gap,
-                "additionalSockets": len(self.channels), "processes": list(self.observed.values()),
+                "additionalSockets": len(INTERNAL.intersection(self.channels.values())),
+                "processes": list(self.observed.values()),
                 "blockers": sorted(self.failures), "continuousObservation": False}

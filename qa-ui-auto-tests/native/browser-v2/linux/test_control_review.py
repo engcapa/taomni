@@ -21,7 +21,7 @@ def complete(host=True):
     if host:
         roles.insert(0, sample("supervisor", 40, 2))
     else:
-        roles[0].update(inheritedControl=True, inheritedInternal=False)
+        roles[0].update(inheritedControl=True, inheritedInternal=False, channelEnds=["entry"])
     events = ["accepted"] + (["engine"] if host else []) + [
         "initialized", "blank", "fixture-sent", "script", "pixels", "close-sent", "stopped", "exited",
     ]
@@ -37,7 +37,7 @@ def complete(host=True):
         "controlLimitMs": CONTROL_MS, "heartbeatLimitMs": HEARTBEAT_MS, "phase": "closed",
         "blankWindow": True, "onlyLoopback": True, "fixtureReleased": True, "exitCode": 0,
         "residueAfterCleanup": [], "residueBeforeCleanup": [], "forcedOwnerCleanup": False,
-        "history": {"additionalSockets": 3 if host else 0, "blockers": [], "snapshots": 14,
+        "history": {"additionalSockets": 2 if host else 0, "blockers": [], "snapshots": 14,
                     "continuousObservation": False, "maxObservedGapMs": 125,
                     "processes": [{"pid": row["pid"], "start": row["start"], "parent": row["parent"],
                                    "firstMs": 105, "lastMs": 352, "roleHint": row["role"],

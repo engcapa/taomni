@@ -15,6 +15,7 @@ import sys
 import tempfile
 import time
 
+from control_channels import pair
 from control_clock import Clock
 from control_history import History
 from control_review import permit_fixture as admit
@@ -100,7 +101,7 @@ def launch(topology: str, log):
     with child:
         for endpoint in (owner, child):
             endpoint.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)
-        sockets = {os.readlink(f"/proc/self/fd/{ep.fileno()}") for ep in (owner, child)}
+        sockets = pair(owner, child)
         env = {
             "HOME": str(STATE / "home"), "XDG_RUNTIME_DIR": str(STATE / "xdg"),
             "XDG_CONFIG_HOME": str(STATE / "config"), "XDG_CACHE_HOME": str(STATE / "cache"),
@@ -147,10 +148,10 @@ def startup(report, link: Link, history: History, clock: Clock, pid: int):
             history.bind_control(report["topology"], pid)
 
 
-def take_sample(report: dict, history: History, pid: int, sockets: set[str], clock: Clock):
+def take_sample(report: dict, history: History, pid: int, clock: Clock):
     history.sample()
     topology = report["topology"]
-    sample = observe(report["baseline"], sockets, topology, history.channels)
+    sample = observe(report["baseline"], history.channels, topology)
     rows = sample["roles"]
     if not check_owners(rows, topology, pid):
         sample["blockers"].append("control-owner-mismatch")
@@ -169,13 +170,13 @@ def stop(link: Link, process, clock: Clock):
     clock.mark("exited")
 
 
-def session(report, process, link: Link, sockets: set[str], clock: Clock, history: History):
+def session(report, process, link: Link, clock: Clock, history: History):
     report["phase"] = "starting"
     startup(report, link, history, clock, process.pid)
     report["phase"] = "checking"
     for number in range(3):
         clock.heartbeat(link)
-        take_sample(report, history, process.pid, sockets, clock)
+        take_sample(report, history, process.pid, clock)
         if "WAYLAND_DISPLAY" in os.environ:
             # No X11 capture, no invisible fallback and no fixture authorization
             # from a callback alone. Native surface verification is still open.
@@ -265,12 +266,12 @@ def main(topology: str):
     report = {"topology": topology, "events": [], "baseline": baseline, "samples": [],
               "frames": {}, "blankWindow": False, "forcedOwnerCleanup": False, "onlyLoopback": True}
     clock = Clock(report)
-    history = History(clock)
     with tempfile.TemporaryFile(dir=STATE) as log:
         process, link, sockets = launch(topology, log)
+        history = History(clock, sockets)
         report.update(controller=os.getpid(), owner=process.pid)
         try:
-            session(report, process, link, sockets, clock, history)
+            session(report, process, link, clock, history)
         except (ValueError, OSError, subprocess.SubprocessError) as error:
             report["failure"] = str(error)[:128] if isinstance(error, ValueError) else type(error).__name__
         finally:
