@@ -6,6 +6,7 @@ from pathlib import Path
 import stat
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from build_candidate import file_record
 import publication as tree
@@ -22,6 +23,18 @@ class Materialization(unittest.TestCase):
         self.source.write_bytes(bytes(range(256)) * 4)
         self.source.chmod(0o700)
         self.metadata = file_record(self.source)
+
+    def test_read_only_or_noexec_after_preflight_never_opens_the_destination(self):
+        self.assertEqual(tree.budget(self.stage, {"host": self.metadata}), self.metadata["bytes"])
+        for flag, reason in ((os.ST_RDONLY, "read-only"), (os.ST_NOEXEC, "noexec")):
+            with self.subTest(reason), patch.object(tree.os, "fstatvfs") as mount:
+                mount.return_value.f_flag = flag
+                with self.assertRaisesRegex(ValueError, reason):
+                    tree.copy_file(self.source, self.stage / "host", self.metadata, True)
+                with self.assertRaisesRegex(ValueError, reason):
+                    tree.publish(self.stage, self.root / "published")
+                self.assertEqual(list(self.stage.iterdir()), [])
+                self.assertFalse((self.root / "published").exists())
 
     def test_copy_is_private_fresh_and_not_a_hardlink(self):
         target = self.stage / "host"

@@ -481,3 +481,17 @@ The three existing staging faults modify an already extracted host. The 11 mater
 The controller recomputes SHA256SUMS over the actual ZIP contents and pins the size and digest before the installer runs. The same in-memory QA signer signs the initial, faulty and healthy packages. The release key must refuse them. A bad signature, read error, failed assertion or generic crash cannot stand in for the required refusal. For each case a separate Rust test process reopens the installed signed tree. Both reviewers require the original active pointer, absent new version and retained sentinel. The retry must still activate the healthy update of the same version, roll it back, verify both trees, materialize the restored code and uninstall.
 
 Run `fault_updates.py CACHE NEW_REPORT` in the isolated Linux QA checkout, then run `fault_records.py NEW_REPORT RECEIPT_SHA256` with the independently retained digest. This test does not execute the images or change Core's release key. It extends V-04 alongside TC-MODULES-006 and TC-MODULES-007. It cannot certify product update UX or production signing.
+
+<a id="linux-mounts"></a>
+## 02A · Staging on executable and writable mounts · 2026-12-30
+
+The [publication path](../../qa-ui-auto-tests/native/browser-v2/linux/publication.py) now checks the destination's write flag during preflight. It checks both execution and write flags again on the opened directory descriptor immediately before a copy or a no-replace rename. The runtime may still be **read-only during execution**. These checks apply to destinations during staging.
+
+The [mount control](../../qa-ui-auto-tests/native/browser-v2/linux/mount_controls.py) uses a private directory inside a sticky, non-executable `/run/lock` tmpfs, a separate read-only bind of another private directory and a fresh 2 MiB tmpfs in a disposable namespace. Run `python3 -B mount_controls.py` on a Linux QA host with these facilities. Unavailable mount flags fail the control. No executable is supplied.
+
+| Linux local run | Observed result |
+|---|---|
+| `linux-mounts1.log` | Budget, copy and publication on each unsuitable mount refused for the specific flag. Both original markers and empty staging directories survived. The writable retry published the expected bytes. Both private directories were removed. |
+| `linux-storage-57.log` | The existing 2 MiB control again refused 1,572,864 bytes with only 1,040,384 available. The write returned ENOSPC (28). Interruption before rename, refusal to replace a version and retry all preserved the original. |
+
+Both logs are local to `qa-ui-auto-report/_local/`. These are real filesystem controls on synthetic data. The signed installer, final image admission and application release remain separate decisions.

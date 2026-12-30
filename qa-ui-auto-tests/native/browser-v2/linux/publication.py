@@ -12,6 +12,13 @@ from distribution import regular, require
 from runtime_image import check_root
 
 
+def check_writable(flags: int) -> None:
+    # The verified image will be mounted read-only for launch. Only the
+    # staging destination and its publication parent must be writable.
+    require(not flags & os.ST_NOEXEC, "runtime mount is noexec")
+    require(not flags & os.ST_RDONLY, "runtime destination is read-only")
+
+
 @contextmanager
 def directory(root: Path):
     check_root(root, executable=True)
@@ -19,6 +26,7 @@ def directory(root: Path):
     descriptor = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
     try:
         require(os.path.samestat(snapshot, os.fstat(descriptor)), "replaced private parent")
+        check_writable(os.fstatvfs(descriptor).f_flag)
         yield descriptor
         require(os.path.samestat(snapshot, root.lstat()), "publication parent changed")
     finally:
@@ -78,5 +86,6 @@ def copy_file(source: Path, destination: Path, expected: dict, executable: bool)
 def budget(root: Path, files: dict, limit: int | None = None) -> int:
     minimum = sum(value["bytes"] for value in files.values())
     check_root(root, executable=True, needed=minimum)
+    check_writable(os.statvfs(root).f_flag)
     require(limit is None or limit >= minimum, "runtime quota too small")
     return minimum
