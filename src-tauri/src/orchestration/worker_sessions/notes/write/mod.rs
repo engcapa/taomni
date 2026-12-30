@@ -61,6 +61,11 @@ enum Command {
         version: versions::Command,
         reviewed: Option<versions::Projection>,
     },
+    VersionTimeline {
+        version: versions::Command,
+        reviewed: Option<versions::Projection>,
+        acknowledge_redo: Option<bool>,
+    },
     History {
         after: Option<String>,
     },
@@ -322,7 +327,9 @@ impl Request {
     pub(crate) fn sole_editor(&self) -> bool {
         matches!(
             &self.owner,
-            Command::Version { .. } | Command::VersionHistory { .. }
+            Command::Version { .. }
+                | Command::VersionHistory { .. }
+                | Command::VersionTimeline { .. }
         )
     }
 
@@ -350,7 +357,9 @@ impl Request {
         let _serial = slot.serial.try_lock().map_err(|_| denied())?;
         ctx.live()?;
         match &self.owner {
-            Command::Version { version } | Command::VersionHistory { version, .. }
+            Command::Version { version }
+            | Command::VersionHistory { version, .. }
+            | Command::VersionTimeline { version, .. }
                 if version.starts() =>
             {
                 slot.clear_original()
@@ -361,10 +370,25 @@ impl Request {
             _ => {}
         }
         let mut response = match self.owner {
-            Command::Version { version } => slot.version.execute(&ctx, version, false, None)?,
-            Command::VersionHistory { version, reviewed } => {
-                slot.version.execute(&ctx, version, true, reviewed)?
+            Command::Version { version } => {
+                slot.version
+                    .execute(&ctx, version, versions::Edition::Single, None, None)?
             }
+            Command::VersionHistory { version, reviewed } => {
+                slot.version
+                    .execute(&ctx, version, versions::Edition::History, reviewed, None)?
+            }
+            Command::VersionTimeline {
+                version,
+                reviewed,
+                acknowledge_redo,
+            } => slot.version.execute(
+                &ctx,
+                version,
+                versions::Edition::Timeline,
+                reviewed,
+                acknowledge_redo,
+            )?,
 
             Command::History { after } => {
                 slot.clear();

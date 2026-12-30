@@ -47,7 +47,7 @@ export async function noteOwnerFixture(args: Record<string, unknown>, state: { g
     || state.generation !== generation || !owner || Object.keys(args.request as object).length !== 3) throw new Error();
   const binding = { generation, subscriptionId };
   const book = open(state);
-  if (owner.type === "version" || owner.type === "versionHistory") {
+  if (owner.type === "version" || owner.type === "versionHistory" || owner.type === "versionTimeline") {
     book.pending = undefined;
     return noteVersionExample(args, binding, book.entries, state);
   }

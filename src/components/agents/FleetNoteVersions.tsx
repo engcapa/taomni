@@ -1,9 +1,9 @@
-import { FileClock, History } from "lucide-react";
+import { FileClock, History, Redo2 } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useLocale, useT } from "../../lib/i18n";
 import { noteBody, type NoteOwner } from "../../lib/orchestration/noteOwner";
 import {
-  applyVersion, canUndo, dismissVersion, noteVersions, openVersion, previewVersion,
+  applyVersion, canRedo, canUndo, dismissVersion, noteVersions, openVersion, previewVersion,
   type VersionMode, type VersionPage, type VersionReceipt, type VersionView,
 } from "../../lib/orchestration/noteVersion";
 import { publishNotesChange, subscribeNotesChanges } from "../../lib/notes/notesChanges";
@@ -20,6 +20,7 @@ import { NoteRetentionReview } from "./NoteRetentionReview";
 
 interface Target extends NoteOwner {
   multiple: boolean;
+  timeline?: boolean;
   epoch: number;
   opener: HTMLElement;
 }
@@ -30,6 +31,7 @@ function matches(target: Target) {
   return s.generation === target.generation && s.subscriptionId === target.subscriptionId
     && !s.loading && s.connected && s.windowLabel === "main" && s.capabilities.includes("notes.ownerVersion")
     && (!target.multiple || (s.capabilities.includes("notes.ownerHistory") && s.capabilities.includes("notes.ownerWrite")))
+    && (!target.timeline || (target.multiple && s.capabilities.includes("notes.ownerRedo")))
     && target.epoch === v.securityEpoch && v.state === "unlocked" && !v.transitionPending && !v.requiresUnlock;
 }
 
@@ -41,10 +43,11 @@ export function FleetNoteVersions() {
   const subscriptionId = fleet((s) => s.subscriptionId);
   const allowed = fleet((s) => s.windowLabel === "main" && s.connected && !s.loading && s.capabilities.includes("notes.ownerVersion"));
   const historyAllowed = fleet((s) => s.capabilities.includes("notes.ownerHistory") && s.capabilities.includes("notes.ownerWrite"));
+  const timelineAllowed = fleet((s) => s.capabilities.includes("notes.ownerRedo"));
   const [target, setTarget] = useState<Target>();
   useLayoutEffect(() => {
     if (target && !matches(target)) setTarget(undefined);
-  }, [target, epoch, unlocked, generation, subscriptionId, allowed, historyAllowed]);
+  }, [target, epoch, unlocked, generation, subscriptionId, allowed, historyAllowed, timelineAllowed]);
   if (!allowed || !generation || !subscriptionId || !unlocked) return null;
   return <>
     <IconButton data-testid="fleet-note-version-open" label={t("orchestration.noteVersionOpen")}
@@ -57,7 +60,12 @@ export function FleetNoteVersions() {
       onClick={(e) => setTarget({ epoch, generation, subscriptionId, multiple: true, opener: e.currentTarget })}>
       <History className="size-3.5" />
     </IconButton>}
-    {target && matches(target) && <Versions key={target.multiple ? "history" : "version"}
+    {historyAllowed && timelineAllowed && <IconButton data-testid="fleet-note-timeline-open" label={t("orchestration.noteTimelineOpen")}
+      className="taomni-btn px-1.5 py-1"
+      onClick={(e) => setTarget({ epoch, generation, subscriptionId, multiple: true, timeline: true, opener: e.currentTarget })}>
+      <Redo2 className="size-3.5" />
+    </IconButton>}
+    {target && matches(target) && <Versions key={target.timeline ? "timeline" : target.multiple ? "history" : "version"}
       target={target} close={() => setTarget(undefined)} />}
   </>;
 }
@@ -85,6 +93,7 @@ const states = {
 } as const;
 const kinds = {
   create: "orchestration.noteVersionCreated", update: "orchestration.noteVersionUpdated",
+  redo: "orchestration.noteTimelineRedone",
   undo: "orchestration.noteVersionRestored", archive: "orchestration.noteVersionArchived",
 } as const;
 
@@ -98,6 +107,11 @@ function Versions({ target, close }: { target: Target; close: () => void }) {
   const [draft, setDraft] = useState("");
   const [consent, setConsent] = useState(false);
   const [historyAccepted, setHistoryAccepted] = useState(false);
+  const [redoAccepted, setRedoAccepted] = useState(false);
+  const reviewed = consent && historyAccepted && (!target.timeline || redoAccepted);
+  const discardsCopies = target.timeline && (view?.retention?.evicted || view?.retention?.redo?.evicted);
+  const hasTimeline = fleet((s) => s.capabilities.includes("notes.ownerRedo")
+    && s.capabilities.includes("notes.ownerWrite") && s.capabilities.includes("notes.ownerHistory"));
   const [problem, setProblem] = useState<keyof typeof failures>();
   const [unknown, setUnknown] = useState<string>();
   const [receipt, setReceipt] = useState<VersionReceipt>();
@@ -110,7 +124,7 @@ function Versions({ target, close }: { target: Target; close: () => void }) {
   const alive = useRef(false);
   const live = () => alive.current && matches(target);
   const selected = page?.items.find((row) => row.state === "reviewable" && row.versionId === choice);
-  const withdraw = (v: VersionView) => dismissVersion(target, v.review).catch(() => undefined);
+  const withdraw = (v: VersionView) => dismissVersion(target, v.review, v).catch(() => undefined);
   const time = (n: number) => new Date(n).toLocaleString(locale);
 
   function clear() {
@@ -120,6 +134,7 @@ function Versions({ target, close }: { target: Target; close: () => void }) {
     setDraft("");
     setConsent(false);
     setHistoryAccepted(false);
+    setRedoAccepted(false);
   }
 
   useLayoutEffect(() => {
@@ -174,7 +189,7 @@ function Versions({ target, close }: { target: Target; close: () => void }) {
       const deadline = new Promise<never>((_, reject) => {
         timeout = window.setTimeout(() => reject(new Error()), Math.max(1, current.expiresAtMs + 1000 - Date.now()));
       });
-      const result = await Promise.race([applyVersion(target, current), deadline]);
+      const result = await Promise.race([applyVersion(target, current, redoAccepted), deadline]);
       if (!live()) return;
       if (!lease.held()) throw new Error();
       setReceipt(result);
@@ -212,9 +227,10 @@ function Versions({ target, close }: { target: Target; close: () => void }) {
       return;
     }
     const observed = editorGeneration();
-    const reads = action === "update" || action === "undo";
-    if (reads && (!consent || !selected || (action === "undo" && !canUndo(selected)))) return;
-    if (action === "commit" && (!consent || !historyAccepted || view?.status !== "review")) return;
+    const reads = action === "update" || action === "undo" || action === "redo";
+    if (reads && (!consent || !selected || (action === "undo" && !canUndo(selected))
+      || (action === "redo" && (!target.timeline || !canRedo(selected))))) return;
+    if (action === "commit" && (!reviewed || view?.status !== "review")) return;
     if ((reads || action === "preview" || action === "commit") && (observed === null
       || (!reads && (!view || prior.current?.view !== view || prior.current.observed !== observed
         || protectedContent(view))))) {
@@ -236,11 +252,11 @@ function Versions({ target, close }: { target: Target; close: () => void }) {
         setReceipt(undefined);
       } else if (action === "discard" && view) {
         clear();
-        await dismissVersion(target, view.review);
+        await dismissVersion(target, view.review, view);
       } else if (action === "commit" && view && observed !== null) {
         await submit(view, observed);
       } else if ((reads || action === "preview") && observed !== null) {
-        const result = reads && selected ? await openVersion(target, selected, action === "undo" ? "undo" : "update")
+        const result = reads && selected ? await openVersion(target, selected, action)
           : view ? await previewVersion(target, view, draft) : undefined;
         if (!result) throw new Error();
         if (!live() || observed !== editorGeneration() || protectedContent(result)
@@ -273,8 +289,11 @@ function Versions({ target, close }: { target: Target; close: () => void }) {
   };
 
   return (
-    <Modal title={t(target.multiple ? "orchestration.noteHistoryOpen" : "orchestration.noteVersionOpen")} testId="fleet-note-version-modal" returnFocus={target.opener}
-      initialFocus='[data-testid="fleet-note-version-history"]' onCancel={leave} closeLabel={t("orchestration.noteOwnerClose")}
+    <Modal title={t(target.timeline ? "orchestration.noteTimelineOpen"
+      : target.multiple ? "orchestration.noteHistoryOpen" : "orchestration.noteVersionOpen")}
+      testId="fleet-note-version-modal" returnFocus={target.opener}
+      initialFocus='[data-testid="fleet-note-version-history"]' onCancel={leave}
+      closeLabel={target.timeline ? undefined : t("orchestration.noteOwnerClose")}
       footer={<div className="flex flex-wrap gap-2">
         <Button data-testid="fleet-note-version-close" ref={cancel} disabled={pending === "commit"} onClick={leave}>
           {t("orchestration.noteOwnerClose")}
@@ -286,9 +305,10 @@ function Versions({ target, close }: { target: Target; close: () => void }) {
             <Button variant="primary" data-testid="fleet-note-version-preview" disabled={!!pending}
               busy={pending === "preview"} onClick={() => void act("preview")}>{t("orchestration.noteVersionPreview")}</Button>
           ) : (
-            <Button variant="primary" data-testid="fleet-note-version-apply" disabled={!!pending || !consent || !historyAccepted}
+            <Button variant={discardsCopies ? "danger" : "primary"} data-testid="fleet-note-version-apply" disabled={!!pending || !reviewed}
               busy={pending === "commit"} onClick={() => void act("commit")}>
-              {t(view.mode === "undo" ? "orchestration.noteVersionRestore" : "orchestration.noteVersionSave")}
+              {t(view.mode === "redo" ? "orchestration.noteTimelineApply"
+                : view.mode === "undo" ? "orchestration.noteVersionRestore" : "orchestration.noteVersionSave")}
             </Button>
           )}
         </> : <>
@@ -301,23 +321,35 @@ function Versions({ target, close }: { target: Target; close: () => void }) {
               busy={pending === "update"} onClick={() => void act("update")}>{t("orchestration.noteVersionEdit")}</Button>
             <Button data-testid="fleet-note-version-undo" disabled={!!pending || !consent || !selected || !canUndo(selected)}
               busy={pending === "undo"} onClick={() => void act("undo")}>{t("orchestration.noteVersionUndo")}</Button>
+            {target.timeline && <Button data-testid="fleet-note-timeline-redo" disabled={!!pending || !consent || !selected || !canRedo(selected)}
+              busy={pending === "redo"} onClick={() => void act("redo")}>{t("orchestration.noteTimelineRedo")}</Button>}
           </>}
         </>}
       </div>}>
       <div className="space-y-3 break-words text-xs leading-relaxed">
         <p data-testid="fleet-note-version-scope">{t("orchestration.noteVersionScope")}</p>
         <p data-testid="fleet-note-version-limits">
-          {t(target.multiple ? "orchestration.noteHistoryLimits" : "orchestration.noteVersionLimits")}
+          {t(target.timeline ? "orchestration.noteTimelineLimits"
+            : target.multiple ? "orchestration.noteHistoryLimits" : "orchestration.noteVersionLimits")}
         </p>
         {target.multiple && <p data-testid="fleet-note-history-boundary" className="text-ui-warning">
-          {t("orchestration.noteHistoryBoundary")}
+          {t(target.timeline ? "orchestration.noteTimelineBoundary" : "orchestration.noteHistoryBoundary")}
+        </p>}
+        {hasTimeline && !target.timeline && <p data-testid="fleet-note-timeline-hint">{t("orchestration.noteTimelineHint")}</p>}
+        {target.timeline && pending === "commit" && <p role="status" data-testid="fleet-note-timeline-busy">
+          {t("orchestration.noteTimelineBusy")}
         </p>}
         {problem && <p data-testid="fleet-note-version-error" id={uid} role="alert">{t(failures[problem])}</p>}
         {unknown && <p data-testid="fleet-note-version-unknown" role="alert" className="break-all select-text">
           {t("orchestration.noteOwnerUncertain", { op: unknown })}</p>}
         {receipt && <p data-testid="fleet-note-version-receipt" role="status" className="break-all select-text">
-          {receipt.retention
-            ? t(receipt.status === "updated" ? "orchestration.noteHistoryUpdatedReceipt" : "orchestration.noteHistoryUndoReceipt",
+          {receipt.retention?.redo
+            ? t("orchestration.noteTimelineReceipt", {
+              action: t(kinds[receipt.mode]), op: receipt.operationId, time: time(receipt.authorizedAtMs),
+              count: receipt.retention.nextCount, bytes: receipt.retention.nextBytes,
+              redo: receipt.retention.redo.nextCount, forward: receipt.retention.redo.nextBytes,
+            })
+            : receipt.retention ? t(receipt.status === "updated" ? "orchestration.noteHistoryUpdatedReceipt" : "orchestration.noteHistoryUndoReceipt",
               { op: receipt.operationId, time: time(receipt.authorizedAtMs),
                 count: receipt.retention.nextCount, bytes: receipt.retention.nextBytes })
             : t(receipt.status === "updated" ? "orchestration.noteVersionUpdatedReceipt" : "orchestration.noteVersionRestoredReceipt",
@@ -331,6 +363,8 @@ function Versions({ target, close }: { target: Target; close: () => void }) {
                 {time(row.authorizedAtMs)} · {t(kinds[row.kind])} · {t(states[row.state])} · {row.versionId}
                 {row.state === "reviewable" && row.undoDepth !== undefined &&
                   <p>{t("orchestration.noteHistoryAvailable", { count: row.undoDepth })}</p>}
+                {row.state === "reviewable" && row.redoDepth !== undefined &&
+                  <p>{t("orchestration.noteTimelineAvailable", { count: row.redoDepth })}</p>}
               </li>)}
             </ul>
             <label className="block">{t("orchestration.noteVersionChoice")}
@@ -345,10 +379,12 @@ function Versions({ target, close }: { target: Target; close: () => void }) {
         </>}
         {selected && !view && selected.undoDepth !== undefined &&
           <p data-testid="fleet-note-history-depth" role="status">{t("orchestration.noteHistoryAvailable", { count: selected.undoDepth })}</p>}
+        {selected && !view && selected.redoDepth !== undefined &&
+          <p data-testid="fleet-note-timeline-depth" role="status">{t("orchestration.noteTimelineAvailable", { count: selected.redoDepth })}</p>}
         {selected && !view && <label className="flex min-h-6 items-start gap-2">
           <input data-testid="fleet-note-version-read" className="taomni-checkbox" type="checkbox"
             checked={consent} disabled={!!pending} onChange={(e) => setConsent(e.target.checked)} />
-          {t("orchestration.noteVersionRead")}
+          {t(target.timeline ? "orchestration.noteTimelineRead" : "orchestration.noteVersionRead")}
         </label>}
         {view && <>
           <div className="select-text space-y-2" data-testid="fleet-note-version-original">
@@ -358,7 +394,7 @@ function Versions({ target, close }: { target: Target; close: () => void }) {
             <p>{t("orchestration.noteVersionBefore")}</p>
             <p className="whitespace-pre-wrap break-words">{view.before}</p>
           </div>
-          {view.retention && <NoteRetentionReview retention={view.retention} undo={view.mode === "undo"} time={time} />}
+          {view.retention && <NoteRetentionReview retention={view.retention} mode={view.mode} time={time} />}
           {view.status === "source" ? (
             <label className="block">{t("orchestration.noteVersionDraft")}
               <textarea className="taomni-input w-full resize-y" data-testid="fleet-note-version-body"
@@ -374,7 +410,8 @@ function Versions({ target, close }: { target: Target; close: () => void }) {
             </label>
           ) : <>
             <div className="space-y-2 select-text" data-testid="fleet-note-version-proposed">
-              <p className="break-all">{t(view.mode === "undo" ? "orchestration.noteVersionRestoring" : "orchestration.noteVersionSaving",
+              <p className="break-all">{t(view.mode === "redo" ? "orchestration.noteTimelineRestoring"
+                : view.mode === "undo" ? "orchestration.noteVersionRestoring" : "orchestration.noteVersionSaving",
                 { op: view.operationId })}</p>
               <p className="whitespace-pre-wrap break-words">{view.after}</p>
             </div>
@@ -386,10 +423,16 @@ function Versions({ target, close }: { target: Target; close: () => void }) {
             <label className="flex min-h-6 items-start gap-2">
               <input data-testid="fleet-note-version-backup" className="taomni-checkbox" type="checkbox"
                 checked={historyAccepted} disabled={!!pending} onChange={(e) => setHistoryAccepted(e.target.checked)} />
-              {t(view.retention
-                ? view.mode === "undo" ? "orchestration.noteHistoryUndoConsent" : "orchestration.noteHistoryKeepConsent"
+              {t(target.timeline ? "orchestration.noteTimelineHistoryConsent"
+                : view.retention ? view.mode === "undo" ? "orchestration.noteHistoryUndoConsent" : "orchestration.noteHistoryKeepConsent"
                 : view.mode === "undo" ? "orchestration.noteVersionUndoBackup" : "orchestration.noteVersionBackup")}
             </label>
+            {target.timeline && <label className="flex min-h-6 items-start gap-2">
+              <input data-testid="fleet-note-timeline-consent" className="taomni-checkbox" type="checkbox"
+                checked={redoAccepted} disabled={!!pending} onChange={(e) => setRedoAccepted(e.target.checked)} />
+              {t(view.mode === "update" && view.hasNext
+                ? "orchestration.noteTimelineForkConsent" : "orchestration.noteTimelineConsent")}
+            </label>}
           </>}
         </>}
       </div>

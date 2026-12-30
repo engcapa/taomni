@@ -1,0 +1,794 @@
+id: TC-AGENT-206
+title: Review and redo one local public Notes version with separate owner consent
+description: Create one public note. Undo two changes, cancel a forward review, redo a single version, and replace the remaining
+  branch after separate read and write decisions. Search the result in Notes.
+modes:
+- browser
+covers:
+- F-WS-6
+- F-TAO-1
+- F-WS-1
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- notes
+- regression
+timeout_sec: 310
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=note-owner&versions=1&versionHistory=1&versionRedo=1
+- vault_first_run: qa-agent-206
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-note-timeline-open"]'
+- click: '[data-testid="fleet-note-history-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-timeline-hint"]'
+    contains: Public note undo and redo
+- click: '[data-testid="fleet-note-version-close"]'
+- click: '[data-testid="fleet-note-owner-open"]'
+- fill:
+    selector: '[data-testid="fleet-note-owner-title"]'
+    value: QA Atlas summary
+- fill:
+    selector: '[data-testid="fleet-note-owner-body"]'
+    value: 'First public paragraph
+
+      Second public line'
+- click: '[data-testid="fleet-note-owner-review"]'
+- press:
+    selector: '[data-testid="fleet-note-owner-consent"]'
+    key: Space
+- click: '[data-testid="fleet-note-owner-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-owner-receipt"]'
+    contains: 62bdf5cb-511d-439e-8135-8c31bb1c01f2
+- click: '[data-testid="fleet-note-owner-cancel"]'
+- click: '[data-testid="fleet-note-timeline-open"]'
+- assert_focus_on: '[data-testid="fleet-note-version-history"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-version-limits"]'
+    contains: 16 KiB
+- assert_text:
+    selector: '[data-testid="fleet-note-version-limits"]'
+    contains: Backups keep only the current text
+- assert_text:
+    selector: '[data-testid="fleet-note-history-boundary"]'
+    contains: every later copy
+- click: '[data-testid="fleet-note-version-history"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-version-rows"]'
+    contains: 62bdf5cb-511d-439e-8135-8c31bb1c01f2
+- assert_not_visible: '[data-testid="fleet-note-version-original"]'
+- select_option:
+    selector: '[data-testid="fleet-note-version-choice"]'
+    value: 62bdf5cb-511d-439e-8135-8c31bb1c01f2
+- assert_text:
+    selector: '[data-testid="fleet-note-timeline-depth"]'
+    contains: versions · 0
+- assert_disabled: '[data-testid="fleet-note-version-edit"]'
+- press:
+    selector: '[data-testid="fleet-note-version-read"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-note-timeline-redo"]'
+- click: '[data-testid="fleet-note-version-edit"]'
+- assert_focus_on: '[data-testid="fleet-note-version-body"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-version-original"]'
+    contains: Second public line
+- fill:
+    selector: '[data-testid="fleet-note-version-body"]'
+    value: Public travel outline
+- press:
+    selector: '[data-testid="fleet-note-version-body"]'
+    key: Control+Enter
+    macos_key: Meta+Enter
+- assert_text:
+    selector: '[data-testid="fleet-note-version-proposed"]'
+    contains: Public travel outline
+- assert_focus_on: '[data-testid="fleet-note-version-close"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-history-counts"]'
+    contains: confirmation · 1
+- assert_text:
+    selector: '[data-testid="fleet-note-timeline-counts"]'
+    contains: confirmation · 0
+- assert_disabled: '[data-testid="fleet-note-version-apply"]'
+- press:
+    selector: '[data-testid="fleet-note-version-public"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-note-version-apply"]'
+- press:
+    selector: '[data-testid="fleet-note-version-backup"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-note-version-apply"]'
+- press:
+    selector: '[data-testid="fleet-note-timeline-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-note-version-apply"]'
+- click: '[data-testid="fleet-note-version-apply"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-version-receipt"]'
+    contains: 76b36eb0-7081-4e5b-9384-000000000001
+- click: '[data-testid="fleet-note-version-history"]'
+- select_option:
+    selector: '[data-testid="fleet-note-version-choice"]'
+    value: 76b36eb0-7081-4e5b-9384-000000000001
+- press:
+    selector: '[data-testid="fleet-note-version-read"]'
+    key: Space
+- click: '[data-testid="fleet-note-version-edit"]'
+- fill:
+    selector: '[data-testid="fleet-note-version-body"]'
+    value: Public workshop revision
+- click: '[data-testid="fleet-note-version-preview"]'
+- press:
+    selector: '[data-testid="fleet-note-version-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-note-version-backup"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-note-timeline-consent"]'
+    key: Space
+- click: '[data-testid="fleet-note-version-apply"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-version-receipt"]'
+    contains: 76b36eb0-7081-4e5b-9384-000000000002
+- click: '[data-testid="fleet-note-version-history"]'
+- select_option:
+    selector: '[data-testid="fleet-note-version-choice"]'
+    value: 76b36eb0-7081-4e5b-9384-000000000002
+- press:
+    selector: '[data-testid="fleet-note-version-read"]'
+    key: Space
+- click: '[data-testid="fleet-note-version-undo"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-version-proposed"]'
+    contains: Public travel outline
+- assert_text:
+    selector: '[data-testid="fleet-note-history-target"]'
+    contains: 76b36eb0-7081-4e5b-9384-000000000001
+- press:
+    selector: '[data-testid="fleet-note-version-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-note-version-backup"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-note-timeline-consent"]'
+    key: Space
+- click: '[data-testid="fleet-note-version-apply"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-version-receipt"]'
+    contains: 76b36eb0-7081-4e5b-9384-000000000003
+- click: '[data-testid="fleet-note-version-history"]'
+- select_option:
+    selector: '[data-testid="fleet-note-version-choice"]'
+    value: 76b36eb0-7081-4e5b-9384-000000000003
+- press:
+    selector: '[data-testid="fleet-note-version-read"]'
+    key: Space
+- click: '[data-testid="fleet-note-version-undo"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-version-proposed"]'
+    contains: Second public line
+- assert_text:
+    selector: '[data-testid="fleet-note-history-target"]'
+    contains: 62bdf5cb-511d-439e-8135-8c31bb1c01f2
+- assert_disabled: '[data-testid="fleet-note-version-apply"]'
+- press:
+    selector: '[data-testid="fleet-note-version-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-note-version-backup"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-note-timeline-consent"]'
+    key: Space
+- click: '[data-testid="fleet-note-version-apply"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-version-receipt"]'
+    contains: 76b36eb0-7081-4e5b-9384-000000000004
+- assert_text:
+    selector: '[data-testid="fleet-note-version-receipt"]'
+    contains: Undo copies · 0
+- assert_text:
+    selector: '[data-testid="fleet-note-version-receipt"]'
+    contains: Redo copies · 2
+- click: '[data-testid="fleet-note-version-close"]'
+- assert_focus_on: '[data-testid="fleet-note-timeline-open"]'
+- click: '[data-testid="fleet-note-timeline-open"]'
+- click: '[data-testid="fleet-note-version-history"]'
+- select_option:
+    selector: '[data-testid="fleet-note-version-choice"]'
+    value: 76b36eb0-7081-4e5b-9384-000000000004
+- assert_text:
+    selector: '[data-testid="fleet-note-timeline-depth"]'
+    contains: versions · 2
+- assert_disabled: '[data-testid="fleet-note-timeline-redo"]'
+- press:
+    selector: '[data-testid="fleet-note-version-read"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-note-version-undo"]'
+- click: '[data-testid="fleet-note-timeline-redo"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-version-original"]'
+    contains: Second public line
+- assert_text:
+    selector: '[data-testid="fleet-note-version-proposed"]'
+    contains: Public travel outline
+- assert_text:
+    selector: '[data-testid="fleet-note-timeline-list"]'
+    contains: 76b36eb0-7081-4e5b-9384-000000000002
+- assert_text:
+    selector: '[data-testid="fleet-note-timeline-target"]'
+    contains: 76b36eb0-7081-4e5b-9384-000000000003
+- assert_not_visible: '[data-testid="fleet-note-version-body"]'
+- press:
+    selector: '[data-testid="fleet-note-version-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-note-version-backup"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-note-version-apply"]'
+- click: '[data-testid="fleet-note-version-back"]'
+- assert_not_visible: '[data-testid="fleet-note-timeline-plan"]'
+- assert_disabled: '[data-testid="fleet-note-version-edit"]'
+- select_option:
+    selector: '[data-testid="fleet-note-version-choice"]'
+    value: 76b36eb0-7081-4e5b-9384-000000000004
+- press:
+    selector: '[data-testid="fleet-note-version-read"]'
+    key: Space
+- click: '[data-testid="fleet-note-timeline-redo"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-timeline-counts"]'
+    contains: confirmation · 1
+- press:
+    selector: '[data-testid="fleet-note-version-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-note-version-backup"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-note-timeline-consent"]'
+    key: Space
+- click: '[data-testid="fleet-note-version-apply"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-version-receipt"]'
+    contains: 76b36eb0-7081-4e5b-9384-000000000006
+- assert_text:
+    selector: '[data-testid="fleet-note-version-receipt"]'
+    contains: Undo copies · 1
+- assert_text:
+    selector: '[data-testid="fleet-note-version-receipt"]'
+    contains: Redo copies · 1
+- assert_text:
+    selector: '[data-testid="fleet-note-version-receipt"]'
+    contains: One version redone
+- click: '[data-testid="fleet-note-version-history"]'
+- select_option:
+    selector: '[data-testid="fleet-note-version-choice"]'
+    value: 76b36eb0-7081-4e5b-9384-000000000006
+- press:
+    selector: '[data-testid="fleet-note-version-read"]'
+    key: Space
+- click: '[data-testid="fleet-note-version-edit"]'
+- fill:
+    selector: '[data-testid="fleet-note-version-body"]'
+    value: Public alternative conclusion
+- click: '[data-testid="fleet-note-version-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-timeline-evicted"]'
+    contains: removes all 1 later copies
+- assert_text:
+    selector: '[data-testid="fleet-note-timeline-list"]'
+    contains: 76b36eb0-7081-4e5b-9384-000000000002
+- assert_text:
+    selector: '[data-testid="fleet-note-version-modal"]'
+    contains: loss of all later copies
+- press:
+    selector: '[data-testid="fleet-note-version-public"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-note-version-apply"]'
+- press:
+    selector: '[data-testid="fleet-note-version-backup"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-note-version-apply"]'
+- press:
+    selector: '[data-testid="fleet-note-timeline-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-note-version-apply"]'
+- click: '[data-testid="fleet-note-version-apply"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-version-receipt"]'
+    contains: 76b36eb0-7081-4e5b-9384-000000000007
+- assert_not_visible: '[data-testid="fleet-note-timeline-busy"]'
+- click: '[data-testid="fleet-note-version-history"]'
+- select_option:
+    selector: '[data-testid="fleet-note-version-choice"]'
+    value: 76b36eb0-7081-4e5b-9384-000000000007
+- press:
+    selector: '[data-testid="fleet-note-version-read"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-note-timeline-redo"]'
+- press:
+    selector: '[data-testid="fleet-note-version-close"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-note-version-modal"]'
+- assert_focus_on: '[data-testid="fleet-note-timeline-open"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="rail-chat-button"]'
+- wait_for: '[data-testid="ai-chat-drawer"]'
+- click: '[data-testid="tao-hub-tab-notes"]'
+- wait_for: '[data-testid="notes-panel"]'
+- click: '[data-testid="notes-open-workspace"]'
+- wait_for: '[data-testid="notes-workspace-filter-menu"]'
+- fill:
+    selector: '[data-testid="notes-workspace-search"]'
+    value: Public travel outline
+- wait_for:
+    selector: '[data-testid="notes-workspace-results"][data-count="0"][aria-busy="false"]'
+    timeout_sec: 10
+- fill:
+    selector: '[data-testid="notes-workspace-search"]'
+    value: Public workshop revision
+- wait_for:
+    selector: '[data-testid="notes-workspace-results"][data-count="0"][aria-busy="false"]'
+    timeout_sec: 10
+- fill:
+    selector: '[data-testid="notes-workspace-search"]'
+    value: Public alternative conclusion
+- wait_for:
+    selector: '[data-testid="notes-workspace-results"][data-count="1"][aria-busy="false"]'
+    timeout_sec: 10
+- assert_text:
+    selector: '[data-testid="notes-workspace-note"]'
+    contains: QA Atlas summary
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Choose the new capability for one current public note created in the main window.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-SEL-01
+    - UI-CHK-02
+    - UI-CTL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    actions:
+    - 1
+    - 2
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 18
+    - 19
+    - 24
+    - 27
+    - 30
+    checkpoints:
+    - step: 3
+      expectation: Reach a disposable main workspace.
+    - step: 7
+      expectation: The additional explicit owner capability is available.
+    - step: 9
+      expectation: The separate undo-only action points to the new decision list.
+    - step: 17
+      expectation: Keep the original public creation decision.
+    - step: 20
+      expectation: Start at the history reader.
+    - step: 21
+      expectation: Show the shared size limit before selecting a source.
+    - step: 22
+      expectation: Explain what travels with a backup.
+    - step: 23
+      expectation: Explain that editing discards the forward branch.
+    - step: 25
+      expectation: Only public decision metadata appears.
+    - step: 26
+      expectation: No note text is visible before read consent.
+    - step: 28
+      expectation: A new note has no recorded later version.
+    - step: 29
+      expectation: Require independent read consent.
+    - step: 31
+      expectation: No later copy exists.
+    results:
+    - 3
+    - 7
+    - 9
+    - 17
+    - 20
+    - 21
+    - 22
+    - 23
+    - 25
+    - 26
+    - 28
+    - 29
+    - 31
+  - id: R2
+    requirement: Approve two text updates and undo twice with separate decisions and combined limits.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-SEL-01
+    - UI-CHK-02
+    - UI-CTL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    actions:
+    - 32
+    - 35
+    - 36
+    - 42
+    - 44
+    - 46
+    - 48
+    - 50
+    - 51
+    - 52
+    - 53
+    - 54
+    - 55
+    - 56
+    - 57
+    - 58
+    - 59
+    - 61
+    - 62
+    - 63
+    - 64
+    - 67
+    - 68
+    - 69
+    - 70
+    - 72
+    - 73
+    - 74
+    - 75
+    - 79
+    - 80
+    - 81
+    - 82
+    - 86
+    checkpoints:
+    - step: 33
+      expectation: The editable body takes focus.
+    - step: 34
+      expectation: Read the current public body.
+    - step: 37
+      expectation: The keyboard action only opens comparison.
+    - step: 38
+      expectation: The safe cancellation action takes focus.
+    - step: 39
+      expectation: The current body will become a previous copy.
+    - step: 40
+      expectation: There are no later versions to preserve.
+    - step: 41
+      expectation: Each review starts unapproved.
+    - step: 43
+      expectation: Public consent alone cannot authorize the change.
+    - step: 45
+      expectation: Review the future copies separately.
+    - step: 47
+      expectation: All three declarations apply only to the exact preview.
+    - step: 49
+      expectation: Read the new decision ID.
+    - step: 60
+      expectation: Read the new decision ID.
+    - step: 65
+      expectation: Check the immediate predecessor.
+    - step: 66
+      expectation: Check the exact preceding decision.
+    - step: 71
+      expectation: Read the new decision ID.
+    - step: 76
+      expectation: Check the immediate predecessor.
+    - step: 77
+      expectation: Check the exact preceding decision.
+    - step: 78
+      expectation: A fresh decision is required.
+    - step: 83
+      expectation: Read the new decision ID.
+    - step: 84
+      expectation: Verify the retained undo count.
+    - step: 85
+      expectation: Verify the retained redo count.
+    - step: 87
+      expectation: Return to the original timeline opener.
+    results:
+    - 33
+    - 34
+    - 37
+    - 38
+    - 39
+    - 40
+    - 41
+    - 43
+    - 45
+    - 47
+    - 49
+    - 60
+    - 65
+    - 66
+    - 71
+    - 76
+    - 77
+    - 78
+    - 83
+    - 84
+    - 85
+    - 87
+  - id: R3
+    requirement: Reopen the redo-only state. Cancel the proposed step, then approve only the nearest later version.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-SEL-01
+    - UI-CHK-02
+    - UI-CTL-01
+    actions:
+    - 88
+    - 89
+    - 90
+    - 93
+    - 95
+    - 101
+    - 102
+    - 104
+    - 107
+    - 108
+    - 109
+    - 111
+    - 112
+    - 113
+    - 114
+    checkpoints:
+    - step: 91
+      expectation: Two forward steps remain recorded.
+    - step: 92
+      expectation: No later body is read without consent.
+    - step: 94
+      expectation: There is no earlier body in this state.
+    - step: 96
+      expectation: Check the current public body.
+    - step: 97
+      expectation: Only one later body is proposed.
+    - step: 98
+      expectation: The farthest decision is metadata only.
+    - step: 99
+      expectation: The first retained decision is the sole target.
+    - step: 100
+      expectation: Redo accepts no replacement input.
+    - step: 103
+      expectation: The independent redo consent is mandatory.
+    - step: 105
+      expectation: Discard both directions and release the preview.
+    - step: 106
+      expectation: Cancel also releases read consent.
+    - step: 110
+      expectation: One later copy will remain.
+    - step: 115
+      expectation: Read the new decision ID.
+    - step: 116
+      expectation: Verify the retained undo count.
+    - step: 117
+      expectation: Verify the retained redo count.
+    - step: 118
+      expectation: The outcome is a single forward step.
+    results:
+    - 91
+    - 92
+    - 94
+    - 96
+    - 97
+    - 98
+    - 99
+    - 100
+    - 103
+    - 105
+    - 106
+    - 110
+    - 115
+    - 116
+    - 117
+    - 118
+  - id: R4
+    requirement: Disclose the entire branch loss before a new edit. Verify the result through ordinary Notes.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-SEL-01
+    - UI-CHK-02
+    - UI-CTL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    actions:
+    - 119
+    - 120
+    - 121
+    - 122
+    - 123
+    - 124
+    - 128
+    - 130
+    - 132
+    - 134
+    - 137
+    - 138
+    - 139
+    - 141
+    - 145
+    - 147
+    - 149
+    - 151
+    - 153
+    - 155
+    checkpoints:
+    - step: 125
+      expectation: Warn which forward branch would be removed.
+    - step: 126
+      expectation: Show the decision that would be lost.
+    - step: 127
+      expectation: Make the removal part of consent.
+    - step: 129
+      expectation: Public consent alone cannot authorize the change.
+    - step: 131
+      expectation: Review the future copies separately.
+    - step: 133
+      expectation: All three declarations apply only to the exact preview.
+    - step: 135
+      expectation: Read the new decision ID.
+    - step: 136
+      expectation: Release the write lock after an accepted result.
+    - step: 140
+      expectation: Removed future entries cannot advance the new branch.
+    - step: 142
+      expectation: Escape dismisses the completed operation.
+    - step: 143
+      expectation: Return to the main owner control.
+    - step: 144
+      expectation: No WebView errors appeared during review, cancellation and redo.
+    - step: 146
+      expectation: Use the original Tao Hub.
+    - step: 148
+      expectation: Reach ordinary Notes.
+    - step: 150
+      expectation: Use the normal Notes Workspace.
+    - step: 152
+      expectation: Recheck results through ordinary Notes search.
+    - step: 154
+      expectation: Recheck results through ordinary Notes search.
+    - step: 156
+      expectation: Recheck results through ordinary Notes search.
+    - step: 157
+      expectation: The new public text is visible in the original note.
+    - step: 158
+      expectation: No runtime error during ordinary Notes readback.
+    results:
+    - 125
+    - 126
+    - 127
+    - 129
+    - 131
+    - 133
+    - 135
+    - 136
+    - 140
+    - 142
+    - 143
+    - 144
+    - 146
+    - 148
+    - 150
+    - 152
+    - 154
+    - 156
+    - 157
+    - 158
+  visual:
+  - check: Check the nearest redo target and both sets of IDs, dates, bytes, limits, consent and removals.
+    method: manual
+    reason: Inspect both themes and languages, narrow widths, 40 percent longer labels and both font-size endpoints. Verify
+      the original opener, keyboard focus cycle, readable IDs, separate branches, non-overlapping actions and a visible busy
+      state.
+  native:
+  - check: Prove the applied result and lost-receipt recovery on an isolated Linux Notes WAL store.
+    method: external
+    reason: Use the matching com.taomni.app.qa build and orchestration_native_note_timeline_reopens_lost_redo_receipts_and_retires_both_directions.
+      Save redacted evidence of each new decision, ordinary independent reader, membership and source checks, ABA retirement,
+      separate consent, restart before and after each commit and no automatic replay.
+  - check: Exercise subscribed main ownership, backups, Vault and OS input with a disposable profile.
+    method: external
+    reason: Check another editor, recovered drafts, subscription replacement, archive and relationship changes. Require both
+      directions cleared after ordinary changes. Confirm portable Notes and Agent backups retain no authority or revision
+      bodies. In the editing field Control+Enter only compares on Linux, no menu accelerator runs, and IME and native key
+      delivery need independent evidence. Verify denial from Worker, detached window, Windows and macOS.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CTL-01
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-KEY-01
+- UI-SEL-01

@@ -171,7 +171,8 @@ export function subscriptionFixture(
     ...(fixture === "note-owner" ? {
       windowLabel: "main", capabilities: new URLSearchParams(window.location.search).get("versions") === "1"
         ? ["notes.ownerWrite", "notes.ownerVersion", ...(new URLSearchParams(window.location.search).get("versionHistory") === "1"
-          ? ["notes.ownerHistory"] : [])] : ["notes.ownerWrite"],
+          ? ["notes.ownerHistory", ...(new URLSearchParams(window.location.search).get("versionRedo") === "1"
+            ? ["notes.ownerRedo"] : [])] : [])] : ["notes.ownerWrite"],
     } : {}),
     ...(fixture === "usage-import" ? { windowLabel: "main", capabilities: ["usage.import.progress", "usage.import.source", "usage-ledger"] } : {}),
     ...(fixture === "sub-coordinator" ? { windowLabel: "main",

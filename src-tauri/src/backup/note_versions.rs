@@ -206,4 +206,57 @@ mod tests {
             all
         );
     }
+
+    #[test]
+    fn r876_notes_backup_drops_redo_only_and_mixed_receipts_even_after_notes_initialization() {
+        let source = Connection::open_in_memory().unwrap();
+        db::init_db(&source).unwrap();
+        let hidden = [
+            "Forward edition only",
+            "Earlier local text",
+            "Later local text",
+        ];
+        for (i, raw) in [hidden[0].to_owned(), hidden[1..].join("")]
+            .iter()
+            .enumerate()
+        {
+            let operation = format!("created-{i}");
+            let revision = format!("approved-{i}");
+            let note = db::create_note(
+                &source,
+                &db::CreateNoteInput {
+                    title: Some(format!("Workshop {i}")),
+                    body: Some("Current public text".into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            source.execute("INSERT INTO note_owner_copies(operation_id,note_id,tag_id,binding,touched,revision_id,revision_binding,revision_open,revision_body)
+          VALUES(?1,?2,'tag','original',1,?3,'paired',1,?4)",rusqlite::params![operation,note.id,revision,raw]).unwrap();
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("portable.db");
+        let context = SnapshotContext::default();
+        crate::backup::snapshot_context::hot_backup_conn(&source, &path, &context).unwrap();
+        scrub(&path, &context).unwrap();
+        let raw = std::fs::read(&path).unwrap();
+        for text in hidden {
+            assert!(!raw.windows(text.len()).any(|w| w == text.as_bytes()));
+        }
+        let copy = Connection::open(&path).unwrap();
+        for _ in 0..2 {
+            db::init_db(&copy).unwrap();
+        }
+        let count = copy
+            .query_row(
+                "SELECT COUNT(*) FROM note_owner_copies c JOIN notes n ON n.id=c.note_id
+         WHERE touched=1 AND revision_open=0 AND revision_body IS NULL AND revision_id IS NULL
+         AND revision_binding IS NULL AND n.body='Current public text'",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .unwrap();
+        assert_eq!(count, 2);
+        assert_eq!(source.query_row("SELECT count(*) FROM note_owner_copies WHERE revision_open=1 AND revision_body IS NOT NULL",[],|r|r.get::<_,i64>(0)).unwrap(),2);
+    }
 }

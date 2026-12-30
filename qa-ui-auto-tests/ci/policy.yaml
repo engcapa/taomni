@@ -1117,6 +1117,7 @@ cases:
 - TC-AGENT-203
 - TC-AGENT-204
 - TC-AGENT-205
+- TC-AGENT-206
 - TC-WS-011
 - TC-WS-010
 - TC-WS-009
@@ -1799,6 +1800,7 @@ cases:
 - TC-BROWSER-017
 - TC-UIC-DLG-agent-public-headers-browser
 - TC-UIC-DLG-agent-retained-conflicts-browser
+- TC-UIC-DLG-agent-note-timeline-browser
 - TC-UIC-DLG-browser-data-clear
 - TC-UIC-DLG-browser-local-proxy
 - TC-UIC-DLG-browser-proxy

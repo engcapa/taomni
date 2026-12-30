@@ -7,6 +7,18 @@ use super::*;
 use rusqlite::params;
 use zeroize::Zeroize;
 
+#[path = "timeline.rs"]
+mod timeline;
+
+// Absent preserves the v2 wire. An explicit null is not an older grant.
+fn provided<'de, D, T>(de: D) -> std::result::Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(de).map(Some)
+}
+
 const LIMIT: usize = 4;
 const CAP: usize = 16 * 1024;
 
@@ -26,6 +38,12 @@ pub(super) struct Archive {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     inherited_bytes: Option<u16>,
     entries: Vec<Entry>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "provided"
+    )]
+    future: Option<Vec<Entry>>,
 }
 
 fn total(entries: &[Entry]) -> usize {
@@ -43,9 +61,18 @@ impl Archive {
     pub(super) fn count(&self) -> usize {
         self.entries.len()
     }
+    pub(super) fn timeline(&self) -> bool {
+        self.future.is_some()
+    }
+    pub(super) fn redo_count(&self) -> usize {
+        self.later().len()
+    }
+    fn later(&self) -> &[Entry] {
+        self.future.as_deref().unwrap_or_default()
+    }
     pub(super) fn validate(&self) -> Result<()> {
-        if self.entries.len() > LIMIT
-            || total(&self.entries) > CAP
+        if self.entries.len() + self.redo_count() > LIMIT
+            || total(&self.entries) + total(self.later()) > CAP
             || self
                 .inherited_bytes
                 .is_some_and(|n| !(1..=CAP).contains(&usize::from(n)))
@@ -53,7 +80,7 @@ impl Archive {
             return Err(denied());
         }
         let mut seen = std::collections::BTreeSet::new();
-        for frame in &self.entries {
+        for frame in self.entries.iter().chain(self.later()) {
             if !uuid(&frame.version)
                 || !seen.insert(&frame.version)
                 || frame.updated <= 0
@@ -93,7 +120,14 @@ fn transition(
     updated: i64,
     bytes: usize,
     legacy: Option<u16>,
+    timeline: bool,
 ) -> Result<Archive> {
+    if timeline {
+        return timeline::advance(previous, mode, updated, bytes, legacy);
+    }
+    if previous.timeline() {
+        return Err(denied());
+    }
     let mut entries = original(previous, legacy)?;
     match mode {
         Mode::Update => {
@@ -117,10 +151,12 @@ fn transition(
             }
             entries.remove(0);
         }
+        Mode::Redo => return Err(denied()),
     }
     let archive = Archive {
         entries,
         inherited_bytes: legacy,
+        future: None,
     };
     archive.validate()?;
     Ok(archive)
@@ -131,13 +167,18 @@ fn transition(
 // when the current public body is identical to a previously used one.
 pub(super) fn link(saved: &Record, prior: &Decision) -> Result<()> {
     let Some(archive) = &saved.history else {
-        return if prior.tracked() {
+        return if prior.tracked() || saved.mode == Mode::Redo {
             Err(denied())
         } else {
             Ok(())
         };
     };
-    let bytes = archive.entries.first().map_or(0, |e| usize::from(e.bytes));
+    let bytes = if archive.timeline() && saved.mode == Mode::Undo {
+        archive.later().first()
+    } else {
+        archive.entries.first()
+    }
+    .map_or(0, |e| usize::from(e.bytes));
     if *archive
         != transition(
             prior,
@@ -145,6 +186,7 @@ pub(super) fn link(saved: &Record, prior: &Decision) -> Result<()> {
             saved.old_updated_at,
             bytes,
             archive.inherited_bytes,
+            archive.timeline(),
         )?
     {
         return Err(denied());
@@ -204,11 +246,18 @@ pub(in super::super) struct Projection {
     evicted: usize,
     max_count: usize,
     max_bytes: usize,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "provided"
+    )]
+    redo: Option<timeline::Forward>,
 }
 
 pub(super) struct Copies {
     raw: Option<Zeroizing<String>>,
     layers: Vec<Layer>,
+    future: Vec<Layer>,
     legacy: Option<u16>,
 }
 
@@ -228,7 +277,7 @@ impl Copies {
         note: &NoteItem,
         epoch: u64,
     ) -> Result<Self> {
-        let raw = if decision.can_undo() {
+        let raw = if decision.has_copies() {
             let value: String = db
                 .conn
                 .query_row(
@@ -249,8 +298,13 @@ impl Copies {
         } else {
             None
         };
-        let entries = original(decision, legacy)?;
-        if total(&entries) != text.len() || entries.len() != decision.depth() {
+        let mut entries = original(decision, legacy)?;
+        let earlier = entries.len();
+        entries.extend_from_slice(timeline::future(decision));
+        if total(&entries) != text.len()
+            || earlier != decision.depth()
+            || entries.len() != earlier + decision.redo_depth()
+        {
             return Err(denied());
         }
         let mut layers = Vec::with_capacity(entries.len());
@@ -258,7 +312,13 @@ impl Copies {
         let mut newer = note.body.as_str();
         let mut at = decision.at();
         let mut prior = Historical(note.clone());
-        for entry in entries {
+        for (position, entry) in entries.into_iter().enumerate() {
+            if position == earlier {
+                // Both lists start at the current note, not at the
+                // oldest predecessor on the other side of the cursor.
+                newer = note.body.as_str();
+                at = decision.at();
+            }
             let end = offset
                 .checked_add(usize::from(entry.bytes))
                 .ok_or_else(denied)?;
@@ -284,9 +344,11 @@ impl Copies {
             newer = body;
             offset = end;
         }
+        let future = layers.split_off(earlier);
         Ok(Self {
             raw,
             layers,
+            future,
             legacy,
         })
     }
@@ -310,14 +372,18 @@ impl Pending {
             self.base.note.updated_at,
             self.base.note.body.len(),
             self.base.copies.legacy,
+            self.edition == Edition::Timeline,
         )
     }
 
     pub(super) fn projection(&self) -> Result<Option<Projection>> {
-        if !self.multiple {
+        if self.edition == Edition::Single {
             return Ok(None);
         }
         let next = self.next()?;
+        if next.timeline() {
+            return self.timeline_projection(&next).map(Some);
+        }
         let past = &self.base.copies;
         let retained = next.count();
         Ok(Some(Projection {
@@ -332,11 +398,12 @@ impl Pending {
             },
             max_count: LIMIT,
             max_bytes: CAP,
+            redo: None,
         }))
     }
 
     pub(super) fn archive(&self) -> Result<Option<Archive>> {
-        if self.multiple {
+        if self.edition != Edition::Single {
             Ok(Some(self.next()?))
         } else if self.base.decision.tracked() {
             Err(denied())
@@ -351,6 +418,9 @@ impl Pending {
                 (self.mode == Mode::Update).then(|| Zeroizing::new(self.base.note.body.clone()))
             );
         };
+        if archive.timeline() {
+            return self.timeline_backup(&archive);
+        }
         let bytes = total(&archive.entries);
         if bytes == 0 {
             return Ok(None);

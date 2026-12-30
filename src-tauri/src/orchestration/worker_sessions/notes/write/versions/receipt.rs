@@ -75,7 +75,7 @@ fn validate(
             }
             if w.binding.as_deref() != Some(r.binding()?.as_str())
                 || r.root_binding != w.root
-                || w.has_backup != decision.can_undo()
+                || w.has_backup != decision.has_copies()
             {
                 return Err(denied());
             }
@@ -98,6 +98,7 @@ fn validate(
                     || prior.binding()? != cursor.prior_binding
                     || prior.created_by() != decision.created_by()
                     || (cursor.mode == Mode::Undo && !prior.can_undo())
+                    || (cursor.mode == Mode::Redo && prior.redo_depth() == 0)
                 {
                     return Err(denied());
                 }
@@ -141,10 +142,12 @@ pub(super) fn read(
     store: &OrchestrationStore,
     id: &str,
     epoch: u64,
-    multiple: bool,
+    edition: Edition,
 ) -> Result<Current> {
     let decision = Decision::load(store, &db.scope, id)?;
-    if !multiple && decision.tracked() {
+    if (edition == Edition::Single && decision.tracked())
+        || (edition != Edition::Timeline && decision.timeline())
+    {
         return Err(denied());
     }
     let w = witness(db, decision.created_by())?.ok_or_else(denied)?;
@@ -193,7 +196,7 @@ pub(super) fn stage(ctx: &Context<'_>, plan: &Pending, proposal: &str) -> Result
             &store,
             plan.base.decision.id(),
             plan.epoch,
-            plan.multiple,
+            plan.edition,
         )?
     };
     if prior.decision.binding()? != plan.base.decision.binding()?
@@ -203,6 +206,7 @@ pub(super) fn stage(ctx: &Context<'_>, plan: &Pending, proposal: &str) -> Result
         || proposal == prior.note.body
         || !source::writable(&prior.note.title, proposal, plan.epoch)
         || (plan.mode == Mode::Undo && prior.copies.previous() != Some(proposal))
+        || (plan.mode == Mode::Redo && prior.copies.following() != Some(proposal))
     {
         return Err(denied());
     }
@@ -261,7 +265,7 @@ pub(super) fn verify(
     grant: &Record,
     text: &str,
 ) -> Result<()> {
-    let current = read(&plan.db, store, &plan.operation, plan.epoch, plan.multiple)?;
+    let current = read(&plan.db, store, &plan.operation, plan.epoch, plan.edition)?;
     if current.decision.binding()? != grant.binding()?
         || current.note.id != plan.base.note.id
         || current.note.title != plan.base.note.title

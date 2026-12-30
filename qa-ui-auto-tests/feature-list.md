@@ -20120,6 +20120,50 @@ controls:
   selector: '[data-testid="fleet-dev-receipt"]'
   kind: display
   optional: true
+- id: fleet-note-timeline-open
+  selector: '[data-testid="fleet-note-timeline-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-timeline-hint
+  selector: '[data-testid="fleet-note-timeline-hint"]'
+  kind: display
+  optional: true
+- id: fleet-note-timeline-busy
+  selector: '[data-testid="fleet-note-timeline-busy"]'
+  kind: display
+  optional: true
+- id: fleet-note-timeline-depth
+  selector: '[data-testid="fleet-note-timeline-depth"]'
+  kind: display
+  optional: true
+- id: fleet-note-timeline-redo
+  selector: '[data-testid="fleet-note-timeline-redo"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-timeline-plan
+  selector: '[data-testid="fleet-note-timeline-plan"]'
+  kind: display
+  optional: true
+- id: fleet-note-timeline-list
+  selector: '[data-testid="fleet-note-timeline-list"]'
+  kind: display
+  optional: true
+- id: fleet-note-timeline-target
+  selector: '[data-testid="fleet-note-timeline-target"]'
+  kind: display
+  optional: true
+- id: fleet-note-timeline-counts
+  selector: '[data-testid="fleet-note-timeline-counts"]'
+  kind: display
+  optional: true
+- id: fleet-note-timeline-evicted
+  selector: '[data-testid="fleet-note-timeline-evicted"]'
+  kind: display
+  optional: true
+- id: fleet-note-timeline-consent
+  selector: '[data-testid="fleet-note-timeline-consent"]'
+  kind: interactive
+  optional: true
 - id: fleet-note-history-open
   selector: '[data-testid="fleet-note-history-open"]'
   kind: interactive
@@ -22446,6 +22490,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R876–R880 的 TC-AGENT-206 覆盖 Linux 主窗口本人逐版撤销与重做公开笔记，双向共用四份及 16 KiB 上限，复核当前原文、后续副本、分叉丢弃与新决定。TC-UIC-DLG-agent-note-timeline-browser 复核独立入口焦点。普通编辑器、失联回查、重启与备份另需托管检验。
 
 R871–R875 的 TC-AGENT-205 核对原组从未动用的个人限额。原登录、零占用、本人逐户和总额许可、旧期证据与回执分别校验。真实部署、撤销、迟到费用和并发须托管。
 

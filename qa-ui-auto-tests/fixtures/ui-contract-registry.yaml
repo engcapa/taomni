@@ -749,3 +749,33 @@ dialogs:
     - wait_for: '[data-testid="fleet-task-item-T-143"]'
     - click: '[data-testid="fleet-task-item-T-143"]'
     - click: '[data-testid="fleet-conflict-open"]'
+  - slug: agent-note-timeline-browser
+    title: Public note undo and redo traps focus and returns to its original owner entry
+    covers:
+    - F-WS-6
+    fixtures:
+    - reset_db
+    modes:
+    - browser
+    native_evidence: TC-AGENT-206 requires separate Linux owner and Notes evidence. TC-UIC-DLG-explorer-global-search
+      covers the packaged ModalSurface.
+    tags:
+    - agents
+    timeout_sec: 110
+    panel: fleet-note-version-modal
+    heading: Public note undo and redo
+    initial: fleet-note-version-history
+    first: fleet-note-version-close
+    to_first:
+    - Shift+Tab
+    last: fleet-note-version-history
+    return_to: fleet-note-timeline-open
+    open:
+    - open: ${cfg.app.base_url}/?fleetFixture=note-owner&versions=1&versionHistory=1&versionRedo=1
+    - vault_first_run: qa-agent-206
+    - wait_for: '[data-testid="welcome-panel"]'
+    - click: '[data-testid="language-switcher"]'
+    - click: '[data-testid="language-option-en"]'
+    - click: '[data-testid="home-open-agents"]'
+    - wait_for: '[data-testid="fleet-note-timeline-open"]'
+    - click: '[data-testid="fleet-note-timeline-open"]'

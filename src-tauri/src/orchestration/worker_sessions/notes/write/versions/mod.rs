@@ -13,6 +13,16 @@ mod receipt;
 pub(super) enum Mode {
     Update,
     Undo,
+    Redo,
+}
+
+// A review remains bound to its exact wire contract through preview,
+// dismissal and commit, even when two commands have the same shape.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Edition {
+    Single,
+    History,
+    Timeline,
 }
 
 #[derive(Deserialize)]
@@ -62,7 +72,7 @@ impl Command {
 struct Pending {
     db: Database,
     base: receipt::Current,
-    multiple: bool,
+    edition: Edition,
     mode: Mode,
     proposed: Option<Zeroizing<String>>,
     operation: String,
@@ -93,7 +103,7 @@ impl Pending {
         version: &str,
         created_by: &str,
         mode: Mode,
-        multiple: bool,
+        edition: Edition,
     ) -> Result<Self> {
         if !(ctx.docked)() || !uuid(version) || !uuid(created_by) {
             return Err(denied());
@@ -104,7 +114,7 @@ impl Pending {
         let base = {
             let store = ctx.owner.store_guard()?;
             permit(&store, ctx.epoch, started)?;
-            receipt::read(&db, &store, version, ctx.epoch, multiple)?
+            receipt::read(&db, &store, version, ctx.epoch, edition)?
         };
         if base.decision.created_by() != created_by {
             return Err(denied());
@@ -114,11 +124,14 @@ impl Pending {
             Mode::Undo => Some(Zeroizing::new(
                 base.copies.previous().ok_or_else(denied)?.to_owned(),
             )),
+            Mode::Redo => Some(Zeroizing::new(
+                base.copies.following().ok_or_else(denied)?.to_owned(),
+            )),
         };
         Ok(Self {
             db,
             base,
-            multiple,
+            edition,
             mode,
             proposed,
             operation: Uuid::new_v4().to_string(),
@@ -147,7 +160,7 @@ impl Pending {
         }
         let store = ctx.owner.store_guard()?;
         permit(&store, self.epoch, self.started)?;
-        let current = receipt::read(&self.db, &store, version, self.epoch, self.multiple)?;
+        let current = receipt::read(&self.db, &store, version, self.epoch, self.edition)?;
         if current.decision.binding()? != self.base.decision.binding()?
             || current.copies.raw() != self.base.copies.raw()
         {
@@ -171,6 +184,9 @@ impl Pending {
         });
         if let Some(projection) = self.projection()? {
             view["retention"] = json!(projection);
+        }
+        if self.edition == Edition::Timeline {
+            view["hasNext"] = json!(self.base.copies.following().is_some());
         }
         let token = self.review.clone();
         let deadline = tokio::time::Instant::from_std(self.until);
@@ -226,13 +242,21 @@ impl Pending {
             self.db.current(ctx)?;
             receipt::verify(&self, &store, &grant, text)?;
         }
-        let mut result = json!({"status":if self.mode==Mode::Undo{"restored"}else{"updated"},
+        let status = match self.mode {
+            Mode::Undo => "restored",
+            Mode::Update => "updated",
+            Mode::Redo => "redone",
+        };
+        let mut result = json!({"status":status,
             "mode":self.mode,"review":self.review,"operationId":self.operation,
             "versionId":self.base.decision.id(),"createdBy":self.base.decision.created_by(),
-            "noteId":self.base.note.id,"authorizedAtMs":grant.at,"previousKept":self.mode==Mode::Update,
+            "noteId":self.base.note.id,"authorizedAtMs":grant.at,"previousKept":matches!(self.mode, Mode::Update | Mode::Redo),
             "tag":"agent-public","localOnly":true,"deleted":false,"titleChanged":false});
         if let Some(projection) = self.projection()? {
             result["retention"] = json!(projection);
+        }
+        if self.edition == Edition::Timeline {
+            result["nextKept"] = json!(self.mode == Mode::Undo);
         }
         Ok(result)
     }
@@ -251,10 +275,10 @@ impl Slot {
             *current = None;
         }
     }
-    fn take(&self, ctx: &Context<'_>, review: &str, multiple: bool) -> Result<Pending> {
+    fn take(&self, ctx: &Context<'_>, review: &str, edition: Edition) -> Result<Pending> {
         let mut locked = self.0.lock().map_err(|_| denied())?;
         if !locked.as_ref().is_some_and(|p| {
-            p.multiple == multiple
+            p.edition == edition
                 && p.review == review
                 && p.subscription == ctx.subscription
                 && p.epoch == ctx.epoch
@@ -267,16 +291,31 @@ impl Slot {
         &self,
         ctx: &Context<'_>,
         command: Command,
-        multiple: bool,
+        edition: Edition,
         reviewed: Option<Projection>,
+        acknowledge_redo: Option<bool>,
     ) -> Result<Value> {
-        if reviewed.is_some() && (!multiple || !matches!(&command, Command::Commit { .. })) {
+        let committing = matches!(&command, Command::Commit { .. });
+        if (reviewed.is_some() && (edition == Edition::Single || !committing))
+            || (acknowledge_redo.is_some() && (edition != Edition::Timeline || !committing))
+            || (edition != Edition::Timeline
+                && matches!(
+                    &command,
+                    Command::Read {
+                        mode: Mode::Redo,
+                        ..
+                    } | Command::Commit {
+                        mode: Mode::Redo,
+                        ..
+                    }
+                ))
+        {
             return Err(denied());
         }
         match command {
             Command::History { after } => {
                 self.clear();
-                ledger::history(ctx, after.as_deref(), multiple)
+                ledger::history(ctx, after.as_deref(), edition)
             }
             Command::Read {
                 version_id,
@@ -288,18 +327,18 @@ impl Slot {
                 if !confirmed {
                     return Err(denied());
                 }
-                Pending::inspect(ctx, &version_id, &created_by, mode, multiple)?.show(ctx, self)
+                Pending::inspect(ctx, &version_id, &created_by, mode, edition)?.show(ctx, self)
             }
             Command::Preview {
                 version_id,
                 review,
                 body,
             } => self
-                .take(ctx, &review, multiple)?
+                .take(ctx, &review, edition)?
                 .preview(ctx, &version_id, Zeroizing::new(body))?
                 .show(ctx, self),
             Command::Dismiss { review } => {
-                self.take(ctx, &review, multiple)?;
+                self.take(ctx, &review, edition)?;
                 Ok(json!({"status":"dismissed","review":review}))
             }
             Command::Commit {
@@ -313,10 +352,11 @@ impl Slot {
                 acknowledge_history,
                 editor_idle,
             } => {
-                let current = self.take(ctx, &review, multiple)?;
+                let current = self.take(ctx, &review, edition)?;
                 if !confirmed
                     || !acknowledge_public
                     || !acknowledge_history
+                    || (edition == Edition::Timeline && acknowledge_redo != Some(true))
                     || !editor_idle
                     || current.base.decision.id() != version_id
                     || current.base.decision.created_by() != created_by

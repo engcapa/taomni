@@ -4796,6 +4796,17 @@
 - `[data-testid="fleet-dev-empty"]` — display [optional] — F-WS-6.fleet-dev-empty
 - `[data-testid="fleet-dev-uncertain"]` — display [optional] — F-WS-6.fleet-dev-uncertain
 - `[data-testid="fleet-dev-receipt"]` — display [optional] — F-WS-6.fleet-dev-receipt
+- `[data-testid="fleet-note-timeline-open"]` — interactive [optional] — F-WS-6.fleet-note-timeline-open
+- `[data-testid="fleet-note-timeline-hint"]` — display [optional] — F-WS-6.fleet-note-timeline-hint
+- `[data-testid="fleet-note-timeline-busy"]` — display [optional] — F-WS-6.fleet-note-timeline-busy
+- `[data-testid="fleet-note-timeline-depth"]` — display [optional] — F-WS-6.fleet-note-timeline-depth
+- `[data-testid="fleet-note-timeline-redo"]` — interactive [optional] — F-WS-6.fleet-note-timeline-redo
+- `[data-testid="fleet-note-timeline-plan"]` — display [optional] — F-WS-6.fleet-note-timeline-plan
+- `[data-testid="fleet-note-timeline-list"]` — display [optional] — F-WS-6.fleet-note-timeline-list
+- `[data-testid="fleet-note-timeline-target"]` — display [optional] — F-WS-6.fleet-note-timeline-target
+- `[data-testid="fleet-note-timeline-counts"]` — display [optional] — F-WS-6.fleet-note-timeline-counts
+- `[data-testid="fleet-note-timeline-evicted"]` — display [optional] — F-WS-6.fleet-note-timeline-evicted
+- `[data-testid="fleet-note-timeline-consent"]` — interactive [optional] — F-WS-6.fleet-note-timeline-consent
 - `[data-testid="fleet-note-history-open"]` — interactive [optional] — F-WS-6.fleet-note-history-open
 - `[data-testid="fleet-note-history-boundary"]` — display [optional] — F-WS-6.fleet-note-history-boundary
 - `[data-testid="fleet-note-history-depth"]` — display [optional] — F-WS-6.fleet-note-history-depth

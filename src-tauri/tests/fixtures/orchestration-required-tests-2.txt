@@ -8,6 +8,7 @@ backup::engine::history::r711_only_exact_history_archive_names_can_be_removed_as
 backup::engine::note_versions::tests::r661_backup_legacy_and_unknown_receipt_shapes_never_guess_hidden_columns
 backup::engine::note_versions::tests::r661_notes_backup_omits_predecessors_and_never_rearms_an_archive
 backup::engine::note_versions::tests::r836_notes_backup_scrubs_all_visible_and_expired_slots_without_reactivating_the_original_note
+backup::engine::note_versions::tests::r876_notes_backup_drops_redo_only_and_mixed_receipts_even_after_notes_initialization
 backup::plugins::contracts::calendar_tests::r576_device_calendar_stays_out_of_live_offline_and_rollback_inventories
 backup::plugins::contracts::calendar_tests::r576_older_restores_cannot_inject_local_calendar_or_its_sidecars
 backup::restore::journal::agent_copies::commit_record::tests::r711_commit_record_is_only_a_digest_of_the_authorized_bytes_and_is_not_an_archive_target
@@ -441,6 +442,19 @@ orchestration::worker_sessions::notes::write::tests::version_tests::history_test
 orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::r836_exact_legacy_undo_is_imported_once_without_inventing_a_discarded_revision
 orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::r836_history_metadata_and_audit_match_each_distinct_decision_without_exposing_note_text
 orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::r836_undo_then_edit_preserves_only_the_current_chain_including_authorized_aba
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::timeline::r876_alternating_equal_text_keeps_unique_decision_ids_and_one_shared_four_slot_limit
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::timeline::r876_each_direction_competes_for_one_utf8_budget_and_never_splits_the_inverse_body
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::timeline::r876_editing_an_earlier_version_must_acknowledge_discarding_the_whole_forward_branch
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::timeline::r876_paginated_timeline_is_metadata_only_and_preserves_single_and_multi_level_cursors
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::timeline::r876_redo_only_receipt_and_mixed_layers_reopen_at_the_same_single_available_step
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::timeline::r876_v1_and_v2_import_only_their_actual_remaining_bodies_and_cannot_replay_a_v3_effect
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::timeline::refusals::r876_full_redo_projection_and_separate_consent_are_required_even_for_an_empty_other_side
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::timeline::refusals::r876_main_owner_envelope_accepts_no_custom_revision_worker_body_or_rollback_depth
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::timeline::refusals::r876_ordinary_edit_relation_and_archive_aba_retire_both_directions_without_changing_the_editor
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::timeline::refusals::r876_portable_backup_omits_local_redo_grants_pending_decisions_and_both_private_bodies
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::timeline::refusals::r876_redo_rechecks_the_farthest_future_segment_and_every_original_grant_before_writing
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::timeline::refusals::r876_stale_editor_epoch_subscription_profile_and_expired_preview_do_not_grant_redo
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::timeline::refusals::r876_unpaired_agent_decision_never_consumes_a_redo_or_becomes_an_applied_effect
 orchestration::worker_sessions::notes::write::tests::version_tests::r661_approval_is_bound_to_the_source_role_owner_and_independent_disclosures
 orchestration::worker_sessions::notes::write::tests::version_tests::r661_content_and_relation_changes_clear_the_only_predecessor_even_after_same_second_aba
 orchestration::worker_sessions::notes::write::tests::version_tests::r661_private_plaintext_controls_arbitrary_ids_and_old_session_modes_cannot_rewrite_notes

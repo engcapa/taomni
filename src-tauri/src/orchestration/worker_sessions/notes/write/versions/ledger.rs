@@ -7,6 +7,7 @@ const KEY: &str = "notes.owner.version.v1.";
 const ORIGINAL: &str = "notes.owner.v1.";
 const POLICY: &str = "notes.owner.version.v1";
 const HISTORY_POLICY: &str = "notes.owner.version.v2";
+const TIMELINE_POLICY: &str = "notes.owner.version.v3";
 
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -43,7 +44,13 @@ impl Record {
         format!("{KEY}{}", self.operation)
     }
     fn policy(&self) -> &'static str {
-        if self.history.is_some() {
+        if self
+            .history
+            .as_ref()
+            .is_some_and(predecessors::Archive::timeline)
+        {
+            TIMELINE_POLICY
+        } else if self.history.is_some() {
             HISTORY_POLICY
         } else {
             POLICY
@@ -89,6 +96,7 @@ impl Record {
             [format!("{KEY}{id}")],|r|Ok((r.get(0)?,r.get(1)?))).map_err(|_|denied())?;
         let saved: Self = serde_json::from_str(&raw).map_err(|_| denied())?;
         if raw != json!(saved).to_string()
+            || (saved.mode == Mode::Redo && saved.policy() != TIMELINE_POLICY)
             || saved.scope != scope
             || saved.operation != id
             || saved.created_by == id
@@ -180,6 +188,7 @@ impl Decision {
             Self::Original(g) if g.creates() => "create",
             Self::Original(_) => "archive",
             Self::Revision(r) if r.mode == Mode::Update => "update",
+            Self::Revision(r) if r.mode == Mode::Redo => "redo",
             Self::Revision(_) => "undo",
         }
     }
@@ -201,6 +210,21 @@ impl Decision {
             _ => 0,
         }
     }
+    pub fn timeline(&self) -> bool {
+        matches!(self,Self::Revision(r) if r.policy()==TIMELINE_POLICY)
+    }
+    pub fn redo_depth(&self) -> usize {
+        match self {
+            Self::Revision(r) => r
+                .history
+                .as_ref()
+                .map_or(0, predecessors::Archive::redo_count),
+            _ => 0,
+        }
+    }
+    pub fn has_copies(&self) -> bool {
+        self.can_undo() || self.redo_depth() > 0
+    }
     pub fn can_undo(&self) -> bool {
         self.depth() > 0
     }
@@ -208,21 +232,29 @@ impl Decision {
 
 // Show every decision, including a permission that never acquired a
 // matching Notes receipt. No unpaired result is presented as an effect.
-pub(super) fn history(ctx: &Context<'_>, after: Option<&str>, multiple: bool) -> Result<Value> {
+pub(super) fn history(ctx: &Context<'_>, after: Option<&str>, edition: Edition) -> Result<Value> {
     let db = Database::open(ctx)?;
     let store = ctx.owner.store_guard()?;
     let cursor = after
         .map(|id| Decision::load(&store, &db.scope, id))
         .transpose()?;
+    let timeline = edition == Edition::Timeline;
+    if !timeline && cursor.as_ref().is_some_and(Decision::timeline) {
+        return Err(denied());
+    }
+    // A v1 or v2 client cannot interpret redo decisions. Keep paging on
+    // its original keys and require the explicit timeline for v3 effects.
     let mut query=store.conn.prepare(
         "SELECT key FROM settings WHERE (key GLOB 'notes.owner.v1.*' OR key GLOB 'notes.owner.version.v1.*')
+         AND (?3 OR json_type(value_json,'$.history.future') IS NULL)
          AND (updated_at<?1 OR (updated_at=?1 AND key<?2)) ORDER BY updated_at DESC,key DESC LIMIT 11"
     ).map_err(|_|denied())?;
     let keys = query
         .query_map(
             params![
                 cursor.as_ref().map_or(i64::MAX, Decision::at),
-                cursor.as_ref().map(Decision::key)
+                cursor.as_ref().map(Decision::key),
+                timeline
             ],
             |r| r.get::<_, String>(0),
         )
@@ -235,18 +267,25 @@ pub(super) fn history(ctx: &Context<'_>, after: Option<&str>, multiple: bool) ->
             .or_else(|| key.strip_prefix(KEY))
             .ok_or_else(denied)?;
         let decision = Decision::load(&store, &db.scope, id)?;
-        if decision.key() != *key {
+        if decision.key() != *key || (!timeline && decision.timeline()) {
             return Err(denied());
         }
         let mut state = receipt::status(&db, &store, &decision)?;
-        if !multiple && decision.tracked() && state == "reviewable" {
+        if edition == Edition::Single && decision.tracked() && state == "reviewable" {
             state = "unverified";
         }
         let mut row = json!({"versionId":id,"createdBy":decision.created_by(),
             "authorizedAtMs":decision.at(),"kind":decision.kind(),"state":state});
-        if multiple {
+        if edition != Edition::Single {
             row["undoDepth"] = json!(if state == "reviewable" {
                 decision.depth()
+            } else {
+                0
+            });
+        }
+        if timeline {
+            row["redoDepth"] = json!(if state == "reviewable" {
+                decision.redo_depth()
             } else {
                 0
             });
