@@ -57,6 +57,32 @@ impl Layout {
         })
     }
 
+    /// The ordinal-only reader pins every remaining staged primary. It
+    /// never asks for write access to a staging member. The Agent file
+    /// is last in the deletion sequence, including the one-file case.
+    pub(crate) fn custody(original: &[&str], cleared: usize) -> Option<Self> {
+        use Primary::*;
+        if cleared == 0 && original != [MEMBERS[0]] {
+            return Self::select(original, false, Agent);
+        }
+        let prefix = if cleared == 0 {
+            None
+        } else {
+            Some(StagePrefix::from_names(original, cleared)?)
+        };
+        let primaries: &'static [Primary] = match prefix.map(|p| p.remaining) {
+            None => &[Agent],
+            Some(remaining) if remaining == [MEMBERS[0]] => &[Agent],
+            Some(remaining) if remaining == [MEMBERS[0], SESSION[0]] => &[Agent, Sessions],
+            _ => return None,
+        };
+        Some(Self {
+            primaries,
+            target: Agent,
+            prefix,
+        })
+    }
+
     pub(crate) fn inspect(&self, rows: &[Member]) -> Option<Member> {
         if rows.len() != self.primaries.len() {
             return None;
@@ -180,5 +206,73 @@ mod tests {
             assert!(layout.inspect(&bad).is_none());
             assert!(layout.result(&bad).is_none());
         }
+    }
+}
+
+#[cfg(test)]
+mod custody_tests {
+    use super::*;
+
+    #[test]
+    fn r961_pending_ordinal_supports_only_the_real_complete_sets_and_cleanup_prefixes() {
+        let names = [NOTES[0], MEMBERS[0], SESSION[0]];
+        for (original, removed, expected) in [
+            (&names[1..2], 0, vec![Primary::Agent]),
+            (&names[1..], 0, vec![Primary::Agent, Primary::Sessions]),
+            (&names[1..], 1, vec![Primary::Agent]),
+            (
+                &names[..],
+                0,
+                vec![Primary::Notes, Primary::Agent, Primary::Sessions],
+            ),
+            (&names[..], 1, vec![Primary::Agent, Primary::Sessions]),
+            (&names[..], 2, vec![Primary::Agent]),
+        ] {
+            let layout = Layout::custody(original, removed).unwrap();
+            assert_eq!(layout.primaries, expected);
+            assert_eq!(layout.target, Primary::Agent);
+            assert_eq!(layout.prefix.map_or(0, |p| p.removed.len()), removed);
+            if removed > 0 {
+                assert_eq!(
+                    layout.prefix.unwrap().remaining,
+                    expected.iter().map(|p| p.name()).collect::<Vec<_>>()
+                );
+            }
+        }
+        for bad in [
+            &[][..],
+            &[SESSION[0]],
+            &[MEMBERS[0], MEMBERS[0]],
+            &[NOTES[0], MEMBERS[0]],
+            &[SESSION[0], MEMBERS[0]],
+            &[MEMBERS[0], SESSION[0], NOTES[0]],
+        ] {
+            for removed in 0..=3 {
+                assert!(Layout::custody(bad, removed).is_none());
+            }
+        }
+        assert!(Layout::custody(&names, 3).is_none());
+        assert!(Layout::custody(&names[1..], 2).is_none());
+        assert!(Layout::custody(&names[1..2], 1).is_none());
+    }
+
+    #[test]
+    fn r961_ordinal_staging_observation_cannot_implicitly_expand_the_group_write_route() {
+        let names = [MEMBERS[0], SESSION[0]];
+        let layout = Layout::custody(&names, 1).unwrap();
+        assert!(Layout::select(&names, true, Primary::Agent).is_none());
+        assert!(Layout::select(&names[..1], false, Primary::Agent).is_none());
+        let mut row = Member {
+            primary: Primary::Agent,
+            bytes: REMAINDER_LIMIT,
+            shared_read: true,
+        };
+        assert_eq!(layout.inspect(&[row]), Some(row));
+        assert_eq!(layout.inspect(&[row, row]), None);
+        row.bytes += 1;
+        assert_eq!(layout.inspect(&[row]), None);
+        row.bytes = 1;
+        row.primary = Primary::Sessions;
+        assert_eq!(layout.inspect(&[row]), None);
     }
 }

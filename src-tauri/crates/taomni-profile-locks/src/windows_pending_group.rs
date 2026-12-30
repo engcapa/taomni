@@ -12,7 +12,7 @@ pub struct GroupReview {
     pub cleared: usize,
 }
 
-fn records(commit: [u8; 32], stage: [u8; 32], tail: Option<[u8; 32]>) -> io::Result<()> {
+pub(super) fn records(commit: [u8; 32], stage: [u8; 32], tail: Option<[u8; 32]>) -> io::Result<()> {
     if commit == [0; 32]
         || stage == [0; 32]
         || commit == stage

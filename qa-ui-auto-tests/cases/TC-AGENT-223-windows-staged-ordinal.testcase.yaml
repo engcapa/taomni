@@ -1,0 +1,775 @@
+id: TC-AGENT-223
+title: Check original numbered Agent copies before staged Windows recovery
+description: Review one numbered Agent file from a committed direct restore before clearing any remaining staging. Require original
+  records, a matching cleanup step and separate confirmation of every other file.
+modes:
+- browser
+covers:
+- F-WS-6
+- F-BACKUP-1
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- backup
+- regression
+timeout_sec: 190
+steps:
+- open: ${cfg.app.base_url}/?agentRestoreFixture=parents
+- vault_first_run: qa-agent-223
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: backup
+- wait_for: '[data-testid="backup-journal-toggle"]'
+- assert_not_visible: '[data-testid="backup-journal-guide"]'
+- press:
+    selector: '[data-testid="backup-journal-toggle"]'
+    key: Enter
+- wait_for: '[data-testid="backup-journal-guide"]'
+- assert_focus_on: '[data-testid="backup-journal-result"]'
+- assert_not_visible: '[data-testid="backup-journal-next"]'
+- select_option:
+    selector: '[data-testid="backup-journal-phase"]'
+    value: remainder
+- select_option:
+    selector: '[data-testid="backup-remainder-source"]'
+    value: pair
+- assert_text:
+    selector: '[data-testid="backup-remainder-command"]'
+    contains: --agent-staged-remainder --commit-sha256
+- select_option:
+    selector: '[data-testid="backup-journal-phase"]'
+    value: ordinal
+- assert_text:
+    selector: '[data-testid="backup-ordinal-stop"]'
+    contains: writable or unknown history
+- assert_count:
+    selector: '[data-testid="backup-ordinal-layout"] option'
+    equal: 7
+- assert_not_visible: '[data-testid="backup-ordinal-source"]'
+- assert_not_visible: '[data-testid="backup-ordinal-command"]'
+- select_option:
+    selector: '[data-testid="backup-ordinal-layout"]'
+    value: one
+- assert_text:
+    selector: '[data-testid="backup-ordinal-records"]'
+    contains: agent-commit-<id>.sha256
+- assert_text:
+    selector: '[data-testid="backup-ordinal-records"]'
+    contains: agent-stage-<id>.sha256
+- select_option:
+    selector: '[data-testid="backup-ordinal-source"]'
+    value: unknown
+- assert_text:
+    selector: '[data-testid="backup-ordinal-missing"]'
+    contains: Stop and preserve all files
+- assert_not_visible: '[data-testid="backup-ordinal-command"]'
+- select_option:
+    selector: '[data-testid="backup-ordinal-source"]'
+    value: originals
+- assert_text:
+    selector: '[data-testid="backup-ordinal-command"]'
+    contains: --staged-ordinals <id> --staged-files 1 --cleared 0 --commit-sha256 <commit> --stage-sha256 <stage> --verified-independent-record
+- assert_text:
+    selector: '[data-testid="backup-ordinal-check"]'
+    contains: tailMatched=false
+- assert_not_visible: '[data-testid="backup-ordinal-member"]'
+- select_option:
+    selector: '[data-testid="backup-ordinal-result"]'
+    value: eligible
+- assert_count:
+    selector: '[data-testid="backup-ordinal-member"] option'
+    equal: 5
+- assert_text:
+    selector: '[data-testid="backup-ordinal-member"]'
+    contains: 3 · orchestration.db-wal
+- select_option:
+    selector: '[data-testid="backup-ordinal-member"]'
+    value: '0'
+- assert_disabled: '[data-testid="backup-ordinal-journal"]'
+- assert_disabled: '[data-testid="backup-ordinal-history"]'
+- press:
+    selector: '[data-testid="backup-ordinal-members"]'
+    key: Space
+- assert_disabled: '[data-testid="backup-ordinal-history"]'
+- press:
+    selector: '[data-testid="backup-ordinal-journal"]'
+    key: Space
+- assert_not_visible: '[data-testid="backup-ordinal-apply"]'
+- press:
+    selector: '[data-testid="backup-ordinal-history"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="backup-ordinal-apply"]'
+    contains: --verified-all-members --verified-original-journal --verified-read-only-history
+- assert_text:
+    selector: '[data-testid="backup-ordinal-apply"]'
+    contains: --confirm-review <review> --json
+- assert_text:
+    selector: '[data-testid="backup-ordinal-apply"]'
+    contains: --ordinal 0 --agent-file orchestration.db --bytes <bytes>
+- select_option:
+    selector: '[data-testid="backup-ordinal-layout"]'
+    value: two
+- assert_not_visible: '[data-testid="backup-ordinal-apply"]'
+- select_option:
+    selector: '[data-testid="backup-ordinal-source"]'
+    value: originals
+- assert_text:
+    selector: '[data-testid="backup-ordinal-check"]'
+    contains: in order for orchestration.db, taomni.db.
+- assert_no_runtime_errors: null
+- select_option:
+    selector: '[data-testid="backup-ordinal-layout"]'
+    value: three
+- assert_not_visible: '[data-testid="backup-ordinal-result"]'
+- select_option:
+    selector: '[data-testid="backup-ordinal-source"]'
+    value: originals
+- assert_text:
+    selector: '[data-testid="backup-ordinal-check"]'
+    contains: in order for notes.db, orchestration.db, taomni.db.
+- assert_text:
+    selector: '[data-testid="backup-ordinal-command"]'
+    contains: --staged-files 3 --cleared 0
+- select_option:
+    selector: '[data-testid="backup-ordinal-result"]'
+    value: eligible
+- assert_text:
+    selector: '[data-testid="backup-ordinal-member"]'
+    contains: 4 · orchestration.db
+- assert_text:
+    selector: '[data-testid="backup-ordinal-member"]'
+    contains: 7 · orchestration.db-wal
+- select_option:
+    selector: '[data-testid="backup-ordinal-member"]'
+    value: '7'
+- press:
+    selector: '[data-testid="backup-ordinal-members"]'
+    key: Space
+- press:
+    selector: '[data-testid="backup-ordinal-journal"]'
+    key: Space
+- press:
+    selector: '[data-testid="backup-ordinal-history"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="backup-ordinal-apply"]'
+    contains: --protect-staged-ordinal <id> --staged-files 3 --cleared 0
+- assert_text:
+    selector: '[data-testid="backup-ordinal-apply"]'
+    contains: --ordinal 7 --agent-file orchestration.db-wal --bytes <bytes>
+- press:
+    selector: '[data-testid="backup-ordinal-journal"]'
+    key: Space
+- assert_disabled: '[data-testid="backup-ordinal-history"]'
+- assert_not_visible: '[data-testid="backup-ordinal-apply"]'
+- press:
+    selector: '[data-testid="backup-ordinal-journal"]'
+    key: Space
+- assert_not_visible: '[data-testid="backup-ordinal-apply"]'
+- press:
+    selector: '[data-testid="backup-ordinal-history"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="backup-ordinal-apply"]'
+    contains: --verified-all-members
+- select_option:
+    selector: '[data-testid="backup-ordinal-member"]'
+    value: '5'
+- assert_not_visible: '[data-testid="backup-ordinal-apply"]'
+- press:
+    selector: '[data-testid="backup-ordinal-members"]'
+    key: Space
+- press:
+    selector: '[data-testid="backup-ordinal-journal"]'
+    key: Space
+- press:
+    selector: '[data-testid="backup-ordinal-history"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="backup-ordinal-apply"]'
+    contains: --ordinal 5 --agent-file orchestration.db-journal
+- select_option:
+    selector: '[data-testid="backup-ordinal-source"]'
+    value: unknown
+- assert_not_visible: '[data-testid="backup-ordinal-member"]'
+- assert_not_visible: '[data-testid="backup-ordinal-apply"]'
+- assert_no_runtime_errors: null
+- select_option:
+    selector: '[data-testid="backup-ordinal-layout"]'
+    value: twoOne
+- assert_text:
+    selector: '[data-testid="backup-ordinal-records"]'
+    contains: agent-stage-tail-<id>-1.sha256
+- select_option:
+    selector: '[data-testid="backup-ordinal-source"]'
+    value: unknown
+- assert_text:
+    selector: '[data-testid="backup-ordinal-missing"]'
+    contains: Stop here
+- assert_not_visible: '[data-testid="backup-ordinal-command"]'
+- select_option:
+    selector: '[data-testid="backup-ordinal-source"]'
+    value: originals
+- assert_text:
+    selector: '[data-testid="backup-ordinal-check"]'
+    contains: tailMatched=true. Check each current.staged name, bytes and readShared in order for orchestration.db.
+- assert_text:
+    selector: '[data-testid="backup-ordinal-command"]'
+    contains: --staged-files 2 --cleared 1 --commit-sha256 <commit> --stage-sha256 <stage> --tail-sha256 <tail>
+- select_option:
+    selector: '[data-testid="backup-ordinal-result"]'
+    value: eligible
+- select_option:
+    selector: '[data-testid="backup-ordinal-member"]'
+    value: '0'
+- assert_not_visible: '[data-testid="backup-ordinal-apply"]'
+- select_option:
+    selector: '[data-testid="backup-ordinal-layout"]'
+    value: threeOne
+- assert_text:
+    selector: '[data-testid="backup-ordinal-records"]'
+    contains: agent-stage-tail-<id>-1.sha256
+- select_option:
+    selector: '[data-testid="backup-ordinal-source"]'
+    value: unknown
+- assert_text:
+    selector: '[data-testid="backup-ordinal-missing"]'
+    contains: Stop here
+- assert_not_visible: '[data-testid="backup-ordinal-command"]'
+- select_option:
+    selector: '[data-testid="backup-ordinal-source"]'
+    value: originals
+- assert_text:
+    selector: '[data-testid="backup-ordinal-check"]'
+    contains: tailMatched=true. Check each current.staged name, bytes and readShared in order for orchestration.db, taomni.db.
+- assert_text:
+    selector: '[data-testid="backup-ordinal-command"]'
+    contains: --staged-files 3 --cleared 1 --commit-sha256 <commit> --stage-sha256 <stage> --tail-sha256 <tail>
+- select_option:
+    selector: '[data-testid="backup-ordinal-result"]'
+    value: eligible
+- select_option:
+    selector: '[data-testid="backup-ordinal-member"]'
+    value: '4'
+- assert_not_visible: '[data-testid="backup-ordinal-apply"]'
+- select_option:
+    selector: '[data-testid="backup-ordinal-layout"]'
+    value: threeTwo
+- assert_text:
+    selector: '[data-testid="backup-ordinal-records"]'
+    contains: agent-stage-tail-<id>-2.sha256
+- select_option:
+    selector: '[data-testid="backup-ordinal-source"]'
+    value: unknown
+- assert_text:
+    selector: '[data-testid="backup-ordinal-missing"]'
+    contains: Stop here
+- assert_not_visible: '[data-testid="backup-ordinal-command"]'
+- select_option:
+    selector: '[data-testid="backup-ordinal-source"]'
+    value: originals
+- assert_text:
+    selector: '[data-testid="backup-ordinal-check"]'
+    contains: tailMatched=true. Check each current.staged name, bytes and readShared in order for orchestration.db.
+- assert_text:
+    selector: '[data-testid="backup-ordinal-command"]'
+    contains: --staged-files 3 --cleared 2 --commit-sha256 <commit> --stage-sha256 <stage> --tail-sha256 <tail>
+- select_option:
+    selector: '[data-testid="backup-ordinal-result"]'
+    value: eligible
+- select_option:
+    selector: '[data-testid="backup-ordinal-member"]'
+    value: '4'
+- assert_not_visible: '[data-testid="backup-ordinal-apply"]'
+- press:
+    selector: '[data-testid="backup-ordinal-members"]'
+    key: Space
+- press:
+    selector: '[data-testid="backup-ordinal-journal"]'
+    key: Space
+- press:
+    selector: '[data-testid="backup-ordinal-history"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="backup-ordinal-apply"]'
+    contains: --staged-files 3 --cleared 2
+- assert_text:
+    selector: '[data-testid="backup-ordinal-apply"]'
+    contains: --ordinal 4 --agent-file orchestration.db --bytes <bytes>
+- select_option:
+    selector: '[data-testid="backup-ordinal-result"]'
+    value: blocked
+- assert_text:
+    selector: '[data-testid="backup-ordinal-next"]'
+    contains: Keep every file
+- assert_not_visible: '[data-testid="backup-ordinal-apply"]'
+- select_option:
+    selector: '[data-testid="backup-ordinal-result"]'
+    value: changed
+- assert_text:
+    selector: '[data-testid="backup-ordinal-next"]'
+    contains: Discard the old review
+- assert_not_visible: '[data-testid="backup-ordinal-apply"]'
+- select_option:
+    selector: '[data-testid="backup-ordinal-result"]'
+    value: incomplete
+- assert_text:
+    selector: '[data-testid="backup-ordinal-next"]'
+    contains: Do not repeat
+- assert_not_visible: '[data-testid="backup-ordinal-apply"]'
+- select_option:
+    selector: '[data-testid="backup-ordinal-result"]'
+    value: applied
+- assert_text:
+    selector: '[data-testid="backup-ordinal-next"]'
+    contains: stagedChanged=false
+- assert_not_visible: '[data-testid="backup-ordinal-apply"]'
+- select_option:
+    selector: '[data-testid="backup-ordinal-result"]'
+    value: verified
+- assert_text:
+    selector: '[data-testid="backup-ordinal-next"]'
+    contains: current.remainingChanges=0
+- assert_not_visible: '[data-testid="backup-ordinal-apply"]'
+- press:
+    selector: '[data-testid="backup-ordinal-result"]'
+    key: Escape
+- assert_focus_on: '[data-testid="backup-journal-toggle"]'
+- assert_not_visible: '[data-testid="backup-ordinal-guide"]'
+- press:
+    selector: '[data-testid="backup-journal-toggle"]'
+    key: Enter
+- select_option:
+    selector: '[data-testid="backup-journal-phase"]'
+    value: ordinal
+- assert_not_visible: '[data-testid="backup-ordinal-source"]'
+- select_option:
+    selector: '[data-testid="backup-journal-phase"]'
+    value: group
+- select_option:
+    selector: '[data-testid="backup-group-layout"]'
+    value: two
+- select_option:
+    selector: '[data-testid="backup-group-role"]'
+    value: agent
+- select_option:
+    selector: '[data-testid="backup-group-source"]'
+    value: originals
+- assert_text:
+    selector: '[data-testid="backup-group-command"]'
+    contains: --staged-group orchestration.db
+- assert_not_visible: '[data-testid="backup-ordinal-command"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Use only independent original records to inspect numbered Agent files while staging remains.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-CTL-01
+    - UI-INP-06
+    actions:
+    - 1
+    - 2
+    - 4
+    - 5
+    - 8
+    - 12
+    - 13
+    - 15
+    - 20
+    - 23
+    - 26
+    - 30
+    - 33
+    - 36
+    - 38
+    - 40
+    - 44
+    - 46
+    checkpoints:
+    - step: 3
+      expectation: The disposable desktop is ready.
+    - step: 6
+      expectation: The separate offline guide is reachable in Backup Settings.
+    - step: 7
+      expectation: No inspection or journal command appears automatically.
+    - step: 9
+      expectation: The guide is expanded.
+    - step: 10
+      expectation: Keyboard focus moves to the small native result selector.
+    - step: 11
+      expectation: No historical approval or selected result is inherited.
+    - step: 14
+      expectation: The complete Agent group retains its narrower entry.
+    - step: 16
+      expectation: Reject every uncertain original.
+    - step: 17
+      expectation: Offer six layouts without guessing a default.
+    - step: 18
+      expectation: The record count cannot be assumed.
+    - step: 19
+      expectation: An incomplete choice cannot expose a command.
+    - step: 21
+      expectation: Use the original committed journal witness.
+    - step: 22
+      expectation: Match independent full staging evidence.
+    - step: 24
+      expectation: Never recreate the record from a remaining copy.
+    - step: 25
+      expectation: No inspection template without independent records.
+    - step: 27
+      expectation: Only the exact original pair is accepted.
+    - step: 28
+      expectation: Complete original files require no cleanup witness.
+    - step: 29
+      expectation: No member is selected implicitly.
+    - step: 31
+      expectation: Expose only the four canonical Agent file names plus an empty option.
+    - step: 32
+      expectation: Retain absent numbered sidecar slots.
+    - step: 34
+      expectation: Require the member list first.
+    - step: 35
+      expectation: Require verification of the originals before the historical declaration.
+    - step: 37
+      expectation: Reviewing member names alone is insufficient.
+    - step: 39
+      expectation: The final historical confirmation is independent.
+    - step: 41
+      expectation: Require all three acknowledgements in this order.
+    - step: 42
+      expectation: The approval must come from the same fresh preview.
+    - step: 43
+      expectation: Only the Agent primary is selected.
+    - step: 45
+      expectation: Changing the original count clears the decision.
+    - step: 47
+      expectation: Verify both staged originals in order.
+    - step: 48
+      expectation: No unhandled runtime errors are reported.
+    results:
+    - 3
+    - 6
+    - 7
+    - 9
+    - 10
+    - 11
+    - 14
+    - 16
+    - 17
+    - 18
+    - 19
+    - 21
+    - 22
+    - 24
+    - 25
+    - 27
+    - 28
+    - 29
+    - 31
+    - 32
+    - 34
+    - 35
+    - 37
+    - 39
+    - 41
+    - 42
+    - 43
+    - 45
+    - 47
+    - 48
+  - id: R2
+    requirement: Verify the original three databases, sidecar numbering and non-transferable approvals.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-CTL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    actions:
+    - 49
+    - 51
+    - 54
+    - 57
+    - 58
+    - 59
+    - 60
+    - 63
+    - 66
+    - 68
+    - 70
+    - 72
+    - 73
+    - 74
+    - 76
+    checkpoints:
+    - step: 50
+      expectation: No receipt survives a different layout.
+    - step: 52
+      expectation: Require every originally staged primary.
+    - step: 53
+      expectation: No cleanup step is implied by the number of members.
+    - step: 55
+      expectation: Notes occupies all four original ordinal slots.
+    - step: 56
+      expectation: Staging order must not redefine ordinal seven.
+    - step: 61
+      expectation: Use a different operation from staged primary protection.
+    - step: 62
+      expectation: A WAL requires its own ordinal and size.
+    - step: 64
+      expectation: Withdrawing journal consent resets the history confirmation.
+    - step: 65
+      expectation: The Apply example disappears immediately.
+    - step: 67
+      expectation: History must be independently confirmed again.
+    - step: 69
+      expectation: All decisions must be present again.
+    - step: 71
+      expectation: A new member has no previous approvals.
+    - step: 75
+      expectation: A rollback journal has its own slot.
+    - step: 77
+      expectation: Unverified original records withdraw every numbered option.
+    - step: 78
+      expectation: No template survives a withdrawn decision.
+    - step: 79
+      expectation: No unhandled runtime errors are reported.
+    results:
+    - 50
+    - 52
+    - 53
+    - 55
+    - 56
+    - 61
+    - 62
+    - 64
+    - 65
+    - 67
+    - 69
+    - 71
+    - 75
+    - 77
+    - 78
+    - 79
+  - id: R3
+    requirement: Require independent cleanup evidence for each possible remainder, handle failures and keep offline scopes separate.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-CTL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    actions:
+    - 80
+    - 82
+    - 85
+    - 88
+    - 89
+    - 91
+    - 93
+    - 96
+    - 99
+    - 100
+    - 102
+    - 104
+    - 107
+    - 110
+    - 111
+    - 113
+    - 114
+    - 115
+    - 118
+    - 121
+    - 124
+    - 127
+    - 130
+    - 133
+    - 136
+    - 137
+    - 139
+    - 140
+    - 141
+    - 142
+    checkpoints:
+    - step: 81
+      expectation: Require exactly the last recorded removal step.
+    - step: 83
+      expectation: Two original digests alone cannot explain a removal.
+    - step: 84
+      expectation: Do not infer missing evidence.
+    - step: 86
+      expectation: Require the remaining roles in original order.
+    - step: 87
+      expectation: Match all three digests to that exact stage.
+    - step: 90
+      expectation: Partial cleanup never authorizes a numbered change.
+    - step: 92
+      expectation: Require exactly the last recorded removal step.
+    - step: 94
+      expectation: Two original digests alone cannot explain a removal.
+    - step: 95
+      expectation: Do not infer missing evidence.
+    - step: 97
+      expectation: Require the remaining roles in original order.
+    - step: 98
+      expectation: Match all three digests to that exact stage.
+    - step: 101
+      expectation: Partial cleanup never authorizes a numbered change.
+    - step: 103
+      expectation: Require exactly the last recorded removal step.
+    - step: 105
+      expectation: Two original digests alone cannot explain a removal.
+    - step: 106
+      expectation: Do not infer missing evidence.
+    - step: 108
+      expectation: Require the remaining roles in original order.
+    - step: 109
+      expectation: Match all three digests to that exact stage.
+    - step: 112
+      expectation: Partial cleanup never authorizes a numbered change.
+    - step: 116
+      expectation: The last remaining staged primary still needs its original count.
+    - step: 117
+      expectation: Original numbering survives staged removals.
+    - step: 119
+      expectation: The status gives a specific next step.
+    - step: 120
+      expectation: Never reuse a previous decision.
+    - step: 122
+      expectation: The status gives a specific next step.
+    - step: 123
+      expectation: Never reuse a previous decision.
+    - step: 125
+      expectation: The status gives a specific next step.
+    - step: 126
+      expectation: Never reuse a previous decision.
+    - step: 128
+      expectation: The status gives a specific next step.
+    - step: 129
+      expectation: Never reuse a previous decision.
+    - step: 131
+      expectation: The status gives a specific next step.
+    - step: 132
+      expectation: Never reuse a previous decision.
+    - step: 134
+      expectation: Return focus to the original guide trigger.
+    - step: 135
+      expectation: Closing forgets all choices.
+    - step: 138
+      expectation: Reopening cannot restore the previous layout.
+    - step: 143
+      expectation: The staged-primary scope retains its own distinct preview.
+    - step: 144
+      expectation: Never mix a stage authorization and a numbered original.
+    - step: 145
+      expectation: No unhandled runtime errors are reported.
+    results:
+    - 81
+    - 83
+    - 84
+    - 86
+    - 87
+    - 90
+    - 92
+    - 94
+    - 95
+    - 97
+    - 98
+    - 101
+    - 103
+    - 105
+    - 106
+    - 108
+    - 109
+    - 112
+    - 116
+    - 117
+    - 119
+    - 120
+    - 122
+    - 123
+    - 125
+    - 126
+    - 128
+    - 129
+    - 131
+    - 132
+    - 134
+    - 135
+    - 138
+    - 143
+    - 144
+    - 145
+  visual:
+  - check: Inspect bilingual layout, error, confirmation and member choices in Windows Backup Settings at both font endpoints.
+    method: manual
+    reason: Check dark and light themes, 10 and 18 px fonts, 40 percent longer labels, narrow settings and high contrast. Confirm
+      readable order and unabridged filenames. Verify Tab, Enter, Space, IME composition and Escape focus return in the actual
+      WebView. No real IDs, digests, account details, file sizes, local paths or approval tokens enter this guide. Changing windows
+      or Vault state hides the decision.
+  native:
+  - check: Observe an interrupted real direct SQLite restore through two ordinary restarts
+    method: external
+    reason: Run native_pending_ordinal_restart_waits_for_the_original_member_and_each_staged_approval for separate and combined
+      sharing.
+  - check: Verify one-file authority with separate CLI processes and NTFS handles
+    method: external
+    reason: Run both native_pending_ordinal_ tests in profile locks and both windows_cli_pending_ordinal_ tests for full, partial,
+      stale and replaced objects on the same SHA.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CTL-01
+- UI-FOC-02
+- UI-I18N-01
+- UI-I18N-04
+- UI-INP-06
+- UI-KEY-01
+- UI-SEL-01

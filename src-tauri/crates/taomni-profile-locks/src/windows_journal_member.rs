@@ -74,6 +74,13 @@ struct Journal {
 
 impl Journal {
     fn open(path: &Path, phase: Stage) -> io::Result<Self> {
+        Self::pin(path, phase, false)
+    }
+
+    fn pin(path: &Path, phase: Stage, inspect_ordinals: bool) -> io::Result<Self> {
+        if inspect_ordinals && !matches!(phase, Stage::Remaining(_)) {
+            return Err(unsafe_object());
+        }
         let (base, plan) = PinnedProfile::open(path, phase)?;
         let volume = base.volume;
         let staging = if matches!(phase, Stage::Closed(_) | Stage::Remaining(_)) {
@@ -162,7 +169,7 @@ impl Journal {
                 permitted(record.name),
                 false,
             )?;
-            if matches!(phase, Stage::Remaining(_)) && entry.proof.change {
+            if matches!(phase, Stage::Remaining(_)) && !inspect_ordinals && entry.proof.change {
                 return Err(unsafe_object());
             }
             entries.insert(ordinal, entry);
@@ -389,8 +396,18 @@ impl Journal {
     fn protect(
         mut self,
         target: &JournalMember,
+        expected: JournalReview,
+        approved: &[u8],
+    ) -> io::Result<JournalReview> {
+        self.protect_checked(target, expected, approved, |_| Ok(()))
+    }
+
+    fn protect_checked(
+        &mut self,
+        target: &JournalMember,
         mut expected: JournalReview,
         approved: &[u8],
+        verify_remaining: impl Fn(&Self) -> io::Result<()>,
     ) -> io::Result<JournalReview> {
         let n = target.ordinal;
         let Some(record) = self.plan.numbered.get(&n) else {
@@ -403,6 +420,7 @@ impl Journal {
         {
             return Err(unsafe_object());
         }
+        verify_remaining(self)?;
         let fixed = self.snapshot(Some(n))?;
         // Keep every other handle and directory pinned. Acquire WRITE_DAC
         // only on this ordinal after all independent declarations, then
@@ -419,6 +437,7 @@ impl Journal {
         }
         let id = &self.base.owner.profile.pin.dir.identity;
         let descriptor = Descriptor::from_sddl(&id.private_file_sddl())?;
+        verify_remaining(self)?;
         if self.snapshot(None)? != approved {
             return Err(unsafe_object());
         }
@@ -433,6 +452,7 @@ impl Journal {
             .find(|m| m.ordinal == n)
             .ok_or_else(unsafe_object)?;
         row.change = false;
+        verify_remaining(self)?;
         if self.snapshot(Some(n))? != fixed || self.review()? != expected {
             return Err(unsafe_object());
         }

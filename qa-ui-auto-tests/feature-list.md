@@ -13945,6 +13945,66 @@ controls:
   selector: '[data-testid="backup-journal-phase"]'
   kind: interactive
   optional: true
+- id: backup-ordinal-guide
+  selector: '[data-testid="backup-ordinal-guide"]'
+  kind: display
+  optional: true
+- id: backup-ordinal-stop
+  selector: '[data-testid="backup-ordinal-stop"]'
+  kind: display
+  optional: true
+- id: backup-ordinal-records
+  selector: '[data-testid="backup-ordinal-records"]'
+  kind: display
+  optional: true
+- id: backup-ordinal-missing
+  selector: '[data-testid="backup-ordinal-missing"]'
+  kind: display
+  optional: true
+- id: backup-ordinal-command
+  selector: '[data-testid="backup-ordinal-command"]'
+  kind: display
+  optional: true
+- id: backup-ordinal-check
+  selector: '[data-testid="backup-ordinal-check"]'
+  kind: display
+  optional: true
+- id: backup-ordinal-next
+  selector: '[data-testid="backup-ordinal-next"]'
+  kind: display
+  optional: true
+- id: backup-ordinal-apply
+  selector: '[data-testid="backup-ordinal-apply"]'
+  kind: display
+  optional: true
+- id: backup-ordinal-layout
+  selector: '[data-testid="backup-ordinal-layout"]'
+  kind: interactive
+  optional: true
+- id: backup-ordinal-source
+  selector: '[data-testid="backup-ordinal-source"]'
+  kind: interactive
+  optional: true
+- id: backup-ordinal-result
+  selector: '[data-testid="backup-ordinal-result"]'
+  kind: interactive
+  optional: true
+- id: backup-ordinal-member
+  selector: '[data-testid="backup-ordinal-member"]'
+  kind: interactive
+  optional: true
+- id: backup-ordinal-members
+  selector: '[data-testid="backup-ordinal-members"]'
+  kind: interactive
+  optional: true
+- id: backup-ordinal-journal
+  selector: '[data-testid="backup-ordinal-journal"]'
+  kind: interactive
+  optional: true
+- id: backup-ordinal-history
+  selector: '[data-testid="backup-ordinal-history"]'
+  kind: interactive
+  optional: true
 - id: backup-group-guide
   selector: '[data-testid="backup-group-guide"]'
   kind: display
@@ -23174,6 +23234,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R961–R965 的 TC-AGENT-223 覆盖 Windows 提交后暂存未清空时的原编号 Agent 文件独立复核。六组原始记录与清理步骤分别核对，只读历史不明、同名替换或前置选择变动均停止。真实 ACL、CLI 与重启另需托管。
 
 R956–R960 的 TC-AGENT-222 从本人主窗口检索已单独授权的同项目 2–4 次运行。核对来源、版本、覆盖和顺序后一次确认，按运行展示有限引用。覆盖取消、缺少单次授权、回执换序和撤权。无 Worker 授权，真实主窗口、磁盘与重启证据另验。
 

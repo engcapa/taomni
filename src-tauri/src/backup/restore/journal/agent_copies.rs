@@ -118,6 +118,10 @@ const BLOCKED: &str = concat!(
     "use --agent-published-members. If either control is missing, stop using these commands. ",
     "Only if the original committed journal remains and both the intent and staging are absent, ",
     "preserve independent evidence and use --agent-closed-members --commit-sha256 <trusted-digest>. ",
+    "If the instruction is gone and staging remains, check shared numbered Agent files first. ",
+    "Use --staged-ordinals <id> --staged-files <original-count> --cleared <count> only with ",
+    "independently preserved --commit-sha256 and --stage-sha256 records. After any staged removal ",
+    "also require --tail-sha256 for exactly that step. Keep every surviving file unchanged. ",
     "If the instruction is gone but the entire staged set remains, --agent-staged-remainder ",
     "can check only the staged Agent file, and only after all numbered files are private. ",
     "Never use the surviving journal itself as its own witness. ",
@@ -303,6 +307,45 @@ mod tests {
             existed: exists,
             saved_sha256: exists.then(|| "0".repeat(64)),
         }
+    }
+
+    #[test]
+    fn r961_numbered_recovery_names_only_the_separately_witnessed_staging_preview() {
+        let rows = [
+            row(MEMBERS[0], 0, true),
+            row(MEMBERS[3], 1, false),
+            row(MEMBERS[2], 2, false),
+            row(MEMBERS[1], 3, false),
+        ];
+        let fail = |done| {
+            preflight(Path::new("owner"), Path::new("copy"), &rows, done, |_| {
+                Err("details".into())
+            })
+            .unwrap_err()
+        };
+        let message = fail(true);
+        for value in [
+            "--staged-ordinals <id>",
+            "--staged-files <original-count>",
+            "--cleared <count>",
+            "--commit-sha256 and --stage-sha256",
+            "--tail-sha256 for exactly that step",
+        ] {
+            assert!(message.contains(value));
+            assert!(!fail(false).contains(value));
+        }
+        for value in [
+            "details",
+            "--protect-staged-ordinal",
+            "--ordinal ",
+            "--confirm-review",
+            "--verified-all-members",
+        ] {
+            assert!(!message.contains(value));
+        }
+        assert!(message.contains("--agent-closed-members"));
+        assert!(message.contains("--agent-staged-remainder"));
+        assert!(message.contains("Never approve unknown or writable history"));
     }
 
     #[test]

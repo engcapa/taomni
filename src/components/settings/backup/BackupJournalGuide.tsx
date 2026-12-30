@@ -8,6 +8,7 @@ import { BackupPublishedGuide } from "./BackupPublishedGuide";
 import { BackupReplacedGuide } from "./BackupReplacedGuide";
 import { BackupRotationGuide } from "./BackupRotationGuide";
 import { BackupStagedCompanionGuide, BackupStagedRemainderGuide } from "./BackupStagedRemainderGuide";
+import { BackupStagedOrdinalGuide } from "./BackupStagedOrdinalGuide";
 import { BackupStagedGroupGuide } from "./BackupStagedGroupGuide";
 import { BackupStagedTailGuide } from "./BackupStagedTailGuide";
 import { BackupUncommittedGuide } from "./BackupUncommittedGuide";
@@ -59,6 +60,7 @@ export function BackupJournalGuide() {
               <option value="published">{t("orchestration.publicationFinished")}</option>
               <option value="remainder">{t("orchestration.remainderPhase")}</option>
               <option value="companion">{t("orchestration.stageCompanionPhase")}</option>
+              <option value="ordinal">{t("orchestration.stageOrdinalPhase")}</option>
               <option value="group">{t("orchestration.stageGroupPhase")}</option>
               <option value="tail">{t("orchestration.stageTailPhase")}</option>
               <option value="closed">{t("orchestration.closedPhase")}</option>
@@ -69,6 +71,7 @@ export function BackupJournalGuide() {
           <p>{t(phase === "closed" ? "orchestration.closedScope"
             : phase === "remainder" ? "orchestration.remainderScope"
             : phase === "companion" ? "orchestration.stageCompanionScope"
+            : phase === "ordinal" ? "orchestration.stageOrdinalScope"
             : phase === "group" ? "orchestration.stageGroupScope"
             : phase === "tail" ? "orchestration.stageTailScope"
             : phase === "replaced" ? "orchestration.replacedScope"
@@ -80,6 +83,7 @@ export function BackupJournalGuide() {
           {phase === "closed" ? <BackupClosedGuide />
             : phase === "remainder" ? <BackupStagedRemainderGuide />
             : phase === "companion" ? <BackupStagedCompanionGuide />
+            : phase === "ordinal" ? <BackupStagedOrdinalGuide />
             : phase === "group" ? <BackupStagedGroupGuide />
             : phase === "tail" ? <BackupStagedTailGuide />
             : phase === "replaced" ? <BackupReplacedGuide />

@@ -1,7 +1,9 @@
+import { stagedOrdinalEN, stagedOrdinalZHCN } from "./orchestrationStagedOrdinal";
 import { workbookDifferencesEN, workbookDifferencesZHCN } from "./orchestrationWorkbookDifferences";
 import { wordTableEN, wordTableZHCN } from "./orchestrationWordTable";
 
 export const safetyEN = {
+  ...stagedOrdinalEN,
   ...workbookDifferencesEN,
   ...wordTableEN,
   stageGroupPhase: "Several staged databases allow read access",
@@ -382,6 +384,7 @@ export const safetyEN = {
 };
 
 export const safetyZHCN: typeof safetyEN = {
+  ...stagedOrdinalZHCN,
   ...workbookDifferencesZHCN,
   ...wordTableZHCN,
   stageGroupPhase: "多份暂存主库存在只读共享",

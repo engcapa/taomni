@@ -11,6 +11,9 @@ mod companion;
 #[path = "pending_group_tests.rs"]
 mod group;
 
+#[path = "pending_ordinal_tests.rs"]
+mod ordinal;
+
 fn stop(profile: &Path) -> RestoreJournal {
     interrupt_at_pending(profile, 8)
 }

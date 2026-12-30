@@ -1,16 +1,20 @@
-//! One complete, direct committed restore after removal of the original
-//! instruction but before removing any staging member. No ordinal, undo,
-//! publication, cleanup or database operation can be selected here.
+//! Direct committed restores after removal of the original instruction.
+//! The independent ordinal reader can tighten one numbered Agent file.
+//! Other selections target one staged primary. No selection authorizes
+//! rollback, publication, cleanup, or opening a database.
 use super::*;
 pub use crate::committed_journal::PendingCompanion as Companion;
 pub use crate::committed_journal::TailPrimary;
 use crate::committed_journal::{StagePrefix, pending_primaries};
 #[path = "windows_pending_group.rs"]
 mod group;
+#[path = "windows_pending_ordinal.rs"]
+mod ordinal;
 #[path = "windows_pending_tail.rs"]
 mod verified_tail;
 pub use crate::committed_journal::staged_group::{Member, Primary};
 pub use group::{GroupReview, review_group};
+pub use ordinal::{OrdinalReview, review_pending_ordinals};
 use verified_tail::Tail;
 pub use verified_tail::{TailReview, review_tail};
 

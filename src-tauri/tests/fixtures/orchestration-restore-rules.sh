@@ -39,3 +39,7 @@ grep -F 'test result: ok. 3 passed; 0 failed; 0 ignored' ../evidence/staged-grou
 grep -Fx 'test committed_journal::staged_group::tests::r911_an_incomplete_reordered_or_oversized_group_cannot_authorize_a_member ... ok' ../evidence/staged-group-rules.log
 grep -Fx 'test committed_journal::staged_group::tests::r911_every_read_sharing_combination_only_permits_one_explicit_change ... ok' ../evidence/staged-group-rules.log
 grep -Fx 'test committed_journal::staged_group::tests::r911_only_the_full_two_or_three_primary_package_and_one_original_prefix_can_be_reviewed ... ok' ../evidence/staged-group-rules.log
+cargo test --locked -p taomni-profile-locks --lib r961_ -- --test-threads=1 2>&1 | tee ../evidence/staged-ordinal-rules.log
+grep -Fx 'test committed_journal::staged_group::tests::r961_pending_ordinal_supports_only_the_real_complete_sets_and_cleanup_prefixes ... ok' ../evidence/staged-ordinal-rules.log
+grep -Fx 'test committed_journal::staged_group::tests::r961_ordinal_staging_observation_cannot_implicitly_expand_the_group_write_route ... ok' ../evidence/staged-ordinal-rules.log
+grep -F 'test result: ok. 2 passed; 0 failed; 0 ignored' ../evidence/staged-ordinal-rules.log

@@ -63,8 +63,18 @@ struct Original<'a> {
 }
 
 fn file(sink: &mut Sha256, owner: &Owner, name: &str, value: &Entry) -> io::Result<()> {
+    record_file(sink, owner, name, value, Role::Private)
+}
+
+fn record_file(
+    sink: &mut Sha256,
+    owner: &Owner,
+    name: &str,
+    value: &Entry,
+    role: Role,
+) -> io::Result<()> {
     let id = &owner.profile.pin.dir.identity;
-    value.proof.verify(id, &value.file, false, Role::Private)?;
+    value.proof.verify(id, &value.file, false, role)?;
     let volume = identified(&owner.profile.pin.dir.handle, true)?.volume_serial_number;
     if named(&value.file, false, name)?.volume_serial_number != volume {
         return Err(unsafe_object());
@@ -81,6 +91,16 @@ impl Original<'_> {
         commit: [u8; 32],
         package: [u8; 32],
         left: &mut u64,
+    ) -> io::Result<[u8; 32]> {
+        self.signature_for(commit, package, left, false)
+    }
+
+    fn signature_for(
+        &self,
+        commit: [u8; 32],
+        package: [u8; 32],
+        left: &mut u64,
+        inspect_ordinals: bool,
     ) -> io::Result<[u8; 32]> {
         let mut sink = Sha256::new();
         sink.update(b"taomni.agent.pending.committed.v1\0");
@@ -150,9 +170,17 @@ impl Original<'_> {
                 }
             }
         }
-        for n in self.plan.numbered.keys() {
+        for (n, record) in &self.plan.numbered {
             let entry = self.numbered.get(n).ok_or_else(unsafe_object)?;
-            file(&mut sink, self.owner, &n.to_string(), entry)?;
+            // The original signature authenticates object identity. Only
+            // the separate ordinal reader can tolerate an Agent file whose
+            // current descriptor also passes the strict read-sharing check.
+            let role = if inspect_ordinals {
+                permitted(record.name)
+            } else {
+                Role::Private
+            };
+            record_file(&mut sink, self.owner, &n.to_string(), entry, role)?;
         }
         self.owner.check()?;
         Ok(sink.finalize().into())
@@ -165,6 +193,16 @@ pub(super) fn verify(
     stage: [u8; 32],
     left: &mut u64,
 ) -> io::Result<[u8; 32]> {
+    verify_mode(journal, commit, stage, left, false)
+}
+
+pub(super) fn verify_mode(
+    journal: &Journal,
+    commit: [u8; 32],
+    stage: [u8; 32],
+    left: &mut u64,
+    inspect_ordinals: bool,
+) -> io::Result<[u8; 32]> {
     Original {
         owner: &journal.base.owner,
         plan: &journal.plan,
@@ -175,7 +213,7 @@ pub(super) fn verify(
         previous: journal.previous.as_ref().ok_or_else(unsafe_object)?,
         numbered: &journal.entries,
     }
-    .signature(commit, stage, left)
+    .signature_for(commit, stage, left, inspect_ordinals)
 }
 
 // In-memory authority only. Capture requires the original, still-present
