@@ -9,6 +9,9 @@ pub(super) const ACTION: &str = "fs.stat";
 pub(super) const LIST: &str = "fs.list";
 
 #[cfg(unix)]
+#[path = "file_list_limit/mod.rs"]
+pub(crate) mod limit;
+#[cfg(unix)]
 #[path = "file_list.rs"]
 mod listing;
 

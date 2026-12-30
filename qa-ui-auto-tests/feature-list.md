@@ -16910,6 +16910,38 @@ controls:
   selector: '[data-testid="fleet-directory-rows"]'
   kind: display
   optional: true
+- id: fleet-directory-access
+  selector: '[data-testid="fleet-directory-access"]'
+  kind: display
+  optional: true
+- id: fleet-directory-access-state
+  selector: '[data-testid="fleet-directory-access-state"]'
+  kind: display
+  optional: true
+- id: fleet-directory-access-busy
+  selector: '[data-testid="fleet-directory-access-busy"]'
+  kind: display
+  optional: true
+- id: fleet-directory-access-hint
+  selector: '[data-testid="fleet-directory-access-hint"]'
+  kind: display
+  optional: true
+- id: fleet-directory-access-notice
+  selector: '[data-testid="fleet-directory-access-notice"]'
+  kind: display
+  optional: true
+- id: fleet-directory-access-refresh
+  selector: '[data-testid="fleet-directory-access-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-directory-access-limit
+  selector: '[data-testid="fleet-directory-access-limit"]'
+  kind: interactive
+  optional: true
+- id: fleet-directory-access-stop
+  selector: '[data-testid="fleet-directory-access-stop"]'
+  kind: interactive
+  optional: true
 - id: fleet-directory-summary
   selector: '[data-testid="fleet-directory-summary"]'
   kind: display
@@ -23378,6 +23410,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R986–R990 的 TC-AGENT-228 和 TC-AGENT-DIRECTORY-01 核对本人收窄 Unix 工作树列目录权限。仅允许原任务的一份完整清单，原 Worker 和主窗口重新核验。撤回不影响文件权限与其他任务。覆盖分页拒绝、空目录、单独确认、失联后回读、撤回与重开。真实 CLI、Unix 文件身份及原生主窗口需另取证。
 
 R981–R985 的 TC-AGENT-227 检查 Responses 完整写入、缺失时长与错误总计的三种原始计量回执。写入量只解释输入构成，换账户或翻页即清除。真实签名账户、迁移和账单另需托管。
 

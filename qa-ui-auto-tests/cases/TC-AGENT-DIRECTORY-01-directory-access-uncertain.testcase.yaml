@@ -1,0 +1,356 @@
+id: TC-AGENT-DIRECTORY-01
+title: Read back uncertain folder limits and withdraw listing when no unique Worker remains
+description: Use a disposable browser grant to distinguish a committed limit with a lost reply, a changed source and an unavailable
+  original lease. Do not reuse decisions or display an unverified folder.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=run-tools&directory=1&access=lost
+- vault_first_run: qa-agent-228
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-directory-access-state"]'
+- fill:
+    selector: '[data-testid="fleet-directory-path"]'
+    value: docs
+- press:
+    selector: '[data-testid="fleet-directory-path"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-directory-rows"]'
+    contains: report.md
+- click: '[data-testid="fleet-directory-access-limit"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-directory-access-notice"]'
+    contains: No decision will be retried automatically
+- assert_disabled: '[data-testid="fleet-directory-read"]'
+- assert_not_visible: '[data-testid="fleet-directory-rows"]'
+- assert_not_visible: '[data-testid="fleet-directory-access-stop"]'
+- click: '[data-testid="fleet-directory-access-refresh"]'
+- assert_text:
+    selector: '[data-testid="fleet-directory-access-state"]'
+    contains: Limited to one folder
+- assert_enabled: '[data-testid="fleet-directory-read"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=run-tools&directory=1&access=replaced
+- vault_first_run: qa-agent-228
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-directory-access-state"]'
+- fill:
+    selector: '[data-testid="fleet-directory-path"]'
+    value: docs
+- press:
+    selector: '[data-testid="fleet-directory-path"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-directory-rows"]'
+    contains: report.md
+- click: '[data-testid="fleet-directory-access-limit"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-directory-access-notice"]'
+    contains: No decision will be retried automatically
+- assert_disabled: '[data-testid="fleet-directory-read"]'
+- assert_not_visible: '[data-testid="fleet-directory-rows"]'
+- assert_not_visible: '[data-testid="fleet-directory-access-stop"]'
+- click: '[data-testid="fleet-directory-access-refresh"]'
+- assert_text:
+    selector: '[data-testid="fleet-directory-access-state"]'
+    contains: This task can list eligible names
+- assert_enabled: '[data-testid="fleet-directory-read"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=run-tools&directory=1&access=no-lease
+- vault_first_run: qa-agent-228
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-directory-access-state"]'
+- fill:
+    selector: '[data-testid="fleet-directory-path"]'
+    value: docs
+- press:
+    selector: '[data-testid="fleet-directory-path"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-directory-rows"]'
+    contains: report.md
+- assert_text:
+    selector: '[data-testid="fleet-directory-access-hint"]'
+    contains: Could not verify a single original Worker
+- assert_disabled: '[data-testid="fleet-directory-access-limit"]'
+- click: '[data-testid="fleet-directory-access-stop"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-directory-access-state"]'
+    contains: Listing access withdrawn
+- assert_disabled: '[data-testid="fleet-directory-read"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Check the original decision after a lost reply.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-A11Y-02
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-INP-02
+    - UI-DLG-04
+    - UI-PAT-06
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 9
+    - 10
+    - 12
+    - 15
+    - 20
+    checkpoints:
+    - step: 3
+      expectation: The disposable profile is ready.
+    - step: 5
+      expectation: The active task is available.
+    - step: 8
+      expectation: The original listing decision was read from the task.
+    - step: 11
+      expectation: Only the selected direct members are shown.
+    - step: 13
+      expectation: The exact owner decision is visible.
+    - step: 14
+      expectation: Confirmation starts on cancellation.
+    - step: 16
+      expectation: An unverified result is clearly identified.
+    - step: 17
+      expectation: Listing is disabled while permission is unknown.
+    - step: 18
+      expectation: No former listing survives an uncertain change.
+    - step: 19
+      expectation: Another decision needs status readback first.
+    - step: 21
+      expectation: Only the current permission is displayed.
+    - step: 22
+      expectation: The verified permission permits a fresh request.
+    - step: 23
+      expectation: No runtime errors or unhandled stale results.
+    results:
+    - 3
+    - 5
+    - 8
+    - 11
+    - 13
+    - 14
+    - 16
+    - 17
+    - 18
+    - 19
+    - 21
+    - 22
+    - 23
+  - id: R2
+    requirement: Check the original decision after a directory replacement.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-A11Y-02
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-INP-02
+    - UI-DLG-04
+    - UI-PAT-06
+    actions:
+    - 24
+    - 25
+    - 27
+    - 29
+    - 30
+    - 32
+    - 33
+    - 35
+    - 38
+    - 43
+    checkpoints:
+    - step: 26
+      expectation: The disposable profile is ready.
+    - step: 28
+      expectation: The active task is available.
+    - step: 31
+      expectation: The original listing decision was read from the task.
+    - step: 34
+      expectation: Only the selected direct members are shown.
+    - step: 36
+      expectation: The exact owner decision is visible.
+    - step: 37
+      expectation: Confirmation starts on cancellation.
+    - step: 39
+      expectation: An unverified result is clearly identified.
+    - step: 40
+      expectation: Listing is disabled while permission is unknown.
+    - step: 41
+      expectation: No former listing survives an uncertain change.
+    - step: 42
+      expectation: Another decision needs status readback first.
+    - step: 44
+      expectation: Only the current permission is displayed.
+    - step: 45
+      expectation: The verified permission permits a fresh request.
+    - step: 46
+      expectation: No runtime errors or unhandled stale results.
+    results:
+    - 26
+    - 28
+    - 31
+    - 34
+    - 36
+    - 37
+    - 39
+    - 40
+    - 41
+    - 42
+    - 44
+    - 45
+    - 46
+  - id: R3
+    requirement: Allow full withdrawal if the original unique Worker lease is unavailable.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-INP-09
+    - UI-DLG-01
+    - UI-DLG-04
+    - UI-DLG-05
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-DLG-09
+    - UI-DLG-12
+    - UI-PAT-06
+    actions:
+    - 47
+    - 48
+    - 50
+    - 52
+    - 53
+    - 55
+    - 56
+    - 60
+    - 63
+    checkpoints:
+    - step: 49
+      expectation: The disposable profile is ready.
+    - step: 51
+      expectation: The active task is available.
+    - step: 54
+      expectation: The original listing decision was read from the task.
+    - step: 57
+      expectation: Only the selected direct members are shown.
+    - step: 58
+      expectation: The owner sees why a new limited grant cannot be issued.
+    - step: 59
+      expectation: No usable Worker identity can be inferred.
+    - step: 61
+      expectation: The exact owner decision is visible.
+    - step: 62
+      expectation: Confirmation starts on cancellation.
+    - step: 64
+      expectation: The owner can still narrow the effective grant to no listings.
+    - step: 65
+      expectation: No names can be collected under that approval.
+    - step: 66
+      expectation: No runtime errors or unhandled stale results.
+    results:
+    - 49
+    - 51
+    - 54
+    - 57
+    - 58
+    - 59
+    - 61
+    - 62
+    - 64
+    - 65
+    - 66
+  visual:
+  - check: Review inline scope controls in both themes and at both font-size endpoints
+    method: manual
+    reason: Exercise long safe paths and up to 32 entries. The scrollable nested confirmation must keep Cancel and its dangerous
+      action reachable without clipping in English and Chinese. Check Tab, Shift+Tab, Enter, Space, Escape and IME composition
+      for path input, modal focus and focus return. No new shortcut or OS path selector is required.
+  native:
+  - check: Verify existing and limited directory access with the matching Linux CLI and a private Unix socket
+    method: external
+    reason: Run orchestration_native_directory_pages_follow_the_approved_dispatch_and_revoke plus orchestration_native_file_list_restricts_the_exact_inventory_then_withdraws_only_listing.
+      Require one pass per scenario on a clean matching source and CLI build. Check visible names, exact path, another folder,
+      changed inventory, no file content, expired and replacement leases, CLI status after listing withdrawal and listener
+      cleanup.
+  - check: Verify main-window IPC, real directory identity and interruption on Linux and macOS
+    method: external
+    reason: Use disposable com.taomni.app.qa profiles and separately approved worktrees. Compare original and fresh directory
+      identities, aliases, same-name replacements, hard links and symlinks. Reject detached windows, observers, Vault relock,
+      task or dispatch change, lost decision, clock drift, a prior cursor after withdrawal and unsupported historical approvals.
+      Restart and restore without reviving the grant. Record disk state, absence of paths and names from journals and backup,
+      OS key delivery, IME and release focus. On Windows preserve the original behavior and do not expose the Unix option.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CTL-01
+- UI-DLG-01
+- UI-DLG-04
+- UI-DLG-05
+- UI-DLG-06
+- UI-DLG-07
+- UI-DLG-09
+- UI-DLG-12
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-INP-09
+- UI-KEY-01
+- UI-PAT-06

@@ -3933,6 +3933,14 @@
 - `[data-testid="fleet-directory-previous"]` — interactive [optional] — F-WS-6.fleet-directory-previous
 - `[data-testid="fleet-directory-next"]` — interactive [optional] — F-WS-6.fleet-directory-next
 - `[data-testid="fleet-directory-rows"]` — display [optional] — F-WS-6.fleet-directory-rows
+- `[data-testid="fleet-directory-access"]` — display [optional] — F-WS-6.fleet-directory-access
+- `[data-testid="fleet-directory-access-state"]` — display [optional] — F-WS-6.fleet-directory-access-state
+- `[data-testid="fleet-directory-access-busy"]` — display [optional] — F-WS-6.fleet-directory-access-busy
+- `[data-testid="fleet-directory-access-hint"]` — display [optional] — F-WS-6.fleet-directory-access-hint
+- `[data-testid="fleet-directory-access-notice"]` — display [optional] — F-WS-6.fleet-directory-access-notice
+- `[data-testid="fleet-directory-access-refresh"]` — interactive [optional] — F-WS-6.fleet-directory-access-refresh
+- `[data-testid="fleet-directory-access-limit"]` — interactive [optional] — F-WS-6.fleet-directory-access-limit
+- `[data-testid="fleet-directory-access-stop"]` — interactive [optional] — F-WS-6.fleet-directory-access-stop
 - `[data-testid="fleet-directory-summary"]` — display [optional] — F-WS-6.fleet-directory-summary
 - `[data-testid="fleet-directory-error"]` — display [optional] — F-WS-6.fleet-directory-error
 - `[data-testid="fleet-file-stat-path"]` — interactive — F-WS-6.fleet-file-stat-path

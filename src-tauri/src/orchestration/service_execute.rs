@@ -348,6 +348,18 @@ impl OrchestrationService {
             host_ctx.period_approval = period
                 .and_then(|value| value.admit(self, store))
                 .map(Box::new);
+            #[cfg(unix)]
+            if request.command == "domain.execute"
+                && request.params["action"] == orch::file_stat::LIST
+            {
+                orch::file_stat::limit::guard(
+                    self,
+                    store,
+                    principal,
+                    &request.params,
+                    request_epoch,
+                )?;
+            }
             let outcome = store.live_authorization(|store| {
                 dispatch_command(store, principal, &request, now_ms(), pin, &host_ctx)
             })?;

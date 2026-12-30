@@ -168,6 +168,7 @@ fn scrub_snapshot(target: &mut Connection, now: i64) -> Result<(), String> {
                      ELSE 1 END
                 OR EXISTS(SELECT 1 FROM audit_log l WHERE l.operation_id=approvals.id AND l.policy='sqlite.table.receipt.v1'));
          DELETE FROM audit_log WHERE policy='sqlite.table.receipt.v1';
+         DELETE FROM audit_log WHERE policy='directory.access.v1';
          UPDATE external_mcp_write_ops SET content_text='';
          UPDATE settings SET value_json=json_set(value_json,'$.detached',json('true'))
           WHERE key GLOB 'worktree.cleanup.v1.*' AND json_valid(value_json);

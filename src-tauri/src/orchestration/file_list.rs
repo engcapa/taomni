@@ -2,7 +2,8 @@
 //! A cursor binds an observation. It never authorizes a read or bypasses the
 //! separate worktree, owner, grant lineage and release checks.
 use super::{
-    AuthenticatedPrincipal, ErrorCode, LIST, OrchestrationError, OrchestrationStore, Value, unix,
+    AuthenticatedPrincipal, ErrorCode, LIST, OrchestrationError, OrchestrationStore, Value, limit,
+    unix,
 };
 use crate::{
     orchestration::{
@@ -49,6 +50,106 @@ fn offset(args: &Value) -> Result<usize> {
     }
 }
 
+/// Filesystem-only capture, shared by the normal directory read and
+/// explicit owner review. Never retain member names in the access record.
+pub(super) struct Image {
+    pub(super) view: Value,
+    pub(super) revision: [u8; 32],
+}
+
+pub(super) struct Observation<'a> {
+    pub(super) generation: &'a str,
+    pub(super) target: &'a unix::Target,
+    pub(super) grant: &'a crate::orchestration::policy::GrantScope,
+    pub(super) lineage: &'a str,
+    pub(super) vault_epoch: u64,
+    pub(super) caller: &'a AuthenticatedPrincipal,
+    pub(super) policy: &'a limit::Record,
+}
+
+pub(super) fn acceptable(path: &str, vault_epoch: u64) -> bool {
+    let filter = EphemeralSecretFilter::new(vault_epoch, vec![]);
+    path.len() <= 1024
+        && (path == "."
+            || path
+                .split('/')
+                .all(|part| safe(part, &filter) && !part.starts_with('.')))
+}
+
+impl Observation<'_> {
+    pub(super) fn capture(&self, path: &str, offset: usize) -> Result<Image> {
+        let Self {
+            generation,
+            target,
+            grant,
+            lineage,
+            vault_epoch,
+            caller,
+            policy,
+        } = *self;
+        let filter = EphemeralSecretFilter::new(vault_epoch, vec![]);
+        if !acceptable(path, vault_epoch) {
+            return Err(denied());
+        }
+        policy.path(path)?;
+        let root = ScopedRoot::new_exact_unix(&target.root).map_err(|_| denied())?;
+        let snapshot = root
+            .directory_snapshot_exact_unix(
+                path,
+                |leaf| safe(leaf, &filter),
+                Instant::now() + Duration::from_millis(750),
+            )
+            .ok_or_else(denied)?;
+        policy.inventory(&snapshot.revision, snapshot.entries.len())?;
+        let review = hex::encode(Sha256::digest(
+            json!([
+                "taomni.fs.list.v1",
+                generation,
+                vault_epoch,
+                caller.subject,
+                caller.role,
+                caller.channel,
+                caller.audience,
+                target.run,
+                target.task,
+                target.dispatch,
+                target.epoch,
+                grant,
+                lineage,
+                path,
+                snapshot.revision
+            ])
+            .to_string()
+            .as_bytes(),
+        ));
+        let review = policy.cursor(review);
+        if offset != 0 && offset >= snapshot.entries.len() {
+            return Err(changed());
+        }
+        let rows: Vec<_> = snapshot
+            .entries
+            .iter()
+            .skip(offset)
+            .take(PAGE)
+            .map(|row| {
+                json!({
+                    "kind": if row.directory { "directory" } else { "regular-file" },
+                    "name":row.name,
+                })
+            })
+            .collect();
+        let next = (offset + rows.len() < snapshot.entries.len()).then_some(offset + rows.len());
+        let view = json!({
+            "action":LIST,"runId":target.run,"taskId":target.task,"dispatchId":target.dispatch,
+            "path":path,"review":review,"offset":offset,"nextOffset":next,"entries":rows,
+        });
+        Ok(Image {
+            view,
+            revision: snapshot.revision,
+        })
+    }
+}
+
 fn observe(
     store: &OrchestrationStore,
     caller: &AuthenticatedPrincipal,
@@ -62,82 +163,31 @@ fn observe(
         .get("path")
         .and_then(Value::as_str)
         .ok_or_else(denied)?;
-    let filter = EphemeralSecretFilter::new(vault_epoch, vec![]);
-    if args["action"] != LIST
-        || path.len() > 1024
-        || (path != "." && !path.split('/').all(|part| safe(part, &filter)))
-    {
+    if args["action"] != LIST || !acceptable(path, vault_epoch) {
         return Err(denied());
     }
     let (target, grant) = unix::target(store, caller, args, now, vault_epoch)?;
-    let approved: bool = store
-        .conn
-        .query_row(
-            "SELECT EXISTS(SELECT 1 FROM tasks t JOIN runs r ON r.id=t.run_id
-             JOIN settings s ON s.key='directory.plan.v1.'||t.id
-             WHERE t.id=?1 AND r.id=?2 AND t.parent_task_id IS NULL
-               AND json_extract(t.spec_json,'$.planOnly')=0
-               AND json_extract(t.spec_json,'$.approvedAtMs')=s.updated_at
-               AND s.value_json=json_object('generation',?3,'run',t.run_id,'agent',t.agent_id,
-                      'scope',t.requested_scope_json,'project',r.project_id,
-                      'base',r.base_ref,'repo',r.pinned_repo_root,'commit',r.pinned_base_commit))",
-            rusqlite::params![target.task, target.run, store.generation()],
-            |row| row.get(0),
-        )
-        .map_err(|_| denied())?;
-    if !approved {
-        return Err(denied());
-    }
+    let policy = limit::Record::load(store, &target, now)?;
     unix::authorize(store, &target, &grant, path, vault_epoch, now)?;
     let lineage = grant_lineage::dispatch_binding(store, &target.run, &target.dispatch, now)?;
-    let root = ScopedRoot::new_exact_unix(&target.root).map_err(|_| denied())?;
-    let snapshot = root
-        .directory_snapshot_exact_unix(
-            path,
-            |leaf| safe(leaf, &filter),
-            Instant::now() + Duration::from_millis(750),
-        )
-        .ok_or_else(denied)?;
-    let review = hex::encode(Sha256::digest(
-        json!([
-            "taomni.fs.list.v1",
-            store.generation(),
-            vault_epoch,
-            caller.subject,
-            caller.role,
-            caller.channel,
-            caller.audience,
-            target.run,
-            target.task,
-            target.dispatch,
-            target.epoch,
-            grant,
-            lineage,
-            path,
-            snapshot.revision
-        ])
-        .to_string()
-        .as_bytes(),
-    ));
-    if offset != 0 && (offset >= snapshot.entries.len() || args["review"] != review) {
+    let view = Observation {
+        generation: store.generation(),
+        target: &target,
+        grant: &grant,
+        lineage: &lineage,
+        caller,
+        vault_epoch,
+        policy: &policy,
+    }
+    .capture(path, offset)?
+    .view;
+    if offset != 0 && args["review"] != view["review"] {
         return Err(changed());
     }
-    let rows: Vec<_> = snapshot
-        .entries
-        .iter()
-        .skip(offset)
-        .take(PAGE)
-        .map(|row| {
-            json!({
-                "kind": if row.directory { "directory" } else { "regular-file" },
-                "name":row.name,
-            })
-        })
-        .collect();
-    let next = (offset + rows.len() < snapshot.entries.len()).then_some(offset + rows.len());
     let fresh = store.authorization_now(now);
     let (current, current_grant) = unix::target(store, caller, args, fresh, vault_epoch)?;
-    if target != current
+    if policy != limit::Record::load(store, &current, fresh)?
+        || target != current
         || grant != current_grant
         || lineage
             != grant_lineage::dispatch_binding(store, &current.run, &current.dispatch, fresh)?
@@ -145,10 +195,6 @@ fn observe(
         return Err(changed());
     }
     unix::authorize(store, &current, &current_grant, path, vault_epoch, fresh)?;
-    let view = json!({
-        "action":LIST,"runId":target.run,"taskId":target.task,"dispatchId":target.dispatch,
-        "path":path,"review":review,"offset":offset,"nextOffset":next,"entries":rows,
-    });
     Ok((target, view))
 }
 

@@ -1,5 +1,6 @@
 import { samplePreview } from "./orchestrationSampleInput";
 import { sqliteOwnerFixture } from "./orchestrationSqliteReceipt";
+import { directoryLimitFixture } from "./orchestrationDirectoryLimit";
 // Renderer examples only. The simulated worker cannot read the Notes store.
 import { devProfileFixture } from "./orchestrationDevProfiles";
 import { noteOwnerFixture } from "./orchestrationNoteOwner";
@@ -16,7 +17,8 @@ export function workerFixture(cmd: string, args: Record<string, unknown>, state:
   switch (cmd) {
     case "orchestration_browser_session": return devProfileFixture(args, state) ?? documentExample(state, args);
     case "orchestration_local_chat": return chatExample(state, args);
-    case "orchestration_workspace_job": return (args.request as { input?: unknown })?.input
+    case "orchestration_workspace_job": return (args.request as { directoryScope?: unknown })?.directoryScope
+      ? directoryLimitFixture(args, state) : (args.request as { input?: unknown })?.input
       ? samplePreview(args, state.generation) : workspaceJobFixture(args, state.generation, state);
     case "orchestration_storage_session": return storageFixture(args, state.generation);
     case "orchestration_remote_session": return remoteFixture(args, state.generation);

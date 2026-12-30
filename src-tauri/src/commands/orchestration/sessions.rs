@@ -145,6 +145,8 @@ pub(crate) async fn orchestration_note_session(
 #[derive(serde::Deserialize)]
 #[serde(untagged)]
 pub(crate) enum WorkspaceEndpoint {
+    #[cfg(unix)]
+    Directory(crate::orchestration::file_stat::limit::Request),
     #[cfg(target_os = "linux")]
     Input(crate::orchestration::worktree_mgr::inputs::Request),
     Session(crate::orchestration::worker_sessions::Request),
@@ -158,6 +160,10 @@ pub(crate) async fn orchestration_workspace_job(
 ) -> Result<serde_json::Value, String> {
     let owner = state.core.orchestration.service().clone();
     match request {
+        #[cfg(unix)]
+        WorkspaceEndpoint::Directory(request) => {
+            crate::orchestration::file_stat::limit::execute(owner, window.label(), request).await
+        }
         WorkspaceEndpoint::Session(request) => {
             crate::orchestration::worker_sessions::execute_workspace(owner, window.label(), request)
                 .await

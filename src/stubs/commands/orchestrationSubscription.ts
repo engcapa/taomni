@@ -1,4 +1,5 @@
 import { sampleTask } from "./orchestrationSampleInput";
+import { authorizeDirectoryFixture, subscribeDirectoryLimit } from "./orchestrationDirectoryLimit";
 import { subscribeSqliteReceipts } from "./orchestrationSqliteReceipt";
 import { prepareComparisonFixture, subscribeComparisonFixture } from "./orchestrationComparison";
 import { ptyMultiple, ptyPreset, ptyViewportFixture } from "./orchestrationAccounts";
@@ -406,15 +407,17 @@ export function subscriptionFixture(
   };
   if (fixture === "history-index") subscribeComparisonFixture(state, snapshot);
   if (fixture === "sqlite-receipts") subscribeSqliteReceipts(state, snapshot);
+  if (directory && new URLSearchParams(location.search).has("access")) subscribeDirectoryLimit(state, snapshot);
   return snapshot;
 }
 
-export function directoryFixture(params: Record<string, unknown>, requestId: string) {
+export function directoryFixture(params: Record<string, unknown>, requestId: string, owner?: { generation: string }) {
   const query = new URLSearchParams(window.location.search);
   const review = "c".repeat(64);
   const path = params.path;
   const offset = params.offset ?? 0;
   if (query.get("fleetFixture") !== "run-tools" || query.get("directory") !== "1"
+    || !authorizeDirectoryFixture(owner, path)
     || params.dispatchId !== "disp-141" || params.runId !== "run-billing-1" || params.taskId !== "T-141"
     || (path !== "." && path !== "docs" && path !== "empty")
     || (offset !== 0 && (offset !== 32 || path !== "." || params.review !== review))) {

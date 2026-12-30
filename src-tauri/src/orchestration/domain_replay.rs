@@ -211,7 +211,15 @@ pub(super) fn verify_live_release(
     if docx {
         super::docx_read::verify_release(&store, principal, &req.params, result, vault_epoch, now)?;
     } else if file_metadata {
+        #[cfg(unix)]
+        if req.params["action"] == super::file_stat::LIST {
+            super::file_stat::limit::guard(service, &store, principal, &req.params, vault_epoch)?;
+        }
         super::file_stat::verify_release(&store, principal, &req.params, result, vault_epoch, now)?;
+        #[cfg(unix)]
+        if req.params["action"] == super::file_stat::LIST {
+            super::file_stat::limit::guard(service, &store, principal, &req.params, vault_epoch)?;
+        }
     } else if let (Some(run), Some(dispatch)) = (&principal.run_id, &principal.dispatch_id) {
         super::grant_lineage::dispatch_binding(&store, run, dispatch, now)?;
     }

@@ -620,7 +620,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
     }
     if (command === "domain.execute" && params.action === "wsl.list") return wslFixture(state, params, requestId) as T;
     if (command === "domain.execute" && params.action === "git.list_branches") return branchesFixture(params, requestId) as T;
-    if (command === "domain.execute" && params.action === "fs.list") return directoryFixture(params, requestId) as T;
+    if (command === "domain.execute" && params.action === "fs.list") return directoryFixture(params, requestId, state) as T;
     if (command === "run.retention") return retentionFixture(params, requestId, state.generation) as T;
     const budgetFixture = handleBudgetRenewalFixture(command, params, requestId);
     if (budgetFixture) return budgetFixture as unknown as T;

@@ -128,6 +128,7 @@ impl OrchestrationService {
         {
             snapshot.capabilities.push("session.devBrowser".into());
             snapshot.capabilities.push("sqlite.ownerReceipt".into());
+            snapshot.capabilities.push("fs.limitListing".into());
             #[cfg(target_os = "linux")]
             {
                 snapshot.capabilities.push("notes.ownerWrite".into());

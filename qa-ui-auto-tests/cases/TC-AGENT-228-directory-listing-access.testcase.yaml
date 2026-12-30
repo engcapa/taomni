@@ -1,0 +1,572 @@
+id: TC-AGENT-228
+title: Narrow or withdraw one task’s existing directory listing access
+description: Start inside Run Tools with an approved listing grant. Inspect a complete visible inventory, cancel a proposed
+  limit, apply it once, verify independent readback and separately stop future listings. The browser uses a disposable fixture.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=run-tools&directory=1&access=ready
+- vault_first_run: qa-agent-228
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-directory-access-state"]'
+- assert_text:
+    selector: '[data-testid="fleet-directory-access"]'
+    contains: Directory listing access
+- assert_text:
+    selector: '[data-testid="fleet-directory-access-state"]'
+    contains: This task can list eligible names
+- assert_text:
+    selector: '[data-testid="fleet-directory-access"]'
+    contains: Names already shown, file access, other tasks and the Worker process are unaffected
+- assert_disabled: '[data-testid="fleet-directory-access-limit"]'
+- click: '[data-testid="fleet-directory-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-directory-summary"]'
+    contains: Page 1 · 32 items
+- assert_disabled: '[data-testid="fleet-directory-access-limit"]'
+- assert_text:
+    selector: '[data-testid="fleet-directory-access-hint"]'
+    contains: larger folder is insufficient
+- click: '[data-testid="fleet-directory-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-directory-summary"]'
+    contains: Page 2 · 2 items
+- assert_disabled: '[data-testid="fleet-directory-access-limit"]'
+- click: '[data-testid="fleet-directory-clear"]'
+- assert_focus_on: '[data-testid="fleet-directory-path"]'
+- assert_no_runtime_errors: null
+- fill:
+    selector: '[data-testid="fleet-directory-path"]'
+    value: docs
+- press:
+    selector: '[data-testid="fleet-directory-path"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-directory-rows"]'
+    contains: report.md
+- assert_focus_on: '[data-testid="fleet-directory-summary"]'
+- assert_enabled: '[data-testid="fleet-directory-access-limit"]'
+- click: '[data-testid="fleet-directory-access-limit"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: disp-141
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: reviewed names in docs
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: File · report.md
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: cannot restore a broader listing permission
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-directory-access-notice"]'
+    contains: No change was submitted
+- assert_focus_on: '[data-testid="fleet-directory-access-limit"]'
+- assert_text:
+    selector: '[data-testid="fleet-directory-rows"]'
+    contains: report.md
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-directory-access-limit"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-directory-access-state"]'
+    contains: Limited to one folder
+- assert_text:
+    selector: '[data-testid="fleet-directory-access-state"]'
+    contains: Reviewed entries · 1
+- assert_not_visible: '[data-testid="fleet-directory-access-limit"]'
+- assert_not_visible: '[data-testid="fleet-directory-access-busy"]'
+- assert_not_visible: '[data-testid="fleet-directory-rows"]'
+- assert_focus_on: '[data-testid="fleet-directory-path"]'
+- fill:
+    selector: '[data-testid="fleet-directory-path"]'
+    value: .
+- click: '[data-testid="fleet-directory-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-directory-error"]'
+    contains: Could not verify this folder
+- assert_not_visible: '[data-testid="fleet-directory-rows"]'
+- fill:
+    selector: '[data-testid="fleet-directory-path"]'
+    value: docs
+- press:
+    selector: '[data-testid="fleet-directory-path"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-directory-rows"]'
+    contains: report.md
+- click: '[data-testid="fleet-directory-access-refresh"]'
+- assert_text:
+    selector: '[data-testid="fleet-directory-access-state"]'
+    contains: Limited to one folder
+- assert_not_visible: '[data-testid="fleet-directory-rows"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-directory-access-stop"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: including any previously restricted folder
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-directory-access-state"]'
+    contains: Listing access withdrawn
+- assert_disabled: '[data-testid="fleet-directory-read"]'
+- assert_disabled: '[data-testid="fleet-directory-path"]'
+- assert_not_visible: '[data-testid="fleet-directory-access-stop"]'
+- assert_focus_on: '[data-testid="fleet-directory-access-refresh"]'
+- click: '[data-testid="fleet-tools-close"]'
+- assert_not_visible: '[data-testid="fleet-directory-access"]'
+- click: '[data-testid="fleet-run-tools"]'
+- assert_text:
+    selector: '[data-testid="fleet-directory-access-state"]'
+    contains: Listing access withdrawn
+- assert_disabled: '[data-testid="fleet-directory-read"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=run-tools&directory=1&access=empty
+- vault_first_run: qa-agent-228
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-directory-access-state"]'
+- fill:
+    selector: '[data-testid="fleet-directory-path"]'
+    value: empty
+- click: '[data-testid="fleet-directory-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-directory-summary"]'
+    contains: No eligible names
+- click: '[data-testid="fleet-directory-access-limit"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Visible entries · 0
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-directory-access-state"]'
+    contains: Reviewed entries · 0
+- assert_not_visible: '[data-testid="fleet-directory-access-limit"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Use only the original active task and reject partial pages as evidence for a narrower listing.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-INP-09
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 13
+    - 17
+    - 20
+    checkpoints:
+    - step: 3
+      expectation: The disposable profile is ready.
+    - step: 5
+      expectation: The active task is available.
+    - step: 8
+      expectation: The original listing decision was read from the task.
+    - step: 9
+      expectation: Only a listing decision is offered.
+    - step: 10
+      expectation: The original scope is still active.
+    - step: 11
+      expectation: The owner knows which effects are outside this grant.
+    - step: 12
+      expectation: A verified directory is required.
+    - step: 14
+      expectation: A page containing 32 of 34 entries is incomplete.
+    - step: 15
+      expectation: A first partial page cannot be selected.
+    - step: 16
+      expectation: The disabled action has a visible reason.
+    - step: 18
+      expectation: The second page is also incomplete.
+    - step: 19
+      expectation: A final page with a nonzero offset cannot stand in for the entire directory.
+    - step: 21
+      expectation: Clearing a listing returns focus to the path.
+    - step: 22
+      expectation: No runtime errors or unhandled stale results.
+    results:
+    - 3
+    - 5
+    - 8
+    - 9
+    - 10
+    - 11
+    - 12
+    - 14
+    - 15
+    - 16
+    - 18
+    - 19
+    - 21
+    - 22
+  - id: R2
+    requirement: Confirm the visible inventory only, cancel the separate decision and keep the listing available.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-INP-09
+    - UI-DLG-01
+    - UI-DLG-04
+    - UI-DLG-05
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-DLG-09
+    - UI-DLG-12
+    - UI-PAT-06
+    actions:
+    - 23
+    - 24
+    - 28
+    - 35
+    checkpoints:
+    - step: 25
+      expectation: Only the selected direct members are shown.
+    - step: 26
+      expectation: The complete listing receives focus.
+    - step: 27
+      expectation: The directory contains one complete page.
+    - step: 29
+      expectation: The exact owner decision is visible.
+    - step: 30
+      expectation: Confirmation starts on cancellation.
+    - step: 31
+      expectation: The dispatch is bound to the decision.
+    - step: 32
+      expectation: The reviewed path is explicit.
+    - step: 33
+      expectation: All eligible names and types are listed before approval.
+    - step: 34
+      expectation: The owner understands the irreversible scope reduction.
+    - step: 36
+      expectation: Closing the topmost modal cancels only this decision.
+    - step: 37
+      expectation: Focus returns to the limiting action.
+    - step: 38
+      expectation: Declining the scope change does not discard the original listing.
+    - step: 39
+      expectation: No runtime errors or unhandled stale results.
+    results:
+    - 25
+    - 26
+    - 27
+    - 29
+    - 30
+    - 31
+    - 32
+    - 33
+    - 34
+    - 36
+    - 37
+    - 38
+    - 39
+  - id: R3
+    requirement: Apply the smaller grant and verify exact-path enforcement and loss of access to the original root.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-INP-09
+    - UI-DLG-01
+    - UI-DLG-04
+    - UI-DLG-05
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-DLG-09
+    - UI-DLG-12
+    - UI-PAT-06
+    actions:
+    - 40
+    - 43
+    - 50
+    - 51
+    - 54
+    - 55
+    - 57
+    checkpoints:
+    - step: 41
+      expectation: The exact owner decision is visible.
+    - step: 42
+      expectation: Confirmation starts on cancellation.
+    - step: 44
+      expectation: The new permission was read back independently.
+    - step: 45
+      expectation: The recorded count reflects the complete list.
+    - step: 46
+      expectation: A second change cannot replace a sealed directory.
+    - step: 47
+      expectation: The current permission has finished loading.
+    - step: 48
+      expectation: The former broad listing is discarded.
+    - step: 49
+      expectation: The owner can request a fresh read under the narrower scope.
+    - step: 52
+      expectation: The previous broad root no longer opens.
+    - step: 53
+      expectation: Refusal leaves no visible names.
+    - step: 56
+      expectation: Only the selected direct members are shown.
+    - step: 58
+      expectation: An explicit status check confirms the existing record.
+    - step: 59
+      expectation: Status refresh does not replay any names.
+    - step: 60
+      expectation: No runtime errors or unhandled stale results.
+    results:
+    - 41
+    - 42
+    - 44
+    - 45
+    - 46
+    - 47
+    - 48
+    - 49
+    - 52
+    - 53
+    - 56
+    - 58
+    - 59
+    - 60
+  - id: R4
+    requirement: Stop all future listing for this task with a separate approval and verify the terminal record after reopening.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-INP-09
+    - UI-DLG-01
+    - UI-DLG-04
+    - UI-DLG-05
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-DLG-09
+    - UI-DLG-12
+    - UI-PAT-06
+    actions:
+    - 61
+    - 65
+    - 71
+    - 73
+    checkpoints:
+    - step: 62
+      expectation: The exact owner decision is visible.
+    - step: 63
+      expectation: Confirmation starts on cancellation.
+    - step: 64
+      expectation: Withdrawal includes the sealed folder.
+    - step: 66
+      expectation: A fresh status receipt confirms the decision.
+    - step: 67
+      expectation: No further listing request can be sent.
+    - step: 68
+      expectation: The former directory path is no longer editable.
+    - step: 69
+      expectation: The same permission cannot be withdrawn twice.
+    - step: 70
+      expectation: Focus returns to a safe readback action.
+    - step: 72
+      expectation: No old scope panel remains after closing.
+    - step: 74
+      expectation: Reopening the active task verifies the same terminal state.
+    - step: 75
+      expectation: Reopening does not restore the broader plan.
+    - step: 76
+      expectation: No runtime errors or unhandled stale results.
+    results:
+    - 62
+    - 63
+    - 64
+    - 66
+    - 67
+    - 68
+    - 69
+    - 70
+    - 72
+    - 74
+    - 75
+    - 76
+  - id: R5
+    requirement: Treat a verified folder with no eligible names as a complete result.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-INP-09
+    - UI-DLG-01
+    - UI-DLG-04
+    - UI-DLG-05
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-DLG-09
+    - UI-DLG-12
+    - UI-PAT-06
+    actions:
+    - 77
+    - 78
+    - 80
+    - 82
+    - 83
+    - 85
+    - 86
+    - 88
+    - 92
+    checkpoints:
+    - step: 79
+      expectation: The disposable profile is ready.
+    - step: 81
+      expectation: The active task is available.
+    - step: 84
+      expectation: The original listing decision was read from the task.
+    - step: 87
+      expectation: An empty verified folder is distinct from failed access.
+    - step: 89
+      expectation: The exact owner decision is visible.
+    - step: 90
+      expectation: Confirmation starts on cancellation.
+    - step: 91
+      expectation: No hidden members are presented as visible.
+    - step: 93
+      expectation: The verified empty list has its own receipt.
+    - step: 94
+      expectation: A new nonempty list cannot replace this authorization.
+    - step: 95
+      expectation: No runtime errors or unhandled stale results.
+    results:
+    - 79
+    - 81
+    - 84
+    - 87
+    - 89
+    - 90
+    - 91
+    - 93
+    - 94
+    - 95
+  visual:
+  - check: Review inline scope controls in both themes and at both font-size endpoints
+    method: manual
+    reason: Exercise long safe paths and up to 32 entries. The scrollable nested confirmation must keep Cancel and its dangerous
+      action reachable without clipping in English and Chinese. Check Tab, Shift+Tab, Enter, Space, Escape and IME composition
+      for path input, modal focus and focus return. No new shortcut or OS path selector is required.
+  native:
+  - check: Verify existing and limited directory access with the matching Linux CLI and a private Unix socket
+    method: external
+    reason: Run orchestration_native_directory_pages_follow_the_approved_dispatch_and_revoke plus orchestration_native_file_list_restricts_the_exact_inventory_then_withdraws_only_listing.
+      Require one pass per scenario on a clean matching source and CLI build. Check visible names, exact path, another folder,
+      changed inventory, no file content, expired and replacement leases, CLI status after listing withdrawal and listener
+      cleanup.
+  - check: Verify main-window IPC, real directory identity and interruption on Linux and macOS
+    method: external
+    reason: Use disposable com.taomni.app.qa profiles and separately approved worktrees. Compare original and fresh directory
+      identities, aliases, same-name replacements, hard links and symlinks. Reject detached windows, observers, Vault relock,
+      task or dispatch change, lost decision, clock drift, a prior cursor after withdrawal and unsupported historical approvals.
+      Restart and restore without reviving the grant. Record disk state, absence of paths and names from journals and backup,
+      OS key delivery, IME and release focus. On Windows preserve the original behavior and do not expose the Unix option.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CTL-01
+- UI-DLG-01
+- UI-DLG-04
+- UI-DLG-05
+- UI-DLG-06
+- UI-DLG-07
+- UI-DLG-09
+- UI-DLG-12
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-INP-09
+- UI-KEY-01
+- UI-PAT-06

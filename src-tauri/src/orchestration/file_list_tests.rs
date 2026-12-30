@@ -1,5 +1,8 @@
 use super::*;
 
+#[path = "file_list_limit/tests.rs"]
+mod limit_tests;
+
 fn query(path: &str) -> Value {
     json!({"action":LIST,"path":path})
 }

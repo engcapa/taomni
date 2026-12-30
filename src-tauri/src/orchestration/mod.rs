@@ -78,7 +78,7 @@ pub mod domain_p2;
 mod domain_replay;
 pub mod effects;
 pub mod executor;
-mod file_stat;
+pub(crate) mod file_stat;
 mod fleet_search;
 pub mod gates;
 mod git_branch_read;

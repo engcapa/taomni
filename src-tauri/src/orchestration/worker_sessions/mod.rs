@@ -197,6 +197,8 @@ pub(super) struct Manager {
     note_owner: note_owner::Slot,
     #[cfg(unix)]
     dev_profiles: dev_profiles::Slot,
+    #[cfg(unix)]
+    pub(super) directory_limits: super::file_stat::limit::Manager,
     workbook: workbook::Slot,
     reviews: Mutex<HashMap<String, Arc<Review>>>,
     active: Mutex<HashMap<String, Arc<Operation>>>,
@@ -245,6 +247,8 @@ impl Manager {
         self.workbook.revoke();
         #[cfg(unix)]
         self.dev_profiles.clear();
+        #[cfg(unix)]
+        self.directory_limits.revoke();
         if let Ok(mut reviews) = self.reviews.lock() {
             reviews.clear();
         }

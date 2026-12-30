@@ -1,9 +1,11 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { readDirectory, safeDirectory, type DirectoryPage, type DirectoryTarget } from "../../lib/orchestration/fileList";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
+import { useDirectoryAccess } from "./useDirectoryAccess";
+import type { DirectoryBinding } from "../../lib/orchestration/directoryLimit";
 
 function active(target: DirectoryTarget, state: ReturnType<typeof useOrchestrationStore.getState>) {
   const task = state.tasks.find((row) => row.id === target.taskId);
@@ -15,16 +17,40 @@ function active(target: DirectoryTarget, state: ReturnType<typeof useOrchestrati
     && task.requestedScope.includes("fs.list");
 }
 
+function directoryOwner(taskId: string, state: ReturnType<typeof useOrchestrationStore.getState>) {
+  const task = state.tasks.find((item) => item.id === taskId);
+  const run = task && state.runs.find((item) => item.id === task.runId);
+  return task && run ? JSON.stringify([task.agentId, task.state, task.branch, task.requestedScope,
+    run.projectId, run.leadAgent, run.baseRef]) : undefined;
+}
+
 export function FleetDirectory(target: DirectoryTarget) {
   const generation = useOrchestrationStore((s) => s.generation);
   const allowed = useOrchestrationStore((s) => active(target, s));
   const epoch = useVaultStore((s) => s.securityEpoch);
   const locked = useVaultStore((s) => s.state === "locked" || s.transitionPending || s.requiresUnlock);
-  if (!allowed || locked) return null;
-  return <Listing key={JSON.stringify([target, generation, epoch])} target={target} generation={generation} epoch={epoch} />;
+  const enabled = useOrchestrationStore((s) => s.capabilities.includes("fs.limitListing"));
+  const subscription = useOrchestrationStore((s) => s.subscriptionId);
+  const loading = useOrchestrationStore((s) => s.loading);
+  const revision = useOrchestrationStore((s) => s.tasks.find((item) => item.id === target.taskId)?.revision);
+  const { runId, taskId, dispatchId } = target;
+  const principal = useOrchestrationStore((s) => enabled ? directoryOwner(taskId, s) : undefined);
+  const owner = useMemo(() => enabled && revision && subscription
+    ? { runId, taskId, dispatchId, generation, subscriptionId: subscription, revision } : undefined,
+  [enabled, revision, subscription, runId, taskId, dispatchId, generation]);
+  if (!allowed || locked || (enabled && (!owner || !principal))) return null;
+  return <Listing key={JSON.stringify([target, generation, epoch, enabled, enabled ? revision : null, principal])}
+    target={target} generation={generation} epoch={epoch} owner={owner} principal={principal} syncing={enabled && loading} />;
 }
 
-function Listing({ target, generation, epoch }: { target: DirectoryTarget; generation: string; epoch: number }) {
+function Listing({ target, generation, epoch, owner, principal, syncing }: {
+  target: DirectoryTarget;
+  generation: string;
+  epoch: number;
+  owner?: DirectoryBinding;
+  principal?: string;
+  syncing: boolean;
+}) {
   const t = useT();
   const id = useId();
   const [path, setPath] = useState(".");
@@ -49,21 +75,31 @@ function Listing({ target, generation, epoch }: { target: DirectoryTarget; gener
   function current() {
     const s = useOrchestrationStore.getState();
     const vault = useVaultStore.getState();
-    return s.generation === generation && active(target, s) && vault.securityEpoch === epoch
-      && !vault.requiresUnlock && vault.state !== "locked" && !vault.transitionPending;
+    return s.generation === generation && !!active(target, s) && vault.securityEpoch === epoch
+      && !vault.requiresUnlock && vault.state !== "locked" && !vault.transitionPending
+      && (!owner || (s.capabilities.includes("fs.limitListing")
+        && directoryOwner(target.taskId, s) === principal
+        && s.tasks.some((task) => task.id === owner.taskId && task.revision === owner.revision)));
   }
 
-  function clear() {
+  function resetPage() {
     attempt.current += 1;
     pending.current = false;
     setPage(undefined);
     setFailed(false);
     setBusy(false);
+  }
+
+  const access = useDirectoryAccess({ owner, page, listing: busy, current, resetPage, input, syncing });
+
+  function clear() {
+    if (access.pending()) return;
+    resetPage();
     input.current?.focus({ preventScroll: true });
   }
 
   async function load(offset?: number) {
-    if (pending.current || !valid || !current() || composing.current) return;
+    if (pending.current || access.blocked || access.pending() || !valid || !current() || composing.current) return;
     const prior = offset === undefined ? undefined : page;
     if (offset !== undefined && (!prior || (offset !== prior.nextOffset && offset !== prior.offset - 32))) return;
     const token = ++attempt.current;
@@ -89,13 +125,14 @@ function Listing({ target, generation, epoch }: { target: DirectoryTarget; gener
   }
 
   return <div className="min-w-0 space-y-2 rounded border border-[var(--taomni-card-border)] p-2">
+    {access.panel}
     <label className="block" htmlFor={id}>{t("orchestration.directoryLabel")}</label>
     <input ref={input} id={id} data-testid="fleet-directory-path" className="taomni-input w-full"
-      value={path} type="text" aria-invalid={!valid} aria-describedby={id + "-hint"}
+      value={path} disabled={access.blocked} type="text" aria-invalid={!valid} aria-describedby={id + "-hint"}
       autoComplete="off" spellCheck={false} dir="ltr"
       onCompositionStart={() => { composing.current = true; }}
       onCompositionEnd={() => { composing.current = false; }}
-      onChange={(event) => { clear(); setPath(event.target.value); }}
+      onChange={(event) => { if (!access.blocked && !access.pending()) { clear(); setPath(event.target.value); } }}
       onKeyDown={(event) => {
         if (composing.current || event.nativeEvent.isComposing || event.keyCode === 229) return;
         if (event.key === "Escape" && (page || failed || busy)) {
@@ -112,15 +149,15 @@ function Listing({ target, generation, epoch }: { target: DirectoryTarget; gener
       {t(valid ? "orchestration.directoryHint" : "orchestration.directoryBadPath")}
     </p>
     <div className="flex flex-wrap gap-2">
-      <Button ref={read} data-testid="fleet-directory-read" busy={busy} disabled={!valid || busy} onClick={() => void load()}>
+      <Button ref={read} data-testid="fleet-directory-read" busy={busy} disabled={access.blocked || !valid || busy} onClick={() => void load()}>
         {t("orchestration.directoryRead")}
       </Button>
-      {(busy || failed || page) && <Button data-testid="fleet-directory-clear" onClick={clear}>
+      {(busy || failed || page) && <Button data-testid="fleet-directory-clear" disabled={access.blocked} onClick={clear}>
         {t("orchestration.directoryClear")}
       </Button>}
     </div>
     {failed && <p data-testid="fleet-directory-error" role="alert">{t("orchestration.directoryUnavailable")}</p>}
-    {page && <div aria-busy={busy} className="space-y-2">
+    {page && access.visible && <div aria-busy={busy} className="space-y-2">
       <p ref={summary} role="status" tabIndex={-1} data-testid="fleet-directory-summary">
         {page.entries.length ? t("orchestration.directoryStatus", { page: page.offset / 32 + 1, count: page.entries.length })
           : t("orchestration.directoryEmpty")}
@@ -135,9 +172,9 @@ function Listing({ target, generation, epoch }: { target: DirectoryTarget; gener
         </li>)}
       </ul>}
       {(page.nextOffset !== null || page.offset > 0) && <div className="flex flex-wrap gap-2">
-        <Button data-testid="fleet-directory-previous" disabled={busy || !page.offset}
+        <Button data-testid="fleet-directory-previous" disabled={access.blocked || busy || !page.offset}
           onClick={() => void load(page.offset - 32)}>{t("orchestration.directoryPrevious")}</Button>
-        <Button data-testid="fleet-directory-next" disabled={busy || page.nextOffset === null}
+        <Button data-testid="fleet-directory-next" disabled={access.blocked || busy || page.nextOffset === null}
           onClick={() => { if (page.nextOffset !== null) void load(page.nextOffset); }}>{t("orchestration.directoryNext")}</Button>
       </div>}
     </div>}
