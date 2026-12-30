@@ -15,7 +15,7 @@ export interface AlternateCoordinator {
 
 export interface CoordinatorBranch extends ExistingTask {
   agentId?: AlternateCoordinator["targetAgentId"];
-  leaf: ExistingTask | null;
+  leaf: ExistingTask | { taskId: string; state: "completed"; settledNano: string } | null;
 }
 
 export interface SubCoordinator {
@@ -53,15 +53,20 @@ export function alternateOffer(task: OrchestrationTask, view: SubCoordinator, ca
   return next;
 }
 
-function reviewedBranches(root: string, rows: CoordinatorBranch[], agent: string, canChange: boolean) {
+function reviewedBranches(root: string, rows: CoordinatorBranch[], agent: string, capabilities: string[]) {
+  const canChange = capabilities.includes("delegate.alternateCoordinator");
+  const canSettle = capabilities.includes("delegate.settledLeaf");
   if (!Array.isArray(rows) || rows.length < 1 || rows.length > 7) return null;
   const seen = new Set([root]);
   let leaves = 0;
-  function add(entry: ExistingTask, keys: string[]) {
+  let completed = 0;
+  let charged = 0n;
+  function add(entry: NonNullable<CoordinatorBranch["leaf"]>, keys: string[], settled = false) {
     if (!entry || typeof entry !== "object" || Array.isArray(entry) || Object.keys(entry).length !== keys.length
       || !keys.every((key) => Object.hasOwn(entry, key))
       || typeof entry.taskId !== "string" || !/^task-[a-f0-9]{32}$/.test(entry.taskId)
-      || seen.has(entry.taskId) || (entry.state !== "running" && entry.state !== "ready")) return false;
+      || seen.has(entry.taskId)
+      || (settled ? entry.state !== "completed" : entry.state !== "running" && entry.state !== "ready")) return false;
     seen.add(entry.taskId);
     return true;
   }
@@ -70,10 +75,17 @@ function reviewedBranches(root: string, rows: CoordinatorBranch[], agent: string
     if (different && (!canChange || typeof branch.agentId !== "string" || branch.agentId !== alternateAgent(agent))) return null;
     if (!add(branch, ["taskId", "state", "leaf", ...(different ? ["agentId"] : [])])) return null;
     if (branch.leaf === null) continue;
-    if (branch.state !== "running" || !add(branch.leaf, ["taskId", "state"])) return null;
+    if (branch.state !== "running") return null;
+    const leaf = branch.leaf;
+    if (leaf?.state === "completed") {
+      if (!canSettle || !add(leaf, ["taskId", "state", "settledNano"], true)
+        || (leaf.settledNano !== "0" && !positive(leaf.settledNano))) return null;
+      charged += BigInt(leaf.settledNano);
+      completed++;
+    } else if (!add(leaf, ["taskId", "state"])) return null;
     leaves++;
   }
-  return { held: BigInt(seen.size), needed: BigInt(2 + rows.length - leaves) };
+  return { held: BigInt(seen.size - completed), charged, needed: BigInt(2 + rows.length - leaves) };
 }
 
 export function subCoordinatorOffer(task: OrchestrationTask | undefined, capabilities: string[], now = Date.now()) {
@@ -95,8 +107,9 @@ export function subCoordinatorOffer(task: OrchestrationTask | undefined, capabil
   if (!validDelegateBudget(budget) || !delegateScope(task.requestedScope, budget)) return null;
   const turn = BigInt(view.turnNano);
   const committed = BigInt(view.committedNano);
-  const capacity = additional ? reviewedBranches(task.id, view.siblings!, view.agentId, capabilities.includes("delegate.alternateCoordinator")) : { held: 1n, needed: 2n };
-  return capacity && committed >= capacity.held * turn
+  const capacity = additional ? reviewedBranches(task.id, view.siblings!, view.agentId, capabilities)
+    : { held: 1n, charged: 0n, needed: 2n };
+  return capacity && committed >= capacity.held * turn + capacity.charged
     && committed + capacity.needed * turn <= BigInt(view.limitNano) ? view : null;
 }
 
@@ -113,6 +126,7 @@ export function coordinatorParameters(view: SubCoordinator, title: string, alter
     requestedScope: ["worktree:read", "delegate.task"],
     spec: { delegateUnder: {
       review: view, confirmed: true, oneReadOnlyChild: true, ...(view.siblings ? { reviewedSiblings: true } : {}),
+      ...(view.siblings?.some((row) => row.leaf?.state === "completed") ? { reviewedSettlements: true } : {}),
       ...(alternate ? { alternate, approvedAgent: true, approvedLogin: true } : {}),
     } },
   };

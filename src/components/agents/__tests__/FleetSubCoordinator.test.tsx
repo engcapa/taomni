@@ -253,7 +253,7 @@ it("reviews every previous identity in the final dialog and binds both acknowled
   missing("checked-branches");
 });
 
-it.each(["old", "short"])("withholds the additional offer when capability or funding is missing (%s)", async (mode) => {
+it.each(["old", "short", "unclear"])("withholds the additional offer when capability or funding is missing (%s)", async (mode) => {
   more(mode);
   render(<AppDialogProvider><AgentsPlatformView /></AppDialogProvider>);
   fireEvent.click(await screen.findByTestId("fleet-task-item-T-141"));
@@ -412,4 +412,69 @@ it.each(["old", "stale"])("keeps the original action independent of a missing or
   await screen.findByTestId("confirm-dialog-confirm");
   expect(screen.getByTestId("confirm-dialog-message")).toHaveTextContent("Assign Codex under task T-141");
   expect(writes()).toHaveLength(0);
+});
+
+async function completed() {
+  more("settled");
+  await open();
+  expect(field("branches")).toHaveTextContent("completed · Settled USD 0.015000001");
+  expect(field("budget")).toHaveTextContent("Committed USD 0.390000001");
+  expect(field("room")).toHaveTextContent("Keep USD 0.375 available");
+  expect(field("checked-settlements")).toBeDisabled();
+  input(title);
+  click("checked-branches");
+  click("agree");
+  expect(field("review")).toBeDisabled();
+  click("checked-settlements");
+  expect(field("review")).toBeEnabled();
+}
+
+it("requires a separate charge decision, restores focus and sends the settled roster only once", async () => {
+  await completed();
+  input(title + " again");
+  for (const name of ["checked-settlements", "checked-branches", "agree"]) {
+    expect(field(name)).not.toBeChecked();
+    click(name);
+  }
+  field("review").focus();
+  click("review");
+  const question = await screen.findByTestId("confirm-dialog-message");
+  expect(question).toHaveTextContent("completed · Settled USD 0.015000001");
+  expect(question).toHaveTextContent("I checked the settled charges");
+  await act(async () => { fireEvent.click(screen.getByTestId("confirm-dialog-cancel")); });
+  await waitFor(() => expect(field("review")).toHaveFocus());
+  expect(writes()).toHaveLength(0);
+  click("review");
+  const button = await screen.findByTestId("confirm-dialog-confirm");
+  await act(async () => { fireEvent.click(button); fireEvent.click(button); });
+  expect(await screen.findByTestId(prefix + "status")).toHaveTextContent("refused");
+  expect(writes()).toHaveLength(1);
+  const choice = writes()[0][1].request.params.spec.delegateUnder;
+  expect(choice).toMatchObject({ reviewedSiblings: true, reviewedSettlements: true, oneReadOnlyChild: true });
+  expect(choice.review.siblings[0].leaf).toMatchObject({ state: "completed", settledNano: "15000001" });
+  missing("checked-settlements");
+});
+
+it.each(["capability", "vault", "cost"])("drops the old settlement dialog on a change in %s", async (change) => {
+  await completed();
+  click("review");
+  const old = await screen.findByTestId("confirm-dialog-confirm");
+  act(() => {
+    const state = fleet.getState();
+    if (change === "vault") vault.setState({ state: "locked", securityEpoch: vault.getState().securityEpoch + 1 });
+    else if (change === "capability") fleet.setState({
+      capabilities: state.capabilities.filter((value) => value !== "delegate.settledLeaf"),
+    });
+    else fleet.setState({ tasks: state.tasks.map((task) => {
+      if (!task.additionalCoordinator) return task;
+      const next = structuredClone(task);
+      const item = next.additionalCoordinator!.siblings![0].leaf;
+      if (item?.state === "completed") item.settledNano = "15000000";
+      return next;
+    }) });
+  });
+  await waitFor(() => expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull());
+  fireEvent.click(old);
+  expect(writes()).toHaveLength(0);
+  if (change === "cost") expect(field("checked-settlements")).not.toBeChecked();
 });

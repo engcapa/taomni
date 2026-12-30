@@ -235,6 +235,33 @@ impl Child {
     }
 }
 
+// Internal consistency check for an owner reviewing an additional branch.
+// Reuse the terminal-state invariants without granting a new status RPC.
+pub(in crate::orchestration) fn verify_completed_child(
+    s: &OrchestrationStore,
+    caller: &BoundCaller,
+    id: &str,
+    agent: &str,
+    now: i64,
+) -> Result<()> {
+    let child = Child::lookup(s, caller, id, now)?;
+    if child.attempt != 1
+        || child.agent != agent
+        || child.progress(s, caller, now)? != ("finished", "succeeded")
+    {
+        return Err(denied());
+    }
+    let event = json!({"taskId":child.id,"runId":caller.run_id,"title":child.title,
+        "agentId":child.agent,"state":"ready","branch":child.branch});
+    let valid: bool = s.conn.query_row(
+        "SELECT count(*)=1 AND count(*)=sum(CASE WHEN revision=1 AND created_at=?4
+             AND projection_json=?5 THEN 1 ELSE 0 END)
+           FROM events WHERE entity_id=?1 AND run_id=?2 AND generation=?3 AND event_type='task.ready'",
+        params![id, caller.run_id, s.generation(), child.created, event.to_string()], |r|r.get(0),
+    ).map_err(|_|denied())?;
+    valid.then_some(()).ok_or_else(denied)
+}
+
 pub(in crate::orchestration) fn read(
     s: &OrchestrationStore,
     actor: &AuthenticatedPrincipal,

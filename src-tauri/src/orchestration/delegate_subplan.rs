@@ -57,6 +57,7 @@ struct Root {
     lineage: String,
     decision: String,
     view: Value,
+    settlement: Option<String>,
     previous: Vec<String>,
 }
 
@@ -129,6 +130,7 @@ fn available(s: &OrchestrationStore, parent: &str, now: i64) -> Result<Root> {
         "agentId":agent,"runId":run,"expiresAtMs":expires,"turnNano":original.budget.turn_nano,
         "limitNano":original.budget.limit_nano,"committedNano":policy.total_committed_nano
     });
+    let settlement = siblings.settlement();
     let previous = siblings.disclose(&mut view);
     Ok(Root {
         run,
@@ -138,6 +140,7 @@ fn available(s: &OrchestrationStore, parent: &str, now: i64) -> Result<Root> {
         lineage,
         decision: original.digest,
         view,
+        settlement,
         previous,
     })
 }
@@ -244,6 +247,9 @@ pub(in crate::orchestration) fn create(
     if !root.previous.is_empty() {
         approved["delegateUnder"]["reviewedSiblings"] = json!(true);
     }
+    if root.settlement.is_some() {
+        approved["delegateUnder"]["reviewedSettlements"] = json!(true);
+    }
     let alternate = if root.agent == p.agent_id {
         None
     } else {
@@ -307,6 +313,9 @@ pub(in crate::orchestration) fn create(
         )
         .map_err(|_| denied())?;
     verify(s, &created.0, now)?;
+    if let Some(expected) = root.settlement {
+        siblings::confirm(s, parent, &root.view, &created.0, &expected, now)?;
+    }
     Ok(created)
 }
 

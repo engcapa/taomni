@@ -19780,6 +19780,10 @@ controls:
   selector: '[data-testid="fleet-sub-branches"]'
   kind: display
   optional: true
+- id: fleet-sub-checked-settlements
+  selector: '[data-testid="fleet-sub-checked-settlements"]'
+  kind: interactive
+  optional: true
 - id: fleet-sub-checked-branches
   selector: '[data-testid="fleet-sub-checked-branches"]'
   kind: interactive
@@ -23558,6 +23562,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1021–R1025 的 TC-AGENT-235 逐笔核对已结算只读任务，保留原分支的单次下级限制和历史支出，验证新分支的预算、本人审批、拒绝和清除。跨进程租约及真实计量另需托管。
 
 R1016–R1020 的 TC-AGENT-234 核对 Linux 主窗口本人从原 Worker 工作树内的指定公开 C++ 入口逐份发现、复核同目录引用，检查数量上限、取消、执行复核、领取前位置和撤回。未授权的头文件不得打开。执行仍需独立确认，真实文件、IPC、权限、语言服务和一次领取另需托管证据。
 

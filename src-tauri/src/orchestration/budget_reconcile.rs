@@ -9,6 +9,9 @@ use rusqlite::{OptionalExtension, params};
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+#[path = "budget_charge_review.rs"]
+mod charge_review;
+
 #[derive(Default)]
 struct TurnCosts {
     known: HashMap<String, u128>,
@@ -644,11 +647,7 @@ impl OrchestrationStore {
         // Missing usage is unknown after submission, not the reservation or zero.
         // A proven unsubmitted attempt can release its unused reservation.
         for (scope, turn, state) in rows {
-            let known = if fenced || self.has_statement(dispatch_id, &turn)? {
-                self.confirmed_turn_cost(dispatch_id, &turn, &costs, fenced)?
-            } else {
-                costs.cost(&turn)
-            };
+            let known = self.current_turn_cost(dispatch_id, &turn, &costs, fenced)?;
             let (actual, next) = match outcome {
                 "unknown" => (costs.floor(&turn), "unknown"),
                 "settled" | "cancelled" => match known {
@@ -747,11 +746,7 @@ impl OrchestrationStore {
         let fenced = state.as_deref() == Some("fenced");
         let costs = self.compute_dispatch_turn_costs(dispatch_id, fenced)?;
         for (scope, turn, state, reserved, previous) in rows {
-            let known = if fenced || self.has_statement(dispatch_id, &turn)? {
-                self.confirmed_turn_cost(dispatch_id, &turn, &costs, fenced)?
-            } else {
-                costs.cost(&turn)
-            };
+            let known = self.current_turn_cost(dispatch_id, &turn, &costs, fenced)?;
             let (next, actual, floor) = if let Some(n) = known {
                 ("settled", Some(n.to_string()), reserved)
             } else {

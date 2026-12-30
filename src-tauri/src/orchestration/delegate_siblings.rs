@@ -6,6 +6,9 @@ use super::{
 };
 use std::collections::BTreeSet;
 
+#[path = "delegate_completed.rs"]
+mod completed;
+
 // Avoid a partial roster. Never authorize more than the owner can read
 // and confirm in one bounded decision.
 const MAX_BRANCHES: usize = 8;
@@ -31,17 +34,38 @@ struct Assignment {
     summary: Value,
     proof: String,
     needs_leaf: bool,
+    settled: Option<u128>,
 }
 
 pub(super) struct Roster(Vec<Assignment>);
 
 impl Roster {
+    pub(super) fn settlement(&self) -> Option<String> {
+        self.0.iter().any(|row| row.settled.is_some()).then(|| {
+            digest(json!(
+                self.0.iter().map(|row| &row.proof).collect::<Vec<_>>()
+            ))
+        })
+    }
+
     pub(super) fn require_capacity(&self, limit: u128, committed: u128, turn: u128) -> Result<()> {
         // Count every existing first-turn hold just once. Include room
         // for leaves not yet requested, without claiming a reservation.
-        let held = self.0.iter().filter(|item| !item.needs_leaf).count() + self.0.len() + 1;
+        let held = self
+            .0
+            .iter()
+            .filter(|item| !item.needs_leaf && item.settled.is_none())
+            .count()
+            + self.0.len()
+            + 1;
         let proposed = self.0.iter().filter(|item| item.needs_leaf).count() + 2;
-        let minimum = turn.checked_mul(held as u128).ok_or_else(denied)?;
+        let active = turn.checked_mul(held as u128).ok_or_else(denied)?;
+        let minimum = self
+            .0
+            .iter()
+            .filter_map(|row| row.settled)
+            .try_fold(active, u128::checked_add)
+            .ok_or_else(denied)?;
         let remaining = turn.checked_mul(proposed as u128).ok_or_else(denied)?;
         if committed < minimum
             || committed
@@ -141,14 +165,21 @@ fn checked(
     })
 }
 
+struct Leaf {
+    view: Value,
+    stamp: String,
+    settled: Option<u128>,
+}
+
 fn leaf(
     s: &OrchestrationStore,
+    coordinator: &Checked,
     parent: &str,
     run: &str,
     agent: &str,
     amount: &str,
     now: i64,
-) -> Result<Option<(Value, String)>> {
+) -> Result<Option<Leaf>> {
     let ids = children(s, parent, 1)?;
     let Some(id) = ids.first() else {
         return Ok(None);
@@ -167,11 +198,24 @@ fn leaf(
     if !valid {
         return Err(denied());
     }
+    let dispatch = coordinator.dispatch.as_deref().ok_or_else(denied)?;
+    let finished: bool = s
+        .conn
+        .query_row(
+            "SELECT state='completed' FROM tasks WHERE id=?1",
+            [id],
+            |r| r.get(0),
+        )
+        .map_err(|_| denied())?;
+    if finished {
+        return completed::verify(s, parent, dispatch, run, agent, id, amount, now).map(Some);
+    }
     let current = checked(s, run, id, parent, agent, amount, now)?;
-    Ok(Some((
-        json!({"taskId":id,"state":current.state}),
-        current.stamp,
-    )))
+    Ok(Some(Leaf {
+        view: json!({"taskId":id,"state":current.state}),
+        stamp: current.stamp,
+        settled: None,
+    }))
 }
 
 pub(super) fn read(
@@ -181,6 +225,18 @@ pub(super) fn read(
     agent: &str,
     amount: &str,
     now: i64,
+) -> Result<Roster> {
+    collect(s, parent, run, agent, amount, now, MAX_BRANCHES - 1)
+}
+
+fn collect(
+    s: &OrchestrationStore,
+    parent: &str,
+    run: &str,
+    agent: &str,
+    amount: &str,
+    now: i64,
+    maximum: usize,
 ) -> Result<Roster> {
     let mut previous = Vec::new();
     let mut records = Vec::new();
@@ -193,7 +249,7 @@ pub(super) fn read(
             |row| row.get(0),
         )
         .map_err(|_| denied())?;
-    let ids = children(s, parent, MAX_BRANCHES - 1)?;
+    let ids = children(s, parent, maximum)?;
     if usize::try_from(count).ok() != Some(ids.len()) {
         return Err(denied());
     }
@@ -212,19 +268,16 @@ pub(super) fn read(
             .as_ref()
             .map_or(agent, |a| a.target.as_str());
         let active = checked(s, run, id, parent, assigned, amount, now)?;
-        let child = leaf(s, id, run, assigned, amount, now)?;
-        if child.is_some() && active.dispatch.is_none() {
-            return Err(denied());
-        }
+        let child = leaf(s, &active, id, run, assigned, amount, now)?;
         let mut summary =
-            json!({"taskId":id,"state":active.state,"leaf":child.as_ref().map(|c|&c.0)});
+            json!({"taskId":id,"state":active.state,"leaf":child.as_ref().map(|c|&c.view)});
         if record.alternate.is_some() {
             summary["agentId"] = json!(assigned);
         }
         let proof = digest(json!([
             record.audit(s.generation()),
             active.stamp,
-            child.as_ref().map(|c| &c.1)
+            child.as_ref().map(|c| &c.stamp)
         ]));
         previous.push(id.clone());
         result.push(Assignment {
@@ -232,7 +285,42 @@ pub(super) fn read(
             summary,
             proof,
             needs_leaf: child.is_none(),
+            settled: child.and_then(|leaf| leaf.settled),
         });
     }
     Ok(Roster(result))
+}
+
+// Verify the exact prior assignments after the grant, reservation and
+// audit have landed, while the enclosing savepoint can still roll back.
+pub(super) fn confirm(
+    s: &OrchestrationStore,
+    parent: &str,
+    view: &Value,
+    created: &str,
+    expected: &str,
+    now: i64,
+) -> Result<()> {
+    let run = view["runId"].as_str().ok_or_else(denied)?;
+    let agent = view["agentId"].as_str().ok_or_else(denied)?;
+    let amount = view["turnNano"].as_str().ok_or_else(denied)?;
+    let mut roster = collect(s, parent, run, agent, amount, now, MAX_BRANCHES)?;
+    let last = roster.0.pop().ok_or_else(denied)?;
+    let budget = s.query_budget_status(&format!("run:{run}"))?;
+    let committed = super::amount(view["committedNano"].as_str().ok_or_else(denied)?)?;
+    if last.id != created
+        || last.summary["state"] != "ready"
+        || !last.needs_leaf
+        || roster.settlement().as_deref() != Some(expected)
+        || budget.unknown_nano != "0"
+        || budget.blocked
+        || budget.total_committed_nano
+            != committed
+                .checked_add(super::amount(amount)?)
+                .ok_or_else(denied)?
+                .to_string()
+    {
+        return Err(denied());
+    }
+    Ok(())
 }

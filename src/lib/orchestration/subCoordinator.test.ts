@@ -171,3 +171,36 @@ it("requires a distinct supported adapter on each explicitly different roster en
     expect(subCoordinatorOffer({ ...task, additionalCoordinator: { ...group, siblings: [entry] } }, permissions, now)).toBeNull();
   }
 });
+
+const completed = { ...leaf, state: "completed" as const, settledNano: "13" };
+const finished = { ...additional, turnNano: "80", committedNano: "253", limitNano: "493",
+  siblings: [{ ...live, leaf: completed }, prior] };
+const finalCaps = [...extraCaps, "delegate.settledLeaf"];
+function inspectCompleted(changes: Record<string, unknown>, permissions = finalCaps) {
+  return subCoordinatorOffer({ ...next, additionalCoordinator: { ...finished, ...changes } }, permissions, now);
+}
+
+it("retains the exact debit, active holds and unassigned task room at the nanodollar boundary", () => {
+  expect(inspectCompleted({})).toEqual(finished);
+  expect(inspectCompleted({}, extraCaps)).toBeNull();
+  expect(inspectCompleted({ committedNano: "252" })).toBeNull();
+  expect(inspectCompleted({ limitNano: "492" })).toBeNull();
+  expect(coordinatorParameters(finished, branchTitle).spec.delegateUnder).toEqual({
+    review: finished, confirmed: true, oneReadOnlyChild: true, reviewedSiblings: true, reviewedSettlements: true,
+  });
+  expect(inspectCompleted({ committedNano: "240", siblings: [
+    { ...live, leaf: { ...completed, settledNano: "0" } }, prior,
+  ] })).toBeTruthy();
+});
+
+it("rejects unpriced, duplicated, stale and structurally ambiguous completions", () => {
+  for (const settledNano of ["", null, undefined, 0, "1e1", "012", "-1", "1.0", "1".repeat(19)]) {
+    expect(inspectCompleted({ siblings: [{ ...live, leaf: { ...completed, settledNano } }, prior] })).toBeNull();
+  }
+  for (const branch of [
+    { ...live, state: "completed" }, { ...live, state: "ready" },
+    { ...live, leaf: { ...completed, state: "ready" } },
+    { ...live, leaf: { ...completed, taskId: prior.taskId } },
+    { ...live, leaf: { ...completed, account: "private" } },
+  ]) expect(inspectCompleted({ siblings: [branch, prior] })).toBeNull();
+});

@@ -59,6 +59,8 @@ function Assignment({ generation, view, epoch, peer, alternate }: AssignmentProp
   const loginConsent = useRef<HTMLInputElement>(null);
   const last = useRef(JSON.stringify(alternate));
   const [reviewed, setReviewed] = useState(false);
+  const [settledOk, setSettledOk] = useState(false);
+  const settledConsent = useRef<HTMLInputElement>(null);
   const [agreed, setAgreed] = useState(false);
   const [result, setResult] = useState<keyof typeof status>();
   const loading = useOrchestrationStore((s) => s.loading);
@@ -74,7 +76,10 @@ function Assignment({ generation, view, epoch, peer, alternate }: AssignmentProp
   const turn = usd(view.turnNano);
   const limit = usd(view.limitNano);
   const siblings = view.siblings;
-  const needsReview = (!!siblings && !reviewed) || (different && (!choice || !agentOk || !loginOk));
+  const settled = siblings?.some((row) => row.leaf?.state === "completed");
+  const settlement = settled && t("orchestration.branchCharges");
+  const needsReview = (!!siblings && !reviewed) || (settled && !settledOk)
+    || (different && (!choice || !agentOk || !loginOk));
   const target = choice?.targetAgentId ?? view.agentId;
   const routeInfo = choice && t("orchestration.branchRoute", { source: view.agentId, target });
   const loginInfo = choice && t(choice.signedLogin ? "orchestration.branchSigned" : "orchestration.branchUnsigned", { agent: target });
@@ -83,8 +88,10 @@ function Assignment({ generation, view, epoch, peer, alternate }: AssignmentProp
   const branches = siblings?.map((row, index) => {
     const summary = t("orchestration.branchSummary", {
       index: index + 1, id: row.taskId, state: state(row.state),
-      leaf: row.leaf ? t("orchestration.branchChild", { id: row.leaf.taskId, state: state(row.leaf.state) })
-        : t("orchestration.branchUnassigned"),
+      leaf: !row.leaf ? t("orchestration.branchUnassigned")
+        : row.leaf.state === "completed"
+          ? t("orchestration.branchCompleted", { id: row.leaf.taskId, amount: usd(row.leaf.settledNano) })
+          : t("orchestration.branchChild", { id: row.leaf.taskId, state: state(row.leaf.state) }),
     });
     return mixed ? [summary, t("orchestration.branchIdentity", { agent: row.agentId ?? view.agentId })].join(" ") : summary;
   });
@@ -109,6 +116,7 @@ function Assignment({ generation, view, epoch, peer, alternate }: AssignmentProp
     setLoginOk(false);
     setAgreed(false);
     setReviewed(false);
+    setSettledOk(false);
   }
 
   function reset() {
@@ -164,11 +172,12 @@ function Assignment({ generation, view, epoch, peer, alternate }: AssignmentProp
       const question = t("orchestration.subQuestion", { task: view.parentTaskId, agent: target, title, turn, limit });
       const accepted = await confirmAppDialog({
         title: label, confirmLabel: label, danger: true, signal: controller.signal,
-        message: [question, routeInfo, loginInfo, capacity, ...(branches ?? [])].filter(Boolean).join("\n"),
+        message: [question, routeInfo, loginInfo, capacity, ...(branches ?? []), settlement].filter(Boolean).join("\n"),
       });
       if (!accepted || controller.signal.aborted || !current(id) || document.hidden
         || useOrchestrationStore.getState().loading || input.current?.value !== title || !consent.current?.checked
         || (siblings && !rosterConsent.current?.checked)
+        || (settled && !settledConsent.current?.checked)
         || different !== !!route.current?.checked
         || (choice && (!agentConsent.current?.checked || !loginConsent.current?.checked))) return;
       const requestId = "task-create-" + crypto.randomUUID();
@@ -246,6 +255,11 @@ function Assignment({ generation, view, epoch, peer, alternate }: AssignmentProp
           {t("orchestration.branchLogin", { agent: target })}
         </label>
       </>}
+      {settled && <label className="flex min-h-6 items-center gap-2">
+        <input ref={settledConsent} className="taomni-checkbox" type="checkbox" data-testid="fleet-sub-checked-settlements"
+          disabled={!valid || loading} checked={settledOk} onChange={(e) => setSettledOk(e.target.checked)} />
+        {settlement}
+      </label>}
       {branches && <label className="flex min-h-6 items-center gap-2">
         <input ref={rosterConsent} className="taomni-checkbox" type="checkbox" data-testid="fleet-sub-checked-branches"
           disabled={!valid || loading} checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} />

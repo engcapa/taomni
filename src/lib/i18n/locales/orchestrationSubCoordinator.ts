@@ -1,4 +1,6 @@
 export const subCoordinatorEN = {
+  branchCompleted: "Read-only task {id} completed · Settled USD {amount}",
+  branchCharges: "I checked the settled charges. They count toward this run. Each completed task still uses its coordinator’s one assignment.",
   branchAlternate: "Assign {target} instead of {source} for this branch",
   branchIdentity: "Coordinator and read-only task agent · {agent}",
   branchRoute: "Use {target} under {source}. Both tasks can read the worktree and receive their public objectives. This does not authorize model requests or transfer the parent’s login.",
@@ -35,6 +37,8 @@ export const subCoordinatorEN = {
 };
 
 export const subCoordinatorZHCN: typeof subCoordinatorEN = {
+  branchCompleted: "只读任务 {id} 已完成 · 已结算 USD {amount}",
+  branchCharges: "我已核对已结算的费用。费用仍计入本次运行，原协调者不能再次分配已完成的只读任务名额。",
   branchAlternate: "本次下级改用 {target}，上级仍为 {source}",
   branchIdentity: "协调员和只读任务所用 Agent · {agent}",
   branchRoute: "在 {source} 下指定 {target}。两个任务均可读取工作树并接收各自的公开目标。此次分配不授权模型请求，也不会转交上级登录。",

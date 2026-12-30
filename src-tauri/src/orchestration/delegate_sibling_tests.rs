@@ -2,6 +2,9 @@
 //! internal delegation. No process or external model runs in these tests.
 use super::*;
 
+#[path = "delegate_settled_tests.rs"]
+mod settled;
+
 fn roster(f: &Fixture, window: &str) -> Value {
     f.owner
         .subscribe(window)
