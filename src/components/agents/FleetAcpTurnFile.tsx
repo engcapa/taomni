@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { knownFiles, type OfflineAnswer } from "../../lib/orchestration/acpOutput";
-import { dismissTurnFile, pickTurnFile, type TurnPreview } from "../../lib/orchestration/acpTurnFile";
+import { dismissTurnFile, pickTurnFile, pickTurnWorkspace, type Selection } from "../../lib/orchestration/acpTurnFile";
 import { Button } from "../ui/Button";
 import { useDeadline } from "./FleetApproval";
 
@@ -13,15 +13,26 @@ const messages = {
   unknown: "orchestration.turnFileRemovalUnknown",
 } as const;
 
-export function useTurnSelection(answer: OfflineAnswer, enabled: boolean, series: boolean, revoke: () => void) {
-  const [preview, setPreview] = useState<TurnPreview>();
+const workspaceMessages = {
+  ...messages,
+  expired: "orchestration.turnBatchExpired",
+  refused: "orchestration.turnBatchRefused",
+  removed: "orchestration.turnBatchRemoved",
+} as const;
+
+export function useTurnSelection(answer: OfflineAnswer, enabled: boolean, series: boolean, workspace: boolean, revoke: () => void) {
+  const [preview, setPreview] = useState<Selection>();
   const [busy, setBusy] = useState(false);
   const [approved, setApproved] = useState(false);
   const [status, setStatus] = useState<keyof typeof messages>();
   const button = useRef<HTMLButtonElement>(null);
+  const workspacePicker = useRef<HTMLButtonElement>(null);
+  const lastWorkspace = useRef(false);
+  const checks = useRef<(HTMLInputElement | null)[]>([]);
+  const [approvedRows, setApprovedRows] = useState<boolean[]>([]);
   const consent = useRef<HTMLInputElement>(null);
   const contents = useRef<HTMLDivElement>(null);
-  const slot = useRef<TurnPreview | null>(null);
+  const slot = useRef<Selection | null>(null);
   const sequence = useRef(0);
   const picking = useRef(false);
   const expired = useDeadline(preview?.expiresAtMs);
@@ -29,6 +40,8 @@ export function useTurnSelection(answer: OfflineAnswer, enabled: boolean, series
   const [retained, setRetained] = useState(false);
   const retention = useRef<HTMLInputElement>(null);
   const needsRetention = !!prior && !!preview;
+  const entries = preview && "entries" in preview ? preview.entries : null;
+  const complete = !entries || entries.every((_, i) => approvedRows[i] === true);
 
   useEffect(() => () => {
     sequence.current++;
@@ -43,9 +56,9 @@ export function useTurnSelection(answer: OfflineAnswer, enabled: boolean, series
 
   useEffect(() => {
     if (!busy && !document.hidden && (!document.activeElement || document.activeElement === document.body
-      || document.activeElement === button.current)) {
+      || document.activeElement === button.current || document.activeElement === workspacePicker.current)) {
       if (preview && !expired) contents.current?.focus({ preventScroll: true });
-      else if (status) button.current?.focus({ preventScroll: true });
+      else if (status) (lastWorkspace.current ? workspacePicker : button).current?.focus({ preventScroll: true });
     }
   }, [busy, preview, status, expired]);
 
@@ -53,6 +66,7 @@ export function useTurnSelection(answer: OfflineAnswer, enabled: boolean, series
     revoke();
     setApproved(false);
     setRetained(false);
+    setApprovedRows([]);
   }
 
   function clear(reason: "expired" | "removed" = "removed") {
@@ -71,15 +85,17 @@ export function useTurnSelection(answer: OfflineAnswer, enabled: boolean, series
     }
   }
 
-  async function choose() {
+  async function choose(multiple = false) {
+    if (multiple && (!series || !workspace)) return;
     if (!enabled || document.hidden || picking.current || slot.current || (prior && !series)) return;
     const id = ++sequence.current;
+    lastWorkspace.current = multiple;
     picking.current = true;
     setBusy(true);
     reset();
     setStatus(undefined);
     try {
-      const selected = await pickTurnFile(answer, series);
+      const selected = multiple ? await pickTurnWorkspace(answer) : await pickTurnFile(answer, series);
       if (id !== sequence.current || document.hidden) {
         if (selected) void dismissTurnFile(answer, selected.added.release);
         return;
@@ -103,6 +119,7 @@ export function useTurnSelection(answer: OfflineAnswer, enabled: boolean, series
     if (picking.current) return false;
     if (!preview && !prior) return !slot.current;
     return enabled && approved && consent.current?.checked === true
+      && complete && (!entries || (workspace && entries.every((_, i) => checks.current[i]?.checked)))
       && (!needsRetention || (retained && retention.current?.checked === true))
       && (!preview || (slot.current === preview && preview.expiresAtMs > Date.now()));
   }
@@ -120,10 +137,23 @@ export function useTurnSelection(answer: OfflineAnswer, enabled: boolean, series
     setApproved(value);
   }
 
-  return { preview: expired ? undefined : preview, prior, busy, approved, status, expired,
+  function agreeRow(index: number, value: boolean) {
+    revoke();
+    setApproved(false);
+    setRetained(false);
+    setApprovedRows((rows) => {
+      const next = rows.slice();
+      next[index] = value;
+      return next;
+    });
+  }
+
+  return { workspace, workspacePicker, agreeRow, approvedRows, checks, complete,
+    feedback: status ? (lastWorkspace.current ? workspaceMessages : messages)[status] : undefined,
+    preview: expired ? undefined : preview, prior, busy, approved, status, expired,
     choose, button, contents, consent, agree, clear, submit, current, series, needsRetention, retained, retention,
     retain: (value: boolean) => { revoke(); setRetained(value); },
-    reset: () => { setApproved(false); setRetained(false); } };
+    reset: () => { setApproved(false); setRetained(false); setApprovedRows([]); } };
 }
 
 export function FleetAcpTurnFile({ selection, valid }: {
@@ -137,10 +167,40 @@ export function FleetAcpTurnFile({ selection, valid }: {
       <p>{t(selection.series ? "orchestration.turnSeriesHint" : "orchestration.turnFileHint")}</p>
       <Button ref={selection.button} variant="ghost" busy={busy} data-testid="fleet-turn-file-pick"
         onClick={() => void selection.choose()}>{t("orchestration.turnFilePick")}</Button>
+      {selection.workspace && <>
+        <p data-testid="fleet-turn-batch-hint">{t("orchestration.turnBatchHint")}</p>
+        <Button ref={selection.workspacePicker} variant="ghost" disabled={busy} data-testid="fleet-turn-batch-pick"
+          onClick={() => void selection.choose(true)}>{t("orchestration.turnBatchPick")}</Button>
+      </>}
     </>}
     {status && <p role={status === "refused" || status === "unknown" || status === "expired" ? "alert" : "status"}
-      data-testid="fleet-turn-file-status">{t(messages[status])}</p>}
-    {preview && <>
+      data-testid="fleet-turn-file-status">{t(selection.feedback!)}</p>}
+    {preview && "entries" in preview && <>
+      <p data-testid="fleet-turn-batch-summary">{t("orchestration.turnBatchSummary", {
+        count: preview.entries.length, bytes: preview.added.bytes,
+      })}</p>
+      <div ref={selection.contents} tabIndex={0} aria-label={t("orchestration.turnBatchContents")} role="region"
+        data-testid="fleet-turn-batch-contents" className="max-h-80 space-y-3 overflow-auto rounded bg-[var(--taomni-bg)] p-2">
+        {preview.entries.map((entry, i) => <div key={entry.ordinal} className="space-y-1">
+          <p className="break-all">{t("orchestration.turnFileName", {
+            file: entry.relative, bytes: entry.bytes, turn: preview.added.turn,
+            time: new Date(preview.expiresAtMs).toLocaleTimeString(),
+          })}</p>
+          <code className="block break-all">SHA-256 {entry.digest}</code>
+          <pre dir="auto" className="whitespace-pre-wrap break-all">{entry.text}</pre>
+          <label className="flex min-h-6 items-start gap-2">
+            <input ref={(input) => { selection.checks.current[i] = input; }}
+              type="checkbox" className="taomni-checkbox" data-testid={`fleet-turn-batch-approve-${entry.ordinal}`}
+              checked={!!selection.approvedRows[i]} disabled={!valid || busy}
+              onChange={(e) => selection.agreeRow(i, e.target.checked)} />
+            {t("orchestration.turnBatchApprove", { ordinal: entry.ordinal, file: entry.relative })}
+          </label>
+        </div>)}
+      </div>
+      <Button variant="ghost" data-testid="fleet-turn-batch-remove"
+        onClick={() => selection.clear()}>{t("orchestration.turnBatchRemove")}</Button>
+    </>}
+    {preview && !("entries" in preview) && <>
       <p className="break-all" data-testid="fleet-turn-file-name">{t("orchestration.turnFileName", {
         file: preview.relative, bytes: preview.added.bytes, turn: preview.added.turn,
         time: new Date(preview.expiresAtMs).toLocaleTimeString(),
@@ -161,9 +221,9 @@ export function FleetAcpTurnFile({ selection, valid }: {
     </label>}
     {(preview || prior) && <label className="flex min-h-6 items-start gap-2">
       <input ref={selection.consent} type="checkbox" className="taomni-checkbox" data-testid="fleet-turn-file-agree"
-        checked={selection.approved} disabled={!valid || busy}
+        checked={selection.approved} disabled={!valid || busy || !selection.complete}
         onChange={(event) => selection.agree(event.target.checked)} />
-      {t(preview ? "orchestration.turnFileConsent" : selection.series ? "orchestration.turnSeriesReuse" : "orchestration.turnFileReuse")}
+      {t(preview?.added.files ? "orchestration.turnBatchConsent" : preview ? "orchestration.turnFileConsent" : selection.series ? "orchestration.turnSeriesReuse" : "orchestration.turnFileReuse")}
     </label>}
   </div>;
 }

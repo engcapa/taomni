@@ -67,11 +67,24 @@ enum Action {
         review: String,
         known: turn::Prior,
     },
+    PickTurnWorkspace {
+        review: String,
+        known: turn::Prior<true>,
+    },
     DismissTurnFile {
         review: String,
         release: String,
     },
     FollowTurnFile {
+        review: String,
+        text: String,
+        confirmed: bool,
+        #[serde(rename = "useOriginal")]
+        use_original: bool,
+        original: Option<crate::orchestration::acp_document::Evidence>,
+        approval: turn::Consent,
+    },
+    FollowTurnWorkspace {
         review: String,
         text: String,
         confirmed: bool,
@@ -200,6 +213,13 @@ impl Source<'_> {
         let review = match &request.action {
             Action::PickTurnFile { review } if prior.is_empty() => review,
             Action::PickFollowingFile { review, known } if known.matches(&prior) => review,
+            Action::PickTurnWorkspace { review, known }
+                if self.pin.workspace_snapshot()
+                    && self.original.is_some()
+                    && known.matches(&prior) =>
+            {
+                review
+            }
             Action::DismissTurnFile { review, .. } => review,
             _ => return Err(denied()),
         };

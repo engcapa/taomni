@@ -13,6 +13,15 @@ export type TurnPreview = {
   expiresAtMs: number;
 };
 
+export type Excerpt = Pick<TurnPreview, "relative" | "text" | "digest"> & {
+  ordinal: number;
+  bytes: number;
+};
+
+export type TurnWorkspace = Pick<TurnPreview, "added" | "expiresAtMs"> & { entries: readonly Excerpt[] };
+export type Selection = TurnPreview | TurnWorkspace;
+const snapshots = new WeakMap<TurnWorkspace, OfflineAnswer>();
+
 export function canAttach(capabilities: string[]) {
   return ["acp.textOutput", "acp.textFollowup", "acp.document", "acp.contextFollowup", "acp.turnDocument"]
     .every((cap) => capabilities.includes(cap));
@@ -25,6 +34,11 @@ function target(answer: OfflineAnswer) {
 
 export function canExtend(capabilities: string[]) {
   return canAttach(capabilities) && capabilities.includes("acp.turnDocumentSeries");
+}
+
+export function canSelectWorkspace(capabilities: string[]) {
+  return canExtend(capabilities) && capabilities.includes("acp.workspaceSnapshot")
+    && capabilities.includes("acp.turnWorkspace");
 }
 
 function active(answer: OfflineAnswer, series: boolean) {
@@ -66,7 +80,7 @@ export async function pickTurnFile(answer: OfflineAnswer, series = false): Promi
     || added.release === answer.conversation?.original?.release || added.release === answer.review
     || known.some((item) => item.release === added.release)) throw new Error();
   try {
-    if (!safeText(text) || !relative(name) || typeof digest !== "string" || !/^[a-f0-9]{64}$/.test(digest)
+    if (added.files !== undefined || !safeText(text) || !relative(name) || typeof digest !== "string" || !/^[a-f0-9]{64}$/.test(digest)
       || typeof expiresAtMs !== "number" || !Number.isSafeInteger(expiresAtMs)
       || expiresAtMs > Math.min(answer.expiresAtMs, Date.now() + 120_000)) throw new Error();
     const data = encoder.encode(text);
@@ -94,7 +108,18 @@ export async function dismissTurnFile(answer: OfflineAnswer, release: string) {
   }
 }
 
-export function turnAction(answer: OfflineAnswer, text: string, preview?: TurnPreview, series = false) {
+function approvals(preview: Selection, prior: AddedInput[], answer: OfflineAnswer) {
+  if ("entries" in preview) {
+    if (snapshots.get(preview) !== answer || preview.added.files !== preview.entries.length) throw new Error();
+    return { kind: "workspace", known: prior, added: preview.added, confirmed: true,
+      entries: preview.entries.map(({ ordinal, bytes, digest }) => ({ ordinal, bytes, digest, confirmed: true })) };
+  }
+  if (preview.added.files !== undefined) throw new Error();
+  return { ...(prior.length ? { kind: "extend", known: prior } : { kind: "add" }),
+    added: preview.added, digest: preview.digest, confirmed: true };
+}
+
+export function turnAction(answer: OfflineAnswer, text: string, preview?: Selection, series = false, workspace = false) {
   const original = answer.conversation?.original;
   const prior = knownFiles(answer);
   if (!validOutput(answer, answer) || !answer.conversation?.canFollow || !validFollowUp(text) || answer.expiresAtMs <= Date.now()) throw new Error();
@@ -104,15 +129,67 @@ export function turnAction(answer: OfflineAnswer, text: string, preview?: TurnPr
       || preview.expiresAtMs > answer.expiresAtMs || !addedInput(preview.added, answer.conversation.turn + 1)
       || preview.added.turn !== answer.conversation.turn + 1 || preview.added.release === original?.release
       || prior.some((item) => item.release === preview.added.release))) throw new Error();
+    const grouped = !!preview?.added.files || prior.some((item) => item.files);
+    if (grouped && (!workspace || !series || original?.kind !== "snapshot")) throw new Error();
     const approval = preview
-      ? { ...(prior.length ? { kind: "extend", known: prior } : { kind: "add" }),
-        added: preview.added, digest: preview.digest, confirmed: true }
+      ? approvals(preview, prior, answer)
       : prior.length > 1 ? { kind: "reuseAll", known: prior, confirmed: true }
         : { kind: "reuse", added: prior[0], confirmed: true };
-    return { type: "followTurnFile", review: answer.review, text, confirmed: true, useOriginal: !!original,
+    return { type: grouped ? "followTurnWorkspace" : "followTurnFile", review: answer.review, text, confirmed: true, useOriginal: !!original,
       ...(original ? { original } : {}), approval };
   }
   return original
     ? { type: "followContext", review: answer.review, text, confirmed: true, useOriginal: true, original }
     : { type: "followText", review: answer.review, text, confirmed: true };
+}
+
+function exactFields(value: unknown, names: string[]): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value)
+    && Object.keys(value).length === names.length && names.every((name) => Object.hasOwn(value, name));
+}
+
+async function verifyExcerpt(raw: unknown, ordinal: number): Promise<Excerpt> {
+  if (!exactFields(raw, ["ordinal", "digest", "relative", "text", "bytes"]) || raw.ordinal !== ordinal
+    || !relative(raw.relative) || !safeText(raw.text) || typeof raw.digest !== "string"
+    || !/^[0-9a-f]{64}$/.test(raw.digest)) throw new Error();
+  const { relative: name, text, digest, bytes } = raw;
+  const data = encoder.encode(text);
+  if (bytes !== data.byteLength) throw new Error();
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+  if (Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("") !== digest) throw new Error();
+  return Object.freeze({ relative: name, text, digest, ordinal, bytes: data.byteLength });
+}
+
+export async function pickTurnWorkspace(answer: OfflineAnswer): Promise<TurnWorkspace | null> {
+  const original = answer.conversation?.original;
+  if (original?.kind !== "snapshot" || !active(answer, true)) throw new Error();
+  const scope = target(answer);
+  const known = knownFiles(answer);
+  const reply = await invoke<unknown>(command, {
+    request: { ...scope, action: { type: "pickTurnWorkspace", review: answer.review, known } },
+  });
+  if (reply === null) return null;
+  if (!exactFields(reply, [...Object.keys(scope), "status", "review", "entries", "added", "expiresAtMs"])
+    || !Object.entries(scope).every(([key, value]) => reply[key] === value)
+    || reply.status !== "turnWorkspaceReady" || reply.review !== answer.review) throw new Error();
+  const { entries, added, expiresAtMs } = reply;
+  const next = answer.conversation!.turn + 1;
+  if (!addedInput(added, next) || added.turn !== next || !added.files || added.release === original.release
+    || added.release === answer.review || known.some((entry) => entry.release === added.release)) throw new Error();
+  const pinned = Object.freeze({ ...added });
+  try {
+    if (!Array.isArray(entries) || entries.length !== pinned.files
+      || typeof expiresAtMs !== "number" || !Number.isSafeInteger(expiresAtMs)
+      || expiresAtMs <= Date.now() || expiresAtMs > Math.min(answer.expiresAtMs, Date.now() + 120_000)) throw new Error();
+    const verified = await Promise.all(Array.from(entries, (entry, i) => verifyExcerpt(entry, i + 1)));
+    const names = new Set(verified.map((entry) => entry.relative.toLowerCase()));
+    if (names.size !== verified.length || verified.reduce((sum, entry) => sum + entry.bytes, 0) !== pinned.bytes
+      || expiresAtMs <= Date.now() || !active(answer, true)) throw new Error();
+    const snapshot = Object.freeze({ added: pinned, entries: Object.freeze(verified), expiresAtMs });
+    snapshots.set(snapshot, answer);
+    return snapshot;
+  } catch {
+    void dismissTurnFile(answer, pinned.release);
+    throw new Error();
+  }
 }

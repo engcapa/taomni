@@ -1,4 +1,4 @@
-//! One freshly reviewed file may accompany each question on the original
+//! Freshly reviewed public text may accompany each question on the original
 //! offline transport. No earlier delivery grants access to another file.
 use super::{
     MAX_PENDING, OrchestrationService, OrchestrationStore, Pin, Plan, Result, Reviews, Source,
@@ -19,6 +19,8 @@ use std::{
 };
 use zeroize::Zeroizing;
 
+mod batch;
+use batch::{ApprovalSet, Part};
 mod transfer;
 pub(in crate::orchestration) use transfer::{Delivery, Received};
 
@@ -31,6 +33,12 @@ pub(in crate::orchestration) struct Known {
     turn: i64,
     release: String,
     bytes: usize,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "batch::count"
+    )]
+    files: Option<usize>,
 }
 
 #[derive(Deserialize)]
@@ -49,6 +57,12 @@ pub(in crate::orchestration) enum Consent {
         known: Prior,
         added: Known,
         digest: String,
+        confirmed: bool,
+    },
+    Workspace {
+        known: Prior<true>,
+        added: Known,
+        entries: batch::Approvals,
         confirmed: bool,
     },
     ReuseAll {
@@ -86,7 +100,7 @@ impl Slots {
 #[derive(Clone)]
 struct Record {
     scope: Permit,
-    file: Source,
+    parts: Vec<Part>,
     known: Known,
     queued: bool,
 }
@@ -94,6 +108,7 @@ struct Record {
 #[derive(Clone)]
 pub(in crate::orchestration) struct Permit {
     plan: Plan,
+    workspace: bool,
     root_id: String,
     process: Weak<AtomicBool>,
     dispatch: String,
@@ -165,6 +180,7 @@ impl Permit {
         }
         Ok(Self {
             plan,
+            workspace: pin.workspace_snapshot(),
             root_id,
             process: Arc::downgrade(process),
             dispatch: claim.dispatch_id.clone(),
@@ -203,6 +219,7 @@ impl Permit {
         self.valid(owner)
             && self.process.ptr_eq(&other.process)
             && self.plan == other.plan
+            && self.workspace == other.workspace
             && self.root_id == other.root_id
             && self.dispatch == other.dispatch
             && self.lease == other.lease
@@ -216,6 +233,16 @@ impl Permit {
         owner: &OrchestrationService,
         path: &Path,
     ) -> Result<Preview> {
+        let (source, text) = self.select(owner, path)?;
+        let bytes = text.len();
+        Ok(self.preview(vec![Part { source, bytes }], vec![text], bytes))
+    }
+
+    fn select(
+        &self,
+        owner: &OrchestrationService,
+        path: &Path,
+    ) -> Result<(Source, Zeroizing<String>)> {
         if !self.valid(owner)
             || !matches!(
                 path.extension().and_then(|s| s.to_str()),
@@ -242,20 +269,25 @@ impl Permit {
         {
             return Err(denied());
         }
+        Ok((file, text))
+    }
+
+    fn preview(&self, parts: Vec<Part>, texts: Vec<Zeroizing<String>>, bytes: usize) -> Preview {
         let known = Known {
             turn: self.next,
             release: hex::encode(Sha256::digest(uuid::Uuid::new_v4().as_bytes())),
-            bytes: text.len(),
+            bytes,
+            files: (parts.len() > 1).then_some(parts.len()),
         };
-        Ok(Preview {
+        Preview {
             record: Record {
                 scope: self.clone(),
-                file,
+                parts,
                 known,
                 queued: false,
             },
-            text,
-        })
+            texts,
+        }
     }
 
     pub(in crate::orchestration) fn discard(
@@ -283,7 +315,7 @@ impl Permit {
 
 pub(in crate::orchestration) struct Preview {
     record: Record,
-    text: Zeroizing<String>,
+    texts: Vec<Zeroizing<String>>,
 }
 
 impl Preview {
@@ -298,21 +330,15 @@ impl Preview {
         if !scope.matches(current, owner) {
             return Err(stale());
         }
-        let observed = record.file.read_bounded(
-            &scope.plan.root,
-            owner.data_dir().ok_or_else(denied)?,
-            scope.vault,
-            LIMIT,
-        )?;
-        if observed != self.text {
+        if record.read(owner)? != self.texts {
             return Err(stale());
         }
-        let response = json!({
+        let mut response = json!({
             "status":"turnFileReady","generation":scope.plan.generation,"runId":scope.plan.run,
             "taskId":scope.plan.task,"peerRef":scope.plan.peer,"dispatchId":scope.dispatch,"revision":revision,
-            "review":scope.prior,"added":record.known,"expiresAtMs":scope.expires,
-            "digest":record.file.digest,"relative":record.file.relative,"text":self.text.as_str()
+            "review":scope.prior,"added":record.known,"expiresAtMs":scope.expires
         });
+        record.disclose(&mut response, &self.texts);
         let id = record.known.release.clone();
         let deadline = scope.deadline;
         let handle = tokio::runtime::Handle::try_current().map_err(|_| denied())?;

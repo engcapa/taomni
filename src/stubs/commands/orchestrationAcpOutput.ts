@@ -25,10 +25,26 @@ export function offlineOutputFixture(args: Record<string, unknown>, state: StubS
   const prior = fixture === "known";
   const first = { turn: 2, release: "f".repeat(64), bytes: 51 };
   const series = query.has("turnSeries");
+  const group = workspace && original && series ? query.get("turnWorkspace") : null;
   const documents = series && fixture === "many" ? [first, { turn: 4, release: "1".repeat(64), bytes: 207 }] : undefined;
-  const earlier = documents ?? (prior ? [first] : []);
+  const priorFile = group === "prior" ? { ...first, files: 2 } : first;
+  const earlier = documents ?? (prior ? [priorFile] : []);
   const added = earlier.length ? { turn: documents ? 6 : 3, release: "2".repeat(64), bytes: 51 } : first;
   if (fixture && (!earlier.length || series) && !last && action.review === "b".repeat(64)) {
+    if (group && action.type === "pickTurnWorkspace" && Object.keys(action).length === 3
+      && JSON.stringify(action.known) === JSON.stringify(earlier)) {
+      if (group === "cancel") return Promise.resolve(null);
+      const entries = [
+          { ordinal: 1, text: "Selected public text <b>one</b>\nLine two", relative: "docs/current.md", bytes: 40,
+            digest: "c46d433db0439baef75cd06f1d96d83920fa80193b03e49db855cf44724c5e69" },
+          { ordinal: 2, text: "Second public text 新しい例", relative: "changes/next.txt", bytes: 31,
+            digest: "85c787f43b7d03780d3ea26c63d04e716ca6b7de3fd41ee7523452c953740046" },
+      ];
+      if (group === "bad") entries[1].digest = "7".repeat(64);
+      return { ...target, status: "turnWorkspaceReady", review: action.review, entries,
+        added: { ...added, files: entries.length, bytes: entries.reduce((sum, row) => sum + row.bytes, 0) },
+        expiresAtMs: Math.min(expiresAtMs, Date.now() + 117_000) };
+    }
     const pick = earlier.length ? action.type === "pickFollowingFile" && Object.keys(action).length === 3
       && JSON.stringify(action.known) === JSON.stringify(earlier)
       : action.type === "pickTurnFile" && Object.keys(action).length === 2;
@@ -47,7 +63,7 @@ export function offlineOutputFixture(args: Record<string, unknown>, state: StubS
   if (action.type !== "readText" || Object.keys(action).length !== 1) throw new Error("Native review required");
   return { ...target, expiresAtMs, status: "textReady", review: "b".repeat(64),
     ...(query.has("follow") && (original || !workspace) ? { conversation: { turn: last ? 8 : documents ? 5 : prior ? 2 : 1,
-      ...(documents ? { documents } : prior ? { added: first } : {}),
+      ...(documents ? { documents } : prior ? { added: priorFile } : {}),
       canFollow: !last, ...(original ? { original } : {}) } } : {}),
     messages: ["Offline example <b>plain text</b>", "Two public entries matched."] };
 }

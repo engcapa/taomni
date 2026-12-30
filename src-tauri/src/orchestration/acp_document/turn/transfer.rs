@@ -94,7 +94,7 @@ impl Permit {
         &self,
         owner: &OrchestrationService,
         added: &Known,
-        digest: &str,
+        selection: super::ApprovalSet<'_>,
     ) -> Result<Delivery> {
         let reviews = &owner.acp_documents;
         let record = {
@@ -102,7 +102,7 @@ impl Permit {
             let record = slots.get_mut(&added.release).ok_or_else(stale)?;
             if record.queued
                 || &record.known != added
-                || record.file.digest != digest
+                || !record.authorized(&selection)
                 || !record.scope.matches(self, owner)
             {
                 return Err(stale());
@@ -112,23 +112,12 @@ impl Permit {
         };
         // Once consumed, failure and rollback never return a usable grant.
         // No plaintext hash is emitted to the audit log.
-        let binding = Sha256::digest(
-            json!([
-                "taomni.acp.added-public-text.v1",
-                added,
-                digest,
-                record.file.identity,
-                record.file.root_id,
-                record.scope.lease,
-                record.scope.prior
-            ])
-            .to_string(),
-        );
+        let binding = record.binding();
         let delivery = Delivery {
             reviews: Arc::downgrade(reviews),
             receipt: Received {
                 added: added.clone(),
-                binding: binding.into(),
+                binding,
                 plan_id: plan_id(&record.scope.plan),
                 process: record.scope.process.clone(),
                 flushed: Arc::new(AtomicBool::new(false)),
@@ -136,13 +125,8 @@ impl Permit {
             deadline: record.scope.deadline,
             expires: record.scope.expires,
         };
-        let body = record.file.read_bounded(
-            &self.plan.root,
-            owner.data_dir().ok_or_else(denied)?,
-            self.vault,
-            super::LIMIT,
-        )?;
-        if body.len() != added.bytes || !record.scope.matches(self, owner) {
+        record.read(owner)?;
+        if !record.scope.matches(self, owner) {
             return Err(stale());
         }
         Ok(delivery)
@@ -202,20 +186,14 @@ impl Delivery {
         {
             return Err(stale());
         }
-        let body = r.file.read_bounded(
-            scope.root(),
-            owner.data_dir().ok_or_else(denied)?,
-            scope.vault,
-            super::LIMIT,
-        )?;
-        if body.len() != r.known.bytes
-            || lease(owner, c)? != *expected
+        let texts = r.read(owner)?;
+        if lease(owner, c)? != *expected
             || !scope.valid(owner)
             || self.load(owner, c, process).is_err()
         {
             return Err(stale());
         }
-        Ok(body)
+        r.known.block(&texts)
     }
 
     // Consume the staged body once. Each subsequent writer poll must
@@ -229,8 +207,7 @@ impl Delivery {
         process: &Arc<AtomicBool>,
     ) -> Result<(Zeroizing<String>, Frame)> {
         let renewed = lease(owner, c)?;
-        let body = self.current(owner, s, c, pin, process, &renewed)?;
-        let block = Zeroizing::new(json!({"untrustedPublicText":body.as_str()}).to_string());
+        let block = self.current(owner, s, c, pin, process, &renewed)?;
         Ok((
             block,
             Frame {

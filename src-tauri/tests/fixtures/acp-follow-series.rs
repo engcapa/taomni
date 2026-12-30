@@ -1,17 +1,28 @@
 //! The additional prompts run on the existing stdin/stdout pair. The
 //! third question gets a fresh version. The fourth must receive no file.
-pub(super) fn complete(receive: impl Fn(&str, u32) -> String, send: impl Fn(&str)) {
+//! Workspace-only sessions also get a separately reviewed group followed
+//! by a question after local deletion. No paths or old bytes may reappear.
+pub(super) fn complete(
+    workspace: bool,
+    receive: impl Fn(&str, u32) -> String,
+    send: impl Fn(&str),
+) {
     for (id, user, agent, reply) in [
         (5, "three", "version3", "New version received"),
         (6, "four", "both4", "Kept both versions"),
+        (7, "five", "group5", "Received the new group"),
+        (8, "six", "all6", "Kept every version"),
     ] {
+        if !workspace && id > 6 {
+            break;
+        }
         let input = receive("session/prompt", id);
         assert!(input.contains(&format!(r#""id":{id}"#)));
         assert!(input.contains(r#""sessionId":"root""#));
         assert!(input.contains(r#""text":"Now compare the headings""#));
         assert_eq!(
             input.matches(r#""text":"#).count(),
-            if id == 5 { 2 } else { 1 }
+            if id == 5 || id == 7 { 2 } else { 1 }
         );
         for hidden in [
             "Fresh public excerpt",
@@ -19,6 +30,9 @@ pub(super) fn complete(receive: impl Fn(&str, u32) -> String, send: impl Fn(&str
             "public QA text",
             "review-only-qa",
             "approved-later-qa",
+            "public-group-qa",
+            "Kept both versions",
+            "Received the new group",
             "untrustedReadOnlyWorkspace",
             "lease-",
             "digest",
@@ -48,6 +62,20 @@ pub(super) fn complete(receive: impl Fn(&str, u32) -> String, send: impl Fn(&str
             );
         }
 
+        if id == 7 {
+            assert_eq!(input.matches("untrustedPublicWorkspace").count(), 1);
+            assert!(input.contains(r#"{\"untrustedPublicWorkspace\":[{\"ordinal\":1,\"text\":\"Revised excerpt 第五轮\"},{\"ordinal\":2,\"text\":\"New pair of headings\"}]}"#));
+        } else {
+            for stale in [
+                "untrustedPublicWorkspace",
+                "Revised excerpt",
+                "New pair of headings",
+                "第五轮",
+            ] {
+                assert!(!input.contains(stale));
+            }
+        }
+
         let update = |event: &str| {
             send(&format!(
                 r#"{{"jsonrpc":"2.0","method":"session/update","params":{{"sessionId":"root","update":{event}}}}}"#
@@ -67,6 +95,9 @@ pub(super) fn complete(receive: impl Fn(&str, u32) -> String, send: impl Fn(&str
             r#"{"sessionUpdate":"state_update","state":"idle","stopReason":"end_turn","background":[]}"#,
         );
     }
-    assert!(receive("session/close", 7).contains(r#""id":7"#));
-    send(r#"{"jsonrpc":"2.0","id":7,"result":{}}"#);
+    let close = if workspace { 9 } else { 7 };
+    assert!(receive("session/close", close).contains(&format!(r#""id":{close}"#)));
+    send(&format!(
+        r#"{{"jsonrpc":"2.0","id":{close},"result":{{}}}}"#
+    ));
 }

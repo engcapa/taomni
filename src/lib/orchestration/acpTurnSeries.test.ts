@@ -1,6 +1,6 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { queuedFollowUp, sameOutput, validOutput, type OfflineAnswer } from "./acpOutput";
-import { canExtend, pickTurnFile, turnAction } from "./acpTurnFile";
+import { canExtend, canSelectWorkspace, pickTurnFile, pickTurnWorkspace, turnAction } from "./acpTurnFile";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
@@ -87,4 +87,100 @@ it("checks queued disclosures in order, including the last release and the uncha
     { documents: [first, second, { ...third, bytes: 1 }] }, { original: undefined },
     { documents: [{ ...first, bytes: 41 }, second, third] }, { expiresAtMs: selection.expiresAtMs + 1 },
   ]) expect(queuedFollowUp({ ...ack, ...changes }, issued, now, selection)).toBe(false);
+});
+
+afterEach(() => { vi.unstubAllGlobals(); });
+
+const grouped = { ...third, files: 2, bytes: 102 };
+function pair() {
+  const { text } = selected();
+  return { ...target, review, status: "turnWorkspaceReady", added: grouped, expiresAtMs: Date.now() + 60_000,
+    entries: [
+      { ordinal: 1, bytes: 51, relative: "folder/one.txt", digest, text },
+      { ordinal: 2, bytes: 51, relative: "docs/two.md", digest, text },
+    ] };
+}
+
+it("requires every capability as well as original workspace evidence", async () => {
+  const caps = ["acp.textOutput", "acp.textFollowup", "acp.document", "acp.contextFollowup",
+    "acp.turnDocument", "acp.turnDocumentSeries", "acp.workspaceSnapshot", "acp.turnWorkspace"];
+  expect(canSelectWorkspace(caps)).toBe(true);
+  for (const cap of caps) expect(canSelectWorkspace(caps.filter((x) => x !== cap))).toBe(false);
+  for (const original of [undefined, { kind: "document" as const, files: 1, release: "f".repeat(64) }]) {
+    const base = answer();
+    const next = { ...base, conversation: { ...base.conversation!, original } };
+    await expect(pickTurnWorkspace(next)).rejects.toThrow();
+    const forged = { ...next, conversation: { ...next.conversation, documents: [first, { ...second, files: 2 }] } };
+    expect(validOutput(forged, target)).toBe(false);
+  }
+  expect(invoke).not.toHaveBeenCalled();
+});
+
+it("compares a workspace turn to the exact earlier release, file count and original program", () => {
+  const base = answer();
+  const withCount = { ...second, files: 3 };
+  const issued = { ...base, conversation: { ...base.conversation!, documents: [first, withCount] } };
+  expect(validOutput(issued, target)).toBe(true);
+  expect(turnAction(issued, text, undefined, true, true)).toMatchObject({
+    type: "followTurnWorkspace", approval: { kind: "reuseAll", known: [first, withCount] },
+  });
+  expect(() => turnAction(issued, text, undefined, true)).toThrow();
+  expect(sameOutput(issued, base)).toBe(false);
+  for (const change of [
+    { files: null }, { files: 1 }, { files: 9 }, { files: "2" }, { files: 2.5 }, { files: undefined },
+    { bytes: 2 }, { bytes: 12289 }, { files: 8, bytes: 16385 }, { text: "leak" },
+  ]) expect(validOutput({ ...issued,
+    conversation: { ...issued.conversation, documents: [first, { ...withCount, ...change }] },
+  }, target)).toBe(false);
+});
+
+it("accepts only individually verified previews and binds the exact answer and final receipt", async () => {
+  const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>("node:crypto");
+  vi.stubGlobal("crypto", webcrypto);
+  const source = answer();
+  const supplied = pair();
+  invoke.mockResolvedValueOnce(supplied);
+  const selection = (await pickTurnWorkspace(source))!;
+  const call = (owner = source) => turnAction(owner, text, selection, true, true);
+  expect(call()).toEqual({ type: "followTurnWorkspace", review, text, original, confirmed: true, useOriginal: true,
+    approval: { kind: "workspace", known: documents, added: grouped, confirmed: true,
+      entries: [1, 2].map((ordinal) => ({ ordinal, digest, bytes: 51, confirmed: true })) } });
+  expect(() => call(answer())).toThrow();
+  expect(() => turnAction(source, text, { ...selection }, true, true)).toThrow();
+  expect(() => turnAction(source, text, selection, true)).toThrow();
+  expect(() => turnAction(source, text, { ...selected(), added: grouped }, true, true)).toThrow();
+  const now = Date.now();
+  const ack = { ...target, review, original, status: "followQueued", turn: 6, expiresAtMs: now + 20_000,
+    documents: [...documents, grouped] };
+  expect(queuedFollowUp(ack, source, now, selection)).toBe(true);
+  for (const last of [third, { ...grouped, files: 3 }, { ...grouped, bytes: 101 }, { ...grouped, entries: [] }]) {
+    expect(queuedFollowUp({ ...ack, documents: [...documents, last] }, source, now, selection)).toBe(false);
+  }
+  supplied.entries[0].text = "tampered";
+  expect(selection.entries[0].text).toBe(selected().text);
+});
+
+it("withdraws a matching group if any entry, byte count, path or SHA-256 is invalid", async () => {
+  const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>("node:crypto");
+  vi.stubGlobal("crypto", webcrypto);
+  const issued = answer();
+  const preview = pair();
+  const [one, two] = preview.entries;
+  const changes = [
+    { ordinal: 1 }, { text: "secret=private" }, { relative: "../secret.txt" },
+    { relative: "FOLDER/one.txt" }, { relative: "docs/two.rs" }, { bytes: 50 }, { digest: "c".repeat(64) },
+    { text: "edited" }, { extra: true },
+  ];
+  const bad = [
+    { entries: [one] }, { entries: [two, one] }, { added: { ...grouped, bytes: 101 } },
+    ...changes.map((change) => ({ entries: [one, { ...two, ...change }] })),
+  ];
+  for (const change of bad) {
+    invoke.mockResolvedValueOnce({ ...preview, ...change }).mockResolvedValueOnce({ dismissed: true });
+    await expect(pickTurnWorkspace(issued)).rejects.toThrow();
+    expect(invoke.mock.calls.at(-1)?.[1].request.action).toEqual({
+      type: "dismissTurnFile", review, release: grouped.release,
+    });
+  }
+  expect(invoke).toHaveBeenCalledTimes(2 * bad.length);
 });

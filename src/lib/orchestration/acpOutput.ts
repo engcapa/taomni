@@ -11,7 +11,7 @@ export type OutputTarget = {
   peerRef: string;
 };
 
-export type AddedInput = { turn: number; release: string; bytes: number };
+export type AddedInput = { turn: number; release: string; bytes: number; files?: number };
 
 export type OriginalInput = { kind: "snapshot" | "document"; files: number; release: string };
 
@@ -59,18 +59,21 @@ function sameOriginal(item: unknown, initial?: OriginalInput) {
 }
 
 export function addedInput(value: unknown, turn: number): value is AddedInput {
-  if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length !== 3
+  if (!value || typeof value !== "object" || Array.isArray(value)
+    || Object.keys(value).length !== (Object.hasOwn(value, "files") ? 4 : 3)
     || !["turn", "release", "bytes"].every((field) => Object.hasOwn(value, field))) return false;
   const entry = value as AddedInput;
+  if (Object.hasOwn(entry, "files") && (!Number.isInteger(entry.files) || entry.files! < 2 || entry.files! > 8)) return false;
+  const count = entry.files ?? 1;
   return Number.isInteger(entry.turn) && entry.turn >= 2 && entry.turn <= turn && turn <= 8
-    && Number.isInteger(entry.bytes) && entry.bytes > 0 && entry.bytes <= 4096
+    && Number.isInteger(entry.bytes) && entry.bytes >= count && entry.bytes <= Math.min(16384, count * 4096)
     && typeof entry.release === "string" && /^[a-f0-9]{64}$/.test(entry.release) && !/^0+$/.test(entry.release);
 }
 
 export function sameAdded(value: unknown, added?: AddedInput) {
   return added === undefined ? value === undefined
     : addedInput(added, 8) && addedInput(value, added.turn) && value.turn === added.turn
-      && value.bytes === added.bytes && value.release === added.release;
+      && value.bytes === added.bytes && value.release === added.release && value.files === added.files;
 }
 
 export function knownFiles(answer: OfflineAnswer | undefined): AddedInput[] {
@@ -106,6 +109,7 @@ function conversation(value: unknown): boolean {
   if (Object.keys(value).length !== 2 + Number(attached) + Number(later || several) || (later && several)
     || (attached && !originalInput(original)) || (later && (!addedInput(added, turn) || original?.release === added.release))
     || (several && !documents(all, turn, original))) return false;
+  if (original?.kind !== "snapshot" && (added?.files || all?.some((entry) => entry.files))) return false;
   return Number.isInteger(turn) && turn > 0 && turn <= 8 && typeof canFollow === "boolean" && (!canFollow || turn < 8);
 }
 
@@ -121,6 +125,8 @@ export function queuedFollowUp(value: unknown, answer: OfflineAnswer, now = Date
   if (!conversation(answer.conversation)) return false;
   const seen = knownFiles(answer);
   if (selection && (!answer.conversation || !addedInput(selection.added, answer.conversation.turn + 1)
+    || (!!selection.added.files && answer.conversation.original?.kind !== "snapshot")
+    || seen.some((item) => item.release === selection.added.release)
     || selection.added.turn !== answer.conversation.turn + 1 || selection.added.release === answer.conversation.original?.release
     || !Number.isSafeInteger(selection.expiresAtMs) || selection.expiresAtMs > answer.expiresAtMs)) return false;
   const files = selection ? [...seen, selection.added] : seen;

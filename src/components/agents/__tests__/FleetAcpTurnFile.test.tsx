@@ -310,3 +310,144 @@ it("removes a later file and the decision when the separate capability is withdr
   expect(calls("followTurnFile")).toHaveLength(0);
   expect(calls("dismissTurnFile")).toHaveLength(1);
 });
+
+const group = "fleet-turn-batch-";
+const groupPick = group + "pick";
+const groupContents = group + "contents";
+const checkOne = group + "approve-1";
+const checkTwo = group + "approve-2";
+const groupPreset = "acp-macos&workspace=1&original=1&turnSeries=1&turnFile=pick&turnWorkspace=";
+
+async function selectGroup() {
+  el(groupPick).focus();
+  click(groupPick);
+  const contents = await screen.findByTestId(groupContents);
+  await waitFor(() => expect(contents).toHaveFocus());
+  expect(contents).toHaveTextContent("docs/current.md");
+  expect(contents).toHaveTextContent("Selected public text <b>one</b>");
+  expect(contents).toHaveTextContent("changes/next.txt");
+  expect(contents).toHaveTextContent("Second public text 新しい例");
+  expect(contents.querySelector("b")).toBeNull();
+  expect(el(group + "summary")).toHaveTextContent("2 files (71 bytes)");
+  for (const item of ["docs/current.md", "Second public text"]) {
+    expect(JSON.stringify(fleet.getState())).not.toContain(item);
+  }
+}
+
+async function decideGroup(prior = false) {
+  await selectGroup();
+  edit();
+  click(checkOne);
+  expect(el(agree)).toBeDisabled();
+  click(checkTwo);
+  expect(el(agree)).toBeEnabled();
+  click(agree);
+  if (prior) {
+    click(reuse);
+    click(consent);
+    expect(el(send)).toBeDisabled();
+    click(retain);
+    expect(el(reuse)).not.toBeChecked();
+    expect(el(consent)).not.toBeChecked();
+    expect(el(send)).toBeDisabled();
+  }
+  click(reuse);
+  click(consent);
+  expect(el(send)).toBeEnabled();
+  el(send).focus();
+  click(send);
+  const message = await screen.findByTestId("confirm-dialog-message");
+  for (const expected of ["docs/current.md", "changes/next.txt", "Selected public text", "Second public text", "71 bytes", prompt]) {
+    expect(message).toHaveTextContent(expected);
+  }
+}
+
+it("separates earlier versions, the first snapshot, two new texts and the question in the same window", async () => {
+  await open(groupPreset.replace("turnFile=pick", "turnFile=known") + "prior");
+  expect(el(file + "prior")).toHaveTextContent("group of 2 files (51 bytes)");
+  await decideGroup(true);
+  expect(calls("pickTurnWorkspace")[0].action.known).toEqual([{ ...added, files: 2 }]);
+  expect(el("confirm-dialog-message")).toHaveTextContent("group of 2 files (51 bytes)");
+  await act(async () => { click("confirm-dialog-cancel"); });
+  await waitFor(() => expect(el(send)).toHaveFocus());
+  expect(calls("followTurnWorkspace")).toHaveLength(0);
+  click(send);
+  await screen.findByTestId(submit);
+  click(submit);
+  expect(await screen.findByTestId(status)).toHaveTextContent("could not be verified");
+  const [request] = calls("followTurnWorkspace");
+  expect(calls("followTurnWorkspace")).toHaveLength(1);
+  expect(calls("followTurnFile")).toHaveLength(0);
+  expect(request.action.approval).toEqual({
+    kind: "workspace", confirmed: true, known: [{ ...added, files: 2 }],
+    added: { turn: 3, release: "2".repeat(64), files: 2, bytes: 71 },
+    entries: [
+      { ordinal: 1, bytes: 40, digest: "c46d433db0439baef75cd06f1d96d83920fa80193b03e49db855cf44724c5e69", confirmed: true },
+      { ordinal: 2, bytes: 31, digest: "85c787f43b7d03780d3ea26c63d04e716ca6b7de3fd41ee7523452c953740046", confirmed: true },
+    ],
+  });
+  expect(request.action.original.files).toBe(3);
+  for (const item of ["current.md", "next.txt", "public text", "新しい例"]) {
+    expect(JSON.stringify(request)).not.toContain(item);
+  }
+  missing(groupContents);
+  missing(submit);
+});
+
+it("requires fresh decisions on every edit and removes the entire group, including its grant", async () => {
+  await open(groupPreset + "choose");
+  await selectGroup();
+  for (const id of [checkOne, checkTwo, agree]) expect(el(id)).toBeDisabled();
+  edit();
+  for (const id of [checkOne, checkTwo, agree, reuse, consent]) click(id);
+  expect(el(send)).toBeEnabled();
+  click(checkTwo);
+  for (const id of [checkTwo, agree, reuse, consent]) expect(el(id)).not.toBeChecked();
+  expect(el(checkOne)).toBeChecked();
+  click(checkTwo);
+  click(agree);
+  edit(prompt + " again");
+  for (const id of [checkOne, checkTwo, agree, reuse, consent]) expect(el(id)).not.toBeChecked();
+  expect(el(send)).toBeDisabled();
+  act(() => setLocale("zh-CN"));
+  expect(el(group + "summary")).toHaveTextContent("全部 2 份文件，共 71 字节");
+  click(group + "remove");
+  await waitFor(() => expect(calls("dismissTurnFile")).toHaveLength(1));
+  expect(calls("dismissTurnFile")[0].action.release).toBe(added.release);
+  missing(groupContents);
+  expect(el(groupPick)).toBeEnabled();
+  expect(calls("followTurnWorkspace")).toHaveLength(0);
+});
+
+it.each(["cancel", "bad"])("never presents a %s group as a successful file selection", async (reason) => {
+  await open(groupPreset + reason);
+  click(groupPick);
+  expect(await screen.findByTestId(file + "status")).toHaveTextContent(reason === "cancel" ? "cancelled" : "could not be verified");
+  expect(calls("dismissTurnFile")).toHaveLength(reason === "bad" ? 1 : 0);
+  missing(groupContents);
+  missing(agree);
+  expect(el(send)).toBeDisabled();
+});
+
+it.each(["capability", "window", "vault"])("invalidates the complete workspace approval when %s changes", async (reason) => {
+  await open(groupPreset + "choose");
+  await decideGroup();
+  const confirmButton = el(submit);
+  act(() => {
+    if (reason === "vault") vault.setState({ state: "locked" });
+    else if (reason === "window") fleet.setState({ windowLabel: "other" });
+    else fleet.setState({ capabilities: fleet.getState().capabilities.filter((cap) => cap !== "acp.turnWorkspace") });
+  });
+  await waitFor(() => missing(submit));
+  fireEvent.click(confirmButton);
+  missing(groupContents);
+  expect(calls("dismissTurnFile")).toHaveLength(1);
+  expect(calls("followTurnWorkspace")).toHaveLength(0);
+});
+
+it.each(["acp-text&workspace=1&original=1&turnSeries=1&turnFile=pick", "acp-macos&original=1&turnSeries=1&turnFile=pick&turnWorkspace=1"])(
+  "does not offer a group with an ineligible configuration %s", async (mode) => {
+  await open(mode);
+  expect(el(pick)).toBeEnabled();
+  missing(groupPick);
+});

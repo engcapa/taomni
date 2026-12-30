@@ -261,6 +261,7 @@ pub extern "C" fn _start() {
         );
         if additional {
             series::complete(
+                reviewed,
                 |method, _| {
                     verify_absent();
                     receive(method)

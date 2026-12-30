@@ -390,10 +390,25 @@ impl Source<'_> {
                     original,
                     approval,
                 },
+            )
+            | (
+                initial,
+                Action::FollowTurnWorkspace {
+                    review,
+                    text,
+                    confirmed: true,
+                    use_original,
+                    original,
+                    approval,
+                },
             ) if *use_original == initial.is_some()
                 && original.as_ref() == initial.map(|item| &item.evidence) =>
             {
-                (review, text, approval.selection(&previous)?)
+                let workspace = matches!(&request.action, Action::FollowTurnWorkspace { .. });
+                if workspace && (!self.pin.workspace_snapshot() || initial.is_none()) {
+                    return Err(denied());
+                }
+                (review, text, approval.selection(&previous, workspace)?)
             }
             _ => return Err(denied()),
         };
@@ -408,7 +423,7 @@ impl Source<'_> {
         }
         let c = self.claim;
         let file = extra
-            .map(|(added, digest)| {
+            .map(|(added, decision)| {
                 turn::Permit::current(
                     owner,
                     s,
@@ -419,7 +434,7 @@ impl Source<'_> {
                     answer.expires,
                     self.vault,
                 )?
-                .consume(owner, added, digest)
+                .consume(owner, added, decision)
             })
             .transpose()?;
         let now = now_ms();

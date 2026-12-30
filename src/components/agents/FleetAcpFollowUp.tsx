@@ -1,17 +1,18 @@
 import { useId, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { validFollowUp, type OfflineAnswer } from "../../lib/orchestration/acpOutput";
-import type { TurnPreview } from "../../lib/orchestration/acpTurnFile";
+import type { Selection } from "../../lib/orchestration/acpTurnFile";
 import { FleetAcpTurnFile, useTurnSelection } from "./FleetAcpTurnFile";
 import { Button } from "../ui/Button";
 
-export type FollowDraft = { text: string; current: () => boolean; submit: () => boolean; file?: TurnPreview };
+export type FollowDraft = { text: string; current: () => boolean; submit: () => boolean; file?: Selection };
 
-export function FleetAcpFollowUp({ decide, answer, allowFile, series, cancel }: {
+export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace, cancel }: {
   decide: (draft: FollowDraft) => Promise<void>;
   answer: OfflineAnswer;
   allowFile: boolean;
   series: boolean;
+  workspace: boolean;
   cancel: () => void;
 }) {
   const t = useT();
@@ -27,13 +28,13 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, cancel }: 
   const serial = useRef(0);
   const valid = validFollowUp(text);
 
-  const file = useTurnSelection(answer, allowFile, series, () => {
+  const file = useTurnSelection(answer, allowFile, series, workspace, () => {
     serial.current++;
     cancel();
     setAgreed(false);
     setReuse(false);
   });
-  const blocked = file.busy || file.expired || !valid
+  const blocked = !file.complete || file.busy || file.expired || !valid
     || !agreed || (!!original && !reuse) || (!!(file.preview || file.prior) && !file.approved)
     || (file.needsRetention && !file.retained);
 

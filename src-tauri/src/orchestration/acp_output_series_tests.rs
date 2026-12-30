@@ -273,3 +273,6 @@ fn r761_empty_or_excessive_prior_lists_and_unknown_evidence_are_not_a_receipt() 
         assert!(serde_json::from_value::<turn::Prior>(invalid).is_err());
     }
 }
+
+#[path = "acp_output_workspace_tests.rs"]
+mod workspace;

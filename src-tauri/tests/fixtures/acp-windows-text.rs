@@ -251,7 +251,7 @@ fn main() {
             r#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"root","update":{"sessionUpdate":"state_update","state":"idle","stopReason":"end_turn","background":[]}}}"#,
         );
         if additional {
-            series::complete(receive, send);
+            series::complete(workspace, receive, send);
             return;
         }
         receive("session/close", 5);

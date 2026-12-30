@@ -18940,6 +18940,58 @@ controls:
   selector: '[data-testid="fleet-turn-file-retain"]'
   kind: interactive
   optional: true
+- id: fleet-turn-batch-hint
+  selector: '[data-testid="fleet-turn-batch-hint"]'
+  kind: display
+  optional: true
+- id: fleet-turn-batch-pick
+  selector: '[data-testid="fleet-turn-batch-pick"]'
+  kind: interactive
+  optional: true
+- id: fleet-turn-batch-summary
+  selector: '[data-testid="fleet-turn-batch-summary"]'
+  kind: display
+  optional: true
+- id: fleet-turn-batch-contents
+  selector: '[data-testid="fleet-turn-batch-contents"]'
+  kind: display
+  optional: true
+- id: fleet-turn-batch-remove
+  selector: '[data-testid="fleet-turn-batch-remove"]'
+  kind: interactive
+  optional: true
+- id: fleet-turn-batch-approve-1
+  selector: '[data-testid="fleet-turn-batch-approve-1"]'
+  kind: interactive
+  optional: true
+- id: fleet-turn-batch-approve-2
+  selector: '[data-testid="fleet-turn-batch-approve-2"]'
+  kind: interactive
+  optional: true
+- id: fleet-turn-batch-approve-3
+  selector: '[data-testid="fleet-turn-batch-approve-3"]'
+  kind: interactive
+  optional: true
+- id: fleet-turn-batch-approve-4
+  selector: '[data-testid="fleet-turn-batch-approve-4"]'
+  kind: interactive
+  optional: true
+- id: fleet-turn-batch-approve-5
+  selector: '[data-testid="fleet-turn-batch-approve-5"]'
+  kind: interactive
+  optional: true
+- id: fleet-turn-batch-approve-6
+  selector: '[data-testid="fleet-turn-batch-approve-6"]'
+  kind: interactive
+  optional: true
+- id: fleet-turn-batch-approve-7
+  selector: '[data-testid="fleet-turn-batch-approve-7"]'
+  kind: interactive
+  optional: true
+- id: fleet-turn-batch-approve-8
+  selector: '[data-testid="fleet-turn-batch-approve-8"]'
+  kind: interactive
+  optional: true
 - id: fleet-turn-file-agree
   selector: '[data-testid="fleet-turn-file-agree"]'
   kind: interactive
@@ -21604,6 +21656,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R801–R805 的 TC-AGENT-191 覆盖在原离线工作区进程内逐项核对新的公开文本组。原快照、过往各轮、本轮每个文件及问题分别确认，覆盖更改、取消、移除、错误摘要和回执不确定。实际受限进程与系统对话框另需托管。
 
 R796–R800 的 TC-AGENT-190 覆盖主窗口本人按独立任务申请、逐项确认指定 Redis 公开哈希字段和专用连接，拒绝换序，取消、撤回及核对未知回执。Linux 受控 Redis TLS、原租约和真实 CLI 单次领取另需托管证据。
 

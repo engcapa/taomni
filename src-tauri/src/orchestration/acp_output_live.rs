@@ -31,7 +31,27 @@ pub(crate) fn execute(
         return Err(denied());
     }
     let runtime = client.active_supervisor().ok_or_else(denied)?;
-    if matches!(
+    if matches!(request.action, Action::PickTurnWorkspace { .. }) {
+        pick_workspace_live(owner, &runtime, window.label(), request, |root| {
+            window
+                .dialog()
+                .file()
+                .set_parent(window)
+                .set_directory(root)
+                .add_filter("UTF-8", &["txt", "md"])
+                .blocking_pick_files()
+                .map(|files| {
+                    if !(2..=8).contains(&files.len()) {
+                        return Err(denied());
+                    }
+                    files
+                        .into_iter()
+                        .map(|file| file.into_path().map_err(|_| denied()))
+                        .collect::<Result<Vec<_>>>()
+                })
+                .transpose()
+        })
+    } else if matches!(
         request.action,
         Action::PickTurnFile { .. } | Action::PickFollowingFile { .. }
     ) {
@@ -66,6 +86,39 @@ pub(in crate::orchestration::acp_actor) fn pick_live(
     ) {
         return Err(denied());
     }
+    pick_checked(owner, runtime, window, request, choose, |original, path| {
+        original.capture(owner, &path)
+    })
+}
+
+pub(in crate::orchestration::acp_actor) fn pick_workspace_live(
+    owner: &Arc<OrchestrationService>,
+    runtime: &OrchestrationSupervisor,
+    window: &str,
+    request: Request,
+    choose: impl FnOnce(&Path) -> Result<Option<Vec<PathBuf>>>,
+) -> Result<Value> {
+    if !matches!(request.action, Action::PickTurnWorkspace { .. }) {
+        return Err(denied());
+    }
+    pick_checked(
+        owner,
+        runtime,
+        window,
+        request,
+        choose,
+        |original, paths| original.capture_workspace(owner, &paths),
+    )
+}
+
+fn pick_checked<T>(
+    owner: &Arc<OrchestrationService>,
+    runtime: &OrchestrationSupervisor,
+    window: &str,
+    request: Request,
+    choose: impl FnOnce(&Path) -> Result<Option<T>>,
+    capture: impl FnOnce(&turn::Permit, T) -> Result<turn::Preview>,
+) -> Result<Value> {
     let permit = || {
         with_current(owner, runtime, window, &request, |source, v2, check| {
             let store = owner.store_guard()?;
@@ -85,7 +138,7 @@ pub(in crate::orchestration::acp_actor) fn pick_live(
         if !original.matches(&permit()?, owner) {
             return Err(denied());
         }
-        let preview = original.capture(owner, &path)?;
+        let preview = capture(&original, path)?;
         with_current(owner, runtime, window, &request, |source, v2, check| {
             let store = owner.store_guard()?;
             check()?;
@@ -207,7 +260,9 @@ pub(in crate::orchestration::acp_actor) fn execute_live(
                 check()?;
                 view
             }
-            Action::PickTurnFile { .. } | Action::PickFollowingFile { .. } => return Err(denied()),
+            Action::PickTurnFile { .. }
+            | Action::PickFollowingFile { .. }
+            | Action::PickTurnWorkspace { .. } => return Err(denied()),
             Action::DismissTurnFile { release, .. } => {
                 let store = owner.store_guard()?;
                 let bound = v2
@@ -219,7 +274,8 @@ pub(in crate::orchestration::acp_actor) fn execute_live(
             }
             Action::FollowText { .. }
             | Action::FollowContext { .. }
-            | Action::FollowTurnFile { .. } => {
+            | Action::FollowTurnFile { .. }
+            | Action::FollowTurnWorkspace { .. } => {
                 let (receipt, pending) = owner.commit_admitted(COMMAND, vault, |store| {
                     check()?;
                     let approved = v2

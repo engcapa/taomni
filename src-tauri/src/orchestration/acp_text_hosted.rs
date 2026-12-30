@@ -467,11 +467,26 @@ async fn trial(
             }
             let mut result = result;
             let mut materials = Vec::new();
-            for epoch in 2_i64..=if add_file { 4 } else { 2 } {
+            let group = add_file && peer.workspace_snapshot();
+            let last = if group {
+                6
+            } else if add_file {
+                4
+            } else {
+                2
+            };
+            for epoch in 2_i64..=last {
                 let mut action = action.clone();
                 action["review"] = result["review"].clone();
-                let selection = (add_file && epoch < 4)
-                    .then(|| turn_file::selected(&owner, &runtime, &project, &result));
+                let selection = if epoch == 5 {
+                    Some(turn_file::workspace(&owner, &runtime, &project, &result))
+                } else {
+                    (add_file && epoch < 4)
+                        .then(|| turn_file::selected(&owner, &runtime, &project, &result))
+                };
+                if epoch == 6 {
+                    turn_file::retire(&project);
+                }
                 if epoch == 4 {
                     std::fs::remove_file(project.join("approved-later-qa.md")).unwrap();
                 }
@@ -568,7 +583,10 @@ async fn trial(
                 let reply = match epoch {
                     2 => "Only the new answer",
                     3 => "New version received",
-                    _ => "Kept both versions",
+                    4 => "Kept both versions",
+                    5 => "Received the new group",
+                    6 => "Kept every version",
+                    _ => unreachable!(),
                 };
                 assert_eq!(view["messages"], json!([reply]));
                 assert_ne!(view["review"], result["review"]);
@@ -588,6 +606,13 @@ async fn trial(
                     epoch as u32 - 1
                 );
                 result = view;
+            }
+            if group {
+                assert_eq!(materials.len(), 3);
+                assert_eq!(materials[2]["files"], 2);
+                println!(
+                    "Offline ACP received one separately approved workspace group and reused it without retransmission."
+                );
             }
             if add_file {
                 println!(

@@ -1,26 +1,26 @@
 //! Only the complete, ordered sequence already present on the live
 //! transport can be reused or extended. Legacy actions describe at most
 //! one file and cannot silently carry earlier material forward.
-use super::{Consent, Known, Result, denied};
+use super::{ApprovalSet, Consent, Known, Result, denied};
 use serde::{Deserialize, Deserializer, de};
 use std::fmt;
 
 // Questions are turns 2..=8. At most six can precede a new question.
 const MAX_PRIOR: usize = 6;
 
-pub(in crate::orchestration) struct Prior(Vec<Known>);
+pub(in crate::orchestration) struct Prior<const ALLOW_EMPTY: bool = false>(Vec<Known>);
 
-impl Prior {
+impl<const ALLOW_EMPTY: bool> Prior<ALLOW_EMPTY> {
     pub(in crate::orchestration) fn matches(&self, expected: &[Known]) -> bool {
-        self.0.as_slice() == expected && !expected.is_empty()
+        self.0.as_slice() == expected && (ALLOW_EMPTY || !expected.is_empty())
     }
 }
 
-impl<'de> Deserialize<'de> for Prior {
+impl<'de, const ALLOW_EMPTY: bool> Deserialize<'de> for Prior<ALLOW_EMPTY> {
     fn deserialize<D: Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
-        struct List;
-        impl<'de> de::Visitor<'de> for List {
-            type Value = Prior;
+        struct List<const EMPTY: bool>;
+        impl<'de, const EMPTY: bool> de::Visitor<'de> for List<EMPTY> {
+            type Value = Prior<EMPTY>;
             fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
                 f.write_str("an ordered list of earlier public file receipts")
             }
@@ -35,13 +35,13 @@ impl<'de> Deserialize<'de> for Prior {
                     }
                     list.push(item);
                 }
-                if list.is_empty() {
+                if !EMPTY && list.is_empty() {
                     return Err(de::Error::invalid_length(0, &self));
                 }
                 Ok(Prior(list))
             }
         }
-        d.deserialize_seq(List)
+        d.deserialize_seq(List::<ALLOW_EMPTY>)
     }
 }
 
@@ -52,18 +52,39 @@ impl Known {
 }
 
 impl Consent {
-    /// Some selects exactly one new source. None keeps all previously
+    /// Some sends a fresh approved selection. None keeps all previously
     /// released versions in place without reopening any of their paths.
     pub(in crate::orchestration) fn selection(
         &self,
         prior: &[Known],
-    ) -> Result<Option<(&Known, &str)>> {
+        reviewed_workspaces: bool,
+    ) -> Result<Option<(&Known, ApprovalSet<'_>)>> {
+        let has_workspace =
+            prior.iter().any(|item| item.files.is_some()) || matches!(self, Self::Workspace { .. });
+        if reviewed_workspaces != has_workspace {
+            return Err(denied());
+        }
         match self {
+            Self::Workspace {
+                known,
+                added,
+                entries,
+                confirmed: true,
+            } if known.matches(prior)
+                && added.files.is_some()
+                && prior
+                    .iter()
+                    .all(|old| old.turn < added.turn && old.release != added.release) =>
+            {
+                Ok(Some((added, ApprovalSet::Workspace(entries))))
+            }
             Self::Add {
                 added,
                 digest,
                 confirmed: true,
-            } if prior.is_empty() => Ok(Some((added, digest))),
+            } if prior.is_empty() && added.files.is_none() => {
+                Ok(Some((added, ApprovalSet::Single(digest))))
+            }
             Self::Reuse {
                 added,
                 confirmed: true,
@@ -74,11 +95,12 @@ impl Consent {
                 digest,
                 confirmed: true,
             } if known.matches(prior)
+                && added.files.is_none()
                 && prior
                     .iter()
                     .all(|old| old.turn < added.turn && old.release != added.release) =>
             {
-                Ok(Some((added, digest)))
+                Ok(Some((added, ApprovalSet::Single(digest))))
             }
             Self::ReuseAll {
                 known,

@@ -64,6 +64,7 @@ jobs:
           grep -F 'orchestration_native_offline_turn_file_flows_only_to_the_original_program ... ok' ../evidence/windows-acp-text.log
           grep -F 'orchestration_native_offline_turn_file_keeps_the_original_snapshot_unchanged ... ok' ../evidence/windows-acp-text.log
           test "$(grep -Fc 'Offline ACP reviewed two independent file grants and reused both without resending.' ../evidence/windows-acp-text.log)" = 2
+          test "$(grep -Fc 'Offline ACP received one separately approved workspace group and reused it without retransmission.' ../evidence/windows-acp-text.log)" = 1
           test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-acp-text.log)" = 8
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-acp-text.log
           cargo test --locked -p taomni-profile-locks exact_logon_policy_distinguishes_user_session_and_authentication_id 2>&1 | tee ../evidence/windows-logon-policy.log
@@ -219,6 +220,7 @@ jobs:
           grep -F 'orchestration_native_offline_turn_file_flows_only_to_the_original_program ... ok' ../evidence/macos-acp.log
           grep -F 'orchestration_native_offline_turn_file_keeps_the_original_snapshot_unchanged ... ok' ../evidence/macos-acp.log
           test "$(grep -Fc 'Offline ACP reviewed two independent file grants and reused both without resending.' ../evidence/macos-acp.log)" = 2
+          test "$(grep -Fc 'Offline ACP received one separately approved workspace group and reused it without retransmission.' ../evidence/macos-acp.log)" = 1
           test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/macos-acp.log)" = 8
       - uses: actions/upload-artifact@v4
         if: always()
