@@ -35,8 +35,10 @@ from runtime_image import CLIENT, HOST, check_root
 
 
 LOSSES = ("kill-host", "kill-engine")
-ACTIONS = ("close", "kill-desktop", *LOSSES)
-SCHEMA = "taomni-linux-cef-sdk-owner-v5"
+CLOSES = ("close", "cycle")
+REOPENS = ("cycle", *LOSSES)
+ACTIONS = (*CLOSES, "kill-desktop", *LOSSES)
+SCHEMA = "taomni-linux-cef-sdk-owner-v6"
 
 
 def sdk_sources() -> dict:
@@ -90,7 +92,8 @@ def checkpoint_sha(path: Path) -> str:
     return hashlib.sha256(input_bytes(path)).hexdigest()
 
 
-def retire(state: Path, retired: Path, blank: str, *, died: str | None = None) -> None:
+def retire(state: Path, retired: Path, blank: str, *, died: str | None = None,
+           closed: str | None = None) -> None:
     """Rotate only our private, stopped QA engine's disposable files.
 
     The SDK always starts the same command with the same directories.
@@ -101,6 +104,7 @@ def retire(state: Path, retired: Path, blank: str, *, died: str | None = None) -
     require(state.name == "state" and state.parent.name == "input"
             and retired == state.parent.parent / "retired" and not os.path.lexists(retired)
             and checkpoint_sha(state / "blank.json") == blank, "stale recovery input")
+    require(died is None or closed is None, "ambiguous terminal state")
     retired.mkdir(mode=0o700)
     flags = os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_RDONLY
     with ExitStack() as stack:
@@ -109,19 +113,22 @@ def retire(state: Path, retired: Path, blank: str, *, died: str | None = None) -
         dest = os.open(retired, flags)
         stack.callback(os.close, dest)
         required = {"home", "config", "cache", "data", "xdg", "profile", "blank.json", "blank.png"}
-        if died is not None:
-            require(checkpoint_sha(state / "died.json") == died, "changed engine exit")
-            required.add("died.json")
+        terminal = {"closed.json": closed, "died.json": died}
+        for name, expected in terminal.items():
+            if expected is not None:
+                require(checkpoint_sha(state / name) == expected, "changed engine outcome")
+                required.add(name)
         names = set(os.listdir(old))
         require(required <= names <= required | {"cef.log", "windowless.bgra"}
-                and not os.listdir(dest), "unexpected QA state after host loss")
+                and not os.listdir(dest), "unexpected QA state after shutdown")
         for name in sorted(names):
             os.rename(name, name, src_dir_fd=old, dst_dir_fd=dest)
         require(not os.listdir(old) and set(os.listdir(dest)) == names
                 and os.path.samestat(os.fstat(old), state.lstat())
                 and os.path.samestat(os.fstat(dest), retired.lstat())
                 and checkpoint_sha(retired / "blank.json") == blank
-                and (died is None or checkpoint_sha(retired / "died.json") == died),
+                and all(expected is None or checkpoint_sha(retired / name) == expected
+                        for name, expected in terminal.items()),
                 "incomplete SDK rotation")
 
 
@@ -174,13 +181,15 @@ def take(package, runtime, pointer, target, resources, output, action: str, *, s
                 return seat.window(pid) if seat is not None else window(inner(pid)[-1])
 
             previous = 0
-            for index, phase in enumerate((action, "close") if action in LOSSES else (action,)):
+            for index, phase in enumerate((action, "close") if action in REOPENS else (action,)):
                 if index:
-                    retire(state, work / "retired", row["blank"], died=row.get("died"))
+                    retire(state, work / "retired", row["blank"], died=row.get("died"), closed=row.get("closed"))
                     stem += "-again"
                 require(not any(state.iterdir()) and not stopped(owner_fd, 0)
                         and digest(package.module / "active.json") == pointer, "stale SDK activation")
-                request = b"reopen/sdk" if index else b"open/sdk"
+                request = b"open/sdk"
+                if index:
+                    request = b"open/again" if action == "cycle" else b"reopen/sdk"
                 if stage is not None:
                     request = switch_request(stage, package.pin, package.rollback_until, pointer)
                 require(primary.send(request) == len(request), "short SDK request")
@@ -233,13 +242,15 @@ def take(package, runtime, pointer, target, resources, output, action: str, *, s
                             died, launch["died"] = observation(state, output, stem, "died", mode)
                             pair(blank, died, "died")
                     else:
-                        require(primary.send(b"close") == 5 and read_packet(primary, pid, 18) == "sdk-reaped",
+                        stop, ack = ((b"close/keep", "sdk-closed-ready") if phase == "cycle"
+                                     else (b"close", "sdk-reaped"))
+                        require(primary.send(stop) == len(stop) and read_packet(primary, pid, 18) == ack,
                                 "missing SDK close")
                         closed, launch["closed"] = observation(state, output, stem, "closed", mode)
                         pair(blank, closed)
                     require(not stopped(owner_fd, 0) and current() == view, "desktop unavailable")
                     launch.update(desktopAvailable=True, profileReleased=True)
-                require(os.path.lexists(state / "closed.json") == (phase == "close")
+                require(os.path.lexists(state / "closed.json") == (phase in CLOSES)
                         and os.path.lexists(state / "died.json") == (phase == "kill-engine")
                         and not os.path.lexists(state / "lost.json"), "contradictory stop result")
                 end = time.monotonic() + 8

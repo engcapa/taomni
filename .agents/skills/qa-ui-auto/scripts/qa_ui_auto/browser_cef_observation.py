@@ -41,7 +41,7 @@ def review(case, pins):
         if (data["receipts"].keys() != {"cpu", "upgrade"} or data["lifecycleVerified"] is not True
                 or data["fixtureReleased"] is not False or data["desktopReadPixels"] is not True
                 or data["retained"] is not True or data["guardsComplete"] is not True
-                or len(data["operations"]) != 6 or data["reopened"] != 2 or len(data["cold"]) != 3
+                or len(data["operations"]) != 8 or data["reopened"] != 3 or len(data["cold"]) != 3
                 or "passed" in data or "offlineMappings" in data):
             raise StepError("Incomplete SDK lifetime evidence or unexpected admission claim")
         return data

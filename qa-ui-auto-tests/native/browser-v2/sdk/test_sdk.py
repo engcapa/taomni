@@ -65,15 +65,16 @@ class Desktop(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         review.evidence(row, other)
 
-    def test_three_distinct_actions_required(self):
+    def test_five_distinct_actions_required(self):
         rows = [observed(k) for k in run_sdk.ACTIONS]
         valid = dict(schema=run_sdk.SCHEMA, complete=True, cleanup=True, fixtureReleased=False,
                      sandboxGatePassed=False, sdk=run_sdk.sdk_sources(), inventory=sdk_bundle.DISPLAY.inventory,
                      runs=rows)
+        self.assertEqual(len(rows), 5)
         self.assertEqual(review.selection(valid), rows)
         for invalid in (dict(cleanup=1), dict(controls=[]), dict(fixtureReleased=True),
                         dict(sandboxGatePassed=True), dict(runs=rows[:2]), dict(runs=rows[::-1]),
-                        dict(runs=[rows[0]] * 3), dict(inventory=sdk_bundle.REVIEWED), dict(sdk={})):
+                        dict(runs=rows[:1] + rows[2:]), dict(runs=[rows[0]] * len(rows)), dict(inventory=sdk_bundle.REVIEWED), dict(sdk={})):
             with self.assertRaises(ValueError):
                 review.selection({**valid, **invalid})
 
@@ -95,6 +96,20 @@ class Desktop(unittest.TestCase):
                           dict(lossDetected=action not in run_sdk.LOSSES), dict(tracked=3, exited=3)):
                 with self.assertRaises(ValueError):
                     review.evidence({**row, **patch}, sdk_bundle.DISPLAY)
+
+    def test_cycle_requires_two_clean_lifetimes_and_one_desktop(self):
+        first = dict(observed("cycle"), blank="a" * 64)
+        second = dict(observed("close"), blank="c" * 64, closed="d" * 64)
+        good = dict(first, reopened=second)
+        self.assertEqual(review.attempts(good, sdk_bundle.DISPLAY), (good, second))
+        for broken in (first, dict(good, action="close"), dict(good, lossDetected=True),
+                       dict(good, reopened=dict(second, action="cycle")),
+                       dict(good, reopened=dict(second, view=dict(first["view"], width=980))),
+                       dict(good, reopened=dict(second, blank=first["blank"])),
+                       dict(good, reopened=dict(second, closed=first["closed"])),
+                       dict(good, reopened=dict(second, profileReleased=False))):
+            with self.assertRaises(ValueError):
+                review.attempts(broken, sdk_bundle.DISPLAY)
 
     def test_engine_loss_has_a_distinct_lifetime_and_terminal_record(self):
         lost = dict(observed("kill-engine"), blank="a" * 64)
@@ -142,6 +157,19 @@ class Desktop(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         run_sdk.retire(other, Path(rejected) / "retired", expected)
                     self.assertTrue((other / "blank.json").is_file())
+            with tempfile.TemporaryDirectory(dir=root) as cycle:
+                tmp = Path(cycle)
+                other = tmp / "input/state"
+                moved = tmp / "retired"
+                shutil.copytree(state, other)
+                (other / "closed.json").write_bytes(b"clean")
+                receipt = run_sdk.digest(other / "closed.json")
+                with self.assertRaises(ValueError):
+                    run_sdk.retire(other, moved, expected, died=receipt, closed=receipt)
+                self.assertFalse(moved.exists())
+                run_sdk.retire(other, moved, expected, closed=receipt)
+                self.assertEqual(run_sdk.digest(moved / "closed.json"), receipt)
+                self.assertFalse(any(other.iterdir()))
             with tempfile.TemporaryDirectory(dir=root) as copy:
                 other = Path(copy) / "input/state"
                 backup = Path(copy) / "retired"

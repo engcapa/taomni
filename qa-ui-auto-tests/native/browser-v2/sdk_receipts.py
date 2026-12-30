@@ -25,7 +25,8 @@ from receipt_replay import Archive, parse
 
 CASE = "TC-BV2-SDK-001"
 EVIDENCE = HERE.parents[2] / "qa-ui-auto-report/_local"
-OPERATIONS = {"close", "kill-desktop", "kill-host", "kill-host-again", "kill-engine", "kill-engine-again"}
+OPERATIONS = {"close", "cycle", "cycle-again", "kill-desktop", "kill-host", "kill-host-again",
+              "kill-engine", "kill-engine-again"}
 
 
 def selection(pins: str) -> dict:
@@ -66,7 +67,7 @@ def observations(cpu: dict, upgrade: dict) -> dict:
     for proof in (cpu, upgrade):
         require(proof["fixtureReleased"] is False and proof["sandboxGatePassed"] is False,
                 "blank control cannot admit a document")
-    require(cpu["desktopReadPixels"] is True and cpu["reopened"] == 2
+    require(cpu["desktopReadPixels"] is True and cpu["reopened"] == 3
             and cpu["tracked"].keys() == cpu["guards"].keys() == OPERATIONS
             and cpu["nestedZygoteSamples"].keys() == OPERATIONS
             and all(value is True for value in cpu["guards"].values())

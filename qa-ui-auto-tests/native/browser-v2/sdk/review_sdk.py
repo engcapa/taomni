@@ -100,21 +100,24 @@ def evidence(row: dict, pin: bundle.Pin, *, until: int | None = None, platform=F
         require((row.get(key) is True) if expected else (key not in row), "contradictory SDK loss")
     require(("died" in row) == (row["action"] == "kill-engine")
             and ("died" not in row or sha(row["died"]))
-            and ("closed" in row) == (row["action"] == "close") and "lost" not in row,
+            and ("closed" in row) == (row["action"] in run_sdk.CLOSES)
+            and ("closed" not in row or sha(row["closed"])) and "lost" not in row,
             "unexpected terminal receipt")
 
 
 def attempts(row: dict, pin: bundle.Pin) -> tuple[dict, ...]:
     evidence(row, pin)
-    if row["action"] not in run_sdk.LOSSES:
+    if row["action"] not in run_sdk.REOPENS:
         require("reopened" not in row, "unexpected SDK replay")
         return (row,)
     next_run = row.get("reopened")
     require(isinstance(next_run, dict) and next_run.get("action") == "close"
             and next_run.get("activation") == row["activation"]
-            and next_run.get("view") == row["view"] and next_run.get("blank") != row["blank"]
+            and next_run.get("view") == row["view"] and sha(row.get("blank"))
+            and sha(next_run.get("blank")) and next_run["blank"] != row["blank"]
+            and next_run.get("closed") != row.get("closed")
             and "reopened" not in next_run and "desktopLog" not in next_run,
-            "missing fresh SDK recovery on the same desktop")
+            "missing fresh SDK launch on the same desktop")
     evidence(next_run, pin)
     return row, next_run
 
@@ -147,7 +150,7 @@ def review(directory: Path, expected: str) -> dict:
             require(launch["guardsComplete"] is guards[key]
                     and archive.read(label + "-blank.png", blank["desktopBlank"]["sha256"]) == blank_image(),
                     "unverified SDK blank")
-            if launch["action"] == "close":
+            if launch["action"] in run_sdk.CLOSES:
                 closed = parse(archive.read(label + "-closed.json", launch["closed"]))
                 check(closed, pin.mode, "closed")
                 pair(blank, closed)
@@ -155,11 +158,11 @@ def review(directory: Path, expected: str) -> dict:
                 dead = parse(archive.read(label + "-died.json", launch["died"]))
                 check(dead, pin.mode, "died")
                 pair(blank, dead, "died")
-    require(len(pointers) == 1 and len(blanks) == len(starts) == 6
+    require(len(pointers) == 1 and len(blanks) == len(starts) == 8
             and starts == sorted(set(starts)), "reused or changed SDK activation")
     archive.finish()
     return {"files": len(archive.names), "guards": guards, "version": pin.version, "archive": pin.archive,
-            "desktopReadPixels": pin in (bundle.OFFSCREEN, bundle.CPU), "reopened": 2, "tracked": tracked, "nestedZygoteSamples": nested,
+            "desktopReadPixels": pin in (bundle.OFFSCREEN, bundle.CPU), "reopened": 3, "tracked": tracked, "nestedZygoteSamples": nested,
             "fixtureReleased": False, "sandboxGatePassed": False}
 
 

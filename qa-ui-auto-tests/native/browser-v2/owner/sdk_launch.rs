@@ -132,6 +132,7 @@ fn healthy(host: &mut HostProcess) -> io::Result<()> {
 
 enum Stop {
     Closed,
+    AwaitOpen,
     Lost,
 }
 
@@ -197,13 +198,16 @@ fn session(
         }
         return Err(io::Error::other("SDK loss was not detected"));
     }
-    ensure(&packet[..len] == b"close")?;
+    // Retire this process even if the window is to stay available.
+    // The host only sees the same parameterless CLOSE RPC in both cases.
+    let again = !cfg!(qa_sdk_switch) && !recovering && &packet[..len] == b"close/keep";
+    ensure(again || &packet[..len] == b"close")?;
     let closed = host
         .invoke(CLOSE, None)
         .map_err(|_| io::Error::other("SDK close failed"))?;
     ensure(closed.as_bool() == Some(true))?;
     healthy(host)?;
-    Ok(Stop::Closed)
+    Ok(if again { Stop::AwaitOpen } else { Stop::Closed })
 }
 
 fn launch(
@@ -260,6 +264,7 @@ fn launch(
         peer,
         match stop {
             Stop::Closed => b"sdk-reaped",
+            Stop::AwaitOpen => b"sdk-closed-ready",
             Stop::Lost => b"sdk-lost",
         },
     )?;
@@ -287,10 +292,17 @@ pub fn run(peer: &UnixDatagram) -> io::Result<()> {
     #[cfg(qa_sdk_switch)]
     ensure(matches!(stop, Stop::Closed))?;
     #[cfg(not(qa_sdk_switch))]
-    if let Stop::Lost = stop {
-        // No automatic restart and no replay. The controller must have
-        // observed every old pidfd exit before requesting one fresh host.
-        expect(peer, b"reopen/sdk")?;
+    if !matches!(stop, Stop::Closed) {
+        // Require a distinct request after the controller has observed all
+        // old pidfds exit. Never turn an ordinary close into error recovery.
+        expect(
+            peer,
+            match stop {
+                Stop::AwaitOpen => b"open/again",
+                Stop::Lost => b"reopen/sdk",
+                Stop::Closed => return Err(io::Error::other("SDK already retired")),
+            },
+        )?;
         active.current()?;
         let next = activation::Active::read(VERSION)
             .map_err(|_| io::Error::other("SDK reactivation failed"))?;

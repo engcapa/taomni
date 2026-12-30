@@ -43,7 +43,7 @@ class SignedDesktop(unittest.TestCase):
 
     def test_blank_comparison_cannot_claim_a_page_or_omit_a_recovery(self):
         closed = dict(sandboxGatePassed=False, fixtureReleased=False)
-        cpu = dict(**closed, desktopReadPixels=True, reopened=2,
+        cpu = dict(**closed, desktopReadPixels=True, reopened=3,
                    tracked=dict.fromkeys(observer.OPERATIONS, 18), guards=dict.fromkeys(observer.OPERATIONS, True),
                    nestedZygoteSamples=dict.fromkeys(observer.OPERATIONS, 3))
         update = dict(**closed, retained=True, stableDesktop="f" * 64, stableProfile="e" * 64, launches=[
@@ -51,7 +51,7 @@ class SignedDesktop(unittest.TestCase):
             for k, p in (("original", bundle.DISPLAY), ("upgraded", bundle.CPU), ("restored", bundle.DISPLAY))
         ])
         self.assertIs(observer.observations(cpu, update)["fixtureReleased"], False)
-        for bad in (dict(reopened=1), dict(guards={}), dict(fixtureReleased=True),
+        for bad in (dict(reopened=2), dict(guards={}), dict(fixtureReleased=True),
                     dict(sandboxGatePassed=True), dict(desktopReadPixels=False),
                     dict(nestedZygoteSamples={**cpu["nestedZygoteSamples"], "kill-engine": 2})):
             with self.assertRaises(ValueError):
