@@ -149,8 +149,13 @@ pub extern "C" fn _start() {
     if attached {
         assert!(prompt.contains(r#"{\"untrustedPublicText\":\"public QA text 文字\"}"#));
     }
-    let follow = prompt.contains(" public-follow\"");
-    assert!(prompt.contains(if follow {
+    let context = prompt.contains(" context-follow ");
+    let follow = context || prompt.contains(" public-follow\"");
+    assert!(prompt.contains(if context && reviewed {
+        r#""text":"approved example context-follow attach-workspace""#
+    } else if context && attached {
+        r#""text":"approved example context-follow attach-sample""#
+    } else if follow {
         r#""text":"approved example public-follow""#
     } else if reviewed {
         r#""text":"approved example attach-workspace""#
@@ -180,6 +185,20 @@ pub extern "C" fn _start() {
     if follow {
         let next = receive("session/prompt");
         assert!(next.contains(r#""id":4"#));
+        assert_eq!(next.matches(r#""text":"#).count(), 1);
+        for hidden in [
+            "releaseAuthorized",
+            "review-only-qa",
+            "public QA text",
+            "changed after first release",
+            "pub const QA",
+            "chosen-source-qa",
+            "reviewed-workspace.json",
+            "descriptor",
+            "private unselected text",
+        ] {
+            assert!(!next.contains(hidden));
+        }
         assert!(next.contains(r#""sessionId":"root""#));
         assert!(next.contains(r#""text":"Now compare the headings""#));
         assert!(

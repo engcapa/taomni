@@ -4465,6 +4465,8 @@
 - `[data-testid="fleet-sub-invalid"]` — display [optional] — F-WS-6.fleet-sub-invalid
 - `[data-testid="fleet-sub-status"]` — display [optional] — F-WS-6.fleet-sub-status
 - `[data-testid="fleet-sub-reload"]` — interactive [optional] — F-WS-6.fleet-sub-reload
+- `[data-testid="fleet-follow-original"]` — display [optional] — F-WS-6.fleet-follow-original
+- `[data-testid="fleet-follow-reuse"]` — interactive [optional] — F-WS-6.fleet-follow-reuse
 - `[data-testid="fleet-follow-turn"]` — display [optional] — F-WS-6.fleet-follow-turn
 - `[data-testid="fleet-follow-text"]` — interactive [optional] — F-WS-6.fleet-follow-text
 - `[data-testid="fleet-follow-hint"]` — display [optional] — F-WS-6.fleet-follow-hint

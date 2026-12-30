@@ -482,3 +482,32 @@ fn r221_preflight_refuses_replaced_or_already_released_documents_before_native_s
         assert!(verify().is_err());
     }
 }
+
+#[test]
+fn r686_the_first_document_receipt_has_no_name_payload_or_authority_to_reopen_a_file() {
+    use std::sync::atomic::AtomicBool;
+    for mode in ["windows-lpac-text-v1", "macos-wasi-text-v1"] {
+        let t = Test::mode(mode);
+        let c = t.activate();
+        let (input, block) = t.build(&c).unwrap();
+        assert!(block.contains("public excerpt"));
+        let live = AtomicBool::new(true);
+        let initial = input.commit_recorded(&t.owner, &live, None).unwrap();
+        let data = json!(initial.evidence);
+        assert_eq!(data["kind"], "document");
+        assert_eq!(data["files"], 1);
+        assert_eq!(data.as_object().unwrap().len(), 3);
+        assert!(!data.to_string().contains(NAME) && !data.to_string().contains("public excerpt"));
+        fs::rename(t.root.join(NAME), t.root.join("retired")).unwrap();
+        let check = || initial.current(&t.owner.store_guard().unwrap(), &t.owner, &c, &t.pin);
+        // Continuing the existing public text cannot follow a replacement.
+        assert!(check());
+        fs::write(t.root.join(NAME), "a completely different document").unwrap();
+        assert!(check());
+        assert!(input.commit_recorded(&t.owner, &live, None).is_err());
+        assert!(t.build(&c).is_err());
+        assert!(t.owner.acp_documents.pending.lock().unwrap().is_empty());
+        t.owner.on_vault_locked(now_ms()).unwrap();
+        assert!(!check());
+    }
+}

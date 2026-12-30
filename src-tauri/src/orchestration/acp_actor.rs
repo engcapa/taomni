@@ -110,6 +110,8 @@ pub struct AcpActor {
     #[cfg(target_os = "linux")]
     pub(in crate::orchestration) resident_answers: Mutex<()>,
     pub(super) peer_pin: Option<super::acp_peer::Pin>,
+    pub(in crate::orchestration) initial_material:
+        std::sync::OnceLock<Arc<super::acp_document::Original>>,
     next_id: AtomicU64,
     reader_task: Mutex<Option<tokio::task::JoinHandle<()>>>,
     writer_task: Mutex<Option<tokio::task::JoinHandle<()>>>,
@@ -217,6 +219,7 @@ impl AcpActor {
             #[cfg(target_os = "linux")]
             resident_answers: Mutex::new(()),
             peer_pin,
+            initial_material: Default::default(),
             next_id: AtomicU64::new(1),
             reader_task: Mutex::new(Some(reader_task)),
             writer_task: Mutex::new(Some(writer_task)),

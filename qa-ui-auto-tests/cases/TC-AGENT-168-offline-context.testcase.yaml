@@ -1,0 +1,775 @@
+id: TC-AGENT-168
+title: Keep the original approved input when asking the same isolated worker another question
+description: Disclose the exact type and count of a previously released public input, request a new scope decision, revoke it on
+  edit or hide, and reject ambiguous responses. Real process behavior is reserved for native evidence.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 210
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=acp-text&original=1&follow=1&output=1
+- vault_first_run: qa-agent-168
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-output"]'
+    contains: offline-example 1.0
+- assert_not_visible: '[data-testid="fleet-follow-original"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- assert_text:
+    selector: '[data-testid="fleet-follow-turn"]'
+    contains: turn 1 of up to 8
+- assert_text:
+    selector: '[data-testid="fleet-follow-original"]'
+    contains: one public document
+- assert_text:
+    selector: '[data-testid="fleet-follow-original"]'
+    contains: edits
+- assert_disabled: '[data-testid="fleet-follow-reuse"]'
+- assert_disabled: '[data-testid="fleet-follow-consent"]'
+- fill:
+    selector: '[data-testid="fleet-follow-text"]'
+    value: token=not-for-release
+- assert_text:
+    selector: '[data-testid="fleet-follow-invalid"]'
+    contains: 2,048 UTF-8 bytes
+- assert_disabled: '[data-testid="fleet-follow-reuse"]'
+- fill:
+    selector: '[data-testid="fleet-follow-text"]'
+    value: List two public headings
+- press:
+    selector: '[data-testid="fleet-follow-consent"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-follow-reuse"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-follow-review"]'
+- fill:
+    selector: '[data-testid="fleet-follow-text"]'
+    value: Check the headings once more
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-follow-reuse"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-follow-consent"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-follow-review"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Queue turn 2
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: offline-example 1.0
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Check the headings once more
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: one public document
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="confirm-dialog-confirm"]'
+- assert_focus_on: '[data-testid="fleet-follow-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- press:
+    selector: '[data-testid="fleet-follow-clear"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-follow-text"]'
+- assert_disabled: '[data-testid="fleet-follow-reuse"]'
+- fill:
+    selector: '[data-testid="fleet-follow-text"]'
+    value: Explain only the original public material
+- press:
+    selector: '[data-testid="fleet-follow-reuse"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-follow-consent"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-follow-review"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Queue turn 2
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: offline-example 1.0
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Explain only the original public material
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: one public document
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-output-status"]'
+- assert_text:
+    selector: '[data-testid="fleet-output-status"]'
+    contains: Delivery is uncertain
+- assert_not_visible: '[data-testid="fleet-follow-text"]'
+- assert_not_visible: '[data-testid="fleet-follow-original"]'
+- assert_not_visible: '[data-testid="fleet-output-accept"]'
+- assert_enabled: '[data-testid="fleet-follow-refresh"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-macos&workspace=1&original=1&follow=1&output=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-output"]'
+    contains: wasi-example 1.0
+- assert_not_visible: '[data-testid="fleet-follow-original"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- assert_text:
+    selector: '[data-testid="fleet-follow-turn"]'
+    contains: turn 1 of up to 8
+- assert_text:
+    selector: '[data-testid="fleet-follow-original"]'
+    contains: snapshot of 3 public files
+- assert_text:
+    selector: '[data-testid="fleet-follow-original"]'
+    contains: edits
+- assert_disabled: '[data-testid="fleet-follow-reuse"]'
+- assert_disabled: '[data-testid="fleet-follow-consent"]'
+- fill:
+    selector: '[data-testid="fleet-follow-text"]'
+    value: Check the headings once more
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-follow-reuse"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-follow-consent"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-follow-review"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Queue turn 2
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: wasi-example 1.0
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Check the headings once more
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: snapshot of 3 public files
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="confirm-dialog-confirm"]'
+- assert_focus_on: '[data-testid="fleet-follow-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- press:
+    selector: '[data-testid="fleet-follow-clear"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-follow-text"]'
+- assert_disabled: '[data-testid="fleet-follow-reuse"]'
+- fill:
+    selector: '[data-testid="fleet-follow-text"]'
+    value: Keep the old public material
+- press:
+    selector: '[data-testid="fleet-follow-consent"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-follow-reuse"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- assert_not_visible: '[data-testid="fleet-follow-reuse"]'
+- assert_not_visible: '[data-testid="fleet-follow-text"]'
+- assert_not_visible: '[data-testid="fleet-follow-original"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- assert_text:
+    selector: '[data-testid="fleet-follow-original"]'
+    contains: snapshot of 3 public files
+- assert_disabled: '[data-testid="fleet-follow-reuse"]'
+- fill:
+    selector: '[data-testid="fleet-follow-text"]'
+    value: Explain only the original public material
+- press:
+    selector: '[data-testid="fleet-follow-reuse"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-follow-consent"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-follow-review"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Queue turn 2
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: wasi-example 1.0
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Explain only the original public material
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: snapshot of 3 public files
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-output-status"]'
+- assert_text:
+    selector: '[data-testid="fleet-output-status"]'
+    contains: Delivery is uncertain
+- assert_not_visible: '[data-testid="fleet-follow-text"]'
+- assert_not_visible: '[data-testid="fleet-follow-original"]'
+- assert_not_visible: '[data-testid="fleet-output-accept"]'
+- assert_enabled: '[data-testid="fleet-follow-refresh"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-text&workspace=1&original=1&follow=last&output=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-output"]'
+    contains: offline-example 1.0
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- assert_text:
+    selector: '[data-testid="fleet-follow-turn"]'
+    contains: turn 8 of up to 8
+- assert_text:
+    selector: '[data-testid="fleet-follow-original"]'
+    contains: snapshot of 3 public files
+- assert_text:
+    selector: '[data-testid="fleet-follow-limit"]'
+    contains: No more follow-ups
+- assert_not_visible: '[data-testid="fleet-follow-reuse"]'
+- assert_not_visible: '[data-testid="fleet-follow-text"]'
+- assert_enabled: '[data-testid="fleet-output-accept"]'
+- assert_enabled: '[data-testid="fleet-output-fail"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Check the original input and require two distinct decisions in offline-example.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 9
+    - 16
+    - 19
+    - 20
+    - 22
+    - 24
+    - 26
+    - 28
+    - 29
+    - 36
+    - 40
+    checkpoints:
+    - step: 3
+      expectation: The isolated desktop is ready.
+    - step: 5
+      expectation: The analysis task is ready.
+    - step: 7
+      expectation: The correct offline program is selected.
+    - step: 8
+      expectation: The original input is not disclosed until a verified answer is opened.
+    - step: 10
+      expectation: Display the original verified answer.
+    - step: 11
+      expectation: Bound the discussion to the current turn and original program.
+    - step: 12
+      expectation: State the original material and number of files.
+    - step: 13
+      expectation: The conversation does not follow later file changes.
+    - step: 14
+      expectation: No consent accompanies an empty draft.
+    - step: 15
+      expectation: Sending public text is a different decision.
+    - step: 17
+      expectation: Reject invalid text before asking to reuse the original.
+    - step: 18
+      expectation: A rejected draft cannot use the previous files.
+    - step: 21
+      expectation: A normal text approval cannot use previously released content.
+    - step: 23
+      expectation: This proposal now has both approvals.
+    - step: 25
+      expectation: Editing revokes both decisions.
+    - step: 27
+      expectation: Consent to use the old material is insufficient alone.
+    - step: 30
+      expectation: A fresh decision is required.
+    - step: 31
+      expectation: The next turn is identified.
+    - step: 32
+      expectation: Check the original program.
+    - step: 33
+      expectation: Repeat the precise proposal.
+    - step: 34
+      expectation: The modal repeats the specific original input.
+    - step: 35
+      expectation: The safe choice receives initial focus.
+    - step: 37
+      expectation: The original confirmation closes.
+    - step: 38
+      expectation: Focus returns to the initiating control.
+    - step: 39
+      expectation: The previous answer survives cancellation.
+    - step: 41
+      expectation: Focus returns to the empty editor.
+    - step: 42
+      expectation: A discarded draft has no input permission.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 10
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 17
+    - 18
+    - 21
+    - 23
+    - 25
+    - 27
+    - 30
+    - 31
+    - 32
+    - 33
+    - 34
+    - 35
+    - 37
+    - 38
+    - 39
+    - 41
+    - 42
+  - id: R2
+    requirement: Verify a concealed draft, a fresh decision and the absence of a delivery receipt on offline-example.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 43
+    - 44
+    - 46
+    - 47
+    - 53
+    checkpoints:
+    - step: 45
+      expectation: A different draft needs a separate text permission.
+    - step: 48
+      expectation: A fresh decision is required.
+    - step: 49
+      expectation: The next turn is identified.
+    - step: 50
+      expectation: Check the original program.
+    - step: 51
+      expectation: Repeat the precise proposal.
+    - step: 52
+      expectation: The selected context remains the one from the initial turn.
+    - step: 54
+      expectation: Missing evidence never looks like a successful response.
+    - step: 55
+      expectation: Check the real worker before another action.
+    - step: 56
+      expectation: An uncertain delivery cannot be resent.
+    - step: 57
+      expectation: Old context is removed on submit.
+    - step: 58
+      expectation: The old answer is no longer actionable.
+    - step: 59
+      expectation: Task state may be checked independently.
+    - step: 60
+      expectation: The decision completed without renderer errors.
+    results:
+    - 45
+    - 48
+    - 49
+    - 50
+    - 51
+    - 52
+    - 54
+    - 55
+    - 56
+    - 57
+    - 58
+    - 59
+    - 60
+  - id: R3
+    requirement: Check the original input and require two distinct decisions in wasi-example.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 61
+    - 63
+    - 65
+    - 68
+    - 75
+    - 77
+    - 79
+    - 80
+    - 87
+    - 91
+    checkpoints:
+    - step: 62
+      expectation: The isolated desktop is ready.
+    - step: 64
+      expectation: The analysis task is ready.
+    - step: 66
+      expectation: The correct offline program is selected.
+    - step: 67
+      expectation: The original input is not disclosed until a verified answer is opened.
+    - step: 69
+      expectation: Display the original verified answer.
+    - step: 70
+      expectation: Bound the discussion to the current turn and original program.
+    - step: 71
+      expectation: State the original material and number of files.
+    - step: 72
+      expectation: The conversation does not follow later file changes.
+    - step: 73
+      expectation: No consent accompanies an empty draft.
+    - step: 74
+      expectation: Sending public text is a different decision.
+    - step: 76
+      expectation: Editing revokes both decisions.
+    - step: 78
+      expectation: Consent to use the old material is insufficient alone.
+    - step: 81
+      expectation: A fresh decision is required.
+    - step: 82
+      expectation: The next turn is identified.
+    - step: 83
+      expectation: Check the original program.
+    - step: 84
+      expectation: Repeat the precise proposal.
+    - step: 85
+      expectation: The modal repeats the specific original input.
+    - step: 86
+      expectation: The safe choice receives initial focus.
+    - step: 88
+      expectation: The original confirmation closes.
+    - step: 89
+      expectation: Focus returns to the initiating control.
+    - step: 90
+      expectation: The previous answer survives cancellation.
+    - step: 92
+      expectation: Focus returns to the empty editor.
+    - step: 93
+      expectation: A discarded draft has no input permission.
+    results:
+    - 62
+    - 64
+    - 66
+    - 67
+    - 69
+    - 70
+    - 71
+    - 72
+    - 73
+    - 74
+    - 76
+    - 78
+    - 81
+    - 82
+    - 83
+    - 84
+    - 85
+    - 86
+    - 88
+    - 89
+    - 90
+    - 92
+    - 93
+  - id: R4
+    requirement: Verify a concealed draft, a fresh decision and the absence of a delivery receipt on wasi-example.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 94
+    - 95
+    - 96
+    - 97
+    - 101
+    - 105
+    - 106
+    - 108
+    - 109
+    - 115
+    checkpoints:
+    - step: 98
+      expectation: Closing withdraws access to the old content.
+    - step: 99
+      expectation: The draft leaves the UI.
+    - step: 100
+      expectation: The old release is no longer visible.
+    - step: 102
+      expectation: Display the original verified answer.
+    - step: 103
+      expectation: The current answer independently identifies the initial release.
+    - step: 104
+      expectation: Reopening does not restore permission.
+    - step: 107
+      expectation: A different draft needs a separate text permission.
+    - step: 110
+      expectation: A fresh decision is required.
+    - step: 111
+      expectation: The next turn is identified.
+    - step: 112
+      expectation: Check the original program.
+    - step: 113
+      expectation: Repeat the precise proposal.
+    - step: 114
+      expectation: The selected context remains the one from the initial turn.
+    - step: 116
+      expectation: Missing evidence never looks like a successful response.
+    - step: 117
+      expectation: Check the real worker before another action.
+    - step: 118
+      expectation: An uncertain delivery cannot be resent.
+    - step: 119
+      expectation: Old context is removed on submit.
+    - step: 120
+      expectation: The old answer is no longer actionable.
+    - step: 121
+      expectation: Task state may be checked independently.
+    - step: 122
+      expectation: The decision completed without renderer errors.
+    results:
+    - 98
+    - 99
+    - 100
+    - 102
+    - 103
+    - 104
+    - 107
+    - 110
+    - 111
+    - 112
+    - 113
+    - 114
+    - 116
+    - 117
+    - 118
+    - 119
+    - 120
+    - 121
+    - 122
+  - id: R5
+    requirement: Review the last answer and prohibit a new turn with or without reuse.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    actions:
+    - 123
+    - 125
+    - 127
+    - 129
+    checkpoints:
+    - step: 124
+      expectation: The isolated desktop is ready.
+    - step: 126
+      expectation: The analysis task is ready.
+    - step: 128
+      expectation: The correct offline program is selected.
+    - step: 130
+      expectation: Display the original verified answer.
+    - step: 131
+      expectation: The final turn is explicit.
+    - step: 132
+      expectation: The provenance remains visible during final review.
+    - step: 133
+      expectation: Prohibit an unsupported ninth turn.
+    - step: 134
+      expectation: No input can be released again.
+    - step: 135
+      expectation: No new text can be entered.
+    - step: 136
+      expectation: Reporting success remains separate.
+    - step: 137
+      expectation: Reporting failure remains available.
+    - step: 138
+      expectation: No renderer error followed the final review.
+    results:
+    - 124
+    - 126
+    - 128
+    - 130
+    - 131
+    - 132
+    - 133
+    - 134
+    - 135
+    - 136
+    - 137
+    - 138
+  visual:
+  - check: Review the separate original input and text confirmations in both languages
+    method: manual
+    reason: Inspect the inline and snapshot notices, full modal text and keyboard return. Check IME, long text, narrow windows,
+      minimum and maximum font sizes, both themes, Vault and task changes.
+  native:
+  - check: Require live context continuation on Windows x64 LPAC
+    method: external
+    reason: Run orchestration_native_offline_document_context_preserves_the_original_turn and orchestration_native_offline_snapshot_context_preserves_the_original_turn.
+      Verify actual isolated worker identity, lease rotation, single original release, no extra files or edits, second turn, audit
+      and true process exit. Independently check cancellation, Vault, budget wait, revocation, restart and absence of outbound requests.
+  - check: Require live context continuation on macOS App Sandbox with WASI on Apple silicon and Intel
+    method: external
+    reason: Run orchestration_native_offline_document_context_preserves_the_original_turn and orchestration_native_offline_snapshot_context_preserves_the_original_turn.
+      Verify actual isolated worker identity, lease rotation, single original release, no extra files or edits, second turn, audit
+      and true process exit. Independently check cancellation, Vault, budget wait, revocation, restart and absence of outbound requests.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-KEY-01
+- UI-PAT-06

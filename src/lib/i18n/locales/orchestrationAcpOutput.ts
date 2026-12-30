@@ -1,4 +1,7 @@
 export const acpOutputEN = {
+  followDocument: "The original offline program may still have the one public document from the first turn. It receives no new file or subsequent edits.",
+  followSnapshot: "The original offline program can still use its first read-only snapshot of {count} public files. It receives no additional files or edits.",
+  followReuse: "I allow the program to use this original content for this question. I understand it can differ from my current project.",
   followTurn: "Answer from turn {turn} of up to 8",
   followText: "Ask the same offline worker a follow-up",
   followHint: "Enter one line of public text. The worker retains its conversation. The request waits up to two minutes for a slot and a fresh budget check. Hiding the answer discards your draft.",
@@ -28,6 +31,9 @@ export const acpOutputEN = {
 };
 
 export const acpOutputZHCN: typeof acpOutputEN = {
+  followDocument: "原离线程序可能仍保存首轮的一份公开文档。本次不会收到新文件或后续编辑。",
+  followSnapshot: "原离线程序仍可使用首轮 {count} 份公开文件的只读快照。本次不会收到其他文件或后续编辑。",
+  followReuse: "我允许原程序在本次追问中使用这些原始内容，了解它们可能与当前项目不同。",
   followTurn: "第 {turn} 轮回答，最多 8 轮",
   followText: "向原离线程序追问",
   followHint: "请输入一行可公开的文字。原程序保留对话上下文。请求最多等待两分钟，期间须取得执行槽并重新核对预算。隐藏回答会清空草稿。",

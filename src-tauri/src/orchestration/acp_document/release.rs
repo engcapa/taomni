@@ -155,12 +155,22 @@ impl Release {
 
     // The snapshot is prepared privately before this callback. The durable
     // release intent must win before any grant or prompt can leave the host.
+    #[cfg(test)]
     pub(super) fn commit(
         &self,
         owner: &OrchestrationService,
         live: &AtomicBool,
         publish: Option<&mut dyn FnMut() -> bool>,
     ) -> Result<()> {
+        self.commit_recorded(owner, live, publish).map(drop)
+    }
+
+    pub(super) fn commit_recorded(
+        &self,
+        owner: &OrchestrationService,
+        live: &AtomicBool,
+        publish: Option<&mut dyn FnMut() -> bool>,
+    ) -> Result<super::Original> {
         if self.snapshot.is_some() != publish.is_some()
             || self.pin.workspace_snapshot() != publish.is_some()
             || !live.load(Ordering::Acquire)
@@ -187,7 +197,7 @@ impl Release {
             item.source.verify(&item.plan.root, profile, self.epoch)?;
         }
         let release_key = format!("acp.text.plan.v1.released.{}", self.claim.task_id);
-        let recorded = owner.commit_admitted(COMMAND, self.epoch, |s| {
+        let (recorded, original) = owner.commit_admitted(COMMAND, self.epoch, |s| {
             self.review(s, owner)?;
             let now = now_ms();
             if !live.load(Ordering::Acquire) || !item.current(now, self.epoch) {
@@ -203,16 +213,27 @@ impl Release {
             if self.snapshot.is_some() {
                 event["readOnlySnapshot"] = json!(true);
             }
-            s.append_event(
-                Some(&self.claim.run_id),
-                &self.claim.dispatch_id,
-                self.claim.epoch,
-                "dispatch.acp_document",
-                &event,
+            let sequence = s
+                .append_event(
+                    Some(&self.claim.run_id),
+                    &self.claim.dispatch_id,
+                    self.claim.epoch,
+                    "dispatch.acp_document",
+                    &event,
+                    now,
+                )
+                .map_err(|_| denied())?;
+            let origin = super::Original::record(
+                s,
+                owner,
+                &self.claim,
+                &self.pin,
+                &self.id,
+                sequence,
                 now,
-            )
-            .map_err(|_| denied())?;
-            Ok(now)
+                item.source.count(),
+            )?;
+            Ok((now, origin))
         })?;
         let removed = owner
             .acp_documents
@@ -251,7 +272,7 @@ impl Release {
                 return Err(stale());
             }
         }
-        Ok(())
+        Ok(original)
     }
 }
 
@@ -280,7 +301,6 @@ pub(in crate::orchestration) fn prepare(
         } else {
             None
         };
-        #[cfg(any(windows, target_os = "macos"))]
         let actor = Arc::downgrade(peer);
         let admitted = Box::new(move || {
             let Some(owner) = weak.upgrade() else {
@@ -289,19 +309,28 @@ pub(in crate::orchestration) fn prepare(
             if !live.load(Ordering::Acquire) || !Pin::configured().is_ok_and(|p| p == release.pin) {
                 return false;
             }
+            let Some(peer) = actor.upgrade() else {
+                return false;
+            };
+            if peer.initial_material.get().is_some() {
+                return false;
+            }
+            let remember = |grant: Option<&mut dyn FnMut() -> bool>| {
+                release
+                    .commit_recorded(&owner, &live, grant)
+                    .is_ok_and(|record| peer.initial_material.set(Arc::new(record)).is_ok())
+            };
             #[cfg(any(windows, target_os = "macos"))]
             if let Some(bytes) = &release.snapshot {
-                return actor.upgrade().is_some_and(|peer| {
-                    peer.publish_snapshot(
-                        &owner,
-                        &release.pin,
-                        &release.claim,
-                        bytes.as_slice(),
-                        |grant| release.commit(&owner, &live, Some(grant)).is_ok(),
-                    )
-                });
+                return peer.publish_snapshot(
+                    &owner,
+                    &release.pin,
+                    &release.claim,
+                    bytes.as_slice(),
+                    |grant| remember(Some(grant)),
+                );
             }
-            release.commit(&owner, &live, None).is_ok()
+            remember(None)
         });
         Ok(Some(Attachment {
             block,

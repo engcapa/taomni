@@ -51,6 +51,14 @@ enum Action {
         text: String,
         confirmed: bool,
     },
+    FollowContext {
+        review: String,
+        text: String,
+        confirmed: bool,
+        #[serde(rename = "useOriginal")]
+        use_original: bool,
+        original: crate::orchestration::acp_document::Evidence,
+    },
     ReportText {
         review: String,
         accepted: bool,
@@ -64,6 +72,7 @@ pub(super) struct Source<'a> {
     pub session: &'a str,
     pub cursor: &'a ActorEventCursor,
     pub vault: u64,
+    pub original: Option<&'a std::sync::Arc<crate::orchestration::acp_document::Original>>,
 }
 
 impl Source<'_> {
@@ -140,7 +149,8 @@ impl Source<'_> {
                 answer.message,
                 answer.nonce,
                 c.epoch,
-                answer.expires
+                answer.expires,
+                self.original.map(|item| &item.evidence)
             ])
             .to_string(),
         )))
@@ -158,7 +168,7 @@ impl Source<'_> {
         if !matches!(request.action, Action::ReadText {}) || answer.parts.is_empty() {
             return Err(denied());
         }
-        let available = self.may_continue(s)?;
+        let available = self.may_continue(s, owner)?;
         let _guard = owner.authority_guard(COMMAND, self.vault)?;
         let mut view = json!({"generation":request.generation,"runId":request.run_id,
             "taskId":request.task_id,"dispatchId":request.dispatch_id,"revision":request.revision,
@@ -166,6 +176,9 @@ impl Source<'_> {
             "expiresAtMs":answer.expires});
         if available || self.claim.epoch > 1 {
             view["conversation"] = json!({"turn":self.claim.epoch,"canFollow":available});
+            if let Some(material) = self.original {
+                view["conversation"]["original"] = json!(material.evidence);
+            }
         }
         Ok(view)
     }

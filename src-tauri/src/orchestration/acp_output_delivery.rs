@@ -100,9 +100,10 @@ impl AcpActor {
             let Ok(store) = owner.store_guard() else {
                 return false;
             };
-            history
-                .delivery(&store, &owner, &claim, pin, &session)
-                .is_ok()
+            history.same_process_input(actor.initial_material.get())
+                && history
+                    .delivery(&store, &owner, &claim, pin, &session)
+                    .is_ok()
                 && active.load(Ordering::Acquire)
                 && Instant::now() < deadline
                 && now_ms() < expires

@@ -18,8 +18,11 @@ export function offlineOutputFixture(args: Record<string, unknown>, state: StubS
     || action?.type !== "readText" || Object.keys(action).length !== 1) throw new Error("Native review required");
   const expiresAtMs = expiry.get(state) ?? Date.now() + 295_000;
   expiry.set(state, expiresAtMs);
+  const original = query.has("original") ? { kind: workspace ? "snapshot" : "document", files: workspace ? 3 : 1,
+    release: "c".repeat(64) } : undefined;
+  const last = query.get("follow") === "last";
   return { ...target, expiresAtMs, status: "textReady", review: "b".repeat(64),
-    ...(query.has("follow") && !workspace ? { conversation: query.get("follow") === "last"
-      ? { turn: 8, canFollow: false } : { turn: 1, canFollow: true } } : {}),
+    ...(query.has("follow") && (original || !workspace) ? { conversation: { turn: last ? 8 : 1,
+      canFollow: !last, ...(original ? { original } : {}) } } : {}),
     messages: ["Offline example <b>plain text</b>", "Two public entries matched."] };
 }

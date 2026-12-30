@@ -28,6 +28,7 @@ struct Ready {
     cursor: ActorEventCursor,
     revision: String,
     vault: u64,
+    original: Option<std::sync::Arc<crate::orchestration::acp_document::Original>>,
 }
 
 impl Ready {
@@ -73,6 +74,7 @@ impl Ready {
             cursor,
             revision,
             vault,
+            original: None,
         }
     }
 
@@ -83,6 +85,7 @@ impl Ready {
             session: "local",
             cursor: &self.cursor,
             vault: self.vault,
+            original: self.original.as_ref(),
         }
     }
 

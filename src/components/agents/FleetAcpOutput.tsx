@@ -25,10 +25,24 @@ const messages = {
 
 type Owner = { generation: string; task: OrchestrationTask; epoch: number };
 
+function followMode(capabilities: string[], isolation?: string) {
+  if (!capabilities.includes("acp.textFollowup")) return undefined;
+  const hasContext = capabilities.includes("acp.contextFollowup") && capabilities.includes("acp.document");
+  if (isolation === "windows-lpac-text-v1" || isolation === "macos-wasi-text-v1") {
+    return hasContext ? "document" : "plain";
+  }
+  if (hasContext && capabilities.includes("acp.workspaceSnapshot") && (isolation === "windows-lpac-workspace-v1"
+    || isolation === "macos-wasi-workspace-v1")) return "snapshot";
+}
+
+function matchesMode(follow: ReturnType<typeof followMode>, answer: OfflineAnswer) {
+  const original = answer.conversation?.original;
+  return !!follow && (original ? original.kind === follow : follow !== "snapshot");
+}
+
 export function FleetAcpOutput({ generation, task, epoch }: Owner) {
   const peer = useOrchestrationStore((s) => s.acpV2Peer);
-  const follow = useOrchestrationStore((s) => s.capabilities.includes("acp.textFollowup")
-    && (s.acpV2Peer?.isolation === "windows-lpac-text-v1" || s.acpV2Peer?.isolation === "macos-wasi-text-v1"));
+  const follow = useOrchestrationStore((s) => followMode(s.capabilities, s.acpV2Peer?.isolation));
   const allowed = useOrchestrationStore((s) => s.connected && s.windowLabel === "main"
     && s.generation === generation && s.capabilities.includes("acp.textOutput")
     && s.runs.some((run) => run.id === task.runId && run.state === "active"));
@@ -41,11 +55,15 @@ export function FleetAcpOutput({ generation, task, epoch }: Owner) {
     : null;
 }
 
-type ReviewProps = { follow: boolean; target: OutputTarget; epoch: number; name: string; version: string };
+type ReviewProps = { follow: ReturnType<typeof followMode>; target: OutputTarget; epoch: number; name: string; version: string };
 
 function OutputReview({ target, epoch, name, version, follow }: ReviewProps) {
   const t = useT();
   const [answer, setAnswer] = useState<OfflineAnswer>();
+  const original = answer?.conversation?.original;
+  const originalNotice = original?.kind === "snapshot"
+    ? t("orchestration.followSnapshot", { count: original.files })
+    : original ? t("orchestration.followDocument") : "";
   const [status, setStatus] = useState<keyof typeof messages>();
   const [busy, setBusy] = useState(false);
   const expired = useDeadline(answer?.expiresAtMs);
@@ -66,6 +84,7 @@ function OutputReview({ target, epoch, name, version, follow }: ReviewProps) {
     const actual = outputTarget(fleet.generation, selected, fleet.acpV2Peer);
     return active.current && id === sequence.current && !vault.requiresUnlock && !vault.transitionPending
       && vault.state !== "locked" && vault.securityEpoch === epoch && fleet.connected && fleet.windowLabel === "main"
+      && follow === followMode(fleet.capabilities, fleet.acpV2Peer?.isolation)
       && fleet.capabilities.includes("acp.textOutput") && fleet.acpV2Peer?.name === name
       && fleet.acpV2Peer.version === version && JSON.stringify(actual) === JSON.stringify(target)
       && fleet.runs.some((run) => run.id === target.runId && run.state === "active");
@@ -166,7 +185,7 @@ function OutputReview({ target, epoch, name, version, follow }: ReviewProps) {
     try {
       const reply = await request();
       if (!current(id)) return;
-      if (validOutput(reply, target) && (!reply.conversation || follow)) setAnswer(reply);
+      if (validOutput(reply, target) && (!reply.conversation || matchesMode(follow, reply))) setAnswer(reply);
       else setStatus("unavailable");
     } catch {
       if (current(id)) setStatus("unavailable");
@@ -180,10 +199,8 @@ function OutputReview({ target, epoch, name, version, follow }: ReviewProps) {
 
   function canFollow(draft: FollowDraft) {
     const fleet = useOrchestrationStore.getState();
-    const isolation = fleet.acpV2Peer?.isolation;
-    return follow && answer?.conversation?.canFollow && draft.current() && validFollowUp(draft.text)
-      && fleet.capabilities.includes("acp.textFollowup")
-      && (isolation === "windows-lpac-text-v1" || isolation === "macos-wasi-text-v1");
+    return answer?.conversation?.canFollow && draft.current() && validFollowUp(draft.text)
+      && matchesMode(followMode(fleet.capabilities, fleet.acpV2Peer?.isolation), answer);
   }
 
   async function decide(accepted: boolean | FollowDraft) {
@@ -199,7 +216,7 @@ function OutputReview({ target, epoch, name, version, follow }: ReviewProps) {
         signal: controller.signal, title, confirmLabel: title, danger: true,
         message: draft ? t("orchestration.followQuestion", {
           name, version, task: target.taskId, turn: answer.conversation!.turn + 1,
-        }) + "\n\n" + draft.text : t("orchestration.outputConfirm", { name, version, task: target.taskId }),
+        }) + (originalNotice ? "\n\n" + originalNotice : "") + "\n\n" + draft.text : t("orchestration.outputConfirm", { name, version, task: target.taskId }),
       });
       if (!confirmed || controller.signal.aborted || !current(id) || document.hidden) return;
       if (Date.now() >= answer.expiresAtMs) { discard("expired"); return; }
@@ -210,7 +227,9 @@ function OutputReview({ target, epoch, name, version, follow }: ReviewProps) {
       setBusy(true);
       setAnswer(undefined);
       const action = draft
-        ? { type: "followText", review: answer.review, text: draft.text, confirmed: true }
+        ? original
+          ? { type: "followContext", review: answer.review, text: draft.text, confirmed: true, useOriginal: true, original }
+          : { type: "followText", review: answer.review, text: draft.text, confirmed: true }
         : { type: "reportText", review: answer.review, confirmed: true, accepted };
       const reply = await invoke(command, { request: { ...target, action } });
       if (!current(id)) return;
@@ -252,6 +271,7 @@ function OutputReview({ target, epoch, name, version, follow }: ReviewProps) {
       {answer.conversation && <p data-testid="fleet-follow-turn">
         {t("orchestration.followTurn", { turn: answer.conversation.turn })}
       </p>}
+      {originalNotice && <p data-testid="fleet-follow-original">{originalNotice}</p>}
       <ol data-testid="fleet-output-text" className="max-h-64 space-y-2 overflow-auto rounded bg-[var(--taomni-bg)] p-2"
         tabIndex={0} aria-label={t("orchestration.outputTitle")}>
         {answer.messages.map((text, i) =>
@@ -266,7 +286,7 @@ function OutputReview({ target, epoch, name, version, follow }: ReviewProps) {
         </Button>
       </div>
       {follow && answer.conversation && (answer.conversation.canFollow
-        ? <FleetAcpFollowUp key={answer.review} decide={decide} />
+        ? <FleetAcpFollowUp key={answer.review} decide={decide} original={original} />
         : <p data-testid="fleet-follow-limit">{t("orchestration.followLimit")}</p>)}
     </>}
   </fieldset>;

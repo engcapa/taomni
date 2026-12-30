@@ -11,9 +11,11 @@ export type OutputTarget = {
   peerRef: string;
 };
 
+export type OriginalInput = { kind: "snapshot" | "document"; files: number; release: string };
+
 export type OfflineAnswer = OutputTarget & {
   status: "textReady";
-  conversation?: { turn: number; canFollow: boolean };
+  conversation?: { turn: number; canFollow: boolean; original?: OriginalInput };
   messages: string[];
   expiresAtMs: number;
   review: string;
@@ -40,9 +42,26 @@ function matches(value: unknown, target: OutputTarget, extra: string[]): value i
     && extra.every((key) => Object.hasOwn(value, key));
 }
 
+function originalInput(value: unknown): value is OriginalInput {
+  if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length !== 3
+    || !["kind", "files", "release"].every((field) => Object.hasOwn(value, field))) return false;
+  const { kind, files, release } = value as OriginalInput;
+  return typeof release === "string" && /^[0-9a-f]{64}$/.test(release) && !/^0+$/.test(release)
+    && Number.isSafeInteger(files) && (kind === "document" ? files === 1 : kind === "snapshot" && files >= 2 && files <= 8);
+}
+
+function sameOriginal(item: unknown, initial?: OriginalInput) {
+  if (initial === undefined) return item === undefined;
+  return originalInput(initial) && originalInput(item) && initial.release === item.release
+    && initial.kind === item.kind && initial.files === item.files;
+}
+
 function conversation(value: unknown): boolean {
-  if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length !== 2
+  if (!value || typeof value !== "object" || Array.isArray(value)
     || !Object.hasOwn(value, "turn") || !Object.hasOwn(value, "canFollow")) return false;
+  const attached = Object.hasOwn(value, "original");
+  if (Object.keys(value).length !== (attached ? 3 : 2)
+    || (attached && !originalInput((value as { original?: unknown }).original))) return false;
   const { turn, canFollow } = value as NonNullable<OfflineAnswer["conversation"]>;
   return Number.isInteger(turn) && turn > 0 && turn <= 8 && typeof canFollow === "boolean" && (!canFollow || turn < 8);
 }
@@ -55,7 +74,10 @@ export function validFollowUp(value: string) {
 }
 
 export function queuedFollowUp(value: unknown, answer: OfflineAnswer, now = Date.now()) {
-  return answer.conversation?.canFollow === true && matches(value, answer, ["status", "review", "turn", "expiresAtMs"])
+  const original = answer.conversation?.original;
+  const required = ["status", "review", "turn", "expiresAtMs"];
+  if (original) required.push("original");
+  return answer.conversation?.canFollow === true && matches(value, answer, required) && sameOriginal(value.original, original)
     && value.status === "followQueued" && value.review === answer.review && value.turn === answer.conversation.turn + 1
     && typeof value.expiresAtMs === "number" && Number.isSafeInteger(value.expiresAtMs) && value.expiresAtMs > now
     && value.expiresAtMs <= Math.min(answer.expiresAtMs, now + 120_000);
@@ -83,6 +105,7 @@ export function validOutput(value: unknown, target: OutputTarget, now = Date.now
 export function sameOutput(value: unknown, answer: OfflineAnswer): boolean {
   return validOutput(value, answer) && value.review === answer.review && value.expiresAtMs === answer.expiresAtMs
     && value.conversation?.turn === answer.conversation?.turn && value.conversation?.canFollow === answer.conversation?.canFollow
+    && sameOriginal(value.conversation?.original, answer.conversation?.original)
     && value.messages.length === answer.messages.length && value.messages.every((text, i) => text === answer.messages[i]);
 }
 

@@ -102,6 +102,7 @@ pub(in crate::orchestration::acp_actor) fn execute_live(
         claim,
         pin,
         vault,
+        original: actor.initial_material.get(),
         cursor: &worker.event_cursor,
         session: state.session_id.as_deref().ok_or_else(denied)?,
     };
@@ -118,7 +119,7 @@ pub(in crate::orchestration::acp_actor) fn execute_live(
             check()?;
             view
         }
-        Action::FollowText { .. } => {
+        Action::FollowText { .. } | Action::FollowContext { .. } => {
             let (receipt, pending) = owner.commit_admitted(COMMAND, vault, |store| {
                 check()?;
                 let approved = state

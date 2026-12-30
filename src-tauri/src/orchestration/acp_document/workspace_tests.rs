@@ -475,3 +475,60 @@ fn r421_expired_local_authority_cannot_downgrade_or_survive_backup() {
         .unwrap();
     assert_eq!(n, 0);
 }
+
+#[test]
+fn r686_the_first_group_receipt_is_produced_only_after_one_complete_snapshot_grant() {
+    for mode in [MODE, "macos-wasi-workspace-v1"] {
+        for release in [false, true] {
+            let t = Test::mode(mode);
+            fs::write(t.root.join(OTHER), CODE).unwrap();
+            let c = active(&t);
+            let (input, _) = t.build(&c).unwrap();
+            let mut calls = 0;
+            let live = AtomicBool::new(true);
+            let result = input.commit_recorded(
+                &t.owner,
+                &live,
+                Some(&mut || {
+                    calls += 1;
+                    release
+                }),
+            );
+            assert_eq!(calls, 1);
+            assert_eq!(result.is_ok(), release);
+            assert!(
+                input
+                    .commit_recorded(
+                        &t.owner,
+                        &live,
+                        Some(&mut || panic!("no second publication"))
+                    )
+                    .is_err()
+            );
+            if let Ok(initial) = result {
+                let evidence = json!(initial.evidence);
+                assert_eq!(evidence["kind"], "snapshot");
+                assert_eq!(evidence["files"], 2);
+                assert_eq!(evidence.as_object().unwrap().len(), 3);
+                for name in [
+                    NAME,
+                    OTHER,
+                    "public excerpt",
+                    "fn greet",
+                    "project",
+                    "descriptor",
+                ] {
+                    assert!(!evidence.to_string().contains(name));
+                }
+                fs::remove_file(t.root.join(OTHER)).unwrap();
+                let store = t.owner.store_guard().unwrap();
+                assert!(initial.current(&store, &t.owner, &c, &t.pin));
+                store
+                    .conn
+                    .execute("DELETE FROM settings WHERE key=?1", [key(&t.task)])
+                    .unwrap();
+                assert!(!initial.current(&store, &t.owner, &c, &t.pin));
+            }
+        }
+    }
+}

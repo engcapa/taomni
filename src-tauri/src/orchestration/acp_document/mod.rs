@@ -1,6 +1,8 @@
 //! Optional, one-shot public inputs for offline ACP v2. The native picker
 //! selects one inline document or an independently pinned snapshot.
 //! No original workspace path or handle is delivered to the worker.
+mod context;
+pub(in crate::orchestration) use context::{Evidence, Original};
 mod release;
 mod source;
 mod workspace;

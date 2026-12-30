@@ -18616,6 +18616,14 @@ controls:
   selector: '[data-testid="fleet-sub-reload"]'
   kind: interactive
   optional: true
+- id: fleet-follow-original
+  selector: '[data-testid="fleet-follow-original"]'
+  kind: display
+  optional: true
+- id: fleet-follow-reuse
+  selector: '[data-testid="fleet-follow-reuse"]'
+  kind: interactive
+  optional: true
 - id: fleet-follow-turn
   selector: '[data-testid="fleet-follow-turn"]'
   kind: display
@@ -20904,6 +20912,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R686–R690 的 TC-AGENT-168 逐轮核实原公开文档或已交付的只读快照，区分沿用原内容和发送新提示，验证撤回、草稿失效、未证实投递及最后一轮。真实 LPAC、WASI、受管进程与退出需托管验证。
 
 R681–R685 的 TC-AGENT-167 核对 Windows 未提交日志中现用主库已替换的独立离线说明，复核原清单顺序、逐库伴随文件和单个 Agent 编号权限保护。真实 NTFS、用户历史、CLI 和正常重启回滚需另取托管证据。
 

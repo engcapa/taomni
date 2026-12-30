@@ -113,6 +113,8 @@ export function subscriptionFixture(
       ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "document.proposals", ...(directory ? ["fs.list"] : []), ...(branches ? ["git.list_branches"] : []),
         ...(output ? ["acp.textOutput"] : []),
         ...(output && new URLSearchParams(location.search).has("follow") ? ["acp.textFollowup"] : []),
+        ...(output && new URLSearchParams(location.search).has("original")
+          ? ["acp.contextFollowup", "acp.document", ...(workspace ? ["acp.workspaceSnapshot"] : [])] : []),
         ...(prChecks ? ["pr.checks"] : []),
         ...(prChecks && new URLSearchParams(location.search).get("prRefresh") === "1"
           ? ["pr.refresh", ...(new URLSearchParams(location.search).get("feedback") === "1" ? ["pr.feedback"] : []),

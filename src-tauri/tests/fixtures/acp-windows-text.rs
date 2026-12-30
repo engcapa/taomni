@@ -125,8 +125,18 @@ fn main() {
         .split('"')
         .next()
         .unwrap();
-    let follow = argument.ends_with(" public-follow");
-    let port: u16 = if follow {
+    let context = argument.contains(" context-follow ");
+    let follow = context || argument.ends_with(" public-follow");
+    let port: u16 = if context {
+        assert!(attached || workspace);
+        argument
+            .strip_suffix(if workspace {
+                " context-follow attach-workspace"
+            } else {
+                " context-follow attach-sample"
+            })
+            .unwrap()
+    } else if follow {
         argument.strip_suffix(" public-follow").unwrap()
     } else if workspace {
         argument.strip_suffix(" attach-workspace").unwrap()
@@ -176,6 +186,20 @@ fn main() {
     if follow {
         let next = receive("session/prompt", 4);
         assert!(next.contains(r#""id":4"#));
+        assert_eq!(next.matches(r#""text":"#).count(), 1);
+        for hidden in [
+            "releaseAuthorized",
+            "review-only-qa",
+            "public QA text",
+            "changed after first release",
+            "pub const QA",
+            "chosen-source-qa",
+            "reviewed-workspace.json",
+            "descriptor",
+            "private unselected text",
+        ] {
+            assert!(!next.contains(hidden));
+        }
         assert!(next.contains(r#""sessionId":"root""#));
         assert!(next.contains(r#""text":"Now compare the headings""#));
         assert!(

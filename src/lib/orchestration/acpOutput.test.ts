@@ -104,3 +104,34 @@ it("restricts the new prompt independently of the answer and counts UTF-8 bytes"
     expect(validFollowUp(value)).toBe(false);
   }
 });
+
+it("requires one immutable disclosure across the answer, polling and a context follow-up receipt", () => {
+  const original = { kind: "snapshot" as const, files: 2, release: "a".repeat(64) };
+  const view = { ...answer(), conversation: { turn: 2, canFollow: true, original } };
+  const now = Date.now();
+  const receipt = { ...target, status: "followQueued", review, turn: 3, expiresAtMs: now + 120000, original };
+  expect(validOutput(view, target, now)).toBe(true);
+  expect(sameOutput(view, view)).toBe(true);
+  expect(queuedFollowUp(receipt, view, now)).toBe(true);
+  const plain = { ...view, conversation: { turn: 2, canFollow: true } };
+  expect(sameOutput(view, plain)).toBe(false);
+  expect(sameOutput(plain, view)).toBe(false);
+  expect(queuedFollowUp(receipt, plain, now)).toBe(false);
+  const { original: _removed, ...ordinary } = receipt;
+  expect(queuedFollowUp(ordinary, view, now)).toBe(false);
+  for (const change of [
+    { release: "" }, { release: "0".repeat(64) }, { release: "G".repeat(64) }, { kind: "document" }, { kind: "unknown" },
+    { files: 0 }, { files: 1 }, { files: "3" }, { files: 2.5 }, { files: 9 }, { path: "unrelated" }, { text: "private" },
+  ]) {
+    const invalid = { ...original, ...change };
+    expect(validOutput({ ...view, conversation: { ...view.conversation, original: invalid } }, target)).toBe(false);
+    expect(queuedFollowUp({ ...receipt, original: invalid }, view, now)).toBe(false);
+  }
+  for (const changed of [{ ...original, files: 8 }, { ...original, release: "d".repeat(64) },
+    { ...original, kind: "document" as const, files: 1 }]) {
+    const fresh = { ...view, conversation: { ...view.conversation, original: changed } };
+    expect(validOutput(fresh, target)).toBe(true);
+    expect(sameOutput(fresh, view)).toBe(false);
+    expect(queuedFollowUp({ ...receipt, original: changed }, view, now)).toBe(false);
+  }
+});

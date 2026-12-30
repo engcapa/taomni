@@ -351,3 +351,113 @@ it.each(["later", "unconfirmed", "rejected"])("marks delivery unknown for a %s r
   absent(accept);
   absent(read);
 });
+
+const reuse = "fleet-follow-reuse";
+const originalNotice = "fleet-follow-original";
+const attached = "acp-text&original=1&follow=1";
+const grouped = "acp-macos&workspace=1&original=1&follow=1";
+const contextCalls = () => calls().filter(([, args]) => args.request.action.type === "followContext");
+const evidence = { kind: "document", files: 1, release: "c".repeat(64) };
+
+async function reviewOriginal(mode = attached) {
+  await view(mode);
+  edit(nextPrompt);
+  click(reuse);
+  click(followCheck);
+  el(followSend).focus();
+  click(followSend);
+  await screen.findByTestId(confirm);
+}
+
+it.each([attached, grouped, "acp-text&workspace=1&original=1&follow=1", "acp-macos&original=1&follow=1"])(
+  "checks approval of the original content separately from public text in %s", async (mode) => {
+    const snapshot = mode.includes("workspace");
+    await view(mode);
+    const hint = snapshot ? "snapshot of 3 public files" : "one public document";
+    expect(el(originalNotice)).toHaveTextContent(hint);
+    expect(el(reuse)).toBeDisabled();
+    edit(nextPrompt);
+    click(followCheck);
+    expect(el(followSend)).toBeDisabled();
+    click(reuse);
+    expect(el(followSend)).toBeEnabled();
+    edit(nextPrompt + " again");
+    expect(el(reuse)).not.toBeChecked();
+    expect(el(followCheck)).not.toBeChecked();
+    click(reuse);
+    expect(el(followSend)).toBeDisabled();
+    click(followCheck);
+    el(followSend).focus();
+    click(followSend);
+    expect(await screen.findByTestId("confirm-dialog-message")).toHaveTextContent(hint);
+    expect(el("confirm-dialog-message")).toHaveTextContent(nextPrompt + " again");
+    expect(el("confirm-dialog-message")).not.toHaveTextContent(message);
+    await act(async () => { click("confirm-dialog-cancel"); });
+    await waitFor(() => expect(el(followSend)).toHaveFocus());
+    expect(contextCalls()).toHaveLength(0);
+    click(followSend);
+    await screen.findByTestId(confirm);
+    await act(async () => { click(confirm); });
+    expect(contextCalls().map(([, args]) => args.request.action)).toEqual([{
+      type: "followContext", text: nextPrompt + " again", review, confirmed: true, useOriginal: true,
+      original: snapshot ? { ...evidence, kind: "snapshot", files: 3 } : evidence,
+    }]);
+    expect(submit()).toHaveLength(0);
+    expect(follows()).toHaveLength(0);
+    expect(el(status)).toHaveTextContent("uncertain");
+    expect(invoke.mock.calls.every(([name]) => name !== "orchestration_acp_document")).toBe(true);
+    expect(JSON.stringify(fleet.getState())).not.toContain(evidence.release);
+    absent(originalNotice);
+    absent(followText);
+  });
+
+it.each(["queued", "missing", "replaced"])("checks the %s receipt for the same original context", async (fault) => {
+  await reviewOriginal();
+  invoke.mockResolvedValueOnce({ ...target, review, status: "followQueued", turn: 2, expiresAtMs: Date.now() + 60000,
+    ...(fault === "missing" ? {} : { original: fault === "queued" ? evidence : { ...evidence, release: "a".repeat(64) } }) });
+  await act(async () => { click(confirm); });
+  expect(el(status)).toHaveTextContent(fault === "queued" ? "Follow-up queued" : "uncertain");
+  absent(originalNotice);
+  expect(contextCalls()).toHaveLength(1);
+});
+
+it.each(["acp.contextFollowup", "acp.document", "acp.workspaceSnapshot"])("withdraws the original snapshot decision without %s", async (capability) => {
+  await reviewOriginal(grouped);
+  const previous = fleet.getState().capabilities;
+  act(() => fleet.setState({ capabilities: previous.filter((key) => key !== capability) }));
+  absent(confirm);
+  absent(followText);
+  absent(originalNotice);
+  expect(contextCalls()).toHaveLength(0);
+});
+
+it("withdraws a disclosure if a poll substitutes a different release with the same answer", async () => {
+  await open(attached);
+  vi.useFakeTimers();
+  const first = reply({ conversation: { turn: 1, canFollow: true, original: evidence } });
+  invoke.mockResolvedValueOnce(first);
+  await act(async () => { refresh(); });
+  edit(nextPrompt);
+  click(followCheck);
+  click(reuse);
+  click(followSend);
+  expect(el(confirm)).toBeEnabled();
+  invoke.mockResolvedValueOnce({ ...first, conversation: { turn: 1, canFollow: true,
+    original: { ...evidence, release: "1".repeat(64) } } });
+  await act(async () => { await vi.advanceTimersByTimeAsync(2100); });
+  absent(confirm);
+  absent(originalNotice);
+  absent(followText);
+  expect(contextCalls()).toHaveLength(0);
+});
+
+it("keeps the final answer and its original disclosure readable without a ninth turn", async () => {
+  await view(grouped.replace("follow=1", "follow=last"));
+  expect(el(originalNotice)).toHaveTextContent("3 public files");
+  expect(el(accept)).toBeEnabled();
+  expect(el(fail)).toBeEnabled();
+  absent(reuse);
+  absent(followText);
+  act(() => setLocale("zh-CN"));
+  expect(el(originalNotice)).toHaveTextContent("3 份公开文件");
+});

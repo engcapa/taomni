@@ -81,7 +81,27 @@ async fn orchestration_native_offline_follow_up_uses_the_same_process_and_fresh_
     scenario(&pin.name, false, false, Some(true)).await;
 }
 
+#[tokio::test]
+#[ignore = "requires the installed offline worker and real reviewed public attachment"]
+async fn orchestration_native_offline_document_context_preserves_the_original_turn() {
+    let pin = Pin::configured().unwrap();
+    assert!(!pin.workspace_snapshot());
+    trial(&pin.name, true, false, Some(true), true).await;
+}
+
+#[tokio::test]
+#[ignore = "requires the original physical snapshot and real rotated worker lease"]
+async fn orchestration_native_offline_snapshot_context_preserves_the_original_turn() {
+    let pin = Pin::configured().unwrap();
+    assert!(pin.workspace_snapshot());
+    trial(&pin.name, true, false, Some(true), true).await;
+}
+
 async fn scenario(name: &str, with_document: bool, revoke: bool, report: Option<bool>) {
+    trial(name, with_document, revoke, report, false).await;
+}
+
+async fn trial(name: &str, with_document: bool, revoke: bool, report: Option<bool>, context: bool) {
     if revoke {
         assert!(with_document && Pin::configured().unwrap().workspace_snapshot());
     }
@@ -107,8 +127,11 @@ async fn scenario(name: &str, with_document: bool, revoke: bool, report: Option<
     };
     #[cfg(target_os = "macos")]
     let objective = "approved example".to_owned();
-    let follow = report.is_some() && !peer.workspace_snapshot();
-    let objective = if follow {
+    let follow = context || (report.is_some() && !peer.workspace_snapshot());
+    let objective = if context {
+        assert!(with_document && report.is_some() && !revoke);
+        format!("{objective} context-follow")
+    } else if follow {
         format!("{objective} public-follow")
     } else {
         objective
@@ -397,11 +420,40 @@ async fn scenario(name: &str, with_document: bool, revoke: bool, report: Option<
         assert!(!result.to_string().contains("removed content"));
         assert!(!result.to_string().contains("hidden thought"));
         let result = if follow {
-            let action = json!({"type":"followText","review":result["review"],"text":"Now compare the headings","confirmed":true});
+            let mut action = json!({"type":"followText","review":result["review"],"text":"Now compare the headings","confirmed":true});
+            if context {
+                let origin = &result["conversation"]["original"];
+                let (kind, files) = if peer.workspace_snapshot() {
+                    ("snapshot", 2)
+                } else {
+                    ("document", 1)
+                };
+                assert_eq!(origin["files"], files);
+                assert_eq!(origin["kind"], kind);
+                assert_eq!(origin["release"].as_str().unwrap().len(), 64);
+                assert!(review("main", action.clone()).is_err());
+                action["type"] = json!("followContext");
+                action["original"] = origin.clone();
+                action["useOriginal"] = json!(false);
+                assert!(review("main", action.clone()).is_err());
+                action["useOriginal"] = json!(true);
+                let mut wrong = action.clone();
+                wrong["original"]["release"] = json!("0".repeat(64));
+                assert!(review("main", wrong).is_err());
+                // The worker must not receive a new version or a new grant.
+                std::fs::write(
+                    project.join("review-only-qa.txt"),
+                    "changed after first release",
+                )
+                .unwrap();
+            }
             assert!(review("detached", action.clone()).is_err());
             let queued = review("main", action.clone()).unwrap();
             assert_eq!(queued["status"], "followQueued");
             assert_eq!(queued["turn"], 2);
+            if context {
+                assert_eq!(queued["original"], action["original"]);
+            }
             assert!(!queued.to_string().contains("Now compare"));
             assert!(review("main", action.clone()).is_err());
             assert!(review("main", json!({"type":"readText"})).is_err());
@@ -452,7 +504,32 @@ async fn scenario(name: &str, with_document: bool, revoke: bool, report: Option<
             .unwrap();
             assert_eq!(owner.store_guard().unwrap().active_slot_count().unwrap(), 0);
             let view = review("main", json!({"type":"readText"})).unwrap();
-            assert_eq!(view["conversation"], json!({"turn":2,"canFollow":true}));
+            let mut expected = json!({"turn":2,"canFollow":true});
+            if context {
+                expected["original"] = action["original"].clone();
+                let count: u32 = owner
+                    .store_guard()
+                    .unwrap()
+                    .conn
+                    .query_row(
+                        "SELECT COUNT(*) FROM events WHERE event_type='dispatch.acp_document'
+                      AND entity_id=?1 AND revision=1",
+                        [&dispatch.dispatch_id],
+                        |r| r.get(0),
+                    )
+                    .unwrap();
+                assert_eq!(count, 1);
+                #[cfg(windows)]
+                if peer.windows_workspace() {
+                    let text =
+                        std::fs::read_to_string(stage.join("reviewed-workspace.json")).unwrap();
+                    assert!(
+                        text.contains("public QA text 文字")
+                            && !text.contains("changed after first release")
+                    );
+                }
+            }
+            assert_eq!(view["conversation"], expected);
             assert_eq!(view["messages"], json!(["Only the new answer"]));
             assert_ne!(view["review"], result["review"]);
             assert!(review("main", action).is_err());

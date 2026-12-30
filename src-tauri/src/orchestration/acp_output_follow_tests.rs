@@ -510,3 +510,6 @@ async fn r646_workspace_or_strict_turns_can_be_reviewed_but_cannot_enter_the_tex
         assert_eq!(counts(&ready), (0, 0));
     }
 }
+
+#[path = "acp_output_context_tests.rs"]
+mod original;

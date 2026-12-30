@@ -60,9 +60,22 @@ pub(crate) struct History {
     grant: String,
     vault: u64,
     decisions: Vec<Decision>,
+    original: Option<Arc<acp_document::Original>>,
 }
 
 impl History {
+    // The dispatch ledger cannot recreate this process-owned reference.
+    pub(in crate::orchestration::acp_actor) fn same_process_input(
+        &self,
+        original: Option<&Arc<acp_document::Original>>,
+    ) -> bool {
+        match (&self.original, original) {
+            (None, None) => true,
+            (Some(active), Some(current)) => Arc::ptr_eq(active, current),
+            _ => false,
+        }
+    }
+
     pub(crate) fn observed(&self, id: &str) -> bool {
         self.decisions
             .iter()
@@ -85,7 +98,8 @@ impl History {
             self.peer,
             self.grant,
             self.vault,
-            &self.decisions[..count]
+            &self.decisions[..count],
+            self.original.as_ref().map(|item| &item.evidence)
         ]);
         json!({"turn":count+1,"binding":hex::encode(Sha256::digest(data.to_string()))}).to_string()
     }
@@ -113,7 +127,7 @@ impl History {
             || self.peer != pin.binding()
             || self.grant != grant
             || self.session != session
-            || !eligible(s, pin, claim)?
+            || !eligible(s, owner, pin, claim, self.original.as_ref())?
         {
             return Err(denied());
         }
@@ -188,9 +202,21 @@ impl History {
     }
 }
 
-fn eligible(s: &OrchestrationStore, pin: &Pin, c: &ClaimedDispatch) -> Result<bool> {
-    if !pin.text_only() || pin.workspace_snapshot() || acp_document::bound(s, &c.task_id)?.is_some()
-    {
+fn eligible(
+    s: &OrchestrationStore,
+    owner: &OrchestrationService,
+    pin: &Pin,
+    c: &ClaimedDispatch,
+    original: Option<&Arc<acp_document::Original>>,
+) -> Result<bool> {
+    if !pin.text_only() {
+        return Ok(false);
+    }
+    let valid = match original {
+        Some(item) => item.current(s, owner, c, pin),
+        None => !pin.workspace_snapshot() && acp_document::bound(s, &c.task_id)?.is_none(),
+    };
+    if !valid {
         return Ok(false);
     }
     s.conn
@@ -247,8 +273,14 @@ impl Staged {
 }
 
 impl Source<'_> {
-    pub(super) fn may_continue(&self, s: &OrchestrationStore) -> Result<bool> {
-        if self.claim.epoch >= MAX_TURNS || !eligible(s, self.pin, self.claim)? {
+    pub(super) fn may_continue(
+        &self,
+        s: &OrchestrationStore,
+        owner: &OrchestrationService,
+    ) -> Result<bool> {
+        if self.claim.epoch >= MAX_TURNS
+            || !eligible(s, owner, self.pin, self.claim, self.original)?
+        {
             return Ok(false);
         }
         s.conn
@@ -268,20 +300,33 @@ impl Source<'_> {
         request: &Request,
         answer: Complete<'_>,
     ) -> Result<(Value, Staged)> {
-        let Action::FollowText {
-            review,
-            text,
-            confirmed: true,
-        } = &request.action
-        else {
-            return Err(denied());
+        let (review, text) = match (self.original, &request.action) {
+            (
+                None,
+                Action::FollowText {
+                    review,
+                    text,
+                    confirmed: true,
+                },
+            ) => (review, text),
+            (
+                Some(item),
+                Action::FollowContext {
+                    review,
+                    text,
+                    confirmed: true,
+                    use_original: true,
+                    original,
+                },
+            ) if &item.evidence == original => (review, text),
+            _ => return Err(denied()),
         };
         if s.conn.is_autocommit()
             || !valid(text)
             || answer.parts.is_empty()
             || answer.ids.is_empty()
             || self.ticket(s, owner, window, request, &answer)? != *review
-            || !self.may_continue(s)?
+            || !self.may_continue(s, owner)?
         {
             return Err(denied());
         }
@@ -304,6 +349,7 @@ impl Source<'_> {
                 grant: grant_lineage::dispatch_binding(s, &c.run_id, &c.dispatch_id, now)?,
                 vault: self.vault,
                 decisions: Vec::new(),
+                original: self.original.cloned(),
             }
         };
         history.decisions.push(Decision {
@@ -352,10 +398,14 @@ impl Source<'_> {
         if Instant::now() >= deadline || now_ms() >= expires {
             return Err(denied());
         }
-        Ok((
-            json!({"generation":request.generation,"runId":c.run_id,"taskId":c.task_id,
+        let mut receipt = json!({"generation":request.generation,"runId":c.run_id,"taskId":c.task_id,
             "dispatchId":c.dispatch_id,"revision":request.revision,"peerRef":request.peer_ref,
-            "status":"followQueued","turn":epoch,"review":review,"expiresAtMs":expires}),
+            "status":"followQueued","turn":epoch,"review":review,"expiresAtMs":expires});
+        if let Some(origin) = self.original {
+            receipt["original"] = json!(origin.evidence);
+        }
+        Ok((
+            receipt,
             Staged {
                 history: Arc::new(history),
                 text: prompt,
@@ -378,6 +428,9 @@ impl Source<'_> {
             Some(history) => {
                 let grant =
                     grant_lineage::dispatch_binding(s, &c.run_id, &c.dispatch_id, now_ms())?;
+                if !history.same_process_input(self.original) {
+                    return Err(denied());
+                }
                 history.verify(s, owner, c, self.pin, self.session, &grant)?;
                 self.cursor
                     .ended_conversation(self.session, history.previous(), turn)
