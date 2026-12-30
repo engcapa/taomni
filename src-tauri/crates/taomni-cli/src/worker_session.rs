@@ -17,6 +17,8 @@ mod listing;
 mod object_fields;
 mod release;
 use language::{DEFINITION, REFERENCES, RENAME};
+mod workbook;
+use workbook::CELLS;
 mod notes;
 use notes::{NOTE_READ, NOTE_SEARCH};
 
@@ -97,6 +99,7 @@ pub(super) fn parse(
         ("test-result", Some(id)) => json!({"action":TEST,"operationId":id}),
         ("ssh-revision", Some(id)) => json!({"action":REVISION,"operationId":id}),
         ("notes-search", Some(id)) => json!({"action":NOTE_SEARCH,"operationId":id}),
+        ("workbook-cells", Some(id)) => json!({"action":CELLS,"operationId":id}),
         ("notes-read", Some(id)) => json!({"action":NOTE_READ,"operationId":id}),
         ("object-list", Some(id)) => json!({"action":OBJECT_LIST,"operationId":id}),
         ("object-size", Some(id)) => json!({"action":OBJECT_SIZE,"operationId":id}),
@@ -148,6 +151,7 @@ pub(super) fn expected(params: &Value) -> Option<Value> {
                 | OBJECT_SIZE
                 | OBJECT_VERIFY
                 | OBJECT_FIELDS
+                | CELLS
                 | NOTE_READ
                 | NOTE_SEARCH
                 | CHAT
@@ -201,6 +205,7 @@ fn status(item: &Value) -> bool {
                     | OBJECT_SIZE
                     | OBJECT_VERIFY
                     | OBJECT_FIELDS
+                    | CELLS
                     | NOTE_READ
                     | NOTE_SEARCH
                     | CHAT
@@ -236,6 +241,7 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
         Some("session.get") => status(body) && expected["operationId"] == body["operationId"],
         Some(CHAT) => chat::valid(expected, body),
         Some(SNAPSHOT | FOLLOW) => web::valid(expected, body),
+        Some(CELLS) => workbook::valid(expected, body),
         Some(NOTE_READ | NOTE_SEARCH) => notes::valid(expected, body),
         Some(DEFINITION | REFERENCES | RENAME) => language::valid(expected, body),
         Some(RELEASE) => release::valid(expected, body),

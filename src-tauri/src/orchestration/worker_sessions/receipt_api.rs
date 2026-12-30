@@ -89,6 +89,24 @@ impl Request {
     pub(super) fn apply(self, owner: &Arc<OrchestrationService>, vault: u64) -> Result<Value> {
         self.apply_for(owner, vault, COMMAND)
     }
+    pub(super) fn workbook_control(
+        generation: String,
+        task_id: String,
+        dispatch_id: Option<String>,
+        cancel: Option<String>,
+    ) -> Self {
+        let command = match cancel {
+            Some(operation_id) => Command::Cancel { operation_id },
+            None => Command::History {},
+        };
+        Self {
+            generation,
+            task_id,
+            dispatch_id,
+            command,
+        }
+    }
+
     pub(super) fn apply_for(
         self,
         owner: &Arc<OrchestrationService>,
@@ -198,6 +216,10 @@ impl Request {
                 let access = access()?;
                 let input = chat::Input::capture(owner, &access, &model_id, prompt)?;
                 approve(access, Resource::Chat(Box::new(input)))?
+            }
+            Command::History {} if endpoint == WORKBOOK => {
+                let store = owner.store_guard()?;
+                json!({"status":"history","items":receipts::matching_history(&store,task,[CELLS])?})
             }
             Command::History {} if endpoint == NOTES => {
                 let store = owner.store_guard()?;

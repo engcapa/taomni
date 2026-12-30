@@ -18,6 +18,7 @@ impl Drop for Column {
 }
 
 pub(super) enum Projection {
+    Workbook([u8; 32]),
     #[cfg(target_os = "linux")]
     Chat(super::chat::Answer),
     #[cfg(target_os = "linux")]

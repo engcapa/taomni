@@ -727,6 +727,7 @@ pub(super) fn handles(command: &str) -> bool {
             | "orchestration_local_workbook"
             | "orchestration_private_availability"
             | "orchestration_note_session"
+            | "orchestration_workbook_session"
             | "orchestration_workspace_job"
             | "orchestration_document_history"
             | "orchestration_document_recover"
@@ -766,6 +767,7 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::commands::orchestration::workbook::orchestration_local_workbook,
         crate::commands::orchestration::orchestration_private_availability,
         crate::commands::orchestration::sessions::orchestration_note_session,
+        crate::commands::orchestration::sessions::orchestration_workbook_session,
         crate::commands::orchestration::sessions::orchestration_workspace_job,
         crate::commands::orchestration::orchestration_document_history,
         crate::commands::orchestration::orchestration_document_recover,

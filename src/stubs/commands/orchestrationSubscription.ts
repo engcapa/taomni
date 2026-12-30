@@ -62,10 +62,11 @@ export function subscriptionFixture(
   const link = fixture === "public-link";
   const document = link || fixture === "public-document";
   const localChat = fixture === "local-chat";
+  const publicBook = fixture === "public-workbook";
   const notes = fixture === "note-session";
   const language = fixture === "language-job";
   const projectJob = fixture === "workspace-job" && !!new URLSearchParams(location.search).get("projectInputs");
-  const job = fixture === "workspace-job" || notes || localChat || document || language;
+  const job = fixture === "workspace-job" || publicBook || notes || localChat || document || language;
   const pgIndexes = fixture === "postgres-indexes";
   const mysqlIndexes = fixture === "mysql-indexes";
   const mysql = fixture === "mysql-session";
@@ -199,6 +200,7 @@ export function subscriptionFixture(
           : link ? "browser.click"
           : document ? "browser.snapshot"
           : localChat ? "llm.chat"
+          : publicBook ? "viewer.read_public_xlsx"
           : notes ? (task.id === "T-141" ? "notes.search" : "notes.read")
           : projectJob ? (task.id === "T-141" ? "workspace.build_project" : "workspace.test_project")
           : task.id === "T-141" ? "workspace.build" : "workspace.test"],
@@ -305,6 +307,7 @@ export function subscriptionFixture(
       wslInventory: fixture === "wsl-list",
       ...(language ? { workspaceActions: ["lsp.definition", "lsp.references", "lsp.rename"] }
         : document ? { publicDocuments: true, publicLinks: link }
+        : publicBook ? { publicWorkbook: true }
         : localChat ? { localChat: true } : notes ? { publicNotes: true } : job ? { workspaceActions: projectJob
           ? ["workspace.build_project", "workspace.test_project"] : ["workspace.build", "workspace.test"] } : {}),
       ...(databaseReview ? { objectFields, objectList: storage, objectSize: storage, objectVerify: storage, sshRevision: remote, sftpVerify: remote, sftpRelease, hbaseFlag: hbase, postgresMetadata: !hbase && !redis && !counters && !remote && !storage, postgresIndexes: pgIndexes || mysqlIndexes,

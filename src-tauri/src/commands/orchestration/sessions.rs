@@ -2,6 +2,18 @@
 use super::{AppState, State, WebviewWindow};
 
 #[tauri::command]
+pub(crate) async fn orchestration_workbook_session(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    request: crate::orchestration::worker_sessions::workbook::Request,
+) -> Result<serde_json::Value, String> {
+    let owner = state.core.orchestration.service().clone();
+    crate::orchestration::worker_sessions::workbook::execute(owner, window, request)
+        .await
+        .map_err(|_| "orch.error.sessionReadUnavailable".into())
+}
+
+#[tauri::command]
 pub(crate) async fn orchestration_database_session(
     window: WebviewWindow,
     state: State<'_, AppState>,

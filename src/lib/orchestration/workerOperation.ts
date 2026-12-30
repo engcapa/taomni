@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 
-type Endpoint = "orchestration_browser_session" | "orchestration_local_chat" | "orchestration_note_session" | "orchestration_storage_session" | "orchestration_remote_session" | "orchestration_database_session" | "orchestration_workspace_job";
+type Endpoint = "orchestration_workbook_session" | "orchestration_browser_session" | "orchestration_local_chat" | "orchestration_note_session" | "orchestration_storage_session" | "orchestration_remote_session" | "orchestration_database_session" | "orchestration_workspace_job";
 export interface OperationBinding {
   generation: string;
   taskId: string;

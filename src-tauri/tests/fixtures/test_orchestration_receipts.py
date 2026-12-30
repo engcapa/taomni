@@ -1,11 +1,13 @@
 """Exercise receipt matching without running commands or native cases."""
 
 import unittest
+import contextlib
+import io
 
 from pathlib import Path
 import tempfile
 
-from orchestration_receipts import PARTS, required_paths, verify
+from orchestration_receipts import LINUX_CLI, PARTS, main, required_paths, verify
 
 
 class ReceiptTests(unittest.TestCase):
@@ -16,6 +18,25 @@ class ReceiptTests(unittest.TestCase):
         self.assertEqual(verify(paths, records), len(paths))
         with self.assertRaises(ValueError):
             verify(paths, records[:-1])
+
+    def test_companion_results_cannot_replace_core_or_vice_versa(self):
+        names = required_paths(LINUX_CLI)
+        self.assertGreaterEqual(len(names), 73)
+        self.assertTrue(set(names).isdisjoint(required_paths()))
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "suite.log"
+            for args, paths in [([], required_paths()), (["--linux-cli"], names)]:
+                lines = [f"test {path} ... ok\n" for path in paths]
+                log.write_text("".join(lines), encoding="utf-8")
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    main([*args, str(log)])
+                self.assertIn(f"Verified {len(paths)} required", output.getvalue())
+                with self.assertRaises(ValueError):
+                    main([*([] if args else ["--linux-cli"]), str(log)])
+                for bad in [lines[:-1], lines + lines[:1], ["test other::" + lines[0][5:], *lines[1:]]]:
+                    log.write_text("".join(bad), encoding="utf-8")
+                    with self.assertRaises(ValueError):
+                        main([*args, str(log)])
 
     def test_near_matches_and_ignored_or_duplicated_results_are_rejected(self):
         complete = "test suite::example ... ok"

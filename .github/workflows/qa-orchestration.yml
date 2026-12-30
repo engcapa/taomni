@@ -320,99 +320,30 @@ jobs:
         run: |
           export TAOMNI_QA_CLI="$CARGO_TARGET_DIR/debug/taomni-cli"
           cargo test --locked -p taomni-cli --features agent-llm 2>&1 | tee ../evidence/cli-linux.log
-          grep -F 'r366_incomplete_or_changed_stream_never_becomes_an_input_image ... ok' ../evidence/cli-linux.log
+          python tests/fixtures/orchestration_receipts.py --linux-cli ../evidence/cli-linux.log
           cargo test --locked -p taomni-cli --features agent-llm --bin taomni-cli native_offline_llm_copy_cannot_be_modified_or_truncated -- --ignored --test-threads=1 2>&1 | tee ../evidence/model-seals.log
           grep -F 'native_offline_llm_copy_cannot_be_modified_or_truncated ... ok' ../evidence/model-seals.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/model-seals.log
-          grep -F 'r106_isolation_check_never_accepts_a_destination_or_program ... ok' ../evidence/cli-linux.log
-          grep -F 'r391_agent_copy_preview_and_apply_have_a_single_scope ... ok' ../evidence/cli-linux.log
-          grep -F 'r391_copy_review_cannot_authorize_a_lease_another_profile_or_different_objects ... ok' ../evidence/cli-linux.log
           cargo test --locked -p taomni-profile-locks --lib r391_ -- --test-threads=1 2>&1 | tee ../evidence/agent-safety-rules.log
           grep -F 'test result: ok. 3 passed; 0 failed; 0 ignored' ../evidence/agent-safety-rules.log
-          grep -F 'r491_staged_scope_is_exclusive_and_does_not_accept_member_names ... ok' ../evidence/cli-linux.log
-          grep -F 'r506_accepts_exact_signed_counters_only_for_the_original_operation_and_request ... ok' ../evidence/cli-linux.log
-          grep -F 'r541_hbase_accepts_a_single_boolean_and_no_caller_supplied_cell_or_server ... ok' ../evidence/cli-linux.log
-          grep -F 'r506_refuses_noncanonical_numbers_extra_fields_empty_duplicate_or_excess_keys ... ok' ../evidence/cli-linux.log
-          grep -F 'r491_staging_authorization_is_not_a_safety_copy_or_worker_review ... ok' ../evidence/cli-linux.log
           cargo test --locked -p taomni-profile-locks --lib r491_ -- --test-threads=1 2>&1 | tee ../evidence/agent-staging-rules.log
           grep -F 'test result: ok. 3 passed; 0 failed; 0 ignored' ../evidence/agent-staging-rules.log
-          grep -F 'r516_previous_inventory_and_confirmation_are_separate ... ok' ../evidence/cli-linux.log
-          grep -F 'r516_previous_uuid_cannot_name_a_folder_or_another_receipt ... ok' ../evidence/cli-linux.log
-          grep -F 'r521_delivery_rejects_argv_secrets_implicit_profiles_and_proxy_leases ... ok' ../evidence/cli-linux.log
-          grep -F 'r521_delivery_frames_preserve_line_endings_and_refuse_different_generation_or_digest ... ok' ../evidence/cli-linux.log
-          grep -F 'r521_delivery_receipt_requires_the_exact_page_and_request_without_extras ... ok' ../evidence/cli-linux.log
-          grep -F 'r531_pickup_never_accepts_a_deposit_worker_lease_or_second_line ... ok' ../evidence/cli-linux.log
-          grep -F 'r531_only_a_matching_fresh_challenge_receipt_can_be_returned_to_the_issuer ... ok' ../evidence/cli-linux.log
           cargo test --locked -p taomni-profile-locks --lib r516_ -- --test-threads=1 2>&1 | tee ../evidence/agent-previous-rules.log
           grep -F 'test result: ok. 4 passed; 0 failed; 0 ignored' ../evidence/agent-previous-rules.log
-          grep -F 'r546_restore_parent_requires_two_provenance_declarations_and_the_exact_review ... ok' ../evidence/cli-linux.log
-          grep -F 'r546_restore_parent_never_accepts_a_path_or_an_archive_family_proof ... ok' ../evidence/cli-linux.log
           cargo test --locked -p taomni-profile-locks --lib r546_ -- --test-threads=1 2>&1 | tee ../evidence/agent-restore-parent-rules.log
           grep -F 'test result: ok. 4 passed; 0 failed; 0 ignored' ../evidence/agent-restore-parent-rules.log
-          grep -F 'r566_preview_has_no_selection_and_an_exact_member_needs_both_history_declarations ... ok' ../evidence/cli-linux.log
-          grep -F 'r566_the_member_cannot_be_a_path_range_alias_or_another_acl_scope ... ok' ../evidence/cli-linux.log
-          grep -F 'r566_approval_binds_original_profile_restore_id_ordinal_role_and_full_guard_set ... ok' ../evidence/cli-linux.log
           cargo test --locked -p taomni-profile-locks --lib r566_ -- --test-threads=1 2>&1 | tee ../evidence/agent-committed-journal-rules.log
           grep -F 'test result: ok. 6 passed; 0 failed; 0 ignored' ../evidence/agent-committed-journal-rules.log
-          grep -F 'r596_partial_rotation_requires_progress_and_two_independent_history_declarations ... ok' ../evidence/cli-linux.log
-          grep -F 'r596_partial_rotation_rejects_paths_aliases_and_out_of_bounds_steps ... ok' ../evidence/cli-linux.log
-          grep -F 'r596_partial_rotation_review_binds_exact_progress_scope_member_and_file_identities ... ok' ../evidence/cli-linux.log
           cargo test --locked -p taomni-profile-locks --lib r596_ -- --test-threads=1 2>&1 | tee ../evidence/agent-partial-rotation-rules.log
           grep -F 'test result: ok. 4 passed; 0 failed; 0 ignored' ../evidence/agent-partial-rotation-rules.log
-          grep -F 'r626_only_an_explicit_complete_publication_has_two_independent_counts_and_both_declarations ... ok' ../evidence/cli-linux.log
-          grep -F 'r626_noncanonical_member_counts_ids_paths_and_extra_authorizations_are_rejected ... ok' ../evidence/cli-linux.log
-          grep -F 'r626_review_binds_publication_scope_each_family_count_and_one_numbered_identity ... ok' ../evidence/cli-linux.log
           cargo test --locked -p taomni-profile-locks --lib r626_ -- --test-threads=1 2>&1 | tee ../evidence/agent-complete-publication-rules.log
           grep -F 'test result: ok. 5 passed; 0 failed; 0 ignored' ../evidence/agent-complete-publication-rules.log
-          grep -F 'r651_uncommitted_preview_and_exact_three_declarations_are_separate ... ok' ../evidence/cli-linux.log
-          grep -F 'r651_file_and_absence_counts_have_to_cover_one_to_three_complete_sqlite_families ... ok' ../evidence/cli-linux.log
-          grep -F 'r651_new_digest_is_bound_to_original_identity_role_counts_and_the_full_uncommitted_proof ... ok' ../evidence/cli-linux.log
           cargo test --locked -p taomni-profile-locks --lib r651_ -- --test-threads=1 2>&1 | tee ../evidence/agent-uncommitted-rules.log
           grep -F 'test result: ok. 5 passed; 0 failed; 0 ignored' ../evidence/agent-uncommitted-rules.log
-          grep -F 'r681_replaced_member_demands_its_own_order_and_file_set_declarations ... ok' ../evidence/cli-linux.log
-          grep -F 'r681_removed_companions_never_exceed_three_per_replaced_primary_and_zero_requires_consent ... ok' ../evidence/cli-linux.log
-          grep -F 'r681_replaced_approval_binds_the_whole_forward_layout_and_cannot_reuse_a_committed_review ... ok' ../evidence/cli-linux.log
           cargo test --locked -p taomni-profile-locks --lib r681_ -- --test-threads=1 2>&1 | tee ../evidence/agent-replaced-rules.log
           grep -F 'test result: ok. 6 passed; 0 failed; 0 ignored' ../evidence/agent-replaced-rules.log
           cargo test --locked -p taomni-profile-locks --lib r145_ 2>&1 | tee ../evidence/worker-batches.log
           grep -E 'test result: ok\. 3 passed; 0 failed; 0 ignored' ../evidence/worker-batches.log
-          grep -F 'r145_worker_batch_has_its_own_confirmation_and_no_offset_or_root_override ... ok' ../evidence/cli-linux.log
-          grep -F 'r105_worker_lease_review_is_separate_from_root_and_database_repairs ... ok' ../evidence/cli-linux.log
-          grep -F 'r98_bridge_only_accepts_the_mounted_program_and_private_loopback ... ok' ../evidence/cli-linux.log
-          grep -F 'r110_codex_uses_pinned_stdio_and_only_the_local_non_retrying_provider ... ok' ../evidence/cli-linux.log
-          grep -F 'r117_only_the_acp_transport_and_an_independent_model_id_are_accepted ... ok' ../evidence/cli-linux.log
-          grep -F 'r119_terminal_mode_never_accepts_executable_options_or_inline_input ... ok' ../evidence/cli-linux.log
-          grep -F 'r80_offline_cleanup_requires_explicit_confirmation_and_no_path_or_retry ... ok' ../evidence/cli-linux.log
-          grep -F 'r80_cleanup_previews_flat_and_cold_buckets_without_following_links ... ok' ../evidence/cli-linux.log
-          grep -F 'r76_document_proposals_bind_body_and_confirmation_without_inline_text ... ok' ../evidence/cli-linux.log
-          grep -F 'r70_expiry_requires_matching_canonical_proof_and_full_lifetime ... ok' ../evidence/cli-linux.log
-          grep -F 'r70_bucket_collection_preserves_links_foreign_files_and_current_proof ... ok' ../evidence/cli-linux.log
-          grep -F 'r68_undo_requires_same_path_two_digests_and_no_user_selected_backup ... ok' ../evidence/cli-linux.log
-          grep -F 'r66_receipt_only_frame_never_replays_arguments_or_lease ... ok' ../evidence/cli-linux.log
-          grep -F 'r66_malformed_retry_cannot_generate_a_new_request ... ok' ../evidence/cli-linux.log
-          grep -F 'r125_delegate_client_never_falls_back_to_the_general_cli_file ... ok' ../evidence/cli-linux.log
-          grep -F 'r581_status_requires_explicit_negotiation_and_never_replays_a_duplicate_rpc ... ok' ../evidence/cli-linux.log
-          grep -F 'r581_lookups_bind_the_exact_creation_key_and_use_distinct_fresh_read_ids ... ok' ../evidence/cli-linux.log
-          grep -F 'r581_unknown_status_targets_and_authority_parameters_are_rejected_before_core ... ok' ../evidence/cli-linux.log
-          grep -F 'r581_only_fixed_owned_outcomes_can_cross_the_mcp_boundary ... ok' ../evidence/cli-linux.log
-          grep -F 'r59_stdio_binds_parent_and_only_initialized_unique_calls_reach_core ... ok' ../evidence/cli-linux.log
-          grep -F 'r141_workspace_cli_cannot_launch_code_or_replace_a_build_with_a_test_report ... ok' ../evidence/cli-linux.log
-          grep -F 'r416_projects_cannot_choose_a_file_or_return_program_output_via_a_worker ... ok' ../evidence/cli-linux.log
-          grep -F 'r136_redis_cli_never_accepts_a_key_selector_or_arbitrary_result ... ok' ../evidence/cli-linux.log
-          grep -F 'r133_mysql_cli_binds_the_protocol_before_displaying_results ... ok' ../evidence/cli-linux.log
-          grep -F 'r274_cli_binds_query_ranges_and_preview_without_server_edits_or_source ... ok' ../evidence/cli-linux.log
-          grep -F 'r269_directory_pages_require_a_live_lease_and_a_matching_offset_review_pair ... ok' ../evidence/cli-linux.log
-          grep -F 'r254_note_receipts_exclude_selectors_and_refuse_a_different_operation_or_projection ... ok' ../evidence/cli-linux.log
-          grep -F 'r235_list_accepts_no_prefix_cursor_or_credentials_and_displays_only_a_bounded_projection ... ok' ../evidence/cli-linux.log
-          grep -F 'r198_object_commands_accept_only_an_approved_receipt_and_exact_projection ... ok' ../evidence/cli-linux.log
-          grep -F 'r601_paired_gemini_uses_one_text_turn_with_no_checkout_or_token_in_the_acknowledgement ... ok' ../evidence/cli-linux.log
-          grep -F 'r601_rejects_rebound_sessions_tools_additional_parts_or_mismatched_protocol_before_delivery ... ok' ../evidence/cli-linux.log
-          grep -F 'r601_input_limits_and_arguments_cannot_select_another_program_or_network_destination ... ok' ../evidence/cli-linux.log
-          grep -F 'r601_the_local_provider_socket_must_acknowledge_the_complete_bounded_reply ... ok' ../evidence/cli-linux.log
-          grep -F 'r591_object_fields_accepts_an_opaque_operation_only_and_reports_no_object_selector ... ok' ../evidence/cli-linux.log
-          grep -F 'r591_rejects_unsorted_duplicate_sensitive_unbounded_or_non_scalar_object_fields ... ok' ../evidence/cli-linux.log
-          grep -F 'r178_remote_session_cli_cannot_set_a_host_path_or_command_and_rejects_foreign_receipts ... ok' ../evidence/cli-linux.log
-          grep -F 'r130_cli_refuses_substitution_or_extra_fields_on_private_receipts ... ok' ../evidence/cli-linux.log
           timeout 5m cargo test --locked --lib orchestration_native_archived_artifact_retirement_recovers_after_sql_failure -- --ignored --test-threads=1 2>&1 | tee ../evidence/artifact-retirement.log
           grep -F 'orchestration_native_archived_artifact_retirement_recovers_after_sql_failure ... ok' ../evidence/artifact-retirement.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/artifact-retirement.log
@@ -688,6 +619,7 @@ jobs:
             orchestration::supervisor_launch::resident::tests::managed_resident_seed_rotation_fences_before_third_prompt \
             orchestration::cli_test::d6_cli_negative_matrix_rejects_wrong_profile_generation_epoch_audience_and_argv_token \
             orchestration::cli_test::scoped_cli_pipe_status_question_and_revocation \
+            orchestration::worker_sessions::tests::workbook_flows::orchestration_native_public_workbook_pairs_the_real_cli_and_refuses_replacement_or_replay \
             orchestration::git_branch_read::tests::git_branch_real_linked_worktree \
             orchestration::p0a_tests::task05_08_09a_supervisor_lead_delegation_worktree_approval_and_settlement; do
             logfile="../evidence/${scenario##*::}.log"
@@ -707,7 +639,6 @@ jobs:
         working-directory: src-tauri
         run: |
           export TAOMNI_QA_CLI="$CARGO_TARGET_DIR/debug/taomni-cli"
-          grep -F 'r376_inert_html_outline_omits_external_content_controls_attributes_and_body_text ... ok' ../evidence/cli-linux.log
           timeout 3m cargo test --locked --lib native_agent_public_document_reads_an_isolated_outline_without_a_network -- --ignored --test-threads=1 2>&1 | tee ../evidence/offline-document.log
           grep -F 'native_agent_public_document_reads_an_isolated_outline_without_a_network ... ok' ../evidence/offline-document.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/offline-document.log

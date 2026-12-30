@@ -22,6 +22,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 mod access;
+pub(super) mod public_projection;
 mod source;
 mod ticket;
 pub(super) use ticket::Manager;

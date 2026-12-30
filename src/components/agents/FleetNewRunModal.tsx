@@ -1,5 +1,5 @@
 import { peerDescription, workspacePeer } from "../../lib/orchestration/acpPeer";
-import { canPlanLocal, chat, documentOutline, followChapter, isNote, localTitles, localActions, type LocalAction } from "../../lib/orchestration/localPlan";
+import { canPlanLocal, chat, publicCells, documentOutline, followChapter, isNote, localTitles, localActions, type LocalAction } from "../../lib/orchestration/localPlan";
 import {
   canPlanDatabase, databaseAction, databaseActions, databaseOptions, pgIndexesAction, mysqlIndexesAction, mysqlAction, objectAction, sftpReleaseAction, objectFieldsAction, objectListAction, redisAction, remoteAction,
   redisKeysAction, redisFlagAction, redisCountersAction, hbaseAction, type DatabaseAction,
@@ -90,6 +90,8 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   const database = !!dbDraft && canRequestDatabase(dbDraft.action) && dbDraft.binding === dbBinding;
   const jobOptions = localActions.filter((action) => !textOnly && connected && !locked && !stale
     && windowLabel === "main" && restoredObjective === undefined && canPlanLocal(leadAgent, capabilities, action));
+  const workbookRequested = jobDraft?.action === publicCells;
+  const otherJobs = jobOptions.filter((action) => action !== publicCells);
   const job = jobDraft && jobDraft.binding === dbBinding && jobOptions.includes(jobDraft.action) ? jobDraft.action : undefined;
   const delegation = useDelegateDraft(leadAgent,
     !textOnly && connected && !locked && !stale && restoredObjective === undefined && windowLabel === "main" && canDelegate(leadAgent, capabilities),
@@ -272,7 +274,19 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
         {gemini && <p data-testid="fleet-gemini-plan">{t("orchestration.geminiPlan")}</p>}
         {invalidText && <p role="alert">{t("orchestration.geminiTextInvalid")}</p>}
         {selectedModel && leadAgent === "Codex" && <p>{t("orchestration.modelResponses")}</p>}
-        {(jobOptions.length > 0 || jobDraft) && <label className="block">
+        {(workbookRequested || jobOptions.includes(publicCells)) && (
+          <label className="flex min-h-6 items-start gap-2">
+            <input type="checkbox" className="taomni-checkbox" data-testid="fleet-request-workbook" checked={workbookRequested}
+              disabled={submitting || (!workbookRequested && (!!jobDraft || branches || !!dbDraft || delegation.selected
+                || selectedModel || write || redis || sqlite || docx || fileStat || directory || documentEdit))}
+              onChange={(event) => setJobDraft(event.target.checked ? { action: publicCells, binding: dbBinding } : undefined)} />
+            <span>
+              {t("orchestration.publicCellsTitle")}
+              <span className="block text-xs text-[var(--taomni-text-muted)]">{t("orchestration.publicCellsPlanScope")}</span>
+            </span>
+          </label>
+        )}
+        {!workbookRequested && (otherJobs.length > 0 || jobDraft) && <label className="block">
           {t(jobOptions.some(isNote) || jobOptions.includes(chat) || jobOptions.includes(documentOutline) || jobOptions.includes(followChapter) ? "orchestration.localPlan" : "orchestration.jobPlan")}
           <select className="taomni-input w-full" data-testid="fleet-request-job"
             disabled={submitting || branches || !!dbDraft || delegation.selected || selectedModel || write || redis || sqlite || docx || fileStat || directory || documentEdit}
@@ -282,12 +296,13 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
             }}>
             <option value="">{t("orchestration.jobNone")}</option>
             {jobDraft && !jobOptions.includes(jobDraft.action) && <option disabled value={jobDraft.action}>{t("orchestration.jobChanged")}</option>}
-            {jobOptions.map((action) => <option key={action} value={action}>
+            {otherJobs.map((action) => <option key={action} value={action}>
               {t(localTitles[action])}
             </option>)}
           </select>
         </label>}
         {jobDraft && <p role={job ? "status" : "alert"}>{t(job ? job === chat ? "orchestration.offlinePlanHint"
+          : job === publicCells ? "orchestration.publicCellsPlanHint"
           : job === followChapter ? "orchestration.webLinkPlan"
           : job === documentOutline ? "orchestration.webPlanHint"
           : isNote(job) ? "orchestration.notesPlanHint"

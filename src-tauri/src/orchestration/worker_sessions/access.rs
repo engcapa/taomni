@@ -24,7 +24,7 @@ pub(super) struct Access {
     lease: [u8; 32],
     principal: String,
     revision: i64,
-    agent: String,
+    pub(super) agent: String,
 }
 
 /// Arbitrary task specs cannot stand in for a personal plan decision.

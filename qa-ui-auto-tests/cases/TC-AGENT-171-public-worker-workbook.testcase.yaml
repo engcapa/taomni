@@ -1,0 +1,725 @@
+id: TC-AGENT-171
+title: Approve only the displayed public workbook rectangle for the current Worker
+description: Browser examples exercise the independent task permission, exact review, decline, invalid range, withholding,
+  withdrawal and uncertain acknowledgement. Separate hosted evidence covers the real reader, isolated lease, matching CLI
+  and the OS picker.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 260
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=public-workbook
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-agent-171
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-worker-book-choose"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-worker-book-scope"]'
+    contains: any provider it uses
+- assert_text:
+    selector: '[data-testid="fleet-worker-book-history"]'
+    contains: No deliveries recorded
+- press:
+    selector: '[data-testid="fleet-worker-book-choose"]'
+    key: Space
+- wait_for: '[data-testid="fleet-worker-book-source"]'
+- assert_focus_on: '[data-testid="fleet-worker-book-sheet"]'
+- select_option:
+    selector: '[data-testid="fleet-worker-book-sheet"]'
+    value: '1'
+- fill:
+    selector: '[data-testid="fleet-worker-book-range"]'
+    value: A1:I2
+- assert_text:
+    selector: '[data-testid="fleet-worker-book-source"]'
+    contains: quarterly.xlsx
+- assert_text:
+    selector: '[data-testid="fleet-worker-book-source"]'
+    contains: a90c23459760adafb951109ce2d94fa9bd21ab758d6e86e39f2bed7ca6bbee5f
+- assert_count:
+    selector: '[data-testid="fleet-worker-book-sheet"] option'
+    equal: 3
+- press:
+    selector: '[data-testid="fleet-worker-book-range"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-worker-book-invalid"]'
+    contains: within 8 columns and 8 rows
+- assert_focus_on: '[data-testid="fleet-worker-book-range"]'
+- fill:
+    selector: '[data-testid="fleet-worker-book-range"]'
+    value: A1:C2
+- click: '[data-testid="fleet-worker-book-preview"]'
+- wait_for: '[data-testid="fleet-worker-book-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-worker-book-notice"]'
+    contains: No range is available
+- assert_not_visible: '[data-testid="fleet-worker-book-values"]'
+- assert_focus_on: '[data-testid="fleet-worker-book-choose"]'
+- press:
+    selector: '[data-testid="fleet-worker-book-choose"]'
+    key: Space
+- wait_for: '[data-testid="fleet-worker-book-source"]'
+- assert_focus_on: '[data-testid="fleet-worker-book-sheet"]'
+- select_option:
+    selector: '[data-testid="fleet-worker-book-sheet"]'
+    value: '2'
+- fill:
+    selector: '[data-testid="fleet-worker-book-range"]'
+    value: A1:B2
+- click: '[data-testid="fleet-worker-book-preview"]'
+- wait_for: '[data-testid="fleet-worker-book-values"]'
+- assert_focus_on: '[data-testid="fleet-worker-book-discard"]'
+- assert_disabled: '[data-testid="fleet-worker-book-allow"]'
+- assert_text:
+    selector: '[data-testid="fleet-worker-book-recipient"]'
+    contains: Claude Code
+- assert_text:
+    selector: '[data-testid="fleet-worker-book-recipient"]'
+    contains: run-billing-1
+- assert_text:
+    selector: '[data-testid="fleet-worker-book-recipient"]'
+    contains: Task T-141
+- assert_text:
+    selector: '[data-testid="fleet-worker-book-recipient"]'
+    contains: Dispatch disp-141
+- assert_text:
+    selector: '[data-testid="fleet-worker-book-values"]'
+    contains: Inventory · A1:B2
+- assert_count:
+    selector: '[data-testid="fleet-worker-book-values"] tbody tr'
+    equal: 4
+- assert_text:
+    selector: '[data-testid="fleet-worker-book-values"] tbody tr:nth-child(1) th'
+    contains: A1
+- assert_text:
+    selector: '[data-testid="fleet-worker-book-values"] tbody tr:nth-child(1) td:last-child'
+    contains: Region
+- assert_text:
+    selector: '[data-testid="fleet-worker-book-values"] tbody tr:nth-child(2) th'
+    contains: B1
+- assert_text:
+    selector: '[data-testid="fleet-worker-book-values"] tbody tr:nth-child(2) td:last-child'
+    contains: Available
+- assert_text:
+    selector: '[data-testid="fleet-worker-book-values"] tbody tr:nth-child(3) th'
+    contains: A2
+- assert_text:
+    selector: '[data-testid="fleet-worker-book-values"] tbody tr:nth-child(3) td:last-child'
+    contains: 上海
+- assert_text:
+    selector: '[data-testid="fleet-worker-book-values"] tbody tr:nth-child(4) th'
+    contains: B2
+- assert_text:
+    selector: '[data-testid="fleet-worker-book-values"] tbody tr:nth-child(4) td:last-child'
+    contains: 'true'
+- assert_text:
+    selector: '[data-testid="fleet-worker-book-values"]'
+    contains: Boolean
+- press:
+    selector: '[data-testid="fleet-worker-book-public"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-worker-book-allow"]'
+- click: '[data-testid="fleet-worker-book-discard"]'
+- assert_text:
+    selector: '[data-testid="fleet-worker-book-notice"]'
+    contains: No cells were authorized
+- assert_not_visible: '[data-testid="fleet-worker-book-values"]'
+- assert_focus_on: '[data-testid="fleet-worker-book-choose"]'
+- press:
+    selector: '[data-testid="fleet-worker-book-choose"]'
+    key: Space
+- wait_for: '[data-testid="fleet-worker-book-source"]'
+- assert_focus_on: '[data-testid="fleet-worker-book-sheet"]'
+- select_option:
+    selector: '[data-testid="fleet-worker-book-sheet"]'
+    value: '1'
+- fill:
+    selector: '[data-testid="fleet-worker-book-range"]'
+    value: A35:C35
+- click: '[data-testid="fleet-worker-book-preview"]'
+- wait_for: '[data-testid="fleet-worker-book-values"]'
+- assert_focus_on: '[data-testid="fleet-worker-book-discard"]'
+- assert_disabled: '[data-testid="fleet-worker-book-allow"]'
+- assert_text:
+    selector: '[data-testid="fleet-worker-book-values"]'
+    contains: Next page
+- assert_text:
+    selector: '[data-testid="fleet-worker-book-values"]'
+    contains: Blank
+- press:
+    selector: '[data-testid="fleet-worker-book-public"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-worker-book-allow"]'
+- click: '[data-testid="fleet-worker-book-allow"]'
+- wait_for: '[data-testid="fleet-worker-book-history"]'
+- assert_text:
+    selector: '[data-testid="fleet-worker-book-history"]'
+    contains: Waiting for one retrieval
+- assert_disabled: '[data-testid="fleet-worker-book-choose"]'
+- assert_not_visible: '[data-testid="fleet-worker-book-values"]'
+- click: '[data-testid="fleet-worker-book-revoke"]'
+- wait_for: '[data-testid="fleet-worker-book-choose"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-worker-book-history"]'
+    contains: Access ended before release
+- assert_not_visible: '[data-testid="fleet-worker-book-revoke"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: example
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Check approved public totals
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: edit
+- assert_disabled: '[data-testid="fleet-request-workbook"]'
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: read
+- press:
+    selector: '[data-testid="fleet-request-workbook"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: viewer.read_public_xlsx
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-job"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-job"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-approve-job"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=public-workbook&publicLost=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-worker-book-choose"]:enabled'
+- press:
+    selector: '[data-testid="fleet-worker-book-choose"]'
+    key: Space
+- wait_for: '[data-testid="fleet-worker-book-source"]'
+- assert_focus_on: '[data-testid="fleet-worker-book-sheet"]'
+- select_option:
+    selector: '[data-testid="fleet-worker-book-sheet"]'
+    value: '2'
+- fill:
+    selector: '[data-testid="fleet-worker-book-range"]'
+    value: A1:B2
+- click: '[data-testid="fleet-worker-book-preview"]'
+- wait_for: '[data-testid="fleet-worker-book-values"]'
+- assert_focus_on: '[data-testid="fleet-worker-book-discard"]'
+- assert_disabled: '[data-testid="fleet-worker-book-allow"]'
+- press:
+    selector: '[data-testid="fleet-worker-book-public"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-worker-book-allow"]'
+- click: '[data-testid="fleet-worker-book-allow"]'
+- wait_for: '[data-testid="fleet-worker-book-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-worker-book-notice"]'
+    contains: The result is uncertain
+- assert_disabled: '[data-testid="fleet-worker-book-choose"]'
+- assert_not_visible: '[data-testid="fleet-worker-book-progress"]'
+- assert_focus_on: '[data-testid="fleet-worker-book-refresh"]'
+- click: '[data-testid="fleet-worker-book-refresh"]'
+- wait_for: '[data-testid="fleet-worker-book-history"]'
+- assert_text:
+    selector: '[data-testid="fleet-worker-book-history"]'
+    contains: Waiting for one retrieval
+- assert_enabled: '[data-testid="fleet-worker-book-revoke"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Enter the dedicated Worker task, check file binding and reject invalid or formula-bearing ranges.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-INP-09
+    - UI-FRM-01
+    - UI-FRM-02
+    - UI-FRM-03
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 13
+    - 15
+    - 19
+    - 22
+    - 23
+    - 27
+    - 30
+    - 31
+    checkpoints:
+    - step: 2
+      expectation: Home is ready in the main window.
+    - step: 7
+      expectation: Initialize only a new disposable Vault.
+    - step: 9
+      expectation: The owner approves initialization.
+    - step: 11
+      expectation: The owner can now use the unlocked main window.
+    - step: 14
+      expectation: A task has the independent public workbook scope.
+    - step: 16
+      expectation: The original active task has no outstanding delivery.
+    - step: 17
+      expectation: The owner understands the disclosure audience.
+    - step: 18
+      expectation: Opening a task cannot authorize data.
+    - step: 20
+      expectation: A fresh independent file choice is required.
+    - step: 21
+      expectation: The user must choose the intended visible sheet.
+    - step: 24
+      expectation: Check the exact sample name.
+    - step: 25
+      expectation: Compare the full original digest.
+    - step: 26
+      expectation: Only two visible sheets and the placeholder are available.
+    - step: 28
+      expectation: The nine-column area has inline guidance.
+    - step: 29
+      expectation: The invalid range retains focus.
+    - step: 32
+      expectation: Reject the range containing a cached formula.
+    - step: 33
+      expectation: The failed check requires fresh selection.
+    - step: 34
+      expectation: No partial rows or formula caches were released.
+    - step: 35
+      expectation: The original task can choose a new file.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 14
+    - 16
+    - 17
+    - 18
+    - 20
+    - 21
+    - 24
+    - 25
+    - 26
+    - 28
+    - 29
+    - 32
+    - 33
+    - 34
+    - 35
+  - id: R2
+    requirement: Inspect every typed value and the original recipient. Declining discards all pending material.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-INP-09
+    - UI-FRM-01
+    - UI-FRM-02
+    - UI-FRM-03
+    actions:
+    - 36
+    - 39
+    - 40
+    - 41
+    - 60
+    - 62
+    checkpoints:
+    - step: 37
+      expectation: A fresh independent file choice is required.
+    - step: 38
+      expectation: The user must choose the intended visible sheet.
+    - step: 42
+      expectation: Show the complete projection to the owner first.
+    - step: 43
+      expectation: Rejecting transfer is the first keyboard action.
+    - step: 44
+      expectation: A separate public-data acknowledgement is required.
+    - step: 45
+      expectation: The first task has the original Worker.
+    - step: 46
+      expectation: Bind the original run.
+    - step: 47
+      expectation: Bind the original task.
+    - step: 48
+      expectation: Bind the live attempt.
+    - step: 49
+      expectation: Show the exact visible area.
+    - step: 50
+      expectation: The user can inspect all four positions.
+    - step: 51
+      expectation: The item belongs to A1.
+    - step: 52
+      expectation: Check the exact approved literal at A1.
+    - step: 53
+      expectation: The item belongs to B1.
+    - step: 54
+      expectation: Check the exact approved literal at B1.
+    - step: 55
+      expectation: The item belongs to A2.
+    - step: 56
+      expectation: Check the exact approved literal at A2.
+    - step: 57
+      expectation: The item belongs to B2.
+    - step: 58
+      expectation: Check the exact approved literal at B2.
+    - step: 59
+      expectation: Show the value type separately.
+    - step: 61
+      expectation: The check applies only to this exact offer.
+    - step: 63
+      expectation: The public acknowledgement alone never causes a transfer.
+    - step: 64
+      expectation: The preview is gone.
+    - step: 65
+      expectation: Return focus to the original file action.
+    results:
+    - 37
+    - 38
+    - 42
+    - 43
+    - 44
+    - 45
+    - 46
+    - 47
+    - 48
+    - 49
+    - 50
+    - 51
+    - 52
+    - 53
+    - 54
+    - 55
+    - 56
+    - 57
+    - 58
+    - 59
+    - 61
+    - 63
+    - 64
+    - 65
+  - id: R3
+    requirement: Approve once, verify a pending receipt, then withdraw before any Worker claim.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    actions:
+    - 66
+    - 69
+    - 70
+    - 71
+    - 77
+    - 79
+    - 84
+    checkpoints:
+    - step: 67
+      expectation: A fresh independent file choice is required.
+    - step: 68
+      expectation: The user must choose the intended visible sheet.
+    - step: 72
+      expectation: Show the complete projection to the owner first.
+    - step: 73
+      expectation: Rejecting transfer is the first keyboard action.
+    - step: 74
+      expectation: A separate public-data acknowledgement is required.
+    - step: 75
+      expectation: The only nonblank source value is visible.
+    - step: 76
+      expectation: The approved area retains empty positions.
+    - step: 78
+      expectation: The exact current offer can now be approved.
+    - step: 80
+      expectation: The approval issues a status receipt.
+    - step: 81
+      expectation: The receipt is pending, not claimed.
+    - step: 82
+      expectation: No second transfer can supersede the pending one.
+    - step: 83
+      expectation: Clear values when approval starts.
+    - step: 85
+      expectation: A new review requires a distinct file selection.
+    - step: 86
+      expectation: Access ended without a claim.
+    - step: 87
+      expectation: There is no stale revoke action.
+    results:
+    - 67
+    - 68
+    - 72
+    - 73
+    - 74
+    - 75
+    - 76
+    - 78
+    - 80
+    - 81
+    - 82
+    - 83
+    - 85
+    - 86
+    - 87
+  - id: R4
+    requirement: Allow a single read-only task permission and require separate plan confirmation.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-INP-09
+    - UI-FRM-01
+    - UI-FRM-02
+    - UI-FRM-03
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    - UI-DLG-06
+    actions:
+    - 88
+    - 90
+    - 91
+    - 92
+    - 94
+    - 95
+    - 98
+    - 101
+    - 103
+    checkpoints:
+    - step: 89
+      expectation: The owner enters the real plan editor.
+    - step: 93
+      expectation: An editable task cannot request the public workbook.
+    - step: 96
+      expectation: The explicitly requested scope appears on the plan.
+    - step: 97
+      expectation: Changing the scope cannot widen the request.
+    - step: 99
+      expectation: The plan still needs its own acknowledgement.
+    - step: 100
+      expectation: No automatic task approval is possible.
+    - step: 102
+      expectation: Only the approved task permission is available.
+    - step: 104
+      expectation: Withdrawing the plan clears its decision.
+    - step: 105
+      expectation: No unhandled error remains after this workflow.
+    results:
+    - 89
+    - 93
+    - 96
+    - 97
+    - 99
+    - 100
+    - 102
+    - 104
+    - 105
+  - id: R5
+    requirement: An absent start receipt blocks retries until the user checks history.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    actions:
+    - 106
+    - 108
+    - 110
+    - 112
+    - 115
+    - 116
+    - 117
+    - 121
+    - 123
+    - 129
+    checkpoints:
+    - step: 107
+      expectation: Return to the same initialized owner profile.
+    - step: 109
+      expectation: Reopen the original task.
+    - step: 111
+      expectation: The Worker is still active.
+    - step: 113
+      expectation: A fresh independent file choice is required.
+    - step: 114
+      expectation: The user must choose the intended visible sheet.
+    - step: 118
+      expectation: Show the complete projection to the owner first.
+    - step: 119
+      expectation: Rejecting transfer is the first keyboard action.
+    - step: 120
+      expectation: A separate public-data acknowledgement is required.
+    - step: 122
+      expectation: The exact current offer can now be approved.
+    - step: 124
+      expectation: A dropped response cannot grant permission for automatic retry.
+    - step: 125
+      expectation: Explain how to check the original delivery.
+    - step: 126
+      expectation: Prevent duplicate delivery.
+    - step: 127
+      expectation: No second approval is pending.
+    - step: 128
+      expectation: The safe next action is checking delivery history.
+    - step: 130
+      expectation: The original receipt can be inspected.
+    - step: 131
+      expectation: The lost start acknowledgement did not lose the original pending operation.
+    - step: 132
+      expectation: The owner can still withdraw the original operation.
+    - step: 133
+      expectation: No unhandled error remains after this workflow.
+    results:
+    - 107
+    - 109
+    - 111
+    - 113
+    - 114
+    - 118
+    - 119
+    - 120
+    - 122
+    - 124
+    - 125
+    - 126
+    - 127
+    - 128
+    - 130
+    - 131
+    - 132
+    - 133
+  visual:
+  - check: Inspect the checkbox, complete values table and task-specific delivery history in both languages
+    method: manual
+    reason: Check light and dark themes, both font-size endpoints, long worksheet names and wrapping, narrow windows, mixed-direction
+      content, keyboard focus return, active status, invalid input and high-contrast states. All original target details and
+      blank positions must be visible.
+  native:
+  - check: Use an isolated Linux profile and the matching CLI with the original Worker lease
+    method: external
+    reason: Require orchestration_native_public_workbook_pairs_the_real_cli_and_refuses_replacement_or_replay. Verify the
+      real ready state, one exact local CLI response and no file, tab, path or adjacent data. Replay or replacement must release
+      no values. Keep application and CLI identity, source SHA, approved public fixture and runner evidence.
+  - check: Independently test the original chooser, on-screen recipient and task controls on the desktop
+    method: external
+    reason: In a disposable main window use a new reviewed read-only plan, a current authorized Worker, and a fresh public
+      workbook from the native picker. Confirm no private choice carries over. Test Space, Enter, Escape, IME composition,
+      OS focus and no duplicate dispatch or menu accelerator. Exercise a secondary window, changed grants, repeated decisions,
+      visually equal-width hidden columns, lease rotation, source replacement, Vault lock, restart, lost start and claim replies.
+      Inspect audit, backups and restored profiles for no workbook content, target metadata or reusable permission. Check
+      macOS and Windows do not offer this Worker permission. Do not contact a real provider or upload content.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CHK-05
+- UI-CTL-01
+- UI-DLG-06
+- UI-FOC-02
+- UI-FRM-01
+- UI-FRM-02
+- UI-FRM-03
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-INP-09
+- UI-KEY-01
+- UI-SEL-01

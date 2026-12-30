@@ -19700,6 +19700,74 @@ controls:
   selector: '[data-testid="fleet-notes-revoke"]'
   kind: interactive
   optional: true
+- id: fleet-worker-book-scope
+  selector: '[data-testid="fleet-worker-book-scope"]'
+  kind: display
+  optional: true
+- id: fleet-worker-book-choose
+  selector: '[data-testid="fleet-worker-book-choose"]'
+  kind: interactive
+  optional: true
+- id: fleet-worker-book-refresh
+  selector: '[data-testid="fleet-worker-book-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-worker-book-revoke
+  selector: '[data-testid="fleet-worker-book-revoke"]'
+  kind: interactive
+  optional: true
+- id: fleet-worker-book-source
+  selector: '[data-testid="fleet-worker-book-source"]'
+  kind: display
+  optional: true
+- id: fleet-worker-book-sheet
+  selector: '[data-testid="fleet-worker-book-sheet"]'
+  kind: interactive
+  optional: true
+- id: fleet-worker-book-range
+  selector: '[data-testid="fleet-worker-book-range"]'
+  kind: interactive
+  optional: true
+- id: fleet-worker-book-invalid
+  selector: '[data-testid="fleet-worker-book-invalid"]'
+  kind: display
+  optional: true
+- id: fleet-worker-book-recipient
+  selector: '[data-testid="fleet-worker-book-recipient"]'
+  kind: display
+  optional: true
+- id: fleet-worker-book-values
+  selector: '[data-testid="fleet-worker-book-values"]'
+  kind: display
+  optional: true
+- id: fleet-worker-book-public
+  selector: '[data-testid="fleet-worker-book-public"]'
+  kind: interactive
+  optional: true
+- id: fleet-worker-book-discard
+  selector: '[data-testid="fleet-worker-book-discard"]'
+  kind: interactive
+  optional: true
+- id: fleet-worker-book-preview
+  selector: '[data-testid="fleet-worker-book-preview"]'
+  kind: interactive
+  optional: true
+- id: fleet-worker-book-allow
+  selector: '[data-testid="fleet-worker-book-allow"]'
+  kind: interactive
+  optional: true
+- id: fleet-worker-book-progress
+  selector: '[data-testid="fleet-worker-book-progress"]'
+  kind: display
+  optional: true
+- id: fleet-worker-book-notice
+  selector: '[data-testid="fleet-worker-book-notice"]'
+  kind: display
+  optional: true
+- id: fleet-worker-book-history
+  selector: '[data-testid="fleet-worker-book-history"]'
+  kind: display
+  optional: true
 - id: fleet-notes-query
   selector: '[data-testid="fleet-notes-query"]'
   kind: interactive
@@ -19855,6 +19923,10 @@ controls:
 - id: fleet-link-pair
   selector: '[data-testid="fleet-link-pair"]'
   kind: display
+  optional: true
+- id: fleet-request-workbook
+  selector: '[data-testid="fleet-request-workbook"]'
+  kind: interactive
   optional: true
 - id: fleet-request-job
   selector: '[data-testid="fleet-request-job"]'
@@ -21000,6 +21072,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R701–R705 的 TC-AGENT-171 覆盖公开工作簿独立计划和本人逐格审核、拒绝、撤销及回执不确定时的恢复。仅 Linux 受限 Worker 可凭原租约领取一次，真实 CLI 和系统选择器另验。
 
 R696–R700 的 TC-AGENT-170 核对离线初始化脚本、命令与目标、双重同意、键盘撤回、不确定退出与拒绝。生成文件须另经本人批准，实际沙箱、临时空间、退出与发布由 Linux 托管环境取证。
 

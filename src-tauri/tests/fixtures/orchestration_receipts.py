@@ -1,15 +1,16 @@
 """Require a unique successful libtest record for each selected test path."""
 
+import argparse
 from collections import defaultdict
 from pathlib import Path
 import re
-import sys
 
 
 REQUIRED = Path(__file__).with_name("orchestration-required-tests.txt")
 # Enumerate mandatory parts explicitly. A deleted or renamed inventory
 # must fail the hosted gate even if the other parts are still present.
 PARTS = (REQUIRED, REQUIRED.with_name("orchestration-required-tests-2.txt"))
+LINUX_CLI = (REQUIRED.with_name("orchestration-required-cli-tests.txt"),)
 NAME = r"[a-zA-Z_0-9]+(?:::[a-zA-Z_0-9]+)+"
 RECORD = re.compile(rf"test ({NAME}) \.\.\. (.*)")
 
@@ -44,7 +45,16 @@ def verify(required: list[str], lines) -> int:
     return len(required)
 
 
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--linux-cli", action="store_true", help="Check the separate Linux companion inventory")
+    parser.add_argument("log", type=Path)
+    args = parser.parse_args(argv)
+    parts, suite = (LINUX_CLI, "Linux CLI") if args.linux_cli else (PARTS, "orchestration")
+    with args.log.open(encoding="utf-8", errors="replace") as output:
+        count = verify(required_paths(parts), output)
+    print(f"Verified {count} required {suite} unit test receipts")
+
+
 if __name__ == "__main__":
-    with Path(sys.argv[1]).open(encoding="utf-8", errors="replace") as output:
-        count = verify(required_paths(), output)
-    print(f"Verified {count} required orchestration unit test receipts")
+    main()

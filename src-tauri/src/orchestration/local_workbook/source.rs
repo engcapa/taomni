@@ -197,6 +197,17 @@ impl Source {
         })
     }
 
+    // Use the same descriptor checks after a full reread, immediately
+    // before publishing or claiming a separately reviewed public range.
+    pub(super) fn same_object(&self) -> Result<()> {
+        let root = self.path.parent().ok_or_else(denied)?;
+        let live = picker_input::input(root, &self.path).map_err(|_| denied())?;
+        if stamp(root, &live.file)? != self.object {
+            return Err(denied());
+        }
+        Ok(())
+    }
+
     pub(super) fn size(&self) -> u64 {
         self.object.size
     }

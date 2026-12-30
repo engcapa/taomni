@@ -17,6 +17,7 @@ import { offlineOutputFixture } from "./orchestrationAcpOutput";
 import { modelFilesFixture, resetModelFiles } from "./orchestrationModelFiles";
 import { ocrFixture } from "./orchestrationOcr";
 import { voiceFixture } from "./orchestrationVoice";
+import { publicWorkbookFixture } from "./orchestrationPublicWorkbook";
 import { workbookFixture } from "./orchestrationWorkbook";
 import { personalFixture } from "./orchestrationPersonal";
 import { indexFixture } from "./orchestrationIndex";
@@ -72,6 +73,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
   if (cmd === "orchestration_model_artifacts") return modelFilesFixture(args, state.generation) as T;
   if (cmd === "orchestration_local_ocr") return ocrFixture(args, state) as T;
   if (cmd === "orchestration_local_voice") return voiceFixture(args, state) as T;
+  if (cmd === "orchestration_workbook_session") return publicWorkbookFixture(args, state) as T;
   if (cmd === "orchestration_local_workbook") return workbookFixture(args, state) as T;
   if (cmd === "orchestration_personal_mail") return personalFixture(args, state) as T;
   if (cmd === "orchestration_history_search") return indexFixture(args, state) as T;

@@ -86,6 +86,12 @@ function visible(sheet: Sheet, index: number) {
 
 function valid(owner: Owner, file: Workbook) {
   if (!fields(file, 7) || owner.context !== file.context || !uuid(file.review) || !current(file.expiresAtMs)) return false;
+  return workbookDetails(file);
+}
+
+export type WorkbookDetails = Pick<Workbook, "name" | "digest" | "bytes" | "sheets">;
+
+export function workbookDetails(file: WorkbookDetails) {
   if (!safe(file.name) || !/\.xlsx$/i.test(file.name) || encoder.encode(file.name).length > 160
     || /^[. ]|^~\$|[\\/?:*"|]/.test(file.name) || !Number.isSafeInteger(file.bytes)
     || file.bytes <= 0 || file.bytes > 4194304 || typeof file.digest !== "string" || !/^[0-9a-f]{64}$/.test(file.digest)) return false;
@@ -133,7 +139,7 @@ export async function checkWorkbook(owner: Owner, file: Workbook, review?: Revie
   if (!fields(result, 5) || !bound(file, result) || result.decision !== (review?.decision ?? null) || result.visible !== shown) throw new Error();
 }
 
-function checkedCells(values: Cell[], addresses: string[]) {
+export function checkedCells(values: Cell[], addresses: string[]) {
   if (!Array.isArray(values) || values.length !== addresses.length) throw new Error();
   let size = 0;
   for (const [index, cell] of values.entries()) {

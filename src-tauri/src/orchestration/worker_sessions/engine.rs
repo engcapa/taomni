@@ -52,6 +52,7 @@ pub(super) enum Scope {
     SshRevision,
     SftpVerify,
     SftpRelease,
+    Workbook,
     NoteRead,
     NoteSearch,
     Chat,
@@ -89,6 +90,8 @@ impl Scope {
             super::WEB
         } else if self == Self::Chat {
             super::LOCAL_CHAT
+        } else if self == Self::Workbook {
+            super::WORKBOOK
         } else if self.notes() {
             super::NOTES
         } else if self.workspace() {
@@ -112,6 +115,7 @@ impl Scope {
             super::CHAT => Some(Self::Chat),
             super::SNAPSHOT => Some(Self::Web),
             super::FOLLOW => Some(Self::Link),
+            super::CELLS => Some(Self::Workbook),
             super::NOTE_READ => Some(Self::NoteRead),
             super::NOTE_SEARCH => Some(Self::NoteSearch),
             super::workspace::BUILD => Some(Self::Build),
@@ -149,6 +153,7 @@ impl Scope {
             Self::Chat => super::CHAT,
             Self::Web => super::SNAPSHOT,
             Self::Link => super::FOLLOW,
+            Self::Workbook => super::CELLS,
             Self::NoteRead => super::NOTE_READ,
             Self::NoteSearch => super::NOTE_SEARCH,
             Self::Build => super::workspace::BUILD,
@@ -176,6 +181,7 @@ impl Scope {
         match self {
             Self::Chat => "local:model",
             Self::Web | Self::Link => "browser:sandbox",
+            Self::Workbook => "local:public-workbook",
             Self::NoteRead | Self::NoteSearch => "local:notes",
             Self::Build | Self::Test | Self::ProjectBuild | Self::ProjectTest => "local:execution",
             Self::Definition | Self::References | Self::Rename => "local:language",
@@ -200,6 +206,7 @@ impl Scope {
             Self::Chat => "worker.local.chat.v1",
             Self::Web => "worker.browser.document.v1",
             Self::Link => "worker.browser.link.v1",
+            Self::Workbook => "worker.workbook.cells.v1",
             Self::NoteRead => "worker.notes.read.v1",
             Self::NoteSearch => "worker.notes.search.v1",
             Self::Build => "worker.workspace.build.v1",
@@ -256,6 +263,7 @@ pub(super) async fn read(
         #[cfg(not(target_os = "linux"))]
         Scope::SftpRelease => Err(Failure::Revoked),
         Scope::SshRevision | Scope::SftpVerify => super::ssh::read(review, stop).await,
+        Scope::Workbook => super::workbook::read(review, stop).await,
         Scope::NoteRead | Scope::NoteSearch => super::notes::read(review, stop).await,
         Scope::Build
         | Scope::Test

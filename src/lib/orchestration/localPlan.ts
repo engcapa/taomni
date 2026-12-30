@@ -7,13 +7,15 @@ import { projectBuild, projectTest } from "./workspaceProject";
 export const followChapter = "browser.click";
 export const documentOutline = "browser.snapshot";
 export const chat = "llm.chat";
+export const publicCells = "viewer.read_public_xlsx";
 export const noteRead = "notes.read";
 export const noteSearch = "notes.search";
 export type NoteAction = typeof noteRead | typeof noteSearch;
-export const localActions = [build, test, projectBuild, projectTest, ...languageActions, noteSearch, noteRead, chat, documentOutline, followChapter] as const;
+export const localActions = [build, test, projectBuild, projectTest, ...languageActions, noteSearch, noteRead, chat, documentOutline, followChapter, publicCells] as const;
 export type LocalAction = typeof localActions[number];
 
 export const localTitles = {
+  [publicCells]: "orchestration.publicCellsTitle",
   [followChapter]: "orchestration.webFollow",
   [documentOutline]: "orchestration.webOutline",
   [chat]: "orchestration.offlineChat",
@@ -28,6 +30,7 @@ export const localTitles = {
   [noteSearch]: "orchestration.notesSearch",
 } as const;
 export const localApprovals = {
+  [publicCells]: "orchestration.publicCellsPlanApprove",
   [followChapter]: "orchestration.webLinkApprove",
   [documentOutline]: "orchestration.webApprove",
   [chat]: "orchestration.offlineApprove",
@@ -55,7 +58,7 @@ export function localCapabilities(
 ) {
   const list = jobCapabilities(raw.filter((item) => !isNote(item) && item !== "personal.mail"
     && item !== followChapter && item !== documentOutline && item !== chat && item !== "personal.draft"
-    && item !== "viewer.ownerWorkbook"
+    && item !== publicCells && item !== "viewer.ownerWorkbook"
     && item !== "voice.ownerTranscribe"
     && item !== "personal.calendar" && item !== "wsl.list" && item !== "ocr.recognize"), label, settings.workspaceActions);
   if (label === "main" && settings.ownerWorkbook === true) list.push("viewer.ownerWorkbook");
@@ -70,6 +73,7 @@ export function localCapabilities(
   if (label === "main" && settings.publicLinks === true) list.push(followChapter);
   if (label === "main" && settings.publicDocuments === true) list.push(documentOutline);
   if (label === "main" && settings.localChat === true) list.push(chat);
+  if (label === "main" && settings.publicWorkbook === true) list.push(publicCells);
   if (label === "main" && settings.publicNotes === true) list.push(noteSearch, noteRead);
   return list;
 }
@@ -80,13 +84,13 @@ export function canPlanNotes(agent: string, capabilities: string[], action: Note
 }
 
 export function canPlanLocal(agent: string, capabilities: string[], action: LocalAction) {
-  if (action === chat || action === documentOutline || action === followChapter) return capabilities.includes("run.plan") && capabilities.includes(action)
+  if (action === publicCells || action === chat || action === documentOutline || action === followChapter) return capabilities.includes("run.plan") && capabilities.includes(action)
     && ["Codex", "Claude Code", "ACP · Gemini", "acp-v2"].includes(agent);
   return isNote(action) ? canPlanNotes(agent, capabilities, action) : canPlanJob(agent, capabilities, action);
 }
 
 export function canApproveLocal(task: OrchestrationTask, capabilities: string[], action: LocalAction) {
-  if (action !== followChapter && action !== documentOutline && action !== chat && !isNote(action)) return canApproveJob(task, capabilities, action);
+  if (action !== publicCells && action !== followChapter && action !== documentOutline && action !== chat && !isNote(action)) return canApproveJob(task, capabilities, action);
   return !task.parentTaskId && canPlanLocal(task.agentId, capabilities, action)
     && task.requestedScope?.length === 2 && task.requestedScope.includes(action)
     && task.requestedScope.includes("worktree:read");

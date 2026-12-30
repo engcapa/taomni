@@ -43,6 +43,7 @@ mod route;
 mod ssh;
 #[cfg(target_os = "linux")]
 mod web;
+pub(crate) mod workbook;
 mod worker;
 pub(in crate::orchestration) mod workspace;
 
@@ -66,6 +67,8 @@ pub(super) const SNAPSHOT: &str = "browser.snapshot";
 pub(super) const WEB_HOST: &str = "browser:host:doc.rust-lang.org";
 pub(crate) const LOCAL_CHAT: &str = "orchestration_local_chat";
 pub(super) const CHAT: &str = "llm.chat";
+pub(crate) const WORKBOOK: &str = "orchestration_workbook_session";
+pub(super) const CELLS: &str = "viewer.read_public_xlsx";
 pub(crate) const NOTES: &str = "orchestration_note_session";
 pub(super) const NOTE_READ: &str = "notes.read";
 pub(super) const NOTE_SEARCH: &str = "notes.search";
@@ -133,7 +136,7 @@ pub(super) fn configured(action: &str) -> bool {
         #[cfg(not(target_os = "linux"))]
         return false;
     }
-    if scope.notes() {
+    if scope.notes() || scope == Scope::Workbook {
         return cfg!(target_os = "linux");
     }
     if scope.workspace() {
@@ -165,6 +168,7 @@ pub(super) struct Manager {
     note_owner: note_owner::Slot,
     #[cfg(unix)]
     dev_profiles: dev_profiles::Slot,
+    workbook: workbook::Slot,
     reviews: Mutex<HashMap<String, Arc<Review>>>,
     active: Mutex<HashMap<String, Arc<Operation>>>,
     #[cfg(all(test, target_os = "linux"))]
@@ -207,6 +211,7 @@ impl Manager {
     pub(super) fn revoke(&self) {
         #[cfg(target_os = "linux")]
         self.note_owner.clear();
+        self.workbook.revoke();
         #[cfg(unix)]
         self.dev_profiles.clear();
         if let Ok(mut reviews) = self.reviews.lock() {
@@ -265,7 +270,7 @@ impl Manager {
             || active.contains_key(key)
             || (matches!(
                 op.approval.access.scope,
-                Scope::Chat | Scope::Web | Scope::Link
+                Scope::Chat | Scope::Web | Scope::Link | Scope::Workbook
             ) && active.values().any(|other| {
                 other.approval.access.scope.command() == op.approval.access.scope.command()
             }))
@@ -306,6 +311,11 @@ impl Operation {
     fn new(review: Arc<Review>) -> Result<Arc<Self>> {
         let now = now_ms();
         let expires = review.access.deadline.min(now.saturating_add(90_000));
+        let expires = if let Resource::Workbook(book) = &review.resource {
+            expires.min(book.deadline())
+        } else {
+            expires
+        };
         if review.expires <= now
             || expires <= now
             || matches!(&review.resource, Resource::Connection(remote) if remote.source.needs_reader)
@@ -379,7 +389,7 @@ impl Operation {
                 if let Projection::ObjectFields(values)=&projection && !values.belongs_to(review) {
                     return Err(denied());
                 }
-                if matches!(review.access.scope.command(),COMMAND|STORAGE|NOTES|LOCAL_CHAT|WEB){
+                if matches!(review.access.scope.command(),COMMAND|STORAGE|NOTES|LOCAL_CHAT|WEB|WORKBOOK){
                     review.resource.response(&self.id,&projection)?;
                 }
                 if let Some(trust)=review.resource.trust(){
