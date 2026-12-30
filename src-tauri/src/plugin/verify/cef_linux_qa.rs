@@ -16,6 +16,8 @@ use crate::plugin::ModuleManifest;
 use crate::plugin::data_contract::{require_directory, require_file};
 use crate::plugin::install::{ModuleInstaller, UninstalledModule};
 
+mod admission;
+mod faults;
 mod replacement;
 
 const SLUG: &str = "tao-browser";
@@ -92,54 +94,7 @@ fn check_payload(root: &Path, hashes: &TreeDigests) {
 }
 
 fn check_inventory(root: &Path, hashes: &TreeDigests, expected_hash: &str) {
-    let inventory = root.join(INVENTORY);
-    assert_eq!(hashes[INVENTORY], expected_hash);
-    assert!(inventory.metadata().unwrap().len() < 1024 * 1024);
-    let data: Value = serde_json::from_slice(&fs::read(inventory).unwrap()).unwrap();
-    assert_eq!(data["format"], "linux-cef-qa-v1");
-    assert_eq!(data["platform"], PLATFORM);
-    assert_eq!(data["api"], 15800);
-    assert_eq!(data["apiHash"], "8897ebe542a667ae7611766e9f5be0d6d3d4d471");
-    let files = data["files"].as_object().unwrap();
-    assert_eq!(files.len(), 234);
-    assert_eq!(hashes.len(), files.len() + 3);
-    for name in [
-        "LICENSE.txt",
-        "CREDITS.html",
-        "README.txt",
-        "resources.pak",
-        "icudtl.dat",
-        "v8_context_snapshot.bin",
-        "locales/en-US.pak",
-        "locales/zh-CN.pak",
-    ] {
-        assert!(files.contains_key(name));
-    }
-    assert!(!files.contains_key("chrome-sandbox"));
-    for (name, item) in files {
-        let relative = format!("runtime/{name}");
-        // The verifier already admitted the exact safe archive paths. Only
-        // open a name present in that set, never an arbitrary JSON path.
-        assert_eq!(
-            hashes.get(&relative).unwrap(),
-            item["sha256"].as_str().unwrap()
-        );
-        let path = root.join(&relative);
-        let info = fs::symlink_metadata(&path).unwrap();
-        require_file(&info).unwrap();
-        assert_eq!(info.len(), item["bytes"].as_u64().unwrap());
-        let executable = matches!(relative.as_str(), HOST | CLIENT);
-        assert_eq!(info.mode() & 0o7777, if executable { 0o700 } else { 0o600 });
-    }
-    for name in IMAGES {
-        let mut header = [0; 64];
-        assert!(hashes.contains_key(name));
-        File::open(root.join(name))
-            .unwrap()
-            .read_exact(&mut header)
-            .unwrap();
-        assert!(image_is_x64(&header), "unexpected image architecture");
-    }
+    admission::check(root, hashes, expected_hash).expect("unadmitted Linux QA runtime");
 }
 
 fn check_retained(run: &Run) {

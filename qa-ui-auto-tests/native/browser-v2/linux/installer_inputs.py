@@ -53,6 +53,8 @@ def capture(root: Path, here: Path) -> dict:
         "tauri.macos.conf.json", "tauri.windows.conf.json", "crates/taomni-plugin-api/Cargo.toml",
         "crates/taomni-plugin-api/schema/module.schema.json", "src/plugin/verify/cef_linux_qa.rs",
         "src/plugin/verify.rs", "src/plugin/install.rs", "src/plugin/installation.rs",
+        "src/plugin/verify/cef_linux_qa/admission.rs",
+        "src/plugin/verify/cef_linux_qa/faults.rs",
         "src/plugin/verify/cef_linux_qa/replacement.rs", "resources/sockscap/linux/README.md",
     ))
     for name in ("src", "vendor", "crates", "capabilities", "proto", "thrift", "icons",
@@ -72,6 +74,8 @@ def capture(root: Path, here: Path) -> dict:
 
 ANCHORS = {"src-tauri/src/lib.rs", "src-tauri/src/plugin/install.rs", "src-tauri/src/plugin/verify.rs",
            "src-tauri/src/plugin/installation.rs", "src-tauri/src/plugin/verify/cef_linux_qa.rs",
+           "src-tauri/src/plugin/verify/cef_linux_qa/admission.rs",
+           "src-tauri/src/plugin/verify/cef_linux_qa/faults.rs",
            "src-tauri/src/plugin/verify/cef_linux_qa/replacement.rs"}
 GENERATED = {"hbase.pb.rs", "mobile_assets.rs"}
 

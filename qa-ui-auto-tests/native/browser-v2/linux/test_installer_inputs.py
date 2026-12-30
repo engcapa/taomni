@@ -24,6 +24,8 @@ class Inputs(unittest.TestCase):
         for name in (
             "Cargo.lock", "Cargo.toml", "build.rs", "tauri.conf.json", "tauri.linux.conf.json",
             "tauri.macos.conf.json", "tauri.windows.conf.json", "src/plugin/verify/cef_linux_qa.rs",
+            "src/plugin/verify/cef_linux_qa/admission.rs",
+            "src/plugin/verify/cef_linux_qa/faults.rs",
             "src/plugin/verify/cef_linux_qa/replacement.rs",
             "src/plugin/verify.rs", "src/plugin/install.rs", "src/plugin/installation.rs",
             "src/commands/application.rs", "capabilities/updater.json", "crates/taomni-plugin-api/Cargo.toml",

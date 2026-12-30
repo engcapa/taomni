@@ -467,3 +467,17 @@ The original 22 controls still require their own exit evidence. In the small-hos
 Four additional X11 controls exercise the installed client before and after the blank heartbeat. After checking the parent, start time and actual executable, the observer stops only the client. Two matching snapshots must show every client thread stopped. The observer then terminates either the small host or the controller using its verified PID handle. It never sends a fatal signal to the stopped client.
 
 In both cases the subreaper must collect that client's own signal 9 status. After controller loss it must also collect the host's signal 9. After direct host loss the controller must collect and report the host status and exit normally. Empty process lists alone cannot pass. Replay requires all 26 controls, each with a distinct action and topology, attributable stops, no fixture release, no survivors before cleanup and an intact unrelated sibling. The four new controls await a signed run. This does not alter the packaged executables or admit the fixed page.
+
+<a id="linux-signed-refusals"></a>
+### 02A · Reject correctly signed but inadmissible Linux updates
+
+The three existing staging faults modify an already extracted host. The 11 materialization controls operate later still. A separate installer run now covers ten faults in the submitted archive or its signed metadata. Each full-size ZIP has one known change. Local construction from inventory `fa8836221727218f63d0e79355bf75cca1f2a9fe752bc257baf66ef0d8c93b07` produced ten different ZIP digests. The signed run is pending.
+
+| Verifier | Fault and required refusal |
+|---|---|
+| Ordinary package verification | Missing declared host, a client symlink, signed comment naming the wrong digest |
+| Linux QA admission before staging | Missing client, missing notices, non-executable client, foreign ELF architecture for either the client or libcef, altered resources, an unreviewed inventory digest |
+
+The controller recomputes SHA256SUMS over the actual ZIP contents and pins the size and digest before the installer runs. The same in-memory QA signer signs the initial, faulty and healthy packages. The release key must refuse them. A bad signature, read error, failed assertion or generic crash cannot stand in for the required refusal. For each case a separate Rust test process reopens the installed signed tree. Both reviewers require the original active pointer, absent new version and retained sentinel. The retry must still activate the healthy update of the same version, roll it back, verify both trees, materialize the restored code and uninstall.
+
+Run `fault_updates.py CACHE NEW_REPORT` in the isolated Linux QA checkout, then run `fault_records.py NEW_REPORT RECEIPT_SHA256` with the independently retained digest. This test does not execute the images or change Core's release key. It extends V-04 alongside TC-MODULES-006 and TC-MODULES-007. It cannot certify product update UX or production signing.
