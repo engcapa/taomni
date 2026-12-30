@@ -128,6 +128,24 @@ class ProducerPairTests(unittest.TestCase):
 
 
 class IntegrationTests(unittest.TestCase):
+    def test_package_fanout_leaves_room_for_arm64_without_cross_platform_success_gates(self):
+        jobs = yaml.safe_load((ROOT / ".github/workflows/qa-ui-auto-platforms.yml").read_text())["jobs"]
+        self.assertEqual(jobs["macos-hosts"]["needs"], "plan")
+        self.assertEqual(jobs["macos-exports"]["needs"], "plan")
+        for platform in ("linux", "windows"):
+            self.assertEqual(jobs[f"build-{platform}"]["needs"], "plan")
+            for lane in ("shared", "independent"):
+                job = jobs[f"packages-{platform}-{lane}"]
+                self.assertEqual(job["needs"], ["plan", "tool-contracts"])
+                # Tool contracts are skipped on exact selections. A failed
+                # contract must still permit independent package evidence.
+                self.assertEqual(job["if"], "!cancelled() && needs.plan.result == 'success' && "
+                                 "github.event_name != 'pull_request' && "
+                                 f"needs.plan.outputs.{platform}_{lane} != ''")
+                self.assertIn(f"packages-{platform}-{lane}", jobs["summarize"]["needs"])
+        self.assertIn("tool-contracts", jobs["summarize"]["needs"])
+        self.assertIn("frontend-contracts", jobs["summarize"]["needs"])
+
     def test_downstream_checks_use_exports_while_summary_requires_both_jobs(self):
         def jobs(name):
             return yaml.safe_load((ROOT / ".github/workflows" / name).read_text())["jobs"]
@@ -135,7 +153,7 @@ class IntegrationTests(unittest.TestCase):
         producer = root["macos-hosts"]
         observe = root["macos-exports"]
         self.assertEqual(producer["needs"], "plan")
-        self.assertEqual(observe["needs"], ["plan", "frontend-contracts"])
+        self.assertEqual(observe["needs"], "plan")
         self.assertEqual(observe["uses"], "./.github/workflows/qa-macos-exports.yml")
         self.assertIn("!cancelled()", observe["if"])
         self.assertNotIn("needs.frontend-contracts.result", observe["if"])

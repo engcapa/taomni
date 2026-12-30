@@ -436,8 +436,8 @@ jobs:
 
   packages-linux-shared:
     name: ${{ matrix.caller }}
-    needs: plan
-    if: github.event_name != 'pull_request' && needs.plan.outputs.linux_shared != ''
+    needs: [plan, tool-contracts]
+    if: "!cancelled() && needs.plan.result == 'success' && github.event_name != 'pull_request' && needs.plan.outputs.linux_shared != ''"
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.linux_shared) }}
@@ -455,8 +455,8 @@ jobs:
 
   packages-windows-shared:
     name: ${{ matrix.caller }}
-    needs: plan
-    if: github.event_name != 'pull_request' && needs.plan.outputs.windows_shared != ''
+    needs: [plan, tool-contracts]
+    if: "!cancelled() && needs.plan.result == 'success' && github.event_name != 'pull_request' && needs.plan.outputs.windows_shared != ''"
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.windows_shared) }}
@@ -486,7 +486,7 @@ jobs:
       trusted_cache: ${{ inputs.trusted_cache }}
 
   macos-exports:
-    needs: [plan, frontend-contracts]
+    needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && github.event_name != 'pull_request' && needs.plan.outputs.macos_batch != '' }}
     uses: ./.github/workflows/qa-macos-exports.yml
     with:
@@ -516,8 +516,8 @@ jobs:
 
   packages-linux-independent:
     name: ${{ matrix.caller }}
-    needs: plan
-    if: github.event_name != 'pull_request' && needs.plan.outputs.linux_independent != ''
+    needs: [plan, tool-contracts]
+    if: "!cancelled() && needs.plan.result == 'success' && github.event_name != 'pull_request' && needs.plan.outputs.linux_independent != ''"
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.linux_independent) }}
@@ -527,8 +527,8 @@ jobs:
 
   packages-windows-independent:
     name: ${{ matrix.caller }}
-    needs: plan
-    if: github.event_name != 'pull_request' && needs.plan.outputs.windows_independent != ''
+    needs: [plan, tool-contracts]
+    if: "!cancelled() && needs.plan.result == 'success' && github.event_name != 'pull_request' && needs.plan.outputs.windows_independent != ''"
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.windows_independent) }}

@@ -82,18 +82,37 @@ class DistributionTests(unittest.TestCase):
             self.assertTrue(schedule["macos_extra"])
             self.assertNotIn("allocation_label", str(schedule))
         self.assertEqual(len(host_sequences(example(), HEAD)), 2)
-        for image in ("macos-15", "macos-15-intel"):
-            other = deepcopy(plan)
-            other["macos_runner"] = image
-            for row in other["entries"] + other["builds"]:
-                row["runner"] = image
-            lanes = host_sequences(other, HEAD)
-            if image == "macos-15":
-                self.assertEqual(len(lanes), 2)
-            else:
-                self.assertIsNone(lanes)
+        self.assertIsNone(host_sequences(self.on_image("macos-15-intel"), HEAD))
         plan["entries"][4]["estimated_seconds"] = 8500
         self.assertIsNone(host_sequences(plan, HEAD))
+
+    @staticmethod
+    def on_image(image):
+        plan = full()
+        plan["macos_runner"] = image
+        for row in plan["entries"] + plan["builds"]:
+            row["runner"] = image
+        return plan
+
+    def test_alternate_arm64_image_keeps_all_receipts_and_requires_its_own_warm_recipe(self):
+        plan = self.on_image("macos-15")
+        for recipes in ("", "plain"):
+            self.assertTrue(run_planner(plan, recipes=recipes)["macos_extra"])
+        warm = run_planner(plan, recipes="rdp")
+        machines = warm["macos_host_matrix"] + warm["macos_early"]
+        self.assertEqual(len(machines), 3)
+        self.assertFalse(warm["macos_extra"])
+        self.assertCountEqual([original(r) for p in machines for r in expand(p)],
+                              [original(r) for r in plan["entries"]])
+        gates = allocations.GateTests()
+        jobs = three_jobs(plan)
+        gates.verify(plan, jobs, success=True)
+        gates.verify(plan, jobs, missing=machines[-1]["id"])
+        jobs["packages-macos-shared"]["outputs"].pop("apple_signed")
+        gates.verify(plan, jobs)
+        for row in plan["entries"] + plan["builds"]:
+            with patch.dict(row, runner="macos-26"):
+                self.assertIsNone(host_sequences(plan, HEAD))
 
     def test_owners_and_producer_must_match_each_expanded_allocation(self):
         plan = full()

@@ -237,12 +237,12 @@ keeps separate signed packages and Apple evidence. All exports, signatures and
 uploads must succeed. Lifecycle hosts are distinct. Handshakes use the current host.
 Pinned full runs without a release roster can share one keyless ARM64 VM for the
 two signed pairs (three-hour estimate). With a matching runtime and a five-hour
-budget including build time, the producer runs the legacy pair. On macOS 26
-with all four Linux profiles the runtime releases two consumers. They run
+budget including build time, the producer runs the legacy pair. On macOS 15 or 26
+with all four Linux profiles the image-specific runtime releases two consumers. They run
 independent previews before native services, and the first-upgrade consumer
 waits for its own signed inputs. Other eligible layouts use one consumer.
-All 15 host uploads still gate signing. Every shard retains its own checkout,
-inputs, execution and receipt. Frontend checkouts retain history and retry stalls.
+All 15 host uploads still gate signing. Each shard keeps its checkout, inputs, execution
+and receipt. Frontend checkouts retain history and retry stalls.
 
 When GitHub confirms an ARM64 allocation failure, the summary can include
 `macos-capacity.json`. Each `inputs_by_shard` record is an exact manual dispatch
@@ -335,8 +335,9 @@ first and two Windows slots continue independently. Linux native can expand to
 The remaining signed shards and four small dual-display jobs follow the long
 shards. Each runner verifies its inputs. Other layouts keep the original queues.
 
-Other workflows share the same account capacity. Scheduled runs wait up to 20
-minutes for earlier same-workflow runs before planning (fail-open).
+The ARM64 export observer starts with the producer. Linux and Windows package
+matrices start after tool contracts finish or are skipped, regardless of outcome.
+Scheduled plans wait up to 20 minutes for earlier runs of this workflow (fail-open).
 Native matrices list longer estimated shards first. Rust RDP/dual-display
 contracts run once in a separate Ubuntu 22.04 job; the root Rust test binary
 uses the union of selected filters in one invocation. Tool contracts also run

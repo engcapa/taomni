@@ -18,14 +18,14 @@ def allocation_ids(row):
 
 
 def balance_previews(plan, assignments):
-    """Split the two-host plan only on the full macOS 26 four-desktop path.
+    """Split the two-host plan only on full ARM64 runs with four Linux desktops.
 
     In run 52654666955 the second runner finished 1h39m after the first.
     Move one preview from each to a separate consumer of the same runtime.
     It runs the previews before its signed native entry, giving the signer
     time to publish the required packages without occupying a waiting Mac.
     """
-    if (not assignments or plan.get("macos_runner") != "macos-26"
+    if (not assignments or plan.get("macos_runner") not in {"macos-15", "macos-26"}
             or set(plan.get("linux_profiles", ())) != LINUX_PROFILES.keys()):
         return assignments
     producer, peer = assignments
