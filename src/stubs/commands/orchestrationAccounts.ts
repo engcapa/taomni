@@ -232,10 +232,19 @@ export function streamFixture(args: Record<string, unknown>, generation: string,
       return { ...ticket, status: "geminiResult", review: "f".repeat(64), revision: "4",
         expiresAtMs: state.geminiExpires, text: "Disposable Gemini answer. <b>Plain text</b>" };
     }
+    const streamMode = new URLSearchParams(window.location.search).get("geminiStream");
+    const streamEndpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-test-model:streamGenerateContent?alt=sse";
+    if (streamMode === "reading" || streamMode === "regressed") {
+      state.streamRead = (state.streamRead ?? 0) + 1;
+      state.geminiExpires ??= Date.now() + 120000;
+      return { ...ticket, previewOnly: true, status: "sending", review: "a".repeat(64), endpoint: streamEndpoint,
+        expiresAtMs: state.geminiExpires, responseStream: true, availabilityCheck: false,
+        verifiedBytes: streamMode === "regressed" && state.streamRead > 1 ? 1 : 4096 };
+    }
     return { ...ticket, previewOnly: true, status: "pending", review: "a".repeat(64),
-      responseStream: false, verifiedBytes: 0, availabilityCheck: false,
+      responseStream: streamMode === "preview", verifiedBytes: 0, availabilityCheck: false,
       ceiling: { requestNanoUsd: "20000000", requests: 1, totalNanoUsd: "20000000" },
-      endpoint: "https://generativelanguage.googleapis.com/v1beta/models/gemini-test-model:generateContent",
+      endpoint: streamMode === "preview" ? streamEndpoint : "https://generativelanguage.googleapis.com/v1beta/models/gemini-test-model:generateContent",
       expiresAtMs: Date.now() + 120000, route: { mode: "settings" }, beta: null,
       body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Disposable Gemini objective" }] }],
         generationConfig: { candidateCount: 1, responseMimeType: "text/plain", maxOutputTokens: 256 } }) };

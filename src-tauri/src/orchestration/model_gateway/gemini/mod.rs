@@ -17,7 +17,7 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 mod output;
-pub(super) use output::response;
+pub(super) use output::{EventStream, response};
 
 pub(in crate::orchestration) fn launch(
     agent: &str,
@@ -102,7 +102,7 @@ pub(super) fn project(manifest: &Manifest, bytes: &[u8]) -> Result<Projection> {
     }
     Ok(Projection {
         body: canonical(manifest, &req.text)?,
-        stream: false,
+        stream: manifest.gemini_stream(),
         beta: None,
         local_session: Some(req.session_id),
     })
@@ -165,7 +165,7 @@ pub(super) fn objective(bound: &Bound, s: &OrchestrationStore, epoch: i64) -> Re
 pub(super) fn matches_request(manifest: &Manifest, req: &Projection, pin: Option<&Input>) -> bool {
     match (manifest.gemini(), pin, &req.local_session) {
         (true, Some(expected), Some(session)) => {
-            !req.stream
+            req.stream == manifest.gemini_stream()
                 && req.beta.is_none()
                 && digest(req.body.as_bytes()) == expected.digest
                 && session == &expected.session

@@ -21,6 +21,8 @@ enum Protocol {
     Responses,
     #[serde(rename = "taomni.gemini.generate.v1")]
     Gemini,
+    #[serde(rename = "taomni.gemini.stream.v1")]
+    GeminiStream,
 }
 const MAX_TOOL_COUNT: usize = 128;
 
@@ -95,7 +97,7 @@ impl Manifest {
         let prefix = match value.protocol {
             Protocol::Messages => "claude-",
             Protocol::Responses => "gpt-",
-            Protocol::Gemini => "gemini-",
+            Protocol::Gemini | Protocol::GeminiStream => "gemini-",
         };
         if provider != value.provider()
             || (value.gemini()
@@ -126,7 +128,11 @@ impl Manifest {
     }
 
     pub(super) fn gemini(&self) -> bool {
-        self.protocol == Protocol::Gemini
+        matches!(self.protocol, Protocol::Gemini | Protocol::GeminiStream)
+    }
+
+    pub(super) fn gemini_stream(&self) -> bool {
+        self.protocol == Protocol::GeminiStream
     }
 
     pub(super) fn responses(&self) -> bool {
@@ -137,7 +143,7 @@ impl Manifest {
         match self.protocol {
             Protocol::Messages => "claude-code",
             Protocol::Responses => "codex",
-            Protocol::Gemini => "google-gemini",
+            Protocol::Gemini | Protocol::GeminiStream => "google-gemini",
         }
     }
 
@@ -145,7 +151,7 @@ impl Manifest {
         match self.protocol {
             Protocol::Messages => "Claude Code",
             Protocol::Responses => "Codex",
-            Protocol::Gemini => "ACP · Gemini",
+            Protocol::Gemini | Protocol::GeminiStream => "ACP · Gemini",
         }
     }
 
@@ -153,6 +159,10 @@ impl Manifest {
         match self.protocol {
             Protocol::Messages => "https://api.anthropic.com/v1/messages".into(),
             Protocol::Responses => "https://api.openai.com/v1/responses".into(),
+            Protocol::GeminiStream => format!(
+                "https://generativelanguage.googleapis.com/v1beta/models/{}:streamGenerateContent?alt=sse",
+                self.model
+            ),
             Protocol::Gemini => format!(
                 "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent",
                 self.model
@@ -164,7 +174,7 @@ impl Manifest {
         match self.protocol {
             Protocol::Messages => "model:anthropic",
             Protocol::Responses => "model:openai",
-            Protocol::Gemini => "model:google-gemini",
+            Protocol::Gemini | Protocol::GeminiStream => "model:google-gemini",
         }
     }
 

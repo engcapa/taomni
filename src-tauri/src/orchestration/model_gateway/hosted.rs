@@ -191,24 +191,37 @@ async fn run(codex: bool) {
 #[test]
 #[ignore = "hosted Linux only, requires the paired CLI and unprivileged namespaces"]
 fn orchestration_native_reviewed_gemini_denial() {
+    reject_gemini(false);
+}
+
+#[test]
+#[ignore = "hosted Linux only, requires the paired CLI and unprivileged namespaces"]
+fn orchestration_native_reviewed_gemini_stream_denial() {
+    reject_gemini(true);
+}
+
+fn reject_gemini(stream: bool) {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .on_thread_start(install_test_authority)
         .build()
         .unwrap()
         .block_on(async {
-            tokio::time::timeout(Duration::from_secs(60), deny_gemini())
+            tokio::time::timeout(Duration::from_secs(60), deny_gemini(stream))
                 .await
                 .unwrap()
         });
 }
 
-async fn deny_gemini() {
+async fn deny_gemini(stream: bool) {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     let cli = PathBuf::from(std::env::var_os("TAOMNI_QA_CLI").unwrap())
         .canonicalize()
         .unwrap();
     let mut spec = super::gemini::config();
+    if stream {
+        spec["protocol"] = json!("taomni.gemini.stream.v1");
+    }
     let hash = contract::fingerprint(&cli).unwrap();
     spec["cliSha256"] = json!(hash);
     spec["workerSha256"] = json!(hash);
@@ -313,6 +326,15 @@ async fn deny_gemini() {
     };
     assert_eq!(view["provider"], "google-gemini");
     assert_eq!(view["endpoint"], state.manifest.endpoint());
+    assert_eq!(view["responseStream"], stream);
+    assert_eq!(view["verifiedBytes"], 0);
+    assert_eq!(
+        state
+            .manifest
+            .endpoint()
+            .ends_with(":streamGenerateContent?alt=sse"),
+        stream
+    );
     assert!(!view.to_string().contains(sid));
     let body: Value = serde_json::from_str(view["body"].as_str().unwrap()).unwrap();
     assert_eq!(

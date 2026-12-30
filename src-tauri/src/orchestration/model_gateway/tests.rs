@@ -175,7 +175,10 @@ async fn fixture_for(
 ) -> (Fixture, Option<Plan>) {
     let root = tempfile::tempdir().unwrap();
     let profile = root.path();
-    let provider = if document["protocol"] == "taomni.gemini.generate.v1" {
+    let provider = if matches!(
+        document["protocol"].as_str(),
+        Some("taomni.gemini.generate.v1" | "taomni.gemini.stream.v1")
+    ) {
         "google-gemini"
     } else if document["protocol"] == "taomni.responses.v1" {
         "codex"

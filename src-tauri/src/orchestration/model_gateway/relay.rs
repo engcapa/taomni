@@ -140,14 +140,22 @@ pub(super) fn upstream(
         .post(manifest.endpoint())
         .header("content-type", "application/json");
     if manifest.gemini() {
-        if projection.stream || projection.beta.is_some() || projection.local_session.is_none() {
+        if projection.stream != manifest.gemini_stream()
+            || projection.beta.is_some()
+            || projection.local_session.is_none()
+        {
             return Err(denied());
         }
         let mut key = HeaderValue::from_str(secret).map_err(|_| denied())?;
         key.set_sensitive(true);
-        builder = builder
-            .header("x-goog-api-key", key)
-            .header("accept", "application/json");
+        builder = builder.header("x-goog-api-key", key).header(
+            "accept",
+            if projection.stream {
+                "text/event-stream"
+            } else {
+                "application/json"
+            },
+        );
     } else if manifest.responses() {
         if projection.beta.is_some() || !projection.stream {
             return Err(denied());
@@ -240,6 +248,7 @@ async fn forward(registration: Registration, permit: Arc<Permit>) -> Result<Resp
         "application/json"
     };
     if response.status() != StatusCode::OK
+        || response.headers().get_all("content-type").iter().count() != 1
         || response.headers().contains_key("content-encoding")
         || !response
             .headers()
@@ -249,6 +258,22 @@ async fn forward(registration: Registration, permit: Arc<Permit>) -> Result<Resp
         || response.content_length().is_some_and(|n| n > MAX_RESPONSE)
     {
         return Err(denied());
+    }
+    // Only Core consumes a signed Gemini event stream. The paired CLI
+    // cannot read the provisional text and still receives a JSON ack.
+    if manifest.gemini_stream() {
+        let mut events = super::gemini::EventStream::new(manifest, &permit.key)?;
+        while let Some(chunk) = response.chunk().await.map_err(|_| denied())? {
+            if challenge.abort.is_cancelled() {
+                return Err(denied());
+            }
+            let checked = events.push(&chunk)?;
+            challenge
+                .stream_bytes
+                .store(checked, std::sync::atomic::Ordering::Release);
+        }
+        let completed = events.finish()?;
+        return complete_gemini(challenge, &permit, receipt, completed);
     }
     if stream {
         let body =
@@ -266,13 +291,8 @@ async fn forward(registration: Registration, permit: Arc<Permit>) -> Result<Resp
         return Err(denied());
     }
     if manifest.gemini() {
-        let (answer, reading) = super::gemini::response(&body, manifest, &permit.key)?;
-        current(challenge, Some(&permit))?;
-        receipt.attach(reading)?;
-        receipt.finalize("confirmed")?;
-        current(challenge, Some(&permit))?;
-        super::review::save_gemini(challenge, answer)?;
-        return Ok(output(Body::from(r#"{"received":true}"#), mime));
+        let completed = super::gemini::response(&body, manifest, &permit.key)?;
+        return complete_gemini(challenge, &permit, receipt, completed);
     }
     let checked = super::streamed::Messages::from_request(&challenge.request.body)?.single(
         &body,
@@ -284,6 +304,23 @@ async fn forward(registration: Registration, permit: Arc<Permit>) -> Result<Resp
     receipt.finalize("confirmed")?;
     current(challenge, Some(&permit))?;
     Ok(output(Body::from(checked), mime))
+}
+
+pub(super) fn complete_gemini(
+    challenge: &Arc<Challenge>,
+    permit: &Permit,
+    mut receipt: Receipt,
+    (answer, reading): (zeroize::Zeroizing<String>, super::measurement::Reading),
+) -> Result<Response<Body>> {
+    current(challenge, Some(permit))?;
+    receipt.attach(reading)?;
+    receipt.finalize("confirmed")?;
+    current(challenge, Some(permit))?;
+    super::review::save_gemini(challenge, answer)?;
+    Ok(output(
+        Body::from(r#"{"received":true}"#),
+        "application/json",
+    ))
 }
 
 fn output(body: Body, mime: &'static str) -> Response<Body> {

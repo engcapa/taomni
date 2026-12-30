@@ -112,6 +112,12 @@ export function validReport(report: ModelReport, target: ModelTarget): boolean {
     || (report.exercise !== undefined && typeof report.exercise !== "boolean")
     || (report.exercise && !report.previewOnly)
     || (report.previewOnly !== undefined && typeof report.previewOnly !== "boolean")) return false;
+  if (target.agentId === geminiAgent && report.responseStream) {
+    const allowed = ["taskId", "dispatchId", "generation", "status", "review", "operationId", "provider", "model",
+      "endpoint", "ceiling", "accountAlias", "expiresAtMs", "responseStream", "verifiedBytes", "availabilityCheck", "previewOnly"];
+    if (report.status === "pending") allowed.push("body", "beta", "route");
+    if (!Object.keys(report).every((k) => allowed.includes(k))) return false;
+  }
   if (report.status === "sending") return !("body" in report || "key" in report || "route" in report);
   if (!validModelRoute(report.route) || typeof report.body !== "string" || !report.body
     || new TextEncoder().encode(report.body).length > 512 * 1024
@@ -139,8 +145,14 @@ export function accepted(reply: unknown, ticket: ModelTicket, allow: boolean) {
 }
 
 export function streamUpdate(previous: ModelTicket, next: ModelReport, target: ModelTarget) {
-  if (!validReport(next, target) || next.status === "pending" || next.status === "idle"
+  if (previous.dispatchId !== target.dispatchId || previous.generation !== target.generation
+    || previous.taskId !== target.taskId || !validReport(next, target) || next.status === "pending" || next.status === "idle"
     || next.operationId !== previous.operationId || !previous.responseStream) return false;
+  if (next.status === "geminiResult" || next.status === "awaitingGeminiIdle") {
+    if (target.agentId !== geminiAgent || !geminiTicket(previous)) return false;
+    return next.status === "awaitingGeminiIdle" || (next.model === previous.model
+      && next.accountAlias === previous.accountAlias && next.review !== previous.review && next.expiresAtMs > Date.now());
+  }
   if (next.status !== "sending") return ["confirmed", "unknown", "failed"].includes(next.status)
     && !("body" in next || "key" in next || "verifiedBytes" in next);
   return next.responseStream === true && next.review === previous.review && next.accountAlias === previous.accountAlias

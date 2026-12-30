@@ -65,6 +65,8 @@ function Review({ epoch, revision, ...target }: ModelTarget & { epoch: number; r
   const dialog = useRef<AbortController | null>(null);
   const request = { generation: target.generation, dispatchId: target.dispatchId };
   const ticket = report?.status === "pending" || report?.status === "sending" ? report : undefined;
+  const streamingGemini = target.agentId === geminiAgent && ticket?.responseStream === true;
+  const streamReview = t(streamingGemini ? "orchestration.geminiStreamReview" : "orchestration.streamReview");
   const cap = ticket?.ceiling;
   const pricing = cap ? t("orchestration.chargeCap", { per: usd(cap.requestNanoUsd), count: cap.requests,
     total: usd(cap.totalNanoUsd) }) : t("orchestration.chargeUnbounded");
@@ -131,7 +133,8 @@ function Review({ epoch, revision, ...target }: ModelTarget & { epoch: number; r
       try {
         const next = await invoke<ModelReport>(command, { request });
         if (closed || !live() || pending.current) return;
-        if (streamUpdate(report, next, target)) setReport(next);
+        if (streamUpdate(report, next, target)
+          && (next.status !== "geminiResult" || next.revision === revision)) setReport(next);
         else setStaleStream(true);
       } catch {
         if (!closed && live() && !pending.current) setStaleStream(true);
@@ -180,7 +183,7 @@ function Review({ epoch, revision, ...target }: ModelTarget & { epoch: number; r
         const confirmed = await confirmAppDialog({
           title: t("orchestration.modelSend"),
           signal: target.agentId === geminiAgent ? controller.signal : undefined,
-          message: (ticket.responseStream ? t("orchestration.streamReview") + "\n" : "")
+          message: (ticket.responseStream ? streamReview + "\n" : "")
             + (ticket.availabilityCheck ? t("orchestration.limitTrial") + "\n" : "") + t("orchestration.modelConsent", {
             model: ticket.model, endpoint: ticket.endpoint, account: ticket.accountAlias, via,
             pricing, bytes: new TextEncoder().encode(preview.body).length,
@@ -276,7 +279,8 @@ function Review({ epoch, revision, ...target }: ModelTarget & { epoch: number; r
         {ticket.model} · {ticket.accountAlias} · {ticket.endpoint} · {pricing}
       </p>
       {ticket.responseStream && <p role="status" data-testid="fleet-model-progress">{preview
-        ? t("orchestration.streamReview") : t("orchestration.streamProgress", { bytes: ticket.verifiedBytes ?? 0 })}</p>}
+        ? streamReview : t(streamingGemini ? "orchestration.geminiStreamProgress" : "orchestration.streamProgress",
+          { bytes: ticket.verifiedBytes ?? 0 })}</p>}
       {staleStream && <p role="alert" data-testid="fleet-model-stale">{t("orchestration.streamStale")}</p>}
       {ticket.availabilityCheck && <p role="status" data-testid="fleet-model-availability">{t("orchestration.limitTrial")}</p>}
       {preview && <>

@@ -4,6 +4,9 @@ use super::*;
 use crate::orchestration::model_gateway::gemini as api;
 use rusqlite::params;
 
+#[path = "stream_tests.rs"]
+mod stream_tests;
+
 const GOOGLE: &str = "google-gemini";
 const EXAMPLE: &str = "gemini-test-model";
 const TURN: &str = "180baf7a-b321-46ff-88cc-fab678789bbb";

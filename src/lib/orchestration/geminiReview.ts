@@ -32,8 +32,10 @@ function modelName(value: string): boolean {
 
 export function geminiTicket(value: ModelTicket) {
   return value.provider === geminiProvider && modelName(value.model)
-    && value.endpoint === `https://generativelanguage.googleapis.com/v1beta/models/${value.model}:generateContent`
-    && value.responseStream === false && value.verifiedBytes === 0
+    && (value.responseStream === true
+      ? value.endpoint === `https://generativelanguage.googleapis.com/v1beta/models/${value.model}:streamGenerateContent?alt=sse`
+      : value.responseStream === false && value.verifiedBytes === 0
+        && value.endpoint === `https://generativelanguage.googleapis.com/v1beta/models/${value.model}:generateContent`)
     && (value.ceiling == null || value.ceiling.requests === 1)
     && typeof value.availabilityCheck === "boolean" && !value.exercise;
 }

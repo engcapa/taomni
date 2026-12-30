@@ -1,4 +1,7 @@
 export const geminiEN = {
+  geminiStreamReview: "This signed account requests a streamed answer. Only Taomni checks the incoming text. The worker receives a receipt after the complete answer and final token counts are verified.",
+  geminiStreamProgress: "{bytes} bytes checked. Waiting for the complete answer and final token counts. Partial text stays private.",
+  geminiLimitMethods: "Gemini generateContent and streamGenerateContent",
   geminiAccount: "Select a signed Gemini API account for a read-only Linux task. A login must name the paired Taomni CLI and one permitted model. An ordinary ACP session cannot use this account.",
   geminiPlan: "The paired Taomni CLI requests a single Gemini API answer on Linux. Only the task objective and generation settings go to Google after your separate approval. No tools, file contents or follow-up turns are included. Review the answer here within five minutes. A separate signed invoice determines the final charge.",
   geminiTextInvalid: "Enter a plain text objective of up to 16 KiB. Remove credentials and hidden formatting characters.",
@@ -17,6 +20,9 @@ export const geminiEN = {
 };
 
 export const geminiZHCN = {
+  geminiStreamReview: "本签名账户使用流式回答。仅由 Taomni 检查收到的正文。核实完整回答和最终用量后，工作进程只收到回执。",
+  geminiStreamProgress: "已检查 {bytes} 字节。正在等待完整回答和最终用量，暂不显示片段。",
+  geminiLimitMethods: "Gemini 的 generateContent 与 streamGenerateContent",
   geminiAccount: "请为 Linux 只读任务选择已签名的 Gemini API 账户。登录证明需指定配套的 Taomni CLI 和一个获准模型，普通 ACP 会话不能使用此账户。",
   geminiPlan: "配套 Taomni CLI 在 Linux 上只请求一次 Gemini API 回答。另经本人确认后，仅向 Google 发送任务目标和生成参数，不附加工具、文件内容或后续回合。请在五分钟内回到这里复核回答。最终费用以独立签名账单为准。",
   geminiTextInvalid: "请输入 16 KiB 以内的纯文本目标，移除凭据与隐藏格式字符。",
