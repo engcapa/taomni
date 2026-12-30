@@ -331,3 +331,12 @@ GNOME Shell 48.7 的独立 Wayland 会话核对了进程、总线和合成器 so
 - `linux-01a-rs-2` 以 `cargo test --offline --locked --lib --no-run` 重新构建，SHA-256 `c6aeb7125bb48662c3e8b99819886be228e53c8c6bc1fecd130e7b4487a6cbd7`。`linux-01a-ux-rust-2` 的定向检查 390 通过、0 失败、6 个标为 ignored 的进程检查另行执行，未选 2008 项。按路径筛选本地预览、退出与升级、备份、链接、代理解析、插件和 Vault 等，非全量。
 - `linux-vault-real-2` 在独立网络、临时配置和只读宿主挂载中按组核对实际测试数和前后摘要。服务 2/2、MFA 3/3，验证固定键保留、缺失拒绝、独占初始化、显式重置损坏项、重启换钥后 HOTP 连续性。服务 SHA-256 `f999cb7ce576e8148823f2c1697819a67b0f47a612f134c154a9ad75d1364c03`，MFA `85cf7a6f1a20fd33b230ce314a1ba1ebe743655d4c24aafb194e0c0ba7f6c3f3`。
 - `linux-linuxproxy-3` 使用同一测试二进制及 [Linux 专项](../../qa-ui-auto-tests/native/browser-v2/lifecycle/linux-proxy.sh)，仅回环接收器，2/2。补足上述 6 项中剩余的应用代理认证与失败不直连，并覆盖独立代理与直连。这里只修复测试握手，未改变 UI 操作，保留 TC-BV2-APP-PROXY-002/003、TC-BV2-RESTART-MFA-001、TC-MODULES-036 的 Native 验收要求。
+
+<a id="linux-gnome-report-exit"></a>
+### 01A、01C、01F · GNOME Wayland 的报告归属与退出验证
+
+- `b5d8ff441653` 的第一版关闭检查（运行器 `29134cba22eb`，`linux-qa2-gn-restart-1/run-20261230-001406-896052704`，37 份）TC-BV2-OFFLINE-RESTART-001 通过，63.3 s。接着 `linux-qa2-gn-lock-3/run-20261230-001534-807815010`（64 份）两项失败。TC-BV2-OFFLINE-LOCK-002 再次在第 95 步截图超时，WebDriver 已选中分离窗而合成器记录仍以主窗为前台。TC-WS-070 在第 15 步首次内容 5328 ms、首次高亮 5699 ms。
+- 保留锁定和解锁后全部断言与截图。仅对两次主动切换报告指定 `activate_wayland`，经私有 Mutter 服务激活目标，复核原窗口和选择器。截图本身不改变焦点，不用该操作证明自动聚焦。未改产品、超时、平台或策略。关闭路径核对桌面、应用、独立配置、WebKit 进程，连续两次比对主窗与分离窗标识、原生标题、主窗尺寸、焦点与关闭控件命中。仅点击主窗关闭一次。无私有服务、模态窗、混合显示、窗口变化或未知归属均不得走该路径。
+- 窗口切换先有 6 项断言失败，修正后相关单测 151 通过。前两次组合启动分别被 schema 未登记字段和 YAML 行内逗号拒绝，退出 2，未执行。修正后运行器 `23783695c1e5`，同一 QA 程序，案例不增删步骤，策略和依赖仍为原 ID。以下两例均核对回执、用例及全部产物摘要。
+- GNOME Wayland 的 `linux-qa2-gn-confirm-3/run-20261230-002209-004488715` 两项通过、零跳过、65 份。LOCK-002（120 步，59.5 s）两次激活同一分离窗。目检 `locked-report.png` 无路径、标签和内容，`unlocked-reference.png` 只恢复原引用，需主动打开。RESTART-001（84 步，43.3 s）在主窗和分离窗各执行一次脏文档退出，复核四项权限拒绝、最终批准前恢复项仍在、原进程退出、保留配置、新会话和原文件未变。
+- X11 的 `linux-qa2-x11-confirm-1/run-20261230-002412-872950012` 两项通过、零跳过、65 份，LOCK-002 56.8 s、RESTART-001 76.5 s。保留一次未获得焦点的警告。两次 X11 窗管关闭后 WebDriver 均记录会话终止未应答，未重放。两次都按原合同另查目标窗已关闭、应用与 WebKit 进程退出、保留同一配置且会话 ID 改变。不能将断连单独视为成功。

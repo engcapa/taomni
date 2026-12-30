@@ -225,6 +225,10 @@ def close_application_window(session, timeout: float = 15,
             # Preserve independent native evidence even if WebDriver loses its
             # reply while the normal close handler destroys the WebView.
             session.application_restart_observation["native_close"] = observation
+        elif offline_report is not None and platform.system() == "Linux":
+            from native_wayland_reports import close_main
+            observation = close_main(session, processes, offline_report)
+            session.application_restart_observation["native_close"] = observation
         else:
             session.click('[data-testid="window-close"]')
     except (WebDriverError, OSError) as error:

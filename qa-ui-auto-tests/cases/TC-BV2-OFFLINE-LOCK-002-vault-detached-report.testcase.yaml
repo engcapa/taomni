@@ -4,7 +4,9 @@ description: >-
   TASK-01A and TASK-01C. Lock through Settings, check the document owner and
   recovery storage, refuse a wrong unlock and then unlock successfully. A
   fresh explicit open must be required before restoring a writable draft.
-  Closing after a new edit must still require a separate decision.
+  Closing after a new edit must still require a separate decision. On native
+  Wayland bring the selected report to the foreground before observing the
+  locked and unlocked views, including both original WebView screenshots.
 modes: [native]
 native_platforms: [Windows, Linux]
 covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1, F12.1, F-Confirm-1]
@@ -59,7 +61,7 @@ steps:
 - wait_for: '[data-testid="vault-lock-button"]:enabled'
 - click: '[data-testid="vault-lock-button"]'
 - wait_for: '[data-testid="vault-unlock-button"]:enabled'
-- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 30}
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 30, activate_wayland: true}
 - assert_count: {selector: '[data-testid="html-preview"], [data-testid="html-frame"], [data-testid="html-source"], [data-testid="browser-close-dialog"], [data-testid="html-document-tab"], [data-testid="html-needs-open-path"]', equal: 0}
 - assert_visible: '[data-testid="html-document-locked"]'
 - assert_localstorage: {key: taomni.viewer.drafts.v1, contains: BV2_VAULT_UNSAVED}
@@ -101,7 +103,7 @@ steps:
 - fill: {selector: '[data-testid="vault-unlock-pw"]', value: bv2-lock-qa}
 - click: '[data-testid="vault-unlock-confirm"]'
 - wait_for: '[data-testid="vault-lock-button"]:enabled'
-- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 30}
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 30, activate_wayland: true}
 - wait_for: '[data-testid="html-needs-open"]'
 - assert_browser_tabs: {same_ids_as: original, same_active_as: original, count: 1, phases: [pending], surface_detached: true}
 - assert_text: {selector: '[data-testid="html-needs-open-path"]', contains: report.html}

@@ -120,10 +120,11 @@ class ReportExit:
     def __init__(self, ctx, location):
         fixture = ctx.fixture_context
         from native_application_restart import uses_x11_window_close
-        supported = platform.system() == "Windows" or uses_x11_window_close()
+        from native_wayland_reports import supported as uses_wayland_report_close
+        supported = platform.system() == "Windows" or uses_x11_window_close() or uses_wayland_report_close()
         _require(supported and ctx.session.transport == "tauri-driver"
                  and fixture.case_id == CASE_ID and location in ("main", "detached"),
-                 "requires the registered Windows or Linux X11 fixture and owner")
+                 "requires the registered fixture and an owned Windows, X11 or Mutter desktop")
         self.location = location
         self.case_dir = Path(ctx.case_dir)
         root = Path(fixture.values["file_open_root"])

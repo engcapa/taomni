@@ -159,6 +159,6 @@ verification:
     results: [73, 76, 79, 80, 81, 82, 83, 84]
   native:
   - {check: Local shell lifecycle authority, method: automated, reason: Compare the four fixed error codes and both immutable lifecycle-authority receipts. No real package or credential is provided.}
-  - {check: Windows and Linux X11 normal shutdown and draft cleanup, method: automated, reason: Require the registered synthetic report plus a fresh exit prompt and one application confirmation. On Windows hold application and WebView2 root handles. On X11 match the owned main client geometry twice and wait for the application and WebKit processes to exit. Require a new session without storage resets.}
+  - {check: Windows and Linux X11 or owned GNOME Wayland normal shutdown and draft cleanup, method: automated, reason: "Require the registered synthetic report plus a fresh exit prompt and one application confirmation. On Windows hold application and WebView2 root handles. On X11 match the owned main client geometry twice and wait for the application and WebKit processes to exit. On Wayland verify the private Mutter session and the process, profile, native title, focus, client size and stable toplevel identities twice before a single main titlebar click. On both Linux paths require application and WebKit exit. Require a new session without storage resets."}
   visual:
   - {check: Dirty owner, method: manual, reason: Inspect both edited source screenshots before their confirmed exits.}

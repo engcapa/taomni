@@ -4347,6 +4347,10 @@
               "type": "number",
               "minimum": 1
             },
+            "activate_wayland": {
+              "type": "boolean",
+              "description": "On native Wayland, explicitly activate the selected window through the owned compositor and recheck its handle and selector."
+            },
             "close_with": {
               "type": "string",
               "minLength": 1

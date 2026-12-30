@@ -1,5 +1,7 @@
 """Switch only to real app-created windows whose DOM matches a case selector."""
 import json
+import os
+from . import wayland
 from .deadline import budget_time as time
 from native_webdriver_transport import WebDriverError
 
@@ -18,6 +20,8 @@ def arguments(args):
         raise StepError("switch_window requires a nonempty CSS selector")
     if "close_with" in args and (not isinstance(args["close_with"], str) or not args["close_with"]):
         raise StepError("switch_window close_with requires a nonempty CSS selector")
+    if type(args.get("activate_wayland", False)) is not bool:
+        raise StepError("switch_window activate_wayland requires a boolean")
     return args["selector"], float(args.get("timeout_sec", 30))
 
 
@@ -60,17 +64,31 @@ def native_switch(ctx, args):
             error = "source window did not close"
             time.sleep(.1)
             continue
+        probe = f"return !!document.querySelector({json.dumps(selector)});"
         for handle in handles:
             try:
                 ctx.session.request("POST", ctx.session.endpoint("/window"), {"handle": handle})
-                if ctx.session.execute(f"return !!document.querySelector({json.dumps(selector)});"):
-                    ctx.session.install_console_hook()
-                    _record_native_context(ctx, "selected", handle=handle, selector=selector)
-                    return f"selected real WebView window {handle} with {selector}"
+                if not ctx.session.execute(probe):
+                    continue
+                ctx.session.install_console_hook()
             except Exception as exc:
                 error = str(exc)
                 _record_native_context(ctx, "probe_error", handle=handle,
                                        selector=selector, error=error)
+                continue
+            # Selecting a WebKitGTK context can leave the surface fully
+            # occluded. Activate only on an explicit user switch, never
+            # during screenshots, observation or automatic focus assertions.
+            if args.get("activate_wayland") and wayland.active():
+                if not os.getenv("QA_WAYLAND_INPUT_SOCKET"):
+                    raise StepError("switch_window requires the owned Wayland desktop")
+                ctx.session.activate_wayland_window()
+                if (ctx.session.request("GET", ctx.session.endpoint("/window")) != handle
+                        or ctx.session.execute(probe) is not True):
+                    raise StepError("switch_window target changed during Wayland activation")
+                _record_native_context(ctx, "activated", handle=handle, selector=selector)
+            _record_native_context(ctx, "selected", handle=handle, selector=selector)
+            return f"selected real WebView window {handle} with {selector}"
         time.sleep(.1)
     raise StepError(f"No real window matches {selector}: {error}")
 
