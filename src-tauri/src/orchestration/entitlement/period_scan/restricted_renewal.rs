@@ -104,6 +104,10 @@ impl Offer {
             .map(|p| p.read(&s, &intent.scope, previous, now))
             .transpose()?;
         let mut until = snapshot.live.ok_or_else(changed)?;
+        let paid_expiry = predecessor.as_ref().is_some_and(|p| p.paid_expiry);
+        if paid_expiry && predecessor.as_ref().and_then(Previous::exits).is_none() {
+            return Err(changed());
+        }
         let mut members = Vec::new();
         let mut scopes = Vec::new();
         let mut consents = Vec::new();
@@ -133,6 +137,7 @@ impl Offer {
                 row,
                 now,
                 original.as_ref(),
+                paid_expiry,
             )?;
             let available = member.capacity()?;
             let leaving = predecessor
@@ -141,7 +146,12 @@ impl Offer {
             if !leaving {
                 total = total.checked_add(available).ok_or_else(invalid)?;
             }
-            until = until.min(reset_at_ms);
+            if paid_expiry && leaving != (reset_at_ms <= now) {
+                return Err(changed());
+            }
+            if !paid_expiry || !leaving {
+                until = until.min(reset_at_ms);
+            }
             let decision = if let Some((settled_nano, turns)) = member.paid_summary() {
                 if leaving {
                     let (earlier_nano, earlier_turns, earlier_periods) = member
@@ -390,6 +400,7 @@ impl Offer {
             }
             if let Some(previous) = fresh.predecessor {
                 previous.publish_selection(&mut receipt);
+                if previous.paid_expiry { receipt["retireExpiredPayers"]=json!(true); }
                 receipt["previousFunding"] = json!(previous.review);
                 if let Some(count) = previous.group() {
                     receipt["previousAccounts"] = json!(count);
@@ -446,6 +457,13 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
             ..
         }
         | Operation::RecheckMixed {
+            run_id,
+            scope_key,
+            renewal_review,
+            terms,
+            ..
+        }
+        | Operation::RecheckExpiredPayers {
             run_id,
             scope_key,
             renewal_review,

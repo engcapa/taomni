@@ -25,7 +25,7 @@ type Page = PeriodProgress & Omit<IndependentTarget, "runId"> & {
   status: string; target: { runId: string }; terms: Terms; limit: number;
 };
 type Receipt<T> = Selection & Pick<RestrictedReview, "review" | "terms" | "ticket" | "consents"> & {
-  retireLapsed?: true; retireInactive?: true; retireUnused?: true; previousFunding?: string; previousAccounts?: number;
+  retireExpiredPayers?: true; retireLapsed?: true; retireInactive?: true; retireUnused?: true; previousFunding?: string; previousAccounts?: number;
   status: "applied"; operationId: string; scopeKey: string; renewalReview: string; budget: T;
 };
 type Outcome = { progress: PeriodProgress; offer?: RestrictedReview };
@@ -47,6 +47,7 @@ export function eligibleForRebuild(e: IndependentEvidence) {
 
 function validSelection(s: Rebuild) {
   const exits = s.exitingAccounts;
+  if (s.evidence.expiredPayers && !identical(s.evidence.expiredPayers.map((p) => p.accountAlias), exits)) return false;
   if (!Object.hasOwn(s, "exitingAccounts")) return true;
   if (!s.evidence.payerHistory || !Array.isArray(exits) || !exits.length || exits.length >= s.evidence.accounts.length) return false;
   const sorted = s.evidence.accounts.map((a) => a.accountAlias).filter((alias) => exits.includes(alias));
@@ -97,9 +98,15 @@ function permitted(source: Rebuild, value: RestrictedReview) {
     const exiting = source.exitingAccounts?.includes(row.accountAlias) === true;
     if ((row.type === "leave") !== exiting) return false;
     if (source.evidence.previousFunding && row.type !== (exiting ? "leave" : usage ? "carry" : "continue")) return false;
-    if ((row.type !== "include" && row.type !== "continue" && row.type !== "carry" && row.type !== "leave") || !nano(row.limitNano) || !future(row.resetAtMs)
-      || row.resetAtMs > account.reports.at(-1)!.endMs || row.resetAtMs < source.terms.resetAtMs) return false;
-    earliest = Math.min(earliest, row.resetAtMs);
+    if ((row.type !== "include" && row.type !== "continue" && row.type !== "carry" && row.type !== "leave") || !nano(row.limitNano)
+      || row.resetAtMs > account.reports.at(-1)!.endMs) return false;
+    const elapsed = source.evidence.expiredPayers?.find((item) => item.accountAlias === row.accountAlias);
+    if (elapsed) {
+      if (!exiting || row.resetAtMs !== elapsed.resetAtMs || row.resetAtMs > Date.now()) return false;
+    } else {
+      if (!future(row.resetAtMs) || row.resetAtMs < source.terms.resetAtMs) return false;
+      earliest = Math.min(earliest, row.resetAtMs);
+    }
     if (row.type === "include") {
       if (!fields(row, 5)) return false;
       total += BigInt(row.limitNano);
@@ -161,7 +168,7 @@ export async function inspectRestricted(generation: string, source: Rebuild, pre
       previousAccounts: group, exitingAccounts: exits, retire: evidence.lapsedAccounts ? "lapsed" : evidence.inactiveAccounts ? "inactive" : "unused" }
     : departures(evidence) ? { type: evidence.lapsedAccounts ? "recheckLapsed"
       : evidence.inactiveAccounts ? "recheckInactive" : "recheckUnused", runId, scopeKey, renewalReview, terms, previousFunding: prior, previousAccounts: group }
-    : exits ? { type: "recheckSubset", runId, scopeKey, renewalReview, terms, previousFunding: prior,
+    : exits ? { type: evidence.expiredPayers ? "recheckExpiredPayers" : "recheckSubset", runId, scopeKey, renewalReview, terms, previousFunding: prior,
       previousAccounts: group, exitingAccounts: exits }
     : group ? { type: "recheckGroup", runId, scopeKey, renewalReview, terms, previousFunding: prior, previousAccounts: group }
       : prior ? { type: "recheck", runId, scopeKey, renewalReview, terms, previousFunding: prior }
@@ -171,9 +178,10 @@ export async function inspectRestricted(generation: string, source: Rebuild, pre
     || r.turns < (prior ? 1 : 2) || !same(r.terms, terms)) throw new Error();
   const progress = checkedProgress(r, previous);
   if (r.status === "scanning" && r.checked < r.turns && fields(r, mixed ? 13 : exits ? 12 : 11)) return { progress };
-  if (!previous || r.status !== "review" || !fields(r, (mixed ? 26 : exits || departures(evidence) ? 24 : group ? 23 : prior ? 22 : 21) + Number(!!evidence.priorUsage))
+  if (!previous || r.status !== "review" || !fields(r, (mixed ? 26 : evidence.expiredPayers ? 25 : exits || departures(evidence) ? 24 : group ? 23 : prior ? 22 : 21) + Number(!!evidence.priorUsage))
     || !identical(evidence.inactiveAccounts, r.inactiveAccounts)
     || !identical(evidence.lapsedAccounts, r.lapsedAccounts)
+    || !identical(evidence.expiredPayers, r.expiredPayers)
     || !identical(evidence.payerHistory, r.payerHistory) || !identical(evidence.unusedAccounts, r.unusedAccounts)
     || r.previousFunding !== prior || !identical(evidence.priorUsage, r.priorUsage) || r.checked !== r.turns || r.asOfMs < evidence.asOfMs
     || !validIndependentEvidence(r, source.resetAtMs, r.turns) || !eligibleForRebuild(r)
@@ -190,6 +198,7 @@ export async function confirmRestricted<T>(generation: string, source: Rebuild, 
   const previousFunding = source.evidence.previousFunding;
   const previousAccounts = originalPayers(source.evidence);
   const retireLapsed = !!source.evidence.lapsedAccounts;
+  const retireExpiredPayers = !!source.evidence.expiredPayers;
   const retireInactive = !!source.evidence.inactiveAccounts;
   const retireUnused = !!source.evidence.unusedAccounts;
   const mixed = !!source.exitingAccounts && (retireLapsed || retireInactive || retireUnused);
@@ -202,8 +211,10 @@ export async function confirmRestricted<T>(generation: string, source: Rebuild, 
     ...(retireUnused ? { retireUnused: true } : {}),
     ...(retireInactive ? { retireInactive: true } : {}),
     ...(retireLapsed ? { retireLapsed: true } : {}),
+    ...(retireExpiredPayers ? { retireExpiredPayers: true } : {}),
   });
-  if (!fields(r, mixed ? 14 : source.exitingAccounts || retireInactive || retireUnused || retireLapsed ? 12 : previousAccounts ? 11 : previousFunding ? 10 : 9)
+  if (!fields(r, mixed ? 14 : retireExpiredPayers ? 13 : source.exitingAccounts || retireInactive || retireUnused || retireLapsed ? 12 : previousAccounts ? 11 : previousFunding ? 10 : 9)
+    || Object.hasOwn(r, "retireExpiredPayers") !== retireExpiredPayers || (retireExpiredPayers && r.retireExpiredPayers !== true)
     || Object.hasOwn(r, "retireLapsed") !== retireLapsed || (retireLapsed && r.retireLapsed !== true)
     || Object.hasOwn(r, "retireInactive") !== retireInactive || (retireInactive && r.retireInactive !== true)
     || Object.hasOwn(r, "retireUnused") !== retireUnused || (retireUnused && r.retireUnused !== true)

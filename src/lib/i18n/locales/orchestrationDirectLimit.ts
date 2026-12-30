@@ -1,4 +1,12 @@
 export const directLimitEN = {
+  paidExpiryCheck: "Check paid accounts with expired personal limits",
+  paidExpiryVerified: "All {paid} original accounts paid this period. Personal limits expired for {count}. Confirm their exit before renewing. Previous approval {review}",
+  paidExpiryAccount: "Personal limit for {account} expired at {end}. The subscription is still active.",
+  paidExpiryNext: "Review renewal without expired payers",
+  paidExpiryChoose: "Confirm each expired payer’s exit",
+  paidExpiryNotice: "Check all {count} expired accounts ({payers}). Their payments stay in the ledger. Only the remaining accounts can fund new work.",
+  paidExpiryKeep: "Keep {provider} account {account} with issuer {issuer} in this review.",
+  paidExpiryLeave: "End funding by {provider} account {account} with issuer {issuer}. Its USD {amount} limit ended at {end}. Earlier charges were USD {prior} in {periods} periods and {priorTurns} turns. This period costs USD {settled} for {turns} turns. The unused USD {remaining} stays unavailable.",
   lapsedCheck: "Check expired limits with no closing payment",
   lapsedVerified: "Checked {count} original accounts. Only {paid} paid in this period. Expired limits {expired}. Exclude every nonpayer. Prior approval {review}",
   lapsedLimit: "Expired balances cannot fund a new turn. Keep the original records and leave the expired limits closed.",
@@ -81,6 +89,14 @@ export const directLimitEN = {
 };
 
 export const directLimitZHCN: typeof directLimitEN = {
+  paidExpiryCheck: "核对本期已付款且个人限额已到期的账户",
+  paidExpiryVerified: "原有 {paid} 个账户本期均已付款，其中 {count} 个账户的个人限额已到期。续订前须逐户确认退出。上次批准 {review}",
+  paidExpiryAccount: "账户 {account} 的个人限额已于 {end} 到期，订阅仍有效。",
+  paidExpiryNext: "复核移除到期出资户后的续订",
+  paidExpiryChoose: "逐户确认到期出资户退出",
+  paidExpiryNotice: "请勾选全部 {count} 个到期账户（{payers}）。已付款项保留在原账本，只有其余账户可为新任务出资。",
+  paidExpiryKeep: "本次保留 {provider} 账户 {account}，签发方 {issuer}。",
+  paidExpiryLeave: "停止使用 {provider} 账户 {account} 出资，签发方 {issuer}。原限额 {amount} 美元已于 {end} 到期。此前 {periods} 期共 {priorTurns} 回合已付 {prior} 美元，本期 {turns} 回合已付 {settled} 美元。未用的 {remaining} 美元不再可用。",
   lapsedCheck: "核对本期未付款的到期限额",
   lapsedVerified: "已核对原有 {count} 户，本期仅 {paid} 户付款，个人限额已到期 {expired} 户。排除本期未付款的全部账户。上次批准记录 {review}",
   lapsedLimit: "过期余额不能用于新回合。保留原始记录，已到期的限额不再启用。",

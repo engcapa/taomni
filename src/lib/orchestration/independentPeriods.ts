@@ -19,7 +19,7 @@ export type IndependentRoute = Pick<IndependentTarget, "scopeKey" | "renewalRevi
 
 type PriorUsage = { settledNano: string; turns: number; periods: number };
 
-export type Retirement = boolean | "inactive" | "lapsed";
+export type Retirement = boolean | "inactive" | "lapsed" | "paidExpiry";
 
 export type UnusedAccount = {
   lapsed?: boolean;
@@ -31,6 +31,7 @@ export type IndependentEvidence = {
   unusedAccounts?: UnusedAccount[];
   inactiveAccounts?: UnusedAccount[];
   lapsedAccounts?: UnusedAccount[];
+  expiredPayers?: { accountAlias: string; resetAtMs: number }[];
   accounts: IndependentAccount[]; asOfMs: number; comparison: WindowComparison;
   priorUsage?: PriorUsage;
   payerHistory?: { accountAlias: string; earlier: PriorUsage | null }[];
@@ -141,6 +142,18 @@ export function validIndependentEvidence(view: IndependentEvidence, reset: numbe
   const inactive = Object.hasOwn(view, "inactiveAccounts");
   const lapsed = Object.hasOwn(view, "lapsedAccounts");
   const retiring = unused || inactive || lapsed;
+  if (Object.hasOwn(view, "expiredPayers")) {
+    const expired = view.expiredPayers;
+    if (!group || retiring || !Array.isArray(view.accounts) || !Array.isArray(expired)
+      || !expired.length || expired.length >= view.accounts.length) return false;
+    let last = "";
+    for (const row of expired) {
+      if (!row || !fields(row, 2) || typeof row.accountAlias !== "string" || row.accountAlias <= last
+        || !date(row.resetAtMs) || row.resetAtMs < reset || row.resetAtMs > view.asOfMs
+        || !view.accounts.some((account) => account?.accountAlias === row.accountAlias)) return false;
+      last = row.accountAlias;
+    }
+  }
   if (retiring && (!group || Number(unused) + Number(inactive) + Number(lapsed) !== 1
     || !validDepartures(view, reset, turns))) return false;
   if (Object.hasOwn(view, "priorUsage") && (group || !hasPredecessor || !validPast(view.priorUsage, turns))) return false;
@@ -203,7 +216,7 @@ export async function inspectIndependent(generation: string, target: Independent
     || !date(resetAtMs) || !resetAtMs || resetAtMs > Date.now()) throw new Error();
   const prior = previousFunding !== undefined;
   const group = previousAccounts !== undefined;
-  if ((retiring && !group) || (typeof retiring !== "boolean" && retiring !== "inactive" && retiring !== "lapsed")) throw new Error();
+  if ((retiring && !group) || (typeof retiring !== "boolean" && retiring !== "inactive" && retiring !== "lapsed" && retiring !== "paidExpiry")) throw new Error();
   if (group && (!prior || !Number.isSafeInteger(previousAccounts) || previousAccounts < 2 || previousAccounts > 7)) throw new Error();
   if (prior && (choice || !digest(previousFunding))) throw new Error();
   const anchor = choice?.progress;
@@ -215,7 +228,7 @@ export async function inspectIndependent(generation: string, target: Independent
     type: "advance", ticket: previous.ticket, checked: previous.checked,
   } : anchor && account ? {
     type: "select", ticket: anchor.ticket, accountAlias: account.accountAlias, reference: account.reference, confirmed: true,
-  } : group ? { type: retiring === "lapsed" ? "recheckLapsed"
+  } : group ? { type: retiring === "paidExpiry" ? "recheckExpiredPayers" : retiring === "lapsed" ? "recheckLapsed"
     : retiring === "inactive" ? "recheckInactive" : retiring ? "recheckUnused" : "recheckGroup", runId, scopeKey, renewalReview, previousFunding, previousAccounts }
     : prior ? { type: "recheck", runId, scopeKey, renewalReview, previousFunding }
     : { type: "begin", runId, scopeKey, renewalReview });
@@ -231,7 +244,7 @@ export async function inspectIndependent(generation: string, target: Independent
     if (status === "absent" && (previous || turns < 2)) return { status, turns };
     throw new Error();
   }
-  if (turns < (retiring ? 1 : previousAccounts ?? (prior ? 1 : 2))) throw new Error();
+  if (turns < (retiring && retiring !== "paidExpiry" ? 1 : previousAccounts ?? (prior ? 1 : 2))) throw new Error();
   const progress = checkedProgress(view, previous);
   if (status === "scanning" && progress.checked < turns && fields(view, 11)
     && view.selecting === !!choice) return { status, progress };
@@ -241,6 +254,7 @@ export async function inspectIndependent(generation: string, target: Independent
     && Object.hasOwn(view, "payerHistory") === group && Object.hasOwn(view, "unusedAccounts") === (retiring === true)
     && Object.hasOwn(view, "inactiveAccounts") === (retiring === "inactive")
     && Object.hasOwn(view, "lapsedAccounts") === (retiring === "lapsed")
+    && Object.hasOwn(view, "expiredPayers") === (retiring === "paidExpiry")
     && originalPayers(view) === previousAccounts
     && view.previousFunding === previousFunding && validIndependentEvidence(view, resetAtMs, turns)) {
     const { accounts, comparison, allCurrent, frozen, ambiguous, gap, asOfMs } = view;
@@ -248,6 +262,7 @@ export async function inspectIndependent(generation: string, target: Independent
       ...(prior ? { previousFunding } : {}), ...(view.payerHistory ? { payerHistory: view.payerHistory } : {}),
       ...(view.unusedAccounts ? { unusedAccounts: view.unusedAccounts } : {}),
       ...(view.lapsedAccounts ? { lapsedAccounts: view.lapsedAccounts } : {}),
+      ...(view.expiredPayers ? { expiredPayers: view.expiredPayers } : {}),
       ...(view.inactiveAccounts ? { inactiveAccounts: view.inactiveAccounts } : {}),
       ...(view.priorUsage ? { priorUsage: view.priorUsage } : {}) } };
   }

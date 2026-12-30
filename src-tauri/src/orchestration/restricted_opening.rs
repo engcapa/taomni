@@ -119,7 +119,7 @@ impl Member {
         closing: i64,
         original: Option<(&Paid, i64, i64)>,
     ) -> Result<Opening> {
-        if self.scope != hash(account) || self.end <= closing || !run_scope.starts_with("run:") {
+        if self.scope != hash(account) || self.end < closing || !run_scope.starts_with("run:") {
             return Err(reset_required());
         }
         let mut query = s
@@ -205,10 +205,46 @@ impl Member {
         issued: i64,
         now: i64,
     ) -> Result<()> {
+        if now >= self.end {
+            return Err(reset_required());
+        }
+        self.record_closed_payment(s, account, run_scope, closing, turns, baseline, issued, now)
+    }
+
+    // Allow an elapsed personal policy only for the closing payment of
+    // its original member. This cannot create a new source or advance
+    // this policy. A live grant must always cover the full next period.
+    pub(in crate::orchestration) fn attach_expired_exit(
+        &mut self,
+        s: &OrchestrationStore,
+        account: &str,
+        run_scope: &str,
+        closing: i64,
+        turns: &Paid,
+        baseline: Option<&(Member, i64)>,
+        issued: i64,
+        now: i64,
+    ) -> Result<()> {
+        if baseline.is_none() || self.end < closing || self.end > now {
+            return Err(reset_required());
+        }
+        self.record_closed_payment(s, account, run_scope, closing, turns, baseline, issued, now)
+    }
+
+    fn record_closed_payment(
+        &mut self,
+        s: &OrchestrationStore,
+        account: &str,
+        run_scope: &str,
+        closing: i64,
+        turns: &Paid,
+        baseline: Option<&(Member, i64)>,
+        issued: i64,
+        now: i64,
+    ) -> Result<()> {
         if self.opening.is_some()
             || issued >= closing
             || closing > now
-            || now >= self.end
             || s.restricted_actor_unresolved(account, run_scope, &self.key)?
         {
             return Err(reset_required());

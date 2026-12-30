@@ -1,0 +1,727 @@
+id: TC-AGENT-225
+title: Review closing payments before excluding expired personal limits
+description: When all original payers still have current reports, require a distinct decision for each expired personal limit.
+  Keep its full payment history and reject any excess, reused or missing receipt.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 210
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&periodWindows=1&localPeriod=1&accountPeriod=1&independentPeriods=restricted&paidLimit=1&continuation=group&paidExpiry=1
+- vault_first_run: qa-agent-225
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-read"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-independent-read"]'
+- click: '[data-testid="fleet-independent-read"]'
+- wait_for: '[data-testid="fleet-independent-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-independent-result"]'
+    contains: The latest verified period has ended
+- assert_not_visible: '[data-testid="fleet-direct-open-1"]'
+- assert_text:
+    selector: '[data-testid="fleet-expired-payer-check"]'
+    contains: paid accounts with expired personal limits
+- press:
+    selector: '[data-testid="fleet-expired-payer-check"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-expired-payers"]'
+- assert_text:
+    selector: '[data-testid="fleet-expired-payers"]'
+    contains: All 2 original accounts paid
+- assert_text:
+    selector: '[data-testid="fleet-expired-payers"]'
+    contains: Personal limits expired for 1
+- assert_text:
+    selector: '[data-testid="fleet-expired-payers"]'
+    contains: '6666666666666666666666666666666666666666666666666666666666666666'
+- assert_text:
+    selector: '[data-testid="fleet-expired-payers"]'
+    contains: eeeeeeeeeeeeeeee
+- assert_text:
+    selector: '[data-testid="fleet-expired-payers"]'
+    contains: subscription is still active
+- assert_not_visible: '[data-testid="fleet-lapsed-exclusion"]'
+- assert_not_visible: '[data-testid="fleet-limited-open"]'
+- press:
+    selector: '[data-testid="fleet-limited-subset"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-editor"]'
+- assert_focus_on: '[data-testid="fleet-limited-amount"]'
+- assert_disabled: '[data-testid="fleet-limited-exit-1"]'
+- assert_enabled: '[data-testid="fleet-limited-exit-2"]'
+- assert_text:
+    selector: '[data-testid="fleet-expired-payer-notice"]'
+    contains: Only the remaining accounts
+- fill:
+    selector: '[data-testid="fleet-limited-amount"]'
+    value: '3.000000002'
+- fill:
+    selector: '[data-testid="fleet-limited-end"]'
+    value: 2098-01-01T12:00
+- assert_disabled: '[data-testid="fleet-limited-review"]'
+- press:
+    selector: '[data-testid="fleet-limited-exit-2"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-limited-review"]'
+- press:
+    selector: '[data-testid="fleet-limited-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-error"]'
+- assert_not_visible: '[data-testid="fleet-limited-apply"]'
+- press:
+    selector: '[data-testid="fleet-limited-close"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-expired-payer-check"]'
+- press:
+    selector: '[data-testid="fleet-expired-payer-check"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-expired-payers"]'
+- assert_text:
+    selector: '[data-testid="fleet-expired-payers"]'
+    contains: All 2 original accounts paid
+- assert_text:
+    selector: '[data-testid="fleet-expired-payers"]'
+    contains: Personal limits expired for 1
+- assert_text:
+    selector: '[data-testid="fleet-expired-payers"]'
+    contains: '6666666666666666666666666666666666666666666666666666666666666666'
+- assert_text:
+    selector: '[data-testid="fleet-expired-payers"]'
+    contains: eeeeeeeeeeeeeeee
+- assert_text:
+    selector: '[data-testid="fleet-expired-payers"]'
+    contains: subscription is still active
+- assert_not_visible: '[data-testid="fleet-lapsed-exclusion"]'
+- assert_not_visible: '[data-testid="fleet-limited-open"]'
+- press:
+    selector: '[data-testid="fleet-limited-subset"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-editor"]'
+- assert_focus_on: '[data-testid="fleet-limited-amount"]'
+- assert_disabled: '[data-testid="fleet-limited-exit-1"]'
+- assert_enabled: '[data-testid="fleet-limited-exit-2"]'
+- assert_text:
+    selector: '[data-testid="fleet-expired-payer-notice"]'
+    contains: Only the remaining accounts
+- fill:
+    selector: '[data-testid="fleet-limited-amount"]'
+    value: '3.000000001'
+- fill:
+    selector: '[data-testid="fleet-limited-end"]'
+    value: 2098-01-01T12:00
+- assert_disabled: '[data-testid="fleet-limited-review"]'
+- press:
+    selector: '[data-testid="fleet-limited-exit-2"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-limited-review"]'
+- press:
+    selector: '[data-testid="fleet-limited-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-summary"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-reduced"]'
+    contains: 1 will leave and 1 will continue
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: This period costs USD 1
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: USD 2.000000001 stays unavailable
+- assert_focus_on: '[data-testid="fleet-limited-member-1"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-1"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-agree"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-2"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-limited-agree"]'
+- assert_disabled: '[data-testid="fleet-limited-apply"]'
+- press:
+    selector: '[data-testid="fleet-limited-agree"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-limited-apply"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '6666666666666666666666666666666666666666666666666666666666666666'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '1111111111111111'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: eeeeeeeeeeeeeeee
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '3.000000001'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: This period costs USD 1
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: USD 2.000000001 stays unavailable
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '2098'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-limited-apply"]'
+- assert_not_visible: '[data-testid="fleet-limited-active"]'
+- press:
+    selector: '[data-testid="fleet-limited-close"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-expired-payer-check"]'
+- press:
+    selector: '[data-testid="fleet-expired-payer-check"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-expired-payers"]'
+- assert_text:
+    selector: '[data-testid="fleet-expired-payers"]'
+    contains: All 2 original accounts paid
+- assert_text:
+    selector: '[data-testid="fleet-expired-payers"]'
+    contains: Personal limits expired for 1
+- assert_text:
+    selector: '[data-testid="fleet-expired-payers"]'
+    contains: '6666666666666666666666666666666666666666666666666666666666666666'
+- assert_text:
+    selector: '[data-testid="fleet-expired-payers"]'
+    contains: eeeeeeeeeeeeeeee
+- assert_text:
+    selector: '[data-testid="fleet-expired-payers"]'
+    contains: subscription is still active
+- assert_not_visible: '[data-testid="fleet-lapsed-exclusion"]'
+- assert_not_visible: '[data-testid="fleet-limited-open"]'
+- press:
+    selector: '[data-testid="fleet-limited-subset"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-editor"]'
+- assert_focus_on: '[data-testid="fleet-limited-amount"]'
+- assert_disabled: '[data-testid="fleet-limited-exit-1"]'
+- assert_enabled: '[data-testid="fleet-limited-exit-2"]'
+- assert_text:
+    selector: '[data-testid="fleet-expired-payer-notice"]'
+    contains: Only the remaining accounts
+- fill:
+    selector: '[data-testid="fleet-limited-amount"]'
+    value: '3.000000001'
+- fill:
+    selector: '[data-testid="fleet-limited-end"]'
+    value: 2098-01-01T12:00
+- assert_disabled: '[data-testid="fleet-limited-review"]'
+- press:
+    selector: '[data-testid="fleet-limited-exit-2"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-limited-review"]'
+- press:
+    selector: '[data-testid="fleet-limited-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-summary"]'
+- assert_disabled: '[data-testid="fleet-limited-apply"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-reduced"]'
+    contains: 1 will leave and 1 will continue
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: This period costs USD 1
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: USD 2.000000001 stays unavailable
+- assert_focus_on: '[data-testid="fleet-limited-member-1"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-1"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-agree"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-2"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-limited-agree"]'
+- assert_disabled: '[data-testid="fleet-limited-apply"]'
+- press:
+    selector: '[data-testid="fleet-limited-agree"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-limited-apply"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '6666666666666666666666666666666666666666666666666666666666666666'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '1111111111111111'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: eeeeeeeeeeeeeeee
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '3.000000001'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: This period costs USD 1
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: USD 2.000000001 stays unavailable
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '2098'
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-tools-error"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-error"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-limited-active"]'
+- assert_not_visible: '[data-testid="fleet-expired-payers"]'
+- assert_focus_on: '[data-testid="fleet-budget-read"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Require the exact expired set, canonical terms and all live capacity boundaries.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 9
+    - 11
+    - 16
+    - 25
+    - 31
+    - 32
+    - 34
+    - 36
+    - 39
+    checkpoints:
+    - step: 3
+      expectation: The isolated profile has loaded.
+    - step: 5
+      expectation: The original task is available.
+    - step: 8
+      expectation: The original run has its own budget.
+    - step: 10
+      expectation: Disjoint periods may be inspected separately.
+    - step: 12
+      expectation: The comparison covers both participants.
+    - step: 13
+      expectation: The expired participant is separately labelled.
+    - step: 14
+      expectation: An expired participant cannot create or remove a new ceiling.
+    - step: 15
+      expectation: Use the dedicated paid-expiry operation.
+    - step: 17
+      expectation: Read verified expiry dates.
+    - step: 18
+      expectation: Preserve both contributors.
+    - step: 19
+      expectation: Check the exact expired population.
+    - step: 20
+      expectation: Match the original approval.
+    - step: 21
+      expectation: Identify the expired account.
+    - step: 22
+      expectation: Do not infer subscription termination.
+    - step: 23
+      expectation: An unpaid exit is a separate operation.
+    - step: 24
+      expectation: Do not offer all accounts.
+    - step: 26
+      expectation: Require a new choice.
+    - step: 27
+      expectation: Enter a new total.
+    - step: 28
+      expectation: Keep the contributor with the live limit.
+    - step: 29
+      expectation: Only the verified expired payer may be selected.
+    - step: 30
+      expectation: No balance transfer.
+    - step: 33
+      expectation: Do not preselect the expired payer.
+    - step: 35
+      expectation: All required exits have been reviewed.
+    - step: 37
+      expectation: One excess nanodollar is refused.
+    - step: 38
+      expectation: No offer was issued.
+    - step: 40
+      expectation: Return to the original launcher.
+    results:
+    - 3
+    - 5
+    - 8
+    - 10
+    - 12
+    - 13
+    - 14
+    - 15
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+    - 23
+    - 24
+    - 26
+    - 27
+    - 28
+    - 29
+    - 30
+    - 33
+    - 35
+    - 37
+    - 38
+    - 40
+  - id: R2
+    requirement: Match past and closing payments separately and cancel without renewing.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 41
+    - 50
+    - 56
+    - 57
+    - 59
+    - 61
+    - 67
+    - 69
+    - 72
+    - 73
+    - 82
+    - 85
+    checkpoints:
+    - step: 42
+      expectation: Read verified expiry dates.
+    - step: 43
+      expectation: Preserve both contributors.
+    - step: 44
+      expectation: Check the exact expired population.
+    - step: 45
+      expectation: Match the original approval.
+    - step: 46
+      expectation: Identify the expired account.
+    - step: 47
+      expectation: Do not infer subscription termination.
+    - step: 48
+      expectation: An unpaid exit is a separate operation.
+    - step: 49
+      expectation: Do not offer all accounts.
+    - step: 51
+      expectation: Require a new choice.
+    - step: 52
+      expectation: Enter a new total.
+    - step: 53
+      expectation: Keep the contributor with the live limit.
+    - step: 54
+      expectation: Only the verified expired payer may be selected.
+    - step: 55
+      expectation: No balance transfer.
+    - step: 58
+      expectation: Do not preselect the expired payer.
+    - step: 60
+      expectation: All required exits have been reviewed.
+    - step: 62
+      expectation: The precise remainder is reviewable.
+    - step: 63
+      expectation: Keep one payer.
+    - step: 64
+      expectation: Match the account charge.
+    - step: 65
+      expectation: Exclude the expired balance.
+    - step: 66
+      expectation: Focus the first account.
+    - step: 68
+      expectation: Require separate review of the expired account.
+    - step: 70
+      expectation: Both accounts were reviewed.
+    - step: 71
+      expectation: Do not assume overall consent.
+    - step: 74
+      expectation: Confirm only in the owner window.
+    - step: 75
+      expectation: Match the exact prior approval, payments, identities, amount and date.
+    - step: 76
+      expectation: Match the exact prior approval, payments, identities, amount and date.
+    - step: 77
+      expectation: Match the exact prior approval, payments, identities, amount and date.
+    - step: 78
+      expectation: Match the exact prior approval, payments, identities, amount and date.
+    - step: 79
+      expectation: Match the exact prior approval, payments, identities, amount and date.
+    - step: 80
+      expectation: Match the exact prior approval, payments, identities, amount and date.
+    - step: 81
+      expectation: Match the exact prior approval, payments, identities, amount and date.
+    - step: 83
+      expectation: Return to the same decision.
+    - step: 84
+      expectation: No change after cancellation.
+    - step: 86
+      expectation: Return to the owner review.
+    results:
+    - 42
+    - 43
+    - 44
+    - 45
+    - 46
+    - 47
+    - 48
+    - 49
+    - 51
+    - 52
+    - 53
+    - 54
+    - 55
+    - 58
+    - 60
+    - 62
+    - 63
+    - 64
+    - 65
+    - 66
+    - 68
+    - 70
+    - 71
+    - 74
+    - 75
+    - 76
+    - 77
+    - 78
+    - 79
+    - 80
+    - 81
+    - 83
+    - 84
+    - 86
+  - id: R3
+    requirement: Discard old approvals, withdraw on changes, and never retry an unverified renewal.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 87
+    - 96
+    - 102
+    - 103
+    - 105
+    - 107
+    - 114
+    - 116
+    - 119
+    - 120
+    - 129
+    checkpoints:
+    - step: 88
+      expectation: Read verified expiry dates.
+    - step: 89
+      expectation: Preserve both contributors.
+    - step: 90
+      expectation: Check the exact expired population.
+    - step: 91
+      expectation: Match the original approval.
+    - step: 92
+      expectation: Identify the expired account.
+    - step: 93
+      expectation: Do not infer subscription termination.
+    - step: 94
+      expectation: An unpaid exit is a separate operation.
+    - step: 95
+      expectation: Do not offer all accounts.
+    - step: 97
+      expectation: Require a new choice.
+    - step: 98
+      expectation: Enter a new total.
+    - step: 99
+      expectation: Keep the contributor with the live limit.
+    - step: 100
+      expectation: Only the verified expired payer may be selected.
+    - step: 101
+      expectation: No balance transfer.
+    - step: 104
+      expectation: Do not preselect the expired payer.
+    - step: 106
+      expectation: All required exits have been reviewed.
+    - step: 108
+      expectation: Renewal requires a fresh decision.
+    - step: 109
+      expectation: No approval may survive closure.
+    - step: 110
+      expectation: Keep one payer.
+    - step: 111
+      expectation: Match the account charge.
+    - step: 112
+      expectation: Exclude the expired balance.
+    - step: 113
+      expectation: Focus the first account.
+    - step: 115
+      expectation: Require separate review of the expired account.
+    - step: 117
+      expectation: Both accounts were reviewed.
+    - step: 118
+      expectation: Do not assume overall consent.
+    - step: 121
+      expectation: Confirm only in the owner window.
+    - step: 122
+      expectation: Match the exact prior approval, payments, identities, amount and date.
+    - step: 123
+      expectation: Match the exact prior approval, payments, identities, amount and date.
+    - step: 124
+      expectation: Match the exact prior approval, payments, identities, amount and date.
+    - step: 125
+      expectation: Match the exact prior approval, payments, identities, amount and date.
+    - step: 126
+      expectation: Match the exact prior approval, payments, identities, amount and date.
+    - step: 127
+      expectation: Match the exact prior approval, payments, identities, amount and date.
+    - step: 128
+      expectation: Match the exact prior approval, payments, identities, amount and date.
+    - step: 130
+      expectation: A browser fixture cannot provide a real signed ledger receipt.
+    - step: 131
+      expectation: Require a new budget read.
+    - step: 132
+      expectation: No assumed renewal.
+    - step: 133
+      expectation: Discard every account decision.
+    - step: 134
+      expectation: Restore the original budget reader.
+    - step: 135
+      expectation: The workbench remains usable.
+    results:
+    - 88
+    - 89
+    - 90
+    - 91
+    - 92
+    - 93
+    - 94
+    - 95
+    - 97
+    - 98
+    - 99
+    - 100
+    - 101
+    - 104
+    - 106
+    - 108
+    - 109
+    - 110
+    - 111
+    - 112
+    - 113
+    - 115
+    - 117
+    - 118
+    - 121
+    - 122
+    - 123
+    - 124
+    - 125
+    - 126
+    - 127
+    - 128
+    - 130
+    - 131
+    - 132
+    - 133
+    - 134
+    - 135
+  visual:
+  - check: Review personal expiry and live subscription labels, amounts and disabled options in both languages
+    method: manual
+    reason: Check both themes, font endpoints, IME safety and keyboard focus in the owner window.
+  native:
+  - check: Verify real independent subscription, login, payment and renewal receipts
+    method: external
+    reason: Use current signed reports, individual windows and two real paid closing rows. Check a personal deadline at close,
+      later expiry and unchanged ledger balances.
+  - check: Verify real independent subscription, login, payment and renewal receipts
+    method: external
+    reason: Move an expired payment or its approval during final write. Require transaction rollback, no new claim and no implied
+      renewal from missing receipts.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-KEY-01
+- UI-PAT-06

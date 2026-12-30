@@ -58,6 +58,13 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         previous_funding: String,
         previous_accounts: usize,
     },
+    RecheckExpiredPayers {
+        run_id: String,
+        scope_key: String,
+        renewal_review: String,
+        previous_funding: String,
+        previous_accounts: usize,
+    },
     RecheckLapsed {
         run_id: String,
         scope_key: String,
@@ -317,6 +324,12 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
             renewal_review,
             ..
         }
+        | Operation::RecheckExpiredPayers {
+            run_id,
+            scope_key,
+            renewal_review,
+            ..
+        }
         | Operation::RecheckLapsed {
             run_id,
             scope_key,
@@ -348,6 +361,15 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
                 } => Some(Previous::remove_inactive(
                     previous_funding,
                     *previous_accounts,
+                )?),
+                Operation::RecheckExpiredPayers {
+                    previous_funding,
+                    previous_accounts,
+                    ..
+                } => Some(Previous::expired_payers(
+                    previous_funding,
+                    *previous_accounts,
+                    None,
                 )?),
                 Operation::RecheckLapsed {
                     previous_funding,

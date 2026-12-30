@@ -3,6 +3,8 @@
 use super::*;
 use crate::orchestration::budget_cycles::restricted::OriginalFunding;
 
+#[path = "subscription_expired_payer_tests.rs"]
+mod expired_payers;
 #[path = "subscription_inactive_tests.rs"]
 mod inactive;
 #[path = "subscription_lapsed_tests.rs"]
@@ -21,6 +23,7 @@ struct Payer {
     dispatch: String,
     session: String,
     end: i64,
+    personal_end: Option<i64>,
     agent: &'static str,
 }
 
@@ -39,6 +42,7 @@ impl Payer {
             dispatch: if other { "dispatch-b" } else { "dispatch-a" }.to_owned(),
             session: if other { "session-b" } else { "session-a" }.to_owned(),
             end,
+            personal_end: None,
             agent: if other { "Codex" } else { "Claude Code" },
         }
     }
@@ -47,7 +51,7 @@ impl Payer {
         self.identity.account_alias("generation-a")
     }
     fn reset(&self) -> i64 {
-        self.end - 60_000
+        self.personal_end.unwrap_or(self.end - 60_000)
     }
     fn scope(&self, run: &str) -> String {
         build_budget_scope_key(
@@ -192,6 +196,15 @@ fn with_payers(second: bool, count: usize) -> Joint {
 }
 
 fn with_deadlines(second: bool, count: usize, boundaries: &[(usize, i64)]) -> Joint {
+    source_periods(second, count, boundaries, &[])
+}
+
+fn source_periods(
+    second: bool,
+    count: usize,
+    boundaries: &[(usize, i64)],
+    personal: &[(usize, i64)],
+) -> Joint {
     let f = Fixture::new();
     authorize("codex", "other");
     let folder = tempfile::tempdir().unwrap();
@@ -216,6 +229,9 @@ fn with_deadlines(second: bool, count: usize, boundaries: &[(usize, i64)]) -> Jo
     }
     for &(index, reset) in boundaries {
         payers[index].end = reset + 60_000;
+    }
+    for &(index, reset) in personal {
+        payers[index].personal_end = Some(reset);
     }
     let run = owner
         .commit(|s| {

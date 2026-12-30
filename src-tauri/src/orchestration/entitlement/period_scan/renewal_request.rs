@@ -66,6 +66,15 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         retire: Retirement,
         terms: Terms,
     },
+    RecheckExpiredPayers {
+        run_id: String,
+        scope_key: String,
+        renewal_review: String,
+        previous_funding: String,
+        previous_accounts: usize,
+        exiting_accounts: Vec<String>,
+        terms: Terms,
+    },
     RecheckSubset {
         run_id: String,
         scope_key: String,
@@ -100,6 +109,8 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         retire_inactive: Option<bool>,
         #[serde(default, deserialize_with = "explicit_retirement")]
         retire_lapsed: Option<bool>,
+        #[serde(default, deserialize_with = "explicit_retirement")]
+        retire_expired_payers: Option<bool>,
         #[serde(default, deserialize_with = "explicit_retirement")]
         combined_exit: Option<bool>,
         consents: Vec<Consent>,
@@ -160,6 +171,16 @@ impl Operation {
                 *previous_accounts,
                 exiting_accounts,
                 *retire,
+            )?),
+            Operation::RecheckExpiredPayers {
+                previous_funding,
+                previous_accounts,
+                exiting_accounts,
+                ..
+            } => Some(Previous::expired_payers(
+                previous_funding,
+                *previous_accounts,
+                Some(exiting_accounts),
             )?),
             Operation::RecheckSubset {
                 previous_funding,
@@ -224,6 +245,7 @@ impl Offer {
             retire_unused,
             retire_inactive,
             retire_lapsed,
+            retire_expired_payers,
             combined_exit,
             ..
         } = op
@@ -238,6 +260,7 @@ impl Offer {
             && *retire_unused == (retire == Some(Retirement::Unused)).then_some(true)
             && *retire_inactive == (retire == Some(Retirement::Inactive)).then_some(true)
             && *retire_lapsed == (retire == Some(Retirement::Lapsed)).then_some(true)
+            && *retire_expired_payers == previous.is_some_and(|p| p.paid_expiry).then_some(true)
             && exiting_accounts.as_ref() == previous.and_then(Previous::exits)
             && *combined_exit == (retire.is_some() && exiting_accounts.is_some()).then_some(true)
             && scope_key == &self.intent.scope

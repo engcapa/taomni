@@ -17075,6 +17075,18 @@ controls:
   selector: '[data-testid="fleet-limited-original-group"]'
   kind: display
   optional: true
+- id: fleet-expired-payer-check
+  selector: '[data-testid="fleet-expired-payer-check"]'
+  kind: interactive
+  optional: true
+- id: fleet-expired-payers
+  selector: '[data-testid="fleet-expired-payers"]'
+  kind: display
+  optional: true
+- id: fleet-expired-payer-notice
+  selector: '[data-testid="fleet-expired-payer-notice"]'
+  kind: display
+  optional: true
 - id: fleet-lapsed-check
   selector: '[data-testid="fleet-lapsed-check"]'
   kind: interactive
@@ -23318,6 +23330,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R971–R975 的 TC-AGENT-225 核对本期已出资且个人限额到期的原组成员。独立订阅仍需有效，所有退出户逐一同意，未用额度不转给其余出资户。真实受签回执和原子核销需另行托管。
 
 R966–R970 的 TC-AGENT-224 覆盖本人主窗口逐封复核签名 Mail 的已缓存附件信息。逐次批准文件夹和消息，按原顺序核对声明类型、记录大小和完整回执，覆盖八项选择、取消、空清单、末项缺失、撤权与重选。无正文或附件字节、下载、Worker 授权或发送。签名宿主及真实撤权另需托管证据。
 

@@ -183,6 +183,7 @@ pub(super) fn current_member(
     row: &Value,
     now: i64,
     predecessor: Option<&crate::orchestration::budget_cycles::restricted::OriginalFunding>,
+    inspect_expired: bool,
 ) -> Result<(
     crate::orchestration::budget_cycles::restricted::Member,
     String,
@@ -214,7 +215,10 @@ pub(super) fn current_member(
             Ok(original) => (original, false),
             Err(_) => (Entry::settled(s, run, identity, &who, now, count)?, true),
         };
-    if entry.reset <= now {
+    let expired = entry.reset <= now;
+    if (expired && !inspect_expired)
+        || (inspect_expired && (!paid || baseline.is_none() || entry.reset < closing))
+    {
         return Err(changed());
     }
     let mut member = crate::orchestration::budget_cycles::restricted::Member::bind(
@@ -235,7 +239,13 @@ pub(super) fn current_member(
         if issued < start || contribution.earliest < issued || contribution.latest >= closing {
             return Err(changed());
         }
-        member.attach_paid(
+        let attach = if expired {
+            crate::orchestration::budget_cycles::restricted::Member::attach_expired_exit
+        } else {
+            crate::orchestration::budget_cycles::restricted::Member::attach_paid
+        };
+        attach(
+            &mut member,
             s,
             entry.scope(),
             &format!("run:{run}"),

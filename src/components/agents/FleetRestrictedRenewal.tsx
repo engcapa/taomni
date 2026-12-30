@@ -57,7 +57,10 @@ export function FleetRestrictedRenewal({ subset, generation, source, prior, evid
   const until = Math.min(...evidence.accounts.filter((a) => a.current).map((a) => a.reports.at(-1)!.endMs),
     ...(departures(evidence) ?? []).filter((a) => !a.lapsed).map((a) => a.resetAtMs));
   const exitingAccounts = evidence.accounts.map((row) => row.accountAlias).filter((alias) => leaving.includes(alias));
-  const selectionReady = !subset || (!!evidence.payerHistory && exitingAccounts.length > 0 && exitingAccounts.length < evidence.accounts.length);
+  const due = evidence.expiredPayers;
+  const selectionReady = (!subset && !due) || (subset && !!evidence.payerHistory
+    && exitingAccounts.length > 0 && exitingAccounts.length < evidence.accounts.length && (!due
+      || (due.length === exitingAccounts.length && due.every((p, i) => p.accountAlias === exitingAccounts[i]))));
   const valid = selectionReady && !!limitNano && resetAtMs > Date.now() && resetAtMs <= until;
   const deadline = Math.min(until, offer?.expiresAtMs ?? progress?.expiresAtMs ?? Infinity,
     offer?.validUntilMs ?? Infinity, !draft && Number.isSafeInteger(resetAtMs) ? resetAtMs : Infinity);
@@ -164,7 +167,7 @@ export function FleetRestrictedRenewal({ subset, generation, source, prior, evid
       }
       const a = evidence.accounts[i];
       const who = { account: a.accountAlias, issuer: a.issuerAlias, provider: a.provider };
-      if (item.type === "leave") return t("orchestration.limitedLeaving", {
+      if (item.type === "leave") return t(due ? "orchestration.paidExpiryLeave" : "orchestration.limitedLeaving", {
         ...who, amount: usd(item.limitNano), end: time(item.resetAtMs), turns: item.turns,
         settled: usd(item.settledNano), remaining: usd(item.remainingNano), prior: usd(item.earlierNano),
         priorTurns: item.earlierTurns, periods: item.earlierPeriods,
@@ -251,19 +254,23 @@ export function FleetRestrictedRenewal({ subset, generation, source, prior, evid
           value={date} onChange={(e) => setDate(e.target.value)} />
       </label>
       {subset && <fieldset data-testid="fleet-limited-selection" className="space-y-1">
-        <legend>{t("orchestration.limitedChooseExits")}</legend>
+        <legend>{t(due ? "orchestration.paidExpiryChoose" : "orchestration.limitedChooseExits")}</legend>
+        {due && <p data-testid="fleet-expired-payer-notice">{t("orchestration.paidExpiryNotice", {
+          count: due.length, payers: due.map((p) => p.accountAlias).join(", "),
+        })}</p>}
         {inactiveRows && <p data-testid="fleet-mixed-scope">{t("orchestration.mixedScope", {
           paid: evidence.accounts.length, skipped: inactiveRows.length,
         })}</p>}
         {evidence.accounts.map((row, index) => <label key={row.accountAlias} className="flex min-h-6 items-start gap-2">
           <input type="checkbox" className="taomni-checkbox" data-testid={`fleet-limited-exit-${index + 1}`}
             checked={leaving.includes(row.accountAlias)}
-            disabled={!leaving.includes(row.accountAlias) && leaving.length === evidence.accounts.length - 1}
+            disabled={due ? !due.some((p) => p.accountAlias === row.accountAlias)
+              : !leaving.includes(row.accountAlias) && leaving.length === evidence.accounts.length - 1}
             onChange={(e) => {
               const checked = e.target.checked;
               setLeaving((old) => checked ? [...old, row.accountAlias] : old.filter((alias) => alias !== row.accountAlias));
             }} />
-          {t("orchestration.limitedExit", { provider: row.provider, account: row.accountAlias, issuer: row.issuerAlias })}
+          {t(due && !due.some((p) => p.accountAlias === row.accountAlias) ? "orchestration.paidExpiryKeep" : "orchestration.limitedExit", { provider: row.provider, account: row.accountAlias, issuer: row.issuerAlias })}
         </label>)}
       </fieldset>}
       <p data-testid="fleet-limited-hint">{t("orchestration.limitedHint", { time: time(until) })}</p>

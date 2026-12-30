@@ -11,6 +11,7 @@ pub(super) struct Previous {
     count: usize,
     exits: Option<Vec<String>>,
     retirement: Option<Retirement>,
+    pub(super) paid_expiry: bool,
 }
 
 pub(in crate::orchestration::billing_receipts::entitlement) use crate::orchestration::budget_cycles::restricted::Retirement;
@@ -38,6 +39,7 @@ impl Previous {
             count: group.unwrap_or(1),
             exits: None,
             retirement: None,
+            paid_expiry: false,
         })
     }
 
@@ -84,6 +86,21 @@ impl Previous {
     pub(super) fn remove_unused(review: &str, count: usize) -> Result<Self> {
         let mut prior = Self::confirmed(review, Some(count))?;
         prior.retirement = Some(Retirement::Unused);
+        Ok(prior)
+    }
+
+    // All closing payments are required. Read-only discovery has
+    // no selected list. A writer must supply exactly the expired set.
+    pub(super) fn expired_payers(
+        review: &str,
+        count: usize,
+        exits: Option<&[String]>,
+    ) -> Result<Self> {
+        let mut prior = match exits {
+            Some(ids) => Self::narrower(review, count, ids)?,
+            None => Self::confirmed(review, Some(count))?,
+        };
+        prior.paid_expiry = true;
         Ok(prior)
     }
 
@@ -142,7 +159,7 @@ impl Previous {
         reset: i64,
         now: i64,
     ) -> Result<OriginalFunding> {
-        if self.retirement == Some(Retirement::Lapsed) {
+        if self.paid_expiry || self.retirement == Some(Retirement::Lapsed) {
             return OriginalFunding::load_lapsed(s, scope, reset, &self.review, self.count, now);
         }
         OriginalFunding::load(s, scope, reset, &self.review, self.count, now)
@@ -175,6 +192,7 @@ impl Previous {
             self.publish_selection(view);
         }
         let source = self.read(s, &format!("run:{run_id}"), reset, now)?;
+        let mut expired = Vec::new();
         let mut history = Vec::new();
         let mut scopes = Vec::new();
         let mut paying = Vec::new();
@@ -184,7 +202,7 @@ impl Previous {
                 return Err(changed());
             }
             let alias = row["accountAlias"].as_str().ok_or_else(changed)?;
-            let (member, _, _, scope) = limits::current_member(
+            let (member, _, end, scope) = limits::current_member(
                 s,
                 run_id,
                 reset,
@@ -192,7 +210,16 @@ impl Previous {
                 row,
                 now,
                 Some(&source),
+                self.paid_expiry,
             )?;
+            if self.paid_expiry {
+                if end <= now {
+                    expired.push(json!({"accountAlias":alias,"resetAtMs":end}));
+                }
+                if self.exits.is_some() && self.leaving(alias) != (end <= now) {
+                    return Err(changed());
+                }
+            }
             combined = combined
                 .checked_add(member.billed_turns()?)
                 .filter(|count| *count <= 1024)
@@ -208,6 +235,12 @@ impl Previous {
             } else if let Some(earlier) = prior {
                 view["priorUsage"] = earlier;
             }
+        }
+        if self.paid_expiry {
+            if expired.is_empty() || expired.len() >= accounts.len() || self.retiring() {
+                return Err(changed());
+            }
+            view["expiredPayers"] = json!(expired);
         }
         if let Some(kind) = self.retirement {
             let unused = source.retiring(s, &scopes, &paying, kind, now)?;

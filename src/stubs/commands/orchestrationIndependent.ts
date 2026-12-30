@@ -10,6 +10,7 @@ type Header = Pick<Budget, "scopeKey" | "resetAtMs" | "renewalReview"> & {
 
 const inactive = () => new URLSearchParams(location.search).get("unusedLimit") === "inactive";
 
+const paidExpiry = () => new URLSearchParams(location.search).has("paidExpiry");
 const lapsed = () => new URLSearchParams(location.search).get("unusedLimit") === "lapsed";
 const departure = () => lapsed() ? "lapsed" : inactive() ? "inactive" : "unused";
 const retirement = () => lapsed() ? "recheckLapsed" : inactive() ? "recheckInactive" : "recheckUnused";
@@ -85,6 +86,7 @@ function evidence(header: Header, account: Budget, mode: string, group = false):
       ? { inactiveAccounts: [{ ...retiring, earlier: { settledNano: "1500000000", remainingNano: "2500000001", turns: 2, periods: 1 } }] }
       : { unusedAccounts: [retiring] };
     return { accounts: payers, ...idle, gap, ambiguous, frozen, allCurrent: true, previousFunding: "6".repeat(64),
+      ...(paidExpiry() ? { expiredPayers: [{ accountAlias: payers[1].accountAlias, resetAtMs: header.resetAtMs }] } : {}),
       payerHistory, asOfMs: Date.now(), comparison };
   }
   if (header.turns === 1 && mode === "restricted" && !frozen) {
@@ -123,7 +125,8 @@ export function independentFixture(operation: Record<string, unknown>, run: Budg
   if (!mode || run.resetAtMs > Date.now()) throw new Error();
   const retiring = operation.type === "recheckUnused" || operation.type === "recheckInactive" || operation.type === "recheckLapsed";
   if (retiring && operation.type !== retirement()) throw new Error();
-  const group = operation.type === "recheckGroup" || retiring;
+  const group = operation.type === "recheckGroup" || operation.type === "recheckExpiredPayers" || retiring;
+  if (group && paidExpiry() !== (operation.type === "recheckExpiredPayers")) throw new Error();
   if (group && retiring !== new URLSearchParams(location.search).has("unusedLimit")) throw new Error();
   if (operation.type === "begin" || operation.type === "recheck" || group) {
     if (group && (!run.restrictedFunding || operation.previousFunding !== run.restrictedFunding.review
@@ -232,9 +235,12 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
   if (combined && (!mixed() || op.retire !== departure())) throw new Error();
   const retiring = combined || op.type === "recheckUnused" || op.type === "recheckInactive" || op.type === "recheckLapsed";
   if (!combined && retiring && op.type !== retirement()) throw new Error();
-  if (op.type === "begin" || op.type === "recheck" || op.type === "recheckGroup" || op.type === "recheckSubset" || retiring) {
+  const expired = op.type === "recheckExpiredPayers";
+  if (expired || op.type === "begin" || op.type === "recheck" || op.type === "recheckGroup" || op.type === "recheckSubset" || retiring) {
     if (retiring !== new URLSearchParams(location.search).has("unusedLimit")) throw new Error();
-    const subset = combined || op.type === "recheckSubset";
+    const subset = expired || combined || op.type === "recheckSubset";
+    if (expired !== paidExpiry() || (expired && (!Array.isArray(op.exitingAccounts)
+      || op.exitingAccounts[0] !== "e".repeat(16)))) throw new Error();
     if ((op.type === "recheckGroup" || subset || retiring) && (!run.restrictedFunding || op.previousFunding !== run.restrictedFunding.review
       || op.previousAccounts !== groupSize() || run.restrictedFunding.accounts !== groupSize())) throw new Error();
     if (op.type === "recheck" && (!run.restrictedFunding || op.previousFunding !== run.restrictedFunding.review)) throw new Error();
@@ -280,7 +286,7 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
     consents: [...view.accounts.map((a, i) => ({ accountAlias: a.accountAlias, reference: String(i).repeat(64),
       ...(exitingAccounts?.includes(a.accountAlias) ? { type: "leave", limitNano: "4000000001",
         settledNano: "1000000000", earlierNano: i === 0 ? "0" : "1000000000", earlierPeriods: i, earlierTurns: i * 2,
-        remainingNano: i === 0 ? "3000000001" : "2000000001", turns: 1, resetAtMs: end }
+        remainingNano: i === 0 ? "3000000001" : "2000000001", turns: 1, resetAtMs: paidExpiry() ? header.resetAtMs : end }
         : !a.current ? { type: "exclude" } : earlier || (group && i === 1) ? { type: "carry", limitNano: "4000000001",
         settledNano: "1000000000", earlierNano: "1000000000", earlierPeriods: 1, earlierTurns: 2,
         remainingNano: "2000000001", turns: 1, resetAtMs: end } : paid ? { type: "continue", limitNano: "4000000001",
