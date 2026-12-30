@@ -11,7 +11,7 @@ import stat
 import subprocess
 import tempfile
 
-from build_candidate import HERE
+from build_candidate import CXX, ENV, FLAGS, GRAPHICS, HERE, SYSTEM, graphics_inputs
 from offline_traffic import calibrated
 import offline_profile
 from control_review import authorized_release, review, save_frames
@@ -80,7 +80,21 @@ def private_mounts(root: Path) -> list[str]:
 def check_harness() -> dict:
     """Exercise namespace and display setup without mounting or loading any QA image."""
     with tempfile.TemporaryDirectory(prefix="taomni-x11-") as temp:
-        cmd = [*CLIENT_BASE, *x11(), *private_mounts(Path(temp)), "/usr/bin/python3", "-B", "-S", "-c", """
+        mounts = private_mounts(Path(temp))
+        harness = Path(temp) / "harness"
+        # Only this preflight namespace gets either of the mapping controls.
+        # No client or supervisor namespace mounts the inert executable.
+        check_root(harness, executable=True)
+        before = graphics_inputs()
+        source = HERE / "mapping_control.py"
+        regular(source)
+        shutil.copyfile(source, harness / source.name)
+        require(digest(source) == digest(harness / source.name), "changed mapping control")
+        subprocess.run([CXX, *FLAGS, "test_mapped_client.cc", "-o", str(harness / "graphics-control"),
+                        "-Wl,--push-state,--no-as-needed", *(str(SYSTEM / name) for name in GRAPHICS),
+                        "-Wl,--pop-state"], check=True, timeout=90, cwd=HERE, env=ENV)
+        require(graphics_inputs() == before, "changed graphics inputs")
+        cmd = [*CLIENT_BASE, *x11(), *mounts, "/usr/bin/python3", "-B", "-S", "-c", """
 import os, sys
 sys.path.insert(0, '/probe')
 import sandbox_observer as observer
@@ -89,8 +103,7 @@ import x11_selfcheck
 import control_loss
 observer.require(observer.loopback_only() and not observer.processes(), 'unexpected namespace')
 observer.require(not os.path.exists('/workspace') and not os.path.exists('/opt/taomni-cef-qa'), 'mount')
-import mapped_system
-import subprocess
+import mapping_control
 from pathlib import Path
 import threading
 import thread_evidence
@@ -116,21 +129,7 @@ finally:
     worker.join(timeout=3)
 observer.require(not worker.is_alive(), 'control worker failed to exit')
 print('Observed both threads of the isolated control and rejected incomplete coverage.')
-audit = mapped_system.Inventory()
-image = Path("/usr/bin/cat")
-with subprocess.Popen([image], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
-    child.stdin.write(b"ready")
-    child.stdin.flush()
-    observer.require(child.stdout.read(5) == b"ready", 'mapping control failed')
-    task = Path("/proc") / str(child.pid)
-    observer.require((task / "exe").samefile(image), 'unexpected control image')
-    record = audit.inspect((task / "maps").read_text().splitlines(), {str(image)})
-    snapshot = {"systemFiles": audit.used([record]), "roles": [record]}
-    observer.require(mapped_system.consistent([snapshot]), 'unexpected control mappings')
-    observer.require(child.poll() is None and (task / "exe").samefile(image), 'changed control')
-    child.stdin.close()
-    observer.require(child.wait(timeout=3) == 0, 'control exit')
-print('Verified live system mappings', len(snapshot['systemFiles']))
+mapping_control.run()
 x11_selfcheck.run()
 control_loss.check_harness()
 import offline_traffic

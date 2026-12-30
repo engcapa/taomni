@@ -11,6 +11,8 @@ description: >-
   a zombie whose termination signal or exit status cannot be read.
   Check a positive loopback transfer outside the engine, then require zero
   observed traffic before admission, within each role sample and at shutdown.
+  Calibrate both role policies on two inert executables. Reject unlabelled
+  evidence and incorrect role assignments before installing the package.
   Require both reviewed EGL and GL system images in each observed client
   process and neither in the small host. Reconcile size, hash and file identity.
   Reject a GPU initialization exit even if the parent never logged its exit code.

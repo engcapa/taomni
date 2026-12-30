@@ -708,3 +708,12 @@ Wayland 直接入口有 27 次合成器观测，未能把完整画面归属到�
 `TC-BV2-011` 对每个进程同时读取启动时刻、父进程、命名空间归属、进程组长的 `NSpid` 和 `NStgid`。在本轮控制器的私有 procfs 中，后两者必须相同，首项必须等于观测到的 PID。内层 PID 命名空间须有更多层级，同组深度必须相同，每组至多一个 PID 1。三次采样之间不允许层级或 init 身份改变。只保留相对深度、是否为 init 和能力分类。即使仅出现 [上游 zygote 为创建子命名空间保留的 CAP_SYS_ADMIN](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/sandbox/policy/linux/sandbox_linux.cc#645)，仍拒绝。
 
 [GPU 启动失败](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/content/gpu/gpu_main.cc#526)有专用[返回值](https://chromium.googlesource.com/chromium/src/+/5ff9b21a37fbc784561076fb23670ae4694bb605/content/public/common/result_codes.h#49)。不能仅凭父进程日志中的数字 5 推断来源。对已判退出且尚未回收的本轮进程，复核身份后只记录内核 wait 状态的固定分类，不导出命令行或原始数值。零值、错位、进程已消失或不可读都没有诊断结论。此前的退出和启动覆盖缺口仍拒绝放行。该观察不接管 CEF 子进程回收。212 项 Linux 单测与 28 项清单检查通过，包括真实子进程的退出值与信号对照。
+
+<a id="linux-mapping-controls"></a>
+### 02B · 图形依赖校准 · 2026-12-30
+
+`f2c67d359` 的 `cef-lifecycle14` 在安装前停止。部分收据
+`6fadd80b1c7e2ac7e6afc0706b21a01fe00631f5c73221cc2463951d7c74b47e`。
+原先用 `cat` 验证系统映射，没有给校准样本指定角色，因而无法验证图形依赖策略。没有启动 CEF 或取得安装证据。另一次用 Python 加载图形库的独立对照引入了额外的解释器扩展，映射检查如期拒绝。
+
+在单独的离线自检命名空间内用两个进程校准。一个是系统的 `cat`，另一个是只响应固定管道内容、直接依赖两个图形库的无引擎程序。两者都要求相同的进程身份、真实映射和退出检查。逐一合成两种角色，要求仅正确分配时通过，无标签和对调均拒绝。没有为解释器扩展、辅助进程或实际引擎放宽系统库目录。两次自检均核实 10 个系统映射及两种相反的图形策略。校准程序不会出现在 CEF 挂载中。
