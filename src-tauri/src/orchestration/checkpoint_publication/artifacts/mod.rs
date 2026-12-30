@@ -240,6 +240,7 @@ pub(crate) fn execute(
                 | cleanup::Operation::RetainedIndex { .. }
                 | cleanup::Operation::RetainedIndexV3 { .. }
                 | cleanup::Operation::RetainedIndexV4 { .. }
+                | cleanup::Operation::StageRecovery { .. }
                 | cleanup::Operation::Registration { .. }
                 | cleanup::Operation::Unregistered { .. }
         }
@@ -265,6 +266,9 @@ pub(crate) fn execute(
                     subscription_id, ..
                 }
                 | cleanup::Operation::RetainedIndexV4 {
+                    subscription_id, ..
+                }
+                | cleanup::Operation::StageRecovery {
                     subscription_id, ..
                 },
         } => {

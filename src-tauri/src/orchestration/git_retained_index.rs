@@ -316,6 +316,37 @@ pub(in crate::orchestration) struct Difference {
 }
 
 impl Parsed {
+    // Include intent placeholders in the reported ordinal, while never
+    // treating their empty object reference as a staged version.
+    pub(super) fn public_slot(&self) -> Result<(&str, tree::Oid, u16)> {
+        let mut paths = self.entries.keys().collect::<BTreeSet<_>>();
+        if let Some(flags) = &self.extended {
+            paths.extend(flags.intent.keys());
+        }
+        let mut selected = paths.into_iter().enumerate().filter(|(_, name)| {
+            !name.contains('/') && name.to_ascii_lowercase().ends_with(".public.txt")
+        });
+        let (offset, name) = selected.next().ok_or(Issue::Unsupported)?;
+        if selected.next().is_some()
+            || !name.ends_with(".public.txt")
+            || !crate::orchestration::worktree_mgr::inputs::public::candidate(name)
+            || self
+                .extended
+                .as_ref()
+                .is_some_and(|f| f.skipped.contains(name) || f.intent.contains_key(name))
+        {
+            return Err(Issue::Unsupported);
+        }
+        let &(0o100644, oid) = self.entries.get(name).ok_or(Issue::Identity)? else {
+            return Err(Issue::Unsupported);
+        };
+        Ok((
+            name,
+            oid,
+            u16::try_from(offset + 1).map_err(|_| Issue::Limit)?,
+        ))
+    }
+
     pub(super) fn compare(&self, disk: &Rows) -> Result<Difference> {
         if self.extended.is_some() {
             return Err(Issue::Unsupported);

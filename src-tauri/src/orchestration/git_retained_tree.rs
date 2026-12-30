@@ -121,7 +121,7 @@ impl Probe {
     }
 }
 
-fn exact_spelling(parent: &File, label: &str, remaining: &mut usize) -> Result<()> {
+pub(super) fn exact_spelling(parent: &File, label: &str, remaining: &mut usize) -> Result<()> {
     for item in Dir::read_from(parent).map_err(|_| Issue::Linkage)? {
         let item = item.map_err(|_| Issue::Linkage)?;
         let name = item.file_name().to_bytes();

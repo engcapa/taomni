@@ -357,6 +357,8 @@ impl OrchestrationStore {
                 #[cfg(unix)]
                 "worktree.retainedIndexV4".into(),
                 #[cfg(unix)]
+                "worktree.stageRecovery".into(),
+                #[cfg(unix)]
                 "worktree.registration".into(),
                 #[cfg(unix)]
                 "worktree.unregistered".into(),

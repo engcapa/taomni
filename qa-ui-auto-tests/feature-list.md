@@ -18666,6 +18666,106 @@ controls:
   selector: '[data-testid="fleet-index-v4-next"]'
   kind: interactive
   optional: true
+- id: fleet-stage-copy-alert
+  selector: '[data-testid="fleet-stage-copy-alert"]'
+  kind: display
+  optional: true
+- id: fleet-stage-copy-back
+  selector: '[data-testid="fleet-stage-copy-back"]'
+  kind: interactive
+  optional: true
+- id: fleet-stage-copy-boundary
+  selector: '[data-testid="fleet-stage-copy-boundary"]'
+  kind: display
+  optional: true
+- id: fleet-stage-copy-cancel
+  selector: '[data-testid="fleet-stage-copy-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-stage-copy-choice
+  selector: '[data-testid="fleet-stage-copy-choice"]'
+  kind: interactive
+  optional: true
+- id: fleet-stage-copy-empty
+  selector: '[data-testid="fleet-stage-copy-empty"]'
+  kind: display
+  optional: true
+- id: fleet-stage-copy-error
+  selector: '[data-testid="fleet-stage-copy-error"]'
+  kind: display
+  optional: true
+- id: fleet-stage-copy-existing
+  selector: '[data-testid="fleet-stage-copy-existing"]'
+  kind: display
+  optional: true
+- id: fleet-stage-copy-inspect
+  selector: '[data-testid="fleet-stage-copy-inspect"]'
+  kind: interactive
+  optional: true
+- id: fleet-stage-copy-limits
+  selector: '[data-testid="fleet-stage-copy-limits"]'
+  kind: display
+  optional: true
+- id: fleet-stage-copy-location
+  selector: '[data-testid="fleet-stage-copy-location"]'
+  kind: display
+  optional: true
+- id: fleet-stage-copy-modal
+  selector: '[data-testid="fleet-stage-copy-modal"]'
+  kind: display
+  optional: true
+- id: fleet-stage-copy-next
+  selector: '[data-testid="fleet-stage-copy-next"]'
+  kind: interactive
+  optional: true
+- id: fleet-stage-copy-open
+  selector: '[data-testid="fleet-stage-copy-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-stage-copy-opened
+  selector: '[data-testid="fleet-stage-copy-opened"]'
+  kind: display
+  optional: true
+- id: fleet-stage-copy-outcome
+  selector: '[data-testid="fleet-stage-copy-outcome"]'
+  kind: display
+  optional: true
+- id: fleet-stage-copy-private
+  selector: '[data-testid="fleet-stage-copy-private"]'
+  kind: interactive
+  optional: true
+- id: fleet-stage-copy-proposal
+  selector: '[data-testid="fleet-stage-copy-proposal"]'
+  kind: display
+  optional: true
+- id: fleet-stage-copy-public
+  selector: '[data-testid="fleet-stage-copy-public"]'
+  kind: interactive
+  optional: true
+- id: fleet-stage-copy-read
+  selector: '[data-testid="fleet-stage-copy-read"]'
+  kind: interactive
+  optional: true
+- id: fleet-stage-copy-receipt
+  selector: '[data-testid="fleet-stage-copy-receipt"]'
+  kind: display
+  optional: true
+- id: fleet-stage-copy-review
+  selector: '[data-testid="fleet-stage-copy-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-stage-copy-save
+  selector: '[data-testid="fleet-stage-copy-save"]'
+  kind: interactive
+  optional: true
+- id: fleet-stage-copy-source
+  selector: '[data-testid="fleet-stage-copy-source"]'
+  kind: display
+  optional: true
+- id: fleet-stage-copy-text
+  selector: '[data-testid="fleet-stage-copy-text"]'
+  kind: display
+  optional: true
 - id: fleet-index-v4-open
   selector: '[data-testid="fleet-index-v4-open"]'
   kind: interactive
@@ -22106,6 +22206,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R846–R850 的 TC-AGENT-200 覆盖 Unix 本人核对原始发布及唯一公开暂存条目，按当前授权逐步披露并另存全新私有副本。支持复查已保存副本，未确认的结果保持单次保留，不重放或清理原工作树。实际 Git、目录权限、Vault 和重启另须托管验证。
 
 R841–R845 的 TC-AGENT-199 在个人上下文先核对缓存标题，再逐封授权精确文字查找。检查改词撤回、取消、丢失末项及命中状态。签名 Mail 宿主、文件夹切换、撤权与重开需托管取证。
 

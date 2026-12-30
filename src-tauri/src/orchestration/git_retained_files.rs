@@ -14,6 +14,7 @@ struct Walker {
     blobs: index::Rows,
     total: u64,
     compare_tree: bool,
+    metadata_only: bool,
     omitted: usize,
 }
 
@@ -55,6 +56,20 @@ impl Sample {
 }
 
 impl Probe {
+    // Optional extra evidence during an authorized checkpoint. Record
+    // identities only. No checkout contents are read in this pass.
+    pub(super) fn inventory(&self, check: &mut impl FnMut() -> bool) -> Result<String> {
+        let mut scan = Walker {
+            metadata_only: true,
+            ..Default::default()
+        };
+        scan.visit(&self.checkout, "", 0, check)?;
+        if scan.entries.values().any(|(_, m)| m.7 & 0o7022 != 0) {
+            return Err(Issue::UnsafeEntry);
+        }
+        hash(&scan.entries)
+    }
+
     pub fn sample_tree(&self, head: &str, check: &mut impl FnMut() -> bool) -> Result<Sample> {
         walk(&self.checkout, head, check, true)
     }
@@ -181,6 +196,13 @@ impl Walker {
             }
             let object = if folder {
                 self.visit(&file, &path, depth + 1, check)?
+            } else if self.metadata_only {
+                self.total = self
+                    .total
+                    .checked_add(mark.2)
+                    .filter(|n| *n <= MAX_BYTES)
+                    .ok_or(Issue::Limit)?;
+                None
             } else {
                 self.total = self
                     .total

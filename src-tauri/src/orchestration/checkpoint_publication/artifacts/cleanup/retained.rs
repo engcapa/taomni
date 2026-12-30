@@ -9,6 +9,7 @@ use std::time::Instant;
 #[path = "retained_index.rs"]
 mod index;
 pub(in crate::orchestration) use index::ReviewedEntry;
+pub(super) use index::recovery;
 #[path = "retained_tree.rs"]
 mod tree;
 pub(super) use tree::Basis;

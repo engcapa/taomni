@@ -451,8 +451,15 @@ impl WorktreeManager {
         // The real linked index is separate from prepare_tree's
         // temporary index. Record only stable, supported evidence.
         #[cfg(unix)]
-        let index = index_before.filter(|before| {
-            fully_preserved && before.same(service, worktree, task_id, dispatch_id)
+        let index = index_before.filter(|_| fully_preserved).and_then(|before| {
+            before.matched(
+                service,
+                worktree,
+                task_id,
+                dispatch_id,
+                &artifact_ref,
+                &cp.tree_oid,
+            )
         });
         let first_snap = snapshot_ids.first().cloned();
         let comp_str = match completeness {

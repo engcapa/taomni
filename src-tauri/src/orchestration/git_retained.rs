@@ -23,7 +23,7 @@ mod index;
 #[path = "git_retained_staging.rs"]
 mod staging;
 pub(in crate::orchestration) use index::MAX_INDEX_BYTES;
-pub(in crate::orchestration) use staging::{Index, IndexWitness};
+pub(in crate::orchestration) use staging::{Index, IndexWitness, RecoveryBlob};
 #[path = "git_retained_tree.rs"]
 mod tree;
 pub(in crate::orchestration) use files::{MAX_BYTES, MAX_ENTRIES, Sample};

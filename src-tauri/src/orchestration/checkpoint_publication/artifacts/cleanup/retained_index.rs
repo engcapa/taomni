@@ -8,6 +8,8 @@ use crate::orchestration::{
 
 #[path = "index_observation.rs"]
 mod history;
+#[path = "recovery.rs"]
+pub(in super::super) mod recovery;
 
 // The owner must return precisely the ordered, redacted entries that
 // were shown. There is no unchecked caller-supplied name or object ID.

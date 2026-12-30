@@ -1,3 +1,5 @@
+import type { RecoveryAction } from "../../lib/orchestration/stageRecovery";
+import { interruptStageRecovery, resetStageRecovery, stageFixture } from "./orchestrationStageRecovery";
 import type { IndexAction } from "../../lib/orchestration/retainedIndex";
 import type { ArchiveTarget } from "../../lib/orchestration/artifactRetirement";
 import type { RegistrationAction } from "../../lib/orchestration/registration";
@@ -7,6 +9,7 @@ import type { Operation } from "../../lib/orchestration/worktreeRecovery";
 // Browser preview data only. No filesystem, real Git or native evidence.
 type Command = Operation | { type: "retained"; action: RetainedAction }
   | { type: "retainedTree"; action: RetainedAction }
+  | { type: "stageRecovery"; action: RecoveryAction; subscriptionId: string }
   | { type: "retainedIndex"; action: IndexAction }
   | { type: "retainedIndexV3"; action: RetainedAction; subscriptionId: string }
   | { type: "retainedIndexV4"; action: RetainedAction; subscriptionId: string; reviewedEntries?: unknown }
@@ -22,6 +25,7 @@ let observed: { generation: string; recordedAtMs: number } | undefined;
 let saved: { tree: boolean; worktreeId: string; generation: string; recordedAtMs: number } | undefined;
 
 export function resetCheckoutFixture() {
+  resetStageRecovery();
   bound = undefined;
   saved = undefined;
   preserved.clear();
@@ -321,6 +325,14 @@ export function checkoutFixture(request: ArchiveTarget & { command: { operation:
   const unregistered = retained && new URLSearchParams(location.search).get("unregistered") === "1";
   const staging = retained && new URLSearchParams(location.search).get("retainedIndex") === "1"
     && new URLSearchParams(location.search).get("retainedTree") === "1";
+  if (operation.type === "stageRecovery") {
+    if (!staging) throw new Error();
+    if (operation.action.type === "inspect") bound = undefined;
+    return stageFixture({ ...target, subscriptionId: operation.subscriptionId }, operation.action);
+  }
+  if (operation.type === "inspect" || ("action" in operation && operation.action.type === "inspect")) {
+    interruptStageRecovery();
+  }
   if (operation.type === "retainedIndexV3" || operation.type === "retainedIndexV4") {
     if (!staging || new URLSearchParams(location.search).get(operation.type) !== "1") throw new Error();
     if (operation.type === "retainedIndexV4" && (operation.action.type === "keep"
@@ -354,6 +366,8 @@ export function checkoutFixture(request: ArchiveTarget & { command: { operation:
       ? "protected" : i === 4 ? "observed" : "check",
   });
   if (operation.type === "list") {
+    const flags = new URLSearchParams(location.search);
+    if (staging && flags.get("stageRecovery") === "1" && flags.get("stageInventoryFailed") === "1") throw new Error();
     if (operation.after !== null && operation.after !== row(10).worktreeId) throw new Error();
     return { ...target, status: "list", archivedAtMs: 1700000005000, more: !operation.after,
       items: operation.after ? Array.from({ length: unregistered ? 8 : 1 }, (_, i) => row(i + 11)) : Array.from({ length: 10 }, (_, i) => row(i + 1)) };

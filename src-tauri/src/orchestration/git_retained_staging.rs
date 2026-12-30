@@ -4,6 +4,9 @@ use super::*;
 use serde::Deserialize;
 use std::io::Read;
 use zeroize::Zeroizing;
+#[path = "git_retained_public.rs"]
+mod public;
+pub(in crate::orchestration) use public::RecoveryBlob;
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
 enum Format {
@@ -29,6 +32,8 @@ pub(in crate::orchestration) struct IndexWitness {
     semantic: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     format: Option<Format>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    recovery: Option<public::Original>,
 }
 
 pub(in crate::orchestration) struct Index {
@@ -172,6 +177,7 @@ impl Probe {
         };
         let seen = IndexWitness {
             format,
+            recovery: None,
             site: hash(&(site_domain(format), anchor))?,
             image: hash(&(image, mark, hex::encode(Sha256::digest(&*data))))?,
             semantic: parsed.semantic()?,
@@ -277,7 +283,8 @@ impl IndexWitness {
     }
 
     pub fn valid(&self, anchor: &Anchor<'_>) -> Result<bool> {
-        Ok(self.site == hash(&(site_domain(self.format), anchor))?
+        Ok(self.recovery.as_ref().is_none_or(public::Original::valid)
+            && self.site == hash(&(site_domain(self.format), anchor))?
             && [&self.image, &self.semantic].iter().all(|v| {
                 v.len() == 64
                     && v.bytes()
@@ -288,12 +295,25 @@ impl IndexWitness {
 
     // Caller has the exact persisted task and checkout. Resolve only
     // that source. No supplied status path or sibling index is followed.
+    #[cfg(test)]
     pub fn capture(
         repo: &Path,
         checkout: &Path,
         branch: &str,
         check: &mut impl FnMut() -> bool,
     ) -> Result<Self> {
+        let (mut index, _) = Self::capture_for(repo, checkout, branch, check, None)?;
+        index.recovery = None;
+        Ok(index)
+    }
+
+    pub fn capture_for(
+        repo: &Path,
+        checkout: &Path,
+        branch: &str,
+        check: &mut impl FnMut() -> bool,
+        publication: Option<(&str, &str)>,
+    ) -> Result<(Self, Option<String>)> {
         let prefix = format!("gitdir: {}/.git/worktrees/", absolute(repo)?);
         absolute(checkout)?;
         if !branch.split('/').all(segment)
@@ -334,11 +354,20 @@ impl IndexWitness {
         };
         let probe = anchor.verify(check)?;
         let stage = probe.read_staging(&anchor, check, Purpose::Publication)?;
+        // A missing or ineligible public object cannot erase the
+        // independent index proof needed by older preservation paths.
+        let recovery = stage.capture_public(&probe, check).ok();
+        let published = publication.and_then(|(reference, tree)| {
+            recovery.as_ref()?;
+            probe.artifact(reference, tree).ok()
+        });
         let after = anchor.verify(check)?;
         stage.recheck(&after)?;
         if after.stamp != probe.stamp || !check() {
             return Err(Issue::Identity);
         }
-        Ok(stage.seen)
+        let mut seen = stage.seen;
+        seen.recovery = recovery;
+        Ok((seen, published))
     }
 }

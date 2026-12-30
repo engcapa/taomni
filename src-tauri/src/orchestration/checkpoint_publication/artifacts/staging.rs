@@ -82,6 +82,16 @@ impl Capture {
         task: &str,
         dispatch: &str,
     ) -> Option<Self> {
+        Self::boundary(service, wt, task, dispatch, None).map(|(proof, _)| proof)
+    }
+
+    fn boundary(
+        service: &OrchestrationService,
+        wt: &ProvisionedWorktree,
+        task: &str,
+        dispatch: &str,
+        publication: Option<(&str, &str)>,
+    ) -> Option<(Self, Option<String>)> {
         let epoch = service.vault_epoch();
         let live = || {
             service.is_primary_writer()
@@ -124,24 +134,42 @@ impl Capture {
             )
             .ok()?
         };
-        let proof =
-            IndexWitness::capture(&wt.repo_root, &wt.worktree_path, &wt.branch, &mut || live())
-                .ok()?;
-        live().then_some(Self {
-            origin,
-            epoch,
-            proof,
-        })
+        let (proof, published) = IndexWitness::capture_for(
+            &wt.repo_root,
+            &wt.worktree_path,
+            &wt.branch,
+            &mut || live(),
+            publication,
+        )
+        .ok()?;
+        live().then_some((
+            Self {
+                origin,
+                epoch,
+                proof,
+            },
+            published,
+        ))
     }
 
-    pub(in crate::orchestration) fn same(
-        &self,
+    pub(in crate::orchestration) fn matched(
+        mut self,
         service: &OrchestrationService,
         wt: &ProvisionedWorktree,
         task: &str,
         dispatch: &str,
-    ) -> bool {
-        Self::start(service, wt, task, dispatch).as_ref() == Some(self)
+        reference: &str,
+        tree: &str,
+    ) -> Option<Self> {
+        let (after, publication) =
+            Self::boundary(service, wt, task, dispatch, Some((reference, tree)))?;
+        if after.epoch != self.epoch
+            || after.origin != self.origin
+            || !self.proof.pair(&after.proof, publication)
+        {
+            return None;
+        }
+        Some(self)
     }
 
     pub(in crate::orchestration) fn record(

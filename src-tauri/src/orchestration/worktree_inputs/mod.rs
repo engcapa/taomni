@@ -50,6 +50,8 @@ pub(super) fn configuration(root: &Path) -> Result<Option<(WorktreeConfig, Strin
 
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(unix)]
+pub(in crate::orchestration) mod public;
 #[cfg(target_os = "linux")]
 pub(crate) use linux::{Request, execute};
 #[cfg(target_os = "linux")]

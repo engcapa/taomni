@@ -383,3 +383,6 @@ mod hosted;
 
 #[path = "extended_index_tests.rs"]
 mod extended;
+
+#[path = "recovery_tests.rs"]
+mod recovery;

@@ -24,6 +24,11 @@ use observation::registered;
 )]
 pub(in crate::orchestration) enum Operation {
     #[cfg(unix)]
+    StageRecovery {
+        subscription_id: String,
+        action: retained::recovery::Action,
+    },
+    #[cfg(unix)]
     Registration {
         action: retained::registration::Action,
     },
@@ -474,6 +479,8 @@ fn apply(
 
 pub(super) fn execute(context: &Context<'_>, op: Operation) -> Result<Value> {
     match op {
+        #[cfg(unix)]
+        Operation::StageRecovery { action, .. } => retained::recovery::execute(context, action),
         #[cfg(unix)]
         Operation::Registration { action } => {
             retained::registration::execute(context, action, Side::Registration)
